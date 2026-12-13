@@ -4,20 +4,81 @@
 //! - `echo` answers with its params, handle and revision; `released` lists released handles;
 //! - `wait` runs until cancelled; `stubborn` ignores cancellation and answers after `params` ms;
 //! - `stuck` stops reading host messages for a minute; `crash` aborts the process;
-//! - `garbage`, `unknown-id` and `huge-error` write protocol violations.
+//! - `garbage`, `unknown-id` and `huge-error` write protocol violations;
+//! - `ui.events`, `ui.render` and `ui.activate` implement views `count` (a status item listing
+//!   how many events arrived), `saved` (a tree of saved paths) and `wrong` (a status view that
+//!   answers with a tree). Activating item `refresh` requests a render of `count`.
 
 use std::io::{self, BufRead, BufReader, Cursor, Read, Write};
 use std::time::{Duration, Instant};
 
 use creso_extension_api::session::{
-    self, Context, ExtensionMessage, Handle, HostMessage, Incoming, MAX_MESSAGE, Reply, Service,
-    VERSION,
+    self, Context, ExtensionMessage, Handle, HostMessage, Incoming, MAX_MESSAGE, Notifier, Reply,
+    Service, VERSION,
 };
+use creso_extension_api::ui::{Activation, Event, EventBatch, TreeItem, ViewModel};
 use serde_json::{Value, json};
 
 #[derive(Default)]
 struct Fake {
     released: Vec<Handle>,
+    events: Vec<Event>,
+    notifier: Option<Notifier>,
+}
+
+impl Fake {
+    fn views(&mut self, request: &Incoming) -> Option<Reply> {
+        let value = match request.method.as_str() {
+            "ui.events" => {
+                let batch: EventBatch = serde_json::from_value(request.params.clone()).ok()?;
+                self.events.extend(batch.events);
+                Value::Null
+            }
+            "ui.render" => {
+                let model = match request.params.get("view").and_then(Value::as_str)? {
+                    "count" => ViewModel::Status {
+                        label: format!("{} events", self.events.len()),
+                        tooltip: self.events.iter().rev().find_map(|event| match event {
+                            Event::Project { root, .. } => root.clone(),
+                            _ => None,
+                        }),
+                    },
+                    view => ViewModel::Tree {
+                        items: self
+                            .events
+                            .iter()
+                            .filter_map(|event| match event {
+                                Event::Saved { path } => Some(TreeItem {
+                                    id: path.clone(),
+                                    label: path.clone(),
+                                    description: None,
+                                    children: Vec::new(),
+                                    expanded: false,
+                                }),
+                                _ => None,
+                            })
+                            .collect(),
+                        empty: Some(format!("Nothing saved in {view}")),
+                    },
+                };
+                serde_json::to_value(model).ok()?
+            }
+            "ui.activate" => {
+                if request.params.get("item").and_then(Value::as_str) == Some("refresh") {
+                    self.notifier
+                        .as_ref()
+                        .map(|notifier| notifier.refresh("count"));
+                }
+                serde_json::to_value(Activation {
+                    message: Some("Activated".into()),
+                    refresh: false,
+                })
+                .ok()?
+            }
+            _ => return None,
+        };
+        Some(Reply::Value(value))
+    }
 }
 
 fn raw(message: &ExtensionMessage) -> io::Result<()> {
@@ -33,7 +94,14 @@ fn hang() {
 }
 
 impl Service for Fake {
+    fn start(&mut self, _purpose: &str, _capabilities: &[String], notifier: Notifier) {
+        self.notifier = Some(notifier);
+    }
+
     fn call(&mut self, context: &mut Context<'_>, request: Incoming) -> Reply {
+        if let Some(reply) = self.views(&request) {
+            return reply;
+        }
         let id = request.id;
         let written = match request.method.as_str() {
             "echo" => {
@@ -121,7 +189,12 @@ fn main() -> io::Result<()> {
         "fault.exit" => return Err(io::Error::other("exit before the handshake")),
         _ => {
             let input = Cursor::new(first).chain(stdin);
-            session::serve_io(input, io::stdout(), &["echo", "files"], Fake::default())?;
+            session::serve_io(
+                input,
+                io::stdout(),
+                &["echo", "files", "ui.views"],
+                Fake::default(),
+            )?;
         }
     }
     Ok(())

@@ -1,0 +1,463 @@
+//! Views that a session extension fills with data and the host draws (`ui.views`).
+//!
+//! [`LiveViews`] runs per window and extension. It starts no process until a view becomes
+//! visible, sends only the events the package subscribed to, combines them into batches and
+//! releases the session as soon as no view is visible. Calls that talk to the process block;
+//! run them on a background executor. Everything else is cheap and safe on the UI thread.
+
+mod conditions;
+mod events;
+mod gate;
+#[cfg(test)]
+mod tests;
+
+use std::collections::{BTreeSet, HashSet};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use creso_extension_api::ui::{
+    self, ActivateParams, Activation, Event, RenderParams, Topic, ViewModel, method,
+};
+use serde::Deserialize;
+use serde::de::DeserializeOwned;
+
+pub use self::conditions::{
+    ActiveFile, Condition, InvalidCondition, ProjectContext, WindowContext,
+};
+use self::events::EventQueue;
+pub use self::gate::{RefreshDecision, RefreshGate};
+use crate::ExtensionError;
+use crate::session::{
+    CallOptions, RefreshSink, Session, SessionConfig, SessionKey, SessionProgram, SessionRegistry,
+};
+
+/// Time allowed for one event batch, render or click.
+const REQUEST_DEADLINE: Duration = Duration::from_secs(10);
+
+/// Where a view appears.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ViewKind {
+    /// An item in the status bar.
+    Status,
+    /// A tree in the sidebar, with its own activity bar button.
+    Tree,
+}
+
+/// A `[[views]]` entry of a package manifest.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ViewContribution {
+    /// Id local to the package, sent in every request about this view.
+    pub id: String,
+    /// Where the view appears.
+    pub kind: ViewKind,
+    /// Name shown before the first render and as the sidebar heading.
+    pub title: String,
+    /// Conditions that must all hold for the view to appear.
+    #[serde(default)]
+    pub when: Vec<String>,
+}
+
+impl ViewContribution {
+    /// Checks the id, title and conditions.
+    ///
+    /// # Errors
+    /// Names the broken rule.
+    pub fn validate(&self) -> Result<(), String> {
+        if !creso_extension_api::session::valid_name(&self.id) {
+            return Err(format!("invalid view id “{}”", self.id));
+        }
+        if !ui::valid_text(&self.title, 64) {
+            return Err(format!("invalid title for view “{}”", self.id));
+        }
+        if self.when.len() > 8 {
+            return Err(format!("too many conditions for view “{}”", self.id));
+        }
+        conditions::parse_all(&self.when)
+            .map(drop)
+            .map_err(|error| error.to_string())
+    }
+}
+
+/// A validated view with parsed conditions.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ViewSpec {
+    /// Id local to the package.
+    pub id: String,
+    /// Where the view appears.
+    pub kind: ViewKind,
+    /// Name shown before the first render.
+    pub title: String,
+    when: Vec<Condition>,
+}
+
+impl ViewSpec {
+    /// Whether the view should appear in `context`.
+    pub fn applies(&self, context: &WindowContext) -> bool {
+        conditions::all_hold(&self.when, context)
+    }
+}
+
+/// Views of one extension in one window.
+#[derive(Debug)]
+pub struct LiveViews {
+    key: SessionKey,
+    program: SessionProgram,
+    views: Vec<ViewSpec>,
+    topics: HashSet<Topic>,
+    registry: Arc<SessionRegistry>,
+    state: Mutex<State>,
+    /// Keeps "take a batch, send it" atomic, so batches reach the process in order.
+    sending: Mutex<()>,
+}
+
+#[derive(Debug, Default)]
+struct State {
+    visible: BTreeSet<String>,
+    context: WindowContext,
+    queue: EventQueue,
+    session: Option<Arc<Session>>,
+    sink: Option<RefreshSink>,
+}
+
+impl LiveViews {
+    /// Prepares the views of `extension_id` for `window`. Starts nothing.
+    ///
+    /// # Errors
+    /// Fails for invalid view contributions.
+    pub fn new(
+        window: u64,
+        extension_id: &str,
+        program: SessionProgram,
+        contributions: &[ViewContribution],
+        topics: &[Topic],
+        registry: Arc<SessionRegistry>,
+    ) -> Result<Self, ExtensionError> {
+        let views = contributions
+            .iter()
+            .map(|view| {
+                view.validate().map_err(ExtensionError::Manifest)?;
+                Ok(ViewSpec {
+                    id: view.id.clone(),
+                    kind: view.kind,
+                    title: view.title.clone(),
+                    when: conditions::parse_all(&view.when)
+                        .map_err(|error| ExtensionError::Manifest(error.to_string()))?,
+                })
+            })
+            .collect::<Result<Vec<_>, ExtensionError>>()?;
+        Ok(Self {
+            key: SessionKey {
+                window,
+                extension_id: extension_id.to_owned(),
+                purpose: ui::PURPOSE.to_owned(),
+            },
+            program,
+            views,
+            topics: topics.iter().copied().collect(),
+            registry,
+            state: Mutex::new(State::default()),
+            sending: Mutex::new(()),
+        })
+    }
+
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Package id of the extension.
+    pub fn extension_id(&self) -> &str {
+        &self.key.extension_id
+    }
+
+    /// All declared views.
+    pub fn views(&self) -> &[ViewSpec] {
+        &self.views
+    }
+
+    /// Routes refresh requests of future sessions to `sink`.
+    pub fn on_refresh(&self, sink: RefreshSink) {
+        let mut state = self.state();
+        if let Some(session) = &state.session {
+            session.on_refresh(sink.clone());
+        }
+        state.sink = Some(sink);
+    }
+
+    /// Whether `view` is visible.
+    pub fn is_visible(&self, view: &str) -> bool {
+        self.state().visible.contains(view)
+    }
+
+    /// Whether any view is visible.
+    pub fn any_visible(&self) -> bool {
+        !self.state().visible.is_empty()
+    }
+
+    /// Shows or hides `view`. Hiding the last view releases the session; its process exits when
+    /// no other owner holds it. Returns whether anything changed.
+    pub fn set_visible(&self, view: &str, visible: bool) -> bool {
+        if !self.views.iter().any(|spec| spec.id == view) {
+            return false;
+        }
+        let released = {
+            let mut state = self.state();
+            let changed = if visible {
+                state.visible.insert(view.to_owned())
+            } else {
+                state.visible.remove(view)
+            };
+            if !changed {
+                return false;
+            }
+            if state.session.is_some() {
+                state.queue.push(Event::Visibility {
+                    view: view.to_owned(),
+                    visible,
+                });
+            }
+            if state.visible.is_empty() {
+                state.queue.clear();
+                state.session.take()
+            } else {
+                None
+            }
+        };
+        // Dropped outside the lock: the last owner closes the process in the background.
+        drop(released);
+        true
+    }
+
+    /// Records the window's context and queues the subscribed changes.
+    pub fn update_context(&self, context: &WindowContext) {
+        let mut state = self.state();
+        if state.context == *context {
+            return;
+        }
+        let queue = state.session.is_some();
+        if queue
+            && state.context.project != context.project
+            && self.topics.contains(&Topic::Project)
+        {
+            state.queue.push(project_event(context));
+        }
+        if queue
+            && state.context.active_file != context.active_file
+            && self.topics.contains(&Topic::ActiveFile)
+        {
+            state.queue.push(active_file_event(context));
+        }
+        state.context = context.clone();
+    }
+
+    /// Queues a save event when the package subscribed and a session runs.
+    pub fn saved(&self, path: &str) {
+        if !self.topics.contains(&Topic::Saved) {
+            return;
+        }
+        let mut state = self.state();
+        if state.session.is_some() {
+            state.queue.push(Event::Saved {
+                path: path.to_owned(),
+            });
+        }
+    }
+
+    /// Whether events wait for [`Self::flush`].
+    pub fn has_pending(&self) -> bool {
+        !self.state().queue.is_empty()
+    }
+
+    /// Sends waiting events. Blocks; starts the session when a view is visible.
+    ///
+    /// # Errors
+    /// Fails when the session cannot start or the extension rejects the batch.
+    pub fn flush(&self) -> Result<(), ExtensionError> {
+        let Some((session, pending)) = self.send_events()? else {
+            return Ok(());
+        };
+        drop(session);
+        pending.map_or(Ok(()), |call| call.wait().map(drop))
+    }
+
+    /// Renders `view` after sending waiting events. Blocks.
+    ///
+    /// # Errors
+    /// Fails when no view is visible, the session fails, or the model breaks the limits or does
+    /// not match the view's kind.
+    pub fn render(&self, view: &str) -> Result<ViewModel, ExtensionError> {
+        let kind = self.kind(view)?;
+        let model: ViewModel = self.request(
+            method::RENDER,
+            &RenderParams {
+                view: view.to_owned(),
+            },
+        )?;
+        model
+            .validate()
+            .map_err(|_| ExtensionError::InvalidResponse)?;
+        let matches = match model {
+            ViewModel::Status { .. } | ViewModel::Hidden => kind == ViewKind::Status,
+            ViewModel::Tree { .. } => kind == ViewKind::Tree,
+        };
+        if !matches {
+            return Err(ExtensionError::InvalidResponse);
+        }
+        Ok(model)
+    }
+
+    /// Reports a click on `view` or one of its tree items. Blocks.
+    ///
+    /// # Errors
+    /// Fails like [`Self::render`].
+    pub fn activate(&self, view: &str, item: Option<&str>) -> Result<Activation, ExtensionError> {
+        self.kind(view)?;
+        let activation: Activation = self.request(
+            method::ACTIVATE,
+            &ActivateParams {
+                view: view.to_owned(),
+                item: item.map(str::to_owned),
+            },
+        )?;
+        if activation
+            .message
+            .as_deref()
+            .is_some_and(|text| !ui::valid_text(text, ui::MAX_TEXT))
+        {
+            return Err(ExtensionError::InvalidResponse);
+        }
+        Ok(activation)
+    }
+
+    /// Releases the session, for example before the extension is reloaded.
+    pub fn stop(&self) {
+        let released = {
+            let mut state = self.state();
+            state.visible.clear();
+            state.queue.clear();
+            state.session.take()
+        };
+        drop(released);
+    }
+
+    fn kind(&self, view: &str) -> Result<ViewKind, ExtensionError> {
+        self.views
+            .iter()
+            .find(|spec| spec.id == view)
+            .map(|spec| spec.kind)
+            .ok_or_else(|| ExtensionError::Provider("Unknown view".into()))
+    }
+
+    fn request<T: DeserializeOwned>(
+        &self,
+        method: &str,
+        params: &impl serde::Serialize,
+    ) -> Result<T, ExtensionError> {
+        let params = serde_json::to_value(params).map_err(ExtensionError::Request)?;
+        let (session, events) = self.send_events()?.ok_or(ExtensionError::Stopped)?;
+        // Sent right behind the batch; the extension handles requests in order.
+        let call = session.call(method, params, CallOptions::within(REQUEST_DEADLINE))?;
+        if let Some(events) = events {
+            events.wait()?;
+        }
+        Ok(serde_json::from_value(call.wait()?)?)
+    }
+
+    /// Starts the session if needed and sends the waiting batch without waiting for it.
+    /// Returns `None` when no view is visible.
+    #[expect(
+        clippy::type_complexity,
+        reason = "private helper with a self-explanatory pair"
+    )]
+    fn send_events(
+        &self,
+    ) -> Result<Option<(Arc<Session>, Option<crate::session::PendingCall>)>, ExtensionError> {
+        let _sending = self.sending.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(session) = self.session()? else {
+            return Ok(None);
+        };
+        let batch = self.state().queue.take();
+        if batch.events.is_empty() {
+            return Ok(Some((session, None)));
+        }
+        let params = serde_json::to_value(&batch).map_err(ExtensionError::Request)?;
+        let call = session.call(
+            method::EVENTS,
+            params,
+            CallOptions::within(REQUEST_DEADLINE),
+        )?;
+        Ok(Some((session, Some(call))))
+    }
+
+    /// The running session, started on first use while a view is visible. A new session first
+    /// receives the visible views and the current context.
+    fn session(&self) -> Result<Option<Arc<Session>>, ExtensionError> {
+        let sink = {
+            let state = self.state();
+            if state.visible.is_empty() {
+                return Ok(None);
+            }
+            if let Some(session) = state
+                .session
+                .as_ref()
+                .filter(|session| session.is_running())
+            {
+                return Ok(Some(Arc::clone(session)));
+            }
+            state.sink.clone()
+        };
+        let config = SessionConfig {
+            required: vec![ui::CAPABILITY.to_owned()],
+            ..SessionConfig::new(ui::PURPOSE)
+        };
+        let session = self
+            .registry
+            .acquire(&self.key, || Session::start(&self.program, &config))?;
+        if let Some(sink) = sink {
+            session.on_refresh(sink);
+        }
+        let mut state = self.state();
+        if state.visible.is_empty() {
+            return Ok(None);
+        }
+        state.queue.clear();
+        let visible: Vec<String> = state.visible.iter().cloned().collect();
+        for view in visible {
+            state.queue.push(Event::Visibility {
+                view,
+                visible: true,
+            });
+        }
+        if self.topics.contains(&Topic::Project) {
+            let event = project_event(&state.context);
+            state.queue.push(event);
+        }
+        if self.topics.contains(&Topic::ActiveFile) {
+            let event = active_file_event(&state.context);
+            state.queue.push(event);
+        }
+        state.session = Some(Arc::clone(&session));
+        Ok(Some(session))
+    }
+}
+
+fn project_event(context: &WindowContext) -> Event {
+    Event::Project {
+        root: context.project.as_ref().map(|project| project.root.clone()),
+        remote: context
+            .project
+            .as_ref()
+            .is_some_and(|project| project.remote),
+    }
+}
+
+fn active_file_event(context: &WindowContext) -> Event {
+    Event::ActiveFile {
+        path: context.active_file.as_ref().map(|file| file.path.clone()),
+        language: context
+            .active_file
+            .as_ref()
+            .map(|file| file.language.clone()),
+    }
+}

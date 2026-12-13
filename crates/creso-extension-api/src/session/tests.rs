@@ -11,10 +11,12 @@ type TestResult = Result<(), Box<dyn Error>>;
 struct Recorder {
     started: Vec<String>,
     released: Vec<Handle>,
+    notifier: Option<Notifier>,
 }
 
 impl Service for &mut Recorder {
-    fn start(&mut self, purpose: &str, capabilities: &[String]) {
+    fn start(&mut self, purpose: &str, capabilities: &[String], notifier: Notifier) {
+        self.notifier = Some(notifier);
         self.started.push(purpose.to_owned());
         self.started.extend(capabilities.iter().cloned());
     }
@@ -35,6 +37,14 @@ impl Service for &mut Recorder {
             }
             "long" => Reply::Error("é".repeat(MAX_MESSAGE)),
             "blank" => Reply::Error("  ".into()),
+            "notify" => {
+                let queued = self.notifier.as_ref().is_some_and(|notifier| {
+                    notifier.refresh("files")
+                        && notifier.refresh("files")
+                        && !notifier.refresh("Bad")
+                });
+                Reply::Value(Value::Bool(queued))
+            }
             _ => Reply::Error("unknown method".into()),
         }
     }
@@ -223,4 +233,27 @@ fn names_follow_the_documented_alphabet() {
     ] {
         assert!(!valid_name(name), "{name}");
     }
+}
+
+#[test]
+fn refresh_requests_are_written_after_the_answer_and_deduplicated() -> TestResult {
+    let replies = run(
+        &[hello(&[]), request(1, "notify")],
+        &mut Recorder::default(),
+    )?;
+    assert_eq!(
+        replies.get(1..),
+        Some(
+            &[
+                ExtensionMessage::Result {
+                    id: 1,
+                    value: Value::Bool(true),
+                },
+                ExtensionMessage::Refresh {
+                    view: "files".into(),
+                },
+            ][..]
+        )
+    );
+    Ok(())
 }

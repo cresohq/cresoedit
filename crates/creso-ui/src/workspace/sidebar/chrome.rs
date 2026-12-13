@@ -44,6 +44,26 @@ impl SidebarChrome {
             ws.extensions.panel_extensions(),
             ws.extensions.active_id(),
         )
+        .with_tree_views(ws)
+    }
+
+    /// Adds one switcher button per tree view that applies in this window.
+    fn with_tree_views(mut self, ws: &CresoWorkspace) -> Self {
+        let active = ws.extensions.views.active_tree.as_ref();
+        self.extensions
+            .extend(
+                ws.extensions
+                    .views
+                    .tree_buttons()
+                    .iter()
+                    .map(|button| ExtensionButton {
+                        id: button.key.button_id(),
+                        name: button.title.clone(),
+                        icon: ExtensionIcon::Puzzle,
+                        selected: self.tab == SidebarTab::Extension && active == Some(&button.key),
+                    }),
+            );
+        self
     }
 
     fn new<'a>(

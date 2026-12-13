@@ -50,6 +50,7 @@ pub(super) fn launch(
         child: Mutex::new(Some(child)),
         grace: config.close_grace,
         outcome: Arc::default(),
+        refresh: Mutex::new(None),
     });
     let abort = |error: ExtensionError| {
         if let Some(child) = shared.end(SessionEnd::Violation("start failed"), false) {
@@ -218,6 +219,16 @@ fn deliver(shared: &Shared, message: ExtensionMessage) -> Result<(), &'static st
             (id, Err(ExtensionError::Provider(message)))
         }
         ExtensionMessage::Cancelled { id } => (id, Err(ExtensionError::Cancelled)),
+        ExtensionMessage::Refresh { view } => {
+            if !valid_name(&view) {
+                return Err("invalid refresh request");
+            }
+            let sink = shared.refresh_sink();
+            if let Some(sink) = sink {
+                sink.notify(&view);
+            }
+            return Ok(());
+        }
     };
     let delivery = shared.state().pending.complete(id, outcome);
     match delivery {

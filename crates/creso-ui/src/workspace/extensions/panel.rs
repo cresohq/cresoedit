@@ -351,11 +351,11 @@ impl CresoWorkspace {
     }
 }
 
-fn panel() -> Div {
+pub(super) fn panel() -> Div {
     div().flex().flex_col().flex_1().min_h(px(0.0)).gap_2()
 }
 
-fn header(title: &str) -> Div {
+pub(super) fn header(title: &str) -> Div {
     div().flex().items_center().gap_1().child(
         div()
             .flex_1()
@@ -366,7 +366,7 @@ fn header(title: &str) -> Div {
     )
 }
 
-fn scroll_list(id: &'static str) -> impl ParentElement + IntoElement {
+pub(super) fn scroll_list(id: &'static str) -> impl ParentElement + IntoElement {
     div()
         .id(id)
         .flex()
@@ -377,7 +377,7 @@ fn scroll_list(id: &'static str) -> impl ParentElement + IntoElement {
         .gap_0p5()
 }
 
-fn icon_button(id: &'static str, icon: IconName, tooltip: &'static str) -> Button {
+pub(super) fn icon_button(id: &'static str, icon: IconName, tooltip: &'static str) -> Button {
     Button::new(id)
         .icon(Icon::new(icon))
         .tooltip(tooltip)

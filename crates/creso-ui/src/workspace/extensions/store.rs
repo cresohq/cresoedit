@@ -151,8 +151,9 @@ impl CresoWorkspace {
                 if color_picker_was_enabled || ws.color_picker_enabled() {
                     ws.refresh_all_color_previews(window, cx);
                 }
+                super::views::rebuild_extension_views(ws, cx);
                 if ws.sidebar_tab == super::SidebarTab::Extension
-                    && ws.extensions.active_extension().is_none()
+                    && !ws.extensions.has_active_panel()
                 {
                     ws.open_extensions_manager(window, cx);
                 }

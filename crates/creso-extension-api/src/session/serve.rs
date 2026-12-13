@@ -1,19 +1,18 @@
 //! Extension side of a session: handshake, ordered dispatch and cooperative cancellation.
 
-use std::collections::{HashSet, VecDeque};
+mod inbox;
+
 use std::io::{self, BufRead, BufReader, Read, Write};
-use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
+pub use self::inbox::Notifier;
+use self::inbox::{Inbox, Input, READ_AHEAD, Step};
 use super::{
     ExtensionMessage, Handle, HostMessage, MAX_LINE, MAX_MESSAGE, VERSION, negotiate, valid_name,
 };
-
-/// Host messages read ahead while a request runs. A full buffer stops reading stdin, so a busy
-/// extension pushes back on the host instead of buffering without limit.
-const READ_AHEAD: usize = 64;
 
 /// One request, as handed to [`Service::call`].
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -45,9 +44,10 @@ pub enum Reply {
 
 /// Behavior of a session extension.
 pub trait Service {
-    /// Called once after a successful handshake with the negotiated capabilities.
-    fn start(&mut self, purpose: &str, capabilities: &[String]) {
-        let _ = (purpose, capabilities);
+    /// Called once after a successful handshake with the negotiated capabilities. Keep
+    /// `notifier` to ask the host for renders from other threads, for example a file watcher.
+    fn start(&mut self, purpose: &str, capabilities: &[String], notifier: Notifier) {
+        let _ = (purpose, capabilities, notifier);
     }
 
     /// Handles one request. Long work should check [`Context::is_cancelled`] regularly.
@@ -74,75 +74,6 @@ impl Context<'_> {
     }
 }
 
-#[derive(Debug)]
-struct Inbox {
-    receiver: Receiver<io::Result<HostMessage>>,
-    queued: VecDeque<HostMessage>,
-    /// Cancelled ids of the running request and of queued requests.
-    cancelled: HashSet<u64>,
-    current: Option<u64>,
-    /// No more messages will arrive: shutdown, end of input or a read error.
-    closed: bool,
-    /// The host asked the process to exit; queued requests are dropped unanswered.
-    shutdown: bool,
-    error: Option<io::Error>,
-}
-
-impl Inbox {
-    /// Moves everything that has arrived into the queue and records cancellations.
-    fn poll(&mut self) {
-        // Stop draining when the queue is full, so the read-ahead limit keeps pushing back.
-        while !self.closed && self.queued.len() < READ_AHEAD {
-            match self.receiver.try_recv() {
-                Ok(message) => self.accept(message),
-                Err(TryRecvError::Empty) => return,
-                Err(TryRecvError::Disconnected) => self.closed = true,
-            }
-        }
-    }
-
-    /// Waits for the next message to dispatch.
-    fn next(&mut self) -> Option<HostMessage> {
-        loop {
-            if let Some(message) = self.queued.pop_front() {
-                return Some(message);
-            }
-            if self.closed {
-                return None;
-            }
-            match self.receiver.recv() {
-                Ok(message) => self.accept(message),
-                Err(_) => self.closed = true,
-            }
-        }
-    }
-
-    fn accept(&mut self, message: io::Result<HostMessage>) {
-        match message {
-            Ok(HostMessage::Cancel { id }) => {
-                // Only remember ids that can still be answered, so the set stays bounded.
-                let known = self.current == Some(id)
-                    || self.queued.iter().any(
-                        |queued| matches!(queued, HostMessage::Request { id: other, .. } if *other == id),
-                    );
-                if known {
-                    self.cancelled.insert(id);
-                }
-            }
-            Ok(HostMessage::Shutdown) => {
-                self.shutdown = true;
-                self.closed = true;
-                self.queued.clear();
-            }
-            Ok(message) => self.queued.push_back(message),
-            Err(error) => {
-                self.error = Some(error);
-                self.closed = true;
-            }
-        }
-    }
-}
-
 /// Serves a session on stdin and stdout. Call this from the extension's `main`.
 ///
 /// `supported` lists the capabilities this extension implements. Returns after a shutdown
@@ -165,33 +96,34 @@ pub fn serve_io(
     mut service: impl Service,
 ) -> io::Result<()> {
     let (sender, receiver) = mpsc::sync_channel(READ_AHEAD);
+    let notifier = Notifier(sender.clone());
     std::thread::Builder::new()
         .name("creso-session-stdin".into())
         .spawn(move || {
             let mut reader = BufReader::new(input);
             loop {
-                let message = match read_message(&mut reader) {
-                    Ok(Some(message)) => Ok(message),
-                    Ok(None) => break,
-                    Err(error) => Err(error),
+                let input = match read_message(&mut reader) {
+                    Ok(Some(message)) => Input::Host(Ok(message)),
+                    // An explicit end, because live notifiers keep the channel open.
+                    Ok(None) => Input::End,
+                    Err(error) => Input::Host(Err(error)),
                 };
-                let stop = message.is_err();
-                if sender.send(message).is_err() || stop {
+                let stop = !matches!(input, Input::Host(Ok(_)));
+                if sender.send(input).is_err() || stop {
                     break;
                 }
             }
         })?;
-    let mut inbox = Inbox {
-        receiver,
-        queued: VecDeque::new(),
-        cancelled: HashSet::new(),
-        current: None,
-        closed: false,
-        shutdown: false,
-        error: None,
-    };
-    handshake(&mut inbox, &mut output, supported, &mut service)?;
-    while let Some(message) = inbox.next() {
+    let mut inbox = Inbox::new(receiver);
+    handshake(&mut inbox, &mut output, supported, &mut service, notifier)?;
+    while let Some(step) = inbox.next() {
+        let message = match step {
+            Step::Refresh(view) => {
+                write(&mut output, &ExtensionMessage::Refresh { view })?;
+                continue;
+            }
+            Step::Host(message) => message,
+        };
         match message {
             HostMessage::Request {
                 id,
@@ -255,12 +187,13 @@ fn handshake(
     output: &mut impl Write,
     supported: &[&str],
     service: &mut impl Service,
+    notifier: Notifier,
 ) -> io::Result<()> {
     let Some(HostMessage::Hello {
         api_version,
         purpose,
         capabilities,
-    }) = inbox.next()
+    }) = inbox.next_host()
     else {
         return Err(inbox
             .error
@@ -282,7 +215,7 @@ fn handshake(
     if api_version != VERSION {
         return Err(invalid("incompatible host session API"));
     }
-    service.start(&purpose, &accepted);
+    service.start(&purpose, &accepted, notifier);
     Ok(())
 }
 

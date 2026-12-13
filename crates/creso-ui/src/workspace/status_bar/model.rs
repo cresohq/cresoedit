@@ -79,6 +79,8 @@ pub(super) struct StatusBarModel {
     /// Star count of the project's GitHub repository (GitHub Stars extension).
     pub github_stars: Option<crate::workspace::github_stars::StarsBadge>,
     pub extension_buttons: Arc<[super::super::extensions::StatusCommand]>,
+    /// Status items of session extensions (`ui.views`).
+    pub extension_views: Arc<[super::super::extensions::views::model::ViewStatusItem]>,
     /// SSH host of a remote project, always shown so remote files are never mistaken for local.
     pub remote: Option<crate::workspace::remote_project::RemoteStatus>,
     pub notice: Option<StatusNotice>,
@@ -126,6 +128,7 @@ impl StatusBarModel {
                 .flatten(),
             github_stars: crate::workspace::github_stars::badge(ws),
             extension_buttons: ws.addon_buttons(),
+            extension_views: ws.extensions.views.status_items(),
             remote: ws.explorer.remote.status.clone(),
             notice: ws.status.notice.clone().filter(|_| items.status_message),
             theme_name: items.theme.then(|| {
