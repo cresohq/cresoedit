@@ -1,11 +1,24 @@
-//! Copy absolute / project-relative paths from Explorer and editor tab context menus.
+//! Copy absolute / project-relative paths from Explorer and editor tab context menus, and
+//! `path:line` locations from the editor gutter.
 
 use std::path::{Path, PathBuf};
 
-use gpui_kit::{ClipboardItem, Context, Window};
+use creso_core::{Document, DocumentId};
+use gpui_kit::{Action, ClipboardItem, Context, Window};
 
 use super::CresoWorkspace;
 use crate::actions::{CopyAbsolutePath, CopyRelativePath};
+
+/// Copies the location of a gutter line (`path:line`) of an open document.
+#[derive(Action, Clone, Debug, PartialEq, Eq)]
+#[action(namespace = creso, no_json)]
+pub(crate) struct CopyPathWithLine {
+    pub(crate) doc_id: DocumentId,
+    /// One-based logical line.
+    pub(crate) line: usize,
+    /// Project-relative instead of absolute path.
+    pub(crate) relative: bool,
+}
 
 /// Absolute filesystem path suitable for the clipboard (canonical when resolvable).
 #[expect(
@@ -13,10 +26,9 @@ use crate::actions::{CopyAbsolutePath, CopyRelativePath};
     reason = "legacy UI-thread I/O: realpath per copied path on the Copy Path action"
 )]
 pub(crate) fn absolute_path_text(path: &Path) -> String {
-    path.canonicalize()
-        .unwrap_or_else(|_| path.to_path_buf())
-        .display()
-        .to_string()
+    absolute_text_with(path, |p| {
+        p.canonicalize().unwrap_or_else(|_| p.to_path_buf())
+    })
 }
 
 /// Path relative to `project_root` when possible; otherwise the absolute path.
@@ -25,17 +37,57 @@ pub(crate) fn absolute_path_text(path: &Path) -> String {
     reason = "legacy UI-thread I/O: realpath per copied path on the Copy Path action"
 )]
 pub(crate) fn relative_path_text(path: &Path, project_root: Option<&Path>) -> String {
+    relative_text_with(path, project_root, |p| {
+        p.canonicalize().unwrap_or_else(|_| p.to_path_buf())
+    })
+}
+
+/// `path` as `canonicalize` resolves it.
+fn absolute_text_with(path: &Path, canonicalize: impl Fn(&Path) -> PathBuf) -> String {
+    canonicalize(path).display().to_string()
+}
+
+/// `path` relative to `project_root`, also when only their resolved forms share the prefix;
+/// otherwise the resolved absolute path.
+fn relative_text_with(
+    path: &Path,
+    project_root: Option<&Path>,
+    canonicalize: impl Fn(&Path) -> PathBuf,
+) -> String {
     if let Some(root) = project_root {
         if let Ok(rel) = path.strip_prefix(root) {
             return rel.display().to_string();
         }
-        let absolute = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
-        let root_canon = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+        let absolute = canonicalize(path);
+        let root_canon = canonicalize(root);
         if let Ok(rel) = absolute.strip_prefix(&root_canon) {
             return rel.display().to_string();
         }
+        return absolute.display().to_string();
     }
-    absolute_path_text(path)
+    absolute_text_with(path, canonicalize)
+}
+
+/// `path_text:line`, the location form editors, terminals and agents understand.
+fn with_line(path_text: &str, line: usize) -> String {
+    format!("{path_text}:{line}")
+}
+
+/// Clipboard text for line `line` (one-based) of `path`, absolute or relative to `project_root`.
+#[expect(clippy::disallowed_methods, reason = "runs on the background executor")]
+fn resolve_line_location(
+    path: &Path,
+    project_root: Option<&Path>,
+    line: usize,
+    relative: bool,
+) -> String {
+    let canonicalize = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
+    let text = if relative {
+        relative_text_with(path, project_root, canonicalize)
+    } else {
+        absolute_text_with(path, canonicalize)
+    };
+    with_line(&text, line)
 }
 
 fn join_path_texts(texts: impl IntoIterator<Item = String>) -> String {
@@ -104,44 +156,47 @@ impl CresoWorkspace {
         });
         cx.notify();
     }
+
+    pub(in crate::workspace) fn on_copy_path_with_line(
+        &mut self,
+        action: &CopyPathWithLine,
+        _window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(path) = self
+            .tabs
+            .document(action.doc_id)
+            .and_then(Document::path)
+            .map(Path::to_path_buf)
+        else {
+            return;
+        };
+        let project_root = self
+            .explorer
+            .tree
+            .as_ref()
+            .map(|tree| tree.root_path.clone());
+        let CopyPathWithLine { line, relative, .. } = *action;
+        cx.spawn(async move |this, cx| {
+            let text = cx
+                .background_executor()
+                .spawn(async move {
+                    resolve_line_location(&path, project_root.as_deref(), line, relative)
+                })
+                .await;
+            let _ = this.update(cx, |ws, cx| {
+                cx.write_to_clipboard(ClipboardItem::new_string(text));
+                ws.set_info(String::from(if relative {
+                    "Copied relative path with line"
+                } else {
+                    "Copied path with line"
+                }));
+                cx.notify();
+            });
+        })
+        .detach();
+    }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn absolute_path_keeps_full_location() {
-        let path = Path::new("/Users/dev/project/src/main.rs");
-        assert_eq!(absolute_path_text(path), path.display().to_string());
-    }
-
-    #[test]
-    fn relative_path_strips_project_root() {
-        let root = Path::new("/Users/dev/project");
-        let path = root.join("src/main.rs");
-        assert_eq!(
-            relative_path_text(&path, Some(root)),
-            String::from("src/main.rs")
-        );
-    }
-
-    #[test]
-    fn relative_path_falls_back_outside_project() {
-        let root = Path::new("/Users/dev/project");
-        let path = Path::new("/tmp/notes.txt");
-        assert_eq!(
-            relative_path_text(path, Some(root)),
-            absolute_path_text(path)
-        );
-        assert_eq!(relative_path_text(path, None), absolute_path_text(path));
-    }
-
-    #[test]
-    fn join_path_texts_uses_newlines() {
-        assert_eq!(
-            join_path_texts([String::from("src/a.rs"), String::from("src/b.rs"),]),
-            "src/a.rs\nsrc/b.rs"
-        );
-    }
-}
+mod tests;

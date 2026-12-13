@@ -787,6 +787,17 @@ impl InputPresentation {
 impl<M: InputModeKind> EventEmitter<InputEvent> for InputBaseState<M> {}
 impl<M: InputModeKind> EventEmitter<InputEditsEvent> for InputBaseState<M> {}
 
+/// CresoEdit patch: whether a right-click landed on the gutter rather than the text.
+fn is_gutter_hit(hit: Option<InputHit>) -> bool {
+    matches!(
+        hit,
+        Some(InputHit {
+            area: InputHitArea::Gutter { .. },
+            ..
+        })
+    )
+}
+
 impl<M: InputModeKind> InputBaseState<M> {
     #[doc(hidden)]
     pub fn cursor_layout(&self) -> Option<(Bounds<Pixels>, Pixels)> {
@@ -2765,11 +2776,14 @@ impl<M: InputModeKind> InputBaseState<M> {
 
         self.context_menu_offset = Some(offset);
         self.context_menu_hit = hit;
-        if !self.active_selection().contains(offset) {
+        // CresoEdit patch: a right-click on the gutter keeps the selection and
+        // asks for no definition hover at the start of the row.
+        let on_gutter = is_gutter_hit(hit);
+        if !on_gutter && !self.active_selection().contains(offset) {
             self.move_to(offset, None, cx);
         }
 
-        if self.is_code_editor() {
+        if self.is_code_editor() && !on_gutter {
             M::on_hover_definition(self, offset, window, cx);
         }
 
@@ -3037,7 +3051,8 @@ impl<M: InputModeKind> InputBaseState<M> {
         if event.button == MouseButton::Right {
             if self.enable_context_menu {
                 let hit = self.hit_test(event.position);
-                if !self.active_selection().contains(offset) {
+                // CresoEdit patch: a right-click on the gutter keeps the selection.
+                if !is_gutter_hit(hit) && !self.active_selection().contains(offset) {
                     self.move_to(offset, None, cx);
                 }
                 self.pending_context_menu = Some((event.position, offset, hit));

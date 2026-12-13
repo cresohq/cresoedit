@@ -4,8 +4,9 @@ use crate::workspace::render_cx::RenderCx;
 use creso_core::{Document, DocumentId, LanguageId, PaneId};
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::input::{
-    Copy, Cut, Editor, GoToDefinition, Paste, SelectAll, ToggleCodeActions,
+    Copy, Cut, EditorState, GoToDefinition, Paste, SelectAll, ToggleCodeActions,
 };
+use gpui_kit::component::native_menu::NativeMenu;
 use gpui_kit::component::text::{TextView, TextViewState};
 use gpui_kit::{
     Action, AnyElement, AppContext, Context, Entity, InteractiveElement, IntoElement,
@@ -47,6 +48,33 @@ fn is_markdown(doc: &Document) -> bool {
                 .is_some_and(|path| LanguageId::from_path(path) == LanguageId::Markdown))
 }
 
+/// The text right-click menu of a Markdown editor, which adds Open Markdown Preview.
+pub(super) fn markdown_editor_menu(
+    menu: NativeMenu,
+    state: &EditorState,
+    preview: OpenMarkdownPreview,
+) -> NativeMenu {
+    let no_selection = state.selected_range().is_empty();
+    menu.menu_with_disabled(
+        "Go to Definition",
+        state.lsp().definition_provider.is_none(),
+        Box::new(GoToDefinition),
+    )
+    .menu_with_disabled(
+        "Show Code Actions",
+        state.lsp().code_action_providers.is_empty(),
+        Box::new(ToggleCodeActions),
+    )
+    .separator()
+    .menu_with_disabled("Cut", no_selection, Box::new(Cut))
+    .menu_with_disabled("Copy", no_selection, Box::new(Copy))
+    .menu("Paste", Box::new(Paste))
+    .separator()
+    .menu("Select All", Box::new(SelectAll))
+    .separator()
+    .menu("Open Markdown Preview", Box::new(preview))
+}
+
 impl CresoWorkspace {
     pub(crate) fn open_markdown_preview(
         &mut self,
@@ -62,44 +90,16 @@ impl CresoWorkspace {
         preview_id
     }
 
-    pub(crate) fn with_markdown_preview_menu(
+    /// The Open Markdown Preview action of `source_id` in `pane_id`, when it shows Markdown.
+    pub(super) fn markdown_preview_action(
         &self,
-        editor: Editor,
         pane_id: PaneId,
         source_id: DocumentId,
-    ) -> Editor {
-        let Some(slot) = self.editors.get(&source_id) else {
-            return editor;
-        };
-        if !self.tabs.document(source_id).is_some_and(is_markdown) {
-            return editor;
-        }
-        let state = slot.state.clone();
-        editor.context_menu(move |menu, _, cx| {
-            let state = state.read(cx);
-            let no_selection = state.selected_range().is_empty();
-            menu.menu_with_disabled(
-                "Go to Definition",
-                state.lsp().definition_provider.is_none(),
-                Box::new(GoToDefinition),
-            )
-            .menu_with_disabled(
-                "Show Code Actions",
-                state.lsp().code_action_providers.is_empty(),
-                Box::new(ToggleCodeActions),
-            )
-            .separator()
-            .menu_with_disabled("Cut", no_selection, Box::new(Cut))
-            .menu_with_disabled("Copy", no_selection, Box::new(Copy))
-            .menu("Paste", Box::new(Paste))
-            .separator()
-            .menu("Select All", Box::new(SelectAll))
-            .separator()
-            .menu(
-                "Open Markdown Preview",
-                Box::new(OpenMarkdownPreview { pane_id, source_id }),
-            )
-        })
+    ) -> Option<OpenMarkdownPreview> {
+        self.tabs
+            .document(source_id)
+            .is_some_and(is_markdown)
+            .then_some(OpenMarkdownPreview { pane_id, source_id })
     }
 
     pub(super) fn on_open_markdown_preview(

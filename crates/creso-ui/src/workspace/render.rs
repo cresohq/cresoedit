@@ -324,6 +324,7 @@ impl CresoWorkspace {
             .on_action(cx.listener(Self::on_sidebar_copy))
             .on_action(cx.listener(Self::on_copy_absolute_path))
             .on_action(cx.listener(Self::on_copy_relative_path))
+            .on_action(cx.listener(Self::on_copy_path_with_line))
             .on_action(cx.listener(Self::on_sidebar_paste))
             .on_action(cx.listener(Self::on_sidebar_duplicate))
             .on_action(cx.listener(Self::on_git_stage_selected))

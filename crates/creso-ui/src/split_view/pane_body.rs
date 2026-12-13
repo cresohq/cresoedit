@@ -1,3 +1,4 @@
+use crate::workspace::editor_context_menu::with_editor_context_menu;
 use crate::workspace::render_cx::RenderCx;
 use crate::workspace::{CresoWorkspace, navigation};
 use creso_core::{Document, DocumentId, PaneId};
@@ -68,7 +69,7 @@ impl CresoWorkspace {
             || self.render_welcome_screen(cx).into_any_element(),
             |slot| {
                 let editor =
-                    self.with_markdown_preview_menu(Editor::new(&slot.state), pane_id, doc_id);
+                    with_editor_context_menu(self, Editor::new(&slot.state), pane_id, doc_id);
                 let editor_area = self.render_editor_area(pane_id, doc_id, editor, &slot.state, cx);
                 let body = div()
                     .flex()
