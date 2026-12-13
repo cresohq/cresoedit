@@ -43,6 +43,7 @@ pub(crate) struct SearchOptions {
 
 /// One open file.
 pub(crate) struct HexDoc {
+    pub(crate) recovery: bool,
     pub(crate) buffer: HexBuffer,
     pub(crate) cursor: HexCursor,
     /// Typing inserts bytes instead of overwriting them.
@@ -64,6 +65,7 @@ impl HexDoc {
 
     pub(crate) fn with_buffer(buffer: HexBuffer) -> Self {
         Self {
+            recovery: false,
             buffer,
             cursor: HexCursor::default(),
             insert: false,
@@ -92,6 +94,7 @@ impl HexDoc {
     pub(crate) fn layout(&self) -> Layout {
         let digits = RowLayout::for_len(self.len()).digits();
         Layout {
+            recovery_format: self.recovery.then(|| "hex.v1".into()),
             rows: row_count(self.len()),
             columns: columns(),
             row_header_width: u16::try_from(digits).unwrap_or(16),

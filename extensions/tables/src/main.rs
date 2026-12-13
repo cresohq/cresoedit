@@ -44,7 +44,7 @@ impl Tables {
             let open: OpenParams = decode(request.params)?;
             let path = Path::new(&open.path);
             if open.editor == "workbook" {
-                let book = workbook::Book::open(path)?;
+                let book = workbook::Book::open(path, open.recovery)?;
                 let layout = book.layout();
                 self.documents
                     .insert(handle, Document::Workbook(Box::new(book)));

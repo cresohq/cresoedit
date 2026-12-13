@@ -172,6 +172,14 @@ fn undo_and_redo_follow_the_saved_state() -> TestResult {
     assert!(!session.is_dirty() && session.undo().is_none());
     assert_eq!(session.redo(), Some(0));
     assert!(session.is_dirty());
+    assert_eq!(session.history_position(), 1);
+    session.note_save_boundary(None);
+    assert!(!session.is_dirty());
+    assert!(session.results_may_be_stale());
+    assert_eq!(session.redo(), Some(0));
+    assert!(session.is_dirty());
+    assert_eq!(session.undo(), Some(0));
+    assert!(!session.is_dirty());
     assert!(
         !session.set_cells(0, &[(1, 0, "Apricot".into())])?,
         "same value is no edit"

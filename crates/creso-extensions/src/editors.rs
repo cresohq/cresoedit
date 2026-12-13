@@ -14,6 +14,8 @@ pub use creso_extension_api::editors::{
     Align, Cell, CellText, Changed, Column, Effect, Input, Layout, Modifiers, Prompt, Replacement,
     Row, Rows, Selection, Shortcut, Style, TextUpdate, Tone, Tool, Transaction,
 };
+mod recovery;
+pub use recovery::Recovery;
 mod text;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -107,6 +109,7 @@ impl EditorContribution {
 /// The custom editors of one extension in one window.
 #[derive(Debug)]
 pub struct ExtensionEditors {
+    recovery: bool,
     key: SessionKey,
     program: SessionProgram,
     editors: Vec<EditorContribution>,
@@ -123,6 +126,7 @@ impl ExtensionEditors {
         registry: Arc<SessionRegistry>,
     ) -> Self {
         Self {
+            recovery: false,
             key: SessionKey {
                 window,
                 extension_id: extension_id.to_owned(),
@@ -132,6 +136,13 @@ impl ExtensionEditors {
             editors: editors.to_vec(),
             registry,
         }
+    }
+
+    /// Request in-memory recovery for new file handles. Off by default.
+    #[must_use]
+    pub const fn with_recovery(mut self, enabled: bool) -> Self {
+        self.recovery = enabled;
+        self
     }
 
     /// Package id of the extension.
@@ -151,6 +162,25 @@ impl ExtensionEditors {
     /// Fails for an unknown editor, a session that cannot start, a refused file and an invalid
     /// layout.
     pub fn open(&self, editor: &str, path: &str) -> Result<(OpenDocument, Layout), ExtensionError> {
+        let requested = self.recovery
+            && self
+                .editors
+                .iter()
+                .any(|e| e.id == editor && !e.text_buffer);
+        let before = requested.then(|| recovery::Version::at(path)).flatten();
+        let (mut document, layout) = self.open_handle(editor, path, requested)?;
+        if requested && let Some(format) = &layout.recovery_format {
+            document.recovery = Some(Recovery::new(&self.key, editor, path, format, before)?);
+        }
+        Ok((document, layout))
+    }
+
+    fn open_handle(
+        &self,
+        editor: &str,
+        path: &str,
+        recovery: bool,
+    ) -> Result<(OpenDocument, Layout), ExtensionError> {
         let Some(contribution) = self.editors.iter().find(|known| known.id == editor) else {
             return Err(ExtensionError::Provider(format!("Unknown editor {editor}")));
         };
@@ -163,12 +193,14 @@ impl ExtensionEditors {
             .acquire(&self.key, || Session::start(&self.program, &config))?;
         let handle = session.open_handle()?;
         let document = OpenDocument {
+            recovery: None,
             text_buffer: contribution.text_buffer,
             session,
             handle,
             busy: Mutex::new(()),
         };
         let params = OpenParams {
+            recovery,
             editor: editor.to_owned(),
             path: path.to_owned(),
         };
@@ -181,6 +213,7 @@ impl ExtensionEditors {
 /// One open file. Dropping it releases the handle; the last one ends the session.
 #[derive(Debug)]
 pub struct OpenDocument {
+    recovery: Option<Recovery>,
     text_buffer: bool,
     session: Arc<Session>,
     handle: ResourceHandle,
@@ -189,6 +222,16 @@ pub struct OpenDocument {
 }
 
 impl OpenDocument {
+    /// Keep a cheap reference in the tab across process loss. Holds no process or handle.
+    pub fn recovery(&self) -> Option<Recovery> {
+        self.recovery.clone()
+    }
+
+    /// The channel closes when this document or its process ends. Subscribe once per tab.
+    pub fn watch_end(&self) -> async_channel::Receiver<()> {
+        self.handle.watch_end()
+    }
+
     fn request<T: DeserializeOwned>(
         &self,
         method: &str,
@@ -260,11 +303,17 @@ impl OpenDocument {
             selection,
             visible_rows,
         };
+        if self.recovery.is_some() {
+            recovery::check_size(&params)?;
+        }
         let effect: Effect = self.request(method::INPUT, &params, deadline)?;
         if effect.transaction.is_some() && !self.text_buffer {
             return Err(invalid("unexpected text transaction"));
         }
         validate_effect(&effect)?;
+        if let (Some(journal), Some(action)) = (&self.recovery, &effect.recovery) {
+            journal.record(params, action)?;
+        }
         Ok(effect)
     }
 
@@ -280,8 +329,14 @@ impl OpenDocument {
         let params = SaveParams {
             path: path.map(str::to_owned),
         };
+        if let Some(journal) = &self.recovery {
+            journal.check_save(path)?;
+        }
         let effect: Effect = self.request(method::SAVE, &params, FILE_DEADLINE)?;
         validate_effect(&effect)?;
+        if let Some(journal) = &self.recovery {
+            journal.saved(path);
+        }
         Ok(effect)
     }
 
@@ -297,6 +352,9 @@ impl OpenDocument {
         let layout: Layout =
             self.request(method::RELOAD, &serde_json::Value::Null, FILE_DEADLINE)?;
         validate_layout(&layout)?;
+        if let Some(journal) = &self.recovery {
+            journal.reset()?;
+        }
         Ok(layout)
     }
 

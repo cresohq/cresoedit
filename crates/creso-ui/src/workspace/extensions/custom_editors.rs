@@ -11,7 +11,7 @@ use crate::workspace::custom_editor::OfferedEditors;
 
 /// Replaces the offered editors after the add-on inventory changed. Starts no process, and
 /// does nothing while no extension offers editors.
-pub(super) fn rebuild(ws: &mut CresoWorkspace, cx: &mut App) {
+pub(in crate::workspace) fn rebuild(ws: &mut CresoWorkspace, cx: &mut App) {
     let tabs = &ws.extensions.custom_editors;
     let registry = tabs.registry();
     let window = ws.window_id.as_u64();
@@ -26,13 +26,16 @@ pub(super) fn rebuild(ws: &mut CresoWorkspace, cx: &mut App) {
                 Some(OfferedEditors {
                     name: addon.manifest.name.clone(),
                     version: addon.manifest.version.to_string(),
-                    editors: Arc::new(ExtensionEditors::new(
-                        window,
-                        &addon.manifest.id,
-                        runtime.session_program(),
-                        runtime.editors(),
-                        Arc::clone(&registry),
-                    )),
+                    editors: Arc::new(
+                        ExtensionEditors::new(
+                            window,
+                            &addon.manifest.id,
+                            runtime.session_program(),
+                            runtime.editors(),
+                            Arc::clone(&registry),
+                        )
+                        .with_recovery(ws.config.extension_editor_recovery),
+                    ),
                 })
             }
             _ => None,

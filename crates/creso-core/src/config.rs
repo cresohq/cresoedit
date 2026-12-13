@@ -251,6 +251,8 @@ pub struct AppConfig {
     pub image_toolbar_position: ImageToolbarPosition,
     /// Whether a video tab starts playing as soon as it is shown (off by default).
     pub autoplay_videos: bool,
+    /// Keep confirmed edits in memory for recovery of newly opened extension file tabs.
+    pub extension_editor_recovery: bool,
     /// Visibility toggles for items in the bottom status bar.
     pub status_bar: StatusBarItems,
     /// Dictation backend: OS recognizer or local Whisper.
@@ -391,6 +393,7 @@ impl Default for AppConfig {
             preview_tabs: true,
             image_toolbar_position: ImageToolbarPosition::Top,
             autoplay_videos: false,
+            extension_editor_recovery: false,
             status_bar: StatusBarItems::default(),
             speech_engine: SpeechEngine::default(),
             speech_model: String::from("base-q5_1"),

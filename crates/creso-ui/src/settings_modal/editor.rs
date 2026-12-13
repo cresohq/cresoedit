@@ -55,10 +55,27 @@ impl CresoWorkspace {
             )
         });
 
+        let mut extensions = SettingsSection::new("Extension editors", query, &["extensions"]);
+        extensions.row("Recover unsaved edits", &["crash", "recovery", "hex", "tables"], |label| {
+            let enabled = self.config.extension_editor_recovery;
+            self.render_setting_row(
+                label,
+                "Keep edits in memory if a supported extension stops. Applies to newly opened tabs.",
+                Self::render_pill_choice(
+                    "settings-extension-editor-recovery",
+                    if enabled { "On" } else { "Off" },
+                    enabled,
+                    cx,
+                    |this, _, cx| this.toggle_extension_editor_recovery(cx),
+                ),
+                cx,
+            )
+        });
         settings_page([
             text.finish(muted),
             self.render_settings_tab_bar_rows(query, cx),
             previews.finish(muted),
+            extensions.finish(muted),
             self.render_settings_languages(query, cx),
         ])
     }

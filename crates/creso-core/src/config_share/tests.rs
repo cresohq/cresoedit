@@ -8,7 +8,9 @@ use crate::{AppConfig, GitProfile, SCHEMA_VERSION};
 
 #[test]
 fn render_toml_keeps_share_block_before_dont_share() -> Result<(), Box<dyn Error>> {
+    assert!(!AppConfig::default().extension_editor_recovery);
     let mut cfg = AppConfig {
+        extension_editor_recovery: true,
         theme_id: "creso-abyssal".into(),
         font_size: 12.0,
         sidebar_width: 300.0,
@@ -38,6 +40,7 @@ fn render_toml_keeps_share_block_before_dont_share() -> Result<(), Box<dyn Error
     let local = &rendered[dont_at..];
     assert!(share.contains("creso-abyssal"));
     assert!(share.contains("routines_enabled = true"));
+    assert!(share.contains("extension_editor_recovery = true"));
     assert!(share.contains("git = {") || share.contains("git={"));
     assert!(share.contains("status_bar = {") || share.contains("status_bar={"));
     assert!(share.contains("jira"));
@@ -56,6 +59,7 @@ fn render_toml_keeps_share_block_before_dont_share() -> Result<(), Box<dyn Error
     let loaded: AppConfig = toml::from_str(&rendered)?;
     assert_eq!(loaded.schema_version, SCHEMA_VERSION);
     assert_eq!(loaded.theme_id, cfg.theme_id);
+    assert!(loaded.extension_editor_recovery);
     assert!((loaded.font_size - cfg.font_size).abs() < f32::EPSILON);
     assert!((loaded.sidebar_width - cfg.sidebar_width).abs() < f32::EPSILON);
     assert!((loaded.ui_scale - cfg.ui_scale).abs() < f32::EPSILON);

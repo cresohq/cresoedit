@@ -110,7 +110,7 @@ impl CustomEditorTabs {
             let reason = match current {
                 None => "The extension for this tab was turned off or removed.",
                 Some(provider) if provider.version != old.version => {
-                    "The extension for this tab was updated. Close and reopen the tab."
+                    "The extension for this tab was updated."
                 }
                 Some(_) => {
                     if !open.contains(id) {
@@ -123,8 +123,30 @@ impl CustomEditorTabs {
             self.registry.stop_extension(id);
             for (view, _) in self.views.values() {
                 if view.read(cx).extension_id() == id {
-                    view.update(cx, |view, cx| view.stop(reason, cx));
+                    view.update(cx, |view, cx| {
+                        view.available = false;
+                        view.request_stop(reason, cx);
+                    });
                 }
+            }
+        }
+        // A stopped tab keeps its original editor id and pending edits, never a fallback
+        // editor. Only a matching contribution can offer a user-initiated retry.
+        for (view, _) in self.views.values() {
+            let tab = view.read(cx);
+            if !tab.available
+                && let Some(provider) = self.providers.iter().find(|provider| {
+                    provider.editors.extension_id() == tab.extension_id()
+                        && provider.editors.editors().iter().any(|entry| {
+                            entry.id == tab.editor && entry.text_buffer == tab.text.is_some()
+                        })
+                })
+            {
+                view.update(cx, |tab, cx| {
+                    tab.editors = Arc::clone(&provider.editors);
+                    tab.available = true;
+                    cx.notify();
+                });
             }
         }
     }

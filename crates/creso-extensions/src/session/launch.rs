@@ -46,6 +46,7 @@ pub(super) fn launch(
             ended: None,
             last_handle: 0,
             handles: HashSet::new(),
+            watchers: std::collections::HashMap::new(),
             unsent: Vec::new(),
         }),
         child: Mutex::new(Some(child)),

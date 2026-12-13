@@ -89,14 +89,18 @@ fn motion(key: &str, modifiers: Modifiers, page: u64) -> Option<Motion> {
     })
 }
 
+fn page_size(visible_rows: u32) -> u64 {
+    match visible_rows {
+        0 => DEFAULT_PAGE,
+        rows => u64::from(rows).saturating_sub(1).max(1),
+    }
+}
+
 impl HexDoc {
     /// Applies `params` and says what the host draws again.
     pub(crate) fn input(&mut self, params: InputParams) -> Effect {
-        let page = match params.visible_rows {
-            0 => DEFAULT_PAGE,
-            rows => u64::from(rows).saturating_sub(1).max(1),
-        };
         let before_len = self.len();
+        let cursor = self.cursor;
         let was_dirty = self.buffer.is_dirty();
         let before_rows = self.marked_rows();
         let mut effect = Effect::default();
@@ -113,7 +117,7 @@ impl HexDoc {
                 }
                 "escape" => self.cursor.anchor = None,
                 _ => {
-                    if let Some(motion) = motion(&key, modifiers, page) {
+                    if let Some(motion) = motion(&key, modifiers, page_size(params.visible_rows)) {
                         let target = moved(self.cursor.offset, motion, self.len());
                         self.cursor.move_to(target, modifiers.shift);
                     }
@@ -164,6 +168,9 @@ impl HexDoc {
         let len = self.len();
         self.cursor.clamp(len);
         if change.is_some() {
+            effect.recovery = self
+                .recovery
+                .then(|| crate::recovery::record(cursor, self.insert));
             self.found = None;
             self.overwrite_next = None;
             layout |= self.confirm_reload || was_dirty != self.buffer.is_dirty();
@@ -224,6 +231,9 @@ impl HexDoc {
             Ok(buffer) => {
                 self.replace_buffer(buffer);
                 Effect {
+                    recovery: self
+                        .recovery
+                        .then_some(creso_extension_api::editors::RecoveryAction::Reset),
                     layout: Some(self.layout()),
                     selection: Some(self.selection()),
                     changed: Changed::All,

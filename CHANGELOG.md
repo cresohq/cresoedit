@@ -13,6 +13,8 @@ new version heading.
 
 ### Editor
 
+- New: Turn on **Settings → Editor → Extension editors → Recover unsaved edits** to restore confirmed changes in Hex Editor and Excel tabs after the extension stops or is updated. **Restore edits** keeps undo history and leaves the file untouched until you save. The setting is off by default and applies to newly opened tabs.
+
 - Fixed: Sorting CSV and TSV files preserves a carriage return at the end of a field, even when the row moves to the end of the file.
 
 - New: **GitHub Stars** extension. Install it under **Extensions** (search for `stars`) to see the star count of the project's GitHub repository in the status bar, for example `★ 1.2k`; hover it for the exact number. The repository is found from the project's Git remotes (HTTPS or SSH, picked the way `gh` does, including a default set with `gh repo set-default`), and the count is read through the GitHub CLI when the badge first shows and then every ten minutes while it is shown. Right-click the status bar and untick **GitHub Stars** to hide it for the current project only; the choice is remembered across restarts. The extension is a standalone Rust package that CresoEdit runs only while the badge is shown, so hidden badges, projects without a GitHub remote, and a disabled or removed extension make no requests at all. In SSH projects the badge appears for hosts that accept your SSH key without a prompt. When GitHub cannot be reached, `gh` is missing or signed out, or the rate limit is used up, the badge keeps the last count (or shows `★ —`) and explains why in its tooltip, without popups or rapid retries.

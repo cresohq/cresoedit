@@ -152,6 +152,45 @@ impl CustomEditorView {
         )
     }
 
+    fn render_failure(&self, text: SharedString, cx: &Context<'_, Self>) -> AnyElement {
+        let info = if !self.available {
+            "Enable a compatible version of this extension to continue."
+        } else if self.dirty && self.recovery.is_none() {
+            "Recovery was unavailable for this tab. Unsaved changes cannot be restored."
+        } else if self.dirty {
+            "Restore confirmed edits in this tab. The file stays unchanged until you save."
+        } else {
+            ""
+        };
+        let retry = self.available && (!self.dirty || self.recovery.is_some());
+        div()
+            .flex()
+            .flex_col()
+            .items_start()
+            .child(message(text, cx))
+            .children((!info.is_empty()).then(|| message(info, cx)))
+            .children(retry.then(|| {
+                div().px_4().child(
+                    Button::new("restart-custom-editor")
+                        .small()
+                        .primary()
+                        .label(if self.dirty {
+                            "Restore edits"
+                        } else {
+                            "Restart editor"
+                        })
+                        .on_click(cx.listener(|view, _, window, cx| {
+                            if matches!(view.phase, Phase::Failed(_)) {
+                                view.focus.focus(window, cx);
+                                view.start_open(cx);
+                                cx.notify();
+                            }
+                        })),
+                )
+            }))
+            .into_any_element()
+    }
+
     fn render_body(
         &mut self,
         family: &SharedString,
@@ -170,7 +209,11 @@ impl CustomEditorView {
             .overflow_hidden();
         match &self.phase {
             Phase::Open => {}
-            Phase::Failed(text) => return base.child(message(text.clone(), cx)).into_any_element(),
+            Phase::Failed(text) => {
+                return base
+                    .child(self.render_failure(text.clone(), cx))
+                    .into_any_element();
+            }
             Phase::Idle | Phase::Opening => {
                 return base.child(message("Opening…", cx)).into_any_element();
             }

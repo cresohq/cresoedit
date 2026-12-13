@@ -75,6 +75,17 @@ pub struct SessionRegistry {
 }
 
 impl SessionRegistry {
+    /// Explicit retry clears only a dead slot. Other tabs may already have restarted it.
+    pub(crate) fn retry(&self, key: &SessionKey) {
+        let mut table = self.slots();
+        if matches!(
+            existing(&mut table.slots, key),
+            Err(ExtensionError::Stopped)
+        ) {
+            table.slots.remove(key);
+        }
+    }
+
     fn slots(&self) -> MutexGuard<'_, Table> {
         self.slots.lock().unwrap_or_else(PoisonError::into_inner)
     }
