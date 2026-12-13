@@ -7,12 +7,13 @@ use creso_core::{ConfigNotice, LogLevel, WindowSession};
 use gpui_kit::{Context, Subscription, Window};
 
 use super::focus_fallback::{self, FocusTarget};
+use super::launch_files::PendingRestore;
 use super::{CresoWorkspace, StatusLevel, StatusNotice};
 use crate::app_state;
 use crate::launch::new_files;
 use crate::unsaved_backups::UnsavedBackups;
 
-use super::documents::open_paths::open_paths;
+use super::documents::open_paths::{OpenKind, open_paths};
 use super::session::RestoredTabs;
 
 /// Drops the files of `restore` that cannot open (any more). Background executor only.
@@ -134,11 +135,13 @@ impl CresoWorkspace {
         self.move_focus(target, window, cx);
     }
 
+    /// Opens the project and tabs of the window's last session in the background. Returns the
+    /// project and the tabs still opening; launch files wait for them.
     pub(super) fn schedule_initial_restore(
         initial_session: Option<&WindowSession>,
         window: &Window,
         cx: &Context<'_, Self>,
-    ) -> (Option<PathBuf>, RestoredTabs) {
+    ) -> (Option<PathBuf>, PendingRestore) {
         let restored_project = initial_session.and_then(|session| session.project_path.clone());
         let restored = initial_session.map_or_default(|session| RestoredTabs {
             files: session.open_files.clone(),
@@ -165,11 +168,9 @@ impl CresoWorkspace {
                         },
                     )
                     .await;
-                let Some(project_root) = project_ok else {
-                    return;
-                };
-                let _ = this.update_in(cx, |ws, window, cx| {
-                    ws.open_project_with_restore_async(&project_root, restore, window, cx);
+                let _ = this.update_in(cx, |ws, window, cx| match project_ok {
+                    Some(root) => ws.open_project_with_restore_async(&root, restore, window, cx),
+                    None => ws.finish_session_restore(window, cx),
                 });
             })
             .detach();
@@ -178,7 +179,7 @@ impl CresoWorkspace {
             // one (a project's come back when it opens).
             let unsaved = UnsavedBackups::adopt(None, cx);
             if restored.is_empty() && unsaved.is_none() {
-                return (restored_project, restored);
+                return (restored_project, PendingRestore::new(restored, false));
             }
             let mut restore = restored.clone();
             cx.spawn_in(window, async move |this, cx| {
@@ -189,18 +190,18 @@ impl CresoWorkspace {
                         restore
                     })
                     .await;
-                if restore.is_empty() && unsaved.is_none() {
-                    return;
-                }
-                let focus_agent = !restore.is_empty();
-                let _ = this.update_in(cx, |_, window, cx| {
-                    open_paths(restore, focus_agent, unsaved, window, cx);
+                let _ = this.update_in(cx, |ws, window, cx| {
+                    if restore.is_empty() && unsaved.is_none() {
+                        ws.finish_session_restore(window, cx);
+                    } else {
+                        open_paths(restore, OpenKind::Session, unsaved, window, cx);
+                    }
                 });
             })
             .detach();
         }
 
-        (restored_project, restored)
+        (restored_project, PendingRestore::new(restored, true))
     }
 
     pub(crate) fn prepare_for_window_close(&mut self, window: &Window, cx: &mut Context<'_, Self>) {

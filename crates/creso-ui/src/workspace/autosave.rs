@@ -11,7 +11,7 @@ use crate::actions::ToggleAutosave;
 use crate::unsaved_backups::UnsavedBackups;
 
 use super::CresoWorkspace;
-use super::documents::open_paths::open_paths;
+use super::documents::open_paths::{OpenKind, open_paths};
 use super::documents::read_only::ReadOnlySaves;
 use super::session::RestoredTabs;
 use super::unsaved::BACKUP_DELAY;
@@ -324,7 +324,8 @@ impl CresoWorkspace {
 
     /// Replaces the tabs with the project `root`'s: its saved `restore` tabs and the unsaved tabs
     /// backed up for it. Unsaved tabs of the previous project stay backed up for it; those of a
-    /// window without a project move into `root`.
+    /// window without a project move into `root`. Launch files that waited for the window's
+    /// last session open after them.
     pub(super) fn restore_workspace_editor_tabs(
         &mut self,
         root: &Path,
@@ -336,12 +337,11 @@ impl CresoWorkspace {
         self.unload_workspace_editor_tabs();
         self.reopen_carried_buffers(carried, window, cx);
         let unsaved = UnsavedBackups::adopt(Some(root.to_path_buf()), cx);
-        let focus_agent = !restore.is_empty();
         if restore.is_empty() {
-            self.pending_restore.clear();
+            self.pending_restore.tabs.clear();
             self.reveal_active_document_in_sidebar(cx);
         }
-        open_paths(restore, focus_agent, unsaved, window, cx);
+        open_paths(restore, OpenKind::Session, unsaved, window, cx);
     }
 }
 

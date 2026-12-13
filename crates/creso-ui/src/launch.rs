@@ -247,7 +247,7 @@ fn open_targets(targets: &LaunchTargets, cx: &mut App) {
         match step {
             Step::OpenFiles { window, files } => {
                 update_workspace(windows.get(window), cx, |workspace, window, cx| {
-                    workspace.open_paths_async(files, window, cx);
+                    workspace.open_launch_files(files, window, cx);
                 });
             }
             Step::OpenProject { window, dir, files } => {

@@ -544,8 +544,7 @@ impl CresoWorkspace {
         window: &Window,
         cx: &Context<'_, Self>,
     ) {
-        let _ = self;
-        open_paths::open_paths(RestoredTabs::plain(paths, None), false, None, window, cx);
+        self.open_paths_with_active_async(RestoredTabs::plain(paths, None), window, cx);
     }
 
     /// Opens the `restore` tabs: its active file comes to the front, and its saved panes and
@@ -553,12 +552,11 @@ impl CresoWorkspace {
     pub(super) fn open_paths_with_active_async(
         &self,
         restore: RestoredTabs,
-        restore_agent_focus: bool,
         window: &Window,
         cx: &Context<'_, Self>,
     ) {
         let _ = self;
-        open_paths::open_paths(restore, restore_agent_focus, None, window, cx);
+        open_paths::open_paths(restore, open_paths::OpenKind::Tabs, None, window, cx);
     }
 
     pub(crate) fn request_close_tab_in_pane(
@@ -675,7 +673,7 @@ impl CresoWorkspace {
                 }
                 let mut restore = RestoredTabs::plain(vec![path.clone()], Some(path));
                 restore.editor.files.extend(entry.view);
-                self.open_paths_with_active_async(restore, false, window, cx);
+                self.open_paths_with_active_async(restore, window, cx);
                 return;
             }
 

@@ -11,6 +11,7 @@ mod editor_sync;
 mod editorconfig;
 mod encoding_menu;
 mod keyboard;
+mod launch_files;
 mod preferences;
 pub(crate) mod render_cx;
 mod session;
@@ -173,8 +174,8 @@ pub(crate) struct CresoWorkspace {
     pub(crate) tab_bar: TabBarUiState,
     pending_project_path: Option<PathBuf>,
     project_open_task: Option<Task<()>>,
-    /// Tabs of the last session while they are still opening.
-    pending_restore: session::RestoredTabs,
+    /// Tabs of the last session while they are still opening, and launch files that wait for them.
+    pending_restore: launch_files::PendingRestore,
     pub(crate) symbols: crate::symbol_navigation::SymbolIndexState,
     pub(crate) sidebar_tab: SidebarTab,
     extensions: extensions::ExtensionSidebar,
