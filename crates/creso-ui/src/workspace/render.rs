@@ -19,10 +19,10 @@ use crate::actions::{
     SidebarExtendPrev, SidebarNewFile, SidebarNewFolder, SidebarSelectNext, SidebarSelectPrev,
     TogglePreviewTabs, ToggleStatusBarAutosave, ToggleStatusBarCursor, ToggleStatusBarEncoding,
     ToggleStatusBarEnvironment, ToggleStatusBarFileDisplay, ToggleStatusBarFilePath,
-    ToggleStatusBarGit, ToggleStatusBarGitIdentity, ToggleStatusBarLanguage,
-    ToggleStatusBarLineEnding, ToggleStatusBarNotice, ToggleStatusBarSettings,
-    ToggleStatusBarSoftWrap, ToggleStatusBarTheme, ToggleStatusBarZoom, ToggleTabCloseButton,
-    ToggleTabIcons,
+    ToggleStatusBarGit, ToggleStatusBarGitIdentity, ToggleStatusBarGithubStars,
+    ToggleStatusBarLanguage, ToggleStatusBarLineEnding, ToggleStatusBarNotice,
+    ToggleStatusBarSettings, ToggleStatusBarSoftWrap, ToggleStatusBarTheme, ToggleStatusBarZoom,
+    ToggleTabCloseButton, ToggleTabIcons,
 };
 use crate::git_panel::{GitPanelSection, SidebarTab};
 
@@ -230,7 +230,7 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         let items = self.config.status_bar;
-        NativeMenu::new()
+        let mut menu = NativeMenu::new()
             .menu_with_check("Git Branch", items.git_branch, Box::new(ToggleStatusBarGit))
             .menu_with_check(
                 "Git Profile",
@@ -241,66 +241,71 @@ impl CresoWorkspace {
                 "Environment",
                 items.environment,
                 Box::new(ToggleStatusBarEnvironment),
-            )
-            .menu_with_check(
-                "File Path",
-                items.file_path,
-                Box::new(ToggleStatusBarFilePath),
-            )
-            .menu_with_check(
-                "Status Messages",
-                items.status_message,
-                Box::new(ToggleStatusBarNotice),
-            )
-            .separator()
-            .menu_with_check(
-                "Cursor Position",
-                items.cursor_position,
-                Box::new(ToggleStatusBarCursor),
-            )
-            .menu_with_check(
-                "Zoom Level",
-                items.zoom_level,
-                Box::new(ToggleStatusBarZoom),
-            )
-            .menu_with_check(
-                "Encoding",
-                items.encoding,
-                Box::new(ToggleStatusBarEncoding),
-            )
-            .menu_with_check(
-                "Line Ending",
-                items.line_ending,
-                Box::new(ToggleStatusBarLineEnding),
-            )
-            .menu_with_check(
-                "Language",
-                items.language,
-                Box::new(ToggleStatusBarLanguage),
-            )
-            .menu_with_check(
-                "Autosave",
-                items.autosave,
-                Box::new(ToggleStatusBarAutosave),
-            )
-            .menu_with_check(
-                "Soft Wrap",
-                items.soft_wrap,
-                Box::new(ToggleStatusBarSoftWrap),
-            )
-            .menu_with_check(
-                "File Labels",
-                items.file_display,
-                Box::new(ToggleStatusBarFileDisplay),
-            )
-            .menu_with_check("Color Theme", items.theme, Box::new(ToggleStatusBarTheme))
-            .separator()
-            .menu_with_check(
-                "Settings",
-                items.settings,
-                Box::new(ToggleStatusBarSettings),
-            )
-            .show(position, window, cx);
+            );
+        // Only in a GitHub project with the extension on; stays while the badge is hidden.
+        if let Some(shown) = super::github_stars::menu_entry(self) {
+            menu =
+                menu.menu_with_check("GitHub Stars", shown, Box::new(ToggleStatusBarGithubStars));
+        }
+        menu.menu_with_check(
+            "File Path",
+            items.file_path,
+            Box::new(ToggleStatusBarFilePath),
+        )
+        .menu_with_check(
+            "Status Messages",
+            items.status_message,
+            Box::new(ToggleStatusBarNotice),
+        )
+        .separator()
+        .menu_with_check(
+            "Cursor Position",
+            items.cursor_position,
+            Box::new(ToggleStatusBarCursor),
+        )
+        .menu_with_check(
+            "Zoom Level",
+            items.zoom_level,
+            Box::new(ToggleStatusBarZoom),
+        )
+        .menu_with_check(
+            "Encoding",
+            items.encoding,
+            Box::new(ToggleStatusBarEncoding),
+        )
+        .menu_with_check(
+            "Line Ending",
+            items.line_ending,
+            Box::new(ToggleStatusBarLineEnding),
+        )
+        .menu_with_check(
+            "Language",
+            items.language,
+            Box::new(ToggleStatusBarLanguage),
+        )
+        .menu_with_check(
+            "Autosave",
+            items.autosave,
+            Box::new(ToggleStatusBarAutosave),
+        )
+        .menu_with_check(
+            "Soft Wrap",
+            items.soft_wrap,
+            Box::new(ToggleStatusBarSoftWrap),
+        )
+        .menu_with_check(
+            "File Labels",
+            items.file_display,
+            Box::new(ToggleStatusBarFileDisplay),
+        )
+        .menu_with_check("Color Theme", items.theme, Box::new(ToggleStatusBarTheme))
+        .separator()
+        .menu_with_check(
+            "Settings",
+            items.settings,
+            Box::new(ToggleStatusBarSettings),
+        )
+        .show(position, window, cx);
     }
 
     pub(super) fn on_search_in_file(
@@ -376,6 +381,9 @@ impl CresoWorkspace {
             this.config.status_bar.environment = !this.config.status_bar.environment;
             this.persist_config_async(cx);
             cx.notify();
+        }))
+        .on_action(cx.listener(|this, _: &ToggleStatusBarGithubStars, _, cx| {
+            super::github_stars::toggle_for_project(this, cx);
         }))
         .on_action(cx.listener(|this, _: &ToggleStatusBarFilePath, _, cx| {
             this.config.status_bar.file_path = !this.config.status_bar.file_path;

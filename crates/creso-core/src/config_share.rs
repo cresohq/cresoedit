@@ -7,7 +7,7 @@
 //! contiguous. TOML forbids bare keys after a `[table]` header; without inlining, share
 //! tables would force don't-share roots into the wrong section.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
 use serde::Serialize;
@@ -144,6 +144,9 @@ struct LocalConfig<'a> {
     /// Project folders are machine paths, and trusting a project's code is a local decision.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     local_formatters: &'a LocalFormatterChoices,
+    /// Project folders are machine paths.
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    github_stars_hidden: &'a BTreeSet<String>,
 }
 
 impl<'a> ShareableConfig<'a> {
@@ -241,6 +244,7 @@ impl<'a> LocalConfig<'a> {
             shortcut_style: config.shortcut_style,
             capture_desktop_shortcuts: config.capture_desktop_shortcuts,
             local_formatters: &config.local_formatters,
+            github_stars_hidden: &config.github_stars_hidden,
         }
     }
 }

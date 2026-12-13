@@ -3,6 +3,7 @@
 mod model;
 mod remote_badge;
 mod render;
+mod stars_badge;
 
 use creso_core::DocumentId;
 use creso_extensions::color_api::ColorMatch;

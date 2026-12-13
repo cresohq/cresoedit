@@ -74,6 +74,20 @@ def tables(version="1.0.0"):
     }
 
 
+def github_stars(version="1.0.0"):
+    return {
+        "manifest": {
+            "id": "creso.github-stars",
+            "name": "GitHub Stars",
+            "description": "",
+            "version": version,
+            "api_version": 1,
+            "kind": "github-stars",
+        },
+        "sha256": "a" * 64,
+    }
+
+
 def empty():
     return {"schema": 1, "releases": []}
 
@@ -147,6 +161,18 @@ class MergeTests(unittest.TestCase):
         self.assertEqual(len(again["tables"]), 2)
         self.assertEqual(len(again["hex_editors"]), 1)
         self.assertEqual(signer["asset_name"](again, tables("1.0.1")), "creso.tables-1.0.1.zip")
+
+    def test_github_stars_live_in_their_own_list(self):
+        catalog = signer["merge"](empty(), [github_stars(), tables(), language()])
+        [entry] = catalog["github_stars"]
+        self.assertEqual(entry["manifest"]["kind"], "github-stars")
+        self.assertEqual([item["manifest"]["id"] for item in catalog["releases"]], ["creso.language-rust"])
+        again = signer["merge"](copy.deepcopy(catalog), [github_stars("1.0.1")])
+        self.assertEqual(len(again["github_stars"]), 2)
+        self.assertEqual(len(again["tables"]), 1)
+        self.assertEqual(
+            signer["asset_name"](again, github_stars("1.0.1")), "creso.github-stars-1.0.1.zip"
+        )
 
     def test_asset_names(self):
         catalog = signer["merge"](empty(), [
@@ -242,6 +268,15 @@ class PackageTests(unittest.TestCase):
             manifest = SCRIPTS.parent / "extensions/tables/extension.toml"
             archive = packager["package"](manifest, None, None, root / "out")
             self.assertEqual(archive.name, "creso.tables-1.0.0.zip")
+            with zipfile.ZipFile(archive) as package_file:
+                self.assertEqual(package_file.namelist(), ["extension.toml"])
+
+    def test_github_stars_packages_hold_only_the_manifest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = SCRIPTS.parent / "extensions/github-stars/extension.toml"
+            archive = packager["package"](manifest, None, None, root / "out")
+            self.assertEqual(archive.name, "creso.github-stars-1.0.0.zip")
             with zipfile.ZipFile(archive) as package_file:
                 self.assertEqual(package_file.namelist(), ["extension.toml"])
 

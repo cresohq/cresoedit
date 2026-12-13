@@ -38,7 +38,7 @@ def package(manifest_path, module_path, native_path, output):
         manifest = tomllib.loads(manifest_text)
         if manifest.get("platform") != target:
             raise ValueError("Native manifest must specify a platform field")
-    elif kind in ("hex-editor", "tables"):
+    elif kind in ("hex-editor", "tables", "github-stars"):
         # The editor is built into CresoEdit: the package only holds its manifest.
         if module_path or native_path:
             raise ValueError("Built-in editor packages hold only extension.toml")

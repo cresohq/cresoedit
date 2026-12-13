@@ -105,6 +105,24 @@ is built into CresoEdit, so it runs no code of its own. Without the extension, C
 open in the text editor as before. The catalog lists it in its own signed `tables` field so older
 CresoEdit clients skip it.
 
+## Install GitHub Stars
+
+Install **GitHub Stars** under **Extensions** (search for `stars`). To try a build of your own, run
+`./scripts/package-github-stars.sh`, then choose the ZIP from `target/addons` under
+**Extensions → Install ZIP…**. In a project with a GitHub remote, the status bar then shows a star
+and the repository's current star count; the tooltip has the exact number. The repository comes
+from the local Git remotes, chosen like `gh` does: a default set with `gh repo set-default` first,
+then the remotes `upstream`, `github`, and `origin`. HTTPS and SSH remotes on github.com both work.
+
+The count is read with `gh api` (the GitHub CLI must be installed and signed in) when the badge
+first appears and about every ten minutes while it is visible. Right-click the status bar and
+untick **GitHub Stars** to hide it for the open project; other projects keep their own choice.
+A hidden badge, a project without a GitHub remote, or a disabled extension does no work at all.
+
+GitHub Stars is a `github-stars` extension: the package holds only `extension.toml`, and the badge is
+built into CresoEdit, so it runs no code of its own. The catalog lists it in its own signed
+`github_stars` field so older CresoEdit clients skip it.
+
 ## Install Joplin
 
 Install **Joplin** under **Extensions**. The signed package uses the same local account and Web Clipper token as a manually installed build. Then open the Joplin icon in the sidebar.
