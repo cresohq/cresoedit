@@ -7,6 +7,7 @@ mod config;
 pub(crate) mod documents;
 mod editor;
 mod editor_commands;
+pub(crate) mod editor_context_menu;
 mod editor_sync;
 mod editorconfig;
 mod encoding_menu;

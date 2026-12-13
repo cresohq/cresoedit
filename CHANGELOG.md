@@ -15,6 +15,8 @@ new version heading.
 
 - Video files (`.mp4`, `.m4v`, `.webm`, `.mov`, `.mkv`) now open in their own tab and play there, with sound, instead of failing as text. The bar under the picture has Play/Pause, a seek bar you can click or drag, the time, and Mute. With the video tab focused, Space (or K) plays and pauses, Left and Right jump 5 seconds, and M mutes. Clicking the picture also plays and pauses. Videos start paused; **Settings → Editor → Previews → Autoplay videos** makes them start playing right away. Switching to another tab pauses the video, and closing the tab stops it. Playback uses the `ffmpeg` and `ffprobe` installed on your system, so no codecs ship with CresoEdit. Without FFmpeg, or for a file it cannot read, the tab says why and offers **Open in System Player**.
 
+- Right-clicking a line number offers **Copy Path with Line** and **Copy Relative Path with Line**, which copy a location such as `src/main.rs:42` for a chat or a bug report. They copy the line you clicked, in the pane you clicked, wherever the caret is, and leave your selection as it was. A right-click in the gutter no longer moves the caret. For a new file that was never saved, both are greyed out.
+
 ### Extensions
 
 - PDF Viewer 1.0.1 shows colors correctly: red and blue were swapped, so an orange page showed as light blue and a red heading as blue.

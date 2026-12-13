@@ -10686,10 +10686,12 @@ mod tests {
             (hit.unwrap(), selected)
         };
 
+        // CresoEdit patch: a right-click on the gutter keeps the selection.
+        cx.update(|_, cx| editor.update(cx, |state, cx| state.set_selected_range(5..7, cx)));
         let (hit, selected) = right_click(&mut cx, point(gutter, rows[1]));
         assert_eq!(hit_column(hit), Some(GutterColumn::LineNumbers));
         assert_eq!(hit.row, Some(1));
-        assert_eq!(selected, 4..4);
+        assert_eq!(selected, 5..7);
 
         let (hit, selected) = right_click(&mut cx, point(text, rows[2]));
         assert_eq!(hit.row, Some(2));
