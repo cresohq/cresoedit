@@ -256,6 +256,10 @@ impl StatusBarView {
             left = left.child(self.render_environment_badge(environment, cx));
         }
 
+        if let Some(stars) = &model.github_stars {
+            left = left.child(Self::render_stars_badge(stars, cx));
+        }
+
         if let Some(identity_label) = &model.identity {
             let hover_surface = cx.theme().secondary_hover;
             left = left.child(

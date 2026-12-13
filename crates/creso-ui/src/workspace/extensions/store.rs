@@ -155,8 +155,7 @@ impl CresoWorkspace {
                     Err(error) => state.local_error = Some(error.to_string()),
                 }
                 // Without an inventory, PDF tabs show the install prompt instead of waiting.
-                ws.sync_pdf_tool(cx);
-                crate::workspace::table_view::sync_extension(ws, window, cx);
+                super::github_stars::sync_built_in_features(ws, window, cx);
                 if color_picker_was_enabled || ws.color_picker_enabled() {
                     ws.refresh_all_color_previews(window, cx);
                 }

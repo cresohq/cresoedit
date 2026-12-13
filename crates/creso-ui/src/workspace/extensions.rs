@@ -1,5 +1,6 @@
 //! Workspace state and document lifecycle for native extension panels.
 
+mod github_stars;
 mod hex_editor;
 mod paged;
 mod panel;
@@ -100,6 +101,8 @@ pub(super) struct ExtensionSidebar {
     /// Table views of CSV and TSV tabs, turned on by the Creso Tables extension.
     pub(super) tables: super::table_view::TableTabs,
     pub(super) workbooks: super::table_view::workbook::WorkbookTabs,
+    /// Star count badge of the project's GitHub repository (GitHub Stars extension).
+    pub(super) github_stars: super::github_stars::GithubStars,
 }
 
 impl ExtensionSidebar {
@@ -142,6 +145,7 @@ impl ExtensionSidebar {
             hex: super::hex_view::HexTabs::default(),
             tables: super::table_view::TableTabs::default(),
             workbooks: super::table_view::workbook::WorkbookTabs::default(),
+            github_stars: super::github_stars::GithubStars::default(),
         }
     }
 

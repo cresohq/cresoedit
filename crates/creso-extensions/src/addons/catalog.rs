@@ -164,6 +164,9 @@ struct Catalog {
     // Added with the Creso Tables extension; older builds ignore it.
     #[serde(default)]
     tables: Vec<Value>,
+    // Added with the GitHub Stars extension; older builds ignore it.
+    #[serde(default)]
+    github_stars: Vec<Value>,
 }
 
 /// An authenticated catalog resolved for one platform.
@@ -288,6 +291,7 @@ fn verify(
         (catalog.paged_documents, Some(AddonKind::PagedDocument)),
         (catalog.hex_editors, Some(AddonKind::HexEditor)),
         (catalog.tables, Some(AddonKind::Tables)),
+        (catalog.github_stars, Some(AddonKind::GithubStars)),
     ];
     for (list, kind) in lists {
         for value in list {
@@ -358,6 +362,7 @@ fn parse_entry(value: Value, kind: Option<AddonKind>) -> Result<CatalogEntry, Ad
                 | AddonKind::PagedDocument
                 | AddonKind::HexEditor
                 | AddonKind::Tables
+                | AddonKind::GithubStars
         ),
         |kind| found == kind,
     );

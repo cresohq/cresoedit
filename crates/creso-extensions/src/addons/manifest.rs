@@ -7,8 +7,8 @@ use semver::Version;
 use serde::Deserialize;
 
 use super::{
-    AddonError, COLOR_PICKER, EDIT_COLOR, HEX_EDITOR, JOPLIN, LANGUAGE_PREFIX, TABLES,
-    host_platform, valid_id, valid_platform, valid_segment,
+    AddonError, COLOR_PICKER, EDIT_COLOR, GITHUB_STARS, HEX_EDITOR, JOPLIN, LANGUAGE_PREFIX,
+    TABLES, host_platform, valid_id, valid_platform, valid_segment,
 };
 use crate::{color_api, editor_api};
 
@@ -16,6 +16,8 @@ use crate::{color_api, editor_api};
 pub(super) const HEX_EDITOR_API: u32 = 1;
 /// API of the `tables` kind (the host implements the table view).
 pub(super) const TABLES_API: u32 = 1;
+/// API of the `github-stars` kind (the host reads and shows the star count).
+pub(super) const GITHUB_STARS_API: u32 = 1;
 /// Largest package for every kind except `paged-document`.
 pub(super) const MAX_PACKAGE: usize = 4 * 1024 * 1024;
 /// Largest `paged-document` package (the viewer links its engine statically).
@@ -41,6 +43,9 @@ pub enum AddonKind {
     HexEditor,
     /// Turns on the built-in table view for CSV and TSV; the package holds only its manifest.
     Tables,
+    /// Turns on the built-in GitHub star count in the status bar; the package holds only its
+    /// manifest.
+    GithubStars,
 }
 
 impl AddonKind {
@@ -204,6 +209,7 @@ impl AddonManifest {
             AddonKind::PagedDocument => creso_extension_api::paged::VERSION,
             AddonKind::HexEditor => HEX_EDITOR_API,
             AddonKind::Tables => TABLES_API,
+            AddonKind::GithubStars => GITHUB_STARS_API,
         }
     }
 
@@ -275,6 +281,9 @@ impl AddonManifest {
         if (self.kind == AddonKind::Tables) != (self.id == TABLES) {
             return Err(AddonError::Invalid("invalid tables ID"));
         }
+        if (self.kind == AddonKind::GithubStars) != (self.id == GITHUB_STARS) {
+            return Err(AddonError::Invalid("invalid GitHub Stars ID"));
+        }
         Ok(())
     }
 
@@ -334,19 +343,16 @@ impl AddonManifest {
             {
                 Err(AddonError::Invalid("invalid language extension"))
             }
-            AddonKind::HexEditor
+            AddonKind::HexEditor | AddonKind::Tables | AddonKind::GithubStars
                 if self.platform.is_some()
                     || !self.commands.is_empty()
                     || self.editor_access != EditorAccess::None =>
             {
-                Err(AddonError::Invalid("invalid hex editor extension"))
-            }
-            AddonKind::Tables
-                if self.platform.is_some()
-                    || !self.commands.is_empty()
-                    || self.editor_access != EditorAccess::None =>
-            {
-                Err(AddonError::Invalid("invalid tables extension"))
+                Err(AddonError::Invalid(match self.kind {
+                    AddonKind::HexEditor => "invalid hex editor extension",
+                    AddonKind::Tables => "invalid tables extension",
+                    _ => "invalid GitHub Stars extension",
+                }))
             }
             AddonKind::Editor
                 if self.id == COLOR_PICKER

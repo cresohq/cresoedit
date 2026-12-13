@@ -75,6 +75,8 @@ pub(super) struct StatusBarModel {
     pub identity: Option<String>,
     pub git: Option<GitBadges>,
     pub environment: Option<EnvironmentBadge>,
+    /// Star count of the project's GitHub repository (GitHub Stars extension).
+    pub github_stars: Option<crate::workspace::github_stars::StarsBadge>,
     /// SSH host of a remote project, always shown so remote files are never mistaken for local.
     pub remote: Option<crate::workspace::remote_project::RemoteStatus>,
     pub notice: Option<StatusNotice>,
@@ -120,6 +122,7 @@ impl StatusBarModel {
                 .environment
                 .then(|| EnvironmentBadge::from_workspace(ws, cx))
                 .flatten(),
+            github_stars: crate::workspace::github_stars::badge(ws),
             remote: ws.explorer.remote.status.clone(),
             notice: ws.status.notice.clone().filter(|_| items.status_message),
             theme_name: items.theme.then(|| {

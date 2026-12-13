@@ -312,3 +312,21 @@ fn local_formatter_choices_stay_in_the_dont_share_block() -> Result<(), Box<dyn 
     assert_eq!(loaded.local_formatters, cfg.local_formatters);
     Ok(())
 }
+
+#[test]
+fn hidden_github_stars_projects_stay_local_and_survive_a_reload() -> Result<(), Box<dyn Error>> {
+    let mut cfg = AppConfig::default();
+    assert!(!cfg.render_toml()?.contains("github_stars_hidden"));
+    cfg.github_stars_hidden.insert("/Users/ada/app".into());
+
+    let rendered = cfg.render_toml()?;
+    let dont_at = rendered
+        .find(DONT_SHARE_BANNER)
+        .ok_or("missing don't-share banner")?;
+    assert!(rendered[dont_at..].contains("/Users/ada/app"));
+    assert!(!cfg.render_shareable_toml()?.contains("github_stars_hidden"));
+
+    let loaded: AppConfig = toml::from_str(&rendered)?;
+    assert_eq!(loaded.github_stars_hidden, cfg.github_stars_hidden);
+    Ok(())
+}

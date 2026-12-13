@@ -2,6 +2,8 @@
 
 mod catalog;
 #[cfg(all(test, unix))]
+mod github_stars_tests;
+#[cfg(all(test, unix))]
 mod hex_tests;
 mod manifest;
 mod package;
@@ -36,6 +38,8 @@ pub const COLOR_PICKER: &str = "creso.color-picker";
 pub const HEX_EDITOR: &str = "creso.hex-editor";
 /// Stable ID of the Creso Tables extension (CSV and TSV grid).
 pub const TABLES: &str = "creso.tables";
+/// Stable ID of the GitHub Stars extension (star count in the status bar).
+pub const GITHUB_STARS: &str = "creso.github-stars";
 /// Stable ID shared with local Joplin installations.
 pub(crate) const JOPLIN: &str = "creso.joplin";
 /// Command exposed by the color provider.
@@ -71,6 +75,8 @@ pub enum AddonRuntime {
     HexEditor,
     /// The built-in table view for delimited files is turned on.
     Tables,
+    /// The built-in GitHub star count in the status bar is turned on.
+    GithubStars,
 }
 
 /// Installed packages and any individual package load errors.

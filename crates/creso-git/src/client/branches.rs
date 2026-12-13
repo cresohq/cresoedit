@@ -135,6 +135,27 @@ impl GitRepo {
             .map(str::to_owned)
             .collect())
     }
+
+    /// Remote URLs and `gh repo set-default` choices as `git config` prints them
+    /// (`remote.<name>.url <url>` and `remote.<name>.gh-resolved <value>`, one per line).
+    ///
+    /// Reads only the local configuration: no network access. Empty when no remote is set.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`GitError`] if `git config` fails for another reason than finding no key.
+    pub fn remote_settings(&self) -> Result<String, GitError> {
+        match self.run_git(&["config", "--get-regexp", r"^remote\..*\.(url|gh-resolved)$"]) {
+            Ok(stdout) => Ok(String::from_utf8_lossy(&stdout).into_owned()),
+            // `git config --get-regexp` exits with 1 and prints nothing when no key matches.
+            Err(GitError::CommandFailed { stdout, stderr, .. })
+                if stdout.is_empty() && stderr.is_empty() =>
+            {
+                Ok(String::new())
+            }
+            Err(err) => Err(err),
+        }
+    }
 }
 
 /// Splits a remote-tracking name (`origin/feat`) into `(remote, branch)`.
@@ -192,5 +213,50 @@ mod split_remote_tests {
         assert_eq!(split_remote_tracking_name("upstream/main", &remotes), None);
         assert_eq!(split_remote_tracking_name("origin", &remotes), None);
         assert_eq!(split_remote_tracking_name("origin/", &remotes), None);
+    }
+}
+
+#[cfg(test)]
+mod remote_settings_tests {
+    use std::error::Error;
+    use std::process::Command;
+
+    use tempfile::tempdir;
+
+    use crate::GitRepo;
+
+    fn git(dir: &std::path::Path, args: &[&str]) -> Result<(), Box<dyn Error>> {
+        let status = Command::new("git").arg("-C").arg(dir).args(args).status()?;
+        if !status.success() {
+            return Err(format!("git {args:?} failed").into());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn lists_remote_urls_and_gh_defaults() -> Result<(), Box<dyn Error>> {
+        let temp = tempdir()?;
+        git(temp.path(), &["init", "-b", "main"])?;
+        let repo = GitRepo::discover(temp.path())?;
+        assert_eq!(repo.remote_settings()?, "");
+
+        git(
+            temp.path(),
+            &["remote", "add", "origin", "git@github.com:octo/fork.git"],
+        )?;
+        git(
+            temp.path(),
+            &["remote", "add", "upstream", "https://github.com/octo/app"],
+        )?;
+        git(
+            temp.path(),
+            &["config", "remote.upstream.gh-resolved", "base"],
+        )?;
+        let settings = repo.remote_settings()?;
+        assert!(settings.contains("remote.origin.url git@github.com:octo/fork.git"));
+        assert!(settings.contains("remote.upstream.url https://github.com/octo/app"));
+        assert!(settings.contains("remote.upstream.gh-resolved base"));
+        assert!(!settings.contains(".fetch "));
+        Ok(())
     }
 }

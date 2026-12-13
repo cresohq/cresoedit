@@ -312,6 +312,31 @@ fn reads_the_tables_extension_from_its_own_list_only() -> Result<(), AddonError>
 }
 
 #[test]
+fn reads_the_github_stars_extension_from_its_own_list_only() -> Result<(), AddonError> {
+    let stars = json!({
+        "manifest": {
+            "id": "creso.github-stars",
+            "name": "GitHub Stars",
+            "description": "",
+            "version": "1.0.0",
+            "api_version": 1,
+            "kind": "github-stars"
+        },
+        "sha256": "cf".repeat(32)
+    });
+    let payload = json!({"schema": 1, "releases": [], "github_stars": [&stars]});
+    let found = releases(&payload)?;
+    assert!(
+        found
+            .iter()
+            .any(|entry| entry.manifest.id == "creso.github-stars")
+    );
+    let misplaced = check(&json!({"schema": 1, "releases": [stars]}), MAC)?;
+    assert!(misplaced.releases.is_empty());
+    Ok(())
+}
+
+#[test]
 fn download_timeout_grows_with_the_package_limit() {
     assert_eq!(super::download_timeout(0), super::BASE_TIMEOUT);
     assert_eq!(

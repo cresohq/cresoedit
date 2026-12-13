@@ -9,7 +9,7 @@
 //! (nested prefs as inline tables) then a `# don't share` block for identities, paths,
 //! and window layout.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -316,6 +316,9 @@ pub struct AppConfig {
     /// Per project folder: whether its own formatter (`node_modules/.bin/prettier`) may run.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub local_formatters: crate::formatter::LocalFormatterChoices,
+    /// Project folders whose GitHub Stars badge the user hid from the status bar.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub github_stars_hidden: BTreeSet<String>,
 }
 
 impl Default for AppConfig {
@@ -405,6 +408,7 @@ impl Default for AppConfig {
             shortcut_style: ShortcutStyle::default(),
             capture_desktop_shortcuts: false,
             local_formatters: BTreeMap::new(),
+            github_stars_hidden: BTreeSet::new(),
         }
     }
 }

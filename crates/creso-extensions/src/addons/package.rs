@@ -48,7 +48,10 @@ impl Package {
         if bytes.len() > manifest.kind.max_package() {
             return Err(AddonError::Size);
         }
-        if matches!(manifest.kind, AddonKind::HexEditor | AddonKind::Tables) {
+        if matches!(
+            manifest.kind,
+            AddonKind::HexEditor | AddonKind::Tables | AddonKind::GithubStars
+        ) {
             // The editor is built in: the package only turns it on.
             return match payload {
                 None => Ok(Self {
@@ -56,7 +59,7 @@ impl Package {
                     payload: Vec::new(),
                 }),
                 Some(_) => Err(AddonError::Invalid(
-                    "a built-in editor package holds only its manifest",
+                    "a built-in extension package holds only its manifest",
                 )),
             };
         }
@@ -108,6 +111,7 @@ impl Package {
             )),
             AddonKind::HexEditor => Ok(AddonRuntime::HexEditor),
             AddonKind::Tables => Ok(AddonRuntime::Tables),
+            AddonKind::GithubStars => Ok(AddonRuntime::GithubStars),
         }
     }
 }
