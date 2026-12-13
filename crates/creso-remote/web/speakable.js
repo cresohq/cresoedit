@@ -4,9 +4,13 @@
 // Companion reads the same words as the desktop Read aloud button. Both sides run the
 // shared cases in `crates/creso-speech/src/speakable/cases.json`; change them together.
 //
-// Code blocks, inline code, tables, paths, URLs, emoji, and identifiers are left out;
-// links keep their label; headings, list items, and paragraphs each become a sentence
-// so the voice pauses between them. Pure: no DOM, same input → same output.
+// Code blocks, long inline code, tables, URLs, emoji, and identifiers are left out; file
+// names, paths (as their last segment), numbers, and short terms are spoken in the
+// reply's language (`"en"` or `"de"`); links keep their label; headings, list items, and
+// paragraphs each become a sentence so the voice pauses between them. Pure: no DOM, same
+// input → same output.
+
+import { codeSpanText, digitGroups, isIdentifier, isPath, pronounce, speakPath, speakVersion } from "./speakable_terms.js";
 
 /** Hard cap so a huge agent dump does not queue minutes of speech. */
 export const MAX_SPEAK_CHARS = 6_000;
@@ -20,19 +24,30 @@ const TRAILING_NOISE = new Set(['"', "'", ")", "]", "}", ">", "*", "_", "~", "�
 const SPOKEN_SYMBOLS = new Set(["&", "%", "+", "€", "$", "§"]);
 const DASHES = new Set(["—", "–", "-", "->", "=>", "→"]);
 const BLANKED = new Set(["*", "_", "~", "`", "|", "/", "\\", "[", "]", "(", ")", "{", "}"]);
-const CODE_PUNCTUATION = new Set(["(", ")", "<", ">", "{", "}", "=", ";", "@"]);
+/**
+ * Stands in for inline code and links that were left out, so the words around them can
+ * be tidied up (a Unicode private-use character never typed in prose).
+ */
+const LEFT_OUT = "\uE000";
+/**
+ * Conjunctions that are dropped together with a left-out word next to them, so
+ * `I changed foo_bar and Cargo.toml` does not read as `I changed and …`.
+ */
+const CONJUNCTIONS = new Set(["and", "or", "nor", "und", "oder", "sowie"]);
 
 const ALNUM = /[\p{Alphabetic}\p{N}]/u;
 const ALPHA = /\p{Alphabetic}/u;
 const LOWER = /\p{Lowercase}/u;
-const UPPER = /\p{Uppercase}/u;
 const SPACE = /\s/u;
 
-/** Prepares Markdown for speech. */
-export function prepareSpeakableText(text) {
+/**
+ * Prepares Markdown for a voice speaking `language` (`"en"` or `"de"`); by default the
+ * language the reply is written in.
+ */
+export function prepareSpeakableText(text, language = replyLanguage(text)) {
   let out = "";
   for (const block of markdownBlocks(String(text ?? ""))) {
-    const spoken = tidy(speakLine(block));
+    const spoken = tidy(speakLine(block, language));
     if (!ALNUM.test(spoken)) continue;
     if (out) out += " ";
     out += spoken;
@@ -221,20 +236,112 @@ function truncateAtSentence(text, max) {
   return out;
 }
 
+// ---- Language of the reply ----------------------------------------------------
+
+/**
+ * Words agent replies use a lot in only one of the two languages (lowercase). Words both
+ * languages use (`die`, `was`, `will`, `also`, `in`) are not counted.
+ */
+const GERMAN_WORDS = new Set([
+  "aber", "alle", "angepasst", "auch", "auf", "behoben", "bei", "beim", "bitte", "dann", "das",
+  "dass", "datei", "dateien", "dem", "den", "der", "des", "diese", "dieser", "dieses", "ein",
+  "eine", "einem", "einen", "einer", "erledigt", "hat", "habe", "hier", "ich", "ist", "jetzt",
+  "kann", "kein", "keine", "mit", "muss", "nach", "neu", "neue", "nicht", "noch", "nun", "nur",
+  "oder", "schon", "sich", "sie", "sind", "sollte", "und", "vom", "von", "wenn", "werden", "wie",
+  "wir", "wird", "wurde", "wurden", "zu", "zum", "zur",
+]);
+const ENGLISH_WORDS = new Set([
+  "about", "added", "all", "and", "are", "at", "be", "been", "but", "can", "changed", "does",
+  "done", "file", "files", "fixed", "for", "from", "has", "have", "here", "i", "if", "is", "it",
+  "just", "my", "not", "now", "of", "on", "only", "or", "please", "should", "that", "the",
+  "their", "then", "there", "they", "this", "to", "updated", "we", "were", "what", "which",
+  "with", "would", "you", "your",
+]);
+/** Prose read to guess the language; the start of a reply is enough. */
+const LANGUAGE_SAMPLE_CHARS = 4_000;
+
+/**
+ * Guesses whether a reply is German (`"de"`) or English (`"en"`) from its prose: code,
+ * link targets, URLs, and paths do not count. A tie goes to `fallback` (a BCP 47 tag
+ * such as the phone's `navigator.language`), then to English.
+ */
+export function replyLanguage(text, fallback = "") {
+  let german = 0;
+  let english = 0;
+  let sampled = 0;
+  for (const block of markdownBlocks(String(text ?? ""))) {
+    const prose = stripHtmlTags(stripLinks(stripInlineCode(block)));
+    for (const word of prose.split(/\s+/u)) {
+      if (!word || word.includes(LEFT_OUT) || isUrl(word) || isPath(word)) continue;
+      for (const part of word.toLowerCase().match(/\p{L}+/gu) ?? []) {
+        if (GERMAN_WORDS.has(part) || /[äöüß]/.test(part)) german += 1;
+        else if (ENGLISH_WORDS.has(part)) english += 1;
+      }
+    }
+    sampled += block.length;
+    if (sampled >= LANGUAGE_SAMPLE_CHARS) break;
+  }
+  if (german !== english) return german > english ? "de" : "en";
+  return primaryLanguage(fallback) === "de" ? "de" : "en";
+}
+
+/**
+ * The BCP 47 tag a browser voice should use for text prepared in `language`: the phone's
+ * own tag when it is the same language (keeps `de-AT` or `en-GB`), else a default region.
+ */
+export function speechLang(language, phoneLang = "") {
+  if (primaryLanguage(phoneLang) === language) return phoneLang;
+  return language === "de" ? "de-DE" : "en-US";
+}
+
+/** `de-AT` → `de`. */
+function primaryLanguage(tag) {
+  return String(tag ?? "").toLowerCase().split(/[-_]/)[0];
+}
+
 // ---- Words within one line ----------------------------------------------------
 
+/** What became of one word: read aloud, left-out content (code, URL), or bare noise. */
+const SPOKEN = "spoken";
+const LEFT_OUT_WORD = "left-out";
+const NOISE = "noise";
+
 /** Turns one line of Markdown prose into speakable words. */
-function speakLine(line) {
+function speakLine(line, language) {
   const cleaned = stripHtmlTags(stripLinks(stripInlineCode(line)));
-  return cleaned
+  const pieces = cleaned
     .split(/\s+/u)
     .filter(Boolean)
-    .map(speakWord)
+    .map((word) => speakWord(word, language));
+  dropOrphanedConjunctions(pieces);
+  return pieces
+    .map((piece) => (piece.kind === SPOKEN ? piece.text : "") + (piece.mark ?? ""))
     .filter(Boolean)
     .join(" ");
 }
 
-/** Keeps a code span only when it is a single plain word (`cargo`, `Settings`). */
+/**
+ * Leaves out a conjunction that would join a left-out word: `A, foo_bar and B` → `A, B`,
+ * `foo_bar or baz_qux` → nothing.
+ */
+function dropOrphanedConjunctions(pieces) {
+  const kinds = pieces.map((p) => ({ kind: p.kind, marked: p.mark !== null }));
+  const isOpenGap = (index) => index !== -1 && kinds[index].kind === LEFT_OUT_WORD && !kinds[index].marked;
+  // Neighbours skip noise without punctuation (emoji between words).
+  const skips = (index) => kinds[index].kind === NOISE && !kinds[index].marked;
+  pieces.forEach((piece, index) => {
+    if (piece.kind !== SPOKEN || !CONJUNCTIONS.has(asciiLower(piece.text))) return;
+    let before = index - 1;
+    while (before >= 0 && skips(before)) before -= 1;
+    let after = index + 1;
+    while (after < kinds.length && skips(after)) after += 1;
+    if (after >= kinds.length) after = -1;
+    const gapAfter = piece.mark === null && isOpenGap(after);
+    if (isOpenGap(before) || gapAfter) piece.kind = LEFT_OUT_WORD;
+  });
+}
+
+/** Keeps a code span when it is a short term, number, or file name (`cargo`, `42`, `Cargo.toml`). */
 function stripInlineCode(line) {
   const chars = Array.from(line);
   let out = "";
@@ -255,9 +362,8 @@ function stripInlineCode(line) {
       out += " ";
       continue;
     }
-    const content = chars.slice(contentStart, close).join("").trim();
-    out += " ";
-    if (isPlainWord(content)) out += `${content} `;
+    const content = chars.slice(contentStart, close).join("");
+    out += ` ${codeSpanText(content) ?? LEFT_OUT} `;
     i = close + ticks;
   }
   return out;
@@ -277,18 +383,6 @@ function findTickRun(chars, from, ticks) {
     j += Math.max(len, 1);
   }
   return null;
-}
-
-/** A word a voice can read as it is: letters (and inner hyphens), not too long. */
-function isPlainWord(word) {
-  const chars = Array.from(word);
-  return (
-    chars.length >= 1 &&
-    chars.length <= 24 &&
-    chars.every((c) => ALPHA.test(c) || c === "-") &&
-    ALPHA.test(chars[0]) &&
-    !isIdentifier(word)
-  );
 }
 
 /** `[label](url)` keeps the label, `![alt](url)` and `[^note]` go. */
@@ -338,8 +432,9 @@ function stripHtmlTags(line) {
     if (end !== null) {
       const inner = chars.slice(i + 1, end).join("");
       const tag = inner.replace(/^\/+/, "");
-      if ((/^[A-Za-z]/.test(tag) && !inner.includes(" ")) || tag.includes("://") || tag.startsWith("www.")) {
-        out += " ";
+      const isAutolink = tag.includes("://") || tag.startsWith("www.");
+      if (isAutolink || (/^[A-Za-z]/.test(tag) && !inner.includes(" "))) {
+        out += isAutolink ? ` ${LEFT_OUT} ` : " ";
         i = end + 1;
         continue;
       }
@@ -351,11 +446,12 @@ function stripHtmlTags(line) {
 }
 
 /** Speaks one whitespace-separated word, or drops it (keeping clause punctuation). */
-function speakWord(word) {
+function speakWord(word, language) {
   let front = word;
   while (front && LEADING_NOISE.has(front[0])) front = front.slice(1);
   const [core, mark] = splitTrailing(front);
-  return speakCore(core) + (mark ?? "");
+  const [text, kind] = speakCore(core, language);
+  return { text, mark, kind };
 }
 
 /** Splits `word` into its core and the clause punctuation it ends with. */
@@ -376,20 +472,36 @@ function splitTrailing(word) {
   return [core, mark];
 }
 
-function speakCore(rawCore) {
+/** The spoken text of a word's core and what became of it (`SPOKEN`, `LEFT_OUT_WORD`, `NOISE`). */
+function speakCore(rawCore, language) {
+  const leftOut = ["", LEFT_OUT_WORD];
   // German optional endings: `Datei(en)`, `Test(s)` → the base word.
   const core = optionalEndingBase(rawCore) ?? rawCore;
-  if (!core || isUrl(core) || isPath(core) || isIdentifier(core) || isHash(core)) return "";
-  if (DASHES.has(core)) return ",";
+  if (!core) return ["", NOISE];
+  if (core.includes(LEFT_OUT) || isUrl(core)) return leftOut;
+  if (DASHES.has(core)) return [",", SPOKEN];
+  const version = speakVersion(core, language);
+  if (version !== null) return [version, SPOKEN];
+  if (isPath(core) && ALNUM.test(core)) {
+    const path = speakPath(core, language);
+    return path === null ? leftOut : [path, SPOKEN];
+  }
+  const number = digitGroups(core);
+  if (number !== null) return [number, SPOKEN];
+  if (isIdentifier(core) || isHash(core)) return leftOut;
   const cleaned = Array.from(core)
     .map((c) => (BLANKED.has(c) || isEmoji(c) ? " " : c))
     .join("")
     .trim()
     .replace(/^#+/, "")
     .trim();
-  if (Array.from(cleaned).length > MAX_WORD_CHARS) return "";
-  if (!ALNUM.test(cleaned) && !SPOKEN_SYMBOLS.has(cleaned)) return "";
-  return cleaned.split(/\s+/u).filter(Boolean).join(" ");
+  if (!ALNUM.test(cleaned)) return SPOKEN_SYMBOLS.has(cleaned) ? [cleaned, SPOKEN] : ["", NOISE];
+  if (Array.from(cleaned).length > MAX_WORD_CHARS) return leftOut;
+  const words = cleaned
+    .split(/\s+/u)
+    .filter(Boolean)
+    .map((w) => pronounce(w, language));
+  return [words.join(" "), SPOKEN];
 }
 
 /** `Datei(en` (the closing `)` is already trimmed) → `Datei`. */
@@ -408,55 +520,12 @@ function optionalEndingBase(core) {
 }
 
 function isUrl(core) {
-  const lower = core.replace(/[A-Z]+/g, (s) => s.toLowerCase());
+  const lower = asciiLower(core);
   return ["http://", "https://", "ftp://", "file://", "mailto:", "www."].some((p) => lower.startsWith(p));
 }
 
-/** File paths (`src/main.rs`, `~/.config`, `C:\x`) and file names (`Cargo.toml`). */
-function isPath(core) {
-  const separators = (core.match(/[/\\]/g) || []).length;
-  if (separators > 0) {
-    if (/^[/~.\\]/.test(core) || separators >= 2) return true;
-    // `and/or`, `24/7`, `km/h` are words and numbers, `src/main.rs` is a path.
-    return core.split(/[/\\]/).some((segment) => /[._]/.test(segment));
-  }
-  return hasFileExtension(core);
-}
-
-/** `name.ext` with a short lowercase extension; `z.B.`, `e.g.`, and `2.3` are not file names. */
-function hasFileExtension(core) {
-  const dot = core.lastIndexOf(".");
-  if (dot < 0) return false;
-  const name = Array.from(core.slice(0, dot));
-  const ext = core.slice(dot + 1);
-  return (
-    ext.length >= 1 &&
-    ext.length <= 5 &&
-    /^[a-z0-9]+$/.test(ext) &&
-    /[a-z]/.test(ext) &&
-    name.length >= 2 &&
-    name.some((c) => ALPHA.test(c))
-  );
-}
-
-/** Code identifiers: `snake_case`, `a::b`, calls, generics, and `camelCaseWithHumps`. */
-function isIdentifier(core) {
-  const chars = Array.from(core);
-  for (let k = 0; k + 2 < chars.length; k++) {
-    const [a, mid, b] = [chars[k], chars[k + 1], chars[k + 2]];
-    if (mid === "_" && (ALNUM.test(a) || a === "_" || ALNUM.test(b))) return true;
-  }
-  if (core.includes("::") || core.includes("->") || core.includes("=>")) return true;
-  if (chars.length > 1 && chars.some((c) => CODE_PUNCTUATION.has(c)) && chars.some((c) => ALNUM.test(c))) {
-    return true;
-  }
-  // Two or more lower→upper humps: `TtsModelSpec`, `prepareSpeakableText`.
-  // A single hump stays speakable: `GitHub`, `CresoEdit`, `iPhone`.
-  let humps = 0;
-  for (let k = 0; k + 1 < chars.length; k++) {
-    if (LOWER.test(chars[k]) && UPPER.test(chars[k + 1])) humps += 1;
-  }
-  return humps >= 2;
+function asciiLower(text) {
+  return text.replace(/[A-Z]+/g, (s) => s.toLowerCase());
 }
 
 /** Commit hashes and similar hex runs (`3c350f9`, `fd270eb3d1eb…`). */

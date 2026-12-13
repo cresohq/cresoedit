@@ -355,21 +355,28 @@ fn multibyte_text_is_capped_on_a_char_boundary() {
 }
 
 /// Cases shared with the Remote Companion port (`crates/creso-remote/web/speakable.js`),
-/// so phone and desktop read the same words. File names, numbers and terms in inline
-/// code, and conjunctions next to left-out code are desktop-only for now (tested above).
+/// so phone and desktop read the same words. Each case is `[input, expected]` for both
+/// languages, or `[input, english, german]` when the voice's language changes the words.
 #[test]
 fn shared_cases_match_the_companion_port() -> Result<(), serde_json::Error> {
-    let cases: Vec<(String, String)> = serde_json::from_str(include_str!("cases.json"))?;
-    assert!(cases.len() > 40);
-    let mismatches: Vec<String> = cases
-        .iter()
-        .flat_map(|(input, expected)| {
-            [speak(input), speak_de(input)]
-                .into_iter()
-                .filter(move |spoken| spoken != expected)
-                .map(move |spoken| format!("{input:?} → {spoken:?}, expected {expected:?}"))
-        })
-        .collect();
+    let cases: Vec<Vec<String>> = serde_json::from_str(include_str!("cases.json"))?;
+    assert!(cases.len() > 80);
+    let mut mismatches = Vec::new();
+    for case in &cases {
+        let (input, english, german) = match case.as_slice() {
+            [input, both] => (input, both, both),
+            [input, english, german] => (input, english, german),
+            _ => {
+                mismatches.push(format!("malformed case {case:?}"));
+                continue;
+            }
+        };
+        for (spoken, expected) in [(speak(input), english), (speak_de(input), german)] {
+            if spoken != *expected {
+                mismatches.push(format!("{input:?} → {spoken:?}, expected {expected:?}"));
+            }
+        }
+    }
     assert!(mismatches.is_empty(), "{mismatches:#?}");
     Ok(())
 }

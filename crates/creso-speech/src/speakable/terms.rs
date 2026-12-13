@@ -4,6 +4,9 @@
 //! espeak-ng (which phonemizes for Piper) swallows the dot in `Cargo.toml` in
 //! German and reads `json` or `README` with German rules, so file names are
 //! written out word by word for the voice's language.
+//!
+//! The Remote Companion runs a JavaScript port of these rules
+//! (`crates/creso-remote/web/speakable_terms.js`); change both together.
 
 use super::inline::is_identifier;
 use crate::tts_models::VoiceLanguage;

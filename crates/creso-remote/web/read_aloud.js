@@ -5,7 +5,7 @@
 // listener set with `setReadAloudListener` gets the playing key (or `null`) whenever
 // that changes, so the page can update just the buttons instead of the timeline.
 
-import { prepareSpeakableText, splitForSpeech } from "./speakable.js";
+import { prepareSpeakableText, replyLanguage, speechLang, splitForSpeech } from "./speakable.js";
 
 let active = null; // { key } of the message being read, or null
 let listener = () => {};
@@ -41,7 +41,12 @@ export function toggleReadAloud(key, markdown) {
     stopReadAloud();
     return "stopped";
   }
-  const chunks = splitForSpeech(prepareSpeakableText(markdown));
+  // File names are read in the reply's language ("Cargo dot toml" / "Cargo Punkt toml"),
+  // and a voice for that language reads them.
+  const phoneLang = globalThis.navigator?.language ?? "";
+  const language = replyLanguage(markdown, phoneLang);
+  const lang = speechLang(language, phoneLang);
+  const chunks = splitForSpeech(prepareSpeakableText(markdown, language));
   if (chunks.length === 0) return "empty";
 
   const synth = globalThis.speechSynthesis;
@@ -52,12 +57,11 @@ export function toggleReadAloud(key, markdown) {
 
   const session = { key };
   active = session;
-  const lang = globalThis.navigator?.language;
   try {
     chunks.forEach((chunk, index) => {
       const utterance = new globalThis.SpeechSynthesisUtterance(chunk);
-      // The browser picks its default voice for the phone's language.
-      if (lang) utterance.lang = lang;
+      // The browser picks its default voice for the reply's language.
+      utterance.lang = lang;
       // Events of a stopped or replaced session are ignored.
       utterance.onerror = () => finish(session);
       if (index === chunks.length - 1) utterance.onend = () => finish(session);
