@@ -10,6 +10,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::CoreError;
 
+pub use create::atomic_create_with;
+
+mod create;
 #[cfg(unix)]
 mod unix;
 #[cfg(unix)]

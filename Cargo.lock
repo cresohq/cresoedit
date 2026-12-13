@@ -1731,6 +1731,7 @@ dependencies = [
  "tracing",
  "ureq",
  "wait-timeout",
+ "xattr",
 ]
 
 [[package]]
@@ -1837,6 +1838,7 @@ dependencies = [
 name = "creso-history"
 version = "2.9.0"
 dependencies = [
+ "creso-core",
  "creso-git",
  "creso-projects",
  "flate2",
@@ -1850,6 +1852,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tracing",
+ "xattr",
 ]
 
 [[package]]

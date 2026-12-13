@@ -2,12 +2,12 @@
 mod patch;
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs::{self, Permissions};
-use std::io::{self, Write};
+use std::fs::{self, File, Permissions};
+use std::io::{self, BufWriter, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
-use creso_core::ATOMIC_SAVE_TEMP_MARKER;
+use creso_core::{CoreError, ReadOnlyPolicy, atomic_create_with, atomic_write_with_policy};
 use serde::{Deserialize, Serialize};
 
 static REWIND_WRITES: Mutex<()> = Mutex::new(());
@@ -298,33 +298,20 @@ fn apply_file(root: &Path, file: &RewindFile, protected: &BTreeSet<PathBuf>) -> 
     let Some(restored) = &file.restored else {
         return fs::remove_file(check_current(root, file, protected)?);
     };
-    let parent = path
-        .parent()
-        .ok_or_else(|| io::Error::other("Missing parent folder"))?;
-    // Same marker as `creso_core::atomic_write` so the Explorer never flashes the sibling; a
-    // short name so a file whose name is near the 255-byte limit can still be rewound. The
-    // file is created exclusively and private (`0600`) until it gets the final permissions.
-    let mut temp = tempfile::Builder::new()
-        .prefix(ATOMIC_SAVE_TEMP_MARKER)
-        .tempfile_in(parent)?;
-    temp.write_all(restored.as_bytes())?;
-    if let Some(current) = &file.current {
-        temp.as_file()
-            .set_permissions(current.permissions.clone())?;
-    }
-    #[cfg(unix)]
-    if file.current.is_none() {
-        use std::os::unix::fs::PermissionsExt as _;
-        temp.as_file()
-            .set_permissions(Permissions::from_mode(0o644))?;
-    }
-    let path = check_current(root, file, protected)?;
-    if file.current.is_some() {
-        temp.persist(path)?;
+    // The editor's own save: a short temporary name (so a file whose name is near the 255-byte
+    // limit can be rewound), the old file's permissions, extended attributes, owner, and other
+    // hard links kept, and the directory synced. The file is rechecked right before it is put
+    // in place; a deleted file is only recreated while nothing else is at its path.
+    let write = |out: &mut BufWriter<File>| {
+        out.write_all(restored.as_bytes())?;
+        check_current(root, file, protected).map(drop)
+    };
+    let result = if file.current.is_some() {
+        atomic_write_with_policy(&path, ReadOnlyPolicy::Overwrite, write)
     } else {
-        temp.persist_noclobber(path)?;
-    }
-    Ok(())
+        atomic_create_with(&path, write)
+    };
+    result.map_err(CoreError::into_io_error)
 }
 
 fn conflict(path: PathBuf, error: &io::Error) -> RewindConflict {
