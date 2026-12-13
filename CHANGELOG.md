@@ -52,6 +52,7 @@ new version heading.
 ### Linux
 
 - Software centers now link to the CresoEdit website at [edit.creso.dev](https://edit.creso.dev/) for the homepage and help.
+- Each GitHub release also ships the macOS ZIP and Linux packages under fixed names (for example `CresoEdit-x86_64.AppImage` and `CresoEdit-macOS-arm64.zip`), so download links that use `/releases/latest/download/…` keep working across versions. The in-app updater still uses the versioned file names.
 
 ### Appearance
 
