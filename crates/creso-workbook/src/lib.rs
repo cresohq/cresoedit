@@ -218,6 +218,18 @@ impl Workbook {
         &self.unsupported
     }
 
+    /// Everything kept but not shown, for the workbook and `sheet`, each named once (a
+    /// comment is both a package part and a mark in its sheet).
+    pub fn kept_unshown<'a>(&'a self, sheet: Option<&'a Sheet>) -> Vec<&'a str> {
+        let mut kept: Vec<&str> = self.unsupported.iter().map(String::as_str).collect();
+        for name in sheet.map_or_default(Sheet::hidden_content) {
+            if !kept.contains(&name) {
+                kept.push(name);
+            }
+        }
+        kept
+    }
+
     /// Whether the file asks Excel to recalculate on open, so cached results may be stale.
     pub const fn recalc_pending(&self) -> bool {
         self.calc_on_load

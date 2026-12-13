@@ -65,6 +65,11 @@ impl Render for HexView {
         let body = self.render_body(&family, focused, cx);
         div()
             .id(("hex-view", self.doc_id.raw()))
+            // ⌘F is also bound globally to Find in File, which wins over the view's own binding.
+            // On the root, it also covers ⌘F typed in the view's find or filter field.
+            .on_action(cx.listener(|this, _: &gpui_kit::component::input::Search, window, cx| {
+                this.open_find(window, cx);
+            }))
             .flex()
             .flex_col()
             .size_full()
@@ -169,7 +174,11 @@ impl HexView {
                 ];
                 if !geometry::same_viewport(measured.get(), next) {
                     measured.set(next);
-                    let _ = weak.update(cx, |view, cx| view.set_viewport(next, cx));
+                    // A notify while the window draws is dropped with the frame's dirty
+                    // views; update the view after the frame instead.
+                    cx.defer(move |cx| {
+                        let _ = weak.update(cx, |view, cx| view.set_viewport(next, cx));
+                    });
                 }
             })
             .into_any_element()
@@ -400,6 +409,13 @@ impl HexView {
                         this.close_find(window, cx);
                     }),
                 )
+                // Escape in the field arrives as the global `DismissModal`; take it before the
+                // workspace does.
+                .on_action(
+                    cx.listener(|this, _: &crate::actions::DismissModal, window, cx| {
+                        this.close_find(window, cx);
+                    }),
+                )
                 .on_action(
                     cx.listener(|this, _: &crate::actions::ToggleSearchMatchCase, _, cx| {
                         this.toggle_match_case(cx);
@@ -449,6 +465,13 @@ impl HexView {
                 .bg(theme.secondary)
                 .on_action(
                     cx.listener(|this, _: &crate::actions::CloseFileFind, window, cx| {
+                        this.close_find(window, cx);
+                    }),
+                )
+                // Escape in the field arrives as the global `DismissModal`; take it before the
+                // workspace does.
+                .on_action(
+                    cx.listener(|this, _: &crate::actions::DismissModal, window, cx| {
                         this.close_find(window, cx);
                     }),
                 )

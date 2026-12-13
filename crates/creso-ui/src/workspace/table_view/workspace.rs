@@ -119,6 +119,28 @@ pub(crate) fn grid_focus(
     Some(view.read(cx).focus_handle(cx))
 }
 
+/// Whether the keyboard focus is in tab `doc_id`, whose view focuses `handle`. Grid, hex,
+/// and workbook views also count their fields above the grid (find, filter, go to offset),
+/// which sit outside `handle`; a click in the pane must not take the focus out of them.
+pub(crate) fn tab_holds_focus(
+    ws: &CresoWorkspace,
+    doc_id: DocumentId,
+    handle: &FocusHandle,
+    window: &Window,
+    cx: &gpui_kit::App,
+) -> bool {
+    if let Some(view) = ws.extensions.tables.grid(doc_id) {
+        return view.read(cx).holds_focus(window, cx);
+    }
+    if let Some(view) = ws.extensions.hex.view(doc_id) {
+        return view.read(cx).holds_focus(window, cx);
+    }
+    if let Some(view) = ws.extensions.workbooks.view(doc_id) {
+        return view.read(cx).holds_focus(window, cx);
+    }
+    handle.contains_focused(window, cx)
+}
+
 /// Undo or redo that reached the workspace (Edit menu) on a tab that shows its grid: undoes
 /// the text there instead of focusing the hidden text editor. `false` for other tabs.
 pub(crate) fn undo_in_grid(

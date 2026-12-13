@@ -6,7 +6,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use creso_core::hex::{MAX_NEEDLE, SearchQuery, parse_hex_bytes, parse_offset};
 use gpui_kit::component::input::{InputEvent, InputState};
-use gpui_kit::{AppContext as _, Context, Entity, SharedString, Subscription, Window};
+use gpui_kit::{
+    App, AppContext as _, Context, Entity, Focusable as _, SharedString, Subscription, Window,
+};
 
 use super::HexView;
 
@@ -99,6 +101,16 @@ pub(super) fn query_bytes(text: &str, text_mode: bool) -> Result<Option<Vec<u8>>
 }
 
 impl HexView {
+    /// Whether the keyboard focus is in this tab: on its bytes or in its find or go-to field.
+    /// The fields sit above the byte area, outside its focus handle.
+    pub(crate) fn holds_focus(&self, window: &Window, cx: &App) -> bool {
+        self.focus.contains_focused(window, cx)
+            || [&self.find.find, &self.find.goto]
+                .into_iter()
+                .flatten()
+                .any(|bar| bar.input.read(cx).focus_handle(cx).is_focused(window))
+    }
+
     pub(super) fn open_find(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.find.goto = None;
         let bar = self.find.find.take().unwrap_or_else(|| {

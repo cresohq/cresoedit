@@ -31,7 +31,7 @@ pub(crate) use tabs::HexTabs;
 pub(crate) use workspace::{
     attach_viewer_tab, dismiss_notice, editor_enabled, on_open_as_hex, open_active_file,
     open_binary_file, reload_from_disk, render_document, save, show_extension, sync_extension,
-    tabs_allowed,
+    tabs_allowed_for,
 };
 
 gpui_kit::actions!(

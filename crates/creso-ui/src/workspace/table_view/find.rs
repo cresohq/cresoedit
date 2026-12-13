@@ -10,8 +10,9 @@ use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::{
-    AnyElement, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement as _,
-    ParentElement as _, SharedString, Styled as _, Subscription, Task, Window, div, px,
+    AnyElement, App, AppContext as _, Context, Entity, Focusable as _, InteractiveElement as _,
+    IntoElement as _, ParentElement as _, SharedString, Styled as _, Subscription, Task, Window,
+    div, px,
 };
 
 use super::TableView;
@@ -62,6 +63,17 @@ impl TableView {
     pub(super) fn found_cell(&self) -> Option<Cell> {
         let (record, column) = self.find.found?;
         Some((self.rows.index_of(record)?, column))
+    }
+
+    /// Whether the keyboard focus is in this tab: on the grid, in a cell, or in the find or
+    /// filter field. The fields sit above the grid, outside its focus handle.
+    pub(crate) fn holds_focus(&self, window: &Window, cx: &App) -> bool {
+        self.focus.contains_focused(window, cx)
+            || self.cell_editor_focused(window, cx)
+            || [&self.find.find, &self.find.filter]
+                .into_iter()
+                .flatten()
+                .any(|bar| bar.input.read(cx).focus_handle(cx).is_focused(window))
     }
 
     pub(super) fn open_find(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -253,6 +265,13 @@ impl TableView {
                         this.close_bars(true, window, cx);
                     }),
                 )
+                // Escape in the field arrives as the global `DismissModal`; take it before the
+                // workspace does.
+                .on_action(
+                    cx.listener(|this, _: &crate::actions::DismissModal, window, cx| {
+                        this.close_bars(true, window, cx);
+                    }),
+                )
                 .child(crate::file_find::render_find_row(
                     crate::file_find::FindRow {
                         id,
@@ -306,6 +325,11 @@ impl TableView {
                 .bg(theme.secondary)
                 .on_action(
                     cx.listener(|this, _: &crate::actions::CloseFileFind, window, cx| {
+                        this.close_bars(false, window, cx);
+                    }),
+                )
+                .on_action(
+                    cx.listener(|this, _: &crate::actions::DismissModal, window, cx| {
                         this.close_bars(false, window, cx);
                     }),
                 )

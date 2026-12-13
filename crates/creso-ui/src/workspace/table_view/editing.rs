@@ -42,6 +42,13 @@ pub(super) fn typed_text(event: &KeyDownEvent) -> Option<&str> {
 }
 
 impl TableView {
+    /// Whether the input of the cell being edited has the focus.
+    pub(super) fn cell_editor_focused(&self, window: &Window, cx: &gpui_kit::App) -> bool {
+        self.editing.as_ref().is_some_and(|edit| {
+            gpui_kit::Focusable::focus_handle(edit.input.read(cx), cx).is_focused(window)
+        })
+    }
+
     /// The record shown at `index`, or the new record it would add past the last one
     /// (`None` past the end of a filtered view).
     pub(super) fn record_at(&self, index: usize) -> Option<usize> {
@@ -303,6 +310,12 @@ impl TableView {
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_scroll(|_, _, cx| cx.stop_propagation())
                 .capture_action(cx.listener(|this, _: &Escape, window, cx| {
+                    cx.stop_propagation();
+                    this.cancel_edit(window, cx);
+                }))
+                // The app binds `escape` to `DismissModal`, which wins over the input's own
+                // `Escape`.
+                .capture_action(cx.listener(|this, _: &crate::actions::DismissModal, window, cx| {
                     cx.stop_propagation();
                     this.cancel_edit(window, cx);
                 }))

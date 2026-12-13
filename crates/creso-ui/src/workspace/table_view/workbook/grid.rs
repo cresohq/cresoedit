@@ -101,7 +101,11 @@ impl WorkbookView {
                     .any(|(a, b)| (a - b).abs() >= 0.01)
                 {
                     measured.set(next);
-                    let _ = weak.update(cx, |view, cx| view.set_viewport(next, cx));
+                    // A notify while the window draws is dropped with the frame's dirty
+                    // views; update the view after the frame instead.
+                    cx.defer(move |cx| {
+                        let _ = weak.update(cx, |view, cx| view.set_viewport(next, cx));
+                    });
                 }
             })
             .into_any_element()
