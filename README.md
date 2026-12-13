@@ -193,7 +193,7 @@ After a few minutes of real work (the whole repository with ten files open, a te
 
 | Editor | Project open | After terminal and search |
 | --- | ---: | ---: |
-| CresoEdit 2.9.0 | 176 MiB | 214 MiB |
+| CresoEdit 2.9.0 | 165 MiB | 203 MiB |
 | Zed | 275 MiB | 1,458 MiB |
 | VS Code 1.150 | 1,029 MiB | 900 MiB |
 
