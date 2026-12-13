@@ -210,11 +210,11 @@ const ROUTINES_COMMANDS: &[PaletteCommand] = &[PaletteCommand {
     execute: crate::workspace::pull_requests::open_routines_view,
 }];
 
-/// Commands offered only while the Creso Tables extension is installed and enabled.
-const TABLE_COMMANDS: &[PaletteCommand] = &[PaletteCommand {
-    label: "Tables: Toggle Table View",
-    keywords: "csv tsv grid spreadsheet text delimited",
-    execute: crate::workspace::table_view::show_table_for_active,
+/// Commands available for alternate views of text buffers.
+const TEXT_VIEW_COMMANDS: &[PaletteCommand] = &[PaletteCommand {
+    label: "Toggle Extension Editor / Text",
+    keywords: "csv tsv table grid spreadsheet text delimited",
+    execute: crate::workspace::custom_editor::text_tabs::toggle,
 }];
 
 /// Commands that only exist on macOS.
@@ -281,23 +281,23 @@ pub(crate) fn workspace_commands(
     workspace: &CresoWorkspace,
     query: &str,
 ) -> Option<impl Iterator<Item = &'static PaletteCommand>> {
-    let tables = crate::workspace::table_view::tables_enabled(workspace);
+    let can_toggle = crate::workspace::custom_editor::text_tabs::can_toggle(workspace);
     Some(
         matching_commands(query, &workspace.config)?.chain(matching_extension_commands(
             query,
-            TABLE_COMMANDS,
-            tables,
+            TEXT_VIEW_COMMANDS,
+            can_toggle,
         )),
     )
 }
 
-/// The Creso Tables commands matching `query` (none while the extension is off).
+/// Commands for shared text views matching the query.
 #[cfg(test)]
-pub(crate) fn matching_table_commands(
+pub(crate) fn matching_text_view_commands(
     query: &str,
-    tables: bool,
+    can_toggle: bool,
 ) -> impl Iterator<Item = &'static PaletteCommand> {
-    matching_extension_commands(query, TABLE_COMMANDS, tables)
+    matching_extension_commands(query, TEXT_VIEW_COMMANDS, can_toggle)
 }
 
 /// The commands of an extension matching `query` (none while it is off).

@@ -1,4 +1,4 @@
-use super::{COMMANDS, all_commands, matching_commands, matching_table_commands};
+use super::{COMMANDS, all_commands, matching_commands, matching_text_view_commands};
 use creso_core::AppConfig;
 
 fn matching(query: &str) -> Option<Vec<&'static str>> {
@@ -123,14 +123,14 @@ fn git_commands_share_git_prefix() {
 }
 
 #[test]
-fn the_table_toggle_is_offered_only_with_creso_tables() {
+fn the_view_toggle_is_offered_only_for_shared_text_editors() {
     let labels = |query, on| -> Vec<_> {
-        matching_table_commands(query, on)
+        matching_text_view_commands(query, on)
             .map(|command| command.label)
             .collect()
     };
-    assert_eq!(labels(">table", true), ["Tables: Toggle Table View"]);
-    assert_eq!(labels(">csv", true), ["Tables: Toggle Table View"]);
+    assert_eq!(labels(">table", true), ["Toggle Extension Editor / Text"]);
+    assert_eq!(labels(">csv", true), ["Toggle Extension Editor / Text"]);
     for (query, on) in [(">csv", false), ("csv", true), (">settings", true)] {
         assert_eq!(labels(query, on).len(), 0, "query: {query}");
     }

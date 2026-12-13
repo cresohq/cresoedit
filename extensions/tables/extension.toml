@@ -1,6 +1,20 @@
 id = "creso.tables"
 name = "Creso Tables"
-description = "Browse and edit CSV and TSV files in a table: sort, filter, search, add and delete rows and columns, with undo and the text editor one click away."
-version = "1.0.0"
+description = "Edit CSV and TSV in the text buffer, browse Excel sheets, and edit XLSX and XLSM workbooks. Legacy XLS opens read-only."
+version = "2.0.0"
 api_version = 1
-kind = "tables"
+kind = "extension"
+platform = "linux-x86_64"
+
+[[editors]]
+id = "table"
+title = "Table"
+extensions = ["csv", "tsv", "tab"]
+text_buffer = true
+default = true
+
+[[editors]]
+id = "workbook"
+title = "Workbook"
+extensions = ["xlsx", "xlsm", "xls"]
+default = true

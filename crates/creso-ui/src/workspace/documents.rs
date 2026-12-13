@@ -536,7 +536,7 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         if let Some(view) = self.extensions.custom_editors.view(doc_id)
-            && view.update(cx, |view, _| view.defer_text_close(pane_id))
+            && view.update(cx, |view, _| view.defer_close(pane_id))
         {
             return;
         }

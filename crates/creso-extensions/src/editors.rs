@@ -223,7 +223,7 @@ impl OpenDocument {
             };
             let part: Rows = self.request(method::ROWS, &params, QUICK_DEADLINE)?;
             part.validate(remaining).map_err(invalid)?;
-            if rows.is_empty() && (!self.text_buffer || part.rows.len() == count as usize) {
+            if rows.is_empty() && part.rows.len() == count as usize {
                 return Ok(part);
             }
             let received =
@@ -250,7 +250,7 @@ impl OpenDocument {
     ) -> Result<Effect, ExtensionError> {
         let _turn = self.busy.lock().unwrap_or_else(PoisonError::into_inner);
         // A prompt's Enter may search the whole file.
-        let deadline = if matches!(input, Input::Submit { .. }) {
+        let deadline = if matches!(input, Input::Submit { .. } | Input::Command { .. }) {
             FILE_DEADLINE
         } else {
             QUICK_DEADLINE

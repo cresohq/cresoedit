@@ -16,6 +16,7 @@ pub(crate) struct Grid {
     pub(crate) header: bool,
     pub(crate) filter: String,
     pub(crate) match_case: bool,
+    pub(crate) first_col: usize,
     filtered: Option<Vec<usize>>,
     hint: Option<Delimiter>,
     rebuilding: bool,
@@ -31,6 +32,7 @@ impl Grid {
             header: false,
             filter: String::new(),
             match_case: false,
+            first_col: 0,
             filtered: None,
             hint,
             rebuilding: true,
@@ -119,15 +121,16 @@ impl Grid {
 
     pub(crate) fn parse(&mut self, delimiter: Delimiter) -> Result<(), String> {
         let table = Table::parse(&self.rope, delimiter).map_err(|e| e.to_string())?;
-        if table.column_count() > editors::MAX_COLUMNS {
-            return Err("This table has more than 256 columns. Use Edit as Text.".into());
-        }
         self.table = table;
         self.rebuilding = false;
         Ok(())
     }
 
     pub(crate) fn refresh(&mut self) -> Effect {
+        let last = self.table.column_count().saturating_sub(1);
+        self.first_col = self
+            .first_col
+            .min(last / editors::MAX_COLUMNS * editors::MAX_COLUMNS);
         self.filtered = (!self.filter.is_empty()).then(|| {
             let first = self.first_data();
             let mut shown: Vec<_> = (0..first).collect();
@@ -163,8 +166,14 @@ impl Grid {
         )
     }
 
+    pub(crate) fn columns(&self) -> std::ops::Range<usize> {
+        self.first_col
+            ..(self.first_col + editors::MAX_COLUMNS).min(self.table.column_count().max(1))
+    }
+
     pub(crate) fn layout(&self) -> Layout {
-        let columns = (0..self.table.column_count().max(1))
+        let columns = self
+            .columns()
             .map(|column| {
                 let name = if self.header {
                     display(&self.table.value(&self.rope, 0, column))
@@ -188,13 +197,22 @@ impl Grid {
             rows: self.count().max(1) as u64,
             row_header_width: 6,
             toolbar: self.tools(),
-            status: Some(format!(
-                "{} of {} rows   ·   {} columns",
-                self.count(),
-                self.table.row_count(),
-                self.table.column_count()
-            )),
+            status: Some(self.status()),
             ..Layout::default()
+        }
+    }
+
+    fn status(&self) -> String {
+        let total = self.table.column_count();
+        let rows = format!("{} of {} rows", self.count(), self.table.row_count());
+        if total > editors::MAX_COLUMNS {
+            format!(
+                "{rows}   ·   Columns {}–{} of {total}",
+                self.first_col + 1,
+                self.columns().end
+            )
+        } else {
+            format!("{rows}   ·   {total} columns")
         }
     }
 
@@ -214,7 +232,14 @@ impl Grid {
             ("clear", "Clear Filter"),
             ("find", "Find"),
             ("case", "Match Case"),
+            ("left", "‹ Columns"),
+            ("right", "Columns ›"),
         ] {
+            if (id == "left" && self.first_col == 0)
+                || (id == "right" && self.columns().end == self.table.column_count().max(1))
+            {
+                continue;
+            }
             let field = |placeholder: &str, shortcut| {
                 Some(Prompt {
                     placeholder: placeholder.into(),
@@ -232,8 +257,7 @@ impl Grid {
                     "filter" => !self.filter.is_empty(),
                     _ => false,
                 },
-                disabled: (id == "clear" && self.filter.is_empty())
-                    || (id == "column" && self.table.column_count() >= editors::MAX_COLUMNS),
+                disabled: id == "clear" && self.filter.is_empty(),
                 prompt: match id {
                     "edit" => field("Cell value", Some(Shortcut::Edit)),
                     "find" => field("Find in visible rows", Some(Shortcut::Find)),
@@ -261,7 +285,8 @@ impl Grid {
                         cells: vec![],
                     };
                 };
-                let cells = (0..self.table.column_count())
+                let cells = self
+                    .columns()
                     .map(|col| {
                         let mut cell =
                             CellText::plain(display(&self.table.value(&self.rope, row, col)));

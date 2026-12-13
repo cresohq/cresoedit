@@ -299,12 +299,14 @@ fn row_cells(offset: u64, bytes: &[u8], marks: &Marks) -> Vec<CellText> {
         }
     };
     let hex = bytes.iter().zip(offset..).map(|(&byte, at)| CellText {
+        edit_text: None,
         text: format!("{byte:02X}"),
         style: style(at, HexPane::Hex, byte == 0),
     });
     let text = bytes.iter().zip(offset..).map(|(&byte, at)| {
         let shown = printable(byte);
         CellText {
+            edit_text: None,
             text: shown.to_string(),
             style: style(at, HexPane::Text, shown == '.' && byte != b'.'),
         }

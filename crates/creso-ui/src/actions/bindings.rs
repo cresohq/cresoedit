@@ -103,7 +103,6 @@ pub(super) fn plain_key_bindings() -> Vec<KeyBinding> {
         KeyBinding::new("m", VideoToggleMute, video),
     ];
     bindings.extend(super::custom_editor_bindings::plain_bindings());
-    bindings.extend(super::table_bindings::plain_bindings());
     bindings
 }
 
@@ -136,7 +135,6 @@ pub(super) fn styled_key_bindings(style: KeyStyle, preset: KeymapPreset) -> Vec<
     bindings.extend(super::custom_editor_bindings::styled_bindings(
         style, preset,
     ));
-    bindings.extend(super::table_bindings::styled_bindings(style, preset));
     match style {
         KeyStyle::Mac => bindings.extend(mac_layout_bindings()),
         KeyStyle::LinuxSuper => {

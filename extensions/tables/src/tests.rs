@@ -111,6 +111,50 @@ fn split_snapshot_and_lossy_display_never_replace_a_multiline_cell() -> Result<(
 }
 
 #[test]
+fn wide_text_tables_find_and_edit_source_columns_across_pages() -> Result<(), String> {
+    let prefix = "x,".repeat(256);
+    let text = format!("{prefix}penultimate,last\n");
+    let mut grid = grid(&text)?;
+    assert_eq!(grid.layout().columns.len(), 256);
+    let found = grid.input(input(0, 0, submit("find", "last")))?;
+    assert_eq!(found.layout.ok_or("no page")?.columns.len(), 2);
+    assert_eq!(found.selection.map(|s| s.cursor.column), Some(1));
+    let mut cut = input(0, 1, Input::Cut);
+    cut.selection.anchor = Some(Cell::default());
+    let result = grid.input(cut)?;
+    assert_eq!(result.clipboard.as_deref(), Some("penultimate\tlast"));
+    let tx = result.transaction.ok_or("no cut")?;
+    assert_eq!(
+        tx.edits.first().ok_or("no edit")?.text,
+        format!("{prefix},")
+    );
+    let edit = grid.input(input(0, 0, submit("edit", "007")))?;
+    let tx = edit.transaction.ok_or("no change")?;
+    assert_eq!(
+        tx.edits.first().ok_or("no edit")?.text,
+        format!("{prefix}007,last")
+    );
+    let back = grid.input(input(0, 0, Input::Command { id: "left".into() }))?;
+    assert_eq!(back.selection.map(|s| s.cursor.column), Some(255));
+    let next = grid.input(input(
+        0,
+        255,
+        Input::Key {
+            key: "tab".into(),
+            modifiers: creso_extension_api::editors::Modifiers::default(),
+        },
+    ))?;
+    assert_eq!(next.selection.map(|s| s.cursor.column), Some(0));
+    assert_eq!(
+        grid.input(input(0, 0, Input::Copy))?.clipboard.as_deref(),
+        Some("penultimate")
+    );
+    grid.update(update(0, text.len(), "a,b\n", 2))?;
+    assert_eq!(grid.first_col, 0);
+    Ok(())
+}
+
+#[test]
 fn empty_file_accepts_first_edit_and_rejects_bad_offsets() -> Result<(), String> {
     let mut grid = grid("")?;
     let tx = grid

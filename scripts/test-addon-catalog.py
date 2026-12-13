@@ -270,14 +270,18 @@ class PackageTests(unittest.TestCase):
             package = publisher["read_entry"](archive.with_suffix(".json"))
             self.assertEqual(package.extra_assets(root / "extra"), [])
 
-    def test_tables_packages_hold_only_the_manifest(self):
+    def test_tables_packages_need_their_executable(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             manifest = SCRIPTS.parent / "extensions/tables/extension.toml"
-            archive = packager["package"](manifest, None, None, root / "out")
-            self.assertEqual(archive.name, "creso.tables-1.0.0.zip")
+            with self.assertRaises(ValueError):
+                packager["package"](manifest, None, None, root / "out")
+            native = root / "plugin"
+            native.write_bytes(b"\x7fELF")
+            archive = packager["package"](manifest, None, native, root / "out")
+            self.assertTrue(archive.name.startswith("creso.tables-2.0.0-"))
             with zipfile.ZipFile(archive) as package_file:
-                self.assertEqual(package_file.namelist(), ["extension.toml"])
+                self.assertEqual(sorted(package_file.namelist()), ["extension.toml", "plugin"])
 
     def test_github_stars_packages_need_their_executable(self):
         with tempfile.TemporaryDirectory() as directory:

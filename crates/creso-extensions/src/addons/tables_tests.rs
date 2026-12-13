@@ -2,9 +2,18 @@ use tempfile::tempdir;
 
 use super::package::{Package, parse_manifest};
 use super::tests::archive;
-use super::{AddonError, AddonKind, AddonRuntime, AddonStore, TABLES};
+use super::{AddonError, AddonKind, AddonRuntime, AddonStore, Incompatibility, TABLES};
 
+/// The current package: a session extension with editors for shared buffers and workbooks.
 const MANIFEST: &str = include_str!("../../../../extensions/tables/extension.toml");
+/// Early packages turned on a table grid built into the editor.
+const RETIRED: &str = r#"id = "creso.tables"
+name = "Creso Tables"
+description = "Edit delimited files."
+version = "1.0.0"
+api_version = 1
+kind = "tables"
+"#;
 
 fn store(dir: &std::path::Path) -> AddonStore {
     AddonStore {
@@ -14,50 +23,69 @@ fn store(dir: &std::path::Path) -> AddonStore {
 }
 
 #[test]
-fn the_tables_package_holds_only_its_manifest() -> Result<(), AddonError> {
-    let manifest = parse_manifest(MANIFEST)?;
+fn tables_contributes_two_regular_editors() -> Result<(), AddonError> {
+    let text = MANIFEST.replace("linux-x86_64", &super::host_platform());
+    let manifest = parse_manifest(&text)?;
     assert_eq!(manifest.id, TABLES);
-    assert_eq!(manifest.kind, AddonKind::Tables);
-    assert!(!manifest.kind.is_native() && manifest.compatible());
-    let package = Package::read(&archive(MANIFEST, None)?)?;
-    assert!(matches!(package.activate(None)?, AddonRuntime::Tables));
+    assert_eq!(manifest.kind, AddonKind::Extension);
+    assert!(manifest.compatible());
+    let [table, book] = manifest.editors.as_slice() else {
+        return Err(AddonError::Invalid("expected two editors"));
+    };
+    assert!(table.text_buffer && table.default && !table.binary);
+    assert!(!book.text_buffer && book.default && !book.binary);
+    assert_eq!(table.extensions, ["csv", "tsv", "tab"]);
+    assert_eq!(book.extensions, ["xlsx", "xlsm", "xls"]);
+    let package = Package::read(&archive(&text, Some(("plugin", b"\x7fELF")))?)?;
     assert!(matches!(
-        Package::read(&archive(MANIFEST, Some(("plugin", b"#!/bin/sh\n")))?),
-        Err(AddonError::Invalid(_))
+        package.activate(None)?,
+        AddonRuntime::Extension(_)
+    ));
+    // Without its executable, the package is rejected.
+    assert!(Package::read(&archive(&text, None)?).is_err());
+    Ok(())
+}
+
+#[test]
+fn early_tables_packages_are_retired() -> Result<(), AddonError> {
+    let manifest = parse_manifest(RETIRED)?;
+    assert_eq!(manifest.incompatibility(), Some(Incompatibility::Retired));
+    let package = Package::read(&archive(RETIRED, None)?)?;
+    assert!(matches!(
+        package.check_compatibility(),
+        Err(AddonError::Retired)
+    ));
+    assert!(matches!(package.activate(None), Err(AddonError::Retired)));
+    // Only the Creso Tables ID may use the old kind.
+    assert!(parse_manifest(&RETIRED.replace(TABLES, "example.hex")).is_err());
+
+    let dir = tempdir()?;
+    let store = store(dir.path());
+    assert!(matches!(
+        store.install_archive(&archive(RETIRED, None)?, None, false),
+        Err(AddonError::Retired)
     ));
     Ok(())
 }
 
 #[test]
-fn tables_manifests_are_strict() {
-    for invalid in [
-        MANIFEST.replace(TABLES, "example.tables"),
-        MANIFEST.replace("kind = \"tables\"", "kind = \"editor\""),
-        format!("{MANIFEST}platform = \"macos-aarch64\"\n"),
-        format!("{MANIFEST}\n[[commands]]\nid = \"x\"\nlabel = \"X\"\n"),
-    ] {
-        assert!(parse_manifest(&invalid).is_err(), "{invalid}");
-    }
-    let newer = MANIFEST.replace("api_version = 1", "api_version = 2");
-    assert!(parse_manifest(&newer).is_ok_and(|manifest| !manifest.compatible()));
-}
-
-#[test]
-fn installing_without_native_trust_turns_the_editor_on_until_disabled() -> Result<(), AddonError> {
+fn an_installed_early_package_is_reported_and_can_be_removed() -> Result<(), AddonError> {
     let dir = tempdir()?;
+    std::fs::write(
+        dir.path().join(format!("{TABLES}.zip")),
+        archive(RETIRED, None)?,
+    )?;
     let store = store(dir.path());
-    store.install_archive(&archive(MANIFEST, None)?, None, false)?;
-    let enabled = |store: &AddonStore| -> Result<bool, AddonError> {
-        Ok(store.inventory()?.installed.iter().any(|addon| {
-            addon.manifest.id == TABLES && matches!(addon.runtime, Some(AddonRuntime::Tables))
-        }))
-    };
-    assert!(enabled(&store)?);
-    store.set_enabled(TABLES, false)?;
-    assert!(!enabled(&store)?);
-    store.set_enabled(TABLES, true)?;
-    assert!(enabled(&store)?);
+    let inventory = store.inventory()?;
+    assert!(inventory.installed.is_empty());
+    assert!(
+        inventory
+            .errors
+            .iter()
+            .any(|error| error.starts_with(TABLES) && error.contains("no longer supported"))
+    );
+    assert!(dir.path().join(format!("{TABLES}.zip")).exists());
     store.remove(TABLES)?;
-    assert!(!enabled(&store)?);
+    assert_eq!(store.inventory()?.errors, Vec::<String>::new());
     Ok(())
 }

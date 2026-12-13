@@ -1,14 +1,12 @@
 //! Workspace state and document lifecycle for native extension panels.
 
 mod broadcast;
-mod built_in;
 mod custom_editors;
 pub(super) use broadcast::watch_inventory;
 mod paged;
 mod panel;
 mod store;
 pub(super) use store::StatusCommand;
-mod tables;
 pub(crate) mod views;
 
 use std::collections::HashMap;
@@ -100,9 +98,7 @@ pub(super) struct ExtensionSidebar {
     pub(super) pdf: super::pdf_view::PdfTabs,
     /// Video tabs (built in, next to the PDF tabs: both are viewers without a text buffer).
     pub(super) videos: super::video_view::VideoTabs,
-    /// Table views of CSV and TSV tabs, turned on by the Creso Tables extension.
-    pub(super) tables: super::table_view::TableTabs,
-    pub(super) workbooks: super::table_view::workbook::WorkbookTabs,
+    /// File-backed and shared text editors contributed by extensions.
     pub(super) custom_editors: super::custom_editor::CustomEditorTabs,
     /// Status items and sidebar trees of session extensions.
     pub(super) views: views::ExtensionViews,
@@ -145,8 +141,6 @@ impl ExtensionSidebar {
             documents: HashMap::new(),
             pdf: super::pdf_view::PdfTabs::default(),
             videos: super::video_view::VideoTabs::default(),
-            tables: super::table_view::TableTabs::default(),
-            workbooks: super::table_view::workbook::WorkbookTabs::default(),
             custom_editors: super::custom_editor::CustomEditorTabs::default(),
             views: views::ExtensionViews::default(),
         }
@@ -636,19 +630,31 @@ impl CresoWorkspace {
         )
     }
 
-    /// The focus handle of a PDF, video, workbook, or custom editor tab, for focusing the active tab.
-    pub(in crate::workspace) fn viewer_focus(
+    /// Focus a viewer without stealing focus from its page number, find or edit field.
+    pub(super) fn focus_viewer(
         &self,
         doc_id: DocumentId,
-        cx: &App,
-    ) -> Option<gpui_kit::FocusHandle> {
-        if let Some(view) = self.pdf_view(doc_id) {
-            return Some(view.read(cx).focus_handle(cx));
-        }
-        if let Some(view) = self.extensions.workbooks.view(doc_id) {
-            return Some(view.read(cx).focus_handle(cx));
-        }
+        window: &mut Window,
+        cx: &mut App,
+    ) -> bool {
         if let Some(view) = self.extensions.custom_editors.view(doc_id) {
+            let view = view.read(cx);
+            if !view.holds_focus(window, cx) {
+                view.focus_handle(cx).focus(window, cx);
+            }
+            return true;
+        }
+        let Some(handle) = self.viewer_focus(doc_id, cx) else {
+            return false;
+        };
+        if !handle.contains_focused(window, cx) {
+            handle.focus(window, cx);
+        }
+        true
+    }
+
+    fn viewer_focus(&self, doc_id: DocumentId, cx: &App) -> Option<gpui_kit::FocusHandle> {
+        if let Some(view) = self.pdf_view(doc_id) {
             return Some(view.read(cx).focus_handle(cx));
         }
         self.extensions
@@ -657,13 +663,11 @@ impl CresoWorkspace {
             .map(|view| view.read(cx).focus_handle(cx))
     }
 
-    /// Drops the viewer state (image, PDF, video, table, custom editor) of a document that left every pane.
+    /// Drops the viewer state (image, PDF, video, custom editor) of a document that left every pane.
     pub(in crate::workspace) fn forget_viewers(&mut self, doc_id: DocumentId) {
         self.image_viewers.remove(&doc_id);
         self.extensions.pdf.remove(doc_id);
         self.extensions.videos.remove(doc_id);
-        self.extensions.tables.remove(doc_id);
-        self.extensions.workbooks.remove(doc_id);
         self.extensions.custom_editors.remove(doc_id);
     }
 

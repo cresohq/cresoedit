@@ -199,10 +199,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if super::custom_editor::text_tabs::undo(self, false, cx)
-            || super::table_view::undo_in_grid(self, false, window, cx)
-            || super::table_view::workbook::undo_in_grid(self, false, window, cx)
-        {
+        if super::custom_editor::text_tabs::undo(self, false, cx) {
             return;
         }
         if let Some(doc_id) = self.active_focused_doc_id()
@@ -220,10 +217,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if super::custom_editor::text_tabs::undo(self, true, cx)
-            || super::table_view::undo_in_grid(self, true, window, cx)
-            || super::table_view::workbook::undo_in_grid(self, true, window, cx)
-        {
+        if super::custom_editor::text_tabs::undo(self, true, cx) {
             return;
         }
         if let Some(doc_id) = self.active_focused_doc_id()

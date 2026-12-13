@@ -17,7 +17,7 @@ pub(crate) enum SaveTarget {
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Operation {
     Edit(Input),
-    Text(Input, creso_extensions::editors::Selection),
+    At(Input, creso_extensions::editors::Selection),
     Save(SaveTarget, bool),
     Reload,
 }
@@ -32,10 +32,7 @@ impl Queue {
     pub(super) fn push(&mut self, operation: Operation) -> bool {
         use Operation::{Edit, Reload, Save};
         match (self.pending.back_mut(), &operation) {
-            (
-                Some(Operation::Text(Input::Select, selection)),
-                Operation::Text(Input::Select, next),
-            ) => {
+            (Some(Operation::At(Input::Select, selection)), Operation::At(Input::Select, next)) => {
                 *selection = *next;
                 return true;
             }
@@ -80,7 +77,7 @@ impl Queue {
     pub(super) fn has_input(&self) -> bool {
         self.pending
             .iter()
-            .any(|op| matches!(op, Operation::Edit(_) | Operation::Text(..)))
+            .any(|op| matches!(op, Operation::Edit(_) | Operation::At(..)))
     }
 
     /// A failed save needs a fresh user decision before any retry.
@@ -99,15 +96,15 @@ mod tests {
         let first = creso_extensions::editors::Selection::default();
         let mut second = first;
         second.cursor.row = 2;
-        queue.push(Text(Input::Select, first));
-        queue.push(Text(Input::Select, second));
-        queue.push(Text(Input::Cut, second));
-        queue.push(Text(Input::Select, first));
-        assert_eq!(queue.start(false), Some(Text(Input::Select, second)));
+        queue.push(At(Input::Select, first));
+        queue.push(At(Input::Select, second));
+        queue.push(At(Input::Cut, second));
+        queue.push(At(Input::Select, first));
+        assert_eq!(queue.start(false), Some(At(Input::Select, second)));
         queue.finish();
-        assert_eq!(queue.start(false), Some(Text(Input::Cut, second)));
+        assert_eq!(queue.start(false), Some(At(Input::Cut, second)));
         queue.finish();
-        assert_eq!(queue.start(false), Some(Text(Input::Select, first)));
+        assert_eq!(queue.start(false), Some(At(Input::Select, first)));
     }
 
     #[test]

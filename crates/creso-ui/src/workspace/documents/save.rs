@@ -614,7 +614,7 @@ impl CresoWorkspace {
         }
     }
 
-    /// Records a saved viewer tab (PDF, workbook, custom editor): its new path, clean state, and the save stamp.
+    /// Records a saved viewer tab (PDF, custom editor): its new path, clean state, and the save stamp.
     pub(in crate::workspace) fn finish_viewer_save(
         &mut self,
         doc_id: DocumentId,

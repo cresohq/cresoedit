@@ -1,6 +1,4 @@
-//! Files that look binary: a workbook opens as a workbook tab while Creso Tables is on, a file
-//! some extension's editor takes opens in that editor, and anything else gets a status bar hint
-//! that points to the Hex Editor extension. Also creates the views of viewer tabs.
+//! Routing binary files and attaching viewers.
 
 use std::path::Path;
 
@@ -13,7 +11,7 @@ use crate::workspace::{CresoWorkspace, StatusLevel, StatusNotice};
 /// Search text that finds the Hex Editor extension in the Extensions sidebar.
 const EXTENSION_FILTER: &str = "hex editor";
 
-/// Creates the view of a PDF, video, custom editor, or workbook tab. `false` for every other
+/// Creates the view of a PDF, video, or custom editor tab. `false` for every other
 /// kind of tab.
 pub(crate) fn attach_viewer_tab(
     ws: &mut CresoWorkspace,
@@ -34,12 +32,11 @@ pub(crate) fn attach_viewer_tab(
     } else if doc.is_custom() {
         super::workspace::attach_view(ws, doc_id, focus, window, cx)
     } else {
-        crate::workspace::table_view::workbook::attach_view(ws, doc_id, focus, window, cx)
+        false
     }
 }
 
-/// A file failed to open because it looks binary: a workbook opens as a workbook tab while
-/// Creso Tables is on; otherwise it opens in an extension's editor that takes it (the default
+/// Open a binary file in an extension editor (the default
 /// editor for its type, else one that takes any binary file), or the status bar points to the
 /// Hex Editor extension. `false` for every other failure.
 pub(crate) fn open_binary_file(
@@ -52,9 +49,6 @@ pub(crate) fn open_binary_file(
 ) -> bool {
     if !matches!(error, CoreError::Decode(DecodeError::Binary)) || creso_ssh::is_remote(path) {
         return false;
-    }
-    if crate::workspace::table_view::workbook::open_workbook_file(ws, path, window, cx) {
-        return true;
     }
     let choice = default_for(ws, path).or_else(|| ws.extensions.custom_editors.binary_fallback());
     if let Some(choice) = choice {

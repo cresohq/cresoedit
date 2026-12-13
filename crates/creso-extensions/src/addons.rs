@@ -41,7 +41,7 @@ const BUNDLED_COLOR_PICKER: &str = include_str!("../../../extensions/color-picke
 pub const COLOR_PICKER: &str = "creso.color-picker";
 /// Stable ID of the Hex Editor extension.
 pub const HEX_EDITOR: &str = "creso.hex-editor";
-/// Stable ID of the Creso Tables extension (CSV and TSV grid).
+/// Stable ID of the Creso Tables extension.
 pub const TABLES: &str = "creso.tables";
 /// Stable ID of the GitHub Stars extension (star count in the status bar).
 pub const GITHUB_STARS: &str = "creso.github-stars";
@@ -78,8 +78,6 @@ pub enum AddonRuntime {
     DocumentProvider(crate::Extension),
     /// Native paged-document viewer; its executable is extracted on the first open.
     PagedDocument(crate::paged_api::PagedDocumentTool),
-    /// The built-in table view for delimited files is turned on.
-    Tables,
 }
 
 /// Installed packages and any individual package load errors.

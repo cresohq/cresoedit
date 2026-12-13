@@ -22,7 +22,6 @@ mod labels;
 mod preset;
 mod shortcut_specs;
 mod style;
-mod table_bindings;
 
 use gpui_kit::Keystroke;
 

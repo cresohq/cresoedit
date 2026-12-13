@@ -21,7 +21,7 @@ pub(crate) enum CustomEditorEvent {
     ApplyText,
     ShowText,
     SaveText(bool),
-    CloseText(creso_core::PaneId),
+    CloseTab(creso_core::PaneId),
     /// The unsaved-changes state changed.
     DirtyChanged(bool),
     /// A save finished; `stamp` is the written file's size and modification time.
@@ -54,6 +54,7 @@ pub(crate) struct CustomEditorView {
     pub(super) editor: String,
     pub(super) phase: Phase,
     pub(super) document: Option<Arc<OpenDocument>>,
+    pub(super) deferred_close: Option<creso_core::PaneId>,
     pub(super) text: Option<super::text::TextBinding>,
     pub(super) layout: Layout,
     pub(super) cache: RowCache,
@@ -106,6 +107,7 @@ impl CustomEditorView {
             editor,
             phase: Phase::Idle,
             document: None,
+            deferred_close: None,
             text: None,
             layout: Layout::default(),
             cache: RowCache::default(),
@@ -248,10 +250,14 @@ impl CustomEditorView {
         let revision = self.cache.revision();
         for page in pages {
             let document = Arc::clone(&document);
+            // A short answer asks the host to continue, so stop at the known last row.
+            let start = page * PAGE;
+            let count = u32::try_from(self.layout.rows.saturating_sub(start).min(PAGE))
+                .unwrap_or(ROWS_PER_REQUEST);
             cx.spawn(async move |this, cx| {
                 let rows = cx
                     .background_executor()
-                    .spawn(async move { document.rows(page * PAGE, ROWS_PER_REQUEST) })
+                    .spawn(async move { document.rows(start, count) })
                     .await;
                 let _ = this.update(cx, |view, cx| match rows {
                     Ok(rows) => {
@@ -274,8 +280,8 @@ impl CustomEditorView {
         if self.document.is_none() {
             return;
         }
-        let operation = if self.text.is_some() {
-            Operation::Text(input, self.selection)
+        let operation = if !self.layout.own_navigation || self.text.is_some() {
+            Operation::At(input, self.selection)
         } else {
             Operation::Edit(input)
         };
@@ -318,8 +324,8 @@ impl CustomEditorView {
             Some(Operation::Save(target, close)) => return self.write(document, target, close, cx),
             Some(Operation::Reload) => return self.reload(document, cx),
             Some(Operation::Edit(input)) => (input, self.selection),
-            Some(Operation::Text(input, selection)) => (input, selection),
-            None => return self.flush_text_actions(cx),
+            Some(Operation::At(input, selection)) => (input, selection),
+            None => return self.flush_actions(cx),
         };
         let prompt_id = match &input {
             Input::Submit { id, .. } => Some(id.clone()),

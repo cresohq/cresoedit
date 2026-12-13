@@ -235,6 +235,9 @@ pub struct Row {
 pub struct CellText {
     /// Single-line text.
     pub text: String,
+    /// Original single-line value for the Edit prompt when different from the display text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edit_text: Option<String>,
     /// How it looks.
     #[serde(default, skip_serializing_if = "Style::is_plain")]
     pub style: Style,
@@ -245,6 +248,7 @@ impl CellText {
     pub fn plain(text: impl Into<String>) -> Self {
         Self {
             text: text.into(),
+            edit_text: None,
             style: Style::default(),
         }
     }
@@ -560,7 +564,9 @@ impl Rows {
         let valid = self.rows.iter().all(|row| {
             row.cells.len() <= MAX_COLUMNS
                 && row.header.as_deref().is_none_or(valid_text)
-                && row.cells.iter().all(|cell| valid_text(&cell.text))
+                && row.cells.iter().all(|cell| {
+                    valid_text(&cell.text) && cell.edit_text.as_deref().is_none_or(valid_text)
+                })
         });
         if valid {
             Ok(())

@@ -115,7 +115,11 @@ impl CustomEditorView {
                     .and_then(|row| row.cells.get(usize::from(cell.column)))
             {
                 input.update(cx, |state, cx| {
-                    state.set_value(value.text.clone(), window, cx);
+                    state.set_value(
+                        value.edit_text.as_ref().unwrap_or(&value.text).clone(),
+                        window,
+                        cx,
+                    );
                 });
             }
             let subscription = cx.subscribe_in(
