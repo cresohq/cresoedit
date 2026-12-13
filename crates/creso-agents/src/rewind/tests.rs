@@ -205,3 +205,58 @@ fn rewinds_a_file_whose_name_is_near_the_length_limit() -> io::Result<()> {
     assert_eq!(names, [std::ffi::OsString::from(name)]);
     Ok(())
 }
+
+#[test]
+fn a_deleted_file_is_not_recreated_over_one_that_appeared_after_the_preview() -> io::Result<()> {
+    let root = tempfile::tempdir()?;
+    let path = root.path().join("gone.txt");
+    let plan = RewindPlan::preview(
+        root.path(),
+        &[turn(vec![change("gone.txt", ChangeKind::Delete, "old\n")])],
+        &BTreeSet::new(),
+    )?;
+    fs::write(&path, "new\n")?;
+    let result = plan.apply(&BTreeSet::new());
+    assert_eq!(result.restored, [] as [PathBuf; 0]);
+    assert_eq!(result.late_conflicts.len(), 1);
+    assert_eq!(fs::read_to_string(&path)?, "new\n");
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn rewinding_keeps_hard_links_extended_attributes_and_permissions() -> io::Result<()> {
+    use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
+
+    let root = tempfile::tempdir()?;
+    let linked = root.path().join("linked.txt");
+    let other = root.path().join("other-link.txt");
+    let tagged = root.path().join("tagged.sh");
+    for path in [&linked, &tagged] {
+        fs::write(path, "header\nafter\nfooter\n")?;
+    }
+    fs::hard_link(&linked, &other)?;
+    fs::set_permissions(&tagged, Permissions::from_mode(0o750))?;
+    let name = "user.creso.test";
+    let xattrs = xattr::set(&tagged, name, b"Red").is_ok();
+
+    let plan = RewindPlan::preview(
+        root.path(),
+        &[turn(vec![
+            change("linked.txt", ChangeKind::Update, PATCH),
+            change("tagged.sh", ChangeKind::Update, PATCH),
+        ])],
+        &BTreeSet::new(),
+    )?;
+    let result = plan.apply(&BTreeSet::new());
+
+    assert_eq!(result.late_conflicts, [] as [RewindConflict; 0]);
+    assert_eq!(fs::read_to_string(&other)?, "header\nbefore\nfooter\n");
+    assert_eq!(fs::metadata(&linked)?.nlink(), 2);
+    assert_eq!(fs::read_to_string(&tagged)?, "header\nbefore\nfooter\n");
+    assert_eq!(fs::metadata(&tagged)?.permissions().mode() & 0o7777, 0o750);
+    if xattrs {
+        assert_eq!(xattr::get(&tagged, name)?, Some(b"Red".to_vec()));
+    }
+    Ok(())
+}

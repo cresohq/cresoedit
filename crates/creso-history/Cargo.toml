@@ -10,6 +10,7 @@ rust-version.workspace = true
 workspace = true
 
 [dependencies]
+creso-core.workspace = true
 creso-git.workspace = true
 creso-projects.workspace = true
 flate2 = "1.1"
@@ -25,3 +26,6 @@ tracing.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true
+
+[target.'cfg(unix)'.dev-dependencies]
+xattr.workspace = true

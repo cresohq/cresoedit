@@ -63,7 +63,8 @@ pub use config::{
 };
 pub use document::{
     ATOMIC_SAVE_TEMP_MARKER, Document, DocumentId, DocumentTextSnapshot, LineEnding,
-    ReadOnlyPolicy, atomic_write, atomic_write_with, atomic_write_with_policy, rope_contains_cr,
+    ReadOnlyPolicy, atomic_create_with, atomic_write, atomic_write_with, atomic_write_with_policy,
+    rope_contains_cr,
 };
 pub use editor_session::{EditorSession, FileView, LayoutNode, SavedAxis};
 pub use encoding::{
@@ -215,15 +216,37 @@ pub enum CoreError {
     },
 }
 
+impl CoreError {
+    /// The error as an [`std::io::Error`] for callers that report I/O errors: an
+    /// [`CoreError::Io`] is returned unchanged (keeping its kind), anything else is wrapped.
+    #[must_use]
+    pub fn into_io_error(self) -> std::io::Error {
+        match self {
+            Self::Io(err) => err,
+            other => std::io::Error::other(other),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{APP_NAME, AppMetadata};
+    use super::{APP_NAME, AppMetadata, CoreError};
 
     #[test]
     fn current_metadata_matches_app_name() {
         let meta = AppMetadata::current();
         assert_eq!(meta.name(), APP_NAME);
         assert_ne!(meta.version(), "");
+    }
+
+    #[test]
+    fn io_errors_keep_their_kind_and_others_their_message() {
+        let io = CoreError::Io(std::io::Error::from(std::io::ErrorKind::AlreadyExists));
+        assert_eq!(io.into_io_error().kind(), std::io::ErrorKind::AlreadyExists);
+        let locked = CoreError::Locked {
+            path: "a.txt".into(),
+        };
+        assert_eq!(locked.into_io_error().to_string(), "a.txt is locked");
     }
 
     #[test]
