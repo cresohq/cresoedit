@@ -1,6 +1,7 @@
 //! Shared text tables and file-backed Excel workbooks.
 mod edit;
 mod grid;
+mod table;
 mod workbook;
 
 use creso_extension_api::editors::{self, OpenParams, method};

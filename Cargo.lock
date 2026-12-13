@@ -1844,6 +1844,7 @@ dependencies = [
  "creso-extension-api",
  "dirs 6.0.0",
  "ring",
+ "rustix 1.1.6",
  "semver",
  "serde",
  "serde_json",
@@ -1904,9 +1905,12 @@ dependencies = [
  "creso-core",
  "creso-extension-api",
  "creso-extensions",
+ "creso-ssh",
+ "proptest",
  "serde",
  "serde_json",
  "tempfile",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -2086,9 +2090,12 @@ dependencies = [
  "creso-extension-api",
  "creso-extensions",
  "creso-workbook",
+ "proptest",
+ "ropey",
  "serde",
  "serde_json",
  "tempfile",
+ "thiserror 2.0.21",
  "zip",
 ]
 

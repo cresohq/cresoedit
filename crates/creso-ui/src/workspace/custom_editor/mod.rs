@@ -72,6 +72,9 @@ pub(crate) struct CustomEditorTabs {
     pending: HashMap<PathBuf, EditorChoice>,
     /// A text view keeps only its way back to the grid. No session or edit listener.
     text_mode: HashMap<DocumentId, EditorChoice>,
+    /// Binary files opened before the extension inventory loaded (a restored session); they
+    /// open once it has (see [`binary::open_awaiting_inventory`]).
+    awaiting_inventory: Vec<(PathBuf, workspace::Load)>,
 }
 
 impl CustomEditorTabs {

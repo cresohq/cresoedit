@@ -2,7 +2,7 @@
 //! Navigation, searches and reload commands are never replayed.
 use std::path::Path;
 
-use creso_core::hex::{FileSource, HexCursor, HexPane};
+use crate::hex::{FileSource, HexCursor, HexPane};
 use creso_extension_api::editors::{Input, RecoveryAction, RestoreParams, RestoreStep};
 
 use crate::doc::HexDoc;

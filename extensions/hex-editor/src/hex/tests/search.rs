@@ -1,7 +1,8 @@
 use std::sync::atomic::AtomicBool;
 
-use super::{PAGE, TestResult, pattern, write_file};
-use crate::hex::{HexBuffer, PAGE_SIZE, SearchQuery, find};
+use super::{PAGE, PAGE_SIZE, TestResult, pattern, write_file};
+
+use crate::hex::{HexBuffer, SearchQuery, find};
 
 fn query(needle: &[u8]) -> SearchQuery {
     SearchQuery {

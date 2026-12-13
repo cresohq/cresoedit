@@ -9,6 +9,11 @@ use gpui_kit::App;
 use crate::workspace::CresoWorkspace;
 use crate::workspace::custom_editor::OfferedEditors;
 
+/// Whether the first add-on inventory is still loading (it neither arrived nor failed).
+pub(in crate::workspace) const fn inventory_pending(ws: &CresoWorkspace) -> bool {
+    ws.extensions.addons.inventory_pending()
+}
+
 /// Replaces the offered editors after the add-on inventory changed. Starts no process, and
 /// does nothing while no extension offers editors.
 pub(in crate::workspace) fn rebuild(ws: &mut CresoWorkspace, cx: &mut App) {

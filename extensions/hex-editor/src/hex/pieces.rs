@@ -76,10 +76,6 @@ impl Pieces {
         self.ends.last().copied().unwrap_or(0)
     }
 
-    pub(crate) const fn count(&self) -> usize {
-        self.list.len()
-    }
-
     fn reindex(&mut self) {
         self.ends.clear();
         let mut end = 0;

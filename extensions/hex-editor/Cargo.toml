@@ -11,10 +11,13 @@ workspace = true
 
 [dependencies]
 creso-core.workspace = true
+creso-ssh.workspace = true
 creso-extension-api.workspace = true
 serde.workspace = true
+thiserror.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
+proptest.workspace = true
 creso-extensions.workspace = true
 tempfile.workspace = true

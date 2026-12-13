@@ -3,7 +3,7 @@
 use proptest::prelude::*;
 
 use super::{contents, pattern, write_file};
-use crate::hex::{HexBuffer, PageCache};
+use crate::hex::HexBuffer;
 
 #[derive(Debug, Clone)]
 enum Op {
@@ -138,22 +138,6 @@ proptest! {
             prop_assert_eq!(bytes.as_slice(), model.bytes(), "after {:?}", op);
             prop_assert_eq!(buffer.len(), model.bytes().len() as u64);
         }
-        // Reading through the page cache gives the same bytes.
-        let mut cache = PageCache::default();
-        let len = buffer.len();
-        let read = loop {
-            match buffer.read_cached(0, len, &cache) {
-                Ok(bytes) => break bytes,
-                Err(missing) => {
-                    for page in missing {
-                        let data = page.source.read_page(page.page)
-                            .map_err(|e| TestCaseError::fail(e.to_string()))?;
-                        cache.insert(page.key(), data);
-                    }
-                }
-            }
-        };
-        prop_assert_eq!(read.as_slice(), model.bytes());
         // Undoing everything restores the file and a clean state.
         while buffer.undo().is_some() {}
         let bytes = contents(&buffer).map_err(|e| TestCaseError::fail(e.to_string()))?;

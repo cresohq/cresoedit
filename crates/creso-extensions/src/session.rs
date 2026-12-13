@@ -22,7 +22,6 @@ use std::time::{Duration, Instant};
 pub use creso_extension_api::session::Handle;
 use creso_extension_api::session::{HostMessage, MAX_LINE};
 use serde_json::Value;
-use wait_timeout::ChildExt as _;
 
 use self::pending::{Outcome, Pending};
 pub use self::registry::{SessionKey, SessionRegistry};
@@ -242,8 +241,7 @@ impl Shared {
     /// Exit status after the process closed stdout, waiting briefly for it to exit.
     fn exit_status(&self) -> Option<ExitStatus> {
         self.child().as_mut().and_then(|child| {
-            child
-                .wait_timeout(Duration::from_millis(200))
+            crate::spawn::wait_exit(child, Duration::from_millis(200))
                 .ok()
                 .flatten()
         })
@@ -276,13 +274,10 @@ impl State {
     }
 }
 
-/// Asks the process to exit within `grace` (when `graceful`), then kills and reaps it.
-fn reap(mut child: Child, grace: Duration, graceful: bool) {
-    if graceful && matches!(child.wait_timeout(grace), Ok(Some(_))) {
-        return;
-    }
-    let _ = child.kill();
-    let _ = child.wait();
+/// Asks the process to exit within `grace` (when `graceful`), then kills and reaps it with the
+/// helpers it started.
+fn reap(child: Child, grace: Duration, graceful: bool) {
+    crate::spawn::end(child, grace, graceful);
 }
 
 fn reap_in_background(child: Child, grace: Duration) {

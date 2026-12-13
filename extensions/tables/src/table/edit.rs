@@ -7,7 +7,7 @@ use std::ops::Range;
 use super::encode::encode_field;
 use super::parse::parse_chunks;
 use super::{Delimiter, Table, rope_text};
-use crate::Rope;
+use creso_core::Rope;
 
 /// Above this many edits, an operation is applied as one edit over the touched range (one
 /// replacement is far cheaper for the editor than thousands).
@@ -15,17 +15,17 @@ const MAX_SEPARATE_EDITS: usize = 32;
 
 /// Replace `range` (byte offsets in the text before the edit) with `text`.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TextEdit {
-    pub range: Range<usize>,
-    pub text: String,
+pub(crate) struct TextEdit {
+    pub(crate) range: Range<usize>,
+    pub(crate) text: String,
 }
 
 /// New cell values by row, then column.
-pub type CellChanges = BTreeMap<usize, BTreeMap<usize, String>>;
+pub(crate) type CellChanges = BTreeMap<usize, BTreeMap<usize, String>>;
 
 /// Sets cell values. Short rows get empty cells up to a changed column, and rows past the end
 /// are appended. Clearing a cell a row does not have changes nothing.
-pub fn set_cells(table: &Table, rope: &Rope, changes: &CellChanges) -> Vec<TextEdit> {
+pub(crate) fn set_cells(table: &Table, rope: &Rope, changes: &CellChanges) -> Vec<TextEdit> {
     let delimiter = table.delimiter();
     let mut edits = Vec::new();
     let mut appended: BTreeMap<usize, String> = BTreeMap::new();
@@ -131,7 +131,7 @@ fn empty_record(table: &Table) -> String {
 }
 
 /// Inserts `count` empty rows before row `at` (appends them when `at` is past the end).
-pub fn insert_rows(table: &Table, rope: &Rope, at: usize, count: usize) -> Vec<TextEdit> {
+pub(crate) fn insert_rows(table: &Table, rope: &Rope, at: usize, count: usize) -> Vec<TextEdit> {
     if count == 0 {
         return Vec::new();
     }
@@ -152,7 +152,7 @@ pub fn insert_rows(table: &Table, rope: &Rope, at: usize, count: usize) -> Vec<T
 
 /// Deletes rows (indices sorted or not; duplicates and missing rows are ignored). Deleting
 /// the last row keeps whether the text ends with a line break.
-pub fn delete_rows(table: &Table, rope: &Rope, rows: &[usize]) -> Vec<TextEdit> {
+pub(crate) fn delete_rows(table: &Table, rope: &Rope, rows: &[usize]) -> Vec<TextEdit> {
     let mut rows: Vec<usize> = rows
         .iter()
         .copied()
@@ -196,7 +196,7 @@ pub fn delete_rows(table: &Table, rope: &Rope, rows: &[usize]) -> Vec<TextEdit> 
 }
 
 /// Inserts an empty column before column `at` in every row that reaches it.
-pub fn insert_column(table: &Table, rope: &Rope, at: usize) -> Vec<TextEdit> {
+pub(crate) fn insert_column(table: &Table, rope: &Rope, at: usize) -> Vec<TextEdit> {
     let separator = table.delimiter().as_char().to_string();
     let edits = table
         .records()
@@ -217,7 +217,7 @@ pub fn insert_column(table: &Table, rope: &Rope, at: usize) -> Vec<TextEdit> {
 }
 
 /// Deletes the columns in `columns` from every row that has them.
-pub fn delete_columns(table: &Table, rope: &Rope, columns: Range<usize>) -> Vec<TextEdit> {
+pub(crate) fn delete_columns(table: &Table, rope: &Rope, columns: Range<usize>) -> Vec<TextEdit> {
     if columns.is_empty() {
         return Vec::new();
     }
@@ -250,7 +250,7 @@ pub fn delete_columns(table: &Table, rope: &Rope, columns: Range<usize>) -> Vec<
 /// `order` is a permutation of those rows, as [`super::sort_permutation`] returns. Each row
 /// keeps its raw text. `None` when nothing moves, `order` is not a permutation, or a row
 /// would read differently in its new place (an unclosed quote in the last row).
-pub fn sort_rows(
+pub(crate) fn sort_rows(
     table: &Table,
     rope: &Rope,
     order: &[usize],

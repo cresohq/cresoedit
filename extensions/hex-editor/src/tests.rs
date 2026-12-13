@@ -1,7 +1,7 @@
 use std::error::Error;
 use std::path::{Path, PathBuf};
 
-use creso_core::hex::HexPane;
+use crate::hex::HexPane;
 use creso_extension_api::editors::{
     Cell, Changed, Effect, Input, InputParams, Modifiers, Selection, Tone,
 };

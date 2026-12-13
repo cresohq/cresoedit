@@ -4,11 +4,11 @@
 use std::cmp::Ordering;
 
 use super::Table;
-use crate::Rope;
+use creso_core::Rope;
 
 /// Direction of a column sort.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SortOrder {
+pub(crate) enum SortOrder {
     Ascending,
     Descending,
 }
@@ -42,7 +42,7 @@ pub(super) fn parse_number(value: &str) -> Option<f64> {
 
 /// Orders two values: numbers by size and before text, text without regard to case, and
 /// empty values last.
-pub fn compare_values(left: &str, right: &str) -> Ordering {
+pub(crate) fn compare_values(left: &str, right: &str) -> Ordering {
     match (left.is_empty(), right.is_empty()) {
         (true, true) => return Ordering::Equal,
         (true, false) => return Ordering::Greater,
@@ -62,7 +62,7 @@ pub fn compare_values(left: &str, right: &str) -> Ordering {
 
 /// The rows from `first_row` on in their new order after sorting by `column`. Equal values
 /// keep their order, and empty values stay last in both directions.
-pub fn sort_permutation(
+pub(crate) fn sort_permutation(
     table: &Table,
     rope: &Rope,
     column: usize,
@@ -96,7 +96,7 @@ fn row_matches(table: &Table, rope: &Rope, row: usize, needle: &str) -> bool {
 
 /// The rows from `first_row` on that contain `query` in any cell, ignoring case. An empty
 /// query keeps every row. Hidden rows stay in the text; this only decides what is shown.
-pub fn filter_rows(table: &Table, rope: &Rope, query: &str, first_row: usize) -> Vec<usize> {
+pub(crate) fn filter_rows(table: &Table, rope: &Rope, query: &str, first_row: usize) -> Vec<usize> {
     let needle = query.to_lowercase();
     (first_row..table.row_count())
         .filter(|&row| needle.is_empty() || row_matches(table, rope, row, &needle))
@@ -107,7 +107,7 @@ pub fn filter_rows(table: &Table, rope: &Rope, query: &str, first_row: usize) ->
 ///
 /// Case is ignored unless `match_case`. The search starts after (or, backwards, before) the
 /// cell at position `from` = (index into `rows`, column). Returns (index into `rows`, column).
-pub fn find_cell(
+pub(crate) fn find_cell(
     table: &Table,
     rope: &Rope,
     query: &str,

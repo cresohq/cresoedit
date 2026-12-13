@@ -2,12 +2,10 @@
 //! redo, search, and an atomic save that writes untouched bytes exactly as they were.
 //!
 //! Nothing here loads the whole file. Unchanged bytes stay in the file and are read on demand
-//! ([`FileSource`]); edits only add small byte chunks. The UI reads visible rows through a
-//! [`PageCache`] and loads missing pages off the UI thread; search and save stream a
-//! [`HexSnapshot`] on a background thread.
+//! ([`FileSource`]); edits only add small byte chunks. Visible rows, search, and save read
+//! through a [`HexSnapshot`].
 
 mod buffer;
-mod cache;
 mod cursor;
 mod format;
 mod pieces;
@@ -20,22 +18,21 @@ mod tests;
 
 use std::io;
 
-pub use buffer::{Change, HexBuffer, Missing};
-pub use cache::{PAGE_CACHE_PAGES, PageCache, PageKey};
-pub use cursor::{HexCursor, Motion, moved};
-pub use format::{
-    BYTES_PER_ROW, HexPane, RowLayout, parse_hex_bytes, parse_offset, printable, row_count,
+pub(crate) use buffer::{Change, HexBuffer};
+pub(crate) use cursor::{HexCursor, Motion, moved};
+pub(crate) use format::{
+    BYTES_PER_ROW, HexPane, offset_digits, parse_hex_bytes, parse_offset, printable, row_count,
 };
-pub use save::{HexSaveTarget, HexSaved, save};
-pub use search::{MAX_NEEDLE, SearchQuery, find};
-pub use snapshot::HexSnapshot;
-pub use source::{FileSource, PAGE_SIZE, Stamp};
+pub(crate) use save::{HexSaveTarget, save};
+pub(crate) use search::{MAX_NEEDLE, SearchQuery, find};
+pub(crate) use snapshot::HexSnapshot;
+pub(crate) use source::{FileSource, Stamp};
 
-use crate::CoreError;
+use creso_core::CoreError;
 
 /// Why a hex buffer could not be read or saved. Edits in memory are never lost by an error.
 #[derive(Debug, thiserror::Error)]
-pub enum HexError {
+pub(crate) enum HexError {
     /// Reading or writing failed.
     #[error("{0}")]
     Io(#[from] io::Error),

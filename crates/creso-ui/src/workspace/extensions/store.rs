@@ -85,6 +85,10 @@ impl Addons {
         }
     }
 
+    pub(super) const fn inventory_pending(&self) -> bool {
+        self.inventory.is_none() && self.local_error.is_none()
+    }
+
     pub(super) fn installed(&self) -> &[InstalledAddon] {
         self.inventory
             .as_ref()
@@ -195,6 +199,7 @@ impl CresoWorkspace {
                 super::views::rebuild_extension_views(ws, cx);
                 super::custom_editors::rebuild(ws, cx);
                 crate::workspace::custom_editor::text_tabs::refresh(ws, window, cx);
+                crate::workspace::custom_editor::binary::open_awaiting_inventory(ws, window, cx);
                 if ws.sidebar_tab == super::SidebarTab::Extension
                     && !ws.extensions.has_active_panel()
                 {

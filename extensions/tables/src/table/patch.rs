@@ -2,7 +2,7 @@
 
 use super::parse::parse_chunks;
 use super::{MAX_PATCH_BYTES, Table, rope_slice};
-use crate::Rope;
+use creso_core::Rope;
 
 impl Table {
     /// Follows one edit that replaced the bytes `start..old_end` with what is now
@@ -13,7 +13,13 @@ impl Table {
     /// change in length. Returns `false`, leaving the table as it was, when that is not
     /// enough: the edit opened or closed a quote that changes the rest of the text, or the
     /// region is larger than [`MAX_PATCH_BYTES`]. The caller then parses the whole text.
-    pub fn patch(&mut self, start: usize, old_end: usize, new_end: usize, rope: &Rope) -> bool {
+    pub(crate) fn patch(
+        &mut self,
+        start: usize,
+        old_end: usize,
+        new_end: usize,
+        rope: &Rope,
+    ) -> bool {
         let (Ok(old), Ok(new)) = (isize::try_from(old_end), isize::try_from(new_end)) else {
             return false;
         };

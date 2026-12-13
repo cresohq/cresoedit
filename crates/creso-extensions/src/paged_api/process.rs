@@ -6,7 +6,6 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::time::Duration;
 
 use creso_extension_api::paged::{MAX_RESPONSE_LINE, PagedRequest, PagedResponse};
-use wait_timeout::ChildExt as _;
 
 use super::lines::{self, Line};
 use crate::ExtensionError;
@@ -123,7 +122,7 @@ impl Process {
     }
 
     fn exit_error(&mut self) -> ExtensionError {
-        match self.child.wait_timeout(Duration::from_millis(200)) {
+        match crate::spawn::wait_exit(&mut self.child, Duration::from_millis(200)) {
             Ok(Some(status)) => ExtensionError::Exit(status),
             _ => ExtensionError::InvalidResponse,
         }
@@ -133,8 +132,8 @@ impl Process {
     pub(super) fn close(mut self, request: &PagedRequest, grace: Duration) {
         let _ = self.send(request);
         self.stdin = None;
-        if !matches!(self.child.wait_timeout(grace), Ok(Some(_))) {
-            let _ = self.child.kill();
+        if !matches!(crate::spawn::wait_exit(&mut self.child, grace), Ok(Some(_))) {
+            crate::spawn::kill_group(&mut self.child);
             let _ = self.child.wait();
         }
     }
@@ -142,7 +141,7 @@ impl Process {
     /// Closes stdin and kills without waiting; returns the child for reaping elsewhere.
     pub(super) fn abandon(mut self) -> Child {
         self.stdin = None;
-        let _ = self.child.kill();
+        crate::spawn::kill_group(&mut self.child);
         self.child
     }
 }
