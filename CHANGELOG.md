@@ -5,11 +5,21 @@ new version heading.
 
 ## Unreleased
 
+## 3.0.0
+
+### Note from the maintainer
+
+Huge thanks for all the love and stars lately — welcome to every new user trying out CresoEdit!
+
+### Extension API
+
 - New: A single trusted Rust extension can now add commands, clickable status bar buttons and a searchable document sidebar. The editor starts its executable only when you use it. See [Build an extension](docs/extension-api.md) for a working example.
 
 - New: Rust extensions can add live status bar items and sidebar trees that update when you switch projects or save files, for local and SSH projects. The extension runs only while one of its items or trees is visible and stops when you hide them. [Build an extension](docs/extension-api.md#views) includes a Project Statistics example. Right-click the status bar to hide an extension's item for the current project. Installing, disabling or removing an extension now takes effect in every open window.
 
 - New: Rust extensions can open files in their own editor tabs. CresoEdit draws a fast grid that the extension fills, and the extension keeps the file, the edits and undo. Typing, selecting, copy and paste, undo, Save, Save As and reloading after outside changes work as in other tabs, even for files with millions of rows. Matching files open in the extension's editor, and **Open With** in the Explorer and tab context menus switches between it and the text editor. The extension runs only while one of its tabs is open. Toolbar buttons can open a search or go-to field (⌘F and ⌘G work too), and an extension can move its own cursor and draw selections that run across rows. [Build an extension](docs/extension-api.md#custom-editors) includes an Env Editor example for `.env` files.
+
+I will put more work into it over the next few releases so you can build even richer extensions.
 
 ### Editor
 
