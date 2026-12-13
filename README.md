@@ -189,7 +189,15 @@ Compared with Zed and VS Code on the same Linux desktop and project (Intel Core 
 | Zed (stable, Dec 2026) | 0.27 s | 246 MiB |
 | VS Code 1.150 | 0.99 s | 1,228 MiB |
 
-Memory is the proportional set size of every process the editor started. Zed ran without language servers and VS Code without extensions. Video, method, and what is still slow: [Half the RAM of Zed](https://edit.creso.dev/blog/editor-race-linux/).
+After a few minutes of real work (the whole repository with ten files open, a terminal run, a project search, one minute idle), the editors used:
+
+| Editor | Project open | After terminal and search |
+| --- | ---: | ---: |
+| CresoEdit 2.9.0 | 176 MiB | 214 MiB |
+| Zed | 275 MiB | 1,458 MiB |
+| VS Code 1.150 | 1,029 MiB | 900 MiB |
+
+Memory is the proportional set size of every process the editor started. Zed ran without language servers and VS Code without extensions. CresoEdit's project search lists at most 200 matches, Zed and VS Code found all 998. Video, method, and what is still slow: [Half the RAM of Zed](https://edit.creso.dev/blog/editor-race-linux/).
 
 Release builds are checked against fixed budgets with `./scripts/bench.sh --check-budgets`:
 
