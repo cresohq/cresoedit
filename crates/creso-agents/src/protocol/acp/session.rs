@@ -1,5 +1,6 @@
 mod load;
 mod setup;
+mod tasks;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, mpsc};
@@ -7,11 +8,11 @@ use std::time::{Duration, SystemTime};
 
 use async_channel::{Receiver, Sender};
 use serde_json::{Value, json};
-use tracing::{debug, warn};
+use tracing::debug;
 
 use super::background::{
-    ASYNC_TASK_STOP_METHOD, AsyncTaskEvent, AsyncTaskTracker, ShellTaskTracker, WakeupTracker,
-    autonomous_stop_reason,
+    AsyncTaskTracker, GrokTaskTracker, ShellTaskTracker, TASK_BACKGROUNDED_METHOD,
+    TASK_COMPLETED_METHOD, WakeupTracker,
 };
 use super::mapping::{
     apply_acp_usage, cursor_create_plan_result, cursor_todos_event, extract_usage_payload,
@@ -32,6 +33,7 @@ use crate::{
 
 use load::{LoadReplay, STDERR_TAIL_LINES};
 use setup::{SetupFailure, initialize_acp_session};
+use tasks::{cancel_acp_turn, finish_task_stop, forward_async_task_event, stop_background_task};
 
 struct AcpSession {
     remote_id: String,
@@ -52,7 +54,9 @@ struct AcpEventLoopState {
     wakeups: WakeupTracker,
     /// Background shell commands reported on tool calls (Copilot, Qwen Code).
     shell_tasks: ShellTaskTracker,
-    /// Async task stop request IDs and the task each one stops.
+    /// Grok Build's background shell commands, from its task notifications.
+    grok_tasks: GrokTaskTracker,
+    /// Task stop request IDs and the task each one stops.
     task_stops: HashMap<u64, String>,
     /// `_session/steering` request IDs and the queue ID of the message each one carries.
     steers: HashMap<u64, u64>,
@@ -126,6 +130,7 @@ fn run_acp_event_loop(
     let mut state = AcpEventLoopState {
         pending_permissions: replay.pending_requests,
         shell_tasks: ShellTaskTracker::for_provider(spec.provider),
+        grok_tasks: GrokTaskTracker::for_provider(spec.provider),
         subagents: SubagentRouter::for_provider(spec.provider),
         ..AcpEventLoopState::default()
     };
@@ -183,10 +188,8 @@ fn run_acp_event_loop(
                         prompt_id,
                         outcome,
                     });
-                } else if let Some(task_id) = state.task_stops.remove(&id)
-                    && let Err(message) = outcome
-                {
-                    report_failed_task_stop(local_id, &task_id, &message, &state, event_tx);
+                } else if let Some(task_id) = state.task_stops.remove(&id) {
+                    finish_task_stop(local_id, &task_id, outcome, &mut state, event_tx);
                 }
             }
             SessionInput::Rpc(IncomingRpc::StderrLine(line)) => {
@@ -274,7 +277,7 @@ fn handle_acp_command(
             cancel_acp_turn(local_id, remote_session_id, rpc, state, event_tx);
         }
         SessionCommand::StopBackgroundTask { task_id } => {
-            stop_async_task(local_id, remote_session_id, rpc, task_id, state, event_tx);
+            stop_background_task(local_id, remote_session_id, rpc, task_id, state, event_tx);
         }
         SessionCommand::Rewind { result, .. } => {
             let _ = result.try_send(Err(AgentError::Protocol(String::from(
@@ -489,86 +492,6 @@ fn apply_acp_config_option(
     }
 }
 
-/// Interrupts our prompt, or the turn the agent started itself, or ends a stuck turn locally.
-fn cancel_acp_turn(
-    local_id: LocalSessionId,
-    remote_session_id: &str,
-    rpc: &JsonRpcProcess,
-    state: &mut AcpEventLoopState,
-    event_tx: &Sender<AgentEvent>,
-) {
-    if !state.prompts_in_flight.is_empty() {
-        let _ = rpc.notify("session/cancel", &json!({ "sessionId": remote_session_id }));
-    } else if let Some(turn_id) = state.async_tasks.autonomous_turn().map(str::to_owned) {
-        // The agent started this turn itself: stopping its task interrupts it.
-        stop_async_task(local_id, remote_session_id, rpc, turn_id, state, event_tx);
-    } else {
-        // Nothing to interrupt: end the turn locally so a chat stuck as busy recovers.
-        let _ = event_tx.send_blocking(AgentEvent::TurnCompleted {
-            local_id,
-            stop_reason: Some(String::from("cancelled")),
-        });
-    }
-}
-
-/// Sends `_session/async_task/stop` for one task without waiting for the answer.
-fn stop_async_task(
-    local_id: LocalSessionId,
-    remote_session_id: &str,
-    rpc: &JsonRpcProcess,
-    task_id: String,
-    state: &mut AcpEventLoopState,
-    event_tx: &Sender<AgentEvent>,
-) {
-    let params = json!({ "sessionId": remote_session_id, "asyncTaskId": task_id });
-    match rpc.send_ordered(ASYNC_TASK_STOP_METHOD, &params) {
-        Ok(id) => {
-            state.task_stops.insert(id, task_id);
-        }
-        Err(err) => report_failed_task_stop(local_id, &task_id, &err.to_string(), state, event_tx),
-    }
-}
-
-/// A stop the agent refused. A refused stop of the agent-started turn still ends the turn
-/// locally so the chat does not stay busy.
-fn report_failed_task_stop(
-    local_id: LocalSessionId,
-    task_id: &str,
-    message: &str,
-    state: &AcpEventLoopState,
-    event_tx: &Sender<AgentEvent>,
-) {
-    warn!(
-        local_id,
-        task_id, message, "Agent did not stop background task"
-    );
-    if state.async_tasks.autonomous_turn() == Some(task_id) {
-        let _ = event_tx.send_blocking(AgentEvent::TurnCompleted {
-            local_id,
-            stop_reason: Some(String::from("cancelled")),
-        });
-    }
-}
-
-fn forward_async_task_event(
-    local_id: LocalSessionId,
-    event: AsyncTaskEvent,
-    state: &AcpEventLoopState,
-    event_tx: &Sender<AgentEvent>,
-) {
-    let event = match event {
-        AsyncTaskEvent::Task(task) => AgentEvent::BackgroundTaskUpdated { local_id, task },
-        AsyncTaskEvent::TurnStarted(cause) => AgentEvent::AutonomousTurnStarted { local_id, cause },
-        // A prompt of ours that runs now ends with its own response.
-        AsyncTaskEvent::TurnEnded(_) if !state.prompts_in_flight.is_empty() => return,
-        AsyncTaskEvent::TurnEnded(task_state) => AgentEvent::TurnCompleted {
-            local_id,
-            stop_reason: Some(autonomous_stop_reason(task_state).to_owned()),
-        },
-    };
-    let _ = event_tx.send_blocking(event);
-}
-
 fn handle_acp_notification(
     local_id: LocalSessionId,
     remote_session_id: &str,
@@ -584,6 +507,12 @@ fn handle_acp_notification(
                     local_id,
                     tool_call,
                 });
+            }
+        }
+        TASK_BACKGROUNDED_METHOD | TASK_COMPLETED_METHOD => {
+            if let Some(task) = state.grok_tasks.observe(method, params) {
+                let _ =
+                    event_tx.send_blocking(AgentEvent::BackgroundTaskUpdated { local_id, task });
             }
         }
         "cursor/update_todos" => {

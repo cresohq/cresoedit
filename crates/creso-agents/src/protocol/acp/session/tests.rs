@@ -6,6 +6,7 @@ use std::time::Instant;
 use super::*;
 use crate::{ApprovalMode, ProviderId};
 
+mod grok_tasks;
 mod restore;
 
 #[test]

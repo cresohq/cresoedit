@@ -4,8 +4,10 @@
 //!   monitors, subagents, and the "turn" task that marks a turn Claude Code started on its own.
 //! - `ScheduleWakeup` tool calls: a wake-up the agent set for itself.
 //!
-//! Other agents' background shell commands are read from their own tool calls ([`shells`]).
+//! Other agents' background shell commands are read from their own tool calls ([`shells`]), and
+//! Grok Build's from its own task notifications ([`grok`]).
 
+mod grok;
 mod output;
 mod shells;
 
@@ -15,6 +17,9 @@ use std::time::{Duration, SystemTime};
 
 use serde_json::{Value, json};
 
+pub(super) use self::grok::{
+    GrokTaskTracker, TASK_BACKGROUNDED_METHOD, TASK_COMPLETED_METHOD, TASK_KILL_METHOD,
+};
 use self::output::{OUTPUT_SUFFIX, output_file_field, task_output_paths};
 pub(super) use self::shells::ShellTaskTracker;
 use super::mapping::acp_update_kind;

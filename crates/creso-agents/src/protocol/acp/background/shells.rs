@@ -10,8 +10,8 @@
 //!   (`toolUseId`), `kind: "shell"`, and the final `status`.
 //!
 //! Neither names a file with the output or accepts a stop request from the client. Cursor,
-//! `OpenCode`, Antigravity, Pi, and Grok report nothing that both starts and ends a background
-//! command, so they get no tracker and pay nothing.
+//! `OpenCode`, Antigravity, and Pi report nothing that both starts and ends a background command,
+//! so they get no tracker and pay nothing. Grok Build sends its own notifications ([`super::grok`]).
 
 use std::collections::{HashMap, VecDeque};
 

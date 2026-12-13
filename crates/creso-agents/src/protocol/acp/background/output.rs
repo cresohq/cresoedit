@@ -6,7 +6,8 @@
 //!   adapters only pass that text on, so the path is read from there.
 //!
 //! Codex streams its output instead; CresoEdit writes that to a file (`protocol/codex/background.rs`).
-//! Copilot and Qwen Code name no output file, and Cursor reports no background commands at all.
+//! Grok Build names its file on its own notifications (`background/grok.rs`). Copilot and Qwen Code
+//! name no output file, and Cursor reports no background commands at all.
 
 use std::path::PathBuf;
 
