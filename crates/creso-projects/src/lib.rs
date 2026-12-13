@@ -6,6 +6,7 @@
 pub mod content_search;
 pub mod disk_probe;
 pub mod editorconfig;
+pub mod environments;
 pub mod error;
 pub mod markers;
 pub mod mention;

@@ -46,9 +46,9 @@ fn marker_rows(
     cx: &TestAppContext,
     query: &str,
 ) -> Vec<(String, usize, String)> {
-    harness.read_workspace(cx, |workspace, _| {
+    harness.read_workspace(cx, |workspace, cx| {
         workspace
-            .quick_open_items(query)
+            .quick_open_items(query, cx)
             .into_iter()
             .filter_map(|item| match item {
                 QuickOpenItem::Marker(hit) => {

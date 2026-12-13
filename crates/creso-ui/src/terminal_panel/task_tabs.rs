@@ -104,7 +104,7 @@ impl TerminalView {
             .tabs
             .iter()
             .position(|tab| tab.task.as_ref().is_some_and(|other| other.same_task(&run)));
-        match TerminalSession::spawn_command(Some(&run.cwd), grid.0, grid.1, &run.spec) {
+        match TerminalSession::spawn_command(Some(&run.cwd), grid.0, grid.1, &run.launch_spec()) {
             Ok(session) => {
                 let id = match existing.and_then(|index| self.tabs.get_mut(index)) {
                     Some(tab) => {

@@ -21,6 +21,8 @@ mod config_notice;
 mod dock_resize;
 // A layout check without render counts.
 mod diff_header_fit;
+// Environment Manager entry points; checks state, not render counts.
+mod environments;
 // Uses the chat hooks of `chat_tabs`, which `perf-baseline-linux.json` does not cover yet.
 #[cfg(not(target_os = "linux"))]
 mod file_mentions;

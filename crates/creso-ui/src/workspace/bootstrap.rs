@@ -229,6 +229,11 @@ impl CresoWorkspace {
         window_subscriptions
             .push(cx.observe_global::<SharedAgentProfiles>(Self::sync_shared_agent_profiles));
         window_subscriptions.push(
+            cx.observe_global::<crate::environments::EnvironmentRegistry>(
+                super::status_bar::WorkspaceStatus::sync,
+            ),
+        );
+        window_subscriptions.push(
             cx.observe_global::<crate::updater::UpdateState>(|_this, cx| {
                 cx.notify();
             }),

@@ -32,6 +32,7 @@ mod completion;
 mod desktop_shortcuts;
 mod dock_icon;
 mod editor_urls;
+mod environments;
 mod file_find;
 mod file_icon_view;
 mod fold_targets;

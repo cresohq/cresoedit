@@ -18,10 +18,11 @@ use crate::actions::{
     ImageToolbarBottom, ImageToolbarTop, ModalSelectNext, ModalSelectPrev, SidebarExtendNext,
     SidebarExtendPrev, SidebarNewFile, SidebarNewFolder, SidebarSelectNext, SidebarSelectPrev,
     TogglePreviewTabs, ToggleStatusBarAutosave, ToggleStatusBarCursor, ToggleStatusBarEncoding,
-    ToggleStatusBarFileDisplay, ToggleStatusBarFilePath, ToggleStatusBarGit,
-    ToggleStatusBarGitIdentity, ToggleStatusBarLanguage, ToggleStatusBarLineEnding,
-    ToggleStatusBarNotice, ToggleStatusBarSettings, ToggleStatusBarSoftWrap, ToggleStatusBarTheme,
-    ToggleStatusBarZoom, ToggleTabCloseButton, ToggleTabIcons,
+    ToggleStatusBarEnvironment, ToggleStatusBarFileDisplay, ToggleStatusBarFilePath,
+    ToggleStatusBarGit, ToggleStatusBarGitIdentity, ToggleStatusBarLanguage,
+    ToggleStatusBarLineEnding, ToggleStatusBarNotice, ToggleStatusBarSettings,
+    ToggleStatusBarSoftWrap, ToggleStatusBarTheme, ToggleStatusBarZoom, ToggleTabCloseButton,
+    ToggleTabIcons,
 };
 use crate::git_panel::{GitPanelSection, SidebarTab};
 
@@ -237,6 +238,11 @@ impl CresoWorkspace {
                 Box::new(ToggleStatusBarGitIdentity),
             )
             .menu_with_check(
+                "Environment",
+                items.environment,
+                Box::new(ToggleStatusBarEnvironment),
+            )
+            .menu_with_check(
                 "File Path",
                 items.file_path,
                 Box::new(ToggleStatusBarFilePath),
@@ -365,6 +371,11 @@ impl CresoWorkspace {
             this.persist_config_async(cx);
             cx.notify();
         }))
+        .on_action(cx.listener(|this, _: &ToggleStatusBarEnvironment, _, cx| {
+            this.config.status_bar.environment = !this.config.status_bar.environment;
+            this.persist_config_async(cx);
+            cx.notify();
+        }))
         .on_action(cx.listener(|this, _: &ToggleStatusBarFilePath, _, cx| {
             this.config.status_bar.file_path = !this.config.status_bar.file_path;
             this.persist_config_async(cx);
@@ -446,6 +457,7 @@ impl CresoWorkspace {
         .on_action(cx.listener(Self::on_open_markdown_preview))
         .on_action(cx.listener(Self::on_reopen_with_encoding))
         .on_action(cx.listener(Self::on_save_with_encoding))
+        .on_action(cx.listener(crate::environments::on_choose_environment))
     }
 }
 

@@ -51,7 +51,8 @@ pub(crate) fn open_run_task_picker(
         |ws, _, event: &TaskPickerEvent, window, cx| match event {
             TaskPickerEvent::Run(run) => {
                 ws.dismiss_modal(window, cx);
-                run_task(ws, run.clone(), window, cx);
+                let run = with_environment(run.clone(), cx);
+                run_task(ws, run, window, cx);
             }
             TaskPickerEvent::OpenTasksFile => {
                 ws.dismiss_modal(window, cx);
@@ -91,6 +92,7 @@ pub(crate) fn run_command_in_terminal(
             command: command.to_owned(),
             env: Vec::new(),
         },
+        environment: Vec::new(),
     };
     if ws.agent_fullscreen_open {
         ws.toggle_agent_fullscreen(window, cx);
@@ -122,7 +124,18 @@ pub(crate) fn rerun_task(
             || run.clone(),
             |task| TaskRun::from_task(task, &run.project),
         );
+    let current = with_environment(current, cx);
     run_task(ws, current, window, cx);
+}
+
+/// `run` with the variables of its project's active environment as they are now.
+fn with_environment(mut run: TaskRun, cx: &gpui_kit::App) -> TaskRun {
+    run.environment = crate::environments::launch_env(
+        cx,
+        &run.project,
+        creso_projects::environments::LaunchTarget::Task,
+    );
+    run
 }
 
 /// Escape inside the picker's form returns to the task list instead of closing the modal.

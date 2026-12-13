@@ -42,12 +42,39 @@ impl GitBadges {
     }
 }
 
+/// The project's environment indicator; absent when the project has no environments.
+#[derive(PartialEq, Eq)]
+pub(super) struct EnvironmentBadge {
+    /// Active environment, `None` for the inherited variables.
+    pub name: Option<String>,
+    pub color: String,
+    pub production: bool,
+}
+
+impl EnvironmentBadge {
+    fn from_workspace(ws: &CresoWorkspace, cx: &App) -> Option<Self> {
+        let root = crate::environments::active_root(ws)?;
+        let set = &crate::environments::project(cx, &root)?.set;
+        if set.is_empty() {
+            return None;
+        }
+        let active = set.active_environment();
+        Some(Self {
+            name: active.map(|env| env.name.clone()),
+            color: active.map_or_default(|env| env.color.clone()),
+            production: active
+                .is_some_and(creso_projects::environments::Environment::is_production),
+        })
+    }
+}
+
 #[derive(PartialEq, Eq)]
 pub(super) struct StatusBarModel {
     pub items: StatusBarItems,
     pub path: Option<String>,
     pub identity: Option<String>,
     pub git: Option<GitBadges>,
+    pub environment: Option<EnvironmentBadge>,
     pub notice: Option<StatusNotice>,
     pub theme_name: Option<String>,
     pub autosave: bool,
@@ -86,6 +113,10 @@ impl StatusBarModel {
             git: items
                 .git_branch
                 .then(|| GitBadges::from_workspace(ws))
+                .flatten(),
+            environment: items
+                .environment
+                .then(|| EnvironmentBadge::from_workspace(ws, cx))
                 .flatten(),
             notice: ws.status.notice.clone().filter(|_| items.status_message),
             theme_name: items.theme.then(|| {

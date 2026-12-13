@@ -90,7 +90,7 @@ impl CresoWorkspace {
             Some(ActiveModal::QuickOpen { selected_index, .. }) => *selected_index,
             _ => 0,
         };
-        let mut items = self.quick_open_items(query);
+        let mut items = self.quick_open_items(query, cx);
         if items.is_empty() {
             return;
         }
@@ -141,6 +141,10 @@ impl CresoWorkspace {
                 crate::todo_explorer::open_marker(self, hit, window, cx);
             }
             QuickOpenItem::Command(command) => command.run(self, window, cx),
+            QuickOpenItem::Environment { choice, .. } => {
+                self.dismiss_modal(window, cx);
+                crate::environments::choose(self, choice, window, cx);
+            }
             QuickOpenItem::AddonCommand {
                 addon_id, command, ..
             } => {
@@ -176,7 +180,7 @@ impl CresoWorkspace {
         let count = match &self.modal.active {
             Some(ActiveModal::QuickOpen { input, .. }) => {
                 let query = input.read(cx).value().to_string();
-                self.quick_open_items(&query).len()
+                self.quick_open_items(&query, cx).len()
             }
             Some(ActiveModal::BranchSwitcher { input, .. }) => {
                 self.filtered_branches(&input.read(cx).value()).count()

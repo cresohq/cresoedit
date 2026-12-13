@@ -22,8 +22,8 @@ fn press_outline_key(harness: &Harness, cx: &mut TestAppContext) {
 }
 
 fn offers_outline_command(harness: &Harness, cx: &TestAppContext) -> bool {
-    harness.read_workspace(cx, |workspace, _| {
-        !workspace.quick_open_items(">outline").is_empty()
+    harness.read_workspace(cx, |workspace, cx| {
+        !workspace.quick_open_items(">outline", cx).is_empty()
     })
 }
 

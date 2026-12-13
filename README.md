@@ -119,7 +119,7 @@ Available models, permissions, and account features depend on the provider.
 - **See the whole file.** Outline, minimap, indent guides, sticky scroll, and optional whitespace markers and bracket pair colors.
 - **Large files stay smooth.** Multi-megabyte SQL dumps, logs, and minified bundles open, scroll, and edit without dropped frames.
 - **Git without leaving the window.** Stage, commit, sync, and publish; switch branches with `⌘⇧B` (`Ctrl+Shift+B` on Linux); read inline blame; and let your agent write the commit message.
-- **Terminal and tasks.** `⌘`-click (`Ctrl`-click on Linux) a `file:line` in the integrated terminal to open it, and run saved commands such as `cargo test` with `⌘⌥R` (`Ctrl+Alt+R`).
+- **Terminal and tasks.** `⌘`-click (`Ctrl`-click on Linux) a `file:line` in the integrated terminal to open it, and run saved commands such as `cargo test` with `⌘⌥R` (`Ctrl+Alt+R`). Switch named environments (Staging, Production, …) per project from the status bar; new terminals and tasks pick up their variables.
 - **And more.** Split view, Markdown, image, and PDF previews, Local History, `.editorconfig` support, customizable shortcuts with an optional Emacs keymap, fonts, and file icons.
 
 ![The Git branch switcher with search, four branches with their last commit, and a New branch button.](docs/media/git-branch-switcher.webp)

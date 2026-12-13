@@ -21,6 +21,7 @@ use super::reconnect::missing_profile_notice;
 use super::runtime::normalize_workspace_path;
 use crate::agent_panel::AgentSessionState;
 use crate::app_state::SharedAgentProfiles;
+use crate::environments::agent_launch_env;
 use crate::pilot::ModelCatalog;
 
 /// Synthetic follow-up after the user accepts a Cursor plan.
@@ -89,7 +90,7 @@ impl AgentRegistry {
             codex_network_access: profiles.codex_network_access,
             oneshot_text: false,
             unattended: false,
-            extra_env: Vec::new(),
+            extra_env: agent_launch_env(cx, &canonical_cwd, &[]),
             restore_cwd: None,
         };
 
@@ -143,7 +144,6 @@ impl AgentRegistry {
 
         let canonical_cwd = normalize_workspace_path(cwd);
         let profiles = cx.global::<SharedAgentProfiles>().config.clone();
-
         let connect_info = cx
             .global::<Self>()
             .workspaces
@@ -218,7 +218,7 @@ impl AgentRegistry {
             codex_network_access: full_auto || profiles.codex_network_access,
             oneshot_text: false,
             unattended: full_auto,
-            extra_env,
+            extra_env: agent_launch_env(cx, &canonical_cwd, &extra_env),
             restore_cwd,
         };
 
@@ -292,7 +292,6 @@ impl AgentRegistry {
             Self::notify_workspace_windows(&canonical_cwd, cx);
             return false;
         };
-
         if cleared_usage_limit {
             Self::reschedule_usage_limit_timer(cx);
         }

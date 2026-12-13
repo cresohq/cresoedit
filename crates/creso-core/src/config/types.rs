@@ -232,6 +232,9 @@ pub struct StatusBarItems {
     pub git_branch: bool,
     /// Active Git commit identity / profile chip on the left side.
     pub git_identity: bool,
+    /// Active project environment next to the Git branch (shown only when the project has
+    /// environments).
+    pub environment: bool,
     /// Active file path or project name on the left side.
     pub file_path: bool,
     /// Transient status messages on the left side.
@@ -263,6 +266,7 @@ impl Default for StatusBarItems {
         Self {
             git_branch: true,
             git_identity: true,
+            environment: true,
             file_path: true,
             status_message: true,
             cursor_position: false,

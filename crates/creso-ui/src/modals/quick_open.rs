@@ -5,7 +5,7 @@ use creso_projects::{QuickOpenMatch, fuzzy_search_files};
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::{ActiveTheme, Icon, IconName, Sizable};
 use gpui_kit::{
-    AnyElement, Context, Entity, InteractiveElement, IntoElement, ParentElement, ScrollHandle,
+    AnyElement, App, Context, Entity, InteractiveElement, IntoElement, ParentElement, ScrollHandle,
     SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder as _, px,
 };
 
@@ -40,6 +40,11 @@ pub(crate) enum QuickOpenItem {
     Marker(creso_projects::MarkerHit),
     /// Workspace command matched in `>` mode.
     Command(&'static PaletteCommand),
+    /// Environment switch or action (`>Environment`).
+    Environment {
+        label: String,
+        choice: crate::environments::EnvironmentChoice,
+    },
     /// Command contributed by an enabled add-on.
     AddonCommand {
         addon_id: String,
@@ -64,10 +69,11 @@ impl CresoWorkspace {
     /// When `query` is empty and at least one tab is open, returns open tabs in MRU order with
     /// the previously focused tab first (and the currently active tab at the end) so `Cmd+T` →
     /// `Enter` switches tabs immediately.
-    pub(crate) fn quick_open_items(&self, query: &str) -> Vec<QuickOpenItem> {
+    pub(crate) fn quick_open_items(&self, query: &str, cx: &App) -> Vec<QuickOpenItem> {
         if let Some(commands) = matching_commands(query, &self.config) {
             return commands
                 .map(QuickOpenItem::Command)
+                .chain(self.environment_quick_open_items(query, cx))
                 .chain(self.matching_addon_commands(query).into_iter().map(
                     |(addon_id, command, label)| QuickOpenItem::AddonCommand {
                         addon_id,
@@ -129,6 +135,20 @@ impl CresoWorkspace {
                 column,
             } => self.quick_open_file_items(active_id, file_query, line, column),
         }
+    }
+
+    /// `Environment: …` entries of the active project (only read in `>` mode).
+    fn environment_quick_open_items(&self, query: &str, cx: &App) -> Vec<QuickOpenItem> {
+        let Some(project) = crate::environments::active_root(self)
+            .and_then(|root| crate::environments::project(cx, &root))
+        else {
+            return Vec::new();
+        };
+        let filter = query.trim_start().trim_start_matches('>');
+        crate::environments::quick_open_entries(&project.set, filter)
+            .into_iter()
+            .map(|(label, choice)| QuickOpenItem::Environment { label, choice })
+            .collect()
     }
 
     fn quick_open_file_items(
@@ -303,7 +323,7 @@ impl CresoWorkspace {
         let body_text = theme.popover_foreground;
 
         let query = input.read(cx).value().to_string();
-        let items = self.quick_open_items(&query);
+        let items = self.quick_open_items(&query, cx);
 
         div()
             .id("quick-open-card")
@@ -387,6 +407,20 @@ impl CresoWorkspace {
                     cx,
                     move |ws, window, cx| {
                         command.run(ws, window, cx);
+                    },
+                )
+                .into_any_element()
+            }
+            QuickOpenItem::Environment { label, choice } => {
+                let choice = choice.clone();
+                Self::render_quick_open_command_row(
+                    index,
+                    label,
+                    is_selected,
+                    cx,
+                    move |ws, window, cx| {
+                        ws.dismiss_modal(window, cx);
+                        crate::environments::choose(ws, choice.clone(), window, cx);
                     },
                 )
                 .into_any_element()

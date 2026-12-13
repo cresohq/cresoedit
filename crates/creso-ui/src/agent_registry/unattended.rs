@@ -130,7 +130,7 @@ impl AgentRegistry {
             codex_network_access: chat.full_auto || profiles.codex_network_access,
             oneshot_text: false,
             unattended: chat.full_auto,
-            extra_env: chat.env.clone(),
+            extra_env: crate::environments::agent_launch_env(cx, &canonical_cwd, &chat.env),
             restore_cwd: None,
         };
         let created = cx.update_global::<Self, Result<CreatedChat, String>>(|reg, _| {

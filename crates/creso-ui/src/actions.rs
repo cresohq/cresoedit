@@ -240,6 +240,8 @@ gpui_kit::actions!(
         #[derive(Eq)]
         ToggleStatusBarGitIdentity,
         #[derive(Eq)]
+        ToggleStatusBarEnvironment,
+        #[derive(Eq)]
         ToggleStatusBarFilePath,
         #[derive(Eq)]
         ToggleStatusBarNotice,
