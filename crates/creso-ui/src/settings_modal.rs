@@ -138,6 +138,7 @@ pub(crate) fn page_opened(
         }
         SettingsCategory::Files => crate::local_history::measure_usage(ws, cx),
         SettingsCategory::Remote => refresh_remote_firewall(ws, false, cx),
+        SettingsCategory::Agents => crate::agent_registry::SharedCliState::ensure_all_detected(cx),
         _ => {}
     }
 }

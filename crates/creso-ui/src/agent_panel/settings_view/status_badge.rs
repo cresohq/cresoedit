@@ -4,6 +4,9 @@ use creso_agents::{CliStatus, InstallMethod, ProviderId, update_shell_command};
 
 use crate::agent_panel::CliTaskProgress;
 
+/// Status shown for a provider CLI whose first detection has not reported yet.
+pub(crate) const DETECTING_LABEL: &str = "Checking…";
+
 /// Formats version, install method, and update state of a provider CLI.
 pub(super) fn format_cli_status_badge(
     status: Option<&CliStatus>,

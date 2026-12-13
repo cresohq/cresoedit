@@ -29,7 +29,7 @@ pub use chat_store::{
 
 pub use chat_search::{ChatMatch, ChatSearchQuery, Snippet, search_chat};
 pub use cli_manager::{
-    AccountLogin, CLAUDE_CLI_DETECTED_DETAIL, PI_CLI_DETECTED_DETAIL, detect_all_clis,
+    AccountLogin, CLAUDE_CLI_DETECTED_DETAIL, PI_CLI_DETECTED_DETAIL, detect_clis,
     find_standalone_claude_cli, find_standalone_pi_cli, probe_account_hint, resolve_binary,
     spawn_account_login, spawn_install_cli, spawn_update_cli, update_shell_command,
 };

@@ -12,8 +12,8 @@ use serde::Deserialize;
 
 use crate::lossy_lines::lossy_lines;
 use crate::{
-    ALL_PROVIDERS, AccountProfile, AgentError, AgentProfilesConfig, CliStatus, CliTaskEvent,
-    InstallMethod, ModelInfo, ProviderId,
+    AccountProfile, AgentError, AgentProfilesConfig, CliStatus, CliTaskEvent, InstallMethod,
+    ModelInfo, ProviderId,
 };
 
 /// Maximum time allowed for quick CLI health probes (`--version`, `status`).
@@ -159,17 +159,72 @@ pub use pi_install::{PI_CLI_DETECTED_DETAIL, find_standalone_pi_cli};
 pub(crate) use update_command::infer_install_method;
 pub use update_command::update_shell_command;
 
-/// Probes all built-in CLI providers in order.
-pub fn detect_all_clis(custom_binaries: &BTreeMap<ProviderId, PathBuf>) -> Vec<CliStatus> {
-    ALL_PROVIDERS
-        .into_iter()
-        .map(|provider| {
-            detect_cli(
-                provider,
-                custom_binaries.get(&provider).map(PathBuf::as_path),
-            )
-        })
-        .collect()
+/// Probes `providers` in parallel and returns their statuses in the order given.
+///
+/// Every probe runs its own subprocesses and update lookups, so the total time is that of the
+/// slowest provider instead of the sum.
+pub fn detect_clis(
+    providers: &[ProviderId],
+    custom_binaries: &BTreeMap<ProviderId, PathBuf>,
+) -> Vec<CliStatus> {
+    probe_in_parallel(providers, |provider| {
+        detect_cli(
+            provider,
+            custom_binaries.get(&provider).map(PathBuf::as_path),
+        )
+    })
+}
+
+/// Runs `probe` for every provider on its own thread, keeping the order of `providers`.
+///
+/// A provider whose thread cannot start is probed on the calling thread.
+fn probe_in_parallel<F>(providers: &[ProviderId], probe: F) -> Vec<CliStatus>
+where
+    F: Fn(ProviderId) -> CliStatus + Sync,
+{
+    let probe = &probe;
+    thread::scope(|scope| {
+        #[expect(
+            clippy::needless_collect,
+            reason = "every probe thread must start before the first one is joined"
+        )]
+        let probes: Vec<_> = providers
+            .iter()
+            .map(|&provider| {
+                let handle = thread::Builder::new()
+                    .name(format!("cli-probe-{}", provider.as_str()))
+                    .spawn_scoped(scope, move || probe(provider));
+                (provider, handle)
+            })
+            .collect();
+        probes
+            .into_iter()
+            .map(|(provider, handle)| {
+                handle.map_or_else(
+                    |_| probe(provider),
+                    |handle| {
+                        handle
+                            .join()
+                            .unwrap_or_else(|_| failed_probe_status(provider))
+                    },
+                )
+            })
+            .collect()
+    })
+}
+
+/// Status of a provider whose probe thread stopped unexpectedly.
+fn failed_probe_status(provider: ProviderId) -> CliStatus {
+    CliStatus {
+        provider,
+        binary_path: None,
+        version: None,
+        latest_version: None,
+        update_available: None,
+        install_method: None,
+        healthy: false,
+        detail: Some(String::from("Could not check this CLI")),
+    }
 }
 
 /// Spawns an asynchronous background thread that installs `provider` via its official standalone

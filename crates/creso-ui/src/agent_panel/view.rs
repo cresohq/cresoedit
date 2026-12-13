@@ -207,7 +207,7 @@ impl AgentPanelView {
         let theme = cx.theme();
         let muted = theme.muted_foreground;
 
-        if !self.any_enabled_cli_installed(cx) && self.visible_agent_sessions(cx).is_empty() {
+        if self.shows_cli_onboarding(cx) && self.visible_agent_sessions(cx).is_empty() {
             return div()
                 .flex()
                 .flex_1()

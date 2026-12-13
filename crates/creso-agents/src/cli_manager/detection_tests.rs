@@ -136,3 +136,39 @@ fn community_grok_binary_is_reported_as_a_different_cli() -> std::io::Result<()>
     );
     Ok(())
 }
+
+#[test]
+fn parallel_probes_keep_the_requested_order_and_overlap() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::time::Duration;
+
+    let providers = [ProviderId::Pi, ProviderId::Codex, ProviderId::Claude];
+    let running = AtomicUsize::new(0);
+    let peak = AtomicUsize::new(0);
+    let statuses = super::probe_in_parallel(&providers, |provider| {
+        let now = running.fetch_add(1, Ordering::SeqCst) + 1;
+        peak.fetch_max(now, Ordering::SeqCst);
+        std::thread::sleep(Duration::from_millis(50));
+        running.fetch_sub(1, Ordering::SeqCst);
+        probe_detected_cli(provider, None, false)
+    });
+    let order: Vec<_> = statuses.iter().map(|status| status.provider).collect();
+    assert_eq!(order, providers);
+    assert!(
+        peak.load(Ordering::SeqCst) > 1,
+        "probes ran one after another"
+    );
+}
+
+#[test]
+fn panicking_probe_reports_an_unhealthy_status() {
+    let statuses = super::probe_in_parallel(&[ProviderId::Codex, ProviderId::Grok], |provider| {
+        assert_ne!(provider, ProviderId::Grok, "probe failed");
+        probe_detected_cli(provider, None, false)
+    });
+    assert_eq!(statuses.len(), 2);
+    let grok = statuses
+        .get(1)
+        .map(|status| (status.provider, status.healthy));
+    assert_eq!(grok, Some((ProviderId::Grok, false)));
+}

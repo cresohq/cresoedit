@@ -8,21 +8,52 @@ use creso_agents::{
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::{Sizable, input::Input, switch::Switch};
 use gpui_kit::{
-    Context, Div, InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div, px,
+    App, Context, Div, Hsla, InteractiveElement, ParentElement, StatefulInteractiveElement, Styled,
+    div, px,
 };
 
 use crate::agent_panel::{CliTaskProgress, provider_icon};
 use crate::agent_registry::SharedCliState;
-use crate::settings_modal::section::{SettingsSection, settings_page, settings_query_matches};
+use crate::settings_modal::section::{SettingsSection, settings_page};
 use crate::workspace::CresoWorkspace;
 
 mod account_hint;
+mod search;
 mod status_badge;
 
+pub(crate) use search::agent_provider_cards_visible;
+use search::{CODEX_NETWORK_LABEL, PROVIDERS_KEYWORDS, provider_card_matches};
+pub(crate) use status_badge::DETECTING_LABEL;
 use status_badge::{cli_command_preview, format_cli_status_badge};
 
-const CODEX_NETWORK_LABEL: &str = "Codex network access";
-const CODEX_NETWORK_KEYWORDS: &[&str] = &["network", "sandbox", "github", "git push", "crates.io"];
+/// Status line and dot color of a provider card.
+fn provider_card_status(
+    provider: ProviderId,
+    status: Option<&CliStatus>,
+    task: Option<&CliTaskProgress>,
+    cx: &App,
+) -> (String, Hsla) {
+    let theme = cx.theme();
+    let running = task.is_some_and(|t| t.running);
+    // Opening this page starts detection; until it reports, the status is unknown.
+    let pending = !running
+        && cx
+            .try_global::<SharedCliState>()
+            .is_none_or(|cli| cli.is_pending(provider));
+    if pending {
+        return (String::from(DETECTING_LABEL), theme.muted_foreground);
+    }
+    let color = if running {
+        theme.primary
+    } else if status.is_some_and(CliStatus::is_installed)
+        && !status.is_some_and(|s| s.needs_update() && s.can_update_in_app())
+    {
+        theme.success
+    } else {
+        theme.warning
+    };
+    (format_cli_status_badge(status, task, running), color)
+}
 
 impl CresoWorkspace {
     /// Renders the `Settings → Agents` management section.
@@ -31,29 +62,13 @@ impl CresoWorkspace {
         query: &str,
         cx: &Context<'_, Self>,
     ) -> Option<Div> {
-        let mut providers = SettingsSection::new(
-            "Providers",
-            query,
-            &[
-                "agent CLI",
-                "accounts",
-                "install CLI",
-                "update CLI",
-                "AI CLI Agents",
-            ],
-        );
+        let mut providers = SettingsSection::new("Providers", query, PROVIDERS_KEYWORDS);
         let provider_query = providers.query();
         if provider_query.is_empty() {
             providers.child(self.render_agent_cli_management(cx));
         }
         for provider in ALL_PROVIDERS {
-            if settings_query_matches(
-                provider_query,
-                &[provider.display_name(), provider.as_str()],
-            ) || (provider == ProviderId::Codex
-                && (settings_query_matches(provider_query, &[CODEX_NETWORK_LABEL])
-                    || settings_query_matches(provider_query, CODEX_NETWORK_KEYWORDS)))
-            {
+            if provider_card_matches(provider_query, provider) {
                 providers.child(self.render_provider_settings_card(provider, cx));
             }
         }
@@ -74,7 +89,7 @@ impl CresoWorkspace {
         let updates_pending = self.outdated_updatable_clis(cx).len();
         let detecting = cx
             .try_global::<SharedCliState>()
-            .is_some_and(|cli| cli.detecting);
+            .is_some_and(SharedCliState::detecting);
         let update_all_label = if updates_pending > 0 {
             format!("Update All ({updates_pending})")
         } else {
@@ -166,17 +181,7 @@ impl CresoWorkspace {
             .try_global::<SharedCliState>()
             .and_then(|cli| cli.cli_tasks.get(&provider));
         let running = task.is_some_and(|t| t.running);
-
-        let status_badge = format_cli_status_badge(status, task, running);
-        let dot_color = if running {
-            theme.primary
-        } else if needs_in_app_update {
-            theme.warning
-        } else if installed {
-            theme.success
-        } else {
-            theme.warning
-        };
+        let (status_badge, dot_color) = provider_card_status(provider, status, task, cx);
         let cmd_preview = cli_command_preview(provider, status);
 
         let mut card = div()

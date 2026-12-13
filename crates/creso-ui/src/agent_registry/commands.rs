@@ -1,10 +1,10 @@
 //! Unified domain commands executed against the global [`AgentRegistry`].
 //!
 //! Both desktop `CresoWorkspace` views and headless Remote Companion handlers call into these
-//! methods so chat creation, prompting, approvals, model/option changes, archiving, and
-//! subprocess parking behave identically with or without an open window.
+//! methods so chat creation, prompting, approvals, model/option changes, and archiving behave
+//! identically with or without an open window. Subprocess parking lives in `parking.rs`.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::Instant;
 
 use creso_agents::{
@@ -48,6 +48,7 @@ impl AgentRegistry {
         if !cx.has_global::<Self>() || !cx.has_global::<SharedAgentProfiles>() {
             return Err(String::from("Agent registry unavailable."));
         }
+        SharedCliState::ensure_detected(cx);
         let profiles = cx.global::<SharedAgentProfiles>().config.clone();
         if !profiles.is_provider_enabled(provider) {
             return Err(format!(
@@ -141,6 +142,7 @@ impl AgentRegistry {
             return local_id;
         }
         Self::park_idle_subprocesses(Some(local_id), cx);
+        SharedCliState::ensure_detected(cx);
 
         let canonical_cwd = normalize_workspace_path(cwd);
         let profiles = cx.global::<SharedAgentProfiles>().config.clone();
@@ -653,55 +655,5 @@ impl AgentRegistry {
         Self::evict_if_unused(&canonical_cwd, cx);
         Self::notify_workspace_windows(&canonical_cwd, cx);
         archived_titles
-    }
-
-    /// Parks every idle connected CLI subprocess across all workspaces except `except`.
-    pub(crate) fn park_idle_subprocesses(except: Option<LocalSessionId>, cx: &mut App) {
-        if !cx.has_global::<Self>() {
-            return;
-        }
-        cx.update_global::<Self, _>(|reg, _| {
-            let mut to_park: Vec<(PathBuf, LocalSessionId)> = Vec::new();
-            for (path, rt) in &reg.workspaces {
-                for local_id in rt.parkable_session_ids(except) {
-                    to_park.push((path.clone(), local_id));
-                }
-            }
-            for (path, local_id) in to_park {
-                reg.close_hub_session(local_id);
-                if let Some(rt) = reg.workspaces.get_mut(&path)
-                    && let Some(s) = rt.session_mut(local_id)
-                {
-                    s.mark_parked();
-                }
-                info!(local_id, "Parked idle agent subprocess");
-            }
-        });
-    }
-
-    /// Parks a single session if it is still idle and safely resumable.
-    pub(crate) fn park_session_if_auto_parkable(local_id: LocalSessionId, cx: &mut App) {
-        if !cx.has_global::<Self>() {
-            return;
-        }
-        let parked_cwd = cx.update_global::<Self, _>(|reg, _| {
-            let path = reg.session_index.get(&local_id)?.clone();
-            let rt = reg.workspaces.get_mut(&path)?;
-            let can_park = rt
-                .session(local_id)
-                .is_some_and(AgentSessionState::can_auto_park_after_turn);
-            if !can_park {
-                return None;
-            }
-            reg.hub.close_session(local_id);
-            if let Some(s) = rt.session_mut(local_id) {
-                s.mark_parked();
-            }
-            info!(local_id, "Auto-parked finished agent subprocess");
-            Some(path)
-        });
-        if let Some(cwd) = parked_cwd {
-            Self::notify_workspace_windows(&cwd, cx);
-        }
     }
 }

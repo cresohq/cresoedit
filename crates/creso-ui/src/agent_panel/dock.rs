@@ -6,6 +6,7 @@
 use crate::agent_panel::provider_icon::{
     new_chat_button_content, new_chat_button_size_rems, provider_icon,
 };
+use crate::agent_panel::settings_view::DETECTING_LABEL;
 use crate::agent_panel::{AgentPanelView, surface::AgentPanelEvent};
 use creso_agents::{AgentRunState, CliStatus, ProviderId};
 use creso_core::SidebarPosition;
@@ -94,7 +95,7 @@ impl AgentPanelView {
             return container.child(self.render_archive_preview(preview, cx));
         }
 
-        if !self.any_enabled_cli_installed(cx) && visible_sessions.is_empty() {
+        if self.shows_cli_onboarding(cx) && visible_sessions.is_empty() {
             return container.child(self.render_agent_onboarding_card(cx));
         }
 
@@ -383,14 +384,16 @@ impl AgentPanelView {
         );
 
         for provider in self.state.profiles.enabled_providers() {
-            let status = cx
-                .try_global::<SharedCliState>()
-                .and_then(|cli| cli.cli_statuses.get(&provider));
+            let cli = cx.try_global::<SharedCliState>();
+            let status = cli.and_then(|cli| cli.cli_statuses.get(&provider));
             let installed = status.is_some_and(CliStatus::is_installed);
+            let pending = cli.is_none_or(|cli| cli.is_pending(provider));
             let version_text = status
                 .and_then(|s| s.version.as_deref())
                 .unwrap_or(if installed {
                     "Installed"
+                } else if pending {
+                    DETECTING_LABEL
                 } else {
                     "Not installed"
                 });
