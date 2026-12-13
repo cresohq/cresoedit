@@ -64,6 +64,9 @@ impl Package {
             };
         }
         let (native, payload) = payload.ok_or(AddonError::Invalid("missing executable payload"))?;
+        if manifest.kind == AddonKind::Extension && payload.is_empty() {
+            return Err(AddonError::Invalid("empty executable"));
+        }
         if payload.len() > manifest.kind.max_package() {
             return Err(AddonError::Size);
         }
@@ -97,6 +100,7 @@ impl Package {
             Arc::new(NativeBinary::new(source))
         };
         match self.manifest.kind {
+            AddonKind::Extension => Ok(super::NativeExtension::runtime(&self.manifest, binary())),
             AddonKind::Editor => Ok(AddonRuntime::Editor(EditorPlugin::compile(&self.payload)?)),
             AddonKind::DocumentProvider => Ok(AddonRuntime::DocumentProvider(
                 crate::host::managed_joplin(binary())?,

@@ -61,6 +61,26 @@ fn typing_single_pane(cx: &mut TestAppContext) {
     check("typing_single_pane", &counts);
 }
 
+/// A contributed button must share the ordinary typing budget, even with its label visible.
+#[gpui_kit::test]
+#[ignore = "run through scripts/perf-check.sh"]
+fn typing_with_extension_button(cx: &mut TestAppContext) {
+    let harness = Harness::boot("typing_with_extension_button", OpenFile::Main, cx);
+    harness.update_workspace(cx, |workspace, _, cx| {
+        workspace.show_addon_button_for_perf(cx);
+    });
+    let counts = harness.measure(cx, type_characters);
+    assert!(harness.focused_text(cx).starts_with(&"a".repeat(STEPS)));
+    assert_eq!(
+        harness.read_workspace(cx, |workspace, _| workspace.addon_buttons().len()),
+        1
+    );
+    // A separate baseline would let the extension introduce extra renders.
+    if !super::baseline::update_requested() {
+        check("typing_single_pane", &counts);
+    }
+}
+
 #[gpui_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn typing_split_panes(cx: &mut TestAppContext) {

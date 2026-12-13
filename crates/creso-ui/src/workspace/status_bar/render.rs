@@ -222,6 +222,39 @@ impl StatusBarView {
         row.child(self.render_status_right_toggles(model, cx))
     }
 
+    fn with_extension_buttons(
+        &self,
+        mut left: Div,
+        model: &StatusBarModel,
+        cx: &Context<'_, Self>,
+    ) -> Div {
+        let theme = cx.theme();
+        let active_text = theme.foreground;
+        for button in &*model.extension_buttons {
+            let hover_surface = theme.secondary_hover;
+            let addon = button.addon.clone();
+            let command = button.command.clone();
+            let tip = SharedString::from(button.tooltip.clone());
+            left = left.child(
+                div()
+                    .id(SharedString::from(format!("extension-{addon}.{command}")))
+                    .max_w(px(160.))
+                    .truncate()
+                    .px_1p5()
+                    .rounded_sm()
+                    .cursor_pointer()
+                    .text_color(active_text)
+                    .hover(move |style| style.bg(hover_surface))
+                    .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+                    .on_click(self.listener(move |ws, _, window, cx| {
+                        ws.run_addon_command(&addon, command.clone(), window, cx);
+                    }))
+                    .child(button.label.clone()),
+            );
+        }
+        left
+    }
+
     fn render_status_bar(
         &self,
         model: &StatusBarModel,
@@ -259,6 +292,8 @@ impl StatusBarView {
         if let Some(stars) = &model.github_stars {
             left = left.child(Self::render_stars_badge(stars, cx));
         }
+
+        left = self.with_extension_buttons(left, model, cx);
 
         if let Some(identity_label) = &model.identity {
             let hover_surface = cx.theme().secondary_hover;

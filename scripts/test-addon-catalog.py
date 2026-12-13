@@ -162,6 +162,25 @@ class MergeTests(unittest.TestCase):
         self.assertEqual(len(again["hex_editors"]), 1)
         self.assertEqual(signer["asset_name"](again, tables("1.0.1")), "creso.tables-1.0.1.zip")
 
+    def test_multi_purpose_extension_packages(self):
+        manifest = SCRIPTS.parent / "crates/creso-extension-api/examples/text_tools/extension.toml"
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder)
+            executable = path / "text_tools"
+            executable.write_bytes(b"sample executable")
+            package = packager["package"]
+            with self.assertRaises(ValueError):
+                package(manifest, None, None, path)
+            archive = package(manifest, None, executable, path)
+            with zipfile.ZipFile(archive) as content:
+                self.assertEqual(content.read("plugin"), executable.read_bytes())
+            entry = json.loads(archive.with_suffix(".json").read_text())
+            merged = signer["merge"](empty(), [entry, language()])
+            self.assertEqual(merged["extensions"], [entry])
+            self.assertEqual(merged["releases"], [language()])
+            self.assertEqual(signer["asset_name"](merged, entry), "example.text-tools-1.0.0.zip")
+            self.assertEqual(signer["merge"](copy.deepcopy(merged), []), merged)
+
     def test_github_stars_live_in_their_own_list(self):
         catalog = signer["merge"](empty(), [github_stars(), tables(), language()])
         [entry] = catalog["github_stars"]

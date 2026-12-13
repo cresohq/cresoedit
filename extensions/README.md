@@ -1,5 +1,7 @@
 # CresoEdit extensions
 
+Start with [Build a Rust extension](../docs/extension-api.md) to add commands, status buttons and a searchable document sidebar in one native ZIP.
+
 ## Install extensions
 
 Open **Extensions** in the sidebar to search, install, update, disable, or remove add-ons. Use **Install ZIP…** to try a package you built yourself. Installed packages remain available offline.

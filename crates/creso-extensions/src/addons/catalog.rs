@@ -167,6 +167,8 @@ struct Catalog {
     // Added with the GitHub Stars extension; older builds ignore it.
     #[serde(default)]
     github_stars: Vec<Value>,
+    #[serde(default)]
+    extensions: Vec<Value>,
 }
 
 /// An authenticated catalog resolved for one platform.
@@ -292,6 +294,7 @@ fn verify(
         (catalog.hex_editors, Some(AddonKind::HexEditor)),
         (catalog.tables, Some(AddonKind::Tables)),
         (catalog.github_stars, Some(AddonKind::GithubStars)),
+        (catalog.extensions, Some(AddonKind::Extension)),
     ];
     for (list, kind) in lists {
         for value in list {
@@ -363,6 +366,7 @@ fn parse_entry(value: Value, kind: Option<AddonKind>) -> Result<CatalogEntry, Ad
                 | AddonKind::HexEditor
                 | AddonKind::Tables
                 | AddonKind::GithubStars
+                | AddonKind::Extension
         ),
         |kind| found == kind,
     );
