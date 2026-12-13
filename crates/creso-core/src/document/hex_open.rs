@@ -12,6 +12,7 @@ use crate::{CoreError, FileKind};
 pub struct ReloadSpec {
     encoding: TextEncoding,
     hex: bool,
+    workbook: bool,
 }
 
 impl Document {
@@ -42,15 +43,28 @@ impl Document {
         }
     }
 
+    /// Opens a workbook by path only; the workbook tab reads its sheets.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`CoreError::Io`] for remote paths and paths that are not readable regular files.
+    pub fn from_workbook_file(id: DocumentId, path: PathBuf) -> Result<Self, CoreError> {
+        if creso_ssh::is_remote(&path) {
+            return Err(CoreError::Io(remote_preview_unsupported()));
+        }
+        Self::from_viewer_file(id, path, FileKind::Workbook)
+    }
+
     /// How [`Self::reload`] should read this document's file again.
     pub const fn reload_spec(&self) -> ReloadSpec {
         ReloadSpec {
             encoding: self.encoding,
             hex: self.kind.is_hex(),
+            workbook: self.kind.is_workbook(),
         }
     }
 
-    /// Reads `path` again as `spec` says: a hex tab stays a hex tab, a text tab keeps its
+    /// Reads `path` again as `spec` says: a hex or workbook tab stays one, a text tab keeps its
     /// encoding unless the bytes clearly changed it.
     ///
     /// # Errors
@@ -59,6 +73,8 @@ impl Document {
     pub fn reload(id: DocumentId, path: PathBuf, spec: ReloadSpec) -> Result<Self, CoreError> {
         if spec.hex {
             Self::from_hex_file(id, path)
+        } else if spec.workbook {
+            Self::from_workbook_file(id, path)
         } else {
             Self::from_file_with(id, path, OpenEncoding::Prefer(spec.encoding))
         }

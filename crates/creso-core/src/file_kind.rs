@@ -16,6 +16,9 @@ pub enum FileKind {
     Video,
     /// Raw bytes shown in a hex tab (a binary file, or a file the user opened as hex).
     Hex,
+    /// An Excel workbook shown in the Creso Tables grid. Never detected from the path alone:
+    /// without the extension, workbooks open as before.
+    Workbook,
 }
 
 impl FileKind {
@@ -52,6 +55,22 @@ impl FileKind {
     /// Returns `true` for hex documents.
     pub const fn is_hex(self) -> bool {
         matches!(self, Self::Hex)
+    }
+
+    /// Returns `true` for workbook documents.
+    pub const fn is_workbook(self) -> bool {
+        matches!(self, Self::Workbook)
+    }
+
+    /// Returns `true` when `path` names an Excel workbook (`.xlsx`, `.xlsm`, or `.xls`).
+    pub fn is_workbook_path(path: &Path) -> bool {
+        path.extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| {
+                ["xlsx", "xlsm", "xls"]
+                    .iter()
+                    .any(|known| ext.eq_ignore_ascii_case(known))
+            })
     }
 
     /// Returns `true` when `path` has an SVG extension.
@@ -138,6 +157,14 @@ mod tests {
         assert!(!FileKind::is_raster_image_path(Path::new("main.rs")));
         assert!(FileKind::from_path(Path::new("a.mp4")).is_video());
         assert!(!FileKind::from_path(Path::new("a.mp4")).is_image());
+        assert!(FileKind::is_workbook_path(Path::new("Budget.XLSX")));
+        assert!(FileKind::is_workbook_path(Path::new("macros.xlsm")));
+        assert!(FileKind::is_workbook_path(Path::new("old.xls")));
+        assert!(!FileKind::is_workbook_path(Path::new("data.csv")));
+        assert_eq!(
+            FileKind::from_path(Path::new("Budget.xlsx")),
+            FileKind::Text
+        );
         assert_eq!(FileKind::format_byte_size(512), "512 B");
         assert_eq!(FileKind::format_byte_size(1536), "1.5 KB");
         assert_eq!(FileKind::format_byte_size(2 * 1024 * 1024), "2.0 MB");

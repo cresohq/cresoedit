@@ -16,6 +16,7 @@ mod rows;
 mod selection;
 mod tabs;
 mod toolbar;
+pub(crate) mod workbook;
 mod workspace;
 
 use std::sync::Arc;

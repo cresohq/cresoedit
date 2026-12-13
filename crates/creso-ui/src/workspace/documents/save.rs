@@ -9,14 +9,20 @@ use creso_core::{
     ImageToolbarPosition, LoadedConfig, ReadOnlyPolicy, TextEncoding, compute_minimal_edit,
 };
 use creso_extensions::paged_api::SaveTarget;
+use creso_workbook::SaveTarget as WorkbookSaveTarget;
 use gpui_kit::{
     AnyElement, App, Context, Entity, Focusable as _, IntoElement as _, PromptLevel,
     StyleRefinement, Styled as _, Window,
 };
 use tracing::{error, info, warn};
 
+mod targets;
+
+use targets::pdf_save_as_target;
+
 use crate::workspace::pdf_view::{PdfView, PdfViewEvent};
 use crate::workspace::render_cx::RenderCx;
+use crate::workspace::table_view::workbook;
 use crate::workspace::{CresoWorkspace, hex_view};
 
 impl CresoWorkspace {
@@ -40,6 +46,11 @@ impl CresoWorkspace {
         if doc.is_hex() {
             let target = HexSaveTarget::InPlace { overwrite: false };
             hex_view::save(self, doc_id, target, close_after, cx);
+            return;
+        }
+        if doc.is_workbook() {
+            let target = WorkbookSaveTarget::InPlace { overwrite: false };
+            workbook::save(self, doc_id, target, close_after, cx);
             return;
         }
         // Raster images and videos have no text to write: saving would empty the file.
@@ -185,6 +196,16 @@ impl CresoWorkspace {
                 if ws.tabs.document(doc_id).is_some_and(Document::is_hex) {
                     let target = HexSaveTarget::SaveAs(target_path);
                     hex_view::save(ws, doc_id, target, close_after, cx);
+                    return;
+                }
+                if let Some(path) = ws
+                    .tabs
+                    .document(doc_id)
+                    .filter(|doc| doc.is_workbook())
+                    .and_then(|doc| doc.path().map(PathBuf::from))
+                {
+                    let target = workbook::save_as_target(target_path, &path);
+                    workbook::save(ws, doc_id, target, close_after, cx);
                     return;
                 }
                 if ws.extensions.has_document(doc_id) && ws.saves.running.contains(&doc_id) {
@@ -644,50 +665,5 @@ impl CresoWorkspace {
         self.modal.pending_close = None;
         self.update_window_title(window, cx);
         cx.notify();
-    }
-}
-
-/// Save As target for a PDF. The dialog confirmed replacing the chosen file; a name without
-/// `.pdf` gets the extension (so the tab stays a PDF) and never replaces an existing file.
-fn pdf_save_as_target(chosen: PathBuf) -> SaveTarget {
-    let is_pdf = chosen
-        .extension()
-        .is_some_and(|extension| extension.eq_ignore_ascii_case("pdf"));
-    if is_pdf {
-        return SaveTarget::SaveAs {
-            path: chosen,
-            overwrite: true,
-        };
-    }
-    let mut name = chosen.into_os_string();
-    name.push(".pdf");
-    SaveTarget::SaveAs {
-        path: PathBuf::from(name),
-        overwrite: false,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use std::path::PathBuf;
-
-    use super::{SaveTarget, pdf_save_as_target};
-
-    #[test]
-    fn pdf_save_as_keeps_the_extension_and_only_replaces_confirmed_files() {
-        assert_eq!(
-            pdf_save_as_target(PathBuf::from("/tmp/a.PDF")),
-            SaveTarget::SaveAs {
-                path: PathBuf::from("/tmp/a.PDF"),
-                overwrite: true
-            }
-        );
-        assert_eq!(
-            pdf_save_as_target(PathBuf::from("/tmp/notes.txt")),
-            SaveTarget::SaveAs {
-                path: PathBuf::from("/tmp/notes.txt.pdf"),
-                overwrite: false
-            }
-        );
     }
 }

@@ -50,6 +50,14 @@ impl CresoWorkspace {
                     return crate::workspace::hex_view::render_document(self, doc_id);
                 }
 
+                if self
+                    .tabs
+                    .document(doc_id)
+                    .is_some_and(Document::is_workbook)
+                {
+                    return crate::workspace::table_view::workbook::render_document(self, doc_id);
+                }
+
                 if self.tabs.document(doc_id).is_some_and(Document::is_video) {
                     return self.render_video_document(doc_id);
                 }

@@ -234,6 +234,7 @@ impl Document {
             FileKind::Pdf => return Self::from_pdf_file(id, path),
             FileKind::Video => return Self::from_video_file(id, path),
             FileKind::Hex => return Self::from_hex_file(id, path),
+            FileKind::Workbook => return Self::from_workbook_file(id, path),
         }
 
         let bytes = if remote {
@@ -438,19 +439,30 @@ impl Document {
         self.kind.is_hex()
     }
 
+    /// Returns `true` for workbook documents, whose sheets live in the workbook tab instead
+    /// of a text buffer.
+    pub const fn is_workbook(&self) -> bool {
+        self.kind.is_workbook()
+    }
+
     /// Returns `true` for documents shown by a viewer without a text buffer (raster images,
-    /// PDFs, videos, and hex tabs).
+    /// PDFs, videos, hex tabs, and workbooks).
     pub fn is_viewer_only(&self) -> bool {
-        self.is_pdf() || self.is_video() || self.is_hex() || (self.is_image() && !self.is_svg())
+        self.is_pdf()
+            || self.is_video()
+            || self.is_hex()
+            || self.is_workbook()
+            || (self.is_image() && !self.is_svg())
     }
 
-    /// Returns `true` for viewers that edit the file themselves and save it (PDF and hex tabs).
+    /// Returns `true` for viewers that edit the file themselves and save it (PDF, hex, and
+    /// workbook tabs).
     pub const fn has_viewer_edits(&self) -> bool {
-        self.kind.is_pdf() || self.kind.is_hex()
+        self.kind.is_pdf() || self.kind.is_hex() || self.kind.is_workbook()
     }
 
-    /// Sets the unsaved state of a document whose edits live outside the text buffer (PDF and
-    /// hex tabs). Text documents keep their computed state.
+    /// Sets the unsaved state of a document whose edits live outside the text buffer (PDF,
+    /// hex, and workbook tabs). Text documents keep their computed state.
     pub const fn set_viewer_dirty(&mut self, dirty: bool) {
         if self.has_viewer_edits() {
             self.dirty = dirty;
@@ -628,8 +640,9 @@ impl Document {
         if self.path.as_deref() == Some(new_path.as_path()) {
             return;
         }
-        // A hex tab shows bytes whatever the name; everything else follows the new extension.
-        if !self.kind.is_hex() {
+        // A hex tab shows bytes whatever the name, and a workbook tab stays a workbook;
+        // everything else follows the new extension.
+        if !self.kind.is_hex() && !self.kind.is_workbook() {
             self.kind = FileKind::from_path(&new_path);
         }
         self.language = LanguageId::from_path(&new_path);

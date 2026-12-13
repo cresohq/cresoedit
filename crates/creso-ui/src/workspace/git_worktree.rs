@@ -574,6 +574,7 @@ impl CresoWorkspace {
         // `text_changed` is often false even when pixels changed.
         let drop_image_cache = doc.is_image() || loaded.as_ref().is_ok_and(Document::is_image);
         let (is_pdf, is_video, is_hex) = (doc.is_pdf(), doc.is_video(), doc.is_hex());
+        let is_workbook = doc.is_workbook();
         match reconcile_reload(doc, path, loaded) {
             Reload::Ignore => {}
             Reload::Updated { text_changed } => {
@@ -593,6 +594,9 @@ impl CresoWorkspace {
                 if is_hex {
                     super::hex_view::reload_from_disk(self, id, cx);
                 }
+                if is_workbook {
+                    super::table_view::workbook::reload_from_disk(self, id, cx);
+                }
                 self.note_unsaved_change(id, cx);
             }
             Reload::Close => {
@@ -601,6 +605,9 @@ impl CresoWorkspace {
             Reload::Preserve => {
                 if is_hex {
                     super::hex_view::reload_from_disk(self, id, cx);
+                }
+                if is_workbook {
+                    super::table_view::workbook::reload_from_disk(self, id, cx);
                 }
                 self.git.worktree.stale_docs.insert(id);
                 self.note_unsaved_change(id, cx);

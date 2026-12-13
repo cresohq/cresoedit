@@ -169,6 +169,64 @@ pub(super) const fn reveal_row(top: usize, visible: usize, row: usize) -> usize 
     }
 }
 
+/// What a click on the grid hit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Hit {
+    Corner,
+    Column(usize),
+    Row(usize),
+    Cell((usize, usize)),
+}
+
+/// The part of the grid under (`x`, `y`), measured from its top left corner: the corner,
+/// a column header, a row number, or a cell (clamped to the `rows` shown rows).
+pub(super) fn hit_test(
+    (x, y): (f32, f32),
+    columns: &Columns,
+    gutter: f32,
+    scroll_x: f32,
+    top: usize,
+    rows: usize,
+) -> Hit {
+    let column = columns
+        .at(x - gutter + scroll_x)
+        .unwrap_or_else(|| columns.count().saturating_sub(1));
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "clamped to the screen"
+    )]
+    let row = top + ((y - HEADER_HEIGHT).max(0.0) / ROW_HEIGHT) as usize;
+    let row = row.min(rows.saturating_sub(1));
+    match (x < gutter, y < HEADER_HEIGHT) {
+        (true, true) => Hit::Corner,
+        (false, true) => Hit::Column(column),
+        (true, false) => Hit::Row(row),
+        (false, false) => Hit::Cell((row, column)),
+    }
+}
+
+/// Top and height of the vertical scrollbar thumb when `total` rows do not all fit: `visible`
+/// of them show from row `top` in a grid `height` tall.
+pub(super) fn vertical_thumb(
+    total: usize,
+    visible: usize,
+    top: usize,
+    height: f32,
+) -> Option<(f32, f32)> {
+    if total <= visible {
+        return None;
+    }
+    let track = height - HEADER_HEIGHT;
+    #[expect(clippy::cast_precision_loss, reason = "a ratio for drawing")]
+    let (share, start) = (visible as f32 / total as f32, top as f32 / total as f32);
+    let thumb = (track * share).max(24.0);
+    Some((
+        HEADER_HEIGHT + start * (track - thumb).max(0.0) / (1.0 - share).max(0.01),
+        thumb,
+    ))
+}
+
 /// Spreadsheet-style name of column `index`: A … Z, AA, AB, ….
 pub(super) fn column_name(index: usize) -> String {
     let mut name = Vec::new();
@@ -258,6 +316,23 @@ mod tests {
         assert_eq!(reveal_row(10, 5, 12), 10);
         assert_eq!(visible_rows(ROW_HEIGHT.mul_add(10.5, HEADER_HEIGHT)), 10);
         assert_eq!(visible_rows(0.0), 1);
+    }
+
+    #[test]
+    fn hit_tests_and_sizes_the_scrollbar() {
+        let columns = Columns::sized(&[20, 20], 10.0);
+        let at = |x, y| hit_test((x, y), &columns, 40.0, 0.0, 10, 100);
+        assert_eq!(at(10.0, 10.0), Hit::Corner);
+        assert_eq!(at(50.0, 10.0), Hit::Column(0));
+        assert_eq!(at(10.0, HEADER_HEIGHT + 1.0), Hit::Row(10));
+        assert_eq!(
+            at(300.0, ROW_HEIGHT.mul_add(2.5, HEADER_HEIGHT)),
+            Hit::Cell((12, 1))
+        );
+        assert_eq!(at(50.0, 1e6), Hit::Cell((99, 0)));
+        assert_eq!(vertical_thumb(10, 20, 0, 500.0), None);
+        let (top, height) = vertical_thumb(100, 10, 0, 500.0).unwrap_or_default();
+        assert!((top - HEADER_HEIGHT).abs() < 0.01 && height >= 24.0);
     }
 
     #[test]

@@ -12,7 +12,7 @@ use gpui_kit::{
     Stateful, Styled as _, Window, div, px,
 };
 
-use super::layout::{self, Columns, HEADER_HEIGHT, ROW_HEIGHT};
+use super::layout::{self, Columns, HEADER_HEIGHT, Hit, ROW_HEIGHT};
 use super::rows::{self, GridModel, ShownRow};
 use super::selection::Motion;
 use super::toolbar::text_button;
@@ -313,6 +313,7 @@ impl TableView {
                     index,
                     record,
                     cells,
+                    styles: Vec::new(),
                 })
             })
             .collect()
@@ -328,22 +329,12 @@ impl TableView {
 
     /// Top and height of the vertical scrollbar thumb, when the rows do not all fit.
     fn vertical_thumb(&self) -> Option<(f32, f32)> {
-        let total = self.rows.len();
-        let visible = self.visible_rows();
-        if total <= visible {
-            return None;
-        }
-        let track = self.viewport[3] - HEADER_HEIGHT;
-        #[expect(clippy::cast_precision_loss, reason = "a ratio for drawing")]
-        let (share, start) = (
-            visible as f32 / total as f32,
-            self.top as f32 / total as f32,
-        );
-        let height = (track * share).max(24.0);
-        Some((
-            HEADER_HEIGHT + start * (track - height).max(0.0) / (1.0 - share).max(0.01),
-            height,
-        ))
+        layout::vertical_thumb(
+            self.rows.len(),
+            self.visible_rows(),
+            self.top,
+            self.viewport[3],
+        )
     }
 
     fn set_viewport(&mut self, viewport: [f32; 4], cx: &mut Context<'_, Self>) {
@@ -391,28 +382,19 @@ impl TableView {
         self.scroll_x = self.clamped_scroll_x(columns.reveal(self.scroll_x, column, width));
     }
 
-    /// The cell under a window position: `None` for the header row or gutter (with the
-    /// column or row they name).
+    /// What is under a window position: a cell, a column header, a row number, or the corner.
     fn hit(&self, position: gpui_kit::Point<Pixels>) -> Hit {
         let x = f32::from(position.x) - self.viewport[0];
         let y = f32::from(position.y) - self.viewport[1];
         let (columns, gutter, _) = self.geometry();
-        let column = columns
-            .at(x - gutter + self.scroll_x)
-            .unwrap_or_else(|| columns.count().saturating_sub(1));
-        #[expect(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "clamped to the screen"
-        )]
-        let row = self.top + ((y - HEADER_HEIGHT).max(0.0) / ROW_HEIGHT) as usize;
-        let row = row.min(self.rows.len().saturating_sub(1));
-        match (x < gutter, y < HEADER_HEIGHT) {
-            (true, true) => Hit::Corner,
-            (false, true) => Hit::Column(column),
-            (true, false) => Hit::Row(row),
-            (false, false) => Hit::Cell((row, column)),
-        }
+        layout::hit_test(
+            (x, y),
+            &columns,
+            gutter,
+            self.scroll_x,
+            self.top,
+            self.rows.len(),
+        )
     }
 
     fn on_mouse_down(
@@ -477,14 +459,6 @@ impl TableView {
             cx.notify();
         }
     }
-}
-
-/// What a click hit.
-enum Hit {
-    Corner,
-    Column(usize),
-    Row(usize),
-    Cell((usize, usize)),
 }
 
 fn centered(cx: &Context<'_, TableView>) -> Div {

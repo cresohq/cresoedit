@@ -11,11 +11,29 @@ use gpui_kit::{
 use super::layout::{CELL_PADDING, Columns, FONT_SIZE, HEADER_HEIGHT, ROW_HEIGHT, column_name};
 use super::selection::{Cell, Selection};
 
-/// One shown row: its index among the shown rows, its record, and the visible cells' text.
+/// How a cell is drawn beyond its text (workbook cells; CSV cells stay plain).
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent text styles of one cell"
+)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) struct CellStyle {
+    pub(super) bold: bool,
+    pub(super) italic: bool,
+    pub(super) underline: bool,
+    /// Numbers and dates sit at the right edge.
+    pub(super) right: bool,
+    /// Drawn muted (a formula result that may be out of date).
+    pub(super) muted: bool,
+}
+
+/// One shown row: its index among the shown rows, its record, and the visible cells' text
+/// (with their styles, or none for plain cells).
 pub(super) struct ShownRow {
     pub(super) index: usize,
     pub(super) record: usize,
     pub(super) cells: Vec<String>,
+    pub(super) styles: Vec<CellStyle>,
 }
 
 /// What the grid shows this frame.
@@ -64,6 +82,26 @@ fn cell_box(width: f32, height: f32, border: Hsla) -> gpui_kit::Div {
         .border_color(border)
 }
 
+/// Applies a workbook cell's text style.
+fn styled_cell(mut element: gpui_kit::Div, style: CellStyle, muted: Hsla) -> gpui_kit::Div {
+    if style.bold {
+        element = element.font_weight(gpui_kit::FontWeight::BOLD);
+    }
+    if style.italic {
+        element = element.italic();
+    }
+    if style.underline {
+        element = element.underline();
+    }
+    if style.right {
+        element = element.justify_end();
+    }
+    if style.muted {
+        element = element.text_color(muted);
+    }
+    element
+}
+
 /// The column header strip (scrolled with the cells).
 pub(super) fn render_header(model: &GridModel<'_>, cx: &App) -> AnyElement {
     let theme = cx.theme();
@@ -106,16 +144,21 @@ pub(super) fn render_rows(model: &GridModel<'_>, cx: &App) -> Vec<AnyElement> {
         .iter()
         .filter_map(|row| {
             let (_, y) = model.cell_origin(row.index, model.visible.start)?;
-            let cells = model.visible.clone().zip(&row.cells).map(|(column, text)| {
-                let cell = (row.index, column);
-                let mut element = cell_box(model.columns.width(column), ROW_HEIGHT, border);
-                if model.found == Some(cell) {
-                    element = element.bg(theme.warning.opacity(0.35));
-                } else if multi && model.selection.contains(cell) {
-                    element = element.bg(selection_bg);
-                }
-                element.child(text.clone())
-            });
+            let cells = model.visible.clone().zip(&row.cells).enumerate().map(
+                |(offset, (column, text))| {
+                    let cell = (row.index, column);
+                    let mut element = cell_box(model.columns.width(column), ROW_HEIGHT, border);
+                    if model.found == Some(cell) {
+                        element = element.bg(theme.warning.opacity(0.35));
+                    } else if multi && model.selection.contains(cell) {
+                        element = element.bg(selection_bg);
+                    }
+                    if let Some(style) = row.styles.get(offset) {
+                        element = styled_cell(element, *style, theme.muted_foreground);
+                    }
+                    element.child(text.clone())
+                },
+            );
             Some(
                 div()
                     .absolute()
