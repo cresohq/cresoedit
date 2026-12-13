@@ -287,14 +287,16 @@ impl CresoWorkspace {
         let trust_request = match &error {
             Some(FormatError::LocalToolNotAllowed {
                 tool,
-                binary,
+                kind,
+                path,
                 scope,
             }) if asks_about_local_tool(trigger, active, new_note)
                 && self.modal.active.is_none() =>
             {
                 Some(LocalToolRequest {
                     tool,
-                    binary: binary.clone(),
+                    kind: *kind,
+                    path: path.clone(),
                     scope: scope.clone(),
                 })
             }

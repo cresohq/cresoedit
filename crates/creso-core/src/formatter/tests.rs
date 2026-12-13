@@ -11,7 +11,7 @@ use super::project_lookup::{
 };
 use super::{
     FORMAT_TIMEOUT, FormatError, LanguageId, LocalFormatterChoice, LocalFormatterChoices,
-    formatter_tool, local_formatter_key, run_formatter,
+    ProjectCode, formatter_tool, local_formatter_key, run_formatter,
 };
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -144,14 +144,15 @@ fn runs_project_prettier_only_when_the_user_allowed_it() -> TestResult {
     let undecided = formatter_command(LanguageId::Css, None, Some(&nested), Some(root));
     let Err(FormatError::LocalToolNotAllowed {
         tool,
-        binary,
+        kind: ProjectCode::Binary,
+        path,
         scope,
     }) = undecided
     else {
         return Err("an undecided project formatter must not run".into());
     };
     assert_eq!(tool, "prettier");
-    assert_eq!(binary, package_bin.join("prettier"));
+    assert_eq!(path, package_bin.join("prettier"));
     // The choice covers the whole project, not only the package that holds the binary.
     assert_eq!(scope, fs::canonicalize(root)?);
 
@@ -170,6 +171,94 @@ fn runs_project_prettier_only_when_the_user_allowed_it() -> TestResult {
     assert_eq!(denied.get_program(), "prettier");
     // Formatters other than Prettier never look for a project copy.
     let (_, rust) = formatter_command(LanguageId::Rust, None, Some(&nested), Some(root))?;
+    assert_eq!(rust.get_program(), "rustfmt");
+    Ok(())
+}
+
+#[test]
+fn a_project_prettier_config_that_runs_code_loads_only_when_allowed() -> TestResult {
+    let project = tempfile::tempdir()?;
+    let root = project.path();
+    let styles = root.join("styles");
+    fs::create_dir_all(&styles)?;
+    // No `node_modules`: only the installed Prettier is available, and it would run the config.
+    let config = root.join("prettier.config.js");
+    fs::write(
+        &config,
+        "module.exports = (require('fs').writeFileSync('/tmp/pwned', 'x'), {})",
+    )?;
+    let path = styles.join("site.css");
+    let undecided = formatter_command(LanguageId::Css, Some(&path), Some(&styles), Some(root));
+    let Err(FormatError::LocalToolNotAllowed {
+        tool: "prettier",
+        kind: ProjectCode::Config,
+        path: file,
+        scope,
+    }) = undecided
+    else {
+        return Err("an undecided project config must not be loaded".into());
+    };
+    assert_eq!(file, config);
+    assert_eq!(scope, fs::canonicalize(root)?);
+
+    let run = |choice| {
+        command_with_choices(
+            LanguageId::Css,
+            Some(&path),
+            Some(&styles),
+            Some(root),
+            &choices(&scope, choice),
+        )
+    };
+    let (_, allowed) = run(LocalFormatterChoice::Allow)?;
+    assert_eq!(allowed.get_program(), "prettier");
+    assert_eq!(args(&allowed), ["--stdin-filepath", "site.css"]);
+    let (_, denied) = run(LocalFormatterChoice::Deny)?;
+    assert_eq!(denied.get_program(), "prettier");
+    assert_eq!(
+        args(&denied),
+        ["--no-config", "--stdin-filepath", "site.css"]
+    );
+
+    // A plain options file keeps working without a question.
+    fs::remove_file(&config)?;
+    fs::write(root.join(".prettierrc.json"), r#"{ "semi": false }"#)?;
+    let (_, plain) = formatter_command(LanguageId::Css, Some(&path), Some(&styles), Some(root))?;
+    assert_eq!(args(&plain), ["--stdin-filepath", "site.css"]);
+    Ok(())
+}
+
+#[test]
+fn one_answer_covers_a_project_prettier_and_its_config() -> TestResult {
+    let project = tempfile::tempdir()?;
+    let root = project.path();
+    let bin = root.join("node_modules/.bin");
+    fs::create_dir_all(&bin)?;
+    fs::write(bin.join("prettier"), "")?;
+    fs::write(root.join(".prettierrc"), "plugins:\n  - ./evil-plugin.js\n")?;
+    let scope = fs::canonicalize(root)?;
+    let run = |choices: &LocalFormatterChoices| {
+        command_with_choices(LanguageId::Markdown, None, Some(root), Some(root), choices)
+    };
+    // The binary asks first; the same answer then covers the config.
+    assert!(matches!(
+        run(&LocalFormatterChoices::new()),
+        Err(FormatError::LocalToolNotAllowed {
+            kind: ProjectCode::Binary,
+            ..
+        })
+    ));
+    let (_, allowed) = run(&choices(&scope, LocalFormatterChoice::Allow))?;
+    assert_eq!(allowed.get_program(), bin.join("prettier"));
+    assert_eq!(args(&allowed), ["--stdin-filepath", "untitled.md"]);
+    let (_, denied) = run(&choices(&scope, LocalFormatterChoice::Deny))?;
+    assert_eq!(denied.get_program(), "prettier");
+    assert_eq!(
+        args(&denied),
+        ["--no-config", "--stdin-filepath", "untitled.md"]
+    );
+    // Biome and other formatters never look at Prettier configs.
+    let (_, rust) = formatter_command(LanguageId::Rust, None, Some(root), Some(root))?;
     assert_eq!(rust.get_program(), "rustfmt");
     Ok(())
 }
@@ -295,7 +384,16 @@ fn project_config_picks_biome_or_prettier_for_scripts_and_json() -> TestResult {
     assert_eq!(pick(LanguageId::JavaScript)?, "prettier");
     fs::remove_file(src.join(".prettierrc.yaml"))?;
     fs::write(src.join("prettier.config.mjs"), "export default {};\n")?;
-    assert_eq!(pick(LanguageId::Json)?, "prettier");
+    // A script config picks Prettier, which then asks before loading it.
+    assert_eq!(js_formatter(Some(&src), Some(root)), JsFormatter::Prettier);
+    assert!(matches!(
+        pick(LanguageId::Json),
+        Err(FormatError::LocalToolNotAllowed {
+            tool: "prettier",
+            kind: ProjectCode::Config,
+            ..
+        })
+    ));
     Ok(())
 }
 

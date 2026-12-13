@@ -36,3 +36,24 @@ pub fn local_formatter_choice(
 ) -> Option<LocalFormatterChoice> {
     choices.get(&local_formatter_key(scope)).copied()
 }
+
+/// What a project brings that runs code when Prettier formats one of its files.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProjectCode {
+    /// The project's own formatter executable (`node_modules/.bin/prettier`).
+    Binary,
+    /// A config that runs code: a JavaScript/TypeScript config file, plugins, or a shared
+    /// config module.
+    Config,
+}
+
+impl ProjectCode {
+    /// How messages name it, for example "own prettier" or "prettier config".
+    #[must_use]
+    pub fn label(self, tool: &str) -> String {
+        match self {
+            Self::Binary => format!("own {tool}"),
+            Self::Config => format!("{tool} config"),
+        }
+    }
+}
