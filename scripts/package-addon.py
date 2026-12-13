@@ -24,7 +24,7 @@ def package(manifest_path, module_path, native_path, output):
     kind = manifest["kind"]
     if kind == "editor" and not (module_path and not native_path):
         raise ValueError("Editor packages require a Wasm module")
-    if kind in {"color-picker", "document-provider", "image-tool", "paged-document"}:
+    if kind in {"color-picker", "document-provider", "image-tool", "paged-document", "extension"}:
         if not native_path or module_path:
             raise ValueError("Native extensions require a standalone executable")
         system = platform.system().lower()
@@ -58,6 +58,8 @@ def package(manifest_path, module_path, native_path, output):
         files["plugin.wasm"] = module_path.read_bytes()
     if native_path:
         files["plugin"] = native_path.read_bytes()
+        if kind == "extension" and not files["plugin"]:
+            raise ValueError("Empty extension executable")
     with zipfile.ZipFile(archive, "w") as package_file:
         for name, data in files.items():
             # A fixed timestamp makes a repeated build of the same files identical.

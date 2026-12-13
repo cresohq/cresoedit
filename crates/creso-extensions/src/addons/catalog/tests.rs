@@ -9,6 +9,25 @@ use super::{
 mod platforms;
 mod serial;
 
+#[test]
+fn multi_purpose_packages_have_their_own_catalog_section() -> Result<(), AddonError> {
+    let entry = json!({
+        "manifest": {
+            "id": "test.any", "version": "1.0.0", "kind": "extension", "api_version": 1,
+            "name": "Example", "description": "", "platform": MAC,
+            "commands": [{"id":"count", "label":"Count", "status_label":"Words"}]
+        },
+        "sha256": "a".repeat(64)
+    });
+    let verified = check(
+        &json!({"schema":1,"releases":[entry],"extensions":[entry]}),
+        MAC,
+    )?;
+    assert_eq!(verified.releases.len(), 1);
+    assert_eq!(verified.rejected.len(), 1);
+    Ok(())
+}
+
 const MAC: &str = "macos-aarch64";
 
 #[test]

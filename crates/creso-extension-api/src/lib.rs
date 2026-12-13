@@ -18,6 +18,7 @@
 #![warn(missing_docs)]
 
 pub mod color;
+pub mod extension;
 pub mod image;
 pub mod paged;
 pub mod protocol;
