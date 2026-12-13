@@ -32,12 +32,28 @@ impl CresoWorkspace {
         self.add_editor_behavior_rows(&mut text, settings, cx);
         self.add_editor_feature_rows(&mut text, settings, cx);
 
-        let mut previews = SettingsSection::new("Previews", query, &["image", "svg", "pdf"]);
+        let mut previews =
+            SettingsSection::new("Previews", query, &["image", "svg", "pdf", "video"]);
         previews.row(
             "Preview toolbar position",
             &["top", "bottom", "toolbar"],
             |label| self.render_image_toolbar_position_row(label, cx),
         );
+        previews.row("Autoplay videos", &["video", "mp4", "play"], |label| {
+            let enabled = self.config.autoplay_videos;
+            self.render_setting_row(
+                label,
+                "Start playing a video as soon as its tab opens",
+                Self::render_pill_choice(
+                    "settings-autoplay-videos",
+                    if enabled { "On" } else { "Off" },
+                    enabled,
+                    cx,
+                    |this, _, cx| this.toggle_autoplay_videos(cx),
+                ),
+                cx,
+            )
+        });
 
         settings_page([
             text.finish(muted),

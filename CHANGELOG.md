@@ -43,6 +43,10 @@ new version heading.
 - The Impasto app icons are now centered: the painted C sat too far to the left and a little high on its tile, and the tile itself was slightly off-center. This applies to every theme's icon, the Linux launcher icon, and the macOS app icon.
 - The new-chat buttons for Claude, Cursor, Codex, and the other agents in the Agent sidebar are now all the same size, and their icons are no longer cut off at the top and bottom. The Claude icon now sits on a dark tile like the others, and the Cursor mark is a little larger, so Cursor no longer looks smaller than Claude.
 
+### Editor
+
+- Video files (`.mp4`, `.m4v`, `.webm`, `.mov`, `.mkv`) now open in their own tab and play there, with sound, instead of failing as text. The bar under the picture has Play/Pause, a seek bar you can click or drag, the time, and Mute. With the video tab focused, Space (or K) plays and pauses, Left and Right jump 5 seconds, and M mutes. Clicking the picture also plays and pauses. Videos start paused; **Settings → Editor → Previews → Autoplay videos** makes them start playing right away. Switching to another tab pauses the video, and closing the tab stops it. Playback uses the `ffmpeg` and `ffprobe` installed on your system, so no codecs ship with CresoEdit. Without FFmpeg, or for a file it cannot read, the tab says why and offers **Open in System Player**.
+
 ## 2.9.0
 
 ### Appearance

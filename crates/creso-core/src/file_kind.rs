@@ -12,6 +12,8 @@ pub enum FileKind {
     Image,
     /// PDF document shown by a paged-document extension.
     Pdf,
+    /// Video file played in a video tab.
+    Video,
 }
 
 impl FileKind {
@@ -25,6 +27,7 @@ impl FileKind {
             "avif" | "bmp" | "gif" | "ico" | "jpeg" | "jpg" | "png" | "svg" | "tif" | "tiff"
             | "webp" => Self::Image,
             "pdf" => Self::Pdf,
+            "mp4" | "m4v" | "webm" | "mov" | "mkv" => Self::Video,
             _ => Self::Text,
         }
     }
@@ -37,6 +40,11 @@ impl FileKind {
     /// Returns `true` for PDF documents.
     pub const fn is_pdf(self) -> bool {
         matches!(self, Self::Pdf)
+    }
+
+    /// Returns `true` for video documents.
+    pub const fn is_video(self) -> bool {
+        matches!(self, Self::Video)
     }
 
     /// Returns `true` when `path` has an SVG extension.
@@ -95,6 +103,11 @@ mod tests {
             ("badge.ico", FileKind::Image),
             ("paper.pdf", FileKind::Pdf),
             ("SCAN.PDF", FileKind::Pdf),
+            ("clip.mp4", FileKind::Video),
+            ("clip.M4V", FileKind::Video),
+            ("talk.webm", FileKind::Video),
+            ("phone.MOV", FileKind::Video),
+            ("film.mkv", FileKind::Video),
             ("main.rs", FileKind::Text),
             ("README.md", FileKind::Text),
             ("Makefile", FileKind::Text),
@@ -116,6 +129,8 @@ mod tests {
         assert!(FileKind::is_raster_image_path(Path::new("shot.PNG")));
         assert!(!FileKind::is_raster_image_path(Path::new("icon.svg")));
         assert!(!FileKind::is_raster_image_path(Path::new("main.rs")));
+        assert!(FileKind::from_path(Path::new("a.mp4")).is_video());
+        assert!(!FileKind::from_path(Path::new("a.mp4")).is_image());
         assert_eq!(FileKind::format_byte_size(512), "512 B");
         assert_eq!(FileKind::format_byte_size(1536), "1.5 KB");
         assert_eq!(FileKind::format_byte_size(2 * 1024 * 1024), "2.0 MB");

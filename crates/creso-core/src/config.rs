@@ -240,6 +240,8 @@ pub struct AppConfig {
     pub preview_tabs: bool,
     /// Whether the image / SVG preview toolbar sits above or below the content.
     pub image_toolbar_position: ImageToolbarPosition,
+    /// Whether a video tab starts playing as soon as it is shown (off by default).
+    pub autoplay_videos: bool,
     /// Visibility toggles for items in the bottom status bar.
     pub status_bar: StatusBarItems,
     /// Dictation backend: OS recognizer or local Whisper.
@@ -370,6 +372,7 @@ impl Default for AppConfig {
             show_tab_bar_new_button: false,
             preview_tabs: true,
             image_toolbar_position: ImageToolbarPosition::Top,
+            autoplay_videos: false,
             status_bar: StatusBarItems::default(),
             speech_engine: SpeechEngine::default(),
             speech_model: String::from("base-q5_1"),

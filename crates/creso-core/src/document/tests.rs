@@ -405,6 +405,22 @@ proptest! {
 }
 
 #[test]
+fn from_file_opens_video_by_path_without_reading_it() -> Result<(), Box<dyn Error>> {
+    let dir = tempdir()?;
+    let file_path = dir.path().join("clip.mp4");
+    fs::write(&file_path, b"\x00\x00\x00\x18ftypmp42\xff binary")?;
+
+    let mut doc = Document::from_file(DocumentId::new(7), file_path)?;
+    assert!(doc.is_video() && doc.is_viewer_only() && !doc.can_edit_text());
+    assert_eq!(doc.kind(), FileKind::Video);
+    assert_eq!(doc.text(), "");
+    doc.set_viewer_dirty(true);
+    assert!(!doc.is_dirty());
+    assert!(Document::from_file(DocumentId::new(8), dir.path().join("missing.mov")).is_err());
+    Ok(())
+}
+
+#[test]
 fn from_file_opens_pdf_by_path_and_tracks_viewer_edits() -> Result<(), Box<dyn Error>> {
     let dir = tempdir()?;
     let file_path = dir.path().join("paper.pdf");

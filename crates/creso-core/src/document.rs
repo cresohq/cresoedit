@@ -228,6 +228,7 @@ impl Document {
         match FileKind::from_path(&path) {
             FileKind::Image => return Self::from_image_file(id, path),
             FileKind::Pdf => return Self::from_pdf_file(id, path),
+            FileKind::Video => return Self::from_video_file(id, path),
             FileKind::Text => {}
         }
 
@@ -306,6 +307,20 @@ impl Document {
     ///
     /// Returns [`CoreError::Io`] if the path is not a readable regular file.
     pub fn from_pdf_file(id: DocumentId, path: PathBuf) -> Result<Self, CoreError> {
+        Self::from_viewer_file(id, path, FileKind::Pdf)
+    }
+
+    /// Opens a video by path only; the video tab decodes it.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`CoreError::Io`] if the path is not a readable regular file.
+    pub fn from_video_file(id: DocumentId, path: PathBuf) -> Result<Self, CoreError> {
+        Self::from_viewer_file(id, path, FileKind::Video)
+    }
+
+    /// A document of `kind` without a text buffer, for a viewer that reads the file itself.
+    fn from_viewer_file(id: DocumentId, path: PathBuf, kind: FileKind) -> Result<Self, CoreError> {
         let metadata = fs::metadata(&path)?;
         if !metadata.is_file() {
             return Err(CoreError::Io(std::io::Error::new(
@@ -318,7 +333,7 @@ impl Document {
             Some(path),
             String::new(),
             LanguageId::PlainText,
-            FileKind::Pdf,
+            kind,
             "",
             metadata.len(),
         );
@@ -403,10 +418,15 @@ impl Document {
         self.kind.is_pdf()
     }
 
-    /// Returns `true` for documents shown by a viewer without a text buffer (raster images and
-    /// PDFs).
+    /// Returns `true` for video documents, which have no text buffer.
+    pub const fn is_video(&self) -> bool {
+        self.kind.is_video()
+    }
+
+    /// Returns `true` for documents shown by a viewer without a text buffer (raster images,
+    /// PDFs, and videos).
     pub fn is_viewer_only(&self) -> bool {
-        self.is_pdf() || (self.is_image() && !self.is_svg())
+        self.is_pdf() || self.is_video() || (self.is_image() && !self.is_svg())
     }
 
     /// Sets the unsaved state of a document whose edits live outside the text buffer (PDF).
