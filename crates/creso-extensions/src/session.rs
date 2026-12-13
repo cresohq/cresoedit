@@ -150,6 +150,30 @@ struct Shared {
     /// End reason that outlives the session, so the registry still sees a crash after the last
     /// owner left.
     outcome: Arc<OnceLock<SessionEnd>>,
+    /// Receives refresh requests from the extension.
+    refresh: Mutex<Option<RefreshSink>>,
+}
+
+/// Callback for [`creso_extension_api::session::ExtensionMessage::Refresh`]. Runs on the
+/// session's reader thread, so it must return quickly.
+#[derive(Clone)]
+pub struct RefreshSink(Arc<dyn Fn(&str) + Send + Sync>);
+
+impl RefreshSink {
+    /// Wraps `notify`, which receives the view id.
+    pub fn new(notify: impl Fn(&str) + Send + Sync + 'static) -> Self {
+        Self(Arc::new(notify))
+    }
+
+    pub(crate) fn notify(&self, view: &str) {
+        (self.0)(view);
+    }
+}
+
+impl std::fmt::Debug for RefreshSink {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("RefreshSink")
+    }
 }
 
 #[derive(Debug)]
@@ -192,6 +216,13 @@ impl Shared {
             state.unsent.clear();
         }
         self.child().take()
+    }
+
+    fn refresh_sink(&self) -> Option<RefreshSink> {
+        self.refresh
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 
     /// Exit status after the process closed stdout, waiting briefly for it to exit.
@@ -290,6 +321,15 @@ impl Session {
     /// Why the session stopped, or `None` while it runs.
     pub fn end_reason(&self) -> Option<SessionEnd> {
         self.shared.state().ended
+    }
+
+    /// Routes the extension's refresh requests to `sink`, replacing an earlier one.
+    pub fn on_refresh(&self, sink: RefreshSink) {
+        *self
+            .shared
+            .refresh
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(sink);
     }
 
     pub(super) fn outcome(&self) -> Arc<OnceLock<SessionEnd>> {

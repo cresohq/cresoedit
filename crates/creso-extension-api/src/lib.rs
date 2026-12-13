@@ -25,3 +25,4 @@ pub mod image;
 pub mod paged;
 pub mod protocol;
 pub mod session;
+pub mod ui;

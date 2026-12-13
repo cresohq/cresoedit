@@ -164,6 +164,12 @@ pub struct AddonManifest {
     /// File formats claimed by a paged-document extension.
     #[serde(default)]
     pub document_formats: Vec<DocumentFormat>,
+    /// Status items and sidebar trees filled by a session (`ui.views`).
+    #[serde(default)]
+    pub views: Vec<crate::views::ViewContribution>,
+    /// Event topics the views receive.
+    #[serde(default)]
+    pub events: Vec<creso_extension_api::ui::Topic>,
 }
 
 impl AddonManifest {
@@ -329,7 +335,9 @@ impl AddonManifest {
                     .as_deref()
                     .is_none_or(|platform| !valid_platform(platform))
                 || self.editor_access != EditorAccess::None
-                || (self.commands.is_empty() && self.document_search.is_none())
+                || (self.commands.is_empty()
+                    && self.document_search.is_none()
+                    && self.views.is_empty())
                 || self
                     .document_search
                     .as_deref()
@@ -342,6 +350,9 @@ impl AddonManifest {
             {
                 return Err(AddonError::Invalid("invalid extension contributions"));
             }
+            self.validate_views()?;
+        } else if !self.views.is_empty() || !self.events.is_empty() {
+            return Err(AddonError::Invalid("views require kind extension"));
         } else if self.document_search.is_some()
             || self
                 .commands
@@ -349,6 +360,23 @@ impl AddonManifest {
                 .any(|command| command.access.is_some() || command.status_label.is_some())
         {
             return Err(AddonError::Invalid("contributions require kind extension"));
+        }
+        Ok(())
+    }
+
+    fn validate_views(&self) -> Result<(), AddonError> {
+        let mut ids = HashSet::new();
+        let mut topics = HashSet::new();
+        if self.views.len() > creso_extension_api::ui::MAX_VIEWS
+            || (self.views.is_empty() && !self.events.is_empty())
+            || !self.events.iter().all(|topic| topics.insert(*topic))
+            || !self.views.iter().all(|view| ids.insert(&view.id))
+        {
+            return Err(AddonError::Invalid("invalid views"));
+        }
+        if let Some(error) = self.views.iter().find_map(|view| view.validate().err()) {
+            tracing::debug!(%error, "rejected view contribution");
+            return Err(AddonError::Invalid("invalid view id, title or condition"));
         }
         Ok(())
     }

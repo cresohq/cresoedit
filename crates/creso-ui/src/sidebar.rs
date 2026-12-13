@@ -56,7 +56,10 @@ impl CresoWorkspace {
             SidebarTab::Search => body.child(self.render_search_panel(cx)),
             SidebarTab::Projects => body.child(self.render_projects_panel(cx)),
             SidebarTab::Extensions => body.child(self.render_extensions_panel(cx)),
-            SidebarTab::Extension => body.child(self.render_extension_panel(cx)),
+            SidebarTab::Extension => body.child(
+                crate::workspace::render_extension_view_panel(self, cx)
+                    .unwrap_or_else(|| self.render_extension_panel(cx)),
+            ),
         }
     }
 

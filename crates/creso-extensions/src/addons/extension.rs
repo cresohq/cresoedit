@@ -18,6 +18,8 @@ pub struct NativeExtension {
     commands: Vec<AddonCommand>,
     running: Mutex<()>,
     sidebar: Option<Extension>,
+    views: Vec<crate::views::ViewContribution>,
+    topics: Vec<creso_extension_api::ui::Topic>,
 }
 
 /// Validated result of a command invocation.
@@ -44,12 +46,29 @@ impl NativeExtension {
             commands: manifest.commands.clone(),
             running: Mutex::new(()),
             sidebar,
+            views: manifest.views.clone(),
+            topics: manifest.events.clone(),
         }))
     }
 
     /// Optional document provider contributed by this package.
     pub const fn sidebar(&self) -> Option<&Extension> {
         self.sidebar.as_ref()
+    }
+
+    /// Status items and sidebar trees declared by the package.
+    pub fn views(&self) -> &[crate::views::ViewContribution] {
+        &self.views
+    }
+
+    /// Event topics the views receive.
+    pub fn topics(&self) -> &[creso_extension_api::ui::Topic] {
+        &self.topics
+    }
+
+    /// The executable as a session program, for long-lived views.
+    pub fn session_program(&self) -> crate::session::SessionProgram {
+        crate::session::SessionProgram::new(Arc::clone(&self.binary))
     }
 
     /// Run one declared command on a background executor.

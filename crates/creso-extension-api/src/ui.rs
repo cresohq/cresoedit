@@ -1,0 +1,298 @@
+//! Views drawn by the host from data that a session extension returns (`ui.views` capability).
+//!
+//! A package declares its views in `[[views]]` of its manifest. While at least one of them is
+//! visible, the host keeps a session with purpose [`PURPOSE`] and sends:
+//!
+//! - [`method::EVENTS`] with an [`EventBatch`]: visibility changes and the events the package
+//!   subscribed to. Several changes are combined; only the newest project and active file are kept.
+//! - [`method::RENDER`] with [`RenderParams`]: answer with a [`ViewModel`] for that view.
+//! - [`method::ACTIVATE`] with [`ActivateParams`] after a click: answer with an [`Activation`].
+//!
+//! The host draws everything itself and manages focus, theme and keyboard. A package can ask for
+//! a new render with [`crate::session::Notifier::refresh`]. The host only renders visible views
+//! and at most every [`MIN_REFRESH_MS`] milliseconds per view.
+
+use serde::{Deserialize, Serialize};
+
+/// Capability name in the session handshake.
+pub const CAPABILITY: &str = "ui.views";
+/// Session purpose for views.
+pub const PURPOSE: &str = "views";
+/// Shortest interval between two renders of one view after refresh requests.
+pub const MIN_REFRESH_MS: u64 = 500;
+/// Most views per package.
+pub const MAX_VIEWS: usize = 8;
+/// Most events in one batch. Older save events are dropped first.
+pub const MAX_EVENTS: usize = 64;
+/// Most tree items in one model, counted at every depth.
+pub const MAX_ITEMS: usize = 2000;
+/// Deepest tree nesting.
+pub const MAX_DEPTH: usize = 8;
+/// Longest status label in bytes.
+pub const MAX_STATUS: usize = 48;
+/// Longest tree label, description, tooltip or message in bytes.
+pub const MAX_TEXT: usize = 256;
+
+/// Request methods of the capability.
+pub mod method {
+    /// Deliver an [`super::EventBatch`].
+    pub const EVENTS: &str = "ui.events";
+    /// Render one view.
+    pub const RENDER: &str = "ui.render";
+    /// A click on a view or tree item.
+    pub const ACTIVATE: &str = "ui.activate";
+}
+
+/// Event topics a package can subscribe to in its manifest (`events = [...]`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Topic {
+    /// [`Event::Project`].
+    Project,
+    /// [`Event::ActiveFile`].
+    ActiveFile,
+    /// [`Event::Saved`].
+    Saved,
+}
+
+/// Something that happened in the window.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Event {
+    /// A view was shown or hidden. Always delivered.
+    Visibility {
+        /// Manifest id of the view.
+        view: String,
+        /// Whether it is visible now.
+        visible: bool,
+    },
+    /// The window's project changed. Sent once when the first view becomes visible.
+    Project {
+        /// Root folder, local path or `ssh://host/path`; `None` without a project.
+        root: Option<String>,
+        /// Whether the project lives on an SSH host. The extension runs locally and cannot
+        /// read remote files directly.
+        remote: bool,
+    },
+    /// The focused file changed. Sent once when the first view becomes visible.
+    ActiveFile {
+        /// Path of the file; `None` when no file editor has focus.
+        path: Option<String>,
+        /// Editor language key.
+        language: Option<String>,
+    },
+    /// A file was saved.
+    Saved {
+        /// Path of the file.
+        path: String,
+    },
+}
+
+impl Event {
+    /// The subscription that delivers this event, or `None` for visibility.
+    pub const fn topic(&self) -> Option<Topic> {
+        match self {
+            Self::Visibility { .. } => None,
+            Self::Project { .. } => Some(Topic::Project),
+            Self::ActiveFile { .. } => Some(Topic::ActiveFile),
+            Self::Saved { .. } => Some(Topic::Saved),
+        }
+    }
+}
+
+/// Parameters of [`method::EVENTS`].
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EventBatch {
+    /// Events in the order they happened.
+    pub events: Vec<Event>,
+    /// Whether older events were dropped to stay within [`MAX_EVENTS`].
+    #[serde(default)]
+    pub dropped: bool,
+}
+
+/// Parameters of [`method::RENDER`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RenderParams {
+    /// Manifest id of the view.
+    pub view: String,
+}
+
+/// Parameters of [`method::ACTIVATE`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ActivateParams {
+    /// Manifest id of the view.
+    pub view: String,
+    /// Clicked tree item, or `None` for a status item.
+    #[serde(default)]
+    pub item: Option<String>,
+}
+
+/// What a view shows. The kind must match the manifest.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ViewModel {
+    /// A status bar item.
+    Status {
+        /// Short single-line label of at most [`MAX_STATUS`] bytes.
+        label: String,
+        /// Hover text.
+        #[serde(default)]
+        tooltip: Option<String>,
+    },
+    /// Hide the status item until the next render.
+    Hidden,
+    /// A tree in the sidebar.
+    Tree {
+        /// Top-level items.
+        items: Vec<TreeItem>,
+        /// Text shown when `items` is empty.
+        #[serde(default)]
+        empty: Option<String>,
+    },
+}
+
+/// One tree row.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TreeItem {
+    /// Stable id, unique within the model; sent back on click.
+    pub id: String,
+    /// Main text.
+    pub label: String,
+    /// Secondary text, shown dimmed after the label.
+    #[serde(default)]
+    pub description: Option<String>,
+    /// Child rows.
+    #[serde(default)]
+    pub children: Vec<Self>,
+    /// Whether the children start expanded.
+    #[serde(default)]
+    pub expanded: bool,
+}
+
+/// Answer to [`method::ACTIVATE`].
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Activation {
+    /// Short message shown in the status bar.
+    #[serde(default)]
+    pub message: Option<String>,
+    /// Render the view again right away.
+    #[serde(default)]
+    pub refresh: bool,
+}
+
+/// Whether `text` is a nonempty single line of at most `max` bytes.
+pub fn valid_text(text: &str, max: usize) -> bool {
+    !text.trim().is_empty() && text.len() <= max && !text.chars().any(char::is_control)
+}
+
+impl ViewModel {
+    /// Checks every limit of this model.
+    ///
+    /// # Errors
+    /// Names the first broken rule.
+    pub fn validate(&self) -> Result<(), &'static str> {
+        match self {
+            Self::Hidden => Ok(()),
+            Self::Status { label, tooltip } => {
+                if !valid_text(label, MAX_STATUS) {
+                    return Err("invalid status label");
+                }
+                if tooltip
+                    .as_deref()
+                    .is_some_and(|text| !valid_text(text, MAX_TEXT))
+                {
+                    return Err("invalid tooltip");
+                }
+                Ok(())
+            }
+            Self::Tree { items, empty } => {
+                if empty
+                    .as_deref()
+                    .is_some_and(|text| !valid_text(text, MAX_TEXT))
+                {
+                    return Err("invalid empty text");
+                }
+                let mut ids = std::collections::HashSet::new();
+                let mut count = 0;
+                validate_items(items, 1, &mut ids, &mut count)
+            }
+        }
+    }
+}
+
+fn validate_items<'a>(
+    items: &'a [TreeItem],
+    depth: usize,
+    ids: &mut std::collections::HashSet<&'a str>,
+    count: &mut usize,
+) -> Result<(), &'static str> {
+    if depth > MAX_DEPTH {
+        return Err("tree too deep");
+    }
+    for item in items {
+        *count += 1;
+        if *count > MAX_ITEMS {
+            return Err("too many tree items");
+        }
+        if !valid_text(&item.id, MAX_TEXT) || !ids.insert(&item.id) {
+            return Err("tree item ids must be unique single lines");
+        }
+        if !valid_text(&item.label, MAX_TEXT)
+            || item
+                .description
+                .as_deref()
+                .is_some_and(|text| !valid_text(text, MAX_TEXT))
+        {
+            return Err("invalid tree item text");
+        }
+        validate_items(&item.children, depth + 1, ids, count)?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn item(id: &str, children: Vec<TreeItem>) -> TreeItem {
+        TreeItem {
+            id: id.into(),
+            label: id.into(),
+            description: None,
+            children,
+            expanded: false,
+        }
+    }
+
+    #[test]
+    fn models_respect_their_limits() {
+        let status = |label: &str| ViewModel::Status {
+            label: label.into(),
+            tooltip: None,
+        };
+        assert!(status("12 files").validate().is_ok());
+        assert!(status("").validate().is_err());
+        assert!(status("two\nlines").validate().is_err());
+        assert!(status(&"x".repeat(MAX_STATUS + 1)).validate().is_err());
+        let tree = |items| ViewModel::Tree { items, empty: None };
+        assert!(
+            tree(vec![item("a", vec![item("b", Vec::new())])])
+                .validate()
+                .is_ok()
+        );
+        assert!(
+            tree(vec![item("a", vec![item("a", Vec::new())])])
+                .validate()
+                .is_err()
+        );
+        let mut deep = item("leaf", Vec::new());
+        for level in 0..MAX_DEPTH {
+            deep = item(&level.to_string(), vec![deep]);
+        }
+        assert!(tree(vec![deep]).validate().is_err());
+        let wide = (0..=MAX_ITEMS)
+            .map(|id| item(&id.to_string(), Vec::new()))
+            .collect();
+        assert!(tree(wide).validate().is_err());
+    }
+}

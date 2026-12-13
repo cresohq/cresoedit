@@ -7,6 +7,7 @@ mod panel;
 mod store;
 pub(super) use store::StatusCommand;
 mod tables;
+pub(crate) mod views;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -104,6 +105,8 @@ pub(super) struct ExtensionSidebar {
     pub(super) workbooks: super::table_view::workbook::WorkbookTabs,
     /// Star count badge of the project's GitHub repository (GitHub Stars extension).
     pub(super) github_stars: super::github_stars::GithubStars,
+    /// Status items and sidebar trees of session extensions.
+    pub(super) views: views::ExtensionViews,
 }
 
 impl ExtensionSidebar {
@@ -147,6 +150,7 @@ impl ExtensionSidebar {
             tables: super::table_view::TableTabs::default(),
             workbooks: super::table_view::workbook::WorkbookTabs::default(),
             github_stars: super::github_stars::GithubStars::default(),
+            views: views::ExtensionViews::default(),
         }
     }
 
@@ -296,7 +300,9 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if let Some(extension) = self.extensions.find_extension(id).cloned() {
+        if let Some(key) = views::model::ViewKey::from_button_id(id) {
+            views::select_extension_view(self, key, cx);
+        } else if let Some(extension) = self.extensions.find_extension(id).cloned() {
             self.select_extension(&extension, window, cx);
         }
     }
@@ -307,6 +313,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        self.extensions.views.active_tree = None;
         if self.extensions.active.as_ref() == Some(&extension.id) {
             self.sidebar_tab = SidebarTab::Extension;
             cx.notify();

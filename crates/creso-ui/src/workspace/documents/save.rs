@@ -446,6 +446,7 @@ impl CresoWorkspace {
         if self.git_repo_for_file_path(target_path).is_some() {
             self.refresh_git_async(window, cx);
         }
+        crate::workspace::extensions::views::extension_views_saved(self, target_path, cx);
 
         self.saves.resave_needed.remove(&doc_id);
         let has_newer_edits = self.tabs.document(doc_id).is_some_and(Document::is_dirty);

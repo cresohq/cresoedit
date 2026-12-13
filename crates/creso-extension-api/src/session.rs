@@ -11,7 +11,9 @@
 //!    revision. Every request gets exactly one answer: a result, an error or a cancellation.
 //!    The host may cancel a request at any time. A late answer to a cancelled request is ignored.
 //! 3. [`HostMessage::Release`] says that the host no longer uses a handle.
-//! 4. [`HostMessage::Shutdown`] or the end of stdin asks the process to exit. The host kills it
+//! 4. [`ExtensionMessage::Refresh`] asks the host to render a view again, at any time after
+//!    the handshake.
+//! 5. [`HostMessage::Shutdown`] or the end of stdin asks the process to exit. The host kills it
 //!    after a short grace period and never restarts it on its own.
 //!
 //! Use [`serve()`] from the extension's `main` to handle this exchange.
@@ -23,7 +25,7 @@ mod tests;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-pub use serve::{Context, Incoming, Reply, Service, serve, serve_io};
+pub use serve::{Context, Incoming, Notifier, Reply, Service, serve, serve_io};
 
 /// Session protocol version. The host and the extension must agree exactly.
 pub const VERSION: u32 = 1;
@@ -118,13 +120,18 @@ pub enum ExtensionMessage {
         /// Id of the request.
         id: u64,
     },
+    /// Ask the host to render `view` again. Not an answer; the host limits how often it acts.
+    Refresh {
+        /// Manifest id of the view.
+        view: String,
+    },
 }
 
 impl ExtensionMessage {
     /// Request id this message answers, or `None` for the handshake.
     pub const fn id(&self) -> Option<u64> {
         match self {
-            Self::Ready { .. } => None,
+            Self::Ready { .. } | Self::Refresh { .. } => None,
             Self::Result { id, .. } | Self::Error { id, .. } | Self::Cancelled { id } => Some(*id),
         }
     }

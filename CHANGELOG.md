@@ -7,6 +7,8 @@ new version heading.
 
 - New: A single trusted Rust extension can now add commands, clickable status bar buttons and a searchable document sidebar. The editor starts its executable only when you use it. See [Build an extension](docs/extension-api.md) for a working example.
 
+- New: Rust extensions can add live status bar items and sidebar trees that update when you switch projects or save files, for local and SSH projects. The extension runs only while one of its items or trees is visible and stops when you hide them. [Build an extension](docs/extension-api.md#views) includes a Project Statistics example.
+
 ### Editor
 
 - New: **GitHub Stars** extension. Install it under **Extensions** (search for `stars`) to see the star count of the project's GitHub repository in the status bar, for example `★ 1.2k`; hover it for the exact number. The repository is found from the project's Git remotes (HTTPS or SSH, picked the way `gh` does, including a default set with `gh repo set-default`), and the count is read through the GitHub CLI when the badge first shows and then every ten minutes while it is shown. Right-click the status bar and untick **GitHub Stars** to hide it for the current project only; the choice is remembered across restarts. Hidden badges, projects without a GitHub remote, and a disabled or removed extension make no requests at all. When GitHub cannot be reached, `gh` is missing or signed out, or the rate limit is used up, the badge keeps the last count (or shows `★ —`) and explains why in its tooltip, without popups or rapid retries.

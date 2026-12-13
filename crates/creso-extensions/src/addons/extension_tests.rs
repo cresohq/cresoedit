@@ -170,3 +170,37 @@ fn only_declared_commands_can_edit_or_set_their_own_label() -> Result<(), Box<dy
     assert!(run("about", 1, "garbage")?.is_err());
     Ok(())
 }
+
+const STATS: &str =
+    include_str!("../../../creso-extension-api/examples/project_stats/extension.toml");
+
+#[test]
+fn view_contributions_are_validated_with_the_manifest() -> Result<(), AddonError> {
+    let text = STATS.replace("linux-x86_64", &host_platform());
+    let manifest = parse_manifest(&text)?;
+    assert_eq!(manifest.views.len(), 2);
+    assert_eq!(manifest.events.len(), 2);
+    for invalid in [
+        text.replace("id = \"types\"", "id = \"count\""),
+        text.replace("kind = \"tree\"", "kind = \"panel\""),
+        text.replace(
+            "when = [\"project\"]\n\n[[views]]",
+            "when = [\"often\"]\n\n[[views]]",
+        ),
+        text.replace(
+            "events = [\"project\", \"saved\"]",
+            "events = [\"project\", \"project\"]",
+        ),
+        text.replace(
+            "events = [\"project\", \"saved\"]",
+            "events = [\"keystrokes\"]",
+        ),
+        text.replace("title = \"Files\"", "title = \"\""),
+        text.replace("kind = \"extension\"", "kind = \"editor\""),
+        // Events without views have nobody to receive them.
+        format!("{}\n", text.split("[[views]]").next().unwrap_or_default()),
+    ] {
+        assert!(parse_manifest(&invalid).is_err(), "{invalid}");
+    }
+    Ok(())
+}

@@ -252,6 +252,35 @@ impl StatusBarView {
                     .child(button.label.clone()),
             );
         }
+        for item in &*model.extension_views {
+            let hover_surface = theme.secondary_hover;
+            let key = item.key.clone();
+            let tip = SharedString::from(item.tooltip.clone());
+            left = left.child(
+                div()
+                    .id(SharedString::from(format!(
+                        "extension-view-{}.{}",
+                        key.extension, key.view
+                    )))
+                    .max_w(px(160.))
+                    .truncate()
+                    .px_1p5()
+                    .rounded_sm()
+                    .cursor_pointer()
+                    .text_color(active_text)
+                    .hover(move |style| style.bg(hover_surface))
+                    .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+                    .on_click(self.listener(move |ws, _, _, cx| {
+                        crate::workspace::extensions::views::activate_extension_view(
+                            ws,
+                            key.clone(),
+                            None,
+                            cx,
+                        );
+                    }))
+                    .child(item.label.clone()),
+            );
+        }
         left
     }
 

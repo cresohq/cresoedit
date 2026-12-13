@@ -111,7 +111,7 @@ IDs, item labels, titles, language keys and revisions must be nonempty single li
 
 ## Session protocol v1 (foundation)
 
-Later interfaces such as documents, events and agent targets need one process that answers many requests. The SDK and the host already implement this session protocol. **Packages cannot start sessions yet.** A manifest has no session entry, and the editor starts no session for an installed package. This section describes the contract those interfaces will use.
+Some interfaces need one process that answers many requests. [Views](#views) use this session protocol today. Document editors and agent targets will use it later.
 
 A session runs one process per window, extension and purpose. It stays alive until its last owner releases it. Messages are JSON lines of at most 4 MiB on stdin and stdout, defined in [`session.rs`](../crates/creso-extension-api/src/session.rs).
 
@@ -124,6 +124,50 @@ A session runs one process per window, extension and purpose. It stays alive unt
 
 [Word Session](../crates/creso-extension-api/examples/word_session/main.rs) is a complete example that keeps text per handle. Run its tests with `cargo test --locked -p creso-extension-api --example word_session`.
 
+## Views
+
+A package can add live status bar items and sidebar trees. CresoEdit draws them from data the package returns, and the package never draws anything itself. Try [Project Statistics](../crates/creso-extension-api/examples/project_stats/main.rs), with its [manifest](../crates/creso-extension-api/examples/project_stats/extension.toml):
+
+```sh
+cargo build --locked -p creso-extension-api --example project_stats
+python3 scripts/package-addon.py \
+  crates/creso-extension-api/examples/project_stats/extension.toml \
+  target/addons --native target/debug/examples/project_stats
+```
+
+Install the ZIP and open a project. The status bar shows the number of files. The puzzle button in the sidebar opens a tree of file types. Save a file and both update. In an SSH project the extension cannot read remote files, so it lists the files you saved there.
+
+Declare up to 8 `[[views]]` and the events they receive:
+
+```toml
+events = ["project", "saved"]
+
+[[views]]
+id = "count"
+kind = "status"          # or "tree" for a sidebar panel
+title = "Files"          # shown until the first render, and as the panel heading
+when = ["project", "!remote"]
+```
+
+| `when` entry | Holds when |
+|---|---|
+| `project` | A project is open |
+| `local` / `remote` | A local or SSH project is open |
+| `file` | A file editor has focus |
+| `language:<key>` | The focused file has that language, for example `language:rust` |
+
+Prefix an entry with `!` to negate it. All entries must hold. A status view is visible while its conditions hold. A tree view is visible while its sidebar panel is open.
+
+**Lifecycle.** Installing a package starts nothing. When the first view becomes visible, CresoEdit starts the executable as a session with purpose `views` and capability `ui.views`. When the last view is hidden, it closes the session. Serve it with `session::serve(&[ui::CAPABILITY], service)` and the [view types](../crates/creso-extension-api/src/ui.rs):
+
+| Request | Parameters | Answer |
+|---|---|---|
+| `ui.events` | `EventBatch`: visibility changes and subscribed events | anything |
+| `ui.render` | `RenderParams { view }` | `ViewModel::Status`, `Hidden` or `Tree`, matching the view's kind |
+| `ui.activate` | `ActivateParams { view, item }` after a click on a status item or tree leaf | `Activation` with an optional message and `refresh` |
+
+A new session first receives `Visibility` for each visible view, plus the current `Project` and `ActiveFile` if subscribed. After that, only changes are sent. Several changes are combined into one batch, and only the newest project and active file are kept. After each batch, CresoEdit renders every visible view again. A package can also request a render at any time with the `Notifier` passed to `Service::start`. CresoEdit renders only visible views, at most every 500 ms per view. Status labels are limited to 48 bytes, tree texts to 256 bytes, and trees to 2000 items and 8 levels.
+
 ## Scope
 
-Version 1 of the extension API handles discrete requests and whole virtual text documents. Packages have no persistent subscriptions, custom binary or grid editors or agent transports yet. These interfaces will build on the session protocol above. The editor owns UI rendering, focus, document revisions and undo. Extensions supply behavior and data through typed operations.
+Packages can handle discrete commands, whole virtual text documents and live views. They have no custom binary or grid editors, settings or agent transports yet. These interfaces will build on the session protocol above. The editor owns UI rendering, focus, document revisions and undo. Extensions supply behavior and data through typed operations.

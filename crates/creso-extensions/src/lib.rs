@@ -10,6 +10,8 @@ pub mod paged_api;
 pub mod session;
 mod spawn;
 mod staging;
+pub mod views;
 pub use creso_extension_api::protocol;
+pub use creso_extension_api::ui;
 
 pub use host::{Catalog, Extension, ExtensionError, ExtensionIcon, ExtensionStore};
