@@ -31,6 +31,7 @@ creso-extensions.workspace = true
 creso-speech.workspace = true
 creso-remote.workspace = true
 creso-update.workspace = true
+creso-media.workspace = true
 gpui-kit.workspace = true
 image.workspace = true
 jiff.workspace = true

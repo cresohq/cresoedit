@@ -152,10 +152,13 @@ fn additional_control_icons_are_embedded() -> gpui_kit::Result<()> {
         IconName::ListCollapse,
         IconName::NotebookPen,
         IconName::Package,
+        IconName::Pause,
         IconName::Pencil,
+        IconName::Play,
         IconName::Puzzle,
         IconName::Trash,
         IconName::Volume2,
+        IconName::VolumeX,
         IconName::X,
     ] {
         let path = icon.path();
