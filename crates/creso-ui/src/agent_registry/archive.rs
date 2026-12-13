@@ -1,13 +1,18 @@
 //! Background archive reads and CLI reconnects shared by desktop and Remote Companion.
 
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 
 use creso_agents::{
-    AgentEvent, AgentRunState, ArchivedChat, ChatProfile, LocalSessionId, SessionLaunchSpec,
-    StoredChat,
+    AgentError, AgentEvent, AgentRunState, ApprovalMode, ArchivedChat, ChatProfile, LocalSessionId,
+    SessionLaunchSpec, StoredChat,
 };
 use gpui_kit::{App, BorrowAppContext};
 
+use super::archive_restore::{
+    RESTORE_CANCELLED, RestorePrompt, RestoreStep, answer_permission, answer_plan, restore_prompt,
+    step_restore,
+};
 use super::reconnect::missing_profile_notice;
 use super::{AgentRegistry, SharedCliState, normalize_workspace_path};
 use crate::agent_panel::AgentSessionState;
@@ -24,8 +29,9 @@ enum ArchiveReturn {
 }
 
 pub(super) struct ArchiveConnection {
+    cwd: PathBuf,
     entry: ArchivedChat,
-    pub(super) session: AgentSessionState,
+    session: AgentSessionState,
     done: RestoreCallback,
 }
 
@@ -88,10 +94,11 @@ impl AgentRegistry {
                     }
                     Ok(ArchiveReturn::Connecting(session)) => {
                         cx.update_global::<Self, _>(|reg, _| {
-                            reg.session_index.insert(session.local_id, cwd);
+                            reg.session_index.insert(session.local_id, cwd.clone());
                             reg.archive_connections.insert(
                                 session.local_id,
                                 ArchiveConnection {
+                                    cwd,
                                     entry,
                                     session,
                                     done: Box::new(done),
@@ -199,27 +206,65 @@ impl AgentRegistry {
             .is_some_and(|current| current.same_version(entry))
     }
 
-    /// A pending connection becomes an active session only once the CLI confirms it is ready.
-    /// Returns whether the event should also be processed by the normal active-session path.
-    pub(super) fn handle_archive_connection(
+    /// Handles an event of a chat that is being restored. A pending connection becomes an
+    /// active session only once the CLI confirms it is ready; until then its events only update
+    /// the hidden session, and a request of the agent is shown in the archive.
+    ///
+    /// Returns the event when the normal active-session path should also process it.
+    pub(super) fn handle_archive_event(
         cwd: &Path,
         local_id: LocalSessionId,
-        event: &AgentEvent,
+        event: AgentEvent,
+        mode: ApprovalMode,
+        now: Instant,
+        cx: &mut App,
+    ) -> Option<AgentEvent> {
+        if matches!(event, AgentEvent::Connected { .. }) {
+            return Self::finish_archive_connection(cwd, local_id, None, cx).then_some(event);
+        }
+        let step = cx.update_global::<Self, _>(|reg, _| {
+            let connection = reg.archive_connections.get_mut(&local_id)?;
+            Some(step_restore(&mut connection.session, event, mode, cwd, now))
+        })?;
+        match step {
+            RestoreStep::Loading {
+                prompt_changed,
+                auto_answer,
+            } => {
+                if let Some((request_id, option_id)) = auto_answer {
+                    let _ = cx
+                        .global::<Self>()
+                        .hub
+                        .respond_permission(local_id, request_id, option_id);
+                }
+                if prompt_changed {
+                    Self::notify_workspace_windows(cwd, cx);
+                }
+            }
+            RestoreStep::Connected => {
+                Self::finish_archive_connection(cwd, local_id, None, cx);
+            }
+            RestoreStep::Failed(message) => {
+                Self::finish_archive_connection(cwd, local_id, Some(message), cx);
+            }
+        }
+        None
+    }
+
+    /// Ends the pending connection `local_id`: moves its session into the chat list, or drops it
+    /// and closes its agent on `failure`. Returns whether the chat was restored.
+    fn finish_archive_connection(
+        cwd: &Path,
+        local_id: LocalSessionId,
+        failure: Option<String>,
         cx: &mut App,
     ) -> bool {
-        let failure = match event {
-            AgentEvent::Connected { .. } => None,
-            AgentEvent::Error { message, .. } => Some(message.clone()),
-            AgentEvent::Exited { .. } => {
-                Some(String::from("Agent exited before restoring the chat."))
-            }
-            _ => return false,
-        };
         let finished = cx.update_global::<Self, _>(|reg, _| {
             let ArchiveConnection {
                 entry,
                 mut session,
                 done,
+                ..
             } = reg.archive_connections.remove(&local_id)?;
             session.opened_at_ms = super::open_order::now_epoch_ms();
             let result = if let Some(err) = failure {
@@ -245,6 +290,93 @@ impl AgentRegistry {
         let cwd = cwd.to_path_buf();
         cx.defer(move |cx| Self::finish_archive_restore(&cwd, &chat_id, result, done, cx));
         connected
+    }
+
+    /// The session id of the restoring chat `chat_id` in `cwd` once its agent was started.
+    fn archive_connection_id(&self, cwd: &Path, chat_id: &str) -> Option<LocalSessionId> {
+        self.archive_connections
+            .iter()
+            .find(|(_, connection)| connection.entry.id == chat_id && connection.cwd == cwd)
+            .map(|(local_id, _)| *local_id)
+    }
+
+    /// Whether the agent of the restoring chat `chat_id` in `cwd` was started, so the restore
+    /// can be stopped.
+    pub(crate) fn is_archive_connecting(&self, cwd: &Path, chat_id: &str) -> bool {
+        self.archive_connection_id(cwd, chat_id).is_some()
+    }
+
+    /// The hidden session of a chat that is being restored.
+    pub(crate) fn restoring_session(&self, local_id: LocalSessionId) -> Option<&AgentSessionState> {
+        self.archive_connections
+            .get(&local_id)
+            .map(|connection| &connection.session)
+    }
+
+    /// The request the agent of the restoring chat `chat_id` in `cwd` waits for, with the
+    /// chat's session id to answer it.
+    pub(crate) fn archive_restore_prompt(
+        &self,
+        cwd: &Path,
+        chat_id: &str,
+    ) -> Option<(LocalSessionId, RestorePrompt<'_>)> {
+        let local_id = self.archive_connection_id(cwd, chat_id)?;
+        let connection = self.archive_connections.get(&local_id)?;
+        restore_prompt(&connection.session).map(|prompt| (local_id, prompt))
+    }
+
+    /// Clears the answered permission request of a restoring chat. Returns false when
+    /// `local_id` is not being restored.
+    pub(super) fn answer_archive_permission(
+        &mut self,
+        local_id: LocalSessionId,
+        request_id: &str,
+    ) -> bool {
+        self.archive_connections
+            .get_mut(&local_id)
+            .map(|connection| answer_permission(&mut connection.session, request_id))
+            .is_some()
+    }
+
+    /// Answers the pending plan of the restoring chat `local_id`.
+    pub(super) fn respond_archive_plan(
+        cwd: &Path,
+        local_id: LocalSessionId,
+        accepted: bool,
+        reason: Option<String>,
+        cx: &mut App,
+    ) -> Result<(), AgentError> {
+        let result = cx.update_global::<Self, _>(|reg, _| {
+            let Some(request_id) =
+                reg.archive_connections
+                    .get_mut(&local_id)
+                    .and_then(|connection| {
+                        answer_plan(&mut connection.session, accepted, Instant::now())
+                    })
+            else {
+                return Ok(());
+            };
+            reg.hub.respond_plan(local_id, request_id, accepted, reason)
+        });
+        Self::notify_workspace_windows(cwd, cx);
+        result
+    }
+
+    /// Stops restoring the archived chat `chat_id`: drops an open request of its agent and
+    /// closes the agent. The chat stays archived.
+    pub(crate) fn cancel_archive_restore(cwd: &Path, chat_id: &str, cx: &mut App) {
+        if !cx.has_global::<Self>() {
+            return;
+        }
+        let cwd = normalize_workspace_path(cwd);
+        if let Some(local_id) = cx.global::<Self>().archive_connection_id(&cwd, chat_id) {
+            Self::finish_archive_connection(
+                &cwd,
+                local_id,
+                Some(String::from(RESTORE_CANCELLED)),
+                cx,
+            );
+        }
     }
 
     fn finish_archive_restore(

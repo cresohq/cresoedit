@@ -393,7 +393,12 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let Some((chat_id, plan)) = self.agent_session(local_id, cx).and_then(|s| {
+        // A chat that is being restored shows its plan request in the archive.
+        let session = self.agent_session(local_id, cx).or_else(|| {
+            cx.try_global::<AgentRegistry>()
+                .and_then(|reg| reg.restoring_session(local_id))
+        });
+        let Some((chat_id, plan)) = session.and_then(|s| {
             s.find_plan(request_id)
                 .cloned()
                 .map(|p| (s.chat_id.clone(), p))
