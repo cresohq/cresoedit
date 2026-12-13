@@ -19,8 +19,22 @@ const EXTENSION_FILTER: &str = "hex editor";
 
 /// Whether a file that looks binary may open as a hex tab: the extension is on, or the
 /// inventory has not loaded yet (the tab then waits for it).
-pub(crate) fn tabs_allowed(ws: &CresoWorkspace) -> bool {
+fn tabs_allowed(ws: &CresoWorkspace) -> bool {
     ws.extensions.hex.enabled() != Some(false)
+}
+
+/// Whether opening `path` may turn straight into a hex tab when it looks binary. A workbook
+/// goes through [`open_binary_file`] instead while Creso Tables is on, so it opens as a grid.
+pub(crate) fn tabs_allowed_for(ws: &CresoWorkspace, path: &Path) -> bool {
+    hex_fallback(
+        tabs_allowed(ws),
+        crate::workspace::table_view::tables_enabled(ws),
+        path,
+    )
+}
+
+fn hex_fallback(hex_tabs: bool, tables: bool, path: &Path) -> bool {
+    hex_tabs && !(tables && creso_core::FileKind::is_workbook_path(path))
 }
 
 /// Whether the Hex Editor extension is installed and enabled.
@@ -298,5 +312,22 @@ fn open_file(
     } else {
         ws.set_error("Open as Hex needs a file saved on disk.");
         cx.notify();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::hex_fallback;
+
+    #[test]
+    fn workbooks_skip_the_hex_fallback_while_tables_is_on() {
+        let book = Path::new("/tmp/book.XLSX");
+        let blob = Path::new("/tmp/data.bin");
+        assert!(!hex_fallback(true, true, book));
+        assert!(hex_fallback(true, false, book));
+        assert!(hex_fallback(true, true, blob));
+        assert!(!hex_fallback(false, false, blob));
     }
 }

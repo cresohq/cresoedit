@@ -275,3 +275,30 @@ fn rewritten_rows_name_every_cell_and_keep_escaped_text() -> TestResult {
     assert_eq!(shown(&saved, 0, 1, 0), "id_x0041_\u{1}");
     Ok(())
 }
+
+#[test]
+fn stale_results_follow_the_file_on_disk() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let path = Book::standard().write(dir.path(), "book.xlsx")?;
+    let mut session = open_path(&path)?;
+    assert!(!session.results_may_be_stale());
+    // Formatting alone keeps formula results valid.
+    session.toggle_look(0, 1..=1, 0..=0, LookToggle::Bold)?;
+    assert!(!session.has_unsaved_value_edits() && !session.results_may_be_stale());
+    assert!(session.set_cells(0, &[(1, 1, "99".into())])?);
+    assert!(session.has_unsaved_value_edits() && session.results_may_be_stale());
+    // Undoing back to the opened values: nothing is stale.
+    session.undo();
+    assert!(!session.has_unsaved_value_edits() && !session.results_may_be_stale());
+    session.redo();
+    let saved = session
+        .save_job()?
+        .run(&SaveTarget::InPlace { overwrite: false })?;
+    session.finish_save(&saved);
+    // Saved, but the file's cached results wait for Excel to recalculate them.
+    assert!(!session.has_unsaved_value_edits() && session.results_may_be_stale());
+    // Undoing past the save changes values against the file again.
+    session.undo();
+    assert!(session.has_unsaved_value_edits());
+    Ok(())
+}

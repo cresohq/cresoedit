@@ -98,7 +98,11 @@ impl Session {
             return Ok(false);
         }
         self.values_changed = true;
-        self.push(Op::Cells { sheet, changes });
+        self.push(Op::Cells {
+            sheet,
+            changes,
+            values: true,
+        });
         Ok(true)
     }
 
@@ -215,7 +219,11 @@ impl Session {
             });
         }
         if !changes.is_empty() {
-            self.push(Op::Cells { sheet, changes });
+            self.push(Op::Cells {
+                sheet,
+                changes,
+                values: false,
+            });
         }
         Ok(())
     }

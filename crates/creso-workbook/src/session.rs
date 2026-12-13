@@ -59,6 +59,8 @@ enum Op {
     Cells {
         sheet: usize,
         changes: Vec<CellChange>,
+        /// Values changed, not only formatting.
+        values: bool,
     },
     Rows {
         sheet: usize,
@@ -93,6 +95,8 @@ pub struct Saved {
     /// Size and modification time of the written file.
     pub stamp: Option<(u64, SystemTime)>,
     position: usize,
+    /// The written file asks Excel to recalculate formulas when it opens.
+    recalc: bool,
 }
 
 /// Everything a save needs, taken from the session so it can run off the UI thread.
@@ -120,6 +124,9 @@ pub struct Session {
     saved: Option<usize>,
     /// A value changed since the workbook opened, so cached formula results may be stale.
     values_changed: bool,
+    /// The file on disk was saved here asking Excel to recalculate, so its cached formula
+    /// results are those of the values Excel last saw.
+    saved_recalc: bool,
     path: PathBuf,
     stamp: Option<(u64, SystemTime)>,
 }
@@ -137,6 +144,7 @@ impl Session {
             position: 0,
             saved: Some(0),
             values_changed: false,
+            saved_recalc: false,
         }
     }
 
@@ -174,7 +182,20 @@ impl Session {
 
     /// Whether formula results shown may be out of date.
     pub fn results_may_be_stale(&self) -> bool {
-        self.values_changed || self.book.recalc_pending()
+        self.book.recalc_pending() || self.saved_recalc || self.has_unsaved_value_edits()
+    }
+
+    /// Whether values differ from the file on disk (formatting aside): the shown formula
+    /// results then no longer match even the file's own cached results.
+    pub fn has_unsaved_value_edits(&self) -> bool {
+        let Some(saved) = self.saved else {
+            return self.values_changed;
+        };
+        let range = saved.min(self.position)..saved.max(self.position);
+        self.history.get(range).is_some_and(|ops| {
+            ops.iter()
+                .any(|op| matches!(op, Op::Cells { values: true, .. }))
+        })
     }
 
     /// Why the workbook cannot be saved, if it cannot.
@@ -283,7 +304,7 @@ impl Session {
 
     fn apply(&mut self, op: &Op, forward: bool) -> usize {
         match op {
-            Op::Cells { sheet, changes } => {
+            Op::Cells { sheet, changes, .. } => {
                 if let Some(target) = self.sheet_mut(*sheet) {
                     for change in changes {
                         let cell = if forward {
@@ -340,6 +361,7 @@ impl Session {
     /// Notes a finished save: the file now matches the history position the job was made at.
     pub fn finish_save(&mut self, saved: &Saved) {
         self.saved = Some(saved.position);
+        self.saved_recalc |= saved.recalc;
         self.path.clone_from(&saved.path);
         self.stamp = saved.stamp;
     }
@@ -416,6 +438,7 @@ impl SaveJob {
             stamp: crate::stamp(&path),
             path,
             position: self.position,
+            recalc: self.values_changed,
         })
     }
 }

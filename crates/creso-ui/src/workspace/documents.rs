@@ -92,7 +92,7 @@ impl CresoWorkspace {
         }
 
         let request = self.preview_request;
-        let hex = super::hex_view::tabs_allowed(self);
+        let hex = super::hex_view::tabs_allowed_for(self, &path);
         cx.spawn_in(window, async move |this, cx| {
             let loaded = cx
                 .background_executor()

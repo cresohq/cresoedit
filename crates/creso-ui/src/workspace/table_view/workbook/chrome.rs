@@ -38,6 +38,11 @@ impl Render for WorkbookView {
         let focused = self.focus.is_focused(window);
         div()
             .id(("workbook-view", self.doc_id.raw()))
+            // ⌘F is also bound globally to Find in File, which wins over the view's own binding.
+            // On the root, it also covers ⌘F typed in the view's find or filter field.
+            .on_action(cx.listener(|this, _: &gpui_kit::component::input::Search, window, cx| {
+                this.open_filter(window, cx);
+            }))
             .flex()
             .flex_col()
             .size_full()
@@ -197,15 +202,7 @@ impl WorkbookView {
         if let Some(reason) = self.read_only() {
             lines.push(format!("Read-only: {reason}"));
         }
-        let mut kept: Vec<&str> = session
-            .book()
-            .unsupported()
-            .iter()
-            .map(String::as_str)
-            .collect();
-        if let Some(sheet) = self.sheet() {
-            kept.extend(sheet.hidden_content());
-        }
+        let kept = session.book().kept_unshown(self.sheet());
         if !kept.is_empty() {
             lines.push(format!(
                 "Kept unchanged but not shown here: {}.",
@@ -279,6 +276,16 @@ impl WorkbookView {
         )
     }
 
+    /// Whether the keyboard focus is in this tab: on the grid, in a cell, or in the filter
+    /// field. The field sits above the grid, outside its focus handle.
+    pub(crate) fn holds_focus(&self, window: &Window, cx: &gpui_kit::App) -> bool {
+        self.focus.contains_focused(window, cx)
+            || self.cell_editor_focused(window, cx)
+            || self.filter_bar.as_ref().is_some_and(|bar| {
+                gpui_kit::Focusable::focus_handle(bar.input.read(cx), cx).is_focused(window)
+            })
+    }
+
     /// Opens (or focuses) the filter bar of the active sheet.
     pub(super) fn open_filter(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         if self.editing.is_some() || self.grid().is_none() {
@@ -337,6 +344,13 @@ impl WorkbookView {
                 .bg(theme.secondary)
                 .on_action(
                     cx.listener(|this, _: &crate::actions::CloseFileFind, window, cx| {
+                        this.clear_filter(cx);
+                        this.focus.focus(window, cx);
+                    }),
+                )
+                // Escape in the field arrives as the global `DismissModal`.
+                .on_action(
+                    cx.listener(|this, _: &crate::actions::DismissModal, window, cx| {
                         this.clear_filter(cx);
                         this.focus.focus(window, cx);
                     }),
@@ -518,11 +532,12 @@ fn sheet_bar(base: Div, border: gpui_kit::Hsla) -> Div {
         .border_color(border)
 }
 
-/// What the stale-results line says.
+/// What the stale-results line says: unsaved value edits, or a file (as opened or as saved
+/// here) whose cached results Excel recalculates when it opens it.
 fn stale_text(session: &Session) -> &'static str {
-    if session.book().recalc_pending() {
-        "Formula results show the values last saved by Excel and are recalculated when Excel opens the file. CresoEdit never recalculates."
-    } else {
+    if session.has_unsaved_value_edits() {
         "Values changed: formula results may be out of date until Excel recalculates them when it opens the file."
+    } else {
+        "Formula results show the values last saved by Excel and are recalculated when Excel opens the file. CresoEdit never recalculates."
     }
 }

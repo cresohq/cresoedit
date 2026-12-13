@@ -97,6 +97,21 @@ fn lists_content_it_keeps_but_does_not_show() -> TestResult {
 }
 
 #[test]
+fn names_kept_content_once_for_workbook_and_sheet() -> TestResult {
+    let after = r#"<legacyDrawing r:id="rId1"/>"#;
+    let workbook = Book::new()
+        .sheet("S", &worksheet(DATA_ROWS, after))
+        .part("xl/comments1.xml", "<comments/>")
+        .part("xl/charts/chart1.xml", "<chartSpace/>")
+        .open()?;
+    let sheet = workbook.load_sheet(0)?;
+    assert_eq!(sheet.hidden_content(), ["comments"]);
+    assert_eq!(workbook.kept_unshown(Some(&sheet)), ["charts", "comments"]);
+    assert_eq!(workbook.kept_unshown(None), ["charts", "comments"]);
+    Ok(())
+}
+
+#[test]
 fn strict_and_protected_workbooks_open_read_only() -> TestResult {
     let strict = r#"<worksheet xmlns="http://purl.oclc.org/ooxml/spreadsheetml/main"><sheetData/></worksheet>"#;
     let mut book = Book::new().sheet("S", strict);

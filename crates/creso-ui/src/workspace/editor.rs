@@ -654,11 +654,11 @@ impl CresoWorkspace {
             && let Some(slot) = self.editors.get(&doc_id)
         {
             slot.state.update(cx, |editor, cx| editor.focus(window, cx));
-        } else if let Some(handle) =
-            grid.or_else(|| active.and_then(|doc_id| self.viewer_focus(doc_id, cx)))
+        } else if let Some((doc_id, handle)) =
+            active.zip(grid.or_else(|| active.and_then(|doc_id| self.viewer_focus(doc_id, cx))))
         {
             // Keep focus in the tab's own fields (cell editor, page number, find).
-            if !handle.contains_focused(window, cx) {
+            if !super::table_view::tab_holds_focus(self, doc_id, &handle, window, cx) {
                 handle.focus(window, cx);
             }
         } else {
