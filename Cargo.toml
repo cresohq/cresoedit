@@ -16,6 +16,7 @@ members = [
     "crates/creso-update",
     "crates/creso-media",
     "crates/creso-ssh",
+    "crates/creso-workbook",
     "crates/creso-ui",
     "crates/creso-app",
     "extensions/joplin",
@@ -55,6 +56,7 @@ creso-remote = { path = "crates/creso-remote" }
 creso-update = { path = "crates/creso-update" }
 creso-media = { path = "crates/creso-media" }
 creso-ssh = { path = "crates/creso-ssh" }
+creso-workbook = { path = "crates/creso-workbook" }
 creso-ui = { path = "crates/creso-ui" }
 
 gpui-kit = { version = "0.12", features = ["gpui-fast", "speech", "tree-sitter"] }
@@ -93,6 +95,11 @@ tempfile = "3"
 wait-timeout = "0.2"
 xattr = "1"
 zip = { version = "9", default-features = false, features = ["deflate"] }
+# Legacy .xls workbooks (read-only); .xlsx is read and written by creso-workbook itself.
+calamine = "0.40"
+# Builds legacy .xls fixtures in tests.
+cfb = "0.17"
+quick-xml = "0.42"
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio", "ws", "query"] }
 futures-util = "0.3"
 getrandom = "0.4"

@@ -52,7 +52,7 @@ pub(crate) fn attach_viewer_tab(
     } else if doc.is_hex() {
         attach_view(ws, doc_id, focus, window, cx);
     } else {
-        return false;
+        return crate::workspace::table_view::workbook::attach_view(ws, doc_id, focus, window, cx);
     }
     true
 }
@@ -216,8 +216,9 @@ pub(crate) fn open_as_hex(
     load_tab(path, window, cx);
 }
 
-/// A file failed to open because it looks binary: it opens as a hex tab when the extension
-/// allows it, or the status bar points to the extension. `false` for every other failure.
+/// A file failed to open because it looks binary: a workbook opens as a workbook tab while
+/// Creso Tables is on; otherwise it opens as a hex tab when the extension allows it, or the
+/// status bar points to the extension. `false` for every other failure.
 pub(crate) fn open_binary_file(
     ws: &mut CresoWorkspace,
     path: &Path,
@@ -227,6 +228,9 @@ pub(crate) fn open_binary_file(
 ) -> bool {
     if !matches!(error, CoreError::Decode(DecodeError::Binary)) || creso_ssh::is_remote(path) {
         return false;
+    }
+    if crate::workspace::table_view::workbook::open_workbook_file(ws, path, window, cx) {
+        return true;
     }
     if tabs_allowed(ws) {
         load_tab(path.to_path_buf(), window, cx);

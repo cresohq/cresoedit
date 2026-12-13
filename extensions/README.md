@@ -90,6 +90,16 @@ undo step), and filters the rows; hidden rows stay in the file. Cell values are 
 (leading zeros, long numbers, and formula-like text are never converted), quotes are added only
 where a value needs them, and the file keeps its encoding and line endings when saved.
 
+Excel workbooks (`.xlsx`, `.xlsm`) open in the same grid, one tab per sheet under it. The bar
+above the grid shows the active cell and its content (formulas as written). Typing sets numbers,
+`TRUE`/`FALSE`, dates (`2026-12-13`), or formulas (`=…`); a leading `'` keeps the text as written.
+The toolbar sets bold, italic, and underline, sorts, inserts and adds rows, and filters. Saving
+rewrites only the sheets you changed and keeps every other part of the file byte for byte.
+Formulas are never recalculated; Excel does that when it opens the saved file. Changes that could
+break references (for example sorting rows that formulas, tables, or merged cells point at) are
+refused with the reason, and protected or Strict Open XML workbooks open read-only. Legacy `.xls`
+files open read-only.
+
 Creso Tables is a `tables` extension: the package holds only `extension.toml`, and the table view
 is built into CresoEdit, so it runs no code of its own. Without the extension, CSV and TSV files
 open in the text editor as before. The catalog lists it in its own signed `tables` field so older

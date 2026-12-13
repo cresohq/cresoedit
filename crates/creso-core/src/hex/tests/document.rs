@@ -49,3 +49,22 @@ fn hex_tabs_reload_and_rename_as_hex() -> TestResult {
     assert_eq!(again.kind(), FileKind::Text);
     Ok(())
 }
+
+#[test]
+fn workbook_tabs_open_by_path_reload_and_rename_as_workbooks() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let path = write_file(dir.path(), "budget.xlsx", b"PK\x03\x04 not read here")?;
+    let mut doc = Document::from_workbook_file(DocumentId::new(4), path.clone())?;
+    assert_eq!(doc.kind(), FileKind::Workbook);
+    assert!(doc.is_workbook() && doc.is_viewer_only() && doc.has_viewer_edits());
+    assert!(!doc.can_edit_text());
+    doc.set_viewer_dirty(true);
+    assert!(doc.is_dirty());
+    doc.set_viewer_dirty(false);
+    let reloaded = Document::reload(doc.id(), path, doc.reload_spec())?;
+    assert!(reloaded.is_workbook());
+    doc.rebind_path(dir.path().join("renamed.txt"));
+    assert!(doc.is_workbook());
+    assert!(Document::from_workbook_file(DocumentId::new(5), dir.path().to_owned()).is_err());
+    Ok(())
+}

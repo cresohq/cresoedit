@@ -99,6 +99,7 @@ pub(super) struct ExtensionSidebar {
     pub(super) hex: super::hex_view::HexTabs,
     /// Table views of CSV and TSV tabs, turned on by the Creso Tables extension.
     pub(super) tables: super::table_view::TableTabs,
+    pub(super) workbooks: super::table_view::workbook::WorkbookTabs,
 }
 
 impl ExtensionSidebar {
@@ -140,6 +141,7 @@ impl ExtensionSidebar {
             videos: super::video_view::VideoTabs::default(),
             hex: super::hex_view::HexTabs::default(),
             tables: super::table_view::TableTabs::default(),
+            workbooks: super::table_view::workbook::WorkbookTabs::default(),
         }
     }
 
@@ -630,6 +632,9 @@ impl CresoWorkspace {
         if let Some(view) = self.extensions.hex.view(doc_id) {
             return Some(view.read(cx).focus_handle(cx));
         }
+        if let Some(view) = self.extensions.workbooks.view(doc_id) {
+            return Some(view.read(cx).focus_handle(cx));
+        }
         self.extensions
             .videos
             .view(doc_id)
@@ -643,6 +648,7 @@ impl CresoWorkspace {
         self.extensions.videos.remove(doc_id);
         self.extensions.hex.remove(doc_id);
         self.extensions.tables.remove(doc_id);
+        self.extensions.workbooks.remove(doc_id);
     }
 
     /// The file of a video tab changed on disk: the tab starts over.
