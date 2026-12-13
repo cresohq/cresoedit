@@ -210,13 +210,6 @@ const ROUTINES_COMMANDS: &[PaletteCommand] = &[PaletteCommand {
     execute: crate::workspace::pull_requests::open_routines_view,
 }];
 
-/// Commands offered only while the Hex Editor extension is installed and enabled.
-const HEX_COMMANDS: &[PaletteCommand] = &[PaletteCommand {
-    label: "Files: Open as Hex",
-    keywords: "hex editor binary bytes raw",
-    execute: crate::workspace::hex_view::open_active_file,
-}];
-
 /// Commands offered only while the Creso Tables extension is installed and enabled.
 const TABLE_COMMANDS: &[PaletteCommand] = &[PaletteCommand {
     label: "Tables: Toggle Table View",
@@ -288,21 +281,14 @@ pub(crate) fn workspace_commands(
     workspace: &CresoWorkspace,
     query: &str,
 ) -> Option<impl Iterator<Item = &'static PaletteCommand>> {
-    let hex_editor = crate::workspace::hex_view::editor_enabled(workspace);
     let tables = crate::workspace::table_view::tables_enabled(workspace);
     Some(
-        matching_commands(query, &workspace.config)?
-            .chain(matching_hex_commands(query, hex_editor))
-            .chain(matching_extension_commands(query, TABLE_COMMANDS, tables)),
+        matching_commands(query, &workspace.config)?.chain(matching_extension_commands(
+            query,
+            TABLE_COMMANDS,
+            tables,
+        )),
     )
-}
-
-/// The Hex Editor's commands matching `query` (none while the extension is off).
-pub(crate) fn matching_hex_commands(
-    query: &str,
-    hex_editor: bool,
-) -> impl Iterator<Item = &'static PaletteCommand> {
-    matching_extension_commands(query, HEX_COMMANDS, hex_editor)
 }
 
 /// The Creso Tables commands matching `query` (none while the extension is off).

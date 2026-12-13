@@ -14,6 +14,7 @@
 //! ever required.
 
 mod bindings;
+mod custom_editor_bindings;
 mod defaults;
 mod key_list;
 mod keymap;
@@ -202,8 +203,6 @@ gpui_kit::actions!(
         CopyAbsolutePath,
         #[derive(Eq)]
         CopyRelativePath,
-        #[derive(Eq)]
-        OpenAsHex,
         #[derive(Eq)]
         ShowLocalHistory,
         #[derive(Eq)]

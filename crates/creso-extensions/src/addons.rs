@@ -78,8 +78,6 @@ pub enum AddonRuntime {
     DocumentProvider(crate::Extension),
     /// Native paged-document viewer; its executable is extracted on the first open.
     PagedDocument(crate::paged_api::PagedDocumentTool),
-    /// The built-in hex editor is turned on.
-    HexEditor,
     /// The built-in table view for delimited files is turned on.
     Tables,
 }

@@ -4,7 +4,6 @@ mod broadcast;
 mod built_in;
 mod custom_editors;
 pub(super) use broadcast::watch_inventory;
-mod hex_editor;
 mod paged;
 mod panel;
 mod store;
@@ -101,8 +100,6 @@ pub(super) struct ExtensionSidebar {
     pub(super) pdf: super::pdf_view::PdfTabs,
     /// Video tabs (built in, next to the PDF tabs: both are viewers without a text buffer).
     pub(super) videos: super::video_view::VideoTabs,
-    /// Hex tabs, turned on by the Hex Editor extension.
-    pub(super) hex: super::hex_view::HexTabs,
     /// Table views of CSV and TSV tabs, turned on by the Creso Tables extension.
     pub(super) tables: super::table_view::TableTabs,
     pub(super) workbooks: super::table_view::workbook::WorkbookTabs,
@@ -148,7 +145,6 @@ impl ExtensionSidebar {
             documents: HashMap::new(),
             pdf: super::pdf_view::PdfTabs::default(),
             videos: super::video_view::VideoTabs::default(),
-            hex: super::hex_view::HexTabs::default(),
             tables: super::table_view::TableTabs::default(),
             workbooks: super::table_view::workbook::WorkbookTabs::default(),
             custom_editors: super::custom_editor::CustomEditorTabs::default(),
@@ -640,16 +636,13 @@ impl CresoWorkspace {
         )
     }
 
-    /// The focus handle of a PDF, video, or hex tab, for focusing the active tab.
+    /// The focus handle of a PDF, video, workbook, or custom editor tab, for focusing the active tab.
     pub(in crate::workspace) fn viewer_focus(
         &self,
         doc_id: DocumentId,
         cx: &App,
     ) -> Option<gpui_kit::FocusHandle> {
         if let Some(view) = self.pdf_view(doc_id) {
-            return Some(view.read(cx).focus_handle(cx));
-        }
-        if let Some(view) = self.extensions.hex.view(doc_id) {
             return Some(view.read(cx).focus_handle(cx));
         }
         if let Some(view) = self.extensions.workbooks.view(doc_id) {
@@ -664,12 +657,11 @@ impl CresoWorkspace {
             .map(|view| view.read(cx).focus_handle(cx))
     }
 
-    /// Drops the viewer state (image, PDF, video, hex) of a document that left every pane.
+    /// Drops the viewer state (image, PDF, video, table, custom editor) of a document that left every pane.
     pub(in crate::workspace) fn forget_viewers(&mut self, doc_id: DocumentId) {
         self.image_viewers.remove(&doc_id);
         self.extensions.pdf.remove(doc_id);
         self.extensions.videos.remove(doc_id);
-        self.extensions.hex.remove(doc_id);
         self.extensions.tables.remove(doc_id);
         self.extensions.workbooks.remove(doc_id);
         self.extensions.custom_editors.remove(doc_id);

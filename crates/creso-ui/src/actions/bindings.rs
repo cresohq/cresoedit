@@ -23,13 +23,6 @@ use super::{
     SidebarSelectPrev, TERMINAL_CONTEXT, TerminalSendBackTab, TerminalSendTab, ToggleFullscreen,
     ToggleSearchMatchCase, ToggleSearchRegex, ToggleSearchWholeWord,
 };
-use crate::workspace::hex_view::{
-    HEX_CONTEXT, HexBackspace, HexDelete, HexDown, HexEnd, HexEscape, HexFind, HexGoTo, HexLeft,
-    HexPageDown, HexPageUp, HexRedo, HexRight, HexRowEnd, HexRowStart, HexSelectAll, HexSelectDown,
-    HexSelectEnd, HexSelectLeft, HexSelectPageDown, HexSelectPageUp, HexSelectRight,
-    HexSelectRowEnd, HexSelectRowStart, HexSelectStart, HexSelectUp, HexStart, HexSwitchPane,
-    HexToggleInsert, HexUndo, HexUp,
-};
 use crate::workspace::pdf_view::{
     PDF_CONTEXT, PdfCopy, PdfDelete, PdfEscape, PdfFind, PdfFirstPage, PdfHighlight, PdfLastPage,
     PdfPageDown, PdfPageUp, PdfRedo, PdfSelectAll, PdfUndo,
@@ -109,53 +102,9 @@ pub(super) fn plain_key_bindings() -> Vec<KeyBinding> {
         KeyBinding::new("right", VideoSeekForward, video),
         KeyBinding::new("m", VideoToggleMute, video),
     ];
-    bindings.extend(hex_plain_bindings());
+    bindings.extend(super::custom_editor_bindings::plain_bindings());
     bindings.extend(super::table_bindings::plain_bindings());
     bindings
-}
-
-/// Keys of a focused hex tab without the main modifier.
-fn hex_plain_bindings() -> [KeyBinding; 21] {
-    let hex = Some(HEX_CONTEXT);
-    [
-        KeyBinding::new("left", HexLeft, hex),
-        KeyBinding::new("right", HexRight, hex),
-        KeyBinding::new("up", HexUp, hex),
-        KeyBinding::new("down", HexDown, hex),
-        KeyBinding::new("shift-left", HexSelectLeft, hex),
-        KeyBinding::new("shift-right", HexSelectRight, hex),
-        KeyBinding::new("shift-up", HexSelectUp, hex),
-        KeyBinding::new("shift-down", HexSelectDown, hex),
-        KeyBinding::new("pageup", HexPageUp, hex),
-        KeyBinding::new("pagedown", HexPageDown, hex),
-        KeyBinding::new("shift-pageup", HexSelectPageUp, hex),
-        KeyBinding::new("shift-pagedown", HexSelectPageDown, hex),
-        KeyBinding::new("home", HexRowStart, hex),
-        KeyBinding::new("end", HexRowEnd, hex),
-        KeyBinding::new("shift-home", HexSelectRowStart, hex),
-        KeyBinding::new("shift-end", HexSelectRowEnd, hex),
-        KeyBinding::new("tab", HexSwitchPane, hex),
-        KeyBinding::new("backspace", HexBackspace, hex),
-        KeyBinding::new("delete", HexDelete, hex),
-        KeyBinding::new("escape", HexEscape, hex),
-        KeyBinding::new("insert", HexToggleInsert, hex),
-    ]
-}
-
-/// Keys of a focused hex tab on the main modifier.
-fn hex_styled_bindings() -> [StyledBinding; 9] {
-    let hex = Some(HEX_CONTEXT);
-    [
-        styled("secondary-up", HexStart, hex),
-        styled("secondary-down", HexEnd, hex),
-        styled("secondary-shift-up", HexSelectStart, hex),
-        styled("secondary-shift-down", HexSelectEnd, hex),
-        styled("secondary-a", HexSelectAll, hex),
-        styled("secondary-z", HexUndo, hex),
-        styled("secondary-shift-z", HexRedo, hex),
-        styled("secondary-f", HexFind, hex),
-        styled("secondary-g", HexGoTo, hex),
-    ]
 }
 
 /// Bindings that depend on the style: everything on the main modifier, then the extras of the
@@ -184,7 +133,9 @@ pub(super) fn styled_key_bindings(style: KeyStyle, preset: KeymapPreset) -> Vec<
         styled("secondary-up", PdfFirstPage, pdf),
         styled("secondary-down", PdfLastPage, pdf),
     ];
-    bindings.extend(hex_styled_bindings());
+    bindings.extend(super::custom_editor_bindings::styled_bindings(
+        style, preset,
+    ));
     bindings.extend(super::table_bindings::styled_bindings(style, preset));
     match style {
         KeyStyle::Mac => bindings.extend(mac_layout_bindings()),

@@ -132,7 +132,7 @@ pub(crate) fn tab_holds_focus(
     if let Some(view) = ws.extensions.tables.grid(doc_id) {
         return view.read(cx).holds_focus(window, cx);
     }
-    if let Some(view) = ws.extensions.hex.view(doc_id) {
+    if let Some(view) = ws.extensions.custom_editors.view(doc_id) {
         return view.read(cx).holds_focus(window, cx);
     }
     if let Some(view) = ws.extensions.workbooks.view(doc_id) {

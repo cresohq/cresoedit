@@ -68,23 +68,9 @@ impl CustomEditorView {
         let Some(action) = action(press, self.layout.own_navigation, self.layout.read_only) else {
             return;
         };
-        if action == KeyAction::Collapse && self.selection.anchor.is_none() {
-            // Nothing to collapse: Escape goes on to the workspace.
-            return;
-        }
         cx.stop_propagation();
         match action {
             KeyAction::Move { movement, extend } => self.move_cursor(movement, extend, cx),
-            KeyAction::Collapse => {
-                if self.selection.anchor.take().is_some() {
-                    self.selection_moved(cx);
-                }
-            }
-            KeyAction::Paste => {
-                if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
-                    self.send(Input::Paste { text }, cx);
-                }
-            }
             KeyAction::Send(input) => self.send(input, cx),
         }
     }
@@ -107,7 +93,7 @@ impl CustomEditorView {
     }
 
     /// The host moved the cursor: redraw, and tell the extension when it asked for it.
-    fn selection_moved(&mut self, cx: &mut Context<'_, Self>) {
+    pub(super) fn selection_moved(&mut self, cx: &mut Context<'_, Self>) {
         if self.layout.selection_events && !self.layout.own_navigation {
             self.send_selection(cx);
         }
@@ -155,6 +141,7 @@ impl CustomEditorView {
             return;
         };
         self.drag = Some(Drag::Select);
+        self.last_drag = Some(cell);
         let modifiers = modifiers_of(event.modifiers);
         if !self.layout.own_navigation {
             let anchor = modifiers
@@ -187,12 +174,14 @@ impl CustomEditorView {
         let (x, y) = self.local(event.position);
         match self.drag {
             Some(Drag::Scrollbar) => self.scroll_to_track(y, cx),
-            Some(Drag::Select) if !self.layout.own_navigation => {
+            Some(Drag::Select) => {
                 let y = y.clamp(0.0, (self.viewport[3] - 1.0).max(0.0));
                 let Some(cell) = self.cell_at(x.max(0.0), y) else {
                     return;
                 };
-                if cell != self.selection.cursor {
+                if self.layout.own_navigation {
+                    self.send_drag(cell, cx);
+                } else if cell != self.selection.cursor {
                     self.selection.anchor =
                         Some(self.selection.anchor.unwrap_or(self.selection.cursor));
                     self.selection.cursor = cell;

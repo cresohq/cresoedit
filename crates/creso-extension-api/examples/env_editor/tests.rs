@@ -18,6 +18,7 @@ fn at(row: u64, column: u16, input: Input) -> InputParams {
             cursor: Cell { row, column },
             anchor: None,
         },
+        visible_rows: 20,
     }
 }
 

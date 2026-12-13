@@ -143,7 +143,6 @@ impl CresoWorkspace {
         self.image_viewers.clear();
         self.extensions.pdf.clear();
         self.extensions.videos.clear();
-        self.extensions.hex.clear();
         self.extensions.tables.clear();
         self.extensions.workbooks.clear();
         self.extensions.custom_editors.clear();
@@ -510,7 +509,7 @@ impl CresoWorkspace {
             return;
         }
         // A reload keeps the encoding each tab was read in unless the bytes clearly changed it,
-        // and a hex tab stays one.
+        // and a viewer tab stays one.
         let open_files: Vec<_> = open_files
             .into_iter()
             .filter_map(|(id, path)| Some((id, path, self.tabs.document(id)?.reload_spec())))

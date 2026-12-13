@@ -181,7 +181,7 @@ python3 scripts/package-addon.py \
   target/addons --native target/debug/examples/env_editor
 ```
 
-Install the ZIP and open a `.env` file. It shows as a Key / Value grid; type into a cell, press Enter for a new row, undo, and save.
+Install the ZIP and open a `.env` file. It shows as a Key / Value grid; type into a cell, press Enter for a new row, undo, and save. The [Hex Editor](../extensions/hex-editor/src/main.rs) is a larger example: it moves its own cursor, paints a selection that runs across rows, and has Find and Go to Offset prompts.
 
 Declare up to 16 `[[editors]]`:
 
@@ -202,15 +202,17 @@ Files with a matching extension open in the first default editor; files that loo
 |---|---|---|
 | `editor.open` | `OpenParams { editor, path }` | `Layout`: rows, columns, row header, toolbar, status, cursor, flags |
 | `editor.rows` | `RowsParams { start, count }` | `Rows`: at most `count` rows of styled cell texts |
-| `editor.input` | `InputParams { input, selection }` | `Effect`: changed rows, new layout, selection, status, dirty, clipboard, message |
+| `editor.input` | `InputParams { input, selection, visible_rows }` | `Effect`: changed rows, new layout, selection, status, dirty, clipboard, message |
 | `editor.save` | `SaveParams { path }`: the tab's path, or the new one for Save As | `Effect` |
 | `editor.reload` | none; the file changed on disk and the tab has no edits | `Layout` |
 
 CresoEdit asks only for the rows on screen, in pages of 64, and caches up to 48 pages, so a document may have millions of rows. After an `Effect` with `changed`, it drops the cached rows that changed and asks again. Inputs are sent one at a time, in order, with the selection at that moment.
 
-**Input.** Without `own_navigation`, CresoEdit moves the cursor and selection itself (arrows, Page Up/Down, Home/End, Shift to select, clicks and drags) and sends `select` only when the layout sets `selection_events`. With it, those keys go to the package. Typed text arrives as `text`, other keys as `key` with modifiers, toolbar buttons as `command`, and Copy, Cut, Paste, Undo and Redo as their own inputs. Every other shortcut, such as Save, stays with CresoEdit. `read_only` documents get no editing input.
+**Input.** Without `own_navigation`, CresoEdit moves the cursor and selection itself (arrows, Page Up/Down, Home/End, Shift to select, clicks and drags) and sends `select` only when the layout sets `selection_events`. With it, those keys go to the package, a drag arrives as `drag` with the cell under the pointer, select all as `select_all`, and `visible_rows` says how many rows a page holds. CresoEdit draws the cursor cell and a rectangular selection between `anchor` and `cursor`; a package with another kind of selection leaves `anchor` empty and paints its selection with cell styles. Typed text arrives as `text`, other keys as `key` with modifiers, toolbar buttons as `command`, and Copy, Cut, Paste, Undo and Redo as their own inputs. Every other shortcut, such as Save, stays with CresoEdit. `read_only` documents get no editing input.
 
-**Saving.** CresoEdit tracks the dirty flag the package reports. Save writes in place after checking that no other program changed the file since it was opened. Every save names the path to write; after Save As the document belongs to the new path, also for reloads. Cell texts and labels are limited to 1024 bytes without line breaks, layouts to 256 columns and 32 tools, and answers to 512 rows.
+**Prompts.** A toolbar button with a `prompt` opens a text field under the toolbar instead of sending `command`. Enter sends `submit` with the button's id, the text, and `backwards` when Shift was held; the field closes unless `keep_open` is set, and Escape closes it. The `prompt_message` of the answer shows next to the field (`No results`, `At 0x1F`). A prompt can claim the `find` or `go_to` shortcut (⌘F and ⌘G, Ctrl elsewhere) while the tab has focus; without one, those keys keep their usual meaning. A `submit` may take up to a minute, other inputs ten seconds.
+
+**Saving.** CresoEdit tracks the dirty flag the package reports. By default the host checks the size and modification time before an in-place save. Set `own_save_conflicts` only if the package checks for external changes itself and protects unsaved edits on conflict. Every save names the path to write. After Save As the document belongs to the new path, also for reloads. Cell texts and labels are limited to 1024 bytes without line breaks, layouts to 256 columns and 32 tools, and answers to 512 rows.
 
 ## Environment
 

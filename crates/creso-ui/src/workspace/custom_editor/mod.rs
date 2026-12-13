@@ -5,11 +5,15 @@
 //! files open as before. A session starts with the first open tab of an extension and ends with
 //! its last one.
 
+mod actions;
+pub(crate) mod binary;
 mod geometry;
 mod input;
 mod keys;
 pub(crate) mod menu;
 mod model;
+mod prompt;
+mod queue;
 mod render;
 mod view;
 pub(crate) mod workspace;
@@ -23,7 +27,12 @@ use creso_extensions::editors::ExtensionEditors;
 use creso_extensions::session::SessionRegistry;
 use gpui_kit::{App, AppContext as _, Context, Entity, Subscription, Window};
 
-pub(crate) use view::{CustomEditorEvent, CustomEditorView, SaveTarget};
+pub(crate) use actions::{
+    CUSTOM_EDITOR_CONTEXT, GridCopy, GridCut, GridEscape, GridGoTo, GridPaste, GridRedo,
+    GridSelectAll, GridShiftTab, GridTab, GridUndo,
+};
+pub(crate) use queue::SaveTarget;
+pub(crate) use view::{CustomEditorEvent, CustomEditorView};
 
 use crate::workspace::CresoWorkspace;
 

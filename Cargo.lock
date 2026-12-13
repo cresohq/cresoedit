@@ -1897,6 +1897,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "creso-hex-editor"
+version = "2.0.0"
+dependencies = [
+ "creso-core",
+ "creso-extension-api",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "creso-history"
 version = "2.9.0"
 dependencies = [

@@ -31,7 +31,7 @@ impl Render for WorkbookView {
             .char_width
             .as_ref()
             .is_none_or(|(measured, _)| *measured != family)
-            && let Some(width) = crate::workspace::hex_view::measure_char_width(window, &family)
+            && let Some(width) = crate::workspace::mono_width::measure_char_width(window, &family)
         {
             self.char_width = Some((family.clone(), width));
         }

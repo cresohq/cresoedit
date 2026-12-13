@@ -1,6 +1,4 @@
-use super::{
-    COMMANDS, all_commands, matching_commands, matching_hex_commands, matching_table_commands,
-};
+use super::{COMMANDS, all_commands, matching_commands, matching_table_commands};
 use creso_core::AppConfig;
 
 fn matching(query: &str) -> Option<Vec<&'static str>> {
@@ -121,20 +119,6 @@ fn git_commands_share_git_prefix() {
             label.starts_with("Git:"),
             "Git-related command must start with 'Git:': {label}"
         );
-    }
-}
-
-#[test]
-fn open_as_hex_is_offered_only_with_the_hex_editor() {
-    let labels = |query, on| -> Vec<_> {
-        matching_hex_commands(query, on)
-            .map(|command| command.label)
-            .collect()
-    };
-    assert_eq!(labels(">hex", true), ["Files: Open as Hex"]);
-    assert_eq!(labels(">binary", true), ["Files: Open as Hex"]);
-    for (query, on) in [(">hex", false), ("hex", true), (">settings", true)] {
-        assert_eq!(labels(query, on).len(), 0, "query: {query}");
     }
 }
 

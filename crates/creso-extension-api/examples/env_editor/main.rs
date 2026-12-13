@@ -88,6 +88,7 @@ impl EnvFile {
                 tooltip: Some("Adds a row below the cursor".into()),
                 toggled: false,
                 disabled: false,
+                prompt: None,
             }],
             status: Some(self.status()),
             dirty: self.dirty(),

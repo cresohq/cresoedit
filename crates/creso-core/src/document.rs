@@ -23,8 +23,8 @@ pub use atomic::{
     atomic_write_with_policy,
 };
 pub use disk_stamp::{DiskStamp, ensure_unchanged_on_disk};
-pub use hex_open::ReloadSpec;
 pub use persist::DocumentTextSnapshot;
+pub use viewer_open::ReloadSpec;
 
 /// Strongly-typed identifier for an open document.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -239,7 +239,6 @@ impl Document {
             FileKind::Image => return Self::from_image_file(id, path),
             FileKind::Pdf => return Self::from_pdf_file(id, path),
             FileKind::Video => return Self::from_video_file(id, path),
-            FileKind::Hex => return Self::from_hex_file(id, path),
             FileKind::Workbook => return Self::from_workbook_file(id, path),
             FileKind::Custom => return Self::from_custom_file(id, path),
         }
@@ -247,7 +246,7 @@ impl Document {
         let bytes = if remote {
             creso_ssh::ops::read(&path)?
         } else {
-            fs::read(&path)?
+            viewer_open::read_local(&path, encoding)?
         };
         let byte_size = u64::try_from(bytes.len()).unwrap_or(0);
         let decoded = encoding.decode(bytes)?;
@@ -443,12 +442,6 @@ impl Document {
         self.kind.is_video()
     }
 
-    /// Returns `true` for hex documents, whose bytes live in the hex tab instead of a text
-    /// buffer.
-    pub const fn is_hex(&self) -> bool {
-        self.kind.is_hex()
-    }
-
     /// Returns `true` for workbook documents, whose sheets live in the workbook tab instead
     /// of a text buffer.
     pub const fn is_workbook(&self) -> bool {
@@ -461,20 +454,19 @@ impl Document {
     }
 
     /// Returns `true` for documents shown by a viewer without a text buffer (raster images,
-    /// PDFs, videos, hex tabs, workbooks, and custom editors).
+    /// PDFs, videos, workbooks, and custom editors).
     pub fn is_viewer_only(&self) -> bool {
         self.is_custom()
             || self.is_pdf()
             || self.is_video()
-            || self.is_hex()
             || self.is_workbook()
             || (self.is_image() && !self.is_svg())
     }
 
-    /// Returns `true` for viewers that edit the file themselves and save it (PDF, hex, and
-    /// workbook tabs).
+    /// Returns `true` for viewers that edit the file themselves and save it (PDF, workbook,
+    /// and extension editor tabs).
     pub const fn has_viewer_edits(&self) -> bool {
-        self.kind.is_pdf() || self.kind.is_hex() || self.kind.is_workbook() || self.kind.is_custom()
+        self.kind.is_pdf() || self.kind.is_workbook() || self.kind.is_custom()
     }
 
     /// Sets the unsaved state of a document whose edits live outside the text buffer (PDF,
@@ -656,9 +648,9 @@ impl Document {
         if self.path.as_deref() == Some(new_path.as_path()) {
             return;
         }
-        // A hex tab shows bytes whatever the name, and a workbook tab stays a workbook;
-        // everything else follows the new extension.
-        if !self.kind.is_hex() && !self.kind.is_workbook() && !self.kind.is_custom() {
+        // A workbook tab stays a workbook and an extension editor keeps the file; everything
+        // else follows the new extension.
+        if !self.kind.is_workbook() && !self.kind.is_custom() {
             self.kind = FileKind::from_path(&new_path);
         }
         self.language = LanguageId::from_path(&new_path);
@@ -678,8 +670,8 @@ fn remote_preview_unsupported() -> std::io::Error {
     )
 }
 
-mod hex_open;
 #[cfg(test)]
 mod remote_tests;
 #[cfg(test)]
 mod tests;
+mod viewer_open;

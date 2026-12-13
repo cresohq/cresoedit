@@ -88,6 +88,10 @@ pub struct Layout {
     /// keys, Page Up/Down and Home/End and only sends the other keys.
     #[serde(default)]
     pub own_navigation: bool,
+    /// The extension checks for external changes itself before writing in place.
+    /// Otherwise the host rejects saves when the size or modification time changed.
+    #[serde(default)]
+    pub own_save_conflicts: bool,
     /// Whether the document can be changed. Read-only documents get no edit input.
     #[serde(default)]
     pub read_only: bool,
@@ -143,6 +147,35 @@ pub struct Tool {
     /// Shown but not clickable.
     #[serde(default)]
     pub disabled: bool,
+    /// Makes the button open a text field under the toolbar, for example to find or to go to
+    /// an offset. Enter sends [`Input::Submit`].
+    #[serde(default)]
+    pub prompt: Option<Prompt>,
+}
+
+/// The text field of a toolbar button.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Prompt {
+    /// Hint in the empty field.
+    #[serde(default)]
+    pub placeholder: String,
+    /// The shortcut that opens the field.
+    #[serde(default)]
+    pub shortcut: Option<Shortcut>,
+    /// Keeps the field open after Enter, for a search that steps through matches. Otherwise
+    /// it closes and the grid gets the focus back.
+    #[serde(default)]
+    pub keep_open: bool,
+}
+
+/// Shortcuts a [`Prompt`] can claim in its tab.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Shortcut {
+    /// ⌘F / Ctrl+F.
+    Find,
+    /// ⌘G / Ctrl+G.
+    GoTo,
 }
 
 /// A cell position.
@@ -262,6 +295,9 @@ pub struct InputParams {
     pub input: Input,
     /// Cursor and selection when it happened.
     pub selection: Selection,
+    /// Rows that fit on screen, for paging with [`Layout::own_navigation`] (0 from older hosts).
+    #[serde(default)]
+    pub visible_rows: u32,
 }
 
 /// Keyboard modifiers.
@@ -331,14 +367,24 @@ pub enum Input {
     Undo,
     /// Redo the last undone change.
     Redo,
-    /// Find the next match after the cursor.
-    Find {
-        /// Search text.
-        query: String,
-        /// Search backwards.
+    /// Enter in a toolbar button's [`Prompt`] field.
+    Submit {
+        /// The tool's id.
+        id: String,
+        /// The field's text.
+        text: String,
+        /// Shift was held, for example to find backwards.
         #[serde(default)]
         backwards: bool,
     },
+    /// A mouse drag reached `cell` (sent only with [`Layout::own_navigation`]; the host moves
+    /// the cursor itself otherwise).
+    Drag {
+        /// The cell under the pointer.
+        cell: Cell,
+    },
+    /// Select everything (sent only with [`Layout::own_navigation`]).
+    SelectAll,
     /// The host moved the cursor or selection (sent only with [`Layout::selection_events`]
     /// and without [`Layout::own_navigation`]); the new selection is in [`InputParams`].
     Select,
@@ -396,6 +442,10 @@ pub struct Effect {
     /// Short message in the status bar.
     #[serde(default)]
     pub message: Option<String>,
+    /// Text next to the open prompt field, for example `No results` or `At 0x1F`; empty
+    /// clears it.
+    #[serde(default)]
+    pub prompt_message: Option<String>,
 }
 
 /// Whether `text` is a single line of at most [`MAX_TEXT`] bytes.
@@ -428,12 +478,25 @@ impl Layout {
                 || tool.label.trim().is_empty()
                 || !valid_text(&tool.label)
                 || !valid_text(&tool.id)
+                || tool
+                    .prompt
+                    .as_ref()
+                    .is_some_and(|prompt| !valid_text(&prompt.placeholder))
                 || !ids.insert(tool.id.as_str())
         }) {
             return Err("invalid or duplicate toolbar item");
         }
         if self.status.as_deref().is_some_and(|text| !valid_text(text)) {
             return Err("invalid status text");
+        }
+        let mut shortcuts = std::collections::HashSet::new();
+        if self
+            .toolbar
+            .iter()
+            .filter_map(|tool| tool.prompt.as_ref()?.shortcut)
+            .any(|shortcut| !shortcuts.insert(shortcut))
+        {
+            return Err("two toolbar items claim the same shortcut");
         }
         Ok(())
     }

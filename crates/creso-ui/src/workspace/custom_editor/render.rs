@@ -19,9 +19,6 @@ use super::geometry::{self, FONT_SIZE, PADDING_X, ROW_HEIGHT};
 use super::model::selected;
 use super::view::{CustomEditorView, Phase};
 
-/// Key context of the grid.
-const CONTEXT: &str = "CustomEditor";
-
 impl Render for CustomEditorView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         render_span!("CustomEditorView");
@@ -33,7 +30,7 @@ impl Render for CustomEditorView {
             .char_width
             .as_ref()
             .is_none_or(|(measured, _)| *measured != family)
-            && let Some(width) = crate::workspace::hex_view::measure_char_width(window, &family)
+            && let Some(width) = crate::workspace::mono_width::measure_char_width(window, &family)
         {
             self.char_width = Some((family.clone(), width));
         }
@@ -41,12 +38,20 @@ impl Render for CustomEditorView {
         let body = self.render_body(&family, focused, cx);
         div()
             .id(("custom-editor", self.doc_id.raw()))
+            // ⌘F is also bound to Find in File, which wins over a binding of the grid. On the
+            // root it also covers ⌘F typed in the prompt field.
+            .on_action(
+                cx.listener(|this, _: &gpui_kit::component::input::Search, window, cx| {
+                    this.on_find(window, cx);
+                }),
+            )
             .flex()
             .flex_col()
             .size_full()
             .min_h(px(0.0))
             .bg(cx.theme().background)
             .children(self.render_toolbar(cx))
+            .children(self.render_prompt(window, cx))
             .child(body)
             .children(self.render_status(cx))
     }
@@ -82,12 +87,17 @@ impl CustomEditorView {
         let theme = cx.theme();
         let buttons = self.layout.toolbar.iter().enumerate().map(|(index, tool)| {
             let id = tool.id.clone();
+            let opens_prompt = tool.prompt.is_some();
             let mut button = Button::new(("custom-editor-tool", index))
                 .label(tool.label.clone())
                 .xsmall()
                 .disabled(tool.disabled)
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.send(Input::Command { id: id.clone() }, cx);
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    if opens_prompt {
+                        this.open_prompt(&id, window, cx);
+                    } else {
+                        this.send(Input::Command { id: id.clone() }, cx);
+                    }
                 }));
             button = if tool.toggled {
                 button.primary()
@@ -143,7 +153,7 @@ impl CustomEditorView {
     ) -> AnyElement {
         let base = div()
             .id(("custom-editor-grid", self.doc_id.raw()))
-            .key_context(CONTEXT)
+            .key_context(super::actions::CUSTOM_EDITOR_CONTEXT)
             .track_focus(&self.focus)
             .relative()
             .flex()
@@ -183,7 +193,8 @@ impl CustomEditorView {
         let measured = Rc::new(StdCell::new(self.viewport));
         let weak = cx.entity().downgrade();
         let header_height = self.header_height();
-        base.on_key_down(cx.listener(Self::on_key_down))
+        super::actions::with_actions(base, cx)
+            .on_key_down(cx.listener(Self::on_key_down))
             .on_scroll(cx.listener(Self::on_scroll))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
             .on_mouse_move(cx.listener(Self::on_mouse_move))

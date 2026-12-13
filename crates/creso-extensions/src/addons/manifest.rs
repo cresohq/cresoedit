@@ -12,8 +12,6 @@ use super::{
 };
 use crate::{color_api, editor_api};
 
-/// Editor API of the `hex-editor` kind (the host implements the editor).
-pub(super) const HEX_EDITOR_API: u32 = 1;
 /// API of the `tables` kind (the host implements the table view).
 pub(super) const TABLES_API: u32 = 1;
 /// Default package limit.
@@ -39,7 +37,9 @@ pub enum AddonKind {
     Language,
     /// Native viewer for paged documents such as PDF, one process per open document.
     PagedDocument,
-    /// Turns on the built-in hex editor; the package holds only its manifest.
+    /// Retired: early Hex Editor packages that turned on a hex editor built into the editor.
+    /// The Hex Editor is now an [`Self::Extension`] with a custom editor; these packages load as
+    /// [`Incompatibility::Retired`].
     HexEditor,
     /// Turns on the built-in table view for CSV and TSV; the package holds only its manifest.
     Tables,
@@ -205,7 +205,7 @@ impl AddonManifest {
 
     /// Why this package cannot be installed here, or `None` when it can.
     pub fn incompatibility(&self) -> Option<Incompatibility> {
-        if self.kind == AddonKind::GithubStars {
+        if matches!(self.kind, AddonKind::GithubStars | AddonKind::HexEditor) {
             Some(Incompatibility::Retired)
         } else if !self.supports_api() {
             Some(Incompatibility::Api)
@@ -251,11 +251,10 @@ impl AddonManifest {
             AddonKind::Extension => creso_extension_api::extension::VERSION,
             AddonKind::ColorPicker => color_api::VERSION,
             AddonKind::ImageTool => crate::image_api::VERSION,
-            // GitHub Stars is never supported again; `incompatibility` reports it as retired.
-            AddonKind::Language | AddonKind::GithubStars => 1,
+            // Retired kinds are never supported again; `incompatibility` reports them.
+            AddonKind::Language | AddonKind::GithubStars | AddonKind::HexEditor => 1,
             AddonKind::DocumentProvider => crate::protocol::VERSION,
             AddonKind::PagedDocument => creso_extension_api::paged::VERSION,
-            AddonKind::HexEditor => HEX_EDITOR_API,
             AddonKind::Tables => TABLES_API,
         }
     }
@@ -322,7 +321,8 @@ impl AddonManifest {
         if (self.kind == AddonKind::DocumentProvider) != (self.id == JOPLIN) {
             return Err(AddonError::Invalid("invalid document provider ID"));
         }
-        if (self.kind == AddonKind::HexEditor) != (self.id == HEX_EDITOR) {
+        // The current Hex Editor package is a regular extension with the same ID.
+        if self.kind == AddonKind::HexEditor && self.id != HEX_EDITOR {
             return Err(AddonError::Invalid("invalid hex editor ID"));
         }
         if (self.kind == AddonKind::Tables) != (self.id == TABLES) {
