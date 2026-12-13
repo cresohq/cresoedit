@@ -1,5 +1,6 @@
 //! Workspace state and document lifecycle for native extension panels.
 
+mod hex_editor;
 mod paged;
 mod panel;
 mod store;
@@ -93,6 +94,8 @@ pub(super) struct ExtensionSidebar {
     pub(super) pdf: super::pdf_view::PdfTabs,
     /// Video tabs (built in, next to the PDF tabs: both are viewers without a text buffer).
     pub(super) videos: super::video_view::VideoTabs,
+    /// Hex tabs, turned on by the Hex Editor extension.
+    pub(super) hex: super::hex_view::HexTabs,
 }
 
 impl ExtensionSidebar {
@@ -132,6 +135,7 @@ impl ExtensionSidebar {
             documents: HashMap::new(),
             pdf: super::pdf_view::PdfTabs::default(),
             videos: super::video_view::VideoTabs::default(),
+            hex: super::hex_view::HexTabs::default(),
         }
     }
 
@@ -610,7 +614,7 @@ impl CresoWorkspace {
         )
     }
 
-    /// The focus handle of a PDF or video tab, for focusing the active tab.
+    /// The focus handle of a PDF, video, or hex tab, for focusing the active tab.
     pub(in crate::workspace) fn viewer_focus(
         &self,
         doc_id: DocumentId,
@@ -619,17 +623,21 @@ impl CresoWorkspace {
         if let Some(view) = self.pdf_view(doc_id) {
             return Some(view.read(cx).focus_handle(cx));
         }
+        if let Some(view) = self.extensions.hex.view(doc_id) {
+            return Some(view.read(cx).focus_handle(cx));
+        }
         self.extensions
             .videos
             .view(doc_id)
             .map(|view| view.read(cx).focus_handle(cx))
     }
 
-    /// Drops the viewer state (image, PDF, video) of a document that left every pane.
+    /// Drops the viewer state (image, PDF, video, hex) of a document that left every pane.
     pub(in crate::workspace) fn forget_viewers(&mut self, doc_id: DocumentId) {
         self.image_viewers.remove(&doc_id);
         self.extensions.pdf.remove(doc_id);
         self.extensions.videos.remove(doc_id);
+        self.extensions.hex.remove(doc_id);
     }
 
     /// The file of a video tab changed on disk: the tab starts over.

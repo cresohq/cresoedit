@@ -9,7 +9,7 @@ use gpui_kit::{
     SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder as _, px,
 };
 
-use crate::command_palette::{PaletteCommand, matching_commands};
+use crate::command_palette::{PaletteCommand, workspace_commands};
 use crate::workspace::CresoWorkspace;
 
 /// Maximum number of results displayed in the Spotlight Quick Open palette.
@@ -75,7 +75,7 @@ impl CresoWorkspace {
     /// the previously focused tab first (and the currently active tab at the end) so `Cmd+T` →
     /// `Enter` switches tabs immediately.
     pub(crate) fn quick_open_items(&self, query: &str, cx: &App) -> Vec<QuickOpenItem> {
-        if let Some(commands) = matching_commands(query, &self.config) {
+        if let Some(commands) = workspace_commands(self, query) {
             return commands
                 .map(QuickOpenItem::Command)
                 .chain(self.environment_quick_open_items(query, cx))

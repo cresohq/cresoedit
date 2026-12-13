@@ -210,6 +210,13 @@ const ROUTINES_COMMANDS: &[PaletteCommand] = &[PaletteCommand {
     execute: crate::workspace::pull_requests::open_routines_view,
 }];
 
+/// Commands offered only while the Hex Editor extension is installed and enabled.
+const HEX_COMMANDS: &[PaletteCommand] = &[PaletteCommand {
+    label: "Files: Open as Hex",
+    keywords: "hex editor binary bytes raw",
+    execute: crate::workspace::hex_view::open_active_file,
+}];
+
 /// Commands that only exist on macOS.
 const MACOS_COMMANDS: &[PaletteCommand] = &[
     PaletteCommand {
@@ -264,13 +271,48 @@ pub(crate) fn matching_commands(
     query: &str,
     config: &AppConfig,
 ) -> Option<impl Iterator<Item = &'static PaletteCommand>> {
-    let filter = query.trim_start().strip_prefix('>')?.to_ascii_lowercase();
-    Some(all_commands(config).filter(move |command| {
-        let label = command.label.to_ascii_lowercase();
+    let filter = command_filter(query)?;
+    Some(all_commands(config).filter(move |command| command.matches(&filter)))
+}
+
+/// The commands matching `query` in `workspace`: [`matching_commands`] plus the ones of
+/// enabled extensions. `None` for a file query.
+pub(crate) fn workspace_commands(
+    workspace: &CresoWorkspace,
+    query: &str,
+) -> Option<impl Iterator<Item = &'static PaletteCommand>> {
+    let hex_editor = crate::workspace::hex_view::editor_enabled(workspace);
+    Some(
+        matching_commands(query, &workspace.config)?
+            .chain(matching_hex_commands(query, hex_editor)),
+    )
+}
+
+/// The Hex Editor's commands matching `query` (none while the extension is off).
+pub(crate) fn matching_hex_commands(
+    query: &str,
+    hex_editor: bool,
+) -> impl Iterator<Item = &'static PaletteCommand> {
+    let filter = command_filter(query).filter(|_| hex_editor);
+    HEX_COMMANDS.iter().filter(move |command| {
+        filter
+            .as_ref()
+            .is_some_and(|filter| command.matches(filter))
+    })
+}
+
+/// The lowercase words after `>`, or `None` for a file query.
+fn command_filter(query: &str) -> Option<String> {
+    Some(query.trim_start().strip_prefix('>')?.to_ascii_lowercase())
+}
+
+impl PaletteCommand {
+    fn matches(&self, filter: &str) -> bool {
+        let label = self.label.to_ascii_lowercase();
         filter
             .split_whitespace()
-            .all(|word| label.contains(word) || command.keywords.contains(word))
-    }))
+            .all(|word| label.contains(word) || self.keywords.contains(word))
+    }
 }
 
 #[cfg(test)]

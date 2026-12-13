@@ -54,11 +54,11 @@ impl CresoWorkspace {
         doc.is_dirty() && !self.autosave_covers(doc)
     }
 
-    /// Whether Instant autosave saves `doc` by itself. PDF tabs are saved only with ⌘S or
+    /// Whether Instant autosave saves `doc` by itself. PDF and hex tabs are saved only with ⌘S or
     /// Save As…, and so is a tab whose read-only file the user chose not to overwrite.
     pub(super) fn autosave_covers(&self, doc: &Document) -> bool {
         self.config.autosave
-            && !doc.is_pdf()
+            && !doc.has_viewer_edits()
             && document_is_autosaveable(
                 doc.path().is_some(),
                 self.extensions.has_document(doc.id()),

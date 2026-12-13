@@ -20,6 +20,7 @@ pub mod file_uri;
 pub mod font;
 pub mod formatter;
 pub mod git_settings;
+pub mod hex;
 pub mod icon_pack;
 pub mod image_size;
 pub mod indent_detect;
@@ -65,8 +66,8 @@ pub use config::{
 };
 pub use document::{
     ATOMIC_SAVE_TEMP_MARKER, Document, DocumentId, DocumentTextSnapshot, LineEnding,
-    ReadOnlyPolicy, atomic_create_with, atomic_write, atomic_write_with, atomic_write_with_policy,
-    rope_contains_cr,
+    ReadOnlyPolicy, ReloadSpec, atomic_create_with, atomic_write, atomic_write_with,
+    atomic_write_with_policy, rope_contains_cr,
 };
 pub use editor_session::{EditorSession, FileView, LayoutNode, SavedAxis};
 pub use encoding::{

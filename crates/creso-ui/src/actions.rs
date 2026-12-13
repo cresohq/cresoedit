@@ -202,6 +202,8 @@ gpui_kit::actions!(
         #[derive(Eq)]
         CopyRelativePath,
         #[derive(Eq)]
+        OpenAsHex,
+        #[derive(Eq)]
         ShowLocalHistory,
         #[derive(Eq)]
         GitStageSelected,

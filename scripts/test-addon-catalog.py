@@ -6,6 +6,7 @@ import json
 import runpy
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 
@@ -42,6 +43,20 @@ def language(version="1.0.0"):
             "kind": "language",
         },
         "sha256": "d" * 64,
+    }
+
+
+def hex_editor(version="1.0.0"):
+    return {
+        "manifest": {
+            "id": "creso.hex-editor",
+            "name": "Hex Editor",
+            "description": "",
+            "version": version,
+            "api_version": 1,
+            "kind": "hex-editor",
+        },
+        "sha256": "e" * 64,
     }
 
 
@@ -99,6 +114,15 @@ class MergeTests(unittest.TestCase):
         renamed["manifest"]["name"] = "Other viewer"
         with self.assertRaisesRegex(ValueError, "share their manifest"):
             signer["merge"](empty(), [viewer("macos-aarch64", "a"), renamed])
+
+    def test_hex_editor_lives_in_its_own_list(self):
+        catalog = signer["merge"](empty(), [hex_editor(), language()])
+        [entry] = catalog["hex_editors"]
+        self.assertEqual(entry["manifest"]["kind"], "hex-editor")
+        self.assertEqual([item["manifest"]["id"] for item in catalog["releases"]], ["creso.language-rust"])
+        again = signer["merge"](copy.deepcopy(catalog), [hex_editor("1.0.1")])
+        self.assertEqual(len(again["hex_editors"]), 2)
+        self.assertEqual(signer["asset_name"](again, hex_editor("1.0.1")), "creso.hex-editor-1.0.1.zip")
 
     def test_asset_names(self):
         catalog = signer["merge"](empty(), [
@@ -176,6 +200,17 @@ class PackageTests(unittest.TestCase):
             self.assertEqual(archive.name, "test.upper-1.0.0.zip")
             package = publisher["read_entry"](archive.with_suffix(".json"))
             self.assertEqual(package.extra_assets(root / "extra"), [])
+
+    def test_hex_editor_packages_hold_only_the_manifest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = SCRIPTS.parent / "extensions/hex-editor/extension.toml"
+            archive = packager["package"](manifest, None, None, root / "out")
+            self.assertEqual(archive.name, "creso.hex-editor-1.0.0.zip")
+            with zipfile.ZipFile(archive) as package_file:
+                self.assertEqual(package_file.namelist(), ["extension.toml"])
+            with self.assertRaisesRegex(ValueError, "only extension.toml"):
+                packager["package"](manifest, None, root / "out" / archive.name, root / "other")
 
 
 if __name__ == "__main__":

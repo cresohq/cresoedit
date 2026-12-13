@@ -8,7 +8,7 @@ use creso_agents::{
     ChatMessage, ChatMessageRole, ContextAttachment, LocalSessionId, RewindConflict, RewindPlan,
     RewindResult,
 };
-use creso_core::{CoreError, Document, DocumentId, OpenEncoding};
+use creso_core::{CoreError, Document, DocumentId};
 use gpui_kit::component::input::TextareaState;
 use gpui_kit::{
     AppContext, AsyncWindowContext, Context, Entity, Focusable, PromptLevel, WeakEntity, Window,
@@ -465,7 +465,7 @@ fn load_restored_documents(
             ws.tabs
                 .documents()
                 .iter()
-                .filter_map(|doc| Some((doc.id(), doc.path()?.to_path_buf(), doc.encoding())))
+                .filter_map(|doc| Some((doc.id(), doc.path()?.to_path_buf(), doc.reload_spec())))
                 .collect::<Vec<_>>()
         })
         .unwrap_or_default();
@@ -479,14 +479,7 @@ fn load_restored_documents(
                             .canonicalize()
                             .is_ok_and(|path| restored.contains(&path))
                 })
-                .map(|(id, path, encoding)| {
-                    let preferred = OpenEncoding::Prefer(encoding);
-                    (
-                        id,
-                        path.clone(),
-                        Document::from_file_with(id, path, preferred),
-                    )
-                })
+                .map(|(id, path, spec)| (id, path.clone(), Document::reload(id, path, spec)))
                 .collect()
         },
     )

@@ -14,6 +14,8 @@ pub enum FileKind {
     Pdf,
     /// Video file played in a video tab.
     Video,
+    /// Raw bytes shown in a hex tab (a binary file, or a file the user opened as hex).
+    Hex,
 }
 
 impl FileKind {
@@ -45,6 +47,11 @@ impl FileKind {
     /// Returns `true` for video documents.
     pub const fn is_video(self) -> bool {
         matches!(self, Self::Video)
+    }
+
+    /// Returns `true` for hex documents.
+    pub const fn is_hex(self) -> bool {
+        matches!(self, Self::Hex)
     }
 
     /// Returns `true` when `path` has an SVG extension.
