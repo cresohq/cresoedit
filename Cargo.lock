@@ -1759,7 +1759,7 @@ dependencies = [
 
 [[package]]
 name = "creso-agents"
-version = "2.9.0"
+version = "3.0.0"
 dependencies = [
  "async-channel",
  "base64 0.22.1",
@@ -1785,7 +1785,7 @@ dependencies = [
 
 [[package]]
 name = "creso-app"
-version = "2.9.0"
+version = "3.0.0"
 dependencies = [
  "anyhow",
  "creso-core",
@@ -1808,7 +1808,7 @@ dependencies = [
 
 [[package]]
 name = "creso-core"
-version = "2.9.0"
+version = "3.0.0"
 dependencies = [
  "creso-ssh",
  "dirs 6.0.0",
@@ -1829,7 +1829,7 @@ dependencies = [
 
 [[package]]
 name = "creso-extension-api"
-version = "2.9.0"
+version = "3.0.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1837,7 +1837,7 @@ dependencies = [
 
 [[package]]
 name = "creso-extensions"
-version = "2.9.0"
+version = "3.0.0"
 dependencies = [
  "async-channel",
  "creso-core",
@@ -1861,7 +1861,7 @@ dependencies = [
 
 [[package]]
 name = "creso-git"
-version = "2.9.0"
+version = "3.0.0"
 dependencies = [
  "creso-core",
  "creso-ssh",
@@ -1874,7 +1874,7 @@ dependencies = [
 
 [[package]]
 name = "creso-github"
-version = "2.9.0"
+version = "3.0.0"
 dependencies = [
  "creso-core",
  "dirs 6.0.0",
@@ -1911,7 +1911,7 @@ dependencies = [
 
 [[package]]
 name = "creso-history"
-version = "2.9.0"
+version = "3.0.0"
 dependencies = [
  "creso-core",
  "creso-git",
@@ -1957,7 +1957,7 @@ dependencies = [
 
 [[package]]
 name = "creso-media"
-version = "2.9.0"
+version = "3.0.0"
 dependencies = [
  "creso-core",
  "proptest",
@@ -1983,7 +1983,7 @@ dependencies = [
 
 [[package]]
 name = "creso-pilot"
-version = "2.9.0"
+version = "3.0.0"
 dependencies = [
  "creso-agents",
  "creso-core",
@@ -2000,7 +2000,7 @@ dependencies = [
 
 [[package]]
 name = "creso-projects"
-version = "2.9.0"
+version = "3.0.0"
 dependencies = [
  "creso-core",
  "creso-ssh",
@@ -2024,7 +2024,7 @@ dependencies = [
 
 [[package]]
 name = "creso-remote"
-version = "2.9.0"
+version = "3.0.0"
 dependencies = [
  "async-channel",
  "axum",
@@ -2052,7 +2052,7 @@ dependencies = [
 
 [[package]]
 name = "creso-speech"
-version = "2.9.0"
+version = "3.0.0"
 dependencies = [
  "dirs 6.0.0",
  "espeak-rs",
@@ -2069,7 +2069,7 @@ dependencies = [
 
 [[package]]
 name = "creso-ssh"
-version = "2.9.0"
+version = "3.0.0"
 dependencies = [
  "dirs 6.0.0",
  "proptest",
@@ -2094,7 +2094,7 @@ dependencies = [
 
 [[package]]
 name = "creso-terminal"
-version = "2.9.0"
+version = "3.0.0"
 dependencies = [
  "creso-core",
  "creso-ssh",
@@ -2107,7 +2107,7 @@ dependencies = [
 
 [[package]]
 name = "creso-ui"
-version = "2.9.0"
+version = "3.0.0"
 dependencies = [
  "async-channel",
  "async-signal",
@@ -2150,7 +2150,7 @@ dependencies = [
 
 [[package]]
 name = "creso-update"
-version = "2.9.0"
+version = "3.0.0"
 dependencies = [
  "creso-core",
  "semver",
@@ -2165,7 +2165,7 @@ dependencies = [
 
 [[package]]
 name = "creso-workbook"
-version = "2.9.0"
+version = "3.0.0"
 dependencies = [
  "calamine",
  "cfb",
