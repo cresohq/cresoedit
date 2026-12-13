@@ -7,6 +7,8 @@ use sha2::{Digest, Sha256};
 use thiserror::Error;
 use ureq::{Agent, Body};
 
+use crate::paging::{FOLDERS_PER_PAGE, PagePlan, plan_page};
+
 const NOTE_FIELDS: &str = "title,body,markup_language,deleted_time,encryption_applied,is_locked";
 
 #[derive(Debug, Error)]
@@ -99,7 +101,7 @@ impl Note {
             "md"
         };
         Response::Document {
-            title: label(self.title),
+            title: label(&self.title),
             language: language.into(),
             text: self.body,
             revision,
@@ -151,24 +153,41 @@ impl Joplin {
             });
         }
 
-        let mut items = if page == 1 {
-            let folders: Vec<Folder> = self.get(
-                "folders",
-                [("as_tree", "1"), ("fields", "id,title,parent_id")],
-            )?;
-            folder_items(folders, parent).ok_or(JoplinError::NotFound)?
-        } else {
-            Vec::new()
-        };
-        let has_more = if let Some(id) = parent {
-            let id = item_id(id)?;
-            let notes: Page<Summary> = self.get(&format!("folders/{id}/notes"), paging)?;
-            items.extend(notes.items.into_iter().map(document_item));
-            notes.has_more
-        } else {
-            false
-        };
-        Ok(Response::List { items, has_more })
+        let folders: Vec<Folder> = self.get(
+            "folders",
+            [("as_tree", "1"), ("fields", "id,title,parent_id")],
+        )?;
+        let folders = folder_items(folders, parent).ok_or(JoplinError::NotFound)?;
+        match plan_page(folders.len(), page) {
+            PagePlan::Folders { skip, more } => Ok(Response::List {
+                has_more: more || parent.is_some(),
+                items: folders
+                    .into_iter()
+                    .skip(skip)
+                    .take(FOLDERS_PER_PAGE)
+                    .collect(),
+            }),
+            PagePlan::Notes(note_page) => {
+                let Some(id) = parent else {
+                    return Ok(Response::List {
+                        items: Vec::new(),
+                        has_more: false,
+                    });
+                };
+                let id = item_id(id)?;
+                let note_page = note_page.to_string();
+                let paging = [
+                    ("fields", "id,title"),
+                    ("limit", "50"),
+                    ("page", note_page.as_str()),
+                ];
+                let notes: Page<Summary> = self.get(&format!("folders/{id}/notes"), paging)?;
+                Ok(Response::List {
+                    items: notes.items.into_iter().map(document_item).collect(),
+                    has_more: notes.has_more,
+                })
+            }
+        }
     }
 
     pub(crate) fn open(&self, id: &str) -> Result<Response, JoplinError> {
@@ -276,7 +295,7 @@ fn folder_items(folders: Vec<Folder>, parent: Option<&str>) -> Option<Vec<Item>>
             .into_iter()
             .map(|folder| Item {
                 id: folder.summary.id,
-                label: label(folder.summary.title),
+                label: label(&folder.summary.title),
                 kind: ItemKind::Folder,
             })
             .collect(),
@@ -296,16 +315,31 @@ fn find_children(folders: Vec<Folder>, id: &str) -> Option<Vec<Folder>> {
 fn document_item(note: Summary) -> Item {
     Item {
         id: note.id,
-        label: label(note.title),
+        label: label(&note.title),
         kind: ItemKind::Document,
     }
 }
 
-fn label(title: String) -> String {
-    if title.trim().is_empty() {
+/// Longest label CresoEdit accepts, in UTF-8 bytes.
+const MAX_LABEL: usize = 1024;
+
+/// A sidebar label for `title`: one line, at most [`MAX_LABEL`] bytes, never empty.
+fn label(title: &str) -> String {
+    let single_line: String = title
+        .chars()
+        .map(|ch| if ch.is_control() { ' ' } else { ch })
+        .collect();
+    let mut label = String::new();
+    for ch in single_line.trim().chars() {
+        if label.len() + ch.len_utf8() > MAX_LABEL {
+            break;
+        }
+        label.push(ch);
+    }
+    if label.trim().is_empty() {
         "Untitled".into()
     } else {
-        title
+        label
     }
 }
 
@@ -394,5 +428,13 @@ mod tests {
             );
         }
         Ok(())
+    }
+
+    #[test]
+    fn labels_are_single_bounded_lines() {
+        assert_eq!(label("a\tb\nc"), "a b c");
+        assert_eq!(label(" \n "), "Untitled");
+        let long = label(&"é".repeat(600));
+        assert!(long.len() <= MAX_LABEL && long.chars().all(|ch| ch == 'é'));
     }
 }

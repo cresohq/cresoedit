@@ -5,6 +5,10 @@ new version heading.
 
 ## Unreleased
 
+- Changed: **Joplin** 2.0.0 is a regular Rust extension and works as before: browse notebooks, search, open, edit and save notes from the sidebar. The token you entered for the old version keeps working. Update it under **Extensions**; the old 1.0.0 package is shown as replaced by a newer version.
+
+- New: Rust extensions with a document sidebar can ask for a token or password (`credential_help`). CresoEdit stores it and sends it only to that sidebar. See [Build an extension](docs/extension-api.md#virtual-documents).
+
 - Fixed: Closing an extension or its tab now also ends the helper programs it started, such as `gh` or `ssh` for GitHub Stars. Before, they could keep running until they finished on their own.
 
 ## 3.0.0

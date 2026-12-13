@@ -140,14 +140,9 @@ until you install the standalone extension.
 
 ## Install Joplin
 
-Install **Joplin** under **Extensions**. The signed package uses the same local account and Web Clipper token as a manually installed build. Then open the Joplin icon in the sidebar.
+Install **Joplin** under **Extensions**, then open the Joplin icon in the sidebar. In Joplin Desktop, enable the Web Clipper service. Copy the authorization token from the Web Clipper settings into the Joplin panel in CresoEdit and click **Connect**. A token you entered for an earlier version keeps working.
 
-For development you can also install Joplin locally.
-
-1. In CresoEdit open **Extensions → Open extensions folder**. On macOS the folder is `~/Library/Application Support/cresoedit/extensions`.
-2. From the CresoEdit repository run `bash scripts/package-joplin-extension.sh`. Copy the generated folder `target/extensions/creso.joplin` into the opened extensions folder.
-3. In CresoEdit under **Extensions**, click **Reload extensions**. The Joplin icon appears next to Search and Git.
-4. In Joplin Desktop, enable the Web Clipper service. Copy the authorization token from the Web Clipper settings into the Joplin panel in CresoEdit and click **Connect**.
+Joplin is a regular `extension` with a document sidebar ([manifest](joplin/extension.toml)). To try a build of your own, run `bash scripts/package-joplin-extension.sh` and choose the ZIP from `target/addons` under **Extensions → Install Trusted Native ZIP…**. Only install code you trust. Installed 1.0.0 packages, which used a document-provider format of their own, are listed as retired and stay on disk until you update or remove them.
 
 Pick a notebook or enter a search query and press Enter. Clicking a note opens its text as an editor tab. Saving follows the IDE setting **Instant autosave** (otherwise `⌘S`). Joplin Desktop must be running and handles sync. If the note text changed in Joplin since you opened it, CresoEdit reports a conflict and keeps your local edits in the tab.
 
@@ -254,7 +249,7 @@ CresoEdit verifies the signature with the embedded public key and each ZIP again
 
 In the download repository, start a build under **Actions → Publish Extension**. Provide the extension (`color-picker`, `image-editor`, `pdf-viewer`, `joplin`, `github-stars`, `hex-editor`, `tables`, or e.g. `python`), the language package version, and the verified CresoEdit source revision. The workflow builds and publishes the package.
 
-Newer extension kinds appear under their own optional signed lists (`image_tools`, `paged_documents`, `extensions`) so older CresoEdit clients can continue reading `releases`.
+Newer extension kinds appear under their own optional signed lists (`image_tools`, `paged_documents`, `extensions`) so older CresoEdit clients can continue reading `releases`. Extensions with `credential_help` go to `credential_extensions`: CresoEdit 3.0 cannot ask for their credential, so it keeps offering the older version.
 
 ### Platform packages
 
