@@ -56,6 +56,12 @@ fn credential_help_and_icons_belong_to_a_document_sidebar() {
         .replace(JOPLIN, "example.tool")
         + "credential_help = \"Token\"\n";
     assert!(parse_manifest(&image_tool).is_err());
+    // An icon from a newer version falls back to the puzzle.
+    let future = text.replace("\"notebook\"", "\"rocket\"");
+    assert!(
+        parse_manifest(&future)
+            .is_ok_and(|manifest| manifest.document_icon == Some(ExtensionIcon::Puzzle))
+    );
 }
 
 #[test]

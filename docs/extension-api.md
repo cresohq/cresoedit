@@ -80,7 +80,7 @@ Use a publisher-qualified package ID and short local command IDs. Each segment u
 
 ## Protocol v1
 
-The host reads the manifest during discovery and extracts the executable on first use. A user action starts a process on a background executor with a cleared environment. Each invocation receives one versioned JSON envelope on stdin, replies on stdout and exits. The [SDK](../crates/creso-extension-api/src/extension.rs) handles this exchange. Keep logs off stdout. Each action has a 10-second timeout. Encoded requests and responses are limited to 16 MiB each. Store durable state explicitly if needed. No process state carries over between requests.
+The host reads the manifest during discovery and extracts the executable on first use. A user action starts a process on a background executor with a cleared environment. Each invocation receives one versioned JSON envelope on stdin, replies on stdout and exits. The [SDK](../crates/creso-extension-api/src/extension.rs) handles this exchange. Keep logs off stdout. Each command has a 10-second timeout, each document action (list, open, save) 25 seconds. Encoded requests and responses are limited to 16 MiB each. Store durable state explicitly if needed. No process state carries over between requests.
 
 ### Commands and status buttons
 

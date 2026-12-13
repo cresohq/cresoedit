@@ -580,5 +580,12 @@ fn joplin_two_comes_from_the_credential_section_next_to_the_retired_one() -> Res
     assert!(newest.manifest.compatible());
     assert!(newest.manifest.credential_help.is_some());
     assert!(!old.manifest.compatible(), "1.0.0 is retired");
+    // In the list CresoEdit 3.0 reads, it would be installed without a credential prompt.
+    let misplaced = check(
+        &json!({"schema": 1, "releases": [], "extensions": [&current]}),
+        &platform,
+    )?;
+    assert!(misplaced.releases.is_empty());
+    assert_eq!(misplaced.rejected.len(), 1);
     Ok(())
 }

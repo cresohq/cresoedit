@@ -291,20 +291,36 @@ fn verify(
     }
     let mut rejected = Vec::new();
     let mut entries = Vec::new();
+    // The flag marks the list for extensions that declare `credential_help`: they must be there
+    // and nowhere else, because CresoEdit 3.0 reads the other lists and cannot ask for one.
     let lists = [
-        (catalog.releases, None),
-        (catalog.image_tools, Some(AddonKind::ImageTool)),
-        (catalog.paged_documents, Some(AddonKind::PagedDocument)),
-        (catalog.hex_editors, Some(AddonKind::HexEditor)),
-        (catalog.tables, Some(AddonKind::Tables)),
-        (catalog.github_stars, Some(AddonKind::GithubStars)),
-        (catalog.extensions, Some(AddonKind::Extension)),
-        (catalog.credential_extensions, Some(AddonKind::Extension)),
+        (catalog.releases, None, false),
+        (catalog.image_tools, Some(AddonKind::ImageTool), false),
+        (
+            catalog.paged_documents,
+            Some(AddonKind::PagedDocument),
+            false,
+        ),
+        (catalog.hex_editors, Some(AddonKind::HexEditor), false),
+        (catalog.tables, Some(AddonKind::Tables), false),
+        (catalog.github_stars, Some(AddonKind::GithubStars), false),
+        (catalog.extensions, Some(AddonKind::Extension), false),
+        (
+            catalog.credential_extensions,
+            Some(AddonKind::Extension),
+            true,
+        ),
     ];
-    for (list, kind) in lists {
+    for (list, kind, credential_list) in lists {
         for value in list {
             let id = entry_label(&value);
             match parse_entry(value, kind) {
+                Ok(entry) if credential_list != entry.manifest.credential_help.is_some() => {
+                    rejected.push((
+                        id,
+                        AddonError::Invalid("extension in the wrong catalog list"),
+                    ));
+                }
                 Ok(entry) => entries.push(entry),
                 Err(error) => rejected.push((id, error)),
             }

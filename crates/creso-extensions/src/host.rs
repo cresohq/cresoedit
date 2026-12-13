@@ -77,9 +77,11 @@ struct Manifest {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ExtensionIcon {
-    #[default]
-    Puzzle,
     Notebook,
+    /// Also used for icon names this version does not know yet.
+    #[default]
+    #[serde(other)]
+    Puzzle,
 }
 
 /// A validated extension installed in the user's extensions folder.

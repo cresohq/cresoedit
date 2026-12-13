@@ -4,6 +4,7 @@
 //! entered (`credential_help` in the manifest) with every document request.
 
 mod client;
+mod paging;
 
 use client::{Joplin, JoplinError};
 use creso_extension_api::extension::{self, Effect, Event, Secret};

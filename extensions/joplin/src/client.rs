@@ -7,6 +7,8 @@ use sha2::{Digest, Sha256};
 use thiserror::Error;
 use ureq::{Agent, Body};
 
+use crate::paging::{FOLDERS_PER_PAGE, PagePlan, plan_page};
+
 const NOTE_FIELDS: &str = "title,body,markup_language,deleted_time,encryption_applied,is_locked";
 
 #[derive(Debug, Error)]
@@ -151,24 +153,41 @@ impl Joplin {
             });
         }
 
-        let mut items = if page == 1 {
-            let folders: Vec<Folder> = self.get(
-                "folders",
-                [("as_tree", "1"), ("fields", "id,title,parent_id")],
-            )?;
-            folder_items(folders, parent).ok_or(JoplinError::NotFound)?
-        } else {
-            Vec::new()
-        };
-        let has_more = if let Some(id) = parent {
-            let id = item_id(id)?;
-            let notes: Page<Summary> = self.get(&format!("folders/{id}/notes"), paging)?;
-            items.extend(notes.items.into_iter().map(document_item));
-            notes.has_more
-        } else {
-            false
-        };
-        Ok(Response::List { items, has_more })
+        let folders: Vec<Folder> = self.get(
+            "folders",
+            [("as_tree", "1"), ("fields", "id,title,parent_id")],
+        )?;
+        let folders = folder_items(folders, parent).ok_or(JoplinError::NotFound)?;
+        match plan_page(folders.len(), page) {
+            PagePlan::Folders { skip, more } => Ok(Response::List {
+                has_more: more || parent.is_some(),
+                items: folders
+                    .into_iter()
+                    .skip(skip)
+                    .take(FOLDERS_PER_PAGE)
+                    .collect(),
+            }),
+            PagePlan::Notes(note_page) => {
+                let Some(id) = parent else {
+                    return Ok(Response::List {
+                        items: Vec::new(),
+                        has_more: false,
+                    });
+                };
+                let id = item_id(id)?;
+                let note_page = note_page.to_string();
+                let paging = [
+                    ("fields", "id,title"),
+                    ("limit", "50"),
+                    ("page", note_page.as_str()),
+                ];
+                let notes: Page<Summary> = self.get(&format!("folders/{id}/notes"), paging)?;
+                Ok(Response::List {
+                    items: notes.items.into_iter().map(document_item).collect(),
+                    has_more: notes.has_more,
+                })
+            }
+        }
     }
 
     pub(crate) fn open(&self, id: &str) -> Result<Response, JoplinError> {
