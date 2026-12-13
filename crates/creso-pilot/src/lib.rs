@@ -23,6 +23,7 @@ pub mod settings;
 pub mod stop_reason;
 pub mod store;
 pub mod thinking;
+pub mod turn_end;
 
 pub use archive::{ArchiveOp, MAX_ARCHIVED, apply_archive_op, can_restore, waiting_on_user};
 pub use continuation::{ChatStart, NewChat, StartFacts, keeps_chat, plan_chat_start};
@@ -52,6 +53,7 @@ pub use thinking::{
     PilotThinking, ThinkingChoice, config_with_thinking, model_thought_options, resolve_thinking,
     thinking_choices,
 };
+pub use turn_end::{TurnFacts, TurnVerdict, judge_turn};
 
 /// Label the Pilot sets while it works on an issue.
 pub const WORKING_LABEL: &str = "agent:working";

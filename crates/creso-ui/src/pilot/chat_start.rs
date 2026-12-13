@@ -8,12 +8,24 @@
 use creso_agents::ProviderId;
 use creso_pilot::{
     ChatStart, DEFAULT_WORKFLOW, NewChat, PilotSettings, PilotState, RunPhase, StartFacts,
-    expand_prompt, limit_resume_prompt, plan_chat_start,
+    TurnFacts, TurnVerdict, expand_prompt, judge_turn, limit_resume_prompt, plan_chat_start,
 };
 use gpui_kit::{App, Context};
 
 use super::project::{CurrentRun, PilotProject};
-use crate::agent_registry::AgentRegistry;
+use crate::agent_registry::{AgentRegistry, TurnEnd};
+
+/// How the Pilot handles the end of the agent's turn. A usage limit keeps the chat, so the
+/// provider continues it once the limit resets.
+pub(super) fn turn_verdict(end: &TurnEnd) -> TurnVerdict {
+    let facts = TurnFacts {
+        ok: end.ok,
+        error: end.error.as_deref(),
+        final_text: &end.final_text,
+        limited_until: end.limited_until,
+    };
+    judge_turn(&facts, &jiff::ZonedDateTime::now())
+}
 
 /// Which earlier chat a [`Resume`] continues.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
