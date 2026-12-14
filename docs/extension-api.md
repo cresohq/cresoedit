@@ -512,6 +512,22 @@ environment = ["HOME", "PATH", "SSH_AUTH_SOCK"]
 
 Names are uppercase, at most 16 per package. Each variable is passed only when it is set for CresoEdit. `PATH` is CresoEdit's search path, which also covers Homebrew and `~/.local/bin` when the app was started from the desktop. This list is no sandbox: it only keeps the default small and shows the need in the manifest. Document sidebars keep an empty environment.
 
+## Capabilities
+
+Declare what your extension can do besides working on the document CresoEdit opens with it. CresoEdit shows the declaration in the trust dialog (**Install Trusted Native ZIP…**, **Install from URL…**, installing from the catalog) and under **Details** in **Extensions**, together with the commands, views, editors, document search and language tools the extension adds:
+
+```toml
+[capabilities]
+processes = ["gh", "git"]          # programs it starts
+network = "api.github.com"          # network access
+files = "caches results in the cache folder"   # files besides the opened document
+secrets = true                      # stored tokens or passwords
+```
+
+Each key is optional and takes `true`, `false` (the same as leaving it out), a reason of at most 100 bytes on one line, or a list of 1 to 8 entries of at most 64 bytes each. An empty `[capabilities]` table says the extension needs nothing beyond the opened document; without the table, CresoEdit says the extension does not declare what it can do. Only native packages may declare capabilities.
+
+The declaration is information, not a sandbox: native extensions run with your user permissions, and the dialog says so. CresoEdit adds what it can tell from the manifest itself: `credential_help` and settings of type `secret` imply `secrets`, marked **(not declared)** when the table does not list it. An update is never installed silently when it adds a capability, a new entry (for example another program), or `true` where entries were listed, when it drops the `[capabilities]` table, or when it turns a package that ran no native code into a native one: CresoEdit asks again and marks what changed. A first declaration by an extension that had none only narrows what it said before, so it does not ask.
+
 ## Compatibility
 
 `api_version` in `extension.toml` names the version of the general extension API (`kind = "extension"`, [`extension::VERSION`](../crates/creso-extension-api/src/extension.rs)) the package was built for. CresoEdit keeps extensions built for older versions working, so you do not have to republish after every app update.

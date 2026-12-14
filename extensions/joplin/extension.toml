@@ -8,3 +8,7 @@ platform = "macos-aarch64"
 document_search = "Search Joplin notes…"
 document_icon = "notebook"
 credential_help = "In Joplin Desktop, enable the Web Clipper service and copy its authorization token from the Web Clipper settings."
+
+[capabilities]
+network = "Joplin Web Clipper on this computer (127.0.0.1)"
+secrets = "Joplin Web Clipper token"

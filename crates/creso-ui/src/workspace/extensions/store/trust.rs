@@ -3,11 +3,14 @@
 //! from a release. Every path reads the package in the background, shows the same trust dialog,
 //! and stores the package only when the user accepts it.
 
+use std::sync::Arc;
+
 use creso_extensions::addons::{
-    AddonError, AddonManifest, AddonStore, PendingInstall, ReleaseSource,
+    AddonError, AddonManifest, AddonStore, PendingInstall, Release, ReleaseSource,
 };
 use gpui_kit::{Context, PromptLevel, Window};
 
+use super::disclosure::Disclosure;
 use crate::workspace::CresoWorkspace;
 
 /// What the trust dialog asks for.
@@ -17,10 +20,23 @@ pub(super) enum TrustAction {
     Update,
 }
 
-/// Title, detail, and confirm button of the trust dialog.
+/// Where the package comes from.
+#[derive(Debug, Clone, Copy)]
+pub(super) enum Origin<'a> {
+    /// A ZIP file the user chose.
+    Zip,
+    /// The GitHub releases of a repository.
+    Release(&'a ReleaseSource),
+    /// The signed CresoEdit catalog.
+    Catalog,
+}
+
+/// Title, detail, and confirm button of the trust dialog. `installed` is the version it
+/// replaces: capabilities it did not have are marked new.
 pub(super) fn trust_prompt(
     manifest: &AddonManifest,
-    source: Option<&ReleaseSource>,
+    installed: Option<&AddonManifest>,
+    origin: Origin<'_>,
     action: TrustAction,
 ) -> (String, String, &'static str) {
     let (title, button) = match action {
@@ -33,19 +49,70 @@ pub(super) fn trust_prompt(
             "Update",
         ),
     };
-    let origin = source.map_or_else(
-        || "From a ZIP file on this computer.".to_owned(),
-        |source| format!("From the GitHub releases of {}.", source.label()),
-    );
-    let detail = if manifest.kind.is_native() {
+    let origin = match origin {
+        Origin::Zip => "From a ZIP file on this computer.".to_owned(),
+        Origin::Release(source) => format!("From the GitHub releases of {}.", source.label()),
+        Origin::Catalog => "From the CresoEdit extension catalog.".to_owned(),
+    };
+    let summary = if manifest.kind.is_native() {
         format!(
-            "{origin} {} ({}) runs as a program with your user permissions: it can read and change your files and use the network. Only continue if you trust its author.",
+            "{origin} {} ({}) runs as a program with your user permissions. Only continue if you trust its author.",
             manifest.name, manifest.id
         )
     } else {
         format!("{origin} Package {}.", manifest.id)
     };
+    let disclosure = Disclosure::of(manifest, installed).text();
+    let detail = if disclosure.is_empty() {
+        summary
+    } else {
+        format!("{summary}\n\n{disclosure}")
+    };
     (title, detail, button)
+}
+
+/// The installed manifest of `id`, which an install would replace.
+fn installed_manifest(ws: &CresoWorkspace, id: &str) -> Option<AddonManifest> {
+    ws.extensions
+        .addons
+        .find(id)
+        .map(|addon| addon.manifest.clone())
+}
+
+/// Installs or updates `release` from the catalog. A native package asks first, and an update
+/// asks again only when it adds a capability.
+pub(super) fn install_from_catalog(
+    ws: &mut CresoWorkspace,
+    release: Release,
+    window: &mut Window,
+    cx: &mut Context<'_, CresoWorkspace>,
+) {
+    let Some(catalog) = ws.extensions.addons.catalog.as_ref().map(Arc::clone) else {
+        return;
+    };
+    let installed = installed_manifest(ws, &release.manifest.id);
+    let ask = release.manifest.kind.is_native()
+        && installed
+            .as_ref()
+            .is_none_or(|installed| release.manifest.trust_change(installed).is_some());
+    if !ask {
+        ws.change_addons(window, cx, move |store| store.install(&catalog, &release));
+        return;
+    }
+    let action = if installed.is_some() {
+        TrustAction::Update
+    } else {
+        TrustAction::Install
+    };
+    let prompt = trust_prompt(
+        &release.manifest,
+        installed.as_ref(),
+        Origin::Catalog,
+        action,
+    );
+    confirm(prompt, window, cx, move |store| {
+        store.install(&catalog, &release)
+    });
 }
 
 /// Reads a package with `prepare` in the background, then asks for trust and installs it.
@@ -72,12 +139,13 @@ pub(super) fn prepare_trusted_install(
             .spawn(async move { prepare(&AddonStore::for_user()?) })
             .await;
         let _ = this.update_in(cx, |ws, window, cx| {
-            let state = &mut ws.extensions.addons;
-            state.preparing = None;
+            ws.extensions.addons.preparing = None;
             match result {
-                Ok(Some(pending)) => ask_trust(pending, action, window, cx),
-                Ok(None) => state.notice = Some("The extension is up to date.".into()),
-                Err(error) => state.local_error = Some(error.to_string()),
+                Ok(Some(pending)) => ask_trust(ws, pending, action, window, cx),
+                Ok(None) => {
+                    ws.extensions.addons.notice = Some("The extension is up to date.".into());
+                }
+                Err(error) => ws.extensions.addons.local_error = Some(error.to_string()),
             }
             cx.notify();
         });
@@ -87,12 +155,33 @@ pub(super) fn prepare_trusted_install(
 
 /// Shows the trust dialog for `pending` and installs it when accepted.
 fn ask_trust(
+    ws: &CresoWorkspace,
     pending: PendingInstall,
     action: TrustAction,
     window: &mut Window,
     cx: &mut Context<'_, CresoWorkspace>,
 ) {
-    let (title, detail, button) = trust_prompt(pending.manifest(), pending.source(), action);
+    let installed = installed_manifest(ws, &pending.manifest().id);
+    // A ZIP or link for an installed extension replaces it.
+    let action = if installed.is_some() {
+        TrustAction::Update
+    } else {
+        action
+    };
+    let origin = pending.source().map_or(Origin::Zip, Origin::Release);
+    let prompt = trust_prompt(pending.manifest(), installed.as_ref(), origin, action);
+    confirm(prompt, window, cx, move |store| {
+        store.install_pending(pending)
+    });
+}
+
+/// Asks with `prompt` (title, detail, button) and runs `install` when the user accepts.
+fn confirm(
+    (title, detail, button): (String, String, &'static str),
+    window: &mut Window,
+    cx: &mut Context<'_, CresoWorkspace>,
+    install: impl FnOnce(&AddonStore) -> Result<(), AddonError> + Send + 'static,
+) {
     let answer = window.prompt(
         PromptLevel::Warning,
         &title,
@@ -105,7 +194,7 @@ fn ask_trust(
             return;
         }
         let _ = this.update_in(cx, |ws, window, cx| {
-            ws.change_addons(window, cx, move |store| store.install_pending(pending));
+            ws.change_addons(window, cx, install);
         });
     })
     .detach();
@@ -162,7 +251,7 @@ pub(super) fn check_release_update(
 mod tests {
     use creso_extensions::addons::{AddonManifest, ReleaseSource};
 
-    use super::{TrustAction, trust_prompt};
+    use super::{Origin, TrustAction, trust_prompt};
 
     fn manifest(kind: &str) -> serde_json::Result<AddonManifest> {
         serde_json::from_str(&format!(
@@ -177,16 +266,28 @@ mod tests {
             repository: "creso-hello".into(),
         };
         let native = manifest("extension")?;
-        let (title, detail, button) = trust_prompt(&native, Some(&source), TrustAction::Install);
+        let (title, detail, button) = trust_prompt(
+            &native,
+            None,
+            Origin::Release(&source),
+            TrustAction::Install,
+        );
         assert_eq!(title, "Install “Hello” 1.2.0?");
         assert_eq!(button, "Install");
         assert!(detail.starts_with("From the GitHub releases of some-one/creso-hello."));
         assert!(detail.contains("your user permissions"));
-        let (title, detail, button) = trust_prompt(&native, None, TrustAction::Update);
+        let (title, detail, button) = trust_prompt(&native, None, Origin::Zip, TrustAction::Update);
         assert_eq!(title, "Update “Hello” to 1.2.0?");
         assert_eq!(button, "Update");
         assert!(detail.starts_with("From a ZIP file on this computer."));
-        let (_, detail, _) = trust_prompt(&manifest("editor")?, None, TrustAction::Install);
+        assert!(detail.contains("Does not declare what else it can do."));
+        assert!(detail.contains("not sandboxed"));
+        let (_, detail, _) = trust_prompt(
+            &manifest("editor")?,
+            None,
+            Origin::Catalog,
+            TrustAction::Install,
+        );
         assert!(!detail.contains("permissions"));
         Ok(())
     }

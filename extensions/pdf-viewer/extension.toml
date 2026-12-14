@@ -6,3 +6,6 @@ api_version = 1
 kind = "paged-document"
 platform = "macos-aarch64"
 document_formats = ["pdf"]
+
+# Works only on the document CresoEdit opens with it.
+[capabilities]

@@ -1,19 +1,22 @@
 mod commands;
 pub(crate) use commands::StatusCommand;
 mod community;
+mod details;
 mod developer;
+mod disclosure;
 mod filter;
 mod languages;
 mod manage;
 mod remove;
 mod trust;
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use creso_extensions::Extension;
 use creso_extensions::addons::{
-    AddonError, AddonKind, AddonManifest, AddonRuntime, AddonStore, COLOR_PICKER, EditorAccess,
-    Incompatibility, InstalledAddon, Inventory, Release, StoreCatalog,
+    AddonError, AddonKind, AddonManifest, AddonRuntime, AddonStore, COLOR_PICKER, Incompatibility,
+    InstalledAddon, Inventory, Release, StoreCatalog,
 };
 use creso_extensions::color_api::ColorProvider;
 use gpui_kit::component::button::Button;
@@ -25,7 +28,7 @@ use gpui_kit::{
 };
 
 use super::super::CresoWorkspace;
-use super::panel::{NATIVE_EXTENSION_PERMISSIONS, extension_row, message};
+use super::panel::{extension_row, message};
 pub(super) use commands::run as run_command;
 pub(super) use developer::{load_extension_folder, render_url_field, toggle_url_field};
 pub(super) use filter::matches_query;
@@ -65,6 +68,8 @@ pub(super) struct Addons {
     url: Entity<InputState>,
     url_open: bool,
     _url_sub: Subscription,
+    /// Extensions whose details (what they can do and add) are open.
+    expanded: HashSet<String>,
 }
 
 impl Addons {
@@ -112,6 +117,7 @@ impl Addons {
             url,
             url_open: false,
             _url_sub: url_sub,
+            expanded: HashSet::new(),
         }
     }
 
@@ -554,9 +560,18 @@ impl CresoWorkspace {
                     .is_none_or(|current| release.manifest.version > current.manifest.version)
         });
         let offered = remote.map_or(manifest, |release| &release.manifest);
-        let mut details = Self::render_addon_details(manifest, offered, uses_unmanaged_package, cx);
+        let expanded = self.extensions.addons.expanded.contains(&id);
+        let mut details = details::render(
+            manifest,
+            offered,
+            installed.map(|addon| &addon.manifest),
+            uses_unmanaged_package,
+            expanded,
+            cx,
+        );
         details =
             details.children(release.and_then(|release| community::render_community(release, cx)));
+        actions = actions.child(details::render_toggle(&id, expanded, cx));
         if let Some(release) = remote {
             let release = release.clone();
             actions = actions.child(
@@ -565,13 +580,7 @@ impl CresoWorkspace {
                     .label(if is_installed { "Update" } else { "Install" })
                     .disabled(busy)
                     .on_click(cx.listener(move |ws, _, window, cx| {
-                        if let Some(catalog) = &ws.extensions.addons.catalog {
-                            let catalog = Arc::clone(catalog);
-                            let release = release.clone();
-                            ws.change_addons(window, cx, move |store| {
-                                store.install(&catalog, &release)
-                            });
-                        }
+                        trust::install_from_catalog(ws, release.clone(), window, cx);
                     })),
             );
         } else if installed.is_none()
@@ -628,36 +637,5 @@ impl CresoWorkspace {
             is_installed.then_some("Installed")
         };
         extension_row(manifest.name.clone(), status, details, actions, cx)
-    }
-
-    fn render_addon_details(
-        manifest: &AddonManifest,
-        offered: &AddonManifest,
-        uses_unmanaged_package: bool,
-        cx: &Context<'_, Self>,
-    ) -> Div {
-        let version = if uses_unmanaged_package {
-            format!("{} · Catalog version {}", manifest.id, manifest.version)
-        } else {
-            format!("{} · {}", manifest.id, manifest.version)
-        };
-        let mut row = div()
-            .flex()
-            .flex_col()
-            .child(message(&manifest.description, cx))
-            .child(message(&version, cx));
-        match offered.maximum_access() {
-            EditorAccess::None => {}
-            EditorAccess::ReadSelection => {
-                row = row.child(message("Reads the selection when run.", cx));
-            }
-            EditorAccess::EditSelection => {
-                row = row.child(message("Reads and edits the selection when run.", cx));
-            }
-        }
-        if offered.kind.is_native() {
-            row = row.child(message(NATIVE_EXTENSION_PERMISSIONS, cx));
-        }
-        row
     }
 }

@@ -1,5 +1,6 @@
 //! Platform-independent add-on inventory and package installation.
 
+mod capabilities;
 mod catalog;
 pub mod command_menus;
 mod development;
@@ -41,6 +42,10 @@ use crate::ExtensionError;
 use crate::color_api::ColorProvider;
 use crate::editor_api::{CommandError, EditorPlugin};
 
+pub use capabilities::{
+    Capabilities, Capability, CapabilityKind, CapabilityReport, Declared, NOT_SANDBOXED,
+    TrustChange,
+};
 pub use catalog::{CatalogSource, Release, StoreCatalog, is_community_id};
 pub use creso_extension_api::paged::DocumentFormat;
 pub use development::DevelopmentError;

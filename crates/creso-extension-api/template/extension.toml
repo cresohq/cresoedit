@@ -16,3 +16,8 @@ id = "hello"
 label = "Say Hello"
 access = "read-selection"
 keybinding = "cmd-alt-h"
+
+# What the extension does besides working on the opened document, shown before anyone installs
+# it, for example `processes = ["git"]` or `network = "api.example.com"`. Empty: nothing else.
+# See "Capabilities" in docs/extension-api.md.
+[capabilities]

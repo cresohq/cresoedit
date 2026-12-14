@@ -12,3 +12,6 @@ title = "Image Editor"
 extensions = ["png", "jpg", "jpeg"]
 surface = "canvas"
 default = false
+
+[capabilities]
+files = "writes copies where you choose with Save As…"

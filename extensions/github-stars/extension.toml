@@ -15,3 +15,9 @@ id = "stars"
 kind = "status"
 title = "GitHub Stars"
 when = ["project"]
+
+[capabilities]
+processes = ["gh", "git", "ssh"]
+network = "GitHub, through gh"
+files = "caches star counts in the cache folder"
+secrets = "your GitHub CLI sign-in, through gh"

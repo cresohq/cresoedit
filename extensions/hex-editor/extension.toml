@@ -10,3 +10,6 @@ platform = "linux-x86_64"
 id = "hex"
 title = "Hex Editor"
 binary = true
+
+# Works only on the document CresoEdit opens with it.
+[capabilities]

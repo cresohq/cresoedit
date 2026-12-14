@@ -190,6 +190,9 @@ pub struct AddonManifest {
     /// `target/debug/my-extension`. Packages ignore it.
     #[serde(default)]
     pub dev_binary: Option<String>,
+    /// What a native extension says it can do (`[capabilities]`). Information, not enforcement.
+    #[serde(default)]
+    pub capabilities: Option<super::capabilities::Capabilities>,
 }
 
 impl AddonManifest {
@@ -469,6 +472,17 @@ impl AddonManifest {
         Ok(())
     }
 
+    fn validate_capabilities(&self) -> Result<(), AddonError> {
+        match &self.capabilities {
+            Some(_) if !self.kind.is_native() => Err(field(
+                "capabilities",
+                "only native extensions declare capabilities",
+            )),
+            Some(capabilities) => capabilities.validate(),
+            None => Ok(()),
+        }
+    }
+
     /// Checks the package id, name, description, and command ids and labels.
     fn validate_metadata(&self) -> Result<(), AddonError> {
         if !valid_id(&self.id) {
@@ -521,6 +535,7 @@ impl AddonManifest {
         self.validate_reserved_ids()?;
         self.validate_contributions()?;
         self.validate_document_formats()?;
+        self.validate_capabilities()?;
         match self.kind {
             AddonKind::ImageTool
                 if self
