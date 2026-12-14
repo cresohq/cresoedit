@@ -233,6 +233,7 @@ fn every_action_carries_the_current_values() -> TestResult {
         command: "about",
         language: None,
         selection: None,
+        target: None,
     };
     let none = |outcome| {
         matches!(

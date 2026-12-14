@@ -2,6 +2,7 @@
 
 use std::sync::OnceLock;
 
+pub use creso_extension_api::extension::Target;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use wasmtime::{Config, Engine, Instance, Module, Store, StoreLimits, StoreLimitsBuilder};
@@ -23,6 +24,8 @@ pub struct CommandRequest<'a> {
     pub language: Option<&'a str>,
     /// Active selection. An empty selection represents the insertion point.
     pub selection: Option<&'a str>,
+    /// The Explorer item or tab the command was chosen from.
+    pub target: Option<Target>,
 }
 
 /// A command's requested effect. The editor validates and applies it.
@@ -231,6 +234,7 @@ mod tests {
                 command: "test",
                 language: Some("text"),
                 selection: Some("world"),
+                target: None,
             })?,
             CommandEffect::ReplaceSelection {
                 text: "Hello".into()
@@ -246,6 +250,7 @@ mod tests {
                 command: "test",
                 language: None,
                 selection: None,
+                target: None,
             }),
             Err(CommandError::Runtime(_))
         ));

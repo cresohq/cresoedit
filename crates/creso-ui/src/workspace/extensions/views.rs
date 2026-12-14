@@ -253,7 +253,7 @@ fn on_workspace_notify(ws: &mut CresoWorkspace, cx: &mut Context<'_, CresoWorksp
     }
 }
 
-fn window_context(ws: &CresoWorkspace) -> WindowContext {
+pub(in crate::workspace) fn window_context(ws: &CresoWorkspace) -> WindowContext {
     WindowContext {
         project: ws.explorer.root_path().map(|root| ProjectContext {
             root: root.to_string_lossy().into_owned(),
@@ -265,6 +265,7 @@ fn window_context(ws: &CresoWorkspace) -> WindowContext {
                 language: doc.language().syntax_key().to_owned(),
             })
         }),
+        ..WindowContext::default()
     }
 }
 

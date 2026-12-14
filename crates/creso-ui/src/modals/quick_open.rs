@@ -10,7 +10,7 @@ use gpui_kit::{
 };
 
 use crate::command_palette::{PaletteCommand, workspace_commands};
-use crate::workspace::CresoWorkspace;
+use crate::workspace::{CresoWorkspace, matching_addon_commands};
 
 /// Maximum number of results displayed in the Spotlight Quick Open palette.
 pub(crate) const QUICK_OPEN_LIMIT: usize = 14;
@@ -84,13 +84,7 @@ impl CresoWorkspace {
                         .into_iter()
                         .map(|(label, choice)| QuickOpenItem::Profile { label, choice }),
                 )
-                .chain(self.matching_addon_commands(query).into_iter().map(
-                    |(addon_id, command, label)| QuickOpenItem::AddonCommand {
-                        addon_id,
-                        command,
-                        label,
-                    },
-                ))
+                .chain(matching_addon_commands(self, query, cx))
                 .collect();
         }
 

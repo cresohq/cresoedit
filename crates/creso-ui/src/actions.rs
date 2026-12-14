@@ -16,6 +16,7 @@
 mod bindings;
 mod custom_editor_bindings;
 mod defaults;
+pub(crate) mod extension_keys;
 mod key_list;
 mod keymap;
 mod labels;
@@ -27,6 +28,7 @@ use gpui_kit::Keystroke;
 
 pub(crate) use self::bindings::SearchToggle;
 pub(crate) use self::defaults::{default_keys, prebound_keys};
+pub(crate) use self::extension_keys::{ExtensionShortcut, RunExtensionCommand};
 pub(crate) use self::key_list::{
     KeyEdit, edited_keys, effective_keys, effective_keys_in, override_for, primary_key,
 };

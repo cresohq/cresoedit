@@ -58,6 +58,10 @@ pub enum Event {
         id: String,
         /// Provided only when the command requests access.
         selection: Option<Selection>,
+        /// The Explorer item or tab the command was chosen from. Absent for the palette,
+        /// the status bar, shortcuts, and the editor menu.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        target: Option<Target>,
     },
     /// List, open or save a virtual document in this extension's sidebar.
     Documents {
@@ -68,6 +72,15 @@ pub enum Event {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         secret: Option<Secret>,
     },
+}
+
+/// The file or folder a context-menu command was chosen for.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct Target {
+    /// Path of the item: a local path, or `ssh://host/path` in SSH projects.
+    pub path: String,
+    /// Whether the item is a folder.
+    pub is_folder: bool,
 }
 
 /// A stored credential. `Debug` never shows the value, so logging an [`Event`] cannot leak it.
@@ -183,6 +196,7 @@ mod tests {
         let mut request = Envelope::new(Event::Command {
             id: "count".into(),
             selection: None,
+            target: None,
         });
         let mut output = Vec::new();
         dispatch(
@@ -190,7 +204,9 @@ mod tests {
             &mut output,
             |event, settings| {
                 assert!(settings.is_empty());
-                assert!(matches!(event, Event::Command { id, selection: None } if id == "count"));
+                assert!(
+                    matches!(event, Event::Command { id, selection: None, .. } if id == "count")
+                );
                 Effect::Status { label: "42".into() }
             },
         )?;
@@ -219,6 +235,7 @@ mod tests {
         let plain = serde_json::to_string(&Envelope::new(Event::Command {
             id: "count".into(),
             selection: None,
+            target: None,
         }))?;
         assert!(!plain.contains("settings"));
         let mut settings = Settings::default();
@@ -227,6 +244,7 @@ mod tests {
             Event::Command {
                 id: "count".into(),
                 selection: None,
+                target: None,
             },
             settings,
         );

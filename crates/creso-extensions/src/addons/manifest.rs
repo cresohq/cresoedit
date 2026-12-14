@@ -122,6 +122,14 @@ pub struct AddonCommand {
     /// Whether this image command receives annotations (API 3).
     #[serde(default)]
     pub image_annotations: bool,
+    /// Context menus that list the command (`kind = "extension"`).
+    #[serde(default)]
+    pub menus: Vec<super::command_menus::MenuLocation>,
+    /// Conditions that must all hold for the command to show (`kind = "extension"`).
+    #[serde(default)]
+    pub when: Vec<String>,
+    /// Default shortcut, for example `cmd-shift-m` (`kind = "extension"`).
+    pub keybinding: Option<String>,
 }
 
 impl AddonCommand {
@@ -390,6 +398,7 @@ impl AddonManifest {
             }
             self.validate_views()?;
             self.validate_editors()?;
+            super::command_menus::validate(&self.commands)?;
             if !crate::environment::valid_list(&self.environment) {
                 return Err(AddonError::Invalid("invalid environment variable list"));
             }
@@ -406,10 +415,11 @@ impl AddonManifest {
         } else if self.document_search.is_some()
             || self.credential_help.is_some()
             || self.document_icon.is_some()
-            || self
-                .commands
-                .iter()
-                .any(|command| command.access.is_some() || command.status_label.is_some())
+            || self.commands.iter().any(|command| {
+                command.access.is_some()
+                    || command.status_label.is_some()
+                    || super::command_menus::declares_placement(command)
+            })
         {
             return Err(AddonError::Invalid("contributions require kind extension"));
         }

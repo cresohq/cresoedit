@@ -335,6 +335,7 @@ impl CresoWorkspace {
             .on_action(cx.listener(Self::on_copy_absolute_path))
             .on_action(cx.listener(Self::on_copy_relative_path))
             .on_action(cx.listener(super::custom_editor::menu::on_open_with_editor))
+            .on_action(cx.listener(super::extensions::command_menus::on_run_extension_command))
             .on_action(cx.listener(super::custom_editor::menu::on_open_with_text_editor))
             .on_action(cx.listener(Self::on_copy_path_with_line))
             .on_action(cx.listener(Self::on_sidebar_paste))

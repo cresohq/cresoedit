@@ -1,6 +1,6 @@
 //! Extensions search: words match name, ID, or description; `type:` filters by kind.
 
-pub(super) fn matches_query(query: &str, fields: &[&str]) -> bool {
+pub(in crate::workspace::extensions) fn matches_query(query: &str, fields: &[&str]) -> bool {
     query.split_whitespace().all(|word| {
         fields
             .iter()
