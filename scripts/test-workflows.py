@@ -18,6 +18,7 @@ from textwrap import dedent
 
 WORKFLOWS = Path(__file__).resolve().parent.parent / ".github" / "workflows"
 EXTENSION_RELEASE = WORKFLOWS / "extension-release.yml"
+CI = WORKFLOWS / "ci.yml"
 SUBMISSION_CHECK = WORKFLOWS / "extension-submission-check.yml"
 # Workflows mirrored into the download repository (extensions/download-repo/README.md).
 DOWNLOAD_REPO = WORKFLOWS.parent.parent / "extensions" / "download-repo" / ".github" / "workflows"
@@ -194,6 +195,17 @@ class SubmissionTests(unittest.TestCase):
 
 
 class RunnerTests(unittest.TestCase):
+    def test_only_main_pushes_use_the_creso_runner_for_macos_ci(self):
+        workflow = CI.read_text()
+        lint = job_block(workflow, "lint")
+        self.assertIn(
+            """runs-on: ${{ fromJSON(github.repository == 'cresohq/cresoedit' && """
+            """github.event_name == 'push' && github.ref == 'refs/heads/main' && """
+            """'["self-hosted","macOS","ARM64","creso-mac"]' || '"macos-15"') }}""",
+            lint,
+        )
+        self.assertIn("runs-on: macos-15", job_block(workflow, "test"))
+
     def test_first_party_macos_dispatches_use_the_creso_runner(self):
         self.assertEqual(extension_runners("tables", "", "macos"), ["creso-mac"])
         self.assertEqual(extension_runners("python", "", "all"), ["creso-mac"])

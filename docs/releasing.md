@@ -56,6 +56,11 @@ approval set to `all_external_contributors` in the public add-ons repository, an
 workflow changes in fork PRs before approving their runs. The approval policy also applies
 to returning external contributors, and review must catch any jobs requesting a self-hosted runner.
 
+The main repository's macOS CI lint job uses the same labels on pushes to `main`.
+Its separate LaunchAgent runs from `~/actions-runner-cresoedit`. macOS pull-request
+checks run on GitHub-hosted `macos-15`. Keep fork-run approval set to
+`all_external_contributors` in `cresohq/cresoedit` as well.
+
 ## Clean up merged branches
 
 List the branches whose work is already in `main`, including squash-merged ones (the branch tip is the head of a merged pull request), then delete them:
