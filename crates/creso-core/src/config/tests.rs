@@ -120,25 +120,18 @@ fn shortcut_style_defaults_to_linux_and_is_only_written_when_changed() -> Result
 }
 
 #[test]
-fn tts_voice_is_unset_until_chosen_and_a_chosen_voice_stays() -> Result<(), Box<dyn Error>> {
+fn legacy_tts_model_is_ignored_and_dropped_on_save() -> Result<(), Box<dyn Error>> {
     let dir = tempdir()?;
     let path = dir.path().join("config.toml");
 
-    let cfg = AppConfig::default();
-    assert_eq!(cfg.tts_model, None);
-    cfg.save_to(&path)?;
-    assert!(!fs::read_to_string(&path)?.contains("tts_model"));
-    assert_eq!(AppConfig::load(&path)?.tts_model, None);
-
-    // Older builds wrote the German default; it loads as an explicit choice.
     fs::write(
         &path,
         format!("schema_version = {SCHEMA_VERSION}\ntts_model = \"de-thorsten-medium\"\n"),
     )?;
-    assert_eq!(
-        AppConfig::load(&path)?.tts_model.as_deref(),
-        Some("de-thorsten-medium")
-    );
+    let loaded = AppConfig::load_checked(&path)?;
+    assert_eq!(loaded.notice, None);
+    loaded.config.save_to(&path)?;
+    assert!(!fs::read_to_string(&path)?.contains("tts_model"));
     Ok(())
 }
 
@@ -467,7 +460,6 @@ fn config_round_trips_and_clamps_extremes() -> Result<(), Box<dyn Error>> {
         },
         speech_engine: SpeechEngine::Local,
         speech_model: String::from("small-q5_1"),
-        tts_model: Some(String::from("en-lessac-medium")),
         speech_locale: Some(String::from("de-DE")),
         git_profiles: Vec::new(),
         git_profile_bindings: BTreeMap::new(),

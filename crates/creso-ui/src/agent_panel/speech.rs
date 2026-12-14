@@ -1,4 +1,4 @@
-//! Dictation and message playback.
+//! Dictation.
 
 use creso_agents::LocalSessionId;
 use creso_core::SpeechEngine;
@@ -229,59 +229,6 @@ impl CresoWorkspace {
             self.update_agent_state(cx, |agents| agents.speech_prefix = InputContent::new(""));
             self.set_info("Dictation added.");
         }
-    }
-
-    /// Reads a chat message aloud with the configured Piper voice (toggle stops).
-    pub(crate) fn speak_agent_message(
-        &mut self,
-        local_id: LocalSessionId,
-        msg_id: u64,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        use crate::tts_player::{ToggleSpeak, TtsPlayer};
-        use creso_speech::tts_model_installed;
-
-        let model_id = creso_speech::resolve_tts_model(self.config.tts_model.as_deref()).to_owned();
-        if !tts_model_installed(&model_id)
-            && !cx.global::<TtsPlayer>().is_active_for(local_id, msg_id)
-        {
-            self.set_info("Download a TTS voice in Settings → Speech, then try again.");
-            self.open_speech_settings(window, cx);
-            return;
-        }
-
-        let Some(text) = self
-            .agent_session(local_id, cx)
-            .and_then(|session| session.message_text(msg_id))
-            .map(ToOwned::to_owned)
-        else {
-            return;
-        };
-
-        // Do not call back into this workspace from `toggle_speak` on this stack —
-        // that re-enters the entity update and aborts on the AppKit click path.
-        match TtsPlayer::toggle_speak(cx.weak_entity(), local_id, msg_id, text, model_id, cx) {
-            ToggleSpeak::Started => self.set_info("Reading message aloud…"),
-            ToggleSpeak::Stopped => self.set_info("Stopped reading aloud."),
-            ToggleSpeak::Failed(message) => self.set_info(message),
-        }
-        cx.notify();
-    }
-
-    /// Selects the active Piper TTS voice id.
-    pub(crate) fn set_tts_model(
-        &mut self,
-        model_id: &str,
-        _window: &Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        if self.config.tts_model.as_deref() == Some(model_id) {
-            return;
-        }
-        self.config.tts_model = Some(model_id.to_owned());
-        self.persist_config_async(cx);
-        cx.notify();
     }
 
     /// Ends an in-progress dictation without restoring the prompt prefix.

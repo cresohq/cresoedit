@@ -391,7 +391,7 @@ impl AgentPanelView {
                     .child("Streaming…"),
             );
         }
-        header_right = self.append_message_text_actions(header_right, session, msg, copied, cx);
+        header_right = self.append_message_text_actions(header_right, session, msg, copied);
 
         Self::message_header(role_label, is_user, header_right, cx)
     }
@@ -449,49 +449,16 @@ impl AgentPanelView {
 
     fn append_message_text_actions(
         &self,
-        mut header_right: Div,
+        header_right: Div,
         session: AgentSessionRef<'_>,
         msg: &ChatMessage,
         copied: bool,
-        cx: &App,
     ) -> Div {
         if msg.text.is_empty() {
             return header_right;
         }
         let local_id = session.state.local_id;
         let msg_id = msg.id;
-        // Only assistant replies are meant to be read aloud — not the user's own prompts.
-        if !msg.is_streaming && msg.role == ChatMessageRole::Assistant {
-            let speaking = cx
-                .global::<crate::tts_player::TtsPlayer>()
-                .is_active_for(local_id, msg_id);
-            header_right = header_right.child(
-                Button::new(("speak-msg-btn", (local_id << 20) ^ msg_id))
-                    .xsmall()
-                    .ghost()
-                    .icon(
-                        Icon::new(if speaking {
-                            LucideIcon::Square
-                        } else {
-                            LucideIcon::Volume2
-                        })
-                        .xsmall(),
-                    )
-                    .tooltip(if speaking {
-                        "Stop reading"
-                    } else {
-                        "Read message aloud"
-                    })
-                    .accessibility_label(if speaking {
-                        "Stop reading message aloud"
-                    } else {
-                        "Read message aloud"
-                    })
-                    .on_click(self.workspace_listener(move |this, _, window, cx| {
-                        this.speak_agent_message(local_id, msg_id, window, cx);
-                    })),
-            );
-        }
         header_right.child(
             Button::new(("copy-msg-btn", (local_id << 20) ^ msg_id))
                 .xsmall()

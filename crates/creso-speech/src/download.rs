@@ -43,9 +43,6 @@ pub enum SpeechError {
     /// Whisper.cpp failed to load the model or run recognition.
     #[error("speech recognition failed: {0}")]
     Transcribe(String),
-    /// Piper failed to load a voice or synthesize speech.
-    #[error("speech synthesis failed: {0}")]
-    Synthesize(String),
 }
 
 /// Platform directory for installed Whisper models

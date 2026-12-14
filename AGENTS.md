@@ -29,7 +29,7 @@ Until the extension API is declared stable, breaking changes bump `extension::VE
 - `creso-update`: In-app updates for the Linux packages (GitHub release lookup, checksum, replacing the AppImage / `.tar.gz` install, `.deb` download). macOS updates stay with Sparkle in `creso-ui`.
 - `creso-ui`: Native GPU UI on `gpui-kit` (GPUI).
 - `creso-app`: Thin binary entrypoint (`cresoedit`).
-- `vendor/`: Patched upstream crates (currently `espeak-rs`, `gpui-base`, `gpui-component`, `gpui-fast`, and `gpui-fast-linux`, via `[patch.crates-io]`). Read `vendor/README.md` before touching them or upgrading `gpui-kit`/`ropey`; keep changes minimal and listed there.
+- `vendor/`: Patched upstream crates (currently `gpui-base`, `gpui-component`, `gpui-fast`, and `gpui-fast-linux`, via `[patch.crates-io]`). Read `vendor/README.md` before touching them or upgrading `gpui-kit`/`ropey`; keep changes minimal and listed there.
 
 ## 1. Architecture
 - **100% native Rust + GPUI (`gpui-kit`)** — never introduce browser, WebView, Electron, or JS application logic.

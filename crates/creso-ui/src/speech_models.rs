@@ -34,6 +34,13 @@ impl Global for SpeechModels {}
 
 impl SpeechModels {
     pub(crate) fn init(cx: &mut App) {
+        cx.background_executor()
+            .spawn(async {
+                if let Err(error) = creso_speech::remove_legacy_voices() {
+                    warn!(%error, "Could not remove retired voices");
+                }
+            })
+            .detach();
         let mut map = BTreeMap::new();
         for spec in SPEECH_MODELS {
             let state = if model_installed(spec.id) {

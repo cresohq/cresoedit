@@ -10,7 +10,7 @@ Everything below covers only the **Windows-specific** work on top of that baseli
 
 ## Cross-compile check
 
-Not tried. Only the `aarch64-apple-darwin` target is installed for the pinned toolchain (`rust-toolchain.toml`, Rust 1.100.1), and adding targets is out of scope here. `x86_64-pc-windows-msvc` also needs the MSVC linker and Windows SDK for the C/C++ dependencies (`whisper.cpp`, `espeak-ng`, ONNX Runtime), so a useful check needs a Windows machine or CI runner (see Phase 1).
+Not tried. Only the `aarch64-apple-darwin` target is installed for the pinned toolchain (`rust-toolchain.toml`, Rust 1.100.1), and adding targets is out of scope here. `x86_64-pc-windows-msvc` also needs the MSVC linker and Windows SDK for the C/C++ dependencies (`whisper.cpp`), so a useful check needs a Windows machine or CI runner (see Phase 1).
 
 ---
 
@@ -32,10 +32,9 @@ Not tried. Only the `aarch64-apple-darwin` target is installed for the pinned to
   - Files: `crates/creso-app/src/main.rs`, a new `crates/creso-app/build.rs`, a new Windows manifest and `.ico` asset (the only icon today is `crates/creso-app/assets/CresoEdit.icns`)
   - Add `#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]` so launching CresoEdit does not open a console window. Logging already goes to a daily rolling file in `creso_core::logs_dir()` as well as stderr.
   - Embed an application manifest (Per-Monitor V2 DPI awareness, UTF-8 active code page, common controls) and the `.ico` resource via `build.rs`. `gpui-fast` skips its own manifest because `gpui-kit` sets `windows-manifest-provided-by-host`, so there is no collision; `gpui-fast`'s `resources/windows/gpui.manifest.xml` can serve as a template.
-- [ ] **Verify the `creso-speech` MSVC build (`whisper-rs` + `espeak-rs` + `ort`)**
+- [ ] **Verify the `creso-speech` MSVC build (`whisper-rs`)**
   - File: `crates/creso-speech/Cargo.toml`
-  - Verify that `whisper.cpp` (CPU backend once Metal is gated), `espeak-rs`, and `ort` 2.0.0-rc.12 (ONNX Runtime) compile and link with MSVC + CMake.
-  - Decide whether `onnxruntime.dll` is bundled next to `cresoedit.exe` or linked statically.
+  - Verify that `whisper.cpp` compiles and links with MSVC + CMake.
 - [ ] **Add Windows font fallbacks**
   - File: `crates/creso-core/src/font.rs`
   - `available_mono_fonts` already lists `Consolas` and `Cascadia Code` for the picker, but `resolve_mono_font` only falls back through the macOS-oriented `FALLBACKS` and then `.SystemUIFont`. Add `Cascadia Mono` / `Cascadia Code` / `Consolas` to the fallbacks and avoid `.SystemUIFont` on Windows.
@@ -78,7 +77,7 @@ Not tried. Only the `aarch64-apple-darwin` target is installed for the pinned to
     - `crates/creso-core/src/urls.rs`
   - Make sure `C:\path\to\file.rs:42` and `file:///C:/path/to/file.rs#L10-L20` parse, normalize, and open without losing the drive prefix or mixing up separators.
 - [ ] **Storage locations**
-  - Everything lands in Roaming `%APPDATA%\cresoedit`, including large or machine-specific data: speech and TTS models (`crates/creso-speech/src/download.rs`, `tts_download.rs`), logs, local file history, and agent chat archives. Move models, logs, and history to `dirs::data_local_dir()` / `dirs::cache_dir()` (`%LOCALAPPDATA%`) so they do not sync with roaming profiles.
+  - Everything lands in Roaming `%APPDATA%\cresoedit`, including large or machine-specific data: Whisper models (`crates/creso-speech/src/download.rs`), logs, local file history, and agent chat archives. Move models, logs, and history to `dirs::data_local_dir()` / `dirs::cache_dir()` (`%LOCALAPPDATA%`) so they do not sync with roaming profiles.
 - [ ] **Windows file-locking semantics**
   - Audit atomic saves and renames (`tempfile::NamedTempFile::persist`, `fs::rename`) in `creso-core` (`document/persist.rs`, `paths.rs`), `creso-history` (`log.rs`, `blobs.rs`, `fsutil.rs`), `creso-agents` (`chat_store.rs`, `profiles.rs`, `rewind.rs`), `creso-extensions` (`host.rs`, `addons.rs`), `creso-speech` (model downloads), `creso-projects` (`tree.rs`), and `creso-ui` (`agent_registry/*`, `agent_panel/profiles.rs`). Also check log rotation (`tracing-appender`) and the temporary native extension binaries (`crates/creso-extensions/src/host.rs`, deleted when the owning `Extension` is dropped). Open handles must not cause `ERROR_SHARING_VIOLATION` / `AccessDenied`.
 - [ ] **Windows clipboard (files & images)**
@@ -113,5 +112,5 @@ Not tried. Only the `aarch64-apple-darwin` target is installed for the pinned to
 - [ ] **Agents:** CLI detection (`.exe` / `.cmd`), install/update/login flow, ACP and Codex sessions, `C:\...` and `file:///C:/...` links in chat.
 - [ ] **Clipboard & DnD:** Text copy/paste, Snipping Tool image paste, file drag-and-drop from File Explorer.
 - [ ] **Native extensions:** Install and run `color-picker`, `image-editor`, and `joplin` from the signed catalog.
-- [ ] **Speech:** Model download, offline Whisper dictation (WASAPI microphone), and Piper TTS playback.
+- [ ] **Speech:** Model download and offline Whisper dictation (WASAPI microphone).
 - [ ] **Remote Companion:** Local HTTP/WebSocket server, Windows Firewall prompt, QR pairing.

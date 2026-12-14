@@ -8,6 +8,8 @@ announcement start with these bullets.
 
 ## Unreleased
 
+- Removed: Read Aloud in desktop and Remote Companion chats. Dropping the voice engine cuts about 25 MB from the app. Whisper and macOS dictation are unchanged.
+
 - Fixed: PDF Viewer 2.0.1 keeps selections and Find matches visible as you scroll. You can also drag the vertical scrollbar in canvas editors.
 
 - Fixed: Copying a large PDF now keeps text in page order up to the 8 MiB clipboard limit and gives the viewer more time to finish.

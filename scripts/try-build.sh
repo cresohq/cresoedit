@@ -60,7 +60,7 @@ if [ "$pull" = 1 ]; then
     fi
 fi
 
-# whisper.cpp and espeak-ng are built with CMake. Without a system cmake, use
+# whisper.cpp is built with CMake. Without a system cmake, use
 # one from a venv at a fixed path: CMake caches remember the cmake path, so a
 # throwaway location would break the next incremental build.
 if ! command -v cmake >/dev/null 2>&1; then

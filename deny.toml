@@ -44,18 +44,6 @@ allow = [
 ]
 confidence-threshold = 0.9
 
-# `espeak-rs-sys` declares MIT, but it compiles and statically links the bundled
-# espeak-ng, speechPlayer and ucd-tools sources, which are GPL-3.0-or-later.
-# See licenses/README.md.
-[[licenses.clarify]]
-crate = "espeak-rs-sys"
-expression = "GPL-3.0-or-later"
-license-files = []
-
-[[licenses.exceptions]]
-crate = "espeak-rs-sys"
-allow = ["GPL-3.0-or-later"]
-
 [licenses.private]
 # Workspace crates are not published to crates.io.
 ignore = true

@@ -14,8 +14,6 @@ cargo install --locked --features cli cargo-about --version 0.9.3
 
 The bundle is written to `dist/CresoEdit.app`. Its dependency notices and asset licenses are in `Contents/Resources/Third-Party-Notices/`.
 
-`Contents/Resources/espeak-ng-data/` is espeak-ng's data, which Piper voices need for read-aloud. The script copies it from the same build as the binary (the `espeak-rs-sys` build output, not `crates/*/assets/`), and `Contents/MacOS/espeak-ng-data` is a relative link to it, because espeak-rs looks for the folder next to the executable.
-
 ## Prerequisites for signed releases
 
 Build releases on an Apple Silicon Mac with Xcode, a **Developer ID Application** certificate, an Apple `notarytool` Keychain profile, and an authenticated `gh`. The build reads the repository’s `SPARKLE_PUBLIC_KEY` and `CRESO_ADDON_PUBLIC_KEY` variables, signs and notarizes `CresoEdit.app` (including Sparkle and the bundled Color Picker binary), and signs the Sparkle appcast with the key in the macOS Keychain under the `cresohq` account.
@@ -111,7 +109,7 @@ Each draft also gets the same files under **stable names** (and matching `.sha25
 
 Do not replace the versioned names with these aliases: Sparkle and the Linux updater keep using the versioned assets.
 
-They are built by the **Linux Packages** workflow, which builds on Ubuntu 24.04 (`ubuntu-24.04` and `ubuntu-24.04-arm`, glibc 2.39; the prebuilt static ONNX Runtime needs glibc 2.38 or newer). It runs from `main` and checks out the tag given as `release_tag`, so a fixed workflow also builds an existing tag. The workflow itself publishes nothing.
+They are built by the **Linux Packages** workflow, which builds on Ubuntu 24.04 (`ubuntu-24.04` and `ubuntu-24.04-arm`, glibc 2.39). It runs from `main` and checks out the tag given as `release_tag`, so a fixed workflow also builds an existing tag. The workflow itself publishes nothing.
 
 `./scripts/prepare-macos-release.sh` takes care of it: right after it checks the pushed tag, it starts the workflow for that tag (or reuses a run for the same commit that succeeded or is still running), so GitHub builds the Linux packages while the Mac builds and notarizes. After it creates the draft, it waits for the run, checks that all six packages and their `.sha256` files are there, attaches them together with the stable-name aliases above (and `CresoEdit-macOS-arm64.zip` for the macOS archive), and finishes. If the run fails, fix it and rerun with `--draft-only <release dir>`; it attaches to the existing draft. `--skip-linux` leaves the Linux packages out. Publish only after the draft lists them, or Linux installs see a release without packages.
 

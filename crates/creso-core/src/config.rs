@@ -276,11 +276,6 @@ pub struct AppConfig {
     pub speech_engine: SpeechEngine,
     /// Installed Whisper model id (`tiny-q5_1`, `base-q5_1`, `small-q5_1`).
     pub speech_model: String,
-    /// Piper TTS voice the user chose (`de-thorsten-medium`, `en-lessac-medium`).
-    /// `None` until they pick one: read aloud then uses the voice matching the
-    /// system language.
-    #[serde(default)]
-    pub tts_model: Option<String>,
     /// Last dictation locale (`de-DE`, `en-US`); `None` uses the system language.
     pub speech_locale: Option<String>,
     /// Saved Git author profiles (name + email) selectable per repository.
@@ -420,7 +415,6 @@ impl Default for AppConfig {
             status_bar: StatusBarItems::default(),
             speech_engine: SpeechEngine::default(),
             speech_model: String::from("base-q5_1"),
-            tts_model: None,
             speech_locale: None,
             git_profiles: Vec::new(),
             git_profile_bindings: BTreeMap::new(),
