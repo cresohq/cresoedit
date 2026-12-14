@@ -127,11 +127,16 @@ linux_run_id=""
 
 # Prints the id of a Linux Packages run for this tag that succeeded or is still running. The workflow
 # runs from main (so a fixed workflow also builds an existing tag) and checks out the tag itself.
+# A run only counts when it started after the tagged commit was made: a tag that was moved to a new
+# commit keeps its name, so an older run with the same title built different code.
 find_linux_run() {
-    local tag="$1"
+    local tag="$1" source_commit="$2" committed_at
+    committed_at="$(git show -s --format=%ct "$source_commit")" ||
+        fail "Could not read the commit time of $source_commit."
     gh run list --repo "$release_repo" --workflow "$linux_workflow" --limit 30 \
-        --json databaseId,displayTitle,status,conclusion \
+        --json databaseId,displayTitle,status,conclusion,createdAt \
         --jq "[.[] | select(.displayTitle == \"Linux Packages $tag\"
+              and (.createdAt | fromdateiso8601) >= $committed_at
               and (.status != \"completed\" or .conclusion == \"success\"))][0].databaseId // empty"
 }
 
@@ -139,7 +144,7 @@ find_linux_run() {
 start_linux_packages() {
     local tag="$1" source_commit="$2"
     [[ "$skip_linux" -eq 0 ]] || return 0
-    linux_run_id="$(find_linux_run "$tag")"
+    linux_run_id="$(find_linux_run "$tag" "$source_commit")"
     if [[ -n "$linux_run_id" ]]; then
         printf 'Reusing Linux Packages run %s for %s\n' "$linux_run_id" "$tag"
         return 0
@@ -148,7 +153,7 @@ start_linux_packages() {
         fail "Could not start the Linux Packages workflow for $tag."
     for _ in $(seq 1 30); do
         sleep 4
-        linux_run_id="$(find_linux_run "$tag")"
+        linux_run_id="$(find_linux_run "$tag" "$source_commit")"
         if [[ -n "$linux_run_id" ]]; then
             printf 'Linux Packages run %s builds %s on GitHub\n' "$linux_run_id" "$tag"
             return 0
