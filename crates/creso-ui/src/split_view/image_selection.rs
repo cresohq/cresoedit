@@ -75,15 +75,15 @@ impl CresoWorkspace {
         };
         self.image_actions(format)
             .enumerate()
-            .map(|(index, (tool, command))| {
-                let tool = tool.clone();
+            .map(|(index, (addon, command))| {
+                let addon = addon.to_owned();
                 let command = command.clone();
                 Button::new(("image-action", index))
                     .xsmall()
                     .ghost()
                     .label(command.label.clone())
                     .on_click(cx.listener(move |ws, _, window, cx| {
-                        ws.begin_image_edit(doc_id, tool.clone(), command.clone(), window, cx);
+                        ws.begin_image_edit(doc_id, &addon, command.clone(), window, cx);
                     }))
                     .into_any_element()
             })

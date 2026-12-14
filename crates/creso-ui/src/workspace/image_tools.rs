@@ -2,15 +2,15 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use creso_core::{DocumentId, FileKind};
-use creso_extensions::addons::AddonCommand;
-use creso_extensions::image_api::{
-    ImageMode, ImageOperation, ImageTool, PreparedImage, RasterFormat,
-};
+use creso_extensions::addons::{AddonCommand, AddonManifest};
+use creso_extensions::image_api::{ImageMode, ImageOperation, PreparedImage, RasterFormat};
 use gpui_kit::{App, BackgroundExecutor, Context, Window};
 
 use super::CresoWorkspace;
 
 mod canvas;
+mod inventory;
+pub(super) use inventory::reconcile_image_edits;
 mod resize;
 use canvas::EditCanvas;
 use resize::ResizeControls;
@@ -18,6 +18,10 @@ use resize::ResizeControls;
 pub(crate) struct ImageEdit {
     token: Arc<()>,
     command: AddonCommand,
+    /// Package of the tool the edit started with, compared after every inventory change.
+    tool: AddonManifest,
+    /// The user chose to keep this edit after its tool changed or was removed.
+    kept_after_tool_change: bool,
     pub(crate) preview: Option<EditPreview>,
     pub(crate) resize: Option<ResizeControls>,
     pub(crate) exporting: bool,
@@ -52,14 +56,39 @@ impl Drop for ImageEdit {
 }
 
 impl CresoWorkspace {
+    /// Image actions for `format`: each enabled image tool's commands, with the tool's ID.
+    pub(crate) fn image_actions(
+        &self,
+        format: RasterFormat,
+    ) -> impl Iterator<Item = (&str, &AddonCommand)> {
+        self.extensions
+            .image_tools()
+            .filter(move |(_, manifest)| manifest.image_formats.contains(&format))
+            .flat_map(|(_, manifest)| {
+                manifest
+                    .commands
+                    .iter()
+                    .map(|command| (manifest.id.as_str(), command))
+            })
+    }
+
+    /// Starts `command` of the image tool `addon` on the image `doc_id`.
     pub(crate) fn begin_image_edit(
         &mut self,
         doc_id: DocumentId,
-        tool: ImageTool,
+        addon: &str,
         command: AddonCommand,
         window: &Window,
         cx: &mut Context<'_, Self>,
     ) {
+        let Some((tool, manifest)) = self
+            .extensions
+            .image_tools()
+            .find(|(_, manifest)| manifest.id == addon)
+            .map(|(tool, manifest)| (tool.clone(), manifest.clone()))
+        else {
+            return;
+        };
         let Some(path) = self
             .tabs
             .document(doc_id)
@@ -81,6 +110,8 @@ impl CresoWorkspace {
         viewer.edit = Some(ImageEdit {
             token: token.clone(),
             command,
+            tool: manifest,
+            kept_after_tool_change: false,
             preview: None,
             resize,
             exporting: false,

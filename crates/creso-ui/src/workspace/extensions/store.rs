@@ -8,11 +8,11 @@ use std::sync::Arc;
 
 use creso_extensions::Extension;
 use creso_extensions::addons::{
-    AddonCommand, AddonError, AddonKind, AddonManifest, AddonRuntime, AddonStore, COLOR_PICKER,
-    EditorAccess, Incompatibility, InstalledAddon, Inventory, Release, StoreCatalog,
+    AddonError, AddonKind, AddonManifest, AddonRuntime, AddonStore, COLOR_PICKER, EditorAccess,
+    Incompatibility, InstalledAddon, Inventory, Release, StoreCatalog,
 };
 use creso_extensions::color_api::ColorProvider;
-use creso_extensions::image_api::{ImageTool, RasterFormat};
+use creso_extensions::image_api::ImageTool;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
@@ -133,6 +133,19 @@ impl Addons {
     }
 }
 
+impl super::ExtensionSidebar {
+    /// Enabled image tools with their package metadata.
+    pub(crate) fn image_tools(&self) -> impl Iterator<Item = (&ImageTool, &AddonManifest)> {
+        self.addons
+            .installed()
+            .iter()
+            .filter_map(|addon| match &addon.runtime {
+                Some(AddonRuntime::ImageTool(tool)) => Some((tool, &addon.manifest)),
+                _ => None,
+            })
+    }
+}
+
 impl CresoWorkspace {
     pub(super) fn load_addons(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
         self.update_addons(window, cx, false, |_| Ok(()));
@@ -192,9 +205,7 @@ impl CresoWorkspace {
                             super::command_menus::menu_commands(&inventory.installed);
                         state.inventory = Some(inventory);
                         state.generation = state.generation.wrapping_add(1);
-                        for viewer in ws.image_viewers.values_mut() {
-                            viewer.edit = None;
-                        }
+                        crate::workspace::image_tools::reconcile_image_edits(ws, window, cx);
                     }
                     Err(error) => state.local_error = Some(error.to_string()),
                 }
@@ -318,33 +329,6 @@ impl CresoWorkspace {
             return None;
         };
         Some(provider)
-    }
-
-    pub(crate) fn image_actions(
-        &self,
-        format: RasterFormat,
-    ) -> impl Iterator<Item = (&ImageTool, &AddonCommand)> {
-        self.extensions
-            .addons
-            .installed()
-            .iter()
-            .flat_map(move |addon| {
-                let tool = match &addon.runtime {
-                    Some(AddonRuntime::ImageTool(tool))
-                        if addon.manifest.image_formats.contains(&format) =>
-                    {
-                        Some(tool)
-                    }
-                    _ => None,
-                };
-                tool.into_iter().flat_map(|tool| {
-                    addon
-                        .manifest
-                        .commands
-                        .iter()
-                        .map(move |command| (tool, command))
-                })
-            })
     }
 
     pub(crate) const fn addon_generation(&self) -> u64 {
