@@ -17,10 +17,7 @@ pub(in crate::workspace) const fn inventory_pending(ws: &CresoWorkspace) -> bool
 /// Whether an installed extension with `id` cannot run until it is updated (for example
 /// PDF Viewer 1.x, whose kind is retired).
 pub(in crate::workspace) fn needs_update(ws: &CresoWorkspace, id: &str) -> bool {
-    ws.extensions
-        .addons
-        .find(id)
-        .is_some_and(|addon| !addon.manifest.compatible())
+    ws.extensions.addons.incompatible(id).is_some()
 }
 
 /// Replaces the offered editors after the add-on inventory changed. Starts no process, and

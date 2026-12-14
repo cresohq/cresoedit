@@ -97,7 +97,7 @@ impl Incompatibility {
             Self::NewerApi => "Needs a newer CresoEdit.",
             Self::OlderApi => "Built for an API this CresoEdit no longer supports.",
             Self::Platform => "Not available on this platform.",
-            Self::Retired => "Replaced by a newer version.",
+            Self::Retired => "This version is no longer supported.",
         }
     }
 }

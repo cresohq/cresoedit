@@ -14,6 +14,7 @@ announcement start with these bullets.
 
 - New: The first-run setup wizard now lets you pick your default coding agent and install missing agent CLIs, confirm your Git commit identity or create a CresoEdit Git profile, choose optional official extensions to install in the background, and jump straight to Remote Companion, Creso Pilot, Local History, or Settings from the final step. Existing users can re-run the wizard anytime via **Help → Run Setup Again** or the command palette without removing installed extensions or saved profiles.
 - New: Extensions can offer isolated execution targets for new agent chats. Review the changes before applying them or creating a branch. See [Execution targets](docs/extension-api.md#execution-targets).
+- New: When an editor update leaves extensions unable to run, CresoEdit offers to update them together after you review their permissions.
 
 - New: Creso Tables edits full cells up to 1 MiB. Press Shift+Enter to insert a line break in a CSV or Excel cell.
 - Fixed: Large table changes now apply in one undo step even when they exceed 4 MiB.

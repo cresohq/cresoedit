@@ -105,9 +105,9 @@ fn an_installed_early_package_is_reported_and_can_be_removed() -> Result<(), Add
     assert!(inventory.installed.is_empty());
     assert!(
         inventory
-            .errors
+            .incompatible
             .iter()
-            .any(|error| error.starts_with(GITHUB_STARS) && error.contains("no longer supported"))
+            .any(|manifest| manifest.id == GITHUB_STARS && !manifest.compatible())
     );
     // Nothing is deleted without asking; removing it is the user's choice.
     assert!(dir.path().join(format!("{GITHUB_STARS}.zip")).exists());

@@ -111,6 +111,35 @@ fn installed_executables_survive_a_temp_cleanup() -> Result<(), Box<dyn std::err
 }
 
 #[test]
+fn unsupported_api_update_preserves_disabled_state() -> Result<(), AddonError> {
+    let dir = tempdir()?;
+    let store = AddonStore {
+        directory: dir.path().to_owned(),
+        bundled_color: None,
+    };
+    let old = manifest()
+        .replace("api_version = 1", "api_version = 999")
+        .replace("2.0.0", "1.0.0");
+    std::fs::write(
+        store.marker(COLOR_PICKER, "zip"),
+        archive(&old, Some(("plugin", PROVIDER)))?,
+    )?;
+    store.set_enabled(COLOR_PICKER, false)?;
+    let inventory = store.inventory()?;
+    assert!(inventory.installed.is_empty() && inventory.errors.is_empty());
+    assert!(matches!(inventory.incompatible.as_slice(), [item] if item.api_version==999));
+    store.install_archive(
+        &archive(&manifest(), Some(("plugin", PROVIDER)))?,
+        None,
+        true,
+    )?;
+    let inventory = store.inventory()?;
+    assert_eq!(inventory.incompatible, Vec::new());
+    assert!(matches!(inventory.installed.as_slice(), [item] if !item.enabled));
+    Ok(())
+}
+
+#[test]
 fn failed_update_does_not_replace_installed_package() -> Result<(), AddonError> {
     let dir = tempdir()?;
     let store = AddonStore {
@@ -233,9 +262,9 @@ fn color_picker_one_is_retired_and_gives_way_to_the_bundled_copy() -> Result<(),
     assert!(inventory.installed.is_empty());
     assert!(
         inventory
-            .errors
+            .incompatible
             .iter()
-            .any(|error| error.starts_with(COLOR_PICKER) && error.contains("no longer supported"))
+            .any(|manifest| manifest.id == COLOR_PICKER && !manifest.compatible())
     );
     Ok(())
 }

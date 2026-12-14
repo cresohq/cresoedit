@@ -77,6 +77,7 @@ fn installed_manifest(ws: &CresoWorkspace, id: &str) -> Option<AddonManifest> {
         .addons
         .find(id)
         .map(|addon| addon.manifest.clone())
+        .or_else(|| ws.extensions.addons.incompatible(id).cloned())
 }
 
 /// Installs or updates `release` from the catalog. A native package asks first, and an update

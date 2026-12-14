@@ -107,9 +107,9 @@ fn an_installed_early_package_is_reported_and_can_be_removed() -> Result<(), Add
     assert!(inventory.installed.is_empty());
     assert!(
         inventory
-            .errors
+            .incompatible
             .iter()
-            .any(|error| error.starts_with(TABLES) && error.contains("no longer supported"))
+            .any(|manifest| manifest.id == TABLES && !manifest.compatible())
     );
     assert!(dir.path().join(format!("{TABLES}.zip")).exists());
     store.remove(TABLES)?;

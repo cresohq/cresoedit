@@ -8,16 +8,18 @@ mod disclosure;
 mod filter;
 mod languages;
 mod manage;
+mod recovery;
 mod remove;
 mod trust;
+mod updates;
 
 use std::collections::HashSet;
 use std::sync::Arc;
 
 use creso_extensions::Extension;
 use creso_extensions::addons::{
-    AddonError, AddonKind, AddonManifest, AddonRuntime, AddonStore, COLOR_PICKER, Incompatibility,
-    InstalledAddon, Inventory, Release, StoreCatalog,
+    AddonError, AddonKind, AddonManifest, AddonRuntime, AddonStore, COLOR_PICKER, InstalledAddon,
+    Inventory, Release, StoreCatalog,
 };
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
@@ -52,6 +54,7 @@ pub(super) struct Addons {
     bundled_color_picker: Option<AddonManifest>,
     generation: u64,
     catalog: Option<Arc<StoreCatalog>>,
+    deferred: Option<String>,
     checked_catalog: bool,
     checking_catalog: bool,
     change: Change,
@@ -107,6 +110,7 @@ impl Addons {
             bundled_color_picker: AddonStore::bundled_color_picker().ok(),
             generation: 0,
             catalog: None,
+            deferred: None,
             checked_catalog: false,
             checking_catalog: false,
             change: Change::Idle,
@@ -153,6 +157,14 @@ impl Addons {
                 AddonRuntime::Extension(runtime) => runtime.sidebar(),
                 AddonRuntime::Editor(_) => None,
             })
+    }
+
+    pub(super) fn incompatible(&self, id: &str) -> Option<&AddonManifest> {
+        self.inventory
+            .as_ref()?
+            .incompatible
+            .iter()
+            .find(|manifest| manifest.id == id)
     }
 
     fn releases(&self) -> &[Release] {
@@ -220,7 +232,9 @@ impl CresoWorkspace {
                 .spawn(async move {
                     let store = AddonStore::for_user()?;
                     operation(&store)?;
-                    store.inventory()
+                    let inventory = store.inventory()?;
+                    let deferred = recovery::read_deferred(&inventory);
+                    Ok::<_, AddonError>((inventory, deferred))
                 })
                 .await;
             let _ = this.update_in(cx, |ws, window, cx| {
@@ -229,7 +243,8 @@ impl CresoWorkspace {
                 state.change = Change::Idle;
                 let loaded = result.is_ok();
                 let change_error = match result {
-                    Ok(inventory) => {
+                    Ok((inventory, deferred)) => {
+                        state.deferred = deferred;
                         if announce {
                             state.seen_revision = super::broadcast::announce(cx);
                         }
@@ -249,6 +264,7 @@ impl CresoWorkspace {
                 // New runtimes start without stored values: fill them before sessions start.
                 super::settings_sync::apply(ws, cx);
                 if loaded {
+                    recovery::check_extension_updates(ws, window, cx);
                     // A failed reload keeps the old inventory: its shortcuts stay as they are.
                     super::command_menus::publish_shortcuts(ws, cx);
                 }
@@ -287,38 +303,12 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         if !self.extensions.addons.checked_catalog {
-            self.refresh_addon_catalog(window, cx);
+            recovery::fetch_catalog(self, false, window, cx);
         }
     }
 
     pub(super) fn refresh_addon_catalog(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
-        let state = &mut self.extensions.addons;
-        if state.checking_catalog {
-            return;
-        }
-        state.checked_catalog = true;
-        state.checking_catalog = true;
-        state.catalog_error = None;
-        cx.notify();
-        cx.spawn_in(window, async move |this, cx| {
-            let result = cx
-                .background_executor()
-                .spawn(async { StoreCatalog::fetch() })
-                .await;
-            let _ = this.update_in(cx, |ws, window, cx| {
-                let state = &mut ws.extensions.addons;
-                state.checking_catalog = false;
-                match result {
-                    Ok(catalog) => {
-                        state.catalog = Some(Arc::new(catalog));
-                        crate::onboarding::on_addon_catalog_loaded(ws, window, cx);
-                    }
-                    Err(error) => state.catalog_error = Some(error.to_string()),
-                }
-                cx.notify();
-            });
-        })
-        .detach();
+        recovery::fetch_catalog(self, true, window, cx);
     }
 
     pub(super) fn import_addon(window: &Window, cx: &Context<'_, Self>, trusted_native: bool) {
@@ -427,7 +417,10 @@ impl CresoWorkspace {
         if let Some(bundled) = &state.bundled_color_picker {
             let installed = state.find(COLOR_PICKER);
             let release = state.release(COLOR_PICKER);
-            let manifest = installed.map_or(bundled, |addon| &addon.manifest);
+            let manifest = installed.map_or_else(
+                || state.incompatible(COLOR_PICKER).unwrap_or(bundled),
+                |addon| &addon.manifest,
+            );
             if matches_type(
                 filter,
                 "extension",
@@ -459,6 +452,23 @@ impl CresoWorkspace {
             }
         }
         if let Some(inventory) = &state.inventory {
+            for manifest in &inventory.incompatible {
+                if manifest.id != COLOR_PICKER
+                    && matches_type(
+                        filter,
+                        "extension",
+                        &[&manifest.name, &manifest.id, &manifest.description],
+                    )
+                {
+                    content = content.child(self.render_addon(
+                        manifest,
+                        None,
+                        state.release(&manifest.id),
+                        cx,
+                    ));
+                    rendered = true;
+                }
+            }
             let broken = developer::render_development_errors(
                 &inventory.development_errors,
                 filter,
@@ -475,6 +485,7 @@ impl CresoWorkspace {
                 || id == previous_id
                 || id == COLOR_PICKER
                 || state.find(id).is_some()
+                || state.incompatible(id).is_some()
             {
                 continue;
             }
@@ -558,6 +569,7 @@ impl CresoWorkspace {
         let addons = &self.extensions.addons;
         !((id == COLOR_PICKER && addons.bundled_color_picker.is_some())
             || addons.find(id).is_some()
+            || addons.incompatible(id).is_some()
             || addons.release(id).is_some())
             && matches_type(filter, "extension", &[name, id])
     }
@@ -575,21 +587,19 @@ impl CresoWorkspace {
         } else {
             None
         };
-        let is_installed = installed.is_some() || extension.is_some();
-        let uses_unmanaged_package = installed.is_none() && extension.is_some();
+        let broken = self.extensions.addons.incompatible(&manifest.id);
+        let current = installed.map(|addon| &addon.manifest).or(broken);
+        let is_installed = current.is_some() || extension.is_some();
+        let uses_unmanaged_package = current.is_none() && extension.is_some();
         let id = manifest.id.clone();
         let mut actions = div().flex().flex_wrap().items_center().gap_1();
-        let remote = release.filter(|release| {
-            release.manifest.compatible()
-                && installed
-                    .is_none_or(|current| release.manifest.version > current.manifest.version)
-        });
+        let remote = release.filter(|release| updates::offer(current, &release.manifest));
         let offered = remote.map_or(manifest, |release| &release.manifest);
         let expanded = self.extensions.addons.expanded.contains(&id);
         let mut details = details::render(
             manifest,
             offered,
-            installed.map(|addon| &addon.manifest),
+            current,
             uses_unmanaged_package,
             expanded,
             cx,
@@ -597,6 +607,9 @@ impl CresoWorkspace {
         details =
             details.children(release.and_then(|release| community::render_community(release, cx)));
         actions = actions.child(details::render_toggle(&id, expanded, cx));
+        if let Some(reason) = broken.and_then(AddonManifest::incompatibility) {
+            details = details.child(message(&updates::reason(reason, remote.is_some()), cx));
+        }
         if let Some(release) = remote {
             let release = release.clone();
             actions = actions.child(
@@ -608,7 +621,7 @@ impl CresoWorkspace {
                         trust::install_from_catalog(ws, release.clone(), window, cx);
                     })),
             );
-        } else if installed.is_none()
+        } else if current.is_none()
             && id == COLOR_PICKER
             && self
                 .extensions
@@ -629,8 +642,11 @@ impl CresoWorkspace {
         } else if !is_installed {
             let status = release
                 .and_then(|release| release.manifest.incompatibility())
-                .map_or("Available as a standalone ZIP.", Incompatibility::message);
-            details = details.child(message(status, cx));
+                .map_or_else(
+                    || "Available as a standalone ZIP.".to_owned(),
+                    |why| updates::reason(why, false),
+                );
+            details = details.child(message(&status, cx));
         }
         if let Some(addon) = installed {
             if let Some(folder) = &addon.development {
