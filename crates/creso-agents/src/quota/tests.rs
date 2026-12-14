@@ -297,6 +297,7 @@ for raw in sys.stdin:
         account_hint: None,
         config_dir: Some(dir.path().to_path_buf()),
         is_default: false,
+        use_api_key: false,
     };
     let local_id = hub.spawn_session(SessionLaunchSpec {
         provider: ProviderId::Antigravity,

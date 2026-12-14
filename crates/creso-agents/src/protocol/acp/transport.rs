@@ -5,7 +5,7 @@ use async_channel::Receiver;
 use serde_json::{Value, json};
 
 use crate::protocol::jsonrpc::{IncomingRpc, JsonRpcProcess};
-use crate::{AccountProfile, AgentError, AgentProfilesConfig, ProviderId};
+use crate::{AccountProfile, AgentError, AgentProfilesConfig, CredentialStore, ProviderId};
 
 pub(super) fn spawn(
     provider: ProviderId,
@@ -14,8 +14,8 @@ pub(super) fn spawn(
     profile: Option<&AccountProfile>,
     extra_env: &[(String, String)],
 ) -> Result<(JsonRpcProcess, Receiver<IncomingRpc>), AgentError> {
-    let mut env = AgentProfilesConfig::env_overrides_for_profile(profile);
-    env.extend_from_slice(extra_env);
+    let store = CredentialStore::for_user();
+    let env = AgentProfilesConfig::launch_env(profile, cwd, extra_env, store.as_ref())?;
     JsonRpcProcess::spawn(binary, acp_launch_args(provider), cwd, &env)
 }
 

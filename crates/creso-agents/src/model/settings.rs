@@ -21,6 +21,17 @@ pub struct AccountProfile {
     pub config_dir: Option<PathBuf>,
     /// Whether this is the built-in default profile that cannot be deleted.
     pub is_default: bool,
+    /// Whether chats run on the API key stored in CresoEdit instead of the CLI's own sign-in.
+    /// Only takes effect for providers with an [`ProviderId::api_key_env_var`].
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub use_api_key: bool,
+}
+
+impl AccountProfile {
+    /// Whether chats on this profile run on the stored API key.
+    pub const fn uses_api_key(&self) -> bool {
+        self.use_api_key && self.provider.api_key_env_var().is_some()
+    }
 }
 
 /// Available LLM exposed by a provider.

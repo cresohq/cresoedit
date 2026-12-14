@@ -8,6 +8,8 @@ announcement start with these bullets.
 
 ## Unreleased
 
+- New: Claude Code can run on an Anthropic API key you store in **Settings → Agents**, so you no longer have to export `ANTHROPIC_API_KEY` before starting CresoEdit. Set or clear the key on the Claude Code card and turn on **Use API key** for an account. Chats on that account show "API key" instead of a plan and skip the subscription usage check, and a rejected key gets a clear message in the chat. The key lives in CresoEdit's private credential folder, never in a config file, and is not sent to SSH hosts.
+
 - Removed: Read Aloud in desktop and Remote Companion chats. Dropping the voice engine cuts about 25 MB from the app. Whisper and macOS dictation are unchanged.
 
 - Fixed: PDF Viewer 2.0.1 keeps selections and Find matches visible as you scroll. You can also drag the vertical scrollbar in canvas editors.

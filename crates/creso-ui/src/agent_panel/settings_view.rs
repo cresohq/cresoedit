@@ -249,6 +249,7 @@ impl CresoWorkspace {
         if provider == ProviderId::Codex {
             card = card.child(self.render_codex_network_setting_row(CODEX_NETWORK_LABEL, cx));
         }
+        card = card.children(super::api_key::render_api_key_block(self, provider, cx));
         card = card.child(self.render_provider_accounts_block(provider, can_sign_in, cx));
 
         if let Some(t) = task
@@ -600,7 +601,12 @@ impl CresoWorkspace {
         let prof_id_login = profile.id.clone();
         let prof_id_delete = profile.id.clone();
 
-        let mut row_actions = div().flex().flex_row().items_center().gap_1();
+        let mut row_actions = div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap_1()
+            .children(super::api_key::use_api_key_switch(idx, profile, cx));
         if !is_active {
             row_actions = row_actions.child(
                 div()

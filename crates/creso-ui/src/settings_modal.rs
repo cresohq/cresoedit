@@ -27,7 +27,7 @@ mod updates;
 
 use gpui_kit::component::{
     ActiveTheme,
-    input::{Input, InputState},
+    input::{Input, InputEvent, InputState},
 };
 use gpui_kit::{
     Context, Div, Entity, FocusHandle, InteractiveElement, IntoElement, ParentElement,
@@ -72,6 +72,8 @@ pub(crate) struct SettingsModalState {
     pub(crate) remote_port_input: Entity<InputState>,
     pub(crate) remote_public_url_input: Entity<InputState>,
     pub(crate) account_code_form: Option<crate::agent_panel::AccountCodeForm>,
+    /// Settings → Agents API key form, created when that page opens.
+    pub(crate) api_key_form: Option<crate::agent_panel::ApiKeyForm>,
     pub(crate) skills: SkillSettings,
     pub(crate) recording_shortcut: Option<keybindings::ShortcutRecording>,
     /// Disk space of Local History, measured while its section is shown.
@@ -148,12 +150,46 @@ pub(crate) fn page_opened(
         }
         SettingsCategory::Files => crate::local_history::measure_usage(ws, cx),
         SettingsCategory::Remote => refresh_remote_firewall(ws, false, cx),
-        SettingsCategory::Agents => crate::agent_registry::SharedCliState::ensure_all_detected(cx),
+        SettingsCategory::Agents => {
+            crate::agent_registry::SharedCliState::ensure_all_detected(cx);
+            crate::agent_panel::open_api_key_settings(ws, window, cx);
+        }
         SettingsCategory::Extensions => {
             crate::extension_settings::open_settings_page(ws, window, cx);
         }
         _ => {}
     }
+}
+
+/// Prepares the sections a settings search shows (lazy reads, the API key form).
+pub(crate) fn search_subscription(
+    search_input: &Entity<InputState>,
+    window: &gpui_kit::Window,
+    cx: &mut Context<'_, CresoWorkspace>,
+) -> Subscription {
+    cx.subscribe_in(
+        search_input,
+        window,
+        |ws, input, event: &InputEvent, window, cx| {
+            if !matches!(event, InputEvent::Change) {
+                return;
+            }
+            let query = input.read(cx).value();
+            if !query.trim().is_empty()
+                && crate::local_history::local_history_section_visible(&query)
+            {
+                crate::local_history::measure_usage(ws, cx);
+            }
+            if !query.trim().is_empty() && remote_firewall_section_visible(&query) {
+                refresh_remote_firewall(ws, false, cx);
+            }
+            if crate::agent_panel::agent_provider_cards_visible(&query) {
+                crate::agent_registry::SharedCliState::ensure_all_detected(cx);
+                crate::agent_panel::open_api_key_settings(ws, window, cx);
+            }
+            cx.notify();
+        },
+    )
 }
 
 type SettingsPage = (SettingsCategory, &'static str, &'static str, Div);

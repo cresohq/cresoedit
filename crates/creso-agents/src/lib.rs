@@ -5,6 +5,7 @@
 pub mod chat_search;
 pub mod chat_store;
 pub mod cli_manager;
+pub mod credentials;
 pub mod error;
 pub mod events;
 pub mod hub;
@@ -34,6 +35,7 @@ pub use cli_manager::{
     find_standalone_claude_cli, find_standalone_pi_cli, probe_account_hint, resolve_binary,
     spawn_account_login, spawn_install_cli, spawn_update_cli, update_shell_command,
 };
+pub use credentials::{API_KEY_ACCOUNT_LABEL, ApiKey, CredentialStore};
 pub use error::AgentError;
 pub use events::{AgentEvent, CliTaskEvent, LocalSessionId, SteerOutcome};
 pub use hub::{

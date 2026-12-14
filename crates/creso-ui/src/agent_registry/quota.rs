@@ -101,6 +101,27 @@ impl AgentRegistry {
             .probe_quota_async(local_id, spec, session.usage.clone(), force);
     }
 
+    /// Shows `profile`'s account on its chats again and drops the plan and quota windows they
+    /// showed, after the profile switched between its own sign-in and the stored API key.
+    pub(crate) fn reset_profile_account(profile: &AccountProfile, cx: &mut App) {
+        if !cx.has_global::<Self>() {
+            return;
+        }
+        cx.update_global::<Self, _>(|reg, _| {
+            let sessions = reg
+                .workspaces
+                .values_mut()
+                .flat_map(|rt| rt.sessions.iter_mut());
+            for session in sessions {
+                if session.profile_id.as_deref() == Some(profile.id.as_str()) {
+                    session.account_label.clone_from(&profile.account_hint);
+                    session.usage.quota_windows.clear();
+                    session.usage.plan_label = None;
+                }
+            }
+        });
+    }
+
     /// Populates newly restored sessions from the in-memory quota cache (zero I/O or network).
     pub(super) fn seed_cached_quota_for_sessions(
         canonical_cwd: &Path,

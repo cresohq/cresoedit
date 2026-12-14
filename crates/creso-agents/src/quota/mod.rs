@@ -57,9 +57,13 @@ impl QuotaProbeSpec {
         cache_key_for(self.provider, self.profile.as_ref())
     }
 
+    /// Probing is off by request, and for API-key chats: the probes read subscription limits.
     fn is_disabled(&self) -> bool {
-        http::env_var(&self.extra_env, DISABLE_QUOTA_PROBE_ENV)
-            .is_some_and(|val| matches!(val.as_str(), "1" | "true" | "TRUE" | "yes"))
+        self.profile
+            .as_ref()
+            .is_some_and(AccountProfile::uses_api_key)
+            || http::env_var(&self.extra_env, DISABLE_QUOTA_PROBE_ENV)
+                .is_some_and(|val| matches!(val.as_str(), "1" | "true" | "TRUE" | "yes"))
     }
 }
 
@@ -77,7 +81,10 @@ pub(crate) fn apply_cached_quota_report(
     profile: Option<&AccountProfile>,
     usage: &mut UsageSnapshot,
 ) -> Option<String> {
-    if !provider.supports_quota() || provider == ProviderId::Codex {
+    if !provider.supports_quota()
+        || provider == ProviderId::Codex
+        || profile.is_some_and(AccountProfile::uses_api_key)
+    {
         return None;
     }
     let report = global_cache().peek(&cache_key_for(provider, profile))?;
@@ -252,6 +259,8 @@ fn apply_report_and_emit(
     }
 }
 
+#[cfg(test)]
+mod api_key_tests;
 #[cfg(test)]
 mod claude_tests;
 #[cfg(test)]

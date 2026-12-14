@@ -5,6 +5,7 @@
 //! know are kept (see `foreign`).
 
 mod foreign;
+mod launch_env;
 mod storage;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -225,6 +226,7 @@ impl AgentProfilesConfig {
                     account_hint: None,
                     config_dir: None,
                     is_default: true,
+                    use_api_key: false,
                 });
             }
 
@@ -361,6 +363,7 @@ impl AgentProfilesConfig {
             account_hint: None,
             config_dir: Some(config_dir),
             is_default: false,
+            use_api_key: false,
         };
         self.profiles.push(profile.clone());
         self.active_profiles.insert(provider, candidate_id);

@@ -202,29 +202,7 @@ impl CresoWorkspace {
                 }
             },
         );
-        let search_sub = cx.subscribe_in(
-            &search_input,
-            window,
-            |this, input, event: &InputEvent, _window, cx| {
-                if matches!(event, InputEvent::Change) {
-                    let query = input.read(cx).value();
-                    if !query.trim().is_empty()
-                        && crate::local_history::local_history_section_visible(&query)
-                    {
-                        crate::local_history::measure_usage(this, cx);
-                    }
-                    if !query.trim().is_empty()
-                        && crate::settings_modal::remote_firewall_section_visible(&query)
-                    {
-                        crate::settings_modal::refresh_remote_firewall(this, false, cx);
-                    }
-                    if crate::agent_panel::agent_provider_cards_visible(&query) {
-                        crate::agent_registry::SharedCliState::ensure_all_detected(cx);
-                    }
-                    cx.notify();
-                }
-            },
-        );
+        let search_sub = crate::settings_modal::search_subscription(&search_input, window, cx);
         let shortcut_search_sub = Self::intercept_settings_search(cx);
         subs.extend([
             wrap_sub,
@@ -247,6 +225,7 @@ impl CresoWorkspace {
             remote_port_input,
             remote_public_url_input,
             account_code_form: None,
+            api_key_form: None,
             skills: SkillSettings::default(),
             recording_shortcut: None,
             local_history_usage: crate::local_history::LocalHistoryUsage::default(),
