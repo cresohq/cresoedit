@@ -17,6 +17,7 @@ fn params(input: Input) -> InputParams {
         selection: Selection::default(),
         visible_rows: 0,
         view_page: None,
+        clipboard_path: None,
     }
 }
 

@@ -225,6 +225,7 @@ impl Viewer {
                 redraw: Vec::new(),
                 overlays: Some(self.overlays()),
                 reveal: None,
+                ..CanvasUpdate::default()
             }),
             status: Some(self.status()),
             ..Effect::default()

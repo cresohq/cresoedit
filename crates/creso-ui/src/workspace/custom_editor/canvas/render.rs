@@ -146,7 +146,7 @@ fn snapped([x, y, w, h]: [f32; 4]) -> [f32; 4] {
 }
 
 /// A scroll thumb `(offset, length)` along a track of `track`, or `None` when all fits.
-fn thumb(scroll: f32, content: f32, track: f32) -> Option<(f32, f32)> {
+pub(super) fn thumb(scroll: f32, content: f32, track: f32) -> Option<(f32, f32)> {
     if content <= track + 0.5 || track <= 0.0 {
         return None;
     }

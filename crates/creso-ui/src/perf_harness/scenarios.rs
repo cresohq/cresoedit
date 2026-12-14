@@ -332,12 +332,42 @@ fn sticky_scroll_harness(scenario: &str, whole_file: bool, cx: &TestAppContext) 
 #[gpui_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn scrolling_a_pdf(cx: &mut TestAppContext) {
+    use creso_extensions::editors::{CanvasUpdate, Effect, Overlay, Region, Tone};
     let harness = Harness::boot("scrolling_a_pdf", OpenFile::Main, cx);
     let letter = PageSize {
         width: 612,
         height: 792,
     };
     harness.open_fake_canvas("scrolling_a_pdf", "paper.pdf", vec![letter; 40], cx);
+    let view = harness.read_workspace(cx, |workspace, _| {
+        crate::workspace::custom_editor::workspace::focused_canvas_for_perf(workspace)
+    });
+    assert!(view.is_some());
+    let selection = (0..40)
+        .map(|page| Overlay::Rect {
+            region: Region {
+                page,
+                x: 30.0,
+                y: 120.0,
+                width: 510.0,
+                height: 18.0,
+            },
+            tone: Tone::Accent,
+            filled: true,
+        })
+        .collect();
+    let effect = Effect {
+        canvas: Some(CanvasUpdate {
+            overlays: Some(selection),
+            view_events: true,
+            ..CanvasUpdate::default()
+        }),
+        ..Effect::default()
+    };
+    if let Some(view) = view {
+        view.update(cx, |view, cx| view.apply_effect_for_perf(effect, cx));
+    }
+    cx.run_until_parked();
     let counts = harness.measure(cx, scroll_editor);
     assert!(
         counts.get("CustomEditorView").copied().unwrap_or(0) > 0,
@@ -437,6 +467,7 @@ fn drag_effect(step: usize) -> creso_extensions::editors::Effect {
             redraw: Vec::new(),
             overlays: Some(overlays),
             reveal: None,
+            ..CanvasUpdate::default()
         }),
         ..Effect::default()
     }

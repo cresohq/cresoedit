@@ -7,7 +7,7 @@ use creso_extension_api::editors::{
 use super::PdfEditor;
 use super::tools::{id, message};
 use crate::edits::Edit;
-use crate::selection::{Selection, TextPoint, hit_caret, selected_text, word_at};
+use crate::selection::{Selection, TextPoint, append_page, hit_caret, word_at};
 
 impl PdfEditor {
     /// Answers one input.
@@ -32,6 +32,10 @@ impl PdfEditor {
                 id::FIND => self.find(&text, backwards),
                 id::GOTO => self.go_to(&text),
                 _ => Effect::default(),
+            },
+            Input::Select => Effect {
+                canvas: Some(self.canvas_update(None)),
+                ..Effect::default()
             },
             Input::Copy => self.copy(),
             Input::SelectAll => self.select_all(),
@@ -216,45 +220,38 @@ impl PdfEditor {
     }
 
     /// The selected text for the clipboard, at most [`MAX_CLIPBOARD`] bytes.
-    fn copy(&mut self) -> Effect {
+    fn copy(&self) -> Effect {
         let Some(selection) = self.selection.filter(|selection| !selection.is_empty()) else {
             return Effect::default();
         };
         let (start, end) = selection.ordered();
-        let mut ranges = Vec::new();
-        let mut size = 0_usize;
+        let mut text = String::new();
         for page in start.page..=end.page {
+            if page == end.page && end.caret == 0 {
+                break;
+            }
             let Some(source) = self.edits.pages().get(page).map(|entry| entry.source) else {
                 continue;
             };
-            let chars = match self.text_of(source) {
-                Ok(chars) => chars,
-                Err(error) => return message(&error),
+            // Reuse cached pages, but never evict visible text for a one-off copy.
+            let uncached;
+            let chars = if let Some(chars) = self.text.get(&source) {
+                chars.as_slice()
+            } else {
+                uncached = match self.pdf.text(source) {
+                    Ok(chars) => chars,
+                    Err(error) => return message(&error),
+                };
+                uncached.as_slice()
             };
-            size = size.saturating_add(chars.len() * 4);
-            ranges.push((page, chars));
-            if size > MAX_CLIPBOARD {
+            let range = selection.page_range(page, chars.len());
+            if !append_page(
+                &mut text,
+                chars.get(range).unwrap_or_default(),
+                MAX_CLIPBOARD,
+            ) {
                 break;
             }
-        }
-        let page_ranges = selection.page_ranges(|page| {
-            ranges
-                .iter()
-                .find(|(index, _)| *index == page)
-                .map(|(_, chars)| chars.len())
-        });
-        let mut text = selected_text(&page_ranges, |page| {
-            ranges
-                .iter()
-                .find(|(index, _)| *index == page)
-                .map(|(_, chars)| chars.as_slice())
-        });
-        if text.len() > MAX_CLIPBOARD {
-            let mut cut = MAX_CLIPBOARD;
-            while !text.is_char_boundary(cut) {
-                cut -= 1;
-            }
-            text.truncate(cut);
         }
         Effect {
             clipboard: Some(text),

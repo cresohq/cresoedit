@@ -45,22 +45,15 @@ impl Selection {
         self.anchor == self.head
     }
 
-    /// The selected character range of each page, given each page's character count.
-    /// Pages without loaded text (`None`) are skipped.
-    pub fn page_ranges(
-        &self,
-        page_len: impl Fn(usize) -> Option<usize>,
-    ) -> Vec<(usize, Range<usize>)> {
+    /// The selected character range on one display page.
+    pub fn page_range(self, page: usize, len: usize) -> Range<usize> {
         let (start, end) = self.ordered();
-        (start.page..=end.page)
-            .filter_map(|page| {
-                let len = page_len(page)?;
-                let from = if page == start.page { start.caret } else { 0 };
-                let to = if page == end.page { end.caret } else { len };
-                let range = from.min(len)..to.min(len);
-                (!range.is_empty()).then_some((page, range))
-            })
-            .collect()
+        if !(start.page..=end.page).contains(&page) {
+            return 0..0;
+        }
+        let from = if page == start.page { start.caret } else { 0 };
+        let to = if page == end.page { end.caret } else { len };
+        from.min(len)..to.min(len)
     }
 }
 
@@ -129,30 +122,18 @@ pub fn word_at(chars: &[TextChar], caret: usize) -> Range<usize> {
     start..end
 }
 
-/// Text of `ranges` in order; pages are separated by a line break.
-pub fn selected_text<'a>(
-    ranges: &[(usize, Range<usize>)],
-    chars_of: impl Fn(usize) -> Option<&'a [TextChar]>,
-) -> String {
-    let mut text = String::new();
-    let mut previous_page = None;
-    for (page, range) in ranges {
-        let Some(chars) = chars_of(*page) else {
-            continue;
-        };
-        if previous_page.is_some_and(|previous| previous != *page) && !text.ends_with('\n') {
-            text.push('\n');
-        }
-        text.extend(
-            chars
-                .get(range.clone())
-                .unwrap_or_default()
-                .iter()
-                .map(|entry| entry.c),
-        );
-        previous_page = Some(*page);
+/// Append one selected page. Stop at the first character that cannot fit.
+pub fn append_page(text: &mut String, chars: &[TextChar], limit: usize) -> bool {
+    if !chars.is_empty() && !text.is_empty() && !text.ends_with('\n') && text.len() < limit {
+        text.push('\n');
     }
-    text
+    for entry in chars {
+        if text.len() + entry.c.len_utf8() > limit {
+            return false;
+        }
+        text.push(entry.c);
+    }
+    text.len() < limit
 }
 
 /// One box per line covering the characters of `range` that have boxes. A new line starts when

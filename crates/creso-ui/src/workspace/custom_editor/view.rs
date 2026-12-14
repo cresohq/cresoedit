@@ -216,6 +216,7 @@ impl CustomEditorView {
             redraw: Vec::new(),
             overlays: Some(Vec::new()),
             reveal: None,
+            ..Default::default()
         };
         self.apply_canvas_effect(creso_extensions::editors::Changed::All, Some(reset), cx);
         self.clamp_top();
@@ -404,6 +405,16 @@ impl CustomEditorView {
             Some(Operation::Reload) => return self.reload(document, cx),
             Some(Operation::Edit(input)) => (input, self.selection),
             Some(Operation::At(input, selection)) => (input, selection),
+            // Coalesce scrolling while an input is in flight. Its reply may
+            // already cover the new page, or turn off tracking altogether.
+            None if self
+                .canvas
+                .as_mut()
+                .is_some_and(super::canvas::CanvasState::take_view_change) =>
+            {
+                self.queue.running = true;
+                (Input::Select, self.selection)
+            }
             None => return self.flush_actions(cx),
         };
         let prompt_id = match &input {
@@ -415,10 +426,10 @@ impl CustomEditorView {
             return;
         }
         let visible_rows = u32::try_from(self.visible_rows()).unwrap_or(u32::MAX);
-        let view_page = self
-            .canvas
-            .as_ref()
-            .and_then(super::canvas::CanvasState::view_page);
+        let view_page = self.canvas.as_mut().and_then(|state| {
+            state.input_page = state.view_page();
+            state.input_page
+        });
         cx.spawn(async move |this, cx| {
             let effect =
                 cx.background_executor()

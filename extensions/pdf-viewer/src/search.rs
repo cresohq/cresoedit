@@ -54,6 +54,8 @@ pub struct SearchCursor {
     match_case: bool,
     /// Every hit found so far, by source page.
     hits: Vec<SearchHit>,
+    /// Indices for overlay refreshes without sorting all matches on each scroll.
+    by_page: std::collections::HashMap<u32, Vec<usize>>,
     /// Page the next chunk starts at, or `None` when the document has been searched.
     next_page: Option<u32>,
     /// Index into `hits` of the current match.
@@ -69,6 +71,7 @@ impl SearchCursor {
         query.clone_into(&mut self.query);
         self.match_case = match_case;
         self.hits.clear();
+        self.by_page.clear();
         self.current = None;
         self.next_page = (!query.is_empty()).then_some(0);
         self.generation
@@ -112,7 +115,13 @@ impl SearchCursor {
         if generation != self.generation || self.next_page.is_none() {
             return false;
         }
-        self.hits.extend(hits);
+        for hit in hits {
+            self.by_page
+                .entry(hit.page)
+                .or_default()
+                .push(self.hits.len());
+            self.hits.push(hit);
+        }
         self.next_page = next_page;
         if self.current.is_none() {
             self.current = self.ordered(display_order).first().copied();
@@ -174,13 +183,18 @@ impl SearchCursor {
         self.current.and_then(|index| self.hits.get(index).copied())
     }
 
+    /// Active match before filtering out deleted pages.
+    pub fn active_hit(&self) -> Option<SearchHit> {
+        self.hits.get(self.current?).copied()
+    }
+
     /// Hits on one source page.
     pub fn hits_on(&self, source: u32) -> impl Iterator<Item = (bool, SearchHit)> + '_ {
-        self.hits
-            .iter()
-            .enumerate()
-            .filter(move |(_, hit)| hit.page == source)
-            .map(|(index, hit)| (self.current == Some(index), *hit))
+        self.by_page
+            .get(&source)
+            .into_iter()
+            .flatten()
+            .filter_map(|&index| Some((self.current == Some(index), *self.hits.get(index)?)))
     }
 
     /// Status label such as `3 of 12`, `No results`, or `12+` while searching.

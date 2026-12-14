@@ -184,6 +184,7 @@ fn input(input: Input) -> InputParams {
         selection: Selection::default(),
         visible_rows: 0,
         view_page: Some(0),
+        clipboard_path: None,
     }
 }
 

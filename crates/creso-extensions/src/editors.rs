@@ -35,6 +35,19 @@ const FILE_DEADLINE: Duration = Duration::from_secs(60);
 /// Time allowed for rows and input; an editor that needs longer should answer early and
 /// finish later.
 const QUICK_DEADLINE: Duration = Duration::from_secs(10);
+
+/// Clipboard operations can read the entire file, just like a search.
+const fn input_deadline(input: &Input) -> Duration {
+    match input {
+        Input::Copy
+        | Input::Cut
+        | Input::Submit { .. }
+        | Input::Command { .. }
+        | Input::Answer { .. } => FILE_DEADLINE,
+        _ => QUICK_DEADLINE,
+    }
+}
+
 /// Most file extensions per editor.
 const MAX_EXTENSIONS: usize = 64;
 
@@ -340,16 +353,15 @@ impl OpenDocument {
         view_page: Option<u32>,
     ) -> Result<Effect, ExtensionError> {
         let _turn = self.busy.lock().unwrap_or_else(PoisonError::into_inner);
-        // A prompt's Enter may search the whole file; a dialog answer may resize an image.
-        let deadline = if matches!(
-            input,
-            Input::Submit { .. } | Input::Command { .. } | Input::Answer { .. }
-        ) {
-            FILE_DEADLINE
-        } else {
-            QUICK_DEADLINE
-        };
-        let params = InputParams {
+        let deadline = input_deadline(&input);
+        let clipboard = matches!(input, Input::Copy | Input::Cut)
+            .then(tempfile::NamedTempFile::new)
+            .transpose()
+            .map_err(ExtensionError::Io)?;
+        let mut params = InputParams {
+            clipboard_path: clipboard
+                .as_ref()
+                .and_then(|file| file.path().to_str().map(str::to_owned)),
             input,
             selection,
             visible_rows,
@@ -358,7 +370,13 @@ impl OpenDocument {
         if self.recovery.is_some() {
             recovery::check_size(&params)?;
         }
-        let effect: Effect = self.request(method::INPUT, &params, deadline)?;
+        let mut effect: Effect = self.request(method::INPUT, &params, deadline)?;
+        params.clipboard_path = None;
+        if effect.clipboard.is_none()
+            && let Some(file) = clipboard
+        {
+            effect.clipboard = read_clipboard(file)?;
+        }
         if effect.transaction.is_some() && !self.text_buffer {
             return Err(invalid("unexpected text transaction"));
         }
@@ -416,6 +434,19 @@ impl OpenDocument {
     }
 }
 
+/// Read the original handle, never a path chosen or replaced by an extension.
+fn read_clipboard(file: tempfile::NamedTempFile) -> Result<Option<String>, ExtensionError> {
+    use std::io::Read as _;
+    let mut text = String::new();
+    file.take(editors::MAX_CLIPBOARD as u64 + 1)
+        .read_to_string(&mut text)
+        .map_err(ExtensionError::Io)?;
+    if text.len() > editors::MAX_CLIPBOARD {
+        return Err(invalid("oversized clipboard"));
+    }
+    Ok((!text.is_empty()).then_some(text))
+}
+
 fn invalid(error: &'static str) -> ExtensionError {
     tracing::debug!(target: "creso_extensions::editors", %error, "rejected editor answer");
     ExtensionError::InvalidResponse
@@ -460,6 +491,28 @@ fn validate_effect(effect: &Effect) -> Result<(), ExtensionError> {
 #[cfg(test)]
 mod tests {
     use super::EditorContribution;
+
+    #[test]
+    fn clipboard_files_are_bounded_and_removed() -> Result<(), Box<dyn std::error::Error>> {
+        let file = tempfile::NamedTempFile::new()?;
+        let path = file.path().to_owned();
+        std::fs::write(&path, "large text")?;
+        assert_eq!(super::read_clipboard(file)?.as_deref(), Some("large text"));
+        assert!(!path.exists());
+        let file = tempfile::NamedTempFile::new()?;
+        file.as_file()
+            .set_len(super::editors::MAX_CLIPBOARD as u64 + 1)?;
+        assert!(super::read_clipboard(file).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn copying_and_cutting_get_the_file_deadline() {
+        use super::{FILE_DEADLINE, Input, QUICK_DEADLINE, input_deadline};
+        assert_eq!(input_deadline(&Input::Copy), FILE_DEADLINE);
+        assert_eq!(input_deadline(&Input::Cut), FILE_DEADLINE);
+        assert_eq!(input_deadline(&Input::Select), QUICK_DEADLINE);
+    }
 
     fn editor(extensions: &[&str], binary: bool) -> EditorContribution {
         EditorContribution {

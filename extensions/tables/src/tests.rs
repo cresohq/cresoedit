@@ -32,6 +32,7 @@ fn input(row: u64, column: u16, input: Input) -> InputParams {
         },
         visible_rows: 12,
         view_page: None,
+        clipboard_path: None,
     }
 }
 

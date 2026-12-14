@@ -336,6 +336,11 @@ pub struct InputParams {
     /// [`CanvasUpdate::reveal`]. `None` for grids and from older hosts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub view_page: Option<u32>,
+    /// Copy and Cut only. For replies too large for a session message, write
+    /// up to [`MAX_CLIPBOARD`] bytes of UTF-8 here and omit [`Effect::clipboard`].
+    /// The host owns and removes the file. Absent on older hosts. Since API 1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clipboard_path: Option<String>,
 }
 
 /// What to remember from a successful input. Omit for navigation and other transient UI.
@@ -465,6 +470,8 @@ pub enum Input {
     SelectAll,
     /// The host moved the cursor or selection (sent only with [`Layout::selection_events`]
     /// and without [`Layout::own_navigation`]); the new selection is in [`InputParams`].
+    /// On canvases, [`CanvasUpdate::view_events`] opts into this input for a
+    /// change of [`InputParams::view_page`] instead. Since API 1.
     Select,
     /// A press, drag or release of the left button on a canvas (canvas editors only).
     Pointer {
