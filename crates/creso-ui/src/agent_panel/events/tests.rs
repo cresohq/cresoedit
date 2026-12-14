@@ -47,7 +47,6 @@ fn pending_plan() -> AgentPlan {
         plan_markdown: "Run tests".into(),
         todos: Vec::new(),
         phases: Vec::new(),
-        is_project: false,
         decision: PlanDecision::Pending,
     }
 }

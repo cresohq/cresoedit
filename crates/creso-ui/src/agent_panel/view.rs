@@ -549,7 +549,6 @@ mod tests {
             }],
             request_id: "plan".into(),
             tool_call_id: "call".into(),
-            is_project: false,
             decision: PlanDecision::Pending,
         };
         assert_eq!(agent_plan_tab_name(&plan), "Fix- agent-chat.md");

@@ -70,11 +70,6 @@ pub(super) fn parse_cursor_create_plan(request_id: String, params: &Value) -> Ag
             });
         }
     }
-    let is_project = params
-        .get("isProject")
-        .or_else(|| params.get("is_project"))
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
 
     AgentPlan {
         request_id,
@@ -84,7 +79,6 @@ pub(super) fn parse_cursor_create_plan(request_id: String, params: &Value) -> Ag
         plan_markdown,
         todos,
         phases,
-        is_project,
         decision: PlanDecision::Pending,
     }
 }

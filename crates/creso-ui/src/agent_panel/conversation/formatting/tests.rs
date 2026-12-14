@@ -85,7 +85,6 @@ fn counts_plan_steps_once_when_todos_are_grouped() {
         plan_markdown: String::new(),
         todos: vec![todo.clone()],
         phases: Vec::new(),
-        is_project: false,
         decision: PlanDecision::Informational,
     };
     assert_eq!(plan_step_count(&plan), 1);

@@ -90,9 +90,6 @@ pub struct AgentPlan {
     /// Optional phase groupings for larger plans.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub phases: Vec<PlanPhase>,
-    /// Whether the agent marked this as a project-level plan.
-    #[serde(default)]
-    pub is_project: bool,
     /// Current accept/reject state.
     pub decision: PlanDecision,
 }

@@ -90,7 +90,7 @@ fn parses_cursor_create_plan_payload() {
             { "id": "todo-1", "content": "Inspect", "status": "completed" },
             { "id": "todo-2", "content": "Update", "status": "pending" }
         ],
-        "isProject": false
+        "isProject": true
     });
     let plan = parse_cursor_create_plan(String::from("42"), &params);
     assert_eq!(plan.request_id, "42");

@@ -175,7 +175,6 @@ fn plan_request_is_shown_and_answered() {
         plan_markdown: "Run tests".into(),
         todos: Vec::new(),
         phases: Vec::new(),
-        is_project: false,
         decision: PlanDecision::Pending,
     };
     let requested = AgentEvent::PlanRequested {

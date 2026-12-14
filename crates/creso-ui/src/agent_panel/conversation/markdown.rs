@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use crate::workspace::CresoWorkspace;
+use creso_core::urls::{BareUrlKind, scan_bare_url};
 use gpui_kit::{App, WeakEntity, Window};
 
 /// Local file target extracted from an agent Markdown link (`path`, optional 1-based line/column).
@@ -263,33 +264,28 @@ fn linkify_inline_line(line: &str, out: &mut String) {
         }
         if !in_code
             && let Some(rest) = line.get(i..)
-            && let Some(kind) = bare_url_prefix(rest)
+            && !matches!(
+                i.checked_sub(1).and_then(|p| bytes.get(p)),
+                Some(b'<' | b'(' | b'"' | b'\'' | b'=')
+            )
+            && let Some((kind, url)) = scan_bare_url(rest)
         {
-            let prev = i.checked_sub(1).and_then(|p| bytes.get(p)).copied();
-            let already_linked = matches!(prev, Some(b'<' | b'(' | b'"' | b'\'' | b'='));
-            if !already_linked {
-                let end = scan_url_end(rest);
-                if let Some(url) = rest.get(..end)
-                    && url.len() > kind.min_len()
-                {
-                    match kind {
-                        BareUrlKind::Http => {
-                            out.push('<');
-                            out.push_str(url);
-                            out.push('>');
-                        }
-                        BareUrlKind::Www => {
-                            out.push('[');
-                            out.push_str(url);
-                            out.push_str("](https://");
-                            out.push_str(url);
-                            out.push(')');
-                        }
-                    }
-                    i += end;
-                    continue;
+            match kind {
+                BareUrlKind::Http => {
+                    out.push('<');
+                    out.push_str(url);
+                    out.push('>');
+                }
+                BareUrlKind::Www => {
+                    out.push('[');
+                    out.push_str(url);
+                    out.push_str("](https://");
+                    out.push_str(url);
+                    out.push(')');
                 }
             }
+            i += url.len();
+            continue;
         }
         if let Some(ch) = line.get(i..).and_then(|s| s.chars().next()) {
             out.push(ch);
@@ -298,54 +294,6 @@ fn linkify_inline_line(line: &str, out: &mut String) {
             break;
         }
     }
-}
-
-#[derive(Clone, Copy)]
-enum BareUrlKind {
-    Http,
-    Www,
-}
-
-impl BareUrlKind {
-    const fn min_len(self) -> usize {
-        match self {
-            Self::Http => 8,
-            Self::Www => 5,
-        }
-    }
-}
-
-fn bare_url_prefix(rest: &str) -> Option<BareUrlKind> {
-    if rest.starts_with("https://") || rest.starts_with("http://") {
-        Some(BareUrlKind::Http)
-    } else if rest.starts_with("www.") {
-        Some(BareUrlKind::Www)
-    } else {
-        None
-    }
-}
-
-fn scan_url_end(rest: &str) -> usize {
-    let mut end = rest
-        .find(|c: char| c.is_whitespace() || matches!(c, '<' | '>' | '"' | '\'' | '`'))
-        .unwrap_or(rest.len());
-    while end > 0 {
-        let Some(slice) = rest.get(..end) else {
-            break;
-        };
-        let Some(last) = slice.chars().next_back() else {
-            break;
-        };
-        let strip = matches!(last, '.' | ',' | ';' | ':' | '!' | '?')
-            || (last == ')' && slice.matches('(').count() < slice.matches(')').count())
-            || (last == ']' && slice.matches('[').count() < slice.matches(']').count());
-        if strip {
-            end -= last.len_utf8();
-        } else {
-            break;
-        }
-    }
-    end
 }
 
 #[cfg(test)]

@@ -352,7 +352,6 @@ fn apply_acp_plan(session: &mut AgentSessionState, todos: Vec<PlanTodo>) {
             plan_markdown: String::new(),
             todos,
             phases: Vec::new(),
-            is_project: false,
             decision: PlanDecision::Informational,
         });
     }

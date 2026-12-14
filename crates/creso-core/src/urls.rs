@@ -120,12 +120,10 @@ fn find_urls_in_line_into(
         }
         if bytes.get(i) == Some(&b'<')
             && let Some(rest) = line.get(i + 1..)
-            && let Some(kind) = bare_url_prefix(rest)
+            && let Some((_, href)) = scan_bare_url(rest)
         {
-            let end = scan_url_end(rest);
-            if end > kind.min_len()
-                && rest.as_bytes().get(end) == Some(&b'>')
-                && let Some(href) = rest.get(..end)
+            let end = href.len();
+            if rest.as_bytes().get(end) == Some(&b'>')
                 && let Some(open_url) = normalize_open_url(href)
             {
                 let abs = (line_start + i)..(line_start + i + 1 + end + 1);
@@ -138,13 +136,10 @@ fn find_urls_in_line_into(
             }
         }
         if let Some(rest) = line.get(i..)
-            && let Some(kind) = bare_url_prefix(rest)
+            && let Some((_, href)) = scan_bare_url(rest)
         {
-            let end = scan_url_end(rest);
-            if end > kind.min_len()
-                && let Some(href) = rest.get(..end)
-                && let Some(open_url) = normalize_open_url(href)
-            {
+            let end = href.len();
+            if let Some(open_url) = normalize_open_url(href) {
                 let abs = (line_start + i)..(line_start + i + end);
                 found.push(DetectedUrl {
                     range: abs,
@@ -222,9 +217,12 @@ fn normalize_open_url(raw: &str) -> Option<String> {
     }
 }
 
-#[derive(Clone, Copy)]
-enum BareUrlKind {
+/// Prefix of a bare URL, used to choose its Markdown representation.
+#[derive(Debug, Clone, Copy)]
+pub enum BareUrlKind {
+    /// An explicit HTTP or HTTPS scheme.
     Http,
+    /// A www. address without a scheme.
     Www,
 }
 
@@ -245,6 +243,14 @@ fn bare_url_prefix(rest: &str) -> Option<BareUrlKind> {
     } else {
         None
     }
+}
+
+/// Returns the URL at the start of `rest`, excluding trailing prose punctuation.
+#[must_use]
+pub fn scan_bare_url(rest: &str) -> Option<(BareUrlKind, &str)> {
+    let kind = bare_url_prefix(rest)?;
+    let url = rest.get(..scan_url_end(rest))?;
+    (url.len() > kind.min_len()).then_some((kind, url))
 }
 
 fn scan_url_end(rest: &str) -> usize {

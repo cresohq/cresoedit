@@ -50,14 +50,8 @@ fn selected_text_handles_single_and_multi_line_ranges() {
 }
 
 #[test]
-fn selection_contains_and_columns_for_row_cover_normalized_range() {
+fn columns_for_row_covers_normalized_range() {
     let range = TerminalSelectionRange::new(TerminalCellPos::new(1, 3), TerminalCellPos::new(0, 1));
-    assert!(range.contains_cell(0, 1, 10));
-    assert!(range.contains_cell(0, 9, 10));
-    assert!(range.contains_cell(1, 0, 10));
-    assert!(range.contains_cell(1, 3, 10));
-    assert!(!range.contains_cell(0, 0, 10));
-    assert!(!range.contains_cell(1, 4, 10));
     assert_eq!(range.columns_for_row(0, 10), Some((1, 9)));
     assert_eq!(range.columns_for_row(1, 10), Some((0, 3)));
     assert_eq!(range.columns_for_row(2, 10), None);

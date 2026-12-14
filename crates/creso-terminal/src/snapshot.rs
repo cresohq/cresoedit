@@ -57,17 +57,6 @@ impl TerminalSelectionRange {
         }
     }
 
-    /// Returns `true` when the character column `col` on viewport `row` lies inside this selection.
-    #[must_use]
-    pub fn contains_cell(self, row: u16, col: u16, num_cols: u16) -> bool {
-        if self.is_empty() {
-            return false;
-        }
-        let (start, end) = self.normalized(num_cols);
-        let idx = TerminalCellPos::new(row, col).linear_index(num_cols);
-        idx >= start.linear_index(num_cols) && idx <= end.linear_index(num_cols)
-    }
-
     /// Inclusive start/end columns for a single viewport row, when that row intersects the selection.
     #[must_use]
     pub fn columns_for_row(self, row: u16, num_cols: u16) -> Option<(u16, u16)> {
