@@ -174,7 +174,7 @@ struct Catalog {
     // Older builds ignore this field and can still read their supported release kinds.
     #[serde(default)]
     image_tools: Vec<Value>,
-    // Added with paged-document extensions (PDF Viewer); older builds ignore it.
+    // PDF Viewer 1.x (retired kind); kept so installed copies show that an update exists.
     #[serde(default)]
     paged_documents: Vec<Value>,
     // Added with the Hex Editor extension; older builds ignore it.

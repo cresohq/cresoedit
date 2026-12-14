@@ -147,11 +147,11 @@ pub(crate) fn record_error(id: &str, error: &ExtensionError) {
 pub(crate) fn drain_stderr(id: &str, stderr: impl io::Read) {
     let mut reader = BufReader::new(stderr);
     loop {
-        match crate::paged_api::lines::read_line(&mut reader, MAX_READ_LINE) {
-            Ok(Some(crate::paged_api::lines::Line::Complete(line))) => {
+        match crate::lines::read_line(&mut reader, MAX_READ_LINE) {
+            Ok(Some(crate::lines::Line::Complete(line))) => {
                 record(id, LogKind::Stderr, &String::from_utf8_lossy(&line));
             }
-            Ok(Some(crate::paged_api::lines::Line::TooLong)) => {
+            Ok(Some(crate::lines::Line::TooLong)) => {
                 record(
                     id,
                     LogKind::Stderr,

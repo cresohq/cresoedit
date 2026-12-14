@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use ropey::{LineType, Rope};
 
-use crate::encoding::{OpenEncoding, TextEncoding};
+use crate::encoding::{DecodeError, OpenEncoding, TextEncoding};
 use crate::image_size::{PixelSize, read_pixel_size};
 use crate::{CoreError, FileKind, LanguageId};
 
@@ -215,7 +215,7 @@ impl Document {
     /// # Errors
     ///
     /// Returns [`CoreError::Io`] if reading the file fails, or [`CoreError::Decode`] if the file
-    /// looks binary.
+    /// looks binary or is a PDF.
     pub fn from_file(id: DocumentId, path: PathBuf) -> Result<Self, CoreError> {
         Self::from_file_with(id, path, OpenEncoding::Detect)
     }
@@ -237,7 +237,8 @@ impl Document {
             FileKind::Text => {}
             _ if remote => return Err(CoreError::Io(remote_preview_unsupported())),
             FileKind::Image => return Self::from_image_file(id, path),
-            FileKind::Pdf => return Self::from_pdf_file(id, path),
+            // No built-in tab: an extension editor opens it like any binary file.
+            FileKind::Pdf => return Err(CoreError::Decode(DecodeError::Binary)),
             FileKind::Video => return Self::from_video_file(id, path),
             FileKind::Custom => return Self::from_custom_file(id, path),
         }
@@ -316,15 +317,6 @@ impl Document {
         doc.pixel_size = pixel_size;
         doc.resolve_canonical_path();
         Ok(doc)
-    }
-
-    /// Opens a PDF by path only; its pages are read by a paged-document extension.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`CoreError::Io`] if the path is not a readable regular file.
-    pub fn from_pdf_file(id: DocumentId, path: PathBuf) -> Result<Self, CoreError> {
-        Self::from_viewer_file(id, path, FileKind::Pdf)
     }
 
     /// Opens a video by path only; the video tab decodes it.
@@ -431,11 +423,6 @@ impl Document {
         self.kind.is_image()
     }
 
-    /// Returns `true` for PDF documents, which have no text buffer.
-    pub const fn is_pdf(&self) -> bool {
-        self.kind.is_pdf()
-    }
-
     /// Returns `true` for video documents, which have no text buffer.
     pub const fn is_video(&self) -> bool {
         self.kind.is_video()
@@ -447,18 +434,19 @@ impl Document {
     }
 
     /// Returns `true` for documents shown by a viewer without a text buffer (raster images,
-    /// PDFs, videos, and custom editors).
+    /// videos, and custom editors).
     pub fn is_viewer_only(&self) -> bool {
-        self.is_custom() || self.is_pdf() || self.is_video() || (self.is_image() && !self.is_svg())
+        self.is_custom() || self.is_video() || (self.is_image() && !self.is_svg())
     }
 
-    /// Returns `true` for viewers that edit the file themselves and save it (PDF and extension editor tabs).
+    /// Returns `true` for viewers that edit the file themselves and save it (extension editor
+    /// tabs).
     pub const fn has_viewer_edits(&self) -> bool {
-        self.kind.is_pdf() || self.kind.is_custom()
+        self.kind.is_custom()
     }
 
-    /// Sets the unsaved state of a document whose edits live outside the text buffer (PDF
-    /// and extension editor tabs). Text documents keep their computed state.
+    /// Sets the unsaved state of a document whose edits live outside the text buffer
+    /// (extension editor tabs). Text documents keep their computed state.
     pub const fn set_viewer_dirty(&mut self, dirty: bool) {
         if self.has_viewer_edits() {
             self.dirty = dirty;

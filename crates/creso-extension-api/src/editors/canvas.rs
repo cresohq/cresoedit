@@ -14,7 +14,9 @@
 //! - An [`super::Effect`] can name regions to draw again ([`CanvasUpdate::redraw`], or
 //!   [`super::Changed::All`] for everything), a new size (through its layout), the dirty flag,
 //!   and [`Overlay`] shapes the host draws above the tiles, for selections and handles that
-//!   follow the pointer without a tile round trip.
+//!   follow the pointer without a tile round trip, and a region to scroll into view
+//!   ([`CanvasUpdate::reveal`]). Inputs carry the page in the middle of the view
+//!   ([`super::InputParams::view_page`]).
 //!
 //! Saving, reloading, conflict checks and recovery work as for grid editors.
 
@@ -297,6 +299,10 @@ pub struct CanvasUpdate {
     /// Replaces every overlay shape; `None` keeps them, an empty list clears them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub overlays: Option<Vec<Overlay>>,
+    /// Scrolls the view so this region is visible, for example a search match or the top of a
+    /// page. Nothing moves when it is already in view.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reveal: Option<Region>,
 }
 
 impl CanvasUpdate {
@@ -307,6 +313,9 @@ impl CanvasUpdate {
     pub fn validate(&self) -> Result<(), &'static str> {
         if self.redraw.len() > MAX_REDRAW || !self.redraw.iter().all(Region::valid) {
             return Err("invalid redraw regions");
+        }
+        if self.reveal.is_some_and(|region| !region.valid()) {
+            return Err("invalid reveal region");
         }
         match &self.overlays {
             Some(overlays) if overlays.len() > MAX_OVERLAYS => Err("too many overlays"),

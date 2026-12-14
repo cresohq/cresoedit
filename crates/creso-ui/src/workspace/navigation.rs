@@ -53,7 +53,7 @@ pub(super) fn with_navigation_actions(root: Div, cx: &WorkspaceCx<'_>) -> Div {
     }))
 }
 
-/// The caret in the focused pane's file. A file without an editor (image, PDF) counts as its
+/// The caret in the focused pane's file. A file without an editor (image, video) counts as its
 /// start; a file that was never saved has no place in the history.
 fn current_location(ws: &CresoWorkspace, cx: &App) -> Option<NavLocation> {
     location_of(ws, ws.active_focused_doc_id()?, cx)

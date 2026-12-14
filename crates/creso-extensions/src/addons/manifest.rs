@@ -3,13 +3,12 @@
 use std::collections::HashSet;
 use std::ops::RangeInclusive;
 
-use creso_extension_api::paged::DocumentFormat;
 use semver::Version;
 use serde::Deserialize;
 
 use super::{
     AddonError, COLOR_PICKER, EDIT_COLOR, GITHUB_STARS, HEX_EDITOR, JOPLIN, LANGUAGE_PREFIX,
-    TABLES, host_platform, valid_id, valid_platform, valid_segment,
+    PDF_VIEWER, TABLES, host_platform, valid_id, valid_platform, valid_segment,
 };
 use crate::{color_api, editor_api};
 
@@ -19,7 +18,7 @@ const MAX_CREDENTIAL_HELP: usize = 512;
 /// Default package limit.
 pub(super) const MAX_PACKAGE: usize = 4 * 1024 * 1024;
 /// Limit for extensions that can link a document engine statically.
-pub(super) const MAX_PAGED_PACKAGE: usize = 32 * 1024 * 1024;
+pub(super) const MAX_NATIVE_PACKAGE: usize = 32 * 1024 * 1024;
 
 /// Supported add-on entry points.
 #[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
@@ -39,7 +38,9 @@ pub enum AddonKind {
     DocumentProvider,
     /// Tree-sitter grammars and highlighting queries.
     Language,
-    /// Native viewer for paged documents such as PDF, one process per open document.
+    /// Retired: PDF Viewer 1.x packages that drove a PDF tab built into the editor.
+    /// The PDF Viewer is now an [`Self::Extension`] with a canvas editor; these packages load as
+    /// [`Incompatibility::Retired`].
     PagedDocument,
     /// Retired: early Hex Editor packages that turned on a hex editor built into the editor.
     /// The Hex Editor is now an [`Self::Extension`] with a custom editor; these packages load as
@@ -68,7 +69,7 @@ impl AddonKind {
     /// Largest package archive accepted for this kind.
     pub const fn max_package(self) -> usize {
         match self {
-            Self::PagedDocument | Self::Extension => MAX_PAGED_PACKAGE,
+            Self::PagedDocument | Self::Extension => MAX_NATIVE_PACKAGE,
             _ => MAX_PACKAGE,
         }
     }
@@ -165,9 +166,6 @@ pub struct AddonManifest {
     /// Commands contributed by an editor plugin.
     #[serde(default)]
     pub commands: Vec<AddonCommand>,
-    /// File formats claimed by a paged-document extension.
-    #[serde(default)]
-    pub document_formats: Vec<DocumentFormat>,
     /// Status items and sidebar trees filled by a session (`ui.views`).
     #[serde(default)]
     pub views: Vec<crate::views::ViewContribution>,
@@ -231,6 +229,7 @@ impl AddonManifest {
                 | AddonKind::Tables
                 | AddonKind::DocumentProvider
                 | AddonKind::ImageTool
+                | AddonKind::PagedDocument
         ) {
             Some(Incompatibility::Retired)
         } else if self.api_version > *self.supported_apis().end() {
@@ -258,17 +257,6 @@ impl AddonManifest {
         }
     }
 
-    /// Whether both are paged-document extensions that claim a common format.
-    pub(super) fn shares_document_format(&self, other: &Self) -> Option<DocumentFormat> {
-        if self.kind != AddonKind::PagedDocument || other.kind != AddonKind::PagedDocument {
-            return None;
-        }
-        self.document_formats
-            .iter()
-            .copied()
-            .find(|format| other.document_formats.contains(format))
-    }
-
     /// `api_version` values this editor runs for the package's kind. Only the general extension
     /// API keeps adapters for older versions; the other kinds need an exact match.
     const fn supported_apis(&self) -> RangeInclusive<u32> {
@@ -281,35 +269,11 @@ impl AddonManifest {
             | AddonKind::ImageTool
             | AddonKind::GithubStars
             | AddonKind::HexEditor
-            | AddonKind::Tables => 1,
+            | AddonKind::Tables
+            | AddonKind::PagedDocument => 1,
             AddonKind::DocumentProvider => crate::protocol::VERSION,
-            AddonKind::PagedDocument => creso_extension_api::paged::VERSION,
         };
         exact..=exact
-    }
-
-    fn validate_document_formats(&self) -> Result<(), AddonError> {
-        if self.kind != AddonKind::PagedDocument {
-            return if self.document_formats.is_empty() {
-                Ok(())
-            } else {
-                Err(AddonError::Invalid(
-                    "document formats require a paged-document extension",
-                ))
-            };
-        }
-        if self
-            .platform
-            .as_ref()
-            .is_none_or(|platform| !valid_platform(platform))
-            || !self.commands.is_empty()
-            || self.document_formats.is_empty()
-            || has_duplicates(&self.document_formats)
-            || self.editor_access != EditorAccess::None
-        {
-            return Err(AddonError::Invalid("invalid paged-document extension"));
-        }
-        Ok(())
     }
 
     /// Kinds whose IDs are fixed (or prefixed) must use them, and only they may.
@@ -320,6 +284,10 @@ impl AddonManifest {
         // Joplin is now a regular extension with the same ID.
         if self.kind == AddonKind::DocumentProvider && self.id != JOPLIN {
             return Err(AddonError::Invalid("invalid document provider ID"));
+        }
+        // The PDF Viewer is now a regular extension with the same ID.
+        if self.kind == AddonKind::PagedDocument && self.id != PDF_VIEWER {
+            return Err(AddonError::Invalid("invalid paged-document ID"));
         }
         // The current Hex Editor package is a regular extension with the same ID.
         if self.kind == AddonKind::HexEditor && self.id != HEX_EDITOR {
@@ -540,7 +508,6 @@ impl AddonManifest {
         self.validate_metadata()?;
         self.validate_reserved_ids()?;
         self.validate_contributions()?;
-        self.validate_document_formats()?;
         self.validate_capabilities()?;
         match self.kind {
             AddonKind::ImageTool
@@ -655,11 +622,4 @@ pub(super) fn check_platform(platform: Option<&str>) -> Result<(), AddonError> {
         )),
         Some(_) => Ok(()),
     }
-}
-
-fn has_duplicates<T: PartialEq>(items: &[T]) -> bool {
-    items
-        .iter()
-        .enumerate()
-        .any(|(index, item)| items.iter().take(index).any(|previous| previous == item))
 }

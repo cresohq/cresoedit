@@ -8,6 +8,7 @@ use proptest::prelude::*;
 use tempfile::tempdir;
 
 use super::{Document, DocumentId, DocumentTextSnapshot, LineEnding};
+use crate::encoding::{DecodeError, OpenEncoding};
 use crate::{CoreError, FileKind, LanguageId, ReadOnlyPolicy, TextEncoding};
 
 /// Saves `doc` to `path` the way the UI does: writes a snapshot with
@@ -421,27 +422,34 @@ fn from_file_opens_video_by_path_without_reading_it() -> Result<(), Box<dyn Erro
 }
 
 #[test]
-fn from_file_opens_pdf_by_path_and_tracks_viewer_edits() -> Result<(), Box<dyn Error>> {
+fn from_file_never_opens_a_pdf_as_text() -> Result<(), Box<dyn Error>> {
     let dir = tempdir()?;
-    let file_path = dir.path().join("paper.pdf");
-    // Binary content must not be read as text.
-    fs::write(&file_path, b"%PDF-1.7\n\xff\xfe binary")?;
-
-    let mut doc = Document::from_file(DocumentId::new(6), file_path)?;
-    assert!(doc.is_pdf() && doc.is_viewer_only() && !doc.can_edit_text());
-    assert_eq!(doc.kind(), FileKind::Pdf);
-    assert_eq!(doc.text(), "");
-    assert_eq!(doc.byte_size(), 18);
-    assert!(!doc.is_dirty());
-    doc.set_viewer_dirty(true);
-    assert!(doc.is_dirty());
-    doc.set_viewer_dirty(false);
-    assert!(!doc.is_dirty());
+    // Some PDFs are pure ASCII; they still go to the extension editor for binary files.
+    for (name, bytes) in [
+        ("paper.pdf", &b"%PDF-1.4\n1 0 obj << >> endobj\n%%EOF\n"[..]),
+        ("SCAN.PDF", &b"%PDF-1.7\n\xff\xfe binary"[..]),
+    ] {
+        let file_path = dir.path().join(name);
+        fs::write(&file_path, bytes)?;
+        for encoding in [
+            OpenEncoding::Detect,
+            OpenEncoding::Exact(TextEncoding::Utf8),
+        ] {
+            assert!(matches!(
+                Document::from_file_with(DocumentId::new(6), file_path.clone(), encoding),
+                Err(CoreError::Decode(DecodeError::Binary))
+            ));
+        }
+    }
+    // The file is not read: a missing PDF is reported the same way.
+    assert!(matches!(
+        Document::from_file(DocumentId::new(7), dir.path().join("missing.pdf")),
+        Err(CoreError::Decode(DecodeError::Binary))
+    ));
 
     let mut text = Document::new_scratch(DocumentId::new(7), "a.txt", LanguageId::PlainText, "x");
     text.set_viewer_dirty(true);
     assert!(!text.is_dirty(), "text documents keep their computed state");
-    assert!(Document::from_file(DocumentId::new(8), dir.path().to_owned()).is_err());
     Ok(())
 }
 

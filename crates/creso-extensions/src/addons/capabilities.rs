@@ -370,13 +370,6 @@ impl AddonManifest {
                 .collect(),
         );
         push(
-            "Opens documents",
-            self.document_formats
-                .iter()
-                .map(|format| format.label().to_owned())
-                .collect(),
-        );
-        push(
             "Document search",
             self.document_search
                 .iter()

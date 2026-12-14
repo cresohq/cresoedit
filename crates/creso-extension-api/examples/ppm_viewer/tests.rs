@@ -35,6 +35,7 @@ fn pointer(action: PointerAction, x: f32, y: f32) -> InputParams {
         },
         selection: Selection::default(),
         visible_rows: 0,
+        view_page: None,
     }
 }
 

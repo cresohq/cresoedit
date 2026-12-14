@@ -52,13 +52,6 @@
     "render_active_modal": 1,
     "render_split_editor_tree": 1
   },
-  "scrolling_a_pdf": {
-    "AgentPanelView": 1,
-    "CresoWorkspace": 1,
-    "PdfView": 53,
-    "render_active_modal": 1,
-    "render_split_editor_tree": 1
-  },
   "scrolling_the_chat_tabs": {
     "AgentPanelView": 1,
     "ChatTabStripView": 50,

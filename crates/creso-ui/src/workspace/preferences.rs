@@ -440,7 +440,6 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         self.config.image_toolbar_position = position;
-        self.sync_pdf_toolbar(cx);
         self.persist_config_async(cx);
         self.set_info(format!("Preview toolbar: {}", position.display_name()));
         cx.notify();

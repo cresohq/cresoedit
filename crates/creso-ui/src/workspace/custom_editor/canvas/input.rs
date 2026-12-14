@@ -1,7 +1,7 @@
 //! Scrolling, zooming and pointer input of a canvas tab. The host scrolls and zooms itself;
 //! presses, drags and releases go to the extension in page coordinates.
 
-use creso_extensions::editors::{CanvasPoint, Input, Modifiers, PointerAction};
+use creso_extensions::editors::{CanvasPoint, Input, Modifiers, PointerAction, Region};
 use gpui_kit::{
     Context, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PinchEvent, Pixels, Point, ScrollEvent,
     Window, px,
@@ -13,6 +13,8 @@ use super::{CanvasState, Fit};
 
 /// Pixels per line of a line-based scroll wheel.
 const LINE: f32 = 40.0;
+/// Space left above and beside a revealed region.
+const REVEAL_GAP: f32 = 16.0;
 
 const fn modifiers_of(modifiers: gpui_kit::Modifiers) -> Modifiers {
     Modifiers {
@@ -74,6 +76,66 @@ impl CanvasState {
         true
     }
 
+    /// The page in the middle of the view (sent with every input).
+    pub(crate) fn view_page(&self) -> Option<u32> {
+        let (width, height) = self.viewport_size();
+        self.layout()
+            .point_at(
+                width / 2.0 + self.scroll.0,
+                height / 2.0 + self.scroll.1,
+                None,
+            )
+            .map(|point| point.page)
+    }
+
+    /// Scrolls `region` into view: its top-left corner goes to the top-left of the view
+    /// (a gap away) along each axis where it is not entirely visible. Returns whether it moved.
+    pub(crate) fn reveal(&mut self, region: Region) -> bool {
+        let layout = self.layout();
+        let corners = layout
+            .to_content(region.page, region.x, region.y)
+            .zip(layout.to_content(
+                region.page,
+                region.x + region.width,
+                region.y + region.height,
+            ));
+        let Some(((left, top), (right, bottom))) = corners else {
+            return false;
+        };
+        let (width, height) = self.viewport_size();
+        let axis = |scroll: f32, start: f32, end: f32, size: f32| {
+            if start >= scroll && end <= scroll + size {
+                scroll
+            } else {
+                start - REVEAL_GAP
+            }
+        };
+        let next = (
+            axis(self.scroll.0, left, right, width),
+            axis(self.scroll.1, top, bottom, height),
+        );
+        self.scroll_to(next)
+    }
+
+    /// Where a scrolling key moves the view: arrows by a line, Page Up/Down by most of a
+    /// screen, Home/End (or ⌘↑/⌘↓) to the ends. `None` for every other key.
+    pub(crate) fn scroll_for_key(&self, key: &str, secondary: bool) -> Option<(f32, f32)> {
+        let (x, y) = self.scroll;
+        let page = self.viewport_size().1 * 0.9;
+        let end = self.layout().max_scroll(self.viewport_size()).1;
+        Some(match (key, secondary) {
+            ("up", true) | ("home", _) => (x, 0.0),
+            ("down", true) | ("end", _) => (x, end),
+            ("up", false) => (x, y - LINE),
+            ("down", false) => (x, y + LINE),
+            ("left", false) => (x - LINE, y),
+            ("right", false) => (x + LINE, y),
+            ("pageup", false) => (x, y - page),
+            ("pagedown", false) => (x, y + page),
+            _ => return None,
+        })
+    }
+
     /// Fits the pages to the viewport and keeps following it.
     pub(crate) fn set_fit(&mut self, fit: Fit) -> bool {
         let before = (self.zoom, self.scroll);
@@ -115,6 +177,31 @@ impl CustomEditorView {
             state.scroll_to((state.scroll.0 - dx, state.scroll.1 - dy))
         };
         notify_if(changed, cx);
+    }
+
+    /// Scrolls for arrows, Page Up/Down and Home/End; the host keeps scrolling to itself.
+    /// Returns whether the key was a scrolling key (it then never reaches the extension).
+    pub(in super::super) fn canvas_scroll_key(
+        &mut self,
+        press: &super::super::keys::Press<'_>,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        let Some(state) = self.canvas.as_mut() else {
+            return false;
+        };
+        if press.modifiers.shift || press.modifiers.alt {
+            return false;
+        }
+        let plain = !press.modifiers.control && !press.modifiers.platform;
+        if !plain && !press.secondary {
+            return false;
+        }
+        let Some(target) = state.scroll_for_key(press.key, press.secondary) else {
+            return false;
+        };
+        let changed = state.scroll_to(target);
+        notify_if(changed, cx);
+        true
     }
 
     pub(super) fn on_canvas_pinch(

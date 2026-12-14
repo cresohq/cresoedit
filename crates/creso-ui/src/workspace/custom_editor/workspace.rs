@@ -110,12 +110,12 @@ pub(crate) fn render_document(ws: &CresoWorkspace, doc_id: DocumentId, cx: &App)
     )
 }
 
-/// Opens `path` as a canvas tab of `pages` fake pages and focuses it (render-count harness).
+/// Opens `path` as a canvas tab of fake `pages` and focuses it (render-count harness).
 #[cfg(test)]
 pub(crate) fn open_fake_canvas_for_perf(
     ws: &mut CresoWorkspace,
     path: PathBuf,
-    pages: usize,
+    pages: Vec<creso_extensions::editors::PageSize>,
     window: &mut Window,
     cx: &mut Context<'_, CresoWorkspace>,
 ) {

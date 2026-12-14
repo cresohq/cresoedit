@@ -325,6 +325,20 @@ impl OpenDocument {
         selection: Selection,
         visible_rows: u32,
     ) -> Result<Effect, ExtensionError> {
+        self.input_on_page(input, selection, visible_rows, None)
+    }
+
+    /// [`Self::input`] for a canvas editor, with the page in the middle of the view.
+    ///
+    /// # Errors
+    /// Fails for a stopped session, a timeout and an invalid answer.
+    pub fn input_on_page(
+        &self,
+        input: Input,
+        selection: Selection,
+        visible_rows: u32,
+        view_page: Option<u32>,
+    ) -> Result<Effect, ExtensionError> {
         let _turn = self.busy.lock().unwrap_or_else(PoisonError::into_inner);
         // A prompt's Enter may search the whole file; a dialog answer may resize an image.
         let deadline = if matches!(
@@ -339,6 +353,7 @@ impl OpenDocument {
             input,
             selection,
             visible_rows,
+            view_page,
         };
         if self.recovery.is_some() {
             recovery::check_size(&params)?;
@@ -434,7 +449,7 @@ fn validate_effect(effect: &Effect) -> Result<(), ExtensionError> {
     let clipboard_ok = effect
         .clipboard
         .as_ref()
-        .is_none_or(|text| text.len() <= 8 * 1024 * 1024);
+        .is_none_or(|text| text.len() <= editors::MAX_CLIPBOARD);
     if text_ok && clipboard_ok {
         Ok(())
     } else {

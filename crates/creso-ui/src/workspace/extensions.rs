@@ -5,7 +5,6 @@ pub(crate) mod command_menus;
 pub(super) mod custom_editors;
 pub(super) mod dialogs;
 pub(super) use broadcast::watch_inventory;
-mod paged;
 mod request;
 use request::ExtensionRequest;
 mod panel;
@@ -73,9 +72,7 @@ pub(crate) struct ExtensionSidebar {
     secret: Entity<InputState>,
     _search_sub: Subscription,
     documents: HashMap<DocumentId, ExtensionDocument>,
-    /// PDF tabs, opened through the paged-document extension, and their bitmap cache.
-    pub(super) pdf: super::pdf_view::PdfTabs,
-    /// Video tabs (built in, next to the PDF tabs: both are viewers without a text buffer).
+    /// Video tabs (built in, a viewer without a text buffer).
     pub(super) videos: super::video_view::VideoTabs,
     /// File-backed and shared text editors contributed by extensions.
     pub(super) custom_editors: super::custom_editor::CustomEditorTabs,
@@ -125,7 +122,6 @@ impl ExtensionSidebar {
             secret,
             _search_sub: search_sub,
             documents: HashMap::new(),
-            pdf: super::pdf_view::PdfTabs::default(),
             videos: super::video_view::VideoTabs::default(),
             dialogs: dialogs::ExtensionDialogs::new(
                 &[
@@ -589,7 +585,7 @@ impl CresoWorkspace {
     }
 }
 
-// Video tabs live next to the PDF tabs: both are viewers without a text buffer.
+// Video tabs: built-in viewers without a text buffer.
 impl CresoWorkspace {
     /// Creates the video tab's view (nothing decodes until it is drawn).
     pub(in crate::workspace) fn attach_video_view(
@@ -650,19 +646,15 @@ impl CresoWorkspace {
     }
 
     fn viewer_focus(&self, doc_id: DocumentId, cx: &App) -> Option<gpui_kit::FocusHandle> {
-        if let Some(view) = self.pdf_view(doc_id) {
-            return Some(view.read(cx).focus_handle(cx));
-        }
         self.extensions
             .videos
             .view(doc_id)
             .map(|view| view.read(cx).focus_handle(cx))
     }
 
-    /// Drops the viewer state (image, PDF, video, custom editor) of a document that left every pane.
+    /// Drops the viewer state (image, video, custom editor) of a document that left every pane.
     pub(in crate::workspace) fn forget_viewers(&mut self, doc_id: DocumentId) {
         self.image_viewers.remove(&doc_id);
-        self.extensions.pdf.remove(doc_id);
         self.extensions.videos.remove(doc_id);
         self.extensions.custom_editors.remove(doc_id);
     }

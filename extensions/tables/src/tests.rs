@@ -31,6 +31,7 @@ fn input(row: u64, column: u16, input: Input) -> InputParams {
             anchor: None,
         },
         visible_rows: 12,
+        view_page: None,
     }
 }
 

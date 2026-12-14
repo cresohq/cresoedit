@@ -196,7 +196,6 @@ impl CresoWorkspace {
         if auto_check_changed {
             crate::updater::set_auto_check(self.config.auto_check_updates, cx);
         }
-        self.sync_pdf_toolbar(cx);
         self.release_minimaps_when_off(cx);
         self.sync_all_editor_soft_wrap(window, cx);
         if show_whitespace_changed {

@@ -532,7 +532,7 @@ impl CresoWorkspace {
 
 type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 
-/// The query row of a find bar (text tabs and PDF tabs share it).
+/// The query row of a find bar.
 pub(crate) struct FindRow {
     pub(crate) id: u64,
     pub(crate) query: Entity<InputState>,

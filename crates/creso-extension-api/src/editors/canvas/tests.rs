@@ -83,6 +83,7 @@ fn updates_keep_their_limits() {
     let mut update = CanvasUpdate {
         redraw: vec![Region::default(); MAX_REDRAW],
         overlays: Some(vec![rect(0.0); MAX_OVERLAYS]),
+        reveal: Some(Region::default()),
     };
     assert_eq!(update.validate(), Ok(()));
     update.redraw.push(Region::default());
@@ -108,8 +109,17 @@ fn updates_keep_their_limits() {
             ..Region::default()
         }],
         overlays: None,
+        reveal: None,
     };
     assert!(negative.validate().is_err());
+    let far = CanvasUpdate {
+        reveal: Some(Region {
+            y: f32::NAN,
+            ..Region::default()
+        }),
+        ..CanvasUpdate::default()
+    };
+    assert!(far.validate().is_err(), "reveal regions are checked too");
 }
 
 #[test]

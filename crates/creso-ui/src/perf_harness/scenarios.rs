@@ -50,6 +50,7 @@ use gpui_kit::{Modifiers, ScrollDelta, ScrollEvent, TestAppContext, VisualTestCo
 
 use super::fixture::{Harness, OpenFile, check};
 use crate::actions::{ToggleGitPanel, ToggleOutlinePanel, ToggleSplitEditor};
+use creso_extensions::editors::PageSize;
 
 /// Keystrokes or scroll steps per scenario.
 const STEPS: usize = 50;
@@ -323,15 +324,23 @@ fn sticky_scroll_harness(scenario: &str, whole_file: bool, cx: &TestAppContext) 
     harness
 }
 
-/// A PDF tab scrolled through a fake document: only the PDF view may render per step.
+/// A PDF in a canvas editor tab (as the PDF Viewer extension shows it) scrolled through 40 fake
+/// letter pages: only the tab renders per step.
+// Not recorded in `perf-baseline.json` (macOS) yet: record it there with
+// `./scripts/perf-check.sh --update`, then drop this `cfg`.
+#[cfg(target_os = "linux")]
 #[gpui_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn scrolling_a_pdf(cx: &mut TestAppContext) {
-    let harness = Harness::boot("scrolling_a_pdf", OpenFile::Pdf, cx);
-    harness.open_fake_pdf(40, cx);
+    let harness = Harness::boot("scrolling_a_pdf", OpenFile::Main, cx);
+    let letter = PageSize {
+        width: 612,
+        height: 792,
+    };
+    harness.open_fake_canvas("scrolling_a_pdf", "paper.pdf", vec![letter; 40], cx);
     let counts = harness.measure(cx, scroll_editor);
     assert!(
-        counts.get("PdfView").copied().unwrap_or(0) > 0,
+        counts.get("CustomEditorView").copied().unwrap_or(0) > 0,
         "the scroll did not reach the PDF tab: {counts:?}"
     );
     check("scrolling_a_pdf", &counts);
@@ -343,7 +352,11 @@ fn scrolling_a_pdf(cx: &mut TestAppContext) {
 #[ignore = "run through scripts/perf-check.sh"]
 fn scrolling_a_canvas(cx: &mut TestAppContext) {
     let harness = Harness::boot("scrolling_a_canvas", OpenFile::Main, cx);
-    harness.open_fake_canvas("scrolling_a_canvas", 20, cx);
+    let page = PageSize {
+        width: 1200,
+        height: 1600,
+    };
+    harness.open_fake_canvas("scrolling_a_canvas", "picture.ppm", vec![page; 20], cx);
     let counts = harness.measure(cx, scroll_editor);
     assert!(
         counts.get("CustomEditorView").copied().unwrap_or(0) > 0,
@@ -366,7 +379,11 @@ fn scrolling_a_canvas(cx: &mut TestAppContext) {
 fn dragging_on_an_image_canvas(cx: &mut TestAppContext) {
     use crate::workspace::custom_editor::workspace as canvas;
     let harness = Harness::boot("dragging_on_an_image_canvas", OpenFile::Main, cx);
-    harness.open_fake_canvas("dragging_on_an_image_canvas", 1, cx);
+    let page = PageSize {
+        width: 1200,
+        height: 1600,
+    };
+    harness.open_fake_canvas("dragging_on_an_image_canvas", "picture.ppm", vec![page], cx);
     let requests = harness.read_workspace(cx, canvas::canvas_tile_requests_for_perf);
     assert!(requests > 0, "the image canvas drew no tiles");
     let view = harness.read_workspace(cx, |workspace, _| {
@@ -419,6 +436,7 @@ fn drag_effect(step: usize) -> creso_extensions::editors::Effect {
         canvas: Some(CanvasUpdate {
             redraw: Vec::new(),
             overlays: Some(overlays),
+            reveal: None,
         }),
         ..Effect::default()
     }

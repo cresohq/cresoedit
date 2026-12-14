@@ -9,6 +9,7 @@ mod actions;
 pub(crate) mod binary;
 mod canvas;
 mod geometry;
+pub(crate) mod images;
 mod input;
 mod keys;
 pub(crate) mod menu;
@@ -76,6 +77,9 @@ pub(crate) struct CustomEditorTabs {
     /// Binary files opened before the extension inventory loaded (a restored session); they
     /// open once it has (see [`binary::open_awaiting_inventory`]).
     awaiting_inventory: Vec<(PathBuf, workspace::Load)>,
+    /// Files whose extension is installed but must be updated first (PDF Viewer 1.x). They stay
+    /// in the session and open once an editor for them is installed.
+    awaiting_editor: Vec<(PathBuf, workspace::Load)>,
 }
 
 impl CustomEditorTabs {
@@ -286,13 +290,13 @@ impl CustomEditorTabs {
         Some(view)
     }
 
-    /// A canvas tab of fake pages for `doc_id`, without an extension (render-count harness).
+    /// A canvas tab of fake `pages` for `doc_id`, without an extension (render-count harness).
     #[cfg(test)]
     pub(crate) fn insert_fake_canvas_for_perf(
         &mut self,
         doc_id: DocumentId,
         path: PathBuf,
-        pages: usize,
+        pages: Vec<creso_extensions::editors::PageSize>,
         window: &Window,
         cx: &mut Context<'_, CresoWorkspace>,
     ) -> Entity<CustomEditorView> {
@@ -306,11 +310,7 @@ impl CustomEditorTabs {
         ));
         let view = cx.new(|cx| {
             let mut view = CustomEditorView::new(doc_id, path, editors, "canvas".into(), cx);
-            let page = creso_extensions::editors::PageSize {
-                width: 1200,
-                height: 1600,
-            };
-            view.open_fake_canvas_for_perf(vec![page; pages], Arc::new(canvas::FakeTiles), cx);
+            view.open_fake_canvas_for_perf(pages, Arc::new(canvas::FakeTiles), cx);
             view
         });
         let subscription = cx.subscribe_in(&view, window, |_, _, _: &CustomEditorEvent, _, _| {});
@@ -328,5 +328,11 @@ impl CustomEditorTabs {
         self.views.clear();
         self.text_mode.clear();
         self.pending.clear();
+        self.awaiting_editor.clear();
+    }
+
+    /// Files that wait for an updated extension; the session keeps them open.
+    pub(crate) fn awaiting_editor_paths(&self) -> impl Iterator<Item = &Path> {
+        self.awaiting_editor.iter().map(|(path, _)| path.as_path())
     }
 }

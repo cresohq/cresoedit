@@ -100,6 +100,12 @@ impl CresoWorkspace {
                 }
             }
         }
+        let waiting = self.extensions.custom_editors.awaiting_editor_paths();
+        for path in waiting {
+            if !paths.iter().any(|open| open == path) {
+                paths.push(path.to_path_buf());
+            }
+        }
         paths
     }
 
@@ -141,7 +147,6 @@ impl CresoWorkspace {
         self.git.active_diff = None;
         self.editors.clear();
         self.image_viewers.clear();
-        self.extensions.pdf.clear();
         self.extensions.videos.clear();
         self.extensions.custom_editors.clear();
         self.markdown_previews.clear();

@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use zip::ZipArchive;
 
-use super::{AddonError, AddonKind, AddonManifest, AddonRuntime, MAX_PAGED_PACKAGE, read_limited};
+use super::{AddonError, AddonKind, AddonManifest, AddonRuntime, MAX_NATIVE_PACKAGE, read_limited};
 use crate::color_api::ColorProvider;
 use crate::editor_api::EditorPlugin;
 use crate::native_binary::{NativeBinary, Source};
@@ -38,7 +38,7 @@ impl Package {
                 }
                 name @ (MODULE_FILE | NATIVE_FILE) if payload.is_none() => {
                     let native = name == NATIVE_FILE;
-                    payload = Some((native, read_limited(file, MAX_PAGED_PACKAGE)?));
+                    payload = Some((native, read_limited(file, MAX_NATIVE_PACKAGE)?));
                 }
                 _ => return Err(AddonError::Invalid("unexpected archive entry")),
             }
@@ -104,10 +104,8 @@ impl Package {
             AddonKind::Editor => Ok(AddonRuntime::Editor(EditorPlugin::compile(&self.payload)?)),
             AddonKind::Language => Err(AddonError::Invalid("expected an executable extension")),
             AddonKind::ColorPicker => Ok(AddonRuntime::ColorPicker(ColorProvider::new(binary()))),
-            AddonKind::PagedDocument => Ok(AddonRuntime::PagedDocument(
-                crate::paged_api::PagedDocumentTool::new(binary()),
-            )),
             AddonKind::Tables
+            | AddonKind::PagedDocument
             | AddonKind::HexEditor
             | AddonKind::GithubStars
             | AddonKind::DocumentProvider

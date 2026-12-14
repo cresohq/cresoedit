@@ -16,6 +16,7 @@ fn params(input: Input) -> InputParams {
         input,
         selection: Selection::default(),
         visible_rows: 0,
+        view_page: None,
     }
 }
 

@@ -1,4 +1,4 @@
-use creso_extensions::editors::PageSize;
+use creso_extensions::editors::{PageSize, Region};
 use gpui_kit::{point, px};
 
 use super::layout::PAGE_GAP;
@@ -88,4 +88,70 @@ fn fit_modes_follow_the_viewport() {
     assert!(state.refit());
     assert!(close(state.zoom, 0.8));
     assert_ne!(state.scale_milli(), 1000);
+}
+
+/// Ten 500 × 1000 pages at 100 % in an 800 × 600 view.
+fn pages() -> CanvasState {
+    let page = PageSize {
+        width: 500,
+        height: 1000,
+    };
+    let mut state = CanvasState::new(vec![page; 10]);
+    state.viewport = [0.0, 0.0, 800.0, 600.0];
+    state.zoom = 1.0;
+    state.fit = None;
+    state
+}
+
+#[test]
+fn the_view_page_is_the_page_in_the_middle() {
+    let mut state = pages();
+    assert_eq!(state.view_page(), Some(0));
+    let third = state.layout().to_content(3, 0.0, 500.0);
+    let (_, y) = third.unwrap_or_default();
+    state.scroll_to((0.0, y - 300.0));
+    assert_eq!(state.view_page(), Some(3));
+}
+
+#[test]
+fn reveal_scrolls_only_when_the_region_is_hidden() {
+    let mut state = pages();
+    let visible = Region {
+        page: 0,
+        x: 10.0,
+        y: 10.0,
+        width: 50.0,
+        height: 20.0,
+    };
+    assert!(!state.reveal(visible), "already in view");
+    let hit = Region { page: 4, ..visible };
+    assert!(state.reveal(hit));
+    let top = state
+        .layout()
+        .to_content(4, 10.0, 10.0)
+        .unwrap_or_default()
+        .1;
+    assert!(close(state.scroll.1, top - 16.0));
+    assert_eq!(state.scroll.0, 0.0, "the hit was already visible across");
+    assert!(
+        !state.reveal(Region {
+            page: 99,
+            ..visible
+        }),
+        "no such page"
+    );
+}
+
+#[test]
+fn scrolling_keys_move_the_view_and_others_pass() {
+    let mut state = pages();
+    assert_eq!(state.scroll_for_key("pagedown", false), Some((0.0, 540.0)));
+    assert_eq!(state.scroll_for_key("down", false), Some((0.0, 40.0)));
+    let end = state.layout().max_scroll(state.viewport_size()).1;
+    assert_eq!(state.scroll_for_key("down", true), Some((0.0, end)));
+    assert_eq!(state.scroll_for_key("end", false), Some((0.0, end)));
+    state.scroll_to((0.0, 500.0));
+    assert_eq!(state.scroll_for_key("home", false), Some((0.0, 0.0)));
+    assert_eq!(state.scroll_for_key("a", false), None);
+    assert_eq!(state.scroll_for_key("pagedown", true), None);
 }

@@ -1,11 +1,17 @@
 id = "creso.pdf-viewer"
 name = "PDF Viewer"
 description = "Open, read, and search PDFs; rotate, delete, and reorder pages; highlight text."
-version = "1.0.1"
+version = "2.0.0"
 api_version = 1
-kind = "paged-document"
+kind = "extension"
 platform = "macos-aarch64"
-document_formats = ["pdf"]
 
-# Works only on the document CresoEdit opens with it.
+[[editors]]
+id = "pdf"
+title = "PDF Viewer"
+extensions = ["pdf"]
+default = true
+surface = "canvas"
+
 [capabilities]
+files = "writes copies where you choose with Save As…"

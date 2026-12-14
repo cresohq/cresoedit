@@ -16,8 +16,8 @@ use super::pending::{Delivery, Pending};
 use super::prompts::{self, Progress, Prompt};
 use super::{Session, SessionConfig, SessionEnd, Shared, State, reap};
 use crate::ExtensionError;
+use crate::lines::{self, Line};
 use crate::native_binary::NativeBinary;
-use crate::paged_api::lines::{self, Line};
 
 /// stderr bytes kept for the debug log.
 const STDERR_HEAD: usize = 4096;

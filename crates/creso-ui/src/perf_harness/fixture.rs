@@ -45,8 +45,6 @@ pub(super) enum OpenFile {
     Large,
     /// Both files, with the short one active (a split needs a second tab).
     MainAndLong,
-    /// A PDF (shown by a fake document; no extension is installed in the sandbox).
-    Pdf,
     /// The short Rust file in a window without a project (`cresoedit file.rs`).
     MainWithoutProject,
 }
@@ -125,7 +123,6 @@ impl Harness {
                 vec![large]
             }
             OpenFile::MainAndLong => vec![main, long],
-            OpenFile::Pdf => vec![project.join("paper.pdf")],
             OpenFile::MainWithoutProject => vec![main],
         };
         let editor = editor(&project);
@@ -290,34 +287,16 @@ impl Harness {
         cx.run_until_parked();
     }
 
-    /// Backs the open PDF tab with a fake document of `pages` letter pages.
-    pub(super) fn open_fake_pdf(&self, pages: usize, cx: &TestAppContext) {
-        let workspace = self.workspace(cx);
-        let attached = cx.update(|cx| {
-            let view = workspace
-                .read(cx)
-                .active_focused_doc_id()
-                .and_then(|id| workspace.read(cx).pdf_view(id).cloned());
-            view.map(|view| {
-                view.update(cx, |view, cx| {
-                    view.attach_backend(
-                        Box::new(crate::workspace::pdf_view::FakeBackend::letter_pages(pages)),
-                        cx,
-                    );
-                });
-            })
-        });
-        assert!(attached.is_some(), "no PDF tab is open");
-        cx.run_until_parked();
-    }
-
-    /// Opens the project's `picture.ppm` as a canvas tab of `pages` fake pages, focused, and
-    /// lets its first tiles arrive.
-    pub(super) fn open_fake_canvas(&self, scenario: &str, pages: usize, cx: &TestAppContext) {
-        let path = sandbox_home()
-            .join("projects")
-            .join(scenario)
-            .join("picture.ppm");
+    /// Opens the project's `file` as a canvas tab of fake `pages`, focused, and lets its first
+    /// tiles arrive.
+    pub(super) fn open_fake_canvas(
+        &self,
+        scenario: &str,
+        file: &str,
+        pages: Vec<creso_extensions::editors::PageSize>,
+        cx: &TestAppContext,
+    ) {
+        let path = sandbox_home().join("projects").join(scenario).join(file);
         self.update_workspace(cx, |workspace, window, cx| {
             crate::workspace::custom_editor::workspace::open_fake_canvas_for_perf(
                 workspace, path, pages, window, cx,
@@ -397,7 +376,7 @@ fn write_project(project: &Path) -> PathBuf {
     write(&project.join("README.md"), "# Perf fixture\n");
     write(
         &project.join("paper.pdf"),
-        "%PDF-1.7\n% replaced by a fake document\n",
+        "%PDF-1.7\n% replaced by a fake canvas\n",
     );
     write(
         &project.join("picture.ppm"),

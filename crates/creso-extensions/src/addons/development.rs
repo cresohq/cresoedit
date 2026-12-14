@@ -113,7 +113,6 @@ impl Loaded {
             manifest: self.manifest,
             enabled,
             runtime,
-            inactive: None,
             development: Some(folder),
             source: None,
         }

@@ -10,7 +10,8 @@ pub enum FileKind {
     Text,
     /// Raster or vector image shown in the image preview pane.
     Image,
-    /// PDF document shown by a paged-document extension.
+    /// PDF document. Never opened as text, even when it is pure ASCII: it goes the way of a
+    /// binary file, to the extension editor that opens PDFs.
     Pdf,
     /// Video file played in a video tab.
     Video,
@@ -38,11 +39,6 @@ impl FileKind {
     /// Returns `true` for image preview documents.
     pub const fn is_image(self) -> bool {
         matches!(self, Self::Image)
-    }
-
-    /// Returns `true` for PDF documents.
-    pub const fn is_pdf(self) -> bool {
-        matches!(self, Self::Pdf)
     }
 
     /// Returns `true` for video documents.

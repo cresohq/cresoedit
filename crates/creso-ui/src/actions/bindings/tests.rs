@@ -224,14 +224,14 @@ fn search_toggles_win_over_run_task_inside_the_search_fields()
                 "{panel} under {style:?}"
             );
         }
-        // The editor and the PDF find bar (no Regex toggle there) keep Run Task.
+        // The editor and a find bar without `TextFind` (no Regex toggle there) keep Run Task.
         let editor = [KeyContext::parse(EDITOR_CONTEXT)?];
         assert!(first_action(&editor).is_some_and(|action| action.partial_eq(&RunTask)));
-        let pdf_find = [
+        let plain_find = [
             KeyContext::parse("FileFind")?,
             KeyContext::parse(EDITOR_CONTEXT)?,
         ];
-        assert!(first_action(&pdf_find).is_some_and(|action| action.partial_eq(&RunTask)));
+        assert!(first_action(&plain_find).is_some_and(|action| action.partial_eq(&RunTask)));
     }
     Ok(())
 }
