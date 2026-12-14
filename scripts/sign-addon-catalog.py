@@ -29,7 +29,7 @@ PRIMARY_PLATFORM = "macos-aarch64"
 # Catalog lists in the order older clients learned them; `releases` holds the oldest kinds.
 CATALOG_LISTS = (
     "releases", "image_tools", "paged_documents", "hex_editors", "tables", "github_stars", "extensions",
-    "credential_extensions", "canvas_extensions",
+    "credential_extensions", "canvas_extensions", "language_tool_extensions",
 )
 
 
@@ -193,8 +193,8 @@ def merge(catalog, entries):
         ]
         if entries_of_kind:
             catalog[field] = entries_of_kind
-    # CresoEdit 3.0 would install these and then never ask for the credential, or fail to draw
-    # the canvas, instead of keeping the older version it can run.
+    # CresoEdit 3.0 would install these and then never ask for the credential, fail to draw the
+    # canvas, or not run the language tools, instead of keeping the older version it can run.
     for field in NEWER_LISTS:
         entries_of_list = [entry for entry in ordered if newer_list(entry) == field]
         if entries_of_list:
@@ -204,7 +204,7 @@ def merge(catalog, entries):
 
 # Lists of extensions CresoEdit 3.0 cannot run. An extension belongs in one of them and nowhere
 # else; CresoEdit checks the same rule when it reads the catalog.
-NEWER_LISTS = ("credential_extensions", "canvas_extensions")
+NEWER_LISTS = ("credential_extensions", "canvas_extensions", "language_tool_extensions")
 
 
 def needs_credentials(entry):
@@ -227,6 +227,8 @@ def newer_list(entry):
         return "credential_extensions"
     if draws_a_canvas(entry):
         return "canvas_extensions"
+    if entry["manifest"]["kind"] == "extension" and entry["manifest"].get("language_tools"):
+        return "language_tool_extensions"
     return None
 
 

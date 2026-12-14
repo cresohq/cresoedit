@@ -196,6 +196,10 @@ struct Catalog {
     // CresoEdit 3.0 ignores the field and keeps the older version it can run.
     #[serde(default)]
     canvas_extensions: Vec<Value>,
+    // Extensions with `[[language_tools]]`, such as Color Picker 2.0; CresoEdit 3.0 ignores the
+    // field and keeps the older version, for example Color Picker 1.1.0.
+    #[serde(default)]
+    language_tool_extensions: Vec<Value>,
 }
 
 /// The catalog lists that hold extensions an older CresoEdit cannot run. An extension belongs
@@ -208,6 +212,8 @@ enum NewerList {
     Credential,
     /// `canvas_extensions`: extensions with a canvas editor.
     Canvas,
+    /// `language_tool_extensions`: extensions with language tools.
+    LanguageTools,
 }
 
 impl NewerList {
@@ -223,6 +229,8 @@ impl NewerList {
             .any(|editor| editor.surface == crate::editors::Surface::Canvas)
         {
             Self::Canvas
+        } else if !manifest.language_tools.is_empty() {
+            Self::LanguageTools
         } else {
             Self::None
         }
@@ -393,8 +401,9 @@ fn verify(
 fn parse_lists(catalog: Catalog) -> (Vec<CatalogEntry>, Vec<(String, AddonError)>) {
     let mut rejected = Vec::new();
     let mut entries = Vec::new();
-    // Extensions CresoEdit 3.0 cannot run (they ask for a credential or draw a canvas) must be
-    // in their own list and nowhere else, because CresoEdit 3.0 reads the other lists.
+    // Extensions CresoEdit 3.0 cannot run (they ask for a credential, draw a canvas, or bring
+    // language tools) must be in their own list and nowhere else, because CresoEdit 3.0 reads
+    // the other lists.
     let lists = [
         (catalog.releases, None, NewerList::None),
         (
@@ -432,6 +441,11 @@ fn parse_lists(catalog: Catalog) -> (Vec<CatalogEntry>, Vec<(String, AddonError)
             catalog.canvas_extensions,
             Some(AddonKind::Extension),
             NewerList::Canvas,
+        ),
+        (
+            catalog.language_tool_extensions,
+            Some(AddonKind::Extension),
+            NewerList::LanguageTools,
         ),
     ];
     for (list, kind, newer) in lists {

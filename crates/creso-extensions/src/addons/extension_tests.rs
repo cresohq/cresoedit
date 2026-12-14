@@ -35,7 +35,6 @@ fn native_contributions_require_identity_platform_and_code() -> Result<(), Addon
         EditorAccess::EditSelection
     );
     for invalid in [
-        text.replace("example.text-tools", "creso.color-picker"),
         text.replace(&host_platform(), "missing"),
         text.replace("Count words", " "),
         text.replace("Search reference…", ""),

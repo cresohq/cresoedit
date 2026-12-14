@@ -195,8 +195,13 @@ fn boundary_ok(bytes: &[u8], end: usize) -> bool {
         .is_none_or(|byte| !(byte.is_ascii_alphanumeric() || *byte == b'_'))
 }
 
+/// Skips spaces and tabs. A literal never spans lines, so the extension can rescan only the
+/// lines an edit touches.
 fn skip_ws(bytes: &[u8], mut index: usize) -> usize {
-    while bytes.get(index).is_some_and(u8::is_ascii_whitespace) {
+    while bytes
+        .get(index)
+        .is_some_and(|byte| matches!(byte, b' ' | b'\t'))
+    {
         index += 1;
     }
     index

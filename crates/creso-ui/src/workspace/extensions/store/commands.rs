@@ -2,9 +2,7 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use creso_core::DocumentId;
-use creso_extensions::addons::{
-    AddonKind, AddonRuntime, CommandOutcome, EditorAccess, InstalledAddon,
-};
+use creso_extensions::addons::{AddonRuntime, CommandOutcome, EditorAccess, InstalledAddon};
 use creso_extensions::editor_api::{CommandEffect, CommandRequest, Target};
 use gpui_kit::{Context, EntityId, SharedString, Window};
 
@@ -71,12 +69,6 @@ pub(in crate::workspace::extensions) fn run(
     else {
         return;
     };
-    if addon.manifest.kind == AddonKind::ColorPicker {
-        if let Some(doc_id) = ws.active_focused_doc_id() {
-            ws.open_color_picker_at_cursor(doc_id, window, cx);
-        }
-        return;
-    }
     let Some(runtime @ (AddonRuntime::Editor(_) | AddonRuntime::Extension(_))) =
         addon.runtime.clone()
     else {
@@ -110,9 +102,6 @@ pub(in crate::workspace::extensions) fn run(
                         .map_err(|error| error.to_string()),
                     AddonRuntime::Extension(plugin) => {
                         plugin.run(&request).map_err(|error| error.to_string())
-                    }
-                    AddonRuntime::ColorPicker(_) => {
-                        Err(String::from("Unsupported extension command"))
                     }
                 };
                 (result, selection, command)

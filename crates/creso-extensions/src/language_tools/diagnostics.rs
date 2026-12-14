@@ -139,7 +139,8 @@ impl DocumentDiagnostics {
     }
 }
 
-/// Checks a report against the text of its revision: limits and character boundaries.
+/// Checks a report against the text of its revision: limits, order of the colors and character
+/// boundaries.
 ///
 /// # Errors
 /// Names the broken rule.
@@ -156,11 +157,13 @@ pub fn check_report(report: &Report, text: &Rope) -> Result<(), &'static str> {
                 .flat_map(|fix| &fix.edits)
                 .all(|edit| boundaries(&edit.range))
     });
-    if fits {
-        Ok(())
-    } else {
-        Err("problem range splits a character")
+    if !fits {
+        return Err("problem range splits a character");
     }
+    report
+        .colors
+        .as_deref()
+        .map_or(Ok(()), |colors| super::colors::check_colors(colors, text))
 }
 
 const fn shift_start(offset: usize, edit: &Range<usize>, new_len: usize) -> usize {

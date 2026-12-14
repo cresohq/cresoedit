@@ -640,3 +640,59 @@ fn image_editor_two_comes_from_the_canvas_section_next_to_the_retired_one() -> R
     assert!(misplaced.releases.is_empty());
     Ok(())
 }
+
+#[test]
+fn color_picker_two_comes_from_the_language_tool_section_next_to_the_retired_one()
+-> Result<(), AddonError> {
+    let platform = super::host_platform();
+    let native: Value = toml::from_str(
+        &include_str!("../../../../../extensions/color-picker/extension.toml")
+            .replace("macos-aarch64", &platform),
+    )
+    .map_err(|_| AddonError::Invalid("invalid Color Picker manifest"))?;
+    let retired = json!({
+        "manifest": {
+            "id": "creso.color-picker",
+            "name": "Color Picker",
+            "description": "",
+            "version": "1.1.0",
+            "api_version": 2,
+            "kind": "color-picker",
+            "platform": platform,
+            "commands": [{"id": "edit-color-at-cursor", "label": "Edit Color Under Cursor"}]
+        },
+        "sha256": "ab".repeat(32)
+    });
+    let current = json!({"manifest": native, "sha256": "cd".repeat(32)});
+    let verified = check(
+        &json!({"schema": 1, "releases": [&retired], "language_tool_extensions": [&current]}),
+        &platform,
+    )?;
+    let [newest, old] = verified.releases.as_slice() else {
+        return Err(AddonError::Invalid("expected both Color Picker releases"));
+    };
+    assert_eq!(newest.manifest.version.to_string(), "2.0.0");
+    assert!(newest.manifest.compatible());
+    assert!(
+        newest
+            .manifest
+            .language_tools
+            .iter()
+            .any(|tool| tool.colors)
+    );
+    assert_eq!(
+        old.manifest.incompatibility(),
+        Some(crate::addons::Incompatibility::Retired)
+    );
+    // CresoEdit 3.0 reads `extensions` and would replace 1.1.0 with a version it cannot run;
+    // the credential and canvas lists are wrong too.
+    for list in ["extensions", "credential_extensions", "canvas_extensions"] {
+        let misplaced = check(
+            &json!({"schema": 1, "releases": [], list: [&current]}),
+            &platform,
+        )?;
+        assert!(misplaced.releases.is_empty(), "{list}");
+        assert_eq!(misplaced.rejected.len(), 1, "{list}");
+    }
+    Ok(())
+}

@@ -118,6 +118,12 @@ impl NativeExtension {
         &self.editors
     }
 
+    /// The shared executable, for tests of its extraction.
+    #[cfg(test)]
+    pub(crate) fn binary(&self) -> &NativeBinary {
+        &self.binary
+    }
+
     /// Language tools declared by the package.
     pub fn language_tools(&self) -> &[crate::language_tools::LanguageToolContribution] {
         &self.language_tools

@@ -6,11 +6,11 @@ Start with [Build a Rust extension](../docs/extension-api.md) to add commands, s
 
 Open **Extensions** in the sidebar to search, install, update, disable, or remove add-ons. Use **Install ZIP…** to try a package you built yourself. Installed packages remain available offline.
 
-The Color Picker is a standalone extension and ships with the macOS app as a ZIP. The ZIP contains `extension.toml` and the Rust executable `plugin`. The program detects color literals and formats replacement values. CresoEdit shows the color swatches and the native dialog, then applies the change to the matching document revision. The command appears under **Quick Open → `>Color Picker`**. Language extensions appear in the same list — for example `type:language python` or `.py`. `type:extension` shows the remaining extensions. **Settings → Languages** opens the filtered Extensions view.
+The Color Picker is a regular Rust extension with a color [language tool](../docs/extension-api.md#language-tools) and ships with the macOS app as a ZIP. The ZIP contains `extension.toml` and the Rust executable `plugin`. The program reports the color literals of open files and formats picked colors in the literal's notation. CresoEdit shows the color swatches and the native dialog, then applies the change to the matching document revision. **Edit Color Under Cursor** is in the command palette. Language extensions appear in the same list — for example `type:language python` or `.py`. `type:extension` shows the remaining extensions. **Settings → Languages** opens the filtered Extensions view.
 
 Build the standalone package with `./scripts/package-color-picker.sh`, then choose the ZIP from `target/addons` under **Extensions → Install Trusted Native ZIP…**. The Color Picker runs with your user permissions. Packages from the online catalog are verified against the signed catalog before install.
 
-The [versioned color API](../crates/creso-extension-api/src/color.rs) exchanges jobs as JSON on standard input. `scan` returns RGBA values and UTF-8 byte ranges. `format` receives the original literal and the new RGBA value. The add-on returns the formatted text.
+Its [colors](../crates/creso-extension-api/src/language/colors.rs) travel in language tool reports: RGBA values and UTF-8 byte ranges, and `language.format-color` receives the original literal and the new RGBA value. Installed 1.x packages, which used a color protocol of their own, are listed as retired; on macOS the bundled 2.0.0 takes their place.
 
 ## Install Image Editor
 
@@ -274,7 +274,7 @@ CresoEdit verifies the signature with the embedded public key and each ZIP again
 
 In the download repository, start a build under **Actions → Publish Extension**. Provide the extension (`color-picker`, `image-editor`, `pdf-viewer`, `joplin`, `github-stars`, `hex-editor`, `tables`, or e.g. `python`), the language package version, and the verified CresoEdit source revision. The workflow builds and publishes the package.
 
-Newer extension kinds appear under their own optional signed lists (`image_tools`, `paged_documents`, `extensions`) so older CresoEdit clients can continue reading `releases`. Extensions with `credential_help` go to `credential_extensions` and extensions with a canvas editor (`surface = "canvas"`, such as Image Editor 2.0) to `canvas_extensions`: CresoEdit 3.0 cannot ask for the credential or draw the canvas, so it keeps offering the older version. An extension in one of these lists is refused anywhere else, and the other way round; with both, it belongs in `credential_extensions`.
+Newer extension kinds appear under their own optional signed lists (`image_tools`, `paged_documents`, `extensions`) so older CresoEdit clients can continue reading `releases`. Extensions with `credential_help` go to `credential_extensions`, extensions with a canvas editor (`surface = "canvas"`, such as Image Editor 2.0) to `canvas_extensions`, and other extensions with `[[language_tools]]` (such as Color Picker 2.0) to `language_tool_extensions`: CresoEdit 3.0 cannot ask for the credential, draw the canvas, or run language tools, so it keeps offering the older version. An extension in one of these lists is refused anywhere else, and the other way round; when more than one applies, the first in that order wins.
 
 ### Platform packages
 

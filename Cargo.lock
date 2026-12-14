@@ -1799,10 +1799,12 @@ dependencies = [
 
 [[package]]
 name = "creso-color-picker"
-version = "1.1.0"
+version = "2.0.0"
 dependencies = [
  "creso-extension-api",
  "num-traits",
+ "proptest",
+ "serde",
  "serde_json",
 ]
 

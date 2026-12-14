@@ -10,6 +10,8 @@ const MAX_FILES: usize = 64;
 pub const MAX_TOOLS: usize = 16;
 /// Prefix of a file type given as a language key.
 const LANGUAGE_PREFIX: &str = "language:";
+/// File type that matches every file with a path.
+const ANY_FILE: &str = "*";
 
 /// A `[[language_tools]]` entry of a package manifest (`kind = "extension"`).
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -17,8 +19,8 @@ const LANGUAGE_PREFIX: &str = "language:";
 pub struct LanguageToolContribution {
     /// Id local to the package, sent when a file opens.
     pub id: String,
-    /// File types the tool handles: `language:<key>` (`language:rust`) or file extensions
-    /// without the dot (`md`), matched without case.
+    /// File types the tool handles: `language:<key>` (`language:rust`), file extensions
+    /// without the dot (`md`), matched without case, or `*` for every file.
     pub files: Vec<String>,
     /// Whether the tool needs the full text or only the visible lines.
     #[serde(default)]
@@ -33,6 +35,10 @@ pub struct LanguageToolContribution {
     /// Whether the tool formats documents (`language.format`).
     #[serde(default)]
     pub formatting: bool,
+    /// Whether the tool reports color literals (`language.colors`). Such a tool only receives
+    /// files the user's color allowlist allows; its problems are ignored.
+    #[serde(default)]
+    pub colors: bool,
 }
 
 impl LanguageToolContribution {
@@ -81,6 +87,9 @@ impl LanguageToolContribution {
     pub fn matches(&self, name: &str, language: &str) -> bool {
         let lower = name.to_ascii_lowercase();
         self.files.iter().any(|file| {
+            if file == ANY_FILE {
+                return true;
+            }
             file.strip_prefix(LANGUAGE_PREFIX).map_or_else(
                 || {
                     lower
@@ -113,6 +122,9 @@ pub fn validate_all(tools: &[LanguageToolContribution]) -> Result<(), (String, S
 }
 
 fn valid_file_type(file: &str) -> bool {
+    if file == ANY_FILE {
+        return true;
+    }
     let (body, language) = file
         .strip_prefix(LANGUAGE_PREFIX)
         .map_or((file, false), |key| (key, true));
@@ -140,7 +152,17 @@ mod tests {
             completion: false,
             trigger_characters: Vec::new(),
             formatting: false,
+            colors: false,
         }
+    }
+
+    #[test]
+    fn a_star_matches_every_file() {
+        let colors = tool(&["*"]);
+        assert!(colors.validate().is_ok());
+        assert!(colors.matches("theme.json", "json"));
+        assert!(colors.matches("Makefile", "plain"));
+        assert!(tool(&["*.md"]).validate().is_err());
     }
 
     #[test]
@@ -184,11 +206,11 @@ mod tests {
     fn text_defaults_to_the_visible_lines() -> Result<(), toml::de::Error> {
         let parsed: LanguageToolContribution = toml::from_str("id = \"lint\"\nfiles = [\"md\"]")?;
         assert_eq!(parsed.text, TextScope::Visible);
-        assert!(!parsed.completion && !parsed.formatting);
+        assert!(!parsed.completion && !parsed.formatting && !parsed.colors);
         let parsed: LanguageToolContribution = toml::from_str(
-            "id = \"fmt\"\nfiles = [\"md\"]\ncompletion = true\ntrigger_characters = [\".\"]\nformatting = true",
+            "id = \"fmt\"\nfiles = [\"md\"]\ncompletion = true\ntrigger_characters = [\".\"]\nformatting = true\ncolors = true",
         )?;
-        assert!(parsed.completion && parsed.formatting);
+        assert!(parsed.completion && parsed.formatting && parsed.colors);
         assert_eq!(parsed.trigger_characters, ["."]);
         Ok(())
     }

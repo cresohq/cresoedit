@@ -7,10 +7,10 @@ use semver::Version;
 use serde::Deserialize;
 
 use super::{
-    AddonError, COLOR_PICKER, EDIT_COLOR, GITHUB_STARS, HEX_EDITOR, JOPLIN, LANGUAGE_PREFIX,
-    PDF_VIEWER, TABLES, host_platform, valid_id, valid_platform, valid_segment,
+    AddonError, COLOR_PICKER, GITHUB_STARS, HEX_EDITOR, JOPLIN, LANGUAGE_PREFIX, PDF_VIEWER,
+    TABLES, host_platform, valid_id, valid_platform, valid_segment,
 };
-use crate::{color_api, editor_api};
+use crate::editor_api;
 
 /// Longest `credential_help` text in UTF-8 bytes.
 const MAX_CREDENTIAL_HELP: usize = 512;
@@ -28,7 +28,9 @@ pub enum AddonKind {
     Extension,
     /// A sandboxed WebAssembly editor plugin.
     Editor,
-    /// Standalone native color provider.
+    /// Retired: Color Picker 1.x, a native color provider with its own protocol. The Color
+    /// Picker is now an [`Self::Extension`] with a color language tool; these packages load as
+    /// [`Incompatibility::Retired`].
     ColorPicker,
     /// Retired: Image Editor 1.0.0 packages that ran one request per edit and relied on image
     /// editing built into the editor. The Image Editor is now an [`Self::Extension`] with a
@@ -230,6 +232,7 @@ impl AddonManifest {
                 | AddonKind::DocumentProvider
                 | AddonKind::ImageTool
                 | AddonKind::PagedDocument
+                | AddonKind::ColorPicker
         ) {
             Some(Incompatibility::Retired)
         } else if self.api_version > *self.supported_apis().end() {
@@ -263,7 +266,8 @@ impl AddonManifest {
         let exact = match self.kind {
             AddonKind::Extension => return super::SUPPORTED_EXTENSION_APIS,
             AddonKind::Editor => editor_api::VERSION,
-            AddonKind::ColorPicker => color_api::VERSION,
+            // The last color provider protocol.
+            AddonKind::ColorPicker => 2,
             // Retired kinds are never supported again; `incompatibility` reports them.
             AddonKind::Language
             | AddonKind::ImageTool
@@ -346,9 +350,6 @@ impl AddonManifest {
         let invalid_text = |text: &str, max| {
             text.trim().is_empty() || text.len() > max || text.chars().any(char::is_control)
         };
-        if self.id == COLOR_PICKER {
-            return Err(field("id", format!("`{COLOR_PICKER}` is reserved")));
-        }
         check_platform(self.platform.as_deref())?;
         if self.editor_access != EditorAccess::None {
             return Err(field(
@@ -558,20 +559,8 @@ impl AddonManifest {
             {
                 Err(AddonError::Invalid("invalid editor add-on"))
             }
-            AddonKind::ColorPicker
-                if self.id != COLOR_PICKER
-                    || (self.api_version >= color_api::VERSION
-                        && self
-                            .platform
-                            .as_ref()
-                            .is_none_or(|platform| !valid_platform(platform)))
-                    || self.commands.len() != 1
-                    || self
-                        .commands
-                        .first()
-                        .is_none_or(|command| command.id != EDIT_COLOR)
-                    || self.editor_access != EditorAccess::None =>
-            {
+            // The current Color Picker package is a regular extension with the same ID.
+            AddonKind::ColorPicker if self.id != COLOR_PICKER => {
                 Err(AddonError::Invalid("invalid color provider"))
             }
             _ => Ok(()),

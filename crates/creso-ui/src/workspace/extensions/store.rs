@@ -18,7 +18,6 @@ use creso_extensions::addons::{
     AddonError, AddonKind, AddonManifest, AddonRuntime, AddonStore, COLOR_PICKER, Incompatibility,
     InstalledAddon, Inventory, Release, StoreCatalog,
 };
-use creso_extensions::color_api::ColorProvider;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::{Disableable, Sizable};
@@ -147,7 +146,7 @@ impl Addons {
             .iter()
             .filter_map(|addon| match addon.runtime.as_ref()? {
                 AddonRuntime::Extension(runtime) => runtime.sidebar(),
-                _ => None,
+                AddonRuntime::Editor(_) => None,
             })
     }
 
@@ -220,7 +219,6 @@ impl CresoWorkspace {
                 })
                 .await;
             let _ = this.update_in(cx, |ws, window, cx| {
-                let color_picker_was_enabled = ws.color_picker_enabled();
                 let state = &mut ws.extensions.addons;
                 let reload_after = matches!(state.change, Change::Running { reload_after: true });
                 state.change = Change::Idle;
@@ -238,9 +236,6 @@ impl CresoWorkspace {
                     }
                     Err(error) => state.local_error = Some(error.to_string()),
                 }
-                if color_picker_was_enabled || ws.color_picker_enabled() {
-                    ws.refresh_all_color_previews(window, cx);
-                }
                 // New runtimes start without stored values: fill them before sessions start.
                 super::settings_sync::apply(ws, cx);
                 if loaded {
@@ -257,11 +252,10 @@ impl CresoWorkspace {
                 {
                     ws.open_extensions_manager(window, cx);
                 }
-                if !ws.color_picker_enabled()
-                    && matches!(
-                        ws.modal.active,
-                        Some(crate::modals::ActiveModal::ColorPicker { .. })
-                    )
+                // The color tool of the picked literal was turned off or replaced.
+                if let Some(crate::modals::ActiveModal::ColorPicker { doc_id, .. }) =
+                    ws.modal.active
+                    && !ws.color_picker_enabled_for_doc(doc_id)
                 {
                     ws.dismiss_modal(window, cx);
                 }
@@ -350,18 +344,6 @@ impl CresoWorkspace {
             _ => {}
         })
         .detach();
-    }
-
-    pub(crate) fn color_picker_enabled(&self) -> bool {
-        self.color_provider().is_some()
-    }
-
-    pub(crate) fn color_provider(&self) -> Option<&ColorProvider> {
-        let addon = self.extensions.addons.find(COLOR_PICKER)?;
-        let Some(AddonRuntime::ColorPicker(provider)) = addon.runtime.as_ref() else {
-            return None;
-        };
-        Some(provider)
     }
 
     pub(crate) const fn addon_generation(&self) -> u64 {

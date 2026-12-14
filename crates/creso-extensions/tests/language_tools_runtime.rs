@@ -10,7 +10,9 @@ use std::sync::Arc;
 use creso_core::Rope;
 use std::time::{Duration, Instant};
 
-use creso_extension_api::language::{CompleteParams, FormatParams, Report, TextScope};
+use creso_extension_api::language::{
+    CompleteParams, FormatColorParams, FormatParams, Report, TextScope,
+};
 use creso_extensions::ExtensionError;
 use creso_extensions::editors::TextDelta;
 use creso_extensions::language_tools::{
@@ -28,14 +30,27 @@ fn tools(registry: &Arc<SessionRegistry>) -> Result<LanguageTools, Box<dyn Error
         3,
         "test.lint",
         SessionProgram::from_binary(bytes),
-        &[LanguageToolContribution {
-            id: "todo".into(),
-            files: vec!["txt".into(), "language:markdown".into()],
-            text: TextScope::Full,
-            completion: true,
-            trigger_characters: vec![".".into()],
-            formatting: true,
-        }],
+        &[
+            LanguageToolContribution {
+                id: "todo".into(),
+                files: vec!["txt".into(), "language:markdown".into()],
+                text: TextScope::Full,
+                completion: true,
+                trigger_characters: vec![".".into()],
+                formatting: true,
+                colors: false,
+            },
+            LanguageToolContribution {
+                id: "colors".into(),
+                files: vec!["css".into()],
+                text: TextScope::Full,
+                // Ignored for a color tool: it only sees files the color allowlist allows.
+                completion: true,
+                trigger_characters: Vec::new(),
+                formatting: true,
+                colors: true,
+            },
+        ],
         Arc::clone(registry),
     )?)
 }
@@ -259,5 +274,48 @@ fn formatting_returns_the_new_text_or_nothing() -> TestResult {
     };
     assert_eq!(tools.format(&request("a  \nb\t"))?, Some("a\nb".into()));
     assert_eq!(tools.format(&request("a\nb"))?, None);
+    Ok(())
+}
+
+#[test]
+fn color_tools_report_colors_and_format_picked_ones() -> TestResult {
+    let registry = Arc::new(SessionRegistry::default());
+    let tools = tools(&registry)?;
+    assert!(tools.has_color_tools());
+    // Color tools follow files of their own: never as the problem tool.
+    assert_eq!(tools.tool_for("site.css", "css"), None);
+    assert!(tools.completion_tool("site.css", "css").is_none());
+    assert!(tools.formatting_tool("site.css", "css").is_none());
+    let found = tools
+        .color_tool_for("site.css", "css")
+        .ok_or("expected the color tool")?;
+    assert_eq!(found.tool, "colors");
+    assert_eq!(tools.color_tool_for("notes.txt", "plain"), None);
+
+    let text = Rope::from("a { color: #abc; } b { color: #bad; }");
+    let report = tools.open(1, "colors", &info("/site.css"), 1, &text, None)?;
+    let colors = report.colors.ok_or("expected colors")?;
+    let ranges: Vec<_> = colors.iter().map(|color| color.range.clone()).collect();
+    assert_eq!(ranges, [11..15, 30..34]);
+
+    let format = |literal: &str| {
+        tools.format_color(
+            1,
+            1,
+            &FormatColorParams {
+                tool: "colors".into(),
+                literal: literal.into(),
+                rgba: [1, 2, 3, 255],
+            },
+        )
+    };
+    assert_eq!(format("#abc")?.as_deref(), Some("#010203"));
+    assert_eq!(format("plain")?, None);
+    assert!(matches!(
+        format("#bad"),
+        Err(ExtensionError::InvalidResponse)
+    ));
+    tools.close(1);
+    assert!(matches!(format("#abc"), Err(ExtensionError::Provider(_))));
     Ok(())
 }

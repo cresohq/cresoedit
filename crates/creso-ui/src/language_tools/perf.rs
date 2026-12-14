@@ -1,9 +1,10 @@
-//! Test hooks for the render-count scenarios: a diagnostics source without a process.
+//! Test hooks for the render-count scenarios: a diagnostics source and a color tool without a
+//! process.
 
 use std::sync::Arc;
 use std::time::Instant;
 
-use creso_extension_api::language::{Diagnostic, Report, Severity, TextScope};
+use creso_extension_api::language::{ColorDecoration, Diagnostic, Report, Severity, TextScope};
 use creso_extensions::language_tools::LanguageTools;
 use creso_extensions::session::SessionProgram;
 use gpui_kit::Context;
@@ -44,6 +45,8 @@ pub(crate) fn attach_fake_source(
             commands,
             scope: TextScope::Full,
             length: text.len(),
+            tool: "perf".into(),
+            colors: false,
         },
         &slot.state,
         cx,
@@ -75,4 +78,68 @@ pub(crate) fn focused_problems(ws: &CresoWorkspace) -> usize {
         .and_then(|doc_id| ws.editors.get(&doc_id))
         .and_then(|slot| slot.language.as_ref())
         .map_or(0, |tools| tools.diagnostics.items().len())
+}
+
+/// Gives the focused editor a color tool that reported a color on each of its first lines, as if
+/// the Color Picker had answered, so the swatches are drawn. Its messages go nowhere. Returns
+/// whether an editor had focus.
+pub(crate) fn attach_fake_colors(
+    ws: &mut CresoWorkspace,
+    cx: &mut Context<'_, CresoWorkspace>,
+) -> bool {
+    let Some(slot) = ws
+        .active_focused_doc_id()
+        .and_then(|doc_id| ws.editors.get_mut(&doc_id))
+    else {
+        return false;
+    };
+    let Ok(host) = LanguageTools::new(
+        0,
+        "test.colors",
+        SessionProgram::from_binary(Vec::<u8>::new()),
+        &[],
+        Arc::default(),
+    ) else {
+        return false;
+    };
+    let (commands, _) = async_channel::unbounded();
+    let text = slot.state.read(cx).text().clone();
+    let mut tools = EditorTools::new(
+        Attach {
+            document: 2,
+            host: Arc::new(host),
+            extension: Arc::from("Perf colors"),
+            commands,
+            scope: TextScope::Full,
+            length: text.len(),
+            tool: "colors".into(),
+            colors: true,
+        },
+        &slot.state,
+        cx,
+    );
+    // The first character of each line stands in for a literal: swatches need no real color.
+    // The first line stays free, so the color under the cursor does not change while typing.
+    let colors = (1..text.lines_len().min(200))
+        .map(|row| text.line_start_offset(row)..text.line_end_offset(row))
+        .filter(|range| !range.is_empty())
+        .map(|range| ColorDecoration {
+            range: range.start..range.start + 1,
+            rgba: [200, 80, 40, 255],
+        })
+        .collect();
+    let revision = tools.diagnostics.revision();
+    tools.accept(revision, Report::colors(colors));
+    tools.opened(Instant::now());
+    slot.color_tools = Some(tools);
+    cx.notify();
+    true
+}
+
+/// Colors the focused editor shows.
+pub(crate) fn focused_colors(ws: &CresoWorkspace) -> usize {
+    ws.active_focused_doc_id()
+        .and_then(|doc_id| ws.editors.get(&doc_id))
+        .and_then(super::colors::colors_of)
+        .map_or(0, <[ColorDecoration]>::len)
 }

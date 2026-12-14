@@ -5,7 +5,6 @@ use std::sync::Arc;
 use zip::ZipArchive;
 
 use super::{AddonError, AddonKind, AddonManifest, AddonRuntime, MAX_NATIVE_PACKAGE, read_limited};
-use crate::color_api::ColorProvider;
 use crate::editor_api::EditorPlugin;
 use crate::native_binary::{NativeBinary, Source};
 
@@ -103,13 +102,13 @@ impl Package {
             AddonKind::Extension => Ok(super::NativeExtension::runtime(&self.manifest, binary())),
             AddonKind::Editor => Ok(AddonRuntime::Editor(EditorPlugin::compile(&self.payload)?)),
             AddonKind::Language => Err(AddonError::Invalid("expected an executable extension")),
-            AddonKind::ColorPicker => Ok(AddonRuntime::ColorPicker(ColorProvider::new(binary()))),
             AddonKind::Tables
             | AddonKind::PagedDocument
             | AddonKind::HexEditor
             | AddonKind::GithubStars
             | AddonKind::DocumentProvider
-            | AddonKind::ImageTool => Err(AddonError::Retired),
+            | AddonKind::ImageTool
+            | AddonKind::ColorPicker => Err(AddonError::Retired),
         }
     }
 }
