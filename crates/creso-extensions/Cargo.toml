@@ -42,6 +42,7 @@ async-channel.workspace = true
 creso-core.workspace = true
 creso-extension-api.workspace = true
 dirs.workspace = true
+jiff.workspace = true
 ring = "0.17"
 semver = { version = "1", features = ["serde"] }
 serde.workspace = true

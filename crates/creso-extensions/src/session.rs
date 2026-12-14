@@ -178,6 +178,8 @@ struct Shared {
     refresh: Mutex<Option<RefreshSink>>,
     /// Receives dialogs and progress from the extension.
     prompts: Mutex<prompts::Prompts>,
+    /// Extension id whose log records crashes and timeouts.
+    log: Option<Arc<str>>,
 }
 
 /// Callback for [`creso_extension_api::session::ExtensionMessage::Refresh`]. Runs on the
@@ -234,6 +236,7 @@ impl Shared {
             }
             state.ended = Some(reason);
             let _ = self.outcome.set(reason);
+            self.record_end(reason);
             if graceful {
                 let _ = state.send(&HostMessage::Shutdown);
             }
@@ -250,6 +253,23 @@ impl Shared {
                 .accept(Prompt::Ended, |_| false, Instant::now()),
         );
         self.child().take()
+    }
+
+    /// Records a crash or protocol violation in the extension's log. A failed start is
+    /// recorded by [`Session::start`] with its cause.
+    fn record_end(&self, reason: SessionEnd) {
+        let Some(id) = self.log.as_deref() else {
+            return;
+        };
+        let text = match reason {
+            SessionEnd::Exited(Some(status)) => format!("The session exited with {status}"),
+            SessionEnd::Exited(None) => "The session stopped".to_owned(),
+            SessionEnd::Violation("start failed") | SessionEnd::Shutdown | SessionEnd::Disabled => {
+                return;
+            }
+            SessionEnd::Violation(reason) => format!("The session broke the protocol: {reason}"),
+        };
+        crate::logs::record(id, crate::logs::LogKind::Crash, &text);
     }
 
     fn prompts(&self) -> MutexGuard<'_, prompts::Prompts> {
@@ -339,6 +359,7 @@ impl Session {
             crate::addons::settings::LiveSettings::resolve,
         );
         launch::launch(&program.binary, &program.environment, config, settings)
+            .inspect_err(|error| program.binary.record_error(error))
     }
 
     /// Sends new setting values to the process (`settings_changed`), in order with requests.
@@ -578,7 +599,12 @@ impl PendingCall {
                 self.finished = true;
                 outcome
             }
-            Err(RecvTimeoutError::Timeout) => Err(ExtensionError::Timeout),
+            Err(RecvTimeoutError::Timeout) => {
+                if let Some(id) = self.shared.upgrade().and_then(|shared| shared.log.clone()) {
+                    crate::logs::record_error(&id, &ExtensionError::Timeout);
+                }
+                Err(ExtensionError::Timeout)
+            }
             Err(RecvTimeoutError::Disconnected) => {
                 self.finished = true;
                 Err(ExtensionError::Stopped)

@@ -66,10 +66,14 @@ pub struct PagedDocumentTool {
 
 impl PagedDocumentTool {
     pub(crate) fn from_archive(path: PathBuf, manifest: AddonManifest) -> Self {
-        Self::new(Arc::new(NativeBinary::new(Source::Archive {
-            path,
-            manifest: Box::new(manifest),
-        })))
+        let id = manifest.id.clone();
+        Self::new(Arc::new(
+            NativeBinary::new(Source::Archive {
+                path,
+                manifest: Box::new(manifest),
+            })
+            .with_log(&id),
+        ))
     }
 
     /// Uses executable bytes directly (tests and freshly installed packages).

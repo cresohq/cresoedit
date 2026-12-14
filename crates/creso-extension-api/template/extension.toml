@@ -1,0 +1,18 @@
+# Replace `your-name` with your GitHub account or another name of your own.
+id = "your-name.hello"
+name = "Hello"
+description = "Says hello and counts the selected characters."
+version = "0.1.0"
+api_version = 1
+kind = "extension"
+# Set for each target by `package-addon.py` when the release workflow packages the extension.
+# A development folder always runs on your machine, whatever this line says.
+platform = "linux-x86_64"
+# What Extensions → Load Extension Folder… runs while you develop: the `cargo build` output.
+dev_binary = "target/debug/creso-hello"
+
+[[commands]]
+id = "hello"
+label = "Say Hello"
+access = "read-selection"
+keybinding = "cmd-alt-h"

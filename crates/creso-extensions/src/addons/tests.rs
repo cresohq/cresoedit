@@ -136,7 +136,7 @@ fn package_validates_manifest_and_payload_kind() -> Result<(), AddonError> {
     let bad_manifest = manifest.replace(COLOR_PICKER, "creso.ColorPicker");
     assert!(matches!(
         Package::read(&archive(&bad_manifest, Some(("plugin", PROVIDER)))?),
-        Err(AddonError::Invalid("invalid add-on metadata"))
+        Err(AddonError::Field { field, .. }) if field == "id"
     ));
     assert!(matches!(
         Package::read(&archive(&manifest, Some(("plugin.wasm", b"wasm")))?),

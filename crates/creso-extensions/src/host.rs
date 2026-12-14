@@ -359,11 +359,34 @@ pub(crate) fn run_json<T: serde::de::DeserializeOwned>(
 }
 
 pub(crate) fn run_bounded_json<T: serde::de::DeserializeOwned>(
+    command: Command,
+    binary: Option<&NativeBinary>,
+    request: &impl serde::Serialize,
+    timeout: Duration,
+    max_input: u64,
+) -> Result<T, ExtensionError> {
+    let log = binary.and_then(NativeBinary::log_id);
+    let result = run_capturing(command, binary, request, timeout, max_input, log);
+    if let (Some(binary), Err(error)) = (binary, &result) {
+        binary.record_error(error);
+    }
+    result
+}
+
+/// Waits for the stderr reader, so the log is complete when the request returns.
+fn join_drain(drain: Option<std::thread::JoinHandle<()>>) {
+    if let Some(drain) = drain {
+        let _ = drain.join();
+    }
+}
+
+fn run_capturing<T: serde::de::DeserializeOwned>(
     mut command: Command,
     binary: Option<&NativeBinary>,
     request: &impl serde::Serialize,
     timeout: Duration,
     max_input: u64,
+    log: Option<&str>,
 ) -> Result<T, ExtensionError> {
     let mut input = tempfile::tempfile()?;
     serde_json::to_writer(&mut input, request).map_err(ExtensionError::Request)?;
@@ -377,21 +400,36 @@ pub(crate) fn run_bounded_json<T: serde::de::DeserializeOwned>(
     command
         .stdin(input)
         .stdout(File::try_clone(&output)?)
-        .stderr(Stdio::null());
+        .stderr(if log.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        });
     let mut child = match binary {
         Some(binary) => binary.spawn(&mut command)?,
         None => crate::spawn::spawn_retrying_busy(&mut command)?,
     };
-    let status = match crate::spawn::wait_exit(&mut child, timeout) {
+    // Lines go straight into the bounded log; the pipe closes when the process group ends.
+    let drain = log.zip(child.stderr.take()).and_then(|(id, stderr)| {
+        let id = id.to_owned();
+        std::thread::Builder::new()
+            .name("extension-stderr".into())
+            .spawn(move || crate::logs::drain_stderr(&id, stderr))
+            .ok()
+    });
+    let waited = crate::spawn::wait_exit(&mut child, timeout);
+    let status = match waited {
         Ok(Some(status)) => status,
         result => {
             crate::spawn::kill_group(&mut child);
             let _ = child.wait();
+            join_drain(drain);
             return Err(result
                 .err()
                 .map_or(ExtensionError::Timeout, ExtensionError::Io));
         }
     };
+    join_drain(drain);
     if !status.success() {
         return Err(ExtensionError::Exit(status));
     }

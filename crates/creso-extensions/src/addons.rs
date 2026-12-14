@@ -2,10 +2,12 @@
 
 mod catalog;
 pub mod command_menus;
+mod development;
 mod extension;
 #[cfg(all(test, unix))]
 mod extension_tests;
 pub use extension::{CommandOutcome, NativeExtension};
+mod github_release;
 #[cfg(all(test, unix))]
 mod github_stars_tests;
 #[cfg(all(test, unix))]
@@ -16,6 +18,7 @@ mod manifest;
 mod package;
 #[cfg(all(test, unix))]
 mod paged_tests;
+mod pending;
 pub mod settings;
 #[cfg(all(test, unix))]
 mod tables_tests;
@@ -36,8 +39,11 @@ use crate::editor_api::{CommandError, EditorPlugin};
 
 pub use catalog::{Release, StoreCatalog};
 pub use creso_extension_api::paged::DocumentFormat;
+pub use development::DevelopmentError;
+pub use github_release::ReleaseSource;
 use manifest::MAX_PAGED_PACKAGE;
 pub use manifest::{AddonCommand, AddonKind, AddonManifest, EditorAccess, Incompatibility};
+pub use pending::PendingInstall;
 
 const LANGUAGE_PREFIX: &str = "creso.language-";
 const BUNDLED_COLOR_PICKER: &str = include_str!("../../../extensions/color-picker/extension.toml");
@@ -65,6 +71,10 @@ pub struct InstalledAddon {
     pub runtime: Option<AddonRuntime>,
     /// Why an enabled add-on is not used, for example another viewer claims its format.
     pub inactive: Option<String>,
+    /// The development folder this add-on runs from, instead of an installed package.
+    pub development: Option<PathBuf>,
+    /// The GitHub repository it was installed from, where updates are looked up.
+    pub source: Option<ReleaseSource>,
 }
 
 /// Executable payload activated from an add-on ZIP.
@@ -91,6 +101,8 @@ pub struct Inventory {
     pub errors: Vec<String>,
     /// Whether the app ships a reinstallable Color Picker archive.
     pub bundled_color_available: bool,
+    /// Remembered development folders that could not be loaded.
+    pub development_errors: Vec<DevelopmentError>,
 }
 
 /// An add-on could not be downloaded, verified, installed or loaded.
@@ -115,11 +127,14 @@ pub enum AddonError {
     /// The manifest, release or archive structure was invalid.
     #[error("Invalid add-on: {0}")]
     Invalid(&'static str),
-    /// The menus, conditions or shortcut of a `[[commands]]` entry are invalid.
-    #[error("Invalid add-on: command `{id}`: {reason}")]
-    InvalidCommand {
-        /// Command id from the manifest.
-        id: String,
+    /// A GitHub release link or release could not be used.
+    #[error("{0}")]
+    Release(String),
+    /// A manifest field is invalid.
+    #[error("Invalid add-on: {field}: {reason}")]
+    Field {
+        /// Path of the field, for example `commands[2].keybinding` (indices count from 0).
+        field: String,
         /// What is wrong with it.
         reason: String,
     },
@@ -269,6 +284,7 @@ impl AddonStore {
                 Err(error) => result.errors.push(format!("{COLOR_PICKER}: {error}")),
             }
         }
+        self.load_development(&mut result);
         result
             .installed
             .sort_by(|a, b| a.manifest.id.cmp(&b.manifest.id));
@@ -289,6 +305,7 @@ impl AddonStore {
         }
         manifest.check_compatibility()?;
         let enabled = !self.marker(id, "disabled").try_exists()?;
+        let source = self.release_source(id);
         if matches!(
             manifest.kind,
             AddonKind::PagedDocument | AddonKind::Extension
@@ -301,7 +318,8 @@ impl AddonStore {
                             path: path.to_owned(),
                             manifest: Box::new(manifest.clone()),
                         },
-                    );
+                    )
+                    .with_log(&manifest.id);
                     NativeExtension::runtime(&manifest, Arc::new(binary))
                 } else {
                     AddonRuntime::PagedDocument(crate::paged_api::PagedDocumentTool::from_archive(
@@ -315,6 +333,8 @@ impl AddonStore {
                 enabled,
                 runtime,
                 inactive: None,
+                development: None,
+                source,
             });
         }
         file.rewind()?;
@@ -334,6 +354,8 @@ impl AddonStore {
             enabled,
             runtime,
             inactive: None,
+            development: None,
+            source,
         })
     }
 
@@ -407,6 +429,17 @@ impl AddonStore {
         expected: Option<&AddonManifest>,
         allow_native: bool,
     ) -> Result<(), AddonError> {
+        self.store_archive(bytes, expected, allow_native, None)
+    }
+
+    /// Validates and stores a package; `source` is the release repository it came from.
+    fn store_archive(
+        &self,
+        bytes: &[u8],
+        expected: Option<&AddonManifest>,
+        allow_native: bool,
+        source: Option<&ReleaseSource>,
+    ) -> Result<(), AddonError> {
         let package = package::Package::read(bytes)?;
         package.check_compatibility()?;
         if expected.is_some_and(|expected| expected != &package.manifest) {
@@ -428,6 +461,10 @@ impl AddonStore {
         archive
             .persist(self.marker(&package.manifest.id, "zip"))
             .map_err(|error| error.error)?;
+        if let Err(error) = self.set_release_source(&package.manifest.id, source) {
+            // The package is installed; only Check for Updates misses its repository.
+            tracing::warn!(id = %package.manifest.id, %error, "could not store the release source");
+        }
         Ok(())
     }
 
@@ -477,6 +514,8 @@ impl AddonStore {
         }
         remove_file(&self.marker(id, "zip"))?;
         remove_file(&self.marker(id, "disabled"))?;
+        remove_file(&self.marker(id, "source"))?;
+        crate::logs::clear(id);
         Ok(())
     }
 

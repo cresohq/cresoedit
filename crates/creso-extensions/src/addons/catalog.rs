@@ -420,7 +420,7 @@ fn decode_hex<const N: usize>(text: &str) -> Option<[u8; N]> {
     Some(result)
 }
 
-fn agent() -> ureq::Agent {
+pub(super) fn agent() -> ureq::Agent {
     ureq::Agent::config_builder()
         .https_only(true)
         .timeout_global(Some(BASE_TIMEOUT))
@@ -429,16 +429,16 @@ fn agent() -> ureq::Agent {
 }
 
 /// Time allowed to download `limit` bytes: the base timeout plus the size at a slow rate.
-fn download_timeout(limit: usize) -> Duration {
+pub(super) fn download_timeout(limit: usize) -> Duration {
     let bytes = u64::try_from(limit).unwrap_or(u64::MAX);
     BASE_TIMEOUT + Duration::from_secs(bytes.div_ceil(MIN_DOWNLOAD_BYTES_PER_SECOND))
 }
 
-fn fetch(agent: &ureq::Agent, url: &str, limit: usize) -> Result<Vec<u8>, AddonError> {
+pub(super) fn fetch(agent: &ureq::Agent, url: &str, limit: usize) -> Result<Vec<u8>, AddonError> {
     fetch_with_timeout(agent, url, limit, BASE_TIMEOUT)
 }
 
-fn fetch_with_timeout(
+pub(super) fn fetch_with_timeout(
     agent: &ureq::Agent,
     url: &str,
     limit: usize,

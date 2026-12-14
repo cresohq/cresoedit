@@ -58,6 +58,7 @@ pub(super) fn launch(
         outcome: Arc::default(),
         refresh: Mutex::new(None),
         prompts: Mutex::default(),
+        log: binary.log_id().map(Arc::from),
     });
     let abort = |error: ExtensionError| {
         if let Some(child) = shared.end(SessionEnd::Violation("start failed"), false) {
@@ -70,9 +71,14 @@ pub(super) fn launch(
     };
     if let Some(stderr) = stderr {
         let label = config.purpose.clone();
+        let log = binary.log_id().map(str::to_owned);
         std::thread::Builder::new()
             .name("creso-session-stderr".into())
             .spawn(move || {
+                if let Some(id) = log {
+                    crate::logs::drain_stderr(&id, stderr);
+                    return;
+                }
                 let head = lines::drain_keeping_head(stderr, STDERR_HEAD);
                 if !head.is_empty() {
                     tracing::debug!(

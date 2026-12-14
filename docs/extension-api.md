@@ -4,6 +4,25 @@ A native extension is a ZIP containing `extension.toml` and an executable named 
 
 **Trust only software you would run yourself.** CresoEdit runs native extensions as your OS user. Selection permissions control what the editor sends and accepts over the protocol. A native executable can independently access files and the network. The separate [WebAssembly command API](../extensions/README.md) remains available for sandboxed commands.
 
+## Build your first extension
+
+The [template](../crates/creso-extension-api/template) is a complete extension in its own repository layout: a Cargo project, `extension.toml`, a README, and a GitHub Actions workflow that builds `macos-aarch64`, `linux-x86_64`, and `linux-aarch64` packages and attaches them to a release.
+
+1. Copy `crates/creso-extension-api/template` into a new repository. Change `id` in `extension.toml` to `your-name.something`, and the names in both files.
+2. Run `cargo build`.
+3. Open **Extensions → Load Extension Folder…** and choose the folder. CresoEdit reads `extension.toml` and runs the executable that `dev_binary` names (the `cargo build` output, relative to the folder) in place. The extension is listed as **Development**. CresoEdit remembers the folder across restarts until you choose **··· → Remove**, which keeps the files.
+4. After each `cargo build` or manifest change, click **Reload**. It reads the manifest again and restarts the extension's processes. A development folder always runs on your machine, whatever `platform` says, and only loads `kind = "extension"`.
+5. **··· → Show Log** opens what the extension wrote to stderr (the last 500 lines) and its last 100 errors, crashes, and timeouts, with time stamps. The log is kept in memory for extensions that ran since CresoEdit started and never leaves your machine.
+
+A mistake in `extension.toml` names the field and the reason, on load and in the Extensions list, for example `` Invalid add-on: commands[2].keybinding: unknown key `cmdd` ``. Indices count `[[commands]]` entries from 0.
+
+To publish, set `version`, commit, and push the matching tag (`git tag v0.1.0 && git push origin v0.1.0`). The workflow attaches `<id>-<version>-<platform>.zip` for each platform to the release. Others install it with **Extensions → Install from URL…** and one of these links:
+
+- the release page, `https://github.com/<owner>/<repo>/releases/tag/<tag>`, or the repository or `…/releases/latest` for the latest release: CresoEdit picks the ZIP whose name ends in `-<os>-<arch>.zip` for their machine
+- one asset, `https://github.com/<owner>/<repo>/releases/download/<tag>/<file>.zip`
+
+CresoEdit downloads the package, shows its name, version, and repository in the same trust dialog as **Install Trusted Native ZIP…**, and installs it only when the user agrees. **··· → Check for Updates** on that extension looks at the latest release of the same repository. Tags such as `v1.2.0` let CresoEdit skip the download when nothing is newer.
+
 ## Try Text Tools
 
 Run these commands from the CresoEdit repository on the platform you want to use.

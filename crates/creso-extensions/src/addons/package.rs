@@ -97,7 +97,7 @@ impl Package {
                     manifest: Box::new(self.manifest.clone()),
                 },
             );
-            Arc::new(NativeBinary::new(source))
+            Arc::new(NativeBinary::new(source).with_log(&self.manifest.id))
         };
         match self.manifest.kind {
             AddonKind::Extension => Ok(super::NativeExtension::runtime(&self.manifest, binary())),

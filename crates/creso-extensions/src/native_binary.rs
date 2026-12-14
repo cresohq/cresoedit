@@ -81,6 +81,8 @@ pub(crate) enum Source {
     },
     /// Executable bytes already in memory.
     Bytes(Arc<[u8]>),
+    /// The `cargo build` output of a development folder, run in place and never extracted.
+    Development(PathBuf),
 }
 
 impl Source {
@@ -90,8 +92,17 @@ impl Source {
             Self::Archive { path, manifest } => crate::addons::native_executable(path, manifest)
                 .map(Cow::Owned)
                 .map_err(addon_error),
+            Self::Development(path) => Err(missing_build(path)),
         }
     }
+}
+
+/// The development executable at `path` is missing.
+fn missing_build(path: &Path) -> ExtensionError {
+    ExtensionError::Provider(format!(
+        "{} does not exist. Run `cargo build` in the extension folder",
+        path.display()
+    ))
 }
 
 fn addon_error(error: AddonError) -> ExtensionError {
@@ -154,6 +165,8 @@ pub(crate) struct NativeBinary {
     source: Source,
     location: Location,
     state: Mutex<State>,
+    /// Extension id whose log receives this executable's stderr and failures.
+    log: Option<Arc<str>>,
 }
 
 impl NativeBinary {
@@ -171,6 +184,25 @@ impl NativeBinary {
             source,
             location,
             state: Mutex::new(State::default()),
+            log: None,
+        }
+    }
+
+    /// Records stderr and failures in the log of extension `id` ([`crate::logs`]).
+    pub(crate) fn with_log(mut self, id: &str) -> Self {
+        self.log = Some(id.into());
+        self
+    }
+
+    /// The extension id whose log this executable writes to.
+    pub(crate) fn log_id(&self) -> Option<&str> {
+        self.log.as_deref()
+    }
+
+    /// Records a failed request in the extension's log, if it has one.
+    pub(crate) fn record_error(&self, error: &ExtensionError) {
+        if let Some(id) = self.log_id() {
+            crate::logs::record_error(id, error);
         }
     }
 
@@ -180,6 +212,13 @@ impl NativeBinary {
 
     /// The path of the executable, extracting it on first use.
     pub(crate) fn path(&self) -> Result<PathBuf, ExtensionError> {
+        if let Source::Development(path) = &self.source {
+            return if path.is_file() {
+                Ok(path.clone())
+            } else {
+                Err(missing_build(path))
+            };
+        }
         let mut state = self.state();
         if let Some(extracted) = &state.extracted {
             return Ok(extracted.path.clone());
@@ -225,6 +264,16 @@ impl NativeBinary {
 
     /// Writes the executable again unless another thread did since `seen`.
     fn repair(&self, seen: u64) -> Result<(), ExtensionError> {
+        if let Source::Development(path) = &self.source {
+            // Never written by the editor: only a new build or the right permissions help.
+            if path.is_file() {
+                return Err(ExtensionError::Provider(format!(
+                    "{} cannot be run. Check that it is executable and not on a noexec mount",
+                    path.display()
+                )));
+            }
+            return Err(missing_build(path));
+        }
         let mut state = self.state();
         if state.generation != seen {
             return Ok(());

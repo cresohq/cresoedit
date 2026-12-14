@@ -1,0 +1,41 @@
+# Hello — a CresoEdit extension template
+
+A complete starting point for a native CresoEdit extension: a Cargo project, its
+`extension.toml`, and a GitHub Actions workflow that builds packages for `macos-aarch64`,
+`linux-x86_64`, and `linux-aarch64` and attaches them to a release.
+
+Copy this folder into a new repository (it is self-contained), then:
+
+1. Change `id` in `extension.toml` to `your-name.something`, and `name`, `description`, and the
+   package `name` in `Cargo.toml` (also update `dev_binary` to match it).
+2. Build it: `cargo build`.
+3. In CresoEdit, open **Extensions → Load Extension Folder…** and choose this folder. The
+   extension appears with the **Development** label. Run **Say Hello** from the command palette
+   or press the shortcut.
+4. Change the code, run `cargo build`, and click **Reload** in the Extensions list. Changes to
+   `extension.toml` are picked up the same way. If the manifest has a mistake, the list names the
+   field, for example `commands[0].keybinding: unknown key …`.
+5. Open **··· → Show Log** on the extension to see what it wrote to stderr and its recent errors,
+   crashes, and timeouts.
+
+## Publish a release
+
+Set `version` in `extension.toml`, commit, and push a matching tag:
+
+```sh
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+The `Release` workflow builds the extension on each platform and attaches
+`your-name.hello-0.1.0-<platform>.zip` files to the release. Others install it with
+**Extensions → Install from URL…** and the link of the release page (CresoEdit picks the package
+for their machine) or of one ZIP. **··· → Check for Updates** later looks for a newer release in
+the same repository.
+
+Native extensions run with the user's permissions. CresoEdit shows who published the package
+and asks before installing it.
+
+See [Build a Rust extension](https://github.com/cresohq/cresoedit/blob/main/docs/extension-api.md)
+for everything an extension can contribute: commands, status buttons, views, custom editors,
+settings, and document sidebars.

@@ -1,0 +1,87 @@
+# Builds the extension for every platform CresoEdit runs on and attaches the packages to a
+# GitHub release when you push a version tag:
+#
+#   git tag v0.1.0 && git push origin v0.1.0
+#
+# The tag must match `version` in extension.toml. Others install the release with
+# Extensions → Install from URL… and the link of the release page.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+env:
+  # The CresoEdit version whose packager is used; keep it at the tag of `creso-extension-api`.
+  CRESOEDIT_REF: v3.0.0
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-14
+            platform: macos-aarch64
+          - runner: ubuntu-24.04
+            platform: linux-x86_64
+          - runner: ubuntu-24.04-arm
+            platform: linux-aarch64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check that the tag matches the manifest version
+        shell: bash
+        run: |
+          version="$(sed -n 's/^version *= *"\(.*\)"/\1/p' extension.toml | head -n 1)"
+          if [ "v${version}" != "${GITHUB_REF_NAME}" ]; then
+            echo "Tag ${GITHUB_REF_NAME} does not match version ${version} in extension.toml" >&2
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+        with:
+          repository: cresohq/cresoedit
+          ref: ${{ env.CRESOEDIT_REF }}
+          path: .cresoedit
+          sparse-checkout: scripts/package-addon.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build
+        run: cargo build --release
+      - name: Package
+        shell: bash
+        run: |
+          binary="target/release/$(sed -n 's/^name *= *"\(.*\)"/\1/p' Cargo.toml | head -n 1)"
+          python3 .cresoedit/scripts/package-addon.py extension.toml packages --native "${binary}"
+          ls packages/*-${{ matrix.platform }}.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-${{ matrix.platform }}
+          path: packages/*.zip
+          if-no-files-found: error
+
+  release:
+    needs: package
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: packages
+          pattern: package-*
+          merge-multiple: true
+      - name: Attach the packages to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1 \
+            || gh release create "${GITHUB_REF_NAME}" --title "${GITHUB_REF_NAME}" --notes ""
+          gh release upload "${GITHUB_REF_NAME}" packages/*.zip --clobber

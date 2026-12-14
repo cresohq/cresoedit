@@ -1,8 +1,11 @@
 mod commands;
 pub(crate) use commands::StatusCommand;
+mod developer;
 mod filter;
 mod languages;
+mod manage;
 mod remove;
+mod trust;
 
 use std::sync::Arc;
 
@@ -13,18 +16,18 @@ use creso_extensions::addons::{
 };
 use creso_extensions::color_api::ColorProvider;
 use creso_extensions::image_api::ImageTool;
-use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
 use gpui_kit::component::{Disableable, Sizable};
 use gpui_kit::{
-    AppContext, Context, Div, Entity, IntoElement, ParentElement, PathPromptOptions, Styled,
-    Subscription, Window, div,
+    AppContext, Context, Div, Entity, ParentElement, PathPromptOptions, Styled, Subscription,
+    Window, div,
 };
 
 use super::super::CresoWorkspace;
 use super::panel::{NATIVE_EXTENSION_PERMISSIONS, extension_row, message};
 pub(super) use commands::run as run_command;
+pub(super) use developer::{load_extension_folder, render_url_field, toggle_url_field};
 pub(super) use filter::matches_query;
 use filter::matches_type;
 
@@ -51,9 +54,17 @@ pub(super) struct Addons {
     /// Inventory revision of all windows this window has read (see `broadcast`).
     seen_revision: u64,
     local_error: Option<String>,
+    /// A result that is not an error, such as "up to date".
+    notice: Option<String>,
     catalog_error: Option<String>,
+    /// A package is being read or downloaded for the trust dialog.
+    preparing: Option<&'static str>,
     search: Entity<InputState>,
     _search_sub: Subscription,
+    /// The **Install from URL…** field.
+    url: Entity<InputState>,
+    url_open: bool,
+    _url_sub: Subscription,
 }
 
 impl Addons {
@@ -72,6 +83,15 @@ impl Addons {
                 cx.notify();
             }
         });
+        let url = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder("https://github.com/owner/repository/releases/tag/v1.0.0")
+        });
+        let url_sub = cx.subscribe_in(&url, window, |ws, _, event, window, cx| {
+            if matches!(event, InputEvent::PressEnter { .. }) {
+                trust::install_from_url(ws, window, cx);
+            }
+        });
         Self {
             inventory: None,
             buttons: Arc::default(),
@@ -84,9 +104,14 @@ impl Addons {
             change: Change::Idle,
             seen_revision: 0,
             local_error: None,
+            notice: None,
             catalog_error: None,
+            preparing: None,
             search,
             _search_sub: search_sub,
+            url,
+            url_open: false,
+            _url_sub: url_sub,
         }
     }
 
@@ -173,12 +198,19 @@ impl CresoWorkspace {
             // A reload asked for meanwhile runs once the current change is done, so a change
             // another window made is never missed.
             *reload_after |= !announce;
+            if announce {
+                // A change is never dropped silently: the user tries again.
+                state.local_error =
+                    Some("Another extension change is running. Try again in a moment".into());
+                cx.notify();
+            }
             return;
         }
         state.change = Change::Running {
             reload_after: false,
         };
         state.local_error = None;
+        state.notice = None;
         cx.notify();
         cx.spawn_in(window, async move |this, cx| {
             let result = cx
@@ -298,13 +330,18 @@ impl CresoWorkspace {
             Ok(Ok(Some(paths))) => {
                 if let Some(path) = paths.into_iter().next() {
                     let _ = this.update_in(cx, |ws, window, cx| {
-                        ws.change_addons(window, cx, move |store| {
-                            if trusted_native {
-                                store.install_trusted_local(&path)
-                            } else {
-                                store.install_local(&path)
-                            }
-                        });
+                        if trusted_native {
+                            trust::prepare_trusted_install(
+                                ws,
+                                window,
+                                cx,
+                                "Reading the extension…",
+                                trust::TrustAction::Install,
+                                move |store| store.prepare_local(&path).map(Some),
+                            );
+                        } else {
+                            ws.change_addons(window, cx, move |store| store.install_local(&path));
+                        }
                     });
                 }
             }
@@ -393,14 +430,25 @@ impl CresoWorkspace {
                 "extension",
                 &[&manifest.name, &manifest.id, &manifest.description],
             ) {
-                content = content.child(self.render_addon(
-                    manifest,
-                    Some(installed),
-                    state.release(&manifest.id),
-                    cx,
-                ));
+                // A development folder is never replaced from the catalog.
+                let release = installed
+                    .development
+                    .is_none()
+                    .then(|| state.release(&manifest.id))
+                    .flatten();
+                content = content.child(self.render_addon(manifest, Some(installed), release, cx));
                 rendered = true;
             }
+        }
+        if let Some(inventory) = &state.inventory {
+            let broken = developer::render_development_errors(
+                &inventory.development_errors,
+                filter,
+                state.change != Change::Idle,
+                cx,
+            );
+            rendered |= !broken.is_empty();
+            content = content.children(broken);
         }
         let mut previous_id = "";
         for release in state.releases() {
@@ -453,6 +501,7 @@ impl CresoWorkspace {
         let mut messages: Vec<_> = state
             .local_error
             .iter()
+            .chain(&state.notice)
             .chain(&state.catalog_error)
             .chain(
                 state
@@ -464,6 +513,9 @@ impl CresoWorkspace {
             .collect();
         if state.change != Change::Idle {
             messages.push("Checking extensions…");
+        }
+        if let Some(status) = state.preparing {
+            messages.push(status);
         }
         if state.checking_catalog {
             messages.push("Loading the online catalog…");
@@ -558,12 +610,11 @@ impl CresoWorkspace {
             details = details.child(message(status, cx));
         }
         if let Some(addon) = installed {
-            actions = actions.child(Self::render_addon_manage_menu(
-                &id,
-                !addon.enabled,
-                busy,
-                cx,
-            ));
+            if let Some(folder) = &addon.development {
+                actions = actions.child(developer::render_reload_button(&id, busy, cx));
+                details = details.child(message(&folder.display().to_string(), cx));
+            }
+            actions = actions.child(manage::render_addon_manage_menu(addon, busy, cx));
         }
 
         if let Some(extension) = extension {
@@ -580,51 +631,14 @@ impl CresoWorkspace {
         details = details.children(inactive.map(|reason| message(reason, cx)));
         let status = if installed.is_some_and(|addon| !addon.enabled) {
             Some("Disabled")
+        } else if installed.is_some_and(|addon| addon.development.is_some()) {
+            Some("Development")
         } else if inactive.is_some() {
             Some("Inactive")
         } else {
             is_installed.then_some("Installed")
         };
         extension_row(manifest.name.clone(), status, details, actions, cx)
-    }
-
-    fn render_addon_manage_menu(
-        id: &str,
-        enable: bool,
-        busy: bool,
-        cx: &Context<'_, Self>,
-    ) -> impl IntoElement {
-        let workspace = cx.weak_entity();
-        let id = id.to_owned();
-        Button::new(format!("addon-actions-{id}"))
-            .xsmall()
-            .ghost()
-            .label("···")
-            .tooltip("Manage extension")
-            .disabled(busy)
-            .dropdown_menu(move |menu, _, _| {
-                let toggle_id = id.clone();
-                let remove_id = id.clone();
-                let toggle_workspace = workspace.clone();
-                let remove_workspace = workspace.clone();
-                menu.item(
-                    PopupMenuItem::new(if enable { "Enable" } else { "Disable" }).on_click(
-                        move |_, window, cx| {
-                            let id = toggle_id.clone();
-                            let _ = toggle_workspace.update(cx, |ws, cx| {
-                                ws.change_addons(window, cx, move |store| {
-                                    store.set_enabled(&id, enable)
-                                });
-                            });
-                        },
-                    ),
-                )
-                .item(PopupMenuItem::new("Remove").on_click(move |_, window, cx| {
-                    let id = remove_id.clone();
-                    let _ =
-                        remove_workspace.update(cx, |ws, cx| remove::remove(ws, id, window, cx));
-                }))
-            })
     }
 
     fn render_addon_details(

@@ -196,6 +196,10 @@ pub struct AddonManifest {
     /// Settings users change under Settings → Extensions (`kind = "extension"`).
     #[serde(default)]
     pub settings: Vec<super::settings::SettingContribution>,
+    /// Executable a development folder runs, relative to the folder, for example
+    /// `target/debug/my-extension`. Packages ignore it.
+    #[serde(default)]
+    pub dev_binary: Option<String>,
 }
 
 impl AddonManifest {
@@ -365,37 +369,7 @@ impl AddonManifest {
 
     fn validate_contributions(&self) -> Result<(), AddonError> {
         if self.kind == AddonKind::Extension {
-            let invalid_text = |text: &str, max| {
-                text.trim().is_empty() || text.len() > max || text.chars().any(char::is_control)
-            };
-            if self.id == COLOR_PICKER
-                || self
-                    .platform
-                    .as_deref()
-                    .is_none_or(|platform| !valid_platform(platform))
-                || self.editor_access != EditorAccess::None
-                || (self.commands.is_empty()
-                    && self.document_search.is_none()
-                    && self.views.is_empty()
-                    && self.editors.is_empty())
-                || self
-                    .document_search
-                    .as_deref()
-                    .is_some_and(|text| invalid_text(text, 100))
-                || (self.document_search.is_none()
-                    && (self.credential_help.is_some() || self.document_icon.is_some()))
-                || self
-                    .credential_help
-                    .as_deref()
-                    .is_some_and(|text| invalid_text(text, MAX_CREDENTIAL_HELP))
-                || self.commands.iter().any(|command| {
-                    command.status_label.as_deref().is_some_and(|text| {
-                        invalid_text(text, creso_extension_api::extension::MAX_LABEL)
-                    })
-                })
-            {
-                return Err(AddonError::Invalid("invalid extension contributions"));
-            }
+            self.validate_extension_fields()?;
             self.validate_views()?;
             self.validate_editors()?;
             super::command_menus::validate(&self.commands)?;
@@ -422,6 +396,74 @@ impl AddonManifest {
             })
         {
             return Err(AddonError::Invalid("contributions require kind extension"));
+        }
+        Ok(())
+    }
+
+    /// Field checks of a `kind = "extension"` manifest, each naming the field.
+    fn validate_extension_fields(&self) -> Result<(), AddonError> {
+        let invalid_text = |text: &str, max| {
+            text.trim().is_empty() || text.len() > max || text.chars().any(char::is_control)
+        };
+        if self.id == COLOR_PICKER {
+            return Err(field("id", format!("`{COLOR_PICKER}` is reserved")));
+        }
+        check_platform(self.platform.as_deref())?;
+        if self.editor_access != EditorAccess::None {
+            return Err(field(
+                "editor_access",
+                "leave it unset and set `access` per command",
+            ));
+        }
+        if self.commands.is_empty()
+            && self.document_search.is_none()
+            && self.views.is_empty()
+            && self.editors.is_empty()
+        {
+            return Err(field(
+                "commands",
+                "declare at least one command, view, editor, or document_search",
+            ));
+        }
+        if self
+            .document_search
+            .as_deref()
+            .is_some_and(|text| invalid_text(text, 100))
+        {
+            return Err(field(
+                "document_search",
+                "use a single line of at most 100 bytes",
+            ));
+        }
+        if self.document_search.is_none() {
+            if self.credential_help.is_some() {
+                return Err(field("credential_help", "requires document_search"));
+            }
+            if self.document_icon.is_some() {
+                return Err(field("document_icon", "requires document_search"));
+            }
+        }
+        if self
+            .credential_help
+            .as_deref()
+            .is_some_and(|text| invalid_text(text, MAX_CREDENTIAL_HELP))
+        {
+            return Err(field(
+                "credential_help",
+                format!("use a single line of at most {MAX_CREDENTIAL_HELP} bytes"),
+            ));
+        }
+        let max_label = creso_extension_api::extension::MAX_LABEL;
+        if let Some(index) = self.commands.iter().position(|command| {
+            command
+                .status_label
+                .as_deref()
+                .is_some_and(|text| invalid_text(text, max_label))
+        }) {
+            return Err(field(
+                format!("commands[{index}].status_label"),
+                format!("use a single line of at most {max_label} bytes"),
+            ));
         }
         Ok(())
     }
@@ -461,22 +503,55 @@ impl AddonManifest {
         Ok(())
     }
 
-    pub(super) fn validate(&self) -> Result<(), AddonError> {
-        let mut command_ids = HashSet::new();
-        if !valid_id(&self.id)
-            || self.name.trim().is_empty()
-            || self.name.len() > 100
-            || self.description.len() > 500
-            || self.commands.len() > 32
-            || self.commands.iter().any(|command| {
-                !valid_segment(&command.id)
-                    || command.label.trim().is_empty()
-                    || command.label.len() > 100
-                    || !command_ids.insert(&command.id)
-            })
-        {
-            return Err(AddonError::Invalid("invalid add-on metadata"));
+    /// Checks the package id, name, description, and command ids and labels.
+    fn validate_metadata(&self) -> Result<(), AddonError> {
+        if !valid_id(&self.id) {
+            return Err(field(
+                "id",
+                format!(
+                    "`{}` is not a publisher-qualified id such as `your-name.tool` (lowercase letters, digits, and hyphens)",
+                    shorten(&self.id)
+                ),
+            ));
         }
+        if self.name.trim().is_empty() || self.name.len() > 100 {
+            return Err(field("name", "use 1 to 100 bytes"));
+        }
+        if self.description.len() > 500 {
+            return Err(field("description", "use at most 500 bytes"));
+        }
+        if self.commands.len() > 32 {
+            return Err(field("commands", "declare at most 32 commands"));
+        }
+        let mut command_ids = HashSet::new();
+        for (index, command) in self.commands.iter().enumerate() {
+            if !valid_segment(&command.id) {
+                return Err(field(
+                    format!("commands[{index}].id"),
+                    format!(
+                        "`{}` must use lowercase letters, digits, and hyphens",
+                        shorten(&command.id)
+                    ),
+                ));
+            }
+            if !command_ids.insert(&command.id) {
+                return Err(field(
+                    format!("commands[{index}].id"),
+                    format!("`{}` is used twice", command.id),
+                ));
+            }
+            if command.label.trim().is_empty() || command.label.len() > 100 {
+                return Err(field(
+                    format!("commands[{index}].label"),
+                    "use 1 to 100 bytes",
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn validate(&self) -> Result<(), AddonError> {
+        self.validate_metadata()?;
         self.validate_reserved_ids()?;
         self.validate_contributions()?;
         if self.kind != AddonKind::ImageTool && !self.image_formats.is_empty() {
@@ -554,6 +629,51 @@ impl AddonManifest {
             }
             _ => Ok(()),
         }
+    }
+}
+
+/// Parses a development folder's manifest for this machine: packages get `platform` from the
+/// packager, a folder always runs here.
+///
+/// # Errors
+/// Fails when the TOML does not decode into a manifest.
+pub(super) fn host_platform_manifest(text: &str) -> Result<AddonManifest, AddonError> {
+    let mut manifest: AddonManifest = toml::from_str(text)?;
+    manifest.platform = Some(host_platform());
+    Ok(manifest)
+}
+
+pub(super) fn field(field: impl Into<String>, reason: impl Into<String>) -> AddonError {
+    AddonError::Field {
+        field: field.into(),
+        reason: reason.into(),
+    }
+}
+
+/// `text` cut to 64 characters for an error message.
+fn shorten(text: &str) -> String {
+    let mut out: String = text.chars().take(64).collect();
+    if out.len() < text.len() {
+        out.push('…');
+    }
+    out
+}
+
+/// A native package's `platform`: `<os>-<arch>` such as `linux-x86_64`.
+pub(super) fn check_platform(platform: Option<&str>) -> Result<(), AddonError> {
+    match platform {
+        None => Err(field(
+            "platform",
+            format!("missing (for example \"{}\")", host_platform()),
+        )),
+        Some(platform) if !valid_platform(platform) => Err(field(
+            "platform",
+            format!(
+                "`{}` is not `<os>-<arch>` such as `linux-x86_64`",
+                shorten(platform)
+            ),
+        )),
+        Some(_) => Ok(()),
     }
 }
 

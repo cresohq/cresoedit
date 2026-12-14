@@ -288,7 +288,12 @@ fn invoke(
         creso_extension_api::extension::MAX_BYTES,
     )?;
     if reply.api_version != VERSION {
-        return Err(ExtensionError::InvalidResponse);
+        let error = ExtensionError::Incompatible(format!(
+            "The extension uses extension API {}, but this editor needs version {VERSION}",
+            reply.api_version
+        ));
+        binary.record_error(&error);
+        return Err(error);
     }
     let (message, needs_credentials) = match reply.payload {
         Effect::Error { message } => (message, false),
@@ -301,14 +306,16 @@ fn invoke(
         } => (message, needs_credentials),
         effect => return Ok(effect),
     };
-    if message.len() > 4096 {
-        Err(ExtensionError::InvalidResponse)
+    let error = if message.len() > 4096 {
+        ExtensionError::InvalidResponse
     } else if needs_credentials {
         // The sidebar asks for the credential again.
-        Err(ExtensionError::Credentials(message))
+        ExtensionError::Credentials(message)
     } else {
-        Err(ExtensionError::Provider(message))
-    }
+        ExtensionError::Provider(message)
+    };
+    binary.record_error(&error);
+    Err(error)
 }
 
 #[cfg(test)]

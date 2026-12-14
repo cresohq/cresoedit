@@ -67,25 +67,28 @@ pub(super) const fn declares_placement(command: &AddonCommand) -> bool {
 /// Checks the menus, conditions, and shortcut of every command.
 ///
 /// # Errors
-/// Names the command and the broken rule.
+/// Names the field, for example `commands[2].keybinding`, and the broken rule.
 pub(super) fn validate(commands: &[AddonCommand]) -> Result<(), AddonError> {
-    for command in commands {
-        let invalid = |reason: String| AddonError::InvalidCommand {
-            id: command.id.clone(),
+    for (index, command) in commands.iter().enumerate() {
+        let invalid = |field: &str, reason: String| AddonError::Field {
+            field: format!("commands[{index}].{field}"),
             reason,
         };
         let mut menus = command.menus.clone();
         menus.sort_unstable();
         menus.dedup();
         if menus.len() != command.menus.len() {
-            return Err(invalid("a menu is listed twice".into()));
+            return Err(invalid("menus", "a menu is listed twice".into()));
         }
         if command.when.len() > MAX_CONDITIONS {
-            return Err(invalid("too many conditions".into()));
+            return Err(invalid(
+                "when",
+                format!("too many conditions (at most {MAX_CONDITIONS})"),
+            ));
         }
-        views::parse_all(&command.when).map_err(|error| invalid(error.to_string()))?;
+        views::parse_all(&command.when).map_err(|error| invalid("when", error.to_string()))?;
         if let Some(text) = &command.keybinding {
-            binding(text).map_err(|reason| invalid(format!("keybinding “{text}”: {reason}")))?;
+            binding(text).map_err(|reason| invalid("keybinding", reason))?;
         }
     }
     Ok(())
@@ -140,28 +143,32 @@ fn split_keystroke(keystroke: &str) -> (Vec<&str>, &str) {
 }
 
 /// One keystroke as a binding, or why it is not valid.
-fn keystroke_binding(keystroke: &str, first: bool) -> Result<String, &'static str> {
+fn keystroke_binding(keystroke: &str, first: bool) -> Result<String, String> {
     let (modifiers, key) = split_keystroke(keystroke);
     if !valid_key(key) {
-        return Err("unknown key");
+        return Err(format!("unknown key `{key}`"));
     }
     let mut seen = Vec::with_capacity(modifiers.len());
     for modifier in &modifiers {
         if !matches!(*modifier, "cmd" | "ctrl" | "alt" | "shift") {
-            return Err("modifiers are cmd, ctrl, alt, and shift");
+            return Err(format!(
+                "unknown modifier `{modifier}` (modifiers are cmd, ctrl, alt, and shift)"
+            ));
         }
         if seen.contains(modifier) {
-            return Err("a modifier is repeated");
+            return Err(format!("the modifier `{modifier}` is repeated"));
         }
         seen.push(*modifier);
     }
     if seen.contains(&"cmd") && seen.contains(&"ctrl") {
         // `cmd` is Ctrl on Linux, so the pair would collapse into one modifier there.
-        return Err("use cmd or ctrl, not both");
+        return Err("use cmd or ctrl, not both".into());
     }
     if first && !is_function_key(key) && !seen.iter().any(|m| matches!(*m, "cmd" | "ctrl" | "alt"))
     {
-        return Err("needs cmd, ctrl, or alt (or an F key)");
+        return Err(format!(
+            "`{keystroke}` needs cmd, ctrl, or alt (or an F key)"
+        ));
     }
     let mut parts: Vec<&str> = seen
         .iter()
@@ -179,13 +186,13 @@ fn keystroke_binding(keystroke: &str, first: bool) -> Result<String, &'static st
 ///
 /// # Errors
 /// Says why the shortcut is not valid.
-pub fn binding(text: &str) -> Result<String, &'static str> {
+pub fn binding(text: &str) -> Result<String, String> {
     if text.len() > 64 || text.trim() != text || text.contains("  ") {
-        return Err("invalid spacing");
+        return Err(format!("invalid spacing in `{text}`"));
     }
     let keystrokes: Vec<&str> = text.split(' ').collect();
     if keystrokes.is_empty() || keystrokes.len() > 2 {
-        return Err("use one or two keystrokes");
+        return Err("use one or two keystrokes".into());
     }
     let mut out = Vec::with_capacity(keystrokes.len());
     for (index, keystroke) in keystrokes.iter().enumerate() {

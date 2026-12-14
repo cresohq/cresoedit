@@ -29,7 +29,8 @@ impl Process {
     pub(super) fn start(binary: &NativeBinary) -> Result<Self, ExtensionError> {
         let mut command = binary.command()?;
         Self::configure(&mut command);
-        Self::from_child(binary.spawn(&mut command)?)
+        let log = binary.log_id().map(str::to_owned);
+        Self::from_child(binary.spawn(&mut command)?, log)
     }
 
     /// Starts `executable` with a cleared environment.
@@ -37,7 +38,7 @@ impl Process {
     pub(super) fn spawn(executable: &std::path::Path) -> Result<Self, ExtensionError> {
         let mut command = Command::new(executable);
         Self::configure(&mut command);
-        Self::from_child(crate::spawn::spawn_retrying_busy(&mut command)?)
+        Self::from_child(crate::spawn::spawn_retrying_busy(&mut command)?, None)
     }
 
     fn configure(command: &mut Command) {
@@ -48,13 +49,17 @@ impl Process {
             .stderr(Stdio::piped());
     }
 
-    fn from_child(mut child: Child) -> Result<Self, ExtensionError> {
+    fn from_child(mut child: Child, log: Option<String>) -> Result<Self, ExtensionError> {
         let stdin = child.stdin.take();
         let stdout = child.stdout.take().ok_or(ExtensionError::InvalidResponse)?;
         if let Some(stderr) = child.stderr.take() {
             std::thread::Builder::new()
                 .name("paged-extension-stderr".into())
                 .spawn(move || {
+                    if let Some(id) = log {
+                        crate::logs::drain_stderr(&id, stderr);
+                        return;
+                    }
                     let head = lines::drain_keeping_head(stderr, STDERR_HEAD);
                     if !head.is_empty() {
                         tracing::debug!(

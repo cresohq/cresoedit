@@ -163,12 +163,15 @@ fn only_declared_commands_can_edit_or_set_their_own_label() -> Result<(), Box<dy
     for result in [
         run("count", 1, edit)?,
         run("about", 1, edit)?,
-        run("uppercase", 2, edit)?,
         run("about", 1, status)?,
         run("count", 1, r#"{"type":"status","label":"multi\nline"}"#)?,
     ] {
         assert!(matches!(result, Err(ExtensionError::InvalidResponse)));
     }
+    assert!(matches!(
+        run("uppercase", 2, edit)?,
+        Err(ExtensionError::Incompatible(_))
+    ));
     assert!(run("about", 1, "garbage")?.is_err());
     Ok(())
 }

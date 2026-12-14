@@ -1,0 +1,18 @@
+[package]
+name = "creso-hello"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+# The extension SDK. Move the tag forward to use a newer API; the protocol versions in it stay
+# compatible within one major CresoEdit version.
+creso-extension-api = { git = "https://github.com/cresohq/cresoedit", tag = "v3.0.0" }
+
+[profile.release]
+# Small packages: the release ZIP holds the whole executable.
+strip = true
+lto = true
+
+# Keeps this project out of any surrounding Cargo workspace.
+[workspace]

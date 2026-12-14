@@ -186,8 +186,21 @@ impl PagedSession {
         self.process.as_mut().ok_or(ExtensionError::InvalidResponse)
     }
 
-    /// Sends one request; kills the process on a timeout, protocol error, or exit.
+    /// Sends one request; kills the process on a timeout, protocol error, or exit. Failures go
+    /// to the extension's log.
     pub(super) fn call(
+        &mut self,
+        build: impl FnOnce(u64) -> PagedRequest,
+        timeout: Duration,
+    ) -> Result<PagedResponse, ExtensionError> {
+        let result = self.call_logged(build, timeout);
+        if let Err(error) = &result {
+            self.tool.binary().record_error(error);
+        }
+        result
+    }
+
+    fn call_logged(
         &mut self,
         build: impl FnOnce(u64) -> PagedRequest,
         timeout: Duration,

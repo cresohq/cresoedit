@@ -88,6 +88,22 @@ impl CresoWorkspace {
                             })),
                     )
                     .child(
+                        Button::new("extensions-install-url")
+                            .label("Install from URL…")
+                            .small()
+                            .on_click(cx.listener(|ws, _, window, cx| {
+                                super::store::toggle_url_field(ws, window, cx);
+                            })),
+                    )
+                    .child(
+                        Button::new("extensions-load-folder")
+                            .label("Load Extension Folder…")
+                            .small()
+                            .on_click(cx.listener(|_, _, window, cx| {
+                                super::store::load_extension_folder(window, cx);
+                            })),
+                    )
+                    .child(
                         Button::new("extensions-open-folder")
                             .label("Open extensions folder")
                             .small()
@@ -96,6 +112,7 @@ impl CresoWorkspace {
                             })),
                     ),
             )
+            .children(super::store::render_url_field(self, cx))
             .child(list)
     }
 
