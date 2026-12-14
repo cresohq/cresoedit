@@ -4242,6 +4242,102 @@
       ],
       "type": "array"
     },
+    "targets": {
+      "$defs": {
+        "Phase": {
+          "oneOf": [
+            {
+              "const": "preparing",
+              "type": "string"
+            },
+            {
+              "const": "ready",
+              "type": "string"
+            },
+            {
+              "const": "lost",
+              "type": "string"
+            },
+            {
+              "const": "ended",
+              "type": "string"
+            }
+          ]
+        },
+        "Prepare": {
+          "properties": {
+            "base": {
+              "type": "string"
+            },
+            "chat_id": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "repository": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "repository",
+            "base",
+            "chat_id"
+          ],
+          "type": "object"
+        },
+        "Prepared": {
+          "properties": {
+            "branch": {
+              "type": "string"
+            },
+            "location": {
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "location",
+            "url",
+            "branch"
+          ],
+          "type": "object"
+        },
+        "Status": {
+          "properties": {
+            "message": {
+              "type": "string"
+            },
+            "state": {
+              "$ref": "#/$defs/Phase"
+            }
+          },
+          "required": [
+            "state",
+            "message"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "maxItems": 3,
+      "minItems": 3,
+      "prefixItems": [
+        {
+          "$ref": "#/$defs/Prepare"
+        },
+        {
+          "$ref": "#/$defs/Prepared"
+        },
+        {
+          "$ref": "#/$defs/Status"
+        }
+      ],
+      "type": "array"
+    },
     "version": 1,
     "views": {
       "$defs": {

@@ -173,6 +173,21 @@ impl CresoWorkspace {
             return;
         }
 
+        let offers = self.extensions.target_offers(self.window_id.as_u64());
+        if !offers.is_empty() && !creso_ssh::is_remote(&self.bound_agent_cwd(cx)) {
+            super::targets::pick_target(self, provider, offers, window, cx);
+            return;
+        }
+        self.start_selected_chat(provider, ChatStart::default(), window, cx);
+    }
+
+    pub(super) fn start_selected_chat(
+        &mut self,
+        provider: ProviderId,
+        start: ChatStart,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
         let previous_active = self.active_agent_session_id(cx);
         let reuse_title = previous_active.and_then(|previous_id| {
             self.agent_session(previous_id, cx)
@@ -180,15 +195,7 @@ impl CresoWorkspace {
         });
         let cwd = self.bound_agent_cwd(cx);
 
-        match AgentRegistry::create_chat(
-            &cwd,
-            provider,
-            None,
-            ChatStart::default(),
-            None,
-            reuse_title,
-            cx,
-        ) {
+        match AgentRegistry::create_chat(&cwd, provider, None, start, None, reuse_title, cx) {
             Ok(created) => {
                 self.update_agent_state(cx, |agents| {
                     agents.ui_for_chat_mut(&created.chat_id);

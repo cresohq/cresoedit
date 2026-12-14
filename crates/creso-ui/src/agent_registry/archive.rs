@@ -36,6 +36,79 @@ pub(super) struct ArchiveConnection {
 }
 
 impl AgentRegistry {
+    /// Archives an active chat session, closes its subprocess, and persists the store.
+    ///
+    /// Returns the archived chat title if non-empty history was archived.
+    pub(crate) fn archive_session(
+        cwd: &Path,
+        local_id: LocalSessionId,
+        cx: &mut App,
+    ) -> Option<String> {
+        Self::archive_sessions(cwd, &[local_id], cx).pop()
+    }
+
+    /// Archives several chats: stores every one with messages, persists the store once, and
+    /// closes their sessions. Rewinding chats are skipped; nothing happens until the store has
+    /// loaded. Returns the titles of the chats that went into the archive.
+    pub(crate) fn archive_sessions(
+        cwd: &Path,
+        local_ids: &[LocalSessionId],
+        cx: &mut App,
+    ) -> Vec<String> {
+        if !cx.has_global::<Self>() || local_ids.is_empty() {
+            return Vec::new();
+        }
+        let canonical_cwd = normalize_workspace_path(cwd);
+        for &local_id in local_ids {
+            // Clear any waiting continue first so non-Pilot turn watchers fire on close.
+            Self::clear_usage_limit_continue(&canonical_cwd, local_id, cx);
+            let closed = Some(String::from("The chat was closed."));
+            Self::fire_turn_watcher(&canonical_cwd, local_id, closed, false, cx);
+        }
+        let archived_titles = cx.update_global::<Self, _>(|reg, cx| {
+            let Some(rt) = reg.workspaces.get_mut(&canonical_cwd) else {
+                return Vec::new();
+            };
+            if rt.load_state != super::StoreLoadState::Loaded
+                || rt.chat_store.load_error().is_some()
+            {
+                return Vec::new();
+            }
+            let archivable: Vec<LocalSessionId> = local_ids
+                .iter()
+                .copied()
+                .filter(|&id| !rt.session(id).is_some_and(|s| s.rewinding))
+                .collect();
+            let mut titles = Vec::new();
+            for &local_id in &archivable {
+                let Some(stored) = rt.session(local_id).map(|s| s.to_stored_chat(true)) else {
+                    continue;
+                };
+                if !stored.messages.is_empty() {
+                    titles.push(stored.title.clone());
+                    rt.chat_store.upsert(stored);
+                }
+            }
+            if !titles.is_empty() {
+                let snapshot = rt.chat_store.take_persist_snapshot();
+                reg.persistence
+                    .persist_async(canonical_cwd.clone(), snapshot, cx);
+            }
+            for &local_id in &archivable {
+                reg.close_hub_session(local_id);
+                reg.session_index.remove(&local_id);
+            }
+            if let Some(rt) = reg.workspaces.get_mut(&canonical_cwd) {
+                rt.sessions.retain(|s| !archivable.contains(&s.local_id));
+            }
+            titles
+        });
+        Self::reschedule_usage_limit_timer(cx);
+        Self::evict_if_unused(&canonical_cwd, cx);
+        Self::notify_workspace_windows(&canonical_cwd, cx);
+        archived_titles
+    }
+
     /// Loads a single archive entry, then reconnects it before moving it into the active store.
     pub(crate) fn restore_archived_chat(
         cwd: &Path,
@@ -131,6 +204,16 @@ impl AgentRegistry {
             || !profiles.is_provider_enabled(stored.provider)
         {
             return Err(String::from("Archived chat is no longer available."));
+        }
+        if stored.target.is_some() {
+            let id = cx.update_global::<Self, _>(|reg, _| {
+                let id = reg.dormant_seq;
+                reg.dormant_seq = id.saturating_add(1);
+                id
+            });
+            return Ok(ArchiveReturn::Dormant(AgentSessionState::from_stored(
+                id, stored, false,
+            )));
         }
         let provider = stored.provider;
         let binary = SharedCliState::resolve_binary(provider, &profiles, cx)

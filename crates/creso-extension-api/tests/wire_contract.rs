@@ -17,6 +17,26 @@ fn assert_wire<T: Serialize + DeserializeOwned>(
 }
 
 #[test]
+fn target_messages_match_the_session_contract() -> Result<(), serde_json::Error> {
+    use creso_extension_api::targets::{Phase, Prepared, Status};
+    assert_wire(
+        &Prepared {
+            location: "ssh://vm/work".into(),
+            url: "ssh://vm/git".into(),
+            branch: "result".into(),
+        },
+        &json!({"location":"ssh://vm/work","url":"ssh://vm/git","branch":"result"}),
+    )?;
+    assert_wire(
+        &Status {
+            state: Phase::Lost,
+            message: "offline".into(),
+        },
+        &json!({"state":"lost","message":"offline"}),
+    )
+}
+
+#[test]
 fn document_requests_keep_their_version_one_format() -> Result<(), serde_json::Error> {
     assert_eq!(protocol::VERSION, 1);
     let list = Request {

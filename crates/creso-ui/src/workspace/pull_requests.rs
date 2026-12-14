@@ -31,29 +31,55 @@ pub(crate) fn open_patch_diff(
     cx: &mut Context<'_, CresoWorkspace>,
 ) {
     match DiffFile::parse(patch) {
-        Ok(files) => {
-            let diff_mode = ws.git.diff_mode;
-            let state = cx.new(|cx| DiffState::new(files, cx).with_mode(diff_mode));
-            // Leave the AI workspace so the diff is visible (like `present_active_diff`).
-            ws.agent_fullscreen_open = false;
-            ws.git.active_diff = Some(ActiveDiffView {
-                repo_root,
-                rel_path: title,
-                staged: false,
-                untracked: false,
-                is_conflict: false,
-                commit_rev: Some(rev),
-                content_fingerprint: live_diff_content_fingerprint(patch),
-                hunks: Vec::new(),
-                encoding: creso_core::TextEncoding::Utf8,
-                state: Some(state),
-                image: None,
-                _subscription: None,
-            });
-        }
+        Ok(files) => show_parsed_diff(
+            ws,
+            repo_root,
+            title,
+            rev,
+            files,
+            live_diff_content_fingerprint(patch),
+            cx,
+        ),
         Err(err) => ws.set_error(format!("Could not parse the PR diff: {err}")),
     }
     cx.notify();
+}
+
+pub(crate) fn parse_target_diff(patch: &str) -> Result<(Vec<DiffFile>, u64), String> {
+    let files = DiffFile::parse(patch).map_err(|e| e.to_string())?;
+    if files.is_empty() && !patch.is_empty() {
+        return Err("Cannot display this patch".into());
+    }
+    Ok((files, live_diff_content_fingerprint(patch)))
+}
+
+pub(crate) fn show_parsed_diff(
+    ws: &mut CresoWorkspace,
+    repo_root: PathBuf,
+    title: String,
+    rev: String,
+    files: Vec<DiffFile>,
+    content_fingerprint: u64,
+    cx: &mut Context<'_, CresoWorkspace>,
+) {
+    let diff_mode = ws.git.diff_mode;
+    let state = cx.new(|cx| DiffState::new(files, cx).with_mode(diff_mode));
+    // Leave the AI workspace so the diff is visible (like `present_active_diff`).
+    ws.agent_fullscreen_open = false;
+    ws.git.active_diff = Some(ActiveDiffView {
+        repo_root,
+        rel_path: title,
+        staged: false,
+        untracked: false,
+        is_conflict: false,
+        commit_rev: Some(rev),
+        content_fingerprint,
+        hunks: Vec::new(),
+        encoding: creso_core::TextEncoding::Utf8,
+        state: Some(state),
+        image: None,
+        _subscription: None,
+    });
 }
 
 /// Checks out a PR branch (`gh pr checkout`) through the queued branch checkout, which

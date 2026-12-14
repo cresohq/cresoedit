@@ -33,4 +33,5 @@ pub mod mcp;
 pub mod protocol;
 pub mod session;
 pub mod settings;
+pub mod targets;
 pub mod ui;

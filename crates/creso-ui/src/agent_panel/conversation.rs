@@ -81,6 +81,7 @@ impl AgentPanelView {
                 },
             ))
             .child(self.render_session_meta_strip(session, queued_count, cx))
+            .children(session.state.target.as_ref().map(|t|self.target_bar(session.state,t)))
             // The timeline view renders the active chat, which is the one shown here.
             .child(self.timeline_view.clone().cached(TimelineView::slot_style()));
 

@@ -57,6 +57,7 @@ fn archive(titles: &[&str]) -> Vec<ArchivedChat> {
     let mut store = creso_agents::WorkspaceChatStore::default();
     for (index, title) in titles.iter().enumerate() {
         store.upsert(creso_agents::StoredChat {
+            target: None,
             id: format!("chat-{index}"),
             provider: ProviderId::Codex,
             profile_id: None,

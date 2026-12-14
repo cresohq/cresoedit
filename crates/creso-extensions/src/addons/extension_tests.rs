@@ -14,6 +14,21 @@ use crate::{ExtensionError, ExtensionStore};
 const EXAMPLE: &str =
     include_str!("../../../creso-extension-api/examples/text_tools/extension.toml");
 
+#[test]
+fn target_example_and_invalid_contributions() -> Result<(), AddonError> {
+    let text = include_str!("../../../creso-extension-api/examples/worktree_target/extension.toml")
+        .replace("linux-x86_64", &host_platform());
+    assert_eq!(parse_manifest(&text)?.execution_targets.len(), 1);
+    for bad in [
+        text.replace("id = \"worktree\"", "id = \"bad id\""),
+        text.replace("Temporary worktree", ""),
+        format!("{text}\n[[execution_targets]]\nid='worktree'\nname='N'\ndescription='D'"),
+    ] {
+        assert!(parse_manifest(&bad).is_err());
+    }
+    Ok(())
+}
+
 fn manifest() -> String {
     EXAMPLE.replace("macos-aarch64", &host_platform())
 }
