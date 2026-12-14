@@ -13,7 +13,7 @@
 #
 # The scenarios run one at a time inside a process (they share the sandbox config), but in
 # several processes at once, each with its own sandbox: CRESO_PERF_JOBS (default: half the CPU
-# cores, at most 6). `--update` runs them in one process, because every scenario rewrites the
+# cores, at most 12). `--update` runs them in one process, because every scenario rewrites the
 # baseline file.
 set -euo pipefail
 
@@ -77,7 +77,7 @@ if [ "${update}" -eq 1 ]; then
     jobs=1
 fi
 if [ "${jobs}" -lt 1 ]; then jobs=1; fi
-if [ "${jobs}" -gt 6 ]; then jobs=6; fi
+if [ "${jobs}" -gt 12 ]; then jobs=12; fi
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/creso-perf.XXXXXX")"
 trap 'rm -rf "${work}"' EXIT

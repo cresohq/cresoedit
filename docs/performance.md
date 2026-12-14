@@ -32,7 +32,7 @@ temporary `HOME` (on Linux also temporary XDG folders); they refuse to run when
 one of the app's folders lies outside it. Inside one process the scenarios run one
 at a time, but the script starts several processes, each with its own temporary
 `HOME` and a share of the scenarios (`CRESO_PERF_JOBS`, default half the CPU cores,
-at most 6). `--update` uses one process, because each scenario rewrites the
+at most 12). `--update` uses one process, because each scenario rewrites the
 baseline file. The harness lives in `crates/creso-ui/src/perf_harness/`.
 
 ## Workspace rendering
