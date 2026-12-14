@@ -259,8 +259,15 @@ fn session_messages_keep_their_version_one_format() -> Result<(), serde_json::Er
             api_version: 1,
             purpose: "documents".into(),
             capabilities: vec!["words".into()],
+            settings: creso_extension_api::settings::Settings::new(),
         },
         &json!({"type": "hello", "api_version": 1, "purpose": "documents", "capabilities": ["words"]}),
+    )?;
+    let mut settings = creso_extension_api::settings::Settings::new();
+    settings.insert("limit", json!(5));
+    assert_wire(
+        &HostMessage::SettingsChanged { settings },
+        &json!({"type": "settings_changed", "settings": {"limit": 5}}),
     )?;
     assert_wire(
         &HostMessage::Request {

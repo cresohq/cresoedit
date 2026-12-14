@@ -298,6 +298,7 @@ impl CresoWorkspace {
         self.explorer.undo_stack.clear();
         self.explorer.redo_stack.clear();
         self.modal.reset_for_project(root_path, cx);
+        super::extensions::settings_sync::apply(self, cx);
         self.git.active_diff = None;
         self.git.pending_discard = None;
         self.set_routine_info(format!("Opened “{project_name}”"));

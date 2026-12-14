@@ -2,6 +2,7 @@ mod commands;
 pub(crate) use commands::StatusCommand;
 mod filter;
 mod languages;
+mod remove;
 
 use std::sync::Arc;
 
@@ -195,6 +196,8 @@ impl CresoWorkspace {
                 if color_picker_was_enabled || ws.color_picker_enabled() {
                     ws.refresh_all_color_previews(window, cx);
                 }
+                // New runtimes start without stored values: fill them before sessions start.
+                super::settings_sync::apply(ws, cx);
                 super::views::rebuild_extension_views(ws, cx);
                 super::custom_editors::rebuild(ws, cx);
                 crate::workspace::custom_editor::text_tabs::refresh(ws, window, cx);
@@ -641,9 +644,8 @@ impl CresoWorkspace {
                 )
                 .item(PopupMenuItem::new("Remove").on_click(move |_, window, cx| {
                     let id = remove_id.clone();
-                    let _ = remove_workspace.update(cx, |ws, cx| {
-                        ws.change_addons(window, cx, move |store| store.remove(&id));
-                    });
+                    let _ =
+                        remove_workspace.update(cx, |ws, cx| remove::remove(ws, id, window, cx));
                 }))
             })
     }

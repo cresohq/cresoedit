@@ -252,6 +252,7 @@ impl CresoWorkspace {
             remote_firewall: crate::settings_modal::RemoteFirewallState::default(),
             environments: None,
             profiles: None,
+            extensions: None,
             _subscriptions: subs,
         })));
         cx.notify();

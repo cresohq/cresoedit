@@ -5,6 +5,8 @@ new version heading.
 
 ## Unreleased
 
+- New: Rust extensions can declare settings, including secrets such as API tokens. Change them under **Settings → Extensions**, globally or as an override for the open project. Secrets are stored in a file only you can read and are never shown again. Removing an extension asks first and deletes its settings too. See [Build an extension](docs/extension-api.md#settings).
+
 - Changed: **Joplin** 2.0.0 is a regular Rust extension and works as before: browse notebooks, search, open, edit and save notes from the sidebar. The token you entered for the old version keeps working. Update it under **Extensions**; the old 1.0.0 package is shown as replaced by a newer version.
 
 - New: Rust extensions with a document sidebar can ask for a token or password (`credential_help`). CresoEdit stores it and sends it only to that sidebar. See [Build an extension](docs/extension-api.md#virtual-documents).

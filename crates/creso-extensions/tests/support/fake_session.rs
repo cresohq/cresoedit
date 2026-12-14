@@ -2,6 +2,7 @@
 //!
 //! The handshake purpose picks a broken handshake; anything else serves these methods:
 //! - `echo` answers with its params, handle and revision; `released` lists released handles;
+//!   `settings` answers with the current setting values;
 //! - `wait` runs until cancelled; `stubborn` ignores cancellation and answers after `params` ms;
 //! - `stuck` stops reading host messages for a minute; `crash` aborts the process;
 //! - `garbage`, `unknown-id` and `huge-error` write protocol violations;
@@ -112,6 +113,7 @@ impl Service for Fake {
                 }));
             }
             "released" => return Reply::Value(json!(self.released)),
+            "settings" => return Reply::Value(json!(context.settings())),
             "wait" => {
                 let started = Instant::now();
                 while !context.is_cancelled() && started.elapsed() < Duration::from_secs(30) {

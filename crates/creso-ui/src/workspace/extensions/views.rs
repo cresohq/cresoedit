@@ -95,6 +95,11 @@ impl Default for ExtensionViews {
 }
 
 impl ExtensionViews {
+    /// The sessions of this window's views.
+    pub(super) fn registry(&self) -> Arc<SessionRegistry> {
+        Arc::clone(&self.registry)
+    }
+
     pub(crate) fn status_items(&self) -> Arc<[ViewStatusItem]> {
         Arc::clone(&self.status)
     }

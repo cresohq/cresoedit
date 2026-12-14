@@ -5,6 +5,7 @@ pub(super) mod custom_editors;
 pub(super) use broadcast::watch_inventory;
 mod paged;
 mod panel;
+pub(crate) mod settings_sync;
 mod store;
 pub(super) use store::StatusCommand;
 pub(crate) mod views;

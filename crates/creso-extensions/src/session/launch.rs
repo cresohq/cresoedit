@@ -25,6 +25,7 @@ pub(super) fn launch(
     binary: &NativeBinary,
     environment: &crate::environment::Environment,
     config: &SessionConfig,
+    settings: creso_extension_api::settings::Settings,
 ) -> Result<Session, ExtensionError> {
     let requested = requested_capabilities(config)?;
     let mut command = binary.command()?;
@@ -94,6 +95,7 @@ pub(super) fn launch(
         api_version: VERSION,
         purpose: config.purpose.clone(),
         capabilities: requested.clone(),
+        settings,
     };
     shared.state().send(&hello).map_err(&abort)?;
     let answer = match ready.recv_timeout(config.handshake_timeout) {

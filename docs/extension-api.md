@@ -261,6 +261,42 @@ For example, replacing both digits in `A1,B2` in one undo step on revision 7 tak
 
 For single-line cell editing, give a toolbar prompt the `edit` shortcut. Enter, F2 and double-click prefill the displayed value. Typing starts a replacement. Enter submits the field. If your display shortens or flattens a value, protect the original when handling the submission.
 
+## Settings
+
+A package with `kind = "extension"` can declare up to 32 settings. Users change them under **Settings → Extensions**, and CresoEdit sends the values with every request. Project Statistics declares one:
+
+```toml
+[[settings]]
+id = "skip-generated"
+title = "Skip generated folders"
+description = "Leave .git, target, node_modules and dist out of the counts"
+type = "boolean"
+default = true
+scope = "project"
+```
+
+| Field | Meaning |
+|---|---|
+| `id` | Lowercase letters, digits and hyphens, at most 64 bytes. The key of the value. |
+| `title`, `description` | One line each, at most 100 and 500 bytes. |
+| `type` | `boolean`, `string` (one line, at most 4096 bytes), `number` (optional `min` and `max`), `choice` (1 to 32 `options`) or `secret`. |
+| `default` | Value while the user set none. Must match the type and limits. Not allowed for secrets. Without a default, the value is missing until the user sets one. |
+| `scope` | `global` (the default) or `project`: the user can override the global value in the open project. Secrets are always global. |
+
+CresoEdit rejects an invalid schema at install and names the setting. Settings of type `secret` show a masked field with **Set** and **Clear** and never display the stored value. They are kept in `extension-credentials/<id>/<setting>` in CresoEdit's configuration folder, readable by your user only, and never in `config.toml` or logs. A package with `credential_help` cannot declare secrets.
+
+**Values.** Every per-action request carries a `settings` object with the effective values: the project override, then the global value, then the default. Stored secrets are included. Read them with `extension::run_with_settings`:
+
+```rust
+creso_extension_api::extension::run_with_settings(|event, settings| {
+    let verbose = settings.bool("verbose").unwrap_or(false);
+    let token = settings.secret("token"); // `Secret`, hidden in `Debug`
+    // …
+})
+```
+
+Sessions receive the values in `hello`. When the user changes a value, running sessions get a `settings_changed` message in order with the requests; `Context::settings()` always returns the current values, and `Service::settings_changed` lets a view refresh itself. Per-action processes see the new values on the next action. Packages without settings receive no `settings` field. Build a package that declares settings with the current SDK: older SDKs end the session on `settings_changed`. Removing a package deletes its stored values and secrets after a confirmation.
+
 ## Environment
 
 Extension processes start with an empty environment. List the variables a command or view process needs, for example for a CLI that reads its sign-in from the home folder:
@@ -273,4 +309,4 @@ Names are uppercase, at most 16 per package. Each variable is passed only when i
 
 ## Scope
 
-Packages can handle discrete commands, whole virtual text documents, live views and custom grid editors. They have no settings or agent transports yet. These interfaces will build on the session protocol above. The editor owns UI rendering, focus, document revisions and undo. Extensions supply behavior and data through typed operations.
+Packages can handle discrete commands, whole virtual text documents, live views and custom grid editors. They can declare [settings](#settings) but no agent transports yet. These interfaces will build on the session protocol above. The editor owns UI rendering, focus, document revisions and undo. Extensions supply behavior and data through typed operations.

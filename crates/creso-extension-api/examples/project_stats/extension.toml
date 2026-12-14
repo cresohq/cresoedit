@@ -18,3 +18,11 @@ id = "types"
 kind = "tree"
 title = "Project Statistics"
 when = ["project"]
+
+[[settings]]
+id = "skip-generated"
+title = "Skip generated folders"
+description = "Leave .git, target, node_modules and dist out of the counts"
+type = "boolean"
+default = true
+scope = "project"

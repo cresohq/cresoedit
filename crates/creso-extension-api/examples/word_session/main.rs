@@ -82,6 +82,7 @@ mod tests {
                 api_version: VERSION,
                 purpose: "statistics".into(),
                 capabilities: vec!["words".into()],
+                settings: creso_extension_api::settings::Settings::new(),
             },
             request(1, "set-text", json!({"text": "Hello Rust\nworld"})),
             request(2, "count", Value::Null),

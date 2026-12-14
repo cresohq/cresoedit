@@ -28,6 +28,7 @@ impl CresoWorkspace {
     fn replace_config(&mut self, next: AppConfig, cx: &mut App) {
         let changed = self.config.extension_editor_recovery != next.extension_editor_recovery;
         self.config = next;
+        super::extensions::settings_sync::apply(self, cx);
         if changed {
             // Existing tabs retain their original mode and any confirmed edits.
             super::extensions::custom_editors::rebuild(self, cx);
@@ -37,6 +38,7 @@ impl CresoWorkspace {
     pub(crate) fn persist_config_async(&self, cx: &mut Context<'_, Self>) {
         self.sync_agent_panel_config(cx);
         crate::local_history::LocalHistory::apply_settings(&self.config.local_history, cx);
+        super::extensions::settings_sync::apply(self, cx);
         app_state::update_and_persist_config(self.window_id, self.config.clone(), cx);
     }
 
