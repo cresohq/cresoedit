@@ -47,6 +47,7 @@ pub const MAX_PATH: usize = 4_096;
 
 /// Parameters of [`super::method::DEFINITION`] and [`super::method::REFERENCES`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct PositionParams {
     /// Id of the `[[language_tools]]` entry that follows the document.
     pub tool: String,
@@ -58,6 +59,7 @@ pub struct PositionParams {
 
 /// A range in a file.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Location {
     /// Absolute path, or `ssh://host/path` for a file of a remote project.
     pub path: String,
@@ -67,6 +69,7 @@ pub struct Location {
 
 /// Answer to [`super::method::DEFINITION`] and [`super::method::REFERENCES`].
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Locations {
     /// The locations, at most [`MAX_LOCATIONS`]. Definitions: the best target first; several
     /// targets open a picker. References: any order; the host groups them by file.
@@ -119,6 +122,7 @@ impl Location {
 
 /// Parameters of [`super::method::RENAME`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RenameParams {
     /// Id of the `[[language_tools]]` entry that follows the document.
     pub tool: String,
@@ -132,6 +136,7 @@ pub struct RenameParams {
 
 /// The edits of one file in a [`WorkspaceEdit`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct FileEdit {
     /// Absolute path, or `ssh://host/path` for a file of a remote project.
     pub path: String,
@@ -146,6 +151,7 @@ pub struct FileEdit {
 
 /// Answer to [`super::method::RENAME`]: edits across files.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct WorkspaceEdit {
     /// One entry per file, each path at most once, at most [`MAX_RENAME_FILES`] files and
     /// [`MAX_RENAME_EDITS`] edits in total.

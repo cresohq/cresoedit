@@ -32,6 +32,21 @@ target/sparkle/Release/generate_keys --account cresohq
 target/sparkle/Release/generate_keys --account cresohq -p | gh variable set SPARKLE_PUBLIC_KEY -R cresohq/cresoedit
 ```
 
+## Publish extensions before each app release
+
+Run `python3 -I scripts/extensions-to-release.py` from the repository root with full Git history.
+Publish every listed extension for all platforms first using **Publish Extension** in
+`cresohq/cresoedit-addons` with the reviewed source commit. The new app may no longer run
+older packages. Pull the resulting commits and repeat the command until it exits successfully
+with an empty list. If the check reports changed sources, bump the package version first.
+
+The publishing workflow records each first-party version and build commit in
+`extensions/released.toml`. For initial setup, sync the [caller workflow](../extensions/download-repo/.github/workflows/publish-extension.yml)
+to the add-ons repository and set its `CRESO_RELEASE_RECORD_TOKEN` secret to a fine-grained
+token with Contents read/write access only to `cresohq/cresoedit`. The add-ons repository's
+default token cannot update this file. If recording fails after publishing, correct access
+and rerun only the failed job.
+
 ## Build a release locally
 
 Commit the workspace version bump, lockfile, and versioned changelog entry on `main`. Run the checks, then tag and push the release commit:

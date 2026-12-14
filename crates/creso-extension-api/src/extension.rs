@@ -8,8 +8,8 @@ use serde::{Deserialize, Serialize};
 use crate::protocol;
 use crate::settings::Settings;
 
-/// Newest `api_version` for packages with `kind = "extension"`. CresoEdit also runs packages
-/// built for older versions it still supports (see "Compatibility" in `docs/extension-api.md`).
+/// Required `api_version` for packages with `kind = "extension"` while the API is unstable
+/// (see "Compatibility" in `docs/extension-api.md`).
 pub const VERSION: u32 = 1;
 /// Limit for one encoded request or response, including JSON escaping.
 pub const MAX_BYTES: u64 = 16 * 1024 * 1024;
@@ -185,13 +185,32 @@ pub enum Effect {
     },
 }
 
-/// JSON schema of the request and response envelopes of this API.
+/// JSON schema of the per-action envelopes, session messages and method payloads.
 ///
 /// CresoEdit's tests pin it, so a protocol change cannot go unnoticed (see "Compatibility" in
 /// `docs/extension-api.md`).
 #[cfg(feature = "schema")]
 pub fn schema() -> serde_json::Value {
+    use crate::{editors as e, language as l, session, ui};
+
+    // Session method arguments and results are opaque JSON in the envelopes.
+    // Pin their concrete roots separately so their nested types are checked too.
     serde_json::json!({
+        "session": {
+            "version": session::VERSION,
+            "messages": schemars::schema_for!((session::HostMessage, session::ExtensionMessage)),
+            "views": schemars::schema_for!((ui::EventBatch, ui::RenderParams, ui::ActivateParams,
+                ui::ViewModel, ui::Activation, ui::Topic)),
+            "editors": schemars::schema_for!((e::OpenParams, e::Layout, e::RowsParams, e::Rows,
+                e::InputParams, e::RestoreParams, e::SaveParams, e::Effect, e::transfer::Part,
+                e::Surface, e::TileParams, e::Tile, e::CanvasUpdate, e::TextUpdate)),
+            "navigation": schemars::schema_for!((l::PositionParams, l::Locations,
+                l::RenameParams, l::WorkspaceEdit)),
+            "language": schemars::schema_for!((l::OpenedParams, l::ChangedParams, l::SavedParams,
+                l::HoverParams, l::Hover, l::Report, l::CompleteParams, l::Completions,
+                l::FormatParams, l::Formatted, l::ColorDecoration, l::FormatColorParams,
+                l::FormattedColor, l::TextScope)),
+        },
         "api_version": VERSION,
         "request": schemars::schema_for!(Envelope<Event>),
         "response": schemars::schema_for!(Envelope<Effect>),

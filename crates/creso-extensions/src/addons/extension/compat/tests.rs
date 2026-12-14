@@ -204,7 +204,7 @@ fn wire_shape(value: &mut Value) {
 }
 
 /// A change to a protocol type must be a conscious decision: an additive change (new optional
-/// field, new event or effect) keeps the version, a breaking one bumps it and adds an adapter.
+/// field, new event or effect) keeps the version, a breaking one bumps it and updates all first-party extensions.
 /// Either way, regenerate the snapshot with `CRESO_UPDATE_EXTENSION_SCHEMA=1`.
 #[test]
 fn protocol_schema_matches_the_snapshot() -> TestResult {
@@ -220,8 +220,8 @@ fn protocol_schema_matches_the_snapshot() -> TestResult {
     let pinned = std::fs::read_to_string(&path)?;
     assert!(
         pinned == encoded,
-        "The general extension API changed. Follow \"Compatibility\" in docs/extension-api.md \
-         (bump VERSION and add an adapter in addons/extension/compat for breaking changes), then \
+        "The extension or session protocol changed. Follow \"Compatibility\" in docs/extension-api.md \
+         (bump the affected VERSION and update all extensions for breaking changes), then \
          run this test with CRESO_UPDATE_EXTENSION_SCHEMA=1."
     );
     Ok(())

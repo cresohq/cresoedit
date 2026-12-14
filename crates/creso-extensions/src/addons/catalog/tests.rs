@@ -1,6 +1,7 @@
 use ring::signature::{Ed25519KeyPair, KeyPair as _};
 use serde_json::{Value, json};
 
+use super::super::tests::first_release;
 use super::{
     ADDONS_REPO, AddonError, CATALOG_FILE, GITHUB_OWNER, Release, Verified, catalog_url,
     decode_hex, release_zip_url, verify,
@@ -280,6 +281,11 @@ fn reads_paged_documents_and_rejects_them_in_other_lists() -> Result<(), AddonEr
     Ok(())
 }
 
+fn first_native(text: &str) -> Result<Value, AddonError> {
+    toml::from_str(&first_release(text)?.replace("linux-x86_64", &super::host_platform()))
+        .map_err(|_| AddonError::Invalid("invalid native manifest"))
+}
+
 #[test]
 fn native_hex_editor_is_the_first_public_release_and_rejects_duplicate_versions()
 -> Result<(), AddonError> {
@@ -296,11 +302,9 @@ fn native_hex_editor_is_the_first_public_release_and_rejects_duplicate_versions(
         "sha256": digest
     });
     let platform = super::host_platform();
-    let native: Value = toml::from_str(
-        &include_str!("../../../../../extensions/hex-editor/extension.toml")
-            .replace("linux-x86_64", &platform),
-    )
-    .map_err(|_| AddonError::Invalid("invalid Hex Editor manifest"))?;
+    let native = first_native(include_str!(
+        "../../../../../extensions/hex-editor/extension.toml"
+    ))?;
     let entry = json!({"manifest": native, "sha256": digest});
     let verified = check(
         &json!({"schema": 1, "releases": [], "extensions": [&entry]}),
@@ -356,11 +360,9 @@ fn native_tables_is_the_first_public_release_and_rejects_duplicate_versions()
         "sha256": digest
     });
     let platform = super::host_platform();
-    let native: Value = toml::from_str(
-        &include_str!("../../../../../extensions/tables/extension.toml")
-            .replace("linux-x86_64", &platform),
-    )
-    .map_err(|_| AddonError::Invalid("invalid Tables manifest"))?;
+    let native = first_native(include_str!(
+        "../../../../../extensions/tables/extension.toml"
+    ))?;
     let entry = json!({"manifest": native, "sha256": digest});
     let payload = json!({"schema": 1, "releases": [], "extensions": [&entry]});
     let verified = check(&payload, &platform)?;
@@ -411,11 +413,9 @@ fn native_github_stars_is_the_first_public_release_and_rejects_duplicate_version
         "sha256": digest
     });
     let platform = super::host_platform();
-    let native: Value = toml::from_str(
-        &include_str!("../../../../../extensions/github-stars/extension.toml")
-            .replace("linux-x86_64", &platform),
-    )
-    .map_err(|_| AddonError::Invalid("invalid GitHub Stars manifest"))?;
+    let native = first_native(include_str!(
+        "../../../../../extensions/github-stars/extension.toml"
+    ))?;
     let entry = json!({"manifest": native, "sha256": digest});
     let verified = check(
         &json!({"schema": 1, "releases": [], "extensions": [&entry]}),
@@ -578,7 +578,7 @@ fn joplin_two_comes_from_the_credential_section_next_to_the_retired_one() -> Res
     let [newest, old] = verified.releases.as_slice() else {
         return Err(AddonError::Invalid("expected both Joplin releases"));
     };
-    assert_eq!(newest.manifest.version.to_string(), "2.0.0");
+    assert_eq!(newest.manifest.version.major, 2);
     assert!(newest.manifest.compatible());
     assert!(newest.manifest.credential_help.is_some());
     assert!(!old.manifest.compatible(), "1.0.0 is retired");

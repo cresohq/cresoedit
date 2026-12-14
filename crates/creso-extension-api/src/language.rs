@@ -106,6 +106,7 @@ pub mod method {
 
 /// What text a tool receives, from its `text` field in the manifest.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum TextScope {
     /// The whole text on open, then every edit with its inserted text.
@@ -117,6 +118,7 @@ pub enum TextScope {
 
 /// A part of the document: the visible lines.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Excerpt {
     /// Where the part starts and ends in the document.
     pub range: Range<usize>,
@@ -126,6 +128,7 @@ pub struct Excerpt {
 
 /// Parameters of [`method::OPENED`]. The request's handle names the document from now on.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct OpenedParams {
     /// Id of the `[[language_tools]]` entry that matched the file.
     pub tool: String,
@@ -149,6 +152,7 @@ pub struct OpenedParams {
 
 /// One edit, in order: replace `range` of the text before this edit with `new_len` bytes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Change {
     /// Replaced range in the text before this edit.
     pub range: Range<usize>,
@@ -161,6 +165,7 @@ pub struct Change {
 
 /// Parameters of [`method::CHANGED`]: everything since the previous message about the document.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ChangedParams {
     /// Edits in order, each relative to the result of the previous one. Empty when only the
     /// visible lines moved, or when `text` replaces the whole document.
@@ -177,6 +182,7 @@ pub struct ChangedParams {
 
 /// Parameters of [`method::SAVED`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SavedParams {
     /// Path the file was saved to.
     pub path: String,
@@ -184,6 +190,7 @@ pub struct SavedParams {
 
 /// Parameters of [`method::HOVER`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct HoverParams {
     /// Byte offset under the pointer.
     pub offset: usize,
@@ -191,6 +198,7 @@ pub struct HoverParams {
 
 /// Answer to [`method::HOVER`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Hover {
     /// Plain text or Markdown, at most [`MAX_HOVER`] bytes.
     pub text: String,
@@ -214,6 +222,7 @@ impl Hover {
 
 /// How serious a problem is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Severity {
     /// Drawn in the theme's error color.
@@ -228,6 +237,7 @@ pub enum Severity {
 
 /// A text change the user can apply to a problem.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Fix {
     /// Menu entry, one line of at most [`MAX_FIX_TITLE`] bytes.
     pub title: String,
@@ -237,6 +247,7 @@ pub struct Fix {
 
 /// One problem in a document.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Diagnostic {
     /// Range the problem covers; empty ranges mark one character.
     pub range: Range<usize>,
@@ -254,6 +265,7 @@ pub struct Diagnostic {
 
 /// Answer to [`method::OPENED`], [`method::CHANGED`] and [`method::SAVED`].
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Report {
     /// All problems of the document at the request's revision, replacing earlier ones.
     /// `None` keeps the current problems.

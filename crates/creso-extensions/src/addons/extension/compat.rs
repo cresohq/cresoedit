@@ -1,17 +1,9 @@
 //! Negotiates the general extension API (`kind = "extension"`) per extension.
 //!
-//! Every extension speaks the API version its manifest declares. This module is the only place
-//! that knows how those versions differ: it builds requests in the extension's wire shape and
-//! translates its replies up to the current [`Effect`] type. Extensions built for the current
-//! version take the direct path without any translation.
-//!
-//! Adding a breaking change (see "Compatibility" in `docs/extension-api.md`):
-//! 1. Copy the wire types the change touches into a module for the old version (`v1.rs`), with
-//!    conversions from the current [`Event`] and into the current [`Effect`].
-//! 2. Add a [`Protocol`] variant for it, map the old number to it in [`Protocol::negotiate`],
-//!    and handle it in [`Protocol::call`].
-//! 3. Raise `creso_extension_api::extension::VERSION`, keep the old fixtures in
-//!    `compat/fixtures/v<old>/`, and record new ones for the new version.
+//! Until the API is declared stable, a breaking change bumps `extension::VERSION` or
+//! `session::VERSION` and raises the oldest supported version to match. Sessions already
+//! require an exact match. Update and bump every extension in `extensions/` in the same PR.
+//! Do not add adapters. See "Compatibility" in `docs/extension-api.md`.
 
 use std::ops::RangeInclusive;
 

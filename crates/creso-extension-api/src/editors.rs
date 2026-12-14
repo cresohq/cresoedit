@@ -81,6 +81,7 @@ pub mod method {
 
 /// Parameters of [`method::OPEN`]. The request's handle names the document from now on.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct OpenParams {
     /// The host loads full cell values before editing previews.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -100,6 +101,7 @@ pub struct OpenParams {
     reason = "wire format: independent flags of a JSON object"
 )]
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Layout {
     /// Edit prompts load full multiline values with editor.cell-text.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -155,6 +157,7 @@ pub struct Layout {
 
 /// One column.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Column {
     /// Header text; empty hides the header row when every column has none.
     #[serde(default)]
@@ -171,6 +174,7 @@ pub struct Column {
 
 /// Cell alignment.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Align {
     /// Left.
@@ -184,6 +188,7 @@ pub enum Align {
 
 /// A toolbar button or toggle.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Tool {
     /// Sent back in [`Input::Command`].
     pub id: String,
@@ -206,6 +211,7 @@ pub struct Tool {
 
 /// The text field of a toolbar button.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Prompt {
     /// Hint in the empty field.
     #[serde(default)]
@@ -221,6 +227,7 @@ pub struct Prompt {
 
 /// Shortcuts a [`Prompt`] can claim in its tab.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Shortcut {
     /// ⌘F / Ctrl+F.
@@ -233,6 +240,7 @@ pub enum Shortcut {
 
 /// A cell position.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Cell {
     /// Row index.
     pub row: u64,
@@ -242,6 +250,7 @@ pub struct Cell {
 
 /// The cursor and the selected range, which spans from `anchor` to `cursor`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Selection {
     /// Where the cursor is.
     pub cursor: Cell,
@@ -252,6 +261,7 @@ pub struct Selection {
 
 /// Parameters of [`method::ROWS`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RowsParams {
     /// First row.
     pub start: u64,
@@ -261,6 +271,7 @@ pub struct RowsParams {
 
 /// Answer to [`method::ROWS`].
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Rows {
     /// Rows from the requested start. Fewer than requested at the end of the document.
     pub rows: Vec<Row>,
@@ -268,6 +279,7 @@ pub struct Rows {
 
 /// One row.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Row {
     /// Row header text, for example an offset or a line number.
     #[serde(default)]
@@ -278,6 +290,7 @@ pub struct Row {
 
 /// What one cell shows.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct CellText {
     /// Single-line text.
     pub text: String,
@@ -302,6 +315,7 @@ impl CellText {
 
 /// Text style from theme colors, so every theme keeps working.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Style {
     /// Bold text.
     #[serde(default)]
@@ -329,6 +343,7 @@ impl Style {
 
 /// A color of the current theme.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Tone {
     /// Dimmed text.
@@ -347,6 +362,7 @@ pub enum Tone {
 
 /// Parameters of [`method::INPUT`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct InputParams {
     /// What the user did.
     pub input: Input,
@@ -368,6 +384,7 @@ pub struct InputParams {
 
 /// What to remember from a successful input. Omit for navigation and other transient UI.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum RecoveryAction {
     /// Keep the input with up to 8 KiB of editor-specific state from before the edit.
@@ -382,6 +399,7 @@ pub enum RecoveryAction {
 /// One step in a new handle's [`method::RESTORE`] request. Never write files, change
 /// the clipboard or perform other external actions while applying these steps.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum RestoreStep {
     /// Apply the in-memory edit described by this input and its recorded context.
@@ -401,6 +419,7 @@ pub enum RestoreStep {
 /// Consecutive steps beginning at the original file. Answer with a layout per batch.
 /// Reject unknown edits or inconsistent state. A failed handle is discarded.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RestoreParams {
     /// Steps in the order acknowledged by the previous process.
     pub steps: Vec<RestoreStep>,
@@ -412,6 +431,7 @@ pub struct RestoreParams {
     reason = "wire format: independent flags of a JSON object"
 )]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Modifiers {
     /// Shift.
     #[serde(default)]
@@ -429,6 +449,7 @@ pub struct Modifiers {
 
 /// User input.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Input {
     /// A key without text, for example `left`, `pageup`, `backspace`, `delete`, `enter`,
@@ -519,6 +540,7 @@ pub enum Input {
 
 /// Parameters of [`method::SAVE`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SaveParams {
     /// Where to write. CresoEdit sends the tab's path, or the new path for Save As; after a
     /// Save As the document belongs to that path, and later saves and reloads use it.
@@ -529,6 +551,7 @@ pub struct SaveParams {
 
 /// Rows that changed.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Changed {
     /// Nothing to draw again.
@@ -547,6 +570,7 @@ pub enum Changed {
 
 /// One replacement in UTF-8 bytes. Both ends must be character boundaries.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Replacement {
     /// Half-open range in the text before this replacement.
     pub range: std::ops::Range<usize>,
@@ -560,6 +584,7 @@ pub struct Replacement {
 /// Reply with an empty effect until `last`, then update the grid. A response to
 /// this notification may never include a transaction.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct TextUpdate {
     /// Version after the complete batch. Identical on all its chunks.
     pub revision: u64,
@@ -574,6 +599,7 @@ pub struct TextUpdate {
 /// One undo step proposed by an editor on [`method::INPUT`]. Wait for the next
 /// [`TextUpdate`] before changing the mirror. The host may reject stale requests.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Transaction {
     /// Version of the last complete [`TextUpdate`].
     pub revision: u64,
@@ -583,6 +609,7 @@ pub struct Transaction {
 
 /// Answer to [`method::INPUT`], [`method::TEXT`] and [`method::SAVE`]. Unset fields stay as they are.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Effect {
     /// Optional instruction for file-backed editors with [`Layout::recovery_format`].
     #[serde(default, skip_serializing_if = "Option::is_none")]

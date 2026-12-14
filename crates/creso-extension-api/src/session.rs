@@ -51,11 +51,13 @@ pub const MAX_MESSAGE: usize = 4096;
 /// Opaque reference to a host resource, such as an open document. Only the host issues handles.
 /// They carry no meaning beyond identity and are never reused within one session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(transparent)]
 pub struct Handle(pub u64);
 
 /// A message from the host to the extension process.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum HostMessage {
     /// First message of every session.
@@ -114,6 +116,7 @@ pub enum HostMessage {
 
 /// A message from the extension process to the host.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ExtensionMessage {
     /// Answer to [`HostMessage::Hello`].
