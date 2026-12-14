@@ -19,12 +19,3 @@ accepted = [
 ]
 ignore-dev-dependencies = true
 targets = ["aarch64-apple-darwin"]
-
-# espeak-rs-sys declares MIT but links the GPL-3.0-or-later espeak-ng sources it bundles.
-[espeak-rs-sys.clarify]
-license = "GPL-3.0-or-later"
-
-[[espeak-rs-sys.clarify.files]]
-path = "espeak-ng/src/ucd-tools/COPYING"
-license = "GPL-3.0-or-later"
-checksum = "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"

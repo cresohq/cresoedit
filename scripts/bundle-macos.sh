@@ -89,12 +89,12 @@ echo "==> Building release binary (${BIN_NAME})..."
 BUILD_MESSAGES="${CARGO_TARGET_DIR}/macos-build-messages.json"
 cargo build --locked --release --manifest-path "${ROOT_DIR}/Cargo.toml" --bin "${BIN_NAME}" \
     --message-format=json-render-diagnostics >"${BUILD_MESSAGES}"
-# Piper voices need espeak-ng's data at run time, and whisper-rs-sys must not bake build-host
+# whisper-rs-sys must not bake build-host
 # CPU extensions (GGML_NATIVE=ON) into the distributed binary.
-BUILD_PATHS="$(python3 - "${BUILD_MESSAGES}" <<'PY'
+WHISPER_OUT="$(python3 - "${BUILD_MESSAGES}" <<'PY'
 import json, sys
 
-data = whisper_out = ""
+whisper_out = ""
 with open(sys.argv[1], encoding="utf-8") as messages:
     for line in messages:
         try:
@@ -103,20 +103,11 @@ with open(sys.argv[1], encoding="utf-8") as messages:
             continue
         if message.get("reason") == "build-script-executed":
             pkg = message["package_id"]
-            if "espeak-rs-sys" in pkg:
-                data = message["out_dir"] + "/share/espeak-ng-data"
-            elif "whisper-rs-sys" in pkg:
+            if "whisper-rs-sys" in pkg:
                 whisper_out = message["out_dir"]
-print(data)
 print(whisper_out)
 PY
 )"
-ESPEAK_DATA="$(printf '%s\n' "${BUILD_PATHS}" | sed -n '1p')"
-WHISPER_OUT="$(printf '%s\n' "${BUILD_PATHS}" | sed -n '2p')"
-if [[ ! -f "${ESPEAK_DATA}/phontab" ]]; then
-    echo "No espeak-ng data at '${ESPEAK_DATA}' (Piper voices need it)." >&2
-    exit 1
-fi
 WHISPER_CACHE="${WHISPER_OUT}/build/CMakeCache.txt"
 if [[ ! -f "${WHISPER_CACHE}" ]] || ! grep -qx 'GGML_NATIVE:BOOL=OFF' "${WHISPER_CACHE}"; then
     echo "whisper-rs-sys must be built with GGML_NATIVE=OFF (portable CPU baseline); check .cargo/config.toml." >&2
@@ -135,11 +126,6 @@ cp "${CARGO_NOTICES}" "${NOTICES_DIR}/Cargo.txt"
 cp "${ROOT_DIR}/licenses/"*.txt "${NOTICES_DIR}/"
 cp "${ROOT_DIR}/crates/creso-ui/assets/sidebar/LICENSE.txt" "${NOTICES_DIR}/Codicons.txt"
 cp "${ROOT_DIR}/crates/creso-ui/assets/icon-packs/vscode-icons-mac/LICENSE.txt" "${NOTICES_DIR}/VS-Code-Icons.txt"
-# espeak-rs looks for `espeak-ng-data` next to the executable. Contents/MacOS is for code
-# only (codesign treats what is there as nested code), so the data lives in Resources and
-# a relative link next to the binary points at it.
-ditto "${ESPEAK_DATA}" "${RESOURCES_DIR}/espeak-ng-data"
-ln -s "../Resources/espeak-ng-data" "${MACOS_DIR}/espeak-ng-data"
 
 # Files and folders CresoEdit can open from Finder ("Open With", the Dock icon, `open -a`). The
 # rank `Alternate` lists CresoEdit without taking over the default app of any type. The second

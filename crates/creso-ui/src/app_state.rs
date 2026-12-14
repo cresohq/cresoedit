@@ -180,8 +180,6 @@ pub(crate) fn bootstrap(metadata: AppMetadata, loaded: LoadedConfig, cx: &mut Ap
     LanguageAddons::init(cx);
     crate::unsaved_backups::UnsavedBackups::init(cx);
     crate::speech_models::SpeechModels::init(cx);
-    crate::tts_models::TtsModels::init(cx);
-    crate::tts_player::TtsPlayer::init(cx);
     let initial_remote_config = cx.global::<AppState>().config.remote.clone();
     let planned_messages = cx.global::<AppState>().config.planned_messages_enabled;
     crate::agent_registry::SharedCliState::init(cx);

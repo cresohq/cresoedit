@@ -44,34 +44,27 @@ APPIMAGE_RUNTIME_LICENSE_SHA256="aa154fc9070614bbe7921f89db11efd1dba7a1f3a416859
 
 usage() {
     cat <<EOF
-Usage: $0 [--out <dir>] [--formats <list>] [--binary <file> --espeak-data <dir>]
+Usage: $0 [--out <dir>] [--formats <list>] [--binary <file>]
 
   --out <dir>          Where the packages go (default: dist/linux).
   --formats <list>     Comma-separated: appimage, deb, tar.gz (default: all three).
   --binary <file>      Package this binary instead of building the release binary. It must be
                        linked with "-C ${RPATH_LINK_ARG}".
-  --espeak-data <dir>  The espeak-ng-data folder that belongs to --binary.
 EOF
 }
 
 OUT_DIR="${ROOT_DIR}/dist/linux"
 FORMATS="appimage,deb,tar.gz"
 BINARY=""
-ESPEAK_DATA=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --out) OUT_DIR="${2:?--out needs a directory}"; shift 2 ;;
         --formats) FORMATS="${2:?--formats needs a list}"; shift 2 ;;
         --binary) BINARY="${2:?--binary needs a file}"; shift 2 ;;
-        --espeak-data) ESPEAK_DATA="${2:?--espeak-data needs a directory}"; shift 2 ;;
         -h | --help) usage; exit 0 ;;
         *) usage >&2; exit 2 ;;
     esac
 done
-if { [ -n "${BINARY}" ] && [ -z "${ESPEAK_DATA}" ]; } || { [ -z "${BINARY}" ] && [ -n "${ESPEAK_DATA}" ]; }; then
-    echo "--binary and --espeak-data belong together." >&2
-    exit 2
-fi
 for format in ${FORMATS//,/ }; do
     case "${format}" in
         appimage | deb | tar.gz) ;;
@@ -157,11 +150,11 @@ if [ -z "${BINARY}" ]; then
     cargo rustc --locked --release --manifest-path "${ROOT_DIR}/Cargo.toml" \
         --package "${APP_PACKAGE}" --bin "${BIN_NAME}" \
         --message-format=json-render-diagnostics -- -C "${RPATH_LINK_ARG}" >"${messages}"
-    # Cargo names the binary, espeak-ng's data folder, and whisper-rs-sys's build folder.
+    # Locate the executable and the Whisper build folder from Cargo messages.
     build_info="$(python3 - "${messages}" "${BIN_NAME}" <<'PY'
 import json, sys
 
-binary = data = whisper_out = ""
+binary = whisper_out = ""
 with open(sys.argv[1], encoding="utf-8") as messages:
     for line in messages:
         try:
@@ -174,18 +167,14 @@ with open(sys.argv[1], encoding="utf-8") as messages:
                 binary = message["executable"]
         elif reason == "build-script-executed":
             pkg = message["package_id"]
-            if "espeak-rs-sys" in pkg:
-                data = message["out_dir"] + "/share/espeak-ng-data"
-            elif "whisper-rs-sys" in pkg:
+            if "whisper-rs-sys" in pkg:
                 whisper_out = message["out_dir"]
 print(binary)
-print(data)
 print(whisper_out)
 PY
 )"
     {
         IFS= read -r BINARY
-        IFS= read -r ESPEAK_DATA
         IFS= read -r WHISPER_OUT
     } <<<"${build_info}"
     whisper_cache="${WHISPER_OUT}/build/CMakeCache.txt"
@@ -203,10 +192,6 @@ PY
 fi
 if [ ! -x "${BINARY}" ]; then
     echo "No binary at '${BINARY}'." >&2
-    exit 1
-fi
-if [ ! -f "${ESPEAK_DATA}/phontab" ]; then
-    echo "No espeak-ng data at '${ESPEAK_DATA}' (Piper voices need it)." >&2
     exit 1
 fi
 
@@ -237,7 +222,6 @@ assemble_prefix() {
     install -m 755 "${BINARY}" "${payload}/${BIN_NAME}"
     ln -s "../lib/${BIN_NAME}/${BIN_NAME}" "${prefix}/bin/${BIN_NAME}"
     printf '%s\n' "${kind}" >"${payload}/package-kind"
-    cp -R "${ESPEAK_DATA}" "${payload}/espeak-ng-data"
 
     if [ "${bundle_libraries}" = "yes" ]; then
         mkdir -p "${payload}/lib"
@@ -257,7 +241,7 @@ assemble_prefix() {
     cp -R "${ICONS_DIR}/." "${prefix}/share/icons/hicolor/"
     install -m 644 "${METAINFO}" "${prefix}/share/metainfo/${APP_ID}.metainfo.xml"
 
-    # The GPL asks for its text next to every copy. espeak-ng's notice points at it too.
+    # The GPL asks for its text next to every copy.
     install -m 644 "${PACKAGING_DIR}/copyright" "${docs}/copyright"
     install -m 644 "${ROOT_DIR}/LICENSE" "${docs}/LICENSE.txt"
     install -m 644 "${NOTICES}" "${docs}/Third-Party-Notices/Cargo.txt"

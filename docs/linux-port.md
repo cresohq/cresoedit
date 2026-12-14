@@ -10,7 +10,7 @@ Platform code is chosen at compile time. Most of it uses `cfg!(target_os = "maco
 
 | Area | Linux | Where |
 | --- | --- | --- |
-| Build | `whisper-rs` uses the CPU backend (Metal is macOS only), compiled with portable CPU flags (`GGML_NATIVE=OFF`, x86-64-v3 without AVX-512 / AVX-VNNI on x86_64 and baseline ARMv8-A on aarch64) so packaged builds do not emit build-host-only instructions. espeak-ng is built without `sonic` and `pcaudio`, so it does not depend on which system libraries are installed. ONNX Runtime is linked statically. | `crates/creso-speech/Cargo.toml`, `.cargo/config.toml`, `scripts/cmake/linux-bundled-deps.cmake` |
+| Build | `whisper-rs` uses the CPU backend (Metal is macOS only), compiled with portable CPU flags (`GGML_NATIVE=OFF`, x86-64-v3 without AVX-512 / AVX-VNNI on x86_64 and baseline ARMv8-A on aarch64) so packaged builds do not emit build-host-only instructions. | `crates/creso-speech/Cargo.toml`, `.cargo/config.toml` |
 | Fonts | The monospace fallback chain includes DejaVu Sans Mono, Ubuntu Mono, Liberation Mono, Noto Sans Mono, and `monospace`. | `crates/creso-core/src/font.rs` |
 | Shortcuts | Defaults are written with `secondary-`. The **shortcut style** setting (`shortcut_style` in `config.toml`, asked for in the onboarding) maps it to Ctrl (`linux`, the default) or to Super (`macos`). Labels read `Ctrl+Shift+P` and are rebuilt when the bindings change. The terminal copies and pastes with Ctrl+Shift+C / Ctrl+Shift+V. | `crates/creso-ui/src/actions/style.rs`, `actions/keymap.rs`, `onboarding/shortcut_style.rs`, `settings_modal/keybindings/style_row.rs` |
 | Window | Client-side decorations with CresoEdit's own title bar: a menu button for the app menus, the window title, and the window buttons. Where the desktop insists on server-side decorations, the bar only keeps the menu button. Closing the last window quits the app. | `crates/creso-ui/src/title_bar.rs`, `window_chrome.rs`, `menu.rs` (`compact_app_menu`) |
@@ -37,7 +37,7 @@ With the macOS shortcut style, Super stands for Cmd. Two things get in the way o
 - **Native extensions** (Color Picker, Image Editor, PDF Viewer, Joplin) ship packages for `linux-x86_64` and `linux-aarch64` next to the macOS one in the same catalog version (see [extensions/README.md](../extensions/README.md#platform-packages)). A version published before its Linux packages shows "Not available on this platform." in the Extensions view instead of an Install button. The Color Picker is not bundled with the Linux packages; install it from the store.
 - **Dictation** always uses Local Whisper: Linux has no system dictation, so the engine and language settings are not shown and a stored `speech_engine = "system"` counts as `local`. The file keeps the value, so a `config.toml` shared with a Mac still selects system dictation there. Whisper runs on the CPU; GPU backends are not enabled.
 - **Packages** exist as AppImage, `.deb`, and `.tar.gz`. There is no Flatpak, Snap, rpm, or APT repository, and the packages are not signed. The AUR package `cresoedit-bin` is not published yet: its template `packaging/aur/PKGBUILD` is unpublished and holds placeholders that `scripts/aur-pkgbuild.py` fills for a release (see [releasing.md](releasing.md#update-the-aur-package)).
-- The packages are built on Ubuntu 24.04 and need glibc 2.39: the prebuilt static ONNX Runtime behind Piper voices needs glibc 2.38 or newer, so an older build machine fails to link. The Linux packages of native extensions are built on Ubuntu 24.04 too (`.github/workflows/extension-release.yml`), so they never need a newer glibc than the app; `scripts/test-workflows.py` keeps both runner lists in step.
+- The packages are built on Ubuntu 24.04 and need glibc 2.39. The Linux packages of native extensions are built on Ubuntu 24.04 too (`.github/workflows/extension-release.yml`), so they never need a newer glibc than the app; `scripts/test-workflows.py` keeps both runner lists in step.
 
 ## Verification
 
@@ -64,8 +64,8 @@ Verified on EndeavourOS (Arch) with KDE Plasma 6, in nested KWin sessions under 
 | Manual update check | Verified in all three package kinds | "You are up to date" toast and Settings status against the real release list. |
 | Update download and install (AppImage, `.tar.gz`, `.deb`) | Unit tests only | Releases with Linux packages exist since 2.2.0; updating an installed package to a newer release is still to try in each package kind. |
 | Package-manager notice (`system` marker) | Verified with the debug build | A build reporting an older version next to a `system` marker shows the notice on the automatic and the manual check and downloads nothing. Installing with `makepkg -si` from `packaging/aur/PKGBUILD` (filled by `scripts/aur-pkgbuild.py`) is still to try. |
-| Speech settings, model downloads | Verified | A Whisper model and a Piper voice download into `$XDG_DATA_HOME/cresoedit`. The packaged espeak-ng data equals the build's. |
-| Dictation and reading aloud | Not verified | Needs a microphone, speakers, and an agent reply. Both use ALSA's default device, which PipeWire (`pipewire-alsa`) and PulseAudio provide. |
+| Speech settings, model downloads | Verified | A Whisper modeldownloads into `$XDG_DATA_HOME/cresoedit`. |
+| Dictation | Not verified | Needs a microphone. Uses ALSA's default device, which PipeWire (`pipewire-alsa`) and PulseAudio provide. |
 | Linux Packages workflow | Verified | Built the x86_64 and aarch64 packages of 2.2.0 and 2.3.0; `scripts/prepare-macos-release.sh` starts it and attaches the packages to the release (`docs/releasing.md`). |
 | Running the aarch64 packages, installing the `.deb` | Not run | |
 | Pasting into the agent composer | Not verified | Uses the same clipboard path as the Explorer. |

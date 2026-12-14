@@ -229,10 +229,6 @@ impl CresoWorkspace {
         window_subscriptions
             .push(cx.observe_global::<crate::speech_models::SpeechModels>(|_this, cx| cx.notify()));
         window_subscriptions
-            .push(cx.observe_global::<crate::tts_models::TtsModels>(|_this, cx| cx.notify()));
-        window_subscriptions
-            .push(cx.observe_global::<crate::tts_player::TtsPlayer>(|_this, cx| cx.notify()));
-        window_subscriptions
             .push(cx.observe_global::<SharedAgentProfiles>(Self::sync_shared_agent_profiles));
         window_subscriptions.push(
             cx.observe_global::<crate::environments::EnvironmentRegistry>(

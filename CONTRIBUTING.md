@@ -30,7 +30,7 @@ cargo install --locked cargo-deny --version 0.22.2
 | `creso-terminal` | PTY sessions and VT100 emulation |
 | `creso-agents` | Agent hub, ACP/Codex protocols, chats, profiles, CLI manager |
 | `creso-extensions`, `creso-extension-api` | Extensions, signed catalog, editor API |
-| `creso-speech` | Whisper dictation and Piper read-aloud |
+| `creso-speech` | Whisper dictation |
 | `creso-remote` | Remote Companion server and embedded web app |
 | `creso-history` | Local file history |
 | `creso-ui` | Native GPU UI on GPUI (`gpui-kit`) |

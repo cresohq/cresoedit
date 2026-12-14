@@ -79,19 +79,22 @@ mod tests {
     fn search_matches_displayed_labels_and_keywords() {
         assert!(settings_query_matches("width", &["Sidebar width"]));
         assert!(settings_query_matches("claude code", &["Claude Code"]));
-        assert!(settings_query_matches("read aloud", &["Read aloud voices"]));
+        assert!(settings_query_matches(
+            "model download",
+            &["Model downloads"]
+        ));
         assert!(!settings_query_matches("width", &["Show sidebar"]));
     }
 
     #[test]
     fn section_matches_expand_only_the_matching_group() {
         assert_eq!(
-            SettingsSection::new("Read aloud", "tts", &["TTS"]).query(),
+            SettingsSection::new("Dictation", "local", &["Local"]).query(),
             ""
         );
         assert_eq!(
-            SettingsSection::new("Dictation", "tts", &["Whisper"]).query(),
-            "tts"
+            SettingsSection::new("Dictation", "local", &["Whisper"]).query(),
+            "local"
         );
     }
 }
