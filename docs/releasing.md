@@ -48,6 +48,14 @@ token with Contents read/write access only to `cresohq/cresoedit`. The add-ons r
 default token cannot update this file. If recording fails after publishing, correct access
 and rerun only the failed job.
 
+First-party **Publish Extension** runs dispatched from `main` build macOS packages on the
+Apple Silicon runner in `cresohq/cresoedit-addons` with labels
+`[self-hosted, macOS, ARM64, creso-mac]`. Its LaunchAgent starts at login, including the first
+login after a reboot. Community submissions use GitHub-hosted `macos-15`. Keep fork-run
+approval set to `all_external_contributors` in the public add-ons repository, and review
+workflow changes in fork PRs before approving their runs. The approval policy also applies
+to returning external contributors, and review must catch any jobs requesting a self-hosted runner.
+
 ## Clean up merged branches
 
 List the branches whose work is already in `main`, including squash-merged ones (the branch tip is the head of a merged pull request), then delete them:

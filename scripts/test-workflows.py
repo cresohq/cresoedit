@@ -7,9 +7,13 @@ for `permissions:` and the runner lists in the extension release workflow.
 """
 
 import json
+import os
 import re
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
+from textwrap import dedent
 
 
 WORKFLOWS = Path(__file__).resolve().parent.parent / ".github" / "workflows"
@@ -70,9 +74,28 @@ def grants_write(perms):
     return any(value not in READ_ONLY for value in perms.values())
 
 
-def extension_runner_lists(text):
-    """Every `runners='[...]'` list the extension release workflow can select."""
-    return [json.loads(match) for match in re.findall(r"runners='(\[[^']*\])'", text)]
+def extension_runners(package, submission, platforms, trusted_dispatch=True):
+    """Run the same matrix selection as GitHub Actions."""
+    block = step_block(EXTENSION_RELEASE.read_text(), "Select build runners")
+    script = dedent(block.split("run: |\n", 1)[1])
+    with tempfile.TemporaryDirectory() as directory:
+        output = Path(directory) / "output"
+        subprocess.run(
+            ["bash", "-e", "-o", "pipefail"],
+            input=script,
+            text=True,
+            check=True,
+            env={
+                **os.environ,
+                "PACKAGE": package,
+                "SUBMISSION": submission,
+                "PLATFORMS": platforms,
+                "TRUSTED_DISPATCH": str(trusted_dispatch).lower(),
+                "GITHUB_OUTPUT": str(output),
+            },
+        )
+        values = dict(line.split("=", 1) for line in output.read_text().splitlines())
+    return json.loads(values["runners"])
 
 
 def linux_package_runners(text):
@@ -171,26 +194,38 @@ class SubmissionTests(unittest.TestCase):
 
 
 class RunnerTests(unittest.TestCase):
-    def test_extension_runners_are_pinned(self):
-        lists = extension_runner_lists(EXTENSION_RELEASE.read_text())
-        self.assertGreaterEqual(len(lists), 3, "runner lists not found")
-        for runners in lists:
-            for runner in runners:
-                self.assertNotRegex(runner, r"-latest$", f"pin {runner} to an OS version")
+    def test_first_party_macos_dispatches_use_the_creso_runner(self):
+        self.assertEqual(extension_runners("tables", "", "macos"), ["creso-mac"])
+        self.assertEqual(extension_runners("python", "", "all"), ["creso-mac"])
+        self.assertEqual(
+            extension_runners("tables", "", "macos", trusted_dispatch=False), ["macos-15"]
+        )
+        workflow = EXTENSION_RELEASE.read_text()
+        self.assertIn(
+            "TRUSTED_DISPATCH: ${{ github.event_name == 'workflow_dispatch' "
+            "&& github.ref == 'refs/heads/main' }}",
+            workflow,
+        )
+        self.assertIn(
+            """matrix.runner == 'creso-mac' && '["self-hosted","macOS","ARM64","creso-mac"]'""",
+            job_block(workflow, "build"),
+        )
+
+    def test_community_macos_builds_use_github_hosted_runners(self):
+        self.assertEqual(extension_runners("", "jane.reverse", "macos"), ["macos-15"])
+        self.assertEqual(
+            extension_runners("", "jane.reverse", "all"),
+            ["macos-15", "ubuntu-24.04", "ubuntu-24.04-arm"],
+        )
+        self.assertIn("runner: macos-15", SUBMISSION_CHECK.read_text())
 
     def test_linux_extensions_build_where_the_app_packages_build(self):
         # The app packages require glibc 2.39 (Ubuntu 24.04); extensions built on a newer
         # runner would need a newer glibc than the app and fail to start there.
         app = linux_package_runners(LINUX_PACKAGES.read_text())
         self.assertEqual(app, {"ubuntu-24.04", "ubuntu-24.04-arm"})
-        linux_lists = [
-            {runner for runner in runners if runner.startswith("ubuntu")}
-            for runners in extension_runner_lists(EXTENSION_RELEASE.read_text())
-        ]
-        linux_lists = [runners for runners in linux_lists if runners]
-        self.assertGreaterEqual(len(linux_lists), 2, "all and linux runner lists not found")
-        for runners in linux_lists:
-            self.assertEqual(runners, app)
+        self.assertEqual(set(extension_runners("tables", "", "all")), app | {"creso-mac"})
+        self.assertEqual(set(extension_runners("tables", "", "linux")), app)
 
 
 def job_block(text, name):

@@ -146,21 +146,27 @@ jobs:
           PACKAGE: ${{ inputs.package }}
           SUBMISSION: ${{ inputs.submission }}
           PLATFORMS: ${{ inputs.platforms }}
+          TRUSTED_DISPATCH: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' }}
         run: |
           set -euo pipefail
+          macos=macos-15
           # Community submissions are native extensions like the ones listed here.
-          if [ -n "$SUBMISSION" ]; then PACKAGE=community; fi
+          if [ -n "$SUBMISSION" ]; then
+            PACKAGE=community
+          elif [ "$TRUSTED_DISPATCH" = true ]; then
+            macos=creso-mac
+          fi
           case "$PACKAGE" in
             color-picker|image-editor|joplin|pdf-viewer|github-stars|hex-editor|tables|community)
               echo 'native=true' >> "$GITHUB_OUTPUT"
               case "$PLATFORMS" in
-                all) runners='["macos-15","ubuntu-24.04","ubuntu-24.04-arm"]' ;;
+                all) runners=$(printf '["%s","ubuntu-24.04","ubuntu-24.04-arm"]' "$macos") ;;
                 linux) runners='["ubuntu-24.04","ubuntu-24.04-arm"]' ;;
-                macos) runners='["macos-15"]' ;;
+                macos) runners=$(printf '["%s"]' "$macos") ;;
                 *) echo "platforms must be all, linux, or macos" >&2; exit 1 ;;
               esac
               ;;
-            *) runners='["macos-15"]' ;;
+            *) runners=$(printf '["%s"]' "$macos") ;;
           esac
           printf 'runners=%s\n' "$runners" >> "$GITHUB_OUTPUT"
 
@@ -181,7 +187,7 @@ jobs:
       fail-fast: true
       matrix:
         runner: ${{ fromJSON(needs.source.outputs.runners) }}
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ fromJSON(matrix.runner == 'creso-mac' && '["self-hosted","macOS","ARM64","creso-mac"]' || toJSON(matrix.runner)) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
