@@ -1,6 +1,7 @@
 //! Interactive Agents wizard step: list all built-in providers from [`ALL_PROVIDERS`], lazily
-//! probe installed CLIs in the background, pick the default agent (`agents.json`), install
-//! missing CLIs via the CLI manager, and show a compact "Useful shortcuts" reference.
+//! probe installed CLIs in the background, let the user pick several agents (only those stay
+//! enabled in `agents.json`), install missing CLIs via the CLI manager, point to Settings for
+//! logging in, and show a compact "Useful shortcuts" reference.
 
 use creso_agents::{ALL_PROVIDERS, CliStatus, ProviderId};
 use gpui_kit::component::button::Button;
@@ -13,6 +14,7 @@ use gpui_kit::{
 use crate::actions::{KeyStyle, shortcut_text};
 use crate::agent_panel::{CliTaskProgress, provider_icon};
 use crate::agent_registry::SharedCliState;
+use crate::modals::ActiveModal;
 use crate::workspace::CresoWorkspace;
 
 /// Shortcut rows shown in the compact "Useful shortcuts" block (`keys`, `description`).
@@ -79,8 +81,18 @@ pub(crate) fn agent_status_label(status: &AgentRowStatus) -> String {
 }
 
 /// Starts background CLI detection for all providers only when the Agents step opens (#309).
-pub(super) fn enter_step(cx: &mut Context<'_, CresoWorkspace>) {
+/// On a first run, only the default agent starts selected (once); a re-run keeps the current choice.
+pub(super) fn enter_step(ws: &mut CresoWorkspace, cx: &mut Context<'_, CresoWorkspace>) {
     SharedCliState::ensure_all_detected(cx);
+    let Some(ActiveModal::Onboarding(state)) = &mut ws.modal.active else {
+        return;
+    };
+    if state.is_rerun || state.agents_initialized {
+        return;
+    }
+    state.agents_initialized = true;
+    let keep = ws.agent_state(cx).profiles.default_provider;
+    ws.select_only_agent_provider(keep, cx);
 }
 
 /// Renders the interactive Agents step: provider picker + CLI install actions + compact shortcuts.
@@ -90,7 +102,7 @@ pub(super) fn render_step(
     cx: &Context<'_, CresoWorkspace>,
 ) -> Div {
     let theme = cx.theme();
-    let default_provider = ws.agent_state(cx).profiles.default_provider;
+    let profiles = &ws.agent_state(cx).profiles;
     let cli = cx.try_global::<SharedCliState>();
 
     let mut list = div()
@@ -115,7 +127,7 @@ pub(super) fn render_step(
         list = list.child(render_provider_row(
             index,
             provider,
-            provider == default_provider,
+            profiles.is_provider_enabled(provider),
             &row_status,
             last_error,
             cx,
@@ -136,14 +148,14 @@ pub(super) fn render_step(
                         .text_lg()
                         .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                         .text_color(theme.foreground)
-                        .child("Choose your coding agent"),
+                        .child("Choose your coding agents"),
                 )
                 .child(
                     div()
                         .text_sm()
                         .text_color(theme.muted_foreground)
                         .child(shortcut_text(
-                            "Pick your default agent and install any CLI you need. Chat beside code ({toggle_agent_dock}) or fullscreen ({toggle_agent_fullscreen}).",
+                            "Select the agents you want to use; only these are enabled. You can change this anytime in Settings → Agents, where you also log in. Chat beside code ({toggle_agent_dock}) or fullscreen ({toggle_agent_fullscreen}).",
                         )),
                 ),
         )
@@ -154,7 +166,7 @@ pub(super) fn render_step(
 fn render_provider_row(
     index: usize,
     provider: ProviderId,
-    is_default: bool,
+    selected: bool,
     status: &AgentRowStatus,
     last_error: Option<&str>,
     cx: &Context<'_, CresoWorkspace>,
@@ -175,12 +187,12 @@ fn render_provider_row(
         .py_2()
         .rounded_md()
         .border_1()
-        .border_color(if is_default {
+        .border_color(if selected {
             theme.muted_foreground
         } else {
             theme.border
         })
-        .bg(if is_default {
+        .bg(if selected {
             theme.sidebar_accent
         } else {
             theme.popover
@@ -188,7 +200,7 @@ fn render_provider_row(
         .hover(|s| s.bg(cx.theme().secondary.opacity(0.7)))
         .cursor_pointer()
         .on_click(cx.listener(move |this, _, _, cx| {
-            this.set_default_agent_provider(provider, cx);
+            this.toggle_onboarding_agent(provider, cx);
         }))
         .child(
             div()
@@ -197,7 +209,7 @@ fn render_provider_row(
                 .items_center()
                 .justify_between()
                 .gap_2()
-                .child(render_provider_identity(provider, is_default, status, cx))
+                .child(render_provider_identity(provider, selected, status, cx))
                 .when(can_install, |el| {
                     el.child(
                         div()
@@ -234,7 +246,7 @@ fn render_provider_row(
 
 fn render_provider_identity(
     provider: ProviderId,
-    is_default: bool,
+    selected: bool,
     status: &AgentRowStatus,
     cx: &Context<'_, CresoWorkspace>,
 ) -> Div {
@@ -257,14 +269,14 @@ fn render_provider_identity(
             div()
                 .size(px(10.))
                 .flex_shrink_0()
-                .rounded_full()
+                .rounded_sm()
                 .border_1()
-                .border_color(if is_default {
+                .border_color(if selected {
                     theme.foreground
                 } else {
                     theme.muted_foreground
                 })
-                .when(is_default, |dot| dot.bg(theme.foreground)),
+                .when(selected, |dot| dot.bg(theme.foreground)),
         )
         .child(provider_icon(provider))
         .child(
@@ -286,7 +298,7 @@ fn render_provider_identity(
                                 .text_color(theme.foreground)
                                 .child(provider.display_name()),
                         )
-                        .when(is_default, |el| {
+                        .when(selected, |el| {
                             el.child(
                                 div()
                                     .text_xs()
@@ -294,7 +306,7 @@ fn render_provider_identity(
                                     .rounded_sm()
                                     .bg(theme.secondary)
                                     .text_color(theme.secondary_foreground)
-                                    .child("Default"),
+                                    .child("Log in via Settings"),
                             )
                         }),
                 )

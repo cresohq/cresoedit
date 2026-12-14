@@ -31,7 +31,7 @@ use crate::selectable_markdown::selectable_markdown_view;
 use crate::split_view::{DraggedEditorTab, DraggedSidebarFiles};
 use std::time::SystemTime;
 
-use creso_agents::{AgentRunState, UsageSnapshot};
+use creso_agents::{AgentRunState, ProviderId, UsageSnapshot, is_workspace_trust_error};
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::{
     ActiveTheme, Icon, Sizable,
@@ -383,6 +383,9 @@ impl AgentPanelView {
         let provider = session.state.provider;
         let terminal_login = provider.terminal_login_hint().is_some();
         let profile_id = session.state.profile_id.clone();
+        let trust_needed = provider == ProviderId::Cursor && is_workspace_trust_error(error_msg);
+        let local_id = session.state.local_id;
+        let session_cwd = session.state.cwd.clone();
         let ws = self.workspace.clone();
         div()
             .flex()
@@ -412,7 +415,14 @@ impl AgentPanelView {
                     .items_center()
                     .justify_end()
                     .gap_1()
-                    .child(
+                    .child(if trust_needed {
+                        Button::new(("session-err-trust-btn", session.state.local_id))
+                            .xsmall()
+                            .label("Trust Workspace")
+                            .on_click(self.workspace_listener(move |this, _, _window, cx| {
+                                this.trust_agent_workspace(local_id, session_cwd.clone(), cx);
+                            }))
+                    } else {
                         Button::new(("session-err-login-btn", session.state.local_id))
                             .xsmall()
                             .label(if terminal_login {
@@ -433,8 +443,8 @@ impl AgentPanelView {
                                         cx,
                                     );
                                 }
-                            })),
-                    ),
+                            }))
+                    }),
             )
     }
 }

@@ -2,11 +2,15 @@
 
 use std::path::PathBuf;
 
-use creso_agents::{ALL_PROVIDERS, AccountLogin, CliStatus, ProviderId};
+use creso_agents::{
+    ALL_PROVIDERS, AccountLogin, AgentRunState, CliStatus, LocalSessionId, ProviderId,
+    trust_workspace,
+};
 use gpui_kit::{App, Context, Window};
 
 use super::account_login::{AccountCodeForm, agent_settings_mut};
-use crate::agent_registry::SharedCliState;
+use super::mark_exited;
+use crate::agent_registry::{AgentRegistry, SharedCliState};
 use crate::app_state::SharedAgentProfiles;
 use crate::workspace::CresoWorkspace;
 
@@ -136,5 +140,42 @@ impl CresoWorkspace {
         cx: &App,
     ) -> Option<PathBuf> {
         SharedCliState::resolve_binary(provider, &self.agent_state(cx).profiles, cx)
+    }
+
+    /// Trusts the chat's folder for the Cursor CLI, then lets the next message reconnect.
+    pub(crate) fn trust_agent_workspace(
+        &mut self,
+        local_id: LocalSessionId,
+        session_cwd: PathBuf,
+        cx: &Context<'_, Self>,
+    ) {
+        let Some(binary) = self.resolve_provider_binary(ProviderId::Cursor, cx) else {
+            self.set_error("The Cursor CLI is not installed.");
+            return;
+        };
+        self.set_info("Trusting this folder for the Cursor CLI…");
+        let registry_cwd = self.bound_agent_cwd(cx);
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move { trust_workspace(&binary, &session_cwd) })
+                .await;
+            let _ = this.update(cx, |this, cx| match result {
+                Ok(()) => {
+                    AgentRegistry::with_session_mut(&registry_cwd, local_id, true, cx, |s| {
+                        mark_exited(s);
+                        s.last_error = None;
+                        s.run_state = AgentRunState::Idle;
+                    });
+                    this.set_info("Folder trusted. Send your message again.");
+                    cx.notify();
+                }
+                Err(err) => {
+                    tracing::warn!(%err, "could not trust the folder for the Cursor CLI");
+                    this.set_error(format!("Could not trust this folder: {err}"));
+                }
+            });
+        })
+        .detach();
     }
 }

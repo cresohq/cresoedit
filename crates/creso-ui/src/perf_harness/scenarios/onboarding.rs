@@ -80,11 +80,16 @@ fn onboarding_wizard_walks_all_steps_lazily_and_reruns_safely(cx: &mut TestAppCo
 
         if step == OnboardingStep::Agents {
             harness.update_workspace(cx, |ws, _, cx| {
-                ws.set_default_agent_provider(ProviderId::Claude, cx);
+                ws.toggle_onboarding_agent(ProviderId::Claude, cx);
+                // Deselecting the initial default moves the default to the remaining agent.
+                ws.toggle_onboarding_agent(ProviderId::Antigravity, cx);
             });
-            let chosen =
-                harness.read_workspace(cx, |ws, cx| ws.agent_state(cx).profiles.default_provider);
-            assert_eq!(chosen, ProviderId::Claude);
+            let enabled = harness.read_workspace(cx, |ws, cx| {
+                ws.agent_state(cx)
+                    .profiles
+                    .is_provider_enabled(ProviderId::Claude)
+            });
+            assert!(enabled);
         }
     }
 

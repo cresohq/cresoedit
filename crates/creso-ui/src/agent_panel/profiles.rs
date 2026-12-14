@@ -362,22 +362,52 @@ impl CresoWorkspace {
         }
     }
 
-    /// Picks the default agent provider in `agents.json`, enabling it if it was disabled.
-    pub(crate) fn set_default_agent_provider(
+    /// Wizard: toggles whether `provider` is enabled. The last enabled agent cannot be turned
+    /// off, and the default agent moves to an enabled one when it gets disabled.
+    pub(crate) fn toggle_onboarding_agent(
         &mut self,
         provider: ProviderId,
         cx: &mut Context<'_, Self>,
     ) {
         let changed = self.update_agent_state(cx, |agents| {
-            let default_changed = if agents.profiles.default_provider == provider {
-                false
-            } else {
-                agents.profiles.default_provider = provider;
-                true
-            };
-            let enabled_changed = !agents.profiles.is_provider_enabled(provider)
-                && agents.profiles.set_provider_enabled(provider, true);
-            default_changed || enabled_changed
+            let profiles = &mut agents.profiles;
+            if !profiles.is_provider_enabled(provider) {
+                profiles.set_provider_enabled(provider, true);
+                return true;
+            }
+            if profiles.enabled_providers().count() <= 1 {
+                return false;
+            }
+            profiles.set_provider_enabled(provider, false);
+            if profiles.default_provider == provider {
+                let next = profiles.enabled_providers().next();
+                if let Some(next) = next {
+                    profiles.default_provider = next;
+                }
+            }
+            true
+        });
+        if changed {
+            self.reconcile_agent_visibility(cx);
+            self.persist_agent_profiles_async(cx);
+            cx.notify();
+        }
+    }
+
+    /// Wizard: enables only `provider` and makes it the default agent.
+    pub(crate) fn select_only_agent_provider(
+        &mut self,
+        provider: ProviderId,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let changed = self.update_agent_state(cx, |agents| {
+            let profiles = &mut agents.profiles;
+            let mut changed = profiles.default_provider != provider;
+            profiles.default_provider = provider;
+            for other in creso_agents::ALL_PROVIDERS {
+                changed |= profiles.set_provider_enabled(other, other == provider);
+            }
+            changed
         });
         if changed {
             self.reconcile_agent_visibility(cx);

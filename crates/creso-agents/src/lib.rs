@@ -23,6 +23,7 @@ mod remote;
 mod rewind;
 #[cfg(all(test, unix))]
 mod test_support;
+mod workspace_trust;
 
 pub use chat_store::{
     ArchivedChat, ChatStorePersistSnapshot, MAX_CHAT_TITLE_CHARS, SearchMessage, StoredChat,
@@ -67,3 +68,4 @@ pub use profiles::{AgentProfilesConfig, ChatProfile, WorkspaceAgentPrefs};
 pub use prompt_format::format_history_handoff;
 pub use quota::QuotaProbeSpec;
 pub use rewind::{CodexCheckpoint, RewindConflict, RewindPlan, RewindResult};
+pub use workspace_trust::{is_workspace_trust_error, trust_workspace};

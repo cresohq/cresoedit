@@ -46,6 +46,8 @@ pub(crate) struct OnboardingState {
     pub(crate) step: OnboardingStep,
     pub(crate) theme_scroll: ScrollHandle,
     pub(crate) agents_scroll: ScrollHandle,
+    /// Whether the Agents step already narrowed the enabled agents to the initial selection.
+    pub(crate) agents_initialized: bool,
     pub(crate) focus_handle: FocusHandle,
     /// macOS: install the `cresoedit` command when the wizard is finished.
     pub(crate) install_command: bool,
@@ -71,6 +73,7 @@ impl OnboardingState {
             step: OnboardingStep::Welcome,
             theme_scroll: ScrollHandle::new(),
             agents_scroll: ScrollHandle::new(),
+            agents_initialized: false,
             focus_handle,
             install_command,
             is_rerun,
@@ -206,7 +209,7 @@ impl CresoWorkspace {
                     state.theme_scroll.scroll_to_item(index);
                 }
             }
-            OnboardingStep::Agents => agents::enter_step(cx),
+            OnboardingStep::Agents => agents::enter_step(self, cx),
             OnboardingStep::GitIdentity => git_identity::enter_step(self, window, cx),
             OnboardingStep::Extensions => extensions::enter_step(self, window, cx),
             OnboardingStep::Welcome
