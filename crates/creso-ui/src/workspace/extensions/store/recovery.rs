@@ -127,18 +127,18 @@ pub(super) fn check_extension_updates(
         PromptLevel::Info,
         &title,
         Some(&detail),
-        &["Later", "Update all"],
+        &["Update all", "Later"],
         cx,
     );
     cx.spawn_in(window, async move |this, cx| match answer.await {
-        Ok(1) => {
+        Ok(0) => {
             let _ = this.update_in(cx, |ws, window, cx| {
                 if ws.addon_generation() == generation {
                     confirm_updates(ws, releases, window, cx);
                 }
             });
         }
-        Ok(0) => {
+        Ok(1) => {
             cx.background_executor()
                 .spawn(async move {
                     if let Err(error) = creso_core::atomic_write(&path(), key.as_bytes()) {

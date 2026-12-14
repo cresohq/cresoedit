@@ -8,6 +8,8 @@ announcement start with these bullets.
 
 ## Unreleased
 
+- Fixed: In the extension update notice on macOS, **Update all** is now the default button instead of **Later**.
+
 - Fixed: Interactive prompts in the built-in terminal, such as `gh secret set`, no longer hang. The terminal now answers when a program asks for the cursor position or the terminal's status, so typing, pasting and Enter reach the prompt.
 
 - New: Claude Code can run on an Anthropic API key you store in **Settings → Agents**, so you no longer have to export `ANTHROPIC_API_KEY` before starting CresoEdit. Set or clear the key on the Claude Code card and turn on **Use API key** for an account. Chats on that account show "API key" instead of a plan and skip the subscription usage check, and a rejected key gets a clear message in the chat. The key lives in CresoEdit's private credential folder, never in a config file, and is not sent to SSH hosts.
