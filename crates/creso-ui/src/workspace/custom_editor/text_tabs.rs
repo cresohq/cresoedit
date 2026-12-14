@@ -37,8 +37,8 @@ pub(crate) fn toggle(
     let Some(id) = ws.active_focused_doc_id() else {
         return;
     };
-    if let Some(choice) = ws.extensions.custom_editors.text_mode.get(&id).cloned() {
-        show_grid(ws, id, choice, window, cx);
+    if let Some((choice, _)) = ws.extensions.custom_editors.text_mode.get(&id) {
+        show_grid(ws, id, choice.clone(), window, cx);
     } else if can_toggle(ws) {
         request_text(ws, id, window, cx);
     }
@@ -107,7 +107,7 @@ pub(crate) fn refresh(
                     .any(|e| e.text_buffer && e.id == choice.editor)
         })
     };
-    tabs.text_mode.retain(|_, choice| offered(choice));
+    tabs.text_mode.retain(|_, (choice, _)| offered(choice));
     tabs.views.retain(|_, (view, _)| {
         view.read(cx)
             .text
@@ -156,10 +156,26 @@ pub(super) fn show_grid(
         cx.notify();
         return;
     }
+    let token = tabs.text_mode.remove(&id).and_then(|(old, token)| {
+        if old.extension == choice.extension && old.editor == choice.editor {
+            token
+        } else {
+            None
+        }
+    });
     tabs.remove(id);
     tabs.set_pending(path, choice);
     ws.activate_open_tab(id, window, cx);
     attach(ws, id, true, window, cx);
+    if let Some(token) = token
+        && let Some(view) = ws.extensions.custom_editors.view(id)
+    {
+        view.update(cx, |v, _| {
+            if let Some(text) = &mut v.text {
+                text.token = Some(token);
+            }
+        });
+    }
     cx.notify();
 }
 
@@ -173,7 +189,8 @@ pub(super) fn show_text(
     if let Some((view, _)) = tabs.views.remove(&id)
         && let Some(text) = &view.read(cx).text
     {
-        tabs.text_mode.insert(id, text.choice.clone());
+        tabs.text_mode
+            .insert(id, (text.choice.clone(), text.token.clone()));
         if ws.active_focused_doc_id() == Some(id) {
             ws.focus_active_editor(window, cx);
         }
@@ -199,7 +216,7 @@ pub(crate) fn render_bar(
     id: DocumentId,
     cx: &RenderCx<'_>,
 ) -> Option<AnyElement> {
-    let choice = ws.extensions.custom_editors.text_mode.get(&id)?.clone();
+    let choice = ws.extensions.custom_editors.text_mode.get(&id)?.0.clone();
     Some(
         div()
             .flex()

@@ -1,5 +1,5 @@
 //! Generate one host transaction per operation, using source rows even under a filter.
-use crate::grid::{Grid, display};
+use crate::grid::Grid;
 use crate::table::{self, CellChanges, Delimiter, SortOrder, TextEdit};
 use creso_extension_api::editors::{
     Cell, Changed, Effect, Input, InputParams, MAX_COLUMNS, Replacement, Selection, Transaction,
@@ -15,7 +15,7 @@ impl Block {
     fn check_size(&self, value_bytes: usize) -> Result<(), String> {
         let cells = self.rows.len().saturating_mul(self.columns.len());
         if cells > 256 * 1024
-            || cells.saturating_mul(value_bytes) > creso_extension_api::session::MAX_LINE
+            || cells.saturating_mul(value_bytes) > creso_extension_api::editors::transfer::LIMIT
         {
             return Err("Selection too large. Try a smaller block of cells.".into());
         }
@@ -238,11 +238,15 @@ impl Grid {
                 } else {
                     self.source(row).ok_or("Clear the filter before editing.")?
                 };
-                let current = self.table.value(&self.rope, record, col);
-                if current != display(&current) {
-                    return Err(
-                        "Use Edit as Text or paste to change long or multiline values.".into(),
-                    );
+                if text.len() > creso_extension_api::editors::MAX_CELL {
+                    return Err("Cell exceeds 1 MiB".into());
+                }
+                if self.cell_source == crate::grid::CellSource::Preview
+                    && !creso_extension_api::editors::valid_text(
+                        &self.table.value(&self.rope, record, col),
+                    )
+                {
+                    return Err("Update CresoEdit to edit long or multiline values.".into());
                 }
                 let changes = CellChanges::from([(record, [(col, text)].into())]);
                 self.propose(table::set_cells(&self.table, &self.rope, &changes))

@@ -14,6 +14,8 @@ mod input;
 mod keys;
 pub(crate) mod menu;
 mod model;
+#[cfg(test)]
+pub(crate) mod perf;
 mod prompt;
 mod queue;
 mod render;
@@ -73,7 +75,7 @@ pub(crate) struct CustomEditorTabs {
     /// Editor picked for a file that is opening, by path; taken when its tab is created.
     pending: HashMap<PathBuf, EditorChoice>,
     /// A text view keeps only its way back to the grid. No session or edit listener.
-    text_mode: HashMap<DocumentId, EditorChoice>,
+    text_mode: HashMap<DocumentId, (EditorChoice, Option<text::SavedView>)>,
     /// Binary files opened before the extension inventory loaded (a restored session); they
     /// open once it has (see [`binary::open_awaiting_inventory`]).
     awaiting_inventory: Vec<(PathBuf, workspace::Load)>,

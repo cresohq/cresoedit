@@ -38,6 +38,7 @@ pub(super) struct Harness {
 pub(super) enum OpenFile {
     /// A short Rust file.
     Main,
+    Grid,
     /// A long Rust file for scrolling.
     Long,
     /// A multi-megabyte Rust file, over the large-file limits (written only for this case).
@@ -115,6 +116,19 @@ impl Harness {
         let long = project.join("src/long.rs");
         let files = match open {
             OpenFile::Main => vec![main],
+            OpenFile::Grid => {
+                let path = project.join("data.csv");
+                write(
+                    &path,
+                    &format!(
+                        "name,value\n{}{},two\n{}",
+                        "one,two\n".repeat(10),
+                        "ü".repeat(1024),
+                        "one,two\n".repeat(5000)
+                    ),
+                );
+                vec![path]
+            }
             OpenFile::Long => vec![long],
             #[cfg(not(target_os = "linux"))]
             OpenFile::Large => {
@@ -345,7 +359,7 @@ pub(super) fn check(scenario: &str, counts: &Counts) {
 ///
 /// `HOME` alone does not say where the app writes: on Linux its folders follow the XDG
 /// variables first. So every folder the app resolves must lie in the sandbox too.
-fn sandbox_home() -> PathBuf {
+pub(super) fn sandbox_home() -> PathBuf {
     let home = std::env::var_os("HOME").map(PathBuf::from);
     let sandbox = std::env::var_os(SANDBOX_ENV).map(PathBuf::from);
     let app_dirs = [

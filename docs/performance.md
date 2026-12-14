@@ -6,17 +6,26 @@ CresoEdit's interface runs on [GPUI](https://www.gpui.rs/) and renders on the GP
 
 `./scripts/perf-check.sh` runs as part of `./scripts/check.sh` (and the CI test
 job). It boots a real workspace in headless GPUI test windows, with the Files
-sidebar and agent dock visible, and replays these scenarios (50 steps each):
+sidebar and agent dock visible, and replays these scenarios (normally 50 steps).
 
 | Scenario | What it does |
 | --- | --- |
 | `typing_single_pane` | Types into one editor |
+| `typing_unused_extension` | Installs Tables, checks that no editor session starts and compares with plain typing |
+| `typing_status_extension` | Types while the SDK counter refreshes its visible status once per character |
+| `scrolling_extension_grid` | Scrolls ten pages of 64 rows in a CSV tab |
+| `editing_extension_grid` | Moves down and commits two characters in each of ten cells |
 | `typing_split_panes` | Types into the left pane of a two-pane split |
 | `typing_with_git_sidebar` | Types with the Git sidebar open |
 | `moving_the_cursor` | Moves the cursor right |
 | `scrolling_the_editor` | Scrolls a 2,000-line file |
 | `scrolling_with_sticky_scroll` | Scrolls the same file with sticky scroll on and nested scopes |
 | `typing_with_sticky_scroll` | Types below pinned sticky scroll lines |
+
+The script builds Tables and the SDK `perf_status` example and registers them
+in temporary development folders. The harness drains GPUI until the requested
+page, committed revision or new counter value arrives. Each wait has an
+eight-second timeout. The harness stops the sessions and removes the folders.
 
 For each scenario it counts the `creso_render` spans per view and compares them
 exactly with `crates/creso-ui/perf-baseline.json` (on Linux:

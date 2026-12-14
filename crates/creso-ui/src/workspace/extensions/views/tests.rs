@@ -1,7 +1,23 @@
 use std::sync::Arc;
 
 use super::model::{ViewKey, ViewStatusItem};
+use super::{Context, CresoWorkspace, refresh_extension_view};
 use super::{ExtensionViews, TreeButton};
+
+#[cfg(test)]
+impl super::super::ExtensionSidebar {
+    pub(crate) fn perf_label(&self) -> Option<&str> {
+        self.views.status.first().map(|item| item.label.as_str())
+    }
+    pub(crate) fn perf_refresh(ws: &mut CresoWorkspace, cx: &Context<'_, CresoWorkspace>) {
+        if let Some(item) = ws.extensions.views.status.first().cloned() {
+            refresh_extension_view(ws, &item.key, cx);
+        }
+    }
+    pub(crate) fn stop_perf_views(&mut self) {
+        self.views.stop_all();
+    }
+}
 
 fn key(view: &str) -> ViewKey {
     ViewKey {

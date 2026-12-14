@@ -31,6 +31,7 @@ struct View {
 }
 
 pub(crate) struct Book {
+    full_cells: bool,
     recovery: bool,
     session: Session,
     active: usize,
@@ -40,7 +41,7 @@ pub(crate) struct Book {
 }
 
 impl Book {
-    pub(crate) fn open(path: &Path, recovery: bool) -> Result<Self, String> {
+    pub(crate) fn open(path: &Path, recovery: bool, full_cells: bool) -> Result<Self, String> {
         let book = Workbook::open(path).map_err(|e| e.to_string())?;
         let first = book
             .sheets()
@@ -48,6 +49,7 @@ impl Book {
             .position(|sheet| !sheet.hidden)
             .unwrap_or_default();
         let mut result = Self {
+            full_cells,
             recovery,
             session: Session::new(book),
             active: first,
@@ -160,6 +162,7 @@ impl Book {
 
     pub(crate) fn layout(&self) -> Layout {
         Layout {
+            cell_text: true,
             recovery_format: self.recovery.then(|| "workbook.v1".into()),
             columns: (self.view.first..self.view.first + self.width())
                 .map(|col| Column {
@@ -322,6 +325,14 @@ impl Book {
 
     pub(crate) fn request(&mut self, request: Incoming) -> Result<Reply, String> {
         match request.method.as_str() {
+            method::CELL_TEXT => {
+                let (r, c) = self.address(decode(request.params)?)?;
+                let value = self.session.info(self.active, r, c).input;
+                if value.len() > editors::MAX_CELL {
+                    return Err("Cell exceeds 1 MiB".into());
+                }
+                reply(&value)
+            }
             method::ROWS => reply(&self.rows(decode(request.params)?)),
             method::INPUT if self.recovery => reply(&self.record_input(decode(request.params)?)?),
             method::INPUT => reply(&self.input(decode(request.params)?)?),
@@ -334,7 +345,7 @@ impl Book {
                 if self.session.is_dirty() {
                     return Err("Save the workbook or discard edits before reloading.".into());
                 }
-                *self = Self::open(self.session.path(), self.recovery)?;
+                *self = Self::open(self.session.path(), self.recovery, self.full_cells)?;
                 reply(&self.layout())
             }
             _ => Err("Unsupported workbook method".into()),
