@@ -170,6 +170,7 @@ fn the_menu_target_reaches_the_command() -> Result<(), Box<dyn Error>> {
             path: "/p/notes".into(),
             is_folder: true,
         }),
+        item: None,
     })?;
     let request: serde_json::Value = serde_json::from_slice(&fs::read(&seen)?)?;
     assert_eq!(
@@ -181,6 +182,7 @@ fn the_menu_target_reaches_the_command() -> Result<(), Box<dyn Error>> {
         language: None,
         selection: None,
         target: None,
+        item: None,
     })?;
     let request: serde_json::Value = serde_json::from_slice(&fs::read(&seen)?)?;
     assert_eq!(request.pointer("/payload/target"), None);

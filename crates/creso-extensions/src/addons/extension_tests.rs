@@ -24,6 +24,7 @@ const fn request(command: &str) -> CommandRequest<'_> {
         language: Some("rs"),
         selection: Some("hidden"),
         target: None,
+        item: None,
     }
 }
 

@@ -246,6 +246,12 @@ impl CresoWorkspace {
         for entry in super::extensions::views::status_menu::status_menu_entries(self) {
             menu = menu.menu_with_check(entry.title, entry.shown, Box::new(entry.action));
         }
+        // Extension decoration sets, turned off for every file of the extension.
+        for (title, shown, action) in
+            crate::language_tools::decorations::decoration_menu_entries(self)
+        {
+            menu = menu.menu_with_check(title, shown, Box::new(action));
+        }
         menu.menu_with_check(
             "File Path",
             items.file_path,
@@ -385,6 +391,9 @@ impl CresoWorkspace {
         }))
         .on_action(cx.listener(|this, action, _, cx| {
             super::extensions::views::status_menu::toggle_extension_status_item(this, action, cx);
+        }))
+        .on_action(cx.listener(|this, action, _, cx| {
+            crate::language_tools::decorations::toggle_decoration_set(this, action, cx);
         }))
         .on_action(cx.listener(|this, _: &ToggleStatusBarFilePath, _, cx| {
             this.config.status_bar.file_path = !this.config.status_bar.file_path;

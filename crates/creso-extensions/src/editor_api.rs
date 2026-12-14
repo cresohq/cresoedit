@@ -26,6 +26,8 @@ pub struct CommandRequest<'a> {
     pub selection: Option<&'a str>,
     /// The Explorer item or tab the command was chosen from.
     pub target: Option<Target>,
+    /// Id of the clicked decoration item that ran the command.
+    pub item: Option<String>,
 }
 
 /// A command's requested effect. The editor validates and applies it.
@@ -235,6 +237,7 @@ mod tests {
                 language: Some("text"),
                 selection: Some("world"),
                 target: None,
+                item: None,
             })?,
             CommandEffect::ReplaceSelection {
                 text: "Hello".into()
@@ -251,6 +254,7 @@ mod tests {
                 language: None,
                 selection: None,
                 target: None,
+                item: None,
             }),
             Err(CommandError::Runtime(_))
         ));

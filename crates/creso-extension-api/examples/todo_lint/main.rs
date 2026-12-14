@@ -9,6 +9,12 @@
 //!
 //! Typing `@` (a trigger character) offers `TODO: ` and `FIXME: ` in place of the `@`, and
 //! Format Document removes trailing whitespace from every line.
+//!
+//! Go to Definition, Find References and Rename Symbol work on words within the file, and every
+//! line with a note gets a gutter flag and its note number as an inline hint (see
+//! [`navigation`]).
+
+mod navigation;
 
 use std::collections::HashMap;
 
@@ -27,6 +33,19 @@ const NOTES: [&str; 2] = ["TODO", "FIXME"];
 #[derive(Debug, Default)]
 struct TodoLint {
     texts: HashMap<Handle, String>,
+    /// Decoration sets the user turned off.
+    hidden: Vec<String>,
+}
+
+impl TodoLint {
+    /// The report for `text`: problems and the decoration sets the user did not turn off.
+    fn report(&self, text: &str) -> Report {
+        let sets = navigation::notes(text)
+            .into_iter()
+            .filter(|set| !self.hidden.contains(&set.id))
+            .collect();
+        Report::new(check(text)).with_decorations(sets)
+    }
 }
 
 impl TodoLint {
@@ -38,19 +57,44 @@ impl TodoLint {
             _ => {}
         }
         let handle = request.handle.ok_or("Expected a document handle")?;
+        let text = self.texts.get(&handle).map_or("", String::as_str);
+        match request.method.as_str() {
+            method::DEFINITION => {
+                return Ok(to_reply(&navigation::locate(text, &params(request)?, true)));
+            }
+            method::REFERENCES => {
+                return Ok(to_reply(&navigation::locate(
+                    text,
+                    &params(request)?,
+                    false,
+                )));
+            }
+            method::RENAME => {
+                let rename = params(request)?;
+                return Ok(to_reply(&navigation::rename(
+                    text,
+                    &rename,
+                    request.revision,
+                )));
+            }
+            _ => {}
+        }
         match request.method.as_str() {
             method::OPENED => {
                 let opened: OpenedParams = params(request)?;
                 let text = opened.text.unwrap_or_default();
-                let reply = to_reply(&Report::new(check(&text)));
+                self.hidden = opened.hidden_decorations;
+                let reply = to_reply(&self.report(&text));
                 self.texts.insert(handle, text);
                 Ok(reply)
             }
             method::CHANGED => {
                 let changed: ChangedParams = params(request)?;
-                let text = self.texts.entry(handle).or_default();
-                apply(text, changed)?;
-                Ok(to_reply(&Report::new(check(text))))
+                let mut text = self.texts.remove(&handle).unwrap_or_default();
+                let applied = apply(&mut text, changed);
+                let reply = applied.map(|()| to_reply(&self.report(&text)));
+                self.texts.insert(handle, text);
+                reply
             }
             // Nothing new on save: keep the problems already shown.
             method::SAVED => Ok(to_reply(&Report::default())),
@@ -224,6 +268,10 @@ fn main() -> std::io::Result<()> {
             language::HOVER_CAPABILITY,
             language::COMPLETION_CAPABILITY,
             language::FORMATTING_CAPABILITY,
+            language::DEFINITION_CAPABILITY,
+            language::REFERENCES_CAPABILITY,
+            language::RENAME_CAPABILITY,
+            language::DECORATIONS_CAPABILITY,
         ],
         TodoLint::default(),
     )

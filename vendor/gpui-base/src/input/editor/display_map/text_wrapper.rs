@@ -1633,8 +1633,8 @@ impl LineLayout {
             for (relative_offset, c) in chars {
                 if matches!(c, ' ' | '\t') {
                     let is_tab = c == '\t';
-                    let start_x = wrapped_line.x_for_index(relative_offset);
-                    let end_x = wrapped_line.x_for_index(relative_offset + c.len_utf8());
+                    // CresoEdit patch: the character's own cell, without inline hints after it.
+                    let (start_x, end_x) = wrapped_line.char_x_range(relative_offset, c.len_utf8());
                     // Center the indicator in the actual character's space
                     let x_position = if c == ' ' {
                         (start_x + end_x).half() - space_indicator_offset

@@ -197,6 +197,7 @@ impl CresoWorkspace {
                 crate::language_tools::problems::move_selection(self, delta, cx);
             }
             Some(ActiveModal::ThemePicker { .. }) => self.move_theme_selection(delta, window, cx),
+            Some(ActiveModal::Navigation(modal)) => modal.move_selection(delta, cx),
             _ => return false,
         }
         true
@@ -241,6 +242,7 @@ impl CresoWorkspace {
                 ActiveModal::ColorPicker { .. }
                 | ActiveModal::RunTask { .. }
                 | ActiveModal::Problems { .. }
+                | ActiveModal::Navigation(_)
                 | ActiveModal::ThemePicker { .. }
                 | ActiveModal::CreateBranch(_)
                 | ActiveModal::RenameAgentChat { .. }
@@ -293,6 +295,7 @@ impl CresoWorkspace {
                 ActiveModal::ThemePicker { .. }
                 | ActiveModal::RunTask { .. }
                 | ActiveModal::Problems { .. }
+                | ActiveModal::Navigation(_)
                 | ActiveModal::LocalHistory(_)
                 | ActiveModal::CreateBranch(_)
                 | ActiveModal::RenameAgentChat { .. }

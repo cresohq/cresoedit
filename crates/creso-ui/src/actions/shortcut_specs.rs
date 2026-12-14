@@ -82,6 +82,23 @@ const fn motion(
     }
 }
 
+/// An editor command bound in text editors.
+const fn editor_spec(
+    id: &'static str,
+    label: &'static str,
+    default_keys: &'static [&'static str],
+    build_action: fn() -> Box<dyn Action>,
+) -> ShortcutSpec {
+    ShortcutSpec {
+        id,
+        category: "Editor",
+        label,
+        default_keys,
+        contexts: CTX_EDITOR,
+        build_action,
+    }
+}
+
 /// [`motion`] with the action's type.
 macro_rules! motion {
     ($id:literal, $label:literal, $keys:expr, $action:ident) => {
@@ -314,22 +331,18 @@ pub(crate) const SHORTCUT_SPECS: &[ShortcutSpec] = &[
         contexts: CTX_EDITOR_MODE,
         build_action: || Box::new(SelectAllOccurrences),
     },
-    ShortcutSpec {
-        id: "add_cursor_above",
-        category: "Editor",
-        label: "Add Cursor Above",
-        default_keys: &["secondary-alt-up"],
-        contexts: CTX_EDITOR,
-        build_action: || Box::new(AddCursorAbove),
-    },
-    ShortcutSpec {
-        id: "add_cursor_below",
-        category: "Editor",
-        label: "Add Cursor Below",
-        default_keys: &["secondary-alt-down"],
-        contexts: CTX_EDITOR,
-        build_action: || Box::new(AddCursorBelow),
-    },
+    editor_spec(
+        "add_cursor_above",
+        "Add Cursor Above",
+        &["secondary-alt-up"],
+        || Box::new(AddCursorAbove),
+    ),
+    editor_spec(
+        "add_cursor_below",
+        "Add Cursor Below",
+        &["secondary-alt-down"],
+        || Box::new(AddCursorBelow),
+    ),
     ShortcutSpec {
         id: "edit_with_agent",
         category: "Editor",
@@ -338,14 +351,12 @@ pub(crate) const SHORTCUT_SPECS: &[ShortcutSpec] = &[
         contexts: CTX_GLOBAL_AND_EDITOR,
         build_action: || Box::new(EditWithAgent),
     },
-    ShortcutSpec {
-        id: "format_document",
-        category: "Editor",
-        label: "Format Document",
-        default_keys: &["alt-shift-f"],
-        contexts: CTX_EDITOR,
-        build_action: || Box::new(FormatDocument),
-    },
+    editor_spec(
+        "format_document",
+        "Format Document",
+        &["alt-shift-f"],
+        || Box::new(FormatDocument),
+    ),
     ShortcutSpec {
         id: "fold",
         category: "Editor",
@@ -378,38 +389,33 @@ pub(crate) const SHORTCUT_SPECS: &[ShortcutSpec] = &[
         contexts: CTX_EDITOR_MODE,
         build_action: || Box::new(UnfoldAll),
     },
-    ShortcutSpec {
-        id: "toggle_line_comment",
-        category: "Editor",
-        label: "Toggle Line Comment",
-        default_keys: &["secondary-/", "secondary-shift-/", "secondary-shift-7"],
-        contexts: CTX_EDITOR,
-        build_action: || Box::new(ToggleLineComment),
-    },
-    ShortcutSpec {
-        id: "go_to_definition",
-        category: "Editor",
-        label: "Go to Definition",
-        default_keys: &["f12"],
-        contexts: CTX_EDITOR,
-        build_action: || Box::new(GoToDefinition),
-    },
-    ShortcutSpec {
-        id: "edit_color_at_cursor",
-        category: "Editor",
-        label: "Edit Color Under Cursor",
-        default_keys: &["secondary-shift-c"],
-        contexts: CTX_EDITOR,
-        build_action: || Box::new(EditColorAtCursor),
-    },
-    ShortcutSpec {
-        id: "show_completions",
-        category: "Editor",
-        label: "Trigger Suggest",
-        default_keys: &["ctrl-space"],
-        contexts: CTX_EDITOR,
-        build_action: || Box::new(ShowCompletions),
-    },
+    editor_spec(
+        "toggle_line_comment",
+        "Toggle Line Comment",
+        &["secondary-/", "secondary-shift-/", "secondary-shift-7"],
+        || Box::new(ToggleLineComment),
+    ),
+    editor_spec("go_to_definition", "Go to Definition", &["f12"], || {
+        Box::new(GoToDefinition)
+    }),
+    editor_spec("find_references", "Find References", &["shift-f12"], || {
+        Box::new(crate::language_tools::navigation::FindReferences)
+    }),
+    editor_spec("rename_symbol", "Rename Symbol", &["f2"], || {
+        Box::new(crate::language_tools::navigation::RenameSymbol)
+    }),
+    editor_spec(
+        "edit_color_at_cursor",
+        "Edit Color Under Cursor",
+        &["secondary-shift-c"],
+        || Box::new(EditColorAtCursor),
+    ),
+    editor_spec(
+        "show_completions",
+        "Trigger Suggest",
+        &["ctrl-space"],
+        || Box::new(ShowCompletions),
+    ),
     ShortcutSpec {
         id: "find_in_file",
         category: "Editor",
@@ -418,38 +424,24 @@ pub(crate) const SHORTCUT_SPECS: &[ShortcutSpec] = &[
         contexts: CTX_GLOBAL,
         build_action: || Box::new(Search),
     },
-    ShortcutSpec {
-        id: "move_line_up",
-        category: "Editor",
-        label: "Move Line Up",
-        default_keys: &["alt-up"],
-        contexts: CTX_EDITOR,
-        build_action: || Box::new(MoveLineUp),
-    },
-    ShortcutSpec {
-        id: "move_line_down",
-        category: "Editor",
-        label: "Move Line Down",
-        default_keys: &["alt-down"],
-        contexts: CTX_EDITOR,
-        build_action: || Box::new(MoveLineDown),
-    },
-    ShortcutSpec {
-        id: "duplicate_line_up",
-        category: "Editor",
-        label: "Duplicate Line Up",
-        default_keys: &["alt-shift-up"],
-        contexts: CTX_EDITOR,
-        build_action: || Box::new(DuplicateLineUp),
-    },
-    ShortcutSpec {
-        id: "duplicate_line_down",
-        category: "Editor",
-        label: "Duplicate Line Down",
-        default_keys: &["alt-shift-down"],
-        contexts: CTX_EDITOR,
-        build_action: || Box::new(DuplicateLineDown),
-    },
+    editor_spec("move_line_up", "Move Line Up", &["alt-up"], || {
+        Box::new(MoveLineUp)
+    }),
+    editor_spec("move_line_down", "Move Line Down", &["alt-down"], || {
+        Box::new(MoveLineDown)
+    }),
+    editor_spec(
+        "duplicate_line_up",
+        "Duplicate Line Up",
+        &["alt-shift-up"],
+        || Box::new(DuplicateLineUp),
+    ),
+    editor_spec(
+        "duplicate_line_down",
+        "Duplicate Line Down",
+        &["alt-shift-down"],
+        || Box::new(DuplicateLineDown),
+    ),
     ShortcutSpec {
         id: "toggle_soft_wrap",
         category: "Editor",

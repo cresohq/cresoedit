@@ -1432,7 +1432,11 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
             let line_first_display_row = state.display_map.buffer_line_to_display_row(row);
             if let Some(vi) = visible_buffer_lines.iter().position(|&bl| bl == row) {
                 let line = &lines[vi];
-                let line_start = last_layout.visible_line_byte_offsets[vi];
+                let line_start = last_layout
+                .visible_line_byte_offsets
+                .get(vi)
+                .copied()
+                .unwrap_or_default();
                 let local = offset.saturating_sub(line_start);
                 if let Some(pos) = line.position_for_index(local, last_layout, affinity) {
                     let sub_row = if f32::from(line_height) > 0.0 {
@@ -3211,6 +3215,8 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
         runs: &[TextRun],
         bg_segments: &[(Range<usize>, Hsla)],
         whitespace_indicators: Option<WhitespaceIndicators>,
+        // CresoEdit patch: the inline hints of the visible lines, `None` without any.
+        inline_hints: Option<&crate::input::inline_hints::LayoutHints>,
         window: &mut Window,
     ) -> Vec<LineLayout> {
         let is_single_line = state.is_single_line();
@@ -3317,6 +3323,12 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
                 .display_map
                 .buffer_line_to_display_row_range(buffer_line)
                 .map(|rows| rows.start);
+            // CresoEdit patch: the inline hints of this line, if any.
+            let line_start = last_layout.visible_line_byte_offsets[vi];
+            let line_hints = inline_hints
+                .map(|hints| (hints, hints.for_line(line_start, line_text.len())))
+                .filter(|(_, line_hints)| !line_hints.is_empty());
+            let row_count = line_item.wrapped_lines.len();
 
             for (row, range) in line_item.wrapped_lines.iter().enumerate() {
                 let near_viewport = row == 0
@@ -3346,6 +3358,27 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
                 expand_tabs(&mut shaped_line, tab_stop);
 
                 line_has_background |= has_background(&line_runs);
+                // CresoEdit patch: a row with inline hints opens a gap for each.
+                if let Some((hints, line_hints)) = line_hints {
+                    let placed = hints.place_row(
+                        line_hints,
+                        line_start,
+                        &line_text,
+                        range.clone(),
+                        row + 1 == row_count,
+                        font_size,
+                        window,
+                    );
+                    if !placed.is_empty() {
+                        line_has_background |= placed.iter().any(|hint| hint.background.is_some());
+                        wrapped_lines.push(InputLine::hinted(
+                            shaped_line,
+                            placed,
+                            crate::input::inline_hints::hint_padding(font_size),
+                        ));
+                        continue;
+                    }
+                }
                 wrapped_lines.push(InputLine::from(shaped_line));
             }
 
@@ -4191,6 +4224,22 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
             .deferred_scroll_offset
             .map_or_else(|| state.scroll_handle.offset().x, |offset| offset.x);
         let text_window = Self::text_window(&state, scroll_x, text_width, window);
+        // CresoEdit patch: inline hints, asked for the visible lines of a code editor only.
+        let inline_hints = state
+            .extras
+            .inline_hint_provider()
+            .filter(|_| {
+                state.is_multi_line() && !state.masked && !state.tokens_visible() && !is_empty
+            })
+            .and_then(|provider| {
+                crate::input::inline_hints::LayoutHints::query(
+                    provider.as_ref(),
+                    &state.text,
+                    &last_layout.visible_buffer_lines,
+                    style.font(),
+                    cx,
+                )
+            });
         let mut lines = Self::layout_lines(
             &state,
             &display_text,
@@ -4201,6 +4250,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
             &runs,
             &document_colors,
             whitespace_indicators.clone(),
+            inline_hints.as_ref(),
             window,
         );
         // A text area starts each paragraph at the edge it reads from, the way
@@ -4428,6 +4478,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
                     &runs,
                     &document_colors,
                     whitespace_indicators,
+                    inline_hints.as_ref(),
                     window,
                 );
                 for line in &mut lines {

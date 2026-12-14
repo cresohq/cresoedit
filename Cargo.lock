@@ -1851,6 +1851,7 @@ dependencies = [
  "jiff",
  "proptest",
  "ring",
+ "ropey",
  "rustix 1.1.6",
  "semver",
  "serde",

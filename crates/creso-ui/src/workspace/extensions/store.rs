@@ -28,6 +28,7 @@ use gpui_kit::{
 
 use super::super::CresoWorkspace;
 use super::panel::{extension_row, message};
+pub(crate) use commands::CommandOrigin;
 pub(super) use commands::run as run_command;
 pub(super) use developer::{load_extension_folder, render_url_field, toggle_url_field};
 pub(super) use filter::matches_query;
@@ -365,6 +366,22 @@ impl CresoWorkspace {
         cx.notify();
     }
 
+    /// Runs `command` of `addon_id` for a click on the decoration item `item`.
+    pub(crate) fn run_addon_command_for_item(
+        &mut self,
+        addon_id: &str,
+        command: String,
+        item: String,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let origin = commands::CommandOrigin {
+            target: None,
+            item: Some(item),
+        };
+        commands::run(self, addon_id, command, origin, false, window, cx);
+    }
+
     pub(crate) fn run_addon_command(
         &mut self,
         addon_id: &str,
@@ -372,7 +389,15 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        commands::run(self, addon_id, command, None, true, window, cx);
+        commands::run(
+            self,
+            addon_id,
+            command,
+            commands::CommandOrigin::default(),
+            true,
+            window,
+            cx,
+        );
     }
 
     pub(super) fn render_addons(&self, filter: &str, cx: &Context<'_, Self>) -> (Div, bool) {

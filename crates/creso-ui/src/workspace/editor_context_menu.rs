@@ -103,6 +103,7 @@ pub(crate) fn with_editor_context_menu(
             Some(workspace) => {
                 let ws = workspace.read(cx);
                 let menu = crate::language_tools::fixes::add_fix_items(ws, menu, doc_id, &range);
+                let menu = crate::language_tools::navigation::add_menu_items(ws, menu, doc_id);
                 add_editor_commands(ws, menu, doc_id, !range.is_empty())
             }
             None => menu,

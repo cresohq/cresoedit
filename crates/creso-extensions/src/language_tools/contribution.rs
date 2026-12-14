@@ -16,6 +16,10 @@ const ANY_FILE: &str = "*";
 /// A `[[language_tools]]` entry of a package manifest (`kind = "extension"`).
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each flag is a flat manifest key; serde flatten cannot group them with deny_unknown_fields"
+)]
 pub struct LanguageToolContribution {
     /// Id local to the package, sent when a file opens.
     pub id: String,
@@ -39,6 +43,18 @@ pub struct LanguageToolContribution {
     /// files the user's color allowlist allows; its problems are ignored.
     #[serde(default)]
     pub colors: bool,
+    /// Whether the tool answers Go to Definition (`language.definition`).
+    #[serde(default)]
+    pub definition: bool,
+    /// Whether the tool answers Find References (`language.references`).
+    #[serde(default)]
+    pub references: bool,
+    /// Whether the tool answers Rename Symbol (`language.rename`).
+    #[serde(default)]
+    pub rename: bool,
+    /// Whether the tool publishes editor decorations (`language.decorations`).
+    #[serde(default)]
+    pub decorations: bool,
 }
 
 impl LanguageToolContribution {
@@ -59,6 +75,12 @@ impl LanguageToolContribution {
         if let Some(file) = self.files.iter().find(|file| !valid_file_type(file)) {
             return Err(format!(
                 "invalid file type “{file}” for language tool “{}”",
+                self.id
+            ));
+        }
+        if self.colors && (self.definition || self.references || self.rename || self.decorations) {
+            return Err(format!(
+                "color tool “{}” cannot also offer navigation or decorations; declare a second tool",
                 self.id
             ));
         }
@@ -153,6 +175,10 @@ mod tests {
             trigger_characters: Vec::new(),
             formatting: false,
             colors: false,
+            definition: false,
+            references: false,
+            rename: false,
+            decorations: false,
         }
     }
 
@@ -203,6 +229,18 @@ mod tests {
     }
 
     #[test]
+    fn color_tools_offer_no_navigation_or_decorations() {
+        let mut colors = tool(&["*"]);
+        colors.colors = true;
+        assert!(colors.validate().is_ok());
+        colors.decorations = true;
+        assert!(colors.validate().is_err());
+        colors.decorations = false;
+        colors.rename = true;
+        assert!(colors.validate().is_err());
+    }
+
+    #[test]
     fn text_defaults_to_the_visible_lines() -> Result<(), toml::de::Error> {
         let parsed: LanguageToolContribution = toml::from_str("id = \"lint\"\nfiles = [\"md\"]")?;
         assert_eq!(parsed.text, TextScope::Visible);
@@ -211,7 +249,12 @@ mod tests {
             "id = \"fmt\"\nfiles = [\"md\"]\ncompletion = true\ntrigger_characters = [\".\"]\nformatting = true\ncolors = true",
         )?;
         assert!(parsed.completion && parsed.formatting && parsed.colors);
+        assert!(!parsed.definition && !parsed.references && !parsed.rename && !parsed.decorations);
         assert_eq!(parsed.trigger_characters, ["."]);
+        let parsed: LanguageToolContribution = toml::from_str(
+            "id = \"nav\"\nfiles = [\"md\"]\ndefinition = true\nreferences = true\nrename = true\ndecorations = true",
+        )?;
+        assert!(parsed.definition && parsed.references && parsed.rename && parsed.decorations);
         Ok(())
     }
 }

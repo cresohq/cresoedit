@@ -428,6 +428,11 @@ impl crate::input::InputExtras for super::EditorExtras {
         self.visible_style_provider.clone()
     }
 
+    // CresoEdit patch: inline hints.
+    fn inline_hint_provider(&self) -> Option<std::rc::Rc<dyn crate::input::InlineHintProvider>> {
+        self.inline_hint_provider.clone()
+    }
+
     fn semantic_token_styles(
         &self,
         text: &ropey::Rope,

@@ -24,13 +24,17 @@
 //! The host applies a fix as one undo step, and only while the text is still at the revision
 //! the fix was reported for.
 //!
-//! Tools may also offer completions and format documents (see [`assist`]) and report color
-//! literals that the host shows as swatches with a color picker (see [`colors`]).
+//! Tools may also offer completions and format documents (see [`assist`]), report color
+//! literals that the host shows as swatches with a color picker (see [`colors`]), answer Go to
+//! Definition, Find References and Rename Symbol (see [`navigation`]) and decorate the editor
+//! with gutter icons, highlights, underlines and inline hints (see [`decorations`]).
 //!
 //! All ranges and offsets are UTF-8 byte offsets; both ends must be character boundaries.
 
 pub mod assist;
 pub mod colors;
+pub mod decorations;
+pub mod navigation;
 
 use std::ops::Range;
 
@@ -44,6 +48,11 @@ pub use self::assist::{
 };
 pub use self::colors::{
     COLORS_CAPABILITY, ColorDecoration, FormatColorParams, FormattedColor, MAX_COLORS,
+};
+pub use self::decorations::{DECORATIONS_CAPABILITY, DecorationItems, DecorationSet};
+pub use self::navigation::{
+    DEFINITION_CAPABILITY, FileEdit, Location, Locations, PositionParams, REFERENCES_CAPABILITY,
+    RENAME_CAPABILITY, RenameParams, WorkspaceEdit,
 };
 
 /// Capability name in the session handshake; every language tool supports it.
@@ -87,6 +96,12 @@ pub mod method {
     /// A new color for a literal: [`super::FormatColorParams`] → `null` or
     /// [`super::FormattedColor`].
     pub const FORMAT_COLOR: &str = "language.format-color";
+    /// Go to Definition: [`super::PositionParams`] → `null` or [`super::Locations`].
+    pub const DEFINITION: &str = "language.definition";
+    /// Find References: [`super::PositionParams`] → `null` or [`super::Locations`].
+    pub const REFERENCES: &str = "language.references";
+    /// Rename Symbol: [`super::RenameParams`] → `null` or [`super::WorkspaceEdit`].
+    pub const RENAME: &str = "language.rename";
 }
 
 /// What text a tool receives, from its `text` field in the manifest.
@@ -126,6 +141,10 @@ pub struct OpenedParams {
     /// The visible lines, for [`TextScope::Visible`] tools.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub visible: Option<Excerpt>,
+    /// Ids of the decoration sets the user turned off for this extension: the host does not
+    /// draw them, so the tool may skip them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hidden_decorations: Vec<String>,
 }
 
 /// One edit, in order: replace `range` of the text before this edit with `new_len` bytes.
@@ -244,6 +263,11 @@ pub struct Report {
     /// replacing earlier ones (tools with `colors = true`). `None` keeps the current colors.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub colors: Option<Vec<ColorDecoration>>,
+    /// Decoration sets of the document at the request's revision (tools with
+    /// `decorations = true`). Each replaces the set with the same id; an empty set removes it;
+    /// sets not named stay. `None` keeps every set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decorations: Option<Vec<DecorationSet>>,
 }
 
 impl Report {
@@ -252,6 +276,7 @@ impl Report {
         Self {
             diagnostics: Some(diagnostics),
             colors: None,
+            decorations: None,
         }
     }
 
@@ -260,7 +285,15 @@ impl Report {
         Self {
             diagnostics: None,
             colors: Some(colors),
+            decorations: None,
         }
+    }
+
+    /// Adds decoration sets to the report.
+    #[must_use]
+    pub fn with_decorations(mut self, sets: Vec<DecorationSet>) -> Self {
+        self.decorations = Some(sets);
+        self
     }
 
     /// Checks every limit for a document of `length` bytes. Character boundaries are checked by
@@ -271,6 +304,9 @@ impl Report {
     pub fn validate(&self, length: usize) -> Result<(), &'static str> {
         if let Some(colors) = &self.colors {
             colors::validate_colors(colors, length)?;
+        }
+        if let Some(sets) = &self.decorations {
+            decorations::validate_sets(sets, length)?;
         }
         let Some(diagnostics) = &self.diagnostics else {
             return Ok(());

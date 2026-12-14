@@ -5,7 +5,7 @@
 use gpui_kit::TestAppContext;
 
 use super::super::fixture::{Harness, OpenFile, check};
-use super::{STEPS, type_characters};
+use super::{STEPS, scroll_editor, type_characters};
 
 #[gpui_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
@@ -58,4 +58,49 @@ fn typing_with_color_tool(cx: &mut TestAppContext) {
     if !super::super::baseline::update_requested() {
         check("typing_single_pane", &counts);
     }
+}
+
+/// Typing with a few thousand decorations: gutter icons and hints are asked for the visible rows
+/// only and move with the text, so typing keeps the ordinary typing budget.
+#[gpui_kit::test]
+#[ignore = "run through scripts/perf-check.sh"]
+fn typing_with_decorations(cx: &mut TestAppContext) {
+    let harness = Harness::boot("typing_with_decorations", OpenFile::Long, cx);
+    let before = attach_decorations(&harness, cx);
+    harness.focus_editor(cx);
+    let counts = harness.measure(cx, type_characters);
+    assert!(harness.focused_text(cx).starts_with(&"a".repeat(STEPS)));
+    let after = harness.read_workspace(cx, |workspace, _| {
+        crate::language_tools::perf::focused_decorations(workspace)
+    });
+    assert_eq!(after, before, "typing lost decorations");
+    if !super::super::baseline::update_requested() {
+        check("typing_single_pane", &counts);
+    }
+}
+
+/// Scrolling through a few thousand decorations keeps the ordinary scrolling budget.
+#[gpui_kit::test]
+#[ignore = "run through scripts/perf-check.sh"]
+fn scrolling_with_decorations(cx: &mut TestAppContext) {
+    let harness = Harness::boot("scrolling_with_decorations", OpenFile::Long, cx);
+    attach_decorations(&harness, cx);
+    let counts = harness.measure(cx, scroll_editor);
+    assert!(
+        counts.get("editor_pane").copied().unwrap_or(0) > 0,
+        "the scroll did not reach the editor: {counts:?}"
+    );
+    if !super::super::baseline::update_requested() {
+        check("scrolling_the_editor", &counts);
+    }
+}
+
+fn attach_decorations(harness: &Harness, cx: &TestAppContext) -> usize {
+    let mut attached = None;
+    harness.update_workspace(cx, |workspace, _, cx| {
+        attached = crate::language_tools::perf::attach_fake_decorations(workspace, cx);
+    });
+    let count = attached.unwrap_or(0);
+    assert!(count > 1_000, "only {count} decorations");
+    count
 }

@@ -65,6 +65,7 @@ fn run(addon: &InstalledAddon) -> Result<String, Box<dyn Error>> {
         language: None,
         selection: None,
         target: None,
+        item: None,
     };
     match runtime.run(&request)? {
         CommandOutcome::Editor(CommandEffect::Message { text }) => Ok(text),

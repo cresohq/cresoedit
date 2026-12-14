@@ -64,6 +64,7 @@ fn opened(text: &str) -> Result<HostMessage, Box<dyn Error>> {
         length: text.len(),
         text: Some(text.into()),
         visible: None::<Excerpt>,
+        hidden_decorations: Vec::new(),
     };
     Ok(request(1, method::OPENED, 1, serde_json::to_value(params)?))
 }

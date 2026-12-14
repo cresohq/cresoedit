@@ -59,6 +59,9 @@ struct ShareableConfig<'a> {
     symbol_completions: bool,
     bracket_pair_colors: bool,
     extension_language_tools: bool,
+    extension_decorations: bool,
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    extension_decorations_hidden: &'a BTreeSet<String>,
     surround_selection: bool,
     sticky_scroll: bool,
     sticky_scroll_max_lines: usize,
@@ -184,6 +187,8 @@ impl<'a> ShareableConfig<'a> {
             symbol_completions: config.symbol_completions,
             bracket_pair_colors: config.bracket_pair_colors,
             extension_language_tools: config.extension_language_tools,
+            extension_decorations: config.extension_decorations,
+            extension_decorations_hidden: &config.extension_decorations_hidden,
             surround_selection: config.surround_selection,
             sticky_scroll: config.sticky_scroll,
             sticky_scroll_max_lines: config.sticky_scroll_max_lines,

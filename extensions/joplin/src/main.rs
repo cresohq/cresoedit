@@ -82,6 +82,7 @@ mod tests {
             id: "anything".into(),
             selection: None,
             target: None,
+            item: None,
         });
         assert!(matches!(effect, Effect::Error { .. }));
     }

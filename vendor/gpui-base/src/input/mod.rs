@@ -35,6 +35,9 @@ mod indent;
 // CresoEdit patch: indent guide layout (blank-line bridging, active block).
 #[path = "editor/indent_guides.rs"]
 mod indent_guides;
+// CresoEdit patch: inline hints between the bytes of a row.
+#[path = "editor/inline_hints.rs"]
+mod inline_hints;
 #[path = "base/inline_tokens.rs"]
 mod inline_tokens;
 mod input;
@@ -159,6 +162,8 @@ pub use ropey::Rope;
 pub use search::{SearchMatcher, SearchQueryMatcher, SearchSession};
 pub use spacers::{Spacer, SpacerProvider};
 pub use visible_styles::VisibleStyleProvider;
+// CresoEdit patch: inline hints.
+pub use inline_hints::{InlineHint, InlineHintHit, InlineHintProvider, InlineHintSide};
 pub use spelling::{CorrectSpelling, LearnSpelling, Misspelling, SpellChecker};
 pub use state::*;
 pub use sticky_scroll::{

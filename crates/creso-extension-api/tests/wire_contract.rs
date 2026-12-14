@@ -239,6 +239,7 @@ fn command_targets_are_optional_on_the_wire() -> Result<(), serde_json::Error> {
         id: "about".into(),
         selection: None,
         target: None,
+        item: None,
     })?;
     assert_eq!(
         plain,
@@ -252,6 +253,7 @@ fn command_targets_are_optional_on_the_wire() -> Result<(), serde_json::Error> {
                 path: "/p/README.md".into(),
                 is_folder: false,
             }),
+            item: None,
         },
         &json!({
             "type": "command",
@@ -264,5 +266,81 @@ fn command_targets_are_optional_on_the_wire() -> Result<(), serde_json::Error> {
     let old: Event =
         serde_json::from_value(json!({"type": "command", "id": "x", "selection": null}))?;
     assert!(matches!(old, Event::Command { target: None, .. }));
+    Ok(())
+}
+
+#[test]
+fn navigation_and_decorations_use_the_documented_wire_format() -> Result<(), serde_json::Error> {
+    use creso_extension_api::editors::Replacement;
+    use creso_extension_api::extension::Event;
+    use creso_extension_api::language::decorations::{HintSide, InlineHint, Tone};
+    use creso_extension_api::language::{
+        DECORATIONS_CAPABILITY, DecorationItems, DecorationSet, FileEdit, Location, Locations,
+        RenameParams, WorkspaceEdit,
+    };
+    assert_wire(
+        &Locations {
+            items: vec![Location {
+                path: "/p/a.rs".into(),
+                range: 4..9,
+            }],
+            origin: Some(1..3),
+        },
+        &json!({"items": [{"path": "/p/a.rs", "range": {"start": 4, "end": 9}}],
+                "origin": {"start": 1, "end": 3}}),
+    )?;
+    assert_wire(
+        &RenameParams {
+            tool: "t".into(),
+            path: "/p/a.rs".into(),
+            offset: 2,
+            new_name: "total".into(),
+        },
+        &json!({"tool": "t", "path": "/p/a.rs", "offset": 2, "new_name": "total"}),
+    )?;
+    assert_wire(
+        &WorkspaceEdit {
+            files: vec![FileEdit {
+                path: "/p/a.rs".into(),
+                revision: Some(3),
+                edits: vec![Replacement {
+                    range: 0..1,
+                    text: "x".into(),
+                }],
+            }],
+        },
+        &json!({"files": [{"path": "/p/a.rs", "revision": 3,
+                "edits": [{"range": {"start": 0, "end": 1}, "text": "x"}]}]}),
+    )?;
+    assert_wire(
+        &Report::default().with_decorations(vec![DecorationSet {
+            id: "types".into(),
+            title: None,
+            command: None,
+            items: DecorationItems::InlineHint(vec![InlineHint {
+                offset: 5,
+                text: ": i32".into(),
+                side: HintSide::After,
+                tone: Tone::Muted,
+                tooltip: None,
+                id: Some("h1".into()),
+            }]),
+        }]),
+        &json!({"decorations": [{"id": "types", "kind": "inline_hint", "items": [
+            {"offset": 5, "text": ": i32", "side": "after", "tone": "muted", "id": "h1"}]}]}),
+    )?;
+    assert_eq!(method::DEFINITION, "language.definition");
+    assert_eq!(method::REFERENCES, "language.references");
+    assert_eq!(method::RENAME, "language.rename");
+    assert_eq!(DECORATIONS_CAPABILITY, "language.decorations");
+    assert_wire(
+        &Event::Command {
+            id: "open-note".into(),
+            selection: None,
+            target: None,
+            item: Some("todo-3".into()),
+        },
+        &json!({"type": "command", "id": "open-note", "selection": null, "item": "todo-3"}),
+    )?;
     Ok(())
 }

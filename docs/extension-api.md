@@ -438,7 +438,7 @@ python3 scripts/package-addon.py \
   target/addons --native target/debug/examples/todo_lint
 ```
 
-Install the ZIP and open a Markdown, text or Rust file. `TODO` and `FIXME` notes are marked, and trailing spaces get a warning with the quick fix **Remove trailing whitespace**. Hovering the text after a note shows the extension's own Markdown hover. Typing `@` offers `TODO: ` and `FIXME: `, and **Format Document** removes trailing whitespace.
+Install the ZIP and open a Markdown, text or Rust file. `TODO` and `FIXME` notes are marked, and trailing spaces get a warning with the quick fix **Remove trailing whitespace**. Hovering the text after a note shows the extension's own Markdown hover. Typing `@` offers `TODO: ` and `FIXME: `, and **Format Document** removes trailing whitespace. Lines with a note get a flag in the gutter and the note's number after it. F12, Shift+F12 and F2 go to, list and rename a word within the file.
 
 Declare up to 16 `[[language_tools]]` (`kind = "extension"`):
 
@@ -451,11 +451,17 @@ completion = true                        # optional: answers language.complete
 trigger_characters = ["@"]               # optional, up to 8 single non-word characters
 formatting = true                        # optional: answers language.format
 colors = true                            # optional: a color tool (see Colors below)
+definition = true                        # optional: answers language.definition
+references = true                        # optional: answers language.references
+rename = true                            # optional: answers language.rename
+decorations = true                       # optional: publishes decoration sets
 ```
+
+A color tool cannot also declare `definition`, `references`, `rename` or `decorations`; declare a second tool for them.
 
 A `full` tool receives the whole text when a file opens (files over 2 MiB are skipped) and the inserted text of every edit. A `visible` tool receives only the lines around the viewport, again after each change or scroll, and edits as ranges without text. Prefer `visible` when the tool can work line by line.
 
-**Lifecycle.** Installing a package starts nothing. When the first matching file opens, CresoEdit starts one session per window with purpose `language-tools` and capability `language.diagnostics`, plus `language.hover`, `language.completion`, `language.formatting` and `language.colors` if the package supports them. Each open file becomes a [handle](#session-protocol-v1-foundation). The session ends when the last matching file closes, the extension is disabled, or the user turns off **Settings → Editor → Extension language tools**. Serve it with `session::serve(&[language::CAPABILITY], service)` and the [language types](../crates/creso-extension-api/src/language.rs):
+**Lifecycle.** Installing a package starts nothing. When the first matching file opens, CresoEdit starts one session per window with purpose `language-tools` and capability `language.diagnostics`, plus `language.hover`, `language.completion`, `language.formatting`, `language.colors`, `language.definition`, `language.references`, `language.rename` and, while **Settings → Editor → Extension decorations** is on, `language.decorations` if the package supports them. Each open file becomes a [handle](#session-protocol-v1-foundation). The session ends when the last matching file closes, the extension is disabled, or the user turns off **Settings → Editor → Extension language tools**. Serve it with `session::serve(&[language::CAPABILITY], service)` and the [language types](../crates/creso-extension-api/src/language.rs):
 
 | Request | Parameters | Answer |
 |---|---|---|
@@ -478,6 +484,25 @@ Completion and formatting requests carry the file's handle and revision when the
 **Colors.** A tool with `colors = true` reports color literals, and CresoEdit draws a swatch before each one in the visible lines, shows the color under the cursor in the status bar and opens a color picker on a click or **Edit Color Under Cursor**. The [Color Picker](../extensions/color-picker/src/main.rs) is one ([manifest](../extensions/color-picker/extension.toml)). A color tool follows a file next to a problem tool, but only while **Settings → Editor → Color picker file extensions** allows its type (empty allows every file); `files = ["*"]` matches every file, so the user's list decides. No session starts while no allowed file is open. Declare `language.colors` next to `language.diagnostics` and answer every report with `Report::colors(...)`: `colors` holds every literal of the file at the request's revision, at most 8192, sorted and non-overlapping, each a non-empty range of at most 16 KiB with `rgba` bytes. `colors: null` keeps the current ones. Until the next report, an edit moves the colors after it and hides the ones it touches. CresoEdit redraws only when a report changes the colors, so reporting the same list after every edit costs nothing. Problems from a color tool are ignored; declare a second tool for them. The Color Picker reports no colors for files over 512 KiB.
 
 When the user picks a color, `language.format-color` carries `FormatColorParams { tool, literal, rgba }` with the literal's exact text. Answer `null` when it is no literal you know, or `FormattedColor { text }` in the literal's notation (one line, at most 16 KiB). CresoEdit replaces the literal as one undo step, only while the file is still at the revision of the request.
+
+**Navigation.** Tools with `definition`, `references` or `rename` whose session negotiates the matching capability are asked only when the user runs the command, after the waiting edits were sent; the request carries the file's handle and revision. `language.definition` and `language.references` carry `PositionParams { tool, path, offset }` and are answered with `null` or `Locations { items, origin }`: each location is a `path` (absolute or `ssh://host/path`) and a byte `range` in that file as it is on disk, or as CresoEdit sent it for files open with the tool. `origin` is the range of the symbol under the cursor, underlined while ⌘ (Ctrl on Linux) is held; the word at the offset by default. Answers hold at most 10,000 locations.
+
+- **Go to Definition** (F12, ⌘-click / Ctrl-click) waits at most 1.5 s. An answer with one location jumps there, several open the definition picker. `null`, an empty list, an error or a timeout fall back to CresoEdit's own symbol index without a message. While ⌘ is held, CresoEdit waits for the pointer to rest before it asks, and asks about one position once per revision.
+- **Find References** (Shift+F12, editor context menu, command palette) lists the locations grouped by file, with the text of each line. A click opens the location.
+- **Rename Symbol** (F2, editor context menu) asks for the new name, then sends `language.rename` with `RenameParams { tool, path, offset, new_name }`. Answer `null` when there is nothing to rename, an error with a message for the user (shown as is), or `WorkspaceEdit { files }`: per file a `path`, sorted non-overlapping `edits`, and for files open with your tool the `revision` of its last request. At most 500 files and 5,000 edits. CresoEdit shows a preview with the files and their changes. On **Apply**, it edits open files as one undo step each and saves nothing; if a file changed since the given revision, or an open file that your tool does not follow has unsaved changes, it applies nothing and says so. Closed files are written on disk only after the preview, and only if they did not change since the preview read them.
+
+**Decorations.** A tool with `decorations = true` can mark up text without reporting problems. Reports carry `decorations`: decoration sets for the file at the request's revision, each with an `id`, an optional `title` for menus (at most 48 bytes), a `kind` and its `items`:
+
+| `kind` | Item |
+|---|---|
+| `gutter` | `line` (zero-based), `icon` (`circle`, `check`, `cross`, `warning`, `info`, `star`, `bookmark`, `flag`, `bug`, `lightbulb`, `plus`, `minus`), `tone`, optional `tooltip` and `id` |
+| `background` | non-empty `range` and `tone`, drawn faintly behind the text |
+| `underline` | non-empty `range`, `tone` and `style` (`solid`, `dotted` or `wavy`; dotted is drawn as a faint line) |
+| `inline_hint` | `offset`, `text` (one line, at most 64 bytes), `side` (`after`: it follows the text before the offset, like a type; `before`: it precedes the text at the offset, like a parameter name), `tone`, optional `tooltip` and `id` |
+
+Tones are theme colors: `success`, `warning`, `error`, `info`, `muted` and `accent`. A published set replaces the set with the same id, an empty set removes it, and sets the report does not name stay; `decorations: null` keeps them all. At most 8 sets per extension and file and 10,000 items per set. Until a newer report arrives, edits move the items with the text; sets of an older revision are dropped. CresoEdit draws only the items in the visible lines. Inline hints are not part of the text: the cursor, selections and copied text skip them, and soft wrap does not account for them.
+
+A set with `command` names one of the package's `[[commands]]`: clicking one of its gutter icons or hints with an `id` runs that command with `Event::Command { item: Some(id), .. }`. Users turn the feature off in **Settings → Editor → Extension decorations**, and single sets off in the status bar's context menu; `OpenedParams.hidden_decorations` lists the sets turned off, so you can skip them.
 
 ## Settings
 

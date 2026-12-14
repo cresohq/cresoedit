@@ -46,6 +46,7 @@ dirs.workspace = true
 image.workspace = true
 jiff.workspace = true
 ring = "0.17"
+ropey.workspace = true
 semver = { version = "1", features = ["serde"] }
 serde.workspace = true
 serde_json.workspace = true

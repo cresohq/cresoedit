@@ -127,7 +127,10 @@ pub fn handle(
             if !tools.iter().any(|known| known.name == tool) {
                 return Some(error(id, -32602, "Unknown tool"));
             }
-            let arguments = params.get("arguments").cloned().unwrap_or(json!({}));
+            let arguments = params
+                .get("arguments")
+                .cloned()
+                .unwrap_or_else(|| json!({}));
             let result = call(tool, &arguments);
             json!({
                 "content": [{ "type": "text", "text": result.text }],

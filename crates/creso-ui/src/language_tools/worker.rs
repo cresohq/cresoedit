@@ -5,9 +5,12 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use creso_core::{DocumentId, Rope};
-use creso_extension_api::language::{CompletionItem, FormatColorParams, Hover, Report};
+use creso_extension_api::language::{
+    CompletionItem, FormatColorParams, Hover, Locations, Report, WorkspaceEdit,
+};
 use creso_extensions::language_tools::{
-    CompletionRequest, DocumentInfo, FormatRequest, LanguageTools, Update,
+    CompletionRequest, DocumentInfo, FormatRequest, LanguageTools, Navigation, PositionRequest,
+    Update,
 };
 use gpui_kit::{BackgroundExecutor, Task};
 
@@ -61,6 +64,20 @@ pub(super) enum Command {
     Format {
         request: Box<FormatRequest>,
         reply: async_channel::Sender<Result<Option<String>, String>>,
+    },
+    /// Definitions or references; skipped or cancelled once the UI drops the reply's receiver.
+    /// `text` is the document at the request's revision.
+    Locate {
+        feature: Navigation,
+        request: PositionRequest,
+        text: Rope,
+        reply: async_channel::Sender<Result<Option<Locations>, String>>,
+    },
+    /// Rename Symbol: the edits, `None` when there is nothing to rename, or why it failed.
+    Rename {
+        request: PositionRequest,
+        new_name: String,
+        reply: async_channel::Sender<Result<Option<WorkspaceEdit>, String>>,
     },
 }
 
@@ -149,7 +166,9 @@ fn run(tools: &LanguageTools, command: Command) -> Option<Event> {
         Command::Hover { .. }
         | Command::Complete { .. }
         | Command::FormatColor { .. }
-        | Command::Format { .. } => return None,
+        | Command::Format { .. }
+        | Command::Locate { .. }
+        | Command::Rename { .. } => return None,
     };
     Some(match result {
         Ok(report) => Event::Report {
@@ -211,6 +230,31 @@ fn answer(tools: &LanguageTools, command: Command) -> Option<Command> {
             // The UI gave up waiting (timeout): skip the request.
             if !reply.is_closed() {
                 let result = tools.format(&request).map_err(|error| error.to_string());
+                let _ = reply.try_send(result);
+            }
+        }
+        Command::Locate {
+            feature,
+            request,
+            text,
+            reply,
+        } => {
+            if !reply.is_closed() {
+                let result = tools
+                    .locate(feature, &request, &text, || !reply.is_closed())
+                    .map_err(|error| error.to_string());
+                let _ = reply.try_send(result);
+            }
+        }
+        Command::Rename {
+            request,
+            new_name,
+            reply,
+        } => {
+            if !reply.is_closed() {
+                let result = tools
+                    .rename(&request, &new_name)
+                    .map_err(|error| error.to_string());
                 let _ = reply.try_send(result);
             }
         }
