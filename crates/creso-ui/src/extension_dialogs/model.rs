@@ -13,10 +13,12 @@ use serde_json::Value;
 pub(crate) enum Origin {
     /// A declared command of a per-action extension; the answer starts the process again.
     Command { addon: String, command: String },
-    /// A running session; the answer is a message to it.
+    /// A running session; the answer is a message to it, or editor input on `handle` when the
+    /// dialog belongs to an open custom editor document.
     Session {
         registry: Weak<SessionRegistry>,
         key: SessionKey,
+        handle: Option<creso_extension_api::session::Handle>,
     },
 }
 

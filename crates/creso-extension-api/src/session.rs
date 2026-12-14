@@ -17,7 +17,9 @@
 //!    in order with the requests. Only extensions that declare `[[settings]]` receive it.
 //! 6. [`ExtensionMessage::Dialog`] shows a native dialog (see [`crate::dialog`]) at any time
 //!    after the handshake. The user's answer arrives as [`HostMessage::Answer`], in order with
-//!    the requests. [`ExtensionMessage::Progress`] reports progress of a running request; the
+//!    the requests. A custom editor can name a document [`Handle`] with the dialog; the answer
+//!    then arrives as [`crate::editors::Input::Answer`] on that document instead.
+//!    [`ExtensionMessage::Progress`] reports progress of a running request; the
 //!    host shows it until that request is answered or the session ends.
 //! 7. [`HostMessage::Shutdown`] or the end of stdin asks the process to exit. The host kills it
 //!    after a short grace period and never restarts it on its own.
@@ -147,10 +149,14 @@ pub enum ExtensionMessage {
         view: String,
     },
     /// Show a native dialog. Not an answer; the user's answer arrives as
-    /// [`HostMessage::Answer`].
+    /// [`HostMessage::Answer`], or as [`crate::editors::Input::Answer`] on `handle`.
     Dialog {
         /// The dialog to show.
         dialog: crate::dialog::Dialog,
+        /// The open document the dialog belongs to (custom editors only). The answer then
+        /// arrives as editor input on that document, so its effect updates the tab.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        handle: Option<Handle>,
     },
     /// Progress of the running request `id`. Not an answer; the host drops updates that come
     /// faster than [`MAX_PROGRESS_RATE`] per second.

@@ -42,7 +42,7 @@ Not tried. Only the `aarch64-apple-darwin` target is installed for the pinned to
 - [ ] **Add a Windows CI job**
   - File: `.github/workflows/ci.yml`
   - Add a `windows-latest` build/clippy/test job. `scripts/check.sh` and its guards are Bash/Python, so either run them under Git Bash or call the `cargo` steps directly.
-  - `#[cfg(unix)]` tests are skipped on Windows. Check whether they need Windows counterparts: `creso-agents` (`cli_manager/detection_tests.rs`, `rewind/tests.rs`; `hub/tests.rs`, `protocol/jsonrpc/tests.rs`, and `protocol/acp/session/tests.rs` spawn shell-script fake agents and most need Windows versions), `creso-git` (`tests/worktree_safety.rs`, symlinks), `creso-extensions` (`addons.rs`, `host.rs`, `image_api.rs`), `creso-projects` (`tree/import.rs`), `creso-core` (`formatter.rs`), and `creso-ui` (`agent_panel/linked_paths.rs`).
+  - `#[cfg(unix)]` tests are skipped on Windows. Check whether they need Windows counterparts: `creso-agents` (`cli_manager/detection_tests.rs`, `rewind/tests.rs`; `hub/tests.rs`, `protocol/jsonrpc/tests.rs`, and `protocol/acp/session/tests.rs` spawn shell-script fake agents and most need Windows versions), `creso-git` (`tests/worktree_safety.rs`, symlinks), `creso-extensions` (`addons.rs`, `host.rs`), `creso-projects` (`tree/import.rs`), `creso-core` (`formatter.rs`), and `creso-ui` (`agent_panel/linked_paths.rs`).
   - Many tests use Unix paths such as `/tmp/…` as plain strings (for example in `creso-ui` and `creso-agents`). Expect assertion failures where those paths are joined, normalized, or compared with `Path::is_absolute`.
 
 ---
@@ -54,7 +54,7 @@ Not tried. Only the `aarch64-apple-darwin` target is installed for the pinned to
     - `crates/creso-git/src/client.rs` and `client/{status,blame,history,worktree}.rs` (`git`)
     - `crates/creso-projects/src/tree/index.rs`
     - `crates/creso-core/src/formatter.rs`
-    - `crates/creso-extensions/src/{host,color_api,image_api}.rs`
+    - `crates/creso-extensions/src/{host,color_api}.rs`
     - `crates/creso-agents/src/cli_manager.rs` and `protocol/jsonrpc.rs` (CLI probes, install shell, ACP/Codex agent processes)
   - Add one shared helper (using `std::os::windows::process::CommandExt::creation_flags(0x0800_0000)`) so background `git`, formatter, extension, and agent commands never open a `conhost.exe` window.
 - [ ] **Replace `/bin/sh` and Unix-only binary lookup in `creso-agents`**

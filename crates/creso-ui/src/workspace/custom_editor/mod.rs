@@ -83,6 +83,11 @@ impl CustomEditorTabs {
         self.views.get(&doc_id).map(|(view, _)| view)
     }
 
+    /// Every custom editor tab of the window.
+    pub(crate) fn views(&self) -> impl Iterator<Item = &Entity<CustomEditorView>> {
+        self.views.values().map(|(view, _)| view)
+    }
+
     /// Whether any extension offers an editor.
     pub(crate) const fn any(&self) -> bool {
         !self.providers.is_empty()
@@ -185,6 +190,15 @@ impl CustomEditorTabs {
             }
         }
         choices
+    }
+
+    /// Editors that name `path`'s file extension and draw it themselves (no text-buffer grids),
+    /// for an Edit button in a viewer of that file.
+    pub(crate) fn matching(&self, path: &Path) -> Vec<EditorChoice> {
+        let Some(name) = path.file_name().map(|name| name.to_string_lossy()) else {
+            return Vec::new();
+        };
+        self.choices(|editor| !editor.text_buffer && editor.matches(&name))
     }
 
     fn choices(

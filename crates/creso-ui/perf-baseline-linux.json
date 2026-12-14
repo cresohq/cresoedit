@@ -1,4 +1,7 @@
 {
+  "dragging_on_an_image_canvas": {
+    "CustomEditorView": 50
+  },
   "moving_the_cursor": {
     "AgentPanelView": 1,
     "CresoWorkspace": 1,

@@ -15,7 +15,7 @@ Editing the PDF's own text, forms, signatures, password-protected files, and tex
 No current kind can show a PDF:
 
 - Document providers (`creso_extension_api::protocol`) return text for the code editor.
-- Image tools (`creso_extension_api::image`) work on one PNG/JPEG frame, and each request starts a new process.
+- Image tools (the retired `image-tool` kind) worked on one PNG/JPEG frame, and each request started a new process.
 - Wasm editor plugins run editor commands with limited fuel and memory, and have no file access.
 
 A PDF needs many renders per session (one per visible page and zoom level), text per page, and a save that rewrites the file. Starting a process and parsing the PDF again for every page would make scrolling slow. The new kind therefore uses **one long-lived process per open PDF**.
@@ -89,7 +89,7 @@ Any request can instead get `error { message }`, which the tab shows as a user-f
 
 ## Host runtime (`creso-extensions`)
 
-Activating the package keeps only the validated manifest and the path of the installed archive. Unlike `ImageTool`, the executable is **not** extracted when the extensions are loaded: `paged_api::PagedDocumentTool` extracts it to a private temporary file the first time a PDF is opened and reuses it after that. `PagedDocumentTool::open(path)` runs on a background thread:
+Activating the package keeps only the validated manifest and the path of the installed archive. The executable is **not** extracted when the extensions are loaded: `paged_api::PagedDocumentTool` extracts it to a private temporary file the first time a PDF is opened and reuses it after that. `PagedDocumentTool::open(path)` runs on a background thread:
 
 1. It copies the file into a private temporary directory (snapshot, at most 512 MiB) and records the original's size and modification time as a fingerprint.
 2. It starts the process and sends `open`.

@@ -590,3 +590,52 @@ fn joplin_two_comes_from_the_credential_section_next_to_the_retired_one() -> Res
     assert_eq!(misplaced.rejected.len(), 1);
     Ok(())
 }
+
+#[test]
+fn image_editor_two_comes_from_the_canvas_section_next_to_the_retired_one() -> Result<(), AddonError>
+{
+    let platform = super::host_platform();
+    let native: Value = toml::from_str(
+        &include_str!("../../../../../extensions/image-editor/extension.toml")
+            .replace("macos-aarch64", &platform),
+    )
+    .map_err(|_| AddonError::Invalid("invalid Image Editor manifest"))?;
+    let retired: Value = toml::from_str(
+        &super::super::image_editor_tests::RETIRED.replace("macos-aarch64", &platform),
+    )
+    .map_err(|_| AddonError::Invalid("invalid Image Editor 1.0.0 manifest"))?;
+    let retired = json!({"manifest": retired, "sha256": "ab".repeat(32)});
+    let current = json!({"manifest": native, "sha256": "cd".repeat(32)});
+    let verified = check(
+        &json!({"schema": 1, "releases": [], "image_tools": [&retired], "canvas_extensions": [&current]}),
+        &platform,
+    )?;
+    let [newest, old] = verified.releases.as_slice() else {
+        return Err(AddonError::Invalid("expected both Image Editor releases"));
+    };
+    assert_eq!(newest.manifest.version.to_string(), "2.0.0");
+    assert!(newest.manifest.compatible());
+    assert!(!old.manifest.compatible(), "1.0.0 is retired");
+    // In a list CresoEdit 3.0 reads, it would replace the version 3.0 can still run.
+    for list in ["extensions", "credential_extensions"] {
+        let misplaced = check(
+            &json!({"schema": 1, "releases": [], list: [&current]}),
+            &platform,
+        )?;
+        assert!(misplaced.releases.is_empty(), "{list}");
+        assert_eq!(misplaced.rejected.len(), 1, "{list}");
+    }
+    // Extensions without a canvas editor stay out of the canvas list.
+    let hex: Value = toml::from_str(
+        &include_str!("../../../../../extensions/hex-editor/extension.toml")
+            .replace("linux-x86_64", &platform),
+    )
+    .map_err(|_| AddonError::Invalid("invalid Hex Editor manifest"))?;
+    let hex = json!({"manifest": hex, "sha256": "ef".repeat(32)});
+    let misplaced = check(
+        &json!({"schema": 1, "releases": [], "canvas_extensions": [&hex]}),
+        &platform,
+    )?;
+    assert!(misplaced.releases.is_empty());
+    Ok(())
+}

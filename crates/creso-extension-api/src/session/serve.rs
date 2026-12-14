@@ -106,10 +106,25 @@ impl Context<'_> {
     /// # Errors
     /// Fails for an invalid dialog ([`io::ErrorKind::InvalidInput`]) and on I/O errors.
     pub fn show(&mut self, dialog: Dialog) -> io::Result<()> {
+        self.show_dialog(dialog, None)
+    }
+
+    /// Shows `dialog` for the open document `handle` of a custom editor. The answer arrives as
+    /// [`crate::editors::Input::Answer`] on that document, so its [`crate::editors::Effect`]
+    /// updates the tab. Without such a document (the tab closed) it arrives through
+    /// [`Service::answer`].
+    ///
+    /// # Errors
+    /// Fails for an invalid dialog ([`io::ErrorKind::InvalidInput`]) and on I/O errors.
+    pub fn show_for(&mut self, handle: Handle, dialog: Dialog) -> io::Result<()> {
+        self.show_dialog(dialog, Some(handle))
+    }
+
+    fn show_dialog(&mut self, dialog: Dialog, handle: Option<Handle>) -> io::Result<()> {
         dialog
             .validate()
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?;
-        write(self.output, &ExtensionMessage::Dialog { dialog })
+        write(self.output, &ExtensionMessage::Dialog { dialog, handle })
     }
 
     /// Reports progress of the current request: what happens, how far along it is in percent
@@ -210,7 +225,13 @@ pub fn serve_io(
             }
             Step::Dialog(dialog) => {
                 let dialog = *dialog;
-                write(&mut output, &ExtensionMessage::Dialog { dialog })?;
+                write(
+                    &mut output,
+                    &ExtensionMessage::Dialog {
+                        dialog,
+                        handle: None,
+                    },
+                )?;
                 continue;
             }
             Step::Host(message) => message,

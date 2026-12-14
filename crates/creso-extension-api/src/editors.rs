@@ -473,6 +473,12 @@ pub enum Input {
         #[serde(default)]
         modifiers: Modifiers,
     },
+    /// The user answered a dialog the extension showed for this document with
+    /// [`crate::session::Context::show_for`].
+    Answer {
+        /// The answer, with the dialog's token.
+        answer: crate::dialog::Answer,
+    },
 }
 
 /// Parameters of [`method::SAVE`].

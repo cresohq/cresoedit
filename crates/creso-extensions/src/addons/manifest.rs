@@ -30,7 +30,9 @@ pub enum AddonKind {
     Editor,
     /// Standalone native color provider.
     ColorPicker,
-    /// A native tool for rectangular selections in the image preview.
+    /// Retired: Image Editor 1.0.0 packages that ran one request per edit and relied on image
+    /// editing built into the editor. The Image Editor is now an [`Self::Extension`] with a
+    /// canvas editor; these packages load as [`Incompatibility::Retired`].
     ImageTool,
     /// Native document provider using the local extension protocol.
     DocumentProvider,
@@ -117,11 +119,6 @@ pub struct AddonCommand {
     pub id: String,
     /// Label shown in the editor UI.
     pub label: String,
-    /// Interaction requested by an API 2 image tool. Defaults to rectangular selection.
-    pub image_mode: Option<crate::image_api::ImageMode>,
-    /// Whether this image command receives annotations (API 3).
-    #[serde(default)]
-    pub image_annotations: bool,
     /// Context menus that list the command (`kind = "extension"`).
     #[serde(default)]
     pub menus: Vec<super::command_menus::MenuLocation>,
@@ -130,17 +127,6 @@ pub struct AddonCommand {
     pub when: Vec<String>,
     /// Default shortcut, for example `cmd-shift-m` (`kind = "extension"`).
     pub keybinding: Option<String>,
-}
-
-impl AddonCommand {
-    /// Input to collect in the image viewer.
-    pub fn image_interaction(&self) -> crate::image_api::ImageMode {
-        if self.image_annotations {
-            crate::image_api::ImageMode::Annotate
-        } else {
-            self.image_mode.unwrap_or_default()
-        }
-    }
 }
 
 /// Metadata embedded in each archive and included in the authenticated catalog.
@@ -175,9 +161,6 @@ pub struct AddonManifest {
     /// Commands contributed by an editor plugin.
     #[serde(default)]
     pub commands: Vec<AddonCommand>,
-    /// File formats advertised by an image tool.
-    #[serde(default)]
-    pub image_formats: Vec<crate::image_api::RasterFormat>,
     /// File formats claimed by a paged-document extension.
     #[serde(default)]
     pub document_formats: Vec<DocumentFormat>,
@@ -237,6 +220,7 @@ impl AddonManifest {
                 | AddonKind::HexEditor
                 | AddonKind::Tables
                 | AddonKind::DocumentProvider
+                | AddonKind::ImageTool
         ) {
             Some(Incompatibility::Retired)
         } else if !self.supports_api() {
@@ -274,7 +258,6 @@ impl AddonManifest {
 
     pub(super) const fn supports_api(&self) -> bool {
         self.api_version == self.expected_api()
-            || (matches!(self.kind, AddonKind::ImageTool) && matches!(self.api_version, 1 | 2))
     }
 
     const fn expected_api(&self) -> u32 {
@@ -282,45 +265,15 @@ impl AddonManifest {
             AddonKind::Editor => editor_api::VERSION,
             AddonKind::Extension => creso_extension_api::extension::VERSION,
             AddonKind::ColorPicker => color_api::VERSION,
-            AddonKind::ImageTool => crate::image_api::VERSION,
             // Retired kinds are never supported again; `incompatibility` reports them.
             AddonKind::Language
+            | AddonKind::ImageTool
             | AddonKind::GithubStars
             | AddonKind::HexEditor
             | AddonKind::Tables => 1,
             AddonKind::DocumentProvider => crate::protocol::VERSION,
             AddonKind::PagedDocument => creso_extension_api::paged::VERSION,
         }
-    }
-
-    fn validate_image_modes(&self) -> Result<(), AddonError> {
-        if (self.kind != AddonKind::ImageTool || self.api_version < 2)
-            && self
-                .commands
-                .iter()
-                .any(|command| command.image_mode.is_some())
-        {
-            return Err(AddonError::Invalid("image modes require image tool API 2"));
-        }
-        if self
-            .commands
-            .iter()
-            .any(|command| command.image_annotations)
-        {
-            if self.kind != AddonKind::ImageTool || self.api_version < 3 {
-                return Err(AddonError::Invalid("annotations require image tool API 3"));
-            }
-            if self
-                .commands
-                .iter()
-                .any(|command| command.image_annotations && command.image_mode.is_some())
-            {
-                return Err(AddonError::Invalid(
-                    "an image command can only request one input mode",
-                ));
-            }
-        }
-        Ok(())
     }
 
     fn validate_document_formats(&self) -> Result<(), AddonError> {
@@ -561,20 +514,13 @@ impl AddonManifest {
         self.validate_metadata()?;
         self.validate_reserved_ids()?;
         self.validate_contributions()?;
-        if self.kind != AddonKind::ImageTool && !self.image_formats.is_empty() {
-            return Err(AddonError::Invalid("image formats require an image tool"));
-        }
         self.validate_document_formats()?;
-        self.validate_image_modes()?;
         match self.kind {
             AddonKind::ImageTool
                 if self
                     .platform
                     .as_ref()
                     .is_none_or(|platform| !valid_platform(platform))
-                    || self.commands.is_empty()
-                    || self.image_formats.is_empty()
-                    || has_duplicates(&self.image_formats)
                     || self.editor_access != EditorAccess::None =>
             {
                 Err(AddonError::Invalid("invalid image tool"))

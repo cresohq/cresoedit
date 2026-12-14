@@ -6,7 +6,6 @@ pub mod editor_api;
 pub mod editors;
 pub mod environment;
 mod host;
-pub mod image_api;
 pub mod language_tools;
 pub mod logs;
 mod native_binary;

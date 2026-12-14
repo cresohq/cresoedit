@@ -163,7 +163,7 @@ impl HexDoc {
                     effect.prompt_message = Some(message);
                 }
             }
-            Input::Select | Input::Pointer { .. } => {}
+            Input::Select | Input::Pointer { .. } | Input::Answer { .. } => {}
         }
         let len = self.len();
         self.cursor.clamp(len);

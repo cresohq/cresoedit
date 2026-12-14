@@ -23,6 +23,44 @@ pub(crate) fn default_for(ws: &CresoWorkspace, path: &Path) -> Option<EditorChoi
         .filter(|choice| !choice.text_buffer)
 }
 
+/// Editors that open `path` from a viewer's Edit button: they name its file extension and draw
+/// it themselves. None for files on SSH hosts.
+pub(crate) fn matching_editors(ws: &CresoWorkspace, path: &Path) -> Vec<EditorChoice> {
+    if creso_ssh::is_remote(path) {
+        return Vec::new();
+    }
+    ws.extensions.custom_editors.matching(path)
+}
+
+/// Sends the answer to a dialog that an editor extension showed for its document `handle` to
+/// that document's tab, as [`creso_extensions::editors::Input::Answer`]. Gives the answer back
+/// when no tab of this window holds the document (it was closed).
+pub(crate) fn answer_dialog(
+    ws: &CresoWorkspace,
+    key: &creso_extensions::session::SessionKey,
+    handle: creso_extension_api::session::Handle,
+    answer: creso_extension_api::dialog::Answer,
+    cx: &mut gpui_kit::App,
+) -> Result<(), creso_extension_api::dialog::Answer> {
+    if key.purpose != creso_extension_api::editors::PURPOSE {
+        return Err(answer);
+    }
+    let Some(view) = ws.extensions.custom_editors.views().find(|view| {
+        let view = view.read(cx);
+        view.extension_id() == key.extension_id
+            && view
+                .document
+                .as_ref()
+                .is_some_and(|document| document.handle() == handle)
+    }) else {
+        return Err(answer);
+    };
+    view.clone().update(cx, |view, cx| {
+        view.send(creso_extensions::editors::Input::Answer { answer }, cx);
+    });
+    Ok(())
+}
+
 /// Creates the tab's view (the file opens when it is first drawn). `false` when no editor
 /// is available for it; the tab then shows nothing.
 pub(crate) fn attach_view(
@@ -100,6 +138,24 @@ pub(crate) fn canvas_tiles_for_perf(ws: &CresoWorkspace, cx: &App) -> (usize, us
     ws.active_focused_doc_id()
         .and_then(|id| ws.extensions.custom_editors.view(id))
         .map_or((0, 0), |view| view.read(cx).canvas_tiles_for_perf())
+}
+
+/// Tiles the focused canvas tab requested since it opened (render-count harness).
+#[cfg(test)]
+pub(crate) fn canvas_tile_requests_for_perf(ws: &CresoWorkspace, cx: &App) -> usize {
+    ws.active_focused_doc_id()
+        .and_then(|id| ws.extensions.custom_editors.view(id))
+        .map_or(0, |view| view.read(cx).canvas_tile_requests_for_perf())
+}
+
+/// The focused canvas tab, to feed it effects (render-count harness).
+#[cfg(test)]
+pub(crate) fn focused_canvas_for_perf(
+    ws: &CresoWorkspace,
+) -> Option<gpui_kit::Entity<super::CustomEditorView>> {
+    ws.active_focused_doc_id()
+        .and_then(|id| ws.extensions.custom_editors.view(id))
+        .cloned()
 }
 
 /// Saves a custom editor tab in place, unless another program changed the file.

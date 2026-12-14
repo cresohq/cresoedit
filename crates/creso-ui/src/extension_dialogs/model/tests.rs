@@ -50,6 +50,7 @@ fn one_dialog_per_window_and_the_same_extension_replaces_its_own() {
     let origin = Origin::Session {
         registry: Weak::new(),
         key: key("a"),
+        handle: None,
     };
     assert_eq!(origin.extension(), "a");
     assert!(origin.is_session(&key("a")) && !origin.is_session(&key("b")));

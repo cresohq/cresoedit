@@ -1,5 +1,8 @@
 {
   "clicking_beside_the_chat_tab_arrow": {},
+  "dragging_on_an_image_canvas": {
+    "CustomEditorView": 50
+  },
   "moving_lines_in_a_large_file": {
     "CresoWorkspace": 1,
     "PaneView": 51,

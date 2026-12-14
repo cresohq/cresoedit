@@ -72,8 +72,13 @@ fn receive(
             key,
             prompt,
         } => match prompt {
-            Prompt::Dialog(dialog) => {
-                show(ws, Origin::Session { registry, key }, dialog, window, cx);
+            Prompt::Dialog { dialog, handle } => {
+                let origin = Origin::Session {
+                    registry,
+                    key,
+                    handle,
+                };
+                show(ws, origin, dialog, window, cx);
             }
             Prompt::Progress(progress) => {
                 if ws
@@ -206,10 +211,26 @@ fn route_answer(
     origin: Origin,
     answer: Answer,
     window: &Window,
-    cx: &WorkspaceCx<'_>,
+    cx: &mut WorkspaceCx<'_>,
 ) {
     let (addon_id, command) = match &origin {
-        Origin::Session { registry, key } => {
+        Origin::Session {
+            registry,
+            key,
+            handle,
+        } => {
+            // A custom editor's dialog answers as input on its document, so the tab updates.
+            let answer = match handle {
+                Some(handle) => {
+                    match crate::workspace::custom_editor::workspace::answer_dialog(
+                        ws, key, *handle, answer, cx,
+                    ) {
+                        Ok(()) => return,
+                        Err(answer) => answer,
+                    }
+                }
+                None => answer,
+            };
             if let Some(registry) = registry.upgrade()
                 && let Err(error) = registry.answer(key, answer)
             {

@@ -13,6 +13,8 @@ mod github_stars_tests;
 #[cfg(all(test, unix))]
 mod hex_tests;
 #[cfg(all(test, unix))]
+mod image_editor_tests;
+#[cfg(all(test, unix))]
 mod joplin_tests;
 mod manifest;
 mod package;
@@ -51,6 +53,8 @@ const BUNDLED_COLOR_PICKER: &str = include_str!("../../../extensions/color-picke
 pub const COLOR_PICKER: &str = "creso.color-picker";
 /// Stable ID of the Hex Editor extension.
 pub const HEX_EDITOR: &str = "creso.hex-editor";
+/// Stable ID of the Image Editor extension.
+pub const IMAGE_EDITOR: &str = "creso.image-editor";
 /// Stable ID of the Creso Tables extension.
 pub const TABLES: &str = "creso.tables";
 /// Stable ID of the GitHub Stars extension (star count in the status bar).
@@ -86,8 +90,6 @@ pub enum AddonRuntime {
     Editor(EditorPlugin),
     /// Standalone color analysis and formatting.
     ColorPicker(ColorProvider),
-    /// Standalone image preview and transform provider.
-    ImageTool(crate::image_api::ImageTool),
     /// Native paged-document viewer; its executable is extracted on the first open.
     PagedDocument(crate::paged_api::PagedDocumentTool),
 }

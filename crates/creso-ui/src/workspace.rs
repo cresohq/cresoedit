@@ -44,7 +44,6 @@ mod git_remote;
 mod git_selection;
 mod git_submodules;
 mod git_worktree;
-mod image_tools;
 mod image_viewer;
 pub(crate) mod input_history;
 mod lifecycle;
@@ -72,7 +71,6 @@ mod toasts;
 mod unsaved;
 pub(crate) mod video_view;
 
-pub(crate) use image_tools::EditPreview;
 pub(crate) use image_viewer::{ImageViewMode, ImageViewerState};
 pub(crate) use tab_selection::TabBarUiState;
 

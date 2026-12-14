@@ -14,25 +14,31 @@ The [versioned color API](../crates/creso-extension-api/src/color.rs) exchanges 
 
 ## Install Image Editor
 
-Build the standalone ZIP with `./scripts/package-image-editor.sh`, then install it from
-`target/addons` using **Extensions → Install Trusted Native ZIP…**. Open a PNG or JPEG,
-choose **Crop**, drag the edges or corners inward from the full-size frame, and use
-**Save Copy…** to create a new file in the original format. With **Annotate**, choose
-an arrow, rectangle, or circle and a color, then drag to add each shape. **Undo**
-removes the last shape. Choose **Resize & Compress** to set the output as a percentage of the
-original dimensions. At 100%, only the encoding changes. JPEG has a quality slider, and
-PNG copies use lossless compression. The status bar shows both file sizes after export.
-Use a new filename to keep the original and any existing copies.
+Install **Image Editor** under **Extensions** (search for `image`). To try a build of your own,
+run `./scripts/package-image-editor.sh`, then choose the ZIP from `target/addons` under
+**Extensions → Install Trusted Native ZIP…**. PNG and JPEG files keep opening in the built-in
+viewer; its toolbar then shows **Edit in Image Editor**, and **Open With → Image Editor** in the
+Explorer and tab menus opens the same tab. Scroll and zoom as in any canvas tab.
 
-Image tools use the [versioned image API](../crates/creso-extension-api/src/image.rs).
-The `image-tool` manifest declares `image_formats` and the commands that appear in the
-image toolbar. The trusted native program prepares a preview from a temporary snapshot,
-then receives a command and its input. Crop commands receive a rectangle in the oriented
-image's pixel coordinates. With API version 2, a command declaring `image_mode = "resize"`
-receives percentage scale and optional JPEG quality. API version 3 adds
-`image_annotations = true`, whose commands receive a list of colored shapes.
-CresoEdit runs both operations in the background and publishes the result to the chosen
-destination.
+- **Crop** shows a frame around the whole image: drag its edges or corners inward and press
+  Enter or **Apply Crop**. Escape or **Cancel** leaves without cropping.
+- **Rotate Left**, **Rotate Right**, **Flip Horizontal** and **Flip Vertical** apply at once.
+- **Annotate**: choose an arrow, rectangle, or circle and a color, then drag to add each shape.
+- **Resize & Compress…** asks for the size as a percentage and, for JPEG, the quality. At 100 %
+  only the encoding changes, and saving fails when the file would not get smaller. PNG files use
+  lossless compression. The status bar shows both file sizes after saving.
+- ⌘Z and ⇧⌘Z undo and redo every edit. ⌘S saves the file; **Save As…** writes a copy in the
+  same format and continues in it. Both keep the image's color profile, and a copy gets normal
+  file permissions.
+
+Refreshing or changing other extensions keeps unsaved edits. After an update of Image Editor, a
+crash, or turning it off and on, the tab keeps its edits and offers to restore them when
+**Settings → Editor → Extension editors → Recover unsaved edits** is on (it applies to tabs opened
+after turning it on).
+
+Image Editor 2.0 is a regular extension with a [canvas editor](../docs/extension-api.md#canvas-editors).
+Version 1.0 used the retired `image-tool` kind; CresoEdit reports it as replaced by a newer
+version, and CresoEdit 3.0 keeps installing 1.0 (see [the catalog lists](#catalog-schema-catalog-v2json)).
 
 ## Install PDF Viewer
 
@@ -265,7 +271,7 @@ CresoEdit verifies the signature with the embedded public key and each ZIP again
 
 In the download repository, start a build under **Actions → Publish Extension**. Provide the extension (`color-picker`, `image-editor`, `pdf-viewer`, `joplin`, `github-stars`, `hex-editor`, `tables`, or e.g. `python`), the language package version, and the verified CresoEdit source revision. The workflow builds and publishes the package.
 
-Newer extension kinds appear under their own optional signed lists (`image_tools`, `paged_documents`, `extensions`) so older CresoEdit clients can continue reading `releases`. Extensions with `credential_help` go to `credential_extensions`: CresoEdit 3.0 cannot ask for their credential, so it keeps offering the older version.
+Newer extension kinds appear under their own optional signed lists (`image_tools`, `paged_documents`, `extensions`) so older CresoEdit clients can continue reading `releases`. Extensions with `credential_help` go to `credential_extensions` and extensions with a canvas editor (`surface = "canvas"`, such as Image Editor 2.0) to `canvas_extensions`: CresoEdit 3.0 cannot ask for the credential or draw the canvas, so it keeps offering the older version. An extension in one of these lists is refused anywhere else, and the other way round; with both, it belongs in `credential_extensions`.
 
 ### Platform packages
 

@@ -243,10 +243,10 @@ fn deliver(shared: &Shared, message: ExtensionMessage) -> Result<(), &'static st
             }
             return Ok(());
         }
-        ExtensionMessage::Dialog { dialog } => {
+        ExtensionMessage::Dialog { dialog, handle } => {
             // One wrong dialog is dropped; it does not end the session.
             match dialog.validate() {
-                Ok(()) => prompt(shared, Prompt::Dialog(dialog)),
+                Ok(()) => prompt(shared, Prompt::Dialog { dialog, handle }),
                 Err(error) => tracing::warn!(
                     target: "creso_extensions::session",
                     %error,

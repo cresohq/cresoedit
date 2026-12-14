@@ -5,7 +5,6 @@
 //! - Sidebar protocol: [`protocol::VERSION`] (`1`). Bump only for breaking request/response
 //!   changes; older add-ons that declare a lower `api_version` are rejected by the host.
 //! - Color provider protocol: [`color::VERSION`] (`2`). Same rule — host and add-on must agree.
-//! - Image tool protocol: [`image::VERSION`] (`3`). The editor also accepts API 1 and 2 add-ons.
 //! - Paged document protocol: [`paged::VERSION`] (`1`). One long-lived process per open document
 //!   exchanges JSON lines with ids. New request types need a version bump; new optional fields
 //!   follow the rule below.
@@ -29,7 +28,6 @@ pub mod color;
 pub mod dialog;
 pub mod editors;
 pub mod extension;
-pub mod image;
 pub mod language;
 pub mod paged;
 pub mod protocol;

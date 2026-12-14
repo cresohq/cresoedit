@@ -4,8 +4,6 @@ use std::path::Path;
 
 use gpui_kit::{App, ImageSource};
 
-use super::image_tools::ImageEdit;
-
 /// Whether an image/SVG tab shows the visual preview or editable source.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) enum ImageViewMode {
@@ -27,7 +25,6 @@ pub(crate) struct ImageViewerState {
     pub(crate) mode: ImageViewMode,
     /// Multiplier relative to the pane fit size (`1.0` = fill pane with contain).
     pub(crate) zoom: f32,
-    pub(crate) edit: Option<ImageEdit>,
 }
 
 impl Default for ImageViewerState {
@@ -35,7 +32,6 @@ impl Default for ImageViewerState {
         Self {
             mode: ImageViewMode::Preview,
             zoom: 1.0,
-            edit: None,
         }
     }
 }

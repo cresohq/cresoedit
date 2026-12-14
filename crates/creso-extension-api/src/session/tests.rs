@@ -62,6 +62,10 @@ impl Service for &mut Recorder {
                     .is_some_and(|notifier| notifier.show(note("t2")));
                 Reply::Value(json!([sent, skipped, invalid, shown, rejected, queued]))
             }
+            "ask-document" => {
+                let shown = context.show_for(Handle(7), note("doc")).is_ok();
+                Reply::Value(json!(shown))
+            }
             "long" => Reply::Error("é".repeat(MAX_MESSAGE)),
             "blank" => Reply::Error("  ".into()),
             "notify" => {
@@ -390,7 +394,7 @@ fn dialogs_progress_and_answers_travel_in_order() -> TestResult {
     let dialogs: Vec<_> = replies
         .iter()
         .filter_map(|reply| match reply {
-            ExtensionMessage::Dialog { dialog } => dialog.token(),
+            ExtensionMessage::Dialog { dialog, .. } => dialog.token(),
             _ => None,
         })
         .collect();
@@ -402,5 +406,25 @@ fn dialogs_progress_and_answers_travel_in_order() -> TestResult {
     }));
     assert_eq!(service.answers, [answer]);
     assert!(valid_progress("Copying", None) && !valid_progress("a\nb", Some(5)));
+    Ok(())
+}
+
+#[test]
+fn dialogs_for_a_document_carry_its_handle() -> TestResult {
+    let mut service = Recorder::default();
+    let replies = run(
+        &[hello(&["documents"]), request(1, "ask-document")],
+        &mut service,
+    )?;
+    assert!(replies.contains(&ExtensionMessage::Dialog {
+        dialog: note("doc"),
+        handle: Some(Handle(7)),
+    }));
+    // Without a handle the field is left out, so older hosts read the message as before.
+    let plain = serde_json::to_value(ExtensionMessage::Dialog {
+        dialog: note("t"),
+        handle: None,
+    })?;
+    assert!(plain.get("handle").is_none());
     Ok(())
 }

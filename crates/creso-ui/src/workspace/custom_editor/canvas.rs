@@ -70,6 +70,9 @@ pub(crate) struct CanvasState {
     layout: std::cell::RefCell<Option<std::rc::Rc<CanvasLayout>>>,
     /// The canvas area `[x, y, width, height]` in the window from the last frame.
     pub(super) viewport: [f32; 4],
+    /// Tiles requested from the source so far (render-count harness).
+    #[cfg(test)]
+    pub(super) tile_requests: usize,
 }
 
 impl CanvasState {
@@ -89,6 +92,8 @@ impl CanvasState {
             drew_stand_ins: false,
             layout: std::cell::RefCell::new(None),
             viewport: [0.0; 4],
+            #[cfg(test)]
+            tile_requests: 0,
         }
     }
 
@@ -231,6 +236,10 @@ impl CustomEditorView {
             return;
         };
         let tickets = state.cache.take_requests(&plan.wanted);
+        #[cfg(test)]
+        {
+            state.tile_requests += tickets.len();
+        }
         for ticket in tickets {
             let Some(tile) = plan.tile(ticket.key) else {
                 continue;
@@ -379,6 +388,22 @@ impl CustomEditorView {
             let drawn = state.on_screen.iter().filter(|key| state.cache.has(key));
             (state.on_screen.len(), drawn.count())
         })
+    }
+
+    /// Tiles requested from the source since the tab opened (render-count harness).
+    #[cfg(test)]
+    pub(crate) fn canvas_tile_requests_for_perf(&self) -> usize {
+        self.canvas.as_ref().map_or(0, |state| state.tile_requests)
+    }
+
+    /// Applies `effect` as if the extension had answered an input (render-count harness).
+    #[cfg(test)]
+    pub(crate) fn apply_effect_for_perf(
+        &mut self,
+        effect: creso_extensions::editors::Effect,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.apply_effect(effect, cx);
     }
 }
 

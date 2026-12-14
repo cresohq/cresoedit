@@ -56,7 +56,7 @@ impl CresoWorkspace {
         });
 
         let mut extensions = SettingsSection::new("Extension editors", query, &["extensions"]);
-        extensions.row("Recover unsaved edits", &["crash", "recovery", "hex", "tables"], |label| {
+        extensions.row("Recover unsaved edits", &["crash", "recovery", "hex", "tables", "image"], |label| {
             let enabled = self.config.extension_editor_recovery;
             self.render_setting_row(
                 label,

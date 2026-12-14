@@ -103,9 +103,6 @@ impl Package {
             AddonKind::Extension => Ok(super::NativeExtension::runtime(&self.manifest, binary())),
             AddonKind::Editor => Ok(AddonRuntime::Editor(EditorPlugin::compile(&self.payload)?)),
             AddonKind::Language => Err(AddonError::Invalid("expected an executable extension")),
-            AddonKind::ImageTool => Ok(AddonRuntime::ImageTool(crate::image_api::ImageTool::new(
-                binary(),
-            ))),
             AddonKind::ColorPicker => Ok(AddonRuntime::ColorPicker(ColorProvider::new(binary()))),
             AddonKind::PagedDocument => Ok(AddonRuntime::PagedDocument(
                 crate::paged_api::PagedDocumentTool::new(binary()),
@@ -113,7 +110,8 @@ impl Package {
             AddonKind::Tables
             | AddonKind::HexEditor
             | AddonKind::GithubStars
-            | AddonKind::DocumentProvider => Err(AddonError::Retired),
+            | AddonKind::DocumentProvider
+            | AddonKind::ImageTool => Err(AddonError::Retired),
         }
     }
 }

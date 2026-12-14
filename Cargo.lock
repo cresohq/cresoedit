@@ -1940,11 +1940,13 @@ dependencies = [
 
 [[package]]
 name = "creso-image-editor"
-version = "1.0.0"
+version = "2.0.0"
 dependencies = [
  "creso-extension-api",
+ "creso-extensions",
  "image",
  "num-traits",
+ "serde",
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",

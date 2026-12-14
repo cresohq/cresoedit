@@ -16,7 +16,6 @@ use creso_extensions::addons::{
     Incompatibility, InstalledAddon, Inventory, Release, StoreCatalog,
 };
 use creso_extensions::color_api::ColorProvider;
-use creso_extensions::image_api::ImageTool;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::{Disableable, Sizable};
@@ -159,19 +158,6 @@ impl Addons {
     }
 }
 
-impl super::ExtensionSidebar {
-    /// Enabled image tools with their package metadata.
-    pub(crate) fn image_tools(&self) -> impl Iterator<Item = (&ImageTool, &AddonManifest)> {
-        self.addons
-            .installed()
-            .iter()
-            .filter_map(|addon| match &addon.runtime {
-                Some(AddonRuntime::ImageTool(tool)) => Some((tool, &addon.manifest)),
-                _ => None,
-            })
-    }
-}
-
 impl CresoWorkspace {
     pub(super) fn load_addons(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
         self.update_addons(window, cx, false, |_| Ok(()));
@@ -238,7 +224,6 @@ impl CresoWorkspace {
                             super::command_menus::menu_commands(&inventory.installed);
                         state.inventory = Some(inventory);
                         state.generation = state.generation.wrapping_add(1);
-                        crate::workspace::image_tools::reconcile_image_edits(ws, window, cx);
                     }
                     Err(error) => state.local_error = Some(error.to_string()),
                 }

@@ -134,8 +134,17 @@ impl Service for Fake {
                 label: "A".into(),
                 detail: None,
             }])),
+            "ask-document" => context.show_for(
+                creso_extension_api::session::Handle(3),
+                pick(vec![PickItem {
+                    id: "b".into(),
+                    label: "B".into(),
+                    detail: None,
+                }]),
+            ),
             "bad-dialog" => raw(&ExtensionMessage::Dialog {
                 dialog: pick(Vec::new()),
+                handle: None,
             }),
             "settings" => return Reply::Value(json!(context.settings())),
             "wait" => {

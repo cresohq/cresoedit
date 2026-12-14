@@ -359,6 +359,71 @@ fn scrolling_a_canvas(cx: &mut TestAppContext) {
     check("scrolling_a_canvas", &counts);
 }
 
+/// An image canvas tab while a crop frame or a shape is dragged: the extension answers every
+/// pointer move with overlays only, so only the tab renders and no tile is requested again.
+#[gpui_kit::test]
+#[ignore = "run through scripts/perf-check.sh"]
+fn dragging_on_an_image_canvas(cx: &mut TestAppContext) {
+    use crate::workspace::custom_editor::workspace as canvas;
+    let harness = Harness::boot("dragging_on_an_image_canvas", OpenFile::Main, cx);
+    harness.open_fake_canvas("dragging_on_an_image_canvas", 1, cx);
+    let requests = harness.read_workspace(cx, canvas::canvas_tile_requests_for_perf);
+    assert!(requests > 0, "the image canvas drew no tiles");
+    let view = harness.read_workspace(cx, |workspace, _| {
+        canvas::focused_canvas_for_perf(workspace)
+    });
+    let counts = harness.measure(cx, |cx, _| {
+        for step in 0..STEPS {
+            let effect = drag_effect(step);
+            if let Some(view) = &view {
+                view.update(cx, |view, cx| view.apply_effect_for_perf(effect, cx));
+            }
+            cx.run_until_parked();
+        }
+    });
+    assert!(
+        counts.get("CustomEditorView").copied().unwrap_or(0) > 0,
+        "the drag did not reach the canvas tab: {counts:?}"
+    );
+    let after = harness.read_workspace(cx, canvas::canvas_tile_requests_for_perf);
+    assert_eq!(after, requests, "dragging requested tiles again");
+    check("dragging_on_an_image_canvas", &counts);
+}
+
+/// The overlays an image editor sends for one pointer move of a drag: a frame and a label.
+fn drag_effect(step: usize) -> creso_extensions::editors::Effect {
+    use creso_extensions::editors::{CanvasUpdate, Effect, Overlay, Region, Tone};
+    let grow = f32::from(u16::try_from(step).unwrap_or(u16::MAX)) * 4.0;
+    let region = Region {
+        page: 0,
+        x: 100.0,
+        y: 100.0,
+        width: 200.0 + grow,
+        height: 150.0 + grow,
+    };
+    let overlays = vec![
+        Overlay::Rect {
+            region,
+            tone: Tone::Accent,
+            filled: false,
+        },
+        Overlay::Label {
+            page: 0,
+            x: 100.0,
+            y: 80.0,
+            text: format!("{} × {}", 200.0 + grow, 150.0 + grow),
+            tone: Tone::Accent,
+        },
+    ];
+    Effect {
+        canvas: Some(CanvasUpdate {
+            redraw: Vec::new(),
+            overlays: Some(overlays),
+        }),
+        ..Effect::default()
+    }
+}
+
 /// Scrolls the editor down one step per frame.
 fn scroll_editor(cx: &mut TestAppContext, window: gpui_kit::AnyWindowHandle) {
     let mut window_cx = VisualTestContext::from_window(window, cx);

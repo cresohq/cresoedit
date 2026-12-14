@@ -399,7 +399,9 @@ fn dialogs_progress_and_answers_reach_both_sides() -> TestResult {
     session.request("ask", Value::Null, soon())?;
     let (extension, prompt) = next()?;
     assert_eq!(extension, "fake");
-    assert!(matches!(prompt, Prompt::Dialog(Dialog::Pick(pick)) if pick.token == "choose"));
+    assert!(
+        matches!(prompt, Prompt::Dialog { dialog: Dialog::Pick(pick), handle: None } if pick.token == "choose")
+    );
     let answer = Answer {
         token: "choose".into(),
         response: Response::Picked {
@@ -411,6 +413,16 @@ fn dialogs_progress_and_answers_reach_both_sides() -> TestResult {
         session.request("answers", Value::Null, soon())?,
         json!([answer])
     );
+
+    // A dialog for an open document names its handle, so the host can answer it as input.
+    session.request("ask-document", Value::Null, soon())?;
+    assert!(matches!(
+        next()?.1,
+        Prompt::Dialog {
+            handle: Some(creso_extension_api::session::Handle(3)),
+            ..
+        }
+    ));
 
     let running = session.call("progress", Value::Null, soon())?;
     let Prompt::Progress(progress) = next()?.1 else {

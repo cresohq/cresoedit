@@ -192,6 +192,41 @@ struct Catalog {
     // version, which it can still ask for the credential.
     #[serde(default)]
     credential_extensions: Vec<Value>,
+    // Extensions with a canvas editor (`surface = "canvas"`), such as Image Editor 2.0;
+    // CresoEdit 3.0 ignores the field and keeps the older version it can run.
+    #[serde(default)]
+    canvas_extensions: Vec<Value>,
+}
+
+/// The catalog lists that hold extensions an older CresoEdit cannot run. An extension belongs
+/// in its list and nowhere else, because CresoEdit 3.0 reads the other lists.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum NewerList {
+    /// Not a list of its own: everything an older CresoEdit runs.
+    None,
+    /// `credential_extensions`: extensions that declare `credential_help`.
+    Credential,
+    /// `canvas_extensions`: extensions with a canvas editor.
+    Canvas,
+}
+
+impl NewerList {
+    /// The list `manifest` belongs in.
+    fn of(manifest: &super::AddonManifest) -> Self {
+        if manifest.kind != AddonKind::Extension {
+            Self::None
+        } else if manifest.credential_help.is_some() {
+            Self::Credential
+        } else if manifest
+            .editors
+            .iter()
+            .any(|editor| editor.surface == crate::editors::Surface::Canvas)
+        {
+            Self::Canvas
+        } else {
+            Self::None
+        }
+    }
 }
 
 /// An authenticated catalog resolved for one platform.
@@ -317,43 +352,8 @@ fn verify(
             accepted,
         });
     }
-    let mut rejected = Vec::new();
-    let mut entries = Vec::new();
-    // The flag marks the list for extensions that declare `credential_help`: they must be there
-    // and nowhere else, because CresoEdit 3.0 reads the other lists and cannot ask for one.
-    let lists = [
-        (catalog.releases, None, false),
-        (catalog.image_tools, Some(AddonKind::ImageTool), false),
-        (
-            catalog.paged_documents,
-            Some(AddonKind::PagedDocument),
-            false,
-        ),
-        (catalog.hex_editors, Some(AddonKind::HexEditor), false),
-        (catalog.tables, Some(AddonKind::Tables), false),
-        (catalog.github_stars, Some(AddonKind::GithubStars), false),
-        (catalog.extensions, Some(AddonKind::Extension), false),
-        (
-            catalog.credential_extensions,
-            Some(AddonKind::Extension),
-            true,
-        ),
-    ];
-    for (list, kind, credential_list) in lists {
-        for value in list {
-            let id = entry_label(&value);
-            match parse_entry(value, kind) {
-                Ok(entry) if credential_list != entry.manifest.credential_help.is_some() => {
-                    rejected.push((
-                        id,
-                        AddonError::Invalid("extension in the wrong catalog list"),
-                    ));
-                }
-                Ok(entry) => entries.push(entry),
-                Err(error) => rejected.push((id, error)),
-            }
-        }
-    }
+    let serial = catalog.serial;
+    let (entries, mut rejected) = parse_lists(catalog);
     // Two entries for one version are ambiguous, so neither is offered.
     let mut counts = HashMap::<_, usize>::new();
     for entry in &entries {
@@ -385,10 +385,73 @@ fn verify(
             .then_with(|| b.manifest.version.cmp(&a.manifest.version))
     });
     Ok(Verified {
-        serial: catalog.serial,
+        serial,
         releases,
         rejected,
     })
+}
+
+/// Parses the entries of every list, rejecting invalid ones and extensions in the wrong list.
+fn parse_lists(catalog: Catalog) -> (Vec<CatalogEntry>, Vec<(String, AddonError)>) {
+    let mut rejected = Vec::new();
+    let mut entries = Vec::new();
+    // Extensions CresoEdit 3.0 cannot run (they ask for a credential or draw a canvas) must be
+    // in their own list and nowhere else, because CresoEdit 3.0 reads the other lists.
+    let lists = [
+        (catalog.releases, None, NewerList::None),
+        (
+            catalog.image_tools,
+            Some(AddonKind::ImageTool),
+            NewerList::None,
+        ),
+        (
+            catalog.paged_documents,
+            Some(AddonKind::PagedDocument),
+            NewerList::None,
+        ),
+        (
+            catalog.hex_editors,
+            Some(AddonKind::HexEditor),
+            NewerList::None,
+        ),
+        (catalog.tables, Some(AddonKind::Tables), NewerList::None),
+        (
+            catalog.github_stars,
+            Some(AddonKind::GithubStars),
+            NewerList::None,
+        ),
+        (
+            catalog.extensions,
+            Some(AddonKind::Extension),
+            NewerList::None,
+        ),
+        (
+            catalog.credential_extensions,
+            Some(AddonKind::Extension),
+            NewerList::Credential,
+        ),
+        (
+            catalog.canvas_extensions,
+            Some(AddonKind::Extension),
+            NewerList::Canvas,
+        ),
+    ];
+    for (list, kind, newer) in lists {
+        for value in list {
+            let id = entry_label(&value);
+            match parse_entry(value, kind) {
+                Ok(entry) if NewerList::of(&entry.manifest) != newer => {
+                    rejected.push((
+                        id,
+                        AddonError::Invalid("extension in the wrong catalog list"),
+                    ));
+                }
+                Ok(entry) => entries.push(entry),
+                Err(error) => rejected.push((id, error)),
+            }
+        }
+    }
+    (entries, rejected)
 }
 
 /// The ID an entry names, for logs about entries that cannot be read.

@@ -29,7 +29,7 @@ PRIMARY_PLATFORM = "macos-aarch64"
 # Catalog lists in the order older clients learned them; `releases` holds the oldest kinds.
 CATALOG_LISTS = (
     "releases", "image_tools", "paged_documents", "hex_editors", "tables", "github_stars", "extensions",
-    "credential_extensions",
+    "credential_extensions", "canvas_extensions",
 )
 
 
@@ -189,21 +189,45 @@ def merge(catalog, entries):
     for kind, field in separate.items():
         entries_of_kind = [
             entry for entry in ordered
-            if entry["manifest"]["kind"] == kind and not needs_credentials(entry)
+            if entry["manifest"]["kind"] == kind and newer_list(entry) is None
         ]
         if entries_of_kind:
             catalog[field] = entries_of_kind
-    # CresoEdit 3.0 would install these and then never ask for the credential.
-    credential = [entry for entry in ordered if needs_credentials(entry)]
-    if credential:
-        catalog["credential_extensions"] = credential
+    # CresoEdit 3.0 would install these and then never ask for the credential, or fail to draw
+    # the canvas, instead of keeping the older version it can run.
+    for field in NEWER_LISTS:
+        entries_of_list = [entry for entry in ordered if newer_list(entry) == field]
+        if entries_of_list:
+            catalog[field] = entries_of_list
     return catalog
+
+
+# Lists of extensions CresoEdit 3.0 cannot run. An extension belongs in one of them and nowhere
+# else; CresoEdit checks the same rule when it reads the catalog.
+NEWER_LISTS = ("credential_extensions", "canvas_extensions")
 
 
 def needs_credentials(entry):
     """Whether the package needs a host that asks for its credential (`credential_help`)."""
     manifest = entry["manifest"]
     return manifest["kind"] == "extension" and "credential_help" in manifest
+
+
+def draws_a_canvas(entry):
+    """Whether the package has a canvas editor (`surface = "canvas"`), such as Image Editor 2.0."""
+    manifest = entry["manifest"]
+    return manifest["kind"] == "extension" and any(
+        editor.get("surface") == "canvas" for editor in manifest.get("editors", [])
+    )
+
+
+def newer_list(entry):
+    """The list an extension CresoEdit 3.0 cannot run belongs in, or `None`."""
+    if needs_credentials(entry):
+        return "credential_extensions"
+    if draws_a_canvas(entry):
+        return "canvas_extensions"
+    return None
 
 
 def asset_name(catalog, entry):

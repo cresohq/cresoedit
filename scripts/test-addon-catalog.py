@@ -103,6 +103,25 @@ def joplin(version, kind, credentials):
     return {"manifest": manifest, "sha256": "a" * 64}
 
 
+def image_editor(version, kind):
+    manifest = {
+        "id": "creso.image-editor",
+        "name": "Image Editor",
+        "description": "",
+        "version": version,
+        "api_version": 3 if kind == "image-tool" else 1,
+        "kind": kind,
+        "platform": "macos-aarch64",
+    }
+    if kind == "image-tool":
+        manifest.update(image_formats=["png", "jpeg"], commands=[{"id": "crop", "label": "Crop"}])
+    else:
+        manifest["editors"] = [{
+            "id": "image", "title": "Image Editor", "extensions": ["png", "jpg"], "surface": "canvas",
+        }]
+    return {"manifest": manifest, "sha256": "b" * 64}
+
+
 def empty():
     return {"schema": 1, "releases": []}
 
@@ -266,6 +285,25 @@ class MergeTests(unittest.TestCase):
         again = signer["merge"](copy.deepcopy(catalog), [])
         self.assertEqual(again, catalog)
         self.assertEqual(signer["asset_name"](again, new), "creso.joplin-2.0.0.zip")
+
+    def test_canvas_extensions_are_hidden_from_older_clients(self):
+        old = image_editor("1.0.0", "image-tool")
+        new = image_editor("2.0.0", "extension")
+        catalog = signer["merge"](empty(), [old, new, language()])
+        self.assertEqual(catalog["canvas_extensions"], [new])
+        self.assertNotIn(new, catalog.get("extensions", []))
+        self.assertNotIn("credential_extensions", catalog)
+        self.assertEqual(catalog["image_tools"], [old])
+        again = signer["merge"](copy.deepcopy(catalog), [])
+        self.assertEqual(again, catalog)
+        self.assertIn(new, signer["catalog_entries"](again))
+        self.assertEqual(signer["asset_name"](again, new), "creso.image-editor-2.0.0.zip")
+        # An extension that asks for a credential and draws a canvas goes to one list only.
+        both = copy.deepcopy(new)
+        both["manifest"].update(version="2.1.0", document_search="Search", credential_help="Token")
+        merged = signer["merge"](copy.deepcopy(catalog), [both])
+        self.assertEqual(merged["credential_extensions"], [both])
+        self.assertNotIn(both, merged["canvas_extensions"])
 
     def test_asset_names(self):
         catalog = signer["merge"](empty(), [

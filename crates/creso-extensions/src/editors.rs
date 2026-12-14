@@ -241,6 +241,11 @@ impl OpenDocument {
         self.recovery.clone()
     }
 
+    /// The session handle that names this document, for routing dialog answers to it.
+    pub const fn handle(&self) -> creso_extension_api::session::Handle {
+        self.handle.handle()
+    }
+
     /// Whether the document draws tiles instead of rows.
     pub const fn is_canvas(&self) -> bool {
         self.canvas
@@ -321,8 +326,11 @@ impl OpenDocument {
         visible_rows: u32,
     ) -> Result<Effect, ExtensionError> {
         let _turn = self.busy.lock().unwrap_or_else(PoisonError::into_inner);
-        // A prompt's Enter may search the whole file.
-        let deadline = if matches!(input, Input::Submit { .. } | Input::Command { .. }) {
+        // A prompt's Enter may search the whole file; a dialog answer may resize an image.
+        let deadline = if matches!(
+            input,
+            Input::Submit { .. } | Input::Command { .. } | Input::Answer { .. }
+        ) {
             FILE_DEADLINE
         } else {
             QUICK_DEADLINE

@@ -39,7 +39,7 @@ fn paged_document_manifests_need_unique_document_formats() -> Result<(), AddonEr
             Err(AddonError::Invalid("invalid paged-document extension"))
         ));
     }
-    let image_tool = include_str!("../../../../extensions/image-editor/extension.toml").replace(
+    let image_tool = super::image_editor_tests::RETIRED.replace(
         "kind = \"image-tool\"",
         "kind = \"image-tool\"\ndocument_formats = [\"pdf\"]",
     );
@@ -70,9 +70,8 @@ fn package_size_limit_depends_on_the_kind() -> Result<(), AddonError> {
     )?;
     assert!(viewer.len() > 4 * 1024 * 1024);
     assert!(Package::read(&viewer).is_ok());
-    let image_tool = include_str!("../../../../extensions/image-editor/extension.toml");
     let oversized = archive_with(
-        image_tool,
+        super::image_editor_tests::RETIRED,
         Some(("plugin", &large)),
         CompressionMethod::Stored,
     )?;

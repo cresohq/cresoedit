@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use creso_core::{DocumentId, LanguageId};
 use creso_extensions::addons::command_menus::{CommandPlacement, MenuLocation};
-use creso_extensions::addons::{AddonKind, AddonRuntime, InstalledAddon};
+use creso_extensions::addons::{AddonRuntime, InstalledAddon};
 use creso_extensions::editor_api::Target;
 use creso_extensions::views::{MenuTarget, WindowContext};
 use gpui_kit::component::native_menu::NativeMenu;
@@ -247,7 +247,8 @@ pub(crate) fn matching_addon_commands(
     let mut context = None;
     let mut matching = Vec::new();
     for addon in ws.extensions.addons.installed() {
-        if !addon.enabled || addon.manifest.kind == AddonKind::ImageTool {
+        // Retired packages (such as Image Editor 1.0.0) keep their manifest but cannot run.
+        if !addon.enabled || !addon.manifest.compatible() {
             continue;
         }
         for command in &addon.manifest.commands {

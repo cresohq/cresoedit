@@ -16,7 +16,13 @@ pub const PROGRESS_INTERVAL: Duration = Duration::from_millis(80);
 #[derive(Debug, Clone, PartialEq)]
 pub enum Prompt {
     /// A pick list, form or notification. Already validated.
-    Dialog(Dialog),
+    Dialog {
+        /// The dialog.
+        dialog: Dialog,
+        /// The custom editor document it belongs to: its answer goes to that document as
+        /// editor input instead of to the session.
+        handle: Option<creso_extension_api::session::Handle>,
+    },
     /// Progress of a running request. At most one update per [`PROGRESS_INTERVAL`].
     Progress(Progress),
     /// The request that reported progress was answered, failed or cancelled.
@@ -97,7 +103,7 @@ impl Prompts {
                 self.shown.remove(request)?;
             }
             Prompt::Ended => self.shown.clear(),
-            Prompt::Dialog(_) => {}
+            Prompt::Dialog { .. } => {}
         }
         let (key, sink) = self.sink.as_ref()?;
         Some((key.clone(), sink.clone(), prompt))

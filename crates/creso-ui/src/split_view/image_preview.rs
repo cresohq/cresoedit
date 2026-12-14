@@ -57,22 +57,9 @@ impl CresoWorkspace {
         let body = if show_code {
             self.render_text_editor_body(pane_id, doc_id, cx)
         } else {
-            self.render_image_preview_canvas(pane_id, doc_id, zoom, cx)
+            self.render_image_preview_canvas(doc_id, zoom, cx)
         };
         let toolbar = self.render_image_toolbar(doc_id, is_svg, show_code, zoom, cx);
-        let annotation_controls =
-            self.render_image_annotation_controls(doc_id, toolbar_at_bottom, cx);
-        let resize_controls = viewer.and_then(|viewer| {
-            let edit = viewer.edit.as_ref()?;
-            let preview = edit.preview.as_ref()?;
-            edit.resize.as_ref()?.render(
-                preview.image.size(),
-                preview.image.format(),
-                edit.exporting,
-                toolbar_at_bottom,
-                cx,
-            )
-        });
 
         let mut pane = div()
             .flex()
@@ -83,17 +70,9 @@ impl CresoWorkspace {
             .bg(theme.background);
 
         if toolbar_at_bottom {
-            pane = pane
-                .child(body)
-                .children(resize_controls)
-                .children(annotation_controls)
-                .child(toolbar);
+            pane = pane.child(body).child(toolbar);
         } else {
-            pane = pane
-                .child(toolbar)
-                .children(resize_controls)
-                .children(annotation_controls)
-                .child(body);
+            pane = pane.child(toolbar).child(body);
         }
 
         pane.into_any_element()
@@ -158,7 +137,7 @@ impl CresoWorkspace {
         )
         .leading(leading.into_iter().flatten())
         .zoom(zoom_controls)
-        .actions(self.render_image_actions(doc_id, cx))
+        .actions(self.render_image_editor_buttons(doc_id, cx))
         .render(cx)
         .on_mouse_down(
             MouseButton::Right,
@@ -168,9 +147,41 @@ impl CresoWorkspace {
         )
     }
 
+    /// One button per extension editor that opens this image (Open With, one click away).
+    /// Nothing without such an extension.
+    fn render_image_editor_buttons(
+        &self,
+        doc_id: DocumentId,
+        cx: &RenderCx<'_>,
+    ) -> Vec<AnyElement> {
+        let Some(path) = self.tabs.document(doc_id).and_then(Document::path) else {
+            return Vec::new();
+        };
+        crate::workspace::custom_editor::workspace::matching_editors(self, path)
+            .into_iter()
+            .enumerate()
+            .map(|(index, choice)| {
+                let path = path.to_path_buf();
+                Button::new(("image-open-editor", index))
+                    .xsmall()
+                    .ghost()
+                    .label(format!("Edit in {}", choice.title))
+                    .on_click(cx.listener(move |ws, _, window, cx| {
+                        crate::workspace::custom_editor::workspace::open_with(
+                            ws,
+                            path.clone(),
+                            choice.clone(),
+                            window,
+                            cx,
+                        );
+                    }))
+                    .into_any_element()
+            })
+            .collect()
+    }
+
     fn render_image_preview_canvas(
         &self,
-        pane_id: PaneId,
         doc_id: DocumentId,
         zoom: f32,
         cx: &RenderCx<'_>,
@@ -201,16 +212,7 @@ impl CresoWorkspace {
         // and the scroll parent flex-centers it so the initial view is middle, not top-left.
         let frame_scale = zoom.max(1.0);
         let image_scale = zoom / frame_scale;
-        let editing_preview = self
-            .image_viewers
-            .get(&doc_id)
-            .and_then(|viewer| viewer.edit.as_ref())
-            .filter(|edit| edit.resize.is_none())
-            .and_then(|edit| edit.preview.as_ref());
-        let image = editing_preview.map_or_else(
-            || fitted_image(path, doc_id, image_scale),
-            |preview| Self::render_image_edit_canvas(pane_id, doc_id, preview, image_scale, cx),
-        );
+        let image = fitted_image(path, doc_id, image_scale);
 
         div()
             .id(("image-preview-scroll", doc_id.raw()))

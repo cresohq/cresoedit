@@ -1,41 +1,13 @@
-use std::fs;
-use std::path::Path;
+//! Proportional resizing.
 
-use creso_extension_api::image::{ImageSize, RasterFormat, ResizeSettings};
-use image::codecs::png::CompressionType;
 use image::imageops::{FilterType, resize};
 use image::{DynamicImage, ImageBuffer, Pixel, Primitive};
 
-use super::{EditError, Encoding, Loaded, dimensions, load, save};
+use crate::types::ImageSize;
 
-pub(super) fn export(
-    source: &Path,
-    output: &Path,
-    format: RasterFormat,
-    settings: ResizeSettings,
-) -> Result<(), EditError> {
-    let Loaded { image, profile } = load(source, format)?;
-    let original = dimensions(&image);
-    let target = settings
-        .output_size(original, format)
-        .ok_or(EditError::Resize)?;
-    let image = if original == target {
-        image
-    } else {
-        resample(image, target)
-    };
-    let encoding = settings
-        .jpeg_quality
-        .map_or(Encoding::Png(CompressionType::Best), Encoding::Jpeg);
-    save(&image, output, encoding, profile)?;
-
-    if original == target && fs::metadata(output)?.len() >= fs::metadata(source)?.len() {
-        return Err(EditError::AlreadyCompressed);
-    }
-    Ok(())
-}
-
-fn resample(image: DynamicImage, target: ImageSize) -> DynamicImage {
+/// `image` scaled to `target` with a triangle filter. Alpha is premultiplied while scaling, so
+/// transparent pixels do not tint their visible neighbors.
+pub(crate) fn resample(image: DynamicImage, target: ImageSize) -> DynamicImage {
     match image {
         DynamicImage::ImageLumaA8(pixels) => {
             DynamicImage::ImageLumaA8(resize_alpha(pixels, target))
