@@ -276,6 +276,7 @@ impl GitPanelCx<'_> {
                 );
             }
             ChangeBucket::Unstaged | ChangeBucket::Untracked => {
+                let summary = view.summary.clone();
                 let button_id = if bucket == ChangeBucket::Unstaged {
                     "git-stage-all-changes"
                 } else {
@@ -291,7 +292,8 @@ impl GitPanelCx<'_> {
                         .cursor_pointer()
                         .hover(move |s| s.text_color(default_text))
                         .on_click(self.listener(move |this, _, window, cx| {
-                            this.git_stage_all_async(repo_root.clone(), window, cx);
+                            let paths = bucket.stage_paths(&summary);
+                            this.git_stage_paths_async(repo_root.clone(), paths, window, cx);
                         }))
                         .child("+"),
                 );

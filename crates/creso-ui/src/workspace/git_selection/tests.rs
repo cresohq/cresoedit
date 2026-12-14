@@ -53,6 +53,34 @@ fn empty_summary() -> RepoSummary {
 }
 
 #[test]
+fn stage_header_moves_only_visible_files_in_its_group() {
+    let mut summary = empty_summary();
+    let module = submodule("vendor/lib", FileChangeKind::Modified);
+    summary.unstaged = vec![
+        entry("edited", FileChangeKind::Modified),
+        entry("removed", FileChangeKind::Deleted),
+        module.clone(),
+    ];
+    summary.untracked = vec![entry("new", FileChangeKind::Untracked)];
+
+    let mut changes = summary.clone();
+    let paths = ChangeBucket::Unstaged.stage_paths(&changes);
+    assert_eq!(paths, ["edited", "removed"]);
+    optimistically_stage_paths(&mut changes, &paths);
+    assert_eq!(changes.untracked, summary.untracked);
+    assert_eq!(changes.unstaged, [module]);
+    assert_eq!(changes.staged.len(), 2);
+
+    let paths = ChangeBucket::Untracked.stage_paths(&summary);
+    assert_eq!(paths, ["new"]);
+    let untouched = summary.unstaged.clone();
+    optimistically_stage_paths(&mut summary, &paths);
+    assert_eq!(summary.unstaged, untouched);
+    assert_eq!(summary.untracked.len(), 0);
+    assert_eq!(summary.staged, [entry("new", FileChangeKind::Added)]);
+}
+
+#[test]
 fn ordered_keys_follow_bucket_order() {
     let mut summary = empty_summary();
     summary.conflicted = vec![entry("c.rs", FileChangeKind::Conflicted)];
