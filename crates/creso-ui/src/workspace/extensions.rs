@@ -11,6 +11,7 @@ mod panel;
 pub(crate) mod settings_sync;
 mod store;
 pub(super) use store::StatusCommand;
+pub(crate) use store::batch as addon_store;
 mod language_tools;
 pub(crate) mod views;
 

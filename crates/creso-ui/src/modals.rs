@@ -19,7 +19,7 @@ use gpui_kit::{
 };
 
 use crate::actions::MODAL_LIST_CONTEXT;
-use crate::onboarding::OnboardingStep;
+use crate::onboarding::OnboardingState;
 use crate::settings_modal::SettingsModalState;
 use crate::workspace::CresoWorkspace;
 
@@ -84,14 +84,8 @@ pub(crate) enum ActiveModal {
     Settings(Box<SettingsModalState>),
     /// Cursor / VS Code-style Git error or confirmation dialog.
     GitDialog(GitDialogState),
-    /// First-run setup wizard (welcome → theme → project → agents → features).
-    Onboarding {
-        step: OnboardingStep,
-        theme_scroll: ScrollHandle,
-        focus_handle: FocusHandle,
-        /// macOS: install the `cresoedit` command when the wizard is finished. On by default.
-        install_command: bool,
-    },
+    /// First-run and re-runnable setup wizard.
+    Onboarding(Box<OnboardingState>),
     /// Recorded versions of one file with a diff preview (Local History).
     LocalHistory(Box<crate::local_history::LocalHistoryModal>),
     /// Problems that language tools report for open files.
@@ -215,7 +209,7 @@ impl CresoWorkspace {
             ActiveModal::GitDialog(dialog) => {
                 Self::render_git_dialog_card(dialog, cx).into_any_element()
             }
-            ActiveModal::Onboarding { .. } => self.render_onboarding_modal(cx),
+            ActiveModal::Onboarding(_) => self.render_onboarding_modal(cx),
             ActiveModal::LocalHistory(modal) => {
                 Self::render_local_history_card(modal, cx).into_any_element()
             }

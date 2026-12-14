@@ -97,6 +97,15 @@ impl GitRepo {
         })
     }
 
+    /// Reads the effective global/system Git commit identity outside any repository.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`GitError`] if invoking `git config` fails at the OS level.
+    pub fn global_identity() -> Result<GitIdentity, GitError> {
+        global_identity_with_file(None)
+    }
+
     /// Writes a local (`--local`) commit identity for this repository.
     ///
     /// # Errors
@@ -186,5 +195,85 @@ impl GitRepo {
             None => self.run_git(&["commit", "--amend", "--no-edit"])?,
         };
         Ok(String::from_utf8_lossy(&stdout).trim().to_owned())
+    }
+}
+
+/// Reads `user.name` and `user.email` using `git config --get`, optionally scoped to a specific
+/// config file (used in tests so global user configuration is not touched).
+fn global_identity_with_file(
+    config_file: Option<&std::path::Path>,
+) -> Result<GitIdentity, GitError> {
+    Ok(GitIdentity {
+        name: read_global_config_value("user.name", config_file)?,
+        email: read_global_config_value("user.email", config_file)?,
+    })
+}
+
+fn read_global_config_value(
+    key: &str,
+    config_file: Option<&std::path::Path>,
+) -> Result<String, GitError> {
+    if let Some(path) = config_file {
+        return read_git_config(&["config", "--file"], Some(path), key);
+    }
+    let global = read_git_config(&["config", "--global"], None, key)?;
+    if !global.is_empty() {
+        return Ok(global);
+    }
+    read_git_config(&["config", "--system"], None, key)
+}
+
+fn read_git_config(
+    args: &[&str],
+    file: Option<&std::path::Path>,
+    key: &str,
+) -> Result<String, GitError> {
+    let mut command = super::new_git_command();
+    command.args(args);
+    if let Some(path) = file {
+        command.arg(path);
+    }
+    command.args(["--get", key]);
+    let output = super::git_output(command)?;
+    if !output.status.success() {
+        return Ok(String::new());
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::error::Error;
+    use std::fs;
+
+    use tempfile::tempdir;
+
+    use super::global_identity_with_file;
+
+    #[test]
+    fn reads_global_identity_from_config_file() -> Result<(), Box<dyn Error>> {
+        let dir = tempdir()?;
+        let cfg = dir.path().join("gitconfig");
+        fs::write(
+            &cfg,
+            "[user]\n\tname = Ada Lovelace\n\temail = ada@example.com\n",
+        )?;
+        let identity = global_identity_with_file(Some(&cfg))?;
+        assert_eq!(identity.name, "Ada Lovelace");
+        assert_eq!(identity.email, "ada@example.com");
+        assert!(identity.is_complete());
+        Ok(())
+    }
+
+    #[test]
+    fn missing_keys_yield_empty_identity() -> Result<(), Box<dyn Error>> {
+        let dir = tempdir()?;
+        let cfg = dir.path().join("empty.gitconfig");
+        fs::write(&cfg, "")?;
+        let identity = global_identity_with_file(Some(&cfg))?;
+        assert_eq!(identity.name, "");
+        assert_eq!(identity.email, "");
+        assert!(!identity.is_complete());
+        Ok(())
     }
 }

@@ -33,6 +33,8 @@ mod language_tools;
 #[cfg(not(target_os = "linux"))]
 mod line_commands;
 mod navigation;
+// Setup wizard end-to-end flow; checks state, not render counts.
+mod onboarding;
 mod outline_setting;
 mod outside_change;
 mod pilot_manual_tests;

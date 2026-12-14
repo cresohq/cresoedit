@@ -66,6 +66,8 @@ pub struct Release {
     sha256: String,
     /// Target of an additional platform package, `None` for the entry's own package.
     package_platform: Option<String>,
+    /// Download archive size in bytes, when published in the catalog.
+    pub size: Option<u64>,
     /// Where a community extension was built from; `None` for CresoEdit's own extensions.
     pub source: Option<CatalogSource>,
 }
@@ -87,6 +89,8 @@ impl Release {
 struct CatalogEntry {
     manifest: AddonManifest,
     sha256: String,
+    #[serde(default)]
+    size: Option<u64>,
     // Added with Linux packages; older builds ignore it and only see the entry's own package.
     #[serde(default)]
     packages: BTreeMap<String, PlatformPackage>,
@@ -99,6 +103,8 @@ struct CatalogEntry {
 #[derive(Debug, Deserialize)]
 struct PlatformPackage {
     sha256: String,
+    #[serde(default)]
+    size: Option<u64>,
 }
 
 impl CatalogEntry {
@@ -136,6 +142,7 @@ impl CatalogEntry {
                     manifest: self.manifest,
                     sha256: package.sha256,
                     package_platform: Some(platform.to_owned()),
+                    size: package.size,
                     source: self.source,
                 }
             }
@@ -143,6 +150,7 @@ impl CatalogEntry {
                 manifest: self.manifest,
                 sha256: self.sha256,
                 package_platform: None,
+                size: self.size,
                 source: self.source,
             },
         }
@@ -301,6 +309,46 @@ impl StoreCatalog {
             return Err(AddonError::Verification);
         }
         Ok(bytes)
+    }
+
+    /// Probes the download size of `release` in bytes. Returns the signed catalog size when
+    /// present, otherwise issues a short `HEAD` request to read `Content-Length`. Run in the
+    /// background.
+    #[must_use]
+    pub fn probe_download_size(&self, release: &Release) -> Option<u64> {
+        if let Some(size) = release.size {
+            return Some(size);
+        }
+        let release = self
+            .releases
+            .iter()
+            .find(|entry| entry.manifest == release.manifest && entry.sha256 == release.sha256)?;
+        if !release.manifest.compatible() {
+            return None;
+        }
+        let url = release_zip_url(
+            &release.manifest.id,
+            &release.manifest.version.to_string(),
+            release.package_platform.as_deref(),
+        );
+        let response = self
+            .agent
+            .head(&url)
+            .config()
+            .timeout_global(Some(Duration::from_secs(5)))
+            .build()
+            .header("User-Agent", "CresoEdit")
+            .call()
+            .ok()?;
+        response
+            .headers()
+            .get("content-length")?
+            .to_str()
+            .ok()?
+            .trim()
+            .parse::<u64>()
+            .ok()
+            .filter(|&bytes| bytes > 0)
     }
 }
 

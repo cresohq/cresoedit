@@ -156,3 +156,28 @@ fn platform_packages_require_a_native_extension() -> Result<(), AddonError> {
     );
     Ok(())
 }
+
+#[test]
+fn resolves_optional_download_size_per_platform() -> Result<(), AddonError> {
+    let mut entry = viewer("macos-aarch64", &"aa".repeat(32));
+    if let Some(obj) = entry.as_object_mut() {
+        obj.insert("size".into(), json!(1_500_000));
+        obj.insert(
+            "packages".into(),
+            json!({
+                "linux-x86_64": {"sha256": "bb".repeat(32), "size": 2_250_000},
+                "linux-aarch64": {"sha256": "cc".repeat(32)},
+            }),
+        );
+    }
+    assert_eq!(
+        only(&resolve(&entry, "macos-aarch64")?)?.size,
+        Some(1_500_000)
+    );
+    assert_eq!(
+        only(&resolve(&entry, "linux-x86_64")?)?.size,
+        Some(2_250_000)
+    );
+    assert_eq!(only(&resolve(&entry, "linux-aarch64")?)?.size, None);
+    Ok(())
+}

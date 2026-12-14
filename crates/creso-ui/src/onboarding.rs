@@ -1,27 +1,37 @@
-//! First-run setup wizard: welcome → shortcut style (Linux) → theme → project →
-//! agents/shortcuts → features.
+//! First-run and re-runnable setup wizard:
+//! welcome → shortcut style (Linux) → theme → agents → git identity → extensions → project →
+//! good to know.
 
 use gpui_kit::component::ActiveTheme;
+use gpui_kit::component::Sizable as _;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::{
-    AnyElement, Context, Div, InteractiveElement, IntoElement, ParentElement, ScrollHandle,
-    Stateful, StatefulInteractiveElement, Styled, Window, div, px, relative, rems,
+    AnyElement, Context, Div, FocusHandle, InteractiveElement, IntoElement, ParentElement,
+    ScrollHandle, Stateful, StatefulInteractiveElement, Styled, Window, div,
+    prelude::FluentBuilder as _, px, relative, rems,
 };
 
+mod agents;
 mod exit;
+mod extensions;
+mod git_identity;
+mod good_to_know;
+mod prefill;
 mod shortcut_style;
+mod steps;
 mod terminal_command;
+
 pub(crate) use exit::CloseRequest as OnboardingCloseRequest;
 pub(crate) use shortcut_style::style_after as shortcut_style_after;
-mod steps;
+pub(crate) use steps::OnboardingStep;
 
-pub(crate) use self::steps::OnboardingStep;
-use crate::actions::{KeyStyle, shortcut_text};
+use crate::actions::shortcut_text;
 use crate::app_state;
 use crate::modals::ActiveModal;
 use crate::theme::Scheme;
 use crate::workspace::CresoWorkspace;
 
-/// Public GitHub repository URL used by the features step star CTA.
+/// Public GitHub repository URL used by the "Good to know" star CTA.
 pub(crate) const ONBOARDING_GITHUB_URL: &str = "https://github.com/cresohq/cresoedit";
 
 /// Line under the welcome title.
@@ -31,39 +41,59 @@ const WELCOME_TAGLINE: &str = if cfg!(target_os = "macos") {
     "Native Linux editing. Your choice of coding agent."
 };
 
-/// Shortcut rows shown on the Agents step (`keys`, `description`). The keys are
-/// [`shortcut_text`] templates, so they show the user's style and overrides.
-pub(crate) const ONBOARDING_SHORTCUTS: &[(&str, &str)] = &[
-    ("{open_folder}", "Open project folder"),
-    ("{quick_open}", "Find file / Quick Open"),
-    ("{toggle_terminal}", "Toggle terminal"),
-    ("{toggle_sidebar}", "Toggle sidebar"),
-    ("{toggle_agent_dock}", "Agent dock beside code"),
-    ("{toggle_agent_fullscreen}", "Fullscreen AI workspace"),
-    ("{open_theme_picker}", "Color theme picker"),
-    ("{open_settings}", "Settings"),
-];
+/// Interactive state for the open setup wizard modal.
+pub(crate) struct OnboardingState {
+    pub(crate) step: OnboardingStep,
+    pub(crate) theme_scroll: ScrollHandle,
+    pub(crate) agents_scroll: ScrollHandle,
+    pub(crate) focus_handle: FocusHandle,
+    /// macOS: install the `cresoedit` command when the wizard is finished.
+    pub(crate) install_command: bool,
+    /// Whether the wizard was opened manually by an existing user (**Help → Run Setup Again**).
+    pub(crate) is_rerun: bool,
+    /// Display name of the already-open project folder when re-running setup.
+    pub(crate) open_project_name: Option<String>,
+    pub(crate) git_identity: git_identity::GitIdentityStepState,
+    pub(crate) extensions: extensions::ExtensionsStepState,
+}
 
-/// Feature callouts on the final tips step (`title`, `detail`). The details are
-/// [`shortcut_text`] templates.
-pub(crate) const ONBOARDING_FEATURES: &[(&str, &str)] = &[
-    (
-        "📱 Remote on your phone",
-        "Enable Remote Companion in Settings to pair a phone and drive chats or the workspace from elsewhere.",
-    ),
-    (
-        "🎤 Speech & Whisper",
-        "Dictate into the agent composer. In Settings → Speech, pick local Whisper for offline transcription.",
-    ),
-    (
-        "⚙️ Explore Settings",
-        "Open {open_settings} for themes, keybindings, Git profiles, agents, speech, and Remote Companion.",
-    ),
-    (
-        "⭐ Star me on GitHub",
-        "If CresoEdit helps your workflow, a star on cresohq/cresoedit means a lot.",
-    ),
-];
+impl OnboardingState {
+    fn new(
+        install_command: bool,
+        is_rerun: bool,
+        open_project_name: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<'_, CresoWorkspace>,
+    ) -> Self {
+        let focus_handle = cx.focus_handle();
+        focus_handle.focus(window, cx);
+        Self {
+            step: OnboardingStep::Welcome,
+            theme_scroll: ScrollHandle::new(),
+            agents_scroll: ScrollHandle::new(),
+            focus_handle,
+            install_command,
+            is_rerun,
+            open_project_name,
+            git_identity: git_identity::GitIdentityStepState::new(window, cx),
+            extensions: extensions::ExtensionsStepState::default(),
+        }
+    }
+}
+
+/// Called by the extension store once the online catalog finishes loading.
+pub(crate) fn on_addon_catalog_loaded(
+    ws: &mut CresoWorkspace,
+    window: &Window,
+    cx: &Context<'_, CresoWorkspace>,
+) {
+    if matches!(
+        &ws.modal.active,
+        Some(ActiveModal::Onboarding(state)) if state.step == OnboardingStep::Extensions
+    ) {
+        extensions::probe_missing_sizes_if_ready(ws, window, cx);
+    }
+}
 
 impl CresoWorkspace {
     pub(crate) fn initial_onboarding_modal(
@@ -72,15 +102,43 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) -> Option<ActiveModal> {
         exit::shows_on_start(completed).then(|| {
-            let focus_handle = cx.focus_handle();
-            focus_handle.focus(window, cx);
-            ActiveModal::Onboarding {
-                step: OnboardingStep::Welcome,
-                theme_scroll: ScrollHandle::new(),
-                focus_handle,
-                install_command: cfg!(target_os = "macos"),
-            }
+            ActiveModal::Onboarding(Box::new(OnboardingState::new(
+                cfg!(target_os = "macos"),
+                false,
+                None,
+                window,
+                cx,
+            )))
         })
+    }
+
+    /// Opens the setup wizard for an existing user (**Help → Run Setup Again** or command
+    /// palette). Existing choices are prefilled and nothing is uninstalled or deleted.
+    pub(crate) fn open_onboarding_wizard(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.focus_onboarding_if_open(window, cx) {
+            return;
+        }
+        self.cancel_theme_preview(window, cx);
+        let prefill = prefill::OnboardingPrefill::from_state(
+            &self.config,
+            &self.agent_state(cx).profiles,
+            crate::workspace::extensions::addon_store::installed_addon_ids(self),
+            self.explorer.root_path(),
+            true,
+            cfg!(target_os = "macos"),
+        );
+        self.modal.active = Some(ActiveModal::Onboarding(Box::new(OnboardingState::new(
+            prefill.install_shell_command,
+            prefill.is_rerun,
+            prefill.open_project_name,
+            window,
+            cx,
+        ))));
+        cx.notify();
     }
 
     /// Focuses the onboarding card when the wizard is open. Returns `true` if focus was claimed.
@@ -89,37 +147,72 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> bool {
-        let Some(ActiveModal::Onboarding { focus_handle, .. }) = &self.modal.active else {
+        let Some(ActiveModal::Onboarding(state)) = &self.modal.active else {
             return false;
         };
-        focus_handle.focus(window, cx);
+        state.focus_handle.focus(window, cx);
         true
     }
 
     pub(crate) fn advance_onboarding(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let Some(ActiveModal::Onboarding {
-            step,
-            focus_handle,
-            install_command,
-            ..
-        }) = &self.modal.active
-        else {
+        let Some(ActiveModal::Onboarding(state)) = &self.modal.active else {
             return;
         };
-        let install_command = *install_command;
-        match step.next() {
-            Some(next) => {
-                let focus_handle = focus_handle.clone();
-                focus_handle.focus(window, cx);
-                self.modal.active = Some(ActiveModal::Onboarding {
-                    step: next,
-                    theme_scroll: ScrollHandle::new(),
-                    focus_handle,
-                    install_command,
-                });
-                cx.notify();
-            }
+        match state.step.next() {
+            Some(next) => self.go_to_onboarding_step(next, window, cx),
             None => self.close_onboarding(exit::CloseRequest::Finish, window, cx),
+        }
+    }
+
+    pub(crate) fn retreat_onboarding(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let Some(ActiveModal::Onboarding(state)) = &self.modal.active else {
+            return;
+        };
+        if let Some(prev) = state.step.previous() {
+            self.go_to_onboarding_step(prev, window, cx);
+        }
+    }
+
+    fn go_to_onboarding_step(
+        &mut self,
+        target: OnboardingStep,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if let Some(ActiveModal::Onboarding(state)) = &mut self.modal.active {
+            state.step = target;
+            state.focus_handle.focus(window, cx);
+        } else {
+            return;
+        }
+        self.enter_onboarding_step(target, window, cx);
+        cx.notify();
+    }
+
+    fn enter_onboarding_step(
+        &mut self,
+        step: OnboardingStep,
+        window: &Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        match step {
+            OnboardingStep::Theme => {
+                let choices = app_state::themes(cx).matching("");
+                if let Some(index) = choices
+                    .iter()
+                    .position(|(id, _)| id.as_str() == self.config.theme_id.as_str())
+                    && let Some(ActiveModal::Onboarding(state)) = &mut self.modal.active
+                {
+                    state.theme_scroll.scroll_to_item(index);
+                }
+            }
+            OnboardingStep::Agents => agents::enter_step(cx),
+            OnboardingStep::GitIdentity => git_identity::enter_step(self, window, cx),
+            OnboardingStep::Extensions => extensions::enter_step(self, window, cx),
+            OnboardingStep::Welcome
+            | OnboardingStep::Shortcuts
+            | OnboardingStep::Project
+            | OnboardingStep::GoodToKnow => {}
         }
     }
 
@@ -134,38 +227,59 @@ impl CresoWorkspace {
         if !request.ends_onboarding() {
             return;
         }
-        let was_open = matches!(self.modal.active, Some(ActiveModal::Onboarding { .. }));
-        let install_command = matches!(
-            self.modal.active,
-            Some(ActiveModal::Onboarding {
-                install_command: true,
-                ..
-            })
-        );
+        let (was_open, install_command, selected_extensions) = match &self.modal.active {
+            Some(ActiveModal::Onboarding(state)) => (
+                true,
+                state.install_command,
+                state.extensions.selected.clone(),
+            ),
+            _ => (false, false, std::collections::BTreeSet::new()),
+        };
         if exit::installs_command(request, install_command) {
             crate::shell_command::install(cx);
         }
+        let releases_to_install =
+            if exit::installs_extensions(request, !selected_extensions.is_empty()) {
+                crate::workspace::extensions::addon_store::addon_catalog(self).map_or_default(
+                    |catalog| {
+                        let installed =
+                            crate::workspace::extensions::addon_store::installed_addon_ids(self);
+                        extensions::selected_releases_to_install(
+                            catalog.releases(),
+                            &selected_extensions,
+                            &installed,
+                        )
+                    },
+                )
+            } else {
+                Vec::new()
+            };
         self.config.onboarding_completed = true;
         if was_open {
             self.modal.active = None;
             self.focus_active_editor(window, cx);
         }
         self.persist_config_async(cx);
+        if !releases_to_install.is_empty() {
+            crate::workspace::extensions::addon_store::queue_onboarding_extension_installs(
+                self,
+                releases_to_install,
+                window,
+                cx,
+            );
+        }
         cx.notify();
     }
 
-    /// After a project folder is opened during the Project step, move to Agents.
+    /// After a project folder is opened during the Project step, move to Good to know.
     pub(crate) fn advance_onboarding_after_project(
         &mut self,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
         if matches!(
-            self.modal.active,
-            Some(ActiveModal::Onboarding {
-                step: OnboardingStep::Project,
-                ..
-            })
+            &self.modal.active,
+            Some(ActiveModal::Onboarding(state)) if state.step == OnboardingStep::Project
         ) {
             self.advance_onboarding(window, cx);
         }
@@ -178,13 +292,13 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let Some(ActiveModal::Onboarding {
-            step: OnboardingStep::Theme,
-            ..
-        }) = &self.modal.active
-        else {
+        let is_theme_step = matches!(
+            &self.modal.active,
+            Some(ActiveModal::Onboarding(state)) if state.step == OnboardingStep::Theme
+        );
+        if !is_theme_step {
             return;
-        };
+        }
 
         let choices = app_state::themes(cx).matching("");
         if choices.is_empty() {
@@ -205,53 +319,54 @@ impl CresoWorkspace {
             return;
         };
 
-        if let Some(ActiveModal::Onboarding { theme_scroll, .. }) = &mut self.modal.active {
-            theme_scroll.scroll_to_item(index);
+        if let Some(ActiveModal::Onboarding(state)) = &mut self.modal.active {
+            state.theme_scroll.scroll_to_item(index);
         }
         self.commit_theme(id, window, cx);
         cx.notify();
     }
 
     pub(crate) fn render_onboarding_modal(&self, cx: &Context<'_, Self>) -> AnyElement {
-        let Some(ActiveModal::Onboarding {
-            step,
-            theme_scroll,
-            focus_handle,
-            install_command,
-        }) = &self.modal.active
-        else {
+        let Some(ActiveModal::Onboarding(state)) = &self.modal.active else {
             return div().into_any_element();
         };
 
         let theme = cx.theme();
-        let step = *step;
+        let step = state.step;
         let body = match step {
             OnboardingStep::Welcome => self.render_onboarding_welcome(cx).into_any_element(),
             OnboardingStep::Shortcuts => {
                 shortcut_style::render_step(self.config.shortcut_style, cx).into_any_element()
             }
             OnboardingStep::Theme => self
-                .render_onboarding_theme(theme_scroll, cx)
+                .render_onboarding_theme(&state.theme_scroll, cx)
                 .into_any_element(),
-            OnboardingStep::Project => Self::render_onboarding_project(cx).into_any_element(),
-            OnboardingStep::Agents => Self::render_onboarding_agents(cx).into_any_element(),
-            OnboardingStep::Features => div()
-                .flex()
-                .flex_col()
-                .gap_4()
-                .child(Self::render_onboarding_features(cx))
-                .children(
-                    cfg!(target_os = "macos")
-                        .then(|| terminal_command::render(*install_command, cx)),
-                )
+            OnboardingStep::Agents => {
+                agents::render_step(self, &state.agents_scroll, cx).into_any_element()
+            }
+            OnboardingStep::GitIdentity => {
+                git_identity::render_step(self, &state.git_identity, cx).into_any_element()
+            }
+            OnboardingStep::Extensions => {
+                extensions::render_step(self, &state.extensions, cx).into_any_element()
+            }
+            OnboardingStep::Project => self
+                .render_onboarding_project(state.open_project_name.as_deref(), cx)
                 .into_any_element(),
+            OnboardingStep::GoodToKnow => {
+                good_to_know::render_step(state.install_command, cx).into_any_element()
+            }
         };
+
+        let use_list_keys = matches!(step, OnboardingStep::Theme | OnboardingStep::Shortcuts);
 
         div()
             .id("onboarding-card")
-            .track_focus(focus_handle)
-            .key_context(crate::actions::MODAL_LIST_CONTEXT)
-            .w(rems(34.))
+            .track_focus(&state.focus_handle)
+            .when(use_list_keys, |card| {
+                card.key_context(crate::actions::MODAL_LIST_CONTEXT)
+            })
+            .w(rems(38.))
             .max_w(relative(0.92))
             .max_h(relative(0.9))
             .flex()
@@ -269,7 +384,7 @@ impl CresoWorkspace {
             }))
             .child(Self::render_onboarding_header(step, cx))
             .child(body)
-            .child(Self::render_onboarding_footer(step, cx))
+            .child(self.render_onboarding_footer(state, cx))
             .into_any_element()
     }
 
@@ -426,8 +541,23 @@ impl CresoWorkspace {
             )
     }
 
-    fn render_onboarding_project(cx: &Context<'_, Self>) -> impl IntoElement {
+    fn render_onboarding_project(
+        &self,
+        prefilled_name: Option<&str>,
+        cx: &Context<'_, Self>,
+    ) -> impl IntoElement {
         let theme = cx.theme();
+        let current_project = self
+            .explorer
+            .root_path()
+            .and_then(|path| path.file_name().and_then(|name| name.to_str()))
+            .or(prefilled_name);
+        let button_label = if current_project.is_some() {
+            "Open Another Folder…"
+        } else {
+            "Open Project Folder"
+        };
+
         div()
             .flex()
             .flex_col()
@@ -443,6 +573,18 @@ impl CresoWorkspace {
             .child(div().text_sm().text_color(theme.muted_foreground).child(shortcut_text(
                 "Choose a folder to start editing. You can open another project anytime with {open_folder}.",
             )))
+            .children(current_project.map(|name| {
+                div()
+                    .px_3()
+                    .py_2()
+                    .rounded_md()
+                    .border_1()
+                    .border_color(theme.border)
+                    .bg(theme.secondary.opacity(0.45))
+                    .text_xs()
+                    .text_color(theme.foreground)
+                    .child(format!("Current project: {name}"))
+            }))
             .child(
                 div()
                     .id("onboarding-open-folder")
@@ -456,144 +598,50 @@ impl CresoWorkspace {
                     .on_click(cx.listener(|_this, _, window, cx| {
                         Self::open_folder_dialog(window, cx);
                     }))
-                    .child("Open Project Folder"),
+                    .child(button_label),
             )
     }
 
-    fn render_onboarding_agents(cx: &Context<'_, Self>) -> Div {
+    fn render_onboarding_footer(
+        &self,
+        state: &OnboardingState,
+        cx: &Context<'_, Self>,
+    ) -> impl IntoElement {
         let theme = cx.theme();
-        // Spelled-out Linux labels (`Ctrl+Shift+O`) need more room than the macOS glyphs.
-        let key_width = if KeyStyle::current() == KeyStyle::Mac {
-            rems(4.)
-        } else {
-            rems(7.5)
-        };
-        let mut shortcuts = div().flex().flex_col().gap_1();
-        for (keys, label) in ONBOARDING_SHORTCUTS {
-            shortcuts = shortcuts.child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap_3()
-                    .child(
-                        div()
-                            .min_w(key_width)
-                            .text_xs()
-                            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                            .text_color(theme.foreground)
-                            .child(shortcut_text(keys)),
-                    )
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(theme.muted_foreground)
-                            .child(*label),
-                    ),
-            );
-        }
-
-        div()
-            .flex()
-            .flex_col()
-            .gap_3()
-            .child(
-                div()
-                    .text_lg()
-                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                    .text_color(theme.foreground)
-                    .child("Agents & shortcuts"),
-            )
-            .child(
-                div()
-                    .text_sm()
-                    .text_color(theme.muted_foreground)
-                    .child(shortcut_text(
-                        "Chat with Codex, Cursor, Claude Code, or Antigravity beside your code ({toggle_agent_dock}) or take over the workspace ({toggle_agent_fullscreen}). Install CLIs from the agent dock or Settings → Agents.",
-                    )),
-            )
-            .child(shortcuts)
-            .child(
-                div()
-                    .text_xs()
-                    .text_color(theme.muted_foreground)
-                    .child(shortcut_text(
-                        "Customize any shortcut later in Settings → Keybindings ({open_settings}).",
-                    )),
-            )
-    }
-
-    fn render_onboarding_features(cx: &Context<'_, Self>) -> impl IntoElement {
-        let theme = cx.theme();
-        let mut list = div().flex().flex_col().gap_2p5();
-        for (i, (title, detail)) in ONBOARDING_FEATURES.iter().enumerate() {
-            list = list.child(
-                div()
-                    .id(("onboarding-feature", i))
-                    .flex()
-                    .flex_col()
-                    .gap_0p5()
-                    .child(
-                        div()
-                            .text_sm()
-                            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                            .text_color(theme.foreground)
-                            .child(*title),
-                    )
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(theme.muted_foreground)
-                            .child(shortcut_text(detail)),
-                    ),
-            );
-        }
-
-        div()
-            .flex()
-            .flex_col()
-            .gap_3()
-            .child(
-                div()
-                    .text_lg()
-                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                    .text_color(theme.foreground)
-                    .child("Good to know"),
-            )
-            .child(list)
-            .child(
-                div()
-                    .id("onboarding-github-star")
-                    .px_3()
-                    .py_1p5()
-                    .rounded_md()
-                    .cursor_pointer()
-                    .bg(theme.secondary)
-                    .text_xs()
-                    .text_color(theme.secondary_foreground)
-                    .hover(|s| s.bg(cx.theme().secondary_hover))
-                    .on_click(|_, _, cx| {
-                        cx.open_url(ONBOARDING_GITHUB_URL);
-                    })
-                    .child("Open cresohq/cresoedit on GitHub"),
-            )
-    }
-
-    fn render_onboarding_footer(step: OnboardingStep, cx: &Context<'_, Self>) -> impl IntoElement {
-        let theme = cx.theme();
+        let step = state.step;
+        let has_project = self.explorer.root_path().is_some() || state.open_project_name.is_some();
         let primary_label = match step {
-            OnboardingStep::Features => "Get started",
-            OnboardingStep::Project => "Skip for now",
+            OnboardingStep::GoodToKnow => {
+                if state.is_rerun {
+                    "Done"
+                } else {
+                    "Get started"
+                }
+            }
+            OnboardingStep::Project if !has_project => "Skip for now",
             _ => "Continue",
         };
+        let has_back = step.previous().is_some();
 
         div()
             .flex()
             .flex_row()
-            .justify_end()
+            .items_center()
+            .justify_between()
             .pt_2()
             .border_t_1()
             .border_color(theme.border)
+            .child(div().when(has_back, |slot| {
+                slot.child(
+                    Button::new("onboarding-back")
+                        .small()
+                        .ghost()
+                        .label("Back")
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.retreat_onboarding(window, cx);
+                        })),
+                )
+            }))
             .child(
                 div()
                     .id("onboarding-primary")
@@ -609,51 +657,5 @@ impl CresoWorkspace {
                     }))
                     .child(primary_label),
             )
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{ONBOARDING_FEATURES, ONBOARDING_GITHUB_URL, ONBOARDING_SHORTCUTS};
-    use crate::actions::SHORTCUT_SPECS;
-
-    #[test]
-    fn shortcut_list_covers_core_actions() {
-        assert!(ONBOARDING_SHORTCUTS.len() >= 6);
-        let keys: Vec<&str> = ONBOARDING_SHORTCUTS.iter().map(|(k, _)| *k).collect();
-        for expected in [
-            "{toggle_agent_dock}",
-            "{toggle_agent_fullscreen}",
-            "{open_folder}",
-            "{open_settings}",
-        ] {
-            assert!(keys.contains(&expected), "{expected}");
-        }
-        // Every row names a shortcut of the catalog, so it never reads "Unbound" by mistake.
-        for key in keys {
-            let id = key.trim_start_matches('{').trim_end_matches('}');
-            assert!(SHORTCUT_SPECS.iter().any(|spec| spec.id == id), "{key}");
-        }
-    }
-
-    #[test]
-    fn features_cover_speech_settings_remote_and_github() {
-        assert_eq!(ONBOARDING_FEATURES.len(), 4);
-        assert!(
-            ONBOARDING_FEATURES
-                .first()
-                .is_some_and(|(title, _)| title.contains("Remote"))
-        );
-        let blob: String = ONBOARDING_FEATURES
-            .iter()
-            .flat_map(|(t, d)| [*t, *d])
-            .collect::<Vec<_>>()
-            .join(" ");
-        assert!(blob.contains("Whisper"));
-        assert!(blob.contains("Settings"));
-        assert!(blob.contains("Star me"));
-        assert!(blob.contains('🎤'));
-        assert!(blob.contains('📱'));
-        assert!(ONBOARDING_GITHUB_URL.contains("cresohq/cresoedit"));
     }
 }

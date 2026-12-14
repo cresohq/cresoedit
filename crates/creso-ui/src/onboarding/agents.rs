@@ -1,0 +1,452 @@
+//! Interactive Agents wizard step: list all built-in providers from [`ALL_PROVIDERS`], lazily
+//! probe installed CLIs in the background, pick the default agent (`agents.json`), install
+//! missing CLIs via the CLI manager, and show a compact "Useful shortcuts" reference.
+
+use creso_agents::{ALL_PROVIDERS, CliStatus, ProviderId};
+use gpui_kit::component::button::Button;
+use gpui_kit::component::{ActiveTheme, Disableable as _, Sizable as _};
+use gpui_kit::{
+    Context, Div, InteractiveElement, ParentElement, ScrollHandle, Stateful,
+    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder as _, px, rems,
+};
+
+use crate::actions::{KeyStyle, shortcut_text};
+use crate::agent_panel::{CliTaskProgress, provider_icon};
+use crate::agent_registry::SharedCliState;
+use crate::workspace::CresoWorkspace;
+
+/// Shortcut rows shown in the compact "Useful shortcuts" block (`keys`, `description`).
+/// The keys are [`shortcut_text`] templates, so they reflect the chosen style and overrides.
+pub(crate) const ONBOARDING_SHORTCUTS: &[(&str, &str)] = &[
+    ("{open_folder}", "Open project folder"),
+    ("{quick_open}", "Find file / Quick Open"),
+    ("{toggle_terminal}", "Toggle terminal"),
+    ("{toggle_sidebar}", "Toggle sidebar"),
+    ("{toggle_agent_dock}", "Agent dock beside code"),
+    ("{toggle_agent_fullscreen}", "Fullscreen AI workspace"),
+    ("{open_theme_picker}", "Color theme picker"),
+    ("{open_settings}", "Settings"),
+];
+
+/// Display state of one provider row in the onboarding Agents step.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum AgentRowStatus {
+    Checking,
+    Installing(String),
+    Installed(Option<String>),
+    NotInstalled(Option<String>),
+}
+
+/// Computes the display state for `provider` from the CLI cache and running task progress.
+#[must_use]
+pub(crate) fn agent_row_status(
+    status: Option<&CliStatus>,
+    task: Option<&CliTaskProgress>,
+    is_pending: bool,
+) -> AgentRowStatus {
+    if let Some(task) = task
+        && task.running
+    {
+        return AgentRowStatus::Installing(task.action_label.clone());
+    }
+    if is_pending {
+        return AgentRowStatus::Checking;
+    }
+    if let Some(st) = status
+        && st.is_installed()
+    {
+        return AgentRowStatus::Installed(st.version.clone());
+    }
+    let detail = status
+        .and_then(|st| st.detail.as_deref())
+        .map(str::trim)
+        .filter(|detail| !detail.is_empty() && *detail != "Not installed")
+        .map(ToOwned::to_owned);
+    AgentRowStatus::NotInstalled(detail)
+}
+
+/// Short human-readable status text shown beside a provider name.
+#[must_use]
+pub(crate) fn agent_status_label(status: &AgentRowStatus) -> String {
+    match status {
+        AgentRowStatus::Checking => String::from("Checking…"),
+        AgentRowStatus::Installing(label) => label.clone(),
+        AgentRowStatus::Installed(Some(version)) => format!("Installed · {version}"),
+        AgentRowStatus::Installed(None) => String::from("Installed"),
+        AgentRowStatus::NotInstalled(Some(detail)) => detail.clone(),
+        AgentRowStatus::NotInstalled(None) => String::from("Not installed"),
+    }
+}
+
+/// Starts background CLI detection for all providers only when the Agents step opens (#309).
+pub(super) fn enter_step(cx: &mut Context<'_, CresoWorkspace>) {
+    SharedCliState::ensure_all_detected(cx);
+}
+
+/// Renders the interactive Agents step: provider picker + CLI install actions + compact shortcuts.
+pub(super) fn render_step(
+    ws: &CresoWorkspace,
+    scroll: &ScrollHandle,
+    cx: &Context<'_, CresoWorkspace>,
+) -> Div {
+    let theme = cx.theme();
+    let default_provider = ws.agent_state(cx).profiles.default_provider;
+    let cli = cx.try_global::<SharedCliState>();
+
+    let mut list = div()
+        .id("onboarding-agents-list")
+        .track_scroll(scroll)
+        .overflow_y_scroll()
+        .max_h(rems(13.5))
+        .flex()
+        .flex_col()
+        .gap_1p5();
+
+    for (index, provider) in ALL_PROVIDERS.into_iter().enumerate() {
+        let status = cli.and_then(|state| state.cli_statuses.get(&provider));
+        let task = cli.and_then(|state| state.cli_tasks.get(&provider));
+        let is_pending = cli.is_none_or(|state| state.is_pending(provider));
+        let row_status = agent_row_status(status, task, is_pending);
+        let last_error = task
+            .filter(|t| !t.running)
+            .and_then(|t| t.last_result.as_ref())
+            .filter(|(ok, _)| !ok && !matches!(row_status, AgentRowStatus::Installed(_)))
+            .map(|(_, message)| message.as_str());
+        list = list.child(render_provider_row(
+            index,
+            provider,
+            provider == default_provider,
+            &row_status,
+            last_error,
+            cx,
+        ));
+    }
+
+    div()
+        .flex()
+        .flex_col()
+        .gap_3()
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .child(
+                    div()
+                        .text_lg()
+                        .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                        .text_color(theme.foreground)
+                        .child("Choose your coding agent"),
+                )
+                .child(
+                    div()
+                        .text_sm()
+                        .text_color(theme.muted_foreground)
+                        .child(shortcut_text(
+                            "Pick your default agent and install any CLI you need. Chat beside code ({toggle_agent_dock}) or fullscreen ({toggle_agent_fullscreen}).",
+                        )),
+                ),
+        )
+        .child(list)
+        .child(render_compact_shortcuts(cx))
+}
+
+fn render_provider_row(
+    index: usize,
+    provider: ProviderId,
+    is_default: bool,
+    status: &AgentRowStatus,
+    last_error: Option<&str>,
+    cx: &Context<'_, CresoWorkspace>,
+) -> Stateful<Div> {
+    let theme = cx.theme();
+    let can_install = matches!(
+        status,
+        AgentRowStatus::NotInstalled(_) | AgentRowStatus::Installing(_)
+    );
+    let installing = matches!(status, AgentRowStatus::Installing(_));
+
+    let mut row = div()
+        .id(("onboarding-agent-provider", index))
+        .flex()
+        .flex_col()
+        .gap_1()
+        .px_3()
+        .py_2()
+        .rounded_md()
+        .border_1()
+        .border_color(if is_default {
+            theme.muted_foreground
+        } else {
+            theme.border
+        })
+        .bg(if is_default {
+            theme.sidebar_accent
+        } else {
+            theme.popover
+        })
+        .hover(|s| s.bg(cx.theme().secondary.opacity(0.7)))
+        .cursor_pointer()
+        .on_click(cx.listener(move |this, _, _, cx| {
+            this.set_default_agent_provider(provider, cx);
+        }))
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .gap_2()
+                .child(render_provider_identity(provider, is_default, status, cx))
+                .when(can_install, |el| {
+                    el.child(
+                        div()
+                            .id(("onboarding-agent-install-wrap", index))
+                            .on_click(|_, _, cx| cx.stop_propagation())
+                            .child(
+                                Button::new(("onboarding-agent-install", index))
+                                    .xsmall()
+                                    .label(if installing {
+                                        "Installing…"
+                                    } else {
+                                        "Install"
+                                    })
+                                    .disabled(installing)
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.install_agent_cli(provider, cx);
+                                    })),
+                            ),
+                    )
+                }),
+        );
+
+    if let Some(error) = last_error {
+        row = row.child(
+            div()
+                .text_xs()
+                .text_color(theme.warning)
+                .truncate()
+                .child(error.to_owned()),
+        );
+    }
+    row
+}
+
+fn render_provider_identity(
+    provider: ProviderId,
+    is_default: bool,
+    status: &AgentRowStatus,
+    cx: &Context<'_, CresoWorkspace>,
+) -> Div {
+    let theme = cx.theme();
+    let dot_color = match status {
+        AgentRowStatus::Checking => theme.muted_foreground,
+        AgentRowStatus::Installing(_) => theme.primary,
+        AgentRowStatus::Installed(_) => theme.success,
+        AgentRowStatus::NotInstalled(_) => theme.warning,
+    };
+    let status_text = agent_status_label(status);
+    div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap_2()
+        .min_w(px(0.))
+        .flex_1()
+        .child(
+            div()
+                .size(px(10.))
+                .flex_shrink_0()
+                .rounded_full()
+                .border_1()
+                .border_color(if is_default {
+                    theme.foreground
+                } else {
+                    theme.muted_foreground
+                })
+                .when(is_default, |dot| dot.bg(theme.foreground)),
+        )
+        .child(provider_icon(provider))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .min_w(px(0.))
+                .flex_1()
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_1p5()
+                        .child(
+                            div()
+                                .text_sm()
+                                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                                .text_color(theme.foreground)
+                                .child(provider.display_name()),
+                        )
+                        .when(is_default, |el| {
+                            el.child(
+                                div()
+                                    .text_xs()
+                                    .px_1p5()
+                                    .rounded_sm()
+                                    .bg(theme.secondary)
+                                    .text_color(theme.secondary_foreground)
+                                    .child("Default"),
+                            )
+                        }),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_1p5()
+                        .child(
+                            div()
+                                .size(px(6.))
+                                .flex_shrink_0()
+                                .rounded_full()
+                                .bg(dot_color),
+                        )
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(theme.muted_foreground)
+                                .truncate()
+                                .child(status_text),
+                        ),
+                ),
+        )
+}
+
+fn render_compact_shortcuts(cx: &Context<'_, CresoWorkspace>) -> Div {
+    let theme = cx.theme();
+    let key_width = if KeyStyle::current() == KeyStyle::Mac {
+        rems(3.75)
+    } else {
+        rems(6.5)
+    };
+
+    let mid = ONBOARDING_SHORTCUTS.len().div_ceil(2);
+    let left = ONBOARDING_SHORTCUTS.get(..mid).unwrap_or_default();
+    let right = ONBOARDING_SHORTCUTS.get(mid..).unwrap_or_default();
+
+    let column = |items: &[(&'static str, &'static str)]| {
+        let mut col = div().flex_1().min_w(px(0.)).flex().flex_col().gap_1();
+        for (keys, label) in items {
+            col = col.child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        div()
+                            .min_w(key_width)
+                            .text_xs()
+                            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                            .text_color(theme.foreground)
+                            .child(shortcut_text(keys)),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(theme.muted_foreground)
+                            .truncate()
+                            .child(*label),
+                    ),
+            );
+        }
+        col
+    };
+
+    div()
+        .flex()
+        .flex_col()
+        .gap_1p5()
+        .pt_2()
+        .border_t_1()
+        .border_color(theme.border)
+        .child(
+            div()
+                .text_xs()
+                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                .text_color(theme.foreground)
+                .child("Useful shortcuts"),
+        )
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .gap_3()
+                .child(column(left))
+                .child(column(right)),
+        )
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use creso_agents::{ALL_PROVIDERS, CliStatus, ProviderId};
+
+    use super::{AgentRowStatus, ONBOARDING_SHORTCUTS, agent_row_status, agent_status_label};
+    use crate::actions::SHORTCUT_SPECS;
+    use crate::agent_panel::CliTaskProgress;
+
+    #[test]
+    fn shortcut_list_covers_core_actions() {
+        assert!(ONBOARDING_SHORTCUTS.len() >= 6);
+        let keys: Vec<&str> = ONBOARDING_SHORTCUTS.iter().map(|(k, _)| *k).collect();
+        for expected in [
+            "{toggle_agent_dock}",
+            "{toggle_agent_fullscreen}",
+            "{open_folder}",
+            "{open_settings}",
+        ] {
+            assert!(keys.contains(&expected), "{expected}");
+        }
+        for key in keys {
+            let id = key.trim_start_matches('{').trim_end_matches('}');
+            assert!(SHORTCUT_SPECS.iter().any(|spec| spec.id == id), "{key}");
+        }
+    }
+
+    #[test]
+    fn provider_status_reports_checking_installing_installed_and_missing() {
+        assert_eq!(agent_row_status(None, None, true), AgentRowStatus::Checking);
+        assert_eq!(agent_status_label(&AgentRowStatus::Checking), "Checking…");
+
+        let running = CliTaskProgress {
+            running: true,
+            action_label: String::from("Installing Codex…"),
+            logs: Vec::new(),
+            last_result: None,
+            login_profile_id: None,
+        };
+        assert_eq!(
+            agent_row_status(None, Some(&running), true),
+            AgentRowStatus::Installing(String::from("Installing Codex…"))
+        );
+
+        let installed = CliStatus {
+            provider: ProviderId::Codex,
+            binary_path: Some(PathBuf::from("/usr/local/bin/codex")),
+            version: Some(String::from("1.2.3")),
+            latest_version: None,
+            update_available: None,
+            install_method: None,
+            healthy: true,
+            detail: None,
+        };
+        let state = agent_row_status(Some(&installed), None, false);
+        assert_eq!(agent_status_label(&state), "Installed · 1.2.3");
+
+        let missing = agent_row_status(None, None, false);
+        assert_eq!(agent_status_label(&missing), "Not installed");
+        assert!(ALL_PROVIDERS.len() >= 4);
+    }
+}
