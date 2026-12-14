@@ -129,7 +129,7 @@ pub(super) fn prepare_trusted_install(
     if state.preparing.is_some() {
         return;
     }
-    state.preparing = Some(status);
+    state.preparing = Some(status.to_owned());
     state.local_error = None;
     state.notice = None;
     cx.notify();

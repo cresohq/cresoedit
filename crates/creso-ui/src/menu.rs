@@ -11,12 +11,12 @@ use crate::actions::{
     AttachSelectionToAgent, CloseTab, CloseWindow, DuplicateLineDown, DuplicateLineUp,
     EditWithAgent, FocusProjectSearch, FormatDocument, GoBack, GoForward, MinimizeWindow,
     MoveLineDown, MoveLineUp, NewTab, NewWindow, OpenBranchSwitcher, OpenFile, OpenFolder,
-    OpenFolderInNewWindow, OpenSettings, QuickOpen, Quit, ReopenClosedTab, ReportBug, SaveFile,
-    SaveFileAs, SelectAllOccurrences, SelectNextOccurrence, ToggleAgentDock, ToggleAgentFullscreen,
-    ToggleAutosave, ToggleFullscreen, ToggleGitPanel, ToggleLineComment, ToggleMinimap,
-    ToggleOutlinePanel, ToggleProjectManager, ToggleShowWhitespace, ToggleSidebar,
-    ToggleSidebarPosition, ToggleSoftWrap, ToggleSplitEditor, ToggleTerminal, ToggleTheme, ZoomIn,
-    ZoomOut, ZoomReset, ZoomWindow,
+    OpenFolderInNewWindow, OpenSettings, QuickOpen, Quit, ReopenClosedTab, ReportBug,
+    RunSetupWizard, SaveFile, SaveFileAs, SelectAllOccurrences, SelectNextOccurrence,
+    ToggleAgentDock, ToggleAgentFullscreen, ToggleAutosave, ToggleFullscreen, ToggleGitPanel,
+    ToggleLineComment, ToggleMinimap, ToggleOutlinePanel, ToggleProjectManager,
+    ToggleShowWhitespace, ToggleSidebar, ToggleSidebarPosition, ToggleSoftWrap, ToggleSplitEditor,
+    ToggleTerminal, ToggleTheme, ZoomIn, ZoomOut, ZoomReset, ZoomWindow,
 };
 
 /// Registers the native OS menu bar so macOS Settings (`⌘,`), Edit OS actions,
@@ -122,7 +122,10 @@ fn app_menus() -> Vec<Menu> {
             MenuItem::separator(),
             MenuItem::action("Toggle Full Screen", ToggleFullscreen),
         ]),
-        Menu::new("Help").items(vec![MenuItem::action("Report a Bug…", ReportBug)]),
+        Menu::new("Help").items(vec![
+            MenuItem::action("Run Setup Again", RunSetupWizard),
+            MenuItem::action("Report a Bug…", ReportBug),
+        ]),
     ]
 }
 
@@ -231,5 +234,10 @@ mod tests {
             };
             assert_eq!(outline(&submenu.items), outline(&menu.items));
         }
+        let help_items = menus
+            .iter()
+            .find(|menu| menu.name == "Help")
+            .map_or_default(|menu| outline(&menu.items));
+        assert!(help_items.iter().any(|item| item == "Run Setup Again"));
     }
 }

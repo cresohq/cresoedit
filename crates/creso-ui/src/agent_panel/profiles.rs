@@ -331,6 +331,30 @@ impl CresoWorkspace {
         }
     }
 
+    /// Picks the default agent provider in `agents.json`, enabling it if it was disabled.
+    pub(crate) fn set_default_agent_provider(
+        &mut self,
+        provider: ProviderId,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let changed = self.update_agent_state(cx, |agents| {
+            let default_changed = if agents.profiles.default_provider == provider {
+                false
+            } else {
+                agents.profiles.default_provider = provider;
+                true
+            };
+            let enabled_changed = !agents.profiles.is_provider_enabled(provider)
+                && agents.profiles.set_provider_enabled(provider, true);
+            default_changed || enabled_changed
+        });
+        if changed {
+            self.reconcile_agent_visibility(cx);
+            self.persist_agent_profiles_async(cx);
+            cx.notify();
+        }
+    }
+
     pub(crate) fn sync_shared_agent_profiles(&mut self, cx: &mut Context<'_, Self>) {
         let profiles = cx.global::<SharedAgentProfiles>().config.clone();
         let visibility_changed = self

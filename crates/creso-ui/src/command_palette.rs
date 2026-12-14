@@ -26,6 +26,11 @@ const COMMANDS: &[PaletteCommand] = &[
         execute: |_, window, cx| crate::bug_report::open(false, window, cx),
     },
     PaletteCommand {
+        label: "Help: Run Setup Again",
+        keywords: "onboarding first run wizard setup agents extensions",
+        execute: CresoWorkspace::open_onboarding_wizard,
+    },
+    PaletteCommand {
         label: "Skills: Open Settings",
         keywords: "chat snippets saved prompts",
         execute: CresoWorkspace::open_skills_settings,

@@ -36,6 +36,12 @@ pub(crate) const fn installs_command(request: CloseRequest, install_command: boo
     install_command && matches!(request, CloseRequest::Finish)
 }
 
+/// Whether closing the wizard with `request` starts installing the checked official extensions:
+/// only **Finish** when at least one extension is checked. **Skip** and Escape install nothing.
+pub(crate) const fn installs_extensions(request: CloseRequest, has_selected: bool) -> bool {
+    has_selected && matches!(request, CloseRequest::Finish)
+}
+
 /// Whether a start shows the wizard. `completed` is the saved setting, which only an ending
 /// request ([`CloseRequest::ends_onboarding`]) sets.
 pub(crate) const fn shows_on_start(completed: bool) -> bool {
@@ -44,7 +50,7 @@ pub(crate) const fn shows_on_start(completed: bool) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{CloseRequest, installs_command, shows_on_start};
+    use super::{CloseRequest, installs_command, installs_extensions, shows_on_start};
 
     #[test]
     fn only_finishing_with_the_checkbox_on_installs_the_command() {
@@ -53,6 +59,15 @@ mod tests {
         assert!(!installs_command(CloseRequest::Skip, true));
         assert!(!installs_command(CloseRequest::Escape, true));
         assert!(!installs_command(CloseRequest::Dismiss, true));
+    }
+
+    #[test]
+    fn only_finishing_installs_checked_extensions() {
+        assert!(installs_extensions(CloseRequest::Finish, true));
+        assert!(!installs_extensions(CloseRequest::Finish, false));
+        assert!(!installs_extensions(CloseRequest::Skip, true));
+        assert!(!installs_extensions(CloseRequest::Escape, true));
+        assert!(!installs_extensions(CloseRequest::Dismiss, true));
     }
 
     #[test]

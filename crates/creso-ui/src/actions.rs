@@ -127,6 +127,8 @@ gpui_kit::actions!(
         #[derive(Eq)]
         ReportBug,
         #[derive(Eq)]
+        RunSetupWizard,
+        #[derive(Eq)]
         QuickOpen,
         #[derive(Eq)]
         GoBack,

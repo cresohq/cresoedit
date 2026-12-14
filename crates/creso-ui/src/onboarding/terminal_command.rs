@@ -37,10 +37,7 @@ pub(super) fn render(install: bool, cx: &Context<'_, CresoWorkspace>) -> Div {
 }
 
 const fn set_install(workspace: &mut CresoWorkspace, checked: bool) {
-    if let Some(ActiveModal::Onboarding {
-        install_command, ..
-    }) = &mut workspace.modal.active
-    {
-        *install_command = checked;
+    if let Some(ActiveModal::Onboarding(state)) = &mut workspace.modal.active {
+        state.install_command = checked;
     }
 }

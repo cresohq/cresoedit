@@ -1,3 +1,4 @@
+pub(crate) mod batch;
 mod commands;
 pub(crate) use commands::StatusCommand;
 mod community;
@@ -60,8 +61,10 @@ pub(super) struct Addons {
     /// A result that is not an error, such as "up to date".
     notice: Option<String>,
     catalog_error: Option<String>,
-    /// A package is being read or downloaded for the trust dialog.
-    preparing: Option<&'static str>,
+    /// A package is being read or downloaded for the trust dialog or onboarding install.
+    preparing: Option<String>,
+    /// Queued official extensions chosen in the setup wizard.
+    batch: batch::BatchInstall,
     search: Entity<InputState>,
     _search_sub: Subscription,
     /// The **Install from URL…** field.
@@ -112,6 +115,7 @@ impl Addons {
             notice: None,
             catalog_error: None,
             preparing: None,
+            batch: batch::BatchInstall::default(),
             search,
             _search_sub: search_sub,
             url,
@@ -224,7 +228,7 @@ impl CresoWorkspace {
                 let reload_after = matches!(state.change, Change::Running { reload_after: true });
                 state.change = Change::Idle;
                 let loaded = result.is_ok();
-                match result {
+                let change_error = match result {
                     Ok(inventory) => {
                         if announce {
                             state.seen_revision = super::broadcast::announce(cx);
@@ -234,9 +238,14 @@ impl CresoWorkspace {
                             super::command_menus::menu_commands(&inventory.installed);
                         state.inventory = Some(inventory);
                         state.generation = state.generation.wrapping_add(1);
+                        None
                     }
-                    Err(error) => state.local_error = Some(error.to_string()),
-                }
+                    Err(error) => {
+                        let message = error.to_string();
+                        state.local_error = Some(message.clone());
+                        Some(message)
+                    }
+                };
                 // New runtimes start without stored values: fill them before sessions start.
                 super::settings_sync::apply(ws, cx);
                 if loaded {
@@ -260,8 +269,11 @@ impl CresoWorkspace {
                 {
                     ws.dismiss_modal(window, cx);
                 }
+                batch::record_active_outcome(ws, change_error.as_deref());
                 if reload_after {
                     ws.load_addons(window, cx);
+                } else if ws.extensions.addons.batch.has_pending_work() {
+                    batch::pump_next(ws, window, cx);
                 }
                 cx.notify();
             });
@@ -293,11 +305,14 @@ impl CresoWorkspace {
                 .background_executor()
                 .spawn(async { StoreCatalog::fetch() })
                 .await;
-            let _ = this.update(cx, |ws, cx| {
+            let _ = this.update_in(cx, |ws, window, cx| {
                 let state = &mut ws.extensions.addons;
                 state.checking_catalog = false;
                 match result {
-                    Ok(catalog) => state.catalog = Some(Arc::new(catalog)),
+                    Ok(catalog) => {
+                        state.catalog = Some(Arc::new(catalog));
+                        crate::onboarding::on_addon_catalog_loaded(ws, window, cx);
+                    }
                     Err(error) => state.catalog_error = Some(error.to_string()),
                 }
                 cx.notify();
@@ -517,7 +532,7 @@ impl CresoWorkspace {
         if state.change != Change::Idle {
             messages.push("Checking extensions…");
         }
-        if let Some(status) = state.preparing {
+        if let Some(status) = state.preparing.as_deref() {
             messages.push(status);
         }
         if state.checking_catalog {

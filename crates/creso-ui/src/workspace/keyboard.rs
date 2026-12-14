@@ -287,7 +287,7 @@ impl CresoWorkspace {
         if crate::tasks::close_task_form(self, window, cx) {
             return;
         }
-        if matches!(self.modal.active, Some(ActiveModal::Onboarding { .. })) {
+        if matches!(self.modal.active, Some(ActiveModal::Onboarding(_))) {
             self.close_onboarding(OnboardingCloseRequest::Escape, window, cx);
             return;
         }

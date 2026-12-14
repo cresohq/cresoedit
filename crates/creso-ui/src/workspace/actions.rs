@@ -11,7 +11,7 @@ use super::CresoWorkspace;
 use crate::actions::{
     ArchiveAgentChat, AttachSelectionToAgent, CloseWindow, DuplicateLineDown, DuplicateLineUp,
     EditWithAgent, MinimizeWindow, OpenCresoPilot, OpenFile, OpenFolder, RefreshExplorer,
-    RenameAgentChat, ReopenClosedTab, ReportBug, ShowLocalHistory, ToggleAgentDock,
+    RenameAgentChat, ReopenClosedTab, ReportBug, RunSetupWizard, ShowLocalHistory, ToggleAgentDock,
     ToggleAgentFullscreen, ToggleFullscreen, ToggleLineComment, ToggleMinimap, ZoomWindow,
     shortcut_text,
 };
@@ -97,9 +97,6 @@ impl CresoWorkspace {
             .on_action(cx.listener(Self::on_zoom_out))
             .on_action(cx.listener(Self::on_zoom_reset))
             .on_action(cx.listener(Self::on_open_settings))
-            .on_action(cx.listener(|_this, _: &ReportBug, window, cx| {
-                crate::bug_report::open(false, window, cx);
-            }))
             .on_action(cx.listener(Self::on_quick_open))
             .on_action(cx.listener(Self::on_search_in_file))
             .on_action(cx.listener(Self::on_focus_project_search))
@@ -138,6 +135,12 @@ impl CresoWorkspace {
             .on_action(cx.listener(Self::on_toggle_line_comment))
             .on_action(cx.listener(|this, _: &EditWithAgent, window, cx| {
                 crate::inline_edit::open(this, window, cx);
+            }))
+            .on_action(cx.listener(|_this, _: &ReportBug, window, cx| {
+                crate::bug_report::open(false, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &RunSetupWizard, window, cx| {
+                this.open_onboarding_wizard(window, cx);
             }));
         super::fold_commands::with_fold_actions(root, cx)
     }

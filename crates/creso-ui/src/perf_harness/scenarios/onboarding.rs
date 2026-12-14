@@ -1,0 +1,123 @@
+//! First-run and re-runnable setup wizard (#430): full step walk (Back/Next), lazy CLI
+//! probing (#309), default agent persistence, Git profile creation without deleting existing
+//! profiles, Escape / Dismiss handling (#95), and **Help → Run Setup Again**.
+//!
+//! Checks state and full GPUI rendering without baseline entries.
+
+use creso_agents::ProviderId;
+use creso_core::GitProfile;
+use gpui_kit::TestAppContext;
+
+use super::super::fixture::{Harness, OpenFile};
+use crate::actions::{DismissModal, RunSetupWizard};
+use crate::agent_registry::SharedCliState;
+use crate::modals::ActiveModal;
+use crate::onboarding::OnboardingStep;
+use crate::workspace::CresoWorkspace;
+
+fn active_step(harness: &Harness, cx: &TestAppContext) -> Option<OnboardingStep> {
+    harness.read_workspace(cx, |workspace, _| match &workspace.modal.active {
+        Some(ActiveModal::Onboarding(state)) => Some(state.step),
+        _ => None,
+    })
+}
+
+#[gpui_kit::test]
+#[ignore = "run through scripts/perf-check.sh"]
+fn onboarding_wizard_walks_all_steps_lazily_and_reruns_safely(cx: &mut TestAppContext) {
+    let harness = Harness::boot_with(
+        "onboarding_wizard",
+        OpenFile::Main,
+        |config| {
+            config.onboarding_completed = false;
+            config.agent_dock_visible = false;
+            config
+                .git_profiles
+                .push(GitProfile::new("Existing", "Ada", "ada@example.com"));
+        },
+        cx,
+    );
+
+    assert_eq!(active_step(&harness, cx), Some(OnboardingStep::Welcome));
+
+    // Backdrop dismiss must leave the first-run wizard open (#95).
+    harness.update_workspace(cx, CresoWorkspace::dismiss_modal);
+    assert_eq!(active_step(&harness, cx), Some(OnboardingStep::Welcome));
+
+    // CLI probing must NOT have started while still on Welcome (#309).
+    let cli_started_early = harness.read_workspace(cx, |_, cx| {
+        cx.try_global::<SharedCliState>()
+            .is_some_and(|cli| !cli.cli_statuses.is_empty())
+    });
+    assert!(!cli_started_early);
+
+    // Advance step-by-step through the entire wizard and render each step.
+    let expected: &[OnboardingStep] = if cfg!(target_os = "macos") {
+        &[
+            OnboardingStep::Theme,
+            OnboardingStep::Agents,
+            OnboardingStep::GitIdentity,
+            OnboardingStep::Extensions,
+            OnboardingStep::Project,
+            OnboardingStep::GoodToKnow,
+        ]
+    } else {
+        &[
+            OnboardingStep::Shortcuts,
+            OnboardingStep::Theme,
+            OnboardingStep::Agents,
+            OnboardingStep::GitIdentity,
+            OnboardingStep::Extensions,
+            OnboardingStep::Project,
+            OnboardingStep::GoodToKnow,
+        ]
+    };
+
+    for &step in expected {
+        harness.update_workspace(cx, CresoWorkspace::advance_onboarding);
+        cx.run_until_parked();
+        assert_eq!(active_step(&harness, cx), Some(step));
+
+        if step == OnboardingStep::Agents {
+            harness.update_workspace(cx, |ws, _, cx| {
+                ws.set_default_agent_provider(ProviderId::Claude, cx);
+            });
+            let chosen =
+                harness.read_workspace(cx, |ws, cx| ws.agent_state(cx).profiles.default_provider);
+            assert_eq!(chosen, ProviderId::Claude);
+        }
+    }
+
+    // Back moves to Project, Next returns to GoodToKnow, then Finish closes & marks completed.
+    harness.update_workspace(cx, CresoWorkspace::retreat_onboarding);
+    assert_eq!(active_step(&harness, cx), Some(OnboardingStep::Project));
+    harness.update_workspace(cx, CresoWorkspace::advance_onboarding);
+    assert_eq!(active_step(&harness, cx), Some(OnboardingStep::GoodToKnow));
+    harness.update_workspace(cx, CresoWorkspace::advance_onboarding);
+    assert_eq!(active_step(&harness, cx), None);
+    assert!(harness.read_workspace(cx, |ws, _| ws.config.onboarding_completed));
+
+    // Help → Run Setup Again re-opens the wizard with existing choices preserved.
+    cx.dispatch_action(harness.window, RunSetupWizard);
+    cx.run_until_parked();
+    assert_eq!(active_step(&harness, cx), Some(OnboardingStep::Welcome));
+    let (is_rerun, profile_count, default_agent) = harness.read_workspace(cx, |ws, cx| {
+        let rerun = matches!(
+            &ws.modal.active,
+            Some(ActiveModal::Onboarding(state)) if state.is_rerun
+        );
+        (
+            rerun,
+            ws.config.git_profiles.len(),
+            ws.agent_state(cx).profiles.default_provider,
+        )
+    });
+    assert!(is_rerun);
+    assert_eq!(profile_count, 1);
+    assert_eq!(default_agent, ProviderId::Claude);
+
+    // Escape closes the re-run wizard cleanly.
+    cx.dispatch_action(harness.window, DismissModal);
+    cx.run_until_parked();
+    assert_eq!(active_step(&harness, cx), None);
+}

@@ -22,6 +22,8 @@ fn prefix_distinguishes_commands_from_file_queries() {
 fn navigation_commands_match_names_and_aliases() {
     for (query, first_label) in [
         (">SETTINGS", "Settings: Open"),
+        (">run setup", "Help: Run Setup Again"),
+        (">onboarding", "Help: Run Setup Again"),
         (">Skills", "Skills: Open Settings"),
         (">saved prompts", "Skills: Open Settings"),
         (">project", "Projects: Show Sidebar"),

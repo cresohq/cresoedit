@@ -21,7 +21,7 @@ mod status_bar;
 pub(crate) use editor::EditorSlot;
 pub(crate) use explorer::ExplorerListing;
 mod explorer;
-mod extensions;
+pub(crate) mod extensions;
 pub(crate) use extensions::command_menus::matching_addon_commands;
 pub(crate) use extensions::settings_sync::{
     installed as installed_addons, page_entries as extension_settings_entries,

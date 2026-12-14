@@ -222,17 +222,15 @@ impl CresoWorkspace {
             }
             Some(ActiveModal::DefinitionPicker { targets, .. }) => targets.len(),
             Some(ActiveModal::LocalHistory(_)) => return,
-            Some(ActiveModal::Onboarding {
-                step: crate::onboarding::OnboardingStep::Theme,
-                ..
-            }) => {
+            Some(ActiveModal::Onboarding(state))
+                if state.step == crate::onboarding::OnboardingStep::Theme =>
+            {
                 self.move_onboarding_theme_selection(delta, window, cx);
                 return;
             }
-            Some(ActiveModal::Onboarding {
-                step: crate::onboarding::OnboardingStep::Shortcuts,
-                ..
-            }) => {
+            Some(ActiveModal::Onboarding(state))
+                if state.step == crate::onboarding::OnboardingStep::Shortcuts =>
+            {
                 let style =
                     crate::onboarding::shortcut_style_after(self.config.shortcut_style, delta);
                 self.set_shortcut_style(style, cx);
@@ -253,7 +251,7 @@ impl CresoWorkspace {
                 | ActiveModal::SshConnect { .. }
                 | ActiveModal::ExtensionDialog { .. }
                 | ActiveModal::LocalFormatter(_)
-                | ActiveModal::Onboarding { .. },
+                | ActiveModal::Onboarding(_),
             )
             | None => 0,
         };
@@ -307,7 +305,7 @@ impl CresoWorkspace {
                 | ActiveModal::SshConnect { .. }
                 | ActiveModal::ExtensionDialog { .. }
                 | ActiveModal::LocalFormatter(_)
-                | ActiveModal::Onboarding { .. },
+                | ActiveModal::Onboarding(_),
             )
             | None => {}
         }
@@ -317,7 +315,7 @@ impl CresoWorkspace {
         if self.git.worktree.root.is_some() && self.branch_modal_id().is_some() {
             return;
         }
-        if matches!(self.modal.active, Some(ActiveModal::Onboarding { .. })) {
+        if matches!(self.modal.active, Some(ActiveModal::Onboarding(_))) {
             // Only Finish, Skip, and Escape end the first-run wizard; this keeps it open.
             self.close_onboarding(OnboardingCloseRequest::Dismiss, window, cx);
             return;
