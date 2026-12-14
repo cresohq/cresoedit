@@ -7,7 +7,14 @@ use creso_extension_api::editors::{
 };
 use std::path::Path;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CellSource {
+    Preview,
+    Full,
+}
+
 pub(crate) struct Grid {
+    pub(crate) cell_source: CellSource,
     pub(crate) rope: Rope,
     pub(crate) table: Table,
     pub(crate) revision: u64,
@@ -24,6 +31,7 @@ impl Grid {
     pub(crate) fn new(path: &Path) -> Result<Self, String> {
         let hint = table::path_delimiter(path);
         Ok(Self {
+            cell_source: CellSource::Full,
             rope: Rope::new(),
             table: Table::parse_str("", hint.unwrap_or_default()).map_err(|e| e.to_string())?,
             revision: 0,
@@ -191,6 +199,8 @@ impl Grid {
             })
             .collect();
         Layout {
+            cell_text: true,
+            preserve_view: true,
             columns,
             rows: self.count().max(1) as u64,
             row_header_width: 6,
@@ -314,9 +324,14 @@ impl Grid {
 }
 
 pub(crate) fn display(value: &str) -> String {
-    let end = value.floor_char_boundary(editors::MAX_TEXT.min(value.len()));
-    value
+    if value.len() <= editors::MAX_TEXT {
+        return value.replace(['\n', '\r'], " ");
+    }
+    let end = value.floor_char_boundary(editors::MAX_TEXT - "…".len());
+    let mut text = value
         .get(..end)
         .unwrap_or_default()
-        .replace(['\n', '\r'], " ")
+        .replace(['\n', '\r'], " ");
+    text.push('…');
+    text
 }

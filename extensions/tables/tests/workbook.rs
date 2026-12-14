@@ -112,6 +112,23 @@ fn submit(id: &str, text: &str) -> Input {
 }
 
 #[test]
+fn full_multiline_workbook_value_survives_save() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("notes.xlsm");
+    fixture(&path)?;
+    let editors = editors()?;
+    let (doc, _) = editors.open("workbook", &path.to_string_lossy())?;
+    let text = "line one\nline two & more".repeat(90);
+    doc.input(submit("edit", &text), Selection::default(), 10)?;
+    assert_eq!(doc.cell_text(Cell::default())?, text);
+    doc.save(None)?;
+    drop(doc);
+    let (doc, _) = editors.open("workbook", &path.to_string_lossy())?;
+    assert_eq!(doc.cell_text(Cell::default())?, text);
+    Ok(())
+}
+
+#[test]
 fn edits_and_undo_across_sheets_preserve_formulas_protection_and_macros() -> TestResult {
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("input.xlsm");

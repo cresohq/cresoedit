@@ -200,8 +200,11 @@ impl Book {
             "edit" => {
                 let (r, c) = self.address(self.view.selection.cursor)?;
                 let current = self.session.info(self.active, r, c).input;
-                if !editors::valid_text(&current) {
-                    return Err("Use Paste to replace a long or multiline value.".into());
+                if text.len() > editors::MAX_CELL {
+                    return Err("Cell exceeds 1 MiB".into());
+                }
+                if !self.full_cells && !editors::valid_text(&current) {
+                    return Err("Update CresoEdit to edit long or multiline values.".into());
                 }
                 if current != text {
                     self.set(&[(r, c, text)])?;

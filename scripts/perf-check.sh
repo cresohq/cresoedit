@@ -46,6 +46,9 @@ if [ "$(uname -s)" = "Linux" ]; then
 fi
 
 echo "==> Checking render counts (${baseline})"
+export CRESO_PERF_BIN="$(cargo metadata --locked --format-version=1 --no-deps | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"]+"/debug")')"
+cargo build --locked -p creso-tables
+cargo build --locked -p creso-extension-api --example perf_status
 # Build the test binaries with the workspace feature set and find creso-ui's library tests.
 binary="$(cargo test --locked --workspace --lib --no-run --message-format=json \
     | python3 -c '

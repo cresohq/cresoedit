@@ -1,6 +1,24 @@
 use std::path::Path;
 
 use super::Grid;
+
+proptest::proptest! {
+    #![proptest_config(proptest::test_runner::Config::with_cases(12))]
+    #[test]
+    fn reassembles_across_character_boundaries(prefix in 0..8usize,n in 1..4usize){
+        use creso_extension_api::editors::transfer::{Receiver,part};
+        let json = format!("{}{}", " ".repeat(prefix), "🦀".repeat(n * 262_144));
+        let mut r=Receiver::default();
+        loop{
+            let Ok(chunk)=part(&json,r.offset()) else{return Err(proptest::test_runner::TestCaseError::fail("missing chunk"));};
+            match r.push(chunk){
+                Ok(Some(data))=>{proptest::prop_assert_eq!(json,data);break;}
+                Ok(None)=>{}
+                Err(error)=>return Err(proptest::test_runner::TestCaseError::fail(error)),
+            }
+        }
+    }
+}
 use creso_extension_api::editors::{
     Cell, Changed, Input, InputParams, Replacement, Selection, TextUpdate,
 };
@@ -96,7 +114,7 @@ fn incremental_edit_invalidates_only_one_row_and_sort_keeps_header() -> Result<(
 }
 
 #[test]
-fn split_snapshot_and_lossy_display_never_replace_a_multiline_cell() -> Result<(), String> {
+fn split_snapshot_and_full_multiline_cell_round_trip() -> Result<(), String> {
     let mut grid = Grid::new(Path::new("notes.csv"))?;
     let mut part = update(0, 0, "\"a\n", 1);
     part.last = false;
@@ -108,7 +126,50 @@ fn split_snapshot_and_lossy_display_never_replace_a_multiline_cell() -> Result<(
     last.reset = false;
     grid.update(last)?;
     assert_eq!(grid.table.value(&grid.rope, 0, 0), "a\nb");
-    assert!(grid.input(input(0, 0, submit("edit", "a b"))).is_err());
+    assert_eq!(grid.cell_text(Cell::default())?, "a\nb");
+    let value = "a\n\"ä\",b".repeat(8192);
+    let tx = grid
+        .input(input(0, 0, submit("edit", &value)))?
+        .transaction
+        .ok_or("no edit")?;
+    let edit = tx.edits.first().ok_or("missing range")?;
+    grid.update(update(edit.range.start, edit.range.end, &edit.text, 2))?;
+    assert_eq!(grid.cell_text(Cell::default())?, value);
+    assert!(crate::grid::display(&value).ends_with('…'));
+    assert!(
+        grid.input(input(0, 0, submit("edit", &"x".repeat(1024 * 1024 + 1))))
+            .is_err()
+    );
+    Ok(())
+}
+
+#[test]
+fn restores_filter_group_range_and_top_by_record() -> Result<(), String> {
+    let prefix = "x,".repeat(256);
+    let text = format!("{prefix}blue\n{prefix}red\n{prefix}black\n");
+    let mut before = grid(&text)?;
+    before.header = false;
+    before.first_col = 256;
+    before.input(input(0, 0, submit("filter", "bl")))?;
+    let selection = Selection {
+        cursor: Cell { row: 1, column: 0 },
+        anchor: Some(Cell::default()),
+    };
+    let token = before.capture((selection, 1))?;
+    let (effect, top) = grid(&text)?.resume(&token)?;
+    assert_eq!((effect.selection, top), (Some(selection), 1));
+    let mut inserted = grid(&format!("{prefix}blond\n{text}"))?;
+    let (effect, top) = inserted.resume(&token)?;
+    let mapped = effect.selection.ok_or("lost selection")?;
+    assert_eq!(
+        (mapped.cursor.row, mapped.anchor.map(|c| c.row), top),
+        (2, Some(1), 2)
+    );
+    assert_eq!(inserted.cell_text(mapped.cursor)?, "black");
+    assert_eq!(inserted.filter, "bl");
+    let (reset, top) = grid("unrelated")?.resume(&token)?;
+    assert!(reset.message.is_some());
+    assert_eq!(top, 0);
     Ok(())
 }
 

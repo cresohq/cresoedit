@@ -9,6 +9,10 @@ new version heading.
 
 ## Unreleased
 
+- New: Creso Tables edits full cells up to 1 MiB. Press Shift+Enter to insert a line break in a CSV or Excel cell.
+- Fixed: Large table changes now apply in one undo step even when they exceed 4 MiB.
+- Fixed: Returning from **Edit as Text** restores the table filter, column group, selection and scroll position when the rows still match.
+
 - New: Extensions can give agent chats their own tools through MCP servers. Turn each one on under **Settings → Extensions** (all are off until you do); from then on, new chats of every agent get its tools, without setting up each agent's CLI by hand. The chat names the MCP servers it started with, and running chats say when the servers changed so you know new chats will use the new ones. Disabling or removing the extension takes its servers out of new chats. Extension authors declare `[[mcp_servers]]`, with values from their settings and secrets; see [MCP servers](docs/extension-api.md#mcp-servers) and the Word Tools example.
 
 - Fixed: In the Git panel, **+** beside **Changes** or **Untracked** now stages only files in that group. **Stage All Changes** still stages both groups.

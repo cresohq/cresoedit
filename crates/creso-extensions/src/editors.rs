@@ -19,6 +19,8 @@ mod canvas;
 pub use canvas::{MAX_SCALE, MIN_SCALE, TilePixels, TileRequest, decode as decode_tile};
 mod recovery;
 pub use recovery::Recovery;
+mod transfer;
+pub use creso_extension_api::editors::MAX_CELL;
 mod text;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -224,6 +226,7 @@ impl ExtensionEditors {
             busy: Mutex::new(()),
         };
         let params = OpenParams {
+            full_cells: true,
             recovery,
             editor: editor.to_owned(),
             path: path.to_owned(),
@@ -370,7 +373,7 @@ impl OpenDocument {
         if self.recovery.is_some() {
             recovery::check_size(&params)?;
         }
-        let mut effect: Effect = self.request(method::INPUT, &params, deadline)?;
+        let mut effect = self.input_reply(&params, deadline)?;
         params.clipboard_path = None;
         if effect.clipboard.is_none()
             && let Some(file) = clipboard

@@ -83,7 +83,53 @@ fn shared_buffer_mirrors_unsaved_changes_and_waits_for_host_acceptance()
     let page = doc.rows(0, 64)?;
     assert_eq!(page.rows.len(), 48);
     assert!(page.rows.iter().all(|row| row.cells.len() == 96));
+    let token = doc.capture_view(selection, 1)?;
+    let (restored, top) = doc.resume_view(&token)?;
+    assert_eq!((restored.selection, top), (Some(selection), 1));
+    let block = Selection {
+        cursor: Cell { row: 47, column: 0 },
+        anchor: Some(Cell::default()),
+    };
+    let effect = doc.input(
+        Input::Paste {
+            text: "updated".into(),
+        },
+        block,
+        12,
+    )?;
+    let tx = effect.transaction.ok_or("missing chunked transaction")?;
+    let original = Rope::from(wide.as_str());
+    validate_transaction(&tx, 10, &original)?;
+    assert!(validate_transaction(&tx, 11, &original).is_err());
+    let [edit] = tx.edits.as_slice() else {
+        return Err("expected one replacement".into());
+    };
+    assert!(edit.text.len() > 4 * 1024 * 1024);
+    assert_eq!(edit.text.matches("updated").count(), 48);
+    assert_eq!(doc.cell_text(Cell::default())?, "x".repeat(1024));
+    escaped_submission(&doc, &original)?;
     drop(doc);
     assert_eq!(registry.running(), 0);
+    Ok(())
+}
+
+fn escaped_submission(
+    doc: &creso_extensions::editors::OpenDocument,
+    original: &Rope,
+) -> Result<(), Box<dyn std::error::Error>> {
+    // Even escaped controls can cross MAX_LINE in both directions.
+    let controls = "\u{b}".repeat(1024 * 1024);
+    let params = Input::Submit {
+        id: "edit".into(),
+        text: controls.clone(),
+        backwards: false,
+    };
+    let proposed = doc
+        .input(params, Selection::default(), 10)?
+        .transaction
+        .ok_or("missing submission")?;
+    validate_transaction(&proposed, 10, original)?;
+    doc.sync_text(11, &TextSync::Snapshot(Rope::from(controls.as_str())))?;
+    assert_eq!(doc.cell_text(Cell::default())?, controls);
     Ok(())
 }

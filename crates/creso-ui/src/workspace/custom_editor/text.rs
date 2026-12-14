@@ -13,8 +13,16 @@ enum Apply {
     Edit(Box<Effect>),
 }
 
+#[derive(Clone)]
+pub(super) struct SavedView {
+    token: String,
+    first_column: usize,
+    width: f32,
+}
+
 pub(super) struct TextBinding {
     pub(super) choice: EditorChoice,
+    pub(super) token: Option<SavedView>,
     editor: Entity<EditorState>,
     pub(super) revision: u64,
     pending: Option<TextSync>,
@@ -55,6 +63,7 @@ impl CustomEditorView {
         });
         self.text = Some(TextBinding {
             choice,
+            token: None,
             revision: 1,
             pending: Some(TextSync::Snapshot(editor.read(cx).text().clone())),
             editor,
@@ -80,12 +89,31 @@ impl CustomEditorView {
         let Some(update) = text.pending.take() else {
             return false;
         };
+        let token = text.token.take().map(|saved| {
+            // The first render precedes measurement. A zero width would
+            // scroll every column before the cursor out of view.
+            self.viewport[2] = saved.width;
+            self.columns = saved.first_column..saved.first_column;
+            saved.token
+        });
         let revision = text.revision;
         self.queue.running = true;
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
-                .spawn(async move { document.sync_text(revision, &update) })
+                .spawn(async move {
+                    let mut initial = document.sync_text(revision, &update)?;
+                    if let Some(token) = token {
+                        match document.resume_view(&token) {
+                            Ok((effect, top)) => return Ok((effect, Some(top))),
+                            Err(_) => {
+                                initial.message =
+                                    Some("The previous table view could not be restored.".into());
+                            }
+                        }
+                    }
+                    Ok::<_, creso_extensions::ExtensionError>((initial, None))
+                })
                 .await;
             let _ = this.update(cx, |view, cx| {
                 if view.document.is_none() {
@@ -93,9 +121,13 @@ impl CustomEditorView {
                 }
                 view.queue.finish();
                 match result {
-                    Ok(effect) => {
+                    Ok((effect, top)) => {
                         view.phase = Phase::Open;
                         view.apply_effect(effect, cx);
+                        if let Some(top) = top {
+                            view.top = top;
+                            view.clamp_top();
+                        }
                         view.next_input(cx);
                     }
                     Err(error) => {
@@ -205,7 +237,51 @@ impl CustomEditorView {
             .as_mut()
             .is_some_and(|text| std::mem::take(&mut text.show_text))
         {
-            cx.emit(CustomEditorEvent::ShowText);
+            if self.layout.preserve_view
+                && let Some(document) = self.document.clone()
+            {
+                let selection = self.selection;
+                let top = self.top;
+                self.queue.running = true;
+                cx.spawn(async move |this, cx| {
+                    let result = cx
+                        .background_executor()
+                        .spawn(async move { document.capture_view(selection, top) })
+                        .await;
+                    let _ = this.update(cx, |view, cx| {
+                        view.queue.finish();
+                        if view.queue.has_input()
+                            || view.deferred_close.is_some()
+                            || view
+                                .text
+                                .as_ref()
+                                .is_some_and(|t| t.pending.is_some() || t.save.is_some())
+                        {
+                            if let Some(text) = &mut view.text {
+                                text.show_text = true;
+                            }
+                            view.next_input(cx);
+                            return;
+                        }
+                        if let Some(text) = &mut view.text {
+                            if result.is_err() {
+                                cx.emit(CustomEditorEvent::Message(
+                                    "Could not save the table view.".into(),
+                                ));
+                            }
+                            text.token = result.ok().map(|token| SavedView {
+                                token,
+                                first_column: view.columns.start,
+                                width: view.viewport[2],
+                            });
+                        }
+                        cx.emit(CustomEditorEvent::ShowText);
+                    });
+                })
+                .detach();
+            } else {
+                cx.emit(CustomEditorEvent::ShowText);
+            }
         }
     }
 }

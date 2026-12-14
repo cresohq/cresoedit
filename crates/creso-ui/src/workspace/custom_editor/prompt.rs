@@ -12,6 +12,12 @@ use gpui_kit::{
 };
 
 use super::view::CustomEditorView;
+use gpui_kit::component::input::{Textarea, TextareaState};
+
+enum Field {
+    Line(Entity<InputState>),
+    Cell(Entity<TextareaState>),
+}
 
 /// An open prompt field.
 pub(super) struct OpenPrompt {
@@ -20,7 +26,8 @@ pub(super) struct OpenPrompt {
     target: Option<(creso_extensions::editors::Cell, Option<u64>, u64)>,
     keep_open: bool,
     placeholder: SharedString,
-    input: Entity<InputState>,
+    input: Field,
+    pub(super) loading: bool,
     /// The extension's text next to the field.
     pub(super) message: Option<SharedString>,
     _subscription: Subscription,
@@ -33,16 +40,10 @@ impl CustomEditorView {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> bool {
-        if self.layout.read_only || !self.open_prompt_for(Shortcut::Edit, window, cx) {
+        if self.layout.read_only {
             return false;
         }
-        if let (Some(text), Some(open)) = (typed, &self.prompt)
-            && open.target == Some(self.edit_target())
-        {
-            open.input
-                .update(cx, |input, cx| input.set_value(text.to_owned(), window, cx));
-        }
-        true
+        self.prompt_for(Shortcut::Edit, typed, window, cx)
     }
 
     fn edit_target(&self) -> (creso_extensions::editors::Cell, Option<u64>, u64) {
@@ -60,6 +61,16 @@ impl CustomEditorView {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> bool {
+        self.prompt_for(shortcut, None, window, cx)
+    }
+
+    fn prompt_for(
+        &mut self,
+        shortcut: Shortcut,
+        typed: Option<&str>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
         let Some(tool) = self
             .layout
             .toolbar
@@ -72,7 +83,7 @@ impl CustomEditorView {
         else {
             return false;
         };
-        self.open_prompt(&tool, window, cx);
+        self.start_prompt(&tool, typed, window, cx);
         true
     }
 
@@ -80,6 +91,16 @@ impl CustomEditorView {
     pub(super) fn open_prompt(
         &mut self,
         id: &str,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.start_prompt(id, None, window, cx);
+    }
+
+    fn start_prompt(
+        &mut self,
+        id: &str,
+        typed: Option<&str>,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
@@ -107,6 +128,12 @@ impl CustomEditorView {
             .is_none_or(|open| open.tool != id || open.target != target)
         {
             let placeholder = SharedString::from(spec.placeholder);
+            if let Some((cell, ..)) = target
+                && self.layout.cell_text
+            {
+                self.start_cell(id, cell, typed, placeholder, window, cx);
+                return;
+            }
             let input = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder.clone()));
             if let Some((cell, ..)) = target
                 && let Some(value) = self
@@ -137,18 +164,115 @@ impl CustomEditorView {
                 tool: id.to_owned(),
                 keep_open: spec.keep_open,
                 placeholder,
-                input,
+                input: Field::Line(input),
+                loading: false,
                 message: None,
                 _subscription: subscription,
             });
         }
-        if let Some(open) = &self.prompt {
-            open.input.update(cx, |input, cx| {
+        if let Some(OpenPrompt {
+            input: Field::Line(input),
+            ..
+        }) = &self.prompt
+        {
+            input.update(cx, |input, cx| {
                 input.focus(window, cx);
-                input.select_all(window, cx);
+                if let Some(text) = typed {
+                    input.set_value(text.to_owned(), window, cx);
+                } else {
+                    input.select_all(window, cx);
+                }
             });
         }
         cx.notify();
+    }
+
+    fn start_cell(
+        &mut self,
+        id: &str,
+        cell: creso_extensions::editors::Cell,
+        typed: Option<&str>,
+        placeholder: SharedString,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(document) = self.document.clone() else {
+            return;
+        };
+        let input = cx.new(|cx| {
+            TextareaState::new(window, cx)
+                .rows(3)
+                .submit_on_enter(true)
+                .placeholder(placeholder.clone())
+        });
+        let subscription = cx.subscribe_in(
+            &input,
+            window,
+            |this, input, event: &InputEvent, window, cx| {
+                if matches!(event, InputEvent::PressEnter { shift: false, .. })
+                    && this.prompt.as_ref().is_some_and(|open| !open.loading)
+                {
+                    let value = input.read(cx).value();
+                    if value.len() > creso_extensions::editors::MAX_CELL {
+                        cx.emit(super::CustomEditorEvent::Message(
+                            "Cell exceeds 1 MiB.".into(),
+                        ));
+                        return;
+                    }
+                    this.submit_prompt(value.to_string(), false, window, cx);
+                }
+            },
+        );
+        self.prompt = Some(OpenPrompt {
+            tool: id.to_owned(),
+            target: Some(self.edit_target()),
+            keep_open: false,
+            placeholder,
+            input: Field::Cell(input.clone()),
+            loading: typed.is_none(),
+            message: typed.is_none().then(|| "Loading…".into()),
+            _subscription: subscription,
+        });
+        input.update(cx, |state, cx| {
+            if let Some(value) = typed {
+                state.insert(value.to_owned(), window, cx);
+            }
+            state.focus(window, cx);
+        });
+        cx.notify();
+        if typed.is_some() {
+            return;
+        }
+        cx.spawn_in(window, async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move { document.cell_text(cell) })
+                .await;
+            let _ = this.update_in(cx, |view, window, cx| {
+                let Some(open) = &mut view.prompt else {
+                    return;
+                };
+                if !matches!(&open.input,Field::Cell(active) if active==&input) {
+                    return;
+                }
+                match result {
+                    Ok(value) => {
+                        open.loading = false;
+                        open.message = None;
+                        input.update(cx, |state, cx| {
+                            state.set_value(value, window, cx);
+                            state.select_all(window, cx);
+                        });
+                        cx.notify();
+                    }
+                    Err(error) => {
+                        view.close_prompt(window, cx);
+                        cx.emit(super::CustomEditorEvent::Message(error.to_string()));
+                    }
+                }
+            });
+        })
+        .detach();
     }
 
     fn submit_prompt(
@@ -195,9 +319,10 @@ impl CustomEditorView {
 
     /// The prompt's field holds the focus.
     pub(crate) fn prompt_focused(&self, window: &Window, cx: &App) -> bool {
-        self.prompt
-            .as_ref()
-            .is_some_and(|open| open.input.read(cx).focus_handle(cx).is_focused(window))
+        self.prompt.as_ref().is_some_and(|open| match &open.input {
+            Field::Line(input) => input.read(cx).focus_handle(cx).is_focused(window),
+            Field::Cell(input) => input.read(cx).focus_handle(cx).is_focused(window),
+        })
     }
 
     /// Whether focus is in the tab: the grid or its prompt field.
@@ -219,11 +344,13 @@ impl CustomEditorView {
             .find(|tool| tool.id == open.tool && !tool.disabled)?;
         let spec = tool.prompt.as_ref()?;
         open.keep_open = spec.keep_open;
-        if open.placeholder.as_ref() != spec.placeholder {
+        if open.placeholder.as_ref() != spec.placeholder
+            && let Field::Line(input) = &open.input
+        {
             let placeholder = SharedString::from(spec.placeholder.clone());
             open.placeholder = placeholder.clone();
             open.message = None;
-            let input = open.input.clone();
+            let input = input.clone();
             window.defer(cx, move |window, cx| {
                 input.update(cx, |input, cx| {
                     input.set_placeholder(placeholder, window, cx);
@@ -237,6 +364,16 @@ impl CustomEditorView {
             div()
                 .id(("custom-editor-prompt", id))
                 .key_context("FileFind")
+                // Consume the textarea's propagated submit so the platform
+                // cannot insert a trailing newline before PressEnter is handled.
+                .on_action(|_: &gpui_kit::component::input::Enter, _, cx| cx.stop_propagation())
+                .capture_key_down(cx.listener(|this,event:&gpui_kit::KeyDownEvent,window,cx|{
+                    if cfg!(target_os="macos") && event.keystroke.key=="enter" && event.keystroke.modifiers.alt
+                        && let Some(OpenPrompt{input:Field::Cell(input),loading:false,..})=&this.prompt{
+                        input.update(cx,|state,cx|state.replace("\n",window,cx));
+                        cx.stop_propagation();
+                    }
+                }))
                 .flex()
                 .flex_shrink_0()
                 .items_center()
@@ -260,7 +397,10 @@ impl CustomEditorView {
                         .text_color(theme.muted_foreground)
                         .child(tool.label.clone()),
                 )
-                .child(div().w(px(320.0)).child(TextInput::new(&open.input).small()))
+                .child(div().w(px(320.0)).child(match &open.input{
+                    Field::Line(input)=>TextInput::new(input).small().into_any_element(),
+                    Field::Cell(input)=>Textarea::new(input).disabled(open.loading).into_any_element(),
+                }))
                 .child(
                     div()
                         .flex_1()

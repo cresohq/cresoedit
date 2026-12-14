@@ -30,6 +30,10 @@
 
 use serde::{Deserialize, Serialize};
 
+pub mod transfer;
+/// Full editable value, in UTF-8 bytes.
+pub const MAX_CELL: usize = 1024 * 1024;
+
 /// Capability name in the session handshake.
 pub const CAPABILITY: &str = "ui.editors";
 /// Session purpose for custom editors.
@@ -47,6 +51,16 @@ pub const MAX_CLIPBOARD: usize = 8 * 1024 * 1024;
 
 /// Request methods of the capability.
 pub mod method {
+    /// Upload an oversized serialized cell submission, one transfer part at a time.
+    pub const INPUT_PART: &str = "editor.input-part";
+    /// Read the full editable string at a Cell.
+    pub const CELL_TEXT: &str = "editor.cell-text";
+    /// Continue a large input reply at a UTF-8 byte offset.
+    pub const CHUNK: &str = "editor.chunk";
+    /// Capture the current view before switching to text.
+    pub const VIEW: &str = "editor.view";
+    /// Restore a captured view after the initial text sync.
+    pub const RESUME: &str = "editor.resume";
     /// Apply a batch of confirmed edits in memory: [`super::RestoreParams`] → [`super::Layout`].
     pub const RESTORE: &str = "editor.restore";
     /// Host text changes: [`super::TextUpdate`] → [`super::Effect`].
@@ -68,6 +82,9 @@ pub mod method {
 /// Parameters of [`method::OPEN`]. The request's handle names the document from now on.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OpenParams {
+    /// The host loads full cell values before editing previews.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub full_cells: bool,
     /// Whether the host requests an in-memory edit journal for this handle.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub recovery: bool,
@@ -84,6 +101,12 @@ pub struct OpenParams {
 )]
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Layout {
+    /// Edit prompts load full multiline values with editor.cell-text.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cell_text: bool,
+    /// Supports editor.view and editor.resume.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub preserve_view: bool,
     /// Stable, versioned format for recovering file edits after process loss.
     /// Leave unset for host-owned text buffers and editors without recovery.
     #[serde(default, skip_serializing_if = "Option::is_none")]

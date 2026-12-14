@@ -104,9 +104,7 @@ impl HexDoc {
             dirty: self.buffer.is_dirty(),
             own_navigation: true,
             own_save_conflicts: true,
-            read_only: false,
-            selection_events: false,
-            canvas: None,
+            ..Layout::default()
         }
     }
 
