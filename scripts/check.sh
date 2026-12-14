@@ -116,6 +116,8 @@ lint_sources() {
     echo "==> Testing extension packaging and catalog scripts"
     python3 -I scripts/test-addon-catalog.py
     python3 -I scripts/test-extension-submission.py
+    python3 -I scripts/test-extension-releases.py
+    python3 -I scripts/extensions-to-release.py --check
 
     echo "==> Checking GitHub workflow permissions and runners"
     python3 -I scripts/test-workflows.py

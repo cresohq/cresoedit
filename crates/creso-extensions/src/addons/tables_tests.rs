@@ -76,7 +76,8 @@ fn native_release_can_replace_a_local_prototype_with_the_same_version() -> Resul
         dir.path().join(format!("{TABLES}.zip")),
         archive(RETIRED, None)?,
     )?;
-    let text = MANIFEST.replace("linux-x86_64", &super::host_platform());
+    let text =
+        super::tests::first_release(MANIFEST)?.replace("linux-x86_64", &super::host_platform());
     let manifest = parse_manifest(&text)?;
     assert_eq!(parse_manifest(RETIRED)?.version, manifest.version);
     let bytes = archive(&text, Some(("plugin", b"\x7fELF")))?;

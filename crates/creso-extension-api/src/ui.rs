@@ -45,6 +45,7 @@ pub mod method {
 
 /// Event topics a package can subscribe to in its manifest (`events = [...]`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "kebab-case")]
 pub enum Topic {
     /// [`Event::Project`].
@@ -57,6 +58,7 @@ pub enum Topic {
 
 /// Something that happened in the window.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Event {
     /// A view was shown or hidden. Always delivered.
@@ -102,6 +104,7 @@ impl Event {
 
 /// Parameters of [`method::EVENTS`].
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct EventBatch {
     /// Events in the order they happened.
     pub events: Vec<Event>,
@@ -112,6 +115,7 @@ pub struct EventBatch {
 
 /// Parameters of [`method::RENDER`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RenderParams {
     /// Manifest id of the view.
     pub view: String,
@@ -119,6 +123,7 @@ pub struct RenderParams {
 
 /// Parameters of [`method::ACTIVATE`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ActivateParams {
     /// Manifest id of the view.
     pub view: String,
@@ -129,6 +134,7 @@ pub struct ActivateParams {
 
 /// What a view shows. The kind must match the manifest.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ViewModel {
     /// A status bar item.
@@ -153,6 +159,7 @@ pub enum ViewModel {
 
 /// One tree row.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct TreeItem {
     /// Stable id, unique within the model; sent back on click.
     pub id: String,
@@ -171,6 +178,7 @@ pub struct TreeItem {
 
 /// Answer to [`method::ACTIVATE`].
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Activation {
     /// Short message shown in the status bar.
     #[serde(default)]

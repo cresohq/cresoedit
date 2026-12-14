@@ -58,3 +58,4 @@ jobs:
       public_key: ${{ vars.CRESO_ADDON_PUBLIC_KEY }}
     secrets:
       signing_key: ${{ secrets.CRESO_ADDON_PRIVATE_KEY }}
+      source_write_token: ${{ secrets.CRESO_RELEASE_RECORD_TOKEN }}

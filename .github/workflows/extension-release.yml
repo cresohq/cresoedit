@@ -45,6 +45,9 @@ on:
         required: true
         type: string
     secrets:
+      source_write_token:
+        description: Contents write access to cresohq/cresoedit for first-party release records
+        required: false
       signing_key:
         required: true
 
@@ -70,6 +73,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       commit: ${{ steps.source.outputs.commit }}
+      native: ${{ steps.runners.outputs.native }}
       runners: ${{ steps.runners.outputs.runners }}
       extension_repository: ${{ steps.submission.outputs.repository }}
       extension_commit: ${{ steps.submission.outputs.commit }}
@@ -148,6 +152,7 @@ jobs:
           if [ -n "$SUBMISSION" ]; then PACKAGE=community; fi
           case "$PACKAGE" in
             color-picker|image-editor|joplin|pdf-viewer|github-stars|hex-editor|tables|community)
+              echo 'native=true' >> "$GITHUB_OUTPUT"
               case "$PLATFORMS" in
                 all) runners='["macos-15","ubuntu-24.04","ubuntu-24.04-arm"]' ;;
                 linux) runners='["ubuntu-24.04","ubuntu-24.04-arm"]' ;;
@@ -158,6 +163,16 @@ jobs:
             *) runners='["macos-15"]' ;;
           esac
           printf 'runners=%s\n' "$runners" >> "$GITHUB_OUTPUT"
+
+      - name: Require release recording before first-party builds
+        if: inputs.submission == '' && steps.runners.outputs.native == 'true'
+        env:
+          HAS_TOKEN: ${{ secrets.source_write_token != '' }}
+        run: |
+          if [ "$HAS_TOKEN" != true ]; then
+            echo "::error::Pass CRESO_RELEASE_RECORD_TOKEN as source_write_token from the add-ons workflow. See docs/releasing.md."
+            exit 1
+          fi
 
   build:
     needs: source
@@ -306,3 +321,38 @@ jobs:
           fi
           python3 -I scripts/publish-extensions.py dist/extensions \
             --key "$scratch/key.pem" --public-key "$CRESO_ADDON_PUBLIC_KEY" "${community[@]}"
+
+  record:
+    needs: [source, publish]
+    if: inputs.submission == '' && needs.source.outputs.native == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      # Only run scripts from main with the cross-repository credential.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ env.CRESO_SOURCE_REPO }}
+          ref: main
+          sparse-checkout: |
+            scripts
+            extensions
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ env.CRESO_SOURCE_REPO }}
+          ref: ${{ needs.source.outputs.commit }}
+          sparse-checkout: extensions
+          path: source
+          persist-credentials: false
+      - name: Record published version and build commit
+        env:
+          GH_TOKEN: ${{ secrets.source_write_token }}
+          PACKAGE: ${{ inputs.package }}
+          COMMIT: ${{ needs.source.outputs.commit }}
+        run: |
+          set -euo pipefail
+          python3 -I scripts/extensions-to-release.py --record "$PACKAGE" "$COMMIT"
+          file=extensions/released.toml
+          if git diff --quiet -- "$file"; then exit 0; fi
+          gh api --method PUT "repos/$CRESO_SOURCE_REPO/contents/$file" \
+            -f branch=main -f message="Record published $PACKAGE from $COMMIT" \
+            -f sha="$(git rev-parse "HEAD:$file")" -f content="$(base64 -w0 "$file")"

@@ -29,6 +29,7 @@ pub const MAX_COLOR_LITERAL: usize = 16 * 1024;
 
 /// A color literal in a document.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ColorDecoration {
     /// The literal's text, never empty and at most [`MAX_COLOR_LITERAL`] bytes.
     pub range: Range<usize>,
@@ -75,6 +76,7 @@ pub fn validate_colors(colors: &[ColorDecoration], length: usize) -> Result<(), 
 
 /// Parameters of [`super::method::FORMAT_COLOR`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct FormatColorParams {
     /// Id of the `[[language_tools]]` entry that reported the color.
     pub tool: String,
@@ -86,6 +88,7 @@ pub struct FormatColorParams {
 
 /// Answer to [`super::method::FORMAT_COLOR`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct FormattedColor {
     /// The replacement for the literal: one line of at most [`MAX_COLOR_LITERAL`] bytes.
     pub text: String,

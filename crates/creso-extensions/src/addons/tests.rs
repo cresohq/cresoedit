@@ -7,6 +7,14 @@ use zip::write::SimpleFileOptions;
 use super::package::Package;
 use super::{AddonError, AddonKind, AddonRuntime, AddonStore, BUNDLED_COLOR_PICKER, COLOR_PICKER};
 
+/// Recreate the first native release for migrations from same-version prototypes.
+pub(super) fn first_release(manifest: &str) -> Result<String, AddonError> {
+    let mut fields: toml::Table =
+        toml::from_str(manifest).map_err(|_| AddonError::Invalid("invalid native manifest"))?;
+    fields.insert("version".into(), toml::Value::String("1.0.0".into()));
+    toml::to_string(&fields).map_err(|_| AddonError::Invalid("cannot encode native manifest"))
+}
+
 const PROVIDER: &[u8] = b"#!/bin/sh\nexit 0\n";
 /// Color Picker 1.1.0, a color provider with a protocol of its own.
 const RETIRED: &str = r#"id = "creso.color-picker"

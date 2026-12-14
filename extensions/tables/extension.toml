@@ -1,7 +1,7 @@
 id = "creso.tables"
 name = "Creso Tables"
 description = "Edit CSV and TSV in the text buffer, browse Excel sheets, and edit XLSX and XLSM workbooks. Legacy XLS opens read-only."
-version = "1.0.0"
+version = "1.0.1"
 api_version = 1
 kind = "extension"
 platform = "linux-x86_64"

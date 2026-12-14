@@ -38,6 +38,7 @@ pub const MAX_DECORATION_TITLE: usize = 48;
 
 /// A theme color.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Tone {
     /// The theme's success color (green in most themes).
@@ -56,6 +57,7 @@ pub enum Tone {
 
 /// An icon from the fixed set the host draws in the gutter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum GutterIcon {
     /// A circle.
@@ -86,6 +88,7 @@ pub enum GutterIcon {
 
 /// How an underline is drawn.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum UnderlineStyle {
     /// A straight line.
@@ -99,6 +102,7 @@ pub enum UnderlineStyle {
 
 /// Where an inline hint stands relative to its offset.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum HintSide {
     /// The hint precedes the text at the offset, like a parameter name before an argument.
@@ -112,6 +116,7 @@ pub enum HintSide {
 
 /// An icon in the gutter of one line.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct GutterMark {
     /// Zero-based line.
     pub line: usize,
@@ -129,6 +134,7 @@ pub struct GutterMark {
 
 /// A background highlight of a range.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Highlight {
     /// A non-empty byte range.
     pub range: Range<usize>,
@@ -138,6 +144,7 @@ pub struct Highlight {
 
 /// An underline of a range.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Underline {
     /// A non-empty byte range.
     pub range: Range<usize>,
@@ -151,6 +158,7 @@ pub struct Underline {
 /// A short text shown between characters or at the end of a line. It is not part of the
 /// document: the cursor, selections and copied text skip it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct InlineHint {
     /// Byte offset where the hint stands.
     pub offset: usize,
@@ -171,6 +179,7 @@ pub struct InlineHint {
 
 /// The kind of a set and its items.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "kind", content = "items", rename_all = "snake_case")]
 pub enum DecorationItems {
     /// Gutter icons.
@@ -202,6 +211,7 @@ impl DecorationItems {
 
 /// A named set of decorations of one kind, for example `coverage` or `todo`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct DecorationSet {
     /// Id of the set: lowercase ASCII letters, digits, `-` and `.`, starting with a letter.
     pub id: String,

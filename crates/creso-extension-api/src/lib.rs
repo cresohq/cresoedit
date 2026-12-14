@@ -16,10 +16,10 @@
 //!   MCP stdio transport and needs no CresoEdit protocol version.
 //! - Catalog payload schema is `1` (see `extensions/README.md`). The published file name remains
 //!   `catalog-v2.json`.
-//! - General extension API: [`extension::VERSION`]. Additive fields (behind `#[serde(default)]`),
-//!   events and effects keep the version; a breaking change bumps it, and CresoEdit keeps an
-//!   adapter for every older version it still supports, so extensions built for an older version
-//!   keep working. Each type of the general API notes the version it first appeared in
+//! - General extension API: [`extension::VERSION`]. Additive changes keep the version.
+//!   Until the API is stable, breaking changes raise the affected protocol version and
+//!   require updated extensions. The host provides no adapters.
+//!   Each type of the general API notes the version it first appeared in
 //!   (`Since API 1.`).
 //!   The full policy is under "Compatibility" in `docs/extension-api.md`.
 

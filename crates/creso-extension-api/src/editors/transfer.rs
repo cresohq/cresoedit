@@ -7,6 +7,7 @@ pub const LIMIT: usize = 64 * 1024 * 1024;
 const SIZE: usize = 1024 * 1024;
 
 #[derive(Debug, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 /// A fragment of serialized JSON.
 pub struct Part {
     /// Offset in the complete response.
