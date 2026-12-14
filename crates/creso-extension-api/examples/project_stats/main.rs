@@ -64,15 +64,17 @@ impl Stats {
     /// Counts the files again. Returns `false` when the host cancelled.
     fn recount(&mut self, context: &mut Context<'_>) -> bool {
         self.counts = None;
-        self.stale = false;
         let skip = context.settings().bool(SKIP_GENERATED).unwrap_or(true);
         if let Some(root) = self.root.clone().filter(|_| !self.remote) {
             let Some((counts, truncated)) = count(Path::new(&root), skip, context) else {
+                // Count again on the next request.
+                self.stale = true;
                 return false;
             };
             self.counts = Some(counts);
             self.truncated = truncated;
         }
+        self.stale = false;
         true
     }
 

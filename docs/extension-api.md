@@ -295,7 +295,7 @@ creso_extension_api::extension::run_with_settings(|event, settings| {
 })
 ```
 
-Sessions receive the values in `hello`. When the user changes a value, running sessions get a `settings_changed` message in order with the requests; `Context::settings()` always returns the current values, and `Service::settings_changed` lets a view refresh itself. Per-action processes see the new values on the next action. Packages without settings receive no `settings` field. Removing a package deletes its stored values and secrets after a confirmation.
+Sessions receive the values in `hello`. When the user changes a value, running sessions get a `settings_changed` message in order with the requests; `Context::settings()` always returns the current values, and `Service::settings_changed` lets a view refresh itself. Per-action processes see the new values on the next action. Packages without settings receive no `settings` field. Build a package that declares settings with the current SDK: older SDKs end the session on `settings_changed`. Removing a package deletes its stored values and secrets after a confirmation.
 
 ## Environment
 

@@ -239,30 +239,34 @@ impl ExtensionSettingsEditor {
         cx.notify();
     }
 
-    /// Stores (`Some`) or resets (`None`) a value here and in the config.
+    /// Stores (`Some`) or resets (`None`) a value in the config. Reads the workspace's current
+    /// values and project, so edits from another window or a project switch are not overwritten.
     fn store(&mut self, key: &FieldKey, value: Option<Value>, cx: &mut Context<'_, Self>) {
-        if self.stored_value(key) == value.as_ref() {
-            return;
-        }
-        let root = match key.scope {
-            Scope::Global => None,
-            Scope::Project => match &self.root {
-                Some(root) => Some(root.clone()),
-                None => return,
-            },
-        };
-        let apply =
-            move |stored: &mut ExtensionSettings, key: &FieldKey, value: Option<Value>| match &root
-            {
-                Some(root) => stored.set_project(root, &key.extension, &key.setting, value),
-                None => stored.set_global(&key.extension, &key.setting, value),
-            };
-        apply(&mut self.stored, key, value.clone());
         let key = key.clone();
-        let _ = self.workspace.update(cx, |ws, cx| {
-            apply(&mut ws.config.extension_settings, &key, value);
-            ws.persist_config_async(cx);
+        let updated = self.workspace.update(cx, |ws, cx| {
+            let root = crate::workspace::extension_settings_root(ws);
+            let stored = &mut ws.config.extension_settings;
+            let (current, project) = match key.scope {
+                Scope::Global => (stored.global(&key.extension), None),
+                Scope::Project => {
+                    let root = root.clone()?;
+                    (stored.project(&root, &key.extension), Some(root))
+                }
+            };
+            // Compare the raw value, so a value that no longer fits can still be reset.
+            if current.and_then(|values| values.get(&key.setting)) != value.as_ref() {
+                match &project {
+                    Some(root) => stored.set_project(root, &key.extension, &key.setting, value),
+                    None => stored.set_global(&key.extension, &key.setting, value),
+                }
+                ws.persist_config_async(cx);
+            }
+            Some((ws.config.extension_settings.clone(), root))
         });
+        if let Ok(Some((stored, root))) = updated {
+            self.stored = stored;
+            self.root = root;
+        }
         cx.notify();
     }
 
@@ -270,7 +274,7 @@ impl ExtensionSettingsEditor {
         let Some(field) = self.fields.get_mut(key) else {
             return;
         };
-        let value = field.input.read(cx).value().to_string();
+        let value = field.input.read(cx).value().trim().to_owned();
         if !valid_secret(&value) {
             field.error = Some("Enter a single line of at most 8192 bytes".into());
             cx.notify();

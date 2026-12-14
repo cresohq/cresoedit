@@ -192,7 +192,7 @@ impl ExtensionSettingsEditor {
                 cx,
             ));
         }
-        if key.scope == Scope::Global && stored.is_some() && setting.default.is_some() {
+        if key.scope == Scope::Global && stored.is_some() {
             let reset = key.clone();
             control = control.child(
                 Button::new(format!("{id}-reset"))

@@ -102,10 +102,11 @@ fn push(ws: &CresoWorkspace, settings: Vec<LiveSettings>, cx: &App) {
     cx.background_executor()
         .spawn(async move {
             for live in running {
-                let values = live.resolve();
-                for registry in &registries {
-                    registry.push_settings(window, live.extension(), &values);
-                }
+                live.send_current(|values| {
+                    for registry in &registries {
+                        registry.push_settings(window, live.extension(), values);
+                    }
+                });
             }
         })
         .detach();

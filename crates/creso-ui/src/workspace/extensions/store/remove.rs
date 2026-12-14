@@ -35,6 +35,12 @@ pub(super) fn remove(
             return;
         }
         let _ = this.update_in(cx, |ws, window, cx| {
+            // A running change would skip this one, and the settings must not go without it.
+            if ws.extensions.addons.change != super::Change::Idle {
+                ws.set_error("Another extension change is running. Try again in a moment");
+                cx.notify();
+                return;
+            }
             ws.config.extension_settings.remove_extension(&id);
             ws.persist_config_async(cx);
             let secrets = SecretStore::for_user();

@@ -18,6 +18,8 @@ struct Inner {
     schema: Arc<[SettingContribution]>,
     secrets: Option<SecretStore>,
     stored: Mutex<Stored>,
+    /// Held while values are resolved and sent, so a later change is never overtaken.
+    sending: Mutex<()>,
 }
 
 #[derive(Debug, Default, PartialEq)]
@@ -39,6 +41,7 @@ impl LiveSettings {
                 schema: schema.into(),
                 secrets,
                 stored: Mutex::default(),
+                sending: Mutex::new(()),
             }))
         })
     }
@@ -63,6 +66,17 @@ impl LiveSettings {
         }
         *stored = next;
         true
+    }
+
+    /// Resolves the current values and hands them to `send`, one call at a time. Whichever call
+    /// runs last sends the newest values. Call off the UI thread.
+    pub fn send_current(&self, send: impl FnOnce(&Settings)) {
+        let _sending = self
+            .0
+            .sending
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        send(&self.resolve());
     }
 
     /// The effective values for a request, including stored secrets. Reads the secret files
