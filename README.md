@@ -179,8 +179,10 @@ Open **Extensions** in the sidebar to browse, install, update, or remove add-ons
 - **Color Picker** ships with CresoEdit and edits color literals directly in your code. **PDF Viewer** opens PDFs in a tab where you zoom, search, copy text, highlight, and rotate, delete, or reorder pages. **Joplin** connects to the Web Clipper service in Joplin Desktop.
 - **Creso Tables** opens CSV and TSV files in an editable grid with sorting, filters, and search, and Excel workbooks (`.xlsx`, `.xlsm`) with sheets, formatting, and formulas, keeping macros when you save.
 - **Hex Editor** opens binary files with offsets, hex bytes, and text side by side. Overwrite or insert bytes, search for bytes or text, and jump to an offset; only the rows on screen are read, so huge files open at once.
+- **Image Editor** crops, rotates, flips, annotates, and resizes images, and compresses them for sharing.
 - **GitHub Stars** shows the star count of the project's repository in the status bar.
 - **Build your own** in Rust: commands, status bar items, sidebar trees, and full editor tabs that CresoEdit draws while your extension keeps the file and undo. An extension runs only while one of its items or tabs is in use. Editor commands in WebAssembly work too. Install your package from a ZIP to try it locally.
+- **Language tools from extensions.** Rust extensions can add Go to Definition, Find References, Rename Symbol, completions, formatting, live linting with quick fixes, and editor decorations, for example as a bridge to a language server. They can also give agent chats their own tools through MCP servers. Community extensions join the signed catalog by pull request to [cresoedit-addons](https://github.com/cresohq/cresoedit-addons).
 
 The online catalog is signed. Native extensions run with your user permissions. [Build an extension](docs/extension-api.md) · [Extension guide and packaging examples](extensions/README.md)
 
@@ -229,7 +231,7 @@ CresoEdit only connects to the network for:
 | --- | --- | --- |
 | App updates | GitHub: the signed Sparkle feed on macOS, the latest release on Linux | macOS: hourly while open. Linux: once a day. Turn off under **Settings → Application** |
 | Extensions and language packs | GitHub (signed catalog) | When you browse or install extensions |
-| Speech models and voices | Hugging Face | Only when you download a model or voice |
+| Speech models | Hugging Face | Only when you download a model |
 | Agent CLI versions | Provider release feeds, the npm registry, or the CLI's own update check | The first time you use an agent feature, then every four hours |
 | GitHub data (Pilot, pull requests, Actions, GitHub Stars) | GitHub, through your own `gh` CLI | While those views are open or the GitHub Stars badge is shown |
 | Remote SSH projects | The host you connect to, through your own `ssh` | Only after you connect to a host |
@@ -253,7 +255,7 @@ brew install --cask cresohq/tap/cresoedit
 2. Unzip it and move `CresoEdit.app` to **Applications**.
 3. Open the app in Finder. Release builds are signed with an Apple Developer ID certificate and notarized by Apple.
 
-The release build requires **Apple Silicon and macOS 13 Ventura or later**. Install `git` to use the Git panel and `ffmpeg` (for example with Homebrew) to play videos. An internet connection is required to fetch extensions, speech models, voices, and app updates.
+The release build requires **Apple Silicon and macOS 13 Ventura or later**. Install `git` to use the Git panel and `ffmpeg` (for example with Homebrew) to play videos. An internet connection is required to fetch extensions, speech models, and app updates.
 
 To open files and folders from the Terminal, choose **CresoEdit → Install "cresoedit" Command…** or **Settings → Application → Terminal Command** once (the first-run setup offers it, too); then `cresoedit .` or `cresoedit <file or folder>` opens them in CresoEdit. CresoEdit is also listed under **Open With** in Finder for text files and folders.
 
