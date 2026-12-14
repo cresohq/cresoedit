@@ -187,3 +187,46 @@ fn shows_review_output_as_text_and_labels_review_and_compaction() -> Result<(), 
     );
     Ok(())
 }
+
+#[test]
+fn maps_mcp_elicitation_to_an_approval_prompt() {
+    let params = serde_json::json!({
+        "serverName": "word-tools",
+        "message": "Allow the word-tools MCP server to run tool \"count_words\"?",
+        "mode": "form",
+        "requestedSchema": { "type": "object", "properties": {} }
+    });
+    let request = map_elicitation_request(String::from("7"), &params);
+    assert_eq!(request.request_id, "7");
+    assert!(request.title.contains("word-tools"));
+    assert!(request.detail.contains("count_words"));
+    let ids: Vec<_> = request
+        .options
+        .iter()
+        .map(|o| o.option_id.as_str())
+        .collect();
+    assert_eq!(ids, ["accept", "decline", "cancel"]);
+}
+
+#[test]
+fn elicitation_answers_with_an_action_and_items_with_a_decision() {
+    for (option, action) in [
+        ("accept", "accept"),
+        ("decline", "decline"),
+        ("cancel", "cancel"),
+        ("", "decline"),
+    ] {
+        assert_eq!(
+            approval_response(true, option),
+            serde_json::json!({ "action": action })
+        );
+    }
+    assert_eq!(
+        approval_response(false, "acceptForSession"),
+        serde_json::json!({ "decision": "acceptForSession" })
+    );
+    assert_eq!(
+        approval_response(false, ""),
+        serde_json::json!({ "decision": "decline" })
+    );
+}

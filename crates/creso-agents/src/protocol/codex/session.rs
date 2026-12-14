@@ -15,8 +15,9 @@ use tracing::warn;
 
 use super::background::{BackgroundTerminals, output_dir_for};
 use super::mapping::{
-    apply_codex_token_usage, map_notification, map_permission_request, name_field,
-    parse_codex_account, parse_codex_models, thread_name,
+    ELICITATION_METHOD, apply_codex_token_usage, approval_response, map_elicitation_request,
+    map_notification, map_permission_request, name_field, parse_codex_account, parse_codex_models,
+    thread_name,
 };
 use super::models::codex_effort_option;
 use super::rate_limits::CodexUsage;
@@ -53,7 +54,7 @@ struct CodexSessionState {
     unattended: bool,
     cwd: PathBuf,
     usage: CodexUsage,
-    pending_approvals: HashMap<String, Value>,
+    pending_approvals: HashMap<String, PendingApproval>,
     active_turn_id: Option<String>,
     turn_edits: rewind::TurnEdits,
     title_requested: bool,
@@ -503,13 +504,9 @@ fn handle_codex_command(
             request_id,
             option_id,
         } => {
-            if let Some(raw_id) = state.pending_approvals.remove(&request_id) {
-                let decision = if option_id.is_empty() {
-                    "decline"
-                } else {
-                    option_id.as_str()
-                };
-                if let Err(err) = rpc.respond_ok(&raw_id, &json!({ "decision": decision })) {
+            if let Some(pending) = state.pending_approvals.remove(&request_id) {
+                let response = approval_response(pending.elicitation, &option_id);
+                if let Err(err) = rpc.respond_ok(&pending.raw_id, &response) {
                     let _ = event_tx.send_blocking(AgentEvent::Error {
                         local_id,
                         message: format!("Failed to respond to Codex approval: {err}"),
@@ -586,29 +583,47 @@ fn handle_codex_server_request(
     method: &str,
     params: &Value,
     rpc: &JsonRpcProcess,
-    pending_approvals: &mut HashMap<String, Value>,
+    pending_approvals: &mut HashMap<String, PendingApproval>,
     event_tx: &Sender<AgentEvent>,
 ) {
-    if matches!(
-        method,
-        "item/commandExecution/requestApproval" | "item/fileChange/requestApproval"
-    ) {
+    let elicitation = method == ELICITATION_METHOD;
+    if elicitation
+        || matches!(
+            method,
+            "item/commandExecution/requestApproval" | "item/fileChange/requestApproval"
+        )
+    {
         let req_key = raw_id.to_string();
-        let request = map_permission_request(req_key.clone(), method, params);
+        let request = if elicitation {
+            map_elicitation_request(req_key.clone(), params)
+        } else {
+            map_permission_request(req_key.clone(), method, params)
+        };
         if request.options.is_empty() {
             let _ = rpc.respond_error(&raw_id, -32602, "No supported approval decision");
             return;
         }
 
-        pending_approvals.insert(req_key, raw_id);
+        pending_approvals.insert(
+            req_key,
+            PendingApproval {
+                raw_id,
+                elicitation,
+            },
+        );
         let _ = event_tx.send_blocking(AgentEvent::PermissionRequested { local_id, request });
     } else {
-        let _ = rpc.respond_error(
-            &raw_id,
-            -32601,
-            &format!("Method '{method}' is not implemented by CresoEdit Codex client"),
-        );
+        let message = format!("Method '{method}' is not implemented by CresoEdit Codex client");
+        let _ = rpc.respond_error(&raw_id, -32601, &message);
+        let _ = event_tx.send_blocking(AgentEvent::Error { local_id, message });
     }
+}
+
+/// A Codex server request waiting for the user's decision.
+struct PendingApproval {
+    raw_id: Value,
+    /// MCP elicitation (answered with `action`) instead of an item approval (`decision`).
+    elicitation: bool,
 }
 
 fn resolve_codex_initial_effort(spec: &SessionLaunchSpec) -> String {

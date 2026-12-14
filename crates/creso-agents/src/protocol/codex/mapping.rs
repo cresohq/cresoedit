@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use num_traits::AsPrimitive as _;
-use serde_json::Value;
+use serde_json::{Value, json};
 use tracing::debug;
 
 use crate::protocol::tool_output_preview;
@@ -130,6 +130,60 @@ pub(super) fn map_permission_request(
             .map(PathBuf::from),
         crosses_sandbox_boundary: true,
         options,
+    }
+}
+
+/// Server request method Codex uses to ask before an MCP tool runs.
+pub(super) const ELICITATION_METHOD: &str = "mcpServer/elicitation/request";
+
+/// Approval prompt for an MCP elicitation request (Codex asks this way before an MCP tool runs).
+pub(super) fn map_elicitation_request(request_id: String, params: &Value) -> PermissionRequest {
+    let message = params
+        .get("message")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let server = params.get("serverName").and_then(Value::as_str);
+    let title = server.map_or_else(
+        || String::from("Codex wants to call an MCP tool"),
+        |name| format!("Codex wants to call an MCP tool of {name}"),
+    );
+    let option = |id: &str, label: &str, kind| PermissionOption {
+        option_id: id.to_owned(),
+        label: label.to_owned(),
+        kind,
+    };
+    PermissionRequest {
+        request_id,
+        title,
+        detail: message.to_owned(),
+        tool_name: Some(ELICITATION_METHOD.to_owned()),
+        command: None,
+        file_path: None,
+        crosses_sandbox_boundary: true,
+        options: vec![
+            option("accept", "Allow once", PermissionOptionKind::AllowOnce),
+            option("decline", "Deny", PermissionOptionKind::RejectOnce),
+            option("cancel", "Cancel", PermissionOptionKind::RejectOnce),
+        ],
+    }
+}
+
+/// Response to a pending Codex approval: elicitations answer `action`, the others `decision`.
+pub(super) fn approval_response(elicitation: bool, option_id: &str) -> Value {
+    if elicitation {
+        let action = match option_id {
+            "accept" | "acceptForSession" => "accept",
+            "cancel" => "cancel",
+            _ => "decline",
+        };
+        json!({ "action": action })
+    } else {
+        let decision = if option_id.is_empty() {
+            "decline"
+        } else {
+            option_id
+        };
+        json!({ "decision": decision })
     }
 }
 
