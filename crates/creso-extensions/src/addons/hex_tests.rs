@@ -104,9 +104,9 @@ fn an_installed_early_package_is_reported_and_can_be_removed() -> Result<(), Add
     assert!(inventory.installed.is_empty());
     assert!(
         inventory
-            .errors
+            .incompatible
             .iter()
-            .any(|error| error.starts_with(HEX_EDITOR) && error.contains("no longer supported"))
+            .any(|manifest| manifest.id == HEX_EDITOR && !manifest.compatible())
     );
     assert!(dir.path().join(format!("{HEX_EDITOR}.zip")).exists());
     store.remove(HEX_EDITOR)?;

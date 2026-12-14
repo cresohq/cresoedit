@@ -74,9 +74,9 @@ fn version_one_packages_are_retired_but_kept() -> Result<(), AddonError> {
     assert!(inventory.installed.is_empty());
     assert!(
         inventory
-            .errors
+            .incompatible
             .iter()
-            .any(|error| error.starts_with(PDF_VIEWER) && error.contains("no longer supported"))
+            .any(|manifest| manifest.id == PDF_VIEWER && !manifest.compatible())
     );
     assert!(path.exists(), "nothing is deleted");
     // A retired package cannot be installed again either.

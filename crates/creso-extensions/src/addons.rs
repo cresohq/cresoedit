@@ -99,6 +99,8 @@ pub enum AddonRuntime {
 pub struct Inventory {
     /// Packages successfully read from local storage.
     pub installed: Vec<InstalledAddon>,
+    /// Installed archives with a retired kind or unsupported API. Never activated.
+    pub incompatible: Vec<AddonManifest>,
     /// Errors from loading individual archives.
     pub errors: Vec<String>,
     /// Whether the app ships a reinstallable Color Picker archive.
@@ -158,7 +160,7 @@ pub enum AddonError {
     #[error("This add-on was built for a different platform")]
     Platform,
     /// An early package format this editor no longer runs.
-    #[error("This version is no longer supported. Install the current version from Extensions")]
+    #[error("This version is no longer supported.")]
     Retired,
     /// Installing a native archive needs explicit trust.
     #[error("Install this executable through Install Trusted Native ZIP")]
@@ -245,7 +247,6 @@ impl AddonStore {
             ..Inventory::default()
         };
         let mut has_color_picker = false;
-        let mut retired_color_picker = false;
         match self.directory.read_dir() {
             Ok(entries) => {
                 for entry in entries {
@@ -260,15 +261,25 @@ impl AddonStore {
                     {
                         continue;
                     }
-                    match self.load(id, &path) {
-                        Ok(addon) => {
+                    match Self::archive(id, &path).and_then(|(file, manifest)| {
+                        if matches!(
+                            manifest.incompatibility(),
+                            Some(
+                                Incompatibility::Retired
+                                    | Incompatibility::OlderApi
+                                    | Incompatibility::NewerApi
+                            )
+                        ) {
+                            result.incompatible.push(manifest);
+                            return Ok(None);
+                        }
+                        self.activate_archive(file, manifest, &path).map(Some)
+                    }) {
+                        Ok(Some(addon)) => {
                             has_color_picker |= id == COLOR_PICKER;
                             result.installed.push(addon);
                         }
-                        // A retired 1.x copy gives way to the bundled one, if there is one.
-                        Err(AddonError::Retired) if id == COLOR_PICKER && bundled.is_some() => {
-                            retired_color_picker = true;
-                        }
+                        Ok(None) => {}
                         Err(error) => result.errors.push(format!("{id}: {error}")),
                     }
                 }
@@ -285,11 +296,16 @@ impl AddonStore {
                 Ok(addon) => result.installed.push(addon),
                 Err(error) => result.errors.push(format!("{COLOR_PICKER}: {error}")),
             }
-        } else if retired_color_picker {
-            let error = AddonError::Retired;
-            result.errors.push(format!("{COLOR_PICKER}: {error}"));
         }
         self.load_development(&mut result);
+        // A working bundle or development folder takes precedence over a stale archive.
+        result.incompatible.retain(|broken| {
+            !result
+                .installed
+                .iter()
+                .any(|addon| addon.manifest.id == broken.id)
+        });
+        result.incompatible.sort_by(|a, b| a.id.cmp(&b.id));
         result
             .installed
             .sort_by(|a, b| a.manifest.id.cmp(&b.manifest.id));
@@ -297,6 +313,11 @@ impl AddonStore {
     }
 
     fn load(&self, id: &str, path: &Path) -> Result<InstalledAddon, AddonError> {
+        let (file, manifest) = Self::archive(id, path)?;
+        self.activate_archive(file, manifest, path)
+    }
+
+    fn archive(id: &str, path: &Path) -> Result<(File, AddonManifest), AddonError> {
         let mut file = File::open(path)?;
         if file.metadata()?.len() > MAX_NATIVE_PACKAGE as u64 {
             return Err(AddonError::Size);
@@ -307,6 +328,16 @@ impl AddonStore {
                 "package ID does not match its filename",
             ));
         }
+        Ok((file, manifest))
+    }
+
+    fn activate_archive(
+        &self,
+        mut file: File,
+        manifest: AddonManifest,
+        path: &Path,
+    ) -> Result<InstalledAddon, AddonError> {
+        let id = &manifest.id;
         manifest.check_compatibility()?;
         let enabled = !self.marker(id, "disabled").try_exists()?;
         let source = self.release_source(id);
