@@ -10,6 +10,11 @@
 #
 # The scenarios read and write CresoEdit config files, so they run with a throwaway HOME.
 # `--workspace` keeps the feature set of `cargo test --workspace`, so nothing is rebuilt.
+#
+# The scenarios run one at a time inside a process (they share the sandbox config), but in
+# several processes at once, each with its own sandbox: CRESO_PERF_JOBS (default: half the CPU
+# cores, at most 6). `--update` runs them in one process, because every scenario rewrites the
+# baseline file.
 set -euo pipefail
 
 if [ -d "${HOME}/.cargo/bin" ]; then
@@ -31,9 +36,6 @@ esac
 export CARGO_HOME="${CARGO_HOME:-${HOME}/.cargo}"
 export RUSTUP_HOME="${RUSTUP_HOME:-${HOME}/.rustup}"
 
-sandbox="$(mktemp -d "${TMPDIR:-/tmp}/creso-perf.XXXXXX")"
-trap 'rm -rf "${sandbox}"' EXIT
-
 if [ "${update}" -eq 1 ]; then
     export CRESO_PERF_UPDATE=1
 fi
@@ -43,17 +45,78 @@ if [ "$(uname -s)" = "Linux" ]; then
     baseline="perf-baseline-linux.json"
 fi
 
-# On Linux the app's folders follow the XDG variables before HOME, so a set XDG_CONFIG_HOME
-# would point the scenarios at the real profile. Give every one of them a place in the sandbox.
-mkdir -p "${sandbox}/run"
-chmod 700 "${sandbox}/run"
-
 echo "==> Checking render counts (${baseline})"
-HOME="${sandbox}" CRESO_PERF_SANDBOX="${sandbox}" CRESO_DISABLE_QUOTA_PROBE=1 \
-    XDG_CONFIG_HOME="${sandbox}/.config" XDG_DATA_HOME="${sandbox}/.local/share" \
-    XDG_STATE_HOME="${sandbox}/.local/state" XDG_CACHE_HOME="${sandbox}/.cache" \
-    XDG_RUNTIME_DIR="${sandbox}/run" \
-    cargo test --locked --workspace --lib -- --ignored --test-threads=1 perf_harness::scenarios
+# Build the test binaries with the workspace feature set and find creso-ui's library tests.
+binary="$(cargo test --locked --workspace --lib --no-run --message-format=json \
+    | python3 -c '
+import json, sys
+for line in sys.stdin:
+    try:
+        message = json.loads(line)
+    except ValueError:
+        continue
+    target = message.get("target") or {}
+    if (message.get("reason") == "compiler-artifact" and message.get("executable")
+            and target.get("name") == "creso_ui" and "lib" in target.get("kind", [])):
+        print(message["executable"])
+')"
+if [ -z "${binary}" ] || [ ! -x "${binary}" ]; then
+    echo "ERROR: creso-ui test binary not found" >&2
+    exit 1
+fi
+
+scenarios="$("${binary}" --ignored --list perf_harness::scenarios | sed -n 's/: test$//p')"
+if [ -z "${scenarios}" ]; then
+    echo "ERROR: no perf_harness scenarios found" >&2
+    exit 1
+fi
+
+cores="$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)"
+jobs="${CRESO_PERF_JOBS:-$(( cores / 2 ))}"
+if [ "${update}" -eq 1 ]; then
+    jobs=1
+fi
+if [ "${jobs}" -lt 1 ]; then jobs=1; fi
+if [ "${jobs}" -gt 6 ]; then jobs=6; fi
+
+work="$(mktemp -d "${TMPDIR:-/tmp}/creso-perf.XXXXXX")"
+trap 'rm -rf "${work}"' EXIT
+
+# Runs every `jobs`-th scenario starting at `shard`, in its own sandbox HOME.
+run_shard() {
+    local shard="$1" sandbox="${work}/sandbox-$1" names
+    names="$(printf '%s\n' "${scenarios}" | awk -v n="${jobs}" -v i="${shard}" 'NR % n == i')"
+    [ -n "${names}" ] || return 0
+    # On Linux the app's folders follow the XDG variables before HOME, so a set XDG_CONFIG_HOME
+    # would point the scenarios at the real profile. Give every one of them a place in the sandbox.
+    mkdir -p "${sandbox}/run"
+    chmod 700 "${sandbox}/run"
+    # shellcheck disable=SC2086 # one argument per scenario name
+    HOME="${sandbox}" CRESO_PERF_SANDBOX="${sandbox}" CRESO_DISABLE_QUOTA_PROBE=1 \
+        XDG_CONFIG_HOME="${sandbox}/.config" XDG_DATA_HOME="${sandbox}/.local/share" \
+        XDG_STATE_HOME="${sandbox}/.local/state" XDG_CACHE_HOME="${sandbox}/.cache" \
+        XDG_RUNTIME_DIR="${sandbox}/run" \
+        "${binary}" --ignored --exact --test-threads=1 ${names} >"${work}/shard-${shard}.log" 2>&1
+}
+
+pids=()
+for (( shard = 0; shard < jobs; shard++ )); do
+    run_shard "${shard}" &
+    pids+=("$!")
+done
+failed=0
+for (( shard = 0; shard < jobs; shard++ )); do
+    if ! wait "${pids[shard]}"; then
+        failed=1
+        cat "${work}/shard-${shard}.log" >&2
+    fi
+done
+passed="$(cat "${work}"/shard-*.log | grep -c '^test .* ok$' || true)"
+if [ "${failed}" -ne 0 ]; then
+    echo "ERROR: render-count scenarios failed (see above)" >&2
+    exit 1
+fi
+echo "${passed} scenarios passed in ${jobs} processes."
 
 if [ "${update}" -eq 1 ]; then
     echo "Updated crates/creso-ui/${baseline}. Review the diff before committing."

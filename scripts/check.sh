@@ -104,7 +104,8 @@ check_vendor_patches() {
     fi
 }
 
-lint() {
+# Checks that read sources and scripts only. They take seconds, so every mode runs them.
+lint_sources() {
     echo "==> Checking patched vendor crates are in use"
     check_vendor_patches
 
@@ -130,8 +131,15 @@ lint() {
     echo "==> Running anti-shortcut source audit"
     audit_sources
 
+    echo "==> Testing the check scope script"
+    python3 -I scripts/test-check-scope.py
+
     echo "==> Checking Rust formatting"
     cargo fmt --all -- --check
+}
+
+lint() {
+    lint_sources
 
     echo "==> Running Clippy"
     cargo clippy --locked --workspace --all-targets -- -D warnings
@@ -156,9 +164,26 @@ test_companion_js() {
     node --test crates/creso-remote/tests/*.test.mjs
 }
 
+# Runs the Rust tests for the given cargo package arguments (`--workspace` or `-p a -p b`).
+# cargo-nextest runs the test binaries in parallel (cargo test runs them one after another);
+# without it, cargo test runs them. nextest skips doctests, so they run separately.
+# DOCTEST_ARGS: package arguments for the doctests (only packages with a library; empty skips).
+run_rust_tests() {
+    if cargo nextest --version >/dev/null 2>&1; then
+        cargo nextest run --locked "$@" --no-fail-fast --status-level fail --final-status-level slow
+        if [ -n "${DOCTEST_ARGS:-}" ]; then
+            # shellcheck disable=SC2086 # one word per argument
+            cargo test --locked ${DOCTEST_ARGS} --doc
+        fi
+    else
+        echo "NOTE: cargo-nextest not found, running tests one binary at a time (cargo install --locked cargo-nextest)" >&2
+        cargo test --locked "$@"
+    fi
+}
+
 test_workspace() {
     echo "==> Running workspace tests"
-    cargo test --locked --workspace
+    DOCTEST_ARGS="--workspace" run_rust_tests --workspace
     test_companion_js
     ./scripts/perf-check.sh
 }
@@ -174,6 +199,57 @@ check_dependencies() {
     cargo deny --locked --log-level error check --show-stats
 }
 
+# Quick check while working on a change: the source checks, then Clippy, rustdoc, and tests only
+# for the packages the change touches plus every package that depends on them (see
+# scripts/check-scope.py). Not a merge gate: run the full check once before merging.
+quick() {
+    local scope
+    scope="$(python3 scripts/check-scope.py)"
+    eval "${scope}"
+    echo "==> Scope: ${REASON}"
+    lint_sources
+    if [ -n "${PACKAGES}" ]; then
+        local package_args=()
+        if [ "${FULL}" = "1" ]; then
+            # Same package selection (and feature set) as the full check, so nothing is rebuilt.
+            package_args=(--workspace)
+        else
+            for package in ${PACKAGES}; do
+                package_args+=(-p "${package}")
+            done
+        fi
+        echo "==> Running Clippy (${PACKAGES})"
+        cargo clippy --locked "${package_args[@]}" --all-targets -- -D warnings
+        echo "==> Checking Rust documentation (${PACKAGES})"
+        RUSTDOCFLAGS="-D warnings" cargo doc --locked "${package_args[@]}" --no-deps --document-private-items
+        echo "==> Running tests (${PACKAGES})"
+        local doctest_args=""
+        if [ "${FULL}" = "1" ]; then
+            doctest_args="--workspace"
+        else
+            for package in ${LIBS}; do
+                doctest_args+=" -p ${package}"
+            done
+        fi
+        DOCTEST_ARGS="${doctest_args}" run_rust_tests "${package_args[@]}"
+    fi
+    if [ "${PERF}" = "1" ]; then
+        ./scripts/perf-check.sh
+    fi
+    if [ "${JS}" = "1" ]; then
+        test_companion_js
+    fi
+    if [ "${DENY}" = "1" ]; then
+        check_dependencies
+    fi
+}
+
+if [ "${1:-}" = "--changed" ]; then
+    quick
+    echo "QUICK CHECKS PASSED (not a merge gate: run ./scripts/check.sh before merging)."
+    exit 0
+fi
+
 case "${1:-all}" in
     all)
         lint
@@ -183,7 +259,7 @@ case "${1:-all}" in
     lint) lint ;;
     test) test_workspace ;;
     *)
-        echo "Usage: $0 [all|lint|test]" >&2
+        echo "Usage: $0 [all|lint|test|--changed]" >&2
         exit 2
         ;;
 esac

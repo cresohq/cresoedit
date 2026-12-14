@@ -93,7 +93,7 @@ A task is complete only when:
 1. `./scripts/check.sh` passes with **0 Rust warnings** **for the agent's own changes** (see §5.1):
    - `cargo fmt --all -- --check`
    - `cargo clippy --locked --workspace --all-targets -- -D warnings`
-   - `cargo test --locked --workspace`
+   - Rust tests: `cargo nextest run --locked --workspace` plus the doctests (`cargo test --doc`); without `cargo-nextest`, `cargo test --locked --workspace`
    - `cargo doc --locked --workspace --no-deps --document-private-items` with `RUSTDOCFLAGS="-D warnings"`
    - Render-count check (`./scripts/perf-check.sh`, §3.3)
    - Remote Companion JavaScript tests (`node --test crates/creso-remote/tests/*.test.mjs`; skipped with a warning without `node` locally, required in CI)
@@ -107,9 +107,11 @@ A task is complete only when:
    user notices, not implementation detail). Do not invent a version heading —
    release notes move out of `Unreleased` when a version is cut.
 
+**Quick checks while working:** `./scripts/check.sh --changed` runs the source checks plus Clippy, rustdoc, and tests only for the packages your change touches and every package that depends on them (`scripts/check-scope.py`), and the render-count, JavaScript, and `cargo-deny` checks only when they are affected. Use it during implementation and after review fixes. It ends with `QUICK CHECKS PASSED (not a merge gate …)`: the full `./scripts/check.sh` still has to pass once on the final state.
+
 Read the end of the `check.sh` output: only a final `CHECKS PASSED.` line means green. Output-filtering command wrappers can swallow compiler errors (an empty output is **not** success), so run `check.sh`/`cargo` unfiltered (e.g. `rtk proxy ./scripts/check.sh`).
 
-The size guard warns at 700 lines and enforces an 800-line hard limit (with a shrinking-only ratchet in `scripts/file-size-allowlist.txt`). Release performance budgets can be checked on macOS with `./scripts/bench.sh --check-budgets`. Dependency duplicates are reported as warnings in the CI `deny` job. For local checks, install `cargo-deny` with `cargo install --locked cargo-deny --version 0.22.2`.
+The size guard warns at 700 lines and enforces an 800-line hard limit (with a shrinking-only ratchet in `scripts/file-size-allowlist.txt`). Release performance budgets can be checked on macOS with `./scripts/bench.sh --check-budgets`. Dependency duplicates are reported as warnings in the CI `deny` job. For local checks, install `cargo-deny` with `cargo install --locked cargo-deny --version 0.22.2` and `cargo-nextest` with `cargo install --locked cargo-nextest` (it runs the test binaries in parallel; `check.sh` falls back to `cargo test` without it).
 
 ### 5.1 Own failures only (multi-agent)
 Several agents often work in the same checkout at once. **Do not fix Clippy, fmt, test, doc, deny, or other check failures you did not introduce** — another agent is usually already on them, and colliding edits cause thrash and broken diffs.
@@ -132,7 +134,7 @@ A full debug or release `target/` is multi‑GB. Duplicate target trees (extra `
 **Clean up before you finish, also on failure:** quit every app instance you started, delete `target/agent-bundle/` and any package you produced, and run `./scripts/prune-build-artifacts.sh --release` after a release build. Leave no extra `target` trees behind (§6.2).
 
 ### 6.2 Shared `target/` and prune
-- Prefer the default workspace `CARGO_TARGET_DIR` (`<repo>/target`); do not invent a new one per test or agent run. Reuse that same dir for successive builds/tests.
+- Prefer the default workspace `CARGO_TARGET_DIR` (`<repo>/target`); do not invent a new one per test or agent run. Reuse that same dir for successive builds/tests. Exception: `./scripts/agent-queue.sh --workers N` gives each parallel worker a fixed folder `target/worker-<n>`, reused by every later issue of that worker; do not create others.
 - If a git worktree is unavoidable, point `CARGO_TARGET_DIR` at the **main checkout’s** `target/` so artefacts are not duplicated.
 - Never touch `dist/` (§6.1); bundle into `target/agent-bundle/` instead.
 - Only create a temporary build directory when isolation is truly required. Delete every directory **you** created after the run (**including on failure**), but only after confirming no other `cargo`/`rustc` process is using it (e.g. no matching `CARGO_TARGET_DIR` / cwd locks).
@@ -162,11 +164,11 @@ These rules apply whenever an agent implements a GitHub issue: unattended (for e
 6. Reply with the issue link and the open questions, if any.
 
 ### 7.2 Workflow per issue
-1. Replace `agent:ready` with `agent:working`. Create a branch `agent/<issue-number>-<short-slug>` from the latest `origin/main` in a git worktree, with `CARGO_TARGET_DIR` pointing at the main checkout's `target/` (§6.2).
+1. Replace `agent:ready` with `agent:working`. Create a branch `agent/<issue-number>-<short-slug>` from the latest `origin/main` in a git worktree, with `CARGO_TARGET_DIR` pointing at the main checkout's `target/` (§6.2), or at the folder the queue gives you (`--workers`).
 2. Post a short plan as an issue comment: files and modules, approach, settings, expected performance impact.
-3. Implement it with tests (§4) and a changelog entry (§5). Stay inside the issue's scope; open a new issue (without `agent:ready`) for anything else you find.
-4. Run the full `./scripts/check.sh` until it ends with `CHECKS PASSED.`. A branch made from `main` has no "other agent's" failures: if `main` itself is red, comment on the issue, label it `agent:blocked`, and stop.
-5. Review your own diff against `origin/main` with a fresh reviewer (the `code-review` skill or a separate review agent). Fix every confirmed finding and run `check.sh` again.
+3. Implement it with tests (§4) and a changelog entry (§5). Stay inside the issue's scope; open a new issue (without `agent:ready`) for anything else you find. Check your work with `./scripts/check.sh --changed` (§5) until it passes.
+4. Review your own diff against `origin/main` with a fresh reviewer (the `code-review` skill or a separate review agent). Fix every confirmed finding and run `./scripts/check.sh --changed` again.
+5. Commit, then run the full `./scripts/check.sh` **once** until it ends with `CHECKS PASSED.` (fix failures, commit, and rerun). Do not run the full check before the review: it would only have to run again. A branch made from `main` has no "other agent's" failures: if `main` itself is red, comment on the issue, label it `agent:blocked`, and stop.
 6. Open a PR titled like a commit and starting with `Closes #<issue>`. The body covers: what changed, new settings and their defaults, performance numbers (§3.3), risk, and the manual test section (§7.3).
 7. Do not wait for CI. GitHub's macOS runners are often not assigned for a long time, so the local `./scripts/check.sh` on the final, fully committed branch is the merge gate. CI still runs on the PR for information: if a job has already failed when you look, fix it. Then merge (§7.3).
 8. Afterwards, remove the worktree and the local branch. The next issue starts from the new `origin/main`.
@@ -188,13 +190,13 @@ Never push to `main` directly in autonomous mode, and never sign, release, or pu
 
 **Hand over without merging** only when a gate above fails and you cannot fix it, or the issue says not to merge: add `needs-manual-test`, leave the PR open, and say why in the PR.
 
-If a merge conflicts with newer `main`, rebase, run `check.sh` again, and push before merging.
+If `main` moved after your full check (for example because another agent merged in parallel), rebase onto it before merging. Without conflicts, `./scripts/check.sh --changed` on the rebased branch is enough: it rebuilds and tests your packages and everything that depends on them against the new `main`, and the source checks (size ratchets, audits) always cover the whole repository. After resolving conflicts, run the full `check.sh` again. Push, then merge.
 
 ### 7.4 Integration branch (`--branch`)
 `./scripts/agent-queue.sh --branch <name>` stacks every issue on one integration branch instead of one PR per issue against `main`. The script creates the branch from `origin/main` if needed and checks it out in the worktree `../cresoedit-wt-<name>`. In this mode §7.4 replaces §7.2 steps 1, 2, 6–8 and §7.3:
 - Work in that worktree on that branch only. No own branch, no plan comment, no PR.
 - Everything already on the branch counts as your own work: `check.sh` must pass on the whole branch, so fix failures there too (§5.1 does not apply).
-- Review your uncommitted diff at medium effort and fix confirmed findings.
+- Review your uncommitted diff at medium effort and fix confirmed findings before the full `check.sh` (same order as §7.2: quick checks while working, review, then the full check once).
 - Append a section for the issue to `HANDOFF.md` at the branch root: what changed, new settings and defaults, render counts if they changed, risk, and a **Manual test** list (the §7.3 rules for what needs one still apply). The hand-over replaces the `needs-manual-test` PR.
 - Make one commit per issue (code and `HANDOFF.md`) whose subject ends with `(#N)` and whose body ends with `Closes #N`. Push it to the integration branch and replace `agent:working` with `agent:integrated`.
 - `Depends on #N` is met once #N is integrated on the same branch.
