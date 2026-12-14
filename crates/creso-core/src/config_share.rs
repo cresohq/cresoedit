@@ -148,6 +148,9 @@ struct LocalConfig<'a> {
     /// Project folders are machine paths.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     extension_status_hidden: &'a BTreeMap<String, BTreeSet<String>>,
+    /// Extension values hold project folders and may hold private server addresses.
+    #[serde(skip_serializing_if = "crate::config::ExtensionSettings::is_empty")]
+    extension_settings: &'a crate::config::ExtensionSettings,
     /// SSH host names depend on the machine's SSH config.
     #[serde(skip_serializing_if = "<[String]>::is_empty")]
     remote_helper_declined: &'a [String],
@@ -250,6 +253,7 @@ impl<'a> LocalConfig<'a> {
             capture_desktop_shortcuts: config.capture_desktop_shortcuts,
             local_formatters: &config.local_formatters,
             extension_status_hidden: &config.extension_status_hidden,
+            extension_settings: &config.extension_settings,
             remote_helper_declined: &config.remote_helper_declined,
         }
     }

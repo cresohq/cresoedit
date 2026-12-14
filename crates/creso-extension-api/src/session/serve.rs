@@ -10,6 +10,8 @@ use serde_json::Value;
 
 pub use self::inbox::Notifier;
 use self::inbox::{Inbox, Input, READ_AHEAD, Step};
+use crate::settings::Settings;
+
 use super::{
     ExtensionMessage, Handle, HostMessage, MAX_LINE, MAX_MESSAGE, VERSION, negotiate, valid_name,
 };
@@ -57,6 +59,12 @@ pub trait Service {
     fn release(&mut self, handle: Handle) {
         let _ = handle;
     }
+
+    /// The user changed a setting. `settings` holds all new values; later requests see them
+    /// through [`Context::settings`] as well.
+    fn settings_changed(&mut self, settings: &Settings) {
+        let _ = settings;
+    }
 }
 
 /// Access to host messages that arrived while the current request runs.
@@ -64,9 +72,15 @@ pub trait Service {
 pub struct Context<'a> {
     current: u64,
     inbox: &'a mut Inbox,
+    settings: &'a Settings,
 }
 
 impl Context<'_> {
+    /// Effective values of the extension's declared settings when this request arrived.
+    pub const fn settings(&self) -> &Settings {
+        self.settings
+    }
+
     /// Whether the host cancelled the current request or asked the process to exit.
     pub fn is_cancelled(&mut self) -> bool {
         self.inbox.poll();
@@ -115,7 +129,7 @@ pub fn serve_io(
             }
         })?;
     let mut inbox = Inbox::new(receiver);
-    handshake(&mut inbox, &mut output, supported, &mut service, notifier)?;
+    let mut settings = handshake(&mut inbox, &mut output, supported, &mut service, notifier)?;
     while let Some(step) = inbox.next() {
         let message = match step {
             Step::Refresh(view) => {
@@ -155,6 +169,7 @@ pub fn serve_io(
                         &mut Context {
                             current: id,
                             inbox: &mut inbox,
+                            settings: &settings,
                         },
                         request,
                     );
@@ -173,6 +188,10 @@ pub fn serve_io(
                 }
             }
             HostMessage::Release { handle } => service.release(handle),
+            HostMessage::SettingsChanged { settings: changed } => {
+                settings = changed;
+                service.settings_changed(&settings);
+            }
             HostMessage::Hello { .. } => return Err(invalid("unexpected second hello")),
             // `accept` consumes these before they reach the queue.
             HostMessage::Cancel { .. } | HostMessage::Shutdown => {}
@@ -181,18 +200,19 @@ pub fn serve_io(
     inbox.error.map_or(Ok(()), Err)
 }
 
-/// Answers the host's hello and starts the service.
+/// Answers the host's hello, starts the service and returns the initial setting values.
 fn handshake(
     inbox: &mut Inbox,
     output: &mut impl Write,
     supported: &[&str],
     service: &mut impl Service,
     notifier: Notifier,
-) -> io::Result<()> {
+) -> io::Result<Settings> {
     let Some(HostMessage::Hello {
         api_version,
         purpose,
         capabilities,
+        settings,
     }) = inbox.next_host()
     else {
         return Err(inbox
@@ -216,7 +236,7 @@ fn handshake(
         return Err(invalid("incompatible host session API"));
     }
     service.start(&purpose, &accepted, notifier);
-    Ok(())
+    Ok(settings)
 }
 
 fn answer(id: u64, reply: Reply) -> ExtensionMessage {

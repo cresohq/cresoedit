@@ -14,6 +14,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+mod extension_settings;
 mod extension_status;
 mod keybindings;
 mod persistence;
@@ -22,6 +23,7 @@ mod recovery;
 mod todo_markers;
 mod types;
 
+pub use extension_settings::{ExtensionSettings, ExtensionValues};
 pub use keybindings::KeyOverrides;
 pub(crate) use keybindings::split_for_saving as split_keybindings_for_saving;
 pub use recovery::{ConfigNotice, LoadedConfig};
@@ -322,6 +324,8 @@ pub struct AppConfig {
     /// Per project folder: extension status items (`extension/view`) the user hid.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub extension_status_hidden: BTreeMap<String, BTreeSet<String>>,
+    /// Extension settings changed under Settings → Extensions (global and per project).
+    pub extension_settings: ExtensionSettings,
     /// Older key for hidden GitHub Stars badges; read once and moved into
     /// `extension_status_hidden` by [`Self::migrate_legacy_values`].
     #[serde(default, skip_serializing)]
@@ -417,6 +421,7 @@ impl Default for AppConfig {
             capture_desktop_shortcuts: false,
             local_formatters: BTreeMap::new(),
             extension_status_hidden: BTreeMap::new(),
+            extension_settings: ExtensionSettings::default(),
             github_stars_hidden: BTreeSet::new(),
         }
     }

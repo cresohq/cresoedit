@@ -12,6 +12,7 @@ struct Recorder {
     started: Vec<String>,
     released: Vec<Handle>,
     notifier: Option<Notifier>,
+    changed: usize,
 }
 
 impl Service for &mut Recorder {
@@ -35,6 +36,7 @@ impl Service for &mut Recorder {
                 }
                 Reply::Cancelled
             }
+            "setting" => Reply::Value(context.settings().get("mode").cloned().unwrap_or_default()),
             "long" => Reply::Error("é".repeat(MAX_MESSAGE)),
             "blank" => Reply::Error("  ".into()),
             "notify" => {
@@ -52,6 +54,10 @@ impl Service for &mut Recorder {
     fn release(&mut self, handle: Handle) {
         self.released.push(handle);
     }
+
+    fn settings_changed(&mut self, _settings: &crate::settings::Settings) {
+        self.changed += 1;
+    }
 }
 
 fn lines(messages: &[HostMessage]) -> Result<Vec<u8>, serde_json::Error> {
@@ -68,6 +74,7 @@ fn hello(capabilities: &[&str]) -> HostMessage {
         api_version: VERSION,
         purpose: "documents".into(),
         capabilities: capabilities.iter().map(|&name| name.to_owned()).collect(),
+        settings: crate::settings::Settings::new(),
     }
 }
 
@@ -192,6 +199,7 @@ fn rejects_wrong_version_missing_hello_and_oversized_lines() -> TestResult {
         api_version: VERSION + 1,
         purpose: "documents".into(),
         capabilities: vec!["documents".into()],
+        settings: crate::settings::Settings::new(),
     };
     let mut output = Vec::new();
     let result = serve_io(
@@ -255,5 +263,55 @@ fn refresh_requests_are_written_after_the_answer_and_deduplicated() -> TestResul
             ][..]
         )
     );
+    Ok(())
+}
+
+#[test]
+fn settings_arrive_with_hello_and_change_in_order() -> TestResult {
+    let settings = |mode: &str| {
+        let mut settings = crate::settings::Settings::new();
+        settings.insert("mode", json!(mode));
+        settings
+    };
+    let HostMessage::Hello {
+        api_version,
+        purpose,
+        capabilities,
+        ..
+    } = hello(&["documents"])
+    else {
+        return Err("expected hello".into());
+    };
+    let mut service = Recorder::default();
+    let replies = run(
+        &[
+            HostMessage::Hello {
+                api_version,
+                purpose,
+                capabilities,
+                settings: settings("slow"),
+            },
+            request(1, "setting"),
+            HostMessage::SettingsChanged {
+                settings: settings("fast"),
+            },
+            request(2, "setting"),
+        ],
+        &mut service,
+    )?;
+    let values: Vec<_> = replies
+        .iter()
+        .filter_map(|reply| match reply {
+            ExtensionMessage::Result { value, .. } => Some(value.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(values, vec![json!("slow"), json!("fast")]);
+    assert_eq!(service.changed, 1);
+    // A hello without settings (an older host) still decodes.
+    let old: HostMessage = serde_json::from_str(
+        r#"{"type":"hello","api_version":1,"purpose":"x","capabilities":[]}"#,
+    )?;
+    assert!(matches!(old, HostMessage::Hello { settings, .. } if settings.is_empty()));
     Ok(())
 }

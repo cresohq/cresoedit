@@ -13,6 +13,9 @@
 //!   JSON lines with a capability handshake, request ids, deadlines and cancellation.
 //! - Custom editors ([`editors`]) and views ([`ui`]) are capabilities of the session protocol;
 //!   new optional fields follow the rule below.
+//! - Extension settings ([`settings`]) travel as an optional `settings` object on the
+//!   per-action [`extension::Envelope`] and the session handshake; hosts omit it for extensions
+//!   without settings.
 //! - Catalog payload schema is `1` (see `extensions/README.md`). The published file name remains
 //!   `catalog-v2.json`.
 //! - After CresoEdit 1.0, treat this crate's public types as SemVer-stable for curated add-ons:
@@ -28,4 +31,5 @@ pub mod image;
 pub mod paged;
 pub mod protocol;
 pub mod session;
+pub mod settings;
 pub mod ui;

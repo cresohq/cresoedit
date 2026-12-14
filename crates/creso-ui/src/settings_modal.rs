@@ -7,6 +7,7 @@ mod application;
 mod controls;
 mod editor;
 mod environments;
+mod extensions;
 mod files;
 mod font;
 mod icons;
@@ -55,6 +56,7 @@ pub(crate) enum SettingsCategory {
     Skills,
     Remote,
     Speech,
+    Extensions,
     Application,
 }
 
@@ -77,6 +79,8 @@ pub(crate) struct SettingsModalState {
     pub(crate) remote_firewall: RemoteFirewallState,
     /// Settings → Environments editor, created when that page opens.
     pub(crate) environments: Option<Entity<crate::environments::EnvironmentEditor>>,
+    /// Settings → Extensions editor, created when that page opens.
+    pub(crate) extensions: Option<Entity<crate::extension_settings::ExtensionSettingsEditor>>,
     /// Settings → Workspace Profiles editor, created when that page opens.
     pub(crate) profiles: Option<Entity<crate::workspace_profiles::ProfileEditor>>,
     pub(crate) _subscriptions: Vec<Subscription>,
@@ -115,6 +119,11 @@ const SETTINGS_CATEGORIES: &[(SettingsCategory, &str, &str)] = &[
     (SettingsCategory::Remote, "Remote", "settings-nav-remote"),
     (SettingsCategory::Speech, "Speech", "settings-nav-speech"),
     (
+        SettingsCategory::Extensions,
+        "Extensions",
+        "settings-nav-extensions",
+    ),
+    (
         SettingsCategory::Application,
         "Application",
         "settings-nav-application",
@@ -139,6 +148,9 @@ pub(crate) fn page_opened(
         SettingsCategory::Files => crate::local_history::measure_usage(ws, cx),
         SettingsCategory::Remote => refresh_remote_firewall(ws, false, cx),
         SettingsCategory::Agents => crate::agent_registry::SharedCliState::ensure_all_detected(cx),
+        SettingsCategory::Extensions => {
+            crate::extension_settings::open_settings_page(ws, window, cx);
+        }
         _ => {}
     }
 }
@@ -383,6 +395,9 @@ impl CresoWorkspace {
             SettingsCategory::Skills => self.render_settings_skills(settings, query, cx),
             SettingsCategory::Remote => self.render_settings_remote(settings, query, cx),
             SettingsCategory::Speech => self.render_settings_speech(query, cx),
+            SettingsCategory::Extensions => {
+                extensions::render_settings_extensions(self, settings, query, cx)
+            }
             SettingsCategory::Application => self.render_settings_application(query, cx),
         }
     }

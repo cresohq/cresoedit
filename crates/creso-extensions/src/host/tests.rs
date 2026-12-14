@@ -25,6 +25,7 @@ credential_help = "Copy the token from Joplin."
         &manifest,
         "Search notes".into(),
         Arc::new(binary),
+        None,
     ))
 }
 

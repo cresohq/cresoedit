@@ -339,3 +339,33 @@ fn the_registry_shares_sessions_until_the_last_owner_leaves() -> TestResult {
     assert_eq!(registry.running(), 0);
     Ok(())
 }
+
+#[test]
+fn settings_arrive_in_the_handshake_and_after_a_change() -> TestResult {
+    use creso_extensions::addons::settings::{LiveSettings, SettingContribution};
+    let schema: Vec<SettingContribution> = serde_json::from_value(json!([
+        {"id": "limit", "title": "Limit", "type": "number", "default": 10, "scope": "project"}
+    ]))?;
+    let live = LiveSettings::new("example.stats", &schema, None).ok_or("no settings")?;
+    let program = program()?.with_settings(Some(live.clone()));
+    let registry = SessionRegistry::default();
+    let key = SessionKey {
+        window: 1,
+        extension_id: "example.stats".into(),
+        purpose: "documents".into(),
+    };
+    let session = registry.acquire(&key, || Session::start(&program, &config("documents")))?;
+    assert_eq!(
+        session.request("settings", Value::Null, soon())?,
+        json!({"limit": 10})
+    );
+    assert!(registry.has_session(1, "example.stats") && !registry.has_session(2, "example.stats"));
+    let project = std::iter::once(("limit".to_owned(), json!(3))).collect();
+    assert!(live.set_stored(std::collections::BTreeMap::new(), project));
+    registry.push_settings(1, "example.stats", &live.resolve());
+    assert_eq!(
+        session.request("settings", Value::Null, soon())?,
+        json!({"limit": 3})
+    );
+    Ok(())
+}

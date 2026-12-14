@@ -6,6 +6,7 @@ use std::io::{self, Read, Write};
 use serde::{Deserialize, Serialize};
 
 use crate::protocol;
+use crate::settings::Settings;
 
 /// Required `api_version` for packages with `kind = "extension"`.
 pub const VERSION: u32 = 1;
@@ -21,6 +22,10 @@ pub struct Envelope<T> {
     pub api_version: u32,
     /// Operation or result.
     pub payload: T,
+    /// Effective values of the extension's declared settings, sent with every request. Empty
+    /// (and omitted on the wire) for extensions without settings and in responses.
+    #[serde(default, skip_serializing_if = "Settings::is_empty")]
+    pub settings: Settings,
 }
 
 impl<T> Envelope<T> {
@@ -29,6 +34,16 @@ impl<T> Envelope<T> {
         Self {
             api_version: VERSION,
             payload,
+            settings: Settings::new(),
+        }
+    }
+
+    /// Wraps a request together with the extension's current setting values.
+    pub const fn with_settings(payload: T, settings: Settings) -> Self {
+        Self {
+            api_version: VERSION,
+            payload,
+            settings,
         }
     }
 }
@@ -125,13 +140,22 @@ pub enum Effect {
 /// # Errors
 /// Returns an error on I/O failure, malformed input, unsupported version or oversized data.
 pub fn run(handler: impl FnOnce(Event) -> Effect) -> io::Result<()> {
+    run_with_settings(|event, _| handler(event))
+}
+
+/// Like [`run`], but also passes the effective values of the settings the manifest declares
+/// (`[[settings]]`). Every invocation receives the values current at that moment.
+///
+/// # Errors
+/// Same as [`run`].
+pub fn run_with_settings(handler: impl FnOnce(Event, Settings) -> Effect) -> io::Result<()> {
     dispatch(io::stdin().lock(), io::stdout().lock(), handler)
 }
 
 fn dispatch(
     input: impl Read,
     mut output: impl Write,
-    handler: impl FnOnce(Event) -> Effect,
+    handler: impl FnOnce(Event, Settings) -> Effect,
 ) -> io::Result<()> {
     let mut bytes = Vec::new();
     input.take(MAX_BYTES + 1).read_to_end(&mut bytes)?;
@@ -142,7 +166,7 @@ fn dispatch(
     if request.api_version != VERSION {
         return Err(io::Error::other("incompatible host API"));
     }
-    let reply = serde_json::to_vec(&Envelope::new(handler(request.payload)))?;
+    let reply = serde_json::to_vec(&Envelope::new(handler(request.payload, request.settings)))?;
     if reply.len() as u64 > MAX_BYTES {
         return Err(io::Error::other("extension response too large"));
     }
@@ -164,7 +188,8 @@ mod tests {
         dispatch(
             serde_json::to_vec(&request)?.as_slice(),
             &mut output,
-            |event| {
+            |event, settings| {
+                assert!(settings.is_empty());
                 assert!(matches!(event, Event::Command { id, selection: None } if id == "count"));
                 Effect::Status { label: "42".into() }
             },
@@ -178,7 +203,7 @@ mod tests {
             dispatch(
                 serde_json::to_vec(&request)?.as_slice(),
                 &mut output,
-                |_| {
+                |_, _| {
                     called = true;
                     Effect::None
                 }
@@ -186,6 +211,36 @@ mod tests {
             .is_err()
         );
         assert!(!called);
+        Ok(())
+    }
+
+    #[test]
+    fn settings_reach_the_handler_and_are_omitted_when_empty() -> io::Result<()> {
+        let plain = serde_json::to_string(&Envelope::new(Event::Command {
+            id: "count".into(),
+            selection: None,
+        }))?;
+        assert!(!plain.contains("settings"));
+        let mut settings = Settings::default();
+        settings.insert("limit", serde_json::json!(3));
+        let request = Envelope::with_settings(
+            Event::Command {
+                id: "count".into(),
+                selection: None,
+            },
+            settings,
+        );
+        let mut output = Vec::new();
+        dispatch(
+            serde_json::to_vec(&request)?.as_slice(),
+            &mut output,
+            |_, settings| {
+                assert_eq!(settings.number("limit"), Some(3.0));
+                Effect::None
+            },
+        )?;
+        let reply = String::from_utf8_lossy(&output).into_owned();
+        assert!(!reply.contains("settings"));
         Ok(())
     }
 

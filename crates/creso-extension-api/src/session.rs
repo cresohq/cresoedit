@@ -13,7 +13,9 @@
 //! 3. [`HostMessage::Release`] says that the host no longer uses a handle.
 //! 4. [`ExtensionMessage::Refresh`] asks the host to render a view again, at any time after
 //!    the handshake.
-//! 5. [`HostMessage::Shutdown`] or the end of stdin asks the process to exit. The host kills it
+//! 5. [`HostMessage::SettingsChanged`] carries new setting values after the user changed one,
+//!    in order with the requests. Only extensions that declare `[[settings]]` receive it.
+//! 6. [`HostMessage::Shutdown`] or the end of stdin asks the process to exit. The host kills it
 //!    after a short grace period and never restarts it on its own.
 //!
 //! Use [`serve()`] from the extension's `main` to handle this exchange.
@@ -24,6 +26,8 @@ mod tests;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+
+use crate::settings::Settings;
 
 pub use serve::{Context, Incoming, Notifier, Reply, Service, serve, serve_io};
 
@@ -56,6 +60,9 @@ pub enum HostMessage {
         purpose: String,
         /// Capabilities the host wants, required ones first.
         capabilities: Vec<String>,
+        /// Effective values of the extension's declared settings; omitted when it has none.
+        #[serde(default, skip_serializing_if = "Settings::is_empty")]
+        settings: Settings,
     },
     /// A request that expects exactly one answer with the same id.
     Request {
@@ -79,6 +86,11 @@ pub enum HostMessage {
     Cancel {
         /// Id of the request.
         id: u64,
+    },
+    /// The user changed a setting. Replaces all earlier values; requests that follow use them.
+    SettingsChanged {
+        /// The new effective values.
+        settings: Settings,
     },
     /// The host dropped a handle. Free everything that belongs to it.
     Release {
