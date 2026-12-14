@@ -8,6 +8,9 @@ announcement start with these bullets.
 
 ## Unreleased
 
+- Fixed: **Problems: Show** is now in the command palette, as the docs say.
+- Fixed: The last row of the Find References list (Shift+F12) is no longer cut off at the bottom.
+- Fixed: In extension forms, Enter on a checkbox now submits the form, as the header says, instead of only toggling it.
 - Fixed: In the extension update notice on macOS, **Update all** is now the default button instead of **Later**.
 
 - Fixed: MCP tools from extensions (for example Word Tools) now work in Codex chats. Codex's request to call an MCP tool shows the usual approval prompt and the call runs after you allow it; declining ends it with a clear result. Other requests from Codex that CresoEdit does not handle now appear in the chat with their method name.

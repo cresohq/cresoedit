@@ -13,6 +13,8 @@ use super::references::{Entry, ReferenceGroup, ReferenceRow, entries, step, summ
 const CARD_WIDTH_PX: f32 = 720.0;
 const ROW_HEIGHT_PX: f32 = 26.0;
 const LIST_MAX_HEIGHT_PX: f32 = 440.0;
+/// Vertical padding of the list (`p_1`, both sides), which the rows must fit inside.
+const LIST_PADDING_PX: f32 = 8.0;
 
 /// What the list asks the workspace to do.
 pub(super) enum ReferencesEvent {
@@ -197,7 +199,9 @@ impl Render for ReferencesView {
             clippy::cast_precision_loss,
             reason = "row counts are far below f32 precision limits"
         )]
-        let height = (self.entries.len() as f32 * ROW_HEIGHT_PX).min(LIST_MAX_HEIGHT_PX);
+        let height = (self.entries.len() as f32)
+            .mul_add(ROW_HEIGHT_PX, LIST_PADDING_PX)
+            .min(LIST_MAX_HEIGHT_PX);
         let list = div().h(px(height)).w_full().p_1().child(
             uniform_list(
                 "references-list",

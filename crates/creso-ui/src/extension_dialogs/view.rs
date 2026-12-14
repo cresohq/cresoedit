@@ -250,6 +250,24 @@ impl DialogView {
         }
     }
 
+    /// Whether Enter submits the form: it does unless a text field has the focus, so Enter on a
+    /// checkbox submits instead of only toggling it.
+    pub(super) fn enter_submits_form(&self, window: &Window, cx: &gpui_kit::App) -> bool {
+        let Body::Form(body) = &self.body else {
+            return false;
+        };
+        let text_focused = body.controls.iter().any(|control| match control {
+            Control::Line(state) => state.read(cx).focus_handle(cx).contains_focused(window, cx),
+            Control::Area(state) => state.read(cx).focus_handle(cx).contains_focused(window, cx),
+            Control::Checked(_) | Control::Choice(_) => false,
+        });
+        !text_focused
+            && body
+                .controls
+                .iter()
+                .any(|control| matches!(control, Control::Checked(_)))
+    }
+
     /// Enter: sends the picked rows or the form, unless a field is wrong.
     pub(super) fn confirm(&mut self, cx: &mut Context<'_, Self>) {
         let response = match &mut self.body {

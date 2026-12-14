@@ -195,6 +195,11 @@ const COMMANDS: &[PaletteCommand] = &[
         execute: crate::language_tools::navigation::find_references_command,
     },
     PaletteCommand {
+        label: "Problems: Show",
+        keywords: "diagnostics errors warnings lint language extension",
+        execute: crate::language_tools::problems::open,
+    },
+    PaletteCommand {
         label: "Editor: Rename Symbol",
         keywords: "refactor rename symbol language extension",
         execute: crate::language_tools::navigation::rename_symbol_command,

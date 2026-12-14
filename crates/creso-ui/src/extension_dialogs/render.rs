@@ -76,7 +76,15 @@ impl Render for DialogView {
             .on_action(cx.listener(|this, _: &ModalSelectPrev, _, cx| {
                 this.move_selection(-1, cx);
             }))
-            .capture_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+            .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                if event.keystroke.key == "enter"
+                    && !event.keystroke.modifiers.modified()
+                    && this.enter_submits_form(window, cx)
+                {
+                    this.confirm(cx);
+                    cx.stop_propagation();
+                    return;
+                }
                 let multiple = matches!(&this.body, Body::Pick(body) if body.pick.multiple);
                 if multiple && event.keystroke.key == "tab" && !event.keystroke.modifiers.modified()
                 {
