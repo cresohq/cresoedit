@@ -234,6 +234,7 @@ fn every_action_carries_the_current_values() -> TestResult {
         language: None,
         selection: None,
         target: None,
+        item: None,
     };
     let none = |outcome| {
         matches!(

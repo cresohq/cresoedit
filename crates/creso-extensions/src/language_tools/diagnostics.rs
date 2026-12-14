@@ -160,6 +160,9 @@ pub fn check_report(report: &Report, text: &Rope) -> Result<(), &'static str> {
     if !fits {
         return Err("problem range splits a character");
     }
+    if let Some(sets) = report.decorations.as_deref() {
+        super::decorations::check_decorations(sets, text)?;
+    }
     report
         .colors
         .as_deref()

@@ -4,6 +4,13 @@
 //! 1 s for `slow.txt`); formatting removes trailing spaces. In `.css` files every `#` with three
 //! hex digits is reported as a color; picked colors come back as `#rrggbb`, except for the
 //! literal `#bad`, which gets an answer with a line break.
+//!
+//! Navigation is word based (see `navigation.rs`), and every report of a text file carries a
+//! `todo` decoration set with a gutter flag on each line that holds a `TODO`, unless the host
+//! hid that set.
+
+#[path = "fake_language/navigation.rs"]
+mod navigation;
 
 use std::collections::HashMap;
 
@@ -18,6 +25,10 @@ use creso_extension_api::session::{self, Context, Handle, Incoming, Reply, Servi
 #[derive(Default)]
 struct Lint {
     documents: HashMap<Handle, String>,
+    /// Paths of the open documents, for navigation answers.
+    paths: HashMap<Handle, String>,
+    /// Whether the host hid the `todo` decorations.
+    hide_todo: bool,
 }
 
 fn reply(value: &impl serde::Serialize) -> Reply {
@@ -57,6 +68,10 @@ fn format_color(params: &FormatColorParams) -> Option<FormattedColor> {
 }
 
 fn report(text: &str) -> Report {
+    report_with(text, false)
+}
+
+fn report_with(text: &str, hide_todo: bool) -> Report {
     let diagnostics = text
         .match_indices("TODO")
         .map(|(start, _)| Diagnostic {
@@ -73,7 +88,12 @@ fn report(text: &str) -> Report {
             }],
         })
         .collect();
-    Report::new(diagnostics)
+    let report = Report::new(diagnostics);
+    if hide_todo {
+        report
+    } else {
+        report.with_decorations(vec![navigation::todo_marks(text)])
+    }
 }
 
 fn params<T: serde::de::DeserializeOwned>(request: &Incoming) -> Result<T, Reply> {
@@ -125,6 +145,11 @@ impl Lint {
         let handle = request
             .handle
             .ok_or_else(|| Reply::Error("no handle".into()))?;
+        if let Some(answer) =
+            navigation::answer(request, self.documents.get(&handle).map(String::as_str))
+        {
+            return answer;
+        }
         match request.method.as_str() {
             method::OPENED => {
                 let opened: OpenedParams = params(request)?;
@@ -133,7 +158,13 @@ impl Lint {
                     std::panic::resume_unwind(Box::new("crash requested"));
                 }
                 let text = opened.text.unwrap_or_default();
-                let answer = reply(&report_for(&opened.path, &text));
+                self.hide_todo = opened.hidden_decorations.iter().any(|set| set == "todo");
+                let mut report = report_for(&opened.path, &text);
+                if self.hide_todo {
+                    report.decorations = None;
+                }
+                let answer = reply(&report);
+                self.paths.insert(handle, opened.path);
                 self.documents.insert(handle, text);
                 Ok(answer)
             }
@@ -147,11 +178,12 @@ impl Lint {
                     let inserted = change.text.unwrap_or_default();
                     text.replace_range(change.range, &inserted);
                 }
-                Ok(reply(&report(text)))
+                Ok(reply(&report_with(text, self.hide_todo)))
             }
             method::SAVED => Ok(reply(&Report::default())),
             method::CLOSED => {
                 self.documents.remove(&handle);
+                self.paths.remove(&handle);
                 Ok(Reply::Value(serde_json::Value::Null))
             }
             method::HOVER => {
@@ -173,6 +205,7 @@ impl Service for Lint {
 
     fn release(&mut self, handle: Handle) {
         self.documents.remove(&handle);
+        self.paths.remove(&handle);
     }
 }
 
@@ -184,6 +217,10 @@ fn main() -> std::io::Result<()> {
             language::COMPLETION_CAPABILITY,
             language::FORMATTING_CAPABILITY,
             language::COLORS_CAPABILITY,
+            language::DEFINITION_CAPABILITY,
+            language::REFERENCES_CAPABILITY,
+            language::RENAME_CAPABILITY,
+            language::DECORATIONS_CAPABILITY,
         ],
         Lint::default(),
     )

@@ -11,10 +11,13 @@
 mod attachments;
 pub(crate) mod colors;
 pub(crate) mod completion;
+pub(crate) mod decorations;
 mod editor_tools;
 pub(crate) mod fixes;
 pub(crate) mod formatting;
+mod hosts;
 pub(crate) mod hover;
+pub(crate) mod navigation;
 pub(crate) mod problems;
 pub(crate) mod problems_view;
 mod worker;
@@ -51,6 +54,8 @@ pub(crate) struct LanguageToolsState {
     registry: Arc<SessionRegistry>,
     hosts: Vec<Host>,
     events_loop: Option<Task<()>>,
+    /// Sender of the events loop, for hosts restarted on their own.
+    events: Option<async_channel::Sender<Event>>,
     next_document: u64,
     /// Completion tools per editor, read by the completion providers.
     assist: completion::AssistIndex,
@@ -83,16 +88,19 @@ fn declared(ws: &CresoWorkspace) -> Vec<(String, String, Arc<NativeExtension>)> 
 }
 
 /// Replaces the hosts after the add-on inventory or the setting changed, and attaches every
-/// open editor whose file matches. Starts no process until such a file is open.
+/// open editor whose file matches. Starts no process until such a file is open. When only
+/// Settings → Editor → Extension decorations changed, restarts just the hosts with a decorating
+/// tool (see [`hosts`]).
 pub(crate) fn rebuild(ws: &mut CresoWorkspace, cx: &mut WorkspaceCx<'_>) {
     let declared = declared(ws);
     let state = &ws.extensions.language_tools;
-    let unchanged = declared.len() == state.hosts.len()
+    let same_extensions = declared.len() == state.hosts.len()
         && declared
             .iter()
             .zip(&state.hosts)
             .all(|((_, _, runtime), host)| Arc::ptr_eq(runtime, &host.runtime));
-    if unchanged {
+    if same_extensions {
+        hosts::restart_changed_decorations(ws, cx);
         return;
     }
     detach_all(ws, cx);
@@ -102,37 +110,19 @@ pub(crate) fn rebuild(ws: &mut CresoWorkspace, cx: &mut WorkspaceCx<'_>) {
         state.registry.stop_extension(host.tools.extension_id());
     }
     state.events_loop = None;
+    state.events = None;
     state.assist.clear();
     if declared.is_empty() {
         return;
     }
     let (events, receiver) = async_channel::unbounded::<Event>();
-    let window_id = ws.window_id.as_u64();
-    let executor = cx.background_executor().clone();
     for (id, name, runtime) in declared {
-        let tools = match LanguageTools::new(
-            window_id,
-            &id,
-            runtime.session_program(),
-            runtime.language_tools(),
-            Arc::clone(&state.registry),
-        ) {
-            Ok(tools) => Arc::new(tools),
-            Err(error) => {
-                tracing::warn!(addon = %id, %error, "invalid language tools");
-                continue;
-            }
-        };
-        let (commands, queue) = async_channel::unbounded();
-        let worker = worker::spawn(Arc::clone(&tools), queue, events.clone(), &executor);
-        state.hosts.push(Host {
-            name: name.into(),
-            tools,
-            runtime,
-            commands,
-            _worker: worker,
-        });
+        if let Some(host) = hosts::start(ws, &id, &name, runtime, &events, cx) {
+            ws.extensions.language_tools.hosts.push(host);
+        }
     }
+    let state = &mut ws.extensions.language_tools;
+    state.events = Some(events);
     state.events_loop = Some(cx.spawn(async move |this, cx| {
         while let Ok(event) = receiver.recv().await {
             if this.update(cx, |ws, cx| on_event(ws, event, cx)).is_err() {
@@ -222,6 +212,20 @@ fn attach_tool(
         &slot.state,
         cx,
     );
+    let decorates = host.tools.decorations_enabled()
+        && host
+            .tools
+            .tools()
+            .iter()
+            .any(|tool| tool.id == found.tool && tool.decorations);
+    if decorates {
+        tools.decorations = Some(decorations::EditorDecorations::new(
+            host.tools.extension_id(),
+            &slot.state,
+            text.clone(),
+            cx,
+        ));
+    }
     if !colors {
         tools.fixes = Some(fixes::install_provider(
             &slot.state,
@@ -305,11 +309,15 @@ pub(crate) fn text_replaced(ws: &mut CresoWorkspace, doc_id: DocumentId, cx: &mu
         return;
     };
     let text = slot.state.read(cx).text().clone();
+    let editor = slot.state.clone();
     let mut colors_cleared = false;
     for tools in attachments::all_mut(slot) {
         colors_cleared |= tools.is_color_tool() && !tools.colors.is_empty();
         let due = tools.replaced(&text, Instant::now());
         tools.redraw(cx);
+        if let Some(decorations) = tools.decorations.as_mut() {
+            decorations.redraw(&editor, cx);
+        }
         if let Some(due) = due {
             schedule(tools, doc_id, due, cx);
         }
@@ -393,15 +401,27 @@ fn on_event(ws: &mut CresoWorkspace, event: Event, cx: &mut WorkspaceCx<'_>) {
             doc_id,
             document,
             revision,
-            report,
+            mut report,
         } => {
-            let Some(tools) = ws
-                .editors
-                .get_mut(&doc_id)
-                .and_then(|slot| attachments::find_mut(slot, document))
-            else {
+            let config = &ws.config;
+            let Some(slot) = ws.editors.get_mut(&doc_id) else {
                 return;
             };
+            let editor = slot.state.clone();
+            let Some(tools) = attachments::find_mut(slot, document) else {
+                return;
+            };
+            let sets = report.decorations.take();
+            if revision == tools.diagnostics.revision()
+                && let (Some(sets), Some(decorations)) = (sets, tools.decorations.as_mut())
+            {
+                let extension = decorations.extension_id().to_owned();
+                if decorations.accept(sets, |set| {
+                    config.extension_decorations_hidden(&extension, set)
+                }) {
+                    decorations.redraw(&editor, cx);
+                }
+            }
             if !tools.accept(revision, report) {
                 return;
             }
@@ -453,6 +473,8 @@ pub(crate) fn with_actions(root: gpui_kit::Div, cx: &WorkspaceCx<'_>) -> gpui_ki
     use gpui_kit::InteractiveElement as _;
     root.on_action(cx.listener(problems::on_show_problems))
         .on_action(cx.listener(fixes::on_apply_fix))
+        .on_action(cx.listener(navigation::on_find_references))
+        .on_action(cx.listener(navigation::on_rename_symbol))
 }
 
 /// Turns the feature on or off from Settings.

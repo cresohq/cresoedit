@@ -96,6 +96,12 @@
               "id": {
                 "type": "string"
               },
+              "item": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "selection": {
                 "anyOf": [
                   {

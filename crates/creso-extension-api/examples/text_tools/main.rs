@@ -16,6 +16,7 @@ fn handle(event: Event) -> Effect {
             id,
             selection,
             target,
+            ..
         } => match (id.as_str(), selection) {
             ("count", Some(selection)) => {
                 let count = selection.text.split_whitespace().count();
@@ -103,6 +104,7 @@ mod tests {
                     text: "Grüße\tWelt".into(),
                 }),
                 target: None,
+                item: None,
             })
         };
         assert!(
@@ -116,6 +118,7 @@ mod tests {
                 path: "/p/notes".into(),
                 is_folder: true,
             }),
+            item: None,
         });
         assert!(
             matches!(about, Effect::Message { text } if text == "Text Tools was opened on the folder /p/notes.")

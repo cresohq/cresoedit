@@ -162,6 +162,11 @@ pub struct AppConfig {
     pub bracket_pair_colors: bool,
     /// Whether extensions may check open files and show problems, hover text and quick fixes.
     pub extension_language_tools: bool,
+    /// Whether extension language tools may draw gutter icons, highlights and inline hints.
+    pub extension_decorations: bool,
+    /// Extension decoration sets (`extension/set`) the user turned off.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub extension_decorations_hidden: BTreeSet<String>,
     /// Whether typing a quote or opening bracket with text selected wraps the selection in the
     /// pair instead of replacing it.
     pub surround_selection: bool,
@@ -366,6 +371,8 @@ impl Default for AppConfig {
             symbol_completions: true,
             bracket_pair_colors: false,
             extension_language_tools: true,
+            extension_decorations: true,
+            extension_decorations_hidden: BTreeSet::new(),
             surround_selection: true,
             sticky_scroll: false,
             sticky_scroll_max_lines: crate::sticky_scroll::DEFAULT_STICKY_SCROLL_LINES,

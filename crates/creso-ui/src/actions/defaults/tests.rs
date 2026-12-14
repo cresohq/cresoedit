@@ -122,6 +122,8 @@ const NEW_ACTIONS: &[(&str, &str)] = &[
     ("focus_other_pane", ""),
     ("connect_ssh_host", ""),
     ("show_problems", ""),
+    ("find_references", "shift-f12"),
+    ("rename_symbol", "f2"),
     ("move_left", "left"),
     ("move_right", "right"),
     ("move_up", "up"),
@@ -246,6 +248,15 @@ fn the_pilot_default_is_free_in_every_style() -> Result<(), Box<dyn std::error::
 fn the_edit_with_agent_default_is_free_in_every_style() -> Result<(), Box<dyn std::error::Error>> {
     for &style in STYLES {
         assert_default_is_free("edit_with_agent", "secondary-shift-i", style)?;
+    }
+    Ok(())
+}
+
+#[test]
+fn the_navigation_defaults_are_free_in_every_style() -> Result<(), Box<dyn std::error::Error>> {
+    for &style in STYLES {
+        assert_default_is_free("find_references", "shift-f12", style)?;
+        assert_default_is_free("rename_symbol", "f2", style)?;
     }
     Ok(())
 }

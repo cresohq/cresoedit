@@ -69,6 +69,10 @@ pub enum Event {
         /// the status bar, shortcuts, and the editor menu.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         target: Option<Target>,
+        /// Id of the gutter icon or inline hint whose click ran the command (see
+        /// [`crate::language::decorations`]). Absent otherwise.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        item: Option<String>,
     },
     /// The user answered a dialog that an earlier invocation returned with
     /// [`Effect::Dialog`].
@@ -237,13 +241,18 @@ fn dispatch(
 mod tests {
     use super::*;
 
-    #[test]
-    fn round_trip_and_reject_wrong_version_before_dispatch() -> io::Result<()> {
-        let mut request = Envelope::new(Event::Command {
+    fn count() -> Event {
+        Event::Command {
             id: "count".into(),
             selection: None,
             target: None,
-        });
+            item: None,
+        }
+    }
+
+    #[test]
+    fn round_trip_and_reject_wrong_version_before_dispatch() -> io::Result<()> {
+        let mut request = Envelope::new(count());
         let mut output = Vec::new();
         dispatch(
             serde_json::to_vec(&request)?.as_slice(),
@@ -278,22 +287,11 @@ mod tests {
 
     #[test]
     fn settings_reach_the_handler_and_are_omitted_when_empty() -> io::Result<()> {
-        let plain = serde_json::to_string(&Envelope::new(Event::Command {
-            id: "count".into(),
-            selection: None,
-            target: None,
-        }))?;
+        let plain = serde_json::to_string(&Envelope::new(count()))?;
         assert!(!plain.contains("settings"));
         let mut settings = Settings::default();
         settings.insert("limit", serde_json::json!(3));
-        let request = Envelope::with_settings(
-            Event::Command {
-                id: "count".into(),
-                selection: None,
-                target: None,
-            },
-            settings,
-        );
+        let request = Envelope::with_settings(count(), settings);
         let mut output = Vec::new();
         dispatch(
             serde_json::to_vec(&request)?.as_slice(),

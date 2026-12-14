@@ -51,6 +51,8 @@ pub(crate) struct EditorTools {
     marks: Option<(TextDecorationCollection, GutterDecorationCollection)>,
     pub(super) fixes: Option<Rc<super::fixes::FixProvider>>,
     pub(super) scroll: Option<Subscription>,
+    /// Gutter icons, highlights and hints, for a tool that decorates.
+    pub(crate) decorations: Option<super::decorations::EditorDecorations>,
 }
 
 /// Everything needed to start following one editor.
@@ -94,6 +96,7 @@ impl EditorTools {
             marks,
             fixes: None,
             scroll: None,
+            decorations: None,
         }
     }
 
@@ -116,6 +119,9 @@ impl EditorTools {
             let new_len = edit.new_end_byte.saturating_sub(edit.start_byte);
             self.diagnostics.edit(&range, new_len);
             self.colors.edit(&range, new_len);
+            if let Some(decorations) = &self.decorations {
+                decorations.edit(&range, new_len, after);
+            }
             self.pending.push(TextDelta {
                 range,
                 new_end: edit.new_end_byte,
@@ -139,6 +145,9 @@ impl EditorTools {
         let revision = self.diagnostics.revision().wrapping_add(1);
         self.diagnostics = DocumentDiagnostics::new(revision);
         self.colors.clear();
+        if let Some(decorations) = &self.decorations {
+            decorations.replaced(text);
+        }
         self.throttle.changed(now)
     }
 
@@ -230,6 +239,9 @@ impl EditorTools {
         }
         if let Some(provider) = &self.fixes {
             super::fixes::remove_provider(editor, provider, cx);
+        }
+        if let Some(decorations) = &self.decorations {
+            decorations.clear(editor, cx);
         }
     }
 }

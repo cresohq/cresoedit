@@ -13,7 +13,9 @@ mod assist;
 mod changes;
 mod colors;
 mod contribution;
+mod decorations;
 mod diagnostics;
+mod navigation;
 mod throttle;
 
 use std::collections::HashMap;
@@ -33,7 +35,14 @@ pub use self::assist::{check_completions, completion_items, cursor_line, formatt
 pub use self::changes::{MAX_FULL_TEXT, PendingChanges, Update, excerpt};
 pub use self::colors::{DocumentColors, check_colors};
 pub use self::contribution::{LanguageToolContribution, MAX_TOOLS, validate_all};
+pub use self::decorations::{
+    DecorationKind, DocumentDecorations, GutterItem, HintItem, Item, ItemData, StoredSet,
+    check_decorations,
+};
 pub use self::diagnostics::{DocumentDiagnostics, check_report};
+pub use self::navigation::{
+    DEFINITION_BUDGET, Navigation, PositionRequest, check_locations, group_by_file,
+};
 pub use self::throttle::{INTERVAL, Throttle};
 use crate::ExtensionError;
 use crate::session::{
@@ -79,11 +88,15 @@ pub struct LanguageTools {
     program: SessionProgram,
     tools: Vec<LanguageToolContribution>,
     registry: Arc<SessionRegistry>,
+    /// Whether sessions negotiate `language.decorations` (Settings → Editor).
+    decorations: bool,
     state: Mutex<State>,
 }
 
 #[derive(Debug, Default)]
 struct State {
+    /// Decoration sets the user turned off, sent with every opened document.
+    hidden_decorations: Vec<String>,
     session: Option<Arc<Session>>,
     documents: HashMap<u64, OpenDocument>,
     /// A completion or formatting request without an open document started the session: it
@@ -120,6 +133,9 @@ pub struct FormatRequest {
 struct OpenDocument {
     handle: ResourceHandle,
     scope: TextScope,
+    /// Id of the `[[language_tools]]` entry that follows it.
+    tool: String,
+    path: String,
 }
 
 impl LanguageTools {
@@ -146,8 +162,27 @@ impl LanguageTools {
             program,
             tools: tools.to_vec(),
             registry,
+            decorations: false,
             state: Mutex::new(State::default()),
         })
+    }
+
+    /// Lets sessions negotiate editor decorations. Off by default; call before the first
+    /// document opens.
+    #[must_use]
+    pub const fn with_decorations(mut self, enabled: bool) -> Self {
+        self.decorations = enabled;
+        self
+    }
+
+    /// Whether sessions negotiate editor decorations.
+    pub const fn decorations_enabled(&self) -> bool {
+        self.decorations
+    }
+
+    /// Names the decoration sets the user turned off; documents opened from now on carry them.
+    pub fn set_hidden_decorations(&self, sets: Vec<String>) {
+        self.state().hidden_decorations = sets;
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
@@ -255,14 +290,24 @@ impl LanguageTools {
             length: text.len(),
             text: full.then(|| text.to_string()),
             visible: (!full).then(|| excerpt(text, visible)),
+            hidden_decorations: if self.decorations {
+                self.state().hidden_decorations.clone()
+            } else {
+                Vec::new()
+            },
         };
         let session = self.session()?;
         let handle = session.open_handle()?;
         let id = handle.handle();
-        let replaced = self
-            .state()
-            .documents
-            .insert(document, OpenDocument { handle, scope });
+        let replaced = self.state().documents.insert(
+            document,
+            OpenDocument {
+                handle,
+                scope,
+                tool: tool.to_owned(),
+                path: info.path.clone(),
+            },
+        );
         drop(replaced);
         let options = CallOptions {
             deadline: REPORT_DEADLINE,
@@ -550,14 +595,23 @@ impl LanguageTools {
             }
             return Err(ExtensionError::Stopped);
         }
+        let mut optional: Vec<String> = [
+            language::HOVER_CAPABILITY,
+            language::COMPLETION_CAPABILITY,
+            language::FORMATTING_CAPABILITY,
+            language::COLORS_CAPABILITY,
+            language::DEFINITION_CAPABILITY,
+            language::REFERENCES_CAPABILITY,
+            language::RENAME_CAPABILITY,
+        ]
+        .map(str::to_owned)
+        .into();
+        if self.decorations {
+            optional.push(language::DECORATIONS_CAPABILITY.to_owned());
+        }
         let config = SessionConfig {
             required: vec![language::CAPABILITY.to_owned()],
-            optional: vec![
-                language::HOVER_CAPABILITY.to_owned(),
-                language::COMPLETION_CAPABILITY.to_owned(),
-                language::FORMATTING_CAPABILITY.to_owned(),
-                language::COLORS_CAPABILITY.to_owned(),
-            ],
+            optional,
             ..SessionConfig::new(language::PURPOSE)
         };
         let session = self

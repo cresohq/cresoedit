@@ -166,6 +166,7 @@ impl NativeExtension {
             id: command.id.clone(),
             selection,
             target: request.target.clone(),
+            item: request.item.clone(),
         };
         // Do not queue obsolete selection snapshots or let repeated clicks flood the executor.
         let _running = self.running.try_lock().map_err(|_| {

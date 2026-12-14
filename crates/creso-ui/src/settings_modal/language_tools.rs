@@ -48,6 +48,36 @@ pub(super) fn add_rows(
                 )
             },
         );
+    text.row(
+        "Extension decorations",
+        &[
+            "extension",
+            "decoration",
+            "gutter",
+            "icon",
+            "highlight",
+            "underline",
+            "inline hint",
+            "inlay",
+            "coverage",
+            "todo",
+        ],
+        |label| {
+            let enabled = ws.config.extension_decorations;
+            ws.render_setting_row(
+                label,
+                "Let extension language tools add gutter icons, highlights, underlines, and inline hints to the editor",
+                CresoWorkspace::render_pill_choice(
+                    "settings-extension-decorations",
+                    if enabled { "On" } else { "Off" },
+                    enabled,
+                    cx,
+                    |this, _, cx| crate::language_tools::decorations::toggle_setting(this, cx),
+                ),
+                cx,
+            )
+        },
+    );
 }
 
 /// One choice per language that extension formatters handle: the built-in formatter or one of

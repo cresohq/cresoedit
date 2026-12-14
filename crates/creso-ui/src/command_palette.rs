@@ -185,6 +185,16 @@ const COMMANDS: &[PaletteCommand] = &[
         execute: CresoWorkspace::reopen_closed_tab,
     },
     PaletteCommand {
+        label: "Editor: Find References",
+        keywords: "usages references symbol language extension",
+        execute: crate::language_tools::navigation::find_references_command,
+    },
+    PaletteCommand {
+        label: "Editor: Rename Symbol",
+        keywords: "refactor rename symbol language extension",
+        execute: crate::language_tools::navigation::rename_symbol_command,
+    },
+    PaletteCommand {
         label: "Navigation: Go Back",
         keywords: "history previous location jump return",
         execute: crate::workspace::navigation::go_back,

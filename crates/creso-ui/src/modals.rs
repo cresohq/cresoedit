@@ -121,10 +121,14 @@ pub(crate) enum ActiveModal {
         view: Entity<crate::extension_dialogs::DialogView>,
         _subscription: Subscription,
     },
+    /// Find References list, Rename Symbol input and preview.
+    Navigation(crate::language_tools::navigation::NavigationModal),
     /// Disambiguation picker when Go-to-Definition finds multiple equally ranked targets.
     DefinitionPicker {
         symbol: String,
         targets: Vec<creso_projects::DefinitionTarget>,
+        /// The extension that found the targets, shown instead of their kind.
+        source: Option<gpui_kit::SharedString>,
         selected_index: usize,
         scroll: ScrollHandle,
         focus_handle: FocusHandle,
@@ -217,6 +221,7 @@ impl CresoWorkspace {
             }
             ActiveModal::RunTask { picker, .. } => picker.clone().into_any_element(),
             ActiveModal::Problems { view, .. } => view.clone().into_any_element(),
+            ActiveModal::Navigation(modal) => modal.element(),
             ActiveModal::FormatterInstall { prompt, .. } => prompt.clone().into_any_element(),
             ActiveModal::SshConnect { dialog, .. } => dialog.clone().into_any_element(),
             ActiveModal::ExtensionDialog { view, .. } => view.clone().into_any_element(),
@@ -227,12 +232,14 @@ impl CresoWorkspace {
             ActiveModal::DefinitionPicker {
                 symbol,
                 targets,
+                source,
                 selected_index,
                 scroll,
                 focus_handle,
             } => Self::render_definition_picker_card(
                 symbol,
                 targets,
+                source.as_ref(),
                 *selected_index,
                 scroll,
                 focus_handle,

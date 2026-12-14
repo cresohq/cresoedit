@@ -27,6 +27,7 @@ use gpui::{Div, Entity, Stateful, Window};
 use ropey::Rope;
 
 use super::decorations::DecorationCollections;
+use super::inline_hints::InlineHintProvider;
 use super::line_decorations::LineDecorationProviders;
 use super::lsp::{ContextMenuContent, HoverDefinition, InlineCompletion};
 use super::spacers::SpacerProvider;
@@ -146,6 +147,11 @@ pub trait InputExtras: Default + 'static {
 
     /// CresoEdit patch: the provider of visible-line styles, if one is set.
     fn visible_style_provider(&self) -> Option<Rc<dyn VisibleStyleProvider>> {
+        None
+    }
+
+    /// CresoEdit patch: the provider of inline hints, if one is set.
+    fn inline_hint_provider(&self) -> Option<Rc<dyn InlineHintProvider>> {
         None
     }
 
@@ -471,6 +477,8 @@ pub struct EditorExtras {
     pub(crate) spacer_provider: Option<Rc<dyn SpacerProvider>>,
     /// CresoEdit patch: application styles for the visible lines.
     pub(crate) visible_style_provider: Option<Rc<dyn VisibleStyleProvider>>,
+    /// CresoEdit patch: inline hints for the visible lines.
+    pub(crate) inline_hint_provider: Option<Rc<dyn InlineHintProvider>>,
     pub(crate) inline_completion: InlineCompletion,
     pub(crate) context_menu_content: ContextMenuContent,
     pub(crate) hover_popover: Option<HoverPopoverState>,
@@ -490,6 +498,7 @@ impl Default for EditorExtras {
             line_decorations: LineDecorationProviders::default(),
             spacer_provider: None,
             visible_style_provider: None,
+            inline_hint_provider: None,
             inline_completion: InlineCompletion::default(),
             context_menu_content: ContextMenuContent::default(),
             hover_popover: None,

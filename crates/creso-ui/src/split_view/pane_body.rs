@@ -192,8 +192,22 @@ impl CresoWorkspace {
                                     }
                                 },
                             ))
+                            .on_mouse_move(cx.listener(
+                                move |this, event: &gpui_kit::MouseMoveEvent, _, cx| {
+                                    crate::language_tools::decorations::on_editor_mouse_move(
+                                        this, doc_id, event, cx,
+                                    );
+                                },
+                            ))
                             .capture_any_mouse_down(cx.listener(
                                 move |this, event: &MouseDownEvent, window, cx| {
+                                    if crate::language_tools::decorations::on_editor_mouse_down(
+                                        this, doc_id, event, window, cx,
+                                    ) {
+                                        cx.stop_propagation();
+                                        window.prevent_default();
+                                        return;
+                                    }
                                     if event.button == MouseButton::Left && !event.modifiers.alt {
                                         this.finish_occurrence_selection(doc_id);
                                     }
@@ -210,6 +224,9 @@ impl CresoWorkspace {
                                     .size_full(),
                             )
                             .children(self.render_color_swatches(doc_id, cx))
+                            .children(self.editors.get(&doc_id).and_then(
+                                crate::language_tools::decorations::render_tooltip,
+                            ))
                             .children(self.render_inline_blame(pane_id, doc_id, cx))
                             .children(self.render_url_link_cursors(doc_id, cx))
                             .child(crate::editor_urls::render_url_hover_tooltip(

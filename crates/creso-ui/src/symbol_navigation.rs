@@ -29,7 +29,7 @@ use crate::modals::{ActiveModal, modal_card};
 use crate::workspace::CresoWorkspace;
 
 /// Synthetic URI emitted when multiple equally ranked definitions require user disambiguation.
-const AMBIGUOUS_PICKER_URI: &str = "creso-symbol://pick";
+pub(crate) const AMBIGUOUS_PICKER_URI: &str = "creso-symbol://pick";
 
 /// Score lead required to jump straight to the top definition without asking the user to pick.
 const UNAMBIGUOUS_SCORE_GAP: i32 = 200;
@@ -43,6 +43,10 @@ pub(crate) struct SymbolIndexState {
     pub(crate) dirty: bool,
     pub(crate) pending_paths: HashSet<PathBuf>,
     pub(crate) pending_pick: Option<(String, Vec<DefinitionTarget>)>,
+    /// The extension that found the pending targets; `None` for the symbol index.
+    pub(crate) pending_pick_source: Option<gpui_kit::SharedString>,
+    /// The running Find References or Rename Symbol request.
+    pub(crate) navigation: crate::language_tools::navigation::NavigationState,
     /// Where the caret was before each jump, across all panes (see `workspace::navigation`).
     pub(crate) history: creso_core::nav_history::NavHistory,
 }
@@ -51,6 +55,8 @@ pub(crate) struct SymbolIndexState {
 pub(crate) struct EditorNavigationProvider {
     doc_id: DocumentId,
     workspace: WeakEntity<CresoWorkspace>,
+    /// Answers of the language tool, so ⌘-hover asks once per position and revision.
+    cache: crate::language_tools::navigation::definition::SharedCache,
 }
 
 impl std::fmt::Debug for EditorNavigationProvider {
@@ -64,7 +70,11 @@ impl std::fmt::Debug for EditorNavigationProvider {
 impl EditorNavigationProvider {
     /// Creates a shared navigation provider bound to `doc_id` inside `workspace`.
     pub(crate) fn new(doc_id: DocumentId, workspace: WeakEntity<CresoWorkspace>) -> Rc<Self> {
-        Rc::new(Self { doc_id, workspace })
+        Rc::new(Self {
+            doc_id,
+            workspace,
+            cache: Rc::default(),
+        })
     }
 
     fn snapshot_context(
@@ -100,7 +110,33 @@ impl DefinitionProvider for EditorNavigationProvider {
         if let Some(link) = self.immediate_definition(text, offset) {
             return Task::ready(Ok(vec![link]));
         }
+        let index = Self {
+            doc_id: self.doc_id,
+            workspace: self.workspace.clone(),
+            cache: Rc::clone(&self.cache),
+        };
+        let fallback = move |text: &Rope, cx: &mut App| index.index_definitions(text, offset, cx);
+        crate::language_tools::navigation::definition::definitions(
+            &self.workspace,
+            self.doc_id,
+            &self.cache,
+            text,
+            offset,
+            fallback,
+            cx,
+        )
+        .unwrap_or_else(|| self.index_definitions(text, offset, cx))
+    }
+}
 
+impl EditorNavigationProvider {
+    /// Definitions from the project symbol index.
+    fn index_definitions(
+        &self,
+        text: &Rope,
+        offset: usize,
+        cx: &App,
+    ) -> Task<Result<Vec<LocationLink>>> {
         let Some((index, current_file, language)) = self.snapshot_context(cx) else {
             return Task::ready(Ok(Vec::new()));
         };
@@ -136,6 +172,7 @@ impl DefinitionProvider for EditorNavigationProvider {
                 let symbol = first.name.clone();
                 let _ = workspace.update(cx, |ws, _| {
                     ws.symbols.pending_pick = Some((symbol, targets));
+                    ws.symbols.pending_pick_source = None;
                 });
                 if let Ok(uri) = Uri::from_str(AMBIGUOUS_PICKER_URI) {
                     return Ok(vec![LocationLink {
@@ -389,6 +426,7 @@ impl CresoWorkspace {
         let modal = ActiveModal::DefinitionPicker {
             symbol,
             targets,
+            source: self.symbols.pending_pick_source.take(),
             selected_index: 0,
             scroll: ScrollHandle::new(),
             focus_handle: focus_handle.clone(),
@@ -471,6 +509,7 @@ impl CresoWorkspace {
     pub(crate) fn render_definition_picker_card(
         symbol: &str,
         targets: &[DefinitionTarget],
+        source: Option<&gpui_kit::SharedString>,
         selected_index: usize,
         scroll: &ScrollHandle,
         focus_handle: &FocusHandle,
@@ -492,6 +531,7 @@ impl CresoWorkspace {
             list = list.child(Self::render_definition_picker_row(
                 idx,
                 target,
+                source,
                 idx == clamped_selected,
                 cx,
             ));
@@ -513,6 +553,7 @@ impl CresoWorkspace {
     fn render_definition_picker_row(
         idx: usize,
         target: &DefinitionTarget,
+        source: Option<&gpui_kit::SharedString>,
         is_selected: bool,
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
@@ -585,7 +626,12 @@ impl CresoWorkspace {
                                     .bg(accent.opacity(0.16))
                                     .text_xs()
                                     .text_color(accent)
-                                    .child(target.kind.badge()),
+                                    .child(
+                                        source.map_or_else(
+                                            || target.kind.badge().into(),
+                                            Clone::clone,
+                                        ),
+                                    ),
                             )
                             .child(div().text_sm().child(format!("{file_name}:{line}"))),
                     )

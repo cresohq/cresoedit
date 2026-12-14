@@ -1,6 +1,6 @@
 id = "example.todo-lint"
 name = "TODO Lint"
-description = "Mark TODO and FIXME notes and trailing whitespace, with a quick fix that removes the whitespace, note completions after @ and a formatter that trims lines."
+description = "Mark TODO and FIXME notes and trailing whitespace, with a quick fix that removes the whitespace, note completions after @, a formatter that trims lines, word navigation and rename, and note flags in the gutter."
 kind = "extension"
 version = "1.0.0"
 api_version = 1
@@ -13,3 +13,7 @@ text = "full"
 completion = true
 trigger_characters = ["@"]
 formatting = true
+definition = true
+references = true
+rename = true
+decorations = true

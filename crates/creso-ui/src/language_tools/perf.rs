@@ -1,5 +1,5 @@
-//! Test hooks for the render-count scenarios: a diagnostics source and a color tool without a
-//! process.
+//! Test hooks for the render-count scenarios: a diagnostics source, a color tool and a
+//! decorating tool without a process.
 
 use std::sync::Arc;
 use std::time::Instant;
@@ -142,4 +142,130 @@ pub(crate) fn focused_colors(ws: &CresoWorkspace) -> usize {
         .and_then(|doc_id| ws.editors.get(&doc_id))
         .and_then(super::colors::colors_of)
         .map_or(0, <[ColorDecoration]>::len)
+}
+
+/// Gives the focused editor a tool that published a few thousand decorations, as if an extension
+/// had answered: a gutter flag on every line, a highlight on every third line and a hint at the
+/// end of every second line. Returns how many items it shows, or `None` without a focused editor.
+pub(crate) fn attach_fake_decorations(
+    ws: &mut CresoWorkspace,
+    cx: &mut Context<'_, CresoWorkspace>,
+) -> Option<usize> {
+    use creso_extension_api::language::decorations::{
+        DecorationItems, DecorationSet, GutterIcon, GutterMark, Highlight, HintSide, InlineHint,
+        Tone,
+    };
+    let slot = ws
+        .active_focused_doc_id()
+        .and_then(|doc_id| ws.editors.get_mut(&doc_id))?;
+    let host = LanguageTools::new(
+        0,
+        "test.decorations",
+        SessionProgram::from_binary(Vec::<u8>::new()),
+        &[],
+        Arc::default(),
+    )
+    .ok()?;
+    let (commands, _) = async_channel::unbounded();
+    let text = slot.state.read(cx).text().clone();
+    let mut tools = EditorTools::new(
+        Attach {
+            document: 3,
+            host: Arc::new(host),
+            extension: Arc::from("Perf decorations"),
+            commands,
+            scope: TextScope::Full,
+            length: text.len(),
+            tool: "decorations".into(),
+            colors: false,
+        },
+        &slot.state,
+        cx,
+    );
+    let mut decorations = super::decorations::EditorDecorations::new(
+        "test.decorations",
+        &slot.state,
+        text.clone(),
+        cx,
+    );
+    let rows = text.lines_len().min(3_000);
+    let set = |id: &str, items| DecorationSet {
+        id: id.into(),
+        title: None,
+        command: None,
+        items,
+    };
+    let sets = vec![
+        set(
+            "flags",
+            DecorationItems::Gutter(
+                (0..rows)
+                    .map(|line| GutterMark {
+                        line,
+                        icon: GutterIcon::Flag,
+                        tone: Tone::Warning,
+                        tooltip: None,
+                        id: None,
+                    })
+                    .collect(),
+            ),
+        ),
+        set(
+            "lines",
+            DecorationItems::Background(
+                (0..rows)
+                    .step_by(3)
+                    .map(|row| text.line_start_offset(row)..text.line_end_offset(row))
+                    .filter(|range| !range.is_empty())
+                    .map(|range| Highlight {
+                        range,
+                        tone: Tone::Success,
+                    })
+                    .collect(),
+            ),
+        ),
+        set(
+            "hints",
+            DecorationItems::InlineHint(
+                (1..rows)
+                    .step_by(2)
+                    .map(|row| InlineHint {
+                        offset: text.line_end_offset(row),
+                        text: "hint".into(),
+                        side: HintSide::After,
+                        tone: Tone::Muted,
+                        tooltip: None,
+                        id: None,
+                    })
+                    .collect(),
+            ),
+        ),
+    ];
+    let count = sets.iter().map(|set| set.items.len()).sum();
+    if !decorations.accept(sets, |_| false) {
+        return None;
+    }
+    decorations.redraw(&slot.state, cx);
+    tools.decorations = Some(decorations);
+    tools.opened(Instant::now());
+    slot.language = Some(tools);
+    cx.notify();
+    Some(count)
+}
+
+/// Decoration items the focused editor shows.
+pub(crate) fn focused_decorations(ws: &CresoWorkspace) -> usize {
+    ws.active_focused_doc_id()
+        .and_then(|doc_id| ws.editors.get(&doc_id))
+        .and_then(|slot| slot.language.as_ref())
+        .and_then(|tools| tools.decorations.as_ref())
+        .map_or(0, |decorations| {
+            decorations
+                .shared()
+                .model
+                .sets()
+                .iter()
+                .map(|set| set.items().len())
+                .sum()
+        })
 }

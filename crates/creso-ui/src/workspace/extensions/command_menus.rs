@@ -227,7 +227,10 @@ pub(crate) fn on_run_extension_command(
         ws,
         &action.addon,
         action.command.clone(),
-        action.target.clone(),
+        super::store::CommandOrigin {
+            target: action.target.clone(),
+            item: None,
+        },
         // A shortcut leaves an open dialog alone, as the built-in shortcuts do.
         !action.from_shortcut,
         window,

@@ -19,6 +19,13 @@ struct CommandSelection {
     language: &'static str,
 }
 
+/// Where a command was chosen: the Explorer item or tab, or the clicked decoration item.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct CommandOrigin {
+    pub(crate) target: Option<Target>,
+    pub(crate) item: Option<String>,
+}
+
 /// Built once per inventory and shared with the retained status bar.
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) struct StatusCommand {
@@ -49,7 +56,7 @@ pub(in crate::workspace::extensions) fn run(
     ws: &mut CresoWorkspace,
     addon_id: &str,
     command: String,
-    target: Option<Target>,
+    origin: CommandOrigin,
     dismiss_modal: bool,
     window: &mut Window,
     cx: &mut Context<'_, CresoWorkspace>,
@@ -93,7 +100,8 @@ pub(in crate::workspace::extensions) fn run(
                     command: &command,
                     language: selection.as_ref().map(|context| context.language),
                     selection: selection.as_ref().map(|context| context.text.as_str()),
-                    target,
+                    target: origin.target,
+                    item: origin.item,
                 };
                 let result = match runtime {
                     AddonRuntime::Editor(plugin) => plugin
