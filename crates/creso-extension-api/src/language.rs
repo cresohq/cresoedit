@@ -24,11 +24,13 @@
 //! The host applies a fix as one undo step, and only while the text is still at the revision
 //! the fix was reported for.
 //!
-//! Tools may also offer completions and format documents: see [`assist`].
+//! Tools may also offer completions and format documents (see [`assist`]) and report color
+//! literals that the host shows as swatches with a color picker (see [`colors`]).
 //!
 //! All ranges and offsets are UTF-8 byte offsets; both ends must be character boundaries.
 
 pub mod assist;
+pub mod colors;
 
 use std::ops::Range;
 
@@ -39,6 +41,9 @@ use crate::editors::Replacement;
 pub use self::assist::{
     COMPLETION_CAPABILITY, CompleteParams, CompletionItem, Completions, FORMATTING_CAPABILITY,
     FormatParams, Formatted,
+};
+pub use self::colors::{
+    COLORS_CAPABILITY, ColorDecoration, FormatColorParams, FormattedColor, MAX_COLORS,
 };
 
 /// Capability name in the session handshake; every language tool supports it.
@@ -79,6 +84,9 @@ pub mod method {
     pub const COMPLETE: &str = "language.complete";
     /// Format the document: [`super::FormatParams`] → `null` or [`super::Formatted`].
     pub const FORMAT: &str = "language.format";
+    /// A new color for a literal: [`super::FormatColorParams`] → `null` or
+    /// [`super::FormattedColor`].
+    pub const FORMAT_COLOR: &str = "language.format-color";
 }
 
 /// What text a tool receives, from its `text` field in the manifest.
@@ -232,6 +240,10 @@ pub struct Report {
     /// `None` keeps the current problems.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub diagnostics: Option<Vec<Diagnostic>>,
+    /// All color literals of the document at the request's revision, in increasing order,
+    /// replacing earlier ones (tools with `colors = true`). `None` keeps the current colors.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub colors: Option<Vec<ColorDecoration>>,
 }
 
 impl Report {
@@ -239,6 +251,15 @@ impl Report {
     pub const fn new(diagnostics: Vec<Diagnostic>) -> Self {
         Self {
             diagnostics: Some(diagnostics),
+            colors: None,
+        }
+    }
+
+    /// A report that replaces all colors with `colors` and keeps the problems.
+    pub const fn colors(colors: Vec<ColorDecoration>) -> Self {
+        Self {
+            diagnostics: None,
+            colors: Some(colors),
         }
     }
 
@@ -248,6 +269,9 @@ impl Report {
     /// # Errors
     /// Names the first broken rule.
     pub fn validate(&self, length: usize) -> Result<(), &'static str> {
+        if let Some(colors) = &self.colors {
+            colors::validate_colors(colors, length)?;
+        }
         let Some(diagnostics) = &self.diagnostics else {
             return Ok(());
         };

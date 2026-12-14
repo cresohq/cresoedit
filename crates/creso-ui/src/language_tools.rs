@@ -1,5 +1,5 @@
-//! Language tools from extensions: problems drawn in the editor, hover text, quick fixes and the
-//! Problems list.
+//! Language tools from extensions: problems drawn in the editor, hover text, quick fixes, the
+//! Problems list, and color swatches from color tools (see [`colors`]).
 //!
 //! Free when unused: without an enabled extension that declares `[[language_tools]]`, or with
 //! Settings → Editor → Extension language tools off, there are no hosts, no editor state, no
@@ -8,6 +8,8 @@
 //! [`INTERVAL`](creso_extensions::language_tools::INTERVAL) goes to the extension off the UI
 //! thread.
 
+mod attachments;
+pub(crate) mod colors;
 pub(crate) mod completion;
 mod editor_tools;
 pub(crate) mod fixes;
@@ -144,36 +146,61 @@ pub(crate) fn rebuild(ws: &mut CresoWorkspace, cx: &mut WorkspaceCx<'_>) {
     }
 }
 
-/// Starts following the editor of `doc_id` when a tool handles its file. Cheap otherwise.
+/// Starts following the editor of `doc_id` when tools handle its file: the first problem tool
+/// and the first color tool. Cheap otherwise.
 pub(crate) fn attach(ws: &mut CresoWorkspace, doc_id: DocumentId, cx: &mut WorkspaceCx<'_>) {
-    let state = &mut ws.extensions.language_tools;
-    if state.hosts.is_empty() {
+    if ws.extensions.language_tools.hosts.is_empty() {
         return;
     }
     completion::refresh(ws, doc_id);
+    attach_tool(ws, doc_id, false, cx);
+    attach_tool(ws, doc_id, true, cx);
+}
+
+/// Starts following the editor of `doc_id` with the first matching problem tool, or with the
+/// first matching color tool when `colors` is set and the color allowlist allows the file.
+fn attach_tool(
+    ws: &mut CresoWorkspace,
+    doc_id: DocumentId,
+    colors: bool,
+    cx: &mut WorkspaceCx<'_>,
+) {
     let state = &mut ws.extensions.language_tools;
     let (Some(slot), Some(doc)) = (ws.editors.get_mut(&doc_id), ws.tabs.document(doc_id)) else {
         return;
     };
-    if slot.language.is_some() {
-        return;
-    }
-    let Some(path) = doc.path() else {
+    let attached = if colors {
+        &slot.color_tools
+    } else {
+        &slot.language
+    };
+    let Some(path) = doc.path().filter(|_| attached.is_none()) else {
         return;
     };
+    if colors && !ws.config.color_picker_enabled_for_path(Some(path)) {
+        return;
+    }
     let name = path
         .file_name()
         .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
     let language = doc.language().syntax_key();
     let Some((host, found)) = state.hosts.iter().find_map(|host| {
-        host.tools
-            .tool_for(&name, language)
-            .map(|found| (host, found))
+        if colors {
+            host.tools.color_tool_for(&name, language)
+        } else {
+            host.tools.tool_for(&name, language)
+        }
+        .map(|found| (host, found))
     }) else {
         return;
     };
     let editor = slot.state.read(cx);
     let text = editor.text().clone();
+    // The color tool shows no swatches above `MAX_COLOR_PREVIEW_BYTES` but follows the file up to
+    // the full-text limit, so swatches come back when it shrinks.
+    if colors && text.len() > creso_extensions::language_tools::MAX_FULL_TEXT {
+        return;
+    }
     let visible = visible_bytes(editor);
     state.next_document = state.next_document.wrapping_add(1);
     let document = state.next_document;
@@ -189,16 +216,20 @@ pub(crate) fn attach(ws: &mut CresoWorkspace, doc_id: DocumentId, cx: &mut Works
             commands: host.commands.clone(),
             scope: found.scope,
             length: text.len(),
+            tool: found.tool.clone(),
+            colors,
         },
         &slot.state,
         cx,
     );
-    tools.fixes = Some(fixes::install_provider(
-        &slot.state,
-        doc_id,
-        cx.weak_entity(),
-        cx,
-    ));
+    if !colors {
+        tools.fixes = Some(fixes::install_provider(
+            &slot.state,
+            doc_id,
+            cx.weak_entity(),
+            cx,
+        ));
+    }
     if found.scope == creso_extension_api::language::TextScope::Visible {
         tools.visible.clone_from(&visible);
         tools.scroll = Some(cx.observe(&slot.state, move |ws, _, cx| {
@@ -215,7 +246,11 @@ pub(crate) fn attach(ws: &mut CresoWorkspace, doc_id: DocumentId, cx: &mut Works
         visible,
     });
     tools.opened(Instant::now());
-    slot.language = Some(tools);
+    if colors {
+        slot.color_tools = Some(tools);
+    } else {
+        slot.language = Some(tools);
+    }
 }
 
 /// The file of `doc_id` got a new path (Save As, rename): match the tools again.
@@ -229,32 +264,21 @@ pub(crate) fn path_changed(ws: &mut CresoWorkspace, doc_id: DocumentId, cx: &mut
 /// Stops following every editor; their files close in the extension.
 fn detach_all(ws: &mut CresoWorkspace, cx: &mut App) {
     for slot in ws.editors.values_mut() {
-        if let Some(tools) = slot.language.take() {
-            tools.clear(&slot.state, cx);
-        }
+        attachments::detach_where(slot, |_| true, cx);
     }
 }
 
 /// Stops following every editor served by `host`.
 fn detach_host(ws: &mut CresoWorkspace, host: &Arc<LanguageTools>, cx: &mut App) {
     for slot in ws.editors.values_mut() {
-        if slot
-            .language
-            .as_ref()
-            .is_some_and(|tools| Arc::ptr_eq(&tools.host, host))
-            && let Some(tools) = slot.language.take()
-        {
-            tools.clear(&slot.state, cx);
-        }
+        attachments::detach_where(slot, |tools| Arc::ptr_eq(&tools.host, host), cx);
     }
 }
 
 /// Stops following one editor that stays open.
 fn detach(ws: &mut CresoWorkspace, doc_id: DocumentId, cx: &mut App) {
-    if let Some(slot) = ws.editors.get_mut(&doc_id)
-        && let Some(tools) = slot.language.take()
-    {
-        tools.clear(&slot.state, cx);
+    if let Some(slot) = ws.editors.get_mut(&doc_id) {
+        attachments::detach_where(slot, |_| true, cx);
     }
 }
 
@@ -265,15 +289,13 @@ pub(crate) fn follow_edits(
     event: &InputEditsEvent,
     cx: &WorkspaceCx<'_>,
 ) {
-    let Some(tools) = ws
-        .editors
-        .get_mut(&doc_id)
-        .and_then(|slot| slot.language.as_mut())
-    else {
+    let Some(slot) = ws.editors.get_mut(&doc_id) else {
         return;
     };
-    if let Some(due) = tools.follow(event.edits(), Instant::now()) {
-        schedule(tools, doc_id, due, cx);
+    for tools in attachments::all_mut(slot) {
+        if let Some(due) = tools.follow(event.edits(), Instant::now()) {
+            schedule(tools, doc_id, due, cx);
+        }
     }
 }
 
@@ -283,13 +305,17 @@ pub(crate) fn text_replaced(ws: &mut CresoWorkspace, doc_id: DocumentId, cx: &mu
         return;
     };
     let text = slot.state.read(cx).text().clone();
-    let Some(tools) = slot.language.as_mut() else {
-        return;
-    };
-    let due = tools.replaced(&text, Instant::now());
-    tools.redraw(cx);
-    if let Some(due) = due {
-        schedule(tools, doc_id, due, cx);
+    let mut colors_cleared = false;
+    for tools in attachments::all_mut(slot) {
+        colors_cleared |= tools.is_color_tool() && !tools.colors.is_empty();
+        let due = tools.replaced(&text, Instant::now());
+        tools.redraw(cx);
+        if let Some(due) = due {
+            schedule(tools, doc_id, due, cx);
+        }
+    }
+    if colors_cleared {
+        cx.notify();
     }
 }
 
@@ -299,13 +325,12 @@ pub(crate) fn saved(ws: &mut CresoWorkspace, doc_id: DocumentId, path: &std::pat
     let Some(slot) = ws.editors.get_mut(&doc_id) else {
         return;
     };
-    let Some(tools) = slot.language.as_mut() else {
-        return;
-    };
-    tools.saved = Some(path.to_string_lossy().into_owned());
-    if tools.flush.is_none() {
-        let text = slot.state.read(cx).text().clone();
-        send_pending(tools, doc_id, text);
+    let text = slot.state.read(cx).text().clone();
+    for tools in attachments::all_mut(slot) {
+        tools.saved = Some(path.to_string_lossy().into_owned());
+        if tools.flush.is_none() {
+            send_pending(tools, doc_id, text.clone());
+        }
     }
 }
 
@@ -340,11 +365,7 @@ fn schedule(tools: &mut EditorTools, doc_id: DocumentId, due: Instant, cx: &Work
                 return;
             };
             let text = slot.state.read(cx).text().clone();
-            if let Some(tools) = slot
-                .language
-                .as_mut()
-                .filter(|tools| tools.document == document)
-            {
+            if let Some(tools) = attachments::find_mut(slot, document) {
                 send_pending(tools, doc_id, text);
             }
         });
@@ -359,11 +380,10 @@ fn on_editor_notify(ws: &mut CresoWorkspace, doc_id: DocumentId, cx: &WorkspaceC
     let Some(visible) = visible_bytes(slot.state.read(cx)) else {
         return;
     };
-    let Some(tools) = slot.language.as_mut() else {
-        return;
-    };
-    if let Some(due) = tools.scrolled(visible, Instant::now()) {
-        schedule(tools, doc_id, due, cx);
+    for tools in attachments::all_mut(slot) {
+        if let Some(due) = tools.scrolled(visible.clone(), Instant::now()) {
+            schedule(tools, doc_id, due, cx);
+        }
     }
 }
 
@@ -378,12 +398,17 @@ fn on_event(ws: &mut CresoWorkspace, event: Event, cx: &mut WorkspaceCx<'_>) {
             let Some(tools) = ws
                 .editors
                 .get_mut(&doc_id)
-                .and_then(|slot| slot.language.as_mut())
-                .filter(|tools| tools.document == document)
+                .and_then(|slot| attachments::find_mut(slot, document))
             else {
                 return;
             };
-            if tools.diagnostics.accept(revision, report) {
+            if !tools.accept(revision, report) {
+                return;
+            }
+            if tools.is_color_tool() {
+                // Swatches and the status bar's color entry are drawn by the workspace.
+                cx.notify();
+            } else {
                 tools.redraw(cx);
                 problems::refresh(ws, cx);
             }
@@ -394,12 +419,11 @@ fn on_event(ws: &mut CresoWorkspace, event: Event, cx: &mut WorkspaceCx<'_>) {
             error,
             stopped,
         } => {
-            let Some(host) = ws
-                .editors
-                .get(&doc_id)
-                .and_then(|slot| slot.language.as_ref())
-                .filter(|tools| tools.document == document)
-                .map(|tools| Arc::clone(&tools.host))
+            let Some(slot) = ws.editors.get_mut(&doc_id) else {
+                return;
+            };
+            let Some(host) =
+                attachments::find_mut(slot, document).map(|tools| Arc::clone(&tools.host))
             else {
                 return;
             };
@@ -408,9 +432,10 @@ fn on_event(ws: &mut CresoWorkspace, event: Event, cx: &mut WorkspaceCx<'_>) {
                 // The process is gone: none of its problems or fixes are current any longer.
                 detach_host(ws, &host, cx);
             } else {
-                detach(ws, doc_id, cx);
+                attachments::detach_where(slot, |tools| tools.document == document, cx);
             }
             problems::refresh(ws, cx);
+            cx.notify();
         }
     }
 }

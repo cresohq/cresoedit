@@ -120,3 +120,9 @@ fn scans_half_a_megabyte_of_mixed_cjk_and_ascii_text() {
         assert_eq!((hit.red, hit.green, hit.blue), expected, "hit {index}");
     }
 }
+
+#[test]
+fn literals_stay_on_one_line() {
+    assert_eq!(find_color_literals("rgb (1, 2, 3)").len(), 1);
+    assert_eq!(find_color_literals("rgb\n\n(1, 2, 3)").len(), 0);
+}

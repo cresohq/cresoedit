@@ -383,7 +383,6 @@ impl CresoWorkspace {
         let path_changed = previous_language.is_some();
         if let Some(previous_language) = previous_language {
             self.sync_editor_path_settings(doc_id, previous_language, window, cx);
-            self.refresh_color_previews(doc_id, window, cx);
             self.save_active_project_session(cx);
             // Save As gave an untitled tab a file to watch.
             crate::workspace::projectless_probe::ensure_started(self, window, cx);

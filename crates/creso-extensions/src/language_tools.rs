@@ -1,5 +1,7 @@
-//! Language tools of session extensions (`language.diagnostics`): linters and similar tools
-//! that follow the text of matching files and report problems.
+//! Language tools of session extensions: linters and color tools that follow matching files.
+//!
+//! Linters and similar tools (`language.diagnostics`) report problems; color tools
+//! (`language.colors`) report color literals.
 //!
 //! [`LanguageTools`] runs per window and extension. Opening the first matching document starts
 //! (or reuses) one session with purpose [`language::PURPOSE`]; every open document holds a
@@ -9,6 +11,7 @@
 
 mod assist;
 mod changes;
+mod colors;
 mod contribution;
 mod diagnostics;
 mod throttle;
@@ -21,13 +24,14 @@ use std::time::Duration;
 use creso_core::Rope;
 use creso_extension_api::language::assist::COMPLETION_BUDGET_MS;
 use creso_extension_api::language::{
-    self, CompleteParams, CompletionItem, Completions, FormatParams, Formatted, Hover, HoverParams,
-    OpenedParams, Report, SavedParams, TextScope, method,
+    self, CompleteParams, CompletionItem, Completions, FormatColorParams, FormatParams, Formatted,
+    FormattedColor, Hover, HoverParams, OpenedParams, Report, SavedParams, TextScope, method,
 };
 use serde::de::DeserializeOwned;
 
 pub use self::assist::{check_completions, completion_items, cursor_line, formatted_text};
 pub use self::changes::{MAX_FULL_TEXT, PendingChanges, Update, excerpt};
+pub use self::colors::{DocumentColors, check_colors};
 pub use self::contribution::{LanguageToolContribution, MAX_TOOLS, validate_all};
 pub use self::diagnostics::{DocumentDiagnostics, check_report};
 pub use self::throttle::{INTERVAL, Throttle};
@@ -37,7 +41,7 @@ use crate::session::{
     SessionRegistry,
 };
 
-pub use creso_extension_api::language::{Diagnostic, Fix, Severity};
+pub use creso_extension_api::language::{ColorDecoration, Diagnostic, Fix, Severity};
 
 /// Time allowed for an extension to answer about a change.
 const REPORT_DEADLINE: Duration = Duration::from_secs(30);
@@ -45,6 +49,8 @@ const REPORT_DEADLINE: Duration = Duration::from_secs(30);
 const HOVER_DEADLINE: Duration = Duration::from_secs(3);
 /// Time the completion popup waits for an extension.
 pub const COMPLETION_BUDGET: Duration = Duration::from_millis(COMPLETION_BUDGET_MS);
+/// Time allowed to format a picked color; the user waits for it.
+const FORMAT_COLOR_DEADLINE: Duration = Duration::from_secs(4);
 /// Time allowed to acknowledge a closed document.
 const CLOSE_DEADLINE: Duration = Duration::from_secs(2);
 
@@ -153,15 +159,31 @@ impl LanguageTools {
         &self.key.extension_id
     }
 
-    /// The first tool that handles a file named `name` with language key `language`. Cheap.
+    /// The first tool other than a color tool that handles a file named `name` with language
+    /// key `language`. Cheap.
     pub fn tool_for(&self, name: &str, language: &str) -> Option<ToolMatch> {
+        self.find_tool(|tool| !tool.colors && tool.matches(name, language))
+    }
+
+    /// The first color tool that handles a file named `name` with language key `language`.
+    /// Cheap.
+    pub fn color_tool_for(&self, name: &str, language: &str) -> Option<ToolMatch> {
+        self.find_tool(|tool| tool.colors && tool.matches(name, language))
+    }
+
+    fn find_tool(&self, wanted: impl Fn(&LanguageToolContribution) -> bool) -> Option<ToolMatch> {
         self.tools
             .iter()
-            .find(|tool| tool.matches(name, language))
+            .find(|tool| wanted(tool))
             .map(|tool| ToolMatch {
                 tool: tool.id.clone(),
                 scope: tool.text,
             })
+    }
+
+    /// Whether any tool reports colors. Cheap.
+    pub fn has_color_tools(&self) -> bool {
+        self.tools.iter().any(|tool| tool.colors)
     }
 
     /// The first tool that offers completions for a file named `name` with language key
@@ -392,6 +414,39 @@ impl LanguageTools {
         })
     }
 
+    /// Asks the color tool `tool` to write `rgba` in the notation of `literal`, the text of a
+    /// color it reported for `document` at `revision`. `None` when it does not recognize the
+    /// literal. Blocks for at most a few seconds.
+    ///
+    /// # Errors
+    /// Fails when the document is not open, the session stopped or does not report colors, on
+    /// timeouts, error answers and invalid answers.
+    pub fn format_color(
+        &self,
+        document: u64,
+        revision: u64,
+        params: &FormatColorParams,
+    ) -> Result<Option<String>, ExtensionError> {
+        let (session, handle, _) = self.document(document)?;
+        if !session.supports(language::COLORS_CAPABILITY) {
+            return Err(ExtensionError::Provider(
+                "The extension does not format colors".into(),
+            ));
+        }
+        let options = CallOptions {
+            deadline: FORMAT_COLOR_DEADLINE,
+            handle: Some(handle),
+            revision: Some(revision),
+        };
+        let answer: Option<FormattedColor> =
+            self.call(&session, method::FORMAT_COLOR, params, options)?;
+        if let Some(Err(reason)) = answer.as_ref().map(FormattedColor::validate) {
+            tracing::debug!(extension = %self.key.extension_id, %reason, "rejected color");
+            return Err(ExtensionError::InvalidResponse);
+        }
+        Ok(answer.map(|answer| answer.text))
+    }
+
     /// The session and handle for a request about `document`: its handle when it is open here,
     /// otherwise no handle, and the session started and kept alive when needed.
     fn target(
@@ -499,6 +554,7 @@ impl LanguageTools {
                 language::HOVER_CAPABILITY.to_owned(),
                 language::COMPLETION_CAPABILITY.to_owned(),
                 language::FORMATTING_CAPABILITY.to_owned(),
+                language::COLORS_CAPABILITY.to_owned(),
             ],
             ..SessionConfig::new(language::PURPOSE)
         };

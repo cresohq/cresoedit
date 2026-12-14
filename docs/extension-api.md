@@ -437,16 +437,17 @@ Declare up to 16 `[[language_tools]]` (`kind = "extension"`):
 ```toml
 [[language_tools]]
 id = "todo-lint"
-files = ["md", "txt", "language:rust"]   # file extensions or language:<key>, 1 to 64
+files = ["md", "txt", "language:rust"]   # file extensions, language:<key> or "*", 1 to 64
 text = "full"                            # or "visible" (the default)
 completion = true                        # optional: answers language.complete
 trigger_characters = ["@"]               # optional, up to 8 single non-word characters
 formatting = true                        # optional: answers language.format
+colors = true                            # optional: a color tool (see Colors below)
 ```
 
 A `full` tool receives the whole text when a file opens (files over 2 MiB are skipped) and the inserted text of every edit. A `visible` tool receives only the lines around the viewport, again after each change or scroll, and edits as ranges without text. Prefer `visible` when the tool can work line by line.
 
-**Lifecycle.** Installing a package starts nothing. When the first matching file opens, CresoEdit starts one session per window with purpose `language-tools` and capability `language.diagnostics`, plus `language.hover`, `language.completion` and `language.formatting` if the package supports them. Each open file becomes a [handle](#session-protocol-v1-foundation). The session ends when the last matching file closes, the extension is disabled, or the user turns off **Settings → Editor → Extension language tools**. Serve it with `session::serve(&[language::CAPABILITY], service)` and the [language types](../crates/creso-extension-api/src/language.rs):
+**Lifecycle.** Installing a package starts nothing. When the first matching file opens, CresoEdit starts one session per window with purpose `language-tools` and capability `language.diagnostics`, plus `language.hover`, `language.completion`, `language.formatting` and `language.colors` if the package supports them. Each open file becomes a [handle](#session-protocol-v1-foundation). The session ends when the last matching file closes, the extension is disabled, or the user turns off **Settings → Editor → Extension language tools**. Serve it with `session::serve(&[language::CAPABILITY], service)` and the [language types](../crates/creso-extension-api/src/language.rs):
 
 | Request | Parameters | Answer |
 |---|---|---|
@@ -465,6 +466,10 @@ A report has at most 1024 problems. Each has a range, a severity (`error`, `warn
 **Formatting.** A tool with `formatting = true` whose session negotiates `language.formatting` appears as a formatter for its file types in **Settings → Editor → Formatters**. Format Document and Format on save use it when the user picked it there, or when it is the only formatter for the language (a built-in formatter stays the default until the user picks an extension; several extension formatters without a pick ask the user to choose). `language.format` carries `FormatParams`: tool id, path, language key, the whole text (at most 2 MiB), tab size and whether the editor indents with tabs. The answer is `null` (nothing to change) or `Formatted` with either the whole new `text` or sorted, non-overlapping `edits` relative to the request's text. CresoEdit applies the result as one undo step, only if the file did not change meanwhile, and keeps the selection on the same line and column. Format Document waits up to 15 s, Format on save up to 3 s.
 
 Completion and formatting requests carry the file's handle and revision when the file is open with the same extension, after the waiting edits were sent; otherwise they carry no handle, and the session started for them stays up until the extension or the feature is turned off.
+
+**Colors.** A tool with `colors = true` reports color literals, and CresoEdit draws a swatch before each one in the visible lines, shows the color under the cursor in the status bar and opens a color picker on a click or **Edit Color Under Cursor**. The [Color Picker](../extensions/color-picker/src/main.rs) is one ([manifest](../extensions/color-picker/extension.toml)). A color tool follows a file next to a problem tool, but only while **Settings → Editor → Color picker file extensions** allows its type (empty allows every file); `files = ["*"]` matches every file, so the user's list decides. No session starts while no allowed file is open. Declare `language.colors` next to `language.diagnostics` and answer every report with `Report::colors(...)`: `colors` holds every literal of the file at the request's revision, at most 8192, sorted and non-overlapping, each a non-empty range of at most 16 KiB with `rgba` bytes. `colors: null` keeps the current ones. Until the next report, an edit moves the colors after it and hides the ones it touches. CresoEdit redraws only when a report changes the colors, so reporting the same list after every edit costs nothing. Problems from a color tool are ignored; declare a second tool for them. The Color Picker reports no colors for files over 512 KiB.
+
+When the user picks a color, `language.format-color` carries `FormatColorParams { tool, literal, rgba }` with the literal's exact text. Answer `null` when it is no literal you know, or `FormattedColor { text }` in the literal's notation (one line, at most 16 KiB). CresoEdit replaces the literal as one undo step, only while the file is still at the revision of the request.
 
 ## Settings
 

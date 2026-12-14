@@ -4,7 +4,6 @@
 //!
 //! - Sidebar protocol: [`protocol::VERSION`] (`1`). Bump only for breaking request/response
 //!   changes; older add-ons that declare a lower `api_version` are rejected by the host.
-//! - Color provider protocol: [`color::VERSION`] (`2`). Same rule — host and add-on must agree.
 //! - Session protocol: [`session::VERSION`] (`1`). One long-lived process per owner exchanges
 //!   JSON lines with a capability handshake, request ids, deadlines and cancellation.
 //! - Custom editors ([`editors`]), views ([`ui`]) and language tools ([`language`]) are
@@ -26,7 +25,6 @@
 
 #![warn(missing_docs)]
 
-pub mod color;
 pub mod dialog;
 pub mod editors;
 pub mod extension;

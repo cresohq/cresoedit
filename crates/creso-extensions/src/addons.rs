@@ -40,7 +40,6 @@ use tempfile::NamedTempFile;
 use thiserror::Error;
 
 use crate::ExtensionError;
-use crate::color_api::ColorProvider;
 use crate::editor_api::{CommandError, EditorPlugin};
 
 pub use capabilities::{
@@ -70,8 +69,6 @@ pub const GITHUB_STARS: &str = "creso.github-stars";
 pub const PDF_VIEWER: &str = "creso.pdf-viewer";
 /// Stable ID shared with local Joplin installations.
 pub(crate) const JOPLIN: &str = "creso.joplin";
-/// Command exposed by the color provider.
-pub(crate) const EDIT_COLOR: &str = "edit-color-at-cursor";
 
 /// An add-on reflects the last successfully read on-disk state.
 #[derive(Debug, Clone)]
@@ -95,8 +92,6 @@ pub enum AddonRuntime {
     Extension(Arc<NativeExtension>),
     /// Sandboxed editor commands.
     Editor(EditorPlugin),
-    /// Standalone color analysis and formatting.
-    ColorPicker(ColorProvider),
 }
 
 /// Installed packages and any individual package load errors.
@@ -250,6 +245,7 @@ impl AddonStore {
             ..Inventory::default()
         };
         let mut has_color_picker = false;
+        let mut retired_color_picker = false;
         match self.directory.read_dir() {
             Ok(entries) => {
                 for entry in entries {
@@ -269,6 +265,10 @@ impl AddonStore {
                             has_color_picker |= id == COLOR_PICKER;
                             result.installed.push(addon);
                         }
+                        // A retired 1.x copy gives way to the bundled one, if there is one.
+                        Err(AddonError::Retired) if id == COLOR_PICKER && bundled.is_some() => {
+                            retired_color_picker = true;
+                        }
                         Err(error) => result.errors.push(format!("{id}: {error}")),
                     }
                 }
@@ -285,6 +285,9 @@ impl AddonStore {
                 Ok(addon) => result.installed.push(addon),
                 Err(error) => result.errors.push(format!("{COLOR_PICKER}: {error}")),
             }
+        } else if retired_color_picker {
+            let error = AddonError::Retired;
+            result.errors.push(format!("{COLOR_PICKER}: {error}"));
         }
         self.load_development(&mut result);
         result
@@ -400,9 +403,8 @@ impl AddonStore {
         if package.manifest.kind.is_native() && !allow_native {
             return Err(AddonError::NativeTrustRequired);
         }
-        if let AddonRuntime::ColorPicker(provider) = package.activate(None)? {
-            provider.scan("#ffffff")?;
-        }
+        // Compiles editor plugins and checks native payloads before the package is stored.
+        package.activate(None)?;
         fs::create_dir_all(&self.directory)?;
         let mut archive = NamedTempFile::new_in(&self.directory)?;
         archive.write_all(bytes)?;

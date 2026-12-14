@@ -154,7 +154,7 @@ impl CresoWorkspace {
             self.recolor_editor_gutter(id, cx);
         }
         if color_exts_changed {
-            self.refresh_all_color_previews(window, cx);
+            crate::language_tools::colors::refresh(self, cx);
         }
         if symbol_nav_changed {
             self.apply_symbol_navigation_setting(window, cx);
@@ -208,7 +208,7 @@ impl CresoWorkspace {
         self.sync_terminal_grid_size(window, cx);
         self.refresh_appearance(window, cx);
         if color_exts_changed {
-            self.refresh_all_color_previews(window, cx);
+            crate::language_tools::colors::refresh(self, cx);
         }
         if symbol_nav_changed {
             self.apply_symbol_navigation_setting(window, cx);

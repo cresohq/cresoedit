@@ -1,6 +1,5 @@
 //! Pure geometry, offset lookup, and channel helpers for editor color preview swatches.
 
-use creso_extensions::color_api::ColorMatch;
 use gpui_kit::component::input::{EditorState, Rope};
 use gpui_kit::{Bounds, Hsla, Pixels, Rgba, point, px, size};
 use num_traits::ToPrimitive as _;
@@ -84,13 +83,6 @@ pub(super) fn place_swatch(
     )
 }
 
-pub(super) fn color_at_offset(literals: &[ColorMatch], offset: usize) -> Option<&ColorMatch> {
-    let index = literals.partition_point(|literal| literal.range.end <= offset);
-    literals
-        .get(index)
-        .filter(|literal| literal.range.contains(&offset))
-}
-
 pub(super) fn byte_channels(color: Hsla) -> [u8; 4] {
     let rgba = Rgba::from(color);
     [rgba.r, rgba.g, rgba.b, rgba.a].map(|channel| {
@@ -107,8 +99,7 @@ mod tests {
     use gpui_kit::{Bounds, Hsla, hsla, point, px, size};
 
     use super::{
-        ColorMatch, byte_channels, color_at_offset, swatch_before_anchor, swatch_in_cell,
-        swatch_slot_byte, swatch_visual_start,
+        byte_channels, swatch_before_anchor, swatch_in_cell, swatch_slot_byte, swatch_visual_start,
     };
 
     fn hash_offset(text: &Rope) -> Option<usize> {
@@ -179,24 +170,5 @@ mod tests {
                 size(px(15.), px(15.))
             ))
         );
-    }
-
-    #[test]
-    fn finds_color_with_half_open_utf8_offsets() {
-        let colors = [
-            ColorMatch {
-                range: 3..7,
-                rgba: [255, 0, 0, 255],
-            },
-            ColorMatch {
-                range: 8..12,
-                rgba: [0, 255, 0, 255],
-            },
-        ];
-        assert!(color_at_offset(&colors, 2).is_none());
-        assert_eq!(color_at_offset(&colors, 6), colors.first());
-        assert!(color_at_offset(&colors, 7).is_none());
-        assert_eq!(color_at_offset(&colors, 8), colors.last());
-        assert!(color_at_offset(&colors, 12).is_none());
     }
 }

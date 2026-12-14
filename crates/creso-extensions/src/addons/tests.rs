@@ -7,7 +7,26 @@ use zip::write::SimpleFileOptions;
 use super::package::Package;
 use super::{AddonError, AddonKind, AddonRuntime, AddonStore, BUNDLED_COLOR_PICKER, COLOR_PICKER};
 
-const PROVIDER: &[u8] = b"#!/bin/sh\nprintf '%s' '{\"type\":\"matches\",\"colors\":[]}'\n";
+const PROVIDER: &[u8] = b"#!/bin/sh\nexit 0\n";
+/// Color Picker 1.1.0, a color provider with a protocol of its own.
+const RETIRED: &str = r#"id = "creso.color-picker"
+name = "Color Picker"
+description = "Preview and edit color literals in the editor."
+version = "1.1.0"
+api_version = 2
+kind = "color-picker"
+platform = "macos-aarch64"
+
+[[commands]]
+id = "edit-color-at-cursor"
+label = "Edit Color Under Cursor"
+"#;
+
+/// Whether `runtime` is the Color Picker 2 extension with its color tool.
+fn is_color_extension(runtime: Option<&AddonRuntime>) -> bool {
+    matches!(runtime, Some(AddonRuntime::Extension(extension))
+        if extension.language_tools().iter().any(|tool| tool.colors))
+}
 
 #[test]
 fn bundled_addon_can_be_disabled_removed_and_reinstalled() -> Result<(), AddonError> {
@@ -23,7 +42,7 @@ fn bundled_addon_can_be_disabled_removed_and_reinstalled() -> Result<(), AddonEr
             .inventory()?
             .installed
             .iter()
-            .any(|addon| { matches!(addon.runtime, Some(AddonRuntime::ColorPicker(_))) })
+            .any(|addon| is_color_extension(addon.runtime.as_ref()))
     );
     store.set_enabled(COLOR_PICKER, false)?;
     assert!(
@@ -57,17 +76,17 @@ fn installed_executables_survive_a_temp_cleanup() -> Result<(), Box<dyn std::err
         directory: dir.path().join("addons"),
         bundled_color: Some(bundled),
     };
-    let provider = store
-        .inventory()?
+    let inventory = store.inventory()?;
+    let extension = inventory
         .installed
-        .into_iter()
-        .find_map(|addon| match addon.runtime {
-            Some(AddonRuntime::ColorPicker(provider)) => Some(provider),
+        .iter()
+        .find_map(|addon| match &addon.runtime {
+            Some(AddonRuntime::Extension(extension)) => Some(extension),
             _ => None,
         })
         .ok_or("missing Color Picker")?;
-    assert_eq!(provider.scan("#ffffff")?, Vec::new());
-    let path = provider.0.path()?;
+    let binary = extension.binary();
+    let path = binary.path()?;
     let cache = dirs::cache_dir().ok_or("no cache directory")?;
     assert!(path.starts_with(cache.join("cresoedit").join("extension-bin")));
     let temp = std::env::temp_dir();
@@ -75,12 +94,10 @@ fn installed_executables_survive_a_temp_cleanup() -> Result<(), Box<dyn std::err
         assert!(!path.starts_with(&temp));
     }
     // A cleaner deletes the file; the next start extracts it again from the installed archive.
-    // (Spawned directly: macOS scans every new executable on its first start, which can take
-    // longer than the color protocol's timeout on a busy machine.)
     std::fs::remove_file(&path)?;
-    let mut command = provider.0.command()?;
+    let mut command = binary.command()?;
     command.stdout(std::process::Stdio::null());
-    assert!(provider.0.spawn(&mut command)?.wait()?.success());
+    assert!(binary.spawn(&mut command)?.wait()?.success());
     assert!(path.is_file());
     Ok(())
 }
@@ -102,15 +119,13 @@ fn failed_update_does_not_replace_installed_package() -> Result<(), AddonError> 
     assert_eq!(std::fs::read(&path)?, update);
 
     let incompatible = archive(
-        &manifest().replace("api_version = 2", "api_version = 9"),
+        &manifest().replace("api_version = 1", "api_version = 9"),
         Some(("plugin", PROVIDER)),
     )?;
     assert!(matches!(
         store.install_archive(&incompatible, None, true),
         Err(AddonError::NeedsNewerEditor(9))
     ));
-    let bad_program = archive(&manifest(), Some(("plugin", b"#!/bin/sh\nexit 1\n")))?;
-    assert!(store.install_archive(&bad_program, None, true).is_err());
     let manifest_only = archive(&manifest(), None)?;
     assert!(matches!(
         store.install_archive(&manifest_only, None, true),
@@ -130,7 +145,7 @@ fn package_validates_manifest_and_payload_kind() -> Result<(), AddonError> {
     let manifest = manifest();
     let parsed = Package::read(&archive(&manifest, Some(("plugin", PROVIDER)))?)?;
     assert_eq!(parsed.manifest.id, COLOR_PICKER);
-    assert_eq!(parsed.manifest.kind, AddonKind::ColorPicker);
+    assert_eq!(parsed.manifest.kind, AddonKind::Extension);
     parsed.check_compatibility()?;
 
     let bad_manifest = manifest.replace(COLOR_PICKER, "creso.ColorPicker");
@@ -168,9 +183,61 @@ fn catalog_manifest_mismatch_leaves_no_installed_package() -> Result<(), AddonEr
 }
 
 #[test]
+fn color_picker_one_is_retired_and_gives_way_to_the_bundled_copy() -> Result<(), AddonError> {
+    let retired = RETIRED.replace("macos-aarch64", &super::host_platform());
+    let parsed = super::package::parse_manifest(&retired)?;
+    assert_eq!(
+        parsed.incompatibility(),
+        Some(super::Incompatibility::Retired)
+    );
+    let package = Package::read(&archive(&retired, Some(("plugin", PROVIDER)))?)?;
+    assert!(matches!(package.activate(None), Err(AddonError::Retired)));
+    // Only the Color Picker may use the old kind.
+    let other = retired.replace(COLOR_PICKER, "example.colors");
+    assert!(super::package::parse_manifest(&other).is_err());
+
+    let dir = tempdir()?;
+    let bundled = dir.path().join("bundled.zip");
+    std::fs::write(&bundled, archive(&manifest(), Some(("plugin", PROVIDER)))?)?;
+    let addons = dir.path().join("addons");
+    std::fs::create_dir_all(&addons)?;
+    let installed = addons.join(format!("{COLOR_PICKER}.zip"));
+    std::fs::write(&installed, archive(&retired, Some(("plugin", PROVIDER)))?)?;
+    let store = AddonStore {
+        directory: addons,
+        bundled_color: Some(bundled),
+    };
+    let inventory = store.inventory()?;
+    assert_eq!(inventory.errors, Vec::<String>::new());
+    let [addon] = inventory.installed.as_slice() else {
+        return Err(AddonError::Invalid("expected the bundled Color Picker"));
+    };
+    assert_eq!(addon.manifest.version.to_string(), "2.0.0");
+    assert!(is_color_extension(addon.runtime.as_ref()));
+    assert!(installed.exists(), "nothing is deleted");
+
+    // Without a bundled copy the retired one is reported.
+    let store = AddonStore {
+        bundled_color: None,
+        ..store
+    };
+    let inventory = store.inventory()?;
+    assert!(inventory.installed.is_empty());
+    assert!(
+        inventory
+            .errors
+            .iter()
+            .any(|error| error.starts_with(COLOR_PICKER) && error.contains("no longer supported"))
+    );
+    Ok(())
+}
+
+#[test]
 #[ignore = "requires CRESO_COLOR_PICKER_ZIP from scripts/package-color-picker.sh"]
-fn real_color_picker_package_scans_and_preserves_notation() -> Result<(), Box<dyn std::error::Error>>
+fn real_color_picker_package_reports_and_formats_colors() -> Result<(), Box<dyn std::error::Error>>
 {
+    use crate::language_tools::{DocumentInfo, LanguageTools};
+
     let zip = std::env::var_os("CRESO_COLOR_PICKER_ZIP").ok_or("missing ZIP path")?;
     let dir = tempdir()?;
     let store = AddonStore {
@@ -179,29 +246,51 @@ fn real_color_picker_package_scans_and_preserves_notation() -> Result<(), Box<dy
     };
     store.install_trusted_local(std::path::Path::new(&zip))?;
     let inventory = store.inventory()?;
-    let Some(AddonRuntime::ColorPicker(provider)) = inventory
+    let Some(AddonRuntime::Extension(extension)) = inventory
         .installed
         .first()
         .and_then(|addon| addon.runtime.as_ref())
     else {
-        return Err("standalone provider is missing".into());
+        return Err("the Color Picker extension is missing".into());
     };
+    let tools = LanguageTools::new(
+        1,
+        COLOR_PICKER,
+        extension.session_program(),
+        extension.language_tools(),
+        std::sync::Arc::default(),
+    )?;
+    let found = tools
+        .color_tool_for("theme.css", "css")
+        .ok_or("no color tool for CSS")?;
     let original = "é #0f0 rgba(1, 2, 3, 0.5)";
-    let colors = provider.scan_document(original)?;
+    let info = DocumentInfo {
+        path: "/theme.css".into(),
+        language: "css".into(),
+    };
+    let report = tools.open(7, &found.tool, &info, 1, &original.into(), None)?;
+    let colors = report.colors.ok_or("expected colors")?;
     assert_eq!(colors.len(), 2);
     let first = colors.first().ok_or("missing color")?;
     assert_eq!(first.rgba, [0, 255, 0, 255]);
     assert_eq!(original.get(first.range.clone()), Some("#0f0"));
+    let format = |literal: &str, rgba| {
+        tools.format_color(
+            7,
+            1,
+            &creso_extension_api::language::FormatColorParams {
+                tool: found.tool.clone(),
+                literal: literal.into(),
+                rgba,
+            },
+        )
+    };
+    assert_eq!(format("#0f0", [255, 0, 0, 255])?.as_deref(), Some("#f00"));
     assert_eq!(
-        provider.format("#0f0", [255, 0, 0, 255])?.as_deref(),
-        Some("#f00")
-    );
-    assert_eq!(
-        provider
-            .format("rgba(1, 2, 3, 0.5)", [255, 0, 0, 128])?
-            .as_deref(),
+        format("rgba(1, 2, 3, 0.5)", [255, 0, 0, 128])?.as_deref(),
         Some("rgba(255, 0, 0, 0.502)")
     );
+    tools.stop();
     Ok(())
 }
 

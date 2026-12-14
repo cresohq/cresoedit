@@ -189,13 +189,13 @@ impl CresoWorkspace {
         let color_ext_sub = cx.subscribe_in(
             &color_picker_extensions_input,
             window,
-            |this, state, event: &InputEvent, window, cx| {
+            |this, state, event: &InputEvent, _window, cx| {
                 if matches!(event, InputEvent::Change | InputEvent::PressEnter { .. }) {
                     let raw = state.read(cx).value().to_string();
                     let next = AppConfig::parse_extension_list(&raw);
                     if this.config.color_picker_extensions != next {
                         this.config.color_picker_extensions = next;
-                        this.refresh_all_color_previews(window, cx);
+                        crate::language_tools::colors::refresh(this, cx);
                         this.persist_config_async(cx);
                         cx.notify();
                     }

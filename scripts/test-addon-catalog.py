@@ -142,6 +142,25 @@ def image_editor(version, kind):
     return {"manifest": manifest, "sha256": "b" * 64}
 
 
+def color_picker(version):
+    manifest = {
+        "id": "creso.color-picker",
+        "name": "Color Picker",
+        "description": "",
+        "version": version,
+        "platform": "macos-aarch64",
+    }
+    if version.startswith("1."):
+        manifest.update(api_version=2, kind="color-picker")
+    else:
+        manifest.update(
+            api_version=1,
+            kind="extension",
+            language_tools=[{"id": "colors", "files": ["*"], "text": "full", "colors": True}],
+        )
+    return {"manifest": manifest, "sha256": "a" * 64}
+
+
 def empty():
     return {"schema": 1, "releases": []}
 
@@ -351,6 +370,24 @@ class MergeTests(unittest.TestCase):
         catalog = signer["merge"](empty(), [grid])
         self.assertEqual(catalog["extensions"], [grid])
         self.assertNotIn("canvas_extensions", catalog)
+
+    def test_extensions_with_language_tools_are_hidden_from_older_clients(self):
+        old = color_picker("1.1.0")
+        new = color_picker("2.0.0")
+        catalog = signer["merge"](empty(), [old, new, language()])
+        self.assertEqual(catalog["language_tool_extensions"], [new])
+        self.assertNotIn(new, catalog.get("extensions", []))
+        self.assertNotIn("credential_extensions", catalog)
+        self.assertIn(old, catalog["releases"])
+        again = signer["merge"](copy.deepcopy(catalog), [])
+        self.assertEqual(again, catalog)
+        self.assertEqual(signer["asset_name"](again, new), "creso.color-picker-2.0.0.zip")
+        # A credential prompt wins: such a package needs the newest host anyway.
+        both = joplin("2.1.0", "extension", True)
+        both["manifest"]["language_tools"] = new["manifest"]["language_tools"]
+        catalog = signer["merge"](catalog, [both])
+        self.assertEqual(catalog["credential_extensions"], [both])
+        self.assertEqual(catalog["language_tool_extensions"], [new])
 
     def test_asset_names(self):
         catalog = signer["merge"](empty(), [

@@ -58,8 +58,6 @@ pub(crate) struct EditorSlot {
     pub(super) selection_occurrences: SelectionOccurrences,
     pub(crate) head_text: Option<Arc<str>>,
     pub(crate) git_blame: Option<crate::git_blame::EditorBlameCache>,
-    pub(crate) color_previews: Vec<creso_extensions::color_api::ColorMatch>,
-    pub(crate) color_preview_task: Option<gpui_kit::Task<()>>,
     pub(super) analysis_task: Option<gpui_kit::Task<()>>,
     /// Symbols from the last background analysis, shared with the Outline panel.
     pub(crate) cached_symbols: Arc<[creso_projects::SymbolDef]>,
@@ -80,6 +78,8 @@ pub(crate) struct EditorSlot {
     pub(crate) inline_edit: Option<crate::inline_edit::InlineEdit>,
     /// The extension language tool that follows this file, if one matches it.
     pub(crate) language: Option<crate::language_tools::EditorTools>,
+    /// The color tool that follows this editor, while the color allowlist allows its file.
+    pub(crate) color_tools: Option<crate::language_tools::EditorTools>,
     _subscription: Subscription,
     _edits_subscription: Subscription,
     _selection_observe: Subscription,
@@ -175,8 +175,6 @@ impl CresoWorkspace {
                 selection_occurrences,
                 head_text: None,
                 git_blame: None,
-                color_previews: Vec::new(),
-                color_preview_task: None,
                 analysis_task: None,
                 cached_symbols: Arc::from([]),
                 revision: 0,
@@ -191,6 +189,7 @@ impl CresoWorkspace {
                 restored_scroll_top: None,
                 inline_edit: None,
                 language: None,
+                color_tools: None,
                 _subscription: subscription,
                 _edits_subscription: edits_subscription,
                 _selection_observe: selection_observe,
@@ -202,7 +201,6 @@ impl CresoWorkspace {
         self.schedule_editor_analysis(doc_id, initial_rope, Duration::ZERO, window, cx);
         self.refresh_editor_gutter_async(doc_id, window, cx);
         self.refresh_editor_blame_async(doc_id, window, cx);
-        self.refresh_color_previews(doc_id, window, cx);
         self.resolve_editorconfig(doc_id, window, cx);
         super::custom_editor::text_tabs::attach(self, doc_id, focus_editor, window, cx);
         crate::language_tools::attach(self, doc_id, cx);
@@ -258,12 +256,6 @@ impl CresoWorkspace {
                 for (edit, rope_after) in event.edits() {
                     slot.line_feeds
                         .record_edit(rope_after, edit.start_byte, edit.new_end_byte);
-                    crate::color_preview::shift_color_matches(
-                        &mut slot.color_previews,
-                        edit.start_byte,
-                        edit.old_end_byte,
-                        edit.new_end_byte,
-                    );
                 }
                 crate::inline_edit::follow_edits(slot, event.edits(), cx);
                 crate::language_tools::follow_edits(this, doc_id, event, cx);
@@ -336,22 +328,19 @@ impl CresoWorkspace {
         let preview_pinned = is_dirty && self.pin_edited_preview(doc_id, cx);
         self.schedule_editor_analysis(doc_id, updated_text, EDITOR_ANALYSIS_DEBOUNCE, window, cx);
         self.refresh_selection_occurrences(doc_id, cx);
-        let had_swatches = self.has_color_previews(doc_id);
-        self.rescan_color_previews(doc_id, window, cx);
         self.autosave_or_back_up(doc_id, window, cx);
         // The title (and session snapshot) only depend on the dirty marker, not on the text.
         if was_dirty != is_dirty {
             self.update_window_title(window, cx);
         }
         // Panes redraw from their editor's own notification. Notify the workspace only for what
-        // it renders itself: the tab's unsaved marker, a pinned preview tab, a Markdown preview of
-        // this document, or swatches dropped because the buffer outgrew the preview limit.
+        // it renders itself: the tab's unsaved marker, a pinned preview tab, or a Markdown preview
+        // of this document. Color swatches redraw when the color tool's report arrives.
         // Notifying on every keystroke would rebuild every pane and the status bar model. With
         // instant autosave the document turns dirty on every keystroke and clean again when the
         // save lands, but the marker stays hidden, so that alone is no reason to notify.
-        let swatches_cleared = had_swatches && !self.has_color_previews(doc_id);
         let markdown_preview_synced = self.sync_markdown_previews_for_source(doc_id, cx);
-        if dirty_marker_changed || preview_pinned || swatches_cleared || markdown_preview_synced {
+        if dirty_marker_changed || preview_pinned || markdown_preview_synced {
             cx.notify();
         }
     }
@@ -371,12 +360,6 @@ impl CresoWorkspace {
             self.save_active_project_session(cx);
         }
         pinned
-    }
-
-    fn has_color_previews(&self, doc_id: DocumentId) -> bool {
-        self.editors
-            .get(&doc_id)
-            .is_some_and(|slot| !slot.color_previews.is_empty())
     }
 
     /// Runs symbol extraction, Git gutter/blame diffs, and URL link scanning off the UI thread

@@ -7,7 +7,7 @@ mod remote_badge;
 mod render;
 
 use creso_core::DocumentId;
-use creso_extensions::color_api::ColorMatch;
+use creso_extension_api::language::ColorDecoration;
 use gpui_kit::component::input::EditorState;
 use gpui_kit::{App, AppContext, Context, Entity, Subscription, WeakEntity, Window};
 
@@ -94,7 +94,7 @@ impl WorkspaceStatus {
 #[derive(Default, PartialEq, Eq)]
 struct CursorStatus {
     position: Option<(u32, u32)>,
-    color: Option<(DocumentId, ColorMatch)>,
+    color: Option<(DocumentId, ColorDecoration)>,
 }
 
 impl CursorStatus {

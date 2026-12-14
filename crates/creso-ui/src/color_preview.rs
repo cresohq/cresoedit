@@ -2,8 +2,9 @@
 //!
 //! # Layout strategy (host-side, until gpui-kit has space-taking inlays)
 //!
-//! The color-picker **extension** only scans/formats literals. Chips are drawn
-//! by the host. True before-content inlays are not in gpui-kit yet, so we
+//! The Color Picker **extension** is a color language tool: it reports the
+//! literals (see [`crate::language_tools::colors`]) and formats picked colors.
+//! Chips are drawn by the host. True before-content inlays are not in gpui-kit yet, so we
 //! reserve the measured whitespace cell immediately before a quoted (or bare)
 //! color — typically the space in `: "#rrggbb"` — and paint the chip inside
 //! that cell. Quote and hex stay fully visible; overlap with the color string
@@ -12,13 +13,10 @@
 //!
 //! Clicking opens a centered draft panel; Save writes the buffer, Cancel discards.
 
-mod shift;
 mod swatch;
 
-use std::time::Duration;
-
 use creso_core::DocumentId;
-use creso_extensions::color_api::ColorMatch;
+use creso_extension_api::language::ColorDecoration;
 use gpui_kit::base::HslaSliders;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::color_picker::ColorPickerState;
@@ -33,17 +31,17 @@ use gpui_kit::{
 };
 
 use crate::actions::EditColorAtCursor;
+use crate::language_tools::colors::{self as color_tools, color_at};
 use crate::modals::{ActiveModal, modal_backdrop};
 use crate::workspace::{CresoWorkspace, render_cx::RenderCx};
-pub(crate) use shift::shift_color_matches;
-use swatch::{byte_channels, color_at_offset, place_swatch};
+use swatch::{byte_channels, place_swatch};
 
 /// Discrete stops used to paint rainbow / lightness tracks behind HSLA sliders.
 const SLIDER_TRACK_STEPS: u8 = 48;
 
 /// Converts a detected literal into a GPUI color.
 #[must_use]
-pub(crate) fn literal_to_hsla(lit: &ColorMatch) -> Hsla {
+pub(crate) fn literal_to_hsla(lit: &ColorDecoration) -> Hsla {
     let [red, green, blue, alpha] = lit.rgba;
     Rgba {
         r: f32::from(red) / 255.0,
@@ -414,85 +412,12 @@ impl CresoWorkspace {
         self.open_color_picker_at_cursor(doc_id, window, cx);
     }
 
-    /// Returns `true` when the Color Picker add-on is enabled and allowed for `doc_id`'s path.
+    /// Returns `true` when a color tool follows `doc_id`: an enabled color extension handles its
+    /// file and the color allowlist allows it.
     pub(crate) fn color_picker_enabled_for_doc(&self, doc_id: DocumentId) -> bool {
-        self.color_picker_enabled()
-            && self
-                .tabs
-                .document(doc_id)
-                .is_some_and(|doc| self.config.color_picker_enabled_for_path(doc.path()))
-    }
-
-    pub(crate) fn refresh_color_previews(
-        &mut self,
-        doc_id: DocumentId,
-        window: &Window,
-        cx: &Context<'_, Self>,
-    ) {
-        if let Some(slot) = self.editors.get_mut(&doc_id) {
-            slot.color_previews.clear();
-        }
-        self.rescan_color_previews(doc_id, window, cx);
-    }
-
-    /// Rescans after an edit. Swatches already shifted by the edit stay visible meanwhile.
-    pub(crate) fn rescan_color_previews(
-        &mut self,
-        doc_id: DocumentId,
-        window: &Window,
-        cx: &Context<'_, Self>,
-    ) {
-        let allowed_for_doc = self.color_picker_enabled_for_doc(doc_id);
-        let provider = allowed_for_doc
-            .then(|| self.color_provider().cloned())
-            .flatten();
-        let generation = self.addon_generation();
-        let Some(slot) = self.editors.get_mut(&doc_id) else {
-            return;
-        };
-        slot.color_preview_task = None;
-        let snapshot = slot.state.read(cx).text().clone();
-        let Some(provider) =
-            provider.filter(|_| snapshot.len() <= creso_core::MAX_COLOR_PREVIEW_BYTES)
-        else {
-            slot.color_previews.clear();
-            return;
-        };
-        let state = slot.state.downgrade();
-        let revision = slot.revision;
-        slot.color_preview_task = Some(cx.spawn_in(window, async move |this, cx| {
-            let executor = cx.background_executor();
-            executor.timer(Duration::from_millis(80)).await;
-            let colors = executor
-                .spawn(async move {
-                    let mut found = provider.scan_document(&snapshot.to_string())?;
-                    found.sort_by_key(|c| c.range.start);
-                    Ok::<_, creso_extensions::ExtensionError>(found)
-                })
-                .await;
-            let _ = this.update(cx, |ws, cx| {
-                if ws.addon_generation() != generation {
-                    return;
-                }
-                if let Some(slot) = ws.editors.get_mut(&doc_id)
-                    && slot.revision == revision
-                    && state.upgrade().as_ref() == Some(&slot.state)
-                {
-                    match colors {
-                        Ok(colors) => slot.color_previews = colors,
-                        Err(error) => tracing::warn!(%error, "Color scan failed"),
-                    }
-                    cx.notify();
-                }
-            });
-        }));
-    }
-
-    pub(crate) fn refresh_all_color_previews(&mut self, window: &Window, cx: &Context<'_, Self>) {
-        let documents: Vec<_> = self.editors.keys().copied().collect();
-        for doc_id in documents {
-            self.refresh_color_previews(doc_id, window, cx);
-        }
+        self.editors
+            .get(&doc_id)
+            .is_some_and(|slot| slot.color_tools.is_some())
     }
 
     pub(crate) fn open_color_picker_at_cursor(
@@ -508,7 +433,7 @@ impl CresoWorkspace {
             return;
         };
         let editor = slot.state.read(cx);
-        let Some(lit) = color_at_offset(&slot.color_previews, editor.cursor()).cloned() else {
+        let Some(lit) = color_at(slot, editor.cursor()).cloned() else {
             self.set_info("No color under cursor");
             cx.notify();
             return;
@@ -519,7 +444,7 @@ impl CresoWorkspace {
     pub(crate) fn open_color_picker_for_literal(
         &mut self,
         doc_id: DocumentId,
-        lit: ColorMatch,
+        lit: ColorDecoration,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
@@ -576,40 +501,48 @@ impl CresoWorkspace {
             .read(cx)
             .displayed_color()
             .or_else(|| picker.read(cx).value());
-        let provider = self.color_provider().cloned();
         let Some(slot) = self.editors.get(&doc_id) else {
             self.dismiss_modal(window, cx);
             return;
         };
         let editor = slot.state.downgrade();
-        let generation = self.addon_generation();
         self.dismiss_modal(window, cx);
-        let (Some(color), Some(provider)) = (color, provider) else {
+        let Some(color) = color else {
+            return;
+        };
+        let Some((tool, reply)) =
+            color_tools::format_color(self, doc_id, literal, byte_channels(color))
+        else {
+            // The allowlist or the extension changed while the picker was open.
+            self.set_info("No color extension follows this file any longer");
+            cx.notify();
             return;
         };
         cx.spawn_in(window, async move |this, cx| {
-            let result = cx
-                .background_executor()
-                .spawn(async move { provider.format(&literal, byte_channels(color)) })
-                .await;
+            let result = reply
+                .recv()
+                .await
+                .unwrap_or_else(|_| Err("The extension stopped".into()));
             let _ = this.update_in(cx, |ws, window, cx| {
-                if ws.addon_generation() != generation {
+                let Some(slot) = ws.editors.get(&doc_id) else {
+                    return;
+                };
+                // The extension was turned off or replaced meanwhile.
+                if color_tools::tool_ref(slot) != Some(tool) {
                     return;
                 }
-                let Some(slot) = ws.editors.get(&doc_id).filter(|slot| {
-                    slot.revision == revision && editor.upgrade().as_ref() == Some(&slot.state)
-                }) else {
+                if slot.revision != revision || editor.upgrade().as_ref() != Some(&slot.state) {
                     ws.set_info("The color could not be changed because the document was edited");
                     cx.notify();
                     return;
-                };
+                }
                 match result {
                     Ok(Some(text)) => slot.state.update(cx, |editor, cx| {
                         editor.set_selected_range(range, cx);
                         editor.replace(SharedString::from(text), window, cx);
                     }),
-                    Ok(None) => ws.set_info("The add-on could not format this color"),
-                    Err(error) => ws.set_error(error.to_string()),
+                    Ok(None) => ws.set_info("The extension could not format this color"),
+                    Err(error) => ws.set_error(error),
                 }
                 cx.notify();
             });
@@ -623,9 +556,7 @@ impl CresoWorkspace {
         doc_id: DocumentId,
         cx: &RenderCx<'_>,
     ) -> Option<AnyElement> {
-        if !self.color_picker_enabled_for_doc(doc_id)
-            || self.editors.get(&doc_id)?.color_previews.is_empty()
-        {
+        if color_tools::colors_of(self.editors.get(&doc_id)?).is_none_or(<[_]>::is_empty) {
             return None;
         }
         let workspace = cx.weak_entity();
@@ -644,17 +575,17 @@ impl CresoWorkspace {
                     let viewport = bounds.intersect(&editor.input_bounds());
                     let border = cx.theme().border;
                     let text = editor.text();
-                    let visible: Vec<_> = crate::editor_urls::visible_editor_slice(
-                        editor,
-                        &slot.color_previews,
-                        |literal| &literal.range,
-                    )
-                    .iter()
-                    .filter_map(|literal| {
-                        place_swatch(editor, text, viewport, literal.range.start)
-                            .map(|swatch| (swatch, literal.clone()))
-                    })
-                    .collect();
+                    let colors = color_tools::colors_of(slot).unwrap_or_default();
+                    let visible: Vec<_> =
+                        crate::editor_urls::visible_editor_slice(editor, colors, |literal| {
+                            &literal.range
+                        })
+                        .iter()
+                        .filter_map(|literal| {
+                            place_swatch(editor, text, viewport, literal.range.start)
+                                .map(|swatch| (swatch, literal.clone()))
+                        })
+                        .collect();
 
                     visible
                         .into_iter()
@@ -729,14 +660,14 @@ impl CresoWorkspace {
         .into_any_element()
     }
 
-    pub(crate) fn active_color_under_cursor(&self, cx: &App) -> Option<(DocumentId, ColorMatch)> {
+    pub(crate) fn active_color_under_cursor(
+        &self,
+        cx: &App,
+    ) -> Option<(DocumentId, ColorDecoration)> {
         let doc_id = self.active_focused_doc_id()?;
-        if !self.color_picker_enabled_for_doc(doc_id) {
-            return None;
-        }
         let slot = self.editors.get(&doc_id)?;
         let editor = slot.state.read(cx);
-        let lit = color_at_offset(&slot.color_previews, editor.cursor())?;
+        let lit = color_at(slot, editor.cursor())?;
         Some((doc_id, lit.clone()))
     }
 }

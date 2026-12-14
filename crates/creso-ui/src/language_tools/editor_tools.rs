@@ -1,5 +1,5 @@
-//! What one editor keeps for its language tool: the problems, the edits waiting for the next
-//! message, and the decorations that draw the problems.
+//! What one editor keeps for a language tool: the problems or colors, the edits waiting for the
+//! next message, and the decorations that draw the problems.
 
 use std::ops::Range;
 use std::rc::Rc;
@@ -7,10 +7,10 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use creso_core::Rope;
-use creso_extension_api::language::{Severity, TextScope};
+use creso_extension_api::language::{Report, Severity, TextScope};
 use creso_extensions::editors::TextDelta;
 use creso_extensions::language_tools::{
-    DocumentDiagnostics, LanguageTools, PendingChanges, Throttle, Update,
+    DocumentColors, DocumentDiagnostics, LanguageTools, PendingChanges, Throttle, Update,
 };
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::input::{
@@ -24,14 +24,20 @@ use super::worker::Command;
 /// Rows above and below the viewport that visible-range tools also receive.
 const VISIBLE_MARGIN: usize = 40;
 
-/// The language tool state of one editor. Dropping it tells the extension the file closed.
+/// The state of one editor for one language tool. Dropping it tells the extension the file
+/// closed.
 pub(crate) struct EditorTools {
     pub(super) document: u64,
     pub(super) host: Arc<LanguageTools>,
     pub(super) extension: Arc<str>,
     commands: async_channel::Sender<Command>,
     scope: TextScope,
+    /// The problems, and the document's revision for every tool.
     pub(crate) diagnostics: DocumentDiagnostics,
+    /// The color literals, for a color tool.
+    pub(crate) colors: DocumentColors,
+    /// Id of the `[[language_tools]]` entry, sent with color requests.
+    pub(super) tool: String,
     pending: PendingChanges,
     throttle: Throttle,
     pub(super) flush: Option<Task<()>>,
@@ -41,8 +47,8 @@ pub(crate) struct EditorTools {
     length: usize,
     /// Byte range of the visible lines last sent to a visible-range tool.
     pub(super) visible: Option<Range<usize>>,
-    text_marks: TextDecorationCollection,
-    gutter_marks: GutterDecorationCollection,
+    /// Underlines and gutter marks of the problems; color tools draw none.
+    marks: Option<(TextDecorationCollection, GutterDecorationCollection)>,
     pub(super) fixes: Option<Rc<super::fixes::FixProvider>>,
     pub(super) scroll: Option<Subscription>,
 }
@@ -55,15 +61,20 @@ pub(super) struct Attach {
     pub(super) commands: async_channel::Sender<Command>,
     pub(super) scope: TextScope,
     pub(super) length: usize,
+    pub(super) tool: String,
+    /// A color tool: it reports colors, and its problems are ignored.
+    pub(super) colors: bool,
 }
 
 impl EditorTools {
     pub(super) fn new(attach: Attach, editor: &Entity<EditorState>, cx: &mut App) -> Self {
-        let (text_marks, gutter_marks) = editor.update(cx, |editor, cx| {
-            (
-                editor.create_decorations_collection(Vec::new(), cx),
-                editor.create_gutter_decorations_collection(Vec::new(), cx),
-            )
+        let marks = (!attach.colors).then(|| {
+            editor.update(cx, |editor, cx| {
+                (
+                    editor.create_decorations_collection(Vec::new(), cx),
+                    editor.create_gutter_decorations_collection(Vec::new(), cx),
+                )
+            })
         });
         Self {
             document: attach.document,
@@ -72,14 +83,15 @@ impl EditorTools {
             commands: attach.commands,
             scope: attach.scope,
             diagnostics: DocumentDiagnostics::new(1),
+            colors: DocumentColors::default(),
+            tool: attach.tool,
             pending: PendingChanges::default(),
             throttle: Throttle::default(),
             flush: None,
             saved: None,
             length: attach.length,
             visible: None,
-            text_marks,
-            gutter_marks,
+            marks,
             fixes: None,
             scroll: None,
         }
@@ -103,6 +115,7 @@ impl EditorTools {
             let range = edit.start_byte..edit.old_end_byte;
             let new_len = edit.new_end_byte.saturating_sub(edit.start_byte);
             self.diagnostics.edit(&range, new_len);
+            self.colors.edit(&range, new_len);
             self.pending.push(TextDelta {
                 range,
                 new_end: edit.new_end_byte,
@@ -125,6 +138,7 @@ impl EditorTools {
         self.length = text.len();
         let revision = self.diagnostics.revision().wrapping_add(1);
         self.diagnostics = DocumentDiagnostics::new(revision);
+        self.colors.clear();
         self.throttle.changed(now)
     }
 
@@ -155,9 +169,34 @@ impl EditorTools {
         Some(self.pending.take(revision, text, self.visible.clone()))
     }
 
+    /// Whether this is a color tool.
+    pub(crate) const fn is_color_tool(&self) -> bool {
+        self.marks.is_none()
+    }
+
+    /// Takes a report for `revision`: the colors of a color tool, the problems of any other.
+    /// Returns whether what the editor shows changed; reports for an older revision change
+    /// nothing.
+    pub(super) fn accept(&mut self, revision: u64, mut report: Report) -> bool {
+        if revision != self.diagnostics.revision() {
+            return false;
+        }
+        if self.is_color_tool() {
+            return report
+                .colors
+                .take()
+                .is_some_and(|colors| self.colors.replace(colors));
+        }
+        report.colors = None;
+        self.diagnostics.accept(revision, report)
+    }
+
     /// Draws the current problems: underlines and gutter marks. The editor moves them along with
     /// later edits and paints only the visible ones.
     pub(super) fn redraw(&self, cx: &mut App) {
+        let Some((text_marks, gutter_marks)) = &self.marks else {
+            return;
+        };
         let mut items: Vec<_> = self.diagnostics.items().iter().collect();
         // Errors paint last, over warnings on the same line.
         items.sort_by_key(|item| std::cmp::Reverse(item.severity));
@@ -179,14 +218,16 @@ impl EditorTools {
             ));
             marks.push(GutterDecoration::new(range).with_color(color));
         }
-        self.text_marks.set(underlines, cx);
-        self.gutter_marks.set(marks, cx);
+        text_marks.set(underlines, cx);
+        gutter_marks.set(marks, cx);
     }
 
     /// Removes the decorations and the quick fix provider, for an editor that stays open.
     pub(super) fn clear(&self, editor: &Entity<EditorState>, cx: &mut App) {
-        self.text_marks.clear(cx);
-        self.gutter_marks.dispose(cx);
+        if let Some((text_marks, gutter_marks)) = &self.marks {
+            text_marks.clear(cx);
+            gutter_marks.dispose(cx);
+        }
         if let Some(provider) = &self.fixes {
             super::fixes::remove_provider(editor, provider, cx);
         }

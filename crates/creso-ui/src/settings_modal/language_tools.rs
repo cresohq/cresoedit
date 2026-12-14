@@ -30,12 +30,13 @@ pub(super) fn add_rows(
                 "hover",
                 "completion",
                 "format",
+                "color",
             ],
             |label| {
                 let enabled = ws.config.extension_language_tools;
                 ws.render_setting_row(
                     label,
-                    "Let installed extensions check open files and offer problems, hover text, quick fixes, completions, and formatting",
+                    "Let installed extensions check open files and offer problems, hover text, quick fixes, completions, formatting, and color swatches",
                     CresoWorkspace::render_pill_choice(
                         "settings-extension-language-tools",
                         if enabled { "On" } else { "Off" },

@@ -1,14 +1,17 @@
 //! A language tool for the tests: mirrors full-text documents and reports every `TODO` with a fix
 //! that replaces it by `DONE`. Hovers answer with the offset. Opening a file named `crash.txt`
 //! ends the process. Completions offer `TODO` and `DONE` for the word before the cursor (after
-//! 1 s for `slow.txt`); formatting removes trailing spaces.
+//! 1 s for `slow.txt`); formatting removes trailing spaces. In `.css` files every `#` with three
+//! hex digits is reported as a color; picked colors come back as `#rrggbb`, except for the
+//! literal `#bad`, which gets an answer with a line break.
 
 use std::collections::HashMap;
 
 use creso_extension_api::editors::Replacement;
 use creso_extension_api::language::{
-    self, ChangedParams, CompleteParams, CompletionItem, Completions, Diagnostic, Fix,
-    FormatParams, Formatted, Hover, HoverParams, OpenedParams, Report, Severity, method,
+    self, ChangedParams, ColorDecoration, CompleteParams, CompletionItem, Completions, Diagnostic,
+    Fix, FormatColorParams, FormatParams, Formatted, FormattedColor, Hover, HoverParams,
+    OpenedParams, Report, Severity, method,
 };
 use creso_extension_api::session::{self, Context, Handle, Incoming, Reply, Service};
 
@@ -19,6 +22,38 @@ struct Lint {
 
 fn reply(value: &impl serde::Serialize) -> Reply {
     serde_json::to_value(value).map_or_else(|error| Reply::Error(error.to_string()), Reply::Value)
+}
+
+/// Colors of a `.css` file, problems of every other file.
+fn report_for(path: &str, text: &str) -> Report {
+    if !std::path::Path::new(path)
+        .extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("css"))
+    {
+        return report(text);
+    }
+    let colors = text
+        .match_indices('#')
+        .filter(|(start, _)| {
+            text.get(start + 1..start + 4)
+                .is_some_and(|digits| digits.chars().all(|c| c.is_ascii_hexdigit()))
+        })
+        .map(|(start, _)| ColorDecoration {
+            range: start..start + 4,
+            rgba: [255, 255, 255, 255],
+        })
+        .collect();
+    Report::colors(colors)
+}
+
+fn format_color(params: &FormatColorParams) -> Option<FormattedColor> {
+    let [red, green, blue, _] = params.rgba;
+    let text = match params.literal.as_str() {
+        "#bad" => "#bad\n".to_owned(),
+        literal if literal.starts_with('#') => format!("#{red:02x}{green:02x}{blue:02x}"),
+        _ => return None,
+    };
+    Some(FormattedColor { text })
 }
 
 fn report(text: &str) -> Report {
@@ -84,6 +119,7 @@ impl Lint {
         match request.method.as_str() {
             method::COMPLETE => return Ok(reply(&complete(&params(request)?))),
             method::FORMAT => return Ok(reply(&format(&params(request)?))),
+            method::FORMAT_COLOR => return Ok(reply(&format_color(&params(request)?))),
             _ => {}
         }
         let handle = request
@@ -97,7 +133,7 @@ impl Lint {
                     std::panic::resume_unwind(Box::new("crash requested"));
                 }
                 let text = opened.text.unwrap_or_default();
-                let answer = reply(&report(&text));
+                let answer = reply(&report_for(&opened.path, &text));
                 self.documents.insert(handle, text);
                 Ok(answer)
             }
@@ -147,6 +183,7 @@ fn main() -> std::io::Result<()> {
             language::HOVER_CAPABILITY,
             language::COMPLETION_CAPABILITY,
             language::FORMATTING_CAPABILITY,
+            language::COLORS_CAPABILITY,
         ],
         Lint::default(),
     )

@@ -1,6 +1,6 @@
-use std::borrow::Cow;
-
-use creso_extension_api::color::{self, ColorMatch, ColorRequest, ColorResponse};
+use creso_extension_api::language::{
+    COLORS_CAPABILITY, ColorDecoration, FormatColorParams, FormattedColor, Report, method,
+};
 use creso_extension_api::protocol::{self, Action, Item, ItemKind, Request, Response};
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
@@ -125,34 +125,30 @@ fn omitted_document_response_flags_default_to_false() -> Result<(), serde_json::
 }
 
 #[test]
-fn color_messages_keep_their_version_two_format() -> Result<(), serde_json::Error> {
-    assert_eq!(color::VERSION, 2);
+fn language_tool_colors_use_the_documented_wire_format() -> Result<(), serde_json::Error> {
     assert_wire(
-        &ColorRequest::Scan {
-            text: Cow::Borrowed("é #abc"),
-        },
-        &json!({"type": "scan", "text": "é #abc"}),
+        &Report::colors(vec![ColorDecoration {
+            range: 3..7,
+            rgba: [170, 187, 204, 255],
+        }]),
+        &json!({"colors": [{"range": {"start": 3, "end": 7}, "rgba": [170, 187, 204, 255]}]}),
     )?;
     assert_wire(
-        &ColorRequest::Format {
-            literal: Cow::Borrowed("#abc"),
+        &FormatColorParams {
+            tool: "colors".into(),
+            literal: "#abc".into(),
             rgba: [0, 1, 2, 255],
         },
-        &json!({"type": "format", "literal": "#abc", "rgba": [0, 1, 2, 255]}),
+        &json!({"tool": "colors", "literal": "#abc", "rgba": [0, 1, 2, 255]}),
     )?;
     assert_wire(
-        &ColorResponse::Matches {
-            colors: vec![ColorMatch {
-                range: 3..7,
-                rgba: [170, 187, 204, 255],
-            }],
+        &FormattedColor {
+            text: "#010203".into(),
         },
-        &json!({"type": "matches", "colors": [{"range": {"start": 3, "end": 7}, "rgba": [170, 187, 204, 255]}]}),
+        &json!({"text": "#010203"}),
     )?;
-    for replacement in [Some("#010203".into()), None] {
-        let expected = json!({"type": "replacement", "text": replacement});
-        assert_wire(&ColorResponse::Replacement { text: replacement }, &expected)?;
-    }
+    assert_eq!(method::FORMAT_COLOR, "language.format-color");
+    assert_eq!(COLORS_CAPABILITY, "language.colors");
     Ok(())
 }
 

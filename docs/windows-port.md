@@ -54,7 +54,7 @@ Not tried. Only the `aarch64-apple-darwin` target is installed for the pinned to
     - `crates/creso-git/src/client.rs` and `client/{status,blame,history,worktree}.rs` (`git`)
     - `crates/creso-projects/src/tree/index.rs`
     - `crates/creso-core/src/formatter.rs`
-    - `crates/creso-extensions/src/{host,color_api}.rs`
+    - `crates/creso-extensions/src/host.rs`
     - `crates/creso-agents/src/cli_manager.rs` and `protocol/jsonrpc.rs` (CLI probes, install shell, ACP/Codex agent processes)
   - Add one shared helper (using `std::os::windows::process::CommandExt::creation_flags(0x0800_0000)`) so background `git`, formatter, extension, and agent commands never open a `conhost.exe` window.
 - [ ] **Replace `/bin/sh` and Unix-only binary lookup in `creso-agents`**

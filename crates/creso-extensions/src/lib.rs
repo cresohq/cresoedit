@@ -1,7 +1,6 @@
 //! Add-on packages, the sandboxed editor API and the local native provider protocol.
 
 pub mod addons;
-pub mod color_api;
 pub mod editor_api;
 pub mod editors;
 pub mod environment;
