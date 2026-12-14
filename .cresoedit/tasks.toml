@@ -12,4 +12,21 @@ command = "git -C .plans pull --rebase --autostash"
 
 [[task]]
 name = "push-plans"
-command = "git -C .plans push"
+command = '''
+set -euo pipefail
+identity=$(./scripts/resolve-git-identity.py) || exit 1
+name=$(printf '%s\n' "$identity" | cut -f1)
+email=$(printf '%s\n' "$identity" | cut -f2)
+git -C .plans config user.name "$name"
+git -C .plans config user.email "$email"
+git -C .plans add -A
+if ! git -C .plans diff --cached --quiet; then
+  files=$(git -C .plans diff --cached --name-only | paste -sd' ' -)
+  git -C .plans commit -m "Update plans: $files"
+fi
+git -C .plans pull --rebase --autostash
+if ! git -C .plans push; then
+  git -C .plans pull --rebase --autostash
+  git -C .plans push
+fi
+'''
