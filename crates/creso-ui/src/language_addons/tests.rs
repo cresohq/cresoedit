@@ -1,4 +1,5 @@
-use std::{env, io, path::PathBuf};
+use std::fmt::Write as _;
+use std::{env, io, path::PathBuf, time::Duration};
 
 use gpui_kit::component::highlighter::SyntaxHighlighter;
 use gpui_kit::component::input::HighlightStyleResolver;
@@ -110,5 +111,75 @@ fn release_archives_load_and_highlight() -> Result<(), Box<dyn std::error::Error
             "{key}"
         );
     }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires the generated release archives in CRESO_ADDON_DIR"]
+fn wasm_grammar_recovers_after_timed_out_parse() -> Result<(), Box<dyn std::error::Error>> {
+    let directory = env::var_os("CRESO_ADDON_DIR")
+        .map(PathBuf::from)
+        .ok_or_else(|| io::Error::other("Set CRESO_ADDON_DIR to the release output directory"))?;
+    for id in ["xml", "html", "markdown"] {
+        let spec = ADDONS
+            .iter()
+            .find(|spec| spec.id == id)
+            .ok_or_else(|| io::Error::other(format!("missing {id} spec")))?;
+        let version = load_package_lazy(spec, &directory)?;
+        assert!(version.is_some(), "Missing {id}.zip");
+    }
+
+    let mut xml = String::from("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<xliff>\n");
+    for index in 0..400 {
+        let _ = writeln!(
+            xml,
+            "  <!-- note {index} -->\n  <trans-unit id=\"k{index}\"><source><![CDATA[Text {index}]]></source></trans-unit>"
+        );
+    }
+    xml.push_str("</xliff>\n");
+
+    let mut saw_xml_timeout = false;
+    for us in [0u64, 50, 200, 500] {
+        let mut highlighter = SyntaxHighlighter::new("xml");
+        assert!(highlighter.update(None, &xml.clone().into(), None));
+
+        // Delete across tags (unbalanced selection) with a tight timeout.
+        let del_start = xml.find("id=\"k5\"").ok_or("missing start")?;
+        let del_end = xml.find("<source><![CDATA[Text 300").ok_or("missing end")?;
+        let mut after_first = xml.clone();
+        after_first.replace_range(del_start..del_end, "");
+        if !highlighter.update(None, &after_first.into(), Some(Duration::from_micros(us))) {
+            saw_xml_timeout = true;
+            let recovered = "<?xml version=\"1.0\"?><xliff/>";
+            assert!(highlighter.update(None, &recovered.into(), None));
+            let mut fresh = SyntaxHighlighter::new("xml");
+            assert!(fresh.update(None, &recovered.into(), None));
+            assert_eq!(
+                highlighter.tree().map(|tree| tree.root_node().to_sexp()),
+                fresh.tree().map(|tree| tree.root_node().to_sexp()),
+            );
+        }
+    }
+    assert!(
+        saw_xml_timeout,
+        "expected XML parse to time out at least once"
+    );
+
+    let mut html = String::from("<div>\n");
+    for index in 0..400 {
+        let _ = writeln!(html, "  <section><p>Item {index}</p></section>");
+    }
+    html.push_str("</div>\n");
+    let mut highlighter = SyntaxHighlighter::new("html");
+    assert!(!highlighter.update(None, &html.into(), Some(Duration::ZERO)));
+    assert!(highlighter.update(None, &"<div>ok</div>".into(), None));
+
+    let mut markdown = String::new();
+    for index in 0..400 {
+        let _ = writeln!(markdown, "# Heading {index}\n\n- item *a* and **b**\n");
+    }
+    let mut highlighter = SyntaxHighlighter::new("markdown");
+    assert!(!highlighter.update(None, &markdown.into(), Some(Duration::ZERO)));
+    assert!(highlighter.update(None, &"# ok\n".into(), None));
     Ok(())
 }
