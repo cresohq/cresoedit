@@ -8,7 +8,20 @@ permissions:
   contents: read
 
 jobs:
+  # Installed copies must not update to an app whose first-party extensions are still unpublished.
+  extensions-released:
+    if: ${{ !github.event.release.prerelease && startsWith(github.event.release.tag_name, 'v') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.release.tag_name }}
+          persist-credentials: false
+      - name: Check that every extension is published
+        run: python3 -I scripts/extensions-to-release.py --require-published
+
   publish-feed:
+    needs: extensions-released
     if: ${{ !github.event.release.prerelease && startsWith(github.event.release.tag_name, 'v') }}
     runs-on: ubuntu-latest
     permissions:

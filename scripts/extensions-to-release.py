@@ -12,6 +12,7 @@ import tomllib
 version_key = runpy.run_path(str(Path(__file__).with_name("sign-addon-catalog.py")))["version_key"]
 LEDGER = Path("extensions/released.toml")
 SDK = "crates/creso-extension-api"
+GUIDE = 'docs/releasing.md, "Publish extensions before each app release"'
 
 
 def git(*args):
@@ -44,6 +45,24 @@ def compare(releases, check):
     return int(failed)
 
 
+def require_published(releases):
+    """Fails while a manifest is newer than its published version. Reads no Git history."""
+    pending = []
+    for manifest in sorted(Path("extensions").glob("*/extension.toml")):
+        name = manifest.parent.name
+        version = tomllib.loads(manifest.read_text())["version"]
+        previous = releases.get(name)
+        if previous is None or version_key(version) > version_key(previous["version"]):
+            old = previous["version"] if previous else "unpublished"
+            pending.append(f"{name}: {old} → {version}")
+    if pending:
+        print("Publish these extensions before the app release:", file=sys.stderr)
+        for line in pending:
+            print(f"  {line}", file=sys.stderr)
+        print(f"See {GUIDE}.", file=sys.stderr)
+    return int(bool(pending))
+
+
 def record(releases, name, commit):
     """Run in the checkout of main with the published manifests under source/."""
     if not re.fullmatch("[a-z0-9-]+", name) or not re.fullmatch("[0-9a-f]{40}", commit):
@@ -65,12 +84,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true")
+    mode.add_argument("--require-published", action="store_true",
+                      help="fail while any extension still has to be published")
     mode.add_argument("--record", nargs=2, metavar=("PACKAGE", "COMMIT"))
     args = parser.parse_args()
     releases = tomllib.loads(LEDGER.read_text())
     if args.record:
         record(releases, *args.record)
         return 0
+    if args.require_published:
+        return require_published(releases)
     return compare(releases, args.check)
 
 

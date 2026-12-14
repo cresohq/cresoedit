@@ -19,8 +19,24 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # A release tag must not produce packages while first-party extensions are still unpublished
+  # (docs/releasing.md, "Publish extensions before each app release").
+  extensions-released:
+    if: ${{ inputs.release_tag != '' || github.ref_type == 'tag' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.release_tag || github.ref }}
+          persist-credentials: false
+      - name: Check that every extension is published
+        run: python3 -I scripts/extensions-to-release.py --require-published
+
   package:
     name: ${{ matrix.arch }}
+    needs: extensions-released
+    # Builds of a branch skip the extension check; a failed check stops the release build.
+    if: ${{ !failure() && !cancelled() }}
     strategy:
       fail-fast: false
       matrix:

@@ -39,6 +39,9 @@ Publish every listed extension for all platforms first using **Publish Extension
 `cresohq/cresoedit-addons` with the reviewed source commit. The new app may no longer run
 older packages. Pull the resulting commits and repeat the command until it exits successfully
 with an empty list. If the check reports changed sources, bump the package version first.
+`./scripts/prepare-macos-release.sh` refuses to build while the release commit lists any
+extension, and so do the **Linux Packages** workflow for a release tag and the **Sparkle Update
+Feed** workflow before it publishes the feed.
 
 The publishing workflow records each first-party version and build commit in
 `extensions/released.toml`. For initial setup, sync the [caller workflow](../extensions/download-repo/.github/workflows/publish-extension.yml)
@@ -47,9 +50,20 @@ token with Contents read/write access only to `cresohq/cresoedit`. The add-ons r
 default token cannot update this file. If recording fails after publishing, correct access
 and rerun only the failed job.
 
+## Clean up merged branches
+
+List the branches whose work is already in `main`, including squash-merged ones (the branch tip is the head of a merged pull request), then delete them:
+
+```bash
+python3 -I scripts/prune-merged-branches.py --verbose
+python3 -I scripts/prune-merged-branches.py --delete
+```
+
+It covers the remote branches on `origin` and your local branches. It keeps `main`, `sparkle-feed`, branches with an open pull request, branches of issues labeled `agent:working`, and branches checked out in a worktree. Without `--delete` it only lists them.
+
 ## Build a release locally
 
-Commit the workspace version bump, lockfile, and versioned changelog entry on `main`. Run the checks, then tag and push the release commit:
+Commit the workspace version bump, lockfile, and versioned changelog entry on `main`. Rename **Unreleased** to the version and open it with a `### Highlights` section: 3–5 short bullets on what users will notice most, above the detailed entries (an optional `### Note from the maintainer` may come first). The GitHub release notes are this section, and the release script refuses a version without Highlights. Run the checks, then tag and push the release commit:
 
 ```bash
 tag=v1.2.0
@@ -135,7 +149,7 @@ The script takes the checksums from the release's `cresoedit-X.Y.Z-linux-<arch>.
 
 ## Announce the release
 
-Once the stable release is public and its macOS ZIP is available, check [Announcements](https://github.com/cresohq/cresoedit/discussions/categories/announcements) for a post for that version. If there is none, publish one titled `CresoEdit vX.Y.Z`. Summarize the main user-facing changes in one to three bullets, link to the version's GitHub release for downloads and full notes, and invite feedback in the discussion. Include `brew install --cask cresohq/tap/cresoedit` once the tap serves that version.
+Once the stable release is public and its macOS ZIP is available, check [Announcements](https://github.com/cresohq/cresoedit/discussions/categories/announcements) for a post for that version. If there is none, publish one titled `CresoEdit vX.Y.Z`. Summarize the main user-facing changes with the version's **Highlights** bullets from the changelog, link to the version's GitHub release for downloads and full notes, and invite feedback in the discussion. Include `brew install --cask cresohq/tap/cresoedit` once the tap serves that version.
 
 ## Update the website
 

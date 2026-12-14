@@ -143,9 +143,18 @@ A full debug or release `target/` is multi‑GB. Duplicate target trees (extra `
 - After finishing, remove obsolete test packages and reproducible Cargo intermediates you produced; never leave abandoned worktrees or extra target trees behind.
 - **Auto-prune:** `./scripts/prune-build-artifacts.sh` caps `target/debug/incremental` (default 3 GiB), drops `target/doc`, clears Sparkle appcast caches, and removes stale `target/release` (default after 36 h, or immediately with `--release`). `./scripts/check.sh` runs it at the end; a Cursor `stop` hook also runs it. If disk is tight mid-session, run it yourself (add `--release` after a release build).
 
-### 6.3 Announce stable app releases
+### 6.3 Release checklist
 
-When publishing an authorized stable CresoEdit app release, post one announcement in GitHub Discussions after the release is public and the download is available. Follow the [release guide](docs/releasing.md#announce-the-release), then [update the website](docs/releasing.md#update-the-website) and recommend whether the release deserves a blog post.
+An authorized stable app release follows [docs/releasing.md](docs/releasing.md) in this order:
+1. [Extension list empty](docs/releasing.md#publish-extensions-before-each-app-release): `python3 -I scripts/extensions-to-release.py` lists nothing (the release script and workflows refuse otherwise).
+2. [Branch cleanup](docs/releasing.md#clean-up-merged-branches): `python3 -I scripts/prune-merged-branches.py`, then `--delete`.
+3. [Changelog](docs/releasing.md#build-a-release-locally): move **Unreleased** under the new version and open it with `### Highlights` (3–5 bullets).
+4. Tag and push the release commit.
+5. Build and create the draft (`./scripts/prepare-macos-release.sh`); the Linux packages are attached to it.
+6. Publish the draft.
+7. [Homebrew cask](docs/releasing.md#update-the-homebrew-cask) and [AUR](docs/releasing.md#update-the-aur-package).
+8. [Announcement](docs/releasing.md#announce-the-release) in GitHub Discussions, reusing the Highlights bullets.
+9. [Website](docs/releasing.md#update-the-website): end the report with the blog post and copy recommendation.
 
 ## 7. Autonomous issue work
 These rules apply whenever an agent implements a GitHub issue: unattended (for example a Creso Pilot run) or because the user asked in a chat ("work on #12", `/work-issue 12`). In a chat, ask product questions directly instead of labeling the issue `agent:blocked`, and follow the user when they ask for something different (for example committing straight to `main`). Interactive work that is not tied to an issue keeps the Git rules below.

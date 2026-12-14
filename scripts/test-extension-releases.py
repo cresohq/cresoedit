@@ -53,6 +53,22 @@ class Releases(unittest.TestCase):
         self.git("add", "crates")
         self.assertIn("sample: bump", self.command("--check", status=1).stderr)
 
+    def test_require_published(self):
+        self.command("--require-published")
+        self.manifest.write_text('version = "1.0.10"\n')
+        other = self.root / "extensions/other/extension.toml"
+        other.parent.mkdir()
+        other.write_text('version = "0.1.0"\n')
+        stderr = self.command("--require-published", status=1).stderr
+        self.assertIn("  other: unpublished → 0.1.0\n  sample: 1.0.9 → 1.0.10\n", stderr)
+        self.assertIn("Publish extensions before each app release", stderr)
+
+    def test_require_published_needs_no_history(self):
+        # A shallow checkout or source snapshot has no ledger commits to diff against.
+        shutil.rmtree(self.root / ".git")
+        (self.manifest.parent / "new.rs").touch()
+        self.command("--require-published")
+
     def test_record_uses_published_source(self):
         source = self.root / "source/extensions"
         shutil.copytree(self.root / "extensions", source)

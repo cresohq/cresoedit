@@ -193,5 +193,25 @@ class RunnerTests(unittest.TestCase):
             self.assertEqual(runners, app)
 
 
+def job_block(text, name):
+    """The lines of the top-level job called `name`, up to the next job."""
+    lines = text.splitlines()
+    start = lines.index(f"  {name}:")
+    end = next((i for i in range(start + 1, len(lines)) if re.match(r"^ {0,2}\S", lines[i])), len(lines))
+    return "\n".join(lines[start:end])
+
+
+class ReleaseGateTests(unittest.TestCase):
+    """A release tag builds no packages and publishes no feed while extensions are unpublished."""
+
+    def test_release_jobs_wait_for_the_extension_check(self):
+        for path, job in ((LINUX_PACKAGES, "package"), (WORKFLOWS / "release.yml", "publish-feed")):
+            with self.subTest(workflow=path.name):
+                text = path.read_text()
+                check = job_block(text, "extensions-released")
+                self.assertIn("extensions-to-release.py --require-published", check)
+                self.assertIn("needs: extensions-released", job_block(text, job))
+
+
 if __name__ == "__main__":
     unittest.main()

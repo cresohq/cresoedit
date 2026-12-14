@@ -7,7 +7,8 @@ if [[ "${1:-}" == "--help" ]]; then
     echo "then creates a GitHub draft from the pushed tag. The Linux Packages workflow runs on"
     echo "GitHub at the same time; its packages are attached to the draft."
     echo "  --local-only              Build, sign, and notarize without creating a draft."
-    echo "  --unsigned                Ad-hoc sign and skip notarization (only with --local-only)."
+    echo "  --unsigned                Ad-hoc sign and skip notarization (only with --local-only);"
+    echo "                            also skips the check for unpublished extensions."
     echo "  --draft-only RELEASE_DIR  Create a draft from previously built release files."
     echo "  --check-signing           Verify Developer ID certificate and notarytool profile."
     echo "  --skip-linux              Do not build or attach the Linux packages."
@@ -87,6 +88,38 @@ check_appcast() {
         grep -Fq 'sparkle:edSignature=' "$dir/appcast.xml" &&
         grep -Fq '<!-- sparkle-signatures:' "$dir/appcast.xml" ||
         fail "Expected a signed appcast pointing to the release archive."
+}
+
+# The release notes open with `### Highlights` (after an optional note from the maintainer), so the
+# GitHub release and the announcement lead with what users notice most.
+check_highlights() {
+    local version="$1" notes="$2"
+    awk '
+        /^### / && $0 != "### Note from the maintainer" { first = $0; exit }
+        END { exit first != "### Highlights" }
+    ' <<< "$notes" || fail "Open ## $version in CHANGELOG.md with a ### Highlights section (3-5 bullets) above the detailed entries."
+    awk '
+        $0 == "### Highlights" { inside = 1; next }
+        inside && /^### / { exit }
+        inside && /^- / { bullets++ }
+        END { exit bullets == 0 }
+    ' <<< "$notes" || fail "Add 3-5 bullets under ### Highlights in ## $version of CHANGELOG.md."
+}
+
+# Every first-party extension changed for this release must be published first: the new app may no
+# longer run the older packages. Checks the release commit's ledger, so it also works for an older tag.
+require_published_extensions() {
+    local commit="$1" dir status=0
+    dir="$(mktemp -d)"
+    if git archive "$commit" extensions | tar -xf - -C "$dir"; then
+        (cd "$dir" && python3 -I "$root_dir/scripts/extensions-to-release.py" --require-published) || status=$?
+    else
+        status=2
+    fi
+    rm -rf -- "$dir"
+    [[ "$status" -ne 2 ]] || fail "Could not read the extensions of $commit."
+    [[ "$status" -eq 0 ]] ||
+        fail "Publish the extensions listed above, pull the commits that record them, and tag that commit."
 }
 
 linux_workflow="linux-packages.yml"
@@ -281,12 +314,6 @@ source_commit="$checkout_commit"
 if tag_commit="$(git rev-parse --verify --quiet "refs/tags/$tag^{commit}")"; then
     source_commit="$tag_commit"
 fi
-if [[ "$mode" != --local-only ]]; then
-    verify_remote_tag "$tag" "$source_commit"
-    # The Linux packages build on GitHub while this Mac builds and notarizes.
-    start_linux_packages "$tag" "$source_commit"
-fi
-
 changelog="$(git show "$source_commit:CHANGELOG.md")"
 notes="$(awk -v version="$version" '
     $0 == "## " version { found = 1; next }
@@ -294,6 +321,16 @@ notes="$(awk -v version="$version" '
     found { if (NF) has_notes = 1; print }
     END { if (!has_notes) exit 1 }
 ' <<< "$changelog")" || fail "Add release notes under ## $version in CHANGELOG.md."
+check_highlights "$version" "$notes"
+if [[ "$unsigned" -eq 0 ]]; then
+    require_published_extensions "$source_commit"
+fi
+
+if [[ "$mode" != --local-only ]]; then
+    verify_remote_tag "$tag" "$source_commit"
+    # The Linux packages build on GitHub while this Mac builds and notarizes.
+    start_linux_packages "$tag" "$source_commit"
+fi
 
 codesign_identity="-"
 if [[ "$unsigned" -eq 0 ]]; then
