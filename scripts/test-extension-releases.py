@@ -69,6 +69,10 @@ class Releases(unittest.TestCase):
         (self.manifest.parent / "new.rs").touch()
         self.command("--require-published")
 
+    def test_require_published_before_the_ledger(self):
+        self.ledger.unlink()
+        self.assertIn("predates", self.command("--require-published").stdout)
+
     def test_record_uses_published_source(self):
         source = self.root / "source/extensions"
         shutil.copytree(self.root / "extensions", source)

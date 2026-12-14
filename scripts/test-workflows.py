@@ -209,8 +209,11 @@ class ReleaseGateTests(unittest.TestCase):
             with self.subTest(workflow=path.name):
                 text = path.read_text()
                 check = job_block(text, "extensions-released")
-                self.assertIn("extensions-to-release.py --require-published", check)
+                self.assertIn("extensions-to-release.py\" --require-published", check)
+                self.assertIn('git archive "refs/tags/$RELEASE_TAG" extensions', check)
                 self.assertIn("needs: extensions-released", job_block(text, job))
+        release = (WORKFLOWS / "release.yml").read_text()
+        self.assertIn("needs: extensions-released", job_block(release, "rebuild-website"))
 
 
 if __name__ == "__main__":

@@ -13,12 +13,20 @@ jobs:
     if: ${{ !github.event.release.prerelease && startsWith(github.event.release.tag_name, 'v') }}
     runs-on: ubuntu-latest
     steps:
+      # The current script checks the tag's extensions, so older tags without it still build.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.release.tag_name }}
+          ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
       - name: Check that every extension is published
-        run: python3 -I scripts/extensions-to-release.py --require-published
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          git fetch --quiet --depth 1 origin "refs/tags/$RELEASE_TAG:refs/tags/$RELEASE_TAG"
+          tree="$(mktemp -d)"
+          git archive "refs/tags/$RELEASE_TAG" extensions | tar -xf - -C "$tree"
+          cd "$tree"
+          python3 -I "$GITHUB_WORKSPACE/scripts/extensions-to-release.py" --require-published
 
   publish-feed:
     needs: extensions-released
@@ -38,6 +46,7 @@ jobs:
         run: bash scripts/publish-sparkle-feed.sh "$RELEASE_TAG"
 
   rebuild-website:
+    needs: extensions-released
     if: ${{ !github.event.release.prerelease && startsWith(github.event.release.tag_name, 'v') }}
     runs-on: ubuntu-latest
     steps:

@@ -88,6 +88,10 @@ def main():
                       help="fail while any extension still has to be published")
     mode.add_argument("--record", nargs=2, metavar=("PACKAGE", "COMMIT"))
     args = parser.parse_args()
+    if args.require_published and not LEDGER.exists():
+        # Releases before the ledger existed (v3.0.0 and older) cannot be checked.
+        print(f"No {LEDGER}: this release predates first-party extension tracking.")
+        return 0
     releases = tomllib.loads(LEDGER.read_text())
     if args.record:
         record(releases, *args.record)
