@@ -140,4 +140,5 @@ jobs:
         if: failure()
         env:
           PLATFORM: ${{ matrix.platform }}
-        run: printf -- '- `%s`: the build failed, see the job log\n' "$PLATFORM" >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          printf -- '- `%s`: the build failed, see the job log\n' "$PLATFORM" >> "$GITHUB_STEP_SUMMARY"
