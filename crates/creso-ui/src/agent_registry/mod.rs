@@ -27,6 +27,7 @@ mod remote_queue;
 pub(crate) mod runtime;
 mod scheduled;
 pub(crate) mod snapshot;
+pub(crate) mod targets;
 pub(crate) mod unattended;
 mod usage_limit;
 
@@ -197,7 +198,18 @@ impl AgentRegistry {
             return Err(String::from("Agent registry unavailable."));
         }
         let canonical = normalize_workspace_path(cwd);
-        let mcp = crate::extension_mcp::attach(&mut spec, &canonical, cx);
+        let mcp = if let Some(target) = cx
+            .global::<Self>()
+            .workspace(&canonical)
+            .and_then(|rt| rt.session(local_id))
+            .and_then(|s| s.target.as_ref())
+        {
+            spec.cwd = target.location()?.to_path_buf();
+            spec.restore_cwd = None;
+            crate::extension_mcp::SessionMcp::default()
+        } else {
+            crate::extension_mcp::attach(&mut spec, &canonical, cx)
+        };
         let res = cx.update_global::<Self, _>(|reg, cx| {
             if was_connected {
                 reg.close_hub_session(local_id);

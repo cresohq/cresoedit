@@ -529,10 +529,17 @@ impl AgentRegistry {
         prompt_id: u64,
         cx: &mut App,
     ) -> Result<(), AgentError> {
-        let Some(prompt) =
-            Self::with_session_mut(cwd, local_id, true, cx, |s| s.take_for_steer(prompt_id))
-                .flatten()
-        else {
+        let Some(prompt) = Self::with_session_mut(cwd, local_id, true, cx, |s| {
+            if let Some(t) = &s.target {
+                t.location().ok()?;
+            }
+            let mut prompt = s.take_for_steer(prompt_id)?;
+            if let Some(t) = &s.target {
+                t.map_attachments(cwd, &mut prompt.attachments);
+            }
+            Some(prompt)
+        })
+        .flatten() else {
             return Ok(());
         };
         let sent = cx.global::<Self>().hub.steer_prompt(

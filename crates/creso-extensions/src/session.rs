@@ -574,7 +574,8 @@ pub struct ResourceHandle {
 }
 
 impl ResourceHandle {
-    pub(crate) fn watch_end(&self) -> async_channel::Receiver<()> {
+    /// Closes when this session exits or the handle is released.
+    pub fn watch_end(&self) -> async_channel::Receiver<()> {
         let (sender, receiver) = async_channel::bounded(1);
         if let Some(shared) = self.shared.upgrade() {
             let mut state = shared.state();

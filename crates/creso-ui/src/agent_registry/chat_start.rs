@@ -6,8 +6,9 @@ use creso_agents::ConfigOption;
 use creso_pilot::{PilotThinking, config_with_thinking, resolve_thinking};
 
 /// Model and thinking level chosen for a new chat (`None` = the workspace's preferred ones).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Default)]
 pub(crate) struct ChatStart {
+    pub(crate) target: Option<(String, super::targets::Target)>,
     /// Model id to start with.
     pub(crate) model: Option<String>,
     /// Thinking level to start with.

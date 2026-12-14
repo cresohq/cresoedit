@@ -20,6 +20,11 @@ impl CresoWorkspace {
         cx: &Context<'_, Self>,
     ) {
         let cwd = self.active_agent_cwd();
+        let target = self
+            .active_agent_session_id(cx)
+            .and_then(|id| self.agent_session(id, cx))
+            .and_then(|s| s.target.as_ref())
+            .map(|t| t.path_root().to_owned());
         let root = self
             .explorer
             .tree
@@ -29,6 +34,7 @@ impl CresoWorkspace {
             let (path, target, root) = cx
                 .background_executor()
                 .spawn(async move {
+                    let path = map_target_link(path, target.as_deref(), &cwd);
                     let target = resolve_linked_path(&path, &cwd, root.as_deref());
                     (path, target, root)
                 })
@@ -83,11 +89,34 @@ fn resolve_linked_path(path: &Path, cwd: &Path, root: Option<&Path>) -> Option<L
     Some(LinkedPath::FileManager(absolute))
 }
 
+fn map_target_link(path: PathBuf, target: Option<&Path>, cwd: &Path) -> PathBuf {
+    if let Some(dir) = target
+        && let Ok(relative) = path.strip_prefix(dir)
+        && relative
+            .components()
+            .all(|c| matches!(c, std::path::Component::Normal(_)))
+    {
+        return cwd.join(relative);
+    }
+    path
+}
+
 #[cfg(test)]
 mod tests {
     use std::{fs, path::Path};
 
     use super::{LinkedPath, resolve_linked_path};
+
+    #[test]
+    fn maps_only_paths_below_the_target() {
+        let map = |p: &str| {
+            super::map_target_link(p.into(), Some(Path::new("/work")), Path::new("/local"))
+        };
+        assert_eq!(map("/work/src/main.rs"), Path::new("/local/src/main.rs"));
+        for path in ["/work-other/a", "/work/../x", "src/a"] {
+            assert_eq!(map(path), Path::new(path));
+        }
+    }
 
     #[test]
     fn opens_workspace_files_and_reveals_app_bundles_and_external_files() -> std::io::Result<()> {

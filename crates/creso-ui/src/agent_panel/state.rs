@@ -39,6 +39,7 @@ pub(crate) enum PlanHandoff {
 pub(crate) struct AgentSessionState {
     pub(crate) local_id: LocalSessionId,
     pub(crate) chat_id: String,
+    pub(crate) target: Option<crate::agent_registry::targets::Target>,
     pub(crate) cwd: PathBuf,
     pub(crate) provider: ProviderId,
     pub(crate) profile_id: Option<String>,
@@ -166,6 +167,7 @@ impl AgentSessionState {
         Self {
             local_id,
             chat_id,
+            target: None,
             cwd,
             provider,
             profile_id: profile.map(|p| p.id.clone()),
@@ -236,6 +238,9 @@ impl AgentSessionState {
         Self {
             local_id,
             chat_id: stored.id,
+            target: stored
+                .target
+                .map(crate::agent_registry::targets::Target::unavailable),
             cwd: stored.cwd,
             provider: stored.provider,
             profile_id: stored.profile_id,
@@ -311,7 +316,12 @@ impl AgentSessionState {
     /// Deduplicated workspace-relative file paths edited during this chat.
     #[must_use]
     pub(crate) fn edited_files(&self) -> Vec<PathBuf> {
-        collect_chat_edited_files(self.messages.iter().map(Arc::as_ref), &self.cwd)
+        collect_chat_edited_files(
+            self.messages.iter().map(Arc::as_ref),
+            self.target
+                .as_ref()
+                .map_or(self.cwd.as_path(), |t| t.path_root()),
+        )
     }
 
     /// Rebinds this chat UI to a freshly spawned hub session under a different account.
@@ -424,6 +434,7 @@ impl AgentSessionState {
             model_id: self.selected_model.clone(),
             title: self.title.clone(),
             title_locked: self.title_locked,
+            target: self.target.as_ref().map(|t| t.binding.clone()),
             cwd: self.cwd.clone(),
             messages,
             usage: self.usage.clone(),
@@ -508,7 +519,8 @@ impl AgentSessionState {
 
     /// True when a user message in this Codex session has a valid checkpoint for rewinding.
     pub(crate) fn can_rewind(&self, message: &ChatMessage) -> bool {
-        !self.is_read_only()
+        self.target.is_none()
+            && !self.is_read_only()
             && self.provider == ProviderId::Codex
             && message.role == ChatMessageRole::User
             && self.remote_session_id.as_deref().is_some_and(|thread| {

@@ -168,6 +168,9 @@ pub struct AddonManifest {
     /// Commands contributed by an editor plugin.
     #[serde(default)]
     pub commands: Vec<AddonCommand>,
+    /// Isolated destinations for agent chats.
+    #[serde(default)]
+    pub execution_targets: Vec<creso_extension_api::targets::Contribution>,
     /// Status items and sidebar trees filled by a session (`ui.views`).
     #[serde(default)]
     pub views: Vec<crate::views::ViewContribution>,
@@ -311,6 +314,17 @@ impl AddonManifest {
         if self.kind == AddonKind::Extension {
             self.validate_extension_fields()?;
             self.validate_views()?;
+            let mut ids = std::collections::HashSet::new();
+            if self.execution_targets.len() > 32
+                || self.execution_targets.iter().any(|t| {
+                    !ids.insert(&t.id)
+                        || !creso_extension_api::session::valid_name(&t.id)
+                        || !creso_extension_api::ui::valid_text(&t.name, 64)
+                        || !creso_extension_api::ui::valid_text(&t.description, 256)
+                })
+            {
+                return Err(AddonError::Invalid("invalid execution targets"));
+            }
             self.validate_editors()?;
             crate::language_tools::validate_all(&self.language_tools)
                 .map_err(|(name, reason)| field(name, reason))?;
@@ -320,6 +334,10 @@ impl AddonManifest {
             }
             super::settings::validate(&self.settings, self.credential_help.is_some())?;
             super::mcp_servers::validate(&self.mcp_servers, &self.settings)?;
+        } else if !self.execution_targets.is_empty() {
+            return Err(AddonError::Invalid(
+                "execution targets require kind extension",
+            ));
         } else if !self.environment.is_empty()
             || !self.editors.is_empty()
             || !self.language_tools.is_empty()
@@ -359,6 +377,7 @@ impl AddonManifest {
         }
         if self.commands.is_empty()
             && self.document_search.is_none()
+            && self.execution_targets.is_empty()
             && self.views.is_empty()
             && self.editors.is_empty()
             && self.language_tools.is_empty()

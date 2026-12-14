@@ -1,0 +1,17 @@
+id = "example.worktree"
+name = "Local worktree"
+description = "Run a chat in a temporary Git worktree."
+kind = "extension"
+version = "1.0.0"
+api_version = 1
+platform = "linux-x86_64"
+dev_binary = "plugin"
+environment = ["HOME", "PATH", "XDG_CONFIG_HOME"]
+
+[capabilities]
+processes = ["git"]
+
+[[execution_targets]]
+id = "worktree"
+name = "Temporary worktree"
+description = "Review tracked and non-ignored changes before closing the chat."

@@ -52,7 +52,12 @@ impl CresoWorkspace {
         if self.active_agent_session_id(cx).is_none()
             && let Some(provider) = self.default_chat_provider(cx)
         {
-            self.spawn_agent_session(provider, window, cx);
+            self.start_selected_chat(
+                provider,
+                crate::agent_registry::ChatStart::default(),
+                window,
+                cx,
+            );
         }
         let mut seen = HashSet::new();
         let mut added = 0_usize;
@@ -289,7 +294,12 @@ impl CresoWorkspace {
         if self.active_agent_session_id(cx).is_none()
             && let Some(provider) = self.default_chat_provider(cx)
         {
-            self.spawn_agent_session(provider, window, cx);
+            self.start_selected_chat(
+                provider,
+                crate::agent_registry::ChatStart::default(),
+                window,
+                cx,
+            );
         }
         if self.active_agent_session_id(cx).is_some() {
             let label = captured.attachment.label.clone();
@@ -334,7 +344,7 @@ impl CresoWorkspace {
     ) {
         if self
             .agent_session(local_id, cx)
-            .is_some_and(|session| session.rewinding)
+            .is_some_and(super::AgentSessionState::send_blocked)
         {
             return;
         }
@@ -344,9 +354,6 @@ impl CresoWorkspace {
         let input_entity = self.agent_state(cx).prompt_input.clone();
         let content = input_entity.read(cx).content();
         let Some((prompt, attachments)) = self.agent_session(local_id, cx).and_then(|session| {
-            if !session.pending_image_pastes.is_empty() {
-                return None;
-            }
             let (prompt, attachments) = extract_prompt_with_inline_attachments(
                 &content,
                 &self.agent_state(cx).inline_attachments,
@@ -553,7 +560,12 @@ impl CresoWorkspace {
         if self.active_agent_session_id(cx).is_none()
             && let Some(provider) = self.default_chat_provider(cx)
         {
-            self.spawn_agent_session(provider, window, cx);
+            self.start_selected_chat(
+                provider,
+                crate::agent_registry::ChatStart::default(),
+                window,
+                cx,
+            );
         }
     }
 

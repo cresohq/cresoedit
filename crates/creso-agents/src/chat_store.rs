@@ -10,6 +10,8 @@
 mod archive;
 mod foreign;
 mod migration;
+mod queue;
+pub use queue::StoredPromptQueue;
 #[cfg(test)]
 mod tests;
 
@@ -24,7 +26,7 @@ use tracing::warn;
 
 use foreign::ForeignChats;
 
-use crate::{AgentError, ChatMessage, ProviderId, QueuedPrompt, ScheduledPrompt, UsageSnapshot};
+use crate::{AgentError, ChatMessage, ProviderId, UsageSnapshot};
 
 pub use archive::{ArchivedChat, SearchMessage};
 
@@ -42,6 +44,21 @@ pub fn clamp_chat_title(title: &str) -> String {
         Some((end, _)) => trimmed.get(..end).map_or_else(String::new, str::to_owned),
         None => trimmed.to_owned(),
     }
+}
+
+/// Durable identity only. A location on disk does not authorize reconnecting.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TargetBinding {
+    /// Package that provided the target.
+    pub extension: String,
+    /// Contribution identifier.
+    pub id: String,
+    /// Display name retained even after uninstall.
+    pub name: String,
+    /// Agent working directory, also used to resolve transcript links.
+    pub location: PathBuf,
+    /// Starting commit.
+    pub base: String,
 }
 
 /// Persisted CresoEdit agent conversation scoped to a single workspace directory.
@@ -73,6 +90,9 @@ pub struct StoredChat {
     pub title_locked: bool,
     /// Workspace root directory this chat belongs to.
     pub cwd: PathBuf,
+    /// Absent for normal project chats.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<TargetBinding>,
     /// Full local message timeline (user prompts, assistant replies, thoughts, tool calls).
     pub messages: Vec<Arc<ChatMessage>>,
     /// Latest recorded token & quota usage snapshot.
@@ -92,29 +112,6 @@ pub struct StoredChat {
     /// 0 for chats saved before this was recorded.
     #[serde(default)]
     pub opened_at_ms: u64,
-}
-
-/// Persisted send queue and planned messages of a chat, so they survive an app restart.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct StoredPromptQueue {
-    /// Queued prompts in dispatch order.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub prompts: Vec<QueuedPrompt>,
-    /// Prompts planned for a later wall-clock time.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub scheduled: Vec<ScheduledPrompt>,
-    /// When true, the queue was still draining at save time and resumes automatically on reopen.
-    /// A paused queue (e.g. after the user stopped a turn) stays paused.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub resume: bool,
-}
-
-impl StoredPromptQueue {
-    /// Returns `true` when no prompts are queued or planned.
-    #[must_use]
-    pub const fn is_empty(&self) -> bool {
-        self.prompts.is_empty() && self.scheduled.is_empty()
-    }
 }
 
 impl StoredChat {

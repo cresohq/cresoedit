@@ -5,6 +5,7 @@ use crate::ChatMessageRole;
 
 fn sample_chat(id: &str, title: &str, cwd: &Path, archived: bool) -> StoredChat {
     StoredChat {
+        target: None,
         id: id.to_owned(),
         provider: ProviderId::Antigravity,
         profile_id: None,
@@ -34,6 +35,23 @@ fn sample_chat(id: &str, title: &str, cwd: &Path, archived: bool) -> StoredChat 
         updated_at_secs: 0,
         opened_at_ms: 0,
     }
+}
+
+#[test]
+fn target_survives_reload() -> Result<(), serde_json::Error> {
+    let mut chat = sample_chat("a", "chat", Path::new("/local"), false);
+    chat.target = Some(TargetBinding {
+        extension: "test".into(),
+        id: "copy".into(),
+        name: "Copy".into(),
+        location: "/tmp/isolated".into(),
+        base: "abc".into(),
+    });
+    assert_eq!(
+        serde_json::from_slice::<StoredChat>(&serde_json::to_vec(&chat)?)?,
+        chat
+    );
+    Ok(())
 }
 
 #[test]

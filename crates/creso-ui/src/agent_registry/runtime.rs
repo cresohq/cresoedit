@@ -161,6 +161,11 @@ impl WorkspaceAgentRuntime {
             && self.restoring_chats.is_empty()
             && self.load_state != StoreLoadState::Loading
             && !self.has_active_work()
+            && !self.sessions.iter().any(|s| {
+                s.target
+                    .as_ref()
+                    .is_some_and(super::targets::Target::is_live)
+            })
             && !self.has_scheduled_prompts()
             && !self.has_usage_limit_continues()
     }

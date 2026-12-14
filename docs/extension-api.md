@@ -540,6 +540,44 @@ creso_extension_api::extension::run_with_settings(|event, settings| {
 
 Sessions receive the values in `hello`. When the user changes a value, running sessions get a `settings_changed` message in order with the requests; `Context::settings()` always returns the current values, and `Service::settings_changed` lets a view refresh itself. Per-action processes see the new values on the next action. Packages without settings receive no `settings` field. Build a package that declares settings with the current SDK: older SDKs end the session on `settings_changed`. Removing a package deletes its stored values and secrets after a confirmation.
 
+## Execution targets
+
+An enabled native extension can offer a destination for new agent chats in a local repository.
+The [worktree example](../crates/creso-extension-api/examples/worktree_target) uses Git and a temporary directory.
+Build with `cargo build -p creso-extension-api --example worktree_target`.
+Copy the manifest and the resulting binary into an empty folder, naming the binary
+`plugin`. Set `platform` to your platform and use **Extensions → Load Extension Folder…**.
+Worktrees share repository metadata. They provide no security boundary.
+
+```toml
+[[execution_targets]]
+id = "worktree"
+name = "Temporary worktree"
+description = "Run in a separate checkout."
+```
+
+Use the SDK's `targets` module. Each chat starts a session with purpose `target.<nonce>`
+and required capability `agent.targets`. The host sends these requests.
+
+- `prepare` takes `Prepare { id, repository, base, chat_id }`. Start from the exact HEAD
+  commit without copying local edits. Report progress through `Context::progress`.
+  Return `Prepared { location, url, branch }` with an absolute directory outside the
+  project or an `ssh://host/path` on a connected host, an absolute local Git path or
+  SSH URL and a short branch name.
+- `status` returns `Status { state, message }` with state `preparing`, `ready`, `lost`
+  or `ended`. Finish preparation before answering prepare. Send `notifier.refresh("status")`
+  whenever availability changes. The host checks after preparation and on notifications.
+  On explicit review it sends `{"review":true}` so you can publish outstanding changes
+  before the host fetches the branch. The example stages non-ignored files in the temporary
+  checkout and creates a snapshot with the repository's configured Git identity.
+- `teardown` takes and returns null. Release resources on close, End target or quit.
+  Also clean up on shutdown or EOF. Restoring a saved transcript grants no execution access.
+
+Review fetches into `refs/creso/targets/<chat-id>`. Apply uses Git three-way apply,
+which stages the result and leaves conflicts for resolution. Create branch keeps the
+reviewed commit as `target/<chat-id>` without switching. Discard drops the review ref.
+Review before ending a temporary target, as teardown can remove the checkout.
+
 ## MCP servers
 
 A package with `kind = "extension"` can offer up to 8 MCP servers to agent chats. CresoEdit is no MCP client: it lists the servers under **Settings → Extensions** with an **On**/**Off** choice each, **off** until the user turns one on. From then on, every new chat of every agent (Claude, Codex, Cursor and the other ACP agents) is started with the server, and the agent's CLI starts it and calls its tools. The chat names the servers it got (`MCP: Word Tools`). Running chats keep the servers they started with; after a change they say that new chats use the new ones. Disabling or removing the extension takes its servers out of new chats. Nothing runs while no server is on. Chats of projects on an SSH host get no extension servers: their agent runs on the host, where the extension's executable does not exist.

@@ -39,6 +39,7 @@ pub(crate) mod stage;
 mod state;
 mod surface;
 mod tab_strip;
+mod targets;
 mod view;
 
 use std::collections::{BTreeMap, HashMap};

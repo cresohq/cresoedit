@@ -107,6 +107,7 @@ impl AgentRegistry {
                 ..
             } => {
                 let start = ChatStart {
+                    target: None,
                     model: model_id,
                     thinking,
                 };
@@ -417,7 +418,7 @@ impl AgentRegistry {
         .detach();
     }
 
-    pub(super) fn find_local_id_by_chat_id(
+    pub(crate) fn find_local_id_by_chat_id(
         canonical_cwd: &Path,
         chat_id: &str,
         cx: &App,

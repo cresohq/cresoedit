@@ -10,6 +10,8 @@ mod numstat;
 mod remote;
 mod stash;
 mod status;
+mod targets;
+pub use targets::TargetReview;
 mod submodules;
 mod sync;
 mod watch;

@@ -199,6 +199,7 @@ pub fn schema() -> serde_json::Value {
         "session": {
             "version": session::VERSION,
             "messages": schemars::schema_for!((session::HostMessage, session::ExtensionMessage)),
+            "targets": schemars::schema_for!((crate::targets::Prepare,crate::targets::Prepared,crate::targets::Status)),
             "views": schemars::schema_for!((ui::EventBatch, ui::RenderParams, ui::ActivateParams,
                 ui::ViewModel, ui::Activation, ui::Topic)),
             "editors": schemars::schema_for!((e::OpenParams, e::Layout, e::RowsParams, e::Rows,

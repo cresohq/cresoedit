@@ -83,7 +83,10 @@ impl AgentRegistry {
             provider,
             binary,
             profile: profile.clone(),
-            cwd: canonical_cwd.clone(),
+            cwd: match &start.target {
+                Some((_, t)) => t.location()?.to_path_buf(),
+                None => canonical_cwd.clone(),
+            },
             resume_remote_id: None,
             initial_model: initial_model.clone(),
             initial_config,
@@ -95,7 +98,11 @@ impl AgentRegistry {
             restore_cwd: None,
             mcp_servers: Vec::new(),
         };
-        let mcp = crate::extension_mcp::attach(&mut spec, &canonical_cwd, cx);
+        let mcp = if start.target.is_some() {
+            crate::extension_mcp::SessionMcp::default()
+        } else {
+            crate::extension_mcp::attach(&mut spec, &canonical_cwd, cx)
+        };
 
         let created = cx.update_global::<Self, Result<CreatedChat, String>>(|reg, _| {
             let local_id = reg
@@ -103,7 +110,10 @@ impl AgentRegistry {
                 .spawn_session(spec)
                 .map_err(|err| format!("Failed to start {}: {err}", provider.display_name()))?;
             let runtime = reg.ensure_workspace_mut(&canonical_cwd, false);
-            let chat_id = runtime.alloc_chat_id(provider);
+            let (chat_id, target) = match start.target {
+                Some((id, target)) => (id, Some(target)),
+                None => (runtime.alloc_chat_id(provider), None),
+            };
             let title = reuse_title.unwrap_or_else(|| runtime.chat_store.next_chat_title());
             let mut state = AgentSessionState::new(
                 local_id,
@@ -117,6 +127,7 @@ impl AgentRegistry {
             if let Some(prompt) = initial_prompt.map(str::trim).filter(|s| !s.is_empty()) {
                 state.prompt_queue.enqueue(prompt.to_owned(), Vec::new());
             }
+            state.target = target;
             state.set_mcp(mcp);
             runtime.sessions.push(state);
             reg.session_index.insert(local_id, canonical_cwd.clone());
@@ -158,14 +169,19 @@ impl AgentRegistry {
                 if s.hub_connected || !profiles.is_provider_enabled(s.provider) {
                     return None;
                 }
-                let restore_cwd =
-                    crate::pilot::chat_cwd_restore(&canonical_cwd, &s.cwd, &s.title, cx);
+                let (location, restore_cwd) = match &s.target {
+                    Some(t) => (t.location().ok()?.to_path_buf(), None),
+                    None => (
+                        s.cwd.clone(),
+                        crate::pilot::chat_cwd_restore(&canonical_cwd, &s.cwd, &s.title, cx),
+                    ),
+                };
                 Some((
-                    (s.provider, s.profile_id.clone(), s.cwd.clone(), restore_cwd),
+                    (s.provider, s.profile_id.clone(), location, restore_cwd),
                     s.remote_session_id.clone(),
                     s.selected_model.clone(),
                     s.thought_config_overrides(),
-                    (s.full_auto, s.run_env.clone()),
+                    (s.full_auto, s.run_env.clone(), s.target.is_some()),
                 ))
             });
 
@@ -174,7 +190,7 @@ impl AgentRegistry {
             resume_remote_id,
             initial_model,
             initial_config,
-            (full_auto, extra_env),
+            (full_auto, extra_env, targeted),
         )) = connect_info
         else {
             return local_id;
@@ -228,7 +244,11 @@ impl AgentRegistry {
             restore_cwd,
             mcp_servers: Vec::new(),
         };
-        let mcp = crate::extension_mcp::attach(&mut spec, &canonical_cwd, cx);
+        let mcp = if targeted {
+            crate::extension_mcp::SessionMcp::default()
+        } else {
+            crate::extension_mcp::attach(&mut spec, &canonical_cwd, cx)
+        };
 
         Self::spawn_reconnected_session(
             &canonical_cwd,
@@ -257,6 +277,12 @@ impl AgentRegistry {
                 .workspaces
                 .get_mut(&canonical_cwd)
                 .and_then(|rt| rt.session_mut(local_id))?;
+            if let Some(t) = &s.target
+                && let Err(error) = t.location()
+            {
+                s.last_error = Some(error);
+                return None;
+            }
             if s.supports_images == Some(false) && attachments.iter().any(|a| a.image.is_some()) {
                 s.last_error = Some(String::from(
                     "This agent does not accept image attachments.",
@@ -274,6 +300,9 @@ impl AgentRegistry {
             } else {
                 prompt.to_owned()
             };
+            if let Some(target) = &s.target {
+                target.map_attachments(&canonical_cwd, &mut wire_attachments);
+            }
             if let Err(err) = reg.hub.send_prompt(local_id, wire_prompt, wire_attachments) {
                 s.run_state = AgentRunState::Error;
                 s.turn_started_at = None;
@@ -588,78 +617,5 @@ impl AgentRegistry {
             Self::notify_workspace_windows(&canonical_cwd, cx);
         }
         renamed
-    }
-
-    /// Archives an active chat session, closes its subprocess, and persists the store.
-    ///
-    /// Returns the archived chat title if non-empty history was archived.
-    pub(crate) fn archive_session(
-        cwd: &Path,
-        local_id: LocalSessionId,
-        cx: &mut App,
-    ) -> Option<String> {
-        Self::archive_sessions(cwd, &[local_id], cx).pop()
-    }
-
-    /// Archives several chats: stores every one with messages, persists the store once, and
-    /// closes their sessions. Rewinding chats are skipped; nothing happens until the store has
-    /// loaded. Returns the titles of the chats that went into the archive.
-    pub(crate) fn archive_sessions(
-        cwd: &Path,
-        local_ids: &[LocalSessionId],
-        cx: &mut App,
-    ) -> Vec<String> {
-        if !cx.has_global::<Self>() || local_ids.is_empty() {
-            return Vec::new();
-        }
-        let canonical_cwd = normalize_workspace_path(cwd);
-        for &local_id in local_ids {
-            // Clear any waiting continue first so non-Pilot turn watchers fire on close.
-            Self::clear_usage_limit_continue(&canonical_cwd, local_id, cx);
-            let closed = Some(String::from("The chat was closed."));
-            Self::fire_turn_watcher(&canonical_cwd, local_id, closed, false, cx);
-        }
-        let archived_titles = cx.update_global::<Self, _>(|reg, cx| {
-            let Some(rt) = reg.workspaces.get_mut(&canonical_cwd) else {
-                return Vec::new();
-            };
-            if rt.load_state != super::StoreLoadState::Loaded
-                || rt.chat_store.load_error().is_some()
-            {
-                return Vec::new();
-            }
-            let archivable: Vec<LocalSessionId> = local_ids
-                .iter()
-                .copied()
-                .filter(|&id| !rt.session(id).is_some_and(|s| s.rewinding))
-                .collect();
-            let mut titles = Vec::new();
-            for &local_id in &archivable {
-                let Some(stored) = rt.session(local_id).map(|s| s.to_stored_chat(true)) else {
-                    continue;
-                };
-                if !stored.messages.is_empty() {
-                    titles.push(stored.title.clone());
-                    rt.chat_store.upsert(stored);
-                }
-            }
-            if !titles.is_empty() {
-                let snapshot = rt.chat_store.take_persist_snapshot();
-                reg.persistence
-                    .persist_async(canonical_cwd.clone(), snapshot, cx);
-            }
-            for &local_id in &archivable {
-                reg.close_hub_session(local_id);
-                reg.session_index.remove(&local_id);
-            }
-            if let Some(rt) = reg.workspaces.get_mut(&canonical_cwd) {
-                rt.sessions.retain(|s| !archivable.contains(&s.local_id));
-            }
-            titles
-        });
-        Self::reschedule_usage_limit_timer(cx);
-        Self::evict_if_unused(&canonical_cwd, cx);
-        Self::notify_workspace_windows(&canonical_cwd, cx);
-        archived_titles
     }
 }

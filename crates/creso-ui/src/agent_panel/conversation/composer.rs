@@ -77,7 +77,7 @@ impl AgentPanelView {
             Button::new(("agent-send-queue-btn", local_id))
                 .xsmall()
                 .icon(Icon::new(LucideIcon::ArrowUp).xsmall())
-                .disabled(session.state.rewinding || !session.state.pending_image_pastes.is_empty())
+                .disabled(session.state.send_blocked())
                 .tooltip({
                     let dictating = self.speech_ui.status.is_active()
                         && self.state.config.speech_engine == SpeechEngine::Local;

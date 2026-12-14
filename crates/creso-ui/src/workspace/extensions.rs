@@ -13,6 +13,7 @@ mod store;
 pub(super) use store::StatusCommand;
 pub(crate) use store::batch as addon_store;
 mod language_tools;
+mod targets;
 pub(crate) mod views;
 
 use std::collections::HashMap;
@@ -77,6 +78,8 @@ pub(crate) struct ExtensionSidebar {
     pub(super) videos: super::video_view::VideoTabs,
     /// File-backed and shared text editors contributed by extensions.
     pub(super) custom_editors: super::custom_editor::CustomEditorTabs,
+    /// Dedicated session registry for agent chat targets.
+    targets: std::sync::Arc<creso_extensions::session::SessionRegistry>,
     /// Status items and sidebar trees of session extensions.
     pub(super) views: views::ExtensionViews,
     /// Dialogs, toasts and progress that extensions show in this window.
@@ -103,6 +106,7 @@ impl ExtensionSidebar {
                 .masked(true)
         });
         let custom_editors = super::custom_editor::CustomEditorTabs::default();
+        let targets = std::sync::Arc::new(creso_extensions::session::SessionRegistry::default());
         let views = views::ExtensionViews::default();
         let language_tools = crate::language_tools::LanguageToolsState::default();
         Self {
@@ -128,12 +132,14 @@ impl ExtensionSidebar {
                 &[
                     custom_editors.registry(),
                     views.registry(),
+                    targets.clone(),
                     language_tools.registry(),
                 ],
                 window,
                 cx,
             ),
             custom_editors,
+            targets,
             views,
             language_tools,
         }
