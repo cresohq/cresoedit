@@ -216,6 +216,9 @@ fn slow_and_cancelled_completions_give_up_quickly() -> TestResult {
     let registry = Arc::new(SessionRegistry::default());
     let tools = tools(&registry)?;
     let text = Rope::from("TO");
+    // Start the session first: under a loaded test run, spawning the process alone can take
+    // longer than the bounds below, which only measure the completion requests.
+    tools.complete(&completion("/a.txt", None, &text), &text, || true)?;
     let started = Instant::now();
     let slow = tools.complete(&completion("/slow.txt", None, &text), &text, || true);
     assert!(matches!(slow, Err(ExtensionError::Timeout)));
@@ -224,9 +227,15 @@ fn slow_and_cancelled_completions_give_up_quickly() -> TestResult {
     let cancelled = tools.complete(&completion("/slow.txt", None, &text), &text, || false);
     assert!(matches!(cancelled, Err(ExtensionError::Cancelled)));
     assert!(started.elapsed() < Duration::from_millis(250));
-    // The session still answers once it finished the abandoned requests.
-    std::thread::sleep(Duration::from_millis(1900));
-    let items = tools.complete(&completion("/a.txt", None, &text), &text, || true)?;
+    // The session still answers once it finished the abandoned requests (about 2 s of work).
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let items = loop {
+        match tools.complete(&completion("/a.txt", None, &text), &text, || true) {
+            Ok(items) => break items,
+            Err(ExtensionError::Timeout) if Instant::now() < deadline => {}
+            Err(error) => return Err(error.into()),
+        }
+    };
     assert_eq!(items.len(), 1);
     Ok(())
 }

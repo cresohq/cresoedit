@@ -441,7 +441,10 @@ fn dialogs_progress_and_answers_reach_both_sides() -> TestResult {
 
 #[test]
 fn executables_are_extracted_into_the_test_directory() -> TestResult {
-    let session = start("documents")?;
+    // The program owns the extracted file and deletes it when dropped, so it must outlive the
+    // check (other tests' files may or may not be there at the same time).
+    let program = program()?;
+    let session = Session::start(&program, &config("documents"))?;
     let directory = extraction::directory();
     let extracted = std::fs::read_dir(&directory)?
         .filter_map(Result::ok)

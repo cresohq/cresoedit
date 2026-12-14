@@ -47,6 +47,12 @@ jobs:
           cache-targets: true
           cache-all-crates: true
       - uses: ./.github/actions/ort-cache
+      # Same test runner as local checks: one process per test and no stop at the first failing
+      # test binary (plain `cargo test` hides every later failure and skips the perf check).
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: cargo-nextest
       - name: Install Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -79,6 +85,10 @@ jobs:
       # Linux tests also run on pushes to main: direct pushes are checked locally on one OS only,
       # so Linux-only tests and perf-baseline-linux.json would otherwise go unchecked until the
       # next pull request. The macOS tests stay pull-request only.
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: cargo-nextest
       - name: Install Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:

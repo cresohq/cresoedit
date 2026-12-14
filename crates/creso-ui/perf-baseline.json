@@ -42,6 +42,13 @@
     "render_active_modal": 50,
     "render_split_editor_tree": 50
   },
+  "scrolling_a_canvas": {
+    "AgentPanelView": 1,
+    "CresoWorkspace": 1,
+    "CustomEditorView": 50,
+    "render_active_modal": 1,
+    "render_split_editor_tree": 1
+  },
   "scrolling_a_pdf": {
     "AgentPanelView": 1,
     "CresoWorkspace": 1,

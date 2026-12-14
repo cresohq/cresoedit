@@ -339,9 +339,6 @@ fn scrolling_a_pdf(cx: &mut TestAppContext) {
 
 /// A canvas editor tab scrolled through fake pages: only the tab renders per step, and tiles
 /// arrive without blocking the scroll.
-// Not recorded in `perf-baseline.json` (macOS) yet: record it there with
-// `./scripts/perf-check.sh --update`, then drop this `cfg`.
-#[cfg(target_os = "linux")]
 #[gpui_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn scrolling_a_canvas(cx: &mut TestAppContext) {
