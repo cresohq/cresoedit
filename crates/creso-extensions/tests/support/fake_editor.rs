@@ -1,5 +1,6 @@
 //! A custom editor for the tests: a grid of `ROWS` rows and two columns whose cells read
-//! `r<row>c<column>` until typed over. Editor `broken` answers with an invalid layout.
+//! `r<row>c<column>` until typed over. Editor `broken` answers with an invalid layout; opening
+//! `crash.grid` ends the process.
 
 use std::collections::HashMap;
 
@@ -113,7 +114,9 @@ impl Service for Editors {
                     return reply(&Layout::default());
                 }
                 if params.path == "crash.grid" {
-                    std::process::abort();
+                    // Unwinds out of `main` (exit status 101, no panic message): the host sees
+                    // a crash like with `abort()`, but the system writes no core dump.
+                    std::panic::resume_unwind(Box::new("crash requested"));
                 }
                 self.documents.insert(
                     handle,

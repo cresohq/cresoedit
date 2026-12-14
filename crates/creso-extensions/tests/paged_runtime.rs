@@ -1,6 +1,9 @@
 //! Host runtime tests against a fake paged-document extension (`tests/support/fake_paged.rs`).
 #![cfg(unix)]
 
+#[path = "support/extraction.rs"]
+mod extraction;
+
 use std::error::Error;
 use std::fs;
 use std::path::Path;
@@ -15,6 +18,7 @@ use creso_extensions::paged_api::{
 type TestResult = Result<(), Box<dyn Error>>;
 
 fn tool() -> Result<PagedDocumentTool, Box<dyn Error>> {
+    extraction::isolate()?;
     let bytes = fs::read(env!("CARGO_BIN_EXE_creso-fake-paged-extension"))?;
     Ok(
         PagedDocumentTool::from_binary(bytes).with_timeouts(Timeouts {

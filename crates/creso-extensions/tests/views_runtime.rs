@@ -1,6 +1,9 @@
 //! Views against a real session process (`tests/support/fake_session.rs`).
 #![cfg(unix)]
 
+#[path = "support/extraction.rs"]
+mod extraction;
+
 use std::error::Error;
 use std::sync::Arc;
 use std::sync::mpsc;
@@ -16,6 +19,7 @@ use creso_extensions::views::{
 type TestResult = Result<(), Box<dyn Error>>;
 
 fn views(registry: &Arc<SessionRegistry>) -> Result<LiveViews, Box<dyn Error>> {
+    extraction::isolate()?;
     let bytes = std::fs::read(env!("CARGO_BIN_EXE_creso-fake-session-extension"))?;
     let view = |id: &str, kind| ViewContribution {
         id: id.into(),

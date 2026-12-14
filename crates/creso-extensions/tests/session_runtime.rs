@@ -1,6 +1,9 @@
 //! Session lifecycle tests against a deliberately faulty extension (`tests/support/fake_session.rs`).
 #![cfg(unix)]
 
+#[path = "support/extraction.rs"]
+mod extraction;
+
 use std::error::Error;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -15,6 +18,7 @@ use serde_json::{Value, json};
 type TestResult = Result<(), Box<dyn Error>>;
 
 fn program() -> Result<SessionProgram, Box<dyn Error>> {
+    extraction::isolate()?;
     let bytes = std::fs::read(env!("CARGO_BIN_EXE_creso-fake-session-extension"))?;
     Ok(SessionProgram::from_binary(bytes))
 }
@@ -186,7 +190,7 @@ fn deadlines_and_cancellation_keep_the_session_usable() -> TestResult {
 #[test]
 fn a_crash_fails_waiting_requests_and_is_not_restarted() -> TestResult {
     let session = start("documents")?;
-    // Requests run in order: `crash` aborts the process while `wait` is still queued.
+    // Requests run in order: `crash` ends the process while `wait` is still queued.
     let crash = session.call("crash", Value::Null, soon())?;
     let waiting = session.call(
         "wait",
@@ -432,5 +436,17 @@ fn dialogs_progress_and_answers_reach_both_sides() -> TestResult {
     session.close();
     assert_eq!(next()?.1, Prompt::Ended);
     assert!(registry.answer(&key, answer).is_err());
+    Ok(())
+}
+
+#[test]
+fn executables_are_extracted_into_the_test_directory() -> TestResult {
+    let session = start("documents")?;
+    let directory = extraction::directory();
+    let extracted = std::fs::read_dir(&directory)?
+        .filter_map(Result::ok)
+        .any(|entry| entry.file_name().to_string_lossy().starts_with("ext-"));
+    assert!(extracted, "nothing extracted into {}", directory.display());
+    assert!(session.is_running());
     Ok(())
 }

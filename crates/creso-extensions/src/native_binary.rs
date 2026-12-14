@@ -35,6 +35,41 @@ const SWEEP_MIN_AGE: Duration = Duration::from_secs(60);
 /// The user's extraction directory, prepared and swept by the first extraction of the process.
 static USER_DIRECTORY: Mutex<Option<PathBuf>> = Mutex::new(None);
 
+/// Replaces `<cache>/cresoedit/extension-bin` for integration tests (feature `test-support`).
+#[cfg(feature = "test-support")]
+static DIRECTORY_OVERRIDE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// Extracts the native extension executables of this process into `directory` (tests).
+///
+/// Used instead of `<cache>/cresoedit/extension-bin`, so tests leave the user's cache alone. Only
+/// the first call counts, and only when it comes before the first extraction. Returns whether
+/// `directory` is the directory in use.
+#[cfg(feature = "test-support")]
+pub fn extract_executables_into(directory: &Path) -> bool {
+    let chosen = DIRECTORY_OVERRIDE.get_or_init(|| directory.to_owned());
+    let used = USER_DIRECTORY
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    chosen == directory && used.as_deref().is_none_or(|used| used == directory)
+}
+
+/// `<cache>/cresoedit/extension-bin`, or the test override.
+fn default_directory() -> io::Result<PathBuf> {
+    #[cfg(feature = "test-support")]
+    if let Some(directory) = DIRECTORY_OVERRIDE.get() {
+        return Ok(directory.clone());
+    }
+    Ok(dirs::cache_dir()
+        .ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::NotFound,
+                "No cache directory is available for extension executables",
+            )
+        })?
+        .join("cresoedit")
+        .join(DIRECTORY))
+}
+
 /// Where the executable bytes come from.
 #[derive(Debug)]
 pub(crate) enum Source {
@@ -247,15 +282,7 @@ fn user_directory() -> io::Result<PathBuf> {
         prepare_directory(directory)?;
         return Ok(directory.clone());
     }
-    let directory = dirs::cache_dir()
-        .ok_or_else(|| {
-            io::Error::new(
-                io::ErrorKind::NotFound,
-                "No cache directory is available for extension executables",
-            )
-        })?
-        .join("cresoedit")
-        .join(DIRECTORY);
+    let directory = default_directory()?;
     prepare_directory(&directory)?;
     sweep(&directory);
     *slot = Some(directory.clone());

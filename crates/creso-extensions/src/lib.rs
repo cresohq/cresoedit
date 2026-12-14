@@ -17,3 +17,5 @@ pub use creso_extension_api::protocol;
 pub use creso_extension_api::ui;
 
 pub use host::{Catalog, Extension, ExtensionError, ExtensionIcon, ExtensionStore};
+#[cfg(feature = "test-support")]
+pub use native_binary::extract_executables_into;

@@ -4,7 +4,8 @@
 //! - `echo` answers with its params, handle and revision; `released` lists released handles;
 //!   `settings` answers with the current setting values;
 //! - `wait` runs until cancelled; `stubborn` ignores cancellation and answers after `params` ms;
-//! - `stuck` stops reading host messages for a minute; `crash` aborts the process;
+//! - `stuck` stops reading host messages for a minute; `crash` ends the process by
+//!   unwinding out of `main` (exit status 101; unlike `abort()`, no core dump is written);
 //! - `garbage`, `unknown-id` and `huge-error` write protocol violations;
 //! - `ui.events`, `ui.render` and `ui.activate` implement views `count` (a status item listing
 //!   how many events arrived), `saved` (a tree of saved paths) and `wrong` (a status view that
@@ -152,7 +153,7 @@ impl Service for Fake {
                 hang();
                 return Reply::Value(Value::Null);
             }
-            "crash" => std::process::abort(),
+            "crash" => std::panic::resume_unwind(Box::new("crash requested")),
             "garbage" => io::stdout().write_all(b"not json\n"),
             "unknown-id" => raw(&ExtensionMessage::Result {
                 id: id + 1000,

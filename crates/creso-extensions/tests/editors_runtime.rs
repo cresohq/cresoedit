@@ -1,6 +1,9 @@
 //! Custom editors against a real session process (`tests/support/fake_editor.rs`).
 #![cfg(unix)]
 
+#[path = "support/extraction.rs"]
+mod extraction;
+
 use std::error::Error;
 use std::sync::Arc;
 
@@ -12,6 +15,7 @@ use creso_extensions::session::{SessionProgram, SessionRegistry};
 type TestResult = Result<(), Box<dyn Error>>;
 
 fn editors(registry: &Arc<SessionRegistry>) -> Result<ExtensionEditors, Box<dyn Error>> {
+    extraction::isolate()?;
     let bytes = std::fs::read(env!("CARGO_BIN_EXE_creso-fake-editor-extension"))?;
     let editor = |id: &str| EditorContribution {
         id: id.into(),
