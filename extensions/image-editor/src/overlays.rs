@@ -16,6 +16,7 @@ pub(crate) fn update(doc: &ImageDoc) -> CanvasUpdate {
         redraw: Vec::new(),
         overlays: Some(shapes(doc)),
         reveal: None,
+        ..CanvasUpdate::default()
     }
 }
 
@@ -127,6 +128,7 @@ mod tests {
             redraw: Vec::new(),
             overlays: Some(shapes),
             reveal: None,
+            ..CanvasUpdate::default()
         };
         assert_eq!(update.validate(), Ok(()));
     }

@@ -22,6 +22,8 @@ impl PdfEditor {
     /// The overlays for the current state, and `reveal` to scroll to.
     pub(crate) fn canvas_update(&mut self, reveal: Option<Region>) -> CanvasUpdate {
         CanvasUpdate {
+            view_events: self.selection.is_some_and(|s| !s.is_empty())
+                || !self.search.hits().is_empty(),
             redraw: Vec::new(),
             overlays: Some(self.overlays()),
             reveal,
@@ -77,7 +79,12 @@ impl PdfEditor {
             self.view_page.saturating_sub(SELECTION_PAGES)..=self.view_page + SELECTION_PAGES;
         let (start, end) = selection.ordered();
         let wanted = |page: usize| near.contains(&page) || page == start.page || page == end.page;
-        for (page, range, chars) in self.selection_texts(selection, wanted) {
+        let mut pages = self.selection_texts(selection, wanted);
+        pages.sort_unstable_by_key(|(page, _, _)| page.abs_diff(self.view_page));
+        for (page, range, chars) in pages {
+            if shapes.len() >= MAX_OVERLAYS {
+                break;
+            }
             for line in line_boxes(&chars, range) {
                 if let Some(region) = self.region(page, line) {
                     shapes.push(rect(region, Tone::Accent, true));
@@ -108,8 +115,7 @@ impl PdfEditor {
     /// The current match, then the selection, then the other matches while room is left, so a
     /// large selection never pushes out the match Find moved to.
     fn search_shapes(&mut self, shapes: &mut Vec<Overlay>) {
-        let order = self.display_order();
-        let current = self.search.current(&order).map(|(_, hit)| hit);
+        let current = self.search.active_hit();
         if let Some(hit) = current {
             for region in self.hit_regions(hit) {
                 shapes.push(rect(region, Tone::Warning, true));
@@ -117,23 +123,39 @@ impl PdfEditor {
         }
         self.selection_shapes(shapes);
         // The other matches, nearest to the view first, while room is left.
-        let mut others: Vec<(usize, SearchHit)> = self
-            .search
-            .hits()
-            .iter()
-            .filter(|hit| Some(**hit) != current)
-            .filter_map(|hit| {
-                let index = *self.display_indices(hit.page).first()?;
-                Some((index.abs_diff(self.view_page), *hit))
-            })
-            .collect();
-        others.sort_unstable();
-        for (_, hit) in others {
-            if shapes.len() >= MAX_OVERLAYS {
-                break;
-            }
-            for region in self.hit_regions(hit) {
-                shapes.push(rect(region, Tone::Highlight, true));
+        if self.search.hits().is_empty() {
+            return;
+        }
+        let count = self.edits.pages().len();
+        let center = self.view_page.min(count.saturating_sub(1));
+        for distance in 0..count {
+            let left = center.checked_sub(distance);
+            let right = (distance > 0 && center + distance < count).then_some(center + distance);
+            for index in [left, right].into_iter().flatten() {
+                let Some(source) = self.edits.pages().get(index).map(|page| page.source) else {
+                    continue;
+                };
+                if self.search.hits_on(source).next().is_none() {
+                    continue;
+                }
+                let Ok(chars) = self.text_of(source) else {
+                    continue;
+                };
+                for (active, hit) in self.search.hits_on(source) {
+                    if active {
+                        continue;
+                    }
+                    let start = usize::try_from(hit.start).unwrap_or(usize::MAX);
+                    let end = start.saturating_add(usize::try_from(hit.len).unwrap_or(0));
+                    for line in line_boxes(&chars, start..end) {
+                        if let Some(region) = self.region(index, line) {
+                            shapes.push(rect(region, Tone::Highlight, true));
+                            if shapes.len() >= MAX_OVERLAYS {
+                                return;
+                            }
+                        }
+                    }
+                }
             }
         }
     }

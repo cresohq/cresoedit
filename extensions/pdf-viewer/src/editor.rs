@@ -229,10 +229,7 @@ impl PdfEditor {
             let Ok(chars) = self.text_of(source) else {
                 continue;
             };
-            let len = chars.len();
-            let from = if page == start.page { start.caret } else { 0 };
-            let to = if page == end.page { end.caret } else { len };
-            let range = from.min(len)..to.min(len);
+            let range = selection.page_range(page, chars.len());
             if !range.is_empty() {
                 out.push((page, range, chars));
             }

@@ -19,6 +19,29 @@ fn state() -> CanvasState {
 }
 
 #[test]
+fn page_events_require_opt_in_and_coalesce_to_the_latest_page() {
+    let mut state = pages();
+    state.scroll_to((0.0, 100.0));
+    assert!(!state.take_view_change());
+    state.overlay_page = Some(0);
+    assert!(!state.take_view_change());
+    state.scroll_to((0.0, 1200.0));
+    state.scroll_to((0.0, 2300.0));
+    assert!(state.take_view_change());
+    assert_eq!(state.overlay_page, Some(2));
+    assert!(!state.take_view_change());
+    state.scroll_to((0.0, 0.0));
+    assert!(state.take_view_change());
+    assert!(state.grab_thumb((795.0, 5.0)));
+    assert!(state.drag_thumb(590.0, 5.0));
+    assert!(state.take_view_change());
+    assert_eq!(state.overlay_page, Some(9));
+    state.overlay_page = None;
+    state.scroll_to((0.0, 0.0));
+    assert!(!state.take_view_change());
+}
+
+#[test]
 fn a_single_picture_opens_fitted_but_never_enlarged() {
     let mut state = state();
     assert!(state.refit());

@@ -1,5 +1,9 @@
 # Changelog
 
+- Fixed: PDF Viewer 2.0.1 keeps selections and Find matches visible as you scroll. You can also drag the vertical scrollbar in canvas editors.
+
+- Fixed: Copying a large PDF now keeps text in page order up to the 8 MiB clipboard limit and gives the viewer more time to finish.
+
 Upcoming changes go under **Unreleased**. Each release moves them under the
 new version heading.
 

@@ -84,6 +84,7 @@ fn updates_keep_their_limits() {
         redraw: vec![Region::default(); MAX_REDRAW],
         overlays: Some(vec![rect(0.0); MAX_OVERLAYS]),
         reveal: Some(Region::default()),
+        ..CanvasUpdate::default()
     };
     assert_eq!(update.validate(), Ok(()));
     update.redraw.push(Region::default());
@@ -110,6 +111,7 @@ fn updates_keep_their_limits() {
         }],
         overlays: None,
         reveal: None,
+        ..CanvasUpdate::default()
     };
     assert!(negative.validate().is_err());
     let far = CanvasUpdate {
@@ -154,6 +156,11 @@ fn wire_format() -> Result<(), serde_json::Error> {
         "canvas": {"redraw": [{"x": 0, "y": 0, "width": 8, "height": 8}], "overlays": []}
     }))?;
     let update = effect.canvas.unwrap_or_default();
+    assert!(!update.view_events);
+    assert!(serde_json::to_value(&update)?.get("view_events").is_none());
+    let opted_in: CanvasUpdate =
+        serde_json::from_value(json!({"overlays": [], "view_events": true}))?;
+    assert!(opted_in.view_events);
     assert_eq!(update.redraw.len(), 1);
     assert_eq!(update.overlays, Some(Vec::new()));
     Ok(())

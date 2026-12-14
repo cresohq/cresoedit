@@ -1,9 +1,10 @@
 //! The editor session: one [`PdfEditor`] per handle, requests dispatched by method.
 
 use std::collections::HashMap;
+use std::io::Write as _;
 use std::path::Path;
 
-use creso_extension_api::editors::{OpenParams, SaveParams, TileParams, method};
+use creso_extension_api::editors::{InputParams, OpenParams, SaveParams, TileParams, method};
 use creso_extension_api::session::{Context, Handle, Incoming, Reply, Service};
 use serde::Serialize;
 
@@ -31,6 +32,38 @@ fn reply(value: &impl Serialize) -> Reply {
 
 fn params<T: serde::de::DeserializeOwned>(request: &Incoming) -> Result<T, Reply> {
     serde_json::from_value(request.params.clone()).map_err(|error| Reply::Error(error.to_string()))
+}
+
+fn transfer_clipboard(
+    effect: &mut creso_extension_api::editors::Effect,
+    path: Option<&str>,
+) -> Result<(), Reply> {
+    // Even a single byte can take six bytes as a JSON escape.
+    if effect
+        .clipboard
+        .as_ref()
+        .is_some_and(|text| text.len() > creso_extension_api::session::MAX_LINE / 8)
+        && let Some(text) = effect.clipboard.take()
+    {
+        if let Some(path) = path {
+            std::fs::OpenOptions::new()
+                .write(true)
+                .truncate(true)
+                .open(path)
+                .and_then(|mut file| file.write_all(text.as_bytes()))
+                .map_err(|error| Reply::Error(error.to_string()))?;
+        } else if serde_json::to_vec(&text)
+            .is_ok_and(|bytes| bytes.len() + 1024 < creso_extension_api::session::MAX_LINE)
+        {
+            effect.clipboard = Some(text);
+        } else {
+            return Err(Reply::Error(
+                "Update CresoEdit to copy this much text".into(),
+            ));
+        }
+    }
+
+    Ok(())
 }
 
 impl PdfViewer {
@@ -64,7 +97,13 @@ impl PdfViewer {
                     .map_err(|error| Reply::Error(error.to_string()))?;
                 Ok(reply(&answer))
             }
-            method::INPUT => Ok(reply(&editor.input(params(request)?))),
+            method::INPUT => {
+                let mut input: InputParams = params(request)?;
+                let path = input.clipboard_path.take();
+                let mut effect = editor.input(input);
+                transfer_clipboard(&mut effect, path.as_deref())?;
+                Ok(reply(&effect))
+            }
             method::SAVE => {
                 let target: SaveParams = params(request)?;
                 let effect = editor.save(target.path.as_deref()).map_err(Reply::Error)?;
@@ -93,5 +132,28 @@ impl Service for PdfViewer {
 
     fn release(&mut self, handle: Handle) {
         self.files.remove(&handle);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use creso_extension_api::editors::{Effect, MAX_CLIPBOARD};
+
+    #[test]
+    fn large_replies_use_only_existing_host_files() -> Result<(), Box<dyn std::error::Error>> {
+        let file = tempfile::NamedTempFile::new()?;
+        let path = file.path().to_owned();
+        let mut effect = Effect {
+            clipboard: Some("a".repeat(MAX_CLIPBOARD)),
+            ..Effect::default()
+        };
+        assert!(super::transfer_clipboard(&mut effect, path.to_str()).is_ok());
+        assert!(effect.clipboard.is_none());
+        assert_eq!(file.as_file().metadata()?.len(), MAX_CLIPBOARD as u64);
+        drop(file);
+        effect.clipboard = Some("b".repeat(MAX_CLIPBOARD));
+        assert!(super::transfer_clipboard(&mut effect, path.to_str()).is_err());
+        assert!(!path.exists());
+        Ok(())
     }
 }

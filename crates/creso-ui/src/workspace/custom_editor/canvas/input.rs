@@ -88,6 +88,44 @@ impl CanvasState {
             .map(|point| point.page)
     }
 
+    pub(in super::super) fn view_changed(&self) -> bool {
+        self.overlay_page.is_some() && self.overlay_page != self.view_page()
+    }
+
+    pub(in super::super) fn take_view_change(&mut self) -> bool {
+        if !self.view_changed() {
+            return false;
+        }
+        self.overlay_page = self.view_page();
+        true
+    }
+
+    pub(super) fn grab_thumb(&mut self, (x, y): (f32, f32)) -> bool {
+        let (width, height) = self.viewport_size();
+        self.thumb_grab = None;
+        if x >= width - 10.0
+            && x <= width
+            && let Some((top, len)) =
+                super::render::thumb(self.scroll.1, self.layout().size().1, height)
+            && (top..=top + len).contains(&y)
+        {
+            self.thumb_grab = Some(y - top);
+            self.pressed = None;
+            return true;
+        }
+        false
+    }
+
+    pub(super) fn drag_thumb(&mut self, y: f32, grab: f32) -> bool {
+        let height = self.viewport_size().1;
+        let content = self.layout().size().1;
+        let Some((_, len)) = super::render::thumb(self.scroll.1, content, height) else {
+            return false;
+        };
+        let offset = (y - grab) / (height - len).max(1.0) * (content - height);
+        self.scroll_to((self.scroll.0, offset))
+    }
+
     /// Scrolls `region` into view: its top-left corner goes to the top-left of the view
     /// (a gap away) along each axis where it is not entirely visible. Returns whether it moved.
     pub(crate) fn reveal(&mut self, region: Region) -> bool {
@@ -149,14 +187,16 @@ impl CanvasState {
     }
 }
 
-/// Redraws when an input changed the view.
-fn notify_if(changed: bool, cx: &mut Context<'_, CustomEditorView>) {
-    if changed {
-        cx.notify();
-    }
-}
-
 impl CustomEditorView {
+    pub(super) fn notify_if(&mut self, changed: bool, cx: &mut Context<'_, Self>) {
+        if changed {
+            if !self.queue.running && self.canvas.as_ref().is_some_and(CanvasState::view_changed) {
+                self.next_input(cx);
+            }
+            cx.notify();
+        }
+    }
+
     pub(super) fn on_canvas_scroll(
         &mut self,
         event: &ScrollEvent,
@@ -176,7 +216,7 @@ impl CustomEditorView {
         } else {
             state.scroll_to((state.scroll.0 - dx, state.scroll.1 - dy))
         };
-        notify_if(changed, cx);
+        self.notify_if(changed, cx);
     }
 
     /// Scrolls for arrows, Page Up/Down and Home/End; the host keeps scrolling to itself.
@@ -200,7 +240,7 @@ impl CustomEditorView {
             return false;
         };
         let changed = state.scroll_to(target);
-        notify_if(changed, cx);
+        self.notify_if(changed, cx);
         true
     }
 
@@ -216,7 +256,7 @@ impl CustomEditorView {
         };
         let anchor = state.local(event.position);
         let changed = state.zoom_to(state.zoom * (1.0 + event.delta), Some(anchor));
-        notify_if(changed, cx);
+        self.notify_if(changed, cx);
     }
 
     /// ⌘+ and ⌘−: the next zoom step around the middle of the view.
@@ -225,7 +265,7 @@ impl CustomEditorView {
             return;
         };
         let changed = state.zoom_to(layout::next_zoom(state.zoom, zoom_in), None);
-        notify_if(changed, cx);
+        self.notify_if(changed, cx);
     }
 
     pub(super) fn canvas_fit(&mut self, fit: Fit, cx: &mut Context<'_, Self>) {
@@ -233,7 +273,7 @@ impl CustomEditorView {
             return;
         };
         let changed = state.set_fit(fit);
-        notify_if(changed, cx);
+        self.notify_if(changed, cx);
     }
 
     /// 100 %.
@@ -242,7 +282,7 @@ impl CustomEditorView {
             return;
         };
         let changed = state.zoom_to(1.0, None);
-        notify_if(changed, cx);
+        self.notify_if(changed, cx);
     }
 
     fn send_pointer(
@@ -274,6 +314,9 @@ impl CustomEditorView {
         let Some(state) = self.canvas.as_mut() else {
             return;
         };
+        if state.grab_thumb(state.local(event.position)) {
+            return;
+        }
         let Some(point) = state.point_at(event.position) else {
             return;
         };
@@ -289,10 +332,18 @@ impl CustomEditorView {
         _: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let Some(state) = self.canvas.as_ref() else {
+        let Some(state) = self.canvas.as_mut() else {
             return;
         };
-        if state.pressed.is_none() || event.pressed_button != Some(gpui_kit::MouseButton::Left) {
+        if event.pressed_button != Some(gpui_kit::MouseButton::Left) {
+            return;
+        }
+        if let Some(grab) = state.thumb_grab {
+            let changed = state.drag_thumb(state.local(event.position).1, grab);
+            self.notify_if(changed, cx);
+            return;
+        }
+        if state.pressed.is_none() {
             return;
         }
         let Some(point) = state.point_at(event.position) else {
@@ -311,7 +362,7 @@ impl CustomEditorView {
         let Some(state) = self.canvas.as_mut() else {
             return;
         };
-        if state.pressed.is_none() {
+        if state.thumb_grab.take().is_some() || state.pressed.is_none() {
             return;
         }
         let point = state.point_at(event.position);

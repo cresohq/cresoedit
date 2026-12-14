@@ -59,6 +59,11 @@ pub(crate) struct CanvasState {
     pub(super) scale_factor: f32,
     pub(super) cache: TileCache<Arc<RenderImage>>,
     pub(super) source: Option<Arc<dyn TileSource>>,
+    /// Page used for the last request, even if the user scrolled during it.
+    pub(super) input_page: Option<u32>,
+    /// Some only while the current overlays request page changes.
+    pub(super) overlay_page: Option<u32>,
+    thumb_grab: Option<f32>,
     pub(super) overlays: Arc<[Overlay]>,
     /// The page a press started on, while the button is held.
     pub(super) pressed: Option<u32>,
@@ -87,6 +92,9 @@ impl CanvasState {
             cache: TileCache::default(),
             source: None,
             overlays: Arc::from(Vec::new()),
+            input_page: None,
+            overlay_page: None,
+            thumb_grab: None,
             pressed: None,
             on_screen: Vec::new(),
             drew_stand_ins: false,
@@ -222,6 +230,11 @@ impl CustomEditorView {
             state.cache.mark_stale(&keys);
         }
         if let Some(overlays) = update.overlays {
+            state.overlay_page = if update.view_events {
+                state.input_page.or_else(|| state.view_page())
+            } else {
+                None
+            };
             state.overlays = overlays.into();
         }
         if let Some(region) = update.reveal {
@@ -324,7 +337,7 @@ impl CustomEditorView {
         state.viewport = viewport;
         state.refit();
         state.clamp_scroll();
-        cx.notify();
+        self.notify_if(true, cx);
     }
 
     /// Follows the zoom and the window's scale factor: tiles of another scale are dropped.

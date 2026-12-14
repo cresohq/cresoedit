@@ -28,7 +28,15 @@ fn page_text() -> Vec<TextChar> {
 
 type Saves = Rc<RefCell<Vec<(Vec<SavePage>, Vec<Markup>)>>>;
 
+#[derive(Clone, Default)]
+struct Fixture {
+    count: usize,
+    long_text: bool,
+    reads: Rc<RefCell<Vec<u32>>>,
+}
+
 struct FakePdf {
+    fixture: Fixture,
     pages: Vec<PageSize>,
     saves: Saves,
 }
@@ -39,6 +47,17 @@ impl Pdf for FakePdf {
     }
 
     fn text(&self, page: u32) -> Result<Vec<TextChar>, String> {
+        self.fixture.reads.borrow_mut().push(page);
+        if self.fixture.long_text {
+            let mut chars = vec![TextChar { c: 'a', rect: None }; 4095];
+            if page == 2047 {
+                chars.push(TextChar {
+                    c: '界',
+                    rect: None,
+                });
+            }
+            return Ok(chars);
+        }
         if page == 2 {
             // The third page has no text.
             return Ok(Vec::new());
@@ -61,6 +80,7 @@ impl Pdf for FakePdf {
 }
 
 struct FakeEngine {
+    fixture: Fixture,
     saves: Saves,
 }
 
@@ -71,7 +91,8 @@ impl Engine for FakeEngine {
             height: 100.0,
         };
         Ok(Box::new(FakePdf {
-            pages: vec![page; 3],
+            pages: vec![page; self.fixture.count],
+            fixture: self.fixture.clone(),
             saves: Rc::clone(&self.saves),
         }))
     }
@@ -83,6 +104,10 @@ fn open(recovery: bool) -> Result<(PdfEditor, Saves, tempfile::TempDir), String>
     std::fs::write(&path, b"%PDF").map_err(|error| error.to_string())?;
     let saves = Saves::default();
     let engine = FakeEngine {
+        fixture: Fixture {
+            count: 3,
+            ..Fixture::default()
+        },
         saves: Rc::clone(&saves),
     };
     Ok((PdfEditor::open(&engine, &path, recovery)?, saves, dir))
@@ -98,6 +123,7 @@ fn params(input: Input, view_page: Option<u32>) -> InputParams {
         selection: GridSelection::default(),
         visible_rows: 0,
         view_page,
+        clipboard_path: None,
     }
 }
 
@@ -222,6 +248,89 @@ fn drag_selects_text_as_overlays_and_copy_returns_it() -> Result<(), String> {
         Some(0),
     ));
     assert_eq!(overlays(&cleared), Vec::new());
+    Ok(())
+}
+
+#[test]
+fn large_copy_stops_before_a_split_character_and_preserves_cached_pages() -> Result<(), String> {
+    let engine = FakeEngine {
+        saves: Saves::default(),
+        fixture: Fixture {
+            count: 4000,
+            long_text: true,
+            ..Fixture::default()
+        },
+    };
+    let mut editor = PdfEditor::open(&engine, Path::new("fake.pdf"), false)?;
+    editor.input(params(Input::SelectAll, Some(0)));
+    let cached = editor.text.clone();
+    engine.fixture.reads.borrow_mut().clear();
+    let text = editor
+        .input(params(Input::Copy, Some(0)))
+        .clipboard
+        .unwrap_or_default();
+    assert_eq!(text.len(), creso_extension_api::editors::MAX_CLIPBOARD - 1);
+    assert_eq!(text.lines().count(), 2048);
+    assert_eq!(engine.fixture.reads.borrow().last(), Some(&2047));
+    assert_eq!(editor.text.len(), cached.len());
+    for (page, chars) in cached {
+        assert!(
+            editor
+                .text
+                .get(&page)
+                .is_some_and(|entry| Rc::ptr_eq(entry, &chars))
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn view_changes_refresh_selection_and_rank_matches_without_redrawing() -> Result<(), String> {
+    let engine = FakeEngine {
+        saves: Saves::default(),
+        fixture: Fixture {
+            count: 600,
+            ..Fixture::default()
+        },
+    };
+    let mut editor = PdfEditor::open(&engine, Path::new("fake.pdf"), false)?;
+    let first = editor.input(params(Input::SelectAll, Some(0)));
+    let selected = |effect: &Effect| {
+        overlays(effect).iter().any(|shape| {
+            matches!(shape,
+        Overlay::Rect { region, tone: Tone::Accent, .. } if region.page == 19)
+        })
+    };
+    assert!(!selected(&first));
+    assert!(first.canvas.is_some_and(|update| update.view_events));
+    let moved = editor.input(params(Input::Select, Some(19)));
+    assert!(selected(&moved));
+    assert!(moved.layout.is_none());
+    assert!(
+        moved
+            .canvas
+            .is_some_and(|update| update.redraw.is_empty() && update.reveal.is_none())
+    );
+    editor.input(pointer(PointerAction::Down, 0, 0.0, 1));
+    let mut shift = pointer(PointerAction::Down, 40, 50.0, 1);
+    if let Input::Pointer { modifiers, .. } = &mut shift.input {
+        modifiers.shift = true;
+    }
+    editor.input(shift);
+    assert!(selected(&editor.input(params(Input::Select, Some(19)))));
+    editor.input(params(
+        Input::Submit {
+            id: "find".into(),
+            text: "beta".into(),
+            backwards: false,
+        },
+        Some(0),
+    ));
+    let found = overlays(&editor.input(params(Input::Select, Some(590))));
+    assert!(
+        matches!(found.first(), Some(Overlay::Rect { region, tone: Tone::Warning, .. }) if region.page == 0)
+    );
+    assert!(found.iter().any(|shape| matches!(shape, Overlay::Rect { region, tone: Tone::Highlight, .. } if region.page == 590)));
     Ok(())
 }
 

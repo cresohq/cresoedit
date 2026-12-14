@@ -59,13 +59,17 @@ fn selections_span_pages_in_reading_order() {
         head: TextPoint { page: 0, caret: 6 },
     };
     assert!(!selection.is_empty());
-    let ranges = selection.page_ranges(|_| Some(chars.len()));
-    assert_eq!(ranges, vec![(0, 6..16), (1, 0..4)]);
-    let text = selected_text(&ranges, |_| Some(chars.as_slice()));
+    let mut text = String::new();
+    for page in 0..=1 {
+        let range = selection.page_range(page, chars.len());
+        assert!(append_page(
+            &mut text,
+            chars.get(range).unwrap_or_default(),
+            16
+        ));
+    }
     assert_eq!(text, "world\nnext\nHell");
-    // Pages without loaded text are skipped.
-    let partial = selection.page_ranges(|page| (page == 1).then_some(chars.len()));
-    assert_eq!(partial, vec![(1, 0..4)]);
+    assert!(selection.page_range(2, chars.len()).is_empty());
     assert!(Selection::caret(TextPoint { page: 0, caret: 3 }).is_empty());
 }
 

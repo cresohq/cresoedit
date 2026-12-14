@@ -299,6 +299,11 @@ pub struct CanvasUpdate {
     /// Replaces every overlay shape; `None` keeps them, an empty list clears them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub overlays: Option<Vec<Overlay>>,
+    /// With replacement overlays, request [`super::Input::Select`] when the middle
+    /// page changes. Reply with overlays only and keep this set while needed.
+    /// Ignored without replacement overlays. Since API 1.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub view_events: bool,
     /// Scrolls the view so this region is visible, for example a search match or the top of a
     /// page. Nothing moves when it is already in view.
     #[serde(default, skip_serializing_if = "Option::is_none")]
