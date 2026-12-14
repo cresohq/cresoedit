@@ -401,8 +401,9 @@ fn verify(
 fn parse_lists(catalog: Catalog) -> (Vec<CatalogEntry>, Vec<(String, AddonError)>) {
     let mut rejected = Vec::new();
     let mut entries = Vec::new();
-    // Extensions CresoEdit 3.0 cannot run (they ask for a credential or draw a canvas) must be
-    // in their own list and nowhere else, because CresoEdit 3.0 reads the other lists.
+    // Extensions CresoEdit 3.0 cannot run (they ask for a credential, draw a canvas, or bring
+    // language tools) must be in their own list and nowhere else, because CresoEdit 3.0 reads
+    // the other lists.
     let lists = [
         (catalog.releases, None, NewerList::None),
         (

@@ -187,18 +187,20 @@ impl LanguageTools {
     }
 
     /// The first tool that offers completions for a file named `name` with language key
-    /// `language`. Cheap.
+    /// `language`. Color tools never get it: they only see files the color allowlist allows.
+    /// Cheap.
     pub fn completion_tool(&self, name: &str, language: &str) -> Option<&LanguageToolContribution> {
         self.tools
             .iter()
-            .find(|tool| tool.completion && tool.matches(name, language))
+            .find(|tool| tool.completion && !tool.colors && tool.matches(name, language))
     }
 
-    /// The first tool that formats a file named `name` with language key `language`. Cheap.
+    /// The first tool that formats a file named `name` with language key `language`; never a
+    /// color tool. Cheap.
     pub fn formatting_tool(&self, name: &str, language: &str) -> Option<&LanguageToolContribution> {
         self.tools
             .iter()
-            .find(|tool| tool.formatting && tool.matches(name, language))
+            .find(|tool| tool.formatting && !tool.colors && tool.matches(name, language))
     }
 
     /// The declared tools.

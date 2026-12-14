@@ -44,9 +44,10 @@ fn tools(registry: &Arc<SessionRegistry>) -> Result<LanguageTools, Box<dyn Error
                 id: "colors".into(),
                 files: vec!["css".into()],
                 text: TextScope::Full,
-                completion: false,
+                // Ignored for a color tool: it only sees files the color allowlist allows.
+                completion: true,
                 trigger_characters: Vec::new(),
-                formatting: false,
+                formatting: true,
                 colors: true,
             },
         ],
@@ -283,6 +284,8 @@ fn color_tools_report_colors_and_format_picked_ones() -> TestResult {
     assert!(tools.has_color_tools());
     // Color tools follow files of their own: never as the problem tool.
     assert_eq!(tools.tool_for("site.css", "css"), None);
+    assert!(tools.completion_tool("site.css", "css").is_none());
+    assert!(tools.formatting_tool("site.css", "css").is_none());
     let found = tools
         .color_tool_for("site.css", "css")
         .ok_or("expected the color tool")?;
