@@ -56,7 +56,7 @@ impl Platform {
 ///
 /// Issues without a `platform:` label run anywhere, and issues labeled only for `host` run on
 /// `host`. An issue that also names another platform (both labels) needs both machines, so no
-/// single machine starts it: the same rule as `scripts/agent-queue.sh` (AGENTS.md §7.1). On an
+/// single machine starts it: the rule of AGENTS.md §7.1. On an
 /// unknown host every `platform:` label is another platform.
 pub fn other_platform(issue: &IssueSummary, host: Option<Platform>) -> Option<Platform> {
     Platform::ALL
