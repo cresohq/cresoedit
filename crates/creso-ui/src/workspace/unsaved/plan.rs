@@ -9,7 +9,7 @@ use creso_core::DocumentId;
 pub(crate) enum TabContent {
     /// A text buffer of a file or an untitled tab.
     Text,
-    /// A raster image or PDF, which has no text buffer.
+    /// A raster image or video, which has no text buffer.
     Viewer,
     /// A document an extension stores (it has its own storage).
     Extension,
@@ -78,7 +78,7 @@ mod tests {
     fn only_unsaved_text_buffers_of_the_editor_need_a_backup() {
         assert!(needs_backup(true, TabContent::Text));
         assert!(!needs_backup(false, TabContent::Text), "saved");
-        assert!(!needs_backup(true, TabContent::Viewer), "PDF or image");
+        assert!(!needs_backup(true, TabContent::Viewer), "video or image");
         assert!(!needs_backup(true, TabContent::Extension), "extension");
         assert!(!needs_backup(true, TabContent::Preview), "preview");
     }

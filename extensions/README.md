@@ -45,19 +45,22 @@ version, and CresoEdit 3.0 keeps installing 1.0 (see [the catalog lists](#catalo
 Install **PDF Viewer** under **Extensions** (search for `pdf`). To try a build of your own, run
 `./scripts/package-pdf-viewer.sh`, then choose the ZIP from `target/addons` under
 **Extensions → Install Trusted Native ZIP…**. A `.pdf` file then opens in its own tab. Scroll,
-zoom with ⌘+ and ⌘− (⌘0 fits the page width), and type a page number in the toolbar to jump
-there. Drag across text to select it, ⌘C copies it, ⌘A selects the whole document, and ⌘F
-searches. **Pages** shows thumbnails: rotate, delete, or drag pages into a new order, and
-⌘-click or Shift-click to change several at once. Select text and choose **Highlight** to mark
-it; click a new highlight and press Delete to remove it again. ⌘S saves the changes into the
-file and **Save As…** writes a copy. Without the extension, a PDF tab offers a button that opens
-this view.
+zoom with pinch, ⌘+ and ⌘− (⌘0 returns to the starting view), or **Fit Width** and **Fit Page**
+in the tab's status line. **Go to Page** (⌘G) jumps to a page; the arrow keys, Page Up, Page Down,
+Home and End scroll. Drag across text to select it (double-click selects a word), ⌘C copies it, ⌘A
+selects the whole document, and ⌘F searches (Enter for the next match, Shift+Enter for the
+previous one, **Aa** to match case). The page tools rotate, move, or delete the page in view, or
+the pages you ⌘-click (Ctrl-click). Select text and choose **Highlight** to mark it in the
+current **Color**; click a new highlight and press Delete to remove it again. Every edit can be
+undone, also after saving. ⌘S saves the changes into the file and **Save As…** writes a copy.
+Without the extension, opening a PDF shows a hint in the status bar that leads here.
 
-PDF Viewer is a `paged-document` extension: one long-lived process per open PDF that speaks the
-[versioned paged-document API](../crates/creso-extension-api/src/paged.rs) as JSON lines and
-renders pages into files owned by CresoEdit. Only one installed extension can open a given
-format. The package contains PDFium; [its README](pdf-viewer/README.md) explains where that
-build comes from and how it is verified.
+PDF Viewer 2.0 is a regular extension with a [canvas editor](../docs/extension-api.md#canvas-editors)
+for `.pdf` files: CresoEdit scrolls, zooms and caches tiles, the extension renders them with
+PDFium, and selection and search matches are overlays CresoEdit draws. Version 1.0 used a
+`paged-document` kind of its own, which CresoEdit no longer runs: an installed 1.0 shows
+**Update required**. The package contains PDFium; [its README](pdf-viewer/README.md) explains
+where that build comes from and how it is verified.
 
 ## Install Hex Editor
 
@@ -300,4 +303,4 @@ The download repository stores the PEM key in the Actions secret `CRESO_ADDON_PR
 
 Community extensions are published through reviewed pull requests on the download repository: a `submissions/<id>.toml` file pins a commit of the author's public repository, a read-only check validates and builds it, and after the maintainer merges it the release workflow builds that commit for every platform and signs it into the catalog. CresoEdit marks these extensions **Community** and links their source. See [Publish your extension](../docs/extension-api.md#publish-your-extension). The files for the download repository (submission format, pull request template, and the workflows that call `extension-submission-check.yml` and `extension-release.yml`) live in [`download-repo/`](download-repo/README.md).
 
-The `paged-document` kind behind the PDF Viewer is described in [docs/pdf-extension.md](../docs/pdf-extension.md). Future API versions may add editor decorations, panels, document providers, and project events. Each new interface defines which data the host passes and which actions the add-on may request.
+Future API versions may add editor decorations, panels, document providers, and project events. Each new interface defines which data the host passes and which actions the add-on may request.

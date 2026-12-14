@@ -259,6 +259,13 @@ fn bundled_extensions_declare_their_capabilities() -> Result<(), AddonError> {
         image.capability_report().lines(),
         ["Reads or writes other files: writes copies where you choose with Save As…"]
     );
+    let pdf = parse_manifest(include_str!(
+        "../../../../../extensions/pdf-viewer/extension.toml"
+    ))?;
+    assert_eq!(
+        pdf.capability_report().lines(),
+        image.capability_report().lines()
+    );
     let stars = parse_manifest(include_str!(
         "../../../../../extensions/github-stars/extension.toml"
     ))?;
@@ -270,7 +277,6 @@ fn bundled_extensions_declare_their_capabilities() -> Result<(), AddonError> {
             .any(|line| line.starts_with("Starts other programs: gh"))
     );
     for text in [
-        include_str!("../../../../../extensions/pdf-viewer/extension.toml"),
         include_str!("../../../../../extensions/hex-editor/extension.toml"),
         include_str!("../../../../../extensions/tables/extension.toml"),
         include_str!("../../../../../extensions/color-picker/extension.toml"),

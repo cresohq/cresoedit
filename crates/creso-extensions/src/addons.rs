@@ -23,7 +23,7 @@ mod manifest;
 pub mod mcp_servers;
 mod package;
 #[cfg(all(test, unix))]
-mod paged_tests;
+mod pdf_viewer_tests;
 mod pending;
 pub mod settings;
 #[cfg(all(test, unix))]
@@ -48,10 +48,9 @@ pub use capabilities::{
     TrustChange,
 };
 pub use catalog::{CatalogSource, Release, StoreCatalog, is_community_id};
-pub use creso_extension_api::paged::DocumentFormat;
 pub use development::DevelopmentError;
 pub use github_release::ReleaseSource;
-use manifest::MAX_PAGED_PACKAGE;
+use manifest::MAX_NATIVE_PACKAGE;
 pub use manifest::{AddonCommand, AddonKind, AddonManifest, EditorAccess, Incompatibility};
 pub use pending::PendingInstall;
 
@@ -67,6 +66,8 @@ pub const IMAGE_EDITOR: &str = "creso.image-editor";
 pub const TABLES: &str = "creso.tables";
 /// Stable ID of the GitHub Stars extension (star count in the status bar).
 pub const GITHUB_STARS: &str = "creso.github-stars";
+/// Stable ID of the PDF Viewer extension.
+pub(crate) const PDF_VIEWER: &str = "creso.pdf-viewer";
 /// Stable ID shared with local Joplin installations.
 pub(crate) const JOPLIN: &str = "creso.joplin";
 /// Command exposed by the color provider.
@@ -81,8 +82,6 @@ pub struct InstalledAddon {
     pub enabled: bool,
     /// Executable runtime, available when enabled and active.
     pub runtime: Option<AddonRuntime>,
-    /// Why an enabled add-on is not used, for example another viewer claims its format.
-    pub inactive: Option<String>,
     /// The development folder this add-on runs from, instead of an installed package.
     pub development: Option<PathBuf>,
     /// The GitHub repository it was installed from, where updates are looked up.
@@ -98,8 +97,6 @@ pub enum AddonRuntime {
     Editor(EditorPlugin),
     /// Standalone color analysis and formatting.
     ColorPicker(ColorProvider),
-    /// Native paged-document viewer; its executable is extracted on the first open.
-    PagedDocument(crate::paged_api::PagedDocumentTool),
 }
 
 /// Installed packages and any individual package load errors.
@@ -177,14 +174,6 @@ pub enum AddonError {
     /// The standalone color provider failed to initialize.
     #[error(transparent)]
     Native(#[from] ExtensionError),
-    /// Another installed viewer already opens this format.
-    #[error("{installed} already opens {format} files. Remove it before installing another viewer")]
-    FormatConflict {
-        /// Label of the shared format.
-        format: &'static str,
-        /// Name of the installed extension.
-        installed: String,
-    },
     /// An input exceeded its size limit.
     #[error("Add-on data exceeds the allowed size")]
     Size,
@@ -301,13 +290,12 @@ impl AddonStore {
         result
             .installed
             .sort_by(|a, b| a.manifest.id.cmp(&b.manifest.id));
-        deactivate_format_conflicts(&mut result.installed);
         Ok(result)
     }
 
     fn load(&self, id: &str, path: &Path) -> Result<InstalledAddon, AddonError> {
         let mut file = File::open(path)?;
-        if file.metadata()?.len() > MAX_PAGED_PACKAGE as u64 {
+        if file.metadata()?.len() > MAX_NATIVE_PACKAGE as u64 {
             return Err(AddonError::Size);
         }
         let manifest = package::read_manifest(&mut file)?;
@@ -319,33 +307,22 @@ impl AddonStore {
         manifest.check_compatibility()?;
         let enabled = !self.marker(id, "disabled").try_exists()?;
         let source = self.release_source(id);
-        if matches!(
-            manifest.kind,
-            AddonKind::PagedDocument | AddonKind::Extension
-        ) {
+        if manifest.kind == AddonKind::Extension {
             // Only metadata is needed until a contribution is used.
             let runtime = enabled.then(|| {
-                if manifest.kind == AddonKind::Extension {
-                    let binary = crate::native_binary::NativeBinary::new(
-                        crate::native_binary::Source::Archive {
-                            path: path.to_owned(),
-                            manifest: Box::new(manifest.clone()),
-                        },
-                    )
-                    .with_log(&manifest.id);
-                    NativeExtension::runtime(&manifest, Arc::new(binary))
-                } else {
-                    AddonRuntime::PagedDocument(crate::paged_api::PagedDocumentTool::from_archive(
-                        path.to_owned(),
-                        manifest.clone(),
-                    ))
-                }
+                let binary = crate::native_binary::NativeBinary::new(
+                    crate::native_binary::Source::Archive {
+                        path: path.to_owned(),
+                        manifest: Box::new(manifest.clone()),
+                    },
+                )
+                .with_log(&manifest.id);
+                NativeExtension::runtime(&manifest, Arc::new(binary))
             });
             return Ok(InstalledAddon {
                 manifest,
                 enabled,
                 runtime,
-                inactive: None,
                 development: None,
                 source,
             });
@@ -366,47 +343,9 @@ impl AddonStore {
             manifest: package.manifest,
             enabled,
             runtime,
-            inactive: None,
             development: None,
             source,
         })
-    }
-
-    /// Fails when another installed paged-document extension claims a format of `manifest`.
-    fn check_format_conflict(&self, manifest: &AddonManifest) -> Result<(), AddonError> {
-        if manifest.kind != AddonKind::PagedDocument {
-            return Ok(());
-        }
-        let entries = match self.directory.read_dir() {
-            Ok(entries) => entries,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
-            Err(error) => return Err(error.into()),
-        };
-        for entry in entries {
-            let path = entry?.path();
-            let Some(id) = path.file_stem().and_then(|stem| stem.to_str()) else {
-                continue;
-            };
-            if id == manifest.id
-                || !valid_id(id)
-                || path.extension().is_none_or(|extension| extension != "zip")
-            {
-                continue;
-            }
-            let Ok(installed) = File::open(&path)
-                .map_err(AddonError::from)
-                .and_then(package::read_manifest)
-            else {
-                continue;
-            };
-            if let Some(format) = manifest.shares_document_format(&installed) {
-                return Err(AddonError::FormatConflict {
-                    format: format.label(),
-                    installed: installed.name,
-                });
-            }
-        }
-        Ok(())
     }
 
     /// Installs a verified catalog release. Run in the background.
@@ -423,7 +362,7 @@ impl AddonStore {
     /// # Errors
     /// Returns an error if the archive cannot be read, validated or stored.
     pub fn install_local(&self, path: &Path) -> Result<(), AddonError> {
-        let bytes = read_limited(File::open(path)?, MAX_PAGED_PACKAGE)?;
+        let bytes = read_limited(File::open(path)?, MAX_NATIVE_PACKAGE)?;
         self.install_archive(&bytes, None, false)
     }
 
@@ -432,7 +371,7 @@ impl AddonStore {
     /// # Errors
     /// Returns an error if the archive cannot be read, validated or stored.
     pub fn install_trusted_local(&self, path: &Path) -> Result<(), AddonError> {
-        let bytes = read_limited(File::open(path)?, MAX_PAGED_PACKAGE)?;
+        let bytes = read_limited(File::open(path)?, MAX_NATIVE_PACKAGE)?;
         self.install_archive(&bytes, None, true)
     }
 
@@ -461,10 +400,7 @@ impl AddonStore {
         if package.manifest.kind.is_native() && !allow_native {
             return Err(AddonError::NativeTrustRequired);
         }
-        self.check_format_conflict(&package.manifest)?;
-        if package.manifest.kind != AddonKind::PagedDocument
-            && let AddonRuntime::ColorPicker(provider) = package.activate(None)?
-        {
+        if let AddonRuntime::ColorPicker(provider) = package.activate(None)? {
             provider.scan("#ffffff")?;
         }
         fs::create_dir_all(&self.directory)?;
@@ -599,29 +535,6 @@ pub(crate) fn native_executable(
     }
     package.check_compatibility()?;
     Ok(package.into_payload())
-}
-
-/// Keeps the first enabled paged-document extension per format (in load order) and marks
-/// later ones that claim the same format inactive.
-fn deactivate_format_conflicts(installed: &mut [InstalledAddon]) {
-    for index in 0..installed.len() {
-        let (earlier, rest) = installed.split_at_mut(index);
-        let Some(addon) = rest.first_mut() else {
-            continue;
-        };
-        if addon.runtime.is_none() {
-            continue;
-        }
-        let winner = earlier.iter().find_map(|other| {
-            other.runtime.as_ref()?;
-            let format = addon.manifest.shares_document_format(&other.manifest)?;
-            Some((format, other.manifest.name.clone()))
-        });
-        if let Some((format, name)) = winner {
-            addon.runtime = None;
-            addon.inactive = Some(format!("{name} already opens {} files", format.label()));
-        }
-    }
 }
 
 fn remove_file(path: &Path) -> io::Result<()> {

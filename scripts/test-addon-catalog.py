@@ -32,6 +32,26 @@ def viewer(platform, digest, version="1.1.0"):
     }
 
 
+def canvas_viewer(platform, digest, version="2.0.0"):
+    """PDF Viewer 2.0.0 and later: a regular extension with a canvas editor."""
+    return {
+        "manifest": {
+            "id": "creso.pdf-viewer",
+            "name": "PDF Viewer",
+            "description": "",
+            "version": version,
+            "api_version": 1,
+            "kind": "extension",
+            "platform": platform,
+            "editors": [
+                {"id": "pdf", "title": "PDF Viewer", "extensions": ["pdf"], "default": True,
+                 "surface": "canvas"},
+            ],
+        },
+        "sha256": digest * 64,
+    }
+
+
 def language(version="1.0.0"):
     return {
         "manifest": {
@@ -305,6 +325,33 @@ class MergeTests(unittest.TestCase):
         self.assertEqual(merged["credential_extensions"], [both])
         self.assertNotIn(both, merged["canvas_extensions"])
 
+    def test_canvas_pdf_viewer_is_hidden_from_older_clients(self):
+        old = viewer("macos-aarch64", "a", "1.0.1")
+        previous = signer["merge"](empty(), [old, language()])
+        catalog = signer["merge"](copy.deepcopy(previous), [
+            canvas_viewer("linux-x86_64", "c"), canvas_viewer("macos-aarch64", "b"),
+        ])
+        # 1.0.1 stays where CresoEdit 3.0 finds it; 2.0.0 only where newer clients look.
+        self.assertEqual(catalog["paged_documents"], [old])
+        [new] = catalog["canvas_extensions"]
+        self.assertEqual(new["manifest"]["version"], "2.0.0")
+        self.assertEqual(new["manifest"]["platform"], "macos-aarch64")
+        self.assertEqual(new["packages"], {"linux-x86_64": {"sha256": "c" * 64}})
+        self.assertNotIn("extensions", catalog)
+        self.assertEqual(signer["merge"](copy.deepcopy(catalog), []), catalog)
+        name = signer["asset_name"]
+        self.assertEqual(name(catalog, canvas_viewer("macos-aarch64", "b")), "creso.pdf-viewer-2.0.0.zip")
+        self.assertEqual(
+            name(catalog, canvas_viewer("linux-x86_64", "c")), "creso.pdf-viewer-2.0.0-linux-x86_64.zip"
+        )
+
+    def test_grid_editors_stay_in_the_extensions_list(self):
+        grid = canvas_viewer("macos-aarch64", "b")
+        grid["manifest"]["editors"][0]["surface"] = "grid"
+        catalog = signer["merge"](empty(), [grid])
+        self.assertEqual(catalog["extensions"], [grid])
+        self.assertNotIn("canvas_extensions", catalog)
+
     def test_asset_names(self):
         catalog = signer["merge"](empty(), [
             viewer("macos-aarch64", "a"), viewer("linux-x86_64", "b"), language(),
@@ -341,8 +388,9 @@ class PackageTests(unittest.TestCase):
             manifest = root / "extension.toml"
             manifest.write_text(
                 'id = "creso.pdf-viewer"\nname = "PDF Viewer"\ndescription = ""\n'
-                'version = "1.1.0"\napi_version = 1\nkind = "paged-document"\n'
-                'platform = "macos-aarch64"\ndocument_formats = ["pdf"]\n',
+                'version = "2.0.0"\napi_version = 1\nkind = "extension"\n'
+                'platform = "macos-aarch64"\n\n[[editors]]\nid = "pdf"\ntitle = "PDF Viewer"\n'
+                'extensions = ["pdf"]\nsurface = "canvas"\n',
                 encoding="utf-8",
             )
             native = root / "viewer"
@@ -350,19 +398,20 @@ class PackageTests(unittest.TestCase):
             archive = packager["package"](manifest, None, native, root / "out")
             entry = json.loads(archive.with_suffix(".json").read_text(encoding="utf-8"))
             platform = entry["manifest"]["platform"]
-            self.assertEqual(archive.name, f"creso.pdf-viewer-1.1.0-{platform}.zip")
+            self.assertEqual(archive.name, f"creso.pdf-viewer-2.0.0-{platform}.zip")
+            self.assertEqual(signer["newer_list"](entry), "canvas_extensions")
 
             archive.with_name(f"{archive.stem}-NOTICES.txt").write_text("notices", encoding="utf-8")
             package = publisher["read_entry"](archive.with_suffix(".json"))
-            self.assertEqual(package.tag, "addon-creso.pdf-viewer-v1.1.0")
+            self.assertEqual(package.tag, "addon-creso.pdf-viewer-v2.0.0")
             # The published tag must be the one the app downloads from.
             catalog_rs = SCRIPTS.parent / "crates/creso-extensions/src/addons/catalog.rs"
             self.assertIn("releases/download/addon-{id}-v{version}/", catalog_rs.read_text(encoding="utf-8"))
             names = [asset.name for asset in package.extra_assets(root / "extra")]
             self.assertEqual(
-                names, ["creso.pdf-viewer-1.1.0-NOTICES.txt", "creso.pdf-viewer-1.1.0-LICENSE.txt"]
+                names, ["creso.pdf-viewer-2.0.0-NOTICES.txt", "creso.pdf-viewer-2.0.0-LICENSE.txt"]
             )
-            license_text = (root / "extra" / "creso.pdf-viewer-1.1.0-LICENSE.txt").read_text()
+            license_text = (root / "extra" / "creso.pdf-viewer-2.0.0-LICENSE.txt").read_text()
             self.assertIn("GNU GENERAL PUBLIC LICENSE", license_text)
 
     def test_wasm_packages_keep_their_plain_name_and_no_license_asset(self):

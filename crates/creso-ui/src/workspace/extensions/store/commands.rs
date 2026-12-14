@@ -111,7 +111,9 @@ pub(in crate::workspace::extensions) fn run(
                     AddonRuntime::Extension(plugin) => {
                         plugin.run(&request).map_err(|error| error.to_string())
                     }
-                    _ => Err(String::from("Unsupported extension command")),
+                    AddonRuntime::ColorPicker(_) => {
+                        Err(String::from("Unsupported extension command"))
+                    }
                 };
                 (result, selection, command)
             })

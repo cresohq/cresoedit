@@ -42,6 +42,8 @@ pub const MAX_COLUMNS: usize = 256;
 pub const MAX_TEXT: usize = 1024;
 /// Most toolbar items.
 pub const MAX_TOOLS: usize = 32;
+/// Longest [`Effect::clipboard`] text in bytes.
+pub const MAX_CLIPBOARD: usize = 8 * 1024 * 1024;
 
 /// Request methods of the capability.
 pub mod method {
@@ -330,6 +332,10 @@ pub struct InputParams {
     /// Rows that fit on screen, for paging with [`Layout::own_navigation`] (0 from older hosts).
     #[serde(default)]
     pub visible_rows: u32,
+    /// Canvas editors: the page in the middle of the view, for page tools and paging with
+    /// [`CanvasUpdate::reveal`]. `None` for grids and from older hosts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub view_page: Option<u32>,
 }
 
 /// What to remember from a successful input. Omit for navigation and other transient UI.
@@ -572,7 +578,7 @@ pub struct Effect {
     /// Whether the document has unsaved changes now.
     #[serde(default)]
     pub dirty: Option<bool>,
-    /// Text for the clipboard (copy and cut).
+    /// Text for the clipboard (copy and cut), at most [`MAX_CLIPBOARD`] bytes.
     #[serde(default)]
     pub clipboard: Option<String>,
     /// Short message in the status bar.

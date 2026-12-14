@@ -215,6 +215,7 @@ impl CustomEditorView {
         let reset = creso_extensions::editors::CanvasUpdate {
             redraw: Vec::new(),
             overlays: Some(Vec::new()),
+            reveal: None,
         };
         self.apply_canvas_effect(creso_extensions::editors::Changed::All, Some(reset), cx);
         self.clamp_top();
@@ -414,11 +415,17 @@ impl CustomEditorView {
             return;
         }
         let visible_rows = u32::try_from(self.visible_rows()).unwrap_or(u32::MAX);
+        let view_page = self
+            .canvas
+            .as_ref()
+            .and_then(super::canvas::CanvasState::view_page);
         cx.spawn(async move |this, cx| {
-            let effect = cx
-                .background_executor()
-                .spawn(async move { document.input(input, selection, visible_rows) })
-                .await;
+            let effect =
+                cx.background_executor()
+                    .spawn(async move {
+                        document.input_on_page(input, selection, visible_rows, view_page)
+                    })
+                    .await;
             let _ = this.update(cx, |view, cx| {
                 if view.document.is_none() {
                     return;

@@ -1,6 +1,6 @@
-//! The toolbar shared by preview tabs (images and PDFs): optional leading controls, zoom
-//! controls, tab-specific actions, then the file name and a detail label. Both tabs place it at
-//! the same edge (Settings → image toolbar position), so a change here moves both.
+//! The toolbar of preview tabs (images and SVGs): optional leading controls, zoom
+//! controls, tab-specific actions, then the file name and a detail label. Every tab places it at
+//! the same edge (Settings → image toolbar position), so a change here moves them all.
 
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::Sizable as _;

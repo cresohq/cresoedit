@@ -9,14 +9,6 @@ rust-version.workspace = true
 [lints]
 workspace = true
 
-# Fake paged-document extension for the host runtime tests (`tests/paged_runtime.rs`).
-[[bin]]
-name = "creso-fake-paged-extension"
-path = "tests/support/fake_paged.rs"
-test = false
-doc = false
-bench = false
-
 # Deliberately faulty session extension for the lifecycle tests (`tests/session_runtime.rs`).
 [[bin]]
 name = "creso-fake-session-extension"

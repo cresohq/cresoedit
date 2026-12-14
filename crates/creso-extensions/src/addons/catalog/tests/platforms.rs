@@ -12,11 +12,11 @@ fn viewer(platform: &str, sha256: &str) -> Value {
             "id": "creso.pdf-viewer",
             "name": "PDF Viewer",
             "description": "",
-            "version": "1.1.0",
+            "version": "2.0.0",
             "api_version": 1,
-            "kind": "paged-document",
+            "kind": "extension",
             "platform": platform,
-            "document_formats": ["pdf"]
+            "editors": [{"id": "pdf", "title": "PDF Viewer", "extensions": ["pdf"], "surface": "canvas"}]
         },
         "sha256": sha256
     })
@@ -27,7 +27,7 @@ fn resolve(entry: &Value, platform: &str) -> Result<Vec<Release>, AddonError> {
 }
 
 fn catalog_of(entry: &Value) -> Value {
-    json!({"schema": 1, "releases": [], "paged_documents": [entry]})
+    json!({"schema": 1, "releases": [], "canvas_extensions": [entry]})
 }
 
 fn only(releases: &[Release]) -> Result<&Release, AddonError> {

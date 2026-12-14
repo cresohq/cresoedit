@@ -98,6 +98,16 @@ impl CresoWorkspace {
                             ws.set_single_tab_selection(dest_pane, doc_id);
                             opened_any = true;
                         }
+                        // A PDF or other binary file opens in an extension editor (or shows the hint).
+                        Err(err)
+                            if crate::workspace::custom_editor::binary::open_binary_file(
+                                ws,
+                                &path,
+                                &err,
+                                crate::workspace::custom_editor::workspace::Load::OPEN,
+                                window,
+                                cx,
+                            ) => {}
                         Err(err) => {
                             error!(?path, ?err, "Failed to open dropped sidebar file");
                             ws.set_error(format!("Could not open {}: {err}", path.display()));

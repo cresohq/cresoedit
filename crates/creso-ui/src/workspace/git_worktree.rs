@@ -576,7 +576,7 @@ impl CresoWorkspace {
         // Capture before `loaded` moves into reconcile — raster previews keep an empty rope, so
         // `text_changed` is often false even when pixels changed.
         let drop_image_cache = doc.is_image() || loaded.as_ref().is_ok_and(Document::is_image);
-        let (is_pdf, is_video) = (doc.is_pdf(), doc.is_video());
+        let is_video = doc.is_video();
         let is_custom = doc.is_custom();
         match reconcile_reload(doc, path, loaded) {
             Reload::Ignore => {}
@@ -587,9 +587,6 @@ impl CresoWorkspace {
                 }
                 if drop_image_cache {
                     super::image_viewer::invalidate_path_image_cache(path, cx);
-                }
-                if let Some(view) = self.pdf_view(id).filter(|_| is_pdf) {
-                    view.update(cx, super::pdf_view::PdfView::reload_from_disk);
                 }
                 if is_video {
                     self.reload_video_from_disk(id, cx);

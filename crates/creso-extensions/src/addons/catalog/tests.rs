@@ -6,6 +6,7 @@ use super::{
     decode_hex, release_zip_url, verify,
 };
 
+mod canvas;
 mod platforms;
 mod serial;
 mod source;

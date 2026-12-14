@@ -238,8 +238,6 @@ impl CresoWorkspace {
                     }
                     Err(error) => state.local_error = Some(error.to_string()),
                 }
-                // Without an inventory, PDF tabs show the install prompt instead of waiting.
-                ws.sync_pdf_tool(cx);
                 if color_picker_was_enabled || ws.color_picker_enabled() {
                     ws.refresh_all_color_previews(window, cx);
                 }
@@ -630,14 +628,10 @@ impl CresoWorkspace {
                     })),
             );
         }
-        let inactive = installed.and_then(|addon| addon.inactive.as_deref());
-        details = details.children(inactive.map(|reason| message(reason, cx)));
         let status = if installed.is_some_and(|addon| !addon.enabled) {
             Some("Disabled")
         } else if installed.is_some_and(|addon| addon.development.is_some()) {
             Some("Development")
-        } else if inactive.is_some() {
-            Some("Inactive")
         } else {
             is_installed.then_some("Installed")
         };

@@ -23,17 +23,13 @@ use super::{
     SidebarSelectPrev, TERMINAL_CONTEXT, TerminalSendBackTab, TerminalSendTab, ToggleFullscreen,
     ToggleSearchMatchCase, ToggleSearchRegex, ToggleSearchWholeWord,
 };
-use crate::workspace::pdf_view::{
-    PDF_CONTEXT, PdfCopy, PdfDelete, PdfEscape, PdfFind, PdfFirstPage, PdfHighlight, PdfLastPage,
-    PdfPageDown, PdfPageUp, PdfRedo, PdfSelectAll, PdfUndo,
-};
 use crate::workspace::video_view::{
     VIDEO_CONTEXT, VideoSeekBack, VideoSeekForward, VideoToggleMute, VideoTogglePlay,
 };
 
 /// Selectable text outside inputs (Markdown, chat messages).
 const TEXT_VIEW_CONTEXT: &str = "TextView";
-/// The find bar of text tabs, next to its `FileFind` context (which the PDF find bar shares).
+/// The find bar of text tabs, next to its `FileFind` context.
 const TEXT_FIND_CONTEXT: &str = "TextFind";
 
 /// A fixed binding whose keystroke is written with `secondary-` and resolved for a style when it
@@ -58,7 +54,6 @@ pub(super) fn styled(
 
 /// Bindings without the main modifier: the same keystrokes in every style, registered once.
 pub(super) fn plain_key_bindings() -> Vec<KeyBinding> {
-    let pdf = Some(PDF_CONTEXT);
     let video = Some(VIDEO_CONTEXT);
     let mut bindings = vec![
         // Modal & Find navigation
@@ -87,14 +82,6 @@ pub(super) fn plain_key_bindings() -> Vec<KeyBinding> {
         KeyBinding::new("down", ModalSelectNext, Some(MODAL_LIST_CONTEXT)),
         KeyBinding::new("up", ModalSelectPrev, Some("ModalList && Input")),
         KeyBinding::new("down", ModalSelectNext, Some("ModalList && Input")),
-        // Focused PDF tab
-        KeyBinding::new("delete", PdfDelete, pdf),
-        KeyBinding::new("backspace", PdfDelete, pdf),
-        KeyBinding::new("escape", PdfEscape, pdf),
-        KeyBinding::new("pageup", PdfPageUp, pdf),
-        KeyBinding::new("pagedown", PdfPageDown, pdf),
-        KeyBinding::new("home", PdfFirstPage, pdf),
-        KeyBinding::new("end", PdfLastPage, pdf),
         // Focused video tab
         KeyBinding::new("space", VideoTogglePlay, video),
         KeyBinding::new("k", VideoTogglePlay, video),
@@ -111,7 +98,6 @@ pub(super) fn plain_key_bindings() -> Vec<KeyBinding> {
 pub(super) fn styled_key_bindings(style: KeyStyle, preset: KeymapPreset) -> Vec<StyledBinding> {
     let editor = Some(EDITOR_CONTEXT);
     let sidebar = Some(SIDEBAR_TREE_CONTEXT);
-    let pdf = Some(PDF_CONTEXT);
     let mut bindings = vec![
         // Reinforced editor history bindings
         styled("secondary-z", Undo, editor),
@@ -122,15 +108,6 @@ pub(super) fn styled_key_bindings(style: KeyStyle, preset: KeymapPreset) -> Vec<
         // Sidebar history bindings
         styled("secondary-z", Undo, sidebar),
         styled("secondary-shift-z", Redo, sidebar),
-        // Focused PDF tab (find, copy, page tools, navigation)
-        styled("secondary-c", PdfCopy, pdf),
-        styled("secondary-a", PdfSelectAll, pdf),
-        styled("secondary-f", PdfFind, pdf),
-        styled("secondary-z", PdfUndo, pdf),
-        styled("secondary-shift-z", PdfRedo, pdf),
-        styled("secondary-shift-h", PdfHighlight, pdf),
-        styled("secondary-up", PdfFirstPage, pdf),
-        styled("secondary-down", PdfLastPage, pdf),
     ];
     bindings.extend(super::custom_editor_bindings::styled_bindings(
         style, preset,
@@ -236,7 +213,7 @@ impl SearchToggle {
 /// The search toggles in the find bar and the Project Search panel, also while one of their
 /// fields has focus. They are bound after the customizable shortcuts, so inside those fields they
 /// win over a shortcut on the same key (`⌥⌘R` is Run Task elsewhere). Regex and Whole word only
-/// exist in the find bar of text tabs (`TextFind`), not in the one of PDF tabs.
+/// exist in the find bar of text tabs (`TextFind`), not in a bare `FileFind`.
 pub(super) fn search_toggle_bindings(style: KeyStyle) -> Vec<StyledBinding> {
     SearchToggle::ALL
         .into_iter()

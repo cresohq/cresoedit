@@ -19,6 +19,7 @@ fn at(row: u64, column: u16, input: Input) -> InputParams {
             anchor: None,
         },
         visible_rows: 20,
+        view_page: None,
     }
 }
 

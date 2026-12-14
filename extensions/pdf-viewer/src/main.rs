@@ -1,5 +1,9 @@
-//! PDF Viewer extension: serves the paged-document protocol over stdin/stdout with PDFium.
+//! PDF Viewer extension: serves the canvas editor for `.pdf` files over the session protocol.
+
+use creso_extension_api::editors;
+use creso_extension_api::session;
 
 fn main() -> std::io::Result<()> {
-    creso_pdf_viewer::serve(std::io::stdin().lock(), std::io::stdout().lock())
+    let viewer = creso_pdf_viewer::service::PdfViewer::new(creso_pdf_viewer::engine());
+    session::serve(&[editors::CAPABILITY], viewer)
 }

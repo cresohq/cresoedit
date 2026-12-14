@@ -1,13 +1,10 @@
-//! Saving tabs whose content a viewer owns instead of a text buffer: PDF and
-//! extension editor tabs.
+//! Saving tabs whose content a viewer owns instead of a text buffer: extension editor tabs.
 
 use std::path::PathBuf;
 
 use creso_core::DocumentId;
-use creso_extensions::paged_api::SaveTarget;
 use gpui_kit::Context;
 
-use super::targets::pdf_save_as_target;
 use crate::workspace::CresoWorkspace;
 use crate::workspace::custom_editor::workspace as custom;
 
@@ -23,16 +20,12 @@ pub(super) fn save_viewer(
     let Some(doc) = ws.tabs.document(doc_id) else {
         return false;
     };
-    if doc.is_pdf() {
-        let target = save_as.map_or(SaveTarget::InPlace, pdf_save_as_target);
-        ws.save_pdf(doc_id, target, close_after, cx);
-    } else if doc.is_custom() {
-        match save_as {
-            Some(chosen) => custom::save_as(ws, doc_id, chosen, close_after, cx),
-            None => custom::save_in_place(ws, doc_id, close_after, cx),
-        }
-    } else {
+    if !doc.is_custom() {
         return false;
+    }
+    match save_as {
+        Some(chosen) => custom::save_as(ws, doc_id, chosen, close_after, cx),
+        None => custom::save_in_place(ws, doc_id, close_after, cx),
     }
     true
 }

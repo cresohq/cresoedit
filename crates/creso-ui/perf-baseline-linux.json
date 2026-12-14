@@ -36,7 +36,7 @@
   },
   "scrolling_a_pdf": {
     "CresoWorkspace": 1,
-    "PdfView": 53,
+    "CustomEditorView": 50,
     "render_active_modal": 1,
     "render_split_editor_tree": 1,
     "title_bar": 1

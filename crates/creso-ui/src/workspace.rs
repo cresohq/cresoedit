@@ -55,7 +55,6 @@ mod modals;
 mod mono_width;
 pub(crate) mod navigation;
 mod path_clipboard;
-pub(crate) mod pdf_view;
 mod project;
 pub(crate) mod projectless_probe;
 pub(crate) mod pull_requests;
@@ -114,9 +113,9 @@ enum StatusLevel {
     Crash,
     /// Part or all of `config.toml` was not used at launch; offers to open the file.
     Config,
-    /// A binary file could not open as text and no extension editor takes it; links to the Hex
-    /// Editor extension.
-    BinaryHint,
+    /// A binary file (or a PDF) could not open as text and no extension editor takes it; links
+    /// to the extension that would open it.
+    BinaryHint(custom_editor::binary::HintExtension),
 }
 
 /// Transient feedback banner rendered inside the bottom status bar.

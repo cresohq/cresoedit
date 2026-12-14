@@ -23,6 +23,7 @@ fn send(doc: &mut HexDoc, input: Input) -> Effect {
         input,
         selection: Selection::default(),
         visible_rows: 10,
+        view_page: None,
     })
 }
 

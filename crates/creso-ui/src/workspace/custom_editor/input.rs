@@ -65,6 +65,10 @@ impl CustomEditorView {
             modifiers: modifiers_of(keystroke.modifiers),
             secondary: secondary(keystroke.modifiers),
         };
+        if self.canvas_scroll_key(&press, cx) {
+            cx.stop_propagation();
+            return;
+        }
         let Some(action) = action(press, self.layout.own_navigation, self.layout.read_only) else {
             return;
         };

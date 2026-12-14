@@ -209,7 +209,7 @@ fn page_layers(
                 .map(|(rect, image)| image_at(image, rect)),
         );
     } else {
-        crate::workspace::pdf_view::drop_images(state.cache.drop_stand_ins(), cx);
+        crate::workspace::custom_editor::images::drop_images(state.cache.drop_stand_ins(), cx);
     }
     out.extend(plan.visible.iter().filter_map(|tile| {
         let image = state.cache.draw(&tile.key)?;
@@ -290,8 +290,8 @@ impl CustomEditorView {
         window: &Window,
         cx: &mut Context<'_, Self>,
     ) -> AnyElement {
-        if crate::workspace::pdf_view::has_retired() {
-            cx.defer(crate::workspace::pdf_view::drop_retired);
+        if crate::workspace::custom_editor::images::has_retired() {
+            cx.defer(crate::workspace::custom_editor::images::drop_retired);
         }
         self.sync_canvas_scale(window.scale_factor(), cx);
         let plan = self.canvas.as_mut().map_or_default(plan::plan);

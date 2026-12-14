@@ -32,8 +32,7 @@ impl CresoWorkspace {
         self.add_editor_behavior_rows(&mut text, settings, cx);
         self.add_editor_feature_rows(&mut text, settings, cx);
 
-        let mut previews =
-            SettingsSection::new("Previews", query, &["image", "svg", "pdf", "video"]);
+        let mut previews = SettingsSection::new("Previews", query, &["image", "svg", "video"]);
         previews.row(
             "Preview toolbar position",
             &["top", "bottom", "toolbar"],

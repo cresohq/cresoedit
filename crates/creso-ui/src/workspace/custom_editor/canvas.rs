@@ -159,7 +159,7 @@ impl CustomEditorView {
     pub(super) fn sync_canvas_layout(&mut self, cx: &mut Context<'_, Self>) {
         let Some(canvas) = self.layout.canvas.as_ref() else {
             if let Some(mut state) = self.canvas.take() {
-                crate::workspace::pdf_view::drop_images(state.cache.clear(), cx);
+                crate::workspace::custom_editor::images::drop_images(state.cache.clear(), cx);
             }
             return;
         };
@@ -178,7 +178,7 @@ impl CustomEditorView {
                 // A press on a page that is gone ends here.
                 state.pressed = None;
                 let dropped = state.cache.clear();
-                crate::workspace::pdf_view::drop_images(dropped, cx);
+                crate::workspace::custom_editor::images::drop_images(dropped, cx);
                 state.refit();
                 state.clamp_scroll();
             }
@@ -223,6 +223,9 @@ impl CustomEditorView {
         }
         if let Some(overlays) = update.overlays {
             state.overlays = overlays.into();
+        }
+        if let Some(region) = update.reveal {
+            state.reveal(region);
         }
         cx.notify();
     }
@@ -287,7 +290,7 @@ fn spawn_tile(
                     let (taken, dropped) = state.cache.insert(ticket, image, bytes);
                     // An evicted stand-in may still be painted by the last frame.
                     let evicted_shown = state.drew_stand_ins && !dropped.is_empty();
-                    crate::workspace::pdf_view::drop_images(dropped, cx);
+                    crate::workspace::custom_editor::images::drop_images(dropped, cx);
                     (taken && state.on_screen.contains(&ticket.key)) || evicted_shown
                 }
                 Err(error) => {
@@ -331,7 +334,7 @@ impl CustomEditorView {
         };
         state.scale_factor = scale_factor;
         let dropped = state.cache.set_scale(state.scale_milli());
-        crate::workspace::pdf_view::drop_images(dropped, cx);
+        crate::workspace::custom_editor::images::drop_images(dropped, cx);
     }
 }
 
@@ -410,7 +413,7 @@ impl CustomEditorView {
 impl Drop for CanvasState {
     fn drop(&mut self) {
         // Closing the tab: no app context here, so the next render frees them.
-        crate::workspace::pdf_view::retire_images(self.cache.clear());
+        crate::workspace::custom_editor::images::retire_images(self.cache.clear());
     }
 }
 

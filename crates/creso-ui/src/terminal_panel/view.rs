@@ -277,7 +277,7 @@ impl TerminalView {
             cursor_surface: theme.primary,
             cursor_text: theme.primary_foreground,
             selection_surface: theme.primary.opacity(0.35),
-            // The PDF find bar's match colors.
+            // Find match colors.
             match_surface: theme.warning.opacity(0.3),
             current_match_surface: theme.warning.opacity(0.6),
             link_text: theme.link,

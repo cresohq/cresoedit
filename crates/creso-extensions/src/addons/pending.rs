@@ -9,7 +9,7 @@ use std::io;
 use std::path::Path;
 
 use super::github_release::{self, GithubRelease, ReleaseSource, ReleaseUrl};
-use super::manifest::MAX_PAGED_PACKAGE;
+use super::manifest::MAX_NATIVE_PACKAGE;
 use super::{AddonError, AddonManifest, AddonStore, catalog, host_platform, package, read_limited};
 
 /// Largest GitHub API answer read.
@@ -38,13 +38,11 @@ impl PendingInstall {
 impl AddonStore {
     /// Validates `bytes` as an installable package without storing it.
     fn prepare(
-        &self,
         bytes: Vec<u8>,
         source: Option<ReleaseSource>,
     ) -> Result<PendingInstall, AddonError> {
         let package = package::Package::read(&bytes)?;
         package.check_compatibility()?;
-        self.check_format_conflict(&package.manifest)?;
         Ok(PendingInstall {
             manifest: package.manifest,
             bytes,
@@ -57,8 +55,8 @@ impl AddonStore {
     /// # Errors
     /// Fails when the archive cannot be read or is not a valid package for this machine.
     pub fn prepare_local(&self, path: &Path) -> Result<PendingInstall, AddonError> {
-        let bytes = read_limited(File::open(path)?, MAX_PAGED_PACKAGE)?;
-        self.prepare(bytes, None)
+        let bytes = read_limited(File::open(path)?, MAX_NATIVE_PACKAGE)?;
+        Self::prepare(bytes, None)
     }
 
     /// Downloads the package a GitHub release link points at (for a release page, the asset for
@@ -78,7 +76,7 @@ impl AddonStore {
             }
         };
         let bytes = download_package(&agent, &download)?;
-        self.prepare(bytes, Some(source))
+        Self::prepare(bytes, Some(source))
     }
 
     /// Looks for a newer version of `id` in the release repository it was installed from.
@@ -101,7 +99,7 @@ impl AddonStore {
             return Ok(None);
         }
         let url = release_asset(&release)?;
-        let pending = self.prepare(download_package(&agent, &url)?, Some(source))?;
+        let pending = Self::prepare(download_package(&agent, &url)?, Some(source))?;
         if pending.manifest.id != id {
             return Err(AddonError::Release(format!(
                 "The latest release contains another extension ({})",
@@ -189,7 +187,7 @@ fn download_package(agent: &ureq::Agent, url: &str) -> Result<Vec<u8>, AddonErro
     catalog::fetch_with_timeout(
         agent,
         url,
-        MAX_PAGED_PACKAGE,
-        catalog::download_timeout(MAX_PAGED_PACKAGE),
+        MAX_NATIVE_PACKAGE,
+        catalog::download_timeout(MAX_NATIVE_PACKAGE),
     )
 }

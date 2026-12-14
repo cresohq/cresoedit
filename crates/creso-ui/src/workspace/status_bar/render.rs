@@ -556,7 +556,7 @@ impl StatusBarView {
     fn render_notice(&self, notice: &StatusNotice, cx: &Context<'_, Self>) -> Div {
         let theme = cx.theme();
         let color = match notice.level {
-            StatusLevel::Info | StatusLevel::BinaryHint => theme.muted_foreground,
+            StatusLevel::Info | StatusLevel::BinaryHint(_) => theme.muted_foreground,
             StatusLevel::Error | StatusLevel::Crash | StatusLevel::Config => theme.danger,
         };
         let full = SharedString::from(notice.message.clone());
@@ -603,11 +603,13 @@ impl StatusBarView {
                         .child("Open config.toml"),
                 )
             }
-            StatusLevel::BinaryHint => row
+            StatusLevel::BinaryHint(extension) => row
                 .child(
-                    Self::notice_link("show-hex-editor", "Show Hex Editor", cx).on_click(
-                        self.listener(|ws, _, window, cx| {
-                            crate::workspace::custom_editor::binary::show_extension(ws, window, cx);
+                    Self::notice_link("show-hint-extension", extension.link_label(), cx).on_click(
+                        self.listener(move |ws, _, window, cx| {
+                            crate::workspace::custom_editor::binary::show_extension(
+                                ws, extension, window, cx,
+                            );
                         }),
                     ),
                 )

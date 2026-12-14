@@ -5,9 +5,6 @@
 //! - Sidebar protocol: [`protocol::VERSION`] (`1`). Bump only for breaking request/response
 //!   changes; older add-ons that declare a lower `api_version` are rejected by the host.
 //! - Color provider protocol: [`color::VERSION`] (`2`). Same rule — host and add-on must agree.
-//! - Paged document protocol: [`paged::VERSION`] (`1`). One long-lived process per open document
-//!   exchanges JSON lines with ids. New request types need a version bump; new optional fields
-//!   follow the rule below.
 //! - Session protocol: [`session::VERSION`] (`1`). One long-lived process per owner exchanges
 //!   JSON lines with a capability handshake, request ids, deadlines and cancellation.
 //! - Custom editors ([`editors`]), views ([`ui`]) and language tools ([`language`]) are
@@ -35,7 +32,6 @@ pub mod editors;
 pub mod extension;
 pub mod language;
 pub mod mcp;
-pub mod paged;
 pub mod protocol;
 pub mod session;
 pub mod settings;

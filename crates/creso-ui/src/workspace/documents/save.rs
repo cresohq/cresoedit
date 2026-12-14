@@ -1,17 +1,12 @@
-//! Document save, Save-As dialog, atomic background persistence, and editor-to-document sync,
-//! plus the workspace side of PDF tabs (their view, saving, and events).
+//! Document save, Save-As dialog, atomic background persistence, and editor-to-document sync.
 
 use std::path::{Path, PathBuf};
 
 use creso_core::{
     AppConfig, ConfigNotice, CoreError, DiskStamp, Document, DocumentId, DocumentTextSnapshot,
-    ImageToolbarPosition, LoadedConfig, ReadOnlyPolicy, TextEncoding, compute_minimal_edit,
+    LoadedConfig, ReadOnlyPolicy, TextEncoding, compute_minimal_edit,
 };
-use creso_extensions::paged_api::SaveTarget;
-use gpui_kit::{
-    AnyElement, App, Context, Entity, Focusable as _, IntoElement as _, PromptLevel,
-    StyleRefinement, Styled as _, Window,
-};
+use gpui_kit::{App, Context, PromptLevel, Window};
 use tracing::{error, info, warn};
 
 mod targets;
@@ -21,8 +16,6 @@ use targets::expected_disk_stamp;
 
 use crate::workspace::CresoWorkspace;
 use crate::workspace::git_worktree::CHANGED_ON_DISK_MESSAGE;
-use crate::workspace::pdf_view::{PdfView, PdfViewEvent};
-use crate::workspace::render_cx::RenderCx;
 
 impl CresoWorkspace {
     pub(in crate::workspace) fn save_document(
@@ -513,109 +506,7 @@ impl CresoWorkspace {
         self.adopt_editor_text(doc_id, cx);
     }
 
-    /// Creates the PDF tab's view (no process starts until it is drawn).
-    pub(in crate::workspace) fn attach_pdf_view(
-        &mut self,
-        doc_id: DocumentId,
-        focus: bool,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        let Some(path) = self
-            .tabs
-            .document(doc_id)
-            .and_then(|doc| doc.path().map(PathBuf::from))
-        else {
-            return;
-        };
-        let at_bottom = self.config.image_toolbar_position == ImageToolbarPosition::Bottom;
-        let view = self
-            .extensions
-            .pdf
-            .ensure(doc_id, path, at_bottom, window, cx);
-        if focus {
-            let handle = view.read(cx).focus_handle(cx);
-            handle.focus(window, cx);
-        }
-    }
-
-    /// The PDF tab's own view, reused between frames unless it changed.
-    pub(crate) fn render_pdf_document(&self, doc_id: DocumentId, _cx: &RenderCx<'_>) -> AnyElement {
-        self.extensions.pdf.view(doc_id).map_or_else(
-            || gpui_kit::div().into_any_element(),
-            |view| {
-                view.clone()
-                    .cached(StyleRefinement::default().size_full())
-                    .into_any_element()
-            },
-        )
-    }
-
-    /// The view of a PDF tab.
-    pub(crate) fn pdf_view(&self, doc_id: DocumentId) -> Option<&Entity<PdfView>> {
-        self.extensions.pdf.view(doc_id)
-    }
-
-    /// Hands the current PDF extension (or its absence) to every PDF tab.
-    pub(in crate::workspace) fn sync_pdf_tool(&mut self, cx: &mut gpui_kit::App) {
-        let tool = self.extensions.pdf_tool();
-        self.extensions.pdf.set_tool(tool.as_ref(), cx);
-    }
-
-    /// Moves the PDF tabs' toolbar to the edge the image previews use.
-    pub(in crate::workspace) fn sync_pdf_toolbar(&self, cx: &mut gpui_kit::App) {
-        let at_bottom = self.config.image_toolbar_position == ImageToolbarPosition::Bottom;
-        self.extensions.pdf.set_toolbar_at_bottom(at_bottom, cx);
-    }
-
-    /// Saves a PDF tab in place or as a copy.
-    pub(in crate::workspace) fn save_pdf(
-        &self,
-        doc_id: DocumentId,
-        target: SaveTarget,
-        close_after: bool,
-        cx: &mut Context<'_, Self>,
-    ) {
-        if let Some(view) = self.extensions.pdf.view(doc_id) {
-            view.update(cx, |view, cx| view.save(target, close_after, cx));
-        }
-    }
-
-    pub(in crate::workspace) fn on_pdf_event(
-        &mut self,
-        doc_id: DocumentId,
-        event: PdfViewEvent,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        match event {
-            PdfViewEvent::DirtyChanged(dirty) => {
-                if let Some(doc) = self.tabs.document_mut(doc_id) {
-                    doc.set_viewer_dirty(dirty);
-                }
-                if dirty {
-                    self.pin_edited_preview(doc_id, cx);
-                }
-                self.update_window_title(window, cx);
-                cx.notify();
-            }
-            PdfViewEvent::Saved {
-                path,
-                stamp,
-                close_after,
-            } => self.finish_viewer_save(doc_id, &path, stamp, close_after, window, cx),
-            PdfViewEvent::SaveFailed(message) => {
-                self.set_error(format!("Save failed: {message}"));
-                cx.notify();
-            }
-            PdfViewEvent::OpenExtensions => {
-                self.open_filtered_extensions("pdf viewer", window, cx);
-            }
-            PdfViewEvent::RequestSaveAs => self.prompt_save_as(doc_id, false, window, cx),
-        }
-    }
-
-    /// Records a saved viewer tab (PDF, custom editor): its new path, clean state, and the save stamp.
+    /// Records a saved viewer tab (custom editor): its new path, clean state, and the save stamp.
     pub(in crate::workspace) fn finish_viewer_save(
         &mut self,
         doc_id: DocumentId,

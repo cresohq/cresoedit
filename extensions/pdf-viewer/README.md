@@ -1,15 +1,23 @@
 # PDF Viewer extension
 
-A `paged-document` extension that opens PDFs in CresoEdit. It serves the
-[paged-document protocol](../../crates/creso-extension-api/src/paged.rs) on stdin/stdout with
+A `kind = "extension"` package with one [canvas editor](../../docs/extension-api.md#canvas-editors)
+for `.pdf` files (`surface = "canvas"`). It renders tiles with
 [PDFium](https://pdfium.googlesource.com/pdfium/) through the
-[`pdfium-render`](https://crates.io/crates/pdfium-render) crate. See
-[`docs/pdf-extension.md`](../../docs/pdf-extension.md) for the design.
+[`pdfium-render`](https://crates.io/crates/pdfium-render) crate.
+
+- `src/editor.rs` (+ `editor/`): one open document: canvas pages, tiles (unsaved highlights are
+  multiplied into them), input, toolbar, find, overlays, saving and recovery. It reads from a
+  private copy of the file taken on open; edits (`src/edits.rs`) stay on top of that copy, so
+  every save writes the same result and Undo works across saves.
+- `src/selection.rs`, `src/search.rs`, `src/model.rs`: text selection, search, and page geometry,
+  free of PDFium and covered by unit tests with a fake document (`src/editor/tests.rs`).
+- `src/pdfium/`: the PDFium side (opening, renders, text layer, saving), tested on
+  `tests/fixtures/sample.pdf`.
 
 ## PDFium build
 
 PDFium is part of the `plugin` executable, so the package stays `extension.toml` plus one
-signed executable (under the 32 MiB `paged-document` limit).
+signed executable.
 
 - **macOS:** the prebuilt static library from
   [paulocoutinhox/pdfium-lib](https://github.com/paulocoutinhox/pdfium-lib), release `7902`
