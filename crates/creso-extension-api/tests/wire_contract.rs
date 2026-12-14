@@ -329,3 +329,39 @@ fn session_messages_keep_their_version_one_format() -> Result<(), serde_json::Er
     ));
     Ok(())
 }
+
+#[test]
+fn command_targets_are_optional_on_the_wire() -> Result<(), serde_json::Error> {
+    use creso_extension_api::extension::{Event, Target};
+
+    let plain = serde_json::to_value(Event::Command {
+        id: "about".into(),
+        selection: None,
+        target: None,
+    })?;
+    assert_eq!(
+        plain,
+        json!({"type": "command", "id": "about", "selection": null})
+    );
+    assert_wire(
+        &Event::Command {
+            id: "about".into(),
+            selection: None,
+            target: Some(Target {
+                path: "/p/README.md".into(),
+                is_folder: false,
+            }),
+        },
+        &json!({
+            "type": "command",
+            "id": "about",
+            "selection": null,
+            "target": {"path": "/p/README.md", "is_folder": false}
+        }),
+    )?;
+    // Hosts before menus sent no target.
+    let old: Event =
+        serde_json::from_value(json!({"type": "command", "id": "x", "selection": null}))?;
+    assert!(matches!(old, Event::Command { target: None, .. }));
+    Ok(())
+}

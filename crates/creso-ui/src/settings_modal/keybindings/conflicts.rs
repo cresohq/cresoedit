@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use creso_core::KeyOverrides;
-use gpui_kit::{Keystroke, OperatingSystem};
+use gpui_kit::{Keystroke, OperatingSystem, SharedString};
 
 use crate::actions::{KeyStyle, SHORTCUT_SPECS, effective_keys_in, resolve_binding};
 
@@ -25,7 +25,7 @@ pub(super) struct KeyConflict {
     /// The key as written in the catalog or `config.toml`.
     pub(super) key: String,
     /// Label of the other action.
-    pub(super) with: &'static str,
+    pub(super) with: SharedString,
 }
 
 /// Shortcuts that share a key on purpose: inside its own contexts the first one takes the key
@@ -64,11 +64,11 @@ pub(super) fn shortcut_conflicts(
             {
                 conflicts.entry(first.id).or_default().push(KeyConflict {
                     key: first.written.clone(),
-                    with: second.label,
+                    with: second.label.into(),
                 });
                 conflicts.entry(second.id).or_default().push(KeyConflict {
                     key: second.written.clone(),
-                    with: first.label,
+                    with: first.label.into(),
                 });
             }
         }

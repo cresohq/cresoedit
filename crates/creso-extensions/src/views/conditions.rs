@@ -1,4 +1,4 @@
-//! `when` conditions of view contributions, evaluated against the window's context.
+//! `when` conditions of views and commands, evaluated against the window's context.
 
 use std::fmt;
 
@@ -9,6 +9,22 @@ pub struct WindowContext {
     pub project: Option<ProjectContext>,
     /// The focused file editor, if any.
     pub active_file: Option<ActiveFile>,
+    /// The item a context menu was opened on (Explorer row or tab). File terms test it instead
+    /// of the focused file when it is set.
+    pub target: Option<MenuTarget>,
+    /// Whether the focused editor has a non-empty selection (editor context menu only).
+    pub selection: bool,
+}
+
+/// The Explorer item or tab a context menu belongs to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MenuTarget {
+    /// Path of the file or folder.
+    pub path: String,
+    /// Whether the path is a folder.
+    pub is_folder: bool,
+    /// Editor language key of a file.
+    pub language: String,
 }
 
 /// The window's project.
@@ -35,13 +51,46 @@ enum Term {
     Remote,
     Local,
     File,
+    Folder,
+    Selection,
     Language(String),
+    Extension(String),
 }
 
-/// One `when` entry: a term, optionally negated with `!`. All entries of a view must hold.
+/// The file the file terms look at: the menu target when there is one, else the focused file.
+fn subject(context: &WindowContext) -> Option<(&str, &str)> {
+    match &context.target {
+        Some(target) if target.is_folder => None,
+        Some(target) => Some((target.path.as_str(), target.language.as_str())),
+        None => context
+            .active_file
+            .as_ref()
+            .map(|file| (file.path.as_str(), file.language.as_str())),
+    }
+}
+
+/// Whether `path` ends in `.<extension>`, ignoring case.
+fn has_extension(path: &str, extension: &str) -> bool {
+    let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
+    name.rsplit_once('.')
+        .is_some_and(|(stem, found)| !stem.is_empty() && found.eq_ignore_ascii_case(extension))
+}
+
+/// Keys of `language:` and `extension:`: short, lowercase, no separators.
+fn valid_key(key: &str, extra: &[u8]) -> bool {
+    !key.is_empty()
+        && key.len() <= 32
+        && key
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || extra.contains(&byte))
+}
+
+/// One `when` entry: a term, optionally negated with `!`. All entries must hold.
 ///
 /// Terms: `project` (a project is open), `remote` / `local` (an SSH or local project is open),
-/// `file` (a file editor has focus) and `language:<key>` (the focused file has that language).
+/// `file` (a file editor has focus, or the menu belongs to a file), `language:<key>` and
+/// `extension:<ext>` (that file has the language or file extension). Commands also accept
+/// `folder` (the menu belongs to a folder) and `selection` (the editor has a selection).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Condition {
     negated: bool,
@@ -73,19 +122,22 @@ impl Condition {
             "remote" => Term::Remote,
             "local" => Term::Local,
             "file" => Term::File,
+            "folder" => Term::Folder,
+            "selection" => Term::Selection,
             _ => {
-                let key = body.strip_prefix("language:").ok_or_else(invalid)?;
-                let valid = !key.is_empty()
-                    && key.len() <= 32
-                    && key.bytes().all(|byte| {
-                        byte.is_ascii_lowercase()
-                            || byte.is_ascii_digit()
-                            || b"-_+#".contains(&byte)
-                    });
-                if !valid {
+                if let Some(key) = body.strip_prefix("language:") {
+                    if !valid_key(key, b"-_+#") {
+                        return Err(invalid());
+                    }
+                    Term::Language(key.to_owned())
+                } else if let Some(key) = body.strip_prefix("extension:") {
+                    if !valid_key(key, b"-_+") {
+                        return Err(invalid());
+                    }
+                    Term::Extension(key.to_owned())
+                } else {
                     return Err(invalid());
                 }
-                Term::Language(key.to_owned())
             }
         };
         Ok(Self { negated, term })
@@ -103,13 +155,23 @@ impl Condition {
                 .project
                 .as_ref()
                 .is_some_and(|project| !project.remote),
-            Term::File => context.active_file.is_some(),
-            Term::Language(key) => context
-                .active_file
+            Term::File => subject(context).is_some(),
+            Term::Folder => context
+                .target
                 .as_ref()
-                .is_some_and(|file| file.language == *key),
+                .is_some_and(|target| target.is_folder),
+            Term::Selection => context.selection,
+            Term::Language(key) => subject(context).is_some_and(|(_, language)| language == key),
+            Term::Extension(key) => {
+                subject(context).is_some_and(|(path, _)| has_extension(path, key))
+            }
         };
         value != self.negated
+    }
+
+    /// Whether the term only makes sense for context menus (`folder`, `selection`).
+    pub const fn menu_only(&self) -> bool {
+        matches!(self.term, Term::Folder | Term::Selection)
     }
 }
 
@@ -117,58 +179,14 @@ impl Condition {
 ///
 /// # Errors
 /// Returns the first invalid entry.
-pub(super) fn parse_all(when: &[String]) -> Result<Vec<Condition>, InvalidCondition> {
+pub fn parse_all(when: &[String]) -> Result<Vec<Condition>, InvalidCondition> {
     when.iter().map(|text| Condition::parse(text)).collect()
 }
 
 /// Whether all conditions hold.
-pub(super) fn all_hold(conditions: &[Condition], context: &WindowContext) -> bool {
+pub fn all_hold(conditions: &[Condition], context: &WindowContext) -> bool {
     conditions.iter().all(|condition| condition.holds(context))
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn context(remote: Option<bool>, language: Option<&str>) -> WindowContext {
-        WindowContext {
-            project: remote.map(|remote| ProjectContext {
-                root: "/p".into(),
-                remote,
-            }),
-            active_file: language.map(|language| ActiveFile {
-                path: "/p/a".into(),
-                language: language.into(),
-            }),
-        }
-    }
-
-    #[test]
-    fn terms_and_negation_follow_the_context() -> Result<(), InvalidCondition> {
-        let when = parse_all(&["project".into(), "!remote".into(), "language:rust".into()])?;
-        assert!(all_hold(&when, &context(Some(false), Some("rust"))));
-        assert!(!all_hold(&when, &context(Some(true), Some("rust"))));
-        assert!(!all_hold(&when, &context(Some(false), Some("toml"))));
-        assert!(!all_hold(&when, &context(None, Some("rust"))));
-        assert!(all_hold(&[], &WindowContext::default()));
-        let remote = Condition::parse("remote")?;
-        assert!(remote.holds(&context(Some(true), None)));
-        assert!(!Condition::parse("local")?.holds(&context(None, None)));
-        assert!(Condition::parse("!file")?.holds(&context(Some(true), None)));
-        Ok(())
-    }
-
-    #[test]
-    fn unknown_terms_are_rejected() {
-        for text in [
-            "",
-            "!",
-            "projects",
-            "language:",
-            "language:Rust",
-            "file && project",
-        ] {
-            assert!(Condition::parse(text).is_err(), "{text}");
-        }
-    }
-}
+mod tests;

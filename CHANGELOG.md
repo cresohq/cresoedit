@@ -5,6 +5,8 @@ new version heading.
 
 ## Unreleased
 
+- New: Rust extension commands can appear in the Explorer, tab and editor context menus, only where they apply (for example only for Markdown files or when text is selected), and can have keyboard shortcuts. Change or remove them under **Settings → Keybindings**. They never take a key from a built-in or your own shortcut; such conflicts are listed there instead. See [Build an extension](docs/extension-api.md#menus-conditions-and-shortcuts). For extension authors: `Event::Command` has a new `target` field, so match it with `..` when you update the SDK.
+
 - New: Rust extensions can declare settings, including secrets such as API tokens. Change them under **Settings → Extensions**, globally or as an override for the open project. Secrets are stored in a file only you can read and are never shown again. Removing an extension asks first and deletes its settings too. See [Build an extension](docs/extension-api.md#settings).
 
 - Changed: **Joplin** 2.0.0 is a regular Rust extension and works as before: browse notebooks, search, open, edit and save notes from the sidebar. The token you entered for the old version keeps working. Update it under **Extensions**; the old 1.0.0 package is shown as replaced by a newer version.

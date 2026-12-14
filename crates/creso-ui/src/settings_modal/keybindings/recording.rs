@@ -13,10 +13,29 @@ pub(crate) enum KeySlot {
     New,
 }
 
+/// A row of Settings → Shortcuts: a built-in shortcut or an extension command.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum ShortcutId {
+    /// [`crate::actions::ShortcutSpec::id`].
+    BuiltIn(&'static str),
+    /// [`crate::actions::ExtensionShortcut::id`].
+    Extension(String),
+}
+
+impl ShortcutId {
+    /// The key of the row in `[keybindings]`.
+    pub(crate) fn key(&self) -> &str {
+        match self {
+            Self::BuiltIn(id) => id,
+            Self::Extension(id) => id,
+        }
+    }
+}
+
 /// The badge that records the next key press.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ShortcutRecording {
-    pub(crate) action_id: &'static str,
+    pub(crate) action_id: ShortcutId,
     pub(crate) slot: KeySlot,
 }
 

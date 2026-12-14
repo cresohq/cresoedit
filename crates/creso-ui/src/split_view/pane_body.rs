@@ -76,8 +76,13 @@ impl CresoWorkspace {
         self.editors.get(&doc_id).map_or_else(
             || self.render_welcome_screen(cx).into_any_element(),
             |slot| {
-                let editor =
-                    with_editor_context_menu(self, Editor::new(&slot.state), pane_id, doc_id);
+                let editor = with_editor_context_menu(
+                    self,
+                    Editor::new(&slot.state),
+                    pane_id,
+                    doc_id,
+                    cx.weak_entity(),
+                );
                 let editor_area = self.render_editor_area(pane_id, doc_id, editor, &slot.state, cx);
                 let body = div()
                     .flex()

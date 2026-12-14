@@ -13,10 +13,22 @@ pub(super) fn shortcut_matches(
     style: KeyStyle,
     query: &str,
 ) -> bool {
-    settings_query_matches(
-        query,
+    entry_matches(
         &[spec.label, spec.category, category, "shortcut", "shortcuts"],
-    ) || keys.iter().any(|key| key_matches(key, style, query))
+        keys,
+        style,
+        query,
+    )
+}
+
+/// Whether a row with these `labels` and `keys` matches the lowercase `query`.
+pub(super) fn entry_matches(
+    labels: &[&str],
+    keys: &[String],
+    style: KeyStyle,
+    query: &str,
+) -> bool {
+    settings_query_matches(query, labels) || keys.iter().any(|key| key_matches(key, style, query))
 }
 
 /// Whether `key` matches `query`. A query with a `-` is a keystroke, pressed or typed: it must

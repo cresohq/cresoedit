@@ -2,12 +2,14 @@
 //! for Markdown, and the editor's default items everywhere else.
 
 use creso_core::{Document, DocumentId, PaneId};
+use gpui_kit::WeakEntity;
 use gpui_kit::component::input::{
     Editor, InputHit, InputHitArea, default_context_menu, spelling_context_menu,
 };
 use gpui_kit::component::native_menu::NativeMenu;
 
 use super::CresoWorkspace;
+use super::extensions::command_menus::add_editor_commands;
 use super::markdown_preview::markdown_editor_menu;
 use super::path_clipboard::CopyPathWithLine;
 
@@ -71,6 +73,7 @@ pub(crate) fn with_editor_context_menu(
     editor: Editor,
     pane_id: PaneId,
     doc_id: DocumentId,
+    handle: WeakEntity<CresoWorkspace>,
 ) -> Editor {
     let Some(slot) = workspace.editors.get(&doc_id) else {
         return editor;
@@ -87,12 +90,19 @@ pub(crate) fn with_editor_context_menu(
         if let Some(row) = gutter_row(state.context_menu_hit()) {
             return gutter_path_menu(menu, doc_id, row, has_path);
         }
-        if let Some(preview) = markdown_preview.clone() {
-            return markdown_editor_menu(menu, state, preview);
+        let menu = if let Some(preview) = markdown_preview.clone() {
+            markdown_editor_menu(menu, state, preview)
+        } else {
+            let misspelling = state.context_menu_misspelling(cx);
+            let menu = spelling_context_menu(menu, misspelling.as_ref());
+            default_context_menu(menu, state.context_menu_capabilities())
+        };
+        // Read when the menu opens, so rendering the editor does no extension work.
+        let selection = !state.selected_range().is_empty();
+        match handle.upgrade() {
+            Some(workspace) => add_editor_commands(workspace.read(cx), menu, doc_id, selection),
+            None => menu,
         }
-        let misspelling = state.context_menu_misspelling(cx);
-        let menu = spelling_context_menu(menu, misspelling.as_ref());
-        default_context_menu(menu, state.context_menu_capabilities())
     })
 }
 

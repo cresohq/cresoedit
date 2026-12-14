@@ -22,7 +22,8 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
 pub use self::conditions::{
-    ActiveFile, Condition, InvalidCondition, ProjectContext, WindowContext,
+    ActiveFile, Condition, InvalidCondition, MenuTarget, ProjectContext, WindowContext, all_hold,
+    parse_all,
 };
 use self::events::EventQueue;
 pub use self::gate::{RefreshDecision, RefreshGate};
@@ -74,9 +75,14 @@ impl ViewContribution {
         if self.when.len() > 8 {
             return Err(format!("too many conditions for view “{}”", self.id));
         }
-        conditions::parse_all(&self.when)
-            .map(drop)
-            .map_err(|error| error.to_string())
+        let parsed = conditions::parse_all(&self.when).map_err(|error| error.to_string())?;
+        if parsed.iter().any(Condition::menu_only) {
+            return Err(format!(
+                "“folder” and “selection” only apply to commands (view “{}”)",
+                self.id
+            ));
+        }
+        Ok(())
     }
 }
 

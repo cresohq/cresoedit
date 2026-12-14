@@ -486,6 +486,7 @@ impl CresoWorkspace {
                 .menu_with_disabled(history_label, history_off, Box::new(ShowLocalHistory));
             if let Some(path) = path {
                 menu = super::custom_editor::menu::add_open_with(self, path, menu);
+                menu = super::extensions::command_menus::add_tab_commands(self, menu, path);
             }
             menu = menu.separator();
         }

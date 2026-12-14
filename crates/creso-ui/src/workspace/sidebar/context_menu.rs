@@ -7,6 +7,7 @@ use crate::actions::{
     SidebarNewFile, SidebarNewFolder, SidebarPasteFiles, SidebarRenameSelected,
     SidebarRevealInFinder,
 };
+use creso_extensions::addons::command_menus::MenuLocation;
 use gpui_kit::component::native_menu::NativeMenu;
 use gpui_kit::{Context, Pixels, Point, Window};
 use std::path::Path;
@@ -78,6 +79,13 @@ impl CresoWorkspace {
                 menu = menu.menu_with_disabled(label, disabled, Box::new(ShowLocalHistory));
                 menu = super::super::custom_editor::menu::add_open_with(self, path, menu);
             }
+            menu = super::super::extensions::command_menus::add_item_commands(
+                self,
+                menu,
+                MenuLocation::Explorer,
+                path,
+                self.explorer_path_is_dir(path),
+            );
         }
         menu = menu
             .separator()

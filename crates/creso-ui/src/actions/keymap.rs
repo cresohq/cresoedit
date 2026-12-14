@@ -23,7 +23,7 @@ const KEPT_IN_TERMINAL: &[&str] = &["toggle_terminal"];
 /// How many bindings at the start of the keymap depend on neither the style nor the user's
 /// overrides: those of the UI components (text input, lists, menus), then
 /// [`plain_key_bindings`]. A change of style puts them back on the keys it disables.
-static BASE_BINDING_COUNT: AtomicUsize = AtomicUsize::new(0);
+pub(super) static BASE_BINDING_COUNT: AtomicUsize = AtomicUsize::new(0);
 
 thread_local! {
     /// Resolved keys of the input component that a cursor movement action disabled because the
@@ -165,7 +165,7 @@ fn styled_bindings(style: KeyStyle, keymap_preset: KeymapPreset, cx: &App) -> Ve
 /// [`KeyStyle::LinuxCtrl`]. A shell needs these keys (`Ctrl+W`, `Ctrl+P`, `Ctrl+L`, …), so global
 /// shortcuts on them do not fire while the terminal has the focus. With Cmd or Super as the main
 /// modifier nothing collides.
-fn is_shell_key(resolved: &str, style: KeyStyle) -> bool {
+pub(super) fn is_shell_key(resolved: &str, style: KeyStyle) -> bool {
     style == KeyStyle::LinuxCtrl
         && resolved
             .split(' ')
@@ -381,6 +381,11 @@ fn customizable_bindings(
             }
         }
     }
+    // After the built-in shortcuts, which they never take a key from.
+    let (extension_bindings, extension_keys) =
+        super::extension_keys::bindings(overrides, style, preset::current(), cx);
+    bindings.extend(extension_bindings);
+    newly_bound.extend(extension_keys);
     for key in shell_keys(overrides, style) {
         bindings.extend(load_binding(
             &key,
@@ -407,7 +412,7 @@ fn customizable_bindings(
     (bindings, newly_bound)
 }
 
-fn load_binding(
+pub(super) fn load_binding(
     keystroke: &str,
     action: Box<dyn Action>,
     context: Option<&str>,

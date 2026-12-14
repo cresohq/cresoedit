@@ -25,13 +25,15 @@ fn assignment(
 fn conflict(key: &str, with: &'static str) -> KeyConflict {
     KeyConflict {
         key: key.to_owned(),
-        with,
+        with: with.into(),
     }
 }
 
-fn withs(conflicts: Option<&Vec<KeyConflict>>) -> Vec<&'static str> {
+fn withs(conflicts: Option<&Vec<KeyConflict>>) -> Vec<String> {
     conflicts.map_or_else(Vec::new, |list| {
-        list.iter().map(|conflict| conflict.with).collect()
+        list.iter()
+            .map(|conflict| conflict.with.to_string())
+            .collect()
     })
 }
 

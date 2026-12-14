@@ -12,12 +12,18 @@ id = "count"
 label = "Count Selected Words"
 access = "read-selection"
 status_label = "Count words"
+menus = ["editor"]
+when = ["selection"]
+keybinding = "cmd-shift-alt-w"
 
 [[commands]]
 id = "uppercase"
 label = "Uppercase Selection"
 access = "edit-selection"
+menus = ["editor"]
+when = ["selection", "!language:markdown"]
 
 [[commands]]
 id = "about"
 label = "About"
+menus = ["explorer", "tab"]

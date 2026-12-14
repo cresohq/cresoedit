@@ -24,7 +24,9 @@ use gpui_kit::{
 
 use super::super::CresoWorkspace;
 use super::panel::{NATIVE_EXTENSION_PERMISSIONS, extension_row, message};
-use filter::{matches_query, matches_type};
+pub(super) use commands::run as run_command;
+pub(super) use filter::matches_query;
+use filter::matches_type;
 
 /// Whether the add-on store is being changed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -38,6 +40,7 @@ enum Change {
 
 pub(super) struct Addons {
     buttons: Arc<[StatusCommand]>,
+    pub(super) menu_commands: Arc<[super::command_menus::MenuCommand]>,
     inventory: Option<Inventory>,
     bundled_color_picker: Option<AddonManifest>,
     generation: u64,
@@ -72,6 +75,7 @@ impl Addons {
         Self {
             inventory: None,
             buttons: Arc::default(),
+            menu_commands: Arc::default(),
             bundled_color_picker: AddonStore::bundled_color_picker().ok(),
             generation: 0,
             catalog: None,
@@ -177,12 +181,15 @@ impl CresoWorkspace {
                 let state = &mut ws.extensions.addons;
                 let reload_after = matches!(state.change, Change::Running { reload_after: true });
                 state.change = Change::Idle;
+                let loaded = result.is_ok();
                 match result {
                     Ok(inventory) => {
                         if announce {
                             state.seen_revision = super::broadcast::announce(cx);
                         }
                         state.buttons = commands::status_commands(&inventory.installed);
+                        state.menu_commands =
+                            super::command_menus::menu_commands(&inventory.installed);
                         state.inventory = Some(inventory);
                         state.generation = state.generation.wrapping_add(1);
                         for viewer in ws.image_viewers.values_mut() {
@@ -198,6 +205,10 @@ impl CresoWorkspace {
                 }
                 // New runtimes start without stored values: fill them before sessions start.
                 super::settings_sync::apply(ws, cx);
+                if loaded {
+                    // A failed reload keeps the old inventory: its shortcuts stay as they are.
+                    super::command_menus::publish_shortcuts(ws, cx);
+                }
                 super::views::rebuild_extension_views(ws, cx);
                 super::custom_editors::rebuild(ws, cx);
                 crate::workspace::custom_editor::text_tabs::refresh(ws, window, cx);
@@ -355,24 +366,6 @@ impl CresoWorkspace {
         cx.notify();
     }
 
-    pub(crate) fn matching_addon_commands(&self, query: &str) -> Vec<(String, String, String)> {
-        let filter = query.trim_start().trim_start_matches('>').to_lowercase();
-        self.extensions
-            .addons
-            .installed()
-            .iter()
-            .filter(|addon| addon.enabled && addon.manifest.kind != AddonKind::ImageTool)
-            .flat_map(|addon| {
-                let filter = &filter;
-                addon.manifest.commands.iter().filter_map(move |command| {
-                    let label = format!("{}: {}", addon.manifest.name, command.label);
-                    matches_query(filter, &[&label, &addon.manifest.id])
-                        .then(|| (addon.manifest.id.clone(), command.id.clone(), label))
-                })
-            })
-            .collect()
-    }
-
     pub(crate) fn run_addon_command(
         &mut self,
         addon_id: &str,
@@ -380,7 +373,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        commands::run(self, addon_id, command, window, cx);
+        commands::run(self, addon_id, command, None, true, window, cx);
     }
 
     pub(super) fn render_addons(&self, filter: &str, cx: &Context<'_, Self>) -> (Div, bool) {
