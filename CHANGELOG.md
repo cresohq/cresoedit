@@ -8,6 +8,16 @@ announcement start with these bullets.
 
 ## Unreleased
 
+## 3.1.0
+
+### Highlights
+
+- Rust extensions can now provide Go to Definition, Find References, Rename Symbol, editor decorations, completions, formatting and live linting.
+- Extensions can add their own tools to agent chats through MCP servers, and Codex chats ask for approval before calling them.
+- The first-run setup wizard lets you pick several coding agents, install missing agent CLIs and confirm your Git identity.
+- Claude Code can run on an API key stored in **Settings → Agents**, and Cursor chats get a **Trust Workspace** button.
+- Creso Tables edits full cells up to 1 MiB, and the app is about 25 MB smaller after removing Read Aloud.
+
 - Fixed: **Problems: Show** is now in the command palette, as the docs say.
 - Fixed: The last row of the Find References list (Shift+F12) is no longer cut off at the bottom.
 - Fixed: In extension forms, Enter on a checkbox now submits the form, as the header says, instead of only toggling it.
