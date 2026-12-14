@@ -27,6 +27,7 @@ creso-history.workspace = true
 creso-projects.workspace = true
 creso-terminal.workspace = true
 creso-agents.workspace = true
+creso-extension-api.workspace = true
 creso-extensions.workspace = true
 creso-speech.workspace = true
 creso-remote.workspace = true

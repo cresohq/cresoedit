@@ -63,6 +63,14 @@ pub enum Event {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         target: Option<Target>,
     },
+    /// The user answered a dialog that an earlier invocation returned with
+    /// [`Effect::Dialog`].
+    Answer {
+        /// Id of the command whose invocation showed the first dialog of this exchange.
+        command: String,
+        /// The answer, with the dialog's token.
+        answer: crate::dialog::Answer,
+    },
     /// List, open or save a virtual document in this extension's sidebar.
     Documents {
         /// Includes only the data for this action.
@@ -130,6 +138,12 @@ pub enum Effect {
     ReplaceSelection {
         /// Replacement, including an empty string to delete.
         text: String,
+    },
+    /// Show a native dialog. Its answer arrives as [`Event::Answer`] in a new invocation; a
+    /// notification without buttons needs none.
+    Dialog {
+        /// The dialog to show.
+        dialog: crate::dialog::Dialog,
     },
     /// Change the invoking command's own status bar label until the next inventory reload.
     Status {

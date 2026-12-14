@@ -27,3 +27,7 @@ when = ["selection", "!language:markdown"]
 id = "about"
 label = "About"
 menus = ["explorer", "tab"]
+
+[[commands]]
+id = "greet"
+label = "Greet Someone…"

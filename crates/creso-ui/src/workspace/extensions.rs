@@ -3,8 +3,11 @@
 mod broadcast;
 pub(crate) mod command_menus;
 pub(super) mod custom_editors;
+pub(super) mod dialogs;
 pub(super) use broadcast::watch_inventory;
 mod paged;
+mod request;
+use request::ExtensionRequest;
 mod panel;
 pub(crate) mod settings_sync;
 mod store;
@@ -51,33 +54,6 @@ struct ExtensionFolder {
     expanded: bool,
 }
 
-enum ExtensionRequest {
-    List {
-        parent: Option<String>,
-        searching: bool,
-        page: u32,
-    },
-    Open(String),
-}
-
-impl ExtensionRequest {
-    fn from_action(action: &Action) -> Option<Self> {
-        match action {
-            Action::List {
-                parent,
-                query,
-                page,
-            } => Some(Self::List {
-                parent: parent.clone(),
-                searching: !query.is_empty(),
-                page: *page,
-            }),
-            Action::Open { id } => Some(Self::Open(id.clone())),
-            Action::Save { .. } => None,
-        }
-    }
-}
-
 pub(super) struct ExtensionSidebar {
     catalog: Catalog,
     addons: store::Addons,
@@ -104,6 +80,8 @@ pub(super) struct ExtensionSidebar {
     pub(super) custom_editors: super::custom_editor::CustomEditorTabs,
     /// Status items and sidebar trees of session extensions.
     pub(super) views: views::ExtensionViews,
+    /// Dialogs, toasts and progress that extensions show in this window.
+    pub(super) dialogs: dialogs::ExtensionDialogs,
 }
 
 impl ExtensionSidebar {
@@ -123,6 +101,8 @@ impl ExtensionSidebar {
                 .placeholder("Authorization token")
                 .masked(true)
         });
+        let custom_editors = super::custom_editor::CustomEditorTabs::default();
+        let views = views::ExtensionViews::default();
         Self {
             catalog: Catalog::default(),
             addons: store::Addons::new(window, cx),
@@ -143,8 +123,13 @@ impl ExtensionSidebar {
             documents: HashMap::new(),
             pdf: super::pdf_view::PdfTabs::default(),
             videos: super::video_view::VideoTabs::default(),
-            custom_editors: super::custom_editor::CustomEditorTabs::default(),
-            views: views::ExtensionViews::default(),
+            dialogs: dialogs::ExtensionDialogs::new(
+                &[custom_editors.registry(), views.registry()],
+                window,
+                cx,
+            ),
+            custom_editors,
+            views,
         }
     }
 

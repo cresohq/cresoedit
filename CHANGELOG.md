@@ -5,6 +5,8 @@ new version heading.
 
 ## Unreleased
 
+- New: Rust extensions can show native dialogs: a filterable pick list (one or several items), a form with text, number, checkbox and choice fields, and notifications with up to three buttons. Session extensions can also show the progress of a running request in the status bar, with a button to cancel it. A window shows one extension dialog at a time; Escape or a click outside cancels it. See [Build an extension](docs/extension-api.md#dialogs). For extension authors: `Event` has a new `Answer` variant, so handle it or add a `_` arm when you update the SDK.
+
 - New: Rust extension commands can appear in the Explorer, tab and editor context menus, only where they apply (for example only for Markdown files or when text is selected), and can have keyboard shortcuts. Change or remove them under **Settings → Keybindings**. They never take a key from a built-in or your own shortcut; such conflicts are listed there instead. See [Build an extension](docs/extension-api.md#menus-conditions-and-shortcuts). For extension authors: `Event::Command` has a new `target` field, so match it with `..` when you update the SDK.
 
 - New: Rust extensions can declare settings, including secrets such as API tokens. Change them under **Settings → Extensions**, globally or as an override for the open project. Secrets are stored in a file only you can read and are never shown again. Removing an extension asks first and deletes its settings too. See [Build an extension](docs/extension-api.md#settings).

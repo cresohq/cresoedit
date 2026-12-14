@@ -369,3 +369,68 @@ fn settings_arrive_in_the_handshake_and_after_a_change() -> TestResult {
     );
     Ok(())
 }
+
+#[test]
+fn dialogs_progress_and_answers_reach_both_sides() -> TestResult {
+    use creso_extension_api::dialog::{Answer, Dialog, Response};
+    use creso_extensions::session::{Prompt, PromptSink};
+
+    let registry = SessionRegistry::default();
+    let (sender, prompts) = std::sync::mpsc::channel();
+    let sender = std::sync::Mutex::new(sender);
+    registry.on_prompt(PromptSink::new(move |key, prompt| {
+        if let Ok(sender) = sender.lock() {
+            let _ = sender.send((key.extension_id.clone(), prompt));
+        }
+    }));
+    let key = SessionKey {
+        window: 1,
+        extension_id: "fake".into(),
+        purpose: "documents".into(),
+    };
+    let program = program()?;
+    let session = registry.acquire(&key, || Session::start(&program, &config("documents")))?;
+    let next = || prompts.recv_timeout(Duration::from_secs(5));
+
+    session.request("ask", Value::Null, soon())?;
+    let (extension, prompt) = next()?;
+    assert_eq!(extension, "fake");
+    assert!(matches!(prompt, Prompt::Dialog(Dialog::Pick(pick)) if pick.token == "choose"));
+    let answer = Answer {
+        token: "choose".into(),
+        response: Response::Picked {
+            ids: vec!["a".into()],
+        },
+    };
+    registry.answer(&key, answer.clone())?;
+    assert_eq!(
+        session.request("answers", Value::Null, soon())?,
+        json!([answer])
+    );
+
+    let running = session.call("progress", Value::Null, soon())?;
+    let Prompt::Progress(progress) = next()?.1 else {
+        return Err("expected progress".into());
+    };
+    assert_eq!(
+        (progress.request, progress.percent),
+        (running.id(), Some(10))
+    );
+    // The second update came within the rate limit and was dropped.
+    registry.cancel_request(&key, running.id());
+    assert!(matches!(running.wait(), Err(ExtensionError::Cancelled)));
+    assert_eq!(
+        next()?.1,
+        Prompt::Done {
+            request: progress.request
+        }
+    );
+
+    // An invalid dialog is dropped and the session keeps running; its end reaches the sink.
+    session.request("bad-dialog", Value::Null, soon())?;
+    assert!(session.is_running());
+    session.close();
+    assert_eq!(next()?.1, Prompt::Ended);
+    assert!(registry.answer(&key, answer).is_err());
+    Ok(())
+}

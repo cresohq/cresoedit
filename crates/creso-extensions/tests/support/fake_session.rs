@@ -9,10 +9,14 @@
 //! - `ui.events`, `ui.render` and `ui.activate` implement views `count` (a status item listing
 //!   how many events arrived), `saved` (a tree of saved paths) and `wrong` (a status view that
 //!   answers with a tree). Activating item `refresh` requests a render of `count`.
+//! - `progress` reports progress twice (the second within the rate limit) and runs until
+//!   cancelled; `ask` shows a pick list and `answers` lists the answers received so far;
+//!   `bad-dialog` writes a dialog without items.
 
 use std::io::{self, BufRead, BufReader, Cursor, Read, Write};
 use std::time::{Duration, Instant};
 
+use creso_extension_api::dialog::{Dialog, Pick, PickItem};
 use creso_extension_api::session::{
     self, Context, ExtensionMessage, Handle, HostMessage, Incoming, MAX_MESSAGE, Notifier, Reply,
     Service, VERSION,
@@ -25,6 +29,7 @@ struct Fake {
     released: Vec<Handle>,
     events: Vec<Event>,
     notifier: Option<Notifier>,
+    answers: Vec<creso_extension_api::dialog::Answer>,
 }
 
 impl Fake {
@@ -113,6 +118,24 @@ impl Service for Fake {
                 }));
             }
             "released" => return Reply::Value(json!(self.released)),
+            "answers" => return Reply::Value(json!(self.answers)),
+            "progress" => {
+                let _ = context.progress("Indexing", Some(10), true);
+                let _ = context.progress("Indexing", Some(20), true);
+                let started = Instant::now();
+                while !context.is_cancelled() && started.elapsed() < Duration::from_secs(30) {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                return Reply::Cancelled;
+            }
+            "ask" => context.show(pick(vec![PickItem {
+                id: "a".into(),
+                label: "A".into(),
+                detail: None,
+            }])),
+            "bad-dialog" => raw(&ExtensionMessage::Dialog {
+                dialog: pick(Vec::new()),
+            }),
             "settings" => return Reply::Value(json!(context.settings())),
             "wait" => {
                 let started = Instant::now();
@@ -150,6 +173,20 @@ impl Service for Fake {
     fn release(&mut self, handle: Handle) {
         self.released.push(handle);
     }
+
+    fn answer(&mut self, answer: creso_extension_api::dialog::Answer) {
+        self.answers.push(answer);
+    }
+}
+
+fn pick(items: Vec<PickItem>) -> Dialog {
+    Dialog::Pick(Pick {
+        token: "choose".into(),
+        title: "Choose".into(),
+        placeholder: None,
+        items,
+        multiple: false,
+    })
 }
 
 fn main() -> io::Result<()> {

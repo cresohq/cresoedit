@@ -127,6 +127,36 @@ A command chosen from the Explorer or a tab receives the item in `Event::Command
 
 Shortcuts are listed under the extension's name in **Settings → Keybindings**, where users can change or remove them. An extension shortcut never takes a key from a built-in shortcut, a user's shortcut, or an earlier extension. Such a key is skipped, and the settings list the conflict. When a shortcut's conditions don't hold, CresoEdit shows a message instead of running the command. Disabling or removing the extension removes its menu entries and shortcuts in every window.
 
+### Dialogs
+
+A command can ask the user something instead of answering right away. Return `Effect::Dialog` with one of the [dialog types](../crates/creso-extension-api/src/dialog.rs):
+
+| Dialog | Looks like | Answer |
+|---|---|---|
+| `Dialog::Pick` | A Quick Open list with a filter, up to 1000 items with an optional detail line. Set `multiple = true` to let the user check several (Tab or a click) | `Response::Picked { ids }` |
+| `Dialog::Input` | A form with up to 8 fields: `text`, `multiline`, `number` (optional `min` and `max`), `checkbox` and `choice` (up to 100 options), each with an optional default and error message | `Response::Submitted { values }` by field id |
+| `Dialog::Notification` | Info, warning or error text of up to 4096 bytes. Without buttons it appears in the status bar and needs no answer; with up to 3 buttons it is a corner toast | `Response::Button { id }` |
+
+Every answer can also be `Response::Cancelled` (Escape, a click outside, × on a toast, or a newer dialog of the same extension). The host starts the extension again with `Event::Answer { command, answer }`, where `answer.token` is the token the dialog carried. Put the state you need into the token: no process state carries over. The answer may return the next dialog, a message, an error or nothing. To show field errors, return the same form with `error` set on the wrong fields; the host already checks numbers and required choices before it sends the form.
+
+```rust
+Event::Command { id, .. } if id == "greet" => Effect::Dialog {
+    dialog: Dialog::Pick(Pick {
+        token: "pick".into(),
+        title: "Choose a greeting".into(),
+        placeholder: None,
+        items: vec![PickItem { id: "hello".into(), label: "Hello".into(), detail: None }],
+        multiple: false,
+    }),
+},
+Event::Answer { answer, .. } => match answer.response {
+    Response::Picked { ids } => Effect::Message { text: format!("Picked {ids:?}") },
+    _ => Effect::None,
+},
+```
+
+A window shows one dialog at a time. A newer dialog of the same extension replaces the open one, and the open one is answered as cancelled. While another extension's dialog or an editor dialog such as Settings is open, a new dialog is answered as cancelled right away and the status bar says so. Text Tools' **Greet Someone…** command walks through a list, a form with an error and a toast with a button in [`greeting.rs`](../crates/creso-extension-api/examples/text_tools/greeting.rs). Match `Event` with a `_` arm or handle `Event::Answer`, so the new event does not break your build.
+
 ### Virtual documents
 
 Set `document_search = "Search notes…"` above the first command in the manifest to enable a document sidebar. A sidebar-only package can omit commands. Handle `Event::Documents` with the [document protocol types](../crates/creso-extension-api/src/protocol.rs).
@@ -154,7 +184,8 @@ A session runs one process per window, extension and purpose. It stays alive unt
 3. **Cancellation and deadlines.** When the deadline passes or the owner stops waiting, the host sends `cancel` and ignores a late answer.
 4. **Handles.** The host issues handles for its resources and sends `release` when it drops one. Handles reveal nothing about the resource.
 5. **Limits.** The host bounds the requests waiting for an answer and the messages waiting to be written. Cancelled requests count against the limit until the process answers them. If the process stops reading, new requests fail with a busy error instead of blocking the editor.
-6. **End.** `shutdown` asks the process to exit. The host kills it after a short grace period and reaps it. After a crash, a protocol violation or an incompatible handshake, all waiting requests fail. The session stays stopped until the extension is disabled and enabled again or updated. The host never restarts it automatically and never repeats a request.
+6. **Dialogs and progress.** At any time the process can send `dialog` with the same [dialog types](#dialogs) as commands. The host sends the answer back as `answer`, not as a request. `Context::show` sends a dialog during a request and `Notifier::show` from another thread. During a request, `Context::progress(title, percent, cancellable)` shows the title (up to 128 bytes) and an optional percentage in the status bar, at most 10 updates per second; the SDK and the host drop faster ones. A cancellable item has a × that sends `cancel` for that request. The item disappears when the request is answered, fails or the session stops, and dialogs of a stopped session close without an answer.
+7. **End.** `shutdown` asks the process to exit. The host kills it after a short grace period and reaps it. After a crash, a protocol violation or an incompatible handshake, all waiting requests fail. The session stays stopped until the extension is disabled and enabled again or updated. The host never restarts it automatically and never repeats a request.
 
 [Word Session](../crates/creso-extension-api/examples/word_session/main.rs) is a complete example that keeps text per handle. Run its tests with `cargo test --locked -p creso-extension-api --example word_session`.
 

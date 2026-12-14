@@ -231,6 +231,7 @@ impl CresoWorkspace {
                 | ActiveModal::GitProfilePicker { .. }
                 | ActiveModal::FormatterInstall { .. }
                 | ActiveModal::SshConnect { .. }
+                | ActiveModal::ExtensionDialog { .. }
                 | ActiveModal::LocalFormatter(_)
                 | ActiveModal::Onboarding { .. },
             )
@@ -282,6 +283,7 @@ impl CresoWorkspace {
                 | ActiveModal::GitProfilePicker { .. }
                 | ActiveModal::FormatterInstall { .. }
                 | ActiveModal::SshConnect { .. }
+                | ActiveModal::ExtensionDialog { .. }
                 | ActiveModal::LocalFormatter(_)
                 | ActiveModal::Onboarding { .. },
             )

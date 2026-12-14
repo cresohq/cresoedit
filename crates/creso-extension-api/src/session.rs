@@ -15,7 +15,11 @@
 //!    the handshake.
 //! 5. [`HostMessage::SettingsChanged`] carries new setting values after the user changed one,
 //!    in order with the requests. Only extensions that declare `[[settings]]` receive it.
-//! 6. [`HostMessage::Shutdown`] or the end of stdin asks the process to exit. The host kills it
+//! 6. [`ExtensionMessage::Dialog`] shows a native dialog (see [`crate::dialog`]) at any time
+//!    after the handshake. The user's answer arrives as [`HostMessage::Answer`], in order with
+//!    the requests. [`ExtensionMessage::Progress`] reports progress of a running request; the
+//!    host shows it until that request is answered or the session ends.
+//! 7. [`HostMessage::Shutdown`] or the end of stdin asks the process to exit. The host kills it
 //!    after a short grace period and never restarts it on its own.
 //!
 //! Use [`serve()`] from the extension's `main` to handle this exchange.
@@ -92,6 +96,11 @@ pub enum HostMessage {
         /// The new effective values.
         settings: Settings,
     },
+    /// The user answered a dialog the extension showed with [`ExtensionMessage::Dialog`].
+    Answer {
+        /// The answer, with the dialog's token.
+        answer: crate::dialog::Answer,
+    },
     /// The host dropped a handle. Free everything that belongs to it.
     Release {
         /// The released handle.
@@ -102,7 +111,7 @@ pub enum HostMessage {
 }
 
 /// A message from the extension process to the host.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ExtensionMessage {
     /// Answer to [`HostMessage::Hello`].
@@ -137,13 +146,49 @@ pub enum ExtensionMessage {
         /// Manifest id of the view.
         view: String,
     },
+    /// Show a native dialog. Not an answer; the user's answer arrives as
+    /// [`HostMessage::Answer`].
+    Dialog {
+        /// The dialog to show.
+        dialog: crate::dialog::Dialog,
+    },
+    /// Progress of the running request `id`. Not an answer; the host drops updates that come
+    /// faster than [`MAX_PROGRESS_RATE`] per second.
+    Progress {
+        /// Id of the request.
+        id: u64,
+        /// What is happening, one line of at most [`MAX_PROGRESS_TITLE`] bytes.
+        title: String,
+        /// How far along the work is, 0 to 100, when known.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        percent: Option<u8>,
+        /// Whether the user may cancel the request. Cancelling sends [`HostMessage::Cancel`].
+        #[serde(default)]
+        cancellable: bool,
+    },
+}
+
+/// Most progress updates per request and second that the host shows.
+pub const MAX_PROGRESS_RATE: u32 = 10;
+/// Longest progress title in bytes.
+pub const MAX_PROGRESS_TITLE: usize = 128;
+
+/// Whether a progress update is valid: a one-line title and a percentage of at most 100.
+pub fn valid_progress(title: &str, percent: Option<u8>) -> bool {
+    !title.trim().is_empty()
+        && title.len() <= MAX_PROGRESS_TITLE
+        && !title.chars().any(char::is_control)
+        && percent.is_none_or(|percent| percent <= 100)
 }
 
 impl ExtensionMessage {
     /// Request id this message answers, or `None` for the handshake.
     pub const fn id(&self) -> Option<u64> {
         match self {
-            Self::Ready { .. } | Self::Refresh { .. } => None,
+            Self::Ready { .. }
+            | Self::Refresh { .. }
+            | Self::Dialog { .. }
+            | Self::Progress { .. } => None,
             Self::Result { id, .. } | Self::Error { id, .. } | Self::Cancelled { id } => Some(*id),
         }
     }

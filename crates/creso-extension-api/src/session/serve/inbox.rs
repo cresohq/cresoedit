@@ -1,16 +1,20 @@
-//! Messages waiting for the serve loop: host messages, refresh notices and cancellations.
+//! Messages waiting for the serve loop: host messages, refresh notices, dialogs and
+//! cancellations.
 
 use std::collections::{HashSet, VecDeque};
 use std::io;
 use std::sync::mpsc::{Receiver, SyncSender, TryRecvError, TrySendError};
 
 use super::super::{HostMessage, MAX_NAME, valid_name};
+use crate::dialog::Dialog;
 
 /// Host messages read ahead while a request runs. A full buffer stops reading stdin, so a busy
 /// extension pushes back on the host instead of buffering without limit.
 pub(super) const READ_AHEAD: usize = 64;
 /// Distinct views with an unsent refresh request.
 const MAX_REFRESHES: usize = 32;
+/// Dialogs from other threads waiting to be written; the oldest is dropped beyond this.
+const MAX_DIALOGS: usize = 8;
 
 /// Everything that can wake the serve loop.
 #[derive(Debug)]
@@ -19,6 +23,7 @@ pub(super) enum Input {
     /// The host closed stdin.
     End,
     Refresh(String),
+    Dialog(Box<Dialog>),
 }
 
 /// What the loop does next.
@@ -26,6 +31,7 @@ pub(super) enum Input {
 pub(super) enum Step {
     Host(HostMessage),
     Refresh(String),
+    Dialog(Box<Dialog>),
 }
 
 /// Asks the host to render a view again. Cheap to clone and usable from any thread.
@@ -44,6 +50,12 @@ impl Notifier {
             Err(TrySendError::Full(_) | TrySendError::Disconnected(_)) => false,
         }
     }
+
+    /// Asks the host to show `dialog` (see [`crate::dialog`]). Returns `false` when the dialog
+    /// is invalid or could not be queued.
+    pub fn show(&self, dialog: Dialog) -> bool {
+        dialog.validate().is_ok() && self.0.try_send(Input::Dialog(Box::new(dialog))).is_ok()
+    }
 }
 
 #[derive(Debug)]
@@ -52,6 +64,8 @@ pub(super) struct Inbox {
     queued: VecDeque<HostMessage>,
     /// Refreshes that arrived while a request ran; written after it.
     pub(super) refreshes: Vec<String>,
+    /// Dialogs from other threads; written before the next host message.
+    dialogs: VecDeque<Box<Dialog>>,
     /// Cancelled ids of the running request and of queued requests.
     pub(super) cancelled: HashSet<u64>,
     pub(super) current: Option<u64>,
@@ -68,6 +82,7 @@ impl Inbox {
             receiver,
             queued: VecDeque::new(),
             refreshes: Vec::new(),
+            dialogs: VecDeque::new(),
             cancelled: HashSet::new(),
             current: None,
             closed: false,
@@ -94,11 +109,14 @@ impl Inbox {
             if let Some(view) = self.refreshes.pop() {
                 return Some(Step::Refresh(view));
             }
+            if let Some(dialog) = self.dialogs.pop_front() {
+                return Some(Step::Dialog(dialog));
+            }
             if let Some(message) = self.queued.pop_front() {
                 return Some(Step::Host(message));
             }
             if self.closed {
-                return self.last_refresh().map(Step::Refresh);
+                return self.after_end();
             }
             match self.receiver.recv() {
                 Ok(input) => self.accept(input),
@@ -107,18 +125,21 @@ impl Inbox {
         }
     }
 
-    /// After stdin ended, refreshes already queued behind the end are still sent. After a
-    /// shutdown nothing is sent.
-    fn last_refresh(&mut self) -> Option<String> {
+    /// After stdin ended, refreshes and dialogs already queued behind the end are still sent.
+    /// After a shutdown nothing is sent.
+    fn after_end(&mut self) -> Option<Step> {
         if self.shutdown {
             return None;
         }
         while let Ok(input) = self.receiver.try_recv() {
-            if let Input::Refresh(view) = input {
-                self.accept(Input::Refresh(view));
+            if matches!(input, Input::Refresh(_) | Input::Dialog(_)) {
+                self.accept(input);
             }
         }
-        self.refreshes.pop()
+        if let Some(view) = self.refreshes.pop() {
+            return Some(Step::Refresh(view));
+        }
+        self.dialogs.pop_front().map(Step::Dialog)
     }
 
     /// Waits for the next host message, keeping refreshes for later.
@@ -154,6 +175,7 @@ impl Inbox {
                 self.closed = true;
                 self.queued.clear();
                 self.refreshes.clear();
+                self.dialogs.clear();
             }
             Input::Host(Ok(message)) => self.queued.push_back(message),
             Input::Host(Err(error)) => {
@@ -161,6 +183,12 @@ impl Inbox {
                 self.closed = true;
             }
             Input::End => self.closed = true,
+            Input::Dialog(dialog) => {
+                if self.dialogs.len() >= MAX_DIALOGS {
+                    self.dialogs.pop_front();
+                }
+                self.dialogs.push_back(dialog);
+            }
             Input::Refresh(view) => {
                 if !self.refreshes.contains(&view) && self.refreshes.len() < MAX_REFRESHES {
                     self.refreshes.push(view);

@@ -111,6 +111,11 @@ pub(crate) enum ActiveModal {
     },
     /// Ask whether a project's own formatter (`node_modules/.bin/prettier`) may run.
     LocalFormatter(Box<crate::workspace::formatting::LocalFormatterPrompt>),
+    /// Pick list or form shown by an extension.
+    ExtensionDialog {
+        view: Entity<crate::extension_dialogs::DialogView>,
+        _subscription: Subscription,
+    },
     /// Disambiguation picker when Go-to-Definition finds multiple equally ranked targets.
     DefinitionPicker {
         symbol: String,
@@ -208,6 +213,7 @@ impl CresoWorkspace {
             ActiveModal::RunTask { picker, .. } => picker.clone().into_any_element(),
             ActiveModal::FormatterInstall { prompt, .. } => prompt.clone().into_any_element(),
             ActiveModal::SshConnect { dialog, .. } => dialog.clone().into_any_element(),
+            ActiveModal::ExtensionDialog { view, .. } => view.clone().into_any_element(),
             ActiveModal::LocalFormatter(prompt) => {
                 crate::workspace::formatting::render_local_formatter_card(prompt, cx)
                     .into_any_element()
