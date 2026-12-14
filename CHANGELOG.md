@@ -21,6 +21,8 @@ new version heading.
 
 - New: Rust extensions with a document sidebar can ask for a token or password (`credential_help`). CresoEdit stores it and sends it only to that sidebar. See [Build an extension](docs/extension-api.md#virtual-documents).
 
+- Fixed: Editing or deleting a selection in a syntax-highlighted file (such as XML/XLF) could crash or freeze CresoEdit if a previous quick highlight parse had timed out.
+
 - Fixed: Refreshing, installing or turning extensions on and off no longer throws away unsaved marks, selections or resize settings in the image editor. When the image tool you are using was updated, turned off or removed, CresoEdit asks before discarding your edits, and you can keep them to save a copy with the previous version.
 
 - Fixed: Installing a language and refreshing the Extensions store at the same time can no longer make CresoEdit forget that it already saw a newer add-on catalog, so an outdated catalog stays refused.

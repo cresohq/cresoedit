@@ -742,12 +742,15 @@ impl SyntaxHighlighter {
             edits
         };
 
-        let mut old_tree = self
-            .tree
-            .take()
-            .unwrap_or(self.parser.parse("", None).unwrap());
-        for edit in edits {
-            old_tree.edit(edit);
+        // CresoEdit patch: do not eagerly parse `""` (or unwrap it) on every
+        // edit, and reset the parser after a cancelled or failed parse so the
+        // next call starts fresh instead of resuming against different text
+        // (which traps or hangs WASM external scanners whose heap was reset).
+        let mut old_tree = self.tree.take();
+        if let Some(tree) = &mut old_tree {
+            for edit in edits {
+                tree.edit(edit);
+            }
         }
 
         let mut timed_out = false;
@@ -768,18 +771,20 @@ impl SyntaxHighlighter {
         let options = ParseOptions::new().progress_callback(&mut progress);
         let new_tree = self.parser.parse_with_options(
             &mut move |offset, _| parse_input_bytes(text, offset),
-            Some(&old_tree),
+            old_tree.as_ref(),
             Some(options),
         );
 
-        if timed_out || new_tree.is_none() {
+        let Some(new_tree) = new_tree.filter(|_| !timed_out) else {
+            // A timed-out parse leaves tree-sitter with an outstanding parse;
+            // reset so the next call does not resume it on different text.
+            self.parser.reset();
             // Restore the old tree so highlighting continues with stale data.
-            self.tree = Some(old_tree);
+            self.tree = old_tree;
             self.text = text.clone();
             return false;
-        }
+        };
 
-        let new_tree = new_tree.unwrap();
         self.tree = Some(new_tree.clone());
         self.text = text.clone();
         // A bounded parse keeps the fixed per-layer budget; an unbounded one
