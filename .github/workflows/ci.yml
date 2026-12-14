@@ -47,7 +47,6 @@ jobs:
         with:
           cache-targets: true
           cache-all-crates: true
-      - uses: ./.github/actions/ort-cache
       # Same test runner as local checks: one process per test and no stop at the first failing
       # test binary (plain `cargo test` hides every later failure and skips the perf check).
       - name: Install cargo-nextest
@@ -78,7 +77,6 @@ jobs:
         with:
           cache-targets: true
           cache-all-crates: true
-      - uses: ./.github/actions/ort-cache
       - name: Run workspace lints
         env:
           CRESO_FILE_SIZE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
