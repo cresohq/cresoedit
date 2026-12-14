@@ -1,13 +1,16 @@
 # Changelog
 
+Upcoming changes go under **Unreleased**. Each release moves them under the
+new version heading, which opens with a `### Highlights` section: 3–5 short
+bullets on what users will notice most, above the detailed entries (after an
+optional note from the maintainer). The GitHub release notes and the release
+announcement start with these bullets.
+
+## Unreleased
+
 - Fixed: PDF Viewer 2.0.1 keeps selections and Find matches visible as you scroll. You can also drag the vertical scrollbar in canvas editors.
 
 - Fixed: Copying a large PDF now keeps text in page order up to the 8 MiB clipboard limit and gives the viewer more time to finish.
-
-Upcoming changes go under **Unreleased**. Each release moves them under the
-new version heading.
-
-## Unreleased
 
 - New: The first-run setup wizard now lets you pick your default coding agent and install missing agent CLIs, confirm your Git commit identity or create a CresoEdit Git profile, choose optional official extensions to install in the background, and jump straight to Remote Companion, Creso Pilot, Local History, or Settings from the final step. Existing users can re-run the wizard anytime via **Help → Run Setup Again** or the command palette without removing installed extensions or saved profiles.
 

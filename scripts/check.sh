@@ -122,6 +122,9 @@ lint_sources() {
     echo "==> Checking GitHub workflow permissions and runners"
     python3 -I scripts/test-workflows.py
 
+    echo "==> Testing the merged branch cleanup"
+    python3 -I scripts/test-prune-merged-branches.py
+
     echo "==> Testing the AUR template script"
     python3 -I scripts/test-aur-pkgbuild.py
 
