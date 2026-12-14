@@ -4,6 +4,7 @@ use std::fmt;
 use std::num::NonZeroU16;
 
 mod clear;
+mod queries;
 
 use crate::mouse::{MouseEncoding, MouseMode, TerminalInputModes};
 use crate::reflow::{
@@ -24,15 +25,37 @@ fn nonzero_dim(value: u16, min: u16) -> NonZeroU16 {
     NonZeroU16::new(value.max(min)).unwrap_or(NonZeroU16::MIN)
 }
 
-/// Captures OSC window-title updates (moved off `Screen` in `vt100` 0.18).
+/// Captures OSC window-title updates (moved off `Screen` in `vt100` 0.18) and the replies to
+/// terminal status queries.
 #[derive(Debug, Default)]
 struct TerminalCallbacks {
     title: String,
+    /// `true` only while [`TerminalEmulator::process_pty_output`] feeds real program output, so
+    /// sequences the emulator replays itself (reflow, clear, status lines) never answer.
+    answer_queries: bool,
+    /// Replies to status queries in the order the queries appeared in the output.
+    replies: Vec<u8>,
 }
 
 impl vt100::Callbacks for TerminalCallbacks {
     fn set_window_title(&mut self, _: &mut vt100::Screen, title: &[u8]) {
         self.title = String::from_utf8_lossy(title).into_owned();
+    }
+
+    fn unhandled_csi(
+        &mut self,
+        screen: &mut vt100::Screen,
+        i1: Option<u8>,
+        i2: Option<u8>,
+        params: &[&[u16]],
+        c: char,
+    ) {
+        if !self.answer_queries {
+            return;
+        }
+        if let Some(reply) = queries::csi_reply(screen, i1, i2, params, c) {
+            self.replies.extend_from_slice(reply.as_bytes());
+        }
     }
 }
 
@@ -103,9 +126,24 @@ impl TerminalEmulator {
         }
     }
 
-    /// Feeds raw PTY output bytes (including ANSI/VT100 escape sequences) into the emulator.
+    /// Feeds bytes (including ANSI/VT100 escape sequences) into the emulator without answering
+    /// terminal queries in them, for output the program did not send (such as status lines).
     pub fn process(&mut self, bytes: &[u8]) {
         self.parser.process(bytes);
+    }
+
+    /// Feeds raw output of the program on the PTY into the emulator and returns the replies to
+    /// the terminal status queries in it (cursor position, device status and attributes), in
+    /// the order the queries appeared.
+    ///
+    /// The caller writes the replies back to the program's input. Output without queries
+    /// returns an empty `Vec` (no allocation).
+    pub fn process_pty_output(&mut self, bytes: &[u8]) -> Vec<u8> {
+        self.parser.callbacks_mut().answer_queries = true;
+        self.parser.process(bytes);
+        let callbacks = self.parser.callbacks_mut();
+        callbacks.answer_queries = false;
+        std::mem::take(&mut callbacks.replies)
     }
 
     /// Resizes the terminal grid, clamping to at least `2x10`.
@@ -152,7 +190,10 @@ impl TerminalEmulator {
             rows,
             cols,
             self.scrollback_len,
-            TerminalCallbacks { title },
+            TerminalCallbacks {
+                title,
+                ..TerminalCallbacks::default()
+            },
         );
         self.parser.process(input_modes.as_bytes());
         self.parser.process(plan.replay.as_bytes());

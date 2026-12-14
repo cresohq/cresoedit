@@ -20,6 +20,9 @@ use crate::remote::{self, RemoteRun};
 use crate::search::TerminalText;
 use crate::snapshot::TerminalSnapshot;
 
+mod replies;
+use replies::{ReplyDispatcher, WeakWriter};
+
 /// Default number of scrollback lines retained by a live terminal session.
 const DEFAULT_SCROLLBACK_LEN: usize = 5_000;
 /// Chunk size for background PTY reads.
@@ -31,6 +34,9 @@ const OUTPUT_DRAIN_STEP: Duration = Duration::from_millis(20);
 const OUTPUT_DRAIN_STEPS: u32 = 25;
 
 type SharedChild = Arc<Mutex<Option<Box<dyn Child + Send + Sync>>>>;
+/// The PTY master writer, owned by [`TerminalSession`] and referenced weakly by the lazy
+/// query-reply thread so dropping the session still drops the underlying writer immediately.
+type SharedWriter = Arc<Mutex<Box<dyn Write + Send>>>;
 
 /// Live native PTY terminal session with background output parsing and lock-free revision polling.
 ///
@@ -39,7 +45,7 @@ type SharedChild = Arc<Mutex<Option<Box<dyn Child + Send + Sync>>>>;
 pub struct TerminalSession {
     emulator: Arc<Mutex<TerminalEmulator>>,
     master: Mutex<Box<dyn MasterPty + Send>>,
-    writer: Mutex<Box<dyn Write + Send>>,
+    writer: SharedWriter,
     /// Taken in [`Drop`] so the shell can be stopped and reaped off the caller's thread.
     child: SharedChild,
     killer: Mutex<Box<dyn ChildKiller + Send + Sync>>,
@@ -211,10 +217,11 @@ impl TerminalSession {
             .master
             .try_clone_reader()
             .map_err(|err| TerminalError::PtyOpen(err.to_string()))?;
-        let writer = pair
-            .master
-            .take_writer()
-            .map_err(|err| TerminalError::PtyOpen(err.to_string()))?;
+        let writer: SharedWriter = Arc::new(Mutex::new(
+            pair.master
+                .take_writer()
+                .map_err(|err| TerminalError::PtyOpen(err.to_string()))?,
+        ));
 
         let emulator = Arc::new(Mutex::new(TerminalEmulator::new(
             rows,
@@ -229,6 +236,7 @@ impl TerminalSession {
         let reader_done = Arc::new(AtomicBool::new(false));
         spawn_reader_thread(ReaderState {
             reader,
+            writer: Arc::downgrade(&writer),
             emulator: Arc::clone(&emulator),
             alive: Arc::clone(&alive),
             revision: Arc::clone(&revision),
@@ -248,7 +256,7 @@ impl TerminalSession {
         Ok(Self {
             emulator,
             master: Mutex::new(pair.master),
-            writer: Mutex::new(writer),
+            writer,
             child,
             killer: Mutex::new(killer),
             exit,
@@ -526,6 +534,8 @@ fn resolve_shell() -> String {
 /// Everything the background reader thread owns.
 struct ReaderState {
     reader: Box<dyn Read + Send>,
+    /// Receives the replies to terminal queries in the program's output via a lazy worker thread.
+    writer: WeakWriter,
     emulator: Arc<Mutex<TerminalEmulator>>,
     alive: Arc<AtomicBool>,
     revision: Arc<AtomicU64>,
@@ -537,6 +547,7 @@ struct ReaderState {
 fn spawn_reader_thread(state: ReaderState) -> Result<(), TerminalError> {
     let ReaderState {
         mut reader,
+        writer,
         emulator,
         alive,
         revision,
@@ -546,6 +557,7 @@ fn spawn_reader_thread(state: ReaderState) -> Result<(), TerminalError> {
         .name("creso-pty-reader".to_owned())
         .spawn(move || {
             let mut buf = [0_u8; READ_BUFFER_SIZE];
+            let mut reply_dispatcher = ReplyDispatcher::new(writer);
             loop {
                 match reader.read(&mut buf) {
                     Ok(0) => {
@@ -554,8 +566,13 @@ fn spawn_reader_thread(state: ReaderState) -> Result<(), TerminalError> {
                     }
                     Ok(bytes_read) => {
                         if let Some(chunk) = buf.get(..bytes_read) {
-                            lock_unpoisoned(&emulator).process(chunk);
+                            let replies = lock_unpoisoned(&emulator).process_pty_output(chunk);
                             revision.fetch_add(1, Ordering::Release);
+                            // The emulator lock is released here: never hold it while writing,
+                            // and never block the reader thread on PTY input backpressure.
+                            if !replies.is_empty() {
+                                reply_dispatcher.send(replies);
+                            }
                         }
                     }
                     Err(err) if err.kind() == io::ErrorKind::Interrupted => {}

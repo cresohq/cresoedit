@@ -320,6 +320,61 @@ fn paste_wraps_text_while_the_program_has_bracketed_paste_on()
     Ok(())
 }
 
+#[cfg(unix)]
+#[test]
+fn program_receives_the_cursor_position_it_asks_for() -> Result<(), Box<dyn std::error::Error>> {
+    // Raw mode without echo, like a prompt library: the reply arrives on stdin unseen, and the
+    // program prints it back visibly once it has read all six bytes of `ESC [ 1 ; 4 R`.
+    let script = "stty raw -echo; printf 'abc\\033[6n'; \
+                  reply=$(dd bs=1 count=6 2>/dev/null); stty sane; \
+                  printf 'REPLY:%s\\n' \"$reply\" | cat -v; sleep 5";
+    let session = match TerminalSession::spawn_program("sh", &["-c", script], 6, 60) {
+        Ok(session) => session,
+        Err(TerminalError::PtyOpen(reason) | TerminalError::SpawnShell(reason)) => {
+            debug!(%reason, "skipping live PTY cursor query test in restricted sandbox");
+            return Ok(());
+        }
+        Err(err) => return Err(Box::new(err)),
+    };
+    assert!(
+        wait_until(|| screen_text(&session).contains("REPLY:^[[1;4R")),
+        "program did not receive the cursor position: {}",
+        screen_text(&session)
+    );
+    session.terminate();
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn flooding_queries_in_raw_mode_does_not_stall_reader() -> Result<(), Box<dyn std::error::Error>> {
+    // Emit ~120 KiB of CSI 6n replies (exceeding both macOS and Linux PTY input queues) without
+    // ever reading stdin. The reader thread must keep draining output and reach the final marker
+    // instead of deadlocking.
+    let script = "stty raw -echo; \
+                  q=$(printf '\\033[6n\\033[6n\\033[6n\\033[6n\\033[6n\\033[6n\\033[6n\\033[6n\\033[6n\\033[6n'); \
+                  q=\"$q$q$q$q$q$q$q$q$q$q\"; \
+                  i=0; while [ $i -lt 200 ]; do printf '%s' \"$q\"; i=$((i+1)); done; \
+                  printf 'FLOOD_DONE\\r\\n'; sleep 5";
+    let session = match TerminalSession::spawn_program("sh", &["-c", script], 6, 60) {
+        Ok(session) => session,
+        Err(TerminalError::PtyOpen(reason) | TerminalError::SpawnShell(reason)) => {
+            debug!(%reason, "skipping live PTY flood test in restricted sandbox");
+            return Ok(());
+        }
+        Err(err) => return Err(Box::new(err)),
+    };
+    assert!(
+        wait_until(|| screen_text(&session).contains("FLOOD_DONE")),
+        "reader stalled during raw-mode query flood: {}",
+        screen_text(&session)
+    );
+    // Use `hang_up` (SIGHUP) rather than `terminate` (which writes Ctrl+C) since the child
+    // never read stdin and its input queue may still be full.
+    session.hang_up();
+    Ok(())
+}
+
 #[test]
 fn configure_pty_command_strips_appimage_vars() {
     let mut cmd = CommandBuilder::new("sh");
