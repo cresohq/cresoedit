@@ -55,7 +55,7 @@ fn paged_document_manifests_need_unique_document_formats() -> Result<(), AddonEr
     )?)?;
     assert!(matches!(
         newer.check_compatibility(),
-        Err(AddonError::Incompatible(2))
+        Err(AddonError::NeedsNewerEditor(2))
     ));
     Ok(())
 }

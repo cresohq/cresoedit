@@ -3,7 +3,10 @@ use std::fs;
 
 use super::package::{Package, parse_manifest};
 use super::tests::archive;
-use super::{AddonError, AddonRuntime, AddonStore, CommandOutcome, EditorAccess, host_platform};
+use super::{
+    AddonError, AddonRuntime, AddonStore, CommandOutcome, EditorAccess, Incompatibility,
+    OLDEST_EXTENSION_API, SUPPORTED_EXTENSION_APIS, host_platform,
+};
 use crate::editor_api::{CommandEffect, CommandRequest};
 use crate::protocol::{Action, Response};
 use crate::{ExtensionError, ExtensionStore};
@@ -293,5 +296,39 @@ fn language_tool_contributions_are_validated_with_the_manifest() -> Result<(), A
     ] {
         assert!(parse_manifest(&invalid).is_err(), "{invalid}");
     }
+    Ok(())
+}
+
+#[test]
+fn every_supported_api_version_loads_and_others_say_why_not() -> Result<(), AddonError> {
+    let with_api = |version: u32| {
+        parse_manifest(&manifest().replace("api_version = 1", &format!("api_version = {version}")))
+    };
+    for version in SUPPORTED_EXTENSION_APIS {
+        let manifest = with_api(version)?;
+        assert_eq!(manifest.incompatibility(), None);
+        manifest.check_compatibility()?;
+    }
+    let newer = with_api(SUPPORTED_EXTENSION_APIS.end() + 1)?;
+    assert_eq!(newer.incompatibility(), Some(Incompatibility::NewerApi));
+    assert!(matches!(
+        newer.check_compatibility(),
+        Err(AddonError::NeedsNewerEditor(_))
+    ));
+    assert_eq!(
+        Incompatibility::NewerApi.message(),
+        "Needs a newer CresoEdit."
+    );
+    let older = with_api(OLDEST_EXTENSION_API - 1)?;
+    assert_eq!(older.incompatibility(), Some(Incompatibility::OlderApi));
+    assert!(matches!(
+        older.check_compatibility(),
+        Err(AddonError::UnsupportedApi(0))
+    ));
+    assert!(
+        Incompatibility::OlderApi
+            .message()
+            .contains("no longer supports")
+    );
     Ok(())
 }

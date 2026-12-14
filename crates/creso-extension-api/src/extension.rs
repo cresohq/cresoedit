@@ -8,7 +8,8 @@ use serde::{Deserialize, Serialize};
 use crate::protocol;
 use crate::settings::Settings;
 
-/// Required `api_version` for packages with `kind = "extension"`.
+/// Newest `api_version` for packages with `kind = "extension"`. CresoEdit also runs packages
+/// built for older versions it still supports (see "Compatibility" in `docs/extension-api.md`).
 pub const VERSION: u32 = 1;
 /// Limit for one encoded request or response, including JSON escaping.
 pub const MAX_BYTES: u64 = 16 * 1024 * 1024;
@@ -16,7 +17,10 @@ pub const MAX_BYTES: u64 = 16 * 1024 * 1024;
 pub const MAX_LABEL: usize = 48;
 
 /// Versioned envelope shared by the host and the SDK.
+///
+/// Since API 1.
 #[derive(Debug, Deserialize, Serialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Envelope<T> {
     /// Wire version. Unknown versions must be rejected before dispatch.
     pub api_version: u32,
@@ -49,7 +53,10 @@ impl<T> Envelope<T> {
 }
 
 /// An event activated by a user action.
+///
+/// Since API 1.
 #[derive(Debug, Deserialize, Serialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Event {
     /// An invocation from the command palette or status bar.
@@ -83,7 +90,10 @@ pub enum Event {
 }
 
 /// The file or folder a context-menu command was chosen for.
+///
+/// Since API 1.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Target {
     /// Path of the item: a local path, or `ssh://host/path` in SSH projects.
     pub path: String,
@@ -92,7 +102,10 @@ pub struct Target {
 }
 
 /// A stored credential. `Debug` never shows the value, so logging an [`Event`] cannot leak it.
+///
+/// Since API 1.
 #[derive(Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(transparent)]
 pub struct Secret(String);
 
@@ -115,7 +128,10 @@ impl std::fmt::Debug for Secret {
 }
 
 /// Immutable text snapshot at invocation. An empty string represents the caret.
+///
+/// Since API 1.
 #[derive(Debug, Deserialize, Serialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Selection {
     /// Editor language key.
     pub language: String,
@@ -124,7 +140,10 @@ pub struct Selection {
 }
 
 /// A proposed host action. The host checks it against the invoking contribution.
+///
+/// Since API 1.
 #[derive(Debug, Deserialize, Serialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Effect {
     /// Complete without any user-visible result.
@@ -160,6 +179,19 @@ pub enum Effect {
         /// A brief explanation for the user.
         message: String,
     },
+}
+
+/// JSON schema of the request and response envelopes of this API.
+///
+/// CresoEdit's tests pin it, so a protocol change cannot go unnoticed (see "Compatibility" in
+/// `docs/extension-api.md`).
+#[cfg(feature = "schema")]
+pub fn schema() -> serde_json::Value {
+    serde_json::json!({
+        "api_version": VERSION,
+        "request": schemars::schema_for!(Envelope<Event>),
+        "response": schemars::schema_for!(Envelope<Effect>),
+    })
 }
 
 /// Runs one event handler on stdin and stdout. Call this from the extension's `main`.

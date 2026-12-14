@@ -6,7 +6,9 @@ mod development;
 mod extension;
 #[cfg(all(test, unix))]
 mod extension_tests;
-pub use extension::{CommandOutcome, NativeExtension};
+pub use extension::{
+    CommandOutcome, NativeExtension, OLDEST_EXTENSION_API, SUPPORTED_EXTENSION_APIS,
+};
 mod github_release;
 #[cfg(all(test, unix))]
 mod github_stars_tests;
@@ -148,9 +150,12 @@ pub enum AddonError {
         /// What is wrong with it.
         reason: &'static str,
     },
-    /// The package needs a different editor API.
-    #[error("This add-on requires editor API version {0}")]
-    Incompatible(u32),
+    /// The package needs a newer editor API than this CresoEdit has.
+    #[error("This add-on uses API version {0} and needs a newer CresoEdit")]
+    NeedsNewerEditor(u32),
+    /// The package was built for an editor API this CresoEdit no longer supports.
+    #[error("This add-on was built for API version {0}, which this CresoEdit no longer supports")]
+    UnsupportedApi(u32),
     /// The executable targets another platform.
     #[error("This add-on was built for a different platform")]
     Platform,

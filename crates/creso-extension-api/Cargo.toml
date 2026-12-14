@@ -12,3 +12,8 @@ workspace = true
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true
+schemars = { version = "1", optional = true }
+
+[features]
+# JSON schema of the protocol types. CresoEdit's tests pin it to catch protocol changes.
+schema = ["dep:schemars"]

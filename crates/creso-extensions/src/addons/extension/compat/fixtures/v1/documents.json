@@ -1,0 +1,21 @@
+{
+  "request": {
+    "api_version": 1,
+    "payload": {
+      "type": "documents",
+      "action": { "type": "list", "parent": null, "query": "guide", "page": 1 },
+      "secret": "token-123"
+    }
+  },
+  "response": {
+    "api_version": 1,
+    "payload": {
+      "type": "documents",
+      "response": {
+        "type": "list",
+        "items": [{ "id": "guide", "label": "Guide", "kind": "document" }],
+        "has_more": false
+      }
+    }
+  }
+}

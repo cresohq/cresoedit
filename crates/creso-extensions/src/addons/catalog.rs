@@ -282,9 +282,7 @@ impl StoreCatalog {
             .iter()
             .find(|entry| entry.manifest == release.manifest && entry.sha256 == release.sha256)
             .ok_or(AddonError::Verification)?;
-        if !release.manifest.compatible() {
-            return Err(AddonError::Incompatible(release.manifest.api_version));
-        }
+        release.manifest.check_compatibility()?;
         let id = &release.manifest.id;
         let version = release.manifest.version.to_string();
         let limit = release.manifest.kind.max_package();

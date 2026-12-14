@@ -1,0 +1,13 @@
+{
+  "request": {
+    "api_version": 1,
+    "payload": {
+      "type": "documents",
+      "action": { "type": "save", "id": "guide", "revision": "r1", "text": "# Guide\n" }
+    }
+  },
+  "response": {
+    "api_version": 1,
+    "payload": { "type": "error", "message": "The guide is read-only" }
+  }
+}

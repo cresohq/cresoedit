@@ -1,0 +1,26 @@
+{
+  "request": {
+    "api_version": 1,
+    "payload": {
+      "type": "answer",
+      "command": "rename",
+      "answer": {
+        "token": "step-1",
+        "response": { "type": "submitted", "values": { "name": "notes", "public": true } }
+      }
+    }
+  },
+  "response": {
+    "api_version": 1,
+    "payload": {
+      "type": "dialog",
+      "dialog": {
+        "kind": "notification",
+        "token": "step-2",
+        "level": "warning",
+        "text": "Rename notes?",
+        "buttons": [{ "id": "yes", "label": "Rename" }]
+      }
+    }
+  }
+}

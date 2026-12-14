@@ -1,0 +1,16 @@
+{
+  "request": {
+    "api_version": 1,
+    "payload": {
+      "type": "command",
+      "id": "upper",
+      "selection": { "language": "rust", "text": "hello" },
+      "target": { "path": "/project/src/main.rs", "is_folder": false }
+    },
+    "settings": { "limit": 3 }
+  },
+  "response": {
+    "api_version": 1,
+    "payload": { "type": "replace_selection", "text": "HELLO" }
+  }
+}

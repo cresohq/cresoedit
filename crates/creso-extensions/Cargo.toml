@@ -73,5 +73,7 @@ rustix.workspace = true
 [dev-dependencies]
 # The integration tests extract executables into a temp directory instead of the user's cache.
 creso-extensions = { path = ".", features = ["test-support"] }
+# Pins the JSON schema of the general extension API (`addons/extension/compat`).
+creso-extension-api = { workspace = true, features = ["schema"] }
 proptest.workspace = true
 wasm-encoder = "0.236"

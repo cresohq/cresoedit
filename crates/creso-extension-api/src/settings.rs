@@ -19,7 +19,10 @@ pub const MAX_SETTINGS: usize = 32;
 /// Effective setting values by setting id.
 ///
 /// `Debug` lists only the ids, so logging a request never shows a value or a secret.
+///
+/// Since API 1.
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(transparent)]
 pub struct Settings(BTreeMap<String, Value>);
 

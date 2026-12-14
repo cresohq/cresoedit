@@ -3,7 +3,7 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use creso_extension_api::extension::{Effect, Envelope, Event, MAX_LABEL, Selection, VERSION};
+use creso_extension_api::extension::{Effect, Event, MAX_LABEL, Selection};
 use creso_extension_api::protocol::{Action, Response};
 
 use super::settings::{LiveSettings, SecretStore};
@@ -11,6 +11,10 @@ use super::{AddonCommand, AddonManifest, AddonRuntime, EditorAccess};
 use crate::editor_api::{CommandEffect, CommandRequest};
 use crate::native_binary::NativeBinary;
 use crate::{Extension, ExtensionError};
+
+mod compat;
+
+pub use compat::{OLDEST_EXTENSION_API, SUPPORTED_EXTENSION_APIS};
 
 /// Time a command or status button may take.
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(10);
@@ -22,6 +26,8 @@ const DOCUMENT_TIMEOUT: Duration = Duration::from_secs(25);
 #[derive(Debug)]
 pub struct NativeExtension {
     binary: Arc<NativeBinary>,
+    /// The manifest's `api_version`: requests and replies use that version's wire shape.
+    api_version: u32,
     commands: Vec<AddonCommand>,
     running: Mutex<()>,
     sidebar: Option<Extension>,
@@ -58,6 +64,7 @@ impl NativeExtension {
         });
         AddonRuntime::Extension(Arc::new(Self {
             binary,
+            api_version: manifest.api_version,
             commands: manifest.commands.clone(),
             running: Mutex::new(()),
             sidebar,
@@ -146,7 +153,8 @@ impl NativeExtension {
         let result = invoke(
             &self.binary,
             &self.environment,
-            &Envelope::with_settings(event, settings),
+            self.api_version,
+            (event, settings),
             COMMAND_TIMEOUT,
         )?;
         let effect = match result {
@@ -197,7 +205,8 @@ impl NativeExtension {
         match invoke(
             &self.binary,
             &self.environment,
-            &Envelope::with_settings(event, settings),
+            self.api_version,
+            (event, settings),
             COMMAND_TIMEOUT,
         )? {
             Effect::None => Ok(CommandOutcome::Editor(CommandEffect::None)),
@@ -213,6 +222,7 @@ impl NativeExtension {
     /// `credential_help`; no other package receives one. `settings` are the package's settings.
     pub(crate) fn documents(
         binary: &NativeBinary,
+        api_version: u32,
         action: Action,
         secret: Option<String>,
         settings: Option<&LiveSettings>,
@@ -229,7 +239,8 @@ impl NativeExtension {
         match invoke(
             binary,
             &environment,
-            &Envelope::with_settings(event, resolve(settings)),
+            api_version,
+            (event, resolve(settings)),
             DOCUMENT_TIMEOUT,
         )? {
             Effect::Documents { response }
@@ -279,30 +290,50 @@ fn resolve(settings: Option<&LiveSettings>) -> creso_extension_api::settings::Se
     settings.map_or_else(Default::default, LiveSettings::resolve)
 }
 
+/// One process run that carries a request to the executable and reads its reply.
+struct Process<'a> {
+    binary: &'a NativeBinary,
+    environment: &'a crate::environment::Environment,
+    timeout: Duration,
+}
+
+impl compat::Transport for Process<'_> {
+    fn exchange<T: serde::de::DeserializeOwned>(
+        self,
+        request: &impl serde::Serialize,
+    ) -> Result<T, ExtensionError> {
+        let mut command = self.binary.command()?;
+        self.environment.apply(&mut command);
+        crate::host::run_bounded_json(
+            command,
+            Some(self.binary),
+            request,
+            self.timeout,
+            creso_extension_api::extension::MAX_BYTES,
+        )
+    }
+}
+
 fn invoke(
     binary: &NativeBinary,
     environment: &crate::environment::Environment,
-    request: &Envelope<Event>,
+    api_version: u32,
+    (event, settings): (Event, creso_extension_api::settings::Settings),
     timeout: Duration,
 ) -> Result<Effect, ExtensionError> {
-    let mut command = binary.command()?;
-    environment.apply(&mut command);
-    let reply: Envelope<Effect> = crate::host::run_bounded_json(
-        command,
-        Some(binary),
-        request,
+    let process = Process {
+        binary,
+        environment,
         timeout,
-        creso_extension_api::extension::MAX_BYTES,
-    )?;
-    if reply.api_version != VERSION {
-        let error = ExtensionError::Incompatible(format!(
-            "The extension uses extension API {}, but this editor needs version {VERSION}",
-            reply.api_version
-        ));
-        binary.record_error(&error);
-        return Err(error);
-    }
-    let (message, needs_credentials) = match reply.payload {
+    };
+    let effect = compat::protocol(api_version)
+        .and_then(|protocol| protocol.call(event, settings, process))
+        .inspect_err(|error| {
+            if matches!(error, ExtensionError::Incompatible(_)) {
+                binary.record_error(error);
+            }
+        })?;
+    let (message, needs_credentials) = match effect {
         Effect::Error { message } => (message, false),
         Effect::Documents {
             response:

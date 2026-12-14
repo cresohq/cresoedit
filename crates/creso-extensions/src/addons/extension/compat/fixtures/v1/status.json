@@ -1,0 +1,10 @@
+{
+  "request": {
+    "api_version": 1,
+    "payload": { "type": "command", "id": "count", "selection": null }
+  },
+  "response": {
+    "api_version": 1,
+    "payload": { "type": "status", "label": "42 words" }
+  }
+}

@@ -1,6 +1,7 @@
 //! Package manifest (`extension.toml`) types and validation.
 
 use std::collections::HashSet;
+use std::ops::RangeInclusive;
 
 use creso_extension_api::paged::DocumentFormat;
 use semver::Version;
@@ -76,8 +77,10 @@ impl AddonKind {
 /// Why a package cannot be installed on this machine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Incompatibility {
-    /// The package needs a different editor API.
-    Api,
+    /// The package needs a newer editor API than this CresoEdit has.
+    NewerApi,
+    /// The package was built for an editor API this CresoEdit no longer supports.
+    OlderApi,
     /// The package was built for another OS or architecture.
     Platform,
     /// The package uses a kind this editor no longer runs; a newer version replaces it.
@@ -88,7 +91,8 @@ impl Incompatibility {
     /// Short explanation shown in place of the Install button.
     pub const fn message(self) -> &'static str {
         match self {
-            Self::Api => "Requires a different add-on API.",
+            Self::NewerApi => "Needs a newer CresoEdit.",
+            Self::OlderApi => "Built for an API this CresoEdit no longer supports.",
             Self::Platform => "Not available on this platform.",
             Self::Retired => "Replaced by a newer version.",
         }
@@ -223,8 +227,10 @@ impl AddonManifest {
                 | AddonKind::ImageTool
         ) {
             Some(Incompatibility::Retired)
-        } else if !self.supports_api() {
-            Some(Incompatibility::Api)
+        } else if self.api_version > *self.supported_apis().end() {
+            Some(Incompatibility::NewerApi)
+        } else if self.api_version < *self.supported_apis().start() {
+            Some(Incompatibility::OlderApi)
         } else if self
             .platform
             .as_ref()
@@ -238,7 +244,8 @@ impl AddonManifest {
 
     pub(super) fn check_compatibility(&self) -> Result<(), AddonError> {
         match self.incompatibility() {
-            Some(Incompatibility::Api) => Err(AddonError::Incompatible(self.api_version)),
+            Some(Incompatibility::NewerApi) => Err(AddonError::NeedsNewerEditor(self.api_version)),
+            Some(Incompatibility::OlderApi) => Err(AddonError::UnsupportedApi(self.api_version)),
             Some(Incompatibility::Platform) => Err(AddonError::Platform),
             Some(Incompatibility::Retired) => Err(AddonError::Retired),
             None => Ok(()),
@@ -256,14 +263,12 @@ impl AddonManifest {
             .find(|format| other.document_formats.contains(format))
     }
 
-    pub(super) const fn supports_api(&self) -> bool {
-        self.api_version == self.expected_api()
-    }
-
-    const fn expected_api(&self) -> u32 {
-        match self.kind {
+    /// `api_version` values this editor runs for the package's kind. Only the general extension
+    /// API keeps adapters for older versions; the other kinds need an exact match.
+    const fn supported_apis(&self) -> RangeInclusive<u32> {
+        let exact = match self.kind {
+            AddonKind::Extension => return super::SUPPORTED_EXTENSION_APIS,
             AddonKind::Editor => editor_api::VERSION,
-            AddonKind::Extension => creso_extension_api::extension::VERSION,
             AddonKind::ColorPicker => color_api::VERSION,
             // Retired kinds are never supported again; `incompatibility` reports them.
             AddonKind::Language
@@ -273,7 +278,8 @@ impl AddonManifest {
             | AddonKind::Tables => 1,
             AddonKind::DocumentProvider => crate::protocol::VERSION,
             AddonKind::PagedDocument => creso_extension_api::paged::VERSION,
-        }
+        };
+        exact..=exact
     }
 
     fn validate_document_formats(&self) -> Result<(), AddonError> {

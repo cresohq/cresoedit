@@ -103,7 +103,8 @@ enum Program {
     /// Inside a package in the user's extensions folder.
     Installed(PathBuf),
     /// Multi-purpose package, dispatched through the versioned extension API.
-    Contributions(Arc<NativeBinary>),
+    /// The `u32` is the manifest's `api_version`.
+    Contributions(Arc<NativeBinary>, u32),
 }
 
 impl Extension {
@@ -120,7 +121,7 @@ impl Extension {
             icon: manifest.document_icon.unwrap_or_default(),
             search_placeholder: Some(placeholder),
             credential_help: manifest.credential_help.clone(),
-            program: Program::Contributions(binary),
+            program: Program::Contributions(binary, manifest.api_version),
             settings,
         }
     }
@@ -215,9 +216,10 @@ impl ExtensionStore {
         // Serialize saves across workspaces so revision checks see earlier edits.
         let _save_guard = matches!(action, Action::Save { .. })
             .then(|| SAVE_LOCK.lock().unwrap_or_else(PoisonError::into_inner));
-        if let Program::Contributions(binary) = &extension.program {
+        if let Program::Contributions(binary, api_version) = &extension.program {
             return crate::addons::NativeExtension::documents(
                 binary,
+                *api_version,
                 action,
                 secret,
                 extension.settings.as_ref(),
@@ -237,12 +239,15 @@ impl ExtensionStore {
             page: 1,
         };
         let response = match &extension.program {
-            Program::Contributions(binary) => crate::addons::NativeExtension::documents(
-                binary,
-                action,
-                Some(secret.to_owned()),
-                extension.settings.as_ref(),
-            )?,
+            Program::Contributions(binary, api_version) => {
+                crate::addons::NativeExtension::documents(
+                    binary,
+                    *api_version,
+                    action,
+                    Some(secret.to_owned()),
+                    extension.settings.as_ref(),
+                )?
+            }
             Program::Installed(_) => run(
                 extension,
                 &Request {
@@ -328,7 +333,7 @@ fn load_extension(directory: &Path) -> Result<Extension, ExtensionError> {
 fn run(extension: &Extension, request: &Request) -> Result<Response, ExtensionError> {
     let (executable, binary) = match &extension.program {
         Program::Installed(executable) => (executable.clone(), None),
-        Program::Contributions(_) => return Err(ExtensionError::InvalidResponse),
+        Program::Contributions(..) => return Err(ExtensionError::InvalidResponse),
     };
     let mut command = Command::new(&executable);
     if let Some(directory) = executable.parent() {

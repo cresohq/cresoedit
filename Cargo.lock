@@ -1831,6 +1831,7 @@ dependencies = [
 name = "creso-extension-api"
 version = "3.0.0"
 dependencies = [
+ "schemars",
  "serde",
  "serde_json",
 ]

@@ -107,7 +107,7 @@ fn failed_update_does_not_replace_installed_package() -> Result<(), AddonError> 
     )?;
     assert!(matches!(
         store.install_archive(&incompatible, None, true),
-        Err(AddonError::Incompatible(9))
+        Err(AddonError::NeedsNewerEditor(9))
     ));
     let bad_program = archive(&manifest(), Some(("plugin", b"#!/bin/sh\nexit 1\n")))?;
     assert!(store.install_archive(&bad_program, None, true).is_err());

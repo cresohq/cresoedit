@@ -1,0 +1,852 @@
+{
+  "api_version": 1,
+  "request": {
+    "$defs": {
+      "Action": {
+        "oneOf": [
+          {
+            "properties": {
+              "page": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "parent": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "query": {
+                "type": "string"
+              },
+              "type": {
+                "const": "list",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "query",
+              "page"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "type": {
+                "const": "open",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "id"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              },
+              "type": {
+                "const": "save",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "id",
+              "revision",
+              "text"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "Answer": {
+        "properties": {
+          "response": {
+            "$ref": "#/$defs/Response"
+          },
+          "token": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "response"
+        ],
+        "type": "object"
+      },
+      "Event": {
+        "oneOf": [
+          {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "selection": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Selection"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "target": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Target"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": {
+                "const": "command",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "id"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "answer": {
+                "$ref": "#/$defs/Answer"
+              },
+              "command": {
+                "type": "string"
+              },
+              "type": {
+                "const": "answer",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "command",
+              "answer"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "action": {
+                "$ref": "#/$defs/Action"
+              },
+              "secret": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Secret"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": {
+                "const": "documents",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "action"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "Response": {
+        "oneOf": [
+          {
+            "properties": {
+              "ids": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "type": {
+                "const": "picked",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "ids"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "type": {
+                "const": "submitted",
+                "type": "string"
+              },
+              "values": {
+                "additionalProperties": true,
+                "type": "object"
+              }
+            },
+            "required": [
+              "type",
+              "values"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "type": {
+                "const": "button",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "id"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "type": {
+                "const": "cancelled",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "Secret": {
+        "type": "string"
+      },
+      "Selection": {
+        "properties": {
+          "language": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "language",
+          "text"
+        ],
+        "type": "object"
+      },
+      "Settings": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "Target": {
+        "properties": {
+          "is_folder": {
+            "type": "boolean"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "is_folder"
+        ],
+        "type": "object"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+      "api_version": {
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "payload": {
+        "$ref": "#/$defs/Event"
+      },
+      "settings": {
+        "$ref": "#/$defs/Settings"
+      }
+    },
+    "required": [
+      "api_version",
+      "payload"
+    ],
+    "type": "object"
+  },
+  "response": {
+    "$defs": {
+      "Button": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ],
+        "type": "object"
+      },
+      "Dialog": {
+        "oneOf": [
+          {
+            "$ref": "#/$defs/Pick",
+            "properties": {
+              "kind": {
+                "const": "pick",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "$ref": "#/$defs/Input",
+            "properties": {
+              "kind": {
+                "const": "input",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "$ref": "#/$defs/Notification",
+            "properties": {
+              "kind": {
+                "const": "notification",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "Effect": {
+        "oneOf": [
+          {
+            "properties": {
+              "type": {
+                "const": "none",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "text": {
+                "type": "string"
+              },
+              "type": {
+                "const": "message",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "text"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "text": {
+                "type": "string"
+              },
+              "type": {
+                "const": "replace_selection",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "text"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "dialog": {
+                "$ref": "#/$defs/Dialog"
+              },
+              "type": {
+                "const": "dialog",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "dialog"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "type": {
+                "const": "status",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "label"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "response": {
+                "$ref": "#/$defs/Response"
+              },
+              "type": {
+                "const": "documents",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "response"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "message": {
+                "type": "string"
+              },
+              "type": {
+                "const": "error",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "message"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "Field": {
+        "oneOf": [
+          {
+            "properties": {
+              "placeholder": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "type": {
+                "const": "text",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "type": {
+                "const": "multiline",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "max": {
+                "format": "double",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "min": {
+                "format": "double",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "type": {
+                "const": "number",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "type": {
+                "const": "checkbox",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "options": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "type": {
+                "const": "choice",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "options"
+            ],
+            "type": "object"
+          }
+        ],
+        "properties": {
+          "default": {},
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ],
+        "type": "object"
+      },
+      "Input": {
+        "properties": {
+          "fields": {
+            "items": {
+              "$ref": "#/$defs/Field"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "title",
+          "fields"
+        ],
+        "type": "object"
+      },
+      "Item": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/$defs/ItemKind"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "kind"
+        ],
+        "type": "object"
+      },
+      "ItemKind": {
+        "oneOf": [
+          {
+            "const": "folder",
+            "type": "string"
+          },
+          {
+            "const": "document",
+            "type": "string"
+          }
+        ]
+      },
+      "Level": {
+        "oneOf": [
+          {
+            "const": "info",
+            "type": "string"
+          },
+          {
+            "const": "warning",
+            "type": "string"
+          },
+          {
+            "const": "error",
+            "type": "string"
+          }
+        ]
+      },
+      "Notification": {
+        "properties": {
+          "buttons": {
+            "items": {
+              "$ref": "#/$defs/Button"
+            },
+            "type": "array"
+          },
+          "level": {
+            "$ref": "#/$defs/Level",
+            "default": "info"
+          },
+          "text": {
+            "type": "string"
+          },
+          "token": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "type": "object"
+      },
+      "Pick": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/$defs/PickItem"
+            },
+            "type": "array"
+          },
+          "multiple": {
+            "default": false,
+            "type": "boolean"
+          },
+          "placeholder": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "title",
+          "items"
+        ],
+        "type": "object"
+      },
+      "PickItem": {
+        "properties": {
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ],
+        "type": "object"
+      },
+      "Response": {
+        "oneOf": [
+          {
+            "properties": {
+              "has_more": {
+                "default": false,
+                "type": "boolean"
+              },
+              "items": {
+                "items": {
+                  "$ref": "#/$defs/Item"
+                },
+                "type": "array"
+              },
+              "type": {
+                "const": "list",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "items"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "language": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "const": "document",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "title",
+              "language",
+              "text",
+              "revision"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "revision": {
+                "type": "string"
+              },
+              "type": {
+                "const": "saved",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "revision"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "message": {
+                "type": "string"
+              },
+              "needs_credentials": {
+                "default": false,
+                "type": "boolean"
+              },
+              "type": {
+                "const": "error",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "message"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "Settings": {
+        "additionalProperties": true,
+        "type": "object"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+      "api_version": {
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "payload": {
+        "$ref": "#/$defs/Effect"
+      },
+      "settings": {
+        "$ref": "#/$defs/Settings"
+      }
+    },
+    "required": [
+      "api_version",
+      "payload"
+    ],
+    "type": "object"
+  }
+}

@@ -18,9 +18,12 @@
 //!   without settings.
 //! - Catalog payload schema is `1` (see `extensions/README.md`). The published file name remains
 //!   `catalog-v2.json`.
-//! - After CresoEdit 1.0, treat this crate's public types as SemVer-stable for curated add-ons:
-//!   additive fields may appear behind `#[serde(default)]`; removing or renaming fields requires
-//!   a protocol version bump.
+//! - General extension API: [`extension::VERSION`]. Additive fields (behind `#[serde(default)]`),
+//!   events and effects keep the version; a breaking change bumps it, and CresoEdit keeps an
+//!   adapter for every older version it still supports, so extensions built for an older version
+//!   keep working. Each type of the general API notes the version it first appeared in
+//!   (`Since API 1.`).
+//!   The full policy is under "Compatibility" in `docs/extension-api.md`.
 
 #![warn(missing_docs)]
 

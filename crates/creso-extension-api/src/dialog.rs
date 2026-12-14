@@ -38,7 +38,10 @@ pub const MAX_OPTIONS: usize = 100;
 pub const MAX_DEFAULT_TEXT: usize = 64 * 1024;
 
 /// A dialog to show.
+///
+/// Since API 1.
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Dialog {
     /// A searchable list to pick one or several items from.
@@ -50,7 +53,10 @@ pub enum Dialog {
 }
 
 /// A searchable pick list.
+///
+/// Since API 1.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Pick {
     /// Returned unchanged with the answer.
     pub token: String,
@@ -67,7 +73,10 @@ pub struct Pick {
 }
 
 /// One item of a pick list.
+///
+/// Since API 1.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct PickItem {
     /// Stable id, returned when the item is picked.
     pub id: String,
@@ -79,7 +88,10 @@ pub struct PickItem {
 }
 
 /// A small input form.
+///
+/// Since API 1.
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Input {
     /// Returned unchanged with the answer.
     pub token: String,
@@ -90,7 +102,10 @@ pub struct Input {
 }
 
 /// One field of an input form.
+///
+/// Since API 1.
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Field {
     /// Key of the value in the answer.
     pub id: String,
@@ -109,7 +124,10 @@ pub struct Field {
 }
 
 /// The kind of an input field.
+///
+/// Since API 1.
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum FieldKind {
     /// One line of text.
@@ -139,7 +157,10 @@ pub enum FieldKind {
 }
 
 /// How a notification looks.
+///
+/// Since API 1.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Level {
     /// Neutral information.
@@ -152,7 +173,10 @@ pub enum Level {
 }
 
 /// A message, optionally with buttons.
+///
+/// Since API 1.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Notification {
     /// Returned unchanged with the answer. Required when there are buttons.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -168,7 +192,10 @@ pub struct Notification {
 }
 
 /// A button of a notification.
+///
+/// Since API 1.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Button {
     /// Returned when the button is pressed.
     pub id: String,
@@ -177,7 +204,10 @@ pub struct Button {
 }
 
 /// The user's answer to a dialog.
+///
+/// Since API 1.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Answer {
     /// The dialog's token, unchanged.
     pub token: String,
@@ -186,7 +216,10 @@ pub struct Answer {
 }
 
 /// What the user did with a dialog.
+///
+/// Since API 1.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Response {
     /// Ids of the picked items, in list order. One id unless the list allows several.

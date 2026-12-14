@@ -24,7 +24,10 @@ impl fmt::Debug for Request {
 }
 
 /// Operations supported by a sidebar extension.
+///
+/// Since API 1.
 #[derive(Debug, Deserialize, Serialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Action {
     /// List children of `parent` (or roots when `parent` is `None`), optionally filtered.
@@ -53,7 +56,10 @@ pub enum Action {
 }
 
 /// Response to a single request.
+///
+/// Since API 1.
 #[derive(Debug, Deserialize, Serialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Response {
     /// Listing page.
@@ -91,7 +97,10 @@ pub enum Response {
 }
 
 /// An entry in the sidebar, addressed by a provider-specific ID.
+///
+/// Since API 1.
 #[derive(Debug, Clone, Deserialize, Serialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Item {
     /// Stable provider-specific identifier.
     pub id: String,
@@ -102,7 +111,10 @@ pub struct Item {
 }
 
 /// How CresoEdit opens a sidebar entry.
+///
+/// Since API 1.
 #[derive(Debug, Clone, Copy, Deserialize, Serialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum ItemKind {
     /// Expandable container; list its children.
