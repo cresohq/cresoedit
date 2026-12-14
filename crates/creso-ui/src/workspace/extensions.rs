@@ -12,6 +12,7 @@ mod panel;
 pub(crate) mod settings_sync;
 mod store;
 pub(super) use store::StatusCommand;
+mod language_tools;
 pub(crate) mod views;
 
 use std::collections::HashMap;
@@ -54,7 +55,7 @@ struct ExtensionFolder {
     expanded: bool,
 }
 
-pub(super) struct ExtensionSidebar {
+pub(crate) struct ExtensionSidebar {
     catalog: Catalog,
     addons: store::Addons,
     discovery_error: Option<String>,
@@ -82,6 +83,8 @@ pub(super) struct ExtensionSidebar {
     pub(super) views: views::ExtensionViews,
     /// Dialogs, toasts and progress that extensions show in this window.
     pub(super) dialogs: dialogs::ExtensionDialogs,
+    /// Linters and similar tools of session extensions.
+    pub(crate) language_tools: crate::language_tools::LanguageToolsState,
 }
 
 impl ExtensionSidebar {
@@ -103,6 +106,7 @@ impl ExtensionSidebar {
         });
         let custom_editors = super::custom_editor::CustomEditorTabs::default();
         let views = views::ExtensionViews::default();
+        let language_tools = crate::language_tools::LanguageToolsState::default();
         Self {
             catalog: Catalog::default(),
             addons: store::Addons::new(window, cx),
@@ -124,12 +128,17 @@ impl ExtensionSidebar {
             pdf: super::pdf_view::PdfTabs::default(),
             videos: super::video_view::VideoTabs::default(),
             dialogs: dialogs::ExtensionDialogs::new(
-                &[custom_editors.registry(), views.registry()],
+                &[
+                    custom_editors.registry(),
+                    views.registry(),
+                    language_tools.registry(),
+                ],
                 window,
                 cx,
             ),
             custom_editors,
             views,
+            language_tools,
         }
     }
 

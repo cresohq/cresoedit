@@ -161,6 +161,14 @@ pub(crate) const SHORTCUT_SPECS: &[ShortcutSpec] = &[
         build_action: || Box::new(ToggleOutlinePanel),
     },
     ShortcutSpec {
+        id: "show_problems",
+        category: "Navigation",
+        label: "Problems: Show",
+        default_keys: &[],
+        contexts: CTX_GLOBAL,
+        build_action: || Box::new(crate::language_tools::problems::ShowProblems),
+    },
+    ShortcutSpec {
         id: "open_branch_switcher",
         category: "Navigation",
         label: "Git: Switch Branch",

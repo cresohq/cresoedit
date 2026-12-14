@@ -33,6 +33,15 @@ test = false
 doc = false
 bench = false
 
+# Language tool that reports every `TODO` for the language tool tests
+# (`tests/language_tools_runtime.rs`).
+[[bin]]
+name = "creso-fake-language-extension"
+path = "tests/support/fake_language.rs"
+test = false
+doc = false
+bench = false
+
 [features]
 # Test hooks for the integration tests (`extract_executables_into`); never enabled by the app.
 test-support = []
@@ -63,4 +72,5 @@ rustix.workspace = true
 [dev-dependencies]
 # The integration tests extract executables into a temp directory instead of the user's cache.
 creso-extensions = { path = ".", features = ["test-support"] }
+proptest.workspace = true
 wasm-encoder = "0.236"

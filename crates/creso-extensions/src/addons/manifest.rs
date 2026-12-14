@@ -190,6 +190,9 @@ pub struct AddonManifest {
     /// File tabs the extension draws (`kind = "extension"`).
     #[serde(default)]
     pub editors: Vec<crate::editors::EditorContribution>,
+    /// Linters and similar tools that follow open files (`kind = "extension"`).
+    #[serde(default)]
+    pub language_tools: Vec<crate::language_tools::LanguageToolContribution>,
     /// Environment variables the extension's processes receive (`kind = "extension"`).
     #[serde(default)]
     pub environment: Vec<String>,
@@ -372,6 +375,8 @@ impl AddonManifest {
             self.validate_extension_fields()?;
             self.validate_views()?;
             self.validate_editors()?;
+            crate::language_tools::validate_all(&self.language_tools)
+                .map_err(|(name, reason)| field(name, reason))?;
             super::command_menus::validate(&self.commands)?;
             if !crate::environment::valid_list(&self.environment) {
                 return Err(AddonError::Invalid("invalid environment variable list"));
@@ -379,10 +384,11 @@ impl AddonManifest {
             super::settings::validate(&self.settings, self.credential_help.is_some())?;
         } else if !self.environment.is_empty()
             || !self.editors.is_empty()
+            || !self.language_tools.is_empty()
             || !self.settings.is_empty()
         {
             return Err(AddonError::Invalid(
-                "environment, editors and settings require kind extension",
+                "environment, editors, language tools and settings require kind extension",
             ));
         } else if !self.views.is_empty() || !self.events.is_empty() {
             return Err(AddonError::Invalid("views require kind extension"));
@@ -419,10 +425,11 @@ impl AddonManifest {
             && self.document_search.is_none()
             && self.views.is_empty()
             && self.editors.is_empty()
+            && self.language_tools.is_empty()
         {
             return Err(field(
                 "commands",
-                "declare at least one command, view, editor, or document_search",
+                "declare at least one command, view, editor, language tool, or document_search",
             ));
         }
         if self

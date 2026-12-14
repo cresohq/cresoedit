@@ -12,6 +12,7 @@ mod files;
 mod font;
 mod icons;
 mod keybindings;
+mod language_tools;
 mod languages;
 mod profiles;
 mod remote;

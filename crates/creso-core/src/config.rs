@@ -14,6 +14,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+mod extension_lists;
 mod extension_settings;
 mod extension_status;
 mod keybindings;
@@ -39,6 +40,9 @@ use crate::{
     app_icon::AppIconChoice,
     icon_pack::FolderIconStyle,
     theme::{DARK_DEFAULT, LIGHT_DEFAULT},
+};
+use extension_lists::{
+    default_soft_wrap_extensions, normalize_extension_list, normalize_single_extension,
 };
 
 /// Default configuration filename inside the CresoEdit config directory.
@@ -156,6 +160,8 @@ pub struct AppConfig {
     pub symbol_completions: bool,
     /// Whether brackets in code are colored by nesting depth (off by default).
     pub bracket_pair_colors: bool,
+    /// Whether extensions may check open files and show problems, hover text and quick fixes.
+    pub extension_language_tools: bool,
     /// Whether typing a quote or opening bracket with text selected wraps the selection in the
     /// pair instead of replacing it.
     pub surround_selection: bool,
@@ -355,6 +361,7 @@ impl Default for AppConfig {
             symbol_navigation: true,
             symbol_completions: true,
             bracket_pair_colors: false,
+            extension_language_tools: true,
             surround_selection: true,
             sticky_scroll: false,
             sticky_scroll_max_lines: crate::sticky_scroll::DEFAULT_STICKY_SCROLL_LINES,
@@ -672,26 +679,6 @@ impl AppConfig {
         self.terminal_height = local.terminal_height;
         self.ui_scale = local.ui_scale;
     }
-}
-
-/// Default file extensions that keep soft wrap enabled when global soft wrap is off.
-fn default_soft_wrap_extensions() -> Vec<String> {
-    vec![String::from("md"), String::from("txt")]
-}
-
-fn normalize_single_extension(raw: &str) -> String {
-    raw.trim().trim_start_matches('.').to_ascii_lowercase()
-}
-
-fn normalize_extension_list(entries: &[String]) -> Vec<String> {
-    let mut normalized = Vec::with_capacity(entries.len());
-    for entry in entries {
-        let cleaned = normalize_single_extension(entry);
-        if !cleaned.is_empty() && !normalized.contains(&cleaned) {
-            normalized.push(cleaned);
-        }
-    }
-    normalized
 }
 
 #[cfg(test)]

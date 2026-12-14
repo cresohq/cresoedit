@@ -98,9 +98,13 @@ pub(crate) fn with_editor_context_menu(
             default_context_menu(menu, state.context_menu_capabilities())
         };
         // Read when the menu opens, so rendering the editor does no extension work.
-        let selection = !state.selected_range().is_empty();
+        let range = state.selected_range();
         match handle.upgrade() {
-            Some(workspace) => add_editor_commands(workspace.read(cx), menu, doc_id, selection),
+            Some(workspace) => {
+                let ws = workspace.read(cx);
+                let menu = crate::language_tools::fixes::add_fix_items(ws, menu, doc_id, &range);
+                add_editor_commands(ws, menu, doc_id, !range.is_empty())
+            }
             None => menu,
         }
     })

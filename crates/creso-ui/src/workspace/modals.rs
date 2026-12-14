@@ -182,12 +182,35 @@ impl CresoWorkspace {
         cx.notify();
     }
 
+    /// Pickers that keep their own selection. Returns whether one is open.
+    fn move_picker_selection(
+        &mut self,
+        delta: isize,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        match &self.modal.active {
+            Some(ActiveModal::RunTask { .. }) => {
+                crate::tasks::move_task_picker_selection(self, delta, cx);
+            }
+            Some(ActiveModal::Problems { .. }) => {
+                crate::language_tools::problems::move_selection(self, delta, cx);
+            }
+            Some(ActiveModal::ThemePicker { .. }) => self.move_theme_selection(delta, window, cx),
+            _ => return false,
+        }
+        true
+    }
+
     pub(crate) fn move_modal_selection(
         &mut self,
         delta: isize,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        if self.move_picker_selection(delta, window, cx) {
+            return;
+        }
         let count = match &self.modal.active {
             Some(ActiveModal::QuickOpen { input, .. }) => {
                 let query = input.read(cx).value().to_string();
@@ -198,14 +221,6 @@ impl CresoWorkspace {
             }
             Some(ActiveModal::DefinitionPicker { targets, .. }) => targets.len(),
             Some(ActiveModal::LocalHistory(_)) => return,
-            Some(ActiveModal::RunTask { .. }) => {
-                crate::tasks::move_task_picker_selection(self, delta, cx);
-                return;
-            }
-            Some(ActiveModal::ThemePicker { .. }) => {
-                self.move_theme_selection(delta, window, cx);
-                return;
-            }
             Some(ActiveModal::Onboarding {
                 step: crate::onboarding::OnboardingStep::Theme,
                 ..
@@ -224,6 +239,9 @@ impl CresoWorkspace {
             }
             Some(
                 ActiveModal::ColorPicker { .. }
+                | ActiveModal::RunTask { .. }
+                | ActiveModal::Problems { .. }
+                | ActiveModal::ThemePicker { .. }
                 | ActiveModal::CreateBranch(_)
                 | ActiveModal::RenameAgentChat { .. }
                 | ActiveModal::Settings(_)
@@ -274,6 +292,7 @@ impl CresoWorkspace {
             Some(
                 ActiveModal::ThemePicker { .. }
                 | ActiveModal::RunTask { .. }
+                | ActiveModal::Problems { .. }
                 | ActiveModal::LocalHistory(_)
                 | ActiveModal::CreateBranch(_)
                 | ActiveModal::RenameAgentChat { .. }

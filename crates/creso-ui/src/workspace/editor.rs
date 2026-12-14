@@ -77,6 +77,8 @@ pub(crate) struct EditorSlot {
     /// Restored scroll offset the editor applies at its first layout (see `session::editor_state`).
     pub(crate) restored_scroll_top: Option<u32>,
     pub(crate) inline_edit: Option<crate::inline_edit::InlineEdit>,
+    /// The extension language tool that follows this file, if one matches it.
+    pub(crate) language: Option<crate::language_tools::EditorTools>,
     _subscription: Subscription,
     _edits_subscription: Subscription,
     _selection_observe: Subscription,
@@ -186,6 +188,7 @@ impl CresoWorkspace {
                 snippet_session,
                 restored_scroll_top: None,
                 inline_edit: None,
+                language: None,
                 _subscription: subscription,
                 _edits_subscription: edits_subscription,
                 _selection_observe: selection_observe,
@@ -200,6 +203,7 @@ impl CresoWorkspace {
         self.refresh_color_previews(doc_id, window, cx);
         self.resolve_editorconfig(doc_id, window, cx);
         super::custom_editor::text_tabs::attach(self, doc_id, focus_editor, window, cx);
+        crate::language_tools::attach(self, doc_id, cx);
     }
 
     fn subscribe_editor_changes(
@@ -260,6 +264,7 @@ impl CresoWorkspace {
                     );
                 }
                 crate::inline_edit::follow_edits(slot, event.edits(), cx);
+                crate::language_tools::follow_edits(this, doc_id, event, cx);
             },
         )
     }

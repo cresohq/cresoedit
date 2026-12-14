@@ -1845,6 +1845,7 @@ dependencies = [
  "creso-extensions",
  "dirs 6.0.0",
  "jiff",
+ "proptest",
  "ring",
  "rustix 1.1.6",
  "semver",

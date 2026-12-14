@@ -85,6 +85,7 @@ impl CresoWorkspace {
         self.sync_bracket_colors(doc_id, cx);
         self.apply_sticky_scroll(doc_id, cx);
         self.resolve_editorconfig(doc_id, window, cx);
+        crate::language_tools::path_changed(self, doc_id, cx);
     }
 
     pub(super) fn editor_syntax_key(&self, language: LanguageId) -> &'static str {

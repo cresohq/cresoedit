@@ -253,6 +253,7 @@ impl CresoWorkspace {
                     super::command_menus::publish_shortcuts(ws, cx);
                 }
                 super::views::rebuild_extension_views(ws, cx);
+                crate::language_tools::rebuild(ws, cx);
                 super::custom_editors::rebuild(ws, cx);
                 crate::workspace::custom_editor::text_tabs::refresh(ws, window, cx);
                 crate::workspace::custom_editor::binary::open_awaiting_inventory(ws, window, cx);

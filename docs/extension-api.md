@@ -342,6 +342,44 @@ For example, replacing both digits in `A1,B2` in one undo step on revision 7 tak
 
 For single-line cell editing, give a toolbar prompt the `edit` shortcut. Enter, F2 and double-click prefill the displayed value. Typing starts a replacement. Enter submits the field. If your display shortens or flattens a value, protect the original when handling the submission.
 
+## Language tools
+
+A package can watch the text of open files and report problems, like a linter or a spell checker. CresoEdit draws them as wavy underlines and gutter marks, shows their message on hover, lists them in **Problems: Show** (command palette) and offers their quick fixes in the editor context menu and on ⌘. / Ctrl+.. Try [TODO Lint](../crates/creso-extension-api/examples/todo_lint/main.rs), with its [manifest](../crates/creso-extension-api/examples/todo_lint/extension.toml):
+
+```sh
+cargo build --locked -p creso-extension-api --example todo_lint
+python3 scripts/package-addon.py \
+  crates/creso-extension-api/examples/todo_lint/extension.toml \
+  target/addons --native target/debug/examples/todo_lint
+```
+
+Install the ZIP and open a Markdown, text or Rust file. `TODO` and `FIXME` notes are marked, and trailing spaces get a warning with the quick fix **Remove trailing whitespace**. Hovering the text after a note shows the extension's own Markdown hover.
+
+Declare up to 16 `[[language_tools]]` (`kind = "extension"`):
+
+```toml
+[[language_tools]]
+id = "todo-lint"
+files = ["md", "txt", "language:rust"]   # file extensions or language:<key>, 1 to 64
+text = "full"                            # or "visible" (the default)
+```
+
+A `full` tool receives the whole text when a file opens (files over 2 MiB are skipped) and the inserted text of every edit. A `visible` tool receives only the lines around the viewport, again after each change or scroll, and edits as ranges without text. Prefer `visible` when the tool can work line by line.
+
+**Lifecycle.** Installing a package starts nothing. When the first matching file opens, CresoEdit starts one session per window with purpose `language-tools` and capability `language.diagnostics`, plus `language.hover` if the package supports it. Each open file becomes a [handle](#session-protocol-v1-foundation). The session ends when the last matching file closes, the extension is disabled, or the user turns off **Settings → Editor → Extension language tools**. Serve it with `session::serve(&[language::CAPABILITY], service)` and the [language types](../crates/creso-extension-api/src/language.rs):
+
+| Request | Parameters | Answer |
+|---|---|---|
+| `language.opened` | `OpenedParams`: tool id, path, language key, length, text or visible lines | `Report` |
+| `language.changed` | `ChangedParams`: edits in order, new length, visible lines | `Report` |
+| `language.saved` | `SavedParams { path }` | `Report` |
+| `language.closed` | none | anything |
+| `language.hover` | `HoverParams { offset }` (only with `language.hover`) | `null` or `Hover { text, markdown }`, at most 8 KiB |
+
+Every request carries the file's handle and revision. CresoEdit combines edits and sends at most one message per file every 150 ms; a `language.saved` right after an edit follows the waiting `language.changed`. A `Report` holds all problems of the file at that revision, or `diagnostics: null` to keep the current ones. Reports for an older revision are dropped, and until a new one arrives, edits move the shown problems along with the text. Ranges are UTF-8 byte offsets on character boundaries.
+
+A report has at most 1024 problems. Each has a range, a severity (`error`, `warning`, `info` or `hint`), a message of at most 1024 bytes, an optional code of at most 64 bytes, and up to 8 fixes. A fix has a title (at most 128 bytes) and up to 64 sorted, non-overlapping text replacements. CresoEdit applies a fix as one undo step, and only while the file is still at the revision of the report; after an edit, the fix waits for the next report. A report that breaks a limit or a request that fails ends the tool for that file until the file is opened again. If the process crashes, CresoEdit removes its problems from every file, and the tool stays stopped until the extension is disabled and enabled again or updated.
+
 ## Settings
 
 A package with `kind = "extension"` can declare up to 32 settings. Users change them under **Settings → Extensions**, and CresoEdit sends the values with every request. Project Statistics declares one:
@@ -390,4 +428,4 @@ Names are uppercase, at most 16 per package. Each variable is passed only when i
 
 ## Scope
 
-Packages can handle discrete commands, whole virtual text documents, live views and custom grid editors. They can declare [settings](#settings) but no agent transports yet. These interfaces will build on the session protocol above. The editor owns UI rendering, focus, document revisions and undo. Extensions supply behavior and data through typed operations.
+Packages can handle discrete commands, whole virtual text documents, live views, custom grid editors and [language tools](#language-tools). They can declare [settings](#settings) but no agent transports yet. These interfaces will build on the session protocol above. The editor owns UI rendering, focus, document revisions and undo. Extensions supply behavior and data through typed operations.

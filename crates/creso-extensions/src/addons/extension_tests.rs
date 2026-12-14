@@ -274,3 +274,24 @@ fn commands_and_answers_may_show_valid_dialogs() -> Result<(), Box<dyn Error>> {
     ));
     Ok(())
 }
+
+const TODO_LINT: &str =
+    include_str!("../../../creso-extension-api/examples/todo_lint/extension.toml");
+
+#[test]
+fn language_tool_contributions_are_validated_with_the_manifest() -> Result<(), AddonError> {
+    let text = TODO_LINT.replace("linux-x86_64", &host_platform());
+    let manifest = parse_manifest(&text)?;
+    assert_eq!(manifest.language_tools.len(), 1);
+    for invalid in [
+        text.replace("id = \"todo-lint\"", "id = \"\""),
+        text.replace("files = [\"md\", \"txt\", \"language:rust\"]", "files = []"),
+        text.replace("language:rust", "language:"),
+        text.replace("text = \"full\"", "text = \"some\""),
+        text.replace("kind = \"extension\"", "kind = \"editor\""),
+        format!("{text}\n[[language_tools]]\nid = \"todo-lint\"\nfiles = [\"md\"]\n"),
+    ] {
+        assert!(parse_manifest(&invalid).is_err(), "{invalid}");
+    }
+    Ok(())
+}

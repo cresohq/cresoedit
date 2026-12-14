@@ -1,0 +1,435 @@
+//! Language tools from extensions: problems drawn in the editor, hover text, quick fixes and the
+//! Problems list.
+//!
+//! Free when unused: without an enabled extension that declares `[[language_tools]]`, or with
+//! Settings → Editor → Extension language tools off, there are no hosts, no editor state, no
+//! timers and no snapshots. With one, only editors whose file matches a tool keep state; an edit
+//! there moves the problems and queues a range, and at most one message per document and
+//! [`INTERVAL`](creso_extensions::language_tools::INTERVAL) goes to the extension off the UI
+//! thread.
+
+mod editor_tools;
+pub(crate) mod fixes;
+pub(crate) mod hover;
+pub(crate) mod problems;
+pub(crate) mod problems_view;
+mod worker;
+
+use std::sync::Arc;
+use std::time::Instant;
+
+use creso_core::{Document, DocumentId};
+use creso_extensions::addons::NativeExtension;
+use creso_extensions::language_tools::{DocumentInfo, LanguageTools};
+use creso_extensions::session::SessionRegistry;
+use gpui_kit::component::input::{InputEditsEvent, Rope};
+use gpui_kit::{App, Context, Task};
+
+pub(crate) use self::editor_tools::EditorTools;
+use self::editor_tools::{Attach, visible_bytes};
+use self::worker::{Command, Event};
+use crate::workspace::CresoWorkspace;
+
+type WorkspaceCx<'a> = Context<'a, CresoWorkspace>;
+
+/// One extension with language tools in this window.
+struct Host {
+    name: Arc<str>,
+    tools: Arc<LanguageTools>,
+    runtime: Arc<NativeExtension>,
+    commands: async_channel::Sender<Command>,
+    _worker: Task<()>,
+}
+
+/// Language tool hosts of a window. Empty unless an enabled extension declares tools.
+#[derive(Default)]
+pub(crate) struct LanguageToolsState {
+    registry: Arc<SessionRegistry>,
+    hosts: Vec<Host>,
+    events_loop: Option<Task<()>>,
+    next_document: u64,
+}
+
+impl LanguageToolsState {
+    /// Sessions of language tools, for dialogs and setting changes.
+    pub(crate) fn registry(&self) -> Arc<SessionRegistry> {
+        Arc::clone(&self.registry)
+    }
+
+    /// Whether any extension provides language tools here.
+    pub(crate) const fn is_active(&self) -> bool {
+        !self.hosts.is_empty()
+    }
+}
+
+/// Enabled extensions that declare language tools, unless the setting is off.
+fn declared(ws: &CresoWorkspace) -> Vec<(String, String, Arc<NativeExtension>)> {
+    if ws.config.extension_language_tools {
+        ws.extensions.language_tool_extensions()
+    } else {
+        Vec::new()
+    }
+}
+
+/// Replaces the hosts after the add-on inventory or the setting changed, and attaches every
+/// open editor whose file matches. Starts no process until such a file is open.
+pub(crate) fn rebuild(ws: &mut CresoWorkspace, cx: &mut WorkspaceCx<'_>) {
+    let declared = declared(ws);
+    let state = &ws.extensions.language_tools;
+    let unchanged = declared.len() == state.hosts.len()
+        && declared
+            .iter()
+            .zip(&state.hosts)
+            .all(|((_, _, runtime), host)| Arc::ptr_eq(runtime, &host.runtime));
+    if unchanged {
+        return;
+    }
+    detach_all(ws, cx);
+    let state = &mut ws.extensions.language_tools;
+    for host in state.hosts.drain(..) {
+        host.tools.stop();
+        state.registry.stop_extension(host.tools.extension_id());
+    }
+    state.events_loop = None;
+    if declared.is_empty() {
+        return;
+    }
+    let (events, receiver) = async_channel::unbounded::<Event>();
+    let window_id = ws.window_id.as_u64();
+    let executor = cx.background_executor().clone();
+    for (id, name, runtime) in declared {
+        let tools = match LanguageTools::new(
+            window_id,
+            &id,
+            runtime.session_program(),
+            runtime.language_tools(),
+            Arc::clone(&state.registry),
+        ) {
+            Ok(tools) => Arc::new(tools),
+            Err(error) => {
+                tracing::warn!(addon = %id, %error, "invalid language tools");
+                continue;
+            }
+        };
+        let (commands, queue) = async_channel::unbounded();
+        let worker = worker::spawn(Arc::clone(&tools), queue, events.clone(), &executor);
+        state.hosts.push(Host {
+            name: name.into(),
+            tools,
+            runtime,
+            commands,
+            _worker: worker,
+        });
+    }
+    state.events_loop = Some(cx.spawn(async move |this, cx| {
+        while let Ok(event) = receiver.recv().await {
+            if this.update(cx, |ws, cx| on_event(ws, event, cx)).is_err() {
+                break;
+            }
+        }
+    }));
+    let ids: Vec<DocumentId> = ws.editors.keys().copied().collect();
+    for doc_id in ids {
+        attach(ws, doc_id, cx);
+    }
+}
+
+/// Starts following the editor of `doc_id` when a tool handles its file. Cheap otherwise.
+pub(crate) fn attach(ws: &mut CresoWorkspace, doc_id: DocumentId, cx: &mut WorkspaceCx<'_>) {
+    let state = &mut ws.extensions.language_tools;
+    if state.hosts.is_empty() {
+        return;
+    }
+    let (Some(slot), Some(doc)) = (ws.editors.get_mut(&doc_id), ws.tabs.document(doc_id)) else {
+        return;
+    };
+    if slot.language.is_some() {
+        return;
+    }
+    let Some(path) = doc.path() else {
+        return;
+    };
+    let name = path
+        .file_name()
+        .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+    let language = doc.language().syntax_key();
+    let Some((host, found)) = state.hosts.iter().find_map(|host| {
+        host.tools
+            .tool_for(&name, language)
+            .map(|found| (host, found))
+    }) else {
+        return;
+    };
+    let editor = slot.state.read(cx);
+    let text = editor.text().clone();
+    let visible = visible_bytes(editor);
+    state.next_document = state.next_document.wrapping_add(1);
+    let document = state.next_document;
+    let info = DocumentInfo {
+        path: path.to_string_lossy().into_owned(),
+        language: language.to_owned(),
+    };
+    let mut tools = EditorTools::new(
+        Attach {
+            document,
+            host: Arc::clone(&host.tools),
+            extension: Arc::clone(&host.name),
+            commands: host.commands.clone(),
+            scope: found.scope,
+            length: text.len(),
+        },
+        &slot.state,
+        cx,
+    );
+    tools.fixes = Some(fixes::install_provider(
+        &slot.state,
+        doc_id,
+        cx.weak_entity(),
+        cx,
+    ));
+    if found.scope == creso_extension_api::language::TextScope::Visible {
+        tools.visible.clone_from(&visible);
+        tools.scroll = Some(cx.observe(&slot.state, move |ws, _, cx| {
+            on_editor_notify(ws, doc_id, cx);
+        }));
+    }
+    tools.send(Command::Open {
+        doc_id,
+        document,
+        tool: found.tool,
+        info,
+        revision: tools.diagnostics.revision(),
+        text,
+        visible,
+    });
+    tools.opened(Instant::now());
+    slot.language = Some(tools);
+}
+
+/// The file of `doc_id` got a new path (Save As, rename): match the tools again.
+pub(crate) fn path_changed(ws: &mut CresoWorkspace, doc_id: DocumentId, cx: &mut WorkspaceCx<'_>) {
+    if ws.extensions.language_tools.is_active() {
+        detach(ws, doc_id, cx);
+        attach(ws, doc_id, cx);
+    }
+}
+
+/// Stops following every editor; their files close in the extension.
+fn detach_all(ws: &mut CresoWorkspace, cx: &mut App) {
+    for slot in ws.editors.values_mut() {
+        if let Some(tools) = slot.language.take() {
+            tools.clear(&slot.state, cx);
+        }
+    }
+}
+
+/// Stops following every editor served by `host`.
+fn detach_host(ws: &mut CresoWorkspace, host: &Arc<LanguageTools>, cx: &mut App) {
+    for slot in ws.editors.values_mut() {
+        if slot
+            .language
+            .as_ref()
+            .is_some_and(|tools| Arc::ptr_eq(&tools.host, host))
+            && let Some(tools) = slot.language.take()
+        {
+            tools.clear(&slot.state, cx);
+        }
+    }
+}
+
+/// Stops following one editor that stays open.
+fn detach(ws: &mut CresoWorkspace, doc_id: DocumentId, cx: &mut App) {
+    if let Some(slot) = ws.editors.get_mut(&doc_id)
+        && let Some(tools) = slot.language.take()
+    {
+        tools.clear(&slot.state, cx);
+    }
+}
+
+/// Follows a batch of edits of the editor of `doc_id`. A no-op for editors without a tool.
+pub(crate) fn follow_edits(
+    ws: &mut CresoWorkspace,
+    doc_id: DocumentId,
+    event: &InputEditsEvent,
+    cx: &WorkspaceCx<'_>,
+) {
+    let Some(tools) = ws
+        .editors
+        .get_mut(&doc_id)
+        .and_then(|slot| slot.language.as_mut())
+    else {
+        return;
+    };
+    if let Some(due) = tools.follow(event.edits(), Instant::now()) {
+        schedule(tools, doc_id, due, cx);
+    }
+}
+
+/// The text of `doc_id` was replaced without edit events, for example by a reload from disk.
+pub(crate) fn text_replaced(ws: &mut CresoWorkspace, doc_id: DocumentId, cx: &mut WorkspaceCx<'_>) {
+    let Some(slot) = ws.editors.get_mut(&doc_id) else {
+        return;
+    };
+    let text = slot.state.read(cx).text().clone();
+    let Some(tools) = slot.language.as_mut() else {
+        return;
+    };
+    let due = tools.replaced(&text, Instant::now());
+    tools.redraw(cx);
+    if let Some(due) = due {
+        schedule(tools, doc_id, due, cx);
+    }
+}
+
+/// Tells the tool of `doc_id` that the file was saved. While a message is scheduled, the save
+/// follows it, so the extension still gets at most one message per document and interval.
+pub(crate) fn saved(ws: &mut CresoWorkspace, doc_id: DocumentId, path: &std::path::Path, cx: &App) {
+    let Some(slot) = ws.editors.get_mut(&doc_id) else {
+        return;
+    };
+    let Some(tools) = slot.language.as_mut() else {
+        return;
+    };
+    tools.saved = Some(path.to_string_lossy().into_owned());
+    if tools.flush.is_none() {
+        let text = slot.state.read(cx).text().clone();
+        send_pending(tools, doc_id, text);
+    }
+}
+
+/// Sends the waiting edits, then a waiting save.
+fn send_pending(tools: &mut EditorTools, doc_id: DocumentId, text: Rope) {
+    if let Some(update) = tools.take(text.clone(), Instant::now()) {
+        tools.send(Command::Change {
+            doc_id,
+            document: tools.document,
+            update,
+        });
+    }
+    if let Some(path) = tools.saved.take() {
+        tools.send(Command::Saved {
+            doc_id,
+            document: tools.document,
+            revision: tools.diagnostics.revision(),
+            path,
+            text,
+        });
+    }
+}
+
+/// Sends the waiting edits of `doc_id` at `due`.
+fn schedule(tools: &mut EditorTools, doc_id: DocumentId, due: Instant, cx: &WorkspaceCx<'_>) {
+    let document = tools.document;
+    let delay = due.saturating_duration_since(Instant::now());
+    tools.flush = Some(cx.spawn(async move |this, cx| {
+        cx.background_executor().timer(delay).await;
+        let _ = this.update(cx, |ws, cx| {
+            let Some(slot) = ws.editors.get_mut(&doc_id) else {
+                return;
+            };
+            let text = slot.state.read(cx).text().clone();
+            if let Some(tools) = slot
+                .language
+                .as_mut()
+                .filter(|tools| tools.document == document)
+            {
+                send_pending(tools, doc_id, text);
+            }
+        });
+    }));
+}
+
+/// A visible-range tool's editor changed: send the new visible lines when they moved.
+fn on_editor_notify(ws: &mut CresoWorkspace, doc_id: DocumentId, cx: &WorkspaceCx<'_>) {
+    let Some(slot) = ws.editors.get_mut(&doc_id) else {
+        return;
+    };
+    let Some(visible) = visible_bytes(slot.state.read(cx)) else {
+        return;
+    };
+    let Some(tools) = slot.language.as_mut() else {
+        return;
+    };
+    if let Some(due) = tools.scrolled(visible, Instant::now()) {
+        schedule(tools, doc_id, due, cx);
+    }
+}
+
+fn on_event(ws: &mut CresoWorkspace, event: Event, cx: &mut WorkspaceCx<'_>) {
+    match event {
+        Event::Report {
+            doc_id,
+            document,
+            revision,
+            report,
+        } => {
+            let Some(tools) = ws
+                .editors
+                .get_mut(&doc_id)
+                .and_then(|slot| slot.language.as_mut())
+                .filter(|tools| tools.document == document)
+            else {
+                return;
+            };
+            if tools.diagnostics.accept(revision, report) {
+                tools.redraw(cx);
+                problems::refresh(ws, cx);
+            }
+        }
+        Event::Failed {
+            doc_id,
+            document,
+            error,
+            stopped,
+        } => {
+            let Some(host) = ws
+                .editors
+                .get(&doc_id)
+                .and_then(|slot| slot.language.as_ref())
+                .filter(|tools| tools.document == document)
+                .map(|tools| Arc::clone(&tools.host))
+            else {
+                return;
+            };
+            tracing::warn!(%error, stopped, "language tool stopped following a file");
+            if stopped {
+                // The process is gone: none of its problems or fixes are current any longer.
+                detach_host(ws, &host, cx);
+            } else {
+                detach(ws, doc_id, cx);
+            }
+            problems::refresh(ws, cx);
+        }
+    }
+}
+
+/// The document of an editor, for the Problems list and quick fixes.
+pub(crate) fn document_path(ws: &CresoWorkspace, doc_id: DocumentId) -> Option<std::path::PathBuf> {
+    ws.tabs
+        .document(doc_id)
+        .and_then(Document::path)
+        .map(std::path::Path::to_path_buf)
+}
+
+/// The Problems list and quick fix actions of the workspace root.
+pub(crate) fn with_actions(root: gpui_kit::Div, cx: &WorkspaceCx<'_>) -> gpui_kit::Div {
+    use gpui_kit::InteractiveElement as _;
+    root.on_action(cx.listener(problems::on_show_problems))
+        .on_action(cx.listener(fixes::on_apply_fix))
+}
+
+/// Turns the feature on or off from Settings.
+pub(crate) fn toggle_setting(ws: &mut CresoWorkspace, cx: &mut WorkspaceCx<'_>) {
+    ws.config.extension_language_tools = !ws.config.extension_language_tools;
+    rebuild(ws, cx);
+    ws.persist_config_async(cx);
+    ws.set_info(if ws.config.extension_language_tools {
+        "Extension language tools: On"
+    } else {
+        "Extension language tools: Off"
+    });
+    cx.notify();
+}
+
+#[cfg(test)]
+pub(crate) mod perf;

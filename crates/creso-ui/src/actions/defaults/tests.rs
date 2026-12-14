@@ -121,6 +121,7 @@ const NEW_ACTIONS: &[(&str, &str)] = &[
     ("command_search", ""),
     ("focus_other_pane", ""),
     ("connect_ssh_host", ""),
+    ("show_problems", ""),
     ("move_left", "left"),
     ("move_right", "right"),
     ("move_up", "up"),

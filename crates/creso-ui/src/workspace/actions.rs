@@ -125,7 +125,8 @@ impl CresoWorkspace {
 
     /// Editing commands that act on the focused editor (formatting, cursors, line moves).
     fn with_editor_actions(root: Div, cx: &Context<'_, Self>) -> Div {
-        let root = super::remote_project::with_remote_actions(root, cx)
+        let root = super::remote_project::with_remote_actions(root, cx);
+        let root = crate::language_tools::with_actions(root, cx)
             .on_action(cx.listener(Self::on_format_document))
             .on_action(cx.listener(Self::on_select_next_occurrence))
             .on_action(cx.listener(Self::on_select_all_occurrences))

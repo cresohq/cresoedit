@@ -45,6 +45,7 @@ mod github_actions;
 mod icon_pack_registry;
 mod inline_edit;
 mod language_addons;
+mod language_tools;
 mod launch;
 mod local_history;
 mod menu;

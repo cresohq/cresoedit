@@ -374,6 +374,7 @@ impl CresoWorkspace {
         self.add_symbol_rows(text, cx);
         self.add_minimap_rows(text, cx);
         self.add_code_toggle_rows(text, cx);
+        super::language_tools::add_rows(self, text, cx);
         text.row(
             "Git inline blame",
             &["git", "blame", "author", "history", "commit"],

@@ -28,6 +28,7 @@ pub struct NativeExtension {
     views: Vec<crate::views::ViewContribution>,
     topics: Vec<creso_extension_api::ui::Topic>,
     editors: Vec<crate::editors::EditorContribution>,
+    language_tools: Vec<crate::language_tools::LanguageToolContribution>,
     environment: crate::environment::Environment,
     /// Present only when the manifest declares settings.
     settings: Option<LiveSettings>,
@@ -63,6 +64,7 @@ impl NativeExtension {
             views: manifest.views.clone(),
             topics: manifest.events.clone(),
             editors: manifest.editors.clone(),
+            language_tools: manifest.language_tools.clone(),
             environment: crate::environment::Environment::new(&manifest.environment),
             settings,
         }))
@@ -91,6 +93,11 @@ impl NativeExtension {
     /// File tabs declared by the package.
     pub fn editors(&self) -> &[crate::editors::EditorContribution] {
         &self.editors
+    }
+
+    /// Language tools declared by the package.
+    pub fn language_tools(&self) -> &[crate::language_tools::LanguageToolContribution] {
+        &self.language_tools
     }
 
     /// The executable as a session program, for long-lived views.

@@ -193,7 +193,7 @@ pub(crate) struct CresoWorkspace {
     pending_restore: launch_files::PendingRestore,
     pub(crate) symbols: crate::symbol_navigation::SymbolIndexState,
     pub(crate) sidebar_tab: SidebarTab,
-    extensions: extensions::ExtensionSidebar,
+    pub(crate) extensions: extensions::ExtensionSidebar,
 }
 
 impl Focusable for CresoWorkspace {

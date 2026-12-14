@@ -1,0 +1,78 @@
+//! Test hooks for the render-count scenarios: a diagnostics source without a process.
+
+use std::sync::Arc;
+use std::time::Instant;
+
+use creso_extension_api::language::{Diagnostic, Report, Severity, TextScope};
+use creso_extensions::language_tools::LanguageTools;
+use creso_extensions::session::SessionProgram;
+use gpui_kit::Context;
+use gpui_kit::component::input::RopeExt as _;
+
+use super::editor_tools::{Attach, EditorTools};
+use crate::workspace::CresoWorkspace;
+
+/// Gives the focused editor a language tool that reported a warning on each of its first lines,
+/// as if an extension had answered. Its messages go nowhere. Returns whether an editor had focus.
+pub(crate) fn attach_fake_source(
+    ws: &mut CresoWorkspace,
+    cx: &mut Context<'_, CresoWorkspace>,
+) -> bool {
+    let Some(slot) = ws
+        .active_focused_doc_id()
+        .and_then(|doc_id| ws.editors.get_mut(&doc_id))
+    else {
+        return false;
+    };
+    let Ok(host) = LanguageTools::new(
+        0,
+        "test.perf",
+        SessionProgram::from_binary(Vec::<u8>::new()),
+        &[],
+        Arc::default(),
+    ) else {
+        return false;
+    };
+    // The queue is dropped at once, so messages to the extension fail quietly.
+    let (commands, _) = async_channel::unbounded();
+    let text = slot.state.read(cx).text().clone();
+    let mut tools = EditorTools::new(
+        Attach {
+            document: 1,
+            host: Arc::new(host),
+            extension: Arc::from("Perf"),
+            commands,
+            scope: TextScope::Full,
+            length: text.len(),
+        },
+        &slot.state,
+        cx,
+    );
+    let problems = (0..text.lines_len().min(200))
+        .map(|row| Diagnostic {
+            range: text.line_start_offset(row)..text.line_end_offset(row),
+            severity: if row % 2 == 0 {
+                Severity::Warning
+            } else {
+                Severity::Error
+            },
+            message: "Perf problem".into(),
+            code: None,
+            fixes: Vec::new(),
+        })
+        .collect();
+    let revision = tools.diagnostics.revision();
+    tools.diagnostics.accept(revision, Report::new(problems));
+    tools.redraw(cx);
+    tools.opened(Instant::now());
+    slot.language = Some(tools);
+    true
+}
+
+/// Problems the focused editor shows.
+pub(crate) fn focused_problems(ws: &CresoWorkspace) -> usize {
+    ws.active_focused_doc_id()
+        .and_then(|doc_id| ws.editors.get(&doc_id))
+        .and_then(|slot| slot.language.as_ref())
+        .map_or(0, |tools| tools.diagnostics.items().len())
+}

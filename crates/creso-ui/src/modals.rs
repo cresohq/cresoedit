@@ -94,6 +94,11 @@ pub(crate) enum ActiveModal {
     },
     /// Recorded versions of one file with a diff preview (Local History).
     LocalHistory(Box<crate::local_history::LocalHistoryModal>),
+    /// Problems that language tools report for open files.
+    Problems {
+        view: Entity<crate::language_tools::problems::ProblemsView>,
+        _subscription: Subscription,
+    },
     /// Run Task picker with the project's saved tasks.
     RunTask {
         picker: Entity<crate::tasks::TaskPicker>,
@@ -211,6 +216,7 @@ impl CresoWorkspace {
                 Self::render_local_history_card(modal, cx).into_any_element()
             }
             ActiveModal::RunTask { picker, .. } => picker.clone().into_any_element(),
+            ActiveModal::Problems { view, .. } => view.clone().into_any_element(),
             ActiveModal::FormatterInstall { prompt, .. } => prompt.clone().into_any_element(),
             ActiveModal::SshConnect { dialog, .. } => dialog.clone().into_any_element(),
             ActiveModal::ExtensionDialog { view, .. } => view.clone().into_any_element(),

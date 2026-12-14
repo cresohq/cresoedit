@@ -27,6 +27,7 @@ mod environments;
 #[cfg(not(target_os = "linux"))]
 mod file_mentions;
 mod focus;
+mod language_tools;
 // Not recorded in `perf-baseline-linux.json` yet (see `chat_tabs` above).
 #[cfg(not(target_os = "linux"))]
 mod line_commands;

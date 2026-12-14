@@ -11,7 +11,8 @@
 //!   follow the rule below.
 //! - Session protocol: [`session::VERSION`] (`1`). One long-lived process per owner exchanges
 //!   JSON lines with a capability handshake, request ids, deadlines and cancellation.
-//! - Custom editors ([`editors`]) and views ([`ui`]) are capabilities of the session protocol;
+//! - Custom editors ([`editors`]), views ([`ui`]) and language tools ([`language`]) are
+//!   capabilities of the session protocol;
 //!   new optional fields follow the rule below.
 //! - Extension settings ([`settings`]) travel as an optional `settings` object on the
 //!   per-action [`extension::Envelope`] and the session handshake; hosts omit it for extensions
@@ -29,6 +30,7 @@ pub mod dialog;
 pub mod editors;
 pub mod extension;
 pub mod image;
+pub mod language;
 pub mod paged;
 pub mod protocol;
 pub mod session;

@@ -5,6 +5,8 @@ new version heading.
 
 ## Unreleased
 
+- New: Rust extensions can check your files as you type, like a linter or spell checker. Their problems show as wavy underlines and gutter marks, their messages on hover, and in **Problems: Show** from the command palette for all open files. Quick fixes appear in the editor context menu and on ⌘. / Ctrl+., and undo as one step. Turn it off under **Settings → Editor → Extension language tools**. See [Language tools](docs/extension-api.md#language-tools) and the TODO Lint example.
+
 - New: Building an extension is easier. Start from the template in `crates/creso-extension-api/template` (a Cargo project with a GitHub workflow that builds macOS and Linux packages and attaches them to a release). **Extensions → Load Extension Folder…** runs an extension straight from its folder, marked **Development**, with a **Reload** button after each `cargo build`; CresoEdit remembers the folder until you remove it. Every native extension has **··· → Show Log** with what it wrote to stderr and its recent errors, crashes and timeouts (kept in memory only), and a broken `extension.toml` now names the field, for example `` commands[2].keybinding: unknown key `cmdd` ``. See [Build your first extension](docs/extension-api.md#build-your-first-extension).
 
 - New: **Extensions → Install from URL…** installs an extension from a GitHub release: paste the release page (CresoEdit picks the package for your machine) or the link of one ZIP. CresoEdit asks before installing it, now also for **Install Trusted Native ZIP…**, and shows its name, version and where it comes from. **··· → Check for Updates** looks for a newer release in the same repository.

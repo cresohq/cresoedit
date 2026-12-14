@@ -189,6 +189,29 @@ impl HoverProvider for EditorNavigationProvider {
         _: &mut Window,
         cx: &mut App,
     ) -> Task<Result<Option<Hover>>> {
+        use crate::language_tools::hover::{HoverRequest, from_tool, request};
+        match request(&self.workspace, self.doc_id, offset, cx) {
+            HoverRequest::Ready(hover) => Task::ready(Ok(Some(hover))),
+            HoverRequest::None => self.navigation_hover(text, offset, cx),
+            HoverRequest::Pending(answer) => {
+                let fallback = self.navigation_hover(text, offset, cx);
+                cx.spawn(async move |_| match answer.recv().await {
+                    Ok(Some(hover)) => Ok(Some(from_tool(hover))),
+                    _ => fallback.await,
+                })
+            }
+        }
+    }
+}
+
+impl EditorNavigationProvider {
+    /// URL and project symbol hover, after language tools had nothing to say.
+    fn navigation_hover(
+        &self,
+        text: &Rope,
+        offset: usize,
+        cx: &App,
+    ) -> Task<Result<Option<Hover>>> {
         if let Some(url_hover) = url_hover_at(text, offset, cx) {
             return Task::ready(Ok(Some(url_hover)));
         }
