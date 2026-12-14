@@ -1,4 +1,5 @@
 mod serial;
+mod source;
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
@@ -8,6 +9,8 @@ use ring::signature::{ED25519, UnparsedPublicKey};
 use serde::Deserialize;
 use serde_json::Value;
 use sha2::{Digest as _, Sha256};
+
+pub use source::{CatalogSource, is_community_id};
 
 use super::{
     AddonError, AddonKind, AddonManifest, AddonStore, LANGUAGE_PREFIX, host_platform, read_limited,
@@ -63,6 +66,16 @@ pub struct Release {
     sha256: String,
     /// Target of an additional platform package, `None` for the entry's own package.
     package_platform: Option<String>,
+    /// Where a community extension was built from; `None` for CresoEdit's own extensions.
+    pub source: Option<CatalogSource>,
+}
+
+impl Release {
+    /// Whether this is a third-party extension (any ID outside `creso.*`).
+    #[must_use]
+    pub fn is_community(&self) -> bool {
+        is_community_id(&self.manifest.id)
+    }
 }
 
 /// One version of an extension as published in the catalog.
@@ -77,6 +90,9 @@ struct CatalogEntry {
     // Added with Linux packages; older builds ignore it and only see the entry's own package.
     #[serde(default)]
     packages: BTreeMap<String, PlatformPackage>,
+    // Added with community extensions; older builds ignore it.
+    #[serde(default)]
+    source: Option<CatalogSource>,
 }
 
 /// An additional platform package of a catalog entry.
@@ -88,6 +104,7 @@ struct PlatformPackage {
 impl CatalogEntry {
     fn validate(&self) -> Result<(), AddonError> {
         self.manifest.validate()?;
+        source::validate(&self.manifest.id, self.source.as_ref())?;
         if !self.manifest.version.build.is_empty() || decode_hex::<32>(&self.sha256).is_none() {
             return Err(AddonError::Invalid("invalid or duplicate catalog release"));
         }
@@ -119,12 +136,14 @@ impl CatalogEntry {
                     manifest: self.manifest,
                     sha256: package.sha256,
                     package_platform: Some(platform.to_owned()),
+                    source: self.source,
                 }
             }
             _ => Release {
                 manifest: self.manifest,
                 sha256: self.sha256,
                 package_platform: None,
+                source: self.source,
             },
         }
     }

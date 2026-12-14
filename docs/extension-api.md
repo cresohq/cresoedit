@@ -23,6 +23,48 @@ To publish, set `version`, commit, and push the matching tag (`git tag v0.1.0 &&
 
 CresoEdit downloads the package, shows its name, version, and repository in the same trust dialog as **Install Trusted Native ZIP…**, and installs it only when the user agrees. **··· → Check for Updates** on that extension looks at the latest release of the same repository. Tags such as `v1.2.0` let CresoEdit skip the download when nothing is newer.
 
+## Publish your extension
+
+To list your extension in CresoEdit's online catalog, open a pull request on
+[cresoedit-addons](https://github.com/cresohq/cresoedit-addons) that adds
+`submissions/<id>.toml`. It points to one commit of your public GitHub repository; you need no
+signing key and publish no packages yourself.
+
+```toml
+id = "your-name.hello"                                # the id in extension.toml
+repository = "https://github.com/your-name/creso-hello"
+commit = "0123456789abcdef0123456789abcdef01234567"   # full SHA on the default branch
+path = "."                                            # folder with extension.toml and Cargo.toml
+license = "MIT"                                       # SPDX expression
+license_file = "LICENSE"                              # optional
+author = "Your Name"                                  # shown in the Extensions list
+contact = "@your-name"                                # for the review
+```
+
+1. The extension builds like the [template](../crates/creso-extension-api/template): a native
+   Rust extension (`kind = "extension"`) with a committed `Cargo.lock`, one executable, and a
+   license file in the package folder or the repository root.
+2. **Check Submission** runs on the pull request with a read-only token and no secrets. It checks
+   that the pull request changes only that file and that the commit is on the default branch of
+   `repository` (GitHub also serves commits of forks under the original name), parses
+   `extension.toml`, checks that the ID matches the file name, is not reserved (`creso.*`), and is
+   not taken by another repository, that `version` is higher than the published one, and that the
+   license file exists. It then builds the commit on `macos-aarch64`, `linux-x86_64`, and
+   `linux-aarch64`. The result is posted on the pull request.
+3. The maintainer reviews the code at that commit. Every submission and every update is reviewed;
+   nothing is published before the merge.
+4. After the merge, the release workflow builds the same commit for all three platforms in jobs
+   without access to the signing key, checks that each package carries the reviewed
+   `extension.toml`, and a separate job signs them into the catalog. Your license file is published
+   next to the packages.
+
+CresoEdit lists the extension as **Community**, with your `author` name and a **Source** link to
+the repository at that commit. To update, raise `version`, push, and open a pull request that
+changes `commit`. An ID stays with the repository it was first published from; if your project
+moves, ask the maintainer, who can publish from the new repository once with the
+`allow_source_change` override. The full format is in
+[`submissions/README.md`](../extensions/download-repo/submissions/README.md).
+
 ## Try Text Tools
 
 Run these commands from the CresoEdit repository on the platform you want to use.

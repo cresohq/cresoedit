@@ -4,16 +4,33 @@ on:
   workflow_call:
     inputs:
       package:
-        description: Extension to publish
-        required: true
+        description: Extension from this repository to publish (empty with `submission`)
+        required: false
         type: string
+        default: ''
+      submission:
+        description: >-
+          Community extension to publish: the ID of `submissions/<id>.toml` in the calling
+          repository, which pins the source repository and commit
+        required: false
+        type: string
+        default: ''
+      allow_source_change:
+        description: >-
+          Maintainer override: publish a community ID from a different source repository than
+          its published versions
+        required: false
+        type: boolean
+        default: false
       version:
         description: Version for a single language build
         required: false
         type: string
         default: '1.0.0'
       source_ref:
-        description: Reviewed CresoEdit source branch, tag or commit
+        description: >-
+          Reviewed CresoEdit source branch, tag or commit (for a submission: the revision of the
+          build and publish scripts)
         required: true
         type: string
       platforms:
@@ -54,6 +71,9 @@ jobs:
     outputs:
       commit: ${{ steps.source.outputs.commit }}
       runners: ${{ steps.runners.outputs.runners }}
+      extension_repository: ${{ steps.submission.outputs.repository }}
+      extension_commit: ${{ steps.submission.outputs.commit }}
+      extension_path: ${{ steps.submission.outputs.path }}
     steps:
       # Resolved once, so every platform build and the publish step use the same commit.
       - name: Resolve CresoEdit source commit
@@ -67,6 +87,51 @@ jobs:
           commit="$(gh api "repos/$CRESO_SOURCE_REPO/commits/$ref" --jq .sha)"
           [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
           printf 'commit=%s\n' "$commit" >> "$GITHUB_OUTPUT"
+      - name: Check the package or submission input
+        env:
+          PACKAGE: ${{ inputs.package }}
+          SUBMISSION: ${{ inputs.submission }}
+        run: |
+          set -euo pipefail
+          if { [ -n "$SUBMISSION" ] && [ -n "$PACKAGE" ]; } || { [ -z "$SUBMISSION" ] && [ -z "$PACKAGE" ]; }; then
+            echo "Set either package or submission" >&2
+            exit 1
+          fi
+          if [ -n "$SUBMISSION" ] && ! [[ "$SUBMISSION" =~ ^[a-z0-9-]+(\.[a-z0-9-]+)+$ ]]; then
+            echo "submission must be an extension ID such as jane.reverse" >&2
+            exit 1
+          fi
+      # The submission comes from the calling repository (the merged `submissions/<id>.toml`).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: inputs.submission != ''
+        with:
+          path: registry
+          sparse-checkout: submissions
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: inputs.submission != ''
+        with:
+          repository: ${{ env.CRESO_SOURCE_REPO }}
+          ref: ${{ steps.source.outputs.commit }}
+          path: tools
+          sparse-checkout: scripts
+          persist-credentials: false
+      - name: Read the submission
+        id: submission
+        if: inputs.submission != ''
+        env:
+          SUBMISSION: ${{ inputs.submission }}
+        run: |
+          set -euo pipefail
+          python3 -I tools/scripts/extension-submission.py source \
+            "registry/submissions/$SUBMISSION.toml" >> "$GITHUB_OUTPUT"
+      - name: Check that the commit belongs to the repository
+        if: inputs.submission != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ steps.submission.outputs.repository }}
+          COMMIT: ${{ steps.submission.outputs.commit }}
+        run: tools/scripts/check-submission-commit.sh "$REPOSITORY" "$COMMIT"
       # Native extensions ship one package per platform (macos-aarch64, linux-x86_64,
       # linux-aarch64) in the same release; language add-ons are WebAssembly and build once.
       # Linux runners are pinned to Ubuntu 24.04 (glibc 2.39) like the app packages in
@@ -75,11 +140,14 @@ jobs:
         id: runners
         env:
           PACKAGE: ${{ inputs.package }}
+          SUBMISSION: ${{ inputs.submission }}
           PLATFORMS: ${{ inputs.platforms }}
         run: |
           set -euo pipefail
+          # Community submissions are native extensions like the ones listed here.
+          if [ -n "$SUBMISSION" ]; then PACKAGE=community; fi
           case "$PACKAGE" in
-            color-picker|image-editor|joplin|pdf-viewer|github-stars|hex-editor|tables)
+            color-picker|image-editor|joplin|pdf-viewer|github-stars|hex-editor|tables|community)
               case "$PLATFORMS" in
                 all) runners='["macos-15","ubuntu-24.04","ubuntu-24.04-arm"]' ;;
                 linux) runners='["ubuntu-24.04","ubuntu-24.04-arm"]' ;;
@@ -104,8 +172,26 @@ jobs:
         with:
           repository: ${{ env.CRESO_SOURCE_REPO }}
           ref: ${{ needs.source.outputs.commit }}
+          # A submission is built next to, not inside, CresoEdit's checkout, so CresoEdit's
+          # Cargo workspace, `.cargo/config.toml` and toolchain file do not apply to it.
+          path: ${{ inputs.submission != '' && 'tools' || '.' }}
           persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: inputs.submission != ''
+        with:
+          repository: ${{ needs.source.outputs.extension_repository }}
+          ref: ${{ needs.source.outputs.extension_commit }}
+          path: extension
+          persist-credentials: false
+      # Runs the extension's own build code, so the step gets no token. The publish job accepts
+      # only packages whose manifest equals the reviewed one (scripts/publish-extensions.py).
+      - name: Build community extension packages
+        if: inputs.submission != ''
+        env:
+          EXTENSION_PATH: ${{ needs.source.outputs.extension_path }}
+        run: tools/scripts/build-community-extension.sh extension "$EXTENSION_PATH" dist/extensions
       - name: Build or migrate extension packages
+        if: inputs.submission == ''
         env:
           GH_TOKEN: ${{ github.token }}
           PACKAGE: ${{ inputs.package }}
@@ -159,7 +245,8 @@ jobs:
           esac
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: extension-packages-${{ matrix.runner }}
+          # Several submissions of one push run in the same workflow run.
+          name: extension-packages-${{ inputs.submission || inputs.package }}-${{ matrix.runner }}
           path: dist/extensions/
           if-no-files-found: error
 
@@ -176,14 +263,31 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: extension-packages-*
+          pattern: extension-packages-${{ inputs.submission || inputs.package }}-*
           path: dist/extensions
           merge-multiple: true
+      # Read as files only (manifest, license): nothing from the extension runs in this job.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: inputs.submission != ''
+        with:
+          path: registry
+          sparse-checkout: submissions
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: inputs.submission != ''
+        with:
+          repository: ${{ needs.source.outputs.extension_repository }}
+          ref: ${{ needs.source.outputs.extension_commit }}
+          path: .community-source
+          persist-credentials: false
       - name: Publish extension releases and signed catalog
         env:
           GH_TOKEN: ${{ github.token }}
           CRESO_ADDON_PRIVATE_KEY: ${{ secrets.signing_key }}
           CRESO_ADDON_PUBLIC_KEY: ${{ inputs.public_key }}
+          SUBMISSION: ${{ inputs.submission }}
+          EXTENSION_COMMIT: ${{ needs.source.outputs.extension_commit }}
+          ALLOW_SOURCE_CHANGE: ${{ inputs.allow_source_change }}
         run: |
           set -euo pipefail
           : "${CRESO_ADDON_PRIVATE_KEY:?Configure the extension signing secret}"
@@ -194,5 +298,11 @@ jobs:
           trap 'rm -rf "$scratch"' EXIT
           umask 077
           printf '%s\n' "$CRESO_ADDON_PRIVATE_KEY" > "$scratch/key.pem"
-          python3 scripts/publish-extensions.py dist/extensions \
-            --key "$scratch/key.pem" --public-key "$CRESO_ADDON_PUBLIC_KEY"
+          community=()
+          if [ -n "$SUBMISSION" ]; then
+            [ "$(git -C .community-source rev-parse HEAD)" = "$EXTENSION_COMMIT" ]
+            community=(--submission "registry/submissions/$SUBMISSION.toml" --source .community-source)
+            if [ "$ALLOW_SOURCE_CHANGE" = true ]; then community+=(--allow-source-change); fi
+          fi
+          python3 -I scripts/publish-extensions.py dist/extensions \
+            --key "$scratch/key.pem" --public-key "$CRESO_ADDON_PUBLIC_KEY" "${community[@]}"

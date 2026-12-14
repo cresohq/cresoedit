@@ -1,0 +1,60 @@
+name: Publish Extension
+
+on:
+  workflow_dispatch:
+    inputs:
+      package:
+        description: >-
+          Extension from cresohq/cresoedit to publish (color-picker, image-editor, joplin,
+          pdf-viewer, or language id e.g. python). Leave empty for a submission.
+        required: false
+        type: string
+      submission:
+        description: Community extension ID to publish again from submissions/<id>.toml
+        required: false
+        type: string
+      allow_source_change:
+        description: >-
+          Submission only: publish although the ID was published from another source repository
+        required: false
+        type: boolean
+        default: false
+      version:
+        description: Version for a single language build
+        required: false
+        type: string
+        default: '1.0.0'
+      source_ref:
+        description: Reviewed CresoEdit source branch, tag or commit
+        required: true
+        type: string
+        default: main
+      platforms:
+        description: >-
+          Native extensions only. Use linux to add Linux packages to a version that is
+          already published for macOS.
+        required: false
+        type: choice
+        options: [all, linux, macos]
+        default: all
+
+permissions:
+  contents: read
+
+# No `concurrency` here: the called workflow already uses the `extension-catalog` group, and
+# the same group in the caller would deadlock.
+jobs:
+  publish:
+    permissions:
+      contents: write
+    uses: cresohq/cresoedit/.github/workflows/extension-release.yml@main
+    with:
+      package: ${{ inputs.package }}
+      submission: ${{ inputs.submission }}
+      allow_source_change: ${{ inputs.allow_source_change }}
+      version: ${{ inputs.version }}
+      source_ref: ${{ inputs.source_ref }}
+      platforms: ${{ inputs.platforms }}
+      public_key: ${{ vars.CRESO_ADDON_PUBLIC_KEY }}
+    secrets:
+      signing_key: ${{ secrets.CRESO_ADDON_PRIVATE_KEY }}

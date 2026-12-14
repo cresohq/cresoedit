@@ -1,0 +1,43 @@
+name: Report Submission
+
+# Posts the result of "Check Submission" on its pull request. Runs in this repository's own
+# context with permission to comment, so it checks out nothing and reads only the run's job
+# results from the API, never files from the pull request.
+on:
+  workflow_run:
+    workflows: [Check Submission]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    if: github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      pull-requests: write
+    steps:
+      - name: Comment on the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+        run: |
+          set -euo pipefail
+          [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
+          # Fork pull requests are not listed in the event payload; find the open one by commit.
+          pr="$(gh pr list --state open --search "$HEAD_SHA" --json number --jq '.[0].number // empty')"
+          if [ -z "$pr" ]; then
+            echo "No open pull request for $HEAD_SHA"
+            exit 0
+          fi
+          jobs="$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs" \
+            --jq '.jobs[] | "| \(.name) | \(.conclusion // .status) |"')"
+          body="$(printf '### Submission check: %s\n\n| Job | Result |\n| --- | --- |\n%s\n\nDetails: %s\n' \
+            "$CONCLUSION" "$jobs" "$RUN_URL")"
+          gh pr comment "$pr" --body "$body" --edit-last --create-if-none

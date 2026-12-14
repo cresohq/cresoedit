@@ -1,5 +1,6 @@
 mod commands;
 pub(crate) use commands::StatusCommand;
+mod community;
 mod developer;
 mod filter;
 mod languages;
@@ -569,6 +570,8 @@ impl CresoWorkspace {
         });
         let offered = remote.map_or(manifest, |release| &release.manifest);
         let mut details = Self::render_addon_details(manifest, offered, uses_unmanaged_package, cx);
+        details =
+            details.children(release.and_then(|release| community::render_community(release, cx)));
         if let Some(release) = remote {
             let release = release.clone();
             actions = actions.child(

@@ -243,6 +243,22 @@ The file is an Ed25519-signed envelope:
 }
 ```
 
+Community entries (any ID outside `creso.*`) also record where they were built from, which
+older CresoEdit versions ignore:
+
+```json
+"source": {
+  "repository": "https://github.com/your-name/creso-hello",
+  "commit": "<full commit SHA>",
+  "author": "Your Name"
+}
+```
+
+`scripts/sign-addon-catalog.py` refuses a community entry without `source`, a `creso.*` entry with
+one, a version that is not higher than the published ones, and a repository other than the one the
+ID was first published from (unless `--allow-source-change` is passed). CresoEdit skips entries
+with an invalid `source`.
+
 CresoEdit verifies the signature with the embedded public key and each ZIP against its checksum. Older catalog URLs (`catalog.json`) are no longer read.
 
 `scripts/sign-addon-catalog.py` raises `serial` by one every time it signs. CresoEdit remembers the highest serial it accepted (`catalog-serial` in the add-on folder) and refuses a catalog with a lower one, so an old, validly signed copy served by a stale mirror or an intercepting proxy cannot hide updates. A catalog without `serial` counts as `0`. Always sign on top of the published catalog (`--previous`, which `scripts/publish-extensions.py` passes): a catalog started from scratch would restart at `1` and be refused by every client that saw a later one. An entry that CresoEdit cannot read or that fails validation is skipped on its own; the rest of the catalog stays available.
@@ -274,4 +290,8 @@ A native extension (Color Picker, Image Editor, PDF Viewer, Joplin, GitHub Stars
 
 The download repository stores the PEM key in the Actions secret `CRESO_ADDON_PRIVATE_KEY` and its 32-byte public key as hex in `CRESO_ADDON_PUBLIC_KEY`. After a key rotation, ship the new public key in CresoEdit as well.
 
-Community package proposals can be submitted as a pull request with source, manifest, and build instructions. When accepted into the curated catalog, the build is added to the release workflow. The `paged-document` kind behind the PDF Viewer is described in [docs/pdf-extension.md](../docs/pdf-extension.md). Future API versions may add editor decorations, panels, document providers, and project events. Each new interface defines which data the host passes and which actions the add-on may request.
+### Community extensions
+
+Community extensions are published through reviewed pull requests on the download repository: a `submissions/<id>.toml` file pins a commit of the author's public repository, a read-only check validates and builds it, and after the maintainer merges it the release workflow builds that commit for every platform and signs it into the catalog. CresoEdit marks these extensions **Community** and links their source. See [Publish your extension](../docs/extension-api.md#publish-your-extension). The files for the download repository (submission format, pull request template, and the workflows that call `extension-submission-check.yml` and `extension-release.yml`) live in [`download-repo/`](download-repo/README.md).
+
+The `paged-document` kind behind the PDF Viewer is described in [docs/pdf-extension.md](../docs/pdf-extension.md). Future API versions may add editor decorations, panels, document providers, and project events. Each new interface defines which data the host passes and which actions the add-on may request.

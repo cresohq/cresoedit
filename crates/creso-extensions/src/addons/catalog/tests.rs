@@ -8,6 +8,7 @@ use super::{
 
 mod platforms;
 mod serial;
+mod source;
 
 #[test]
 fn multi_purpose_packages_have_their_own_catalog_section() -> Result<(), AddonError> {

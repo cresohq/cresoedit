@@ -1,0 +1,57 @@
+name: Publish Submission
+
+# Publishes every community extension whose submission changed in a push to main, which only
+# happens when the maintainer merges a reviewed pull request. The build jobs of the called
+# workflow never see the signing key.
+on:
+  push:
+    branches: [main]
+    paths: ["submissions/*.toml"]
+
+permissions:
+  contents: read
+
+jobs:
+  changed:
+    runs-on: ubuntu-24.04
+    outputs:
+      ids: ${{ steps.ids.outputs.ids }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # Only a new `commit` (or `path`) publishes: a changed contact alone builds nothing.
+      - name: List changed submissions
+        id: ids
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          source_lines() { git show "$1" 2>/dev/null | grep -E '^(commit|path) *=' || true; }
+          ids=()
+          while IFS= read -r file; do
+            [[ "$file" =~ ^submissions/([a-z0-9.-]+)\.toml$ ]] || continue
+            if [ "$(source_lines "$BEFORE:$file")" != "$(source_lines "HEAD:$file")" ]; then
+              ids+=("${BASH_REMATCH[1]}")
+            fi
+          done < <(git diff --name-only --no-renames --diff-filter=AM "$BEFORE" HEAD -- submissions)
+          printf 'ids=%s\n' "$(printf '%s\n' "${ids[@]}" | jq -Rnc '[inputs | select(. != "")]')" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: changed
+    if: needs.changed.outputs.ids != '[]'
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        id: ${{ fromJSON(needs.changed.outputs.ids) }}
+    uses: cresohq/cresoedit/.github/workflows/extension-release.yml@main
+    with:
+      submission: ${{ matrix.id }}
+      source_ref: main
+      public_key: ${{ vars.CRESO_ADDON_PUBLIC_KEY }}
+    secrets:
+      signing_key: ${{ secrets.CRESO_ADDON_PRIVATE_KEY }}

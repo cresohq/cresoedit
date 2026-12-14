@@ -14,6 +14,9 @@ from pathlib import Path
 
 WORKFLOWS = Path(__file__).resolve().parent.parent / ".github" / "workflows"
 EXTENSION_RELEASE = WORKFLOWS / "extension-release.yml"
+SUBMISSION_CHECK = WORKFLOWS / "extension-submission-check.yml"
+# Workflows mirrored into the download repository (extensions/download-repo/README.md).
+DOWNLOAD_REPO = WORKFLOWS.parent.parent / "extensions" / "download-repo" / ".github" / "workflows"
 LINUX_PACKAGES = WORKFLOWS / "linux-packages.yml"
 READ_ONLY = {"read", "none"}
 
@@ -103,6 +106,68 @@ class PermissionTests(unittest.TestCase):
         self.assertTrue(grants_write(jobs["build"]))
         self.assertTrue(grants_write(jobs["publish"]))
         self.assertFalse(grants_write({"contents": "read", "pull-requests": "none"}))
+
+
+def step_block(text, name):
+    """The lines of the step called `name`, up to the next step."""
+    lines = text.splitlines()
+    start = next(i for i, line in enumerate(lines) if line.strip() == f"- name: {name}")
+    end = next(
+        (i for i in range(start + 1, len(lines)) if lines[i].lstrip().startswith("- ")
+         and indent(lines[i]) <= indent(lines[start])),
+        len(lines),
+    )
+    return "\n".join(lines[start:end])
+
+
+class SubmissionTests(unittest.TestCase):
+    """Community submissions: third-party build code never meets a secret or a write token."""
+
+    def test_the_pull_request_check_is_read_only_and_secret_free(self):
+        for path in (SUBMISSION_CHECK, DOWNLOAD_REPO / "check-submission.yml"):
+            with self.subTest(workflow=path.name):
+                text = path.read_text()
+                top, jobs = permissions(text)
+                self.assertEqual(top, {"contents": "read"})
+                self.assertEqual([job for job, perms in jobs.items() if grants_write(perms)], [])
+                code = "\n".join(content_lines(text))
+                self.assertNotIn("secrets", code)
+                self.assertNotIn("pull_request_target", code)
+
+    def test_community_builds_get_no_token(self):
+        text = EXTENSION_RELEASE.read_text()
+        block = step_block(text, "Build community extension packages")
+        self.assertIn("build-community-extension.sh", block)
+        self.assertNotIn("token", block.lower())
+        self.assertNotIn("secrets", block)
+        check = step_block(SUBMISSION_CHECK.read_text(), "Build the extension")
+        self.assertNotIn("token", check.lower())
+
+    def test_submitted_commits_must_belong_to_the_repository(self):
+        # A fork's commit is served under the parent's name; both paths must check it.
+        for path in (SUBMISSION_CHECK, EXTENSION_RELEASE):
+            with self.subTest(workflow=path.name):
+                self.assertIn("check-submission-commit.sh", path.read_text())
+
+    def test_submission_artifacts_are_named_per_extension(self):
+        text = EXTENSION_RELEASE.read_text()
+        self.assertIn("name: extension-packages-${{ inputs.submission || inputs.package }}-", text)
+        self.assertIn("pattern: extension-packages-${{ inputs.submission || inputs.package }}-*", text)
+
+    def test_download_repository_workflows(self):
+        paths = sorted(DOWNLOAD_REPO.glob("*.yml"))
+        self.assertEqual(
+            [path.name for path in paths],
+            ["check-submission.yml", "publish-extension.yml", "publish-submission.yml", "report-submission.yml"],
+        )
+        for path in paths:
+            with self.subTest(workflow=path.name):
+                top, _ = permissions(path.read_text())
+                self.assertFalse(grants_write(top), f"workflow-level permissions grant write: {top}")
+        # It comments with a write token, so it must not check out or run pull request files.
+        report = (DOWNLOAD_REPO / "report-submission.yml").read_text()
+        self.assertNotIn("actions/checkout", report)
+        self.assertNotIn("download-artifact", report)
 
 
 class RunnerTests(unittest.TestCase):

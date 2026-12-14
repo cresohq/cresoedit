@@ -1,0 +1,143 @@
+name: Extension Submission Check
+
+# Called by "Check Submission" in the download repository for every pull request that changes
+# `submissions/`. Pull requests come from forks: the token is read-only, no secret is passed,
+# and the builds run the submitted extension's build code. Publishing happens only after the
+# maintainer merges the pull request (extension-release.yml).
+on:
+  workflow_call:
+    inputs:
+      tools_ref:
+        description: CresoEdit branch, tag or commit whose scripts check the submission
+        required: false
+        type: string
+        default: main
+
+permissions:
+  contents: read
+
+# Keep owner/repos in sync with `GITHUB_OWNER` in
+# crates/creso-extensions/src/addons/catalog.rs.
+env:
+  CRESO_SOURCE_REPO: cresohq/cresoedit
+  CRESO_CATALOG_URL: https://raw.githubusercontent.com/cresohq/cresoedit-addons/addon-catalog/catalog-v2.json
+
+jobs:
+  validate:
+    if: github.repository == 'cresohq/cresoedit-addons' && github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    outputs:
+      repository: ${{ steps.submission.outputs.repository }}
+      commit: ${{ steps.submission.outputs.commit }}
+      path: ${{ steps.submission.outputs.path }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: registry
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ env.CRESO_SOURCE_REPO }}
+          ref: ${{ inputs.tools_ref }}
+          path: tools
+          sparse-checkout: scripts
+          persist-credentials: false
+      # The checkout is the merge commit, so its first parent is the base it was built on. Every
+      # other changed file (workflows included) fails the check; the maintainer still checks
+      # the file list, because a fork can also change the workflow that runs this check.
+      - name: Find the submission
+        id: changed
+        run: |
+          set -euo pipefail
+          mapfile -t files < <(git -C registry diff --name-only --no-renames HEAD^1 HEAD)
+          if [ "${#files[@]}" -ne 1 ] || ! [[ "${files[0]}" =~ ^submissions/[a-z0-9.-]+\.toml$ ]] \
+            || ! [ -f "registry/${files[0]}" ]; then
+            message="A submission pull request adds or changes exactly one file, submissions/<id>.toml, and nothing else."
+            printf '### Submission check failed\n\n%s\n' "$message" >> "$GITHUB_STEP_SUMMARY"
+            echo "$message" >&2
+            exit 1
+          fi
+          printf 'file=%s\n' "${files[0]}" >> "$GITHUB_OUTPUT"
+      - name: Read the submission
+        id: submission
+        env:
+          FILE: ${{ steps.changed.outputs.file }}
+        run: |
+          set -euo pipefail
+          if ! fields="$(python3 -I tools/scripts/extension-submission.py source "registry/$FILE" 2>&1)"; then
+            printf '### Submission check failed\n\n%s\n' "$fields" >> "$GITHUB_STEP_SUMMARY"
+            echo "$fields" >&2
+            exit 1
+          fi
+          printf '%s\n' "$fields" >> "$GITHUB_OUTPUT"
+      - name: Check that the commit belongs to the repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ steps.submission.outputs.repository }}
+          COMMIT: ${{ steps.submission.outputs.commit }}
+        run: |
+          set -euo pipefail
+          if ! error="$(tools/scripts/check-submission-commit.sh "$REPOSITORY" "$COMMIT" 2>&1)"; then
+            printf '### Submission check failed\n\n%s\n' "$error" >> "$GITHUB_STEP_SUMMARY"
+            echo "$error" >&2
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ steps.submission.outputs.repository }}
+          ref: ${{ steps.submission.outputs.commit }}
+          path: extension
+          persist-credentials: false
+      # Manifest, reserved and taken IDs, version above the published one, license file.
+      - name: Validate the submission
+        env:
+          FILE: ${{ steps.changed.outputs.file }}
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location "$CRESO_CATALOG_URL" --output "$RUNNER_TEMP/catalog.json"
+          python3 -I tools/scripts/extension-submission.py validate "registry/$FILE" \
+            --source extension --catalog "$RUNNER_TEMP/catalog.json" --summary "$GITHUB_STEP_SUMMARY"
+
+  build:
+    needs: validate
+    name: build (${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            platform: macos-aarch64
+          - runner: ubuntu-24.04
+            platform: linux-x86_64
+          - runner: ubuntu-24.04-arm
+            platform: linux-aarch64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ env.CRESO_SOURCE_REPO }}
+          ref: ${{ inputs.tools_ref }}
+          path: tools
+          sparse-checkout: scripts
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ needs.validate.outputs.repository }}
+          ref: ${{ needs.validate.outputs.commit }}
+          path: extension
+          persist-credentials: false
+      - name: Build the extension
+        env:
+          EXTENSION_PATH: ${{ needs.validate.outputs.path }}
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          set -euo pipefail
+          tools/scripts/build-community-extension.sh extension "$EXTENSION_PATH" "$RUNNER_TEMP/packages"
+          package="$(cd "$RUNNER_TEMP/packages" && ls -- *-"$PLATFORM".zip)"
+          printf -- '- `%s`: built `%s`\n' "$PLATFORM" "$package" >> "$GITHUB_STEP_SUMMARY"
+      - name: Report the failed build
+        if: failure()
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: printf -- '- `%s`: the build failed, see the job log\n' "$PLATFORM" >> "$GITHUB_STEP_SUMMARY"

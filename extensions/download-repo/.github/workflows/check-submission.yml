@@ -1,0 +1,14 @@
+name: Check Submission
+
+# Validates and builds a community extension submission. Pull requests from forks get a
+# read-only token and no secrets; "Report Submission" posts the result on the pull request.
+on:
+  pull_request:
+    paths: ["submissions/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    uses: cresohq/cresoedit/.github/workflows/extension-submission-check.yml@main

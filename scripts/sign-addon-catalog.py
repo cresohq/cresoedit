@@ -9,6 +9,7 @@ published as `<id>-<version>-<platform>.zip`; their manifests differ only in `pl
 
 import argparse
 import json
+import re
 import subprocess
 import tempfile
 from pathlib import Path
@@ -25,6 +26,13 @@ def openssl(*args):
 PRIMARY_PLATFORM = "macos-aarch64"
 
 
+# Catalog lists in the order older clients learned them; `releases` holds the oldest kinds.
+CATALOG_LISTS = (
+    "releases", "image_tools", "paged_documents", "hex_editors", "tables", "github_stars", "extensions",
+    "credential_extensions",
+)
+
+
 def without_platform(manifest):
     return {key: value for key, value in manifest.items() if key != "platform"}
 
@@ -36,7 +44,11 @@ def add_entry(indexed, entry):
     current = indexed.get(identity)
     if current is None:
         indexed[identity] = {"manifest": manifest, "sha256": entry["sha256"]}
+        if "source" in entry:
+            indexed[identity]["source"] = entry["source"]
         return
+    if current.get("source") != entry.get("source"):
+        raise ValueError("The platform packages of one version must share their source")
     platform = manifest.get("platform")
     own = current["manifest"].get("platform")
     if platform == own:
@@ -48,6 +60,95 @@ def add_entry(indexed, entry):
     packages = current.setdefault("packages", {})
     if packages.setdefault(platform, {"sha256": entry["sha256"]}) != {"sha256": entry["sha256"]}:
         raise ValueError("The published version points to a different archive")
+
+
+# IDs under this prefix are built from CresoEdit's own repository and never from a submission.
+RESERVED_PREFIX = "creso."
+SOURCE_REPOSITORY = re.compile(r"https://github\.com/[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}")
+SOURCE_COMMIT = re.compile(r"[0-9a-f]{40}")
+VERSION = re.compile(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z.-]+))?")
+
+
+def catalog_entries(catalog):
+    """Every entry of a catalog payload, whatever list its kind lives in."""
+    return [entry for field in CATALOG_LISTS for entry in catalog.get(field, [])]
+
+
+def same_repository(left, right):
+    """Whether two source repository URLs name the same GitHub repository."""
+    def normalize(url):
+        url = url.strip().rstrip("/")
+        return (url[: -len(".git")] if url.endswith(".git") else url).lower()
+    return normalize(left) == normalize(right)
+
+
+def version_key(version):
+    """Sort key following SemVer precedence (a pre-release sorts before its release)."""
+    match = VERSION.fullmatch(version)
+    if not match:
+        raise ValueError(f"Invalid extension version: {version}")
+    core = tuple(int(part) for part in match.groups()[:3])
+    if match.group(4) is None:
+        return (core, 1, ())
+    identifiers = tuple(
+        (0, int(part), "") if part.isdigit() else (1, 0, part) for part in match.group(4).split(".")
+    )
+    return (core, 0, identifiers)
+
+
+def validate_source(source):
+    """Checks the `source` object of a third-party entry: repository, pinned commit, author."""
+    if not isinstance(source, dict) or set(source) != {"repository", "commit", "author"}:
+        raise ValueError("A source needs exactly repository, commit and author")
+    if not isinstance(source["repository"], str) or not SOURCE_REPOSITORY.fullmatch(source["repository"]):
+        raise ValueError("The source repository must be https://github.com/<owner>/<repository>")
+    if not isinstance(source["commit"], str) or not SOURCE_COMMIT.fullmatch(source["commit"]):
+        raise ValueError("The source commit must be a full 40-character commit SHA")
+    author = source["author"]
+    if not isinstance(author, str) or not author.strip() or len(author) > 100 or not author.isprintable():
+        raise ValueError("The source author must be a short, printable name")
+
+
+def check_sources(catalog, entries, allow_source_change=False):
+    """Rules for third-party entries before they join `catalog` (a payload).
+
+    `creso.*` IDs are reserved for CresoEdit's own extensions and carry no `source`. Every other
+    ID needs one, a version above every published version (or the same version from the same
+    commit, to add platform packages), and the source repository it was first published from.
+    `allow_source_change` is the maintainer's override for a project that moved.
+    """
+    published = catalog_entries(catalog)
+    for entry in entries:
+        manifest = entry["manifest"]
+        ident = manifest["id"]
+        source = entry.get("source")
+        if ident.startswith(RESERVED_PREFIX):
+            if source is not None:
+                raise ValueError(f"{ident}: the creso.* prefix is reserved for CresoEdit's own extensions")
+            continue
+        if source is None:
+            raise ValueError(f"{ident}: a third-party extension needs its source repository and commit")
+        validate_source(source)
+        version = version_key(manifest["version"])
+        for previous in published:
+            if previous["manifest"]["id"] != ident:
+                continue
+            owner = previous.get("source")
+            if owner is None:
+                raise ValueError(f"{ident}: this ID is taken by an extension without a source")
+            if not same_repository(owner["repository"], source["repository"]) and not allow_source_change:
+                raise ValueError(
+                    f"{ident}: this ID belongs to {owner['repository']}. Only a maintainer can move "
+                    "it to another repository (allow_source_change)."
+                )
+            previous_version = version_key(previous["manifest"]["version"])
+            if previous_version > version or (
+                previous_version == version and owner["commit"] != source["commit"]
+            ):
+                raise ValueError(
+                    f"{ident}: version {manifest['version']} must be higher than the published "
+                    f"{previous['manifest']['version']}"
+                )
 
 
 def next_serial(catalog):
@@ -66,14 +167,7 @@ def merge(catalog, entries):
     """Merge release entries from package-addon.py into a catalog payload (schema 1)."""
     indexed = {
         (entry["manifest"]["id"], entry["manifest"]["version"]): entry
-        for entry in catalog["releases"]
-        + catalog.get("image_tools", [])
-        + catalog.get("paged_documents", [])
-        + catalog.get("hex_editors", [])
-        + catalog.get("tables", [])
-        + catalog.get("github_stars", [])
-        + catalog.get("extensions", [])
-        + catalog.get("credential_extensions", [])
+        for entry in catalog_entries(catalog)
     }
     # A new version's own package is the macOS one when it is part of this run, so older
     # macOS clients keep finding it.
@@ -118,11 +212,7 @@ def asset_name(catalog, entry):
     stem = f"{manifest['id']}-{manifest['version']}"
     platform = manifest.get("platform")
     published = next(
-        item for field in (
-            "releases", "image_tools", "paged_documents", "hex_editors", "tables", "github_stars", "extensions",
-            "credential_extensions",
-        )
-        for item in catalog.get(field, [])
+        item for item in catalog_entries(catalog)
         if (item["manifest"]["id"], item["manifest"]["version"]) == (manifest["id"], manifest["version"])
     )
     if platform is None or published["manifest"].get("platform") == platform:
@@ -130,7 +220,7 @@ def asset_name(catalog, entry):
     return f"{stem}-{platform}.zip"
 
 
-def publish(entries, previous, output, key, expected_public_key):
+def publish(entries, previous, output, key, expected_public_key, allow_source_change=False):
     with tempfile.TemporaryDirectory() as directory:
         scratch = Path(directory)
         public_key = scratch / "public.pem"
@@ -155,6 +245,7 @@ def publish(entries, previous, output, key, expected_public_key):
             if catalog["schema"] != 1:
                 raise ValueError("Unsupported add-on catalog schema")
 
+        check_sources(catalog, entries, allow_source_change)
         merge(catalog, entries)
         next_serial(catalog)
 
@@ -175,10 +266,14 @@ def main():
     parser.add_argument("--previous", type=Path)
     parser.add_argument("--key", type=Path, required=True)
     parser.add_argument("--public-key", required=True)
+    parser.add_argument(
+        "--allow-source-change", action="store_true",
+        help="maintainer override: publish a third-party ID from another source repository",
+    )
     args = parser.parse_args()
     publish(
         [json.loads(entry.read_text(encoding="utf-8")) for entry in [args.entry, *args.additional]],
-        args.previous, args.output, args.key, args.public_key,
+        args.previous, args.output, args.key, args.public_key, args.allow_source_change,
     )
 
 

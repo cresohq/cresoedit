@@ -18,6 +18,7 @@ GITHUB_OWNER = "cresohq"
 REGISTRY = f"{GITHUB_OWNER}/cresoedit-addons"
 CATALOG = f"repos/{REGISTRY}/contents/catalog-v2.json"
 SIGNER = Path(__file__).with_name("sign-addon-catalog.py")
+SUBMISSIONS = Path(__file__).with_name("extension-submission.py")
 LICENSE = Path(__file__).resolve().parent.parent / "LICENSE"
 
 
@@ -59,6 +60,8 @@ class Package:
         self.entry = entry
         self.archive = archive
         self.notices = notices
+        # A community extension is published with its author's license instead (`attach_source`).
+        self.license = LICENSE
         self.stem = f"{manifest['id']}-{manifest['version']}"
         # The app downloads from this tag (`catalog.rs`); the `v` belongs to the tag only.
         self.tag = f"addon-{manifest['id']}-v{manifest['version']}"
@@ -71,7 +74,7 @@ class Package:
         if self.notices:
             assets.append(copy_as(self.notices, temp / f"{self.stem}-NOTICES.txt"))
         if self.native:
-            assets.append(copy_as(LICENSE, temp / f"{self.stem}-LICENSE.txt"))
+            assets.append(copy_as(self.license, temp / f"{self.stem}-LICENSE.txt"))
         return assets
 
 
@@ -106,19 +109,48 @@ def upload_package(tag, archive, temp):
         raise ValueError(f"Published ZIP differs for {tag}")
 
 
-def publish(directory, key, public_key):
-    entries = sorted(path for path in directory.glob("*.json") if path.with_suffix(".zip").is_file())
-    if not entries:
+def attach_source(releases, submission_path, source_root):
+    """Checks packages built from a community submission against its pinned source and records
+    the source in their catalog entries and its license on their releases."""
+    submissions = runpy.run_path(str(SUBMISSIONS))
+    submission = submissions["load_submission"](submission_path)
+    manifest = submissions["validate_source"](submission, source_root)
+    license_file = submissions["license_file"](submission, source_root)
+    for package in releases:
+        submissions["check_built"](submission, manifest, package.entry)
+        package.entry["source"] = submissions["source_of"](submission)
+        package.license = license_file
+
+
+def write_entries(releases, temp):
+    """The release entries as files for the signer, including any recorded source."""
+    paths = []
+    for index, package in enumerate(releases):
+        path = temp / "entries" / f"{index}.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(package.entry), encoding="utf-8")
+        paths.append(path)
+    return paths
+
+
+def publish(directory, key, public_key, submission=None, source=None, allow_source_change=False):
+    found = sorted(path for path in directory.glob("*.json") if path.with_suffix(".zip").is_file())
+    if not found:
         raise ValueError("Expected at least one ZIP and its JSON release entry")
-    releases = [read_entry(entry) for entry in entries]
+    releases = [read_entry(entry) for entry in found]
+    if submission:
+        attach_source(releases, submission, source)
     with tempfile.TemporaryDirectory() as directory:
         temp = Path(directory)
+        entries = write_entries(releases, temp)
         metadata = gh("api", f"{CATALOG}?ref=addon-catalog", missing_ok=True)
         catalog = temp / "catalog.json"
         command = ["python3", str(SIGNER), str(entries[0]), str(catalog),
                    "--key", str(key), "--public-key", public_key]
         for entry in entries[1:]:
             command.extend(["--additional", str(entry)])
+        if allow_source_change:
+            command.append("--allow-source-change")
         request = {"branch": "addon-catalog", "message": "Publish extension catalog"}
         if metadata:
             previous_catalog = temp / "previous.json"
@@ -153,8 +185,16 @@ def main():
     parser.add_argument("directory", type=Path)
     parser.add_argument("--key", type=Path, required=True)
     parser.add_argument("--public-key", required=True)
+    parser.add_argument("--submission", type=Path, help="submissions/<id>.toml of a community extension")
+    parser.add_argument("--source", type=Path, help="checkout of the submission's pinned commit")
+    parser.add_argument(
+        "--allow-source-change", action="store_true",
+        help="maintainer override: publish a third-party ID from another source repository",
+    )
     args = parser.parse_args()
-    publish(args.directory, args.key, args.public_key)
+    if bool(args.submission) != bool(args.source):
+        parser.error("--submission and --source go together")
+    publish(args.directory, args.key, args.public_key, args.submission, args.source, args.allow_source_change)
 
 
 if __name__ == "__main__":

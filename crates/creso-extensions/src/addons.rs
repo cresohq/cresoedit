@@ -37,7 +37,7 @@ use crate::ExtensionError;
 use crate::color_api::ColorProvider;
 use crate::editor_api::{CommandError, EditorPlugin};
 
-pub use catalog::{Release, StoreCatalog};
+pub use catalog::{CatalogSource, Release, StoreCatalog, is_community_id};
 pub use creso_extension_api::paged::DocumentFormat;
 pub use development::DevelopmentError;
 pub use github_release::ReleaseSource;
