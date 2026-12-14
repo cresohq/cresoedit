@@ -122,6 +122,7 @@ mod tests {
                 .success()
         );
         let repo = GitRepo::discover(root)?;
+        repo.set_local_identity("Creso Test", "test@example.invalid")?;
         let file = root.join("a");
         fs::write(&file, "base\n")?;
         repo.stage_file("a")?;
