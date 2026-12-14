@@ -18,34 +18,7 @@ announcement start with these bullets.
 - Claude Code can run on an API key stored in **Settings → Agents**, and Cursor chats get a **Trust Workspace** button.
 - Creso Tables edits full cells up to 1 MiB, and the app is about 25 MB smaller after removing Read Aloud.
 
-- Fixed: **Problems: Show** is now in the command palette, as the docs say.
-- Fixed: The last row of the Find References list (Shift+F12) is no longer cut off at the bottom.
-- Fixed: In extension forms, Enter on a checkbox now submits the form, as the header says, instead of only toggling it.
-- Fixed: In the extension update notice on macOS, **Update all** is now the default button instead of **Later**.
-
-- Fixed: MCP tools from extensions (for example Word Tools) now work in Codex chats. Codex's request to call an MCP tool shows the usual approval prompt and the call runs after you allow it; declining ends it with a clear result. Other requests from Codex that CresoEdit does not handle now appear in the chat with their method name.
-
-- Fixed: Cursor chats that fail with "Workspace Trust Required" (newer Cursor CLI versions refuse folders they were never told to trust) now show a **Trust Workspace** button. It trusts the folder for the Cursor CLI, and your next message connects.
-
-- Changed: The setup wizard's Agents step now lets you select several coding agents instead of one default. Only the selected agents are enabled, selected agents point to **Settings → Agents** for logging in, and the step notes that you can change the selection there anytime.
-
-- Fixed: Interactive prompts in the built-in terminal, such as `gh secret set`, no longer hang. The terminal now answers when a program asks for the cursor position or the terminal's status, so typing, pasting and Enter reach the prompt.
-
-- New: Claude Code can run on an Anthropic API key you store in **Settings → Agents**, so you no longer have to export `ANTHROPIC_API_KEY` before starting CresoEdit. Set or clear the key on the Claude Code card and turn on **Use API key** for an account. Chats on that account show "API key" instead of a plan and skip the subscription usage check, and a rejected key gets a clear message in the chat. The key lives in CresoEdit's private credential folder, never in a config file, and is not sent to SSH hosts.
-
-- Removed: Read Aloud in desktop and Remote Companion chats. Dropping the voice engine cuts about 25 MB from the app. Whisper and macOS dictation are unchanged.
-
-- Fixed: PDF Viewer 2.0.1 keeps selections and Find matches visible as you scroll. You can also drag the vertical scrollbar in canvas editors.
-
-- Fixed: Copying a large PDF now keeps text in page order up to the 8 MiB clipboard limit and gives the viewer more time to finish.
-
-- New: The first-run setup wizard now lets you pick your default coding agent and install missing agent CLIs, confirm your Git commit identity or create a CresoEdit Git profile, choose optional official extensions to install in the background, and jump straight to Remote Companion, Creso Pilot, Local History, or Settings from the final step. Existing users can re-run the wizard anytime via **Help → Run Setup Again** or the command palette without removing installed extensions or saved profiles.
-- New: Extensions can offer isolated execution targets for new agent chats. Review the changes before applying them or creating a branch. See [Execution targets](docs/extension-api.md#execution-targets).
-- New: When an editor update leaves extensions unable to run, CresoEdit offers to update them together after you review their permissions.
-
-- New: Creso Tables edits full cells up to 1 MiB. Press Shift+Enter to insert a line break in a CSV or Excel cell.
-- Fixed: Large table changes now apply in one undo step even when they exceed 4 MiB.
-- Fixed: Returning from **Edit as Text** restores the table filter, column group, selection and scroll position when the rows still match.
+### Extension API
 
 - New: Rust extensions can offer **Go to Definition**, **Find References** and **Rename Symbol**, for example as a bridge to a language server. F12 and ⌘-click (Ctrl-click) ask the extension first and fall back to CresoEdit's own symbol index when it has no answer within 1.5 s. **Find References** (⇧F12 / Shift+F12, editor context menu, command palette) lists the results by file with a preview of each line. **Rename Symbol** (F2) shows every file and change before it applies them: open files change as one undo step each and nothing is saved for you, and files that changed in the meantime are left alone with a message. See [Language tools](docs/extension-api.md#language-tools); the TODO Lint example renames words.
 
@@ -53,21 +26,7 @@ announcement start with these bullets.
 
 - New: Extensions can give agent chats their own tools through MCP servers. Turn each one on under **Settings → Extensions** (all are off until you do); from then on, new chats of every agent get its tools, without setting up each agent's CLI by hand. The chat names the MCP servers it started with, and running chats say when the servers changed so you know new chats will use the new ones. Disabling or removing the extension takes its servers out of new chats. Extension authors declare `[[mcp_servers]]`, with values from their settings and secrets; see [MCP servers](docs/extension-api.md#mcp-servers) and the Word Tools example.
 
-- Fixed: In the Git panel, **+** beside **Changes** or **Untracked** now stages only files in that group. **Stage All Changes** still stages both groups.
-
-- New: **Extensions** shows what an extension can do before you install it: which programs it starts, whether it uses the network, files besides the opened document, or stored secrets, and which commands, views, editors and document search it adds. The trust dialog of **Install Trusted Native ZIP…**, **Install from URL…** and catalog installs lists it with a note that native extensions are not sandboxed, and **Details** in the list shows the same. An update that can do more than the installed version asks again and marks the new items. Extension authors declare this in a new `[capabilities]` table; see [Capabilities](docs/extension-api.md#capabilities).
-
-- Changed: Extensions built for an older version of the extension API keep working after CresoEdit updates the API, so authors no longer have to republish for every API change. An extension that cannot run now says why in **Extensions**: **Needs a newer CresoEdit.** or **Built for an API this CresoEdit no longer supports.** See [Compatibility](docs/extension-api.md#compatibility).
-
-- Changed: **Image Editor** 2.0.0 is a regular Rust extension with its own tab. Open an image and choose **Edit in Image Editor** in the viewer's toolbar (or **Open With → Image Editor**): crop with handles, rotate, flip, draw arrows, rectangles and circles, and **Resize & Compress…**, all with undo and redo. ⌘S saves the image in place and **Save As…** writes a copy; both keep the color profile, and copies get normal file permissions. Refreshing extensions no longer touches unsaved edits, and with **Recover unsaved edits** on they also survive an update or crash. Update it under **Extensions**; the old 1.0.0 package is shown as replaced by a newer version, and CresoEdit no longer has image editing built in. For extension authors: an editor can show a dialog for one document with `Context::show_for` and gets the answer as the new `Input::Answer`, so add a `_` arm when you update the SDK.
-
-- Changed: **PDF Viewer 2.0** runs on the general extension API as a canvas editor. PDFs open, scroll, zoom (now also **Fit Page**), search, select and copy text, highlight, rotate, move and delete pages, and save as before; selections and search matches follow the mouse at once, every edit can be undone even after saving, and with **Recover unsaved edits** on, unsaved edits come back after a crash. The **Pages** thumbnail panel is gone: the page tools act on the page in view or the pages you ⌘-click (Ctrl-click), and **Go to Page** (⌘G) replaces the page field. In every canvas editor, the arrow keys, Page Up/Down and Home/End (⌘↑/⌘↓) now scroll. PDF Viewer 1.0 shows **Update required**; open PDF tabs stay in the session and open again once you update it. Without the extension, opening a PDF shows a hint in the status bar that leads to the PDF Viewer (PDFs no longer fall back to the Hex Editor). For extension authors: canvas effects can scroll a region into view (`canvas.reveal`), every input carries the page in view (`view_page`), and `MAX_CLIPBOARD` names the clipboard limit; add `reveal: None` (or `..Default::default()`) and `view_page: None` when you update the SDK.
-
-- New: Community extensions can join the online catalog. Authors open a pull request on [cresoedit-addons](https://github.com/cresohq/cresoedit-addons) that pins a commit of their repository; after review, CresoEdit's CI builds and signs it for macOS and Linux. In **Extensions**, these extensions are marked **Community**, name their author, and have a **Source** link to the exact code the package was built from. See [Publish your extension](docs/extension-api.md#publish-your-extension).
-
 - New: Rust extensions can open files on a canvas instead of a grid, for viewers and editors of images, diagrams or rendered previews. The extension draws only the visible part in tiles; CresoEdit scrolls, zooms (pinch, ⌘+ / ⌘−, ⌘0, or the **−**, **%**, **+**, **Fit Width** and **Fit Page** buttons in the tab's status line) and shows a placeholder until a tile arrives, so scrolling never waits for the extension. Selections and handles the extension draws follow the mouse at once, and saving works as in other extension editors. See [Canvas editors](docs/extension-api.md#canvas-editors) and the PPM Viewer example. For extension authors: `Layout` has a new `canvas` field and `Input` a new `Pointer` variant, so add `canvas: None` or `..Layout::default()` and a `_` arm when you update the SDK.
-
-- Changed: **Color Picker** 2.0.0 is a regular Rust extension and works as before: swatches next to color literals, the color under the cursor in the status bar, and the picker that writes the new color in the literal's own notation. **Settings → Editor → Color picker file extensions** still decides which files get swatches; the swatches now also follow **Settings → Editor → Extension language tools**, and untitled files no longer get them. On macOS the bundled copy takes the place of an installed 1.1.0; elsewhere 1.1.0 no longer runs, so install 2.0.0 under **Extensions**. Rust extensions can report colors the same way (`colors = true`); see [Language tools](docs/extension-api.md#language-tools).
 
 - New: Rust extensions can offer completions and format files. Their suggestions appear in the completion popup below CresoEdit's own (also after characters such as `.` when the extension asks for them), and the popup never waits more than 300 ms for them. **Format Document** and **Format on save** use an extension formatter for languages without a built-in one, or when you pick it under **Settings → Editor → Formatters**, and the result undoes as one step. See [Language tools](docs/extension-api.md#language-tools); the TODO Lint example shows both.
 
@@ -75,25 +34,87 @@ announcement start with these bullets.
 
 - New: Building an extension is easier. Start from the template in `crates/creso-extension-api/template` (a Cargo project with a GitHub workflow that builds macOS and Linux packages and attaches them to a release). **Extensions → Load Extension Folder…** runs an extension straight from its folder, marked **Development**, with a **Reload** button after each `cargo build`; CresoEdit remembers the folder until you remove it. Every native extension has **··· → Show Log** with what it wrote to stderr and its recent errors, crashes and timeouts (kept in memory only), and a broken `extension.toml` now names the field, for example `` commands[2].keybinding: unknown key `cmdd` ``. See [Build your first extension](docs/extension-api.md#build-your-first-extension).
 
-- New: **Extensions → Install from URL…** installs an extension from a GitHub release: paste the release page (CresoEdit picks the package for your machine) or the link of one ZIP. CresoEdit asks before installing it, now also for **Install Trusted Native ZIP…**, and shows its name, version and where it comes from. **··· → Check for Updates** looks for a newer release in the same repository.
-
 - New: Rust extensions can show native dialogs: a filterable pick list (one or several items), a form with text, number, checkbox and choice fields, and notifications with up to three buttons. Session extensions can also show the progress of a running request in the status bar, with a button to cancel it. A window shows one extension dialog at a time; Escape or a click outside cancels it. See [Build an extension](docs/extension-api.md#dialogs). For extension authors: `Event` has a new `Answer` variant, so handle it or add a `_` arm when you update the SDK.
 
 - New: Rust extension commands can appear in the Explorer, tab and editor context menus, only where they apply (for example only for Markdown files or when text is selected), and can have keyboard shortcuts. Change or remove them under **Settings → Keybindings**. They never take a key from a built-in or your own shortcut; such conflicts are listed there instead. See [Build an extension](docs/extension-api.md#menus-conditions-and-shortcuts). For extension authors: `Event::Command` has a new `target` field, so match it with `..` when you update the SDK.
 
 - New: Rust extensions can declare settings, including secrets such as API tokens. Change them under **Settings → Extensions**, globally or as an override for the open project. Secrets are stored in a file only you can read and are never shown again. Removing an extension asks first and deletes its settings too. See [Build an extension](docs/extension-api.md#settings).
 
-- Changed: **Joplin** 2.0.0 is a regular Rust extension and works as before: browse notebooks, search, open, edit and save notes from the sidebar. The token you entered for the old version keeps working. Update it under **Extensions**; the old 1.0.0 package is shown as replaced by a newer version.
-
 - New: Rust extensions with a document sidebar can ask for a token or password (`credential_help`). CresoEdit stores it and sends it only to that sidebar. See [Build an extension](docs/extension-api.md#virtual-documents).
 
-- Fixed: Editing or deleting a selection in a syntax-highlighted file (such as XML/XLF) could crash or freeze CresoEdit if a previous quick highlight parse had timed out.
+- Changed: Extensions built for an older version of the extension API keep working after CresoEdit updates the API, so authors no longer have to republish for every API change. An extension that cannot run now says why in **Extensions**: **Needs a newer CresoEdit.** or **Built for an API this CresoEdit no longer supports.** See [Compatibility](docs/extension-api.md#compatibility).
+
+- Fixed: **Problems: Show** is now in the command palette, as the docs say.
+
+- Fixed: The last row of the Find References list (Shift+F12) is no longer cut off at the bottom.
+
+- Fixed: In extension forms, Enter on a checkbox now submits the form, as the header says, instead of only toggling it.
+
+### Extensions
+
+- New: When an editor update leaves extensions unable to run, CresoEdit offers to update them together after you review their permissions.
+
+- New: Creso Tables edits full cells up to 1 MiB. Press Shift+Enter to insert a line break in a CSV or Excel cell.
+
+- New: **Extensions** shows what an extension can do before you install it: which programs it starts, whether it uses the network, files besides the opened document, or stored secrets, and which commands, views, editors and document search it adds. The trust dialog of **Install Trusted Native ZIP…**, **Install from URL…** and catalog installs lists it with a note that native extensions are not sandboxed, and **Details** in the list shows the same. An update that can do more than the installed version asks again and marks the new items. Extension authors declare this in a new `[capabilities]` table; see [Capabilities](docs/extension-api.md#capabilities).
+
+- New: Community extensions can join the online catalog. Authors open a pull request on [cresoedit-addons](https://github.com/cresohq/cresoedit-addons) that pins a commit of their repository; after review, CresoEdit's CI builds and signs it for macOS and Linux. In **Extensions**, these extensions are marked **Community**, name their author, and have a **Source** link to the exact code the package was built from. See [Publish your extension](docs/extension-api.md#publish-your-extension).
+
+- New: **Extensions → Install from URL…** installs an extension from a GitHub release: paste the release page (CresoEdit picks the package for your machine) or the link of one ZIP. CresoEdit asks before installing it, now also for **Install Trusted Native ZIP…**, and shows its name, version and where it comes from. **··· → Check for Updates** looks for a newer release in the same repository.
+
+- Changed: **Image Editor** 2.0.0 is a regular Rust extension with its own tab. Open an image and choose **Edit in Image Editor** in the viewer's toolbar (or **Open With → Image Editor**): crop with handles, rotate, flip, draw arrows, rectangles and circles, and **Resize & Compress…**, all with undo and redo. ⌘S saves the image in place and **Save As…** writes a copy; both keep the color profile, and copies get normal file permissions. Refreshing extensions no longer touches unsaved edits, and with **Recover unsaved edits** on they also survive an update or crash. Update it under **Extensions**; the old 1.0.0 package is shown as replaced by a newer version, and CresoEdit no longer has image editing built in. For extension authors: an editor can show a dialog for one document with `Context::show_for` and gets the answer as the new `Input::Answer`, so add a `_` arm when you update the SDK.
+
+- Changed: **PDF Viewer 2.0** runs on the general extension API as a canvas editor. PDFs open, scroll, zoom (now also **Fit Page**), search, select and copy text, highlight, rotate, move and delete pages, and save as before; selections and search matches follow the mouse at once, every edit can be undone even after saving, and with **Recover unsaved edits** on, unsaved edits come back after a crash. The **Pages** thumbnail panel is gone: the page tools act on the page in view or the pages you ⌘-click (Ctrl-click), and **Go to Page** (⌘G) replaces the page field. In every canvas editor, the arrow keys, Page Up/Down and Home/End (⌘↑/⌘↓) now scroll. PDF Viewer 1.0 shows **Update required**; open PDF tabs stay in the session and open again once you update it. Without the extension, opening a PDF shows a hint in the status bar that leads to the PDF Viewer (PDFs no longer fall back to the Hex Editor). For extension authors: canvas effects can scroll a region into view (`canvas.reveal`), every input carries the page in view (`view_page`), and `MAX_CLIPBOARD` names the clipboard limit; add `reveal: None` (or `..Default::default()`) and `view_page: None` when you update the SDK.
+
+- Changed: **Color Picker** 2.0.0 is a regular Rust extension and works as before: swatches next to color literals, the color under the cursor in the status bar, and the picker that writes the new color in the literal's own notation. **Settings → Editor → Color picker file extensions** still decides which files get swatches; the swatches now also follow **Settings → Editor → Extension language tools**, and untitled files no longer get them. On macOS the bundled copy takes the place of an installed 1.1.0; elsewhere 1.1.0 no longer runs, so install 2.0.0 under **Extensions**. Rust extensions can report colors the same way (`colors = true`); see [Language tools](docs/extension-api.md#language-tools).
+
+- Changed: **Joplin** 2.0.0 is a regular Rust extension and works as before: browse notebooks, search, open, edit and save notes from the sidebar. The token you entered for the old version keeps working. Update it under **Extensions**; the old 1.0.0 package is shown as replaced by a newer version.
+
+- Fixed: In the extension update notice on macOS, **Update all** is now the default button instead of **Later**.
+
+- Fixed: PDF Viewer 2.0.1 keeps selections and Find matches visible as you scroll. You can also drag the vertical scrollbar in canvas editors.
+
+- Fixed: Copying a large PDF now keeps text in page order up to the 8 MiB clipboard limit and gives the viewer more time to finish.
+
+- Fixed: Large table changes now apply in one undo step even when they exceed 4 MiB.
+
+- Fixed: Returning from **Edit as Text** restores the table filter, column group, selection and scroll position when the rows still match.
 
 - Fixed: Refreshing, installing or turning extensions on and off no longer throws away unsaved marks, selections or resize settings in the image editor. When the image tool you are using was updated, turned off or removed, CresoEdit asks before discarding your edits, and you can keep them to save a copy with the previous version.
 
 - Fixed: Installing a language and refreshing the Extensions store at the same time can no longer make CresoEdit forget that it already saw a newer add-on catalog, so an outdated catalog stays refused.
 
 - Fixed: Closing an extension or its tab now also ends the helper programs it started, such as `gh` or `ssh` for GitHub Stars. Before, they could keep running until they finished on their own.
+
+### Agents
+
+- New: Claude Code can run on an Anthropic API key you store in **Settings → Agents**, so you no longer have to export `ANTHROPIC_API_KEY` before starting CresoEdit. Set or clear the key on the Claude Code card and turn on **Use API key** for an account. Chats on that account show "API key" instead of a plan and skip the subscription usage check, and a rejected key gets a clear message in the chat. The key lives in CresoEdit's private credential folder, never in a config file, and is not sent to SSH hosts.
+
+- New: Extensions can offer isolated execution targets for new agent chats. Review the changes before applying them or creating a branch. See [Execution targets](docs/extension-api.md#execution-targets).
+
+- Fixed: MCP tools from extensions (for example Word Tools) now work in Codex chats. Codex's request to call an MCP tool shows the usual approval prompt and the call runs after you allow it; declining ends it with a clear result. Other requests from Codex that CresoEdit does not handle now appear in the chat with their method name.
+
+- Fixed: Cursor chats that fail with "Workspace Trust Required" (newer Cursor CLI versions refuse folders they were never told to trust) now show a **Trust Workspace** button. It trusts the folder for the Cursor CLI, and your next message connects.
+
+- Removed: Read Aloud in desktop and Remote Companion chats. Dropping the voice engine cuts about 25 MB from the app. Whisper and macOS dictation are unchanged.
+
+### Editor
+
+- Fixed: Editing or deleting a selection in a syntax-highlighted file (such as XML/XLF) could crash or freeze CresoEdit if a previous quick highlight parse had timed out.
+
+### Git
+
+- Fixed: In the Git panel, **+** beside **Changes** or **Untracked** now stages only files in that group. **Stage All Changes** still stages both groups.
+
+### Terminal
+
+- Fixed: Interactive prompts in the built-in terminal, such as `gh secret set`, no longer hang. The terminal now answers when a program asks for the cursor position or the terminal's status, so typing, pasting and Enter reach the prompt.
+
+### Setup wizard
+
+- New: The first-run setup wizard now lets you pick your default coding agent and install missing agent CLIs, confirm your Git commit identity or create a CresoEdit Git profile, choose optional official extensions to install in the background, and jump straight to Remote Companion, Creso Pilot, Local History, or Settings from the final step. Existing users can re-run the wizard anytime via **Help → Run Setup Again** or the command palette without removing installed extensions or saved profiles.
+
+- Changed: The setup wizard's Agents step now lets you select several coding agents instead of one default. Only the selected agents are enabled, selected agents point to **Settings → Agents** for logging in, and the step notes that you can change the selection there anytime.
 
 ## 3.0.0
 
