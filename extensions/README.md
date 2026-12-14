@@ -38,7 +38,7 @@ after turning it on).
 
 Image Editor 2.0 is a regular extension with a [canvas editor](../docs/extension-api.md#canvas-editors).
 Version 1.0 used the retired `image-tool` kind; CresoEdit reports it as replaced by a newer
-version, and CresoEdit 3.0 keeps installing 1.0 (see [the catalog lists](#catalog-schema-catalog-v2json)).
+version, and CresoEdit 3.0 keeps installing 1.0 (see [the catalog lists](#catalog-schema)).
 
 ## Install PDF Viewer
 
@@ -229,9 +229,9 @@ Package your own module with Python 3.11 or newer, for example `python3 scripts/
 
 The public [cresoedit-addons](https://github.com/cresohq/cresoedit-addons) repository hosts the ZIPs and the signed catalog. Each changed extension gets its own package version and GitHub Release, for example `addon-creso.language-python-v1.0.1`. The catalog `catalog-v2.json` lives on the `addon-catalog` branch.
 
-### Catalog schema (`catalog-v2.json`)
+### Catalog schema
 
-The file is an Ed25519-signed envelope:
+The catalog file `catalog-v2.json` is an Ed25519-signed envelope:
 
 ```json
 { "payload": "<json-string>", "signature": "<64-byte-hex>" }
