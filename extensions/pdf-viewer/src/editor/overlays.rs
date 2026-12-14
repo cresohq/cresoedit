@@ -53,7 +53,6 @@ impl PdfEditor {
                 }
             }
         }
-        self.selection_shapes(&mut shapes);
         self.search_shapes(&mut shapes);
         shapes.truncate(MAX_OVERLAYS);
         shapes
@@ -106,6 +105,8 @@ impl PdfEditor {
             .collect()
     }
 
+    /// The current match, then the selection, then the other matches while room is left, so a
+    /// large selection never pushes out the match Find moved to.
     fn search_shapes(&mut self, shapes: &mut Vec<Overlay>) {
         let order = self.display_order();
         let current = self.search.current(&order).map(|(_, hit)| hit);
@@ -114,6 +115,7 @@ impl PdfEditor {
                 shapes.push(rect(region, Tone::Warning, true));
             }
         }
+        self.selection_shapes(shapes);
         // The other matches, nearest to the view first, while room is left.
         let mut others: Vec<(usize, SearchHit)> = self
             .search

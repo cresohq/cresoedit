@@ -105,6 +105,26 @@ pub(crate) fn open_awaiting_inventory(
     for (path, load) in std::mem::take(&mut ws.extensions.custom_editors.awaiting_inventory) {
         route_binary(ws, path, load, window, cx);
     }
+    for (path, load) in std::mem::take(&mut ws.extensions.custom_editors.awaiting_editor) {
+        if let Some(choice) = default_for(ws, &path) {
+            load_tab(path, choice, load, window, cx);
+        } else if waits_for_update(ws, &path) {
+            ws.extensions
+                .custom_editors
+                .awaiting_editor
+                .push((path, load));
+        }
+    }
+}
+
+/// Whether `path` would open in an installed extension once that is updated (PDF Viewer 1.x
+/// after its kind was retired): the tab then waits instead of leaving the session.
+fn waits_for_update(ws: &CresoWorkspace, path: &Path) -> bool {
+    HintExtension::for_path(path) == HintExtension::PdfViewer
+        && crate::workspace::extensions::custom_editors::needs_update(
+            ws,
+            creso_extensions::addons::PDF_VIEWER,
+        )
 }
 
 /// Opens `path` in the default editor for its type, else one that takes any binary file, else
@@ -126,6 +146,13 @@ fn route_binary(
         load_tab(path, choice, load, window, cx);
     } else {
         show_binary_hint(ws, &path);
+        let waiting = &ws.extensions.custom_editors.awaiting_editor;
+        if waits_for_update(ws, &path) && !waiting.iter().any(|(parked, _)| *parked == path) {
+            ws.extensions
+                .custom_editors
+                .awaiting_editor
+                .push((path, load));
+        }
     }
 }
 

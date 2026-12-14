@@ -257,6 +257,17 @@ fn find_steps_through_matches_reveals_them_and_counts() -> Result<(), String> {
         1
     );
     assert_eq!(shapes.len(), 2, "the other match is drawn too");
+    // The current match comes before a selection, so a large one cannot push it out.
+    let selected = editor.input(params(Input::SelectAll, Some(0)));
+    let selected = overlays(&selected);
+    assert!(selected.len() > 2, "the selection is drawn");
+    assert!(matches!(
+        selected.first(),
+        Some(Overlay::Rect {
+            tone: Tone::Warning,
+            ..
+        })
+    ));
     let next = editor.input(submit("BETA", false));
     assert_eq!(next.prompt_message.as_deref(), Some("2 of 2"));
     assert!(

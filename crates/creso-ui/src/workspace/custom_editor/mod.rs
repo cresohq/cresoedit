@@ -77,6 +77,9 @@ pub(crate) struct CustomEditorTabs {
     /// Binary files opened before the extension inventory loaded (a restored session); they
     /// open once it has (see [`binary::open_awaiting_inventory`]).
     awaiting_inventory: Vec<(PathBuf, workspace::Load)>,
+    /// Files whose extension is installed but must be updated first (PDF Viewer 1.x). They stay
+    /// in the session and open once an editor for them is installed.
+    awaiting_editor: Vec<(PathBuf, workspace::Load)>,
 }
 
 impl CustomEditorTabs {
@@ -325,5 +328,11 @@ impl CustomEditorTabs {
         self.views.clear();
         self.text_mode.clear();
         self.pending.clear();
+        self.awaiting_editor.clear();
+    }
+
+    /// Files that wait for an updated extension; the session keeps them open.
+    pub(crate) fn awaiting_editor_paths(&self) -> impl Iterator<Item = &Path> {
+        self.awaiting_editor.iter().map(|(path, _)| path.as_path())
     }
 }

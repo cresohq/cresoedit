@@ -50,7 +50,6 @@ use gpui_kit::{Modifiers, ScrollDelta, ScrollEvent, TestAppContext, VisualTestCo
 
 use super::fixture::{Harness, OpenFile, check};
 use crate::actions::{ToggleGitPanel, ToggleOutlinePanel, ToggleSplitEditor};
-#[cfg(target_os = "linux")]
 use creso_extensions::editors::PageSize;
 
 /// Keystrokes or scroll steps per scenario.

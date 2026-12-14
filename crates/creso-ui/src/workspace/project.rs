@@ -100,6 +100,12 @@ impl CresoWorkspace {
                 }
             }
         }
+        let waiting = self.extensions.custom_editors.awaiting_editor_paths();
+        for path in waiting {
+            if !paths.iter().any(|open| open == path) {
+                paths.push(path.to_path_buf());
+            }
+        }
         paths
     }
 

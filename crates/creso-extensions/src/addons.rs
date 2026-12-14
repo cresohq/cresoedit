@@ -67,7 +67,7 @@ pub const TABLES: &str = "creso.tables";
 /// Stable ID of the GitHub Stars extension (star count in the status bar).
 pub const GITHUB_STARS: &str = "creso.github-stars";
 /// Stable ID of the PDF Viewer extension.
-pub(crate) const PDF_VIEWER: &str = "creso.pdf-viewer";
+pub const PDF_VIEWER: &str = "creso.pdf-viewer";
 /// Stable ID shared with local Joplin installations.
 pub(crate) const JOPLIN: &str = "creso.joplin";
 /// Command exposed by the color provider.
