@@ -28,6 +28,16 @@ pub(super) struct Queue {
     pub(super) running: bool,
 }
 
+const fn is_pointer_drag(input: &Input) -> bool {
+    matches!(
+        input,
+        Input::Pointer {
+            action: creso_extensions::editors::PointerAction::Drag,
+            ..
+        }
+    )
+}
+
 impl Queue {
     pub(super) fn push(&mut self, operation: Operation) -> bool {
         use Operation::{Edit, Reload, Save};
@@ -38,6 +48,13 @@ impl Queue {
             }
             (Some(Edit(Input::Drag { cell })), Edit(Input::Drag { cell: next })) => {
                 *cell = *next;
+                return true;
+            }
+            (Some(Edit(waiting @ Input::Pointer { .. })), Edit(next @ Input::Pointer { .. }))
+                if is_pointer_drag(waiting) && is_pointer_drag(next) =>
+            {
+                // Overlays follow the newest point; the ones in between are not needed.
+                waiting.clone_from(next);
                 return true;
             }
             (Some(Edit(Input::Select)), Edit(Input::Select)) | (Some(Reload), Reload) => {
@@ -123,5 +140,32 @@ mod tests {
         queue.cancel_saves();
         queue.finish();
         assert_eq!(queue.start(true), Some(Edit(Input::Redo)));
+    }
+
+    #[test]
+    fn waiting_canvas_drags_keep_only_the_newest_point() {
+        use creso_extensions::editors::{CanvasPoint, PointerAction};
+        let pointer = |action, x| {
+            Edit(Input::Pointer {
+                action,
+                point: CanvasPoint { page: 0, x, y: 0.0 },
+                count: 0,
+                modifiers: creso_extensions::editors::Modifiers::default(),
+            })
+        };
+        let mut queue = Queue::default();
+        for (action, x) in [
+            (PointerAction::Down, 0.0),
+            (PointerAction::Drag, 1.0),
+            (PointerAction::Drag, 2.0),
+            (PointerAction::Up, 2.0),
+        ] {
+            queue.push(pointer(action, x));
+        }
+        assert_eq!(queue.start(false), Some(pointer(PointerAction::Down, 0.0)));
+        queue.finish();
+        assert_eq!(queue.start(false), Some(pointer(PointerAction::Drag, 2.0)));
+        queue.finish();
+        assert_eq!(queue.start(false), Some(pointer(PointerAction::Up, 2.0)));
     }
 }

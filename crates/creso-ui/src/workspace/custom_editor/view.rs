@@ -64,6 +64,8 @@ pub(crate) struct CustomEditorView {
     pub(super) text: Option<super::text::TextBinding>,
     pub(super) layout: Layout,
     pub(super) cache: RowCache,
+    /// Tiles, zoom and scroll of a canvas editor; `None` for a grid.
+    pub(super) canvas: Option<super::canvas::CanvasState>,
     pub(super) selection: Selection,
     /// First visible row.
     pub(super) top: u64,
@@ -121,6 +123,7 @@ impl CustomEditorView {
             text: None,
             layout: Layout::default(),
             cache: RowCache::default(),
+            canvas: None,
             selection: Selection::default(),
             top: 0,
             columns: 0..0,
@@ -207,6 +210,13 @@ impl CustomEditorView {
         self.layout = layout;
         self.cache
             .invalidate(creso_extensions::editors::Changed::All);
+        self.sync_canvas_layout(cx);
+        // Opened or read again: every tile is redrawn and the overlays start empty.
+        let reset = creso_extensions::editors::CanvasUpdate {
+            redraw: Vec::new(),
+            overlays: Some(Vec::new()),
+        };
+        self.apply_canvas_effect(creso_extensions::editors::Changed::All, Some(reset), cx);
         self.clamp_top();
     }
 
@@ -248,6 +258,11 @@ impl CustomEditorView {
         self.drag = None;
         self.last_drag = None;
         self.deferred_close = None;
+        if let Some(canvas) = self.canvas.as_mut() {
+            // Holding the document would keep its handle and process alive.
+            canvas.source = None;
+            canvas.pressed = None;
+        }
         self.phase = Phase::Failed(reason.to_owned().into());
         cx.notify();
     }
@@ -437,8 +452,10 @@ impl CustomEditorView {
         if let Some(layout) = effect.layout {
             self.set_dirty(layout.dirty, cx);
             self.layout = layout;
+            self.sync_canvas_layout(cx);
             self.clamp_top();
         }
+        self.apply_canvas_effect(effect.changed, effect.canvas, cx);
         let refetch = self.cache.invalidate(changed);
         self.refetch_rows(refetch, cx);
         if let Some(selection) = effect.selection {

@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use creso_extension_api::editors::{Cell, Changed, Input, Selection};
 use creso_extensions::ExtensionError;
-use creso_extensions::editors::{EditorContribution, ExtensionEditors};
+use creso_extensions::editors::{EditorContribution, ExtensionEditors, Surface, TileRequest};
 use creso_extensions::session::{SessionProgram, SessionRegistry};
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -24,12 +24,24 @@ fn editors(registry: &Arc<SessionRegistry>) -> Result<ExtensionEditors, Box<dyn 
         binary: false,
         text_buffer: false,
         default: true,
+        surface: Surface::Grid,
     };
     Ok(ExtensionEditors::new(
         3,
         "test.grid",
         SessionProgram::from_binary(bytes),
-        &[editor("grid"), editor("broken")],
+        &[
+            editor("grid"),
+            editor("broken"),
+            EditorContribution {
+                surface: Surface::Canvas,
+                ..editor("canvas")
+            },
+            EditorContribution {
+                surface: Surface::Canvas,
+                ..editor("grid-as-canvas")
+            },
+        ],
         Arc::clone(registry),
     ))
 }
@@ -153,5 +165,50 @@ fn invalid_layouts_and_unknown_editors_are_refused() -> TestResult {
         Err(ExtensionError::InvalidResponse)
     ));
     assert!(editors.open("missing", "/tmp/x.grid").is_err());
+    Ok(())
+}
+
+#[test]
+fn canvas_tiles_travel_through_a_host_file() -> TestResult {
+    let registry = Arc::new(SessionRegistry::default());
+    let editors = editors(&registry)?;
+    let (document, layout) = editors.open("canvas", "/tmp/picture.ppm")?;
+    assert!(document.is_canvas());
+    assert_eq!(
+        layout.canvas.map(|canvas| (canvas.width, canvas.height)),
+        Some((300, 200))
+    );
+    let request = |page| TileRequest {
+        page,
+        scale: 2.0,
+        x: 512,
+        y: 0,
+        width: 88,
+        height: 400,
+    };
+    let tile = document.tile(request(5))?;
+    assert_eq!((tile.width, tile.height), (88, 400));
+    assert_eq!(tile.bgra.len(), 88 * 400 * 4);
+    assert_eq!(tile.bgra.get(..4), Some(&[3, 2, 5, 255][..]), "BGRA order");
+    assert!(matches!(
+        document.tile(request(8)),
+        Err(ExtensionError::InvalidResponse)
+    ));
+    assert!(matches!(
+        document.tile(request(9)),
+        Err(ExtensionError::InvalidResponse)
+    ));
+    let too_wide = TileRequest {
+        width: 2048,
+        ..request(0)
+    };
+    assert!(document.tile(too_wide).is_err());
+    // A grid document draws no tiles, and a canvas editor must answer with a canvas.
+    let (grid, _) = editors.open("grid", "/tmp/x.grid")?;
+    assert!(grid.tile(request(0)).is_err());
+    assert!(matches!(
+        editors.open("grid-as-canvas", "/tmp/x.grid"),
+        Err(ExtensionError::InvalidResponse)
+    ));
     Ok(())
 }

@@ -21,6 +21,7 @@ fn editors(registry: &Arc<SessionRegistry>) -> std::io::Result<ExtensionEditors>
             text_buffer: false,
             binary: true,
             default: true,
+            surface: creso_extensions::editors::Surface::Grid,
         }],
         Arc::clone(registry),
     )

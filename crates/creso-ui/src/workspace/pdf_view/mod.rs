@@ -40,6 +40,8 @@ use jobs::{JobQueue, SaveJob};
 use search::SearchCursor;
 use selection::Selection;
 pub(crate) use tabs::PdfTabs;
+// Canvas editor tabs free their tile images the same way.
+pub(crate) use tabs::{drop_images, drop_retired, has_retired, retire_images};
 
 gpui_kit::actions!(
     pdf_view,

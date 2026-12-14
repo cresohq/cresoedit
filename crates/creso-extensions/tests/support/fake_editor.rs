@@ -1,6 +1,7 @@
 //! A custom editor for the tests: a grid of `ROWS` rows and two columns whose cells read
 //! `r<row>c<column>` until typed over. Editor `broken` answers with an invalid layout; opening
-//! `crash.grid` ends the process.
+//! `crash.grid` ends the process. Editor `canvas` draws one 300 × 200 page in tiles whose red
+//! channel is the page index; page 8 writes too many bytes and page 9 too few.
 
 use std::collections::HashMap;
 
@@ -46,6 +47,27 @@ fn layout(dirty: bool) -> Layout {
         row_header_width: 6,
         dirty,
         ..Layout::default()
+    }
+}
+
+/// Writes a tile whose red channel is the page index (page 8 too long, page 9 too short).
+fn tile(params: serde_json::Value) -> Reply {
+    let Ok(params) = serde_json::from_value::<editors::TileParams>(params) else {
+        return Reply::Error("bad tile".into());
+    };
+    let pixels = (params.width * params.height) as usize;
+    let length = match params.page {
+        8 => usize::try_from(editors::MAX_TILE_BYTES).unwrap_or(usize::MAX) + 1,
+        9 => pixels * 4 - 1,
+        _ => pixels * 4,
+    };
+    let red = u8::try_from(params.page).unwrap_or(u8::MAX);
+    let bytes: Vec<u8> = [red, 2, 3, 255].into_iter().cycle().take(length).collect();
+    match std::fs::write(&params.path, bytes) {
+        Ok(()) => reply(&editors::Tile {
+            format: editors::TileFormat::Rgba,
+        }),
+        Err(error) => Reply::Error(error.to_string()),
     }
 }
 
@@ -112,6 +134,12 @@ impl Service for Editors {
                 };
                 if params.editor == "broken" {
                     return reply(&Layout::default());
+                }
+                if params.editor == "canvas" {
+                    return reply(&Layout {
+                        canvas: Some(editors::Canvas::single(300, 200)),
+                        ..Layout::default()
+                    });
                 }
                 if params.path == "crash.grid" {
                     // Unwinds out of `main` (exit status 101, no panic message): the host sees
@@ -187,6 +215,7 @@ impl Service for Editors {
                     Err(error) => Reply::Error(error.to_string()),
                 }
             }
+            method::TILE => tile(request.params),
             method::RELOAD => {
                 if let Some(document) = self.documents.get_mut(&handle) {
                     document.cells.clear();

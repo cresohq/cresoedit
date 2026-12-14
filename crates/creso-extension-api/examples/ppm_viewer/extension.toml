@@ -1,0 +1,13 @@
+id = "example.ppm-viewer"
+name = "PPM Viewer"
+description = "Show .ppm images on a canvas and measure a rectangle with the mouse."
+kind = "extension"
+version = "1.0.0"
+api_version = 1
+platform = "linux-x86_64"
+
+[[editors]]
+id = "ppm"
+title = "PPM Viewer"
+extensions = ["ppm"]
+surface = "canvas"

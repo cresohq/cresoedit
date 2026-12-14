@@ -23,6 +23,7 @@ fn shared_buffer_mirrors_unsaved_changes_and_waits_for_host_acceptance()
             text_buffer: true,
             binary: false,
             default: false,
+            surface: creso_extensions::editors::Surface::Grid,
         }],
         Arc::clone(&registry),
     );

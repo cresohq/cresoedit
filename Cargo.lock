@@ -1844,6 +1844,7 @@ dependencies = [
  "creso-extension-api",
  "creso-extensions",
  "dirs 6.0.0",
+ "image",
  "jiff",
  "proptest",
  "ring",

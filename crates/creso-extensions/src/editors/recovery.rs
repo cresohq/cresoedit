@@ -14,7 +14,7 @@ use creso_extension_api::session::MAX_LINE;
 
 use super::{
     ExtensionEditors, ExtensionError, FILE_DEADLINE, Layout, OpenDocument, SessionKey, invalid,
-    method, validate_layout,
+    method,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -132,7 +132,7 @@ impl Journal {
 
 fn send(document: &OpenDocument, params: &RestoreParams) -> Result<Layout, ExtensionError> {
     let layout = document.request(method::RESTORE, params, FILE_DEADLINE)?;
-    validate_layout(&layout)?;
+    document.check_layout(&layout)?;
     Ok(layout)
 }
 

@@ -24,6 +24,13 @@
     "status_bar": 1,
     "title_bar": 1
   },
+  "scrolling_a_canvas": {
+    "CresoWorkspace": 1,
+    "CustomEditorView": 50,
+    "render_active_modal": 1,
+    "render_split_editor_tree": 1,
+    "title_bar": 1
+  },
   "scrolling_a_pdf": {
     "CresoWorkspace": 1,
     "PdfView": 53,

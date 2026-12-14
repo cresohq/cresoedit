@@ -35,7 +35,7 @@ impl Render for CustomEditorView {
             self.char_width = Some((family.clone(), width));
         }
         let focused = self.focus.is_focused(window);
-        let body = self.render_body(&family, focused, cx);
+        let body = self.render_body(&family, focused, window, cx);
         div()
             .id(("custom-editor", self.doc_id.raw()))
             // ⌘F is also bound to Find in File, which wins over a binding of the grid. On the
@@ -58,7 +58,7 @@ impl Render for CustomEditorView {
 }
 
 /// The color of `tone` in the current theme.
-fn tone_color(tone: Tone, cx: &App) -> Hsla {
+pub(super) fn tone_color(tone: Tone, cx: &App) -> Hsla {
     let theme = cx.theme();
     match tone {
         Tone::Muted => theme.muted_foreground,
@@ -132,14 +132,21 @@ impl CustomEditorView {
     }
 
     fn render_status(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
-        let text = self
-            .layout
-            .status
-            .clone()
-            .filter(|_| self.phase == Phase::Open)?;
+        if self.phase != Phase::Open {
+            return None;
+        }
+        let text = self.layout.status.clone();
+        let controls = self.render_canvas_controls(cx);
+        if text.is_none() && controls.is_none() {
+            return None;
+        }
         let theme = cx.theme();
         Some(
             div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap_2()
                 .flex_shrink_0()
                 .px_3()
                 .py_0p5()
@@ -147,7 +154,8 @@ impl CustomEditorView {
                 .border_color(theme.border)
                 .text_xs()
                 .text_color(theme.muted_foreground)
-                .child(text)
+                .child(div().overflow_hidden().whitespace_nowrap().children(text))
+                .children(controls)
                 .into_any_element(),
         )
     }
@@ -195,7 +203,8 @@ impl CustomEditorView {
         &mut self,
         family: &SharedString,
         focused: bool,
-        cx: &Context<'_, Self>,
+        window: &Window,
+        cx: &mut Context<'_, Self>,
     ) -> AnyElement {
         let base = div()
             .id(("custom-editor-grid", self.doc_id.raw()))
@@ -217,6 +226,9 @@ impl CustomEditorView {
             Phase::Idle | Phase::Opening => {
                 return base.child(message("Opening…", cx)).into_any_element();
             }
+        }
+        if self.canvas.is_some() {
+            return self.render_canvas(base, window, cx);
         }
         self.fetch_visible(cx);
         let Some((_, char_width)) = self.char_width.clone() else {

@@ -337,6 +337,31 @@ fn scrolling_a_pdf(cx: &mut TestAppContext) {
     check("scrolling_a_pdf", &counts);
 }
 
+/// A canvas editor tab scrolled through fake pages: only the tab renders per step, and tiles
+/// arrive without blocking the scroll.
+// Not recorded in `perf-baseline.json` (macOS) yet: record it there with
+// `./scripts/perf-check.sh --update`, then drop this `cfg`.
+#[cfg(target_os = "linux")]
+#[gpui_kit::test]
+#[ignore = "run through scripts/perf-check.sh"]
+fn scrolling_a_canvas(cx: &mut TestAppContext) {
+    let harness = Harness::boot("scrolling_a_canvas", OpenFile::Main, cx);
+    harness.open_fake_canvas("scrolling_a_canvas", 20, cx);
+    let counts = harness.measure(cx, scroll_editor);
+    assert!(
+        counts.get("CustomEditorView").copied().unwrap_or(0) > 0,
+        "the scroll did not reach the canvas tab: {counts:?}"
+    );
+    let (on_screen, drawn) = harness.read_workspace(cx, |workspace, cx| {
+        crate::workspace::custom_editor::workspace::canvas_tiles_for_perf(workspace, cx)
+    });
+    assert!(
+        on_screen > 0 && drawn == on_screen,
+        "{drawn} of {on_screen} tiles on screen arrived"
+    );
+    check("scrolling_a_canvas", &counts);
+}
+
 /// Scrolls the editor down one step per frame.
 fn scroll_editor(cx: &mut TestAppContext, window: gpui_kit::AnyWindowHandle) {
     let mut window_cx = VisualTestContext::from_window(window, cx);

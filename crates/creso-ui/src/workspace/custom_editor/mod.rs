@@ -7,6 +7,7 @@
 
 mod actions;
 pub(crate) mod binary;
+mod canvas;
 mod geometry;
 mod input;
 mod keys;
@@ -269,6 +270,38 @@ impl CustomEditorTabs {
         );
         self.views.insert(doc_id, (view.clone(), subscription));
         Some(view)
+    }
+
+    /// A canvas tab of fake pages for `doc_id`, without an extension (render-count harness).
+    #[cfg(test)]
+    pub(crate) fn insert_fake_canvas_for_perf(
+        &mut self,
+        doc_id: DocumentId,
+        path: PathBuf,
+        pages: usize,
+        window: &Window,
+        cx: &mut Context<'_, CresoWorkspace>,
+    ) -> Entity<CustomEditorView> {
+        let program = creso_extensions::session::SessionProgram::from_binary(Vec::new());
+        let editors = Arc::new(ExtensionEditors::new(
+            0,
+            "perf.canvas",
+            program,
+            &[],
+            Arc::clone(&self.registry),
+        ));
+        let view = cx.new(|cx| {
+            let mut view = CustomEditorView::new(doc_id, path, editors, "canvas".into(), cx);
+            let page = creso_extensions::editors::PageSize {
+                width: 1200,
+                height: 1600,
+            };
+            view.open_fake_canvas_for_perf(vec![page; pages], Arc::new(canvas::FakeTiles), cx);
+            view
+        });
+        let subscription = cx.subscribe_in(&view, window, |_, _, _: &CustomEditorEvent, _, _| {});
+        self.views.insert(doc_id, (view.clone(), subscription));
+        view
     }
 
     /// Forgets a tab; its handle is released and the session ends with the last tab.

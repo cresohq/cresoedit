@@ -15,12 +15,12 @@ use crate::workspace::CresoWorkspace;
 
 thread_local! {
     /// Images released where no app context was at hand; dropped from the atlas on the next
-    /// PDF render.
+    /// PDF or canvas editor render.
     static RETIRED: RefCell<Vec<Arc<RenderImage>>> = const { RefCell::new(Vec::new()) };
 }
 
 /// Removes images from every window's GPU atlas after the current update.
-pub(super) fn drop_images(images: Vec<Arc<RenderImage>>, cx: &mut App) {
+pub(crate) fn drop_images(images: Vec<Arc<RenderImage>>, cx: &mut App) {
     if images.is_empty() {
         return;
     }
@@ -32,18 +32,18 @@ pub(super) fn drop_images(images: Vec<Arc<RenderImage>>, cx: &mut App) {
 }
 
 /// Keeps images for [`drop_retired`] (used from `Drop`).
-pub(super) fn retire_images(images: Vec<Arc<RenderImage>>) {
+pub(crate) fn retire_images(images: Vec<Arc<RenderImage>>) {
     if !images.is_empty() {
         RETIRED.with(|retired| retired.borrow_mut().extend(images));
     }
 }
 
-pub(super) fn has_retired() -> bool {
+pub(crate) fn has_retired() -> bool {
     RETIRED.with(|retired| !retired.borrow().is_empty())
 }
 
 /// Drops retired images from the atlas.
-pub(super) fn drop_retired(cx: &mut App) {
+pub(crate) fn drop_retired(cx: &mut App) {
     let images = RETIRED.with(|retired| std::mem::take(&mut *retired.borrow_mut()));
     drop_images(images, cx);
 }

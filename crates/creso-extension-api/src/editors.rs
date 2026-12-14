@@ -15,6 +15,11 @@
 //!   and answer with a [`Layout`].
 //! - Closing the tab releases the handle ([`crate::session::Service::release`]).
 //!
+//! An editor with `surface = "canvas"` ([`Surface::Canvas`]) draws pictures instead of rows: its
+//! [`Layout::canvas`] gives the document size, [`method::TILE`] with [`TileParams`] asks for
+//! tiles, pointer input arrives as [`Input::Pointer`], and [`Effect::canvas`] names regions to
+//! draw again and [`Overlay`] shapes the host draws above the tiles.
+//!
 //! By default the package owns the content, its undo history and the file. With
 //! `text_buffer = true` the host owns all three. Return a provisional layout on open,
 //! consume [`method::TEXT`] updates, and propose edits through [`Effect::transaction`].
@@ -54,6 +59,8 @@ pub mod method {
     pub const SAVE: &str = "editor.save";
     /// Read the file again: no parameters → [`super::Layout`].
     pub const RELOAD: &str = "editor.reload";
+    /// Draw part of a canvas: [`super::TileParams`] → [`super::Tile`].
+    pub const TILE: &str = "editor.tile";
 }
 
 /// Parameters of [`method::OPEN`]. The request's handle names the document from now on.
@@ -79,10 +86,15 @@ pub struct Layout {
     /// Leave unset for host-owned text buffers and editors without recovery.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recovery_format: Option<String>,
-    /// Number of rows.
+    /// Number of rows (unused by canvas editors).
+    #[serde(default)]
     pub rows: u64,
-    /// Columns from left to right. At most [`MAX_COLUMNS`].
+    /// Columns from left to right. At most [`MAX_COLUMNS`]; none for a canvas.
+    #[serde(default)]
     pub columns: Vec<Column>,
+    /// The document size of a canvas editor (`surface = "canvas"`); `None` for a grid.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub canvas: Option<Canvas>,
     /// Width of the row header column in characters; `0` hides it.
     #[serde(default)]
     pub row_header_width: u16,
@@ -448,6 +460,19 @@ pub enum Input {
     /// The host moved the cursor or selection (sent only with [`Layout::selection_events`]
     /// and without [`Layout::own_navigation`]); the new selection is in [`InputParams`].
     Select,
+    /// A press, drag or release of the left button on a canvas (canvas editors only).
+    Pointer {
+        /// What the pointer did.
+        action: PointerAction,
+        /// Where, in page coordinates.
+        point: CanvasPoint,
+        /// 1 for a click, 2 for a double click (on [`PointerAction::Down`]).
+        #[serde(default)]
+        count: u8,
+        /// Modifiers held.
+        #[serde(default)]
+        modifiers: Modifiers,
+    },
 }
 
 /// Parameters of [`method::SAVE`].
@@ -523,9 +548,12 @@ pub struct Effect {
     /// Proposed changes for a host-owned text buffer, only in answer to input.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transaction: Option<Transaction>,
-    /// Rows to fetch again.
+    /// Rows to fetch again; [`Changed::All`] also draws every canvas tile again.
     #[serde(default)]
     pub changed: Changed,
+    /// Regions to draw again and overlay shapes of a canvas.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub canvas: Option<CanvasUpdate>,
     /// New layout, when the size, columns or tools changed.
     #[serde(default)]
     pub layout: Option<Layout>,
@@ -555,85 +583,14 @@ pub fn valid_text(text: &str) -> bool {
     text.len() <= MAX_TEXT && !text.contains(['\n', '\r'])
 }
 
-impl Layout {
-    /// Checks the limits of this layout.
-    ///
-    /// # Errors
-    /// Names the first broken rule.
-    pub fn validate(&self) -> Result<(), &'static str> {
-        if self
-            .recovery_format
-            .as_deref()
-            .is_some_and(|id| !crate::session::valid_name(id))
-        {
-            return Err("invalid recovery format");
-        }
-        if self.columns.is_empty() || self.columns.len() > MAX_COLUMNS {
-            return Err("a layout needs between 1 and 256 columns");
-        }
-        if self.toolbar.len() > MAX_TOOLS {
-            return Err("too many toolbar items");
-        }
-        if self
-            .columns
-            .iter()
-            .any(|column| column.width == 0 || !valid_text(&column.title))
-        {
-            return Err("invalid column");
-        }
-        let mut ids = std::collections::HashSet::new();
-        if self.toolbar.iter().any(|tool| {
-            tool.id.is_empty()
-                || tool.label.trim().is_empty()
-                || !valid_text(&tool.label)
-                || !valid_text(&tool.id)
-                || tool
-                    .prompt
-                    .as_ref()
-                    .is_some_and(|prompt| !valid_text(&prompt.placeholder))
-                || !ids.insert(tool.id.as_str())
-        }) {
-            return Err("invalid or duplicate toolbar item");
-        }
-        if self.status.as_deref().is_some_and(|text| !valid_text(text)) {
-            return Err("invalid status text");
-        }
-        let mut shortcuts = std::collections::HashSet::new();
-        if self
-            .toolbar
-            .iter()
-            .filter_map(|tool| tool.prompt.as_ref()?.shortcut)
-            .any(|shortcut| !shortcuts.insert(shortcut))
-        {
-            return Err("two toolbar items claim the same shortcut");
-        }
-        Ok(())
-    }
-}
+mod canvas;
+mod validate;
 
-impl Rows {
-    /// Checks the limits of this answer to a request for `requested` rows.
-    ///
-    /// # Errors
-    /// Names the first broken rule.
-    pub fn validate(&self, requested: u32) -> Result<(), &'static str> {
-        if self.rows.len() > requested as usize || self.rows.len() > MAX_ROWS {
-            return Err("more rows than requested");
-        }
-        let valid = self.rows.iter().all(|row| {
-            row.cells.len() <= MAX_COLUMNS
-                && row.header.as_deref().is_none_or(valid_text)
-                && row.cells.iter().all(|cell| {
-                    valid_text(&cell.text) && cell.edit_text.as_deref().is_none_or(valid_text)
-                })
-        });
-        if valid {
-            Ok(())
-        } else {
-            Err("invalid row text")
-        }
-    }
-}
+pub use canvas::{
+    Canvas, CanvasPoint, CanvasUpdate, MAX_COORDINATE, MAX_LABEL, MAX_OVERLAYS, MAX_PAGES,
+    MAX_REDRAW, MAX_SIDE, MAX_TILE_BYTES, MAX_TILE_SIDE, Overlay, PageSize, PointerAction, Region,
+    Surface, Tile, TileFormat, TileParams,
+};
 
 #[cfg(test)]
 mod tests;

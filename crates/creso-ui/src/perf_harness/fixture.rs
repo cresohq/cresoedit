@@ -311,6 +311,21 @@ impl Harness {
         cx.run_until_parked();
     }
 
+    /// Opens the project's `picture.ppm` as a canvas tab of `pages` fake pages, focused, and
+    /// lets its first tiles arrive.
+    pub(super) fn open_fake_canvas(&self, scenario: &str, pages: usize, cx: &TestAppContext) {
+        let path = sandbox_home()
+            .join("projects")
+            .join(scenario)
+            .join("picture.ppm");
+        self.update_workspace(cx, |workspace, window, cx| {
+            crate::workspace::custom_editor::workspace::open_fake_canvas_for_perf(
+                workspace, path, pages, window, cx,
+            );
+        });
+        cx.run_until_parked();
+    }
+
     /// Text of the focused editor.
     pub(super) fn focused_text(&self, cx: &TestAppContext) -> String {
         self.read_workspace(cx, |workspace, cx| {
@@ -383,6 +398,10 @@ fn write_project(project: &Path) -> PathBuf {
     write(
         &project.join("paper.pdf"),
         "%PDF-1.7\n% replaced by a fake document\n",
+    );
+    write(
+        &project.join("picture.ppm"),
+        "P3\n% replaced by a fake canvas\n",
     );
     git(project, &["init", "--quiet", "--initial-branch=main"]);
     git(project, &["add", "."]);

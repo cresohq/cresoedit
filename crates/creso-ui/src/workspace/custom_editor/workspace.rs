@@ -72,6 +72,36 @@ pub(crate) fn render_document(ws: &CresoWorkspace, doc_id: DocumentId, cx: &App)
     )
 }
 
+/// Opens `path` as a canvas tab of `pages` fake pages and focuses it (render-count harness).
+#[cfg(test)]
+pub(crate) fn open_fake_canvas_for_perf(
+    ws: &mut CresoWorkspace,
+    path: PathBuf,
+    pages: usize,
+    window: &mut Window,
+    cx: &mut Context<'_, CresoWorkspace>,
+) {
+    let Ok(doc) = Document::from_custom_file(DocumentId::new(0), path.clone()) else {
+        return;
+    };
+    let doc_id = ws.register_doc_in_focused_pane(doc, false, false, window, cx);
+    let view = ws
+        .extensions
+        .custom_editors
+        .insert_fake_canvas_for_perf(doc_id, path, pages, window, cx);
+    let handle = view.read(cx).focus_handle(cx);
+    handle.focus(window, cx);
+    cx.notify();
+}
+
+/// Tiles on screen in the focused canvas tab and how many had pixels (render-count harness).
+#[cfg(test)]
+pub(crate) fn canvas_tiles_for_perf(ws: &CresoWorkspace, cx: &App) -> (usize, usize) {
+    ws.active_focused_doc_id()
+        .and_then(|id| ws.extensions.custom_editors.view(id))
+        .map_or((0, 0), |view| view.read(cx).canvas_tiles_for_perf())
+}
+
 /// Saves a custom editor tab in place, unless another program changed the file.
 pub(crate) fn save_in_place(
     ws: &mut CresoWorkspace,

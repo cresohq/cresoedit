@@ -11,9 +11,12 @@ use std::time::Duration;
 
 use creso_extension_api::editors::{self, InputParams, OpenParams, RowsParams, SaveParams, method};
 pub use creso_extension_api::editors::{
-    Align, Cell, CellText, Changed, Column, Effect, Input, Layout, Modifiers, Prompt, Replacement,
-    Row, Rows, Selection, Shortcut, Style, TextUpdate, Tone, Tool, Transaction,
+    Align, Canvas, CanvasPoint, CanvasUpdate, Cell, CellText, Changed, Column, Effect, Input,
+    Layout, Modifiers, Overlay, PageSize, PointerAction, Prompt, Region, Replacement, Row, Rows,
+    Selection, Shortcut, Style, Surface, TextUpdate, TileFormat, Tone, Tool, Transaction,
 };
+mod canvas;
+pub use canvas::{MAX_SCALE, MIN_SCALE, TilePixels, TileRequest, decode as decode_tile};
 mod recovery;
 pub use recovery::Recovery;
 mod text;
@@ -55,6 +58,9 @@ pub struct EditorContribution {
     /// Opens matching files by default. Otherwise it is only offered in **Open With**.
     #[serde(default = "default_true")]
     pub default: bool,
+    /// What the tab shows: a grid of rows (default) or a canvas of tiles.
+    #[serde(default)]
+    pub surface: Surface,
 }
 
 const fn default_true() -> bool {
@@ -69,6 +75,9 @@ impl EditorContribution {
     pub fn validate(&self) -> Result<(), String> {
         if self.binary && self.text_buffer {
             return Err("a text buffer editor cannot open binary files".into());
+        }
+        if self.text_buffer && self.surface == Surface::Canvas {
+            return Err("a text buffer editor cannot draw a canvas".into());
         }
         if !creso_extension_api::session::valid_name(&self.id) {
             return Err(format!("invalid editor id “{}”", self.id));
@@ -195,6 +204,8 @@ impl ExtensionEditors {
         let document = OpenDocument {
             recovery: None,
             text_buffer: contribution.text_buffer,
+            canvas: contribution.surface == Surface::Canvas,
+            tiles: canvas::TileFiles::default(),
             session,
             handle,
             busy: Mutex::new(()),
@@ -205,7 +216,7 @@ impl ExtensionEditors {
             path: path.to_owned(),
         };
         let layout: Layout = document.request(method::OPEN, &params, FILE_DEADLINE)?;
-        validate_layout(&layout)?;
+        document.check_layout(&layout)?;
         Ok((document, layout))
     }
 }
@@ -215,6 +226,9 @@ impl ExtensionEditors {
 pub struct OpenDocument {
     recovery: Option<Recovery>,
     text_buffer: bool,
+    /// Draws tiles instead of rows (`surface = "canvas"`).
+    canvas: bool,
+    tiles: canvas::TileFiles,
     session: Arc<Session>,
     handle: ResourceHandle,
     /// Input is applied one at a time, in order.
@@ -225,6 +239,21 @@ impl OpenDocument {
     /// Keep a cheap reference in the tab across process loss. Holds no process or handle.
     pub fn recovery(&self) -> Option<Recovery> {
         self.recovery.clone()
+    }
+
+    /// Whether the document draws tiles instead of rows.
+    pub const fn is_canvas(&self) -> bool {
+        self.canvas
+    }
+
+    /// Checks `layout` and that it matches the editor's surface.
+    pub(super) fn check_layout(&self, layout: &Layout) -> Result<(), ExtensionError> {
+        validate_layout(layout)?;
+        if layout.canvas.is_some() == self.canvas {
+            Ok(())
+        } else {
+            Err(invalid("the layout does not match the editor's surface"))
+        }
     }
 
     /// The channel closes when this document or its process ends. Subscribe once per tab.
@@ -310,7 +339,7 @@ impl OpenDocument {
         if effect.transaction.is_some() && !self.text_buffer {
             return Err(invalid("unexpected text transaction"));
         }
-        validate_effect(&effect)?;
+        self.check_effect(&effect)?;
         if let (Some(journal), Some(action)) = (&self.recovery, &effect.recovery) {
             journal.record(params, action)?;
         }
@@ -333,7 +362,7 @@ impl OpenDocument {
             journal.check_save(path)?;
         }
         let effect: Effect = self.request(method::SAVE, &params, FILE_DEADLINE)?;
-        validate_effect(&effect)?;
+        self.check_effect(&effect)?;
         if let Some(journal) = &self.recovery {
             journal.saved(path);
         }
@@ -351,7 +380,7 @@ impl OpenDocument {
         let _turn = self.busy.lock().unwrap_or_else(PoisonError::into_inner);
         let layout: Layout =
             self.request(method::RELOAD, &serde_json::Value::Null, FILE_DEADLINE)?;
-        validate_layout(&layout)?;
+        self.check_layout(&layout)?;
         if let Some(journal) = &self.recovery {
             journal.reset()?;
         }
@@ -373,10 +402,22 @@ fn validate_layout(layout: &Layout) -> Result<(), ExtensionError> {
     layout.validate().map_err(invalid)
 }
 
-fn validate_effect(effect: &Effect) -> Result<(), ExtensionError> {
-    if let Some(layout) = &effect.layout {
-        validate_layout(layout)?;
+impl OpenDocument {
+    fn check_effect(&self, effect: &Effect) -> Result<(), ExtensionError> {
+        if let Some(layout) = &effect.layout {
+            self.check_layout(layout)?;
+        }
+        if let Some(update) = &effect.canvas {
+            if !self.canvas {
+                return Err(invalid("canvas update for a grid editor"));
+            }
+            update.validate().map_err(invalid)?;
+        }
+        validate_effect(effect)
     }
+}
+
+fn validate_effect(effect: &Effect) -> Result<(), ExtensionError> {
     let text_ok = [&effect.status, &effect.message, &effect.prompt_message]
         .into_iter()
         .flatten()
@@ -405,6 +446,7 @@ mod tests {
             binary,
             text_buffer: false,
             default: true,
+            surface: super::Surface::Grid,
         }
     }
 
@@ -423,6 +465,11 @@ mod tests {
         let mut bad_id = editor(&["csv"], false);
         bad_id.id = "has space".into();
         assert!(bad_id.validate().is_err());
+        let mut canvas = editor(&["ppm"], false);
+        canvas.surface = super::Surface::Canvas;
+        assert_eq!(canvas.validate(), Ok(()));
+        canvas.text_buffer = true;
+        assert!(canvas.validate().is_err());
     }
 
     #[test]

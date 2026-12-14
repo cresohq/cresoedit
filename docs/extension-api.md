@@ -257,7 +257,7 @@ A new session first receives `Visibility` for each visible view, plus the curren
 
 ## Custom editors
 
-A package can open files in its own editor tab. CresoEdit draws a grid of rows and columns from data the package returns. By default the package owns the file, edits and undo. A [text buffer editor](#text-buffer-editors) shares them with the text editor. Try [Env Editor](../crates/creso-extension-api/examples/env_editor/main.rs) with its [manifest](../crates/creso-extension-api/examples/env_editor/extension.toml).
+A package can open files in its own editor tab. CresoEdit draws a grid of rows and columns from data the package returns, or [a canvas of tiles](#canvas-editors) the package draws. By default the package owns the file, edits and undo. A [text buffer editor](#text-buffer-editors) shares them with the text editor. Try [Env Editor](../crates/creso-extension-api/examples/env_editor/main.rs) with its [manifest](../crates/creso-extension-api/examples/env_editor/extension.toml).
 
 ```sh
 cargo build --locked -p creso-extension-api --example env_editor
@@ -291,6 +291,7 @@ Files with a matching extension open in the first default editor; files that loo
 | `editor.save` | `SaveParams { path }`: the tab's path, or the new one for Save As | `Effect` |
 | `editor.reload` | none; the file changed on disk and the tab has no edits | `Layout` |
 | `editor.restore` | `RestoreParams { steps }` on a fresh handle, only for editors supporting recovery | `Layout` |
+| `editor.tile` | `TileParams { page, scale, x, y, width, height, path }`, only for [canvas editors](#canvas-editors) | `Tile { format }` |
 
 CresoEdit asks only for the rows on screen, in pages of 64, and caches up to 48 pages, so a document may have millions of rows. After an `Effect` with `changed`, it drops the cached rows that changed and asks again. Inputs are sent one at a time, in order, with the selection at that moment.
 
@@ -312,6 +313,34 @@ CresoEdit asks only for the rows on screen, in pages of 64, and caches up to 48 
 4. On recovery, `editor.open` supplies the original file or a private temporary copy if it was replaced. Open it immediately and retain its contents or file descriptor. The host then sends ordered batches of up to 256 steps via `editor.restore`. Apply each `RestoreStep::Edit` in memory. Treat `Saved` as a history marker. If it contains a path, adopt that file for future conflict checks. **Never write files, change the clipboard or repeat external actions during restore.** Reject inconsistent edits. Return the resulting layout, including the same format, after each batch.
 
 The host discards failed handles and retains the journal for a retry. If another program replaced or removed the saved version, use **Save As** to keep both versions. If the original bytes were rewritten in place, the host refuses to apply edits to different content. See the [Hex Editor](../extensions/hex-editor/src/recovery.rs) and [Creso Tables](../extensions/tables/src/workbook/recovery.rs) examples.
+
+### Canvas editors
+
+A canvas editor draws pictures instead of rows: images, diagrams, rendered previews. The package draws the visible part as tiles; CresoEdit scrolls, zooms (pinch, ⌘+ and ⌘−, ⌘0 for the starting view, or the zoom buttons in the tab's status line, including **Fit Width** and **Fit Page**) and composes the tiles. Try [PPM Viewer](../crates/creso-extension-api/examples/ppm_viewer/main.rs) with its [manifest](../crates/creso-extension-api/examples/ppm_viewer/extension.toml):
+
+```sh
+cargo build --locked -p creso-extension-api --example ppm_viewer
+python3 scripts/package-addon.py \
+  crates/creso-extension-api/examples/ppm_viewer/extension.toml \
+  target/addons --native target/debug/examples/ppm_viewer
+```
+
+Install the ZIP and open a `.ppm` file. Drag to select a rectangle: CresoEdit draws it while the mouse moves and the status line shows its size. Copy puts `x y width height` on the clipboard and Escape clears it. Run its tests with `cargo test --locked -p creso-extension-api --example ppm_viewer`.
+
+```toml
+[[editors]]
+id = "ppm"
+title = "PPM Viewer"
+extensions = ["ppm"]
+surface = "canvas"       # default "grid"; a canvas cannot be a text buffer editor
+```
+
+1. **Size.** `editor.open` and `editor.reload` return a `Layout` with `canvas` and no columns: `{"width": 640, "height": 480}` for one page, or `{"pages": [{"width": 612, "height": 792}, …]}` for pages that CresoEdit stacks from top to bottom (up to 10 000 pages, sides up to 2^20 logical pixels). Toolbar, status, `dirty`, `read_only` and `recovery_format` work as for grids. A new `canvas` in an `Effect`'s layout changes the size; every tile is drawn again.
+2. **Tiles.** `editor.tile` sends `TileParams { page, scale, x, y, width, height, path }`. `scale` is pixels per logical pixel (the zoom times the display's scale factor), and `x, y, width, height` are a rectangle in pixels of the page drawn at that scale, at most 1024 × 1024. Write exactly that rectangle to `path`, a file owned by CresoEdit, as a PNG or as raw RGBA (`width × height × 4` bytes, rows from the top, alpha not premultiplied), at most 4 MiB, and answer `Tile { format: "png" | "rgba" }`. CresoEdit deletes the file. A tile may take up to ten seconds; it runs beside input, not after it.
+3. **Caching.** CresoEdit asks only for the tiles on screen and one screen ahead in the scroll direction, at most four at a time, and keeps up to 64 MiB of decoded tiles per tab (twice the tiles on screen on displays that need more), dropping the least recently shown first. Until a tile arrives, its page shows a placeholder; after a zoom, the tiles of the previous zoom are stretched until the new ones arrive. Answers for an older revision or zoom are dropped. A tile whose request failed is asked for again only after the next change or zoom. A tab that is not visible asks for nothing.
+4. **Input.** A press, drag and release of the left button arrive as `pointer` with `action` (`down`, `drag`, `up`), `point` (`page`, `x`, `y` in logical pixels of the page; a drag stays on the page it started on, also outside it), `count` (2 for a double click) and modifiers. Drags waiting for the extension are combined, so only the newest point is sent. Every key, typed text, toolbar button, Copy, Cut, Paste, Undo, Redo and Select All goes to the package as for grids with `own_navigation`; `read_only` documents get no editing keys.
+5. **Changes.** An `Effect` can set `canvas.redraw` to regions (`page`, `x`, `y`, `width`, `height` in logical pixels, at most 256) whose tiles CresoEdit asks for again, showing the old ones until the new ones arrive; `changed: "all"` redraws everything. `canvas.overlays` replaces the shapes CresoEdit draws above the tiles, up to 512: `rect` (a region with `filled`), `line` (`from` and `to` as `[x, y]`) and `label` (one line of up to 256 bytes at `x`, `y`), each with a theme `tone`; coordinates stay within ±4 194 304 logical pixels of the page's corner. Use overlays for selections and handles: they follow the pointer without drawing a tile. Opening and reloading start without overlays.
+6. **Saving** goes through `editor.save` with the same conflict checks and [recovery](#recovering-file-edits) as grid editors; recorded inputs include `pointer`.
 
 ### Text buffer editors
 

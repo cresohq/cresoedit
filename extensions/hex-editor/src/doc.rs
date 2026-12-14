@@ -106,6 +106,7 @@ impl HexDoc {
             own_save_conflicts: true,
             read_only: false,
             selection_events: false,
+            canvas: None,
         }
     }
 

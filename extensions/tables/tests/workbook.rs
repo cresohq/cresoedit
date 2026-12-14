@@ -93,6 +93,7 @@ fn editors() -> std::io::Result<ExtensionEditors> {
             text_buffer: false,
             binary: false,
             default: true,
+            surface: creso_extensions::editors::Surface::Grid,
         }],
         Arc::new(SessionRegistry::default()),
     )
