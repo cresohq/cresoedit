@@ -5,8 +5,10 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use creso_core::{DocumentId, Rope};
-use creso_extension_api::language::{Hover, Report};
-use creso_extensions::language_tools::{DocumentInfo, LanguageTools, Update};
+use creso_extension_api::language::{CompletionItem, Hover, Report};
+use creso_extensions::language_tools::{
+    CompletionRequest, DocumentInfo, FormatRequest, LanguageTools, Update,
+};
 use gpui_kit::{BackgroundExecutor, Task};
 
 /// Work for an extension's queue.
@@ -40,6 +42,17 @@ pub(super) enum Command {
         revision: u64,
         offset: usize,
         reply: async_channel::Sender<Option<Hover>>,
+    },
+    /// Completions; skipped or cancelled once the UI drops the reply's receiver.
+    Complete {
+        request: CompletionRequest,
+        text: Rope,
+        reply: async_channel::Sender<Vec<CompletionItem>>,
+    },
+    /// Formatting: the new text, `None` when nothing changes, or why it failed.
+    Format {
+        request: Box<FormatRequest>,
+        reply: async_channel::Sender<Result<Option<String>, String>>,
     },
 }
 
@@ -135,6 +148,28 @@ fn run(tools: &LanguageTools, command: Command) -> Option<Event> {
                 .ok()
                 .flatten();
             let _ = reply.try_send(hover);
+            return None;
+        }
+        Command::Complete {
+            request,
+            text,
+            reply,
+        } => {
+            if !reply.is_closed() {
+                let items = tools
+                    .complete(&request, &text, || !reply.is_closed())
+                    .inspect_err(|error| tracing::debug!(%error, "language tool completion failed"))
+                    .unwrap_or_default();
+                let _ = reply.try_send(items);
+            }
+            return None;
+        }
+        Command::Format { request, reply } => {
+            // The UI gave up waiting (timeout): skip the request.
+            if !reply.is_closed() {
+                let result = tools.format(&request).map_err(|error| error.to_string());
+                let _ = reply.try_send(result);
+            }
             return None;
         }
     };

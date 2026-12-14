@@ -152,6 +152,8 @@ impl CresoWorkspace {
             });
         }
         self.sync_bracket_colors(doc_id, cx);
+        // Extension tools match by language too.
+        crate::language_tools::path_changed(self, doc_id, cx);
         self.set_info(format!("Language: {}", next_lang.display_name()));
         cx.notify();
     }

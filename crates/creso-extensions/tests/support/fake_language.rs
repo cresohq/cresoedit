@@ -1,13 +1,14 @@
 //! A language tool for the tests: mirrors full-text documents and reports every `TODO` with a fix
 //! that replaces it by `DONE`. Hovers answer with the offset. Opening a file named `crash.txt`
-//! ends the process.
+//! ends the process. Completions offer `TODO` and `DONE` for the word before the cursor (after
+//! 1 s for `slow.txt`); formatting removes trailing spaces.
 
 use std::collections::HashMap;
 
 use creso_extension_api::editors::Replacement;
 use creso_extension_api::language::{
-    self, ChangedParams, Diagnostic, Fix, Hover, HoverParams, OpenedParams, Report, Severity,
-    method,
+    self, ChangedParams, CompleteParams, CompletionItem, Completions, Diagnostic, Fix,
+    FormatParams, Formatted, Hover, HoverParams, OpenedParams, Report, Severity, method,
 };
 use creso_extension_api::session::{self, Context, Handle, Incoming, Reply, Service};
 
@@ -44,8 +45,47 @@ fn params<T: serde::de::DeserializeOwned>(request: &Incoming) -> Result<T, Reply
     serde_json::from_value(request.params.clone()).map_err(|error| Reply::Error(error.to_string()))
 }
 
+fn complete(params: &CompleteParams) -> Completions {
+    if params.path.ends_with("slow.txt") {
+        std::thread::sleep(std::time::Duration::from_secs(1));
+    }
+    let before = params
+        .line
+        .get(..params.offset - params.line_start)
+        .unwrap_or_default();
+    let word = before
+        .rsplit(|c: char| !c.is_alphanumeric())
+        .next()
+        .unwrap_or_default();
+    let items = ["TODO", "DONE"]
+        .into_iter()
+        .filter(|label| label.starts_with(word))
+        .map(|label| CompletionItem {
+            detail: Some(format!(
+                "revision-free {}",
+                params.trigger.as_deref().unwrap_or("-")
+            )),
+            insert: Some(format!("{label}()")),
+            cursor: Some(label.len() + 1),
+            ..CompletionItem::new(label)
+        })
+        .collect();
+    Completions { items }
+}
+
+fn format(params: &FormatParams) -> Option<Formatted> {
+    let trimmed: Vec<&str> = params.text.split('\n').map(str::trim_end).collect();
+    let text = trimmed.join("\n");
+    (text != params.text).then(|| Formatted::text(text))
+}
+
 impl Lint {
     fn handle(&mut self, request: &Incoming) -> Result<Reply, Reply> {
+        match request.method.as_str() {
+            method::COMPLETE => return Ok(reply(&complete(&params(request)?))),
+            method::FORMAT => return Ok(reply(&format(&params(request)?))),
+            _ => {}
+        }
         let handle = request
             .handle
             .ok_or_else(|| Reply::Error("no handle".into()))?;
@@ -102,7 +142,12 @@ impl Service for Lint {
 
 fn main() -> std::io::Result<()> {
     session::serve(
-        &[language::CAPABILITY, language::HOVER_CAPABILITY],
+        &[
+            language::CAPABILITY,
+            language::HOVER_CAPABILITY,
+            language::COMPLETION_CAPABILITY,
+            language::FORMATTING_CAPABILITY,
+        ],
         Lint::default(),
     )
 }

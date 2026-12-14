@@ -61,6 +61,8 @@ pub(crate) enum FormatProblem {
     Unsupported(&'static str),
     /// The language addon is not installed.
     AddonMissing(&'static str),
+    /// Several extension formatters handle the language, and the user has not picked one.
+    Choose(&'static str),
     /// The formatter tool could not format the buffer.
     Tool {
         tool: &'static str,
@@ -103,6 +105,7 @@ impl FormatProblem {
         match self {
             Self::Unsupported(_) => "unsupported",
             Self::AddonMissing(_) => "addon",
+            Self::Choose(_) => "choose",
             Self::Tool { tool, .. } => tool,
         }
     }
@@ -113,6 +116,9 @@ impl FormatProblem {
             Self::Unsupported(language) => format!("no formatter for {language}"),
             Self::AddonMissing(language) => {
                 format!("install {language} from Settings → Languages")
+            }
+            Self::Choose(language) => {
+                format!("pick a {language} formatter in Settings → Editor → Formatters")
             }
             Self::Tool { tool, kind } => match kind {
                 ToolProblem::Missing => format!("{tool} not found"),
@@ -197,6 +203,9 @@ pub(crate) fn plan_outcome(
             FormatResult::Failed(FormatProblem::AddonMissing(language)) => FormatMessage::Info(
                 format!("Install {language} from Settings → Languages to format this file"),
             ),
+            FormatResult::Failed(FormatProblem::Choose(language)) => FormatMessage::Info(format!(
+                "Several extensions format {language}: pick one in Settings → Editor → Formatters"
+            )),
             FormatResult::Failed(_) => FormatMessage::Error,
         }
     } else {

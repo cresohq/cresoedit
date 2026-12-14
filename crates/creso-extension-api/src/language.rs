@@ -24,13 +24,22 @@
 //! The host applies a fix as one undo step, and only while the text is still at the revision
 //! the fix was reported for.
 //!
+//! Tools may also offer completions and format documents: see [`assist`].
+//!
 //! All ranges and offsets are UTF-8 byte offsets; both ends must be character boundaries.
+
+pub mod assist;
 
 use std::ops::Range;
 
 use serde::{Deserialize, Serialize};
 
 use crate::editors::Replacement;
+
+pub use self::assist::{
+    COMPLETION_CAPABILITY, CompleteParams, CompletionItem, Completions, FORMATTING_CAPABILITY,
+    FormatParams, Formatted,
+};
 
 /// Capability name in the session handshake; every language tool supports it.
 pub const CAPABILITY: &str = "language.diagnostics";
@@ -65,6 +74,11 @@ pub mod method {
     pub const CLOSED: &str = "language.closed";
     /// Text for a position: [`super::HoverParams`] → `null` or [`super::Hover`].
     pub const HOVER: &str = "language.hover";
+    /// Completions at the cursor: [`super::CompleteParams`] → `null` or
+    /// [`super::Completions`].
+    pub const COMPLETE: &str = "language.complete";
+    /// Format the document: [`super::FormatParams`] → `null` or [`super::Formatted`].
+    pub const FORMAT: &str = "language.format";
 }
 
 /// What text a tool receives, from its `text` field in the manifest.
@@ -284,19 +298,27 @@ impl Fix {
         if self.edits.is_empty() || self.edits.len() > MAX_FIX_EDITS {
             return Err("invalid number of fix edits");
         }
-        let mut previous: Option<&Range<usize>> = None;
-        for edit in &self.edits {
-            if !valid_range(&edit.range, length)
-                || previous.is_some_and(|prev| {
-                    prev.end > edit.range.start || prev.start == edit.range.start
-                })
-            {
-                return Err("invalid fix edit range");
-            }
-            previous = Some(&edit.range);
+        if valid_edits(&self.edits, length) {
+            Ok(())
+        } else {
+            Err("invalid fix edit range")
         }
-        Ok(())
     }
+}
+
+/// Checks that `edits` are disjoint, start in increasing order and lie within `length` bytes.
+fn valid_edits(edits: &[Replacement], length: usize) -> bool {
+    let mut previous: Option<&Range<usize>> = None;
+    for edit in edits {
+        if !valid_range(&edit.range, length)
+            || previous
+                .is_some_and(|prev| prev.end > edit.range.start || prev.start == edit.range.start)
+        {
+            return false;
+        }
+        previous = Some(&edit.range);
+    }
+    true
 }
 
 const fn valid_range(range: &Range<usize>, length: usize) -> bool {

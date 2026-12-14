@@ -10238,6 +10238,7 @@ mod tests {
                             assert_eq!(range, 2..4);
                             (item.label == "fo").then(|| CompletionInsertion {
                                 text: "for a in b {\n  }".into(),
+                                range: None,
                                 selections: vec![6..7, 11..12],
                             })
                         }));
@@ -10263,6 +10264,48 @@ mod tests {
             (first.start_byte, first.old_end_byte, first.new_end_byte),
             (2, 4, 2 + "for a in b {\n  }".len())
         );
+    }
+
+    /// CresoEdit patch: a host insertion may replace its own range instead of
+    /// the completed one; an invalid range falls back to the completed range.
+    #[gpui::test]
+    fn completion_insert_handler_replaces_its_own_range(cx: &mut TestAppContext) {
+        use crate::input::{CompletionInsertion, EditorState};
+
+        cx.update(crate::init);
+        let mut editor = None;
+        let window = cx.open_window(size(px(400.), px(100.)), |window, cx| {
+            editor = Some(cx.new(|cx| EditorState::new(window, cx).default_value("a.fo x")));
+            gpui::EmptyView
+        });
+        let editor = editor.unwrap();
+        window
+            .update(cx, |_, window, cx| {
+                editor.update(cx, |state, cx| {
+                    state.extras.lsp.completion_insert_handler =
+                        Some(Rc::new(|item, _, _| {
+                            Some(CompletionInsertion {
+                                text: "foo()".into(),
+                                range: Some(if item.label == "ok" { 0..4 } else { 2..99 }),
+                                selections: vec![4..4],
+                            })
+                        }));
+                    let ok = lsp_types::CompletionItem {
+                        label: "ok".into(),
+                        ..Default::default()
+                    };
+                    state.insert_completion(&ok, 2..4, window, cx);
+                    assert_eq!(state.value(), "foo() x");
+                    state.undo(&Undo, window, cx);
+                    let bad = lsp_types::CompletionItem {
+                        label: "bad".into(),
+                        ..Default::default()
+                    };
+                    state.insert_completion(&bad, 2..4, window, cx);
+                    assert_eq!(state.value(), "a.foo() x");
+                });
+            })
+            .unwrap();
     }
 
     #[gpui::test]

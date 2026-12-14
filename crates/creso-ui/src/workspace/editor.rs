@@ -38,6 +38,7 @@ pub(super) struct EditorCompletionHooks {
     pub(super) dismiss: crate::completion::CompletionDismissGuard,
     pub(super) snippet_session: crate::snippets::SnippetSessionHandle,
     pub(super) snippets: crate::snippets::SnippetLibraryHandle,
+    pub(super) assist: crate::language_tools::completion::AssistIndex,
 }
 
 /// GPUI editor entity, cached Git HEAD snapshot, and live gutter collection for one document.
@@ -134,6 +135,7 @@ impl CresoWorkspace {
                 dismiss: dismiss_guard.clone(),
                 snippet_session: snippet_session.clone(),
                 snippets: self.explorer.snippets.clone(),
+                assist: self.extensions.language_tools.assist_index(),
             },
             window,
             cx,
@@ -515,6 +517,7 @@ impl CresoWorkspace {
             doc_id,
             workspace.clone(),
             hooks.snippets,
+            hooks.assist,
         );
         let nav_provider =
             crate::symbol_navigation::EditorNavigationProvider::new(doc_id, workspace.clone());

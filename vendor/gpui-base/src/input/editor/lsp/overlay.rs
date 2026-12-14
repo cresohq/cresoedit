@@ -178,7 +178,16 @@ impl InputBaseState<EditorMode> {
             && let Some(insertion) = handler(item, fallback_range.clone(), self)
         {
             self.completion_inserting = true;
-            let range = self.range_to_utf16(&fallback_range);
+            let range = insertion
+                .range
+                .filter(|range| {
+                    range.start <= range.end
+                        && range.end <= self.text.len()
+                        && self.text.is_char_boundary(range.start)
+                        && self.text.is_char_boundary(range.end)
+                })
+                .unwrap_or(fallback_range);
+            let range = self.range_to_utf16(&range);
             self.replace_text_in_range_silent(Some(range), &insertion.text, window, cx);
             self.completion_inserting = false;
             let mut selections = insertion.selections.into_iter();

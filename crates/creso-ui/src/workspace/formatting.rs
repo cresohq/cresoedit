@@ -6,8 +6,14 @@ mod policy;
 mod trust_modal;
 
 use std::path::PathBuf;
+use std::pin::pin;
 
-use creso_core::formatter::{FormatError, LocalFormatterChoices, format_document_within};
+use futures_util::future::{Either, select};
+
+use creso_core::formatter::choice::{FormatterPick, pick_formatter};
+use creso_core::formatter::{
+    FormatError, LocalFormatterChoices, format_document_within, formatter_tool,
+};
 use creso_core::{Document, DocumentId, LanguageId, Rope, TextEdit, compute_minimal_edit};
 use gpui_kit::component::input::{EditorState, RopeExt as _};
 use gpui_kit::{Context, Entity, Focusable as _, Window};
@@ -22,6 +28,10 @@ pub(crate) use self::trust_modal::{LocalFormatterPrompt, render_local_formatter_
 use self::trust_modal::{LocalToolRequest, open_local_formatter_prompt};
 use super::CresoWorkspace;
 use crate::actions::FormatDocument;
+use crate::language_tools::{
+    self,
+    formatting::{ExtensionFormatter, FormatInput},
+};
 use crate::user_error::ErrorDomain;
 
 /// Formatter output for a snapshot: the tool that ran and the edit (`None` when the text is
@@ -138,19 +148,29 @@ impl CresoWorkspace {
             .tree
             .as_ref()
             .map(|index| index.root_path.clone());
-        let Some(slot) = self.editors.get_mut(&doc_id) else {
-            return;
-        };
-        if let Some(running) = slot.formatting {
+        if let Some(slot) = self.editors.get_mut(&doc_id)
+            && let Some(running) = slot.formatting
+        {
             slot.formatting = Some(merge_trigger(running, trigger));
             return;
         }
-        let tool = match check_formatter(language, installed) {
+        let extension = self.extension_formatter(doc_id, language);
+        let Some(slot) = self.editors.get_mut(&doc_id) else {
+            return;
+        };
+        let checked = match &extension {
+            Ok(Some(formatter)) => Ok(formatter.name),
+            Err(problem) => Err(*problem),
+            Ok(None) => check_formatter(language, installed),
+        };
+        let tool = match checked {
             Ok(tool) => tool,
             Err(problem) => {
                 let error = match problem {
                     FormatProblem::Unsupported(name) => Some(FormatError::Unsupported(name)),
-                    FormatProblem::AddonMissing(_) | FormatProblem::Tool { .. } => None,
+                    FormatProblem::AddonMissing(_)
+                    | FormatProblem::Choose(_)
+                    | FormatProblem::Tool { .. } => None,
                 };
                 let finished = FinishedFormat {
                     doc_id,
@@ -176,6 +196,10 @@ impl CresoWorkspace {
             local_tools: self.config.local_formatters.clone(),
             requested: trigger,
         };
+        if let Ok(Some(formatter)) = extension {
+            self.start_extension_format(run, formatter, window, cx);
+            return;
+        }
         let timeout = trigger.timeout();
 
         cx.spawn_in(window, async move |this, cx| {
@@ -197,6 +221,92 @@ impl CresoWorkspace {
                             compute_minimal_edit(&source, &formatted.text),
                         )
                     });
+                    (run, output)
+                })
+                .await;
+            let _ = this.update_in(cx, |workspace, window, cx| {
+                workspace.finish_format(&run, output, window, cx);
+            });
+        })
+        .detach();
+    }
+
+    /// The extension formatter picked for `doc_id`, `None` for the built-in formatter, or the
+    /// problem when several extensions format the file and none was picked.
+    fn extension_formatter(
+        &self,
+        doc_id: DocumentId,
+        language: LanguageId,
+    ) -> Result<Option<ExtensionFormatter>, FormatProblem> {
+        let mut formatters = language_tools::formatting::formatters(self, doc_id);
+        if formatters.is_empty() {
+            return Ok(None);
+        }
+        let picked = self
+            .config
+            .formatters
+            .get(language.syntax_key())
+            .map(String::as_str);
+        let ids: Vec<&str> = formatters
+            .iter()
+            .map(|formatter| formatter.id.as_str())
+            .collect();
+        match pick_formatter(formatter_tool(language).is_some(), &ids, picked) {
+            FormatterPick::Extension(index) if index < formatters.len() => {
+                Ok(Some(formatters.swap_remove(index)))
+            }
+            FormatterPick::Ambiguous => Err(FormatProblem::Choose(language.display_name())),
+            _ => Ok(None),
+        }
+    }
+
+    /// Formats with an extension; the result goes through [`Self::finish_format`] like the
+    /// built-in formatters', with the same revision check.
+    fn start_extension_format(
+        &mut self,
+        run: FormatRun,
+        formatter: ExtensionFormatter,
+        window: &Window,
+        cx: &Context<'_, Self>,
+    ) {
+        let tab = run.editor.read(cx).indent_tab_size();
+        let input = FormatInput {
+            path: run
+                .path
+                .as_ref()
+                .map_or_else(String::new, |path| path.to_string_lossy().into_owned()),
+            language: run.language.syntax_key(),
+            text: run.snapshot.clone(),
+            tab_size: tab.tab_size,
+            hard_tabs: tab.hard_tabs,
+            deadline: run.requested.timeout(),
+        };
+        let timeout = run.requested.timeout();
+        let reply = language_tools::formatting::send(self, run.doc_id, formatter, input, cx);
+        cx.spawn_in(window, async move |this, cx| {
+            let stopped = || Err("The extension stopped".to_owned());
+            // The extension's queue may still be busy with an earlier request: never wait
+            // longer than an external formatter would. Dropping the reply skips the request.
+            let timer = cx.background_executor().timer(timeout);
+            let answer = match reply {
+                Some(reply) => match select(pin!(reply.recv()), timer).await {
+                    Either::Left((answer, _)) => answer.unwrap_or_else(|_| stopped()),
+                    Either::Right(_) => Err("timed out".to_owned()),
+                },
+                None => stopped(),
+            };
+            let (run, output) = cx
+                .background_executor()
+                .spawn(async move {
+                    let tool = run.tool;
+                    let output = answer
+                        .map_err(|message| FormatError::Failed { tool, message })
+                        .map(|text| {
+                            let edit = text.and_then(|new| {
+                                compute_minimal_edit(&run.snapshot.to_string(), &new)
+                            });
+                            (tool, edit)
+                        });
                     (run, output)
                 })
                 .await;

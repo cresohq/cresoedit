@@ -150,3 +150,37 @@ fn rejects_changes_that_do_not_fit() {
     };
     assert!(apply(&mut text, changed).is_err());
 }
+
+#[test]
+fn completes_notes_after_an_at_sign_and_formats_lines() {
+    let params = |line: &str| CompleteParams {
+        tool: "todo-lint".into(),
+        path: "/a.md".into(),
+        language: "markdown".into(),
+        offset: 4 + line.len(),
+        length: 4 + line.len(),
+        line_start: 4,
+        line: line.into(),
+        trigger: Some("@".into()),
+    };
+    let items = complete(&params("x @")).map(|answer| answer.items);
+    let items = items.unwrap_or_default();
+    assert_eq!(items.len(), 2);
+    assert!(items.iter().all(|item| item.replace == Some(6..7)));
+    assert_eq!(items.first().map(CompletionItem::text), Some("TODO: "));
+    assert!(complete(&params("x")).is_none());
+
+    let format_params = |text: &str| FormatParams {
+        tool: "todo-lint".into(),
+        path: "/a.md".into(),
+        language: "markdown".into(),
+        text: text.into(),
+        tab_size: 4,
+        hard_tabs: false,
+    };
+    assert_eq!(
+        format(&format_params("a  \r\nb\t\nc ")),
+        Some(Formatted::text("a\r\nb\nc"))
+    );
+    assert_eq!(format(&format_params("a\nb")), None);
+}

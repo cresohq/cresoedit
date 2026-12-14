@@ -353,7 +353,7 @@ python3 scripts/package-addon.py \
   target/addons --native target/debug/examples/todo_lint
 ```
 
-Install the ZIP and open a Markdown, text or Rust file. `TODO` and `FIXME` notes are marked, and trailing spaces get a warning with the quick fix **Remove trailing whitespace**. Hovering the text after a note shows the extension's own Markdown hover.
+Install the ZIP and open a Markdown, text or Rust file. `TODO` and `FIXME` notes are marked, and trailing spaces get a warning with the quick fix **Remove trailing whitespace**. Hovering the text after a note shows the extension's own Markdown hover. Typing `@` offers `TODO: ` and `FIXME: `, and **Format Document** removes trailing whitespace.
 
 Declare up to 16 `[[language_tools]]` (`kind = "extension"`):
 
@@ -362,11 +362,14 @@ Declare up to 16 `[[language_tools]]` (`kind = "extension"`):
 id = "todo-lint"
 files = ["md", "txt", "language:rust"]   # file extensions or language:<key>, 1 to 64
 text = "full"                            # or "visible" (the default)
+completion = true                        # optional: answers language.complete
+trigger_characters = ["@"]               # optional, up to 8 single non-word characters
+formatting = true                        # optional: answers language.format
 ```
 
 A `full` tool receives the whole text when a file opens (files over 2 MiB are skipped) and the inserted text of every edit. A `visible` tool receives only the lines around the viewport, again after each change or scroll, and edits as ranges without text. Prefer `visible` when the tool can work line by line.
 
-**Lifecycle.** Installing a package starts nothing. When the first matching file opens, CresoEdit starts one session per window with purpose `language-tools` and capability `language.diagnostics`, plus `language.hover` if the package supports it. Each open file becomes a [handle](#session-protocol-v1-foundation). The session ends when the last matching file closes, the extension is disabled, or the user turns off **Settings → Editor → Extension language tools**. Serve it with `session::serve(&[language::CAPABILITY], service)` and the [language types](../crates/creso-extension-api/src/language.rs):
+**Lifecycle.** Installing a package starts nothing. When the first matching file opens, CresoEdit starts one session per window with purpose `language-tools` and capability `language.diagnostics`, plus `language.hover`, `language.completion` and `language.formatting` if the package supports them. Each open file becomes a [handle](#session-protocol-v1-foundation). The session ends when the last matching file closes, the extension is disabled, or the user turns off **Settings → Editor → Extension language tools**. Serve it with `session::serve(&[language::CAPABILITY], service)` and the [language types](../crates/creso-extension-api/src/language.rs):
 
 | Request | Parameters | Answer |
 |---|---|---|
@@ -379,6 +382,12 @@ A `full` tool receives the whole text when a file opens (files over 2 MiB are sk
 Every request carries the file's handle and revision. CresoEdit combines edits and sends at most one message per file every 150 ms; a `language.saved` right after an edit follows the waiting `language.changed`. A `Report` holds all problems of the file at that revision, or `diagnostics: null` to keep the current ones. Reports for an older revision are dropped, and until a new one arrives, edits move the shown problems along with the text. Ranges are UTF-8 byte offsets on character boundaries.
 
 A report has at most 1024 problems. Each has a range, a severity (`error`, `warning`, `info` or `hint`), a message of at most 1024 bytes, an optional code of at most 64 bytes, and up to 8 fixes. A fix has a title (at most 128 bytes) and up to 64 sorted, non-overlapping text replacements. CresoEdit applies a fix as one undo step, and only while the file is still at the revision of the report; after an edit, the fix waits for the next report. A report that breaks a limit or a request that fails ends the tool for that file until the file is opened again. If the process crashes, CresoEdit removes its problems from every file, and the tool stays stopped until the extension is disabled and enabled again or updated.
+
+**Completion.** A tool with `completion = true` whose session negotiates `language.completion` is asked when the completion popup opens: while typing a word, on **Show Completions**, or after typing one of its `trigger_characters`. `language.complete` carries `CompleteParams`: tool id, path, language key, cursor offset, document length, the cursor's line (at most 4 KiB around the cursor) with its start offset, and the trigger character. The answer is `null` or `Completions { items }` with at most 200 items. An item has a `label` (one line, at most 256 bytes), an optional `detail` (shown next to the label, the extension name by default), an optional plain `insert` text (the label by default, at most 4 KiB), an optional `cursor` byte offset into that text, and an optional `replace` range that contains the cursor (the word before the cursor by default). Snippet syntax is not interpreted. Items appear below CresoEdit's own suggestions, and labels CresoEdit already shows are skipped. The popup waits at most 300 ms; a request is cancelled when the user keeps typing, and late answers are dropped. Answer quickly from state you already have.
+
+**Formatting.** A tool with `formatting = true` whose session negotiates `language.formatting` appears as a formatter for its file types in **Settings → Editor → Formatters**. Format Document and Format on save use it when the user picked it there, or when it is the only formatter for the language (a built-in formatter stays the default until the user picks an extension; several extension formatters without a pick ask the user to choose). `language.format` carries `FormatParams`: tool id, path, language key, the whole text (at most 2 MiB), tab size and whether the editor indents with tabs. The answer is `null` (nothing to change) or `Formatted` with either the whole new `text` or sorted, non-overlapping `edits` relative to the request's text. CresoEdit applies the result as one undo step, only if the file did not change meanwhile, and keeps the selection on the same line and column. Format Document waits up to 15 s, Format on save up to 3 s.
+
+Completion and formatting requests carry the file's handle and revision when the file is open with the same extension, after the waiting edits were sent; otherwise they carry no handle, and the session started for them stays up until the extension or the feature is turned off.
 
 ## Settings
 

@@ -1,6 +1,7 @@
 //! The `[[language_tools]]` entry of a package manifest.
 
 use creso_extension_api::language::TextScope;
+use creso_extension_api::language::assist::{MAX_TRIGGER_CHARACTERS, valid_trigger};
 use serde::Deserialize;
 
 /// Most file types per tool.
@@ -22,6 +23,16 @@ pub struct LanguageToolContribution {
     /// Whether the tool needs the full text or only the visible lines.
     #[serde(default)]
     pub text: TextScope,
+    /// Whether the tool offers completions (`language.complete`).
+    #[serde(default)]
+    pub completion: bool,
+    /// Characters that open the completion popup when typed, for example `"."`. Words open it
+    /// anyway. Only with `completion`.
+    #[serde(default)]
+    pub trigger_characters: Vec<String>,
+    /// Whether the tool formats documents (`language.format`).
+    #[serde(default)]
+    pub formatting: bool,
 }
 
 impl LanguageToolContribution {
@@ -42,6 +53,24 @@ impl LanguageToolContribution {
         if let Some(file) = self.files.iter().find(|file| !valid_file_type(file)) {
             return Err(format!(
                 "invalid file type “{file}” for language tool “{}”",
+                self.id
+            ));
+        }
+        if !self.trigger_characters.is_empty() && !self.completion {
+            return Err(format!(
+                "language tool “{}” declares trigger characters without completion",
+                self.id
+            ));
+        }
+        if self.trigger_characters.len() > MAX_TRIGGER_CHARACTERS
+            || !self
+                .trigger_characters
+                .iter()
+                .all(|trigger| valid_trigger(trigger))
+        {
+            return Err(format!(
+                "language tool “{}” needs at most {MAX_TRIGGER_CHARACTERS} trigger characters, \
+                 each one character that is not a letter, digit, underscore or space",
                 self.id
             ));
         }
@@ -108,6 +137,9 @@ mod tests {
             id: "lint".into(),
             files: files.iter().map(|file| (*file).to_owned()).collect(),
             text: TextScope::Full,
+            completion: false,
+            trigger_characters: Vec::new(),
+            formatting: false,
         }
     }
 
@@ -136,9 +168,28 @@ mod tests {
     }
 
     #[test]
+    fn trigger_characters_need_completion_and_one_character_each() {
+        let mut complete = tool(&["md"]);
+        complete.trigger_characters = vec![".".into()];
+        assert!(complete.validate().is_err());
+        complete.completion = true;
+        assert!(complete.validate().is_ok());
+        complete.trigger_characters = vec!["::".into()];
+        assert!(complete.validate().is_err());
+        complete.trigger_characters = vec!["a".into()];
+        assert!(complete.validate().is_err());
+    }
+
+    #[test]
     fn text_defaults_to_the_visible_lines() -> Result<(), toml::de::Error> {
         let parsed: LanguageToolContribution = toml::from_str("id = \"lint\"\nfiles = [\"md\"]")?;
         assert_eq!(parsed.text, TextScope::Visible);
+        assert!(!parsed.completion && !parsed.formatting);
+        let parsed: LanguageToolContribution = toml::from_str(
+            "id = \"fmt\"\nfiles = [\"md\"]\ncompletion = true\ntrigger_characters = [\".\"]\nformatting = true",
+        )?;
+        assert!(parsed.completion && parsed.formatting);
+        assert_eq!(parsed.trigger_characters, ["."]);
         Ok(())
     }
 }

@@ -206,6 +206,10 @@ pub struct AppConfig {
     /// Formatter tools whose "not installed" prompt was turned off for Format on save
     /// ("Don't show again"). Saves skip formatting silently for them.
     pub formatter_prompts_dismissed: Vec<String>,
+    /// Per language key: the formatter the user picked, `builtin` or `<extension>/<tool>`
+    /// (see [`crate::formatter::choice`]). Languages without an entry use the default.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub formatters: BTreeMap<String, String>,
     /// SSH hosts whose user declined installing the remote watcher helper.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub remote_helper_declined: Vec<String>,
@@ -379,6 +383,7 @@ impl Default for AppConfig {
             autosave_delay_ms: DEFAULT_AUTOSAVE_DELAY_MS,
             format_on_save: false,
             formatter_prompts_dismissed: Vec::new(),
+            formatters: BTreeMap::new(),
             remote_helper_declined: Vec::new(),
             sidebar_position: SidebarPosition::Right,
             sidebar_width: DEFAULT_SIDEBAR_WIDTH,

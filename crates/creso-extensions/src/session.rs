@@ -9,6 +9,7 @@
 //!
 //! Every method that waits blocks the calling thread; call them from a background executor.
 
+mod call;
 mod launch;
 mod pending;
 mod prompts;
@@ -16,7 +17,7 @@ mod registry;
 
 use std::collections::HashSet;
 use std::process::{Child, ExitStatus};
-use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TrySendError};
+use std::sync::mpsc::{SyncSender, TrySendError};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 use std::time::{Duration, Instant};
 
@@ -24,7 +25,8 @@ pub use creso_extension_api::session::Handle;
 use creso_extension_api::session::{HostMessage, MAX_LINE};
 use serde_json::Value;
 
-use self::pending::{Outcome, Pending};
+pub use self::call::{POLL_INTERVAL, PendingCall};
+use self::pending::Pending;
 pub use self::prompts::{PROGRESS_INTERVAL, Progress, Prompt, PromptSink};
 pub use self::registry::{SessionKey, SessionRegistry};
 use crate::ExtensionError;
@@ -561,82 +563,6 @@ impl Session {
 impl Drop for Session {
     fn drop(&mut self) {
         self.end_in_background(SessionEnd::Shutdown);
-    }
-}
-
-/// A request in flight. Dropping it before the answer cancels the request.
-#[derive(Debug)]
-pub struct PendingCall {
-    id: u64,
-    revision: Option<u64>,
-    deadline: Instant,
-    answer: Receiver<Outcome>,
-    shared: Weak<Shared>,
-    finished: bool,
-}
-
-impl PendingCall {
-    /// Request id within the session.
-    pub const fn id(&self) -> u64 {
-        self.id
-    }
-
-    /// Resource version the request was built from, to recognize stale answers.
-    pub const fn revision(&self) -> Option<u64> {
-        self.revision
-    }
-
-    /// Waits until the answer arrives or the deadline passes.
-    ///
-    /// # Errors
-    /// [`ExtensionError::Timeout`] after the deadline (the extension is told to cancel),
-    /// [`ExtensionError::Provider`] for an error answer, [`ExtensionError::Cancelled`] when the
-    /// extension cancelled, and the session's end reason when it stopped.
-    pub fn wait(mut self) -> Result<Value, ExtensionError> {
-        let remaining = self.deadline.saturating_duration_since(Instant::now());
-        match self.answer.recv_timeout(remaining) {
-            Ok(outcome) => {
-                self.finished = true;
-                outcome
-            }
-            Err(RecvTimeoutError::Timeout) => {
-                if let Some(id) = self.shared.upgrade().and_then(|shared| shared.log.clone()) {
-                    crate::logs::record_error(&id, &ExtensionError::Timeout);
-                }
-                Err(ExtensionError::Timeout)
-            }
-            Err(RecvTimeoutError::Disconnected) => {
-                self.finished = true;
-                Err(ExtensionError::Stopped)
-            }
-        }
-    }
-
-    /// Stops waiting and tells the extension to cancel the request.
-    pub fn cancel(self) {}
-}
-
-impl Drop for PendingCall {
-    fn drop(&mut self) {
-        if self.finished {
-            return;
-        }
-        let Some(shared) = self.shared.upgrade() else {
-            return;
-        };
-        let mut state = shared.state();
-        if state.pending.abandon(self.id) {
-            // A full queue means the extension is not reading; it will answer the request
-            // eventually, and that late answer is ignored.
-            let _ = state.send(&HostMessage::Cancel { id: self.id });
-            // Its progress item goes now; a late answer no longer counts.
-            let request = self.id;
-            prompts::show(shared.prompts().accept(
-                Prompt::Done { request },
-                |_| false,
-                Instant::now(),
-            ));
-        }
     }
 }
 

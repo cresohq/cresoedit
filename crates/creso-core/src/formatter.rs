@@ -11,6 +11,7 @@ use wait_timeout::ChildExt as _;
 use crate::LanguageId;
 use command::{default_tool, formatter_command};
 
+pub mod choice;
 mod command;
 pub mod install;
 mod prettier_config;

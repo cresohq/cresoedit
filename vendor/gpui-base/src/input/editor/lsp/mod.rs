@@ -44,6 +44,9 @@ pub type ShowDocumentHandler =
 pub struct CompletionInsertion {
     /// Text that replaces the completed range.
     pub text: String,
+    /// Byte range to replace instead of the completed range. Ignored unless it
+    /// lies on character boundaries within the text.
+    pub range: Option<std::ops::Range<usize>>,
     /// Byte ranges to select after the insertion; the first one becomes the
     /// primary selection, the others are added as extra cursors.
     pub selections: Vec<std::ops::Range<usize>>,

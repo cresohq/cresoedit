@@ -154,6 +154,14 @@ fn format_document_reports_only_on_the_active_document() {
         manual(FormatResult::Failed(MISSING_RUSTFMT)).message,
         FormatMessage::Error
     );
+    assert_eq!(
+        manual(FormatResult::Failed(FormatProblem::Choose("Python"))).message,
+        info("Several extensions format Python: pick one in Settings → Editor → Formatters")
+    );
+    assert_eq!(
+        FormatProblem::Choose("Python").save_note(),
+        "pick a Python formatter in Settings → Editor → Formatters"
+    );
     for result in [
         FormatResult::Edit("rustfmt"),
         FormatResult::Failed(MISSING_RUSTFMT),

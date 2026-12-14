@@ -4,6 +4,7 @@ mod symbols;
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::time::Instant;
 
 use creso_core::snippets::{Snippet, match_snippets};
 use creso_core::{
@@ -19,6 +20,10 @@ use lsp_types::{
     CompletionTriggerKind, InsertTextFormat,
 };
 
+use crate::language_tools::{
+    self,
+    completion::{AssistIndex, COMPLETION_BUDGET},
+};
 use crate::snippets::{SnippetLibraryHandle, fetch_snippets, snippet_query};
 use crate::workspace::CresoWorkspace;
 use symbols::{SymbolLookup, word_and_symbol_items};
@@ -40,6 +45,8 @@ pub(crate) struct BufferWordProvider {
     snippets: SnippetLibraryHandle,
     /// Suppresses auto-trigger after dismiss until the caret moves.
     dismiss: CompletionDismissGuard,
+    /// Completion tools from extensions; read instead of the workspace, which may be updating.
+    assist: AssistIndex,
 }
 
 impl std::fmt::Debug for BufferWordProvider {
@@ -55,12 +62,14 @@ impl BufferWordProvider {
         doc_id: DocumentId,
         workspace: WeakEntity<CresoWorkspace>,
         snippets: SnippetLibraryHandle,
+        assist: AssistIndex,
     ) -> Rc<Self> {
         Rc::new(Self {
             workspace,
             doc_id,
             snippets,
             dismiss,
+            assist,
         })
     }
 
@@ -77,6 +86,58 @@ impl BufferWordProvider {
             .map(creso_core::Document::text_snapshot)
             .collect()
     }
+
+    /// Snippets, buffer words and project symbols for `prefix`, scanned off the UI thread.
+    fn builtin_items(&self, text: &Rope, prefix: String, cx: &App) -> Task<Vec<CompletionItem>> {
+        // Capture O(1) structurally shared rope clones on the UI thread, then materialize strings
+        // and scan identifiers on the background executor so rapid typing never stalls frames.
+        let active_rope = text.clone();
+        let (tab_snapshots, snippet_query, symbol_lookup) =
+            self.workspace
+                .upgrade()
+                .map_or_else(Default::default, |workspace| {
+                    let workspace = workspace.read(cx);
+                    (
+                        Self::collect_tab_snapshots(&workspace.tabs, Some(self.doc_id)),
+                        snippet_query(workspace, self.doc_id),
+                        SymbolLookup::for_document(workspace, self.doc_id),
+                    )
+                });
+        let snippets = snippet_query.map(|query| {
+            let fetch = fetch_snippets(&self.snippets, query.project_root, cx);
+            (query.language, fetch)
+        });
+        cx.background_executor().spawn(async move {
+            let mut items = match snippets {
+                Some((language, fetch)) => {
+                    snippet_items(&fetch.snippets().await, language, &prefix)
+                }
+                None => Vec::new(),
+            };
+            let mut sources = Vec::with_capacity(1 + tab_snapshots.len());
+            sources.push(active_rope.to_string());
+            sources.extend(
+                tab_snapshots
+                    .into_iter()
+                    .map(DocumentTextSnapshot::into_string),
+            );
+            let source_refs: Vec<&str> = sources.iter().map(String::as_str).collect();
+            let labels = suggest_buffer_words(&source_refs, &prefix, MAX_BUFFER_COMPLETIONS);
+            let symbols =
+                symbol_lookup.map_or_else(Default::default, |lookup| lookup.find(&labels, &prefix));
+            items.extend(word_and_symbol_items(labels, symbols));
+            items
+        })
+    }
+}
+
+/// The character just typed when it (not a word) opened the request.
+fn typed_trigger(text: &Rope, offset: usize, trigger: &CompletionContext) -> Option<String> {
+    if trigger.trigger_kind != CompletionTriggerKind::TRIGGER_CHARACTER || offset == 0 {
+        return None;
+    }
+    let ch = text.chars_at(offset.min(text.len())).reversed().next()?;
+    (!is_word_char(ch)).then(|| ch.to_string())
 }
 
 /// Completion items for the snippets of `language` matching `prefix`.
@@ -146,53 +207,56 @@ impl CompletionProvider for BufferWordProvider {
         } else {
             MIN_AUTO_PREFIX_CHARS
         };
-        if prefix.chars().count() < min_chars {
-            return Task::ready(Ok(CompletionResponse::Array(Vec::new())));
-        }
-
-        // Capture O(1) structurally shared rope clones on the UI thread, then materialize strings
-        // and scan identifiers on the background executor so rapid typing never stalls frames.
-        let active_rope = text.clone();
-        let (tab_snapshots, snippet_query, symbol_lookup) =
-            self.workspace
-                .upgrade()
-                .map_or_else(Default::default, |workspace| {
-                    let workspace = workspace.read(cx);
-                    (
-                        Self::collect_tab_snapshots(&workspace.tabs, Some(self.doc_id)),
-                        snippet_query(workspace, self.doc_id),
-                        SymbolLookup::for_document(workspace, self.doc_id),
-                    )
-                });
-        let snippets = snippet_query.map(|query| {
-            let fetch = fetch_snippets(&self.snippets, query.project_root, cx);
-            (query.language, fetch)
-        });
-        cx.background_executor().spawn(async move {
-            let mut items = match snippets {
-                Some((language, fetch)) => {
-                    snippet_items(&fetch.snippets().await, language, &prefix)
+        let builtin = prefix.chars().count() >= min_chars;
+        let typed = typed_trigger(text, offset, &trigger);
+        let extension =
+            language_tools::completion::prepare(&self.assist, self.doc_id, text, offset, typed);
+        let builtin_items = builtin.then(|| self.builtin_items(text, prefix, cx));
+        let Some(prepared) = extension else {
+            return builtin_items.map_or_else(
+                || Task::ready(Ok(CompletionResponse::Array(Vec::new()))),
+                |task| {
+                    cx.background_executor()
+                        .spawn(async move { Ok(CompletionResponse::Array(task.await)) })
+                },
+            );
+        };
+        let workspace = self.workspace.clone();
+        let doc_id = self.doc_id;
+        cx.spawn(async move |cx| {
+            let started = Instant::now();
+            // Sent once the editor's update ends: the workspace flushes the waiting edits first.
+            let pending = workspace
+                .update(cx, |ws, cx| prepared.send(ws, doc_id, cx))
+                .ok();
+            let items = match builtin_items {
+                Some(task) => task.await,
+                None => Vec::new(),
+            };
+            let extension_items = match pending {
+                Some(pending) => {
+                    let left = COMPLETION_BUDGET.saturating_sub(started.elapsed());
+                    let timer = cx.background_executor().timer(left);
+                    pending
+                        .collect(async move {
+                            timer.await;
+                        })
+                        .await
                 }
                 None => Vec::new(),
             };
-            let mut sources = Vec::with_capacity(1 + tab_snapshots.len());
-            sources.push(active_rope.to_string());
-            sources.extend(
-                tab_snapshots
-                    .into_iter()
-                    .map(DocumentTextSnapshot::into_string),
-            );
-            let source_refs: Vec<&str> = sources.iter().map(String::as_str).collect();
-            let labels = suggest_buffer_words(&source_refs, &prefix, MAX_BUFFER_COMPLETIONS);
-            let symbols =
-                symbol_lookup.map_or_else(Default::default, |lookup| lookup.find(&labels, &prefix));
-            items.extend(word_and_symbol_items(labels, symbols));
-            Ok(CompletionResponse::Array(items))
+            Ok(CompletionResponse::Array(
+                language_tools::completion::merge(items, extension_items),
+            ))
         })
     }
 
     fn is_completion_trigger(&self, _: usize, new_text: &str, _: &mut App) -> bool {
-        !new_text.is_empty() && new_text.chars().all(is_word_char)
+        if new_text.is_empty() {
+            return false;
+        }
+        new_text.chars().all(is_word_char)
+            || language_tools::completion::is_trigger(&self.assist, self.doc_id, new_text)
     }
 }
 

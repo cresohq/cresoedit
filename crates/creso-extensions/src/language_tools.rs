@@ -7,6 +7,7 @@
 //! and safe on the UI thread. Every other call talks to the process and blocks: run them on a
 //! background executor, one at a time per extension so the messages keep their order.
 
+mod assist;
 mod changes;
 mod contribution;
 mod diagnostics;
@@ -18,11 +19,14 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use creso_core::Rope;
+use creso_extension_api::language::assist::COMPLETION_BUDGET_MS;
 use creso_extension_api::language::{
-    self, Hover, HoverParams, OpenedParams, Report, SavedParams, TextScope, method,
+    self, CompleteParams, CompletionItem, Completions, FormatParams, Formatted, Hover, HoverParams,
+    OpenedParams, Report, SavedParams, TextScope, method,
 };
 use serde::de::DeserializeOwned;
 
+pub use self::assist::{check_completions, completion_items, cursor_line, formatted_text};
 pub use self::changes::{MAX_FULL_TEXT, PendingChanges, Update, excerpt};
 pub use self::contribution::{LanguageToolContribution, MAX_TOOLS, validate_all};
 pub use self::diagnostics::{DocumentDiagnostics, check_report};
@@ -39,6 +43,8 @@ pub use creso_extension_api::language::{Diagnostic, Fix, Severity};
 const REPORT_DEADLINE: Duration = Duration::from_secs(30);
 /// Time allowed for a hover answer; the pointer has usually moved on after that.
 const HOVER_DEADLINE: Duration = Duration::from_secs(3);
+/// Time the completion popup waits for an extension.
+pub const COMPLETION_BUDGET: Duration = Duration::from_millis(COMPLETION_BUDGET_MS);
 /// Time allowed to acknowledge a closed document.
 const CLOSE_DEADLINE: Duration = Duration::from_secs(2);
 
@@ -74,6 +80,34 @@ pub struct LanguageTools {
 struct State {
     session: Option<Arc<Session>>,
     documents: HashMap<u64, OpenDocument>,
+    /// A completion or formatting request without an open document started the session: it
+    /// keeps running after the last document closes, until [`LanguageTools::stop`].
+    keep_alive: bool,
+}
+
+/// A completion request: the parameters and, when the document is open with these tools, its
+/// host id so the request carries the document's handle.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CompletionRequest {
+    /// Host id of the document, when it is open with these tools.
+    pub document: Option<u64>,
+    /// The document's revision.
+    pub revision: u64,
+    /// What the extension receives.
+    pub params: CompleteParams,
+}
+
+/// A formatting request, like [`CompletionRequest`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FormatRequest {
+    /// Host id of the document, when it is open with these tools.
+    pub document: Option<u64>,
+    /// The document's revision.
+    pub revision: u64,
+    /// What the extension receives, including the whole text.
+    pub params: FormatParams,
+    /// How long the user waits for the result.
+    pub deadline: Duration,
 }
 
 #[derive(Debug)]
@@ -128,6 +162,26 @@ impl LanguageTools {
                 tool: tool.id.clone(),
                 scope: tool.text,
             })
+    }
+
+    /// The first tool that offers completions for a file named `name` with language key
+    /// `language`. Cheap.
+    pub fn completion_tool(&self, name: &str, language: &str) -> Option<&LanguageToolContribution> {
+        self.tools
+            .iter()
+            .find(|tool| tool.completion && tool.matches(name, language))
+    }
+
+    /// The first tool that formats a file named `name` with language key `language`. Cheap.
+    pub fn formatting_tool(&self, name: &str, language: &str) -> Option<&LanguageToolContribution> {
+        self.tools
+            .iter()
+            .find(|tool| tool.formatting && tool.matches(name, language))
+    }
+
+    /// The declared tools.
+    pub fn tools(&self) -> &[LanguageToolContribution] {
+        &self.tools
     }
 
     /// Whether the process runs.
@@ -273,6 +327,87 @@ impl LanguageTools {
         Ok(hover)
     }
 
+    /// Asks for completions, waiting at most [`COMPLETION_BUDGET`] and only while
+    /// `keep_waiting` returns `true`. `text` is the document at the request's revision. Starts
+    /// the session when needed. An empty list when the extension did not negotiate completion.
+    /// Blocks.
+    ///
+    /// # Errors
+    /// Fails when the session cannot start or stopped, on timeouts, cancellation and invalid
+    /// answers.
+    pub fn complete(
+        &self,
+        request: &CompletionRequest,
+        text: &Rope,
+        keep_waiting: impl Fn() -> bool,
+    ) -> Result<Vec<CompletionItem>, ExtensionError> {
+        let (session, handle) = self.target(request.document)?;
+        if !session.supports(language::COMPLETION_CAPABILITY) {
+            return Ok(Vec::new());
+        }
+        let options = CallOptions {
+            deadline: COMPLETION_BUDGET,
+            handle,
+            revision: Some(request.revision),
+        };
+        let params = serde_json::to_value(&request.params).map_err(ExtensionError::Request)?;
+        let value = session
+            .call(method::COMPLETE, params, options)?
+            .wait_while(keep_waiting)?;
+        let answer: Option<Completions> = self.parse(value)?;
+        completion_items(answer, request.params.offset, text).map_err(|reason| {
+            tracing::debug!(extension = %self.key.extension_id, %reason, "rejected completions");
+            ExtensionError::InvalidResponse
+        })
+    }
+
+    /// Asks the extension to format `request.params.text`. Returns the new text, or `None`
+    /// when nothing changes. Starts the session when needed. Blocks up to the deadline.
+    ///
+    /// # Errors
+    /// Fails when the session cannot start or stopped, the extension does not format, the text
+    /// is too large, on timeouts, error answers and invalid answers.
+    pub fn format(&self, request: &FormatRequest) -> Result<Option<String>, ExtensionError> {
+        if request.params.text.len() > MAX_FULL_TEXT {
+            return Err(ExtensionError::Provider(
+                "The file is too large for this formatter".into(),
+            ));
+        }
+        let (session, handle) = self.target(request.document)?;
+        if !session.supports(language::FORMATTING_CAPABILITY) {
+            return Err(ExtensionError::Provider(
+                "The extension does not format documents".into(),
+            ));
+        }
+        let options = CallOptions {
+            deadline: request.deadline,
+            handle,
+            revision: Some(request.revision),
+        };
+        let answer: Option<Formatted> =
+            self.call(&session, method::FORMAT, &request.params, options)?;
+        formatted_text(&request.params.text, answer).map_err(|reason| {
+            tracing::debug!(extension = %self.key.extension_id, %reason, "rejected formatting");
+            ExtensionError::InvalidResponse
+        })
+    }
+
+    /// The session and handle for a request about `document`: its handle when it is open here,
+    /// otherwise no handle, and the session started and kept alive when needed.
+    fn target(
+        &self,
+        document: Option<u64>,
+    ) -> Result<(Arc<Session>, Option<creso_extension_api::session::Handle>), ExtensionError> {
+        if let Some((session, handle, _)) =
+            document.and_then(|document| self.document(document).ok())
+        {
+            return Ok((session, Some(handle)));
+        }
+        let session = self.session()?;
+        self.state().keep_alive = true;
+        Ok((session, None))
+    }
+
     /// Whether the session negotiated hover answers.
     pub fn answers_hover(&self) -> bool {
         self.state()
@@ -305,6 +440,7 @@ impl LanguageTools {
     pub fn stop(&self) {
         let (session, documents) = {
             let mut state = self.state();
+            state.keep_alive = false;
             (state.session.take(), std::mem::take(&mut state.documents))
         };
         drop(documents);
@@ -317,7 +453,7 @@ impl LanguageTools {
         let released = {
             let mut state = self.state();
             let removed = state.documents.remove(&document);
-            let session = if state.documents.is_empty() {
+            let session = if state.documents.is_empty() && !state.keep_alive {
                 state.session.take()
             } else {
                 None
@@ -359,7 +495,11 @@ impl LanguageTools {
         }
         let config = SessionConfig {
             required: vec![language::CAPABILITY.to_owned()],
-            optional: vec![language::HOVER_CAPABILITY.to_owned()],
+            optional: vec![
+                language::HOVER_CAPABILITY.to_owned(),
+                language::COMPLETION_CAPABILITY.to_owned(),
+                language::FORMATTING_CAPABILITY.to_owned(),
+            ],
             ..SessionConfig::new(language::PURPOSE)
         };
         let session = self
@@ -378,6 +518,10 @@ impl LanguageTools {
     ) -> Result<T, ExtensionError> {
         let params = serde_json::to_value(params).map_err(ExtensionError::Request)?;
         let value = session.call(method, params, options)?.wait()?;
+        self.parse(value)
+    }
+
+    fn parse<T: DeserializeOwned>(&self, value: serde_json::Value) -> Result<T, ExtensionError> {
         serde_json::from_value(value).map_err(|error| {
             tracing::debug!(extension = %self.key.extension_id, %error, "invalid language tool answer");
             ExtensionError::InvalidResponse

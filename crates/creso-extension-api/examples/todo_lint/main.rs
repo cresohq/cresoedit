@@ -6,13 +6,17 @@
 //! Hovering the text after a note shows how many notes the file has (on the note itself,
 //! CresoEdit shows the problem's message instead). The manifest asks for the full text
 //! (`text = "full"`), so every change carries the inserted text and the extension can apply it.
+//!
+//! Typing `@` (a trigger character) offers `TODO: ` and `FIXME: ` in place of the `@`, and
+//! Format Document removes trailing whitespace from every line.
 
 use std::collections::HashMap;
 
 use creso_extension_api::editors::Replacement;
 use creso_extension_api::language::{
-    self, ChangedParams, Diagnostic, Fix, Hover, HoverParams, MAX_DIAGNOSTICS, MAX_MESSAGE,
-    OpenedParams, Report, Severity, method,
+    self, ChangedParams, CompleteParams, CompletionItem, Completions, Diagnostic, Fix,
+    FormatParams, Formatted, Hover, HoverParams, MAX_DIAGNOSTICS, MAX_MESSAGE, OpenedParams,
+    Report, Severity, method,
 };
 use creso_extension_api::session::{self, Context, Handle, Incoming, Reply, Service};
 use serde_json::Value;
@@ -27,6 +31,12 @@ struct TodoLint {
 
 impl TodoLint {
     fn answer(&mut self, request: &Incoming) -> Result<Reply, String> {
+        // Completion and formatting carry everything they need, also without a handle.
+        match request.method.as_str() {
+            method::COMPLETE => return Ok(to_reply(&complete(&params(request)?))),
+            method::FORMAT => return Ok(to_reply(&format(&params(request)?))),
+            _ => {}
+        }
         let handle = request.handle.ok_or("Expected a document handle")?;
         match request.method.as_str() {
             method::OPENED => {
@@ -141,6 +151,37 @@ fn shorten(mut message: String) -> String {
     message
 }
 
+/// Note keywords for the `@` just before the cursor, replacing it.
+fn complete(params: &CompleteParams) -> Option<Completions> {
+    let column = params.offset.checked_sub(params.line_start)?;
+    let before = params.line.get(..column)?;
+    if !before.ends_with('@') {
+        return None;
+    }
+    let at = params.offset - 1;
+    let items = NOTES
+        .iter()
+        .map(|note| CompletionItem {
+            detail: Some("Note".into()),
+            insert: Some(format!("{note}: ")),
+            replace: Some(at..params.offset),
+            ..CompletionItem::new(*note)
+        })
+        .collect();
+    Some(Completions { items })
+}
+
+/// The text without trailing spaces and tabs, or `None` when there are none.
+fn format(params: &FormatParams) -> Option<Formatted> {
+    let mut formatted = String::with_capacity(params.text.len());
+    for line in params.text.split_inclusive('\n') {
+        let content = line.trim_end_matches(['\n', '\r']);
+        formatted.push_str(content.trim_end_matches([' ', '\t']));
+        formatted.push_str(line.get(content.len()..).unwrap_or_default());
+    }
+    (formatted != params.text).then(|| Formatted::text(formatted))
+}
+
 /// Hover text for a line with a note under `offset`.
 fn hover_at(text: &str, offset: usize) -> Option<Hover> {
     let before = text.get(..offset)?;
@@ -178,7 +219,12 @@ impl Service for TodoLint {
 
 fn main() -> std::io::Result<()> {
     session::serve(
-        &[language::CAPABILITY, language::HOVER_CAPABILITY],
+        &[
+            language::CAPABILITY,
+            language::HOVER_CAPABILITY,
+            language::COMPLETION_CAPABILITY,
+            language::FORMATTING_CAPABILITY,
+        ],
         TodoLint::default(),
     )
 }

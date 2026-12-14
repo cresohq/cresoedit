@@ -13,8 +13,24 @@ use super::SnippetSessionHandle;
 /// indentation and the editor's indent settings, and stores the new session.
 /// Other items keep the default insertion.
 pub(crate) fn insert_handler(session: SnippetSessionHandle) -> CompletionInsertHandler {
-    Rc::new(move |item, range, editor| {
-        let body = snippet_body(item)?;
+    Rc::new(move |item, fallback, editor| {
+        if let Some(insertion) = crate::language_tools::completion::insertion(item, &fallback) {
+            return Some(insertion);
+        }
+        // A trigger character from an extension can start the completed range; built-in items
+        // replace only the word after it.
+        let range = crate::language_tools::completion::word_range(editor.text(), &fallback);
+        let Some(body) = snippet_body(item) else {
+            let plain = item.insert_text.is_none() && item.text_edit.is_none();
+            return (plain && range != fallback).then(|| CompletionInsertion {
+                text: item.label.clone(),
+                range: Some(range.clone()),
+                selections: std::iter::once(
+                    range.start + item.label.len()..range.start + item.label.len(),
+                )
+                .collect(),
+            });
+        };
         let indent = current_line_indent(editor, range.start);
         let tab = editor.indent_tab_size();
         let expanded = expand_body(
@@ -24,10 +40,11 @@ pub(crate) fn insert_handler(session: SnippetSessionHandle) -> CompletionInsertH
                 indent: indent_unit(tab.tab_size, tab.hard_tabs),
             },
         );
-        let start = SnippetSession::start(range, &expanded);
+        let start = SnippetSession::start(range.clone(), &expanded);
         session.borrow_mut().start(start.session);
         Some(CompletionInsertion {
             text: expanded.text,
+            range: (range != fallback).then_some(range),
             selections: start.selections,
         })
     })

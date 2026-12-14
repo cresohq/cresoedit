@@ -80,6 +80,8 @@ struct ShareableConfig<'a> {
     autosave_delay_ms: u64,
     format_on_save: bool,
     formatter_prompts_dismissed: &'a [String],
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    formatters: &'a BTreeMap<String, String>,
     agent_input_font_size: f32,
     planned_messages_enabled: bool,
     continue_after_usage_limit: bool,
@@ -200,6 +202,7 @@ impl<'a> ShareableConfig<'a> {
             autosave_delay_ms: config.autosave_delay_ms,
             format_on_save: config.format_on_save,
             formatter_prompts_dismissed: &config.formatter_prompts_dismissed,
+            formatters: &config.formatters,
             agent_input_font_size: config.agent_input_font_size,
             planned_messages_enabled: config.planned_messages_enabled,
             continue_after_usage_limit: config.continue_after_usage_limit,

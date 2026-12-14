@@ -8,8 +8,10 @@
 //! [`INTERVAL`](creso_extensions::language_tools::INTERVAL) goes to the extension off the UI
 //! thread.
 
+pub(crate) mod completion;
 mod editor_tools;
 pub(crate) mod fixes;
+pub(crate) mod formatting;
 pub(crate) mod hover;
 pub(crate) mod problems;
 pub(crate) mod problems_view;
@@ -48,12 +50,19 @@ pub(crate) struct LanguageToolsState {
     hosts: Vec<Host>,
     events_loop: Option<Task<()>>,
     next_document: u64,
+    /// Completion tools per editor, read by the completion providers.
+    assist: completion::AssistIndex,
 }
 
 impl LanguageToolsState {
     /// Sessions of language tools, for dialogs and setting changes.
     pub(crate) fn registry(&self) -> Arc<SessionRegistry> {
         Arc::clone(&self.registry)
+    }
+
+    /// The completion tools per editor, for a new editor's completion provider.
+    pub(crate) fn assist_index(&self) -> completion::AssistIndex {
+        self.assist.clone()
     }
 
     /// Whether any extension provides language tools here.
@@ -91,6 +100,7 @@ pub(crate) fn rebuild(ws: &mut CresoWorkspace, cx: &mut WorkspaceCx<'_>) {
         state.registry.stop_extension(host.tools.extension_id());
     }
     state.events_loop = None;
+    state.assist.clear();
     if declared.is_empty() {
         return;
     }
@@ -140,6 +150,8 @@ pub(crate) fn attach(ws: &mut CresoWorkspace, doc_id: DocumentId, cx: &mut Works
     if state.hosts.is_empty() {
         return;
     }
+    completion::refresh(ws, doc_id);
+    let state = &mut ws.extensions.language_tools;
     let (Some(slot), Some(doc)) = (ws.editors.get_mut(&doc_id), ws.tabs.document(doc_id)) else {
         return;
     };
