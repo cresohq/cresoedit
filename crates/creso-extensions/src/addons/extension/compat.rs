@@ -1,9 +1,9 @@
 //! Negotiates the general extension API (`kind = "extension"`) per extension.
 //!
-//! Until the API is declared stable, a breaking change bumps `extension::VERSION` or
-//! `session::VERSION` and raises the oldest supported version to match. Sessions already
-//! require an exact match. Update and bump every extension in `extensions/` in the same PR.
-//! Do not add adapters. See "Compatibility" in `docs/extension-api.md`.
+//! A breaking change to the per-action messages bumps `extension::VERSION`; the adapters here
+//! keep older versions running. The session protocol (views, editors, language tools) has its
+//! own version and adapter in [`session`]. Update and bump every extension in `extensions/` in
+//! the same PR. See "Compatibility" in `docs/extension-api.md`.
 
 use std::ops::RangeInclusive;
 
@@ -13,6 +13,8 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::ExtensionError;
+
+pub(crate) mod session;
 
 /// Oldest general extension API version this CresoEdit still runs.
 pub const OLDEST_EXTENSION_API: u32 = 1;

@@ -12,7 +12,7 @@ use crate::editor_api::{CommandEffect, CommandRequest};
 use crate::native_binary::NativeBinary;
 use crate::{Extension, ExtensionError};
 
-mod compat;
+pub(crate) mod compat;
 
 pub use compat::{OLDEST_EXTENSION_API, SUPPORTED_EXTENSION_APIS};
 

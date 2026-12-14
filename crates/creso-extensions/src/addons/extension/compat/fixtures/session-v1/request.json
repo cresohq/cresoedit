@@ -1,0 +1,4 @@
+{
+  "host": {"type": "request", "id": 7, "method": "render", "deadline_ms": 5000, "handle": 3, "revision": 2, "params": {"view": "outline"}},
+  "extension": {"type": "result", "id": 7, "value": {"rows": []}}
+}

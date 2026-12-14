@@ -30,6 +30,7 @@ use self::pending::Pending;
 pub use self::prompts::{PROGRESS_INTERVAL, Progress, Prompt, PromptSink};
 pub use self::registry::{SessionKey, SessionRegistry};
 use crate::ExtensionError;
+use crate::addons::extension::compat::session::SessionProtocol;
 use crate::native_binary::{NativeBinary, Source};
 
 /// Longest deadline a request may ask for.
@@ -84,6 +85,10 @@ pub struct SessionConfig {
     pub required: Vec<String>,
     /// Capabilities the host can use when present.
     pub optional: Vec<String>,
+    /// Session protocol version the host speaks in `hello`, at most the current one. Choose
+    /// the newest version the extension was built for. The extension answers with that version
+    /// or an older supported one.
+    pub api_version: u32,
     /// Time allowed for the start and handshake.
     pub handshake_timeout: Duration,
     /// Time between the shutdown request and killing the process.
@@ -102,6 +107,7 @@ impl SessionConfig {
             purpose: purpose.into(),
             required: Vec::new(),
             optional: Vec::new(),
+            api_version: creso_extension_api::session::VERSION,
             handshake_timeout: Duration::from_secs(10),
             close_grace: Duration::from_secs(1),
             max_pending: 64,
@@ -217,6 +223,8 @@ struct State {
     watchers: std::collections::HashMap<Handle, async_channel::Sender<()>>,
     /// Releases that did not fit into the outbox; sent before the next request.
     unsent: Vec<Handle>,
+    /// Wire shape negotiated in the handshake.
+    protocol: SessionProtocol,
 }
 
 impl Shared {
@@ -297,7 +305,8 @@ impl Shared {
 
 impl State {
     fn send(&self, message: &HostMessage) -> Result<(), ExtensionError> {
-        let mut line = serde_json::to_vec(message).map_err(ExtensionError::Request)?;
+        let mut line =
+            serde_json::to_vec(&self.protocol.host(message)).map_err(ExtensionError::Request)?;
         if line.len() > MAX_LINE {
             return Err(ExtensionError::Provider(
                 "The request is larger than the extension session limit".into(),

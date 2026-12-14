@@ -1,0 +1,4 @@
+{
+  "host": {"type": "hello", "api_version": 1, "purpose": "documents", "capabilities": ["documents"]},
+  "extension": {"type": "ready", "api_version": 1, "capabilities": ["documents"]}
+}

@@ -1,0 +1,4 @@
+{
+  "host": {"type": "cancel", "id": 7},
+  "extension": {"type": "refresh", "view": "outline"}
+}

@@ -4,7 +4,7 @@ mod capabilities;
 mod catalog;
 pub mod command_menus;
 mod development;
-mod extension;
+pub(crate) mod extension;
 #[cfg(all(test, unix))]
 mod extension_tests;
 pub use extension::{

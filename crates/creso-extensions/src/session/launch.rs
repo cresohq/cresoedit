@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use creso_extension_api::session::{
-    ExtensionMessage, HostMessage, MAX_CAPABILITIES, MAX_LINE, MAX_MESSAGE, VERSION, valid_name,
+    ExtensionMessage, HostMessage, MAX_CAPABILITIES, MAX_LINE, MAX_MESSAGE, valid_name,
     valid_progress,
 };
 
@@ -16,6 +16,7 @@ use super::pending::{Delivery, Pending};
 use super::prompts::{self, Progress, Prompt};
 use super::{Session, SessionConfig, SessionEnd, Shared, State, reap};
 use crate::ExtensionError;
+use crate::addons::extension::compat::session::{self, SessionProtocol};
 use crate::lines::{self, Line};
 use crate::native_binary::NativeBinary;
 
@@ -52,6 +53,7 @@ pub(super) fn launch(
             handles: HashSet::new(),
             watchers: std::collections::HashMap::new(),
             unsent: Vec::new(),
+            protocol: SessionProtocol::default(),
         }),
         child: Mutex::new(Some(child)),
         grace: config.close_grace,
@@ -101,8 +103,11 @@ pub(super) fn launch(
         .name("creso-session-stdout".into())
         .spawn(move || read_loop(stdout, &reader, handshake))
         .map_err(|error| abort(error.into()))?;
+    let host_version = config
+        .api_version
+        .min(creso_extension_api::session::VERSION);
     let hello = HostMessage::Hello {
-        api_version: VERSION,
+        api_version: host_version,
         purpose: config.purpose.clone(),
         capabilities: requested.clone(),
         settings,
@@ -113,9 +118,12 @@ pub(super) fn launch(
         Err(RecvTimeoutError::Timeout) => Err(ExtensionError::Timeout),
         Err(RecvTimeoutError::Disconnected) => Err(ExtensionError::Stopped),
     };
-    let capabilities = answer
-        .and_then(|message| accepted_capabilities(message, &requested, &config.required))
+    let (protocol, capabilities) = answer
+        .and_then(|message| {
+            accepted_capabilities(message, host_version, &requested, &config.required)
+        })
         .map_err(&abort)?;
+    shared.state().protocol = protocol;
     Ok(Session {
         shared,
         capabilities,
@@ -144,12 +152,13 @@ fn requested_capabilities(config: &SessionConfig) -> Result<Vec<String>, Extensi
     Ok(requested)
 }
 
-/// Checks the handshake answer and returns the negotiated capabilities.
+/// Checks the handshake answer and returns the negotiated wire shape and capabilities.
 pub(super) fn accepted_capabilities(
     message: ExtensionMessage,
+    host_version: u32,
     requested: &[String],
     required: &[String],
-) -> Result<Vec<String>, ExtensionError> {
+) -> Result<(SessionProtocol, Vec<String>), ExtensionError> {
     let ExtensionMessage::Ready {
         api_version,
         capabilities,
@@ -157,11 +166,7 @@ pub(super) fn accepted_capabilities(
     else {
         return Err(ExtensionError::InvalidResponse);
     };
-    if api_version != VERSION {
-        return Err(ExtensionError::Incompatible(format!(
-            "The extension uses session API {api_version}, but this editor needs version {VERSION}. Update the extension or CresoEdit"
-        )));
-    }
+    let protocol = session::accept(host_version, api_version)?;
     let unique: HashSet<&String> = capabilities.iter().collect();
     if unique.len() != capabilities.len()
         || !capabilities.iter().all(|name| requested.contains(name))
@@ -173,7 +178,7 @@ pub(super) fn accepted_capabilities(
             "The extension does not support “{missing}”. Update the extension"
         )));
     }
-    Ok(capabilities)
+    Ok((protocol, capabilities))
 }
 
 fn write_loop(mut stdin: ChildStdin, lines: &Receiver<Vec<u8>>) {
@@ -188,6 +193,7 @@ fn write_loop(mut stdin: ChildStdin, lines: &Receiver<Vec<u8>>) {
 fn read_loop(stdout: ChildStdout, shared: &Shared, handshake: SyncSender<Handshake>) {
     let mut reader = BufReader::new(stdout);
     let mut handshake = Some(handshake);
+    let mut protocol = SessionProtocol::default();
     let end = loop {
         let line = match lines::read_line(&mut reader, MAX_LINE) {
             Ok(Some(Line::Complete(line))) => line,
@@ -199,13 +205,16 @@ fn read_loop(stdout: ChildStdout, shared: &Shared, handshake: SyncSender<Handsha
         };
         if let Some(handshake) = handshake.take() {
             let ready = matches!(message, ExtensionMessage::Ready { .. });
+            if let ExtensionMessage::Ready { api_version, .. } = &message {
+                protocol = SessionProtocol::negotiate(*api_version).unwrap_or(protocol);
+            }
             let _ = handshake.send(Ok(message));
             if ready {
                 continue;
             }
             break SessionEnd::Violation("expected ready");
         }
-        if let Err(reason) = deliver(shared, message) {
+        if let Err(reason) = deliver(shared, protocol.extension(message)) {
             break SessionEnd::Violation(reason);
         }
     };

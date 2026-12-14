@@ -9,6 +9,7 @@ announcement start with these bullets.
 ## Unreleased
 
 - Installing the "cresoedit" Terminal command no longer asks for your password when it is already up to date.
+- Extensions with views, editors or language tools keep working when CresoEdit moves to a newer session protocol version, as long as the version is still supported.
 
 ## 3.1.0
 

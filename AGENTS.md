@@ -10,7 +10,7 @@ Canonical agent context and quality rules for every code change.
 
 Owner constant in code: `GITHUB_OWNER` in `crates/creso-extensions/src/addons/catalog.rs` (`cresohq`). Scripts and workflows must mirror the same value.
 
-Until the extension API is declared stable, breaking changes bump `extension::VERSION` or `session::VERSION` and raise the minimum to match. Update and version every extension in `extensions/` in the same PR. Do not add adapters.
+Until the extension API is declared stable, breaking changes bump `extension::VERSION` or `session::VERSION` and raise the minimum to match. Update and version every extension in `extensions/` in the same PR. Older session protocol versions are kept alive by the adapter in `crates/creso-extensions/src/addons/extension/compat/session.rs`.
 
 ## Workspace overview
 - `creso-core`: Pure Rust editor and domain logic (no UI dependencies).
