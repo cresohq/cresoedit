@@ -534,6 +534,7 @@ fn claude_resumes_with_profile_and_streams_acp_plan() -> Result<(), Box<dyn std:
         account_hint: None,
         config_dir: Some(cwd.clone()),
         is_default: false,
+        use_api_key: false,
     };
     let mut hub = AgentHub::new();
     let rx = hub.event_receiver();

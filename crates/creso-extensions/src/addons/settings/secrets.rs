@@ -3,8 +3,10 @@
 
 use std::collections::BTreeSet;
 use std::fs;
-use std::io::{self, Write as _};
+use std::io;
 use std::path::{Path, PathBuf};
+
+use creso_core::private_file;
 
 use super::super::{valid_id, valid_segment};
 
@@ -55,11 +57,7 @@ impl SecretStore {
     /// # Errors
     /// Fails for invalid ids and unreadable files.
     pub fn read(&self, extension: &str, setting: &str) -> io::Result<Option<String>> {
-        match fs::read_to_string(self.file(extension, setting)?) {
-            Ok(value) => Ok(Some(value)),
-            Err(error) if is_missing(&error) => Ok(None),
-            Err(error) => Err(error),
-        }
+        private_file::read(&self.file(extension, setting)?)
     }
 
     /// Stores `value`, replacing an earlier one atomically. The file is readable by the user only.
@@ -73,15 +71,9 @@ impl SecretStore {
                 "invalid secret",
             ));
         }
-        let target = self.file(extension, setting)?;
-        let folder = self.folder(extension)?;
-        create_private_dir(&folder)?;
-        // `NamedTempFile` creates the file with mode 0600 on Unix.
-        let mut file = tempfile::NamedTempFile::new_in(&folder)?;
-        file.write_all(value.as_bytes())?;
-        file.as_file().sync_all()?;
-        file.persist(target).map_err(|error| error.error)?;
-        Ok(())
+        // Rejects invalid setting ids before anything is written.
+        self.file(extension, setting)?;
+        private_file::write(&self.folder(extension)?, setting, value.as_bytes())
     }
 
     /// Deletes the stored secret. Succeeds when none was stored.
@@ -89,10 +81,7 @@ impl SecretStore {
     /// # Errors
     /// Fails for invalid ids and when the file cannot be deleted.
     pub fn clear(&self, extension: &str, setting: &str) -> io::Result<()> {
-        match fs::remove_file(self.file(extension, setting)?) {
-            Err(error) if !is_missing(&error) => Err(error),
-            _ => Ok(()),
-        }
+        private_file::remove(&self.file(extension, setting)?)
     }
 
     /// Ids of the settings of `extension` that have a stored secret.
@@ -139,14 +128,4 @@ impl SecretStore {
 
 fn is_missing(error: &io::Error) -> bool {
     error.kind() == io::ErrorKind::NotFound
-}
-
-fn create_private_dir(folder: &Path) -> io::Result<()> {
-    fs::create_dir_all(folder)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(folder, fs::Permissions::from_mode(0o700))?;
-    }
-    Ok(())
 }

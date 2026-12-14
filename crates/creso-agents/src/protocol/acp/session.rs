@@ -22,13 +22,15 @@ use super::mapping::{
 use super::steering::{STEERING_METHOD, steering_outcome, steering_params};
 use super::subagents::{Route, SubagentRouter};
 use super::transport::spawn;
+use crate::credentials::turn_error;
 use crate::hub::{SessionCommand, SessionLaunchSpec, format_prompt_with_attachments};
 use crate::protocol::jsonrpc::{IncomingRpc, JsonRpcProcess};
 use crate::protocol::owner::{ProcessOwner, launch_owned};
 use crate::protocol::transport::{SessionInput, multiplex_session_input};
 use crate::quota::AcpQuotaRefresher;
 use crate::{
-    AgentError, AgentEvent, ContextAttachment, LocalSessionId, SteerOutcome, UsageSnapshot,
+    AgentError, AgentEvent, AgentProfilesConfig, ContextAttachment, LocalSessionId, SteerOutcome,
+    UsageSnapshot,
 };
 
 use load::{LoadReplay, STDERR_TAIL_LINES};
@@ -171,6 +173,9 @@ fn run_acp_event_loop(
             SessionInput::Rpc(IncomingRpc::Response { id, outcome }) => {
                 if state.prompts_in_flight.remove(&id) {
                     state.subagents.end_turn();
+                    let key_sent =
+                        AgentProfilesConfig::sends_api_key(spec.profile.as_ref(), &spec.cwd);
+                    let outcome = outcome.map_err(|raw| turn_error(key_sent, spec.provider, raw));
                     finish_acp_prompt_turn(local_id, outcome, &state.usage, event_tx);
                     state
                         .quota
@@ -396,14 +401,14 @@ fn acp_prompt_content(
 /// already been forwarded and no late delta can mark the finished turn busy again.
 fn finish_acp_prompt_turn(
     local_id: LocalSessionId,
-    outcome: Result<Value, String>,
+    outcome: Result<Value, AgentError>,
     usage: &Mutex<UsageSnapshot>,
     event_tx: &Sender<AgentEvent>,
 ) {
     let result = match outcome {
         Ok(result) => result,
-        Err(message) => {
-            report_acp_turn_error(local_id, &AgentError::Protocol(message), event_tx);
+        Err(err) => {
+            report_acp_turn_error(local_id, &err, event_tx);
             return;
         }
     };

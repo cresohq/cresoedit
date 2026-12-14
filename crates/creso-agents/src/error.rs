@@ -34,6 +34,19 @@ pub enum AgentError {
     /// Invalid or missing account profile.
     #[error("invalid account profile: {0}")]
     InvalidProfile(String),
+    /// An account set to use an API key, but none is stored.
+    #[error(
+        "No {0} API key is stored. Set one in Settings → Agents, or turn off “Use API key” for this account."
+    )]
+    MissingApiKey(ProviderId),
+    /// The provider refused the stored API key (invalid, revoked, or out of credit).
+    #[error(
+        "The {0} API key was rejected: it is invalid, revoked, or out of credit. Set a new key in Settings → Agents."
+    )]
+    RejectedApiKey(ProviderId),
+    /// An API key that is empty, too long, or spans several lines.
+    #[error("Enter the API key as a single line")]
+    InvalidApiKey,
     /// Operation is not supported by this provider or active backend.
     #[error("unsupported operation: {0}")]
     Unsupported(String),

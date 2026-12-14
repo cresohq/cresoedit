@@ -158,6 +158,14 @@ impl ProviderId {
         }
     }
 
+    /// Environment variable that carries an API key stored in CresoEdit, if the provider has one.
+    pub const fn api_key_env_var(self) -> Option<&'static str> {
+        match self {
+            Self::Claude => Some("ANTHROPIC_API_KEY"),
+            _ => None,
+        }
+    }
+
     /// Setup instructions for CLIs that require an interactive terminal for sign-in.
     pub const fn terminal_login_hint(self) -> Option<&'static str> {
         match self {

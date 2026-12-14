@@ -7,6 +7,7 @@
 //! [`crate::agent_registry::SharedCliState`]. [`AgentPanelState`] holds only window-local UI state.
 
 mod account_login;
+mod api_key;
 mod archive;
 mod archive_clear;
 mod archive_preview;
@@ -57,6 +58,7 @@ use crate::app_state::SharedAgentProfiles;
 use crate::workspace::CresoWorkspace;
 
 pub(crate) use account_login::AccountCodeForm;
+pub(crate) use api_key::{ApiKeyForm, open_settings_page as open_api_key_settings};
 #[cfg(all(test, not(target_os = "linux")))]
 pub(crate) use archive_preview::open_chat_search_hit;
 #[cfg(all(test, not(target_os = "linux")))]

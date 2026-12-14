@@ -13,8 +13,7 @@ pub(super) fn spawn(
     profile: Option<&AccountProfile>,
     extra_env: &[(String, String)],
 ) -> Result<(JsonRpcProcess, Receiver<IncomingRpc>), AgentError> {
-    let mut env = AgentProfilesConfig::env_overrides_for_profile(profile);
-    env.extend_from_slice(extra_env);
+    let env = AgentProfilesConfig::launch_env(profile, cwd, extra_env, None)?;
     JsonRpcProcess::spawn(binary, &["app-server"], cwd, &env)
 }
 

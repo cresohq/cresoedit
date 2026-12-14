@@ -299,6 +299,37 @@ impl CresoWorkspace {
         }
     }
 
+    /// Turns the stored API key on or off for an account profile and saves `agents.json`.
+    pub(super) fn set_profile_uses_api_key(
+        &mut self,
+        profile_id: &str,
+        enabled: bool,
+        cx: &mut Context<'_, Self>,
+    ) {
+        match self.update_agent_state(cx, |agents| {
+            agents
+                .profiles
+                .set_profile_uses_api_key(profile_id, enabled)
+        }) {
+            Ok(false) => return,
+            Ok(true) => {
+                self.persist_agent_profiles_async(cx);
+                if let Some(profile) = self.agent_state(cx).profiles.profile_by_id(profile_id) {
+                    let profile = profile.clone();
+                    AgentRegistry::reset_profile_account(&profile, cx);
+                }
+                if enabled {
+                    self.set_info("New chats on this account use the stored API key.");
+                } else {
+                    self.refresh_cli_statuses_async(cx);
+                    self.set_info("New chats on this account use its own sign-in again.");
+                }
+            }
+            Err(err) => self.report_error(crate::user_error::ErrorDomain::Agent, &err),
+        }
+        cx.notify();
+    }
+
     /// Removes a non-default account profile.
     pub(crate) fn delete_agent_profile(&mut self, profile_id: &str, cx: &mut Context<'_, Self>) {
         match self.update_agent_state(cx, |agents| agents.profiles.remove_profile(profile_id)) {

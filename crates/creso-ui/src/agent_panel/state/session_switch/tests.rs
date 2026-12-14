@@ -191,6 +191,7 @@ fn a_fresh_session_remembers_the_replaced_remote_session() {
         account_hint: None,
         config_dir: None,
         is_default: false,
+        use_api_key: false,
     };
     let mut chat = session(ProviderId::Codex);
     chat.remote_session_id = Some(String::from("old-thread"));

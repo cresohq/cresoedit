@@ -12,8 +12,8 @@ use serde::Deserialize;
 
 use crate::lossy_lines::lossy_lines;
 use crate::{
-    AccountProfile, AgentError, AgentProfilesConfig, CliStatus, CliTaskEvent, InstallMethod,
-    ModelInfo, ProviderId,
+    API_KEY_ACCOUNT_LABEL, AccountProfile, AgentError, AgentProfilesConfig, CliStatus,
+    CliTaskEvent, InstallMethod, ModelInfo, ProviderId,
 };
 
 /// Maximum time allowed for quick CLI health probes (`--version`, `status`).
@@ -370,6 +370,7 @@ pub fn probe_account_hint(
             crate::protocol::codex::probe_codex_account_once(binary_path, profile, cwd)
                 .map_err(|err| err.to_string())
         }
+        ProviderId::Claude if profile.uses_api_key() => Ok(Some(API_KEY_ACCOUNT_LABEL.to_owned())),
         ProviderId::Claude => {
             let env = AgentProfilesConfig::env_overrides_for_profile(Some(profile));
             let args: &[&str] = if is_direct_claude_cli(binary_path) {
