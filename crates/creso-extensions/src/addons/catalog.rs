@@ -252,6 +252,15 @@ fn accept(
     platform: &str,
     serial_path: &Path,
 ) -> Result<Vec<Release>, AddonError> {
+    // Held until the newer serial is recorded, so an overlapping fetch of an older catalog
+    // cannot check against the same old serial and overwrite the newer one (#376).
+    let _lock = serial::lock(serial_path)
+        .inspect_err(|error| {
+            // Usually an unwritable directory, where no serial can be recorded either. The
+            // check against the recorded serial still runs, just without the lock.
+            tracing::warn!(%error, "could not lock the add-on catalog serial");
+        })
+        .ok();
     let accepted = serial::read(serial_path)?;
     let verified = verify(bytes, key, platform, accepted)?;
     for (id, error) in &verified.rejected {

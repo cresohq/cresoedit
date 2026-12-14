@@ -108,3 +108,62 @@ fn an_unreadable_serial_counts_as_none_and_is_replaced() -> Result<(), Box<dyn E
     assert_eq!(serial::read(&path)?, 2);
     Ok(())
 }
+
+/// Regression test for #376: a fetch of an older catalog that overlaps the acceptance of a
+/// newer one must not check against the serial seen before and then overwrite the newer one.
+#[test]
+fn an_overlapping_older_fetch_waits_for_the_newer_one_and_is_refused() -> Result<(), Box<dyn Error>>
+{
+    let dir = tempdir()?;
+    let path = serial::path(dir.path());
+    fetch(&payload(Some(3), "1.0.0"), &path)?;
+    // Plays the newer fetch that is still between reading and recording the serial.
+    let held = serial::lock(&path)?;
+    let older = std::thread::spawn({
+        let path = path.clone();
+        move || fetch(&payload(Some(4), "1.0.1"), &path)
+    });
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    assert!(
+        !older.is_finished(),
+        "the older fetch must wait for the lock"
+    );
+    serial::record(&path, 5)?;
+    drop(held);
+    let result = older.join().map_err(|_| "the older fetch panicked")?;
+    assert!(matches!(
+        result,
+        Err(AddonError::OutdatedCatalog {
+            serial: 4,
+            accepted: 5
+        })
+    ));
+    assert_eq!(serial::read(&path)?, 5);
+    Ok(())
+}
+
+#[test]
+fn concurrent_fetches_keep_the_highest_serial() -> Result<(), Box<dyn Error>> {
+    for _ in 0..10 {
+        let dir = tempdir()?;
+        let path = serial::path(dir.path());
+        let barrier = std::sync::Arc::new(std::sync::Barrier::new(8));
+        let fetches: Vec<_> = (1..=8_u64)
+            .map(|serial| {
+                let (path, barrier) = (path.clone(), barrier.clone());
+                std::thread::spawn(move || {
+                    barrier.wait();
+                    fetch(&payload(Some(serial), "1.0.0"), &path)
+                })
+            })
+            .collect();
+        for fetch in fetches {
+            match fetch.join().map_err(|_| "a fetch panicked")? {
+                Ok(_) | Err(AddonError::OutdatedCatalog { .. }) => {}
+                Err(error) => return Err(error.into()),
+            }
+        }
+        assert_eq!(serial::read(&path)?, 8);
+    }
+    Ok(())
+}

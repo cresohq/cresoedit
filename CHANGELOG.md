@@ -15,6 +15,8 @@ new version heading.
 
 - New: Rust extensions with a document sidebar can ask for a token or password (`credential_help`). CresoEdit stores it and sends it only to that sidebar. See [Build an extension](docs/extension-api.md#virtual-documents).
 
+- Fixed: Installing a language and refreshing the Extensions store at the same time can no longer make CresoEdit forget that it already saw a newer add-on catalog, so an outdated catalog stays refused.
+
 - Fixed: Closing an extension or its tab now also ends the helper programs it started, such as `gh` or `ssh` for GitHub Stars. Before, they could keep running until they finished on their own.
 
 ## 3.0.0
