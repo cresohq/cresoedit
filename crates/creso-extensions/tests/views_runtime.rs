@@ -44,6 +44,7 @@ fn project(root: &str, remote: bool) -> WindowContext {
             remote,
         }),
         active_file: None,
+        ..WindowContext::default()
     }
 }
 

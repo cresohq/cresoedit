@@ -4,18 +4,18 @@
 
 use gpui_kit::{Context, Window};
 
-use super::recording::{KeySlot, ShortcutRecording};
+use super::recording::{KeySlot, ShortcutId, ShortcutRecording};
 use crate::actions::{
-    KeyEdit, KeyStyle, SHORTCUT_SPECS, edited_keys, effective_keys_in, format_shortcut_display,
-    override_for,
+    KeyEdit, KeyStyle, SHORTCUT_SPECS, edited_keys, effective_keys_in, extension_keys,
+    format_shortcut_display, override_for,
 };
 use crate::modals::ActiveModal;
 use crate::workspace::CresoWorkspace;
 
-/// Records the next key press into `slot` of the action `action_id`.
+/// Records the next key press into `slot` of the row `action_id`.
 pub(super) fn begin_recording(
     ws: &mut CresoWorkspace,
-    action_id: &'static str,
+    action_id: ShortcutId,
     slot: KeySlot,
     window: &mut Window,
     cx: &mut Context<'_, CresoWorkspace>,
@@ -34,19 +34,43 @@ pub(super) fn stop_recording(ws: &mut CresoWorkspace, cx: &mut Context<'_, Creso
     cx.notify();
 }
 
+/// The keys of a row in effect, and the list to store after an edit (`None` when it equals
+/// the defaults). `None` for a row that no longer exists.
+type KeyRow = (Vec<String>, Box<dyn Fn(Vec<String>) -> Option<Vec<String>>>);
+
+fn key_row(ws: &CresoWorkspace, action_id: &ShortcutId, style: KeyStyle) -> Option<KeyRow> {
+    match action_id {
+        ShortcutId::BuiltIn(id) => {
+            let spec = SHORTCUT_SPECS.iter().find(|spec| spec.id == *id)?;
+            let current = effective_keys_in(spec, &ws.config.keybindings, style);
+            Some((
+                current,
+                Box::new(move |keys| override_for(spec, keys, style)),
+            ))
+        }
+        ShortcutId::Extension(id) => {
+            let shortcut = extension_keys::current()
+                .iter()
+                .find(|shortcut| shortcut.id == *id)?
+                .clone();
+            let current = shortcut.effective_keys(&ws.config.keybindings);
+            Some((current, Box::new(move |keys| shortcut.override_for(keys))))
+        }
+    }
+}
+
 /// Changes one key of `action_id`, stores the result (no entry when it equals the defaults),
 /// and binds it.
 pub(super) fn edit_keys(
     ws: &mut CresoWorkspace,
-    action_id: &'static str,
+    action_id: &ShortcutId,
     edit: KeyEdit,
     cx: &mut Context<'_, CresoWorkspace>,
 ) {
-    let Some(spec) = SHORTCUT_SPECS.iter().find(|spec| spec.id == action_id) else {
+    let style = KeyStyle::current();
+    let Some((current, stored)) = key_row(ws, action_id, style) else {
         return;
     };
-    let style = KeyStyle::current();
-    let current = effective_keys_in(spec, &ws.config.keybindings, style);
     // A recording slot points into the list as it was, so any change ends the recording.
     stop_recording(ws, cx);
     let message = match &edit {
@@ -62,12 +86,14 @@ pub(super) fn edit_keys(
     if edited == current {
         return;
     }
-    match override_for(spec, edited, style) {
+    match stored(edited) {
         Some(keys) => {
-            ws.config.keybindings.insert(action_id.to_owned(), keys);
+            ws.config
+                .keybindings
+                .insert(action_id.key().to_owned(), keys);
         }
         None => {
-            ws.config.keybindings.remove(action_id);
+            ws.config.keybindings.remove(action_id.key());
         }
     }
     ws.reapply_keybindings(cx);
@@ -79,11 +105,11 @@ pub(super) fn edit_keys(
 /// Gives `action_id` its full list of default keys again.
 pub(super) fn reset_keys(
     ws: &mut CresoWorkspace,
-    action_id: &'static str,
+    action_id: &ShortcutId,
     cx: &mut Context<'_, CresoWorkspace>,
 ) {
     stop_recording(ws, cx);
-    if ws.config.keybindings.remove(action_id).is_some() {
+    if ws.config.keybindings.remove(action_id.key()).is_some() {
         ws.reapply_keybindings(cx);
         ws.persist_config_async(cx);
         ws.set_info("Shortcut reset to default");

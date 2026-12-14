@@ -20,6 +20,7 @@ const fn request(command: &str) -> CommandRequest<'_> {
         command,
         language: Some("rs"),
         selection: Some("hidden"),
+        target: None,
     }
 }
 
@@ -187,6 +188,10 @@ fn view_contributions_are_validated_with_the_manifest() -> Result<(), AddonError
         text.replace(
             "when = [\"project\"]\n\n[[views]]",
             "when = [\"often\"]\n\n[[views]]",
+        ),
+        text.replace(
+            "when = [\"project\"]\n\n[[views]]",
+            "when = [\"folder\"]\n\n[[views]]",
         ),
         text.replace(
             "events = [\"project\", \"saved\"]",

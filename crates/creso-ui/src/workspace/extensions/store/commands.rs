@@ -5,7 +5,7 @@ use creso_core::DocumentId;
 use creso_extensions::addons::{
     AddonKind, AddonRuntime, CommandOutcome, EditorAccess, InstalledAddon,
 };
-use creso_extensions::editor_api::{CommandEffect, CommandRequest};
+use creso_extensions::editor_api::{CommandEffect, CommandRequest, Target};
 use gpui_kit::{Context, EntityId, SharedString, Window};
 
 use super::CresoWorkspace;
@@ -47,14 +47,18 @@ pub(super) fn status_commands(installed: &[InstalledAddon]) -> Arc<[StatusComman
         .collect()
 }
 
-pub(super) fn run(
+pub(in crate::workspace::extensions) fn run(
     ws: &mut CresoWorkspace,
     addon_id: &str,
     command: String,
+    target: Option<Target>,
+    dismiss_modal: bool,
     window: &mut Window,
     cx: &mut Context<'_, CresoWorkspace>,
 ) {
-    ws.dismiss_modal(window, cx);
+    if dismiss_modal {
+        ws.dismiss_modal(window, cx);
+    }
     let addons = &ws.extensions.addons;
     let Some(addon) = addons.find(addon_id).filter(|addon| addon.enabled) else {
         return;
@@ -97,6 +101,7 @@ pub(super) fn run(
                     command: &command,
                     language: selection.as_ref().map(|context| context.language),
                     selection: selection.as_ref().map(|context| context.text.as_str()),
+                    target,
                 };
                 let result = match runtime {
                     AddonRuntime::Editor(plugin) => plugin

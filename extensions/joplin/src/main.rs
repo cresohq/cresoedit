@@ -81,6 +81,7 @@ mod tests {
         let effect = handle(Event::Command {
             id: "anything".into(),
             selection: None,
+            target: None,
         });
         assert!(matches!(effect, Effect::Error { .. }));
     }

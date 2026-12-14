@@ -1,6 +1,7 @@
 //! Platform-independent add-on inventory and package installation.
 
 mod catalog;
+pub mod command_menus;
 mod extension;
 #[cfg(all(test, unix))]
 mod extension_tests;
@@ -114,6 +115,14 @@ pub enum AddonError {
     /// The manifest, release or archive structure was invalid.
     #[error("Invalid add-on: {0}")]
     Invalid(&'static str),
+    /// The menus, conditions or shortcut of a `[[commands]]` entry are invalid.
+    #[error("Invalid add-on: command `{id}`: {reason}")]
+    InvalidCommand {
+        /// Command id from the manifest.
+        id: String,
+        /// What is wrong with it.
+        reason: String,
+    },
     /// A `[[settings]]` entry of the manifest is invalid.
     #[error("Invalid add-on: setting `{id}`: {reason}")]
     InvalidSetting {

@@ -57,7 +57,7 @@ use creso_extension_api::extension::{self, Effect, Event};
 
 fn main() -> std::io::Result<()> {
     extension::run(|event| match event {
-        Event::Command { id, selection: Some(input) } if id == "reverse-lines" => {
+        Event::Command { id, selection: Some(input), .. } if id == "reverse-lines" => {
             let mut lines = input.text.lines().rev().collect::<Vec<_>>().join("\n");
             if input.text.ends_with('\n') {
                 lines.push('\n');
@@ -96,6 +96,36 @@ Declare up to 32 unique `[[commands]]`. Choose access per command. Leave the top
 A selection can contain up to 32 KiB of UTF-8. An empty selection represents the insertion point. Replacements can contain up to 256 KiB. The host checks the original editor and document revision before applying one undoable edit. It discards command results after a package reload. Each package handles one command at a time per window. Messages and errors are limited to 4096 bytes.
 
 The initial button label comes from the manifest. `Effect::Status` updates it until the inventory reloads. Labels must be nonempty single lines of at most 48 UTF-8 bytes. The host draws the button. Typing, scrolling and rendering never invoke the extension.
+
+### Menus, conditions and shortcuts
+
+A command can also appear in context menus, only where it applies, and have a default shortcut:
+
+```toml
+[[commands]]
+id = "outline"
+label = "Show Outline"
+menus = ["explorer", "tab", "editor"]
+when = ["file", "extension:md"]
+keybinding = "cmd-shift-m"
+```
+
+| Field | Meaning |
+|---|---|
+| `menus` | Context menus that list the command: `explorer` (an Explorer item), `tab` (a file tab), `editor` (the text editor) |
+| `when` | Up to 8 conditions that must all hold. The command palette and the menus hide the command otherwise |
+| `keybinding` | Default shortcut: one or two keystrokes such as `cmd-shift-m` or `cmd-k m`, with `cmd`, `ctrl`, `alt` and `shift`. `cmd` is the main modifier, so it is Ctrl on Linux. The first keystroke needs `cmd`, `ctrl` or `alt` unless it is an F key |
+
+Commands accept the [view conditions](#views) plus `folder` and `selection`. In the Explorer and tab menus, `file`, `folder`, `extension:` and `language:` test the clicked item. Everywhere else they test the focused file.
+
+| `when` entry | Holds when |
+|---|---|
+| `folder` | The menu belongs to a folder in the Explorer |
+| `selection` | The editor has a non-empty selection |
+
+A command chosen from the Explorer or a tab receives the item in `Event::Command { target: Some(Target { path, is_folder }), .. }`. From the palette, the status bar, the editor menu or a shortcut, `target` is `None`. Selection access works as above in every case. In SSH projects the path is an `ssh://host/path` URL. Match `Event::Command` with `..`, so that new fields don't break your build.
+
+Shortcuts are listed under the extension's name in **Settings → Keybindings**, where users can change or remove them. An extension shortcut never takes a key from a built-in shortcut, a user's shortcut, or an earlier extension. Such a key is skipped, and the settings list the conflict. When a shortcut's conditions don't hold, CresoEdit shows a message instead of running the command. Disabling or removing the extension removes its menu entries and shortcuts in every window.
 
 ### Virtual documents
 
@@ -159,6 +189,7 @@ when = ["project", "!remote"]
 | `local` / `remote` | A local or SSH project is open |
 | `file` | A file editor has focus |
 | `language:<key>` | The focused file has that language, for example `language:rust` |
+| `extension:<ext>` | The focused file's name ends in `.<ext>` (any case), for example `extension:md` |
 
 Prefix an entry with `!` to negate it. All entries must hold. A status view is visible while its conditions hold. A tree view is visible while its sidebar panel is open.
 

@@ -58,6 +58,7 @@ fn hidden_views_start_nothing_and_queue_nothing() -> Result<(), Box<dyn Error>> 
             remote: false,
         }),
         active_file: None,
+        ..WindowContext::default()
     };
     let spec = views.views().first().ok_or("no view")?;
     assert!(spec.applies(&local) && !spec.applies(&WindowContext::default()));

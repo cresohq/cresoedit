@@ -3,13 +3,13 @@
 
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::{
-    Context, Div, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement,
-    Styled, div, prelude::FluentBuilder as _, px,
+    Context, Div, InteractiveElement, IntoElement, ParentElement, SharedString,
+    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder as _, px,
 };
 
 use super::conflicts::KeyConflict;
 use super::edit;
-use super::recording::KeySlot;
+use super::recording::{KeySlot, ShortcutId};
 use crate::actions::{KeyEdit, ShortcutSpec, effective_keys, format_shortcut_display};
 use crate::workspace::CresoWorkspace;
 
@@ -28,21 +28,58 @@ pub(super) fn conflict_text(conflicts: &[KeyConflict]) -> String {
         .join(" · ")
 }
 
+/// What a row shows: built-in shortcuts and extension commands alike.
+pub(super) struct ShortcutRow<'a> {
+    /// Element id of the row.
+    pub(super) index: usize,
+    pub(super) id: ShortcutId,
+    pub(super) label: SharedString,
+    pub(super) keys: Vec<String>,
+    /// Whether the user changed the keys.
+    pub(super) is_custom: bool,
+    pub(super) recording: Option<KeySlot>,
+    pub(super) conflicts: &'a [KeyConflict],
+}
+
+impl ShortcutRow<'_> {
+    /// The row of a built-in shortcut.
+    pub(super) fn built_in<'a>(
+        ws: &CresoWorkspace,
+        index: usize,
+        spec: &ShortcutSpec,
+        recording: Option<KeySlot>,
+        conflicts: &'a [KeyConflict],
+    ) -> ShortcutRow<'a> {
+        ShortcutRow {
+            index,
+            id: ShortcutId::BuiltIn(spec.id),
+            label: spec.label.into(),
+            keys: effective_keys(spec, &ws.config.keybindings),
+            is_custom: ws.config.keybindings.contains_key(spec.id),
+            recording,
+            conflicts,
+        }
+    }
+}
+
 pub(super) fn render_shortcut_row(
-    ws: &CresoWorkspace,
-    index: usize,
-    spec: &ShortcutSpec,
-    recording: Option<KeySlot>,
-    conflicts: &[KeyConflict],
+    row: ShortcutRow<'_>,
     cx: &Context<'_, CresoWorkspace>,
 ) -> impl IntoElement {
     let theme = cx.theme();
     let muted_text = theme.muted_foreground;
     let primary_text = theme.foreground;
-    let is_custom = ws.config.keybindings.contains_key(spec.id);
-    let keys = effective_keys(spec, &ws.config.keybindings);
-    let action_id = spec.id;
+    let ShortcutRow {
+        index,
+        id,
+        label,
+        keys,
+        is_custom,
+        recording,
+        conflicts,
+    } = row;
 
+    let reset_id = id.clone();
     let mut controls = div()
         .flex()
         .flex_row()
@@ -62,7 +99,7 @@ pub(super) fn render_shortcut_row(
                     .text_color(muted_text)
                     .hover(move |s| s.text_color(primary_text))
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        edit::reset_keys(this, action_id, cx);
+                        edit::reset_keys(this, &reset_id, cx);
                     }))
                     .child("↺"),
             )
@@ -73,7 +110,7 @@ pub(super) fn render_shortcut_row(
     for (slot, key) in keys.iter().enumerate() {
         let conflicting = conflicts.iter().any(|conflict| conflict.key == *key);
         controls = controls.child(render_key_badge(
-            action_id,
+            &id,
             slot,
             key,
             recording == Some(KeySlot::Key(slot)),
@@ -82,7 +119,7 @@ pub(super) fn render_shortcut_row(
         ));
     }
     controls = controls.child(render_add_key_badge(
-        action_id,
+        &id,
         recording == Some(KeySlot::New),
         cx,
     ));
@@ -98,13 +135,13 @@ pub(super) fn render_shortcut_row(
         .py_1p5()
         .rounded_md()
         .bg(theme.sidebar)
-        .child(render_shortcut_label(spec.label, is_custom, conflicts, cx))
+        .child(render_shortcut_label(label, is_custom, conflicts, cx))
         .child(controls)
 }
 
 /// A key: its label records it again, × removes it.
 fn render_key_badge(
-    action_id: &'static str,
+    action_id: &ShortcutId,
     slot: usize,
     key: &str,
     is_recording: bool,
@@ -152,8 +189,17 @@ fn render_key_badge(
                 .py_0p5()
                 .cursor_pointer()
                 .hover(move |s| s.bg(hover))
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    edit::begin_recording(this, action_id, KeySlot::Key(slot), window, cx);
+                .on_click(cx.listener({
+                    let action_id = action_id.clone();
+                    move |this, _, window, cx| {
+                        edit::begin_recording(
+                            this,
+                            action_id.clone(),
+                            KeySlot::Key(slot),
+                            window,
+                            cx,
+                        );
+                    }
                 }))
                 .child(label),
         )
@@ -167,8 +213,11 @@ fn render_key_badge(
                     .cursor_pointer()
                     .text_color(muted)
                     .hover(move |s| s.text_color(text))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        edit::edit_keys(this, action_id, KeyEdit::Remove(slot), cx);
+                    .on_click(cx.listener({
+                        let action_id = action_id.clone();
+                        move |this, _, _, cx| {
+                            edit::edit_keys(this, &action_id, KeyEdit::Remove(slot), cx);
+                        }
                     }))
                     .child("×"),
             )
@@ -177,7 +226,7 @@ fn render_key_badge(
 
 /// "+": records a further key.
 fn render_add_key_badge(
-    action_id: &'static str,
+    action_id: &ShortcutId,
     is_recording: bool,
     cx: &Context<'_, CresoWorkspace>,
 ) -> impl IntoElement {
@@ -202,14 +251,17 @@ fn render_add_key_badge(
         .when(!is_recording, |badge| {
             badge.hover(move |s| s.text_color(hover_text))
         })
-        .on_click(cx.listener(move |this, _, window, cx| {
-            edit::begin_recording(this, action_id, KeySlot::New, window, cx);
+        .on_click(cx.listener({
+            let action_id = action_id.clone();
+            move |this, _, window, cx| {
+                edit::begin_recording(this, action_id.clone(), KeySlot::New, window, cx);
+            }
         }))
         .child(if is_recording { "Press keys…" } else { "+" })
 }
 
 fn render_shortcut_label(
-    label: &'static str,
+    label: SharedString,
     is_custom: bool,
     conflicts: &[KeyConflict],
     cx: &Context<'_, CresoWorkspace>,

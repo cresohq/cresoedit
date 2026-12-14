@@ -14,6 +14,7 @@ use gpui_kit::{
 mod capture_row;
 mod conflicts;
 mod edit;
+mod extension_rows;
 mod preset_row;
 mod recording;
 mod row;
@@ -22,6 +23,7 @@ mod style_row;
 use conflicts::effective_shortcut_conflicts;
 use creso_core::{KeymapPreset, ShortcutStyle};
 pub(crate) use recording::ShortcutRecording;
+use recording::{KeySlot, ShortcutId};
 use recording::{RecordOutcome, record_outcome};
 use search_capture::{is_text_field_command, shortcut_matches};
 use style_row::{StyleSection, style_section};
@@ -34,6 +36,27 @@ const SHORTCUT_CATEGORIES: &[&str] = &[
     "View & Panels",
     "Sidebar Explorer",
 ];
+
+/// Whether a built-in shortcut or an extension command has `binding` among its keys.
+fn is_listed_key(overrides: &creso_core::KeyOverrides, binding: &str) -> bool {
+    let style = KeyStyle::current();
+    let listed = |keys: Vec<String>| keys.iter().any(|key| same_binding(key, binding, style));
+    SHORTCUT_SPECS
+        .iter()
+        .any(|spec| listed(effective_keys(spec, overrides)))
+        || crate::actions::extension_keys::current()
+            .iter()
+            .any(|shortcut| listed(shortcut.effective_keys(overrides)))
+}
+
+/// The key of the row `id` that records the next key press, if any.
+fn recording_slot(settings: &SettingsModalState, id: &ShortcutId) -> Option<KeySlot> {
+    settings
+        .recording_shortcut
+        .as_ref()
+        .filter(|recording| recording.action_id == *id)
+        .map(|recording| recording.slot)
+}
 
 /// The Shortcut style and Keymap preset rows above the list, in one column.
 fn setting_rows(style_row: Option<Div>, preset_row: Option<Div>) -> Div {
@@ -87,11 +110,7 @@ impl CresoWorkspace {
             && !modifiers.platform
             && !modifiers.control
             && keystroke.key_char.is_some()
-            && !SHORTCUT_SPECS.iter().any(|spec| {
-                effective_keys(spec, &self.config.keybindings)
-                    .iter()
-                    .any(|key| same_binding(key, &binding, KeyStyle::current()))
-            })
+            && !is_listed_key(&self.config.keybindings, &binding)
         {
             return;
         }
@@ -112,7 +131,7 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         let recording = match &self.modal.active {
-            Some(ActiveModal::Settings(state)) => state.recording_shortcut,
+            Some(ActiveModal::Settings(state)) => state.recording_shortcut.clone(),
             _ => None,
         };
         let Some(recording) = recording else {
@@ -124,7 +143,7 @@ impl CresoWorkspace {
         match record_outcome(recording.slot, &event.keystroke, binding) {
             RecordOutcome::Wait => {}
             RecordOutcome::Cancel => edit::stop_recording(self, cx),
-            RecordOutcome::Edit(edit) => edit::edit_keys(self, recording.action_id, edit, cx),
+            RecordOutcome::Edit(edit) => edit::edit_keys(self, &recording.action_id, edit, cx),
         }
     }
 
@@ -198,20 +217,23 @@ impl CresoWorkspace {
                 .child(div().text_xs().text_color(muted).child(label));
 
             for (spec_idx, spec) in matching {
+                let recording = recording_slot(settings, &ShortcutId::BuiltIn(spec.id));
                 section = section.child(row::render_shortcut_row(
-                    self,
-                    spec_idx,
-                    spec,
-                    settings
-                        .recording_shortcut
-                        .filter(|recording| recording.action_id == spec.id)
-                        .map(|recording| recording.slot),
-                    conflicts.get(spec.id).map_or(&[], Vec::as_slice),
+                    row::ShortcutRow::built_in(
+                        self,
+                        spec_idx,
+                        spec,
+                        recording,
+                        conflicts.get(spec.id).map_or(&[], Vec::as_slice),
+                    ),
                     cx,
                 ));
             }
             list = list.child(section);
         }
+        let extension_sections = extension_rows::extension_sections(self, query, settings, cx);
+        any_match |= !extension_sections.is_empty();
+        list = list.children(extension_sections);
 
         let style_row = self.render_shortcut_style_row(query, cx);
         let preset_row = self.render_keymap_preset_row(query, cx);

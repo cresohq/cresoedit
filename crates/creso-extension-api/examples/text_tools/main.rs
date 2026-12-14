@@ -9,7 +9,11 @@ fn main() -> std::io::Result<()> {
 
 fn handle(event: Event) -> Effect {
     match event {
-        Event::Command { id, selection } => match (id.as_str(), selection) {
+        Event::Command {
+            id,
+            selection,
+            target,
+        } => match (id.as_str(), selection) {
             ("count", Some(selection)) => {
                 let count = selection.text.split_whitespace().count();
                 Effect::Status {
@@ -20,7 +24,13 @@ fn handle(event: Event) -> Effect {
                 text: selection.text.to_uppercase(),
             },
             ("about", None) => Effect::Message {
-                text: "Text Tools runs from its own ZIP.".into(),
+                text: target.map_or_else(
+                    || "Text Tools runs from its own ZIP.".into(),
+                    |target| {
+                        let kind = if target.is_folder { "folder" } else { "file" };
+                        format!("Text Tools was opened on the {kind} {}.", target.path)
+                    },
+                ),
             },
             _ => Effect::Error {
                 message: "Unsupported command or missing selection".into(),
@@ -76,7 +86,7 @@ fn reference(action: Action) -> Effect {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use creso_extension_api::extension::Selection;
+    use creso_extension_api::extension::{Selection, Target};
 
     #[test]
     fn commands_and_reference() {
@@ -87,12 +97,24 @@ mod tests {
                     language: "txt".into(),
                     text: "Grüße\tWelt".into(),
                 }),
+                target: None,
             })
         };
         assert!(
             matches!(command("uppercase"), Effect::ReplaceSelection { text } if text == "GRÜSSE\tWELT")
         );
         assert!(matches!(command("count"), Effect::Status { label } if label == "2 words"));
+        let about = handle(Event::Command {
+            id: "about".into(),
+            selection: None,
+            target: Some(Target {
+                path: "/p/notes".into(),
+                is_folder: true,
+            }),
+        });
+        assert!(
+            matches!(about, Effect::Message { text } if text == "Text Tools was opened on the folder /p/notes.")
+        );
         let list = |query: &str| {
             reference(Action::List {
                 parent: None,
