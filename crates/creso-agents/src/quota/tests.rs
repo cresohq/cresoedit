@@ -312,6 +312,7 @@ for raw in sys.stdin:
         unattended: false,
         extra_env: Vec::new(),
         restore_cwd: None,
+        mcp_servers: Vec::new(),
     })?;
 
     let mut initial_quota = None;

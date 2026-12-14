@@ -502,6 +502,44 @@ creso_extension_api::extension::run_with_settings(|event, settings| {
 
 Sessions receive the values in `hello`. When the user changes a value, running sessions get a `settings_changed` message in order with the requests; `Context::settings()` always returns the current values, and `Service::settings_changed` lets a view refresh itself. Per-action processes see the new values on the next action. Packages without settings receive no `settings` field. Build a package that declares settings with the current SDK: older SDKs end the session on `settings_changed`. Removing a package deletes its stored values and secrets after a confirmation.
 
+## MCP servers
+
+A package with `kind = "extension"` can offer up to 8 MCP servers to agent chats. CresoEdit is no MCP client: it lists the servers under **Settings → Extensions** with an **On**/**Off** choice each, **off** until the user turns one on. From then on, every new chat of every agent (Claude, Codex, Cursor and the other ACP agents) is started with the server, and the agent's CLI starts it and calls its tools. The chat names the servers it got (`MCP: Word Tools`). Running chats keep the servers they started with; after a change they say that new chats use the new ones. Disabling or removing the extension takes its servers out of new chats. Nothing runs while no server is on. Chats of projects on an SSH host get no extension servers: their agent runs on the host, where the extension's executable does not exist.
+
+The [Word Tools example](../crates/creso-extension-api/examples/word_tools) offers one tool:
+
+```toml
+[[settings]]
+id = "max-words"
+title = "Longest text"
+type = "number"
+default = 10000
+
+[[mcp_servers]]
+id = "words"
+name = "Word Tools"
+description = "Counts the words of a text"
+args = ["mcp"]
+env = { WORD_TOOLS_MAX = { setting = "max-words" } }
+```
+
+| Field | Meaning |
+|---|---|
+| `id` | Lowercase letters, digits and hyphens, at most 64 bytes. The user's choice is stored under it, and the agent sees the server as `<package>_<id>` (`word_tools_words`). |
+| `name`, `description` | One line each, at most 100 and 500 bytes. Shown on the Settings page; `name` also in the chat. |
+| `command` | Optional program name such as `npx` or `uvx`, without a path, that the agent finds in its `PATH`. Without it the agent starts the extension's own executable. |
+| `args` | Up to 32 arguments, one line and at most 1024 bytes each. |
+| `env` | Up to 16 uppercase variables: fixed text (`MODE = "read"`) or a setting of the package (`TOKEN = { setting = "token" }`). Numbers and booleans are spelled out; a setting without a value leaves the variable out. Project overrides apply to chats of that project. |
+
+Settings of type `secret` work too: the value goes only to the agent that starts the server and never into CresoEdit's logs or chat files. The server speaks MCP over stdin and stdout. `creso_extension_api::mcp::serve` answers `initialize`, `ping`, `tools/list` and `tools/call` for a list of tools:
+
+```rust
+use creso_extension_api::mcp::{self, Tool, ToolResult};
+
+let tools = [Tool { name: "count_words".into(), description: "Counts words.".into(), input_schema: schema }];
+mcp::serve("word-tools", "1.0.0", &tools, |_name, arguments| ToolResult::text("3 words"))
+```
+
 ## Environment
 
 Extension processes start with an empty environment. List the variables a command or view process needs, for example for a CLI that reads its sign-in from the home folder:
@@ -541,4 +579,4 @@ For CresoEdit contributors: the adapters live in [`addons/extension/compat`](../
 
 ## Scope
 
-Packages can handle discrete commands, whole virtual text documents, live views, custom grid editors and [language tools](#language-tools). They can declare [settings](#settings) but no agent transports yet. These interfaces will build on the session protocol above. The editor owns UI rendering, focus, document revisions and undo. Extensions supply behavior and data through typed operations.
+Packages can handle discrete commands, whole virtual text documents, live views, custom grid editors and [language tools](#language-tools). They can declare [settings](#settings) and offer [MCP servers](#mcp-servers) to agent chats, but no agent transports yet. These interfaces will build on the session protocol above. The editor owns UI rendering, focus, document revisions and undo. Extensions supply behavior and data through typed operations.

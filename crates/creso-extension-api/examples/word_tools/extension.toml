@@ -1,0 +1,22 @@
+id = "example.word-tools"
+name = "Word Tools"
+description = "Give agent chats a tool that counts the words of a text."
+kind = "extension"
+version = "1.0.0"
+api_version = 1
+platform = "linux-x86_64"
+
+[[settings]]
+id = "max-words"
+title = "Longest text"
+description = "Texts with more words are refused"
+type = "number"
+min = 1
+default = 10000
+
+[[mcp_servers]]
+id = "words"
+name = "Word Tools"
+description = "Counts the words of a text"
+args = ["mcp"]
+env = { WORD_TOOLS_MAX = { setting = "max-words" } }

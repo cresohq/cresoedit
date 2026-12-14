@@ -40,7 +40,7 @@ impl AgentRegistry {
         local_id: LocalSessionId,
         provider: ProviderId,
         profile: Option<&AccountProfile>,
-        spec: SessionLaunchSpec,
+        (spec, mcp): (SessionLaunchSpec, crate::extension_mcp::SessionMcp),
         cx: &mut App,
     ) -> LocalSessionId {
         let new_id = cx.update_global::<Self, _>(|reg, _| match reg.hub.spawn_session(spec) {
@@ -50,6 +50,7 @@ impl AgentRegistry {
                 {
                     s.local_id = live_id;
                     s.apply_profile(profile);
+                    s.set_mcp(mcp);
                     s.hub_connected = true;
                     s.run_state = AgentRunState::Connecting;
                     s.turn_started_at = Some(Instant::now());

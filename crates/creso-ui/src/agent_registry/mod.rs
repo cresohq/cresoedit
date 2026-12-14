@@ -189,7 +189,7 @@ impl AgentRegistry {
         cwd: &Path,
         local_id: LocalSessionId,
         profile: &creso_agents::AccountProfile,
-        spec: creso_agents::SessionLaunchSpec,
+        mut spec: creso_agents::SessionLaunchSpec,
         was_connected: bool,
         cx: &mut App,
     ) -> Result<LocalSessionId, String> {
@@ -197,6 +197,7 @@ impl AgentRegistry {
             return Err(String::from("Agent registry unavailable."));
         }
         let canonical = normalize_workspace_path(cwd);
+        let mcp = crate::extension_mcp::attach(&mut spec, &canonical, cx);
         let res = cx.update_global::<Self, _>(|reg, cx| {
             if was_connected {
                 reg.close_hub_session(local_id);
@@ -207,6 +208,7 @@ impl AgentRegistry {
                         && let Some(s) = rt.session_mut(local_id)
                     {
                         s.adopt_switched_account(live_id, profile);
+                        s.set_mcp(mcp);
                     }
                     reg.session_index.remove(&local_id);
                     reg.session_index.insert(live_id, canonical.clone());

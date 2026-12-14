@@ -150,7 +150,7 @@ impl AgentRegistry {
             return Ok(ArchiveReturn::Dormant(session));
         };
         let profile = profile.cloned();
-        let spec = SessionLaunchSpec {
+        let mut spec = SessionLaunchSpec {
             provider,
             binary,
             profile: profile.clone(),
@@ -167,12 +167,15 @@ impl AgentRegistry {
             unattended: false,
             extra_env: Vec::new(),
             restore_cwd: crate::pilot::chat_cwd_restore(cwd, &stored.cwd, &stored.title, cx),
+            mcp_servers: Vec::new(),
         };
+        let mcp = crate::extension_mcp::attach(&mut spec, cwd, cx);
         let local_id = cx
             .update_global::<Self, _>(|reg, _| reg.hub.spawn_session(spec))
             .map_err(|err| format!("Failed to resume archived chat: {err}"))?;
         let mut session = AgentSessionState::from_stored(local_id, stored, true);
         session.apply_profile(profile.as_ref());
+        session.set_mcp(mcp);
         Ok(ArchiveReturn::Connecting(session))
     }
 

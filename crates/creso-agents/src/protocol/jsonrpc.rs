@@ -364,7 +364,14 @@ impl JsonRpcProcess {
 
     fn write_message(&self, value: &Value) -> Result<(), AgentError> {
         let line = serde_json::to_string(value)?;
-        trace!(rpc_out = %line, "-> agent");
+        if tracing::enabled!(tracing::Level::TRACE) {
+            // MCP server environments may hold secrets.
+            if let Some(redacted) = crate::mcp::redact_message(value) {
+                trace!(rpc_out = %redacted, "-> agent");
+            } else {
+                trace!(rpc_out = %line, "-> agent");
+            }
+        }
         let mut guard = self
             .stdin
             .lock()

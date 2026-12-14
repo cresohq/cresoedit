@@ -14,6 +14,9 @@ const KEYWORDS: &[&str] = &[
     "token",
     "api key",
     "secret",
+    "mcp",
+    "mcp server",
+    "agent tools",
 ];
 
 /// Settings → Extensions page (a free function so `CresoWorkspace` gains no `impl` file).
@@ -30,7 +33,7 @@ pub(super) fn render_settings_extensions(
         _ => section.row("Extension settings", KEYWORDS, |label| {
             ws.render_setting_row(
                 label,
-                "Settings and secrets that installed extensions declare",
+                "Settings, secrets and MCP servers that installed extensions declare",
                 div(),
                 cx,
             )

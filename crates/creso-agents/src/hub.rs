@@ -123,6 +123,8 @@ pub struct SessionLaunchSpec {
     pub extra_env: Vec<(String, String)>,
     /// Recreates `cwd` when it was removed (e.g. a finished Creso Pilot worktree).
     pub restore_cwd: Option<CwdRestore>,
+    /// MCP servers the agent starts for this session; ignored by oneshot sessions.
+    pub mcp_servers: Vec<crate::McpServer>,
 }
 
 /// Pure-Rust coordinator managing any number of concurrent agent subprocesses.

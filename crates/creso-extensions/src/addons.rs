@@ -20,6 +20,7 @@ mod image_editor_tests;
 #[cfg(all(test, unix))]
 mod joplin_tests;
 mod manifest;
+pub mod mcp_servers;
 mod package;
 #[cfg(all(test, unix))]
 mod paged_tests;

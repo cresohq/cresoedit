@@ -10,6 +10,7 @@ pub mod events;
 pub mod hub;
 mod image_attachment;
 mod lossy_lines;
+mod mcp;
 pub mod model;
 mod model_probe;
 mod oneshot;
@@ -40,6 +41,7 @@ pub use hub::{
     format_account_switch_handoff, format_prompt_with_attachments,
 };
 pub use image_attachment::{AttachedImage, MAX_CLIPBOARD_IMAGE_BYTES};
+pub use mcp::McpServer;
 pub use model::{
     ALL_PROVIDERS, AccountProfile, AgentCommand, AgentPlan, AgentRunState, ApprovalMode,
     AutonomousTurnCause, BackgroundTask, BackgroundTaskState, BackgroundWork, ChatMessage,

@@ -103,6 +103,10 @@ pub(crate) struct AgentSessionState {
     pub(crate) autonomous_notice: Option<u64>,
     /// When the chat was started or restored from the archive; orders the sidebar newest first.
     pub(crate) opened_at_ms: u64,
+    /// Extension MCP servers this session was started with.
+    pub(crate) mcp: crate::extension_mcp::SessionMcp,
+    /// The enabled MCP servers changed since this session started.
+    pub(crate) mcp_changed: bool,
 }
 
 impl AgentSessionState {
@@ -209,6 +213,8 @@ impl AgentSessionState {
             background: BackgroundWork::default(),
             autonomous_notice: None,
             opened_at_ms: now_epoch_ms(),
+            mcp: crate::extension_mcp::SessionMcp::default(),
+            mcp_changed: false,
         }
     }
 
@@ -279,7 +285,15 @@ impl AgentSessionState {
             background: BackgroundWork::default(),
             autonomous_notice: None,
             opened_at_ms: stored.opened_at_ms,
+            mcp: crate::extension_mcp::SessionMcp::default(),
+            mcp_changed: false,
         }
+    }
+
+    /// Records the MCP servers a new connection of this chat started with.
+    pub(crate) fn set_mcp(&mut self, mcp: crate::extension_mcp::SessionMcp) {
+        self.mcp = mcp;
+        self.mcp_changed = false;
     }
 
     pub(crate) fn apply_profile(&mut self, profile: Option<&AccountProfile>) {

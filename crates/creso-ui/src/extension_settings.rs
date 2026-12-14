@@ -1,6 +1,8 @@
-//! Settings → Extensions: the settings enabled extensions declare (`[[settings]]`). Its own
-//! entity, created when the page opens, so nothing here runs while the page is closed.
+//! Settings → Extensions: the settings enabled extensions declare (`[[settings]]`) and the MCP
+//! servers they offer to agent chats (`[[mcp_servers]]`). Its own entity, created when the page
+//! opens, so nothing here runs while the page is closed.
 
+mod mcp;
 mod model;
 mod view;
 
@@ -23,6 +25,7 @@ pub(crate) struct ExtensionEntry {
     pub(crate) id: String,
     pub(crate) name: String,
     pub(crate) schema: Vec<SettingContribution>,
+    pub(crate) mcp_servers: Vec<creso_extensions::addons::mcp_servers::McpServerContribution>,
 }
 
 /// Identifies one text field.

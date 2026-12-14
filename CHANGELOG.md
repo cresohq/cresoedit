@@ -5,6 +5,8 @@ new version heading.
 
 ## Unreleased
 
+- New: Extensions can give agent chats their own tools through MCP servers. Turn each one on under **Settings → Extensions** (all are off until you do); from then on, new chats of every agent get its tools, without setting up each agent's CLI by hand. The chat names the MCP servers it started with, and running chats say when the servers changed so you know new chats will use the new ones. Disabling or removing the extension takes its servers out of new chats. Extension authors declare `[[mcp_servers]]`, with values from their settings and secrets; see [MCP servers](docs/extension-api.md#mcp-servers) and the Word Tools example.
+
 - New: **Extensions** shows what an extension can do before you install it: which programs it starts, whether it uses the network, files besides the opened document, or stored secrets, and which commands, views, editors and document search it adds. The trust dialog of **Install Trusted Native ZIP…**, **Install from URL…** and catalog installs lists it with a note that native extensions are not sandboxed, and **Details** in the list shows the same. An update that can do more than the installed version asks again and marks the new items. Extension authors declare this in a new `[capabilities]` table; see [Capabilities](docs/extension-api.md#capabilities).
 
 - Changed: Extensions built for an older version of the extension API keep working after CresoEdit updates the API, so authors no longer have to republish for every API change. An extension that cannot run now says why in **Extensions**: **Needs a newer CresoEdit.** or **Built for an API this CresoEdit no longer supports.** See [Compatibility](docs/extension-api.md#compatibility).

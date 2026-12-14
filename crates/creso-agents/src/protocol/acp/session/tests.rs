@@ -89,6 +89,7 @@ fn fake_agent_spec(cwd: &Path) -> SessionLaunchSpec {
             String::from("1"),
         )],
         restore_cwd: None,
+        mcp_servers: Vec::new(),
     }
 }
 

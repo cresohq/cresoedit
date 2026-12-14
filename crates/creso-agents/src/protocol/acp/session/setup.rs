@@ -328,14 +328,26 @@ fn open_or_resume_acp_session(
     let new_session = || {
         ctx.rpc.call(
             "session/new",
-            &acp_session_params(spec.provider, &cwd, None, spec.oneshot_text),
+            &acp_session_params(
+                spec.provider,
+                &cwd,
+                None,
+                spec.oneshot_text,
+                &spec.mcp_servers,
+            ),
             RPC_INIT_TIMEOUT,
         )
     };
     let Some(existing_id) = acp_resume_id(spec) else {
         return Ok((new_session(), None, LoadReplay::default()));
     };
-    let params = acp_session_params(spec.provider, &cwd, Some(existing_id), spec.oneshot_text);
+    let params = acp_session_params(
+        spec.provider,
+        &cwd,
+        Some(existing_id),
+        spec.oneshot_text,
+        &spec.mcp_servers,
+    );
     let sent = ctx.rpc.send_ordered("session/load", &params);
     let load_id = sent.as_ref().ok().copied();
     // An unwritten load only waits for the exit that explains it.

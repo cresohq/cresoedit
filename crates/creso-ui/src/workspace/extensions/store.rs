@@ -125,6 +125,11 @@ impl Addons {
         self.inventory.is_none() && self.local_error.is_none()
     }
 
+    /// Whether the inventory was read successfully.
+    pub(super) const fn inventory_loaded(&self) -> bool {
+        self.inventory.is_some()
+    }
+
     pub(super) fn installed(&self) -> &[InstalledAddon] {
         self.inventory
             .as_ref()

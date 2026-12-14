@@ -263,7 +263,7 @@ fn wakeup_delay_falls_back_to_the_clamped_request() {
 
 #[test]
 fn claude_sessions_append_the_wakeup_fallback_instruction() {
-    let new = acp_session_params(ProviderId::Claude, "/repo", None, false);
+    let new = acp_session_params(ProviderId::Claude, "/repo", None, false, &[]);
     assert_eq!(
         new,
         json!({
@@ -272,7 +272,7 @@ fn claude_sessions_append_the_wakeup_fallback_instruction() {
             "_meta": { "systemPrompt": { "append": WAKEUP_FALLBACK_INSTRUCTION } },
         })
     );
-    let load = acp_session_params(ProviderId::Claude, "/repo", Some("abc"), false);
+    let load = acp_session_params(ProviderId::Claude, "/repo", Some("abc"), false, &[]);
     assert_eq!(load.get("sessionId"), Some(&json!("abc")));
     assert_eq!(
         load.pointer("/_meta/systemPrompt/append"),
@@ -282,7 +282,7 @@ fn claude_sessions_append_the_wakeup_fallback_instruction() {
 
 #[test]
 fn oneshot_claude_sessions_disable_the_built_in_tools() {
-    let params = acp_session_params(ProviderId::Claude, "/repo", None, true);
+    let params = acp_session_params(ProviderId::Claude, "/repo", None, true, &[]);
     assert_eq!(
         params.pointer("/_meta/disableBuiltInTools"),
         Some(&json!(true))
@@ -295,11 +295,36 @@ fn oneshot_claude_sessions_disable_the_built_in_tools() {
 
 #[test]
 fn other_providers_get_plain_session_params() {
-    let params = acp_session_params(ProviderId::Cursor, "/repo", Some("abc"), true);
+    let params = acp_session_params(ProviderId::Cursor, "/repo", Some("abc"), true, &[]);
     assert_eq!(
         params,
         json!({ "cwd": "/repo", "mcpServers": [], "sessionId": "abc" })
     );
+}
+
+#[test]
+fn sessions_pass_mcp_servers_except_oneshot_ones() {
+    let server = crate::McpServer {
+        key: String::from("notes"),
+        command: String::from("/bin/notes"),
+        args: vec![String::from("mcp")],
+        env: vec![(String::from("TOKEN"), String::from("t"))],
+    };
+    let servers = [server];
+    for session_id in [None, Some("abc")] {
+        let params = acp_session_params(ProviderId::Cursor, "/repo", session_id, false, &servers);
+        assert_eq!(
+            params.get("mcpServers"),
+            Some(&json!([{
+                "name": "notes",
+                "command": "/bin/notes",
+                "args": ["mcp"],
+                "env": [{ "name": "TOKEN", "value": "t" }],
+            }]))
+        );
+    }
+    let oneshot = acp_session_params(ProviderId::Claude, "/repo", None, true, &servers);
+    assert_eq!(oneshot.get("mcpServers"), Some(&json!([])));
 }
 
 fn spawn_shell(tracker: &mut AsyncTaskTracker, id: &str, extra: &Value) -> Option<BackgroundTask> {

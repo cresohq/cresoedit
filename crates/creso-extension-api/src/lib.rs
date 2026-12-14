@@ -16,6 +16,8 @@
 //! - Extension settings ([`settings`]) travel as an optional `settings` object on the
 //!   per-action [`extension::Envelope`] and the session handshake; hosts omit it for extensions
 //!   without settings.
+//! - MCP servers ([`mcp`]) are started by an agent CLI, not by CresoEdit; the helper speaks the
+//!   MCP stdio transport and needs no CresoEdit protocol version.
 //! - Catalog payload schema is `1` (see `extensions/README.md`). The published file name remains
 //!   `catalog-v2.json`.
 //! - General extension API: [`extension::VERSION`]. Additive fields (behind `#[serde(default)]`),
@@ -32,6 +34,7 @@ pub mod dialog;
 pub mod editors;
 pub mod extension;
 pub mod language;
+pub mod mcp;
 pub mod paged;
 pub mod protocol;
 pub mod session;

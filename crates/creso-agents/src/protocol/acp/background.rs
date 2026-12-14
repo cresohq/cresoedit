@@ -23,9 +23,10 @@ pub(super) use self::grok::{
 use self::output::{OUTPUT_SUFFIX, output_file_field, task_output_paths};
 pub(super) use self::shells::ShellTaskTracker;
 use super::mapping::acp_update_kind;
+use crate::mcp::acp_mcp_servers;
 use crate::{
-    AutonomousTurnCause, BackgroundTask, BackgroundTaskState, ProviderId, ScheduledWakeup,
-    ToolCallInfo, ToolCallStatus, WakeupChange,
+    AutonomousTurnCause, BackgroundTask, BackgroundTaskState, McpServer, ProviderId,
+    ScheduledWakeup, ToolCallInfo, ToolCallStatus, WakeupChange,
 };
 
 /// Method that stops one async task, including the task of an autonomous turn.
@@ -70,14 +71,16 @@ pub(super) const WAKEUP_FALLBACK_INSTRUCTION: &str = "If you schedule a wake-up 
 /// adapter's `_meta.systemPrompt` extension; a loaded session gets it again, as the adapter
 /// starts a new Claude Code process for it. A `oneshot` Claude session (commit message, inline
 /// edit) also turns off Claude Code's built-in tools (`_meta.disableBuiltInTools`), so it can
-/// neither write files nor run commands.
+/// neither write files nor run commands, and gets no MCP servers.
 pub(super) fn acp_session_params(
     provider: ProviderId,
     cwd: &str,
     session_id: Option<&str>,
     oneshot: bool,
+    mcp_servers: &[McpServer],
 ) -> Value {
-    let mut params = json!({ "cwd": cwd, "mcpServers": [] });
+    let servers = if oneshot { &[] } else { mcp_servers };
+    let mut params = json!({ "cwd": cwd, "mcpServers": acp_mcp_servers(servers) });
     if let Some(object) = params.as_object_mut() {
         if let Some(id) = session_id {
             object.insert(String::from("sessionId"), json!(id));

@@ -24,8 +24,8 @@ mod explorer;
 mod extensions;
 pub(crate) use extensions::command_menus::matching_addon_commands;
 pub(crate) use extensions::settings_sync::{
-    page_entries as extension_settings_entries, project_key as extension_settings_root,
-    push_extension as push_extension_settings,
+    installed as installed_addons, page_entries as extension_settings_entries,
+    project_key as extension_settings_root, push_extension as push_extension_settings,
 };
 pub(crate) use extensions::views::tree::render_extension_view_panel;
 pub(crate) mod custom_editor;

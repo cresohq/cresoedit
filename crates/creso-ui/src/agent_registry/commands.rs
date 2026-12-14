@@ -79,7 +79,7 @@ impl AgentRegistry {
             initial_config = start_config(initial_config, Some(thinking), &known);
         }
         let approval_mode = profiles.approval_mode_for_workspace(&canonical_cwd);
-        let spec = SessionLaunchSpec {
+        let mut spec = SessionLaunchSpec {
             provider,
             binary,
             profile: profile.clone(),
@@ -93,7 +93,9 @@ impl AgentRegistry {
             unattended: false,
             extra_env: agent_launch_env(cx, &canonical_cwd, &[]),
             restore_cwd: None,
+            mcp_servers: Vec::new(),
         };
+        let mcp = crate::extension_mcp::attach(&mut spec, &canonical_cwd, cx);
 
         let created = cx.update_global::<Self, Result<CreatedChat, String>>(|reg, _| {
             let local_id = reg
@@ -115,6 +117,7 @@ impl AgentRegistry {
             if let Some(prompt) = initial_prompt.map(str::trim).filter(|s| !s.is_empty()) {
                 state.prompt_queue.enqueue(prompt.to_owned(), Vec::new());
             }
+            state.set_mcp(mcp);
             runtime.sessions.push(state);
             reg.session_index.insert(local_id, canonical_cwd.clone());
             Ok(CreatedChat { local_id, chat_id })
@@ -209,7 +212,7 @@ impl AgentRegistry {
             // Pilot and routines can run in a worktree of the chat's owning workspace.
             profiles.approval_mode_for_workspace(&canonical_cwd)
         };
-        let spec = SessionLaunchSpec {
+        let mut spec = SessionLaunchSpec {
             provider,
             binary,
             profile: profile.clone(),
@@ -223,14 +226,16 @@ impl AgentRegistry {
             unattended: full_auto,
             extra_env: agent_launch_env(cx, &canonical_cwd, &extra_env),
             restore_cwd,
+            mcp_servers: Vec::new(),
         };
+        let mcp = crate::extension_mcp::attach(&mut spec, &canonical_cwd, cx);
 
         Self::spawn_reconnected_session(
             &canonical_cwd,
             local_id,
             provider,
             profile.as_ref(),
-            spec,
+            (spec, mcp),
             cx,
         )
     }

@@ -21,19 +21,33 @@ pub(crate) fn declared(ws: &CresoWorkspace) -> impl Iterator<Item = &LiveSetting
         })
 }
 
-/// The enabled extensions with settings, by name, for Settings → Extensions.
+/// The installed add-ons of this window, or `None` until they were read successfully.
+pub(crate) fn installed(
+    ws: &CresoWorkspace,
+) -> Option<&[creso_extensions::addons::InstalledAddon]> {
+    ws.extensions
+        .addons
+        .inventory_loaded()
+        .then(|| ws.extensions.addons.installed())
+}
+
+/// The enabled extensions with settings or MCP servers, by name, for Settings → Extensions.
 pub(crate) fn page_entries(ws: &CresoWorkspace) -> Vec<crate::extension_settings::ExtensionEntry> {
     let mut entries: Vec<_> = ws
         .extensions
         .addons
         .installed()
         .iter()
-        .filter(|addon| addon.enabled && !addon.manifest.settings.is_empty())
+        .filter(|addon| {
+            addon.enabled
+                && !(addon.manifest.settings.is_empty() && addon.manifest.mcp_servers.is_empty())
+        })
         .filter(|addon| matches!(addon.runtime, Some(AddonRuntime::Extension(_))))
         .map(|addon| crate::extension_settings::ExtensionEntry {
             id: addon.manifest.id.clone(),
             name: addon.manifest.name.clone(),
             schema: addon.manifest.settings.clone(),
+            mcp_servers: addon.manifest.mcp_servers.clone(),
         })
         .collect();
     entries.sort_by(|a, b| a.name.cmp(&b.name).then_with(|| a.id.cmp(&b.id)));
@@ -50,7 +64,8 @@ pub(crate) fn project_key(ws: &CresoWorkspace) -> Option<String> {
 /// Copies the stored values of every extension with settings from the config and tells running
 /// sessions about the ones that changed. Cheap: small map clones on the UI thread, resolving
 /// (and reading secrets) on the background executor.
-pub(crate) fn apply(ws: &CresoWorkspace, cx: &App) {
+pub(crate) fn apply(ws: &CresoWorkspace, cx: &mut App) {
+    crate::extension_mcp::publish(ws, false, cx);
     let root = project_key(ws);
     let stored = &ws.config.extension_settings;
     let changed: Vec<LiveSettings> = declared(ws)
@@ -70,7 +85,8 @@ pub(crate) fn apply(ws: &CresoWorkspace, cx: &App) {
 }
 
 /// Sends the current values of `extension` to its running sessions, after a secret changed.
-pub(crate) fn push_extension(ws: &CresoWorkspace, extension: &str, cx: &App) {
+pub(crate) fn push_extension(ws: &CresoWorkspace, extension: &str, cx: &mut App) {
+    crate::extension_mcp::publish(ws, true, cx);
     let settings = declared(ws)
         .filter(|live| live.extension() == extension)
         .cloned()

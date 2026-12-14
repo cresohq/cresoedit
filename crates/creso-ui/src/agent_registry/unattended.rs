@@ -116,7 +116,7 @@ impl AgentRegistry {
         } else {
             profiles.approval_mode_for_workspace(&canonical_cwd)
         };
-        let spec = SessionLaunchSpec {
+        let mut spec = SessionLaunchSpec {
             provider,
             binary,
             profile: profile.clone(),
@@ -132,7 +132,9 @@ impl AgentRegistry {
             unattended: chat.full_auto,
             extra_env: crate::environments::agent_launch_env(cx, &canonical_cwd, &chat.env),
             restore_cwd: None,
+            mcp_servers: Vec::new(),
         };
+        let mcp = crate::extension_mcp::attach(&mut spec, &canonical_cwd, cx);
         let created = cx.update_global::<Self, Result<CreatedChat, String>>(|reg, _| {
             let local_id = reg
                 .hub
@@ -152,6 +154,7 @@ impl AgentRegistry {
             state.title_locked = true;
             state.full_auto = chat.full_auto;
             state.run_env = chat.env;
+            state.set_mcp(mcp);
             let id = state.prompt_queue.enqueue(chat.prompt, Vec::new());
             state.automatic_prompt = chat.full_auto.then_some(id);
             runtime.sessions.push(state);

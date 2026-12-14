@@ -189,7 +189,14 @@ impl AgentPanelView {
                             .bg(session_status_color(session.state, cx)),
                     )
                     .child(self.render_session_provider_control(session, cx))
-                    .child(div().text_xs().text_color(muted).child(state_label)),
+                    .child(div().text_xs().text_color(muted).child(state_label))
+                    .children(
+                        crate::extension_mcp::chat_label(
+                            &session.state.mcp.labels,
+                            session.state.mcp_changed,
+                        )
+                        .map(|label| div().text_xs().text_color(muted).child(label)),
+                    ),
             )
             .child(self.render_session_account_control(session))
     }

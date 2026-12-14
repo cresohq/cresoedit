@@ -20,7 +20,7 @@ impl Render for ExtensionSettingsEditor {
             return div()
                 .text_xs()
                 .text_color(muted)
-                .child("No enabled extension declares settings.");
+                .child("No enabled extension declares settings or MCP servers.");
         }
         let mut page = div().flex().flex_col().gap_4();
         for entry in &self.extensions {
@@ -41,6 +41,9 @@ impl ExtensionSettingsEditor {
         );
         for setting in &entry.schema {
             rows = rows.child(self.render_setting(entry, setting, cx));
+        }
+        for server in &entry.mcp_servers {
+            rows = rows.child(self.render_mcp_server(entry, server, cx));
         }
         rows
     }
@@ -301,7 +304,7 @@ fn join(first: &str, second: &str) -> String {
     }
 }
 
-fn row(
+pub(super) fn row(
     title: String,
     description: String,
     control: impl IntoElement,

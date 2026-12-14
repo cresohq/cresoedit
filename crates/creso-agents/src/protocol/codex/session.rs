@@ -351,7 +351,12 @@ fn open_or_resume_codex_thread(
     spec: &SessionLaunchSpec,
     rpc: &JsonRpcProcess,
 ) -> (Result<Value, AgentError>, Option<String>) {
-    let mut start_params = codex_thread_start_params(&spec.cwd, spec.oneshot_text, spec.unattended);
+    let mut start_params = codex_thread_start_params(
+        &spec.cwd,
+        spec.oneshot_text,
+        spec.unattended,
+        &spec.mcp_servers,
+    );
     if !spec.oneshot_text
         && let Ok(effective) = rpc.call(
             "config/read",

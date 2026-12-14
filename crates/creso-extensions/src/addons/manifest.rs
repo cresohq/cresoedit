@@ -186,6 +186,9 @@ pub struct AddonManifest {
     /// Settings users change under Settings → Extensions (`kind = "extension"`).
     #[serde(default)]
     pub settings: Vec<super::settings::SettingContribution>,
+    /// MCP servers offered to agent chats (`kind = "extension"`).
+    #[serde(default)]
+    pub mcp_servers: Vec<super::mcp_servers::McpServerContribution>,
     /// Executable a development folder runs, relative to the folder, for example
     /// `target/debug/my-extension`. Packages ignore it.
     #[serde(default)]
@@ -344,13 +347,15 @@ impl AddonManifest {
                 return Err(AddonError::Invalid("invalid environment variable list"));
             }
             super::settings::validate(&self.settings, self.credential_help.is_some())?;
+            super::mcp_servers::validate(&self.mcp_servers, &self.settings)?;
         } else if !self.environment.is_empty()
             || !self.editors.is_empty()
             || !self.language_tools.is_empty()
             || !self.settings.is_empty()
+            || !self.mcp_servers.is_empty()
         {
             return Err(AddonError::Invalid(
-                "environment, editors, language tools and settings require kind extension",
+                "environment, editors, language tools, settings and MCP servers require kind extension",
             ));
         } else if !self.views.is_empty() || !self.events.is_empty() {
             return Err(AddonError::Invalid("views require kind extension"));
@@ -388,10 +393,11 @@ impl AddonManifest {
             && self.views.is_empty()
             && self.editors.is_empty()
             && self.language_tools.is_empty()
+            && self.mcp_servers.is_empty()
         {
             return Err(field(
                 "commands",
-                "declare at least one command, view, editor, language tool, or document_search",
+                "declare at least one command, view, editor, language tool, MCP server, or document_search",
             ));
         }
         if self

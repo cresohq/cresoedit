@@ -1,7 +1,7 @@
 //! Values of extension settings (`[[settings]]` in an extension manifest) the user changed under
 //! Settings → Extensions. Secrets are never stored here.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -20,12 +20,35 @@ pub struct ExtensionSettings {
     /// Project overrides by project folder, then extension id.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub projects: BTreeMap<String, BTreeMap<String, ExtensionValues>>,
+    /// MCP servers (`[[mcp_servers]]`) the user turned on, by extension id. Off by default.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub mcp_servers: BTreeMap<String, BTreeSet<String>>,
 }
 
 impl ExtensionSettings {
     /// Whether nothing is stored.
     pub fn is_empty(&self) -> bool {
-        self.global.is_empty() && self.projects.is_empty()
+        self.global.is_empty() && self.projects.is_empty() && self.mcp_servers.is_empty()
+    }
+
+    /// Whether the user turned on MCP server `server` of `extension`.
+    pub fn mcp_enabled(&self, extension: &str, server: &str) -> bool {
+        self.mcp_servers
+            .get(extension)
+            .is_some_and(|servers| servers.contains(server))
+    }
+
+    /// Turns MCP server `server` of `extension` on or off.
+    pub fn set_mcp_enabled(&mut self, extension: &str, server: &str, enabled: bool) {
+        let mut servers = self.mcp_servers.remove(extension).unwrap_or_default();
+        if enabled {
+            servers.insert(server.to_owned());
+        } else {
+            servers.remove(server);
+        }
+        if !servers.is_empty() {
+            self.mcp_servers.insert(extension.to_owned(), servers);
+        }
     }
 
     /// Global values of `extension`.
@@ -61,6 +84,7 @@ impl ExtensionSettings {
     /// Forgets every value of `extension`, after it was removed.
     pub fn remove_extension(&mut self, extension: &str) {
         self.global.remove(extension);
+        self.mcp_servers.remove(extension);
         self.projects.retain(|_, extensions| {
             extensions.remove(extension);
             !extensions.is_empty()
@@ -116,6 +140,19 @@ mod tests {
     }
 
     #[test]
+    fn mcp_servers_start_off_and_are_forgotten_with_the_extension() {
+        let mut settings = ExtensionSettings::default();
+        assert!(!settings.mcp_enabled("a.b", "notes"));
+        settings.set_mcp_enabled("a.b", "notes", true);
+        assert!(settings.mcp_enabled("a.b", "notes") && !settings.is_empty());
+        settings.set_mcp_enabled("a.b", "notes", false);
+        assert!(settings.is_empty());
+        settings.set_mcp_enabled("a.b", "notes", true);
+        settings.remove_extension("a.b");
+        assert!(settings.is_empty());
+    }
+
+    #[test]
     fn values_survive_a_config_save() -> Result<(), Box<dyn std::error::Error>> {
         let mut config = AppConfig::default();
         config
@@ -130,6 +167,9 @@ mod tests {
         config
             .extension_settings
             .set_project("/Users/ada/app", "a.b", "limit", Some(json!(2)));
+        config
+            .extension_settings
+            .set_mcp_enabled("a.b", "notes", true);
         let text = config.render_toml()?;
         let loaded: AppConfig = toml::from_str(&text)?;
         assert_eq!(loaded.extension_settings, config.extension_settings);

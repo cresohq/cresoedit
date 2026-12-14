@@ -38,6 +38,7 @@ pub struct NativeExtension {
     environment: crate::environment::Environment,
     /// Present only when the manifest declares settings.
     settings: Option<LiveSettings>,
+    mcp_servers: Vec<super::mcp_servers::McpServerContribution>,
 }
 
 /// Validated result of a command invocation.
@@ -74,12 +75,27 @@ impl NativeExtension {
             language_tools: manifest.language_tools.clone(),
             environment: crate::environment::Environment::new(&manifest.environment),
             settings,
+            mcp_servers: manifest.mcp_servers.clone(),
         }))
     }
 
     /// The extension's settings in this window, when its manifest declares any.
     pub const fn settings(&self) -> Option<&LiveSettings> {
         self.settings.as_ref()
+    }
+
+    /// MCP servers the package offers to agent chats.
+    pub fn mcp_servers(&self) -> &[super::mcp_servers::McpServerContribution] {
+        &self.mcp_servers
+    }
+
+    /// Path of the extension's executable, extracted on first use and kept while this runtime
+    /// lives. Blocking: call off the UI thread.
+    ///
+    /// # Errors
+    /// Fails when the executable cannot be extracted.
+    pub fn executable(&self) -> Result<std::path::PathBuf, ExtensionError> {
+        self.binary.path()
     }
 
     /// Optional document provider contributed by this package.
