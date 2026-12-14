@@ -15,6 +15,7 @@ mod manifest;
 mod package;
 #[cfg(all(test, unix))]
 mod paged_tests;
+pub mod settings;
 #[cfg(all(test, unix))]
 mod tables_tests;
 #[cfg(all(test, unix))]
@@ -113,6 +114,14 @@ pub enum AddonError {
     /// The manifest, release or archive structure was invalid.
     #[error("Invalid add-on: {0}")]
     Invalid(&'static str),
+    /// A `[[settings]]` entry of the manifest is invalid.
+    #[error("Invalid add-on: setting `{id}`: {reason}")]
+    InvalidSetting {
+        /// Id of the setting as written in the manifest (shortened).
+        id: String,
+        /// What is wrong with it.
+        reason: &'static str,
+    },
     /// The package needs a different editor API.
     #[error("This add-on requires editor API version {0}")]
     Incompatible(u32),

@@ -36,6 +36,7 @@ pub const MAX_DEADLINE: Duration = Duration::from_secs(600);
 pub struct SessionProgram {
     binary: Arc<NativeBinary>,
     environment: crate::environment::Environment,
+    settings: Option<crate::addons::settings::LiveSettings>,
 }
 
 impl SessionProgram {
@@ -48,7 +49,18 @@ impl SessionProgram {
         Self {
             binary,
             environment: crate::environment::Environment::default(),
+            settings: None,
         }
+    }
+
+    /// Sends the current values of `settings` in the handshake of every session it starts.
+    #[must_use]
+    pub fn with_settings(
+        mut self,
+        settings: Option<crate::addons::settings::LiveSettings>,
+    ) -> Self {
+        self.settings = settings;
+        self
     }
 
     /// Passes `environment` to the process instead of an empty environment.
@@ -309,7 +321,26 @@ impl Session {
     /// Fails when the process cannot start, times out, answers with another protocol version,
     /// lacks a required capability or breaks the protocol. The process is reaped in every case.
     pub fn start(program: &SessionProgram, config: &SessionConfig) -> Result<Self, ExtensionError> {
-        launch::launch(&program.binary, &program.environment, config)
+        let settings = program.settings.as_ref().map_or_else(
+            Default::default,
+            crate::addons::settings::LiveSettings::resolve,
+        );
+        launch::launch(&program.binary, &program.environment, config, settings)
+    }
+
+    /// Sends new setting values to the process (`settings_changed`), in order with requests.
+    ///
+    /// # Errors
+    /// Fails when the session stopped or its outgoing queue is full.
+    pub fn send_settings(
+        &self,
+        settings: creso_extension_api::settings::Settings,
+    ) -> Result<(), ExtensionError> {
+        let state = self.shared.state();
+        if let Some(reason) = state.ended {
+            return Err(reason.error());
+        }
+        state.send(&HostMessage::SettingsChanged { settings })
     }
 
     /// Capabilities both sides agreed on.

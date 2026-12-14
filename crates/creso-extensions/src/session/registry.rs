@@ -162,6 +162,41 @@ impl SessionRegistry {
         }
     }
 
+    /// Whether a session of `extension_id` runs in `window`.
+    pub fn has_session(&self, window: u64, extension_id: &str) -> bool {
+        self.slots().slots.iter().any(|(key, slot)| {
+            key.window == window
+                && key.extension_id == extension_id
+                && matches!(slot, Slot::Live { session, .. }
+                    if session.upgrade().is_some_and(|session| session.is_running()))
+        })
+    }
+
+    /// Sends new setting values to every running session of `extension_id` in `window`.
+    /// Sessions that stopped or do not read are skipped; they get the values when they start.
+    pub fn push_settings(
+        &self,
+        window: u64,
+        extension_id: &str,
+        settings: &creso_extension_api::settings::Settings,
+    ) {
+        let sessions: Vec<Arc<Session>> = self
+            .slots()
+            .slots
+            .iter()
+            .filter(|(key, _)| key.window == window && key.extension_id == extension_id)
+            .filter_map(|(_, slot)| match slot {
+                Slot::Live { session, .. } => session.upgrade(),
+                Slot::Failed => None,
+            })
+            .collect();
+        for session in sessions {
+            if let Err(error) = session.send_settings(settings.clone()) {
+                tracing::debug!(extension = extension_id, %error, "settings not sent to session");
+            }
+        }
+    }
+
     /// Closes every session owned by `window`, for example when it closes. Does not wait.
     pub fn close_window(&self, window: u64) {
         let closed = {

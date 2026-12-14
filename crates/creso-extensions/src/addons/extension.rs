@@ -6,6 +6,7 @@ use std::time::Duration;
 use creso_extension_api::extension::{Effect, Envelope, Event, MAX_LABEL, Selection, VERSION};
 use creso_extension_api::protocol::{Action, Response};
 
+use super::settings::{LiveSettings, SecretStore};
 use super::{AddonCommand, AddonManifest, AddonRuntime, EditorAccess};
 use crate::editor_api::{CommandEffect, CommandRequest};
 use crate::native_binary::NativeBinary;
@@ -28,6 +29,8 @@ pub struct NativeExtension {
     topics: Vec<creso_extension_api::ui::Topic>,
     editors: Vec<crate::editors::EditorContribution>,
     environment: crate::environment::Environment,
+    /// Present only when the manifest declares settings.
+    settings: Option<LiveSettings>,
 }
 
 /// Validated result of a command invocation.
@@ -41,8 +44,14 @@ pub enum CommandOutcome {
 
 impl NativeExtension {
     pub(super) fn runtime(manifest: &AddonManifest, binary: Arc<NativeBinary>) -> AddonRuntime {
+        let settings = LiveSettings::new(&manifest.id, &manifest.settings, SecretStore::for_user());
         let sidebar = manifest.document_search.as_ref().map(|placeholder| {
-            Extension::sidebar(manifest, placeholder.clone(), Arc::clone(&binary))
+            Extension::sidebar(
+                manifest,
+                placeholder.clone(),
+                Arc::clone(&binary),
+                settings.clone(),
+            )
         });
         AddonRuntime::Extension(Arc::new(Self {
             binary,
@@ -53,7 +62,13 @@ impl NativeExtension {
             topics: manifest.events.clone(),
             editors: manifest.editors.clone(),
             environment: crate::environment::Environment::new(&manifest.environment),
+            settings,
         }))
+    }
+
+    /// The extension's settings in this window, when its manifest declares any.
+    pub const fn settings(&self) -> Option<&LiveSettings> {
+        self.settings.as_ref()
     }
 
     /// Optional document provider contributed by this package.
@@ -80,6 +95,7 @@ impl NativeExtension {
     pub fn session_program(&self) -> crate::session::SessionProgram {
         crate::session::SessionProgram::new(Arc::clone(&self.binary))
             .with_environment(self.environment.clone())
+            .with_settings(self.settings.clone())
     }
 
     /// Run one declared command on a background executor.
@@ -116,7 +132,13 @@ impl NativeExtension {
         let _running = self.running.try_lock().map_err(|_| {
             ExtensionError::Provider("An extension command is already running".into())
         })?;
-        let result = invoke(&self.binary, &self.environment, event, COMMAND_TIMEOUT)?;
+        let settings = resolve(self.settings.as_ref());
+        let result = invoke(
+            &self.binary,
+            &self.environment,
+            &Envelope::with_settings(event, settings),
+            COMMAND_TIMEOUT,
+        )?;
         let effect = match result {
             Effect::None => CommandEffect::None,
             Effect::Message { text } if text.len() <= 4096 => CommandEffect::Message { text },
@@ -139,11 +161,12 @@ impl NativeExtension {
     }
 
     /// Runs one document action. `secret` is the stored credential of a package that declares
-    /// `credential_help`; no other package receives one.
+    /// `credential_help`; no other package receives one. `settings` are the package's settings.
     pub(crate) fn documents(
         binary: &NativeBinary,
         action: Action,
         secret: Option<String>,
+        settings: Option<&LiveSettings>,
     ) -> Result<Response, ExtensionError> {
         let expected: fn(&Response) -> bool = match &action {
             Action::List { .. } => |result: &Response| matches!(result, Response::List { .. }),
@@ -153,10 +176,11 @@ impl NativeExtension {
         // Document sidebars keep an empty environment.
         let environment = crate::environment::Environment::default();
         let secret = secret.map(creso_extension_api::extension::Secret::new);
+        let event = Event::Documents { action, secret };
         match invoke(
             binary,
             &environment,
-            Event::Documents { action, secret },
+            &Envelope::with_settings(event, resolve(settings)),
             DOCUMENT_TIMEOUT,
         )? {
             Effect::Documents { response }
@@ -192,10 +216,15 @@ fn valid_document_response(response: &Response) -> bool {
     }
 }
 
+/// Effective setting values for a request; empty for packages without settings.
+fn resolve(settings: Option<&LiveSettings>) -> creso_extension_api::settings::Settings {
+    settings.map_or_else(Default::default, LiveSettings::resolve)
+}
+
 fn invoke(
     binary: &NativeBinary,
     environment: &crate::environment::Environment,
-    event: Event,
+    request: &Envelope<Event>,
     timeout: Duration,
 ) -> Result<Effect, ExtensionError> {
     let mut command = binary.command()?;
@@ -203,7 +232,7 @@ fn invoke(
     let reply: Envelope<Effect> = crate::host::run_bounded_json(
         command,
         Some(binary),
-        &Envelope::new(event),
+        request,
         timeout,
         creso_extension_api::extension::MAX_BYTES,
     )?;

@@ -93,6 +93,8 @@ pub struct Extension {
     pub search_placeholder: Option<String>,
     pub credential_help: Option<String>,
     program: Program,
+    /// Settings of a `kind = "extension"` package that declares any.
+    settings: Option<crate::addons::settings::LiveSettings>,
 }
 
 /// Where an extension's executable lives.
@@ -110,6 +112,7 @@ impl Extension {
         manifest: &crate::addons::AddonManifest,
         placeholder: String,
         binary: Arc<NativeBinary>,
+        settings: Option<crate::addons::settings::LiveSettings>,
     ) -> Self {
         Self {
             id: manifest.id.clone(),
@@ -118,6 +121,7 @@ impl Extension {
             search_placeholder: Some(placeholder),
             credential_help: manifest.credential_help.clone(),
             program: Program::Contributions(binary),
+            settings,
         }
     }
 }
@@ -212,7 +216,12 @@ impl ExtensionStore {
         let _save_guard = matches!(action, Action::Save { .. })
             .then(|| SAVE_LOCK.lock().unwrap_or_else(PoisonError::into_inner));
         if let Program::Contributions(binary) = &extension.program {
-            return crate::addons::NativeExtension::documents(binary, action, secret);
+            return crate::addons::NativeExtension::documents(
+                binary,
+                action,
+                secret,
+                extension.settings.as_ref(),
+            );
         }
         run(extension, &Request { action, secret })
     }
@@ -228,9 +237,12 @@ impl ExtensionStore {
             page: 1,
         };
         let response = match &extension.program {
-            Program::Contributions(binary) => {
-                crate::addons::NativeExtension::documents(binary, action, Some(secret.to_owned()))?
-            }
+            Program::Contributions(binary) => crate::addons::NativeExtension::documents(
+                binary,
+                action,
+                Some(secret.to_owned()),
+                extension.settings.as_ref(),
+            )?,
             Program::Installed(_) => run(
                 extension,
                 &Request {
@@ -309,6 +321,7 @@ fn load_extension(directory: &Path) -> Result<Extension, ExtensionError> {
         search_placeholder: manifest.search_placeholder,
         credential_help: manifest.credential_help,
         program: Program::Installed(executable),
+        settings: None,
     })
 }
 

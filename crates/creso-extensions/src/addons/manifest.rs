@@ -185,6 +185,9 @@ pub struct AddonManifest {
     /// Environment variables the extension's processes receive (`kind = "extension"`).
     #[serde(default)]
     pub environment: Vec<String>,
+    /// Settings users change under Settings → Extensions (`kind = "extension"`).
+    #[serde(default)]
+    pub settings: Vec<super::settings::SettingContribution>,
 }
 
 impl AddonManifest {
@@ -390,9 +393,13 @@ impl AddonManifest {
             if !crate::environment::valid_list(&self.environment) {
                 return Err(AddonError::Invalid("invalid environment variable list"));
             }
-        } else if !self.environment.is_empty() || !self.editors.is_empty() {
+            super::settings::validate(&self.settings, self.credential_help.is_some())?;
+        } else if !self.environment.is_empty()
+            || !self.editors.is_empty()
+            || !self.settings.is_empty()
+        {
             return Err(AddonError::Invalid(
-                "environment and editors require kind extension",
+                "environment, editors and settings require kind extension",
             ));
         } else if !self.views.is_empty() || !self.events.is_empty() {
             return Err(AddonError::Invalid("views require kind extension"));

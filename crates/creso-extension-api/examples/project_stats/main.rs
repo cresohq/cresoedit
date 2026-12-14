@@ -1,13 +1,15 @@
 //! Project Statistics: counts the open project's files by type for a status item (`count`) and
 //! a sidebar tree (`types`).
 //!
-//! The counts are recalculated when the project changes or a file is saved. Remote projects
-//! live on an SSH host the extension cannot read, so it lists the files saved there instead.
+//! The counts are recalculated when the project changes, a file is saved or the user changes
+//! the `skip-generated` setting (Settings → Extensions). Remote projects live on an SSH host the
+//! extension cannot read, so it lists the files saved there instead.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use creso_extension_api::session::{self, Context, Incoming, Reply, Service};
+use creso_extension_api::session::{self, Context, Incoming, Notifier, Reply, Service};
+use creso_extension_api::settings::Settings;
 use creso_extension_api::ui::{
     self, Activation, Event, EventBatch, RenderParams, TreeItem, ViewModel, method,
 };
@@ -15,8 +17,10 @@ use serde_json::Value;
 
 /// Files counted at most, so a huge folder cannot keep the extension busy.
 const MAX_FILES: usize = 50_000;
-/// Folders that hold generated or vendored files.
+/// Folders that hold generated or vendored files, skipped while `skip-generated` is on.
 const SKIPPED: [&str; 4] = [".git", "target", "node_modules", "dist"];
+/// The setting declared in `extension.toml`.
+const SKIP_GENERATED: &str = "skip-generated";
 
 #[derive(Debug, Default)]
 struct Stats {
@@ -27,6 +31,9 @@ struct Stats {
     truncated: bool,
     /// Files saved during this session, newest last (remote projects).
     saved: Vec<String>,
+    /// The settings changed since the last count.
+    stale: bool,
+    notifier: Option<Notifier>,
 }
 
 impl Stats {
@@ -48,19 +55,25 @@ impl Stats {
                 Event::Visibility { .. } | Event::ActiveFile { .. } => {}
             }
         }
-        if recount {
-            self.counts = None;
-            if let Some(root) = self.root.clone().filter(|_| !self.remote) {
-                match count(Path::new(&root), context) {
-                    Some((counts, truncated)) => {
-                        self.counts = Some(counts);
-                        self.truncated = truncated;
-                    }
-                    None => return Reply::Cancelled,
-                }
-            }
+        if recount && !self.recount(context) {
+            return Reply::Cancelled;
         }
         Reply::Value(Value::Null)
+    }
+
+    /// Counts the files again. Returns `false` when the host cancelled.
+    fn recount(&mut self, context: &mut Context<'_>) -> bool {
+        self.counts = None;
+        self.stale = false;
+        let skip = context.settings().bool(SKIP_GENERATED).unwrap_or(true);
+        if let Some(root) = self.root.clone().filter(|_| !self.remote) {
+            let Some((counts, truncated)) = count(Path::new(&root), skip, context) else {
+                return false;
+            };
+            self.counts = Some(counts);
+            self.truncated = truncated;
+        }
+        true
     }
 
     fn total(&self) -> usize {
@@ -121,8 +134,13 @@ fn leaf(id: &str, label: &str, description: Option<String>) -> TreeItem {
     }
 }
 
-/// Counts files by extension below `root`. Returns `None` when the host cancelled.
-fn count(root: &Path, context: &mut Context<'_>) -> Option<(BTreeMap<String, usize>, bool)> {
+/// Counts files by extension below `root`, without generated folders when `skip` is set.
+/// Returns `None` when the host cancelled.
+fn count(
+    root: &Path,
+    skip: bool,
+    context: &mut Context<'_>,
+) -> Option<(BTreeMap<String, usize>, bool)> {
     let mut counts = BTreeMap::new();
     let mut pending: Vec<PathBuf> = vec![root.to_path_buf()];
     let mut files = 0;
@@ -138,7 +156,7 @@ fn count(root: &Path, context: &mut Context<'_>) -> Option<(BTreeMap<String, usi
                 continue;
             };
             let name = entry.file_name();
-            if kind.is_dir() && !SKIPPED.iter().any(|skipped| name == *skipped) {
+            if kind.is_dir() && !(skip && SKIPPED.iter().any(|skipped| name == *skipped)) {
                 pending.push(entry.path());
             } else if kind.is_file() {
                 files += 1;
@@ -157,7 +175,23 @@ fn count(root: &Path, context: &mut Context<'_>) -> Option<(BTreeMap<String, usi
 }
 
 impl Service for Stats {
+    fn start(&mut self, _purpose: &str, _capabilities: &[String], notifier: Notifier) {
+        self.notifier = Some(notifier);
+    }
+
+    fn settings_changed(&mut self, _settings: &Settings) {
+        // Count again before the next answer, and ask the host to show the new numbers.
+        self.stale = true;
+        if let Some(notifier) = &self.notifier {
+            notifier.refresh("count");
+            notifier.refresh("types");
+        }
+    }
+
     fn call(&mut self, context: &mut Context<'_>, request: Incoming) -> Reply {
+        if self.stale && !self.recount(context) {
+            return Reply::Cancelled;
+        }
         match request.method.as_str() {
             method::EVENTS => match serde_json::from_value(request.params) {
                 Ok(batch) => self.apply(context, batch),
