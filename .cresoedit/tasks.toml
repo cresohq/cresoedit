@@ -3,7 +3,7 @@
 # cwd (relative to the project root) and an optional [task.env] table.
 
 [[task]]
-name = "cresobuild"
+name = "cresobuild linux"
 command = "cresoedit-build"
 
 [[task]]
@@ -30,3 +30,11 @@ if ! git -C .plans push; then
   git -C .plans push
 fi
 '''
+
+[[task]]
+name = "open mac"
+command = "open dist/CresoEdit.app"
+
+[[task]]
+name = "build mac"
+command = "./scripts/bundle-macos.sh"
