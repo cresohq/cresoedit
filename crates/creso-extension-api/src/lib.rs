@@ -25,6 +25,7 @@
 #![warn(missing_docs)]
 
 pub mod color;
+pub mod dialog;
 pub mod editors;
 pub mod extension;
 pub mod image;

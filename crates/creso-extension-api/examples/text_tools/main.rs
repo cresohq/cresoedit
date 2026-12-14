@@ -1,4 +1,7 @@
-//! A standalone package with three commands, a status button and a reference sidebar.
+//! A standalone package with four commands, a status button, native dialogs and a reference
+//! sidebar.
+
+mod greeting;
 
 use creso_extension_api::extension::{self, Effect, Event};
 use creso_extension_api::protocol::{Action, Item, ItemKind, Response};
@@ -32,10 +35,12 @@ fn handle(event: Event) -> Effect {
                     },
                 ),
             },
+            ("greet", None) => greeting::start(),
             _ => Effect::Error {
                 message: "Unsupported command or missing selection".into(),
             },
         },
+        Event::Answer { answer, .. } => greeting::answer(answer),
         Event::Documents { action, .. } => reference(action),
     }
 }

@@ -11,6 +11,7 @@
 
 mod launch;
 mod pending;
+mod prompts;
 mod registry;
 
 use std::collections::HashSet;
@@ -24,6 +25,7 @@ use creso_extension_api::session::{HostMessage, MAX_LINE};
 use serde_json::Value;
 
 use self::pending::{Outcome, Pending};
+pub use self::prompts::{PROGRESS_INTERVAL, Progress, Prompt, PromptSink};
 pub use self::registry::{SessionKey, SessionRegistry};
 use crate::ExtensionError;
 use crate::native_binary::{NativeBinary, Source};
@@ -174,6 +176,8 @@ struct Shared {
     outcome: Arc<OnceLock<SessionEnd>>,
     /// Receives refresh requests from the extension.
     refresh: Mutex<Option<RefreshSink>>,
+    /// Receives dialogs and progress from the extension.
+    prompts: Mutex<prompts::Prompts>,
 }
 
 /// Callback for [`creso_extension_api::session::ExtensionMessage::Refresh`]. Runs on the
@@ -240,7 +244,16 @@ impl Shared {
             state.watchers.clear();
             state.unsent.clear();
         }
+        // The guard lives until the end of the statement, so the sink runs under the lock.
+        prompts::show(
+            self.prompts()
+                .accept(Prompt::Ended, |_| false, Instant::now()),
+        );
         self.child().take()
+    }
+
+    fn prompts(&self) -> MutexGuard<'_, prompts::Prompts> {
+        self.prompts.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn refresh_sink(&self) -> Option<RefreshSink> {
@@ -370,6 +383,35 @@ impl Session {
             .refresh
             .lock()
             .unwrap_or_else(PoisonError::into_inner) = Some(sink);
+    }
+
+    /// Routes the extension's dialogs and progress to `sink`, tagged with `key`.
+    pub(super) fn on_prompt(&self, key: SessionKey, sink: PromptSink) {
+        self.shared.prompts().connect(key, sink);
+    }
+
+    /// Sends the user's answer to a dialog the extension showed.
+    ///
+    /// # Errors
+    /// Fails when the session stopped or its outgoing queue is full.
+    pub fn answer(
+        &self,
+        answer: creso_extension_api::dialog::Answer,
+    ) -> Result<(), ExtensionError> {
+        let state = self.shared.state();
+        if let Some(reason) = state.ended {
+            return Err(reason.error());
+        }
+        state.send(&HostMessage::Answer { answer })
+    }
+
+    /// Asks the extension to cancel request `id`, for example from a progress cancel button. The
+    /// caller waiting for it receives [`ExtensionError::Cancelled`] once the extension stops.
+    pub fn cancel_request(&self, id: u64) {
+        let state = self.shared.state();
+        if state.pending.is_waiting(id) {
+            let _ = state.send(&HostMessage::Cancel { id });
+        }
     }
 
     pub(super) fn outcome(&self) -> Arc<OnceLock<SessionEnd>> {
@@ -561,6 +603,13 @@ impl Drop for PendingCall {
             // A full queue means the extension is not reading; it will answer the request
             // eventually, and that late answer is ignored.
             let _ = state.send(&HostMessage::Cancel { id: self.id });
+            // Its progress item goes now; a late answer no longer counts.
+            let request = self.id;
+            prompts::show(shared.prompts().accept(
+                Prompt::Done { request },
+                |_| false,
+                Instant::now(),
+            ));
         }
     }
 }

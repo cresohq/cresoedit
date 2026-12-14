@@ -25,7 +25,7 @@ fn handle(event: Event) -> Effect {
                 ),
             }),
         },
-        Event::Command { .. } => Effect::Error {
+        Event::Command { .. } | Event::Answer { .. } => Effect::Error {
             message: "Joplin has no commands".into(),
         },
     }

@@ -61,9 +61,10 @@ fn invalid_shortcuts_are_rejected() {
 fn the_example_declares_menus_conditions_and_a_shortcut() -> Result<(), AddonError> {
     let manifest = parse_manifest(&manifest())?;
     let placements: Vec<_> = manifest.commands.iter().map(CommandPlacement::of).collect();
-    let [count, uppercase, about] = placements.as_slice() else {
-        return Err(AddonError::Invalid("three commands expected"));
+    let [count, uppercase, about, greet] = placements.as_slice() else {
+        return Err(AddonError::Invalid("four commands expected"));
     };
+    assert!(greet.keybinding.is_none() && !greet.in_menu(MenuLocation::Editor));
     assert!(count.in_menu(MenuLocation::Editor) && !count.in_menu(MenuLocation::Tab));
     assert_eq!(count.keybinding.as_deref(), Some("secondary-shift-alt-w"));
     assert!(about.in_menu(MenuLocation::Explorer) && about.in_menu(MenuLocation::Tab));

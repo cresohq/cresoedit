@@ -91,6 +91,11 @@ impl Pending {
         self.abandoned.clear();
     }
 
+    /// Whether a caller still waits for `id`.
+    pub(super) fn is_waiting(&self, id: u64) -> bool {
+        self.waiting.contains_key(&id)
+    }
+
     pub(super) fn waiting(&self) -> usize {
         self.waiting.len()
     }

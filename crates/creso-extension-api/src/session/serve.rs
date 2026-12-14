@@ -10,10 +10,12 @@ use serde_json::Value;
 
 pub use self::inbox::Notifier;
 use self::inbox::{Inbox, Input, READ_AHEAD, Step};
+use crate::dialog::{Answer, Dialog};
 use crate::settings::Settings;
 
 use super::{
-    ExtensionMessage, Handle, HostMessage, MAX_LINE, MAX_MESSAGE, VERSION, negotiate, valid_name,
+    ExtensionMessage, Handle, HostMessage, MAX_LINE, MAX_MESSAGE, MAX_PROGRESS_RATE, VERSION,
+    negotiate, valid_name, valid_progress,
 };
 
 /// One request, as handed to [`Service::call`].
@@ -65,20 +67,90 @@ pub trait Service {
     fn settings_changed(&mut self, settings: &Settings) {
         let _ = settings;
     }
+
+    /// The user answered a dialog shown with [`Context::show`] or [`Notifier::show`].
+    fn answer(&mut self, answer: Answer) {
+        let _ = answer;
+    }
 }
 
-/// Access to host messages that arrived while the current request runs.
-#[derive(Debug)]
+/// Access to host messages that arrived while the current request runs, and to the host's
+/// dialogs and progress display.
 pub struct Context<'a> {
     current: u64,
     inbox: &'a mut Inbox,
     settings: &'a Settings,
+    output: &'a mut dyn Write,
+    /// When the last progress update of this request was sent.
+    last_progress: Option<Instant>,
+}
+
+impl std::fmt::Debug for Context<'_> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Context")
+            .field("current", &self.current)
+            .finish_non_exhaustive()
+    }
 }
 
 impl Context<'_> {
     /// Effective values of the extension's declared settings when this request arrived.
     pub const fn settings(&self) -> &Settings {
         self.settings
+    }
+
+    /// Shows `dialog` now (see [`crate::dialog`]). The answer arrives later through
+    /// [`Service::answer`], after the current request.
+    ///
+    /// # Errors
+    /// Fails for an invalid dialog ([`io::ErrorKind::InvalidInput`]) and on I/O errors.
+    pub fn show(&mut self, dialog: Dialog) -> io::Result<()> {
+        dialog
+            .validate()
+            .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?;
+        write(self.output, &ExtensionMessage::Dialog { dialog })
+    }
+
+    /// Reports progress of the current request: what happens, how far along it is in percent
+    /// when known, and whether the user may cancel it ([`Context::is_cancelled`] then turns
+    /// `true`). Updates faster than [`MAX_PROGRESS_RATE`] per second are skipped; returns
+    /// whether this one was sent.
+    ///
+    /// # Errors
+    /// Fails for an empty or overlong title or a percentage above 100
+    /// ([`io::ErrorKind::InvalidInput`]) and on I/O errors.
+    pub fn progress(
+        &mut self,
+        title: &str,
+        percent: Option<u8>,
+        cancellable: bool,
+    ) -> io::Result<bool> {
+        if !valid_progress(title, percent) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid progress title or percentage",
+            ));
+        }
+        let now = Instant::now();
+        let interval = Duration::from_secs(1) / MAX_PROGRESS_RATE;
+        if self
+            .last_progress
+            .is_some_and(|last| now.duration_since(last) < interval)
+        {
+            return Ok(false);
+        }
+        self.last_progress = Some(now);
+        write(
+            self.output,
+            &ExtensionMessage::Progress {
+                id: self.current,
+                title: title.to_owned(),
+                percent,
+                cancellable,
+            },
+        )?;
+        Ok(true)
     }
 
     /// Whether the host cancelled the current request or asked the process to exit.
@@ -136,6 +208,11 @@ pub fn serve_io(
                 write(&mut output, &ExtensionMessage::Refresh { view })?;
                 continue;
             }
+            Step::Dialog(dialog) => {
+                let dialog = *dialog;
+                write(&mut output, &ExtensionMessage::Dialog { dialog })?;
+                continue;
+            }
             Step::Host(message) => message,
         };
         match message {
@@ -170,6 +247,8 @@ pub fn serve_io(
                             current: id,
                             inbox: &mut inbox,
                             settings: &settings,
+                            output: &mut output,
+                            last_progress: None,
                         },
                         request,
                     );
@@ -188,6 +267,7 @@ pub fn serve_io(
                 }
             }
             HostMessage::Release { handle } => service.release(handle),
+            HostMessage::Answer { answer } => service.answer(answer),
             HostMessage::SettingsChanged { settings: changed } => {
                 settings = changed;
                 service.settings_changed(&settings);
@@ -276,7 +356,7 @@ fn read_message(reader: &mut impl BufRead) -> io::Result<Option<HostMessage>> {
     Ok(Some(serde_json::from_slice(&line)?))
 }
 
-fn write(output: &mut impl Write, message: &ExtensionMessage) -> io::Result<()> {
+fn write(output: &mut (impl Write + ?Sized), message: &ExtensionMessage) -> io::Result<()> {
     let mut line = serde_json::to_vec(message)?;
     if line.len() > MAX_LINE {
         return Err(invalid("extension message too large"));

@@ -135,6 +135,13 @@ pub(in crate::workspace::extensions) fn run(
                             button.label = label;
                         }
                     }
+                    Ok(CommandOutcome::Dialog(dialog)) => {
+                        let origin = crate::extension_dialogs::Origin::Command {
+                            addon: addon_id,
+                            command,
+                        };
+                        super::super::dialogs::show(ws, origin, dialog, window, cx);
+                    }
                     Err(error) => ws.set_error(crate::user_error::user_message(
                         crate::user_error::ErrorDomain::Extension,
                         &error,

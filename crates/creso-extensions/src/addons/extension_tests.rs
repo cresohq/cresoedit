@@ -228,3 +228,46 @@ fn extensions_name_the_environment_they_receive() -> Result<(), AddonError> {
     }
     Ok(())
 }
+
+#[test]
+fn commands_and_answers_may_show_valid_dialogs() -> Result<(), Box<dyn Error>> {
+    use creso_extension_api::dialog::{Answer, Response as Reply};
+
+    let plugin = |payload: &str| -> Result<_, Box<dyn Error>> {
+        let script =
+            format!("#!/bin/sh\nprintf '%s\\n' '{{\"api_version\":1,\"payload\":{payload}}}'");
+        let package = Package::read(&archive(&manifest(), Some(("plugin", script.as_bytes())))?)?;
+        let AddonRuntime::Extension(plugin) = package.activate(None)? else {
+            return Err("missing runtime".into());
+        };
+        Ok(plugin)
+    };
+    let pick = r#"{"type":"dialog","dialog":{"kind":"pick","token":"t","title":"Choose","items":[{"id":"a","label":"A"}]}}"#;
+    let empty =
+        r#"{"type":"dialog","dialog":{"kind":"pick","token":"t","title":"Choose","items":[]}}"#;
+    let answer = || Answer {
+        token: "t".into(),
+        response: Reply::Cancelled,
+    };
+    let shows = plugin(pick)?;
+    assert!(matches!(
+        shows.run(&request("about"))?,
+        CommandOutcome::Dialog(_)
+    ));
+    assert!(matches!(
+        shows.answer("about", answer())?,
+        CommandOutcome::Dialog(_)
+    ));
+    assert!(shows.answer("undeclared", answer()).is_err());
+    let invalid = plugin(empty)?;
+    assert!(matches!(
+        invalid.run(&request("about")),
+        Err(ExtensionError::Provider(message)) if message.contains("invalid dialog")
+    ));
+    let edits = plugin(r#"{"type":"replace_selection","text":"x"}"#)?;
+    assert!(matches!(
+        edits.answer("uppercase", answer()),
+        Err(ExtensionError::InvalidResponse)
+    ));
+    Ok(())
+}

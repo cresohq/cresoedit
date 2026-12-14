@@ -319,6 +319,7 @@ impl StatusBarView {
         }
 
         left = self.with_extension_buttons(left, model, cx);
+        left = left.children(self.render_extension_progress(cx));
 
         if let Some(identity_label) = &model.identity {
             let hover_surface = cx.theme().secondary_hover;

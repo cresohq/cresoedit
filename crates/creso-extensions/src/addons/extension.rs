@@ -40,6 +40,8 @@ pub enum CommandOutcome {
     Editor(CommandEffect),
     /// Update the invoking command's status bar button.
     Status(String),
+    /// Show a validated dialog; its answer goes to [`NativeExtension::answer`].
+    Dialog(creso_extension_api::dialog::Dialog),
 }
 
 impl NativeExtension {
@@ -156,9 +158,48 @@ impl NativeExtension {
             {
                 return Ok(CommandOutcome::Status(label));
             }
+            Effect::Dialog { dialog } => return dialog_outcome(dialog),
             _ => return Err(ExtensionError::InvalidResponse),
         };
         Ok(CommandOutcome::Editor(effect))
+    }
+
+    /// Sends the user's answer to a dialog that `command` showed. The extension may answer
+    /// with nothing, a message, an error or the next dialog.
+    ///
+    /// # Errors
+    /// Fails for undeclared commands, protocol violations, timeouts and process errors.
+    pub fn answer(
+        &self,
+        command: &str,
+        answer: creso_extension_api::dialog::Answer,
+    ) -> Result<CommandOutcome, ExtensionError> {
+        if !self.commands.iter().any(|item| item.id == command) {
+            return Err(ExtensionError::InvalidResponse);
+        }
+        // An answer waits for a command that is still running, so it is never lost.
+        let _running = self
+            .running
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let event = Event::Answer {
+            command: command.to_owned(),
+            answer,
+        };
+        let settings = resolve(self.settings.as_ref());
+        match invoke(
+            &self.binary,
+            &self.environment,
+            &Envelope::with_settings(event, settings),
+            COMMAND_TIMEOUT,
+        )? {
+            Effect::None => Ok(CommandOutcome::Editor(CommandEffect::None)),
+            Effect::Message { text } if text.len() <= 4096 => {
+                Ok(CommandOutcome::Editor(CommandEffect::Message { text }))
+            }
+            Effect::Dialog { dialog } => dialog_outcome(dialog),
+            _ => Err(ExtensionError::InvalidResponse),
+        }
     }
 
     /// Runs one document action. `secret` is the stored credential of a package that declares
@@ -215,6 +256,15 @@ fn valid_document_response(response: &Response) -> bool {
         Response::Saved { revision } => field(revision),
         Response::Error { .. } => false,
     }
+}
+
+fn dialog_outcome(
+    dialog: creso_extension_api::dialog::Dialog,
+) -> Result<CommandOutcome, ExtensionError> {
+    dialog.validate().map_err(|error| {
+        ExtensionError::Provider(format!("The extension showed an invalid dialog: {error}"))
+    })?;
+    Ok(CommandOutcome::Dialog(dialog))
 }
 
 /// Effective setting values for a request; empty for packages without settings.

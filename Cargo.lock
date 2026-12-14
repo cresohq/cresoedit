@@ -2120,6 +2120,7 @@ dependencies = [
  "async-signal",
  "creso-agents",
  "creso-core",
+ "creso-extension-api",
  "creso-extensions",
  "creso-git",
  "creso-github",

@@ -10,7 +10,13 @@ impl CresoWorkspace {
     pub(super) fn render_corner_toasts(&self, cx: &Context<'_, Self>) -> Option<impl IntoElement> {
         let app_toast = crate::updater::render_toast_card(cx);
         let cli_toast = self.render_cli_update_toast(cx);
-        if app_toast.is_none() && cli_toast.is_none() {
+        let extension_toast = self
+            .extensions
+            .dialogs
+            .toast
+            .as_ref()
+            .map(|(toast, _)| toast.clone());
+        if app_toast.is_none() && cli_toast.is_none() && extension_toast.is_none() {
             return None;
         }
 
@@ -32,6 +38,9 @@ impl CresoWorkspace {
             stack = stack.child(toast);
         }
         if let Some(toast) = cli_toast {
+            stack = stack.child(toast);
+        }
+        if let Some(toast) = extension_toast {
             stack = stack.child(toast);
         }
         Some(stack)

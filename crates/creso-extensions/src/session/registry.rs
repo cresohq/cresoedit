@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 
-use super::{Session, SessionEnd};
+use super::{PromptSink, Session, SessionEnd};
 use crate::ExtensionError;
 
 /// Who owns a session and what it is for.
@@ -72,6 +72,8 @@ impl Table {
 #[derive(Debug, Default)]
 pub struct SessionRegistry {
     slots: Mutex<Table>,
+    /// Receives the dialogs and progress of every session started from now on.
+    prompts: Mutex<Option<PromptSink>>,
 }
 
 impl SessionRegistry {
@@ -111,7 +113,16 @@ impl SessionRegistry {
             }
             slots.epoch(key)
         };
-        let started = start();
+        let sink = self
+            .prompts
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        let started = start().inspect(|session| {
+            if let Some(sink) = sink {
+                session.on_prompt(key.clone(), sink);
+            }
+        });
         let mut slots = self.slots();
         if slots.epoch(key) != epoch {
             drop(slots);
@@ -159,6 +170,41 @@ impl SessionRegistry {
         };
         for session in stopped {
             session.disable();
+        }
+    }
+
+    /// Routes the dialogs and progress of every session this registry starts to `sink`. Set it
+    /// before the first [`Self::acquire`]; sessions already running keep their earlier sink.
+    pub fn on_prompt(&self, sink: PromptSink) {
+        *self.prompts.lock().unwrap_or_else(PoisonError::into_inner) = Some(sink);
+    }
+
+    /// Sends the user's answer to a dialog shown by the session for `key`.
+    ///
+    /// # Errors
+    /// [`ExtensionError::Stopped`] when that session no longer runs, or the error from
+    /// [`Session::answer`].
+    pub fn answer(
+        &self,
+        key: &SessionKey,
+        answer: creso_extension_api::dialog::Answer,
+    ) -> Result<(), ExtensionError> {
+        self.live(key)
+            .ok_or(ExtensionError::Stopped)?
+            .answer(answer)
+    }
+
+    /// Asks the session for `key` to cancel request `id` (see [`Session::cancel_request`]).
+    pub fn cancel_request(&self, key: &SessionKey, id: u64) {
+        if let Some(session) = self.live(key) {
+            session.cancel_request(id);
+        }
+    }
+
+    fn live(&self, key: &SessionKey) -> Option<Arc<Session>> {
+        match self.slots().slots.get(key)? {
+            Slot::Live { session, .. } => session.upgrade().filter(|session| session.is_running()),
+            Slot::Failed => None,
         }
     }
 

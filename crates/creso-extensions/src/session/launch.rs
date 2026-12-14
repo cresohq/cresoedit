@@ -5,12 +5,15 @@ use std::io::{BufReader, Write as _};
 use std::process::{ChildStdin, ChildStdout, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 use creso_extension_api::session::{
     ExtensionMessage, HostMessage, MAX_CAPABILITIES, MAX_LINE, MAX_MESSAGE, VERSION, valid_name,
+    valid_progress,
 };
 
 use super::pending::{Delivery, Pending};
+use super::prompts::{self, Progress, Prompt};
 use super::{Session, SessionConfig, SessionEnd, Shared, State, reap};
 use crate::ExtensionError;
 use crate::native_binary::NativeBinary;
@@ -54,6 +57,7 @@ pub(super) fn launch(
         grace: config.close_grace,
         outcome: Arc::default(),
         refresh: Mutex::new(None),
+        prompts: Mutex::default(),
     });
     let abort = |error: ExtensionError| {
         if let Some(child) = shared.end(SessionEnd::Violation("start failed"), false) {
@@ -233,10 +237,56 @@ fn deliver(shared: &Shared, message: ExtensionMessage) -> Result<(), &'static st
             }
             return Ok(());
         }
+        ExtensionMessage::Dialog { dialog } => {
+            // One wrong dialog is dropped; it does not end the session.
+            match dialog.validate() {
+                Ok(()) => prompt(shared, Prompt::Dialog(dialog)),
+                Err(error) => tracing::warn!(
+                    target: "creso_extensions::session",
+                    %error,
+                    "session extension showed an invalid dialog"
+                ),
+            }
+            return Ok(());
+        }
+        ExtensionMessage::Progress {
+            id,
+            title,
+            percent,
+            cancellable,
+        } => {
+            if !valid_progress(&title, percent) {
+                return Err("invalid progress");
+            }
+            let progress = Progress {
+                request: id,
+                title,
+                percent,
+                cancellable,
+            };
+            prompt(shared, Prompt::Progress(progress));
+            return Ok(());
+        }
     };
     let delivery = shared.state().pending.complete(id, outcome);
     match delivery {
-        Delivery::Delivered | Delivery::Late => Ok(()),
+        Delivery::Delivered | Delivery::Late => {
+            prompt(shared, Prompt::Done { request: id });
+            Ok(())
+        }
         Delivery::Unknown => Err("answer for an unknown request"),
     }
+}
+
+/// Shows `prompt` when the session's rules allow it. Takes the state lock before the prompt
+/// lock, like [`Shared::end`] and [`super::PendingCall`].
+fn prompt(shared: &Shared, prompt: Prompt) {
+    // The sink only queues, so it runs under both locks: a prompt either reaches it before the
+    // session's `Ended` or not at all.
+    let state = shared.state();
+    if state.ended.is_some() {
+        return;
+    }
+    let mut prompts = shared.prompts();
+    prompts::show(prompts.accept(prompt, |id| state.pending.is_waiting(id), Instant::now()));
 }

@@ -13,6 +13,7 @@ struct Recorder {
     released: Vec<Handle>,
     notifier: Option<Notifier>,
     changed: usize,
+    answers: Vec<crate::dialog::Answer>,
 }
 
 impl Service for &mut Recorder {
@@ -37,6 +38,30 @@ impl Service for &mut Recorder {
                 Reply::Cancelled
             }
             "setting" => Reply::Value(context.settings().get("mode").cloned().unwrap_or_default()),
+            "ask" => {
+                let sent = context
+                    .progress("Indexing", Some(10), true)
+                    .unwrap_or(false);
+                let skipped = !context.progress("Indexing", Some(20), true).unwrap_or(true);
+                let invalid = context.progress("", Some(101), false).is_err();
+                let shown = context.show(note("t1")).is_ok();
+                let rejected = context.show(note("")).is_ok()
+                    && context
+                        .show(crate::dialog::Dialog::Notification(
+                            crate::dialog::Notification {
+                                token: None,
+                                level: crate::dialog::Level::Info,
+                                text: String::new(),
+                                buttons: Vec::new(),
+                            },
+                        ))
+                        .is_err();
+                let queued = self
+                    .notifier
+                    .as_ref()
+                    .is_some_and(|notifier| notifier.show(note("t2")));
+                Reply::Value(json!([sent, skipped, invalid, shown, rejected, queued]))
+            }
             "long" => Reply::Error("é".repeat(MAX_MESSAGE)),
             "blank" => Reply::Error("  ".into()),
             "notify" => {
@@ -58,6 +83,22 @@ impl Service for &mut Recorder {
     fn settings_changed(&mut self, _settings: &crate::settings::Settings) {
         self.changed += 1;
     }
+
+    fn answer(&mut self, answer: crate::dialog::Answer) {
+        self.answers.push(answer);
+    }
+}
+
+fn note(token: &str) -> crate::dialog::Dialog {
+    crate::dialog::Dialog::Notification(crate::dialog::Notification {
+        token: Some(token.into()),
+        level: crate::dialog::Level::Warning,
+        text: "Continue?".into(),
+        buttons: vec![crate::dialog::Button {
+            id: "yes".into(),
+            label: "Yes".into(),
+        }],
+    })
 }
 
 fn lines(messages: &[HostMessage]) -> Result<Vec<u8>, serde_json::Error> {
@@ -313,5 +354,53 @@ fn settings_arrive_with_hello_and_change_in_order() -> TestResult {
         r#"{"type":"hello","api_version":1,"purpose":"x","capabilities":[]}"#,
     )?;
     assert!(matches!(old, HostMessage::Hello { settings, .. } if settings.is_empty()));
+    Ok(())
+}
+
+#[test]
+fn dialogs_progress_and_answers_travel_in_order() -> TestResult {
+    let mut service = Recorder::default();
+    let answer = crate::dialog::Answer {
+        token: "t1".into(),
+        response: crate::dialog::Response::Button { id: "yes".into() },
+    };
+    let replies = run(
+        &[
+            hello(&["documents"]),
+            request(1, "ask"),
+            HostMessage::Answer {
+                answer: answer.clone(),
+            },
+        ],
+        &mut service,
+    )?;
+    let progress: Vec<_> = replies
+        .iter()
+        .filter(|reply| matches!(reply, ExtensionMessage::Progress { .. }))
+        .collect();
+    assert_eq!(
+        progress,
+        [&ExtensionMessage::Progress {
+            id: 1,
+            title: "Indexing".into(),
+            percent: Some(10),
+            cancellable: true,
+        }]
+    );
+    let dialogs: Vec<_> = replies
+        .iter()
+        .filter_map(|reply| match reply {
+            ExtensionMessage::Dialog { dialog } => dialog.token(),
+            _ => None,
+        })
+        .collect();
+    // Shown during the request, then the one queued from another thread.
+    assert_eq!(dialogs, ["t1", "", "t2"]);
+    assert!(replies.contains(&ExtensionMessage::Result {
+        id: 1,
+        value: json!([true, true, true, true, true, true]),
+    }));
+    assert_eq!(service.answers, [answer]);
+    assert!(valid_progress("Copying", None) && !valid_progress("a\nb", Some(5)));
     Ok(())
 }

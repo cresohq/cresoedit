@@ -2,6 +2,7 @@
 
 pub(super) mod hold;
 mod model;
+mod progress;
 mod remote_badge;
 mod render;
 
@@ -13,6 +14,7 @@ use gpui_kit::{App, AppContext, Context, Entity, Subscription, WeakEntity, Windo
 use super::{CresoWorkspace, StatusNotice};
 use crate::agent_panel::AgentStatusBadge;
 use model::StatusBarModel;
+pub(crate) use progress::ProgressLine;
 
 /// The bars that show the state of the window: the status bar and, where the system draws no
 /// title bar (Linux), the window's own.
@@ -37,6 +39,7 @@ impl WorkspaceStatus {
             model: None,
             editor: None,
             cursor: CursorStatus::default(),
+            progress: Vec::new(),
         });
         Self {
             view,
@@ -114,6 +117,8 @@ pub(super) struct StatusBarView {
     model: Option<StatusBarModel>,
     editor: Option<(Entity<EditorState>, Subscription)>,
     cursor: CursorStatus,
+    /// Extension requests that report progress ([`progress`]).
+    progress: Vec<ProgressLine>,
 }
 
 impl StatusBarView {
