@@ -29,8 +29,8 @@ use session::{handle_app_quit, handle_window_closed, persist_current_session_asy
 pub(crate) use session::{record_window_closing, update_window_snapshot};
 pub(crate) use shared::{
     add_or_open_project, project_store, reapply_keybindings, remember_git_commit_message,
-    remove_saved_project, replace_custom_themes, take_startup_notice, themes, toggle_project_pin,
-    update_and_persist_config, update_project_session,
+    remove_saved_project, replace_custom_themes, replace_package_themes, take_startup_notice,
+    themes, toggle_project_pin, update_and_persist_config, update_project_session,
 };
 
 use crate::UiError;

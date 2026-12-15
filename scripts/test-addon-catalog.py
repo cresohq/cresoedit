@@ -316,6 +316,25 @@ class MergeTests(unittest.TestCase):
             signer["asset_name"](again, github_stars("1.0.1")), "creso.github-stars-1.0.1.zip"
         )
 
+    def test_color_themes_live_in_their_own_list(self):
+        theme = {
+            "manifest": {
+                "id": "acme.night-themes",
+                "name": "Night Themes",
+                "description": "",
+                "version": "1.0.0",
+                "api_version": 1,
+                "kind": "theme",
+                "themes": [{"file": "themes/night.json"}],
+            },
+            "sha256": "a" * 64,
+        }
+        catalog = signer["merge"](empty(), [theme, language()])
+        [entry] = catalog["themes"]
+        self.assertEqual(entry["manifest"]["id"], "acme.night-themes")
+        self.assertEqual([item["manifest"]["id"] for item in catalog["releases"]], ["creso.language-rust"])
+        self.assertEqual(signer["asset_name"](catalog, theme), "acme.night-themes-1.0.0.zip")
+
     def test_extensions_that_ask_for_credentials_are_hidden_from_older_clients(self):
         old = joplin("1.0.0", "document-provider", False)
         new = joplin("2.0.0", "extension", True)

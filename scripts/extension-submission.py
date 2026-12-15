@@ -143,14 +143,19 @@ def validate_source(submission, source_root):
     manifest = read_manifest(submission, source_root)
     if manifest.get("id") != submission["id"]:
         raise SubmissionError(f"extension.toml has id `{manifest.get('id')}`, not `{submission['id']}`")
-    if manifest.get("kind") != "extension":
-        raise SubmissionError('Only native Rust extensions (kind = "extension") can be submitted')
+    if manifest.get("kind") not in ("extension", "theme"):
+        raise SubmissionError('Only native Rust extensions (kind = "extension") and color themes (kind = "theme") can be submitted')
     version = manifest.get("version")
     try:
         SIGNER["version_key"](version if isinstance(version, str) else "")
     except ValueError as error:
         raise SubmissionError(f"extension.toml needs a SemVer `version`, found `{version}`") from error
     folder = package_dir(submission, source_root)
+    if manifest["kind"] == "theme":
+        # Data only: there is nothing to build, so the reviewed files are the package.
+        check_theme_files(manifest, folder, source_root)
+        license_file(submission, source_root)
+        return manifest
     if not (folder / "Cargo.toml").is_file():
         raise SubmissionError(f"No Cargo.toml in `{submission['path']}`")
     inside(source_root, folder / "Cargo.toml")
@@ -159,6 +164,21 @@ def validate_source(submission, source_root):
     license_file(submission, source_root)
     binary_name(folder, source_root)
     return manifest
+
+
+def check_theme_files(manifest, folder, source_root):
+    """Every theme file the manifest lists exists inside the checkout and holds JSON."""
+    listed = manifest.get("themes")
+    if not isinstance(listed, list) or not 1 <= len(listed) <= 16:
+        raise SubmissionError("A theme package lists 1 to 16 files under [[themes]]")
+    for item in listed:
+        name = item.get("file") if isinstance(item, dict) else None
+        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*\.json", name) or ".." in name.split("/"):
+            raise SubmissionError(f"Invalid theme file path: {name!r}")
+        try:
+            json.loads(read_source_text(source_root, folder / name))
+        except (OSError, UnicodeDecodeError, ValueError) as error:
+            raise SubmissionError(f"Theme file `{name}` cannot be read as JSON: {error}") from error
 
 
 def lock_folders(folder, root):

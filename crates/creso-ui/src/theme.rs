@@ -68,6 +68,9 @@ impl Scheme {
 pub(crate) struct ThemeCatalog {
     builtin: BTreeMap<String, Scheme>,
     custom: BTreeMap<String, Scheme>,
+    /// Themes of enabled theme packages, with the `(id, version)` list they were read for.
+    packaged: BTreeMap<String, Scheme>,
+    packaged_key: Vec<(String, String)>,
 }
 
 impl ThemeCatalog {
@@ -97,16 +100,28 @@ impl ThemeCatalog {
         Self {
             builtin,
             custom: BTreeMap::new(),
+            packaged: BTreeMap::new(),
+            packaged_key: Vec::new(),
         }
     }
 
-    pub(crate) fn is_custom(&self, id: &str) -> bool {
-        self.custom.contains_key(id)
+    /// The badge a theme gets in the picker: `None` for built-in themes.
+    pub(crate) fn origin(&self, id: &str) -> Option<&'static str> {
+        if self.custom.contains_key(id) {
+            Some("User")
+        } else if self.packaged.contains_key(id) {
+            Some("Extension")
+        } else {
+            None
+        }
     }
 
     pub(crate) fn get(&self, id: &str) -> Option<&Scheme> {
         // User packs override built-ins with the same id (e.g. while iterating on a copy).
-        self.custom.get(id).or_else(|| self.builtin.get(id))
+        self.custom
+            .get(id)
+            .or_else(|| self.packaged.get(id))
+            .or_else(|| self.builtin.get(id))
     }
 
     pub(crate) fn matching(&self, query: &str) -> Vec<(&String, &Scheme)> {
@@ -117,10 +132,15 @@ impl ThemeCatalog {
             .filter(|(_, s)| s.matches_query(&query))
             .collect();
         results.extend(
-            self.builtin.iter().filter(|(id, s)| {
+            self.packaged.iter().filter(|(id, s)| {
                 !self.custom.contains_key(id.as_str()) && s.matches_query(&query)
             }),
         );
+        results.extend(self.builtin.iter().filter(|(id, s)| {
+            !self.custom.contains_key(id.as_str())
+                && !self.packaged.contains_key(id.as_str())
+                && s.matches_query(&query)
+        }));
         results
     }
 
@@ -156,7 +176,11 @@ impl ThemeCatalog {
     }
 
     pub(crate) fn replace_custom(&mut self, sets: Vec<(String, CustomThemeSet)>) {
-        self.custom.clear();
+        self.custom = self.build_schemes(sets);
+    }
+
+    fn build_schemes(&self, sets: Vec<(String, CustomThemeSet)>) -> BTreeMap<String, Scheme> {
+        let mut schemes = BTreeMap::new();
         for (stem, set) in sets {
             let multiple = set.themes.len() > 1;
             for definition in set.themes {
@@ -198,7 +222,7 @@ impl ThemeCatalog {
                 let category = definition
                     .category
                     .unwrap_or_else(|| ThemeCategory::from_is_dark(config.mode.is_dark()));
-                self.custom.insert(
+                schemes.insert(
                     id,
                     Scheme {
                         config: Rc::new(config),
@@ -215,6 +239,7 @@ impl ThemeCatalog {
                 );
             }
         }
+        schemes
     }
 }
 
@@ -318,6 +343,9 @@ pub(crate) fn watch_themes_app(cx: &App) -> Task<()> {
         },
     )
 }
+
+mod packages;
+pub(crate) use packages::{PackageKey, sync_package_themes};
 
 #[cfg(test)]
 mod tests;

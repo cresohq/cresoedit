@@ -30,6 +30,9 @@ pub mod settings;
 mod tables_tests;
 #[cfg(all(test, unix))]
 mod tests;
+mod themes;
+#[cfg(test)]
+mod themes_tests;
 
 use std::fs::{self, File};
 use std::io::{self, Read as _, Seek as _, Write as _};
@@ -52,6 +55,7 @@ pub use github_release::ReleaseSource;
 use manifest::MAX_NATIVE_PACKAGE;
 pub use manifest::{AddonCommand, AddonKind, AddonManifest, EditorAccess, Incompatibility};
 pub use pending::PendingInstall;
+pub use themes::{ThemeContribution, ThemeSource};
 
 const LANGUAGE_PREFIX: &str = "creso.language-";
 const BUNDLED_COLOR_PICKER: &str = include_str!("../../../extensions/color-picker/extension.toml");
@@ -361,6 +365,16 @@ impl AddonStore {
                 source,
             });
         }
+        if manifest.kind == AddonKind::Theme {
+            // Only metadata is needed until the theme picker or the active theme asks for it.
+            return Ok(InstalledAddon {
+                manifest,
+                enabled,
+                runtime: None,
+                development: None,
+                source,
+            });
+        }
         file.rewind()?;
         let bytes = read_limited(file, manifest.kind.max_package())?;
         let package = package::Package::read(&bytes)?;
@@ -435,7 +449,10 @@ impl AddonStore {
             return Err(AddonError::NativeTrustRequired);
         }
         // Compiles editor plugins and checks native payloads before the package is stored.
-        package.activate(None)?;
+        // Theme files were checked while reading.
+        if package.manifest.kind != AddonKind::Theme {
+            package.activate(None)?;
+        }
         fs::create_dir_all(&self.directory)?;
         let mut archive = NamedTempFile::new_in(&self.directory)?;
         archive.write_all(bytes)?;
@@ -448,6 +465,25 @@ impl AddonStore {
             tracing::warn!(id = %package.manifest.id, %error, "could not store the release source");
         }
         Ok(())
+    }
+
+    /// Reads the theme files of an installed `kind = "theme"` package. Run in the background.
+    ///
+    /// # Errors
+    /// Returns an error if the ID is invalid, the package is not an installed theme package
+    /// or its files no longer pass validation.
+    pub fn theme_sources(&self, id: &str) -> Result<Vec<ThemeSource>, AddonError> {
+        check_id(id)?;
+        let bytes = read_limited(
+            File::open(self.marker(id, "zip"))?,
+            AddonKind::Theme.max_package(),
+        )?;
+        let package = package::Package::read(&bytes)?;
+        if package.manifest.id != id || package.manifest.kind != AddonKind::Theme {
+            return Err(AddonError::Invalid("not a theme package"));
+        }
+        package.check_compatibility()?;
+        Ok(package.themes)
     }
 
     /// Restores a removed copy of the bundled Color Picker.

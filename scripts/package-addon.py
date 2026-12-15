@@ -11,6 +11,24 @@ import zipfile
 from pathlib import Path
 
 
+def theme_files(manifest, folder):
+    """The theme JSON files a `kind = "theme"` manifest lists, read from beside the manifest."""
+    listed = manifest.get("themes", [])
+    if not listed or len(listed) > 16:
+        raise ValueError("A theme package lists 1 to 16 theme files")
+    root = folder.resolve()
+    files = {}
+    for item in listed:
+        name = item.get("file", "") if isinstance(item, dict) else ""
+        if not re.fullmatch(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*\.json", name) or ".." in name.split("/"):
+            raise ValueError(f"Invalid theme file path: {name!r}")
+        path = (folder / name).resolve()
+        if root not in path.parents or not path.is_file():
+            raise ValueError(f"Theme file not found inside the package folder: {name}")
+        files[name] = path.read_bytes()
+    return files
+
+
 def package(manifest_path, module_path, native_path, output):
     manifest_bytes = manifest_path.read_bytes()
     manifest = tomllib.loads(manifest_bytes.decode("utf-8"))
@@ -38,6 +56,9 @@ def package(manifest_path, module_path, native_path, output):
         manifest = tomllib.loads(manifest_text)
         if manifest.get("platform") != target:
             raise ValueError("Native manifest must specify a platform field")
+    elif kind == "theme":
+        if module_path or native_path:
+            raise ValueError("Theme packages hold only theme files")
     elif kind != "editor":
         raise ValueError(f"Unknown add-on kind: {kind}")
 
@@ -52,6 +73,8 @@ def package(manifest_path, module_path, native_path, output):
     files = {"extension.toml": manifest_bytes}
     if module_path:
         files["plugin.wasm"] = module_path.read_bytes()
+    if kind == "theme":
+        files.update(theme_files(manifest, manifest_path.parent))
     if native_path:
         files["plugin"] = native_path.read_bytes()
         if kind == "extension" and not files["plugin"]:

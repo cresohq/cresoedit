@@ -53,6 +53,8 @@ pub enum AddonKind {
     /// Retired: early GitHub Stars packages that turned on a star count built into the editor.
     /// GitHub Stars is now an [`Self::Extension`]; these packages load as [`Incompatibility::Retired`].
     GithubStars,
+    /// Color themes: data-only JSON files in the format of the built-in themes.
+    Theme,
 }
 
 impl AddonKind {
@@ -199,6 +201,9 @@ pub struct AddonManifest {
     /// What a native extension says it can do (`[capabilities]`). Information, not enforcement.
     #[serde(default)]
     pub capabilities: Option<super::capabilities::Capabilities>,
+    /// Theme files of a `kind = "theme"` package (`[[themes]]`).
+    #[serde(default)]
+    pub themes: Vec<super::themes::ThemeContribution>,
 }
 
 impl AddonManifest {
@@ -273,6 +278,7 @@ impl AddonManifest {
             AddonKind::ColorPicker => 2,
             // Retired kinds are never supported again; `incompatibility` reports them.
             AddonKind::Language
+            | AddonKind::Theme
             | AddonKind::ImageTool
             | AddonKind::GithubStars
             | AddonKind::HexEditor
@@ -311,6 +317,11 @@ impl AddonManifest {
     }
 
     fn validate_contributions(&self) -> Result<(), AddonError> {
+        if self.kind == AddonKind::Theme {
+            super::themes::validate_manifest(self)?;
+        } else if !self.themes.is_empty() {
+            return Err(AddonError::Invalid("themes require kind theme"));
+        }
         if self.kind == AddonKind::Extension {
             self.validate_extension_fields()?;
             self.validate_views()?;

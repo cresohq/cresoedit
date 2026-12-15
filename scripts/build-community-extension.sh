@@ -15,6 +15,11 @@ checkout="$(cd "$1" && pwd)"
 folder="$(cd "$checkout/$2" && pwd)"
 output="$3"
 scripts="$(cd "$(dirname "$0")" && pwd)"
+# Color themes are data: package the listed files without building anything.
+if grep -Eq '^kind[[:space:]]*=[[:space:]]*"theme"' "$folder/extension.toml"; then
+    python3 -I "$scripts/package-addon.py" "$folder/extension.toml" "$output"
+    exit 0
+fi
 binary="$(python3 -I "$scripts/extension-submission.py" binary "$folder")"
 target="${CARGO_TARGET_DIR:-${RUNNER_TEMP:-${TMPDIR:-/tmp}}/community-extension-target}"
 

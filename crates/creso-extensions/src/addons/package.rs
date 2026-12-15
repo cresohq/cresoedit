@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use zip::ZipArchive;
 
+use super::themes::ThemeSource;
 use super::{AddonError, AddonKind, AddonManifest, AddonRuntime, MAX_NATIVE_PACKAGE, read_limited};
 use crate::editor_api::EditorPlugin;
 use crate::native_binary::{NativeBinary, Source};
@@ -13,14 +14,22 @@ const MODULE_FILE: &str = "plugin.wasm";
 const NATIVE_FILE: &str = "plugin";
 const MAX_MANIFEST: usize = 32 * 1024;
 
+/// Most entries a theme archive holds: the manifest and its theme files.
+const MAX_THEME_ENTRIES: usize = 1 + super::themes::MAX_FILES;
+
 pub(super) struct Package {
     pub(super) manifest: AddonManifest,
     payload: Vec<u8>,
+    /// The checked theme files of a `kind = "theme"` package; empty otherwise.
+    pub(super) themes: Vec<ThemeSource>,
 }
 
 impl Package {
     pub(super) fn read(bytes: &[u8]) -> Result<Self, AddonError> {
         let mut archive = ZipArchive::new(Cursor::new(bytes))?;
+        if read_manifest_entry(&mut archive)?.kind == AddonKind::Theme {
+            return Self::read_theme(&mut archive, bytes.len());
+        }
         let mut manifest = None;
         let mut payload = None;
         if archive.len() > 2 {
@@ -56,6 +65,7 @@ impl Package {
                 None => Ok(Self {
                     manifest,
                     payload: Vec::new(),
+                    themes: Vec::new(),
                 }),
                 Some(_) => Err(AddonError::Invalid(
                     "a built-in extension package holds only its manifest",
@@ -74,7 +84,46 @@ impl Package {
                 "payload does not match the add-on kind",
             ));
         }
-        Ok(Self { manifest, payload })
+        Ok(Self {
+            manifest,
+            payload,
+            themes: Vec::new(),
+        })
+    }
+
+    /// Reads a theme package: the manifest and exactly the files it names, all checked.
+    fn read_theme<R: Read + Seek>(
+        archive: &mut ZipArchive<R>,
+        size: usize,
+    ) -> Result<Self, AddonError> {
+        let manifest = read_manifest_entry(archive)?;
+        if size > manifest.kind.max_package() {
+            return Err(AddonError::Size);
+        }
+        if archive.len() != manifest.themes.len() + 1 {
+            return Err(AddonError::Invalid(
+                "a theme package holds its manifest and the listed theme files",
+            ));
+        }
+        let mut themes = Vec::with_capacity(manifest.themes.len());
+        for contribution in &manifest.themes {
+            let file = archive
+                .by_name(&contribution.file)
+                .map_err(|_| AddonError::Invalid("a listed theme file is missing"))?;
+            let bytes = read_limited(file, super::themes::MAX_FILE)?;
+            let json = String::from_utf8(bytes)
+                .map_err(|_| AddonError::Invalid("theme files must be UTF-8"))?;
+            super::themes::validate_file(&contribution.file, &json)?;
+            themes.push(ThemeSource {
+                file: contribution.file.clone(),
+                json,
+            });
+        }
+        Ok(Self {
+            manifest,
+            payload: Vec::new(),
+            themes,
+        })
     }
 
     pub(super) fn into_payload(self) -> Vec<u8> {
@@ -101,7 +150,9 @@ impl Package {
         match self.manifest.kind {
             AddonKind::Extension => Ok(super::NativeExtension::runtime(&self.manifest, binary())),
             AddonKind::Editor => Ok(AddonRuntime::Editor(EditorPlugin::compile(&self.payload)?)),
-            AddonKind::Language => Err(AddonError::Invalid("expected an executable extension")),
+            AddonKind::Language | AddonKind::Theme => {
+                Err(AddonError::Invalid("expected an executable extension"))
+            }
             AddonKind::Tables
             | AddonKind::PagedDocument
             | AddonKind::HexEditor
@@ -116,7 +167,19 @@ impl Package {
 /// Reads only `extension.toml` from an archive, without loading the executable.
 pub(super) fn read_manifest(reader: impl Read + Seek) -> Result<AddonManifest, AddonError> {
     let mut archive = ZipArchive::new(reader)?;
-    if archive.len() > 2 {
+    let manifest = read_manifest_entry(&mut archive)?;
+    if archive.len() > 2 && manifest.kind != AddonKind::Theme {
+        return Err(AddonError::Invalid("unexpected archive entries"));
+    }
+    Ok(manifest)
+}
+
+/// Reads and validates `extension.toml`; the entry count is the caller's to check, but a
+/// hostile archive cannot make this walk more than [`MAX_THEME_ENTRIES`] entries.
+fn read_manifest_entry<R: Read + Seek>(
+    archive: &mut ZipArchive<R>,
+) -> Result<AddonManifest, AddonError> {
+    if archive.len() > MAX_THEME_ENTRIES {
         return Err(AddonError::Invalid("unexpected archive entries"));
     }
     let file = archive.by_name(MANIFEST_FILE)?;

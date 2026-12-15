@@ -28,7 +28,7 @@ PRIMARY_PLATFORM = "macos-aarch64"
 
 # Catalog lists in the order older clients learned them; `releases` holds the oldest kinds.
 CATALOG_LISTS = (
-    "releases", "image_tools", "paged_documents", "hex_editors", "tables", "github_stars", "extensions",
+    "releases", "image_tools", "paged_documents", "hex_editors", "tables", "github_stars", "extensions", "themes",
     "credential_extensions", "canvas_extensions", "language_tool_extensions",
 )
 
@@ -182,6 +182,7 @@ def merge(catalog, entries):
         "tables": "tables",
         "github-stars": "github_stars",
         "extension": "extensions",
+        "theme": "themes",
     }
     catalog["releases"] = [
         entry for entry in ordered if entry["manifest"]["kind"] not in separate

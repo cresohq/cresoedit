@@ -196,6 +196,9 @@ struct Catalog {
     github_stars: Vec<Value>,
     #[serde(default)]
     extensions: Vec<Value>,
+    // Color theme packages; older builds ignore the list.
+    #[serde(default)]
+    themes: Vec<Value>,
     // Extensions with `credential_help`; CresoEdit 3.0 ignores the field and keeps the older
     // version, which it can still ask for the credential.
     #[serde(default)]
@@ -480,6 +483,7 @@ fn parse_lists(catalog: Catalog) -> (Vec<CatalogEntry>, Vec<(String, AddonError)
             Some(AddonKind::Extension),
             NewerList::None,
         ),
+        (catalog.themes, Some(AddonKind::Theme), NewerList::None),
         (
             catalog.credential_extensions,
             Some(AddonKind::Extension),
@@ -539,6 +543,7 @@ fn parse_entry(value: Value, kind: Option<AddonKind>) -> Result<CatalogEntry, Ad
                 | AddonKind::Tables
                 | AddonKind::GithubStars
                 | AddonKind::Extension
+                | AddonKind::Theme
         ),
         |kind| found == kind,
     );

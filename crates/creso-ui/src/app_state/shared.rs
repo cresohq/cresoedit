@@ -114,12 +114,25 @@ pub(crate) fn take_startup_notice(cx: &mut App) -> Option<StartupNotice> {
 
 /// Replaces user-loaded custom themes in the shared [`ThemeCatalog`] and refreshes all windows.
 pub(crate) fn replace_custom_themes(sets: Vec<(String, CustomThemeSet)>, cx: &mut App) {
+    update_theme_catalog(cx, |themes| themes.replace_custom(sets));
+}
+
+/// Replaces the themes of installed theme packages and refreshes all windows.
+pub(crate) fn replace_package_themes(
+    key: crate::theme::PackageKey,
+    sets: Vec<(String, CustomThemeSet)>,
+    cx: &mut App,
+) {
+    update_theme_catalog(cx, |themes| themes.replace_packaged(key, sets));
+}
+
+fn update_theme_catalog(cx: &mut App, change: impl FnOnce(&mut crate::theme::ThemeCatalog)) {
     if !cx.has_global::<AppState>() {
         return;
     }
     let targets: Vec<(AnyWindowHandle, WeakEntity<CresoWorkspace>)> = cx
         .update_global::<AppState, _>(|state, _| {
-            state.themes.replace_custom(sets);
+            change(&mut state.themes);
             state
                 .windows
                 .iter()

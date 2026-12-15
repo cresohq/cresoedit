@@ -513,6 +513,31 @@ Tones are theme colors: `success`, `warning`, `error`, `info`, `muted` and `acce
 
 A set with `command` names one of the package's `[[commands]]`: clicking one of its gutter icons or hints with an `id` runs that command with `Event::Command { item: Some(id), .. }`. Users turn the feature off in **Settings → Editor → Extension decorations**, and single sets off in the status bar's context menu; `OpenedParams.hidden_decorations` lists the sets turned off, so you can skip them.
 
+## Color themes
+
+A package with `kind = "theme"` adds color themes and no code: there is no executable, no process, and no `platform`. The archive holds `extension.toml` and the theme files it lists, nothing else:
+
+```toml
+id = "your-name.night-themes"
+name = "Night Themes"
+description = "Two dark themes."
+version = "1.0.0"
+api_version = 1
+kind = "theme"
+
+[[themes]]
+file = "themes/night.json"       # up to 16 files, relative paths ending in .json
+
+[[themes]]
+file = "themes/dusk.json"
+```
+
+Each file uses the format of CresoEdit's built-in themes ([`crates/creso-ui/themes/*.json`](../crates/creso-ui/themes)): a `themes` array (up to 16 per file) whose entries have a `name` (unique in the file, at most 64 bytes), a `mode` (`light` or `dark`), and `colors`. `background` and `foreground` are required; every color is a `#RRGGBB` or `#RRGGBBAA` string. Optional fields are `highlight` (editor syntax colors), `category` (`dark`, `light` or `matte`), `active_tab_accent` and `terminal_ansi` (16 `#RRGGBB` colors). Colors you leave out, and a missing `highlight`, come from CresoEdit's default dark or light theme.
+
+CresoEdit checks the structure when the package is installed and refuses an invalid or incomplete theme with an error naming the file and the problem; a theme that still fails to load later is skipped and logged, and never affects the rest of the UI. Installed themes appear in the theme picker next to the built-in ones with an **Extension** badge, and use the existing theme setting. They are read on first use: nothing is read for packages that are off, and when the package is disabled or removed its themes disappear and a selected one falls back to the default theme (choosing the package again brings it back).
+
+Theme packages follow the same version and catalog rules as other packages. They are listed under `themes` in the signed catalog, so older CresoEdit versions ignore them, and they are submitted like [other extensions](#publish-your-extension): the submission points to the folder with `extension.toml` and the theme files, which needs no `Cargo.toml` and no build, and the maintainer reviews the files at that commit. The API version for this kind is `1`.
+
 ## Settings
 
 A package with `kind = "extension"` can declare up to 32 settings. Users change them under **Settings → Extensions**, and CresoEdit sends the values with every request. Project Statistics declares one:

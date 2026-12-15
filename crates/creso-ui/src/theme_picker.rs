@@ -127,7 +127,7 @@ impl CresoWorkspace {
                 id,
                 entry,
                 selected,
-                catalog.is_custom(id),
+                catalog.origin(id),
                 cx,
             ));
         }
@@ -161,7 +161,7 @@ impl CresoWorkspace {
         id: &str,
         entry: &Scheme,
         selected: Option<&str>,
-        is_custom: bool,
+        origin: Option<&'static str>,
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
         let theme = cx.theme();
@@ -186,7 +186,7 @@ impl CresoWorkspace {
                 .text_color(theme.secondary_foreground)
                 .child(entry.category.label()),
         );
-        if is_custom {
+        if let Some(origin) = origin {
             badges = badges.child(
                 div()
                     .text_xs()
@@ -194,7 +194,7 @@ impl CresoWorkspace {
                     .px_1()
                     .bg(theme.secondary)
                     .text_color(theme.secondary_foreground)
-                    .child("User"),
+                    .child(origin),
             );
         }
         div()

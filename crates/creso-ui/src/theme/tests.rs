@@ -14,6 +14,8 @@ fn custom_theme_uses_light_defaults_for_missing_or_invalid_colors()
     let mut catalog = ThemeCatalog {
         builtin: BTreeMap::from([(DEFAULT_LIGHT.id.into(), base)]),
         custom: BTreeMap::new(),
+        packaged: BTreeMap::new(),
+        packaged_key: Vec::new(),
     };
     let set = serde_json::from_str(
         r##"{"themes":[{"name":"Test","mode":"light","category":"matte","active_tab_accent":"invalid",
@@ -62,6 +64,8 @@ fn reloading_user_file_replaces_colors_and_keeps_fonts_independent() -> gpui_kit
     let mut catalog = ThemeCatalog {
         builtin: BTreeMap::from([(DEFAULT_LIGHT.id.into(), base)]),
         custom: BTreeMap::new(),
+        packaged: BTreeMap::new(),
+        packaged_key: Vec::new(),
     };
     catalog.replace_custom(read_themes(dir.path())?);
     let entry = catalog
@@ -109,10 +113,12 @@ fn user_theme_overrides_builtin_id_and_appears_in_matching() -> gpui_kit::Result
     let mut catalog = ThemeCatalog {
         builtin: BTreeMap::from([(DEFAULT_DARK.id.into(), base)]),
         custom: BTreeMap::new(),
+        packaged: BTreeMap::new(),
+        packaged_key: Vec::new(),
     };
     catalog.replace_custom(read_themes(dir.path())?);
 
-    assert!(catalog.is_custom(DEFAULT_DARK.id));
+    assert!(catalog.origin(DEFAULT_DARK.id).is_some());
     assert_eq!(
         catalog.get(DEFAULT_DARK.id).map(|s| s.config.name.as_ref()),
         Some("Creso One Dark User Copy")

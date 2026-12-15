@@ -264,6 +264,9 @@ impl CresoWorkspace {
                 // New runtimes start without stored values: fill them before sessions start.
                 super::settings_sync::apply(ws, cx);
                 if loaded {
+                    if let Some(inventory) = &ws.extensions.addons.inventory {
+                        crate::theme::sync_package_themes(inventory, cx);
+                    }
                     recovery::check_extension_updates(ws, window, cx);
                     // A failed reload keeps the old inventory: its shortcuts stay as they are.
                     super::command_menus::publish_shortcuts(ws, cx);

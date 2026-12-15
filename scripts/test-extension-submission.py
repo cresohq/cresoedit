@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 
@@ -153,6 +154,35 @@ class SourceTests(Workspace):
         submissions["validate_source"](submission, self.source)
         found = submissions["license_file"](submission, self.source)
         self.assertEqual(found.name, "COPYING")
+
+    def theme_tree(self, files=("themes/night.json",)):
+        manifest = (
+            MANIFEST.split("platform")[0].replace('kind = "extension"', 'kind = "theme"')
+            + "".join(f'[[themes]]\nfile = "{name}"\n' for name in files)
+        )
+        write(self.source / "extension.toml", manifest)
+        write(self.source / "themes" / "night.json", '{"themes": []}')
+        write(self.source / "LICENSE", "MIT License\n")
+
+    def test_theme_packages_need_no_cargo_project(self):
+        self.theme_tree()
+        manifest = submissions["validate_source"](self.submission(), self.source)
+        self.assertEqual(manifest["kind"], "theme")
+
+    def test_theme_files_must_exist_and_stay_inside_the_package(self):
+        for name, message in [("themes/gone.json", "cannot be read"), ("../x.json", "Invalid theme file")]:
+            with self.subTest(name=name):
+                self.theme_tree([name])
+                with self.assertRaisesRegex(SubmissionError, message):
+                    submissions["validate_source"](self.submission(), self.source)
+
+    def test_theme_package_holds_the_manifest_and_its_files(self):
+        self.theme_tree()
+        output = self.root / "out"
+        archive = packager["package"](self.source / "extension.toml", None, None, output)
+        self.assertEqual(archive.name, "jane.reverse-1.2.0.zip")
+        with zipfile.ZipFile(archive) as package_file:
+            self.assertEqual(sorted(package_file.namelist()), ["extension.toml", "themes/night.json"])
 
     def test_rejects_sources_that_cannot_be_published(self):
         cases = {
