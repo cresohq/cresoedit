@@ -10,8 +10,8 @@ mod completions;
 mod definitions;
 mod document_colors;
 mod hover;
+mod inlay_hints;
 mod overlay;
-// CresoEdit patch: modifier-hover keeps working after the window lost focus.
 mod pointer_modifiers;
 mod semantic_tokens;
 
@@ -20,8 +20,9 @@ pub use completions::*;
 pub use definitions::*;
 pub use document_colors::*;
 pub use hover::*;
+pub use inlay_hints::*;
 pub use overlay::*;
-pub use pointer_modifiers::pointer_modifiers;
+pub(crate) use pointer_modifiers::pointer_modifiers;
 #[cfg(test)]
 pub(crate) use pointer_modifiers::set_test_current_modifiers;
 pub use semantic_tokens::*;
@@ -38,35 +39,10 @@ pub use semantic_tokens::*;
 pub type ShowDocumentHandler =
     Rc<dyn Fn(&lsp_types::ShowDocumentParams, &mut Window, &mut App) -> bool>;
 
-/// CresoEdit patch: text and selections a host computes for an accepted
-/// completion item (see [`CompletionInsertHandler`]).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CompletionInsertion {
-    /// Text that replaces the completed range.
-    pub text: String,
-    /// Byte range to replace instead of the completed range. Ignored unless it
-    /// lies on character boundaries within the text.
-    pub range: Option<std::ops::Range<usize>>,
-    /// Byte ranges to select after the insertion; the first one becomes the
-    /// primary selection, the others are added as extra cursors.
-    pub selections: Vec<std::ops::Range<usize>>,
-}
-
-/// CresoEdit patch: lets the host expand an accepted completion item itself
-/// (for example a snippet with placeholders). Receives the item, the byte
-/// range it replaces, and the editor before the edit. Returning `None` keeps
-/// the default insertion.
-pub type CompletionInsertHandler = Rc<
-    dyn Fn(
-        &lsp_types::CompletionItem,
-        std::ops::Range<usize>,
-        &InputBaseState<EditorMode>,
-    ) -> Option<CompletionInsertion>,
->;
-
 /// LSP ServerCapabilities
 ///
 /// https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/#serverCapabilities
+#[non_exhaustive]
 pub struct Lsp {
     /// The completion provider.
     pub completion_provider: Option<Rc<dyn CompletionProvider>>,
@@ -80,14 +56,13 @@ pub struct Lsp {
     pub document_color_provider: Option<Rc<dyn DocumentColorProvider>>,
     /// The range semantic tokens provider.
     pub semantic_tokens_provider: Option<Rc<dyn DocumentRangeSemanticTokensProvider>>,
+    /// The inlay hint provider.
+    pub inlay_hint_provider: Option<Rc<dyn InlayHintProvider>>,
     /// Optional host hook to show documents for Go to Definition locations,
     /// following the `window/showDocument` request (see [`ShowDocumentHandler`]).
     ///
     /// https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/#window_showDocument
     pub show_document: Option<ShowDocumentHandler>,
-    /// CresoEdit patch: host hook for accepted completion items
-    /// (see [`CompletionInsertHandler`]).
-    pub completion_insert_handler: Option<CompletionInsertHandler>,
 
     /// Display options for the completion popover.
     pub completion_menu: CompletionMenuOptions,
@@ -103,12 +78,14 @@ pub struct Lsp {
     /// names. Color is resolved from the name at paint time so theme switches
     /// take effect without a refetch.
     pub(crate) semantic_tokens: Vec<(lsp_types::Range, SharedString)>,
+    pub(crate) inlay_hints: InlayHints,
     pub(crate) _hover_task: Task<Result<()>>,
     /// The request made by `ShowHover`, cancelled with the popover.
     pub(crate) _show_hover_task: Task<Result<()>>,
     pub(crate) _definition_task: Task<Result<()>>,
     pub(crate) _document_color_task: Task<()>,
     pub(crate) _semantic_tokens_task: Task<()>,
+    pub(crate) _inlay_hint_task: Task<()>,
 }
 
 impl Default for Lsp {
@@ -122,15 +99,17 @@ impl Default for Lsp {
             completion_menu: CompletionMenuOptions::default(),
             completion_highlighter: Rc::new(highlight_prefix),
             semantic_tokens_provider: None,
+            inlay_hint_provider: None,
             show_document: None,
-            completion_insert_handler: None,
             document_colors: vec![],
             semantic_tokens: vec![],
+            inlay_hints: InlayHints::default(),
             _hover_task: Task::ready(Ok(())),
             _show_hover_task: Task::ready(Ok(())),
             _definition_task: Task::ready(Ok(())),
             _document_color_task: Task::ready(()),
             _semantic_tokens_task: Task::ready(()),
+            _inlay_hint_task: Task::ready(()),
         }
     }
 }
@@ -163,17 +142,20 @@ impl Lsp {
     ) {
         self.update_document_colors(text, window, cx);
         self.update_semantic_tokens(text, window, cx);
+        self.update_inlay_hints(text, window, cx);
     }
 
     /// Reset all LSP states.
     pub(crate) fn reset(&mut self) {
         self.document_colors.clear();
         self.semantic_tokens.clear();
+        self.inlay_hints.clear();
         self._hover_task = Task::ready(Ok(()));
         self._show_hover_task = Task::ready(Ok(()));
         self._definition_task = Task::ready(Ok(()));
         self._document_color_task = Task::ready(());
         self._semantic_tokens_task = Task::ready(());
+        self._inlay_hint_task = Task::ready(());
     }
 }
 

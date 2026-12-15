@@ -3,15 +3,36 @@ use gpui::{App, Pixels, Point, ShapedLine, SharedString, TextAlign, Window, poin
 use std::{ops::Range, rc::Rc};
 
 use super::cell_index::CellIndex;
-use super::hinted_line::{HintedLine, PlacedHint};
 
 pub(crate) struct InlineFragment {
     pub(crate) range: Range<usize>,
     pub(crate) x: Pixels,
     pub(crate) width: Pixels,
     pub(crate) text: Option<ShapedLine>,
-    /// CresoEdit patch: an unshaped span of a windowed long line, measured cell by cell.
+    /// An unshaped span of a windowed long line, measured cell by cell.
     pub(crate) cells: Option<Rc<CellIndex>>,
+    /// For an inlay, whose `range` is empty: whether the caret at its offset is drawn
+    /// before it rather than after.
+    pub(crate) caret_before: bool,
+}
+
+impl InlineFragment {
+    fn x_for_index(&self, ix: usize) -> Pixels {
+        if let Some(cells) = &self.cells {
+            // Measured span: relative to the fragment so it joins its neighbours.
+            return self.x + cells.x_for_byte(ix.max(self.range.start))
+                - cells.x_for_byte(self.range.start);
+        }
+        self.x
+            + self.text.as_ref().map_or(
+                if ix <= self.range.start {
+                    px(0.)
+                } else {
+                    self.width
+                },
+                |line| line.x_for_index(ix.saturating_sub(self.range.start)),
+            )
+    }
 }
 
 pub(crate) struct InputLine {
@@ -27,8 +48,6 @@ pub(crate) struct InputLine {
 enum Content {
     Text(Box<ShapedLine>),
     Inline(Vec<InlineFragment>),
-    /// CresoEdit patch: a shaped row with inline hints between its bytes.
-    Hinted(Box<HintedLine>),
 }
 impl From<ShapedLine> for InputLine {
     fn from(line: ShapedLine) -> Self {
@@ -50,7 +69,7 @@ impl InputLine {
             content: Content::Inline(fragments),
         }
     }
-    /// CresoEdit patch: a long monospace line of which only `shaped` (covering `window`) was
+    /// A long monospace line of which only `shaped` (covering `window`) was
     /// shaped. The bytes before and after the window keep exact cell geometry from `cells`, so
     /// carets, selections, and hit testing work anywhere on the line without shaping all of it.
     pub(crate) fn windowed(cells: Rc<CellIndex>, window: Range<usize>, shaped: ShapedLine) -> Self {
@@ -64,6 +83,7 @@ impl InputLine {
                 width: start_x,
                 text: None,
                 cells: Some(cells.clone()),
+                caret_before: false,
             });
         }
         let shaped_width = shaped.width;
@@ -74,6 +94,7 @@ impl InputLine {
             width: shaped_width,
             text: Some(shaped),
             cells: None,
+            caret_before: false,
         });
         if end < len {
             // Anchored on the cell grid (which the shaped window matches for a verified
@@ -85,6 +106,7 @@ impl InputLine {
                 width: (cells.width() - end_x).max(px(0.)),
                 text: None,
                 cells: Some(cells.clone()),
+                caret_before: false,
             });
         }
         let width = fragments.last().map_or(px(0.), |f| f.x + f.width);
@@ -96,35 +118,6 @@ impl InputLine {
         }
     }
 
-    /// CresoEdit patch: a shaped row with inline hints, each at a byte offset local to the row.
-    pub(crate) fn hinted(line: ShapedLine, hints: Vec<PlacedHint>, padding: Pixels) -> Self {
-        let line = HintedLine::new(line, hints, padding);
-        let text = line.text().clone();
-        Self {
-            len: text.len(),
-            width: line.width(),
-            text,
-            content: Content::Hinted(Box::new(line)),
-        }
-    }
-
-    /// CresoEdit patch: the x, width and id of each inline hint's box on this row.
-    pub(crate) fn hint_boxes(&self) -> Vec<(Pixels, Pixels, u64)> {
-        match &self.content {
-            Content::Hinted(line) => line.hint_boxes().collect(),
-            _ => Vec::new(),
-        }
-    }
-
-    /// CresoEdit patch: where the character at `ix`, `len` bytes long, is drawn. Unlike
-    /// `x_for_index(ix + len)`, the end leaves out inline hints that follow the character.
-    pub(crate) fn char_x_range(&self, ix: usize, len: usize) -> (Pixels, Pixels) {
-        match &self.content {
-            Content::Hinted(line) => line.char_x_range(ix, len),
-            _ => (self.x_for_index(ix), self.x_for_index(ix + len)),
-        }
-    }
-
     /// Whether this row is a windowed long line with unshaped, cell-measured spans.
     pub(crate) fn is_windowed(&self) -> bool {
         matches!(&self.content, Content::Inline(fragments) if fragments.iter().any(|f| f.cells.is_some()))
@@ -133,7 +126,7 @@ impl InputLine {
     /// Byte ranges of this row that are painted with shaped glyphs.
     pub(crate) fn shaped_ranges(&self) -> Vec<Range<usize>> {
         match &self.content {
-            Content::Text(_) | Content::Hinted(_) => vec![0..self.len],
+            Content::Text(_) => vec![0..self.len],
             Content::Inline(fragments) => fragments
                 .iter()
                 .filter(|f| f.text.is_some())
@@ -157,22 +150,10 @@ impl InputLine {
     pub(crate) fn x_for_index(&self, ix: usize) -> Pixels {
         match &self.content {
             Content::Text(line) => line.x_for_index(ix),
-            Content::Hinted(line) => line.x_for_index(ix),
             Content::Inline(fragments) => {
                 for f in fragments {
-                    if let Some(cells) = &f.cells
-                        && ix < f.range.end
-                    {
-                        // Measured span: relative to the fragment so it joins its neighbours.
-                        return f.x + cells.x_for_byte(ix.max(f.range.start))
-                            - cells.x_for_byte(f.range.start);
-                    }
-                    if ix < f.range.end {
-                        return f.x
-                            + f.text.as_ref().map_or(
-                                if ix <= f.range.start { px(0.) } else { f.width },
-                                |line| line.x_for_index(ix.saturating_sub(f.range.start)),
-                            );
+                    if ix < f.range.end || (ix == f.range.start && f.caret_before) {
+                        return f.x_for_index(ix);
                     }
                 }
                 self.width
@@ -182,7 +163,6 @@ impl InputLine {
     pub(crate) fn closest_index_for_x(&self, x: Pixels) -> usize {
         match &self.content {
             Content::Text(line) => line.closest_index_for_x(x),
-            Content::Hinted(line) => line.closest_index_for_x(x),
             Content::Inline(fragments) => {
                 for f in fragments {
                     if let Some(cells) = &f.cells
@@ -194,7 +174,8 @@ impl InputLine {
                             .clamp(f.range.start, f.range.end);
                     }
                     if x <= f.x + f.width {
-                        return f.text.as_ref().map_or(
+                        // A click on an inlay lands on its offset.
+                        return f.text.as_ref().filter(|_| !f.range.is_empty()).map_or(
                             if x - f.x < f.width / 2. {
                                 f.range.start
                             } else {
@@ -208,10 +189,22 @@ impl InputLine {
             }
         }
     }
+    /// The left and right edges of the characters in `range`, which lie in one fragment.
+    /// Unlike [`Self::x_for_index`], an inlay at either end is outside them.
+    pub(crate) fn x_range_for_chars(&self, range: Range<usize>) -> (Pixels, Pixels) {
+        match &self.content {
+            Content::Text(line) => (line.x_for_index(range.start), line.x_for_index(range.end)),
+            Content::Inline(fragments) => fragments
+                .iter()
+                .find(|f| f.range.start <= range.start && range.start < f.range.end)
+                .map_or((self.width, self.width), |f| {
+                    (f.x_for_index(range.start), f.x_for_index(range.end))
+                }),
+        }
+    }
     pub(crate) fn index_for_x(&self, x: Pixels) -> Option<usize> {
         match &self.content {
             Content::Text(line) => line.index_for_x(x),
-            Content::Hinted(line) => line.index_for_x(x),
             Content::Inline(_) => {
                 (x >= px(0.) && x <= self.width).then(|| self.closest_index_for_x(x))
             }
@@ -261,9 +254,6 @@ impl InputLine {
         };
         match &self.content {
             Content::Text(line) => paint(line, pos, align, width, window, cx),
-            // Hinted rows are only laid out in code editors, which paint every row left aligned.
-            Content::Hinted(line) if background => line.paint_background(pos, height, window, cx),
-            Content::Hinted(line) => line.paint(pos, height, window, cx),
             Content::Inline(fragments) => {
                 let remaining = (width.unwrap_or(self.width) - self.width).max(px(0.));
                 let offset = match align {

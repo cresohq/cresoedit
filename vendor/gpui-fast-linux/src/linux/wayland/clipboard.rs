@@ -56,19 +56,19 @@ impl ReceiveData for ZwpPrimarySelectionOfferV1 {
 #[derive(Clone, Debug)]
 /// Wrapper for `WlDataOffer` and `ZwpPrimarySelectionOfferV1`, used to help track mime types.
 pub(crate) struct DataOffer<T: ReceiveData> {
-    pub inner: T,
+    pub(super) inner: T,
     mime_types: Vec<String>,
 }
 
 impl<T: ReceiveData> DataOffer<T> {
-    pub fn new(offer: T) -> Self {
+    pub(super) fn new(offer: T) -> Self {
         Self {
             inner: offer,
             mime_types: Vec::new(),
         }
     }
 
-    pub fn add_mime_type(&mut self, mime_type: String) {
+    pub(super) fn add_mime_type(&mut self, mime_type: String) {
         self.mime_types.push(mime_type)
     }
 
@@ -117,14 +117,6 @@ impl<T: ReceiveData> DataOffer<T> {
         Some(ClipboardItem::new_string(result))
     }
 
-    // CresoEdit patch: files copied in a file manager.
-    fn read_file_list(&self, connection: &Connection) -> Option<gpui::ExternalPaths> {
-        let mime_type = crate::linux::file_list::MIME_TYPES
-            .into_iter()
-            .find(|mime_type| self.has_mime_type(mime_type))?;
-        crate::linux::file_list::parse(&self.read_bytes(connection, mime_type)?)
-    }
-
     fn read_image(&self, connection: &Connection) -> Option<ClipboardItem> {
         for format in ImageFormat::iter() {
             let mime_type = format.mime_type();
@@ -144,7 +136,7 @@ impl<T: ReceiveData> DataOffer<T> {
 }
 
 impl Clipboard {
-    pub fn new(connection: Connection, loop_handle: LoopHandle<'static, ()>) -> Self {
+    pub(super) fn new(connection: Connection, loop_handle: LoopHandle<'static, ()>) -> Self {
         Self {
             connection,
             loop_handle,
@@ -160,44 +152,38 @@ impl Clipboard {
         }
     }
 
-    pub fn set(&mut self, item: ClipboardItem) {
+    pub(super) fn set(&mut self, item: ClipboardItem) {
         self.contents = Some(item);
     }
 
-    pub fn set_primary(&mut self, item: ClipboardItem) {
+    pub(super) fn set_primary(&mut self, item: ClipboardItem) {
         self.primary_contents = Some(item);
     }
 
-    pub fn set_offer(&mut self, data_offer: Option<DataOffer<WlDataOffer>>) {
+    pub(super) fn set_offer(&mut self, data_offer: Option<DataOffer<WlDataOffer>>) {
         self.cached_read = None;
         self.current_offer = data_offer;
     }
 
-    pub fn set_primary_offer(&mut self, data_offer: Option<DataOffer<ZwpPrimarySelectionOfferV1>>) {
+    pub(super) fn set_primary_offer(
+        &mut self,
+        data_offer: Option<DataOffer<ZwpPrimarySelectionOfferV1>>,
+    ) {
         self.cached_primary_read = None;
         self.current_primary_offer = data_offer;
     }
 
-    pub fn self_mime(&self) -> String {
+    pub(super) fn self_mime(&self) -> String {
         self.self_mime.clone()
     }
 
-    pub fn send(&self, mime_type: String, fd: OwnedFd) {
-        // CresoEdit patch: copied files in the file list formats, see `write_to_clipboard`.
-        if let Some(files) = self
-            .contents
-            .as_ref()
-            .and_then(|contents| crate::linux::file_list::encode(contents, &mime_type))
-        {
-            self.send_bytes(fd, files);
-            return;
-        }
+    pub(super) fn send(&self, _mime_type: String, fd: OwnedFd) {
         if let Some(text) = self.contents.as_ref().and_then(|contents| contents.text()) {
             self.send_bytes(fd, text.as_bytes().to_owned());
         }
     }
 
-    pub fn send_primary(&self, _mime_type: String, fd: OwnedFd) {
+    pub(super) fn send_primary(&self, _mime_type: String, fd: OwnedFd) {
         if let Some(text) = self
             .primary_contents
             .as_ref()
@@ -207,7 +193,7 @@ impl Clipboard {
         }
     }
 
-    pub fn read(&mut self) -> Option<ClipboardItem> {
+    pub(super) fn read(&mut self) -> Option<ClipboardItem> {
         let offer = self.current_offer.as_ref()?;
         if let Some(cached) = self.cached_read.clone() {
             return Some(cached);
@@ -217,18 +203,15 @@ impl Clipboard {
             return self.contents.clone();
         }
 
-        // CresoEdit patch: copied files are added as `ExternalPaths` after the text or image.
-        let files = offer.read_file_list(&self.connection);
         let item = offer
             .read_text(&self.connection)
-            .or_else(|| offer.read_image(&self.connection));
-        let item = crate::linux::file_list::with_files(item, files)?;
+            .or_else(|| offer.read_image(&self.connection))?;
 
         self.cached_read = Some(item.clone());
         Some(item)
     }
 
-    pub fn read_primary(&mut self) -> Option<ClipboardItem> {
+    pub(super) fn read_primary(&mut self) -> Option<ClipboardItem> {
         let offer = self.current_primary_offer.as_ref()?;
         if let Some(cached) = self.cached_primary_read.clone() {
             return Some(cached);
@@ -246,7 +229,7 @@ impl Clipboard {
         Some(item)
     }
 
-    pub fn send_bytes(&self, fd: OwnedFd, bytes: Vec<u8>) {
+    pub(super) fn send_bytes(&self, fd: OwnedFd, bytes: Vec<u8>) {
         let mut written = 0;
         self.loop_handle
             .insert_source(

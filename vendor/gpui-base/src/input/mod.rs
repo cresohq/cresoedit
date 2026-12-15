@@ -32,12 +32,8 @@ mod element;
 mod highlighting;
 #[path = "editor/indent.rs"]
 mod indent;
-// CresoEdit patch: indent guide layout (blank-line bridging, active block).
 #[path = "editor/indent_guides.rs"]
 mod indent_guides;
-// CresoEdit patch: inline hints between the bytes of a row.
-#[path = "editor/inline_hints.rs"]
-mod inline_hints;
 #[path = "base/inline_tokens.rs"]
 mod inline_tokens;
 mod input;
@@ -59,11 +55,10 @@ mod language;
 pub mod language_config;
 #[path = "base/layout.rs"]
 mod layout;
-// CresoEdit patch: windowed shaping of long monospace lines.
-#[path = "base/long_lines.rs"]
-mod long_lines;
 #[path = "editor/line_decorations.rs"]
 mod line_decorations;
+#[path = "base/long_lines.rs"]
+mod long_lines;
 #[path = "editor/lsp/mod.rs"]
 mod lsp;
 #[path = "base/mask_pattern.rs"]
@@ -83,19 +78,10 @@ mod search;
 mod selection;
 #[path = "editor/spacers.rs"]
 mod spacers;
-// CresoEdit patch: application styles for the visible lines.
-#[path = "editor/visible_styles.rs"]
-mod visible_styles;
 #[path = "base/spelling.rs"]
 mod spelling;
 #[path = "base/state.rs"]
 mod state;
-// CresoEdit patch: sticky scroll.
-#[path = "base/sticky_scroll.rs"]
-mod sticky_scroll;
-// CresoEdit patch: typing an opener wraps the selection.
-#[path = "base/surround.rs"]
-mod surround;
 #[path = "base/tab_stops.rs"]
 mod tab_stops;
 mod textarea;
@@ -143,13 +129,10 @@ pub use layout::{GutterColumn, InputHit, InputHitArea};
 pub use line_decorations::{LineDecoration, LineDecorationCollection, LineDecorationProvider};
 pub use lsp::{
     CodeActionItem, CodeActionMenuState, CodeActionProvider, CompletionHighlighter,
-    // CresoEdit patch: host-expanded completion items.
-    CompletionInsertHandler, CompletionInsertion, CompletionMenuOptions, CompletionMenuState, CompletionProvider, DefinitionProvider,
+    CompletionMenuOptions, CompletionMenuState, CompletionProvider, DefinitionProvider,
     DocumentColorProvider, DocumentRangeSemanticTokensProvider, HoverPopoverState, HoverProvider,
-    InputOverlayKind, Lsp, ShowDocumentHandler, highlight_characters, highlight_contains,
-    highlight_prefix,
-    // CresoEdit patch: modifier-hover keeps working after the window lost focus.
-    pointer_modifiers,
+    InlayHintProvider, InputOverlayKind, Lsp, ShowDocumentHandler, highlight_characters,
+    highlight_contains, highlight_prefix,
 };
 pub use lsp_types::Position;
 pub use mask_pattern::MaskPattern;
@@ -159,14 +142,8 @@ pub use native::set_text_content_type;
 pub use native::{NativeMenu, NativeMenuItem};
 pub use rope_ext::{InputEdit, Point, RopeExt, RopeLines};
 pub use ropey::Rope;
-pub use search::{SearchMatcher, SearchQueryMatcher, SearchSession};
+pub use search::{SearchMatcher, SearchSession};
 pub use spacers::{Spacer, SpacerProvider};
-pub use visible_styles::VisibleStyleProvider;
-// CresoEdit patch: inline hints.
-pub use inline_hints::{InlineHint, InlineHintHit, InlineHintProvider, InlineHintSide};
 pub use spelling::{CorrectSpelling, LearnSpelling, Misspelling, SpellChecker};
 pub use state::*;
-pub use sticky_scroll::{
-    StickyLine, StickyScroll, StickyScrollKey, StickyScrollProvider, StickyScrollQuery,
-};
 pub use textarea::{Textarea, TextareaState};

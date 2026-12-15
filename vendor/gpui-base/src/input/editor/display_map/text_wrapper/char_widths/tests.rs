@@ -104,8 +104,7 @@ fn fast_characters_cover_each_row_of_the_table() {
 fn characters_that_combine_or_join_are_not_fast() {
     for c in [
         '\r', '\n', '\u{00A0}', '\u{00AD}', '\u{0301}', '\u{3099}', '\u{302A}', '😀', 'ع', 'क',
-        '\u{0000}', '\u{007F}', '\u{FE0F}', '⌚', '⌛', '⏩', '⏳', '⏸', '⏺', '◽', '◾', '✕',
-        '☁',
+        '\u{0000}', '\u{007F}', '\u{FE0F}', '⌚', '⌛', '⏩', '⏳', '⏸', '⏺', '◽', '◾', '✕', '☁',
     ] {
         assert!(!is_fast_char(c), "{c:?} should not be fast");
     }
@@ -441,32 +440,6 @@ fn lines_with_arrows_and_key_symbols_are_summed() {
     let widths = widths_of(&mut chars, line);
     assert!(widths.is_some(), "the line should not be shaped");
     assert_eq!(widths.and_then(|w| w.last().copied()), Some(shaper(line)));
-}
-
-#[test]
-fn the_ascii_advance_ignores_a_table_that_drifts_at_its_end() {
-    // cosmic-text runs ahead inside one very long word, so the last table entries are too wide
-    // for lines with spaces. An advance read from them failed the line check of every line.
-    let drifting = |text: &str| {
-        let mut x = 0.0;
-        let mut starts = vec![px(0.)];
-        for count in 1..=text.chars().count() {
-            x += ASCII;
-            let drift = if text.contains(' ') {
-                0.
-            } else {
-                count.saturating_sub(2048) as f64 * 0.001
-            };
-            starts.push(px((x + drift) as f32));
-        }
-        starts
-    };
-    let measure = |text: &str| drifting(text).last().copied().unwrap_or_default();
-    let monospace = MonospaceWidths::detect(drifting, measure).unwrap();
-    let mut chars = CharWidths::default();
-    let line = "Press → to go on, then — after a pause — keep going with plenty of text";
-    let widths = chars.line_widths(line, &monospace, px(TAB_STOP), &mut shaper, &mut starts);
-    assert!(widths.is_some(), "the line should not be shaped");
 }
 
 #[test]

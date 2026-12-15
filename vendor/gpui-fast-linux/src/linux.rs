@@ -1,15 +1,8 @@
 // Modified by Longbridge for gpui-fast.
 mod dispatcher;
 mod display_connection;
-// CresoEdit patch: activation with a token from another process.
-pub mod external_activation;
-// CresoEdit patch: copied files on the clipboard.
-#[cfg(any(feature = "wayland", feature = "x11"))]
-pub(crate) mod file_list;
 mod headless;
 mod keyboard;
-// CresoEdit patch: keyboard shortcuts inhibit.
-pub mod keyboard_shortcuts_inhibit;
 mod platform;
 #[cfg(any(feature = "wayland", feature = "x11"))]
 mod power;
@@ -24,7 +17,7 @@ mod x11;
 #[cfg(any(feature = "wayland", feature = "x11"))]
 mod xdg_desktop_portal;
 
-pub use dispatcher::*;
+pub(crate) use dispatcher::*;
 pub(crate) use display_connection::{Backend, DisplayConnection, select_backend};
 pub(crate) use headless::*;
 pub(crate) use keyboard::*;
@@ -46,7 +39,7 @@ use gpui::WindowingModes;
 /// headless when it names none, and can switch between those modes later. A headless platform
 /// stays headless.
 pub fn current_platform(headless: bool) -> Rc<dyn gpui::Platform> {
-    if headless || std::env::var_os("ZED_HEADLESS").is_some() {
+    if headless || std::env::var_os("GPUI_HEADLESS").is_some() {
         linux_platform(WindowingModes::HEADLESS)
     } else {
         linux_platform(WindowingModes::all())

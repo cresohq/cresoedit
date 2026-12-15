@@ -10,11 +10,8 @@
 /// about `BufferPoint ↔ DisplayPoint` mapping, without worrying about internal wrap/fold complexity.
 mod cell_index;
 mod display_map;
-// CresoEdit patch: rows with inline hints.
-mod hinted_line;
 mod inline_line;
 pub(crate) use cell_index::{CellIndex, CellWidths, WINDOWED_LINE_MIN_BYTES, glyphs_on_grid};
-pub(crate) use hinted_line::PlacedHint;
 pub(crate) use inline_line::{InlineFragment, InputLine};
 mod fold_map;
 mod folding;
