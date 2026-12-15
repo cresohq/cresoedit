@@ -12,6 +12,8 @@
 mod baseline;
 mod fixture;
 mod scenarios;
+#[cfg(not(target_os = "linux"))]
+mod workbook_fixture;
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};

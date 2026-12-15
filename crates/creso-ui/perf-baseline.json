@@ -3,6 +3,32 @@
   "dragging_on_an_image_canvas": {
     "CustomEditorView": 50
   },
+  "editing_a_hex_editor": {
+    "AgentPanelView": 1,
+    "CresoWorkspace": 2,
+    "CustomEditorView": 41,
+    "FilesView": 1,
+    "PaneView": 2,
+    "SidebarView": 1,
+    "editor_pane": 2,
+    "render_active_modal": 2,
+    "render_file_tree_section": 1,
+    "render_split_editor_tree": 2,
+    "status_bar": 1
+  },
+  "editing_an_xlsx_sheet": {
+    "AgentPanelView": 21,
+    "CresoWorkspace": 22,
+    "CustomEditorView": 101,
+    "FilesView": 21,
+    "PaneView": 22,
+    "SidebarView": 21,
+    "editor_pane": 22,
+    "render_active_modal": 22,
+    "render_file_tree_section": 21,
+    "render_split_editor_tree": 22,
+    "status_bar": 21
+  },
   "editing_extension_grid": {
     "AgentPanelView": 21,
     "CresoWorkspace": 22,
@@ -47,6 +73,34 @@
     "render_split_editor_tree": 1,
     "status_bar": 1
   },
+  "navigating_through_an_extension": {
+    "AgentPanelView": 32,
+    "CresoWorkspace": 47,
+    "FilesView": 36,
+    "PaneView": 60,
+    "ReferencesView": 5,
+    "RenameInput": 16,
+    "RenamePreview": 5,
+    "SidebarView": 32,
+    "editor_pane": 60,
+    "render_active_modal": 47,
+    "render_file_tree_section": 36,
+    "render_split_editor_tree": 47,
+    "status_bar": 42
+  },
+  "opening_an_xlsx_sheet": {
+    "AgentPanelView": 1,
+    "CresoWorkspace": 1,
+    "CustomEditorView": 5,
+    "FilesView": 1,
+    "PaneView": 1,
+    "SidebarView": 1,
+    "editor_pane": 1,
+    "render_active_modal": 1,
+    "render_file_tree_section": 1,
+    "render_split_editor_tree": 1,
+    "status_bar": 1
+  },
   "paging_the_chat_tabs": {
     "ChatTabStripView": 6
   },
@@ -62,6 +116,39 @@
     "AgentPanelView": 1,
     "CresoWorkspace": 1,
     "CustomEditorView": 50,
+    "render_active_modal": 1,
+    "render_split_editor_tree": 1
+  },
+  "scrolling_a_grid_beside_a_status_view": {
+    "AgentPanelView": 1,
+    "CresoWorkspace": 11,
+    "CustomEditorView": 20,
+    "PaneView": 10,
+    "editor_pane": 10,
+    "render_active_modal": 11,
+    "render_split_editor_tree": 11,
+    "status_bar": 10
+  },
+  "scrolling_a_grid_in_two_windows": {
+    "AgentPanelView": 2,
+    "CresoWorkspace": 1,
+    "CustomEditorView": 20,
+    "PaneView": 1,
+    "editor_pane": 1,
+    "render_active_modal": 1,
+    "render_split_editor_tree": 1
+  },
+  "scrolling_a_hex_editor": {
+    "AgentPanelView": 1,
+    "CresoWorkspace": 1,
+    "CustomEditorView": 20,
+    "render_active_modal": 1,
+    "render_split_editor_tree": 1
+  },
+  "scrolling_an_xlsx_sheet": {
+    "AgentPanelView": 1,
+    "CresoWorkspace": 1,
+    "CustomEditorView": 20,
     "render_active_modal": 1,
     "render_split_editor_tree": 1
   },

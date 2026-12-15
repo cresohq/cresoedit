@@ -1,85 +1,11 @@
 //! Real SDK processes in the harness's temporary add-on store.
-use super::super::fixture::sandbox_home;
+use super::extension_fixture::{Extension, Fixture, wait};
 use super::*;
-use creso_extensions::addons::AddonStore;
-use std::time::Instant;
-
-struct Fixture(tempfile::TempDir);
-impl Fixture {
-    #[expect(
-        clippy::unwrap_used,
-        clippy::disallowed_methods,
-        reason = "synchronous test setup before GPUI boots"
-    )]
-    fn install(status: bool) -> Self {
-        let dir = tempfile::tempdir_in(sandbox_home().canonicalize().unwrap()).unwrap();
-        let (binary, manifest) = if status {
-            (
-                "examples/perf_status",
-                r#"id = "test.status"
-name = "Render Counter"
-description = "Counts refresh requests"
-version = "1.0.0"
-api_version = 1
-kind = "extension"
-platform = "linux-x86_64"
-[[views]]
-id = "count"
-title = "Count"
-kind = "status"
-[capabilities]
-"#,
-            )
-        } else {
-            (
-                "creso-tables",
-                include_str!("../../../../../extensions/tables/extension.toml"),
-            )
-        };
-        let path =
-            std::path::PathBuf::from(std::env::var_os("CRESO_PERF_BIN").unwrap()).join(binary);
-        std::fs::copy(path, dir.path().join("fixture")).unwrap();
-        std::fs::write(
-            dir.path().join("extension.toml"),
-            format!("dev_binary = \"fixture\"\n{manifest}"),
-        )
-        .unwrap();
-        AddonStore::for_user()
-            .unwrap()
-            .add_development_folder(dir.path())
-            .unwrap();
-        Self(dir)
-    }
-}
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        assert!(
-            AddonStore::for_user()
-                .and_then(|store| store.remove_development_folder(self.0.path()))
-                .is_ok()
-        );
-    }
-}
-
-fn wait(cx: &TestAppContext, what: &str, ready: impl Fn() -> bool) {
-    let start = Instant::now();
-    loop {
-        cx.run_until_parked();
-        if ready() {
-            return;
-        }
-        assert!(
-            start.elapsed() < Duration::from_secs(8),
-            "timeout waiting for {what}"
-        );
-        std::thread::yield_now();
-    }
-}
 
 #[gpui_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn typing_unused_extension(cx: &mut TestAppContext) {
-    let _fixture = Fixture::install(false);
+    let _fixture = Fixture::install(&[Extension::Tables]);
     let name = "typing_unused_extension";
     let h = Harness::boot(name, OpenFile::Main, cx);
     assert_eq!(
@@ -100,7 +26,7 @@ fn typing_unused_extension(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn typing_status_extension(cx: &mut TestAppContext) {
-    let _fixture = Fixture::install(true);
+    let _fixture = Fixture::install(&[Extension::Status]);
     let name = "typing_status_extension";
     let h = Harness::boot(name, OpenFile::Main, cx);
     let label = |cx: &TestAppContext| {
@@ -138,7 +64,7 @@ fn editing_extension_grid(cx: &mut TestAppContext) {
 }
 
 fn grid(cx: &mut TestAppContext, edit: bool) {
-    let _fixture = Fixture::install(false);
+    let _fixture = Fixture::install(&[Extension::Tables]);
     let name = if edit {
         "editing_extension_grid"
     } else {

@@ -8,24 +8,62 @@ CresoEdit's interface runs on [GPUI](https://www.gpui.rs/) and renders on the GP
 job). It boots a real workspace in headless GPUI test windows, with the Files
 sidebar and agent dock visible, and replays these scenarios (normally 50 steps).
 
+Scenarios marked ¹ have counts in `perf-baseline.json` (macOS) only for now, and
+scenarios marked ² only in `perf-baseline-linux.json`.
+
 | Scenario | What it does |
 | --- | --- |
 | `typing_single_pane` | Types into one editor |
+| `typing_split_panes` | Types into the left pane of a two-pane split |
+| `typing_with_git_sidebar` | Types with the Git sidebar open |
+| `typing_with_outline_sidebar` | Types with the Outline sidebar open |
+| `moving_the_cursor` | Moves the cursor right |
+| `moving_the_cursor_with_outline` | Moves the cursor into the next function each step, so the Outline highlight moves |
+| `scrolling_the_editor` | Scrolls a 2,000-line file |
+| `typing_with_bracket_colors`, `scrolling_with_bracket_colors` | Types and scrolls with bracket pair colors on |
+| `typing_with_minimap`, `scrolling_with_minimap` | Types (including the picture update once typing pauses) and scrolls with the minimap on |
+| `scrolling_with_sticky_scroll` | Scrolls the same file with sticky scroll on and nested scopes |
+| `typing_with_sticky_scroll` | Types below pinned sticky scroll lines |
+| `moving_lines_in_a_large_file` ¹ | Moves lines down in a multi-megabyte file |
+| `typing_with_extension_button` | Types with a contributed toolbar button and its label visible; compared with `typing_single_pane` |
 | `typing_unused_extension` | Installs Tables, checks that no editor session starts and compares with plain typing |
 | `typing_status_extension` | Types while the SDK counter refreshes its visible status once per character |
 | `scrolling_extension_grid` | Scrolls ten pages of 64 rows in a CSV tab |
 | `editing_extension_grid` | Moves down and commits two characters in each of ten cells |
-| `typing_split_panes` | Types into the left pane of a two-pane split |
-| `typing_with_git_sidebar` | Types with the Git sidebar open |
-| `moving_the_cursor` | Moves the cursor right |
-| `scrolling_the_editor` | Scrolls a 2,000-line file |
-| `scrolling_with_sticky_scroll` | Scrolls the same file with sticky scroll on and nested scopes |
-| `typing_with_sticky_scroll` | Types below pinned sticky scroll lines |
+| `scrolling_a_hex_editor` ¹ | Scrolls ten pages of 64 rows in the Hex Editor |
+| `editing_a_hex_editor` ¹ | Overwrites ten bytes in the Hex Editor, two hex digits each |
+| `opening_an_xlsx_sheet` ¹ | Opens a workbook with a 5,000-row sheet in Tables until its first rows arrive |
+| `scrolling_an_xlsx_sheet` ¹ | Scrolls ten pages of 64 rows in that sheet |
+| `editing_an_xlsx_sheet` ¹ | Moves down and commits two characters in each of ten cells of that sheet |
+| `scrolling_a_grid_beside_a_status_view` ¹ | Two extensions at once: scrolls a CSV grid page by page while the SDK counter refreshes its visible status after each page |
+| `scrolling_a_grid_in_two_windows` ¹ | The same extension in two windows: scrolls the same CSV file page by page in each window in turn, one session per window |
+| `navigating_through_an_extension` ¹ | Go to Definition, Find References, and a Rename (name, preview, apply) answered by the SDK's TODO Lint process, five rounds |
+| `scrolling_a_canvas` | Scrolls 20 fake pages of a canvas tab; tiles arrive without blocking the scroll |
+| `scrolling_a_pdf` ² | Scrolls 40 fake letter pages of a PDF in a canvas tab |
+| `dragging_on_an_image_canvas` | Drags a crop frame or shape on an image canvas; only overlays change, no tile is requested |
+| `typing_with_language_tool` | Types with a diagnostics source attached; compared with `typing_single_pane` |
+| `typing_with_color_tool` | Types with the Color Picker's swatches drawn; compared with `typing_single_pane` |
+| `typing_with_decorations` | Types with a few thousand gutter icons, highlights, and hints; compared with `typing_single_pane` |
+| `scrolling_with_decorations` | Scrolls through the same decorations; compared with `scrolling_the_editor` |
+| `typing_a_file_mention` ¹ | Types an `@` file mention in the agent composer |
+| `typing_a_chat_search` ¹ | Types a chat search in the fullscreen sidebar |
+| `scrolling_the_chat_tabs`, `paging_the_chat_tabs`, `clicking_beside_the_chat_tab_arrow`, `scrolling_the_sidebar_chats` ¹ | Scroll and page the chat tab strip and the sidebar chat list |
+| `resizing_the_agent_dock` ¹ | Drags the Agent Dock's resize handle |
 
-The script builds Tables and the SDK `perf_status` example and registers them
-in temporary development folders. The harness drains GPUI until the requested
-page, committed revision or new counter value arrives. Each wait has an
-eight-second timeout. The harness stops the sessions and removes the folders.
+Other scenarios check state or layout and have no baseline: Go Back and Go
+Forward through jumps (`go_back_and_forward_through_jumps`,
+`a_far_click_in_the_same_file_is_a_jump`), session and project restore, focus
+after the sidebar hides, config notices, Settings opening the config file,
+Workspace Profiles, the Environment Manager, onboarding, shortcuts, the todo
+explorer, terminal find, Creso Pilot manual tests, outside changes without a
+project, the outline setting, and the fit of chat tabs and the diff header.
+
+The script builds Tables, the Hex Editor, the SDK `perf_status` and `todo_lint`
+examples and registers them in temporary development folders. The harness drains
+GPUI until the requested page, committed revision, new counter value, overlay or
+caret line arrives. Each wait has an eight-second timeout. At the end of an
+extension scenario the harness stops the sessions of every window and waits until
+no extension process is left, then removes the folders.
 
 For each scenario it counts the `creso_render` spans per view and compares them
 exactly with `crates/creso-ui/perf-baseline.json` (on Linux:

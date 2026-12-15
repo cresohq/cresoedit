@@ -269,3 +269,32 @@ pub(crate) fn focused_decorations(ws: &CresoWorkspace) -> usize {
                 .sum()
         })
 }
+
+/// Which navigation overlay a window shows: `references`, `rename-input` or `rename-preview`.
+#[cfg(not(target_os = "linux"))]
+pub(crate) fn navigation_overlay(ws: &CresoWorkspace) -> Option<&'static str> {
+    use super::navigation::NavigationModal;
+    match ws.modal.active.as_ref()? {
+        crate::modals::ActiveModal::Navigation(NavigationModal::References { .. }) => {
+            Some("references")
+        }
+        crate::modals::ActiveModal::Navigation(NavigationModal::RenameInput { .. }) => {
+            Some("rename-input")
+        }
+        crate::modals::ActiveModal::Navigation(NavigationModal::RenamePreview { .. }) => {
+            Some("rename-preview")
+        }
+        _ => None,
+    }
+}
+
+/// Whether the tool that follows the focused editor offers definitions, references and rename.
+#[cfg(not(target_os = "linux"))]
+pub(crate) fn focused_offers_navigation(ws: &CresoWorkspace) -> bool {
+    use creso_extensions::language_tools::Navigation;
+    ws.active_focused_doc_id().is_some_and(|doc_id| {
+        super::navigation::offers(ws, doc_id, Some(Navigation::Definition))
+            && super::navigation::offers(ws, doc_id, Some(Navigation::References))
+            && super::navigation::offers(ws, doc_id, None)
+    })
+}

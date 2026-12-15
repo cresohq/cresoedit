@@ -13,6 +13,8 @@ use gpui_kit::{AnyWindowHandle, Entity, TestAppContext};
 use tracing_subscriber::prelude::*;
 
 use super::baseline::{self, Deviation};
+#[cfg(not(target_os = "linux"))]
+use super::workbook_fixture::write_workbook;
 use super::{Counts, RenderCounter, counts_since};
 use crate::workspace::CresoWorkspace;
 
@@ -39,6 +41,12 @@ pub(super) enum OpenFile {
     /// A short Rust file.
     Main,
     Grid,
+    /// A binary file, for the Hex Editor.
+    #[cfg(not(target_os = "linux"))]
+    Binary,
+    /// A workbook with a sheet of 5,000 rows.
+    #[cfg(not(target_os = "linux"))]
+    Workbook,
     /// A long Rust file for scrolling.
     Long,
     /// A multi-megabyte Rust file, over the large-file limits (written only for this case).
@@ -127,6 +135,18 @@ impl Harness {
                         "one,two\n".repeat(5000)
                     ),
                 );
+                vec![path]
+            }
+            #[cfg(not(target_os = "linux"))]
+            OpenFile::Binary => {
+                let path = project.join("data.bin");
+                write_bytes(&path, &binary_bytes());
+                vec![path]
+            }
+            #[cfg(not(target_os = "linux"))]
+            OpenFile::Workbook => {
+                let path = project.join(WORKBOOK_FILE);
+                write_workbook(&path, WORKBOOK_ROWS);
                 vec![path]
             }
             OpenFile::Long => vec![long],
@@ -459,6 +479,26 @@ fn git(project: &Path, args: &[&str]) {
         .status()
         .unwrap_or_else(|err| panic!("git {args:?}: {err}"));
     assert!(status.success(), "git {args:?} failed");
+}
+
+/// Name of the workbook [`OpenFile::Workbook`] opens.
+#[cfg(not(target_os = "linux"))]
+pub(super) const WORKBOOK_FILE: &str = "book.xlsx";
+/// Data rows of that workbook.
+#[cfg(not(target_os = "linux"))]
+pub(super) const WORKBOOK_ROWS: usize = 5_000;
+
+/// 256 KiB that start with a NUL byte, so CresoEdit takes the file for binary.
+#[cfg(not(target_os = "linux"))]
+fn binary_bytes() -> Vec<u8> {
+    (0..262_144_u32)
+        .map(|i| u8::try_from(i.wrapping_mul(31) % 251).unwrap_or(0))
+        .collect()
+}
+
+#[cfg(not(target_os = "linux"))]
+fn write_bytes(path: &Path, bytes: &[u8]) {
+    std::fs::write(path, bytes).unwrap_or_else(|err| panic!("{}: {err}", path.display()));
 }
 
 fn write(path: &Path, text: &str) {

@@ -23,11 +23,23 @@ mod dock_resize;
 mod diff_header_fit;
 // Environment Manager entry points; checks state, not render counts.
 mod environments;
-// Uses the chat hooks of `chat_tabs`, which `perf-baseline-linux.json` does not cover yet.
+mod extension_fixture;
+// The scenarios below, up to `extensions`, are not recorded in `perf-baseline-linux.json` yet:
+// record them on Linux with `./scripts/perf-check.sh --update`, then drop these `cfg`s and the
+// matching ones on the hooks (`custom_editor/perf.rs`, `extensions/perf.rs`,
+// `language_tools/perf.rs`) and on `OpenFile::Binary`/`Workbook` in `fixture.rs`.
+#[cfg(not(target_os = "linux"))]
+mod extension_mix;
+#[cfg(not(target_os = "linux"))]
+mod extension_navigation;
+#[cfg(not(target_os = "linux"))]
+mod extension_steps;
 mod extensions;
 #[cfg(not(target_os = "linux"))]
 mod file_mentions;
 mod focus;
+#[cfg(not(target_os = "linux"))]
+mod hex_editor;
 mod language_tools;
 // Not recorded in `perf-baseline-linux.json` yet (see `chat_tabs` above).
 #[cfg(not(target_os = "linux"))]
@@ -43,6 +55,8 @@ mod settings_file;
 mod shortcuts;
 mod terminal_find;
 mod todo_explorer;
+#[cfg(not(target_os = "linux"))]
+mod workbook;
 // Workspace Profiles; checks state, not render counts.
 mod workspace_profiles;
 

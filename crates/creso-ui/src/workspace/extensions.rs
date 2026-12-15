@@ -13,6 +13,8 @@ mod store;
 pub(super) use store::StatusCommand;
 pub(crate) use store::batch as addon_store;
 mod language_tools;
+#[cfg(all(test, not(target_os = "linux")))]
+mod perf;
 mod targets;
 pub(crate) mod views;
 
