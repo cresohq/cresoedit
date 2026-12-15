@@ -128,6 +128,32 @@ dock scrolling. The typing improvement did not carry over to dock scroll p95.
 
 Reports are written to `target/bench/`. Run `./scripts/bench.sh --help` for all options.
 
+### Extension bench
+
+`./scripts/bench.sh --extensions` shows what the seven first-party extensions (Color Picker, GitHub Stars, Hex Editor, Image Editor, Joplin, PDF Viewer, Tables) cost. It runs on macOS and Linux (on Linux the first window is found with `xdotool` or `wmctrl`, so X11 or XWayland). It builds the packages from `extensions/` with the `scripts/package-*.sh` scripts (or takes ready ZIPs with `--ext-packages DIR`) and starts the release binary in throwaway profiles: `HOME` and the XDG folders point into a temporary directory, so your own profile is never touched.
+
+Each configuration, without and with the extensions installed, is measured as:
+
+- **Cold start**: the first start of a fresh profile with empty caches (median of `--ext-cold-runs`, default 3).
+- **Warm start**: repeated starts of that profile (median of `--runs`).
+- **After the settle period** with nothing open: RSS and idle CPU of the whole process tree, and the number of child processes.
+
+The report in `target/bench/extensions-*.txt` lists both configurations and the difference. With `--check-budgets` the run fails when a budget is exceeded:
+
+| Metric | Budget |
+| --- | ---: |
+| Cold start with extensions, over none (`--max-ext-cold-delta-ms`) | ≤ 150 ms |
+| Warm start with extensions, over none (`--max-ext-startup-delta-ms`) | ≤ 100 ms |
+| Idle RSS with extensions, over none (`--max-ext-rss-delta-mib`) | ≤ 5 MiB |
+| Idle CPU with extensions (`--max-ext-idle-cpu`) | ≤ 1 % |
+| Child processes with extensions and nothing open (`--max-ext-children`) | 0 |
+
+```bash
+./scripts/bench.sh --extensions --check-budgets
+```
+
+Installed but unused extensions must not start processes; `typing_unused_extension` guards that in the render-count check. The first measurement on an Apple Silicon Mac without window access showed +0.6 MiB RSS, 0 % idle CPU, and 0 child processes with all seven installed. The start-time budgets are conservative until a run on a machine with a display lets you tighten them.
+
 ## Memory under terminal load (1.4.0)
 
 Each build ran three 15-second `seq` tests in the integrated terminal on an Apple M3 Pro with the CresoEdit workspace open.

@@ -21,6 +21,9 @@ MAX_STARTUP_MS=800
 MAX_RSS_MIB=220
 MAX_IDLE_CPU=2.0
 MAX_BINARY_MIB=75
+EXTENSIONS=0
+# shellcheck source=scripts/bench-extensions.sh
+source "${ROOT_DIR}/scripts/bench-extensions.sh"
 
 usage() {
     cat <<EOF
@@ -43,6 +46,7 @@ Options:
   --max-binary-mib N  Release binary size budget in MiB (default: ${MAX_BINARY_MIB})
   -h, --help          Show this help
 EOF
+    ext_usage
 }
 
 while [ $# -gt 0 ]; do
@@ -91,6 +95,42 @@ while [ $# -gt 0 ]; do
             MAX_BINARY_MIB="${2:?}"
             shift 2
             ;;
+        --extensions)
+            EXTENSIONS=1
+            shift
+            ;;
+        --ext-cold-runs)
+            EXT_COLD_RUNS="${2:?}"
+            shift 2
+            ;;
+        --ext-packages)
+            EXT_PACKAGE_DIR="${2:?}"
+            shift 2
+            ;;
+        --ext-skip-package-build)
+            EXT_SKIP_PACKAGE_BUILD=1
+            shift
+            ;;
+        --max-ext-cold-delta-ms)
+            MAX_EXT_COLD_DELTA_MS="${2:?}"
+            shift 2
+            ;;
+        --max-ext-startup-delta-ms)
+            MAX_EXT_WARM_DELTA_MS="${2:?}"
+            shift 2
+            ;;
+        --max-ext-rss-delta-mib)
+            MAX_EXT_RSS_DELTA_MIB="${2:?}"
+            shift 2
+            ;;
+        --max-ext-idle-cpu)
+            MAX_EXT_IDLE_CPU="${2:?}"
+            shift 2
+            ;;
+        --max-ext-children)
+            MAX_EXT_CHILDREN="${2:?}"
+            shift 2
+            ;;
         -h|--help)
             usage
             exit 0
@@ -103,12 +143,12 @@ while [ $# -gt 0 ]; do
     esac
 done
 
-if [ "$(uname -s)" != "Darwin" ]; then
-    echo "ERROR: scripts/bench.sh currently supports macOS only." >&2
+if [ "$(uname -s)" != "Darwin" ] && [ "${EXTENSIONS}" -eq 0 ]; then
+    echo "ERROR: the standard bench supports macOS only; use --extensions on Linux." >&2
     exit 1
 fi
 
-BIN_PATH="${ROOT_DIR}/target/release/${BIN_NAME}"
+BIN_PATH="${CARGO_TARGET_DIR:-${ROOT_DIR}/target}/release/${BIN_NAME}"
 
 now_ms() {
     python3 -c 'import time; print(int(time.time() * 1000))'
@@ -137,6 +177,15 @@ kill_bench_procs() {
 
 window_count() {
     local pid="$1"
+    if [ "$(uname -s)" != "Darwin" ]; then
+        # X11 or XWayland only; bench-extensions.sh checks that a tool is installed.
+        if command -v xdotool >/dev/null; then
+            xdotool search --onlyvisible --pid "${pid}" 2>/dev/null | wc -l | tr -d '[:space:]'
+        else
+            wmctrl -lp 2>/dev/null | awk -v pid="${pid}" '$3 == pid' | wc -l | tr -d '[:space:]'
+        fi
+        return 0
+    fi
     osascript -e "
 tell application \"System Events\"
   try
@@ -250,7 +299,7 @@ def cpu_seconds(pids: list[int]) -> float:
         if "-" in t:
             d, t = t.split("-", 1)
             days = int(d)
-        bits = [int(x) for x in t.split(":")]
+        bits = [float(x) for x in t.split(":")]
         if len(bits) == 3:
             h, m, s = bits
         elif len(bits) == 2:
@@ -295,6 +344,11 @@ for line in mains + others:
     print(line)
 PY
 }
+
+if [ "${EXTENSIONS}" -eq 1 ]; then
+    run_extension_bench
+    exit 0
+fi
 
 echo "==> CresoEdit bench"
 echo "    binary: ${BIN_PATH}"
