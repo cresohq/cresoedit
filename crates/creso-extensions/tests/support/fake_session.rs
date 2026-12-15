@@ -13,6 +13,9 @@
 //! - `progress` reports progress twice (the second within the rate limit) and runs until
 //!   cancelled; `ask` shows a pick list and `answers` lists the answers received so far;
 //!   `bad-dialog` writes a dialog without items.
+//! - `refresh-flood` and `dialog-flood` send refresh requests or dialogs without pause for
+//!   `params` ms; `big-reply` answers with 3 MiB, `huge-reply` writes a result above the
+//!   protocol maximum.
 
 use std::io::{self, BufRead, BufReader, Cursor, Read, Write};
 use std::time::{Duration, Instant};
@@ -96,6 +99,16 @@ fn raw(message: &ExtensionMessage) -> io::Result<()> {
     stdout.flush()
 }
 
+/// Calls `write` as fast as the pipe takes it for `millis` ms; stops when the host closes it.
+fn flood(millis: u64, write: impl Fn() -> io::Result<()>) -> io::Result<()> {
+    let started = Instant::now();
+    while started.elapsed() < Duration::from_millis(millis) {
+        write()?;
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    Ok(())
+}
+
 fn hang() {
     std::thread::sleep(Duration::from_secs(60));
 }
@@ -145,6 +158,26 @@ impl Service for Fake {
             "bad-dialog" => raw(&ExtensionMessage::Dialog {
                 dialog: pick(Vec::new()),
                 handle: None,
+            }),
+            "refresh-flood" => flood(request.params.as_u64().unwrap_or(0), || {
+                raw(&ExtensionMessage::Refresh {
+                    view: "count".into(),
+                })
+            }),
+            "dialog-flood" => flood(request.params.as_u64().unwrap_or(0), || {
+                raw(&ExtensionMessage::Dialog {
+                    dialog: pick(vec![PickItem {
+                        id: "a".into(),
+                        label: "A".into(),
+                        detail: None,
+                    }]),
+                    handle: None,
+                })
+            }),
+            "big-reply" => return Reply::Value(Value::from("x".repeat(3 * 1024 * 1024))),
+            "huge-reply" => raw(&ExtensionMessage::Result {
+                id,
+                value: Value::from("x".repeat(5 * 1024 * 1024)),
             }),
             "settings" => return Reply::Value(json!(context.settings())),
             "wait" => {

@@ -12,6 +12,7 @@ use creso_extension_api::session::{
     valid_progress,
 };
 
+use super::limits::{self, Limits, Verdict};
 use super::pending::{Delivery, Pending};
 use super::prompts::{self, Progress, Prompt};
 use super::{Session, SessionConfig, SessionEnd, Shared, State, reap};
@@ -54,6 +55,7 @@ pub(super) fn launch(
             watchers: std::collections::HashMap::new(),
             unsent: Vec::new(),
             protocol: SessionProtocol::default(),
+            overflowed: false,
         }),
         child: Mutex::new(Some(child)),
         grace: config.close_grace,
@@ -194,10 +196,11 @@ fn read_loop(stdout: ChildStdout, shared: &Shared, handshake: SyncSender<Handsha
     let mut reader = BufReader::new(stdout);
     let mut handshake = Some(handshake);
     let mut protocol = SessionProtocol::default();
+    let mut limits = Limits::default();
     let end = loop {
         let line = match lines::read_line(&mut reader, MAX_LINE) {
             Ok(Some(Line::Complete(line))) => line,
-            Ok(Some(Line::TooLong)) => break SessionEnd::Violation("message too large"),
+            Ok(Some(Line::TooLong)) => break SessionEnd::Violation(limits::REPLY_TOO_LARGE),
             Ok(None) | Err(_) => break SessionEnd::Exited(shared.exit_status()),
         };
         let Ok(message) = serde_json::from_slice::<ExtensionMessage>(&line) else {
@@ -214,7 +217,7 @@ fn read_loop(stdout: ChildStdout, shared: &Shared, handshake: SyncSender<Handsha
             }
             break SessionEnd::Violation("expected ready");
         }
-        if let Err(reason) = deliver(shared, protocol.extension(message)) {
+        if let Err(reason) = deliver(shared, protocol.extension(message), line.len(), &mut limits) {
             break SessionEnd::Violation(reason);
         }
     };
@@ -226,9 +229,21 @@ fn read_loop(stdout: ChildStdout, shared: &Shared, handshake: SyncSender<Handsha
     }
 }
 
-fn deliver(shared: &Shared, message: ExtensionMessage) -> Result<(), &'static str> {
+fn deliver(
+    shared: &Shared,
+    message: ExtensionMessage,
+    size: usize,
+    limits: &mut Limits,
+) -> Result<(), &'static str> {
     let (id, outcome) = match message {
         ExtensionMessage::Ready { .. } => return Err("unexpected ready"),
+        ExtensionMessage::Result { id, .. } if size > limits::MAX_REPLY => {
+            if let Some(text) = limits.oversized_reply(Instant::now()) {
+                shared.record(&text);
+            }
+            let refused = "The extension's reply is larger than the limit".into();
+            (id, Err(ExtensionError::Provider(refused)))
+        }
         ExtensionMessage::Result { id, value } => (id, Ok(value)),
         ExtensionMessage::Error { id, message } => {
             if message.len() > MAX_MESSAGE {
@@ -246,10 +261,24 @@ fn deliver(shared: &Shared, message: ExtensionMessage) -> Result<(), &'static st
             if !valid_name(&view) {
                 return Err("invalid refresh request");
             }
-            let sink = shared.refresh_sink();
-            if let Some(sink) = sink {
-                sink.notify(&view);
+            let (verdict, text) = limits.refresh(Instant::now());
+            if let Some(text) = text {
+                shared.record(&text);
             }
+            match verdict {
+                Verdict::Allow => {
+                    if let Some(sink) = shared.refresh_sink() {
+                        sink.notify(&view);
+                    }
+                }
+                Verdict::Drop => {}
+                Verdict::Stop => return Err(limits::REFRESH_FLOOD),
+            }
+            return Ok(());
+        }
+        ExtensionMessage::Dialog { .. } | ExtensionMessage::Progress { .. }
+            if !admit_effect(shared, limits)? =>
+        {
             return Ok(());
         }
         ExtensionMessage::Dialog { dialog, handle } => {
@@ -290,6 +319,19 @@ fn deliver(shared: &Shared, message: ExtensionMessage) -> Result<(), &'static st
             Ok(())
         }
         Delivery::Unknown => Err("answer for an unknown request"),
+    }
+}
+
+/// Whether a dialog or progress update is within the rate. Errors when the extension floods.
+fn admit_effect(shared: &Shared, limits: &mut Limits) -> Result<bool, &'static str> {
+    let (verdict, text) = limits.effect(Instant::now());
+    if let Some(text) = text {
+        shared.record(&text);
+    }
+    match verdict {
+        Verdict::Allow => Ok(true),
+        Verdict::Drop => Ok(false),
+        Verdict::Stop => Err(limits::EFFECT_FLOOD),
     }
 }
 

@@ -28,7 +28,7 @@ pub use text::{TextDelta, TextSync, validate_transaction};
 
 use crate::ExtensionError;
 use crate::session::{
-    CallOptions, ResourceHandle, Session, SessionConfig, SessionKey, SessionProgram,
+    CallOptions, ResourceHandle, Session, SessionConfig, SessionEnd, SessionKey, SessionProgram,
     SessionRegistry,
 };
 
@@ -429,6 +429,12 @@ impl OpenDocument {
             journal.reset()?;
         }
         Ok(layout)
+    }
+
+    /// Why a limit stopped the extension's process, for the notice on the tab. `None` for a crash
+    /// or any other ending.
+    pub fn limit_notice(&self) -> Option<&'static str> {
+        self.session.end_reason().and_then(SessionEnd::notice)
     }
 
     /// Whether the extension's process still runs.

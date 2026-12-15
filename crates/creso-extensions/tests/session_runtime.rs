@@ -11,7 +11,8 @@ use std::time::{Duration, Instant};
 
 use creso_extensions::ExtensionError;
 use creso_extensions::session::{
-    CallOptions, Session, SessionConfig, SessionEnd, SessionKey, SessionProgram, SessionRegistry,
+    CallOptions, RefreshSink, Session, SessionConfig, SessionEnd, SessionKey, SessionProgram,
+    SessionRegistry,
 };
 use serde_json::{Value, json};
 
@@ -259,12 +260,17 @@ fn an_extension_that_stops_reading_makes_the_host_busy_not_blocked() -> TestResu
     };
     assert!(matches!(busy, ExtensionError::Busy), "{busy}");
     assert!(started.elapsed() < Duration::from_secs(10));
+    // A full queue means the process stopped reading: the session stops, not just this request.
+    assert_eq!(
+        session.end_reason().and_then(SessionEnd::notice),
+        Some("it stopped reading messages from the editor")
+    );
     // Shutting down kills the process after the grace period although it reads nothing.
     let started = Instant::now();
     session.shutdown();
     assert!(started.elapsed() < Duration::from_secs(3));
     let last = held.pop().ok_or("no request")?;
-    assert!(matches!(last.wait(), Err(ExtensionError::Stopped)));
+    assert!(last.wait().is_err());
     assert!(reaped(session.process_id()));
     Ok(())
 }
@@ -463,5 +469,93 @@ fn executables_are_extracted_into_the_test_directory() -> TestResult {
         .any(|entry| entry.file_name().to_string_lossy().starts_with("ext-"));
     assert!(extracted, "nothing extracted into {}", directory.display());
     assert!(session.is_running());
+    Ok(())
+}
+
+fn wait_until_stopped(session: &Session, limit: Duration) {
+    let deadline = Instant::now() + limit;
+    while session.is_running() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[test]
+fn a_short_refresh_burst_is_throttled_and_the_session_survives() -> TestResult {
+    let session = start("documents")?;
+    let seen = Arc::new(AtomicUsize::new(0));
+    let counter = Arc::clone(&seen);
+    session.on_refresh(RefreshSink::new(move |_| {
+        counter.fetch_add(1, Ordering::SeqCst);
+    }));
+    session.request("refresh-flood", json!(1500), soon())?;
+    assert!(session.request("echo", Value::Null, soon()).is_ok());
+    let delivered = seen.load(Ordering::SeqCst);
+    // At most 20 per second window; the 1.5 s burst spans two or three windows.
+    assert!(
+        (1..=60).contains(&delivered),
+        "{delivered} refreshes got through"
+    );
+    assert!(session.is_running());
+    Ok(())
+}
+
+#[test]
+fn a_sustained_refresh_flood_stops_the_session() -> TestResult {
+    let session = start("documents")?;
+    let seen = Arc::new(AtomicUsize::new(0));
+    let counter = Arc::clone(&seen);
+    session.on_refresh(RefreshSink::new(move |_| {
+        counter.fetch_add(1, Ordering::SeqCst);
+    }));
+    let _ = session.call(
+        "refresh-flood",
+        json!(30_000),
+        CallOptions::within(Duration::from_secs(60)),
+    )?;
+    wait_until_stopped(&session, Duration::from_secs(20));
+    assert_eq!(
+        session.end_reason().and_then(SessionEnd::notice),
+        Some("it kept requesting refreshes faster than allowed")
+    );
+    // About 20 per second for the 10 seconds before it stopped.
+    assert!(seen.load(Ordering::SeqCst) <= 20 * 12);
+    assert!(session.request("echo", Value::Null, soon()).is_err());
+    assert!(reaped(session.process_id()));
+    Ok(())
+}
+
+#[test]
+fn a_sustained_dialog_flood_stops_the_session() -> TestResult {
+    let session = start("documents")?;
+    let _ = session.call(
+        "dialog-flood",
+        json!(30_000),
+        CallOptions::within(Duration::from_secs(60)),
+    )?;
+    wait_until_stopped(&session, Duration::from_secs(20));
+    assert_eq!(
+        session.end_reason().and_then(SessionEnd::notice),
+        Some("it kept showing dialogs or progress faster than allowed")
+    );
+    assert!(reaped(session.process_id()));
+    Ok(())
+}
+
+#[test]
+fn oversized_replies_fail_the_request_and_huge_ones_stop_the_session() -> TestResult {
+    let session = start("documents")?;
+    assert!(matches!(
+        session.request("big-reply", Value::Null, soon()),
+        Err(ExtensionError::Provider(_))
+    ));
+    assert!(session.is_running());
+    assert!(session.request("echo", Value::Null, soon()).is_ok());
+    let _ = session.request("huge-reply", Value::Null, soon());
+    wait_until_stopped(&session, Duration::from_secs(5));
+    assert_eq!(
+        session.end_reason().and_then(SessionEnd::notice),
+        Some("it sent a reply above the size limit")
+    );
+    assert!(reaped(session.process_id()));
     Ok(())
 }

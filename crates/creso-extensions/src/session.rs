@@ -11,6 +11,7 @@
 
 mod call;
 mod launch;
+mod limits;
 mod pending;
 mod prompts;
 mod registry;
@@ -26,6 +27,9 @@ use creso_extension_api::session::{HostMessage, MAX_LINE};
 use serde_json::Value;
 
 pub use self::call::{POLL_INTERVAL, PendingCall};
+pub use self::limits::{
+    FLOOD_LIMIT, LOG_INTERVAL, MAX_EFFECTS_PER_SECOND, MAX_REFRESHES_PER_SECOND, MAX_REPLY,
+};
 use self::pending::Pending;
 pub use self::prompts::{PROGRESS_INTERVAL, Progress, Prompt, PromptSink};
 pub use self::registry::{SessionKey, SessionRegistry};
@@ -157,6 +161,14 @@ impl SessionEnd {
         matches!(self, Self::Exited(_) | Self::Violation(_))
     }
 
+    /// What the user reads when a limit stopped the session, or `None` for other endings.
+    pub fn notice(self) -> Option<&'static str> {
+        let Self::Violation(reason) = self else {
+            return None;
+        };
+        limits::notice(reason)
+    }
+
     const fn error(self) -> ExtensionError {
         match self {
             Self::Exited(Some(status)) => ExtensionError::Exit(status),
@@ -225,6 +237,8 @@ struct State {
     unsent: Vec<Handle>,
     /// Wire shape negotiated in the handshake.
     protocol: SessionProtocol,
+    /// A message did not fit into the outbox: the process stopped reading.
+    overflowed: bool,
 }
 
 impl Shared {
@@ -277,9 +291,31 @@ impl Shared {
             SessionEnd::Violation("start failed") | SessionEnd::Shutdown | SessionEnd::Disabled => {
                 return;
             }
-            SessionEnd::Violation(reason) => format!("The session broke the protocol: {reason}"),
+            SessionEnd::Violation(reason) => limits::notice(reason).map_or_else(
+                || format!("The session broke the protocol: {reason}"),
+                |notice| format!("The session was stopped: {notice}"),
+            ),
         };
         crate::logs::record(id, crate::logs::LogKind::Crash, &text);
+    }
+
+    /// Stops the session when a message did not fit into the outgoing queue: the process stopped
+    /// reading, so it is hung or flooding. Does not wait for the process.
+    fn enforce_queue(&self) {
+        if !self.state().overflowed {
+            return;
+        }
+        if let Some(child) = self.end(SessionEnd::Violation(limits::QUEUE_OVERFLOW), false) {
+            reap_in_background(child, self.grace);
+        }
+    }
+
+    /// Writes a soft limit violation to the extension's log.
+    fn record(&self, text: &str) {
+        if let Some(id) = self.log.as_deref() {
+            tracing::warn!(target: "creso_extensions::session", extension = %id, "{text}");
+            crate::logs::record(id, crate::logs::LogKind::Error, text);
+        }
     }
 
     fn prompts(&self) -> MutexGuard<'_, prompts::Prompts> {
@@ -304,7 +340,7 @@ impl Shared {
 }
 
 impl State {
-    fn send(&self, message: &HostMessage) -> Result<(), ExtensionError> {
+    fn send(&mut self, message: &HostMessage) -> Result<(), ExtensionError> {
         let mut line =
             serde_json::to_vec(&self.protocol.host(message)).map_err(ExtensionError::Request)?;
         if line.len() > MAX_LINE {
@@ -314,10 +350,15 @@ impl State {
         }
         line.push(b'\n');
         let outbox = self.outbox.as_ref().ok_or(ExtensionError::Stopped)?;
-        outbox.try_send(line).map_err(|error| match error {
-            TrySendError::Full(_) => ExtensionError::Busy,
-            TrySendError::Disconnected(_) => ExtensionError::Stopped,
-        })
+        let sent = outbox.try_send(line);
+        match sent {
+            Ok(()) => Ok(()),
+            Err(TrySendError::Full(_)) => {
+                self.overflowed = true;
+                Err(ExtensionError::Busy)
+            }
+            Err(TrySendError::Disconnected(_)) => Err(ExtensionError::Stopped),
+        }
     }
 
     fn flush_releases(&mut self) {
@@ -381,11 +422,22 @@ impl Session {
         &self,
         settings: creso_extension_api::settings::Settings,
     ) -> Result<(), ExtensionError> {
-        let state = self.shared.state();
-        if let Some(reason) = state.ended {
-            return Err(reason.error());
+        let sent = {
+            let mut state = self.shared.state();
+            if let Some(reason) = state.ended {
+                return Err(reason.error());
+            }
+            state.send(&HostMessage::SettingsChanged { settings })
+        };
+        self.after_send(sent)
+    }
+
+    /// Ends the session when `sent` failed because its queue is full.
+    fn after_send<T>(&self, sent: Result<T, ExtensionError>) -> Result<T, ExtensionError> {
+        if matches!(sent, Err(ExtensionError::Busy)) {
+            self.shared.enforce_queue();
         }
-        state.send(&HostMessage::SettingsChanged { settings })
+        sent
     }
 
     /// Capabilities both sides agreed on.
@@ -430,20 +482,28 @@ impl Session {
         &self,
         answer: creso_extension_api::dialog::Answer,
     ) -> Result<(), ExtensionError> {
-        let state = self.shared.state();
-        if let Some(reason) = state.ended {
-            return Err(reason.error());
-        }
-        state.send(&HostMessage::Answer { answer })
+        let sent = {
+            let mut state = self.shared.state();
+            if let Some(reason) = state.ended {
+                return Err(reason.error());
+            }
+            state.send(&HostMessage::Answer { answer })
+        };
+        self.after_send(sent)
     }
 
     /// Asks the extension to cancel request `id`, for example from a progress cancel button. The
     /// caller waiting for it receives [`ExtensionError::Cancelled`] once the extension stops.
     pub fn cancel_request(&self, id: u64) {
-        let state = self.shared.state();
-        if state.pending.is_waiting(id) {
-            let _ = state.send(&HostMessage::Cancel { id });
-        }
+        let sent = {
+            let mut state = self.shared.state();
+            if state.pending.is_waiting(id) {
+                state.send(&HostMessage::Cancel { id })
+            } else {
+                Ok(())
+            }
+        };
+        let _ = self.after_send(sent);
     }
 
     pub(super) fn outcome(&self) -> Arc<OnceLock<SessionEnd>> {
@@ -466,6 +526,16 @@ impl Session {
     /// Fails for invalid methods or deadlines, unknown handles, too many waiting requests or a
     /// full outgoing queue ([`ExtensionError::Busy`]) and a stopped session.
     pub fn call(
+        &self,
+        method: &str,
+        params: Value,
+        options: CallOptions,
+    ) -> Result<PendingCall, ExtensionError> {
+        let call = self.call_unchecked(method, params, options);
+        self.after_send(call)
+    }
+
+    fn call_unchecked(
         &self,
         method: &str,
         params: Value,
@@ -618,5 +688,7 @@ impl Drop for ResourceHandle {
         {
             state.unsent.push(self.handle);
         }
+        drop(state);
+        shared.enforce_queue();
     }
 }

@@ -10,6 +10,7 @@ announcement start with these bullets.
 
 - Installing the "cresoedit" Terminal command no longer asks for your password when it is already up to date.
 - Extensions with views, editors or language tools keep working when CresoEdit moves to a newer session protocol version, as long as the version is still supported.
+- Changed: a misbehaving extension can no longer slow down CresoEdit. Refresh requests (20 per second), dialogs and progress updates (50 per second) and replies above 2 MiB are limited, with a note in **Show Log** at most once a minute. An extension that keeps flooding for 10 seconds, sends a reply above 4 MiB or stops reading messages is stopped, and its tabs tell you why. See [the session protocol](docs/extension-api.md#session-protocol-v1-foundation).
 
 ## 3.1.0
 

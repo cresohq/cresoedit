@@ -247,6 +247,15 @@ A session runs one process per window, extension and purpose. It stays alive unt
 3. **Cancellation and deadlines.** When the deadline passes or the owner stops waiting, the host sends `cancel` and ignores a late answer.
 4. **Handles.** The host issues handles for its resources and sends `release` when it drops one. Handles reveal nothing about the resource.
 5. **Limits.** The host bounds the requests waiting for an answer and the messages waiting to be written. Cancelled requests count against the limit until the process answers them. If the process stops reading, new requests fail with a busy error instead of blocking the editor.
+5a. **Rate and size limits.** One extension cannot flood the editor. Every limit is a fixed counter per message; nothing runs while the extension is quiet. A short burst above a rate is dropped and the extension keeps running; each kind is written to **Show Log** at most once per minute with the number of dropped messages. A flood that lasts 10 seconds, a reply above the protocol maximum or a full outgoing queue stops the session like a crash: the process and its helpers end, tabs show the stopped notice with the reason, unsaved edits stay recoverable as after any process loss, and nothing restarts it. First-party extensions stay far below these limits.
+
+    | Limit | Soft (dropped) | Hard (session stops) |
+    | --- | --- | --- |
+    | Refresh requests (`Notifier::refresh`), all views together; each view also renders at most every 500 ms | more than 20 per second | above 20 per second for 10 seconds |
+    | Dialogs and progress updates, together | more than 50 per second | above 50 per second for 10 seconds |
+    | Reply (`result`) size | above 2 MiB: the request fails with an error | above 4 MiB (the line limit) |
+    | Messages waiting to be written to the process | – | more than 128 (the process stopped reading) |
+
 6. **Dialogs and progress.** At any time the process can send `dialog` with the same [dialog types](#dialogs) as commands. The host sends the answer back as `answer`, not as a request; a custom editor's dialog that names a document `handle` is answered as [input on that document](#dialogs-for-a-document). `Context::show` sends a dialog during a request and `Notifier::show` from another thread. During a request, `Context::progress(title, percent, cancellable)` shows the title (up to 128 bytes) and an optional percentage in the status bar, at most 10 updates per second; the SDK and the host drop faster ones. A cancellable item has a × that sends `cancel` for that request. The item disappears when the request is answered, fails or the session stops, and dialogs of a stopped session close without an answer.
 7. **End.** `shutdown` asks the process to exit. The host kills it after a short grace period and reaps it. After a crash, a protocol violation or an incompatible handshake, all waiting requests fail. The session stays stopped until the extension is disabled and enabled again or updated. The host never restarts it automatically and never repeats a request.
 

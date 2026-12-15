@@ -236,7 +236,15 @@ impl CustomEditorView {
             let _ = end.recv().await;
             let _ = this.update(cx, |view, cx| {
                 if view.opening == opening && view.document.is_some() && view.stopping.is_none() {
-                    view.request_stop("The editor extension stopped unexpectedly.", cx);
+                    let reason = view
+                        .document
+                        .as_ref()
+                        .and_then(|document| document.limit_notice())
+                        .map_or_else(
+                            || "The editor extension stopped unexpectedly.".to_owned(),
+                            |notice| format!("The editor extension was stopped: {notice}."),
+                        );
+                    view.request_stop(&reason, cx);
                 }
             });
         })
