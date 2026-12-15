@@ -144,7 +144,7 @@ fn moving_focus_rebuilds_only_affected_cached_views(cx: &mut TestAppContext) {
     assert!(unrelated_events.borrow().is_empty());
 
     // Blurring drops focus without rebuilding the unrelated view.
-    cx.update(|window, cx| window.blur(cx));
+    cx.update(Window::blur);
     cx.run_until_parked();
     assert_eq!(unrelated_builds.get(), unrelated_before);
     assert_eq!(left_events.borrow().last().copied(), Some("blur"));
