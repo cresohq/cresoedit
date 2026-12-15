@@ -12,6 +12,7 @@
     reason = "a test fails when its window or elements are missing"
 )]
 
+mod focus_retained;
 mod gutter_menu;
 mod highlighter_timeout;
 mod scroll_state;

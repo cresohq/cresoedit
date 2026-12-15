@@ -29,7 +29,16 @@ use self::model::{ViewKey, ViewState, ViewStatusItem};
 pub(crate) use self::panels::{active_extension_panel, select_extension_view};
 pub(crate) use self::requests::activate_extension_view;
 use self::requests::extension_view_refresh_requested;
+use self::status_menu::Hidden;
+use crate::workspace::status_bar::WorkspaceStatus;
 use crate::workspace::{CresoWorkspace, SidebarTab};
+
+/// What a [`ExtensionViews::rebuild`] changed.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+struct Rebuilt {
+    status: bool,
+    trees: bool,
+}
 
 /// One extension's views and display name.
 struct Entry {
@@ -163,8 +172,8 @@ impl ExtensionViews {
             .collect()
     }
 
-    /// Rebuilds the status items and tree buttons; returns whether they changed.
-    fn rebuild(&mut self, context: &WindowContext, hidden: &Hidden) -> bool {
+    /// Rebuilds the status items and tree buttons; returns what changed.
+    fn rebuild(&mut self, context: &WindowContext, hidden: &Hidden) -> Rebuilt {
         let mut status = Vec::new();
         let mut trees = Vec::new();
         for entry in &self.entries {
@@ -191,12 +200,17 @@ impl ExtensionViews {
                 }
             }
         }
-        let changed = *self.status != *status || *self.trees != *trees;
-        if changed {
+        let rebuilt = Rebuilt {
+            status: *self.status != *status,
+            trees: *self.trees != *trees,
+        };
+        if rebuilt.status {
             self.status = status.into();
+        }
+        if rebuilt.trees {
             self.trees = trees.into();
         }
-        changed
+        rebuilt
     }
 }
 
@@ -209,29 +223,6 @@ impl super::ExtensionSidebar {
     /// Whether the panel slot shows a document provider or a tree view.
     pub(in crate::workspace) fn has_active_panel(&self) -> bool {
         self.active_extension().is_some() || self.views.active_tree.is_some()
-    }
-}
-
-/// Status items the user hid in the open project (`extension/view`).
-struct Hidden(std::collections::BTreeSet<String>);
-
-impl Hidden {
-    fn of(ws: &CresoWorkspace) -> Self {
-        Self(
-            ws.explorer
-                .root_path()
-                .and_then(|root| {
-                    ws.config
-                        .extension_status_hidden
-                        .get(root.to_string_lossy().as_ref())
-                })
-                .cloned()
-                .unwrap_or_default(),
-        )
-    }
-
-    fn contains(&self, key: &ViewKey) -> bool {
-        !self.0.is_empty() && self.0.contains(&status_menu::item_key(key))
     }
 }
 
@@ -426,8 +417,12 @@ pub(in crate::workspace) fn sync_extension_views(
             jobs.push((Arc::clone(live), render));
         }
     }
-    if views.rebuild(&context, &hidden) {
+    let rebuilt = views.rebuild(&context, &hidden);
+    if rebuilt.trees {
         cx.notify();
+    } else if rebuilt.status {
+        // Only the status bar shows status items: it needs no workspace redraw.
+        WorkspaceStatus::sync(ws, cx);
     }
     for (live, render) in jobs {
         render_extension_views(ws, live, render, cx);
@@ -516,12 +511,13 @@ fn render_extension_views(
                     .collect::<Vec<_>>()
             })
             .await;
-        let _ = this.update(cx, |ws, cx| {
+        let status = this.update(cx, |ws, cx| {
             let views = &mut ws.extensions.views;
             if views.generation != generation {
-                return;
+                return None;
             }
             let now = Instant::now();
+            let mut tree_changed = false;
             for (view, result) in results {
                 let key = ViewKey {
                     extension: live.extension_id().to_owned(),
@@ -537,13 +533,28 @@ fn render_extension_views(
                     Err(error) => ViewState::Failed(error),
                 };
                 panels::push_state(views, &key, &state, cx);
-                views.models.insert(key, state);
+                let shows_tree =
+                    views.active_tree.as_ref() == Some(&key) && !views.panels.contains_key(&key);
+                let previous = views.models.insert(key, state.clone());
+                tree_changed |= shows_tree && previous.as_ref() != Some(&state);
             }
             let context = window_context(ws);
             let hidden = Hidden::of(ws);
-            ws.extensions.views.rebuild(&context, &hidden);
-            cx.notify();
+            let rebuilt = ws.extensions.views.rebuild(&context, &hidden);
+            if tree_changed || rebuilt.trees {
+                cx.notify();
+                None
+            } else if rebuilt.status {
+                // A new status label only changes the status bar entity; it is written after
+                // this update, so no workspace write marks the views that read the workspace.
+                Some(WorkspaceStatus::prepare(ws, cx))
+            } else {
+                None
+            }
         });
+        if let Ok(Some(update)) = status {
+            cx.update(|cx| update.apply(cx));
+        }
     })
     .detach();
 }
@@ -573,27 +584,6 @@ pub(crate) fn toggle_extension_view_item(
         toggled.insert(item.to_owned());
     }
     cx.notify();
-}
-
-/// The model and expansion state of the open tree view, for the sidebar panel.
-pub(crate) fn active_extension_tree(
-    ws: &CresoWorkspace,
-) -> Option<(&ViewKey, &str, Option<&ViewState>)> {
-    let views = &ws.extensions.views;
-    let key = views.active_tree.as_ref()?;
-    let title = views
-        .trees
-        .iter()
-        .find(|button| button.key == *key)
-        .map_or(key.view.as_str(), |button| button.title.as_str());
-    Some((key, title, views.models.get(key)))
-}
-
-pub(crate) fn extension_tree_toggled<'a>(
-    ws: &'a CresoWorkspace,
-    key: &ViewKey,
-) -> Option<&'a HashSet<String>> {
-    ws.extensions.views.toggled.get(key)
 }
 
 impl ViewKey {

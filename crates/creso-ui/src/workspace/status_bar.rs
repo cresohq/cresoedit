@@ -61,13 +61,42 @@ impl WorkspaceStatus {
     }
 
     pub(super) fn sync(ws: &mut CresoWorkspace, cx: &mut Context<'_, CresoWorkspace>) {
-        let model = StatusBarModel::from_workspace(ws, cx);
+        Self::prepare(ws, cx).apply(cx);
+    }
+
+    /// Reads what the status bar shows. [`StatusUpdate::apply`] writes it to the bar's own
+    /// entity, outside of any workspace update, so the write cannot dirty views of the workspace.
+    pub(super) fn prepare(ws: &CresoWorkspace, cx: &App) -> StatusUpdate {
         let editor = ws
             .active_focused_doc_id()
             .and_then(|id| ws.editors.get(&id))
             .map(|slot| slot.state.clone());
-        let cursor = CursorStatus::read(ws, editor.as_ref(), cx);
-        ws.status.view.update(cx, |bar, cx| {
+        StatusUpdate {
+            model: StatusBarModel::from_workspace(ws, cx),
+            cursor: CursorStatus::read(ws, editor.as_ref(), cx),
+            editor,
+            view: ws.status.view.clone(),
+        }
+    }
+}
+
+/// A status bar state read from the workspace, not yet shown.
+pub(super) struct StatusUpdate {
+    model: StatusBarModel,
+    editor: Option<Entity<EditorState>>,
+    cursor: CursorStatus,
+    view: Entity<StatusBarView>,
+}
+
+impl StatusUpdate {
+    pub(super) fn apply(self, cx: &mut App) {
+        let Self {
+            model,
+            editor,
+            cursor,
+            view,
+        } = self;
+        view.update(cx, |bar, cx| {
             if bar.editor.as_ref().map(|(editor, _)| editor) != editor.as_ref() {
                 bar.editor = editor.map(|editor| {
                     let subscription = cx.observe(&editor, |bar, editor, cx| {

@@ -1,8 +1,9 @@
 use std::sync::Arc;
 
 use super::model::{ViewKey, ViewStatusItem};
+use super::status_menu::Hidden;
 use super::{Context, CresoWorkspace, refresh_extension_view};
-use super::{ExtensionViews, TreeButton};
+use super::{ExtensionViews, Rebuilt, TreeButton, WindowContext};
 
 #[cfg(test)]
 impl super::super::ExtensionSidebar {
@@ -54,4 +55,37 @@ fn stopping_all_views_clears_status_items_and_tree_buttons() {
 
     assert!(views.status_items().is_empty());
     assert!(views.tree_buttons().is_empty());
+}
+
+#[test]
+fn rebuilding_reports_status_and_tree_changes_apart() {
+    let item = ViewStatusItem {
+        key: key("stars"),
+        label: "★ 26".to_owned(),
+        tooltip: "26 stars".to_owned(),
+    };
+    let button = TreeButton {
+        key: key("tree"),
+        title: "Tree".to_owned(),
+    };
+    let hidden = Hidden(std::collections::BTreeSet::new());
+    let context = WindowContext::default();
+
+    // Without live views nothing applies, so everything that was shown goes away.
+    let mut views = ExtensionViews {
+        status: Arc::from(vec![item.clone()]),
+        trees: Arc::from(vec![button]),
+        ..ExtensionViews::default()
+    };
+    let both = views.rebuild(&context, &hidden);
+    assert!(both.status && both.trees);
+    assert_eq!(views.rebuild(&context, &hidden), Rebuilt::default());
+
+    // Only the status items changed: the workspace needs no redraw.
+    let mut views = ExtensionViews {
+        status: Arc::from(vec![item]),
+        ..ExtensionViews::default()
+    };
+    let status_only = views.rebuild(&context, &hidden);
+    assert!(status_only.status && !status_only.trees);
 }

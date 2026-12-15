@@ -108,6 +108,7 @@ GPUI with the retained (`gpui-fast`) renderer. Files that differ from the publis
 | `Cargo.toml` (`gpui_macros`, `scheduler`) | `gpui-fast-macros` and `gpui-fast-scheduler` are required as `=0.1.20` instead of `^0.1.20`. The family is released in lockstep, and these two do not depend on `gpui-fast`, so a plain `cargo update` moved them to a newer release than the vendored core (#261). |
 | `src/window/prompts.rs` (`FallbackPromptRenderer`) | The title and detail of the drawn prompt (Linux confirm dialogs) wrap inside the card instead of running past its right edge (`min_w_0` on both text boxes; #286, #312). *Not proposed upstream.* |
 | `src/fast/splice.rs` (`forget_states_read_only_in_gaps`) | A view drawn from the last frame around nested views that are built again no longer keeps a scroll or list state as it was before, when only those nested views read it. It takes the state as they read it in this frame. A state the view read itself, or that a nested view that is copied read, is kept as before. |
+| `src/window.rs`, `src/fast/dependencies.rs`, `src/fast/retained.rs` (`focus`, `blur`, `is_focused`, `contains_focused`, `focused`, `set_focus_handle`) | Moving or clearing focus no longer calls `window.refresh()`. Instead `is_focused` and `contains_focused` record a per-`FocusId` `StateVersion` (and `Window::focused` records `ambient::Focus`), and `Window::focus`/`Window::blur` bump only the old/new focus IDs and the focus-path difference, scheduling a normal retained redraw so unrelated cached views stay reused (#454). *Not proposed upstream.* |
 
 **Why:** a frame drawn after `window.refresh()` bypasses every retained view, so each press and
 each release anywhere in the window rendered every view once (#155). Any element with an id
@@ -123,7 +124,9 @@ loading.
 **Testing:** the crate's own suite needs files from its upstream repository and does not build
 here. The press patch is covered by `crates/creso-ui/src/vendor_patch_tests.rs` and the
 `paging_the_chat_tabs` / `clicking_beside_the_chat_tab_arrow` render-count scenarios, the scroll
-state patch by `crates/creso-ui/src/vendor_patch_tests/scroll_state.rs` and the scroll scenarios:
+state patch by `crates/creso-ui/src/vendor_patch_tests/scroll_state.rs` and the scroll scenarios,
+and the focus invalidation patch by `crates/creso-ui/src/vendor_patch_tests/focus_retained.rs`
+and the `editing_extension_grid` / `editing_an_xlsx_sheet` / `focus` scenarios:
 
 ```bash
 cargo test --locked -p creso-ui --lib vendor_patch_tests

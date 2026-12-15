@@ -79,3 +79,26 @@ pub(crate) fn toggle_extension_status_item(
     super::sync_extension_views(ws, cx);
     cx.notify();
 }
+
+/// Status items the user hid in the open project (`extension/view`).
+pub(super) struct Hidden(pub(super) std::collections::BTreeSet<String>);
+
+impl Hidden {
+    pub(super) fn of(ws: &CresoWorkspace) -> Self {
+        Self(
+            ws.explorer
+                .root_path()
+                .and_then(|root| {
+                    ws.config
+                        .extension_status_hidden
+                        .get(root.to_string_lossy().as_ref())
+                })
+                .cloned()
+                .unwrap_or_default(),
+        )
+    }
+
+    pub(super) fn contains(&self, key: &ViewKey) -> bool {
+        !self.0.is_empty() && self.0.contains(&item_key(key))
+    }
+}

@@ -1,5 +1,7 @@
 //! Sidebar panel of an extension tree view.
 
+use std::collections::HashSet;
+
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{ActiveTheme, Icon, Sizable};
 use gpui_kit::{
@@ -8,10 +10,7 @@ use gpui_kit::{
 };
 
 use super::model::{self, TreeRow, ViewKey, ViewState};
-use super::{
-    activate_extension_view, active_extension_tree, extension_tree_toggled, refresh_extension_view,
-    toggle_extension_view_item,
-};
+use super::{activate_extension_view, refresh_extension_view, toggle_extension_view_item};
 use crate::sidebar::depth_indent_rems;
 use crate::workspace::CresoWorkspace;
 use crate::workspace::extensions::panel::{header, icon_button, message, panel, scroll_list};
@@ -120,4 +119,25 @@ fn render_view_row(
                 .text_color(theme.muted_foreground)
                 .child(description)
         }))
+}
+
+/// The model and expansion state of the open tree view, for the sidebar panel.
+pub(crate) fn active_extension_tree(
+    ws: &CresoWorkspace,
+) -> Option<(&ViewKey, &str, Option<&ViewState>)> {
+    let views = &ws.extensions.views;
+    let key = views.active_tree.as_ref()?;
+    let title = views
+        .trees
+        .iter()
+        .find(|button| button.key == *key)
+        .map_or(key.view.as_str(), |button| button.title.as_str());
+    Some((key, title, views.models.get(key)))
+}
+
+pub(crate) fn extension_tree_toggled<'a>(
+    ws: &'a CresoWorkspace,
+    key: &ViewKey,
+) -> Option<&'a HashSet<String>> {
+    ws.extensions.views.toggled.get(key)
 }

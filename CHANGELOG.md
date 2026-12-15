@@ -13,6 +13,7 @@ announcement start with these bullets.
 - Extensions with views, editors or language tools keep working when CresoEdit moves to a newer session protocol version, as long as the version is still supported.
 - Changed: a misbehaving extension can no longer slow down CresoEdit. Refresh requests (20 per second), dialogs and progress updates (50 per second) and replies above 2 MiB are limited, with a note in **Show Log** at most once a minute. An extension that keeps flooding for 10 seconds, sends a reply above 4 MiB or stops reading messages is stopped, and its tabs tell you why. See [the session protocol](docs/extension-api.md#session-protocol-v1-foundation).
 - New: Extension packages can add color themes. A theme package (`kind = "theme"`) holds theme JSON files in the format of the built-in themes and no code. Its themes appear in the theme picker next to the built-in ones, marked **Extension**, and disappear again when you disable or remove the package; a selected theme then falls back to the default. See [Color themes](docs/extension-api.md#color-themes).
+- Faster typing and table edits with extensions: a changed extension status label redraws only the status bar, and editing cells leaves unrelated sidebar and agent views cached.
 
 ## 3.1.0
 
