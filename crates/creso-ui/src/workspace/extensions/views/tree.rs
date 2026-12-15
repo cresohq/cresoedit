@@ -15,14 +15,11 @@ use crate::sidebar::depth_indent_rems;
 use crate::workspace::CresoWorkspace;
 use crate::workspace::extensions::panel::{header, icon_button, message, panel, scroll_list};
 
-/// The open tree view, or `None` when the sidebar shows a document provider.
+/// The open tree view, or `None` when the sidebar shows a panel or document provider.
 pub(crate) fn render_extension_view_panel(
     ws: &CresoWorkspace,
     cx: &Context<'_, CresoWorkspace>,
 ) -> Option<Div> {
-    if let Some(panel) = super::active_extension_panel(ws) {
-        return Some(div().flex().flex_col().flex_1().min_h(px(0.0)).child(panel));
-    }
     let (key, title, state) = active_extension_tree(ws)?;
     let refresh_key = key.clone();
     let heading = header(title).child(
@@ -127,6 +124,9 @@ pub(crate) fn active_extension_tree(
 ) -> Option<(&ViewKey, &str, Option<&ViewState>)> {
     let views = &ws.extensions.views;
     let key = views.active_tree.as_ref()?;
+    if views.panels.contains_key(key) {
+        return None;
+    }
     let title = views
         .trees
         .iter()

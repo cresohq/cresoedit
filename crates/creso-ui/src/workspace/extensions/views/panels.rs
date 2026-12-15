@@ -65,15 +65,23 @@ fn open_panel(
     let subscription = cx.subscribe_in(
         &entity,
         window,
-        move |ws, _, output: &Output, window, cx| {
-            match output {
-                Output::Message(message) => ws.set_info(message.clone()),
-                Output::Failed(error) => ws.set_error(format!("{}: {error}", owner.extension)),
-                Output::Refresh => super::refresh_extension_view(ws, &owner, cx),
-                Output::Host(action) => super::host_action::run(ws, &owner, action, window, cx),
-                Output::Dismiss => ws.move_focus(FocusTarget::ActiveEditor, window, cx),
+        move |ws, _, output: &Output, window, cx| match output {
+            Output::Message(message) => {
+                ws.set_info(message.clone());
+                cx.notify();
             }
-            cx.notify();
+            Output::Failed(error) => {
+                ws.set_error(format!("{}: {error}", owner.extension));
+                cx.notify();
+            }
+            // Refreshing pushes the new model directly to the panel entity; the workspace needs
+            // no redraw.
+            Output::Refresh => super::refresh_extension_view(ws, &owner, cx),
+            Output::Host(action) => {
+                super::host_action::run(ws, &owner, action, window, cx);
+                cx.notify();
+            }
+            Output::Dismiss => ws.move_focus(FocusTarget::ActiveEditor, window, cx),
         },
     );
     ws.extensions.views.panels.insert(

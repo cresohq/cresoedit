@@ -3,18 +3,18 @@
     "CustomEditorView": 50
   },
   "editing_extension_grid": {
-    "AgentPanelView": 21,
-    "CresoWorkspace": 22,
+    "AgentPanelView": 1,
+    "CresoWorkspace": 12,
     "CustomEditorView": 91,
-    "FilesView": 21,
-    "PaneView": 22,
-    "SidebarView": 21,
-    "editor_pane": 22,
-    "render_active_modal": 22,
-    "render_file_tree_section": 21,
-    "render_split_editor_tree": 22,
-    "status_bar": 22,
-    "title_bar": 21
+    "FilesView": 1,
+    "PaneView": 2,
+    "SidebarView": 1,
+    "editor_pane": 2,
+    "render_active_modal": 12,
+    "render_file_tree_section": 1,
+    "render_split_editor_tree": 12,
+    "status_bar": 2,
+    "title_bar": 1
   },
   "moving_the_cursor": {
     "AgentPanelView": 1,
@@ -61,6 +61,9 @@
     "render_active_modal": 1,
     "render_split_editor_tree": 1,
     "title_bar": 1
+  },
+  "scrolling_extension_panel": {
+    "ExtensionPanel": 45
   },
   "scrolling_the_editor": {
     "CresoWorkspace": 1,

@@ -1,7 +1,8 @@
 //! Sidebar tab content. The Explorer (Files tab) is its own view, [`FilesView`], drawn from a
 //! pushed [`ExplorerModel`], the Git tab (`crate::git_panel::GitPanelView`) from a pushed
-//! model, and the Outline is [`OutlineView`], drawn from a pushed [`OutlineSource`]; the
-//! other tabs still render through the workspace.
+//! model, the Outline is [`OutlineView`], drawn from a pushed [`OutlineSource`], and extension
+//! panels render their own [`crate::extension_panel::ExtensionPanel`] directly; the other tabs
+//! still render through the workspace.
 
 mod drag_stack;
 mod drag_stack_view;
@@ -56,6 +57,11 @@ impl CresoWorkspace {
             SidebarTab::Search => body.child(self.render_search_panel(cx)),
             SidebarTab::Projects => body.child(self.render_projects_panel(cx)),
             SidebarTab::Extensions => body.child(self.render_extensions_panel(cx)),
+            SidebarTab::Extension
+                if crate::workspace::extensions::views::active_extension_panel(self).is_some() =>
+            {
+                body
+            }
             SidebarTab::Extension => body.child(
                 crate::workspace::render_extension_view_panel(self, cx)
                     .unwrap_or_else(|| self.render_extension_panel(cx)),

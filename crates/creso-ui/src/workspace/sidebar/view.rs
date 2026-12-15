@@ -3,9 +3,11 @@
 //! [`SidebarView`] draws the frame and the tab switcher from a pushed [`SidebarChrome`] and never
 //! reads the workspace, so it is rebuilt only when what it shows changes. The Explorer is a
 //! [`FilesView`] drawn from a pushed [`ExplorerModel`], the Git tab a [`GitPanelView`] drawn
-//! from a pushed [`GitPanelModel`], and the Outline an [`OutlineView`] drawn from a pushed
-//! [`crate::sidebar::OutlineSource`]; the other tabs are a cached [`SidebarBodyView`] that
-//! still renders through the workspace and is rebuilt when it notifies.
+//! from a pushed [`GitPanelModel`], the Outline an [`OutlineView`] drawn from a pushed
+//! [`crate::sidebar::OutlineSource`], and extension panels render their own
+//! [`crate::extension_panel::ExtensionPanel`] directly as cached views; the other tabs are a
+//! cached [`SidebarBodyView`] that still renders through the workspace and is rebuilt when it
+//! notifies.
 
 use std::path::Path;
 
@@ -22,12 +24,14 @@ use creso_core::SidebarPosition;
 use creso_extensions::ExtensionIcon;
 
 use super::chrome::SidebarChrome;
+use crate::extension_panel::ExtensionPanel;
 use crate::git_panel::model::GitPanelModel;
 use crate::git_panel::{GitPanelView, SidebarTab};
 use crate::pilot::{PilotHub, PilotIndicator, PilotProject};
 use crate::sidebar::{ExplorerModel, FilesView, OutlineView};
 use crate::window_chrome::{has_traffic_lights, left_panel_drag_strip};
 use crate::workspace::CresoWorkspace;
+use crate::workspace::extensions::views::active_extension_panel;
 use crate::workspace::focus_fallback::SIDEBAR_CONTEXT;
 
 pub(crate) struct SidebarView {
@@ -41,6 +45,9 @@ pub(crate) struct SidebarView {
     /// The Outline, fed only while its tab is shown.
     outline: Entity<OutlineView>,
     outline_shown: bool,
+    /// The active extension panel view, rendered directly as a cached child so panel updates do
+    /// not pass through [`SidebarBodyView`] and rewrite the workspace.
+    extension_panel: Option<Entity<ExtensionPanel>>,
     /// Creso Pilot status, created once this window opens the Pilot (free until then) and
     /// drawn only while the Pilot runs or is paused.
     pilot: Option<Entity<PilotIndicator>>,
@@ -63,6 +70,7 @@ impl SidebarView {
             git,
             outline,
             outline_shown: false,
+            extension_panel: None,
             pilot: None,
         })
     }
@@ -110,6 +118,9 @@ impl SidebarView {
         // editor observation, so a closed Outline costs nothing.
         let outline = (chrome.tab == SidebarTab::Outline && ws.config.sidebar_visible)
             .then(|| ws.outline_source(cx));
+        let extension_panel = (chrome.tab == SidebarTab::Extension)
+            .then(|| active_extension_panel(ws))
+            .flatten();
         ws.sidebar_view.update(cx, |view, cx| {
             if let Some(model) = explorer {
                 view.files
@@ -123,8 +134,15 @@ impl SidebarView {
                 view.outline
                     .update(cx, |view, cx| view.set_source(outline, cx));
             }
-            if view.chrome.as_ref() != Some(&chrome) {
+            let panel_changed = view.extension_panel != extension_panel;
+            if panel_changed {
+                view.extension_panel = extension_panel;
+            }
+            let chrome_changed = view.chrome.as_ref() != Some(&chrome);
+            if chrome_changed {
                 view.chrome = Some(chrome);
+            }
+            if panel_changed || chrome_changed {
                 cx.notify();
             }
         });
@@ -288,6 +306,13 @@ impl Render for SidebarView {
                     SidebarTab::Files => self.files.clone().cached(slot).into_any_element(),
                     SidebarTab::Git => self.git.clone().cached(slot).into_any_element(),
                     SidebarTab::Outline => self.outline.clone().cached(slot).into_any_element(),
+                    SidebarTab::Extension => {
+                        if let Some(panel) = &self.extension_panel {
+                            panel.clone().cached(slot).into_any_element()
+                        } else {
+                            self.body.clone().cached(slot).into_any_element()
+                        }
+                    }
                     _ => self.body.clone().cached(slot).into_any_element(),
                 }
             })

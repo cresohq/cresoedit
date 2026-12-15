@@ -156,14 +156,7 @@
     "render_split_editor_tree": 1
   },
   "scrolling_extension_panel": {
-    "CresoWorkspace": 46,
-    "ExtensionPanel": 46,
-    "PaneView": 1,
-    "SidebarBodyView": 46,
-    "editor_pane": 1,
-    "render_active_modal": 46,
-    "render_sidebar": 46,
-    "render_split_editor_tree": 46
+    "ExtensionPanel": 45
   },
   "scrolling_the_chat_tabs": {
     "AgentPanelView": 1,
