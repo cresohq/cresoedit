@@ -235,6 +235,7 @@ fn every_action_carries_the_current_values() -> TestResult {
         selection: None,
         target: None,
         item: None,
+        file: None,
     };
     let none = |outcome| {
         matches!(

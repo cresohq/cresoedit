@@ -40,6 +40,7 @@ const fn request(command: &str) -> CommandRequest<'_> {
         selection: Some("hidden"),
         target: None,
         item: None,
+        file: None,
     }
 }
 

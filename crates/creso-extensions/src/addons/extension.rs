@@ -167,6 +167,7 @@ impl NativeExtension {
             selection,
             target: request.target.clone(),
             item: request.item.clone(),
+            file: request.file.clone().filter(|_| command.focused_file),
         };
         // Do not queue obsolete selection snapshots or let repeated clicks flood the executor.
         let _running = self.running.try_lock().map_err(|_| {
