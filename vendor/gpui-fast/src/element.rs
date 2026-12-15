@@ -39,6 +39,7 @@ use crate::{
     FocusHandle, InspectorElementId, LayoutId, Pixels, Point, Size, Style, Window,
     util::FluentBuilder, window::with_element_arena,
 };
+use gpui_util::collections::FxHasher;
 use std::{
     any::Any,
     fmt::{self, Debug, Display},
@@ -110,7 +111,7 @@ pub trait Element: 'static + Sized {
     ///
     /// Note: inclusion in accessibility tree requires non-`None` [`id`][Element::id].
     ///
-    /// See the [accessibility guide](crate::_accessibility) for an overview.
+    /// See the [accessibility guide](https://gpui.rs/docs/app/accessibility/) for an overview.
     fn a11y_role(&self) -> Option<accesskit::Role> {
         None
     }
@@ -118,7 +119,7 @@ pub trait Element: 'static + Sized {
     /// Write accessibility properties to the given node.
     /// Called only when `a11y_role()` returns `Some`.
     ///
-    /// See the [accessibility guide](crate::_accessibility) for an overview.
+    /// See the [accessibility guide](https://gpui.rs/docs/app/accessibility/) for an overview.
     fn write_a11y_info(&self, _node: &mut accesskit::Node) {}
 
     /// Add synthetic child nodes to an [`Element`] that has an
@@ -128,7 +129,7 @@ pub trait Element: 'static + Sized {
     /// correspond to any GPUI element. For example, a custom text field element
     /// may want to inject synthetic child nodes for the text content.
     ///
-    /// See [Synthetic children](crate::_accessibility#synthetic-children) in
+    /// See [Synthetic children](https://gpui.rs/docs/app/accessibility/#synthetic-children) in
     /// the accessibility guide for more detail.
     fn a11y_synthetic_children(
         &mut self,
@@ -244,7 +245,7 @@ impl PathHash {
     /// The hash of this path with `id` appended.
     pub(crate) fn extend(self, id: &ElementId) -> Self {
         use std::hash::{Hash, Hasher};
-        let mut hasher = collections::FxHasher::with_seed(self.0 as usize);
+        let mut hasher = FxHasher::with_seed(self.0 as usize);
         id.hash(&mut hasher);
         Self(hasher.finish())
     }
@@ -286,7 +287,8 @@ impl std::ops::Deref for GlobalElementId {
 
 impl PartialEq for GlobalElementId {
     fn eq(&self, other: &Self) -> bool {
-        self.hash == other.hash && (Arc::ptr_eq(&self.ids, &other.ids) || self.ids == other.ids)
+        let Self { ids, hash } = self;
+        *hash == other.hash && (Arc::ptr_eq(ids, &other.ids) || *ids == other.ids)
     }
 }
 
@@ -294,7 +296,8 @@ impl Eq for GlobalElementId {}
 
 impl std::hash::Hash for GlobalElementId {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
-        state.write_u64(self.hash.0);
+        let Self { ids: _, hash } = self;
+        state.write_u64(hash.0);
     }
 }
 
@@ -420,7 +423,10 @@ impl<E: Element> Drawable<E> {
                 };
                 layout_id
             }
-            _ => panic!("must call request_layout only once"),
+            ElementDrawPhase::RequestLayout { .. }
+            | ElementDrawPhase::LayoutComputed { .. }
+            | ElementDrawPhase::Prepaint { .. }
+            | ElementDrawPhase::Painted => panic!("must call request_layout only once"),
         }
     }
 
@@ -538,7 +544,9 @@ impl<E: Element> Drawable<E> {
                     prepaint,
                 };
             }
-            _ => panic!("must call request_layout before prepaint"),
+            ElementDrawPhase::Start
+            | ElementDrawPhase::Prepaint { .. }
+            | ElementDrawPhase::Painted => panic!("must call request_layout before prepaint"),
         }
     }
 
@@ -580,7 +588,10 @@ impl<E: Element> Drawable<E> {
                 self.phase = ElementDrawPhase::Painted;
                 (request_layout, prepaint)
             }
-            _ => panic!("must call prepaint before paint"),
+            ElementDrawPhase::Start
+            | ElementDrawPhase::RequestLayout { .. }
+            | ElementDrawPhase::LayoutComputed { .. }
+            | ElementDrawPhase::Painted => panic!("must call prepaint before paint"),
         }
     }
 
@@ -634,7 +645,9 @@ impl<E: Element> Drawable<E> {
                 };
                 layout_id
             }
-            _ => panic!("cannot measure after painting"),
+            ElementDrawPhase::Start
+            | ElementDrawPhase::Prepaint { .. }
+            | ElementDrawPhase::Painted => panic!("cannot measure after painting"),
         };
 
         window.layout_bounds(layout_id).size
@@ -909,7 +922,7 @@ mod global_element_id_tests {
     }
 
     fn fx_hash(value: &impl Hash) -> u64 {
-        let mut hasher = collections::FxHasher::default();
+        let mut hasher = FxHasher::default();
         value.hash(&mut hasher);
         hasher.finish()
     }

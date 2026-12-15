@@ -12,6 +12,7 @@
     reason = "a test fails when its window or elements are missing"
 )]
 
+mod editor_upgrade;
 mod focus_retained;
 mod gutter_menu;
 mod highlighter_timeout;
@@ -26,8 +27,8 @@ use gpui_kit::component::button::Button;
 use gpui_kit::{
     AnyView, AnyWindowHandle, AppContext as _, Context, Entity, InteractiveElement as _,
     IntoElement, Modifiers, MouseButton, ParentElement as _, Pixels, Point, Render,
-    StatefulInteractiveElement as _, Styled as _, TestAppContext, VisualTestContext, Window,
-    WindowOptions, div, point, px,
+    StatefulInteractiveElement as _, Styled as _, TestAppContext, VisualTestContext, Window, div,
+    point, px,
 };
 
 /// The root view: an element that listens for clicks around the child views.
@@ -94,10 +95,12 @@ impl Render for ReadsWindowState {
 struct TooltipButton {
     shown: bool,
     removes_on_click: bool,
+    builds: Rc<Cell<usize>>,
 }
 
 impl Render for TooltipButton {
     fn render(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        self.builds.set(self.builds.get() + 1);
         let button = self.shown.then(|| {
             Button::new("tooltip-button")
                 .debug_selector(|| "tooltip-button".into())
@@ -118,7 +121,7 @@ impl Render for TooltipButton {
 
 fn open(
     children: impl FnOnce(&mut gpui_kit::App) -> Vec<AnyView>,
-    cx: &TestAppContext,
+    cx: &mut TestAppContext,
 ) -> (VisualTestContext, Rc<Cell<usize>>) {
     cx.update(|cx| {
         gpui_kit::init(cx);
@@ -126,17 +129,17 @@ fn open(
         cx.set_reduce_motion(true);
     });
     let builds = Rc::new(Cell::new(0));
-    let opened = cx.update(|cx| {
-        let children = children(cx);
-        let builds = builds.clone();
-        gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
-            cx.new(|_| Outer { children, builds })
+    let builds_for_window = builds.clone();
+    let window: AnyWindowHandle = cx
+        .add_window(|window, cx| {
+            let children = children(cx);
+            let view = cx.new(|_| Outer {
+                children,
+                builds: builds_for_window,
+            });
+            gpui_kit::base::Root::new(view, window, cx)
         })
-    });
-    let window: AnyWindowHandle = match opened {
-        Ok((window, _)) => window,
-        Err(err) => panic!("could not open the test window: {err}"),
-    };
+        .into();
     let mut window_cx = VisualTestContext::from_window(window, cx);
     window_cx.update(|window, _| window.refresh());
     window_cx.run_until_parked();
@@ -172,7 +175,7 @@ struct PressableFixture {
 }
 
 impl PressableFixture {
-    fn open(active_style: bool, cx: &TestAppContext) -> Self {
+    fn open(active_style: bool, cx: &mut TestAppContext) -> Self {
         let pressable = Rc::new(Cell::new(0));
         let clicks = Rc::new(Cell::new(0));
         let hovered = Rc::new(RefCell::new(Vec::new()));
@@ -210,7 +213,7 @@ impl PressableFixture {
 }
 
 #[gpui_kit::test]
-fn a_click_without_an_active_style_builds_no_view(cx: &TestAppContext) {
+fn a_click_without_an_active_style_builds_no_view(cx: &mut TestAppContext) {
     let mut fixture = PressableFixture::open(false, cx);
     let builds = fixture.builds();
 
@@ -222,7 +225,7 @@ fn a_click_without_an_active_style_builds_no_view(cx: &TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn a_press_with_an_active_style_builds_only_its_own_view(cx: &TestAppContext) {
+fn a_press_with_an_active_style_builds_only_its_own_view(cx: &mut TestAppContext) {
     let mut fixture = PressableFixture::open(true, cx);
     let (outer, pressable) = fixture.builds();
 
@@ -244,7 +247,7 @@ fn a_press_with_an_active_style_builds_only_its_own_view(cx: &TestAppContext) {
 /// A hover listener hears the pointer leave as it moves while a press is held, even over its
 /// element. The release draws no frame, so it tells the listener the pointer is over it again.
 #[gpui_kit::test]
-fn a_release_tells_a_hover_listener_the_pointer_is_over_it_again(cx: &TestAppContext) {
+fn a_release_tells_a_hover_listener_the_pointer_is_over_it_again(cx: &mut TestAppContext) {
     let mut fixture = PressableFixture::open(false, cx);
     assert_eq!(*fixture.hovered.borrow(), [true]);
 
@@ -266,7 +269,7 @@ fn a_release_tells_a_hover_listener_the_pointer_is_over_it_again(cx: &TestAppCon
 
 fn open_tooltip_button(
     removes_on_click: bool,
-    cx: &TestAppContext,
+    cx: &mut TestAppContext,
 ) -> (VisualTestContext, Entity<TooltipButton>, Rc<Cell<usize>>) {
     let reader = Rc::new(Cell::new(0));
     let button = Rc::new(RefCell::new(None));
@@ -277,6 +280,7 @@ fn open_tooltip_button(
                 let view = cx.new(|_| TooltipButton {
                     shown: true,
                     removes_on_click,
+                    builds: Rc::new(Cell::new(0)),
                 });
                 *button.borrow_mut() = Some(view.clone());
                 vec![cx.new(|_| ReadsWindowState(reader)).into(), view.into()]
@@ -299,7 +303,7 @@ fn quads_after_wait(cx: &mut VisualTestContext) -> usize {
 
 #[gpui_kit::test]
 fn a_press_on_a_button_with_a_tooltip_dismisses_it_without_drawing_other_views(
-    cx: &TestAppContext,
+    cx: &mut TestAppContext,
 ) {
     let (mut cx, _, reader) = open_tooltip_button(false, cx);
     let at = center(&mut cx, "tooltip-button");
@@ -342,7 +346,7 @@ fn a_press_on_a_button_with_a_tooltip_dismisses_it_without_drawing_other_views(
 /// A button that a click removed never hears the pointer leave, so its press ends when the
 /// pointer moves away, or a button shown again at the same place would lose its tooltip.
 #[gpui_kit::test]
-fn a_press_on_a_removed_button_ends_when_the_pointer_moves_away(cx: &TestAppContext) {
+fn a_press_on_a_removed_button_ends_when_the_pointer_moves_away(cx: &mut TestAppContext) {
     let (mut cx, button, _) = open_tooltip_button(true, cx);
     let at = center(&mut cx, "tooltip-button");
     move_to(&mut cx, at);
@@ -365,5 +369,25 @@ fn a_press_on_a_removed_button_ends_when_the_pointer_moves_away(cx: &TestAppCont
         quads_after_wait(&mut cx),
         with_tooltip,
         "the button shown again has its tooltip"
+    );
+}
+
+/// Moving the pointer elsewhere in the window must not rebuild a retained view that contains a
+/// managed tooltip whose bounds did not change (`vendor/gpui-component/src/tooltip.rs`).
+#[gpui_kit::test]
+fn moving_the_pointer_does_not_rebuild_a_view_with_a_tooltip(cx: &mut TestAppContext) {
+    let (mut cx, button, _) = open_tooltip_button(false, cx);
+    let builds = cx.read_entity(&button, |view, _| view.builds.clone());
+    // Settle one frame so `TooltipLifetime::last_bounds` is recorded.
+    move_to(&mut cx, point(px(300.0), px(300.0)));
+    cx.run_until_parked();
+    let settled = builds.get();
+
+    move_to(&mut cx, point(px(350.0), px(350.0)));
+    cx.run_until_parked();
+    assert_eq!(
+        builds.get(),
+        settled,
+        "a static managed tooltip must not record an ambient pointer dependency"
     );
 }

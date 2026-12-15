@@ -414,3 +414,31 @@ fn hints_of_both_sides_at_one_offset_keep_the_caret_after_the_text(cx: &mut Test
     let total: Pixels = row.iter().map(|b| b.1).sum();
     assert_eq!(hinted[6], plain[6] + total);
 }
+
+#[gpui::test]
+fn a_hint_preserves_tab_stops_on_the_same_row(cx: &mut TestAppContext) {
+    let tabbed = "a\tbc\tdef";
+    let (editor, mut cx) = editor(cx, tabbed, |state| state);
+    set_hints(&editor, &mut cx, None);
+    let plain = xs(&editor, &mut cx, 0);
+
+    // Place a hint right after `a` (before the first tab): splitting the row into
+    // separate shaped fragments would restart tab stops at column 0 and shift `\t`
+    // differently than `plain[ix] + width`.
+    set_hints(
+        &editor,
+        &mut cx,
+        Some(Hints::new(vec![hint(1, InlineHintSide::After)])),
+    );
+    let width = boxes(&editor, &mut cx, 0)[0][0].1;
+    assert!(width > px(0.));
+    let hinted = xs(&editor, &mut cx, 0);
+    assert_eq!(hinted[..=1], plain[..=1]);
+    for ix in 2..plain.len() {
+        assert_eq!(
+            hinted[ix],
+            plain[ix] + width,
+            "tab stops must stay intact at byte {ix}"
+        );
+    }
+}

@@ -17,7 +17,7 @@
 
 use std::{cell::RefCell, collections::hash_map::Entry, ops::Range, rc::Rc};
 
-use collections::{FxHashMap, FxHashSet};
+use gpui_util::collections::{FxHashMap, FxHashSet};
 
 use crate::fast::dependencies::{RenderDependencies, StateVersion};
 use crate::fast::layers::COMPILED;
@@ -580,6 +580,35 @@ impl OffsetReads {
                 OffsetReads::of(&reads)
             }
         }
+    }
+
+    /// CresoEdit patch: state ids of every offset read recorded here.
+    pub(crate) fn ids(&self) -> impl Iterator<Item = usize> + '_ {
+        self.iter().map(|read| read.version.id())
+    }
+
+    /// CresoEdit patch: whether any recorded offset read changed since it was recorded.
+    pub(crate) fn has_changed(&self) -> bool {
+        self.0
+            .as_ref()
+            .is_some_and(|reads| reads.iter().any(|read| read.version.get() != read.read_at))
+    }
+
+    /// CresoEdit patch: drops changed offset reads unless `keep_id` keeps them, so a spliced
+    /// view takes the fresh version read by its rebuilt gaps instead of keeping a stale one.
+    pub(crate) fn forget_changed_unless(&mut self, keep_id: impl Fn(usize) -> bool) {
+        if !self.has_changed() {
+            return;
+        }
+        let Some(reads) = &self.0 else {
+            return;
+        };
+        let kept: Vec<OffsetRead> = reads
+            .iter()
+            .filter(|read| read.version.get() == read.read_at || keep_id(read.version.id()))
+            .cloned()
+            .collect();
+        *self = OffsetReads::of(&kept);
     }
 }
 

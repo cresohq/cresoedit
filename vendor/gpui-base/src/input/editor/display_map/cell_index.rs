@@ -1,6 +1,6 @@
 //! Column geometry for long lines in a monospace font.
 //!
-//! CresoEdit patch: a line of tens of thousands of characters used to be shaped (and walked glyph
+//! A line of tens of thousands of characters used to be shaped (and walked glyph
 //! by glyph while painting) in full every frame, although only a screen-wide window of it is ever
 //! visible. When every character of a line advances by exactly one verified monospace cell, the
 //! x position of any byte is `column * advance`, so only the visible window needs shaping. The
@@ -233,7 +233,11 @@ impl CellIndex {
         };
         let slot = checkpoints.partition_point(|&start| start <= byte).max(1) - 1;
         let start = checkpoints[slot];
-        slot * CHECKPOINT_COLUMNS + self.text[start..].char_indices().take_while(|(ix, _)| start + ix < byte).count()
+        slot * CHECKPOINT_COLUMNS
+            + self.text[start..]
+                .char_indices()
+                .take_while(|(ix, _)| start + ix < byte)
+                .count()
     }
 
     /// Byte offset where `column` starts, clamped to the line end.

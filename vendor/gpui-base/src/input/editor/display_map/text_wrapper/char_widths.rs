@@ -400,7 +400,7 @@ pub(super) fn is_fast_char(c: char) -> bool {
             | '\u{0451}'
             | '\u{2010}'..='\u{2027}'
             | '\u{2030}'..='\u{203A}'
-            // CresoEdit patch: arrows, math operators, key symbols (⌘ ⌥ ⌃ ⏎), and box drawing
+            // Arrows, math operators, key symbols (⌘ ⌥ ⌃ ⏎), and box drawing
             // and geometric shapes, without the characters drawn as emoji by default
             // (⌚ ⌛ ⏩-⏳ ⏸-⏺ ◽ ◾). Notes and changelogs use them often, and a line with
             // one of them was shaped prefix by prefix again at every new wrap width.

@@ -78,7 +78,7 @@ struct Fixture {
 
 impl Fixture {
     /// A frame with `lists` lists that all follow the same scroll handle.
-    fn open(lists: usize, cx: &TestAppContext) -> Self {
+    fn open(lists: usize, cx: &mut TestAppContext) -> Self {
         let scroll = UniformListScrollHandle::new();
         let frame_builds = Rc::new(Cell::new(0));
         let list_builds: Vec<_> = (0..lists).map(|_| Rc::new(Cell::new(0))).collect();
@@ -155,7 +155,7 @@ impl Fixture {
 }
 
 #[gpui_kit::test]
-fn a_frame_around_a_scrolled_list_is_not_built_again_later(cx: &TestAppContext) {
+fn a_frame_around_a_scrolled_list_is_not_built_again_later(cx: &mut TestAppContext) {
     let mut fixture = Fixture::open(1, cx);
     let (frame, lists) = fixture.builds();
 
@@ -178,7 +178,7 @@ fn a_frame_around_a_scrolled_list_is_not_built_again_later(cx: &TestAppContext) 
 /// Two lists that follow the same scroll handle are both built by the scroll, the second one
 /// without being notified. The frame is drawn around both and stays up to date.
 #[gpui_kit::test]
-fn a_frame_around_two_lists_scrolled_together_is_not_built_again_later(cx: &TestAppContext) {
+fn a_frame_around_two_lists_scrolled_together_is_not_built_again_later(cx: &mut TestAppContext) {
     let mut fixture = Fixture::open(2, cx);
     let (frame, lists) = fixture.builds();
 

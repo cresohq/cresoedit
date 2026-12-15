@@ -1,4 +1,4 @@
-//! CresoEdit patch: per-editor cache of [`CellIndex`]es for long visible lines.
+//! Per-editor cache of [`CellIndex`]es for long visible lines.
 //!
 //! Building an index walks the whole line once, so it is kept across frames and edits. After an
 //! edit a cached line is reused when its text still matches (a memcmp), which keeps typing in a
@@ -196,7 +196,11 @@ fn glyph_starts(window: &Window, font: Font, font_size: Pixels) -> impl FnMut(&s
 /// The columns of a long line to shape so that text x range `visible` (plus a margin) is covered.
 ///
 /// Edges snap to [`WINDOW_QUANTUM_COLUMNS`], so the window only changes after scrolling a band.
-pub(crate) fn window_columns(visible: &Range<Pixels>, advance: Pixels, columns: usize) -> Range<usize> {
+pub(crate) fn window_columns(
+    visible: &Range<Pixels>,
+    advance: Pixels,
+    columns: usize,
+) -> Range<usize> {
     if advance <= px(0.) {
         return 0..columns;
     }

@@ -85,8 +85,8 @@ fn line_widths_that_differ_only_by_f32_rounding_are_accepted() {
 
 #[test]
 fn a_run_that_drifts_inside_one_long_word_is_accepted() {
-    // Seen with cosmic-text: positions inside one long word run ahead from about 2048
-    // characters (2.1px after 4096 characters of DejaVu Sans Mono), while text with spaces is
+    // CresoEdit patch: seen with cosmic-text: positions inside one long word run ahead from about
+    // 2048 characters (2.1px after 4096 characters of DejaVu Sans Mono), while text with spaces is
     // exact up to a few `f32` steps (Adwaita Mono).
     let starts = |text: &str| {
         let mut starts = monospace_starts(text);

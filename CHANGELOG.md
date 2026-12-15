@@ -6,6 +6,12 @@ bullets on what users will notice most, above the detailed entries (after an
 optional note from the maintainer). The GitHub release notes and the release
 announcement start with these bullets.
 
+## Unreleased
+
+### General
+
+- Changed: Updated the UI toolkit to GPUI Kit 1.0 and GPUI Fast 0.1.23, picking up upstream rendering, editor, and incremental Tree-sitter syntax highlighting improvements.
+
 ## 3.2.0
 
 ### Highlights

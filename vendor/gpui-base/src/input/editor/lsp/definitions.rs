@@ -171,13 +171,13 @@ impl InputBaseState<EditorMode> {
         window: &mut Window,
         cx: &mut Context<InputBaseState<EditorMode>>,
     ) -> bool {
-        // CresoEdit patch: a click into an inactive window may carry stale modifiers.
+        // A click into an inactive window may carry stale modifiers.
         let modifiers = super::pointer_modifiers(event.modifiers, window);
         if !modifiers.secondary(cx) || modifiers.alt {
             return false;
         }
 
-        // Use the clicked text even if the pointer was moved and clicked before
+        // CresoEdit patch: use the clicked text even if the pointer was moved and clicked before
         // the hover request completed. A handled click returns before moving the caret.
         if event.button == MouseButton::Left
             && let Some(location) = self

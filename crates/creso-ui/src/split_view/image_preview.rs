@@ -226,9 +226,13 @@ impl CresoWorkspace {
             .on_scroll(cx.listener(move |this, event: &ScrollEvent, _, cx| {
                 let delta = match event.delta {
                     // Scroll up / wheel away → zoom in (negative y on macOS-style deltas).
-                    ScrollDelta::Lines(pt) if pt.y < 0.0 => ImageViewerState::ZOOM_STEP,
-                    ScrollDelta::Lines(pt) if pt.y > 0.0 => -ImageViewerState::ZOOM_STEP,
-                    ScrollDelta::Lines(_) => 0.0,
+                    ScrollDelta::Lines(pt) | ScrollDelta::Pages(pt) if pt.y < 0.0 => {
+                        ImageViewerState::ZOOM_STEP
+                    }
+                    ScrollDelta::Lines(pt) | ScrollDelta::Pages(pt) if pt.y > 0.0 => {
+                        -ImageViewerState::ZOOM_STEP
+                    }
+                    ScrollDelta::Lines(_) | ScrollDelta::Pages(_) => 0.0,
                     // Trackpad: ~80px of travel ≈ one toolbar step.
                     ScrollDelta::Pixels(pt) => {
                         let pixels = f32::from(pt.y);

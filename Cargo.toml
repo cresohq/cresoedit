@@ -61,7 +61,7 @@ creso-ssh = { path = "crates/creso-ssh" }
 creso-workbook = { path = "crates/creso-workbook" }
 creso-ui = { path = "crates/creso-ui" }
 
-gpui-kit = { version = "0.12", features = ["gpui-fast", "speech", "tree-sitter"] }
+gpui-kit = { version = "1.0", features = ["gpui-fast", "speech", "tree-sitter"] }
 dirs = "6"
 globset = "0.4"
 ignore = "0.4"
@@ -89,7 +89,7 @@ anyhow = "1"
 tracing = "0.1"
 tracing-appender = "0.2"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-tree-sitter = { version = "0.26.13", features = ["wasm"] }
+tree-sitter = { version = "0.27.2", features = ["wasm"] }
 ureq = "3.5"
 rodio = "0.20"
 vt100 = "0.18"

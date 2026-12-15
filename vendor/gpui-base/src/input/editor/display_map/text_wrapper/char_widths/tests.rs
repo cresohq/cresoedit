@@ -104,8 +104,7 @@ fn fast_characters_cover_each_row_of_the_table() {
 fn characters_that_combine_or_join_are_not_fast() {
     for c in [
         '\r', '\n', '\u{00A0}', '\u{00AD}', '\u{0301}', '\u{3099}', '\u{302A}', '😀', 'ع', 'क',
-        '\u{0000}', '\u{007F}', '\u{FE0F}', '⌚', '⌛', '⏩', '⏳', '⏸', '⏺', '◽', '◾', '✕',
-        '☁',
+        '\u{0000}', '\u{007F}', '\u{FE0F}', '⌚', '⌛', '⏩', '⏳', '⏸', '⏺', '◽', '◾', '✕', '☁',
     ] {
         assert!(!is_fast_char(c), "{c:?} should not be fast");
     }
@@ -445,8 +444,9 @@ fn lines_with_arrows_and_key_symbols_are_summed() {
 
 #[test]
 fn the_ascii_advance_ignores_a_table_that_drifts_at_its_end() {
-    // cosmic-text runs ahead inside one very long word, so the last table entries are too wide
-    // for lines with spaces. An advance read from them failed the line check of every line.
+    // CresoEdit patch: cosmic-text runs ahead inside one very long word, so the last table entries
+    // are too wide for lines with spaces. An advance read from them failed the line check of every
+    // line.
     let drifting = |text: &str| {
         let mut x = 0.0;
         let mut starts = vec![px(0.)];

@@ -32,7 +32,6 @@ mod element;
 mod highlighting;
 #[path = "editor/indent.rs"]
 mod indent;
-// CresoEdit patch: indent guide layout (blank-line bridging, active block).
 #[path = "editor/indent_guides.rs"]
 mod indent_guides;
 // CresoEdit patch: inline hints between the bytes of a row.
@@ -59,11 +58,10 @@ mod language;
 pub mod language_config;
 #[path = "base/layout.rs"]
 mod layout;
-// CresoEdit patch: windowed shaping of long monospace lines.
-#[path = "base/long_lines.rs"]
-mod long_lines;
 #[path = "editor/line_decorations.rs"]
 mod line_decorations;
+#[path = "base/long_lines.rs"]
+mod long_lines;
 #[path = "editor/lsp/mod.rs"]
 mod lsp;
 #[path = "base/mask_pattern.rs"]
@@ -144,11 +142,12 @@ pub use line_decorations::{LineDecoration, LineDecorationCollection, LineDecorat
 pub use lsp::{
     CodeActionItem, CodeActionMenuState, CodeActionProvider, CompletionHighlighter,
     // CresoEdit patch: host-expanded completion items.
-    CompletionInsertHandler, CompletionInsertion, CompletionMenuOptions, CompletionMenuState, CompletionProvider, DefinitionProvider,
-    DocumentColorProvider, DocumentRangeSemanticTokensProvider, HoverPopoverState, HoverProvider,
+    CompletionInsertHandler, CompletionInsertion, CompletionMenuOptions, CompletionMenuState,
+    CompletionProvider, DefinitionProvider, DocumentColorProvider,
+    DocumentRangeSemanticTokensProvider, HoverPopoverState, HoverProvider, InlayHintProvider,
     InputOverlayKind, Lsp, ShowDocumentHandler, highlight_characters, highlight_contains,
     highlight_prefix,
-    // CresoEdit patch: modifier-hover keeps working after the window lost focus.
+    // CresoEdit patch: public so the host can resolve modifiers for URL hover/click.
     pointer_modifiers,
 };
 pub use lsp_types::Position;
@@ -161,11 +160,13 @@ pub use rope_ext::{InputEdit, Point, RopeExt, RopeLines};
 pub use ropey::Rope;
 pub use search::{SearchMatcher, SearchQueryMatcher, SearchSession};
 pub use spacers::{Spacer, SpacerProvider};
+// CresoEdit patch: application styles for the visible lines.
 pub use visible_styles::VisibleStyleProvider;
 // CresoEdit patch: inline hints.
 pub use inline_hints::{InlineHint, InlineHintHit, InlineHintProvider, InlineHintSide};
 pub use spelling::{CorrectSpelling, LearnSpelling, Misspelling, SpellChecker};
 pub use state::*;
+// CresoEdit patch: sticky scroll.
 pub use sticky_scroll::{
     StickyLine, StickyScroll, StickyScrollKey, StickyScrollProvider, StickyScrollQuery,
 };

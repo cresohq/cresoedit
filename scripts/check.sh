@@ -93,7 +93,7 @@ check_vendor_patches() {
     # (macros, scheduler, wgpu, …) away from the vendored core's version.
     local fast_versions
     fast_versions="$(awk '
-        /^name = "gpui-fast(-[a-z]+)?"$/ { getline; gsub(/^version = "|"$/, ""); print }
+        /^name = "gpui-fast(-[a-z0-9]+)?"$/ { getline; gsub(/^version = "|"$/, ""); print }
     ' Cargo.lock | sort -u)"
     if [ "$(printf '%s\n' "$fast_versions" | wc -l | tr -d ' ')" != "1" ]; then
         echo "ERROR: the gpui-fast crates in Cargo.lock have mixed versions:" >&2

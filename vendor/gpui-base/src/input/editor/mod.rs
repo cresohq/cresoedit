@@ -159,6 +159,21 @@ impl InputModeKind for EditorMode {
             .extras
             .overview_ruler_decorations
             .adjust_for_edit(range, new_len);
+        state.extras.lsp.inlay_hints.adjust(range, new_len);
+    }
+
+    fn adjust_annotations_batch(
+        state: &mut InputBaseState<Self>,
+        edits: &[(std::ops::Range<usize>, usize)],
+    ) {
+        state.extras.decorations.adjust_for_edits(edits);
+        state.extras.range_decorations.adjust_for_edits(edits);
+        state.extras.gutter_decorations.adjust_for_edits(edits);
+        state
+            .extras
+            .overview_ruler_decorations
+            .adjust_for_edits(edits);
+        state.extras.lsp.inlay_hints.adjust_batch(edits);
     }
 
     fn refresh_language_features(
@@ -301,6 +316,20 @@ impl InputModeKind for EditorMode {
     }
 }
 
+impl crate::input::kind::sealed::Sealed for EditorMode {
+    fn inlay_hints(state: &InputBaseState<Self>) -> &[super::lsp::Inlay] {
+        &state.extras.lsp.inlay_hints.inlays
+    }
+
+    fn sync_inlay_hint_widths(
+        state: &mut InputBaseState<Self>,
+        window: &mut Window,
+        cx: &mut gpui::Context<InputBaseState<Self>>,
+    ) {
+        state.sync_inlay_hint_widths(window, cx);
+    }
+}
+
 impl EditorState {
     /// The LSP providers and their cached results.
     ///
@@ -422,6 +451,7 @@ impl crate::input::InputExtras for super::EditorExtras {
         self.spacer_provider.clone()
     }
 
+    // CresoEdit patch: application styles for the visible lines.
     fn visible_style_provider(
         &self,
     ) -> Option<std::rc::Rc<dyn crate::input::VisibleStyleProvider>> {

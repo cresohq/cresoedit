@@ -70,6 +70,7 @@ pub struct Scene {
     pub(crate) fast_rounded_clip: crate::fast::rounded_clip::SceneClips,
     pub(crate) fast_quad_pieces: Option<smallvec::SmallVec<[Quad; 5]>>,
     pub layers: crate::fast::layers::scene::SceneLayers,
+    pub(crate) fast_popups: crate::fast::beyond_window::bands::ScenePopups,
 }
 
 #[expect(missing_docs)]
@@ -89,6 +90,7 @@ impl Scene {
         self.polychrome_sprites.clear();
         self.surfaces.clear();
         crate::fast::layers::scene::SceneLayers::clear(&mut self.layers);
+        crate::fast::beyond_window::bands::ScenePopups::clear(&mut self.fast_popups);
         self.native_views.clear();
         self.animations.clear();
     }
@@ -170,7 +172,8 @@ impl Scene {
             self.insert_layer_around_native_views(layer);
             return;
         }
-        let order = self.primitive_bounds.insert(layer.bounds);
+        let order =
+            crate::fast::beyond_window::bands::order(self, layer.bounds, layer.primitives[0].start);
         for index in layer.primitives.into_iter().flatten() {
             // fast: the painted primitive keeps its draw order too (fast::layers reads it).
             if let PaintOperation::Primitive(primitive) = &mut self.paint_operations[index] {
@@ -217,7 +220,7 @@ impl Scene {
             max_kind = max_kind.max(kind);
             max_shared_kind = max_shared_kind.min(kind.max_shared_kind());
         }
-        let order = self.primitive_bounds.insert(bounds);
+        let order = crate::fast::beyond_window::bands::order(self, bounds, primitives[0].0);
         for (index, primitive) in primitives {
             // fast: the painted primitive keeps its draw order too (fast::layers reads it).
             if let PaintOperation::Primitive(painted) = &mut self.paint_operations[index] {
@@ -255,7 +258,11 @@ impl Scene {
                 _ => layer.primitives.push(index..index + 1),
             }
         } else {
-            let order = self.primitive_bounds.insert(clipped_bounds);
+            let order = crate::fast::beyond_window::bands::order(
+                self,
+                clipped_bounds,
+                self.paint_operations.len(),
+            );
             // fast: the painted primitive keeps its draw order too (fast::layers reads it).
             crate::fast::scene::set_draw_order(&mut primitive, order);
             self.push_primitive(primitive.clone(), order);
@@ -492,7 +499,12 @@ impl PrimitiveKind {
             Self::MonochromeSprite => Self::Underline,
             Self::SubpixelSprite => Self::MonochromeSprite,
             Self::PolychromeSprite => Self::SubpixelSprite,
-            kind => kind,
+            kind @ (Self::Shadow
+            | Self::Quad
+            | Self::Path
+            | Self::Underline
+            | Self::Surface
+            | Self::NativeView) => kind,
         }
     }
 }
@@ -552,7 +564,13 @@ impl Primitive {
         match self {
             Primitive::MonochromeSprite(sprite) => sprite.transformation,
             Primitive::SubpixelSprite(sprite) => sprite.transformation,
-            _ => TransformationMatrix::unit(),
+            Primitive::Shadow(_)
+            | Primitive::Quad(_)
+            | Primitive::Path(_)
+            | Primitive::Underline(_)
+            | Primitive::PolychromeSprite(_)
+            | Primitive::Surface(_)
+            | Primitive::NativeView(_) => TransformationMatrix::unit(),
         }
     }
 
@@ -908,7 +926,10 @@ impl From<Quad> for Primitive {
 #[expect(missing_docs)]
 pub struct Underline {
     pub order: DrawOrder,
-    pub pad: u32, // align to 8 bytes
+    /// The requested thickness in device pixels, before `thickness` is rounded to whole device
+    /// pixels. A wavy underline's period and amplitude scale with it, so the wave keeps its
+    /// logical size at every scale factor.
+    pub wave_thickness: ScaledPixels,
     pub bounds: Bounds<ScaledPixels>,
     pub content_mask: ContentMask<ScaledPixels>,
     pub color: Hsla,
@@ -1390,7 +1411,7 @@ mod tests {
     fn underline(x: f32) -> Underline {
         Underline {
             order: 0,
-            pad: 0,
+            wave_thickness: ScaledPixels(1.),
             bounds: square(x),
             content_mask: ContentMask { bounds: square(x) },
             color: Hsla::default(),

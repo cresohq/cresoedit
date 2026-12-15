@@ -1,10 +1,10 @@
-// CresoEdit patch: modifier-hover keeps working after the window lost focus.
-//
-// A Cmd-click on a link brings the browser to the front. macOS sends no
-// `flagsChanged` to an inactive app, and the mouse moves it still delivers to
-// the window carry modifier flags without the held Cmd key, so the editor
-// treated the pointer as "Cmd not held" until the user released and pressed
-// Cmd again inside CresoEdit.
+//! Modifiers for pointer events, also while the window is inactive.
+//!
+//! A Cmd-click on a link brings the browser to the front. macOS sends no
+//! `flagsChanged` to an inactive app, and the mouse moves it still delivers to
+//! the window carry modifier flags without the held Cmd key, so the editor
+//! treated the pointer as "Cmd not held" until the user released and pressed
+//! Cmd again inside the app.
 
 use gpui::{Modifiers, Window};
 
@@ -14,8 +14,13 @@ use gpui::{Modifiers, Window};
 /// While the window is active, the event is up to date and is used as it is.
 /// While it is inactive, the current keyboard state is read from the platform
 /// where it can be read (macOS); elsewhere the event's modifiers are kept.
+// CresoEdit patch: public so the host can resolve modifiers for URL hover/click.
 pub fn pointer_modifiers(event_modifiers: Modifiers, window: &Window) -> Modifiers {
-    resolve_pointer_modifiers(event_modifiers, window.is_window_active(), current_modifiers)
+    resolve_pointer_modifiers(
+        event_modifiers,
+        window.is_window_active(),
+        current_modifiers,
+    )
 }
 
 /// Picks the event's modifiers for an active window and the platform's

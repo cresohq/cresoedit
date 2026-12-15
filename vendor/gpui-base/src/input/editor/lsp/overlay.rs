@@ -244,7 +244,7 @@ impl InputBaseState<EditorMode> {
             .filter(|hover| !hover.tooltip)
     }
 
-    /// The current mouse hover, if its provider selected a host-managed tooltip.
+    /// CresoEdit patch: the current mouse hover, if its provider selected a host-managed tooltip.
     pub fn hover_tooltip(&self) -> Option<&HoverPopoverState> {
         self.extras
             .hover_popover
