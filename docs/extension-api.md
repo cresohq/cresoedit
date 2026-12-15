@@ -1,19 +1,21 @@
 # Build a Rust extension
 
-**Large clipboard replies.** Since API 1, Copy and Cut include an optional `clipboard_path`. If the JSON reply would exceed 4 MiB, write the selected text as UTF-8 to that file (up to `MAX_CLIPBOARD`, 8 MiB) and omit `Effect.clipboard`. The host reads nonempty text and deletes the file after the request. Older hosts support inline replies only.
-
 A native extension is a ZIP containing `extension.toml` and an executable named `plugin`. One package can expose commands, clickable status buttons and a searchable sidebar of virtual text documents. You can change their behavior by replacing the ZIP, keeping the same editor build.
 
 **Trust only software you would run yourself.** CresoEdit runs native extensions as your OS user. Selection permissions control what the editor sends and accepts over the protocol. A native executable can independently access files and the network. The separate [WebAssembly command API](../extensions/README.md) remains available for sandboxed commands.
+
+## Which SDK version
+
+The SDK is the `creso-extension-api` crate in the CresoEdit repository. Depend on it with a git tag, as the template does: `creso-extension-api = { git = "https://github.com/cresohq/cresoedit", tag = "v3.1.0" }`. You need no checkout of the app. The template pins the newest release, and everything the template uses is in it. Features marked **After v3.1.0** are documented here but are not in that tag yet: to use one, depend on a commit of `main` with `rev = "<sha>"` instead of `tag`, and move back to a tag once a release contains it.
 
 ## Build your first extension
 
 The [template](../crates/creso-extension-api/template) is a complete extension in its own repository layout: a Cargo project, `extension.toml`, a README, and a GitHub Actions workflow that builds `macos-aarch64`, `linux-x86_64`, and `linux-aarch64` packages and attaches them to a release.
 
-1. Copy `crates/creso-extension-api/template` into a new repository. Change `id` in `extension.toml` to `your-name.something`, and the names in both files.
+1. Copy `crates/creso-extension-api/template` into a new repository (or download it from GitHub; no checkout of the app is needed). Change `id` in `extension.toml` to `your-name.something`, and the names in both files.
 2. Run `cargo build`.
 3. Open **Extensions → Load Extension Folder…** and choose the folder. CresoEdit reads `extension.toml` and runs the executable that `dev_binary` names (the `cargo build` output, relative to the folder) in place. The extension is listed as **Development**. CresoEdit remembers the folder across restarts until you choose **··· → Remove**, which keeps the files.
-4. After each `cargo build` or manifest change, click **Reload**. It reads the manifest again and restarts the extension's processes. A development folder always runs on your machine, whatever `platform` says, and only loads `kind = "extension"`.
+4. After each `cargo build` or manifest change, click **Reload**. It reads the manifest again and restarts the extension's processes. A development folder always runs on your machine, whatever `platform` says, so the value there does not matter while you only load a folder; `package-addon.py` replaces it with the build machine's platform when you package. A development folder only loads `kind = "extension"`.
 5. **··· → Show Log** opens what the extension wrote to stderr (the last 500 lines) and its last 100 errors, crashes, and timeouts, with time stamps. The log is kept in memory for extensions that ran since CresoEdit started and never leaves your machine.
 
 A mistake in `extension.toml` names the field and the reason, on load and in the Extensions list, for example `` Invalid add-on: commands[2].keybinding: unknown key `cmdd` ``. Indices count `[[commands]]` entries from 0.
@@ -90,10 +92,10 @@ See the [manifest](../crates/creso-extension-api/examples/text_tools/extension.t
 
 ## Build in a separate repository
 
-Start with `cargo new my-extension` outside the editor workspace. Put this entry under `[dependencies]` in the new project's `Cargo.toml`, pointing at a checkout with the API. The SDK depends on Serde and serde_json. It has no GUI dependency.
+The [template](#build-your-first-extension) is the easiest start. To begin from an empty project instead, run `cargo new my-extension` outside the editor workspace and put this entry under `[dependencies]` in its `Cargo.toml`. It is the same entry the template uses, so you need no checkout of the app. The SDK depends on Serde and serde_json. It has no GUI dependency.
 
 ```toml
-creso-extension-api = { path = "../cresoedit/crates/creso-extension-api" }
+creso-extension-api = { git = "https://github.com/cresohq/cresoedit", tag = "v3.1.0" }
 ```
 
 Create `extension.toml` next to `Cargo.toml`.
@@ -105,7 +107,7 @@ description = "Reverse the order of the selected lines."
 kind = "extension"
 version = "1.0.0"
 api_version = 1
-platform = "linux-x86_64"
+platform = "linux-x86_64"   # only a placeholder: the packager sets it, and a loaded folder ignores it
 
 [[commands]]
 id = "reverse-lines"
@@ -132,11 +134,12 @@ fn main() -> std::io::Result<()> {
 }
 ```
 
-Build and package it from the new project directory. The packager needs Python 3.11 or newer and fills in the build machine's OS and CPU. Build separately on each target platform. Keep both the executable and ZIP within 32 MiB.
+Build and package it from the new project directory. The packager is one Python 3.11 script that needs no other file of the app: download it for the tag you depend on. It fills in the build machine's OS and CPU as `platform`. Build separately on each target platform, or let the template's release workflow do it. Keep both the executable and ZIP within 32 MiB.
 
 ```sh
-cargo build
-python3 ../cresoedit/scripts/package-addon.py extension.toml packages --native target/debug/my-extension
+cargo build --release
+curl -fsSLO https://raw.githubusercontent.com/cresohq/cresoedit/v3.1.0/scripts/package-addon.py
+python3 package-addon.py extension.toml packages --native target/release/my-extension
 ```
 
 Use a publisher-qualified package ID and short local command IDs. Each segment uses lowercase ASCII letters, digits or hyphens. To try an update, change the Rust handler, increase the package version and install the new ZIP.
@@ -157,6 +160,10 @@ Declare up to 32 unique `[[commands]]`. Choose access per command. Leave the top
 | Add `status_label = "Count words"` to any command | Same as invoking that command from Quick Open | Also change its own button label |
 
 A selection can contain up to 32 KiB of UTF-8. An empty selection represents the insertion point. Replacements can contain up to 256 KiB. The host checks the original editor and document revision before applying one undoable edit. It discards command results after a package reload. Each package handles one command at a time per window. Messages and errors are limited to 4096 bytes.
+
+**Large clipboard replies.** Since API 1, Copy and Cut include an optional `clipboard_path`. If the JSON reply would exceed 4 MiB, write the selected text as UTF-8 to that file (up to `MAX_CLIPBOARD`, 8 MiB) and omit `Effect.clipboard`. The host reads nonempty text and deletes the file after the request. Older hosts support inline replies only.
+
+The host shows a command in Quick Open, menus and tooltips as `<extension name>: <label>`. A command `label = "SQLite: Show"` of the extension "SQLite Browser" appears as "SQLite Browser: SQLite: Show", so leave the extension name out of your labels. Status buttons use `status_label` as written.
 
 The initial button label comes from the manifest. `Effect::Status` updates it until the inventory reloads. Labels must be nonempty single lines of at most 48 UTF-8 bytes. The host draws the button. Typing, scrolling and rendering never invoke the extension.
 
@@ -247,7 +254,7 @@ A session runs one process per window, extension and purpose. It stays alive unt
 3. **Cancellation and deadlines.** When the deadline passes or the owner stops waiting, the host sends `cancel` and ignores a late answer.
 4. **Handles.** The host issues handles for its resources and sends `release` when it drops one. Handles reveal nothing about the resource.
 5. **Limits.** The host bounds the requests waiting for an answer and the messages waiting to be written. Cancelled requests count against the limit until the process answers them. If the process stops reading, new requests fail with a busy error instead of blocking the editor.
-5a. **Rate and size limits.** One extension cannot flood the editor. Every limit is a fixed counter per message; nothing runs while the extension is quiet. A short burst above a rate is dropped and the extension keeps running; each kind is written to **Show Log** at most once per minute with the number of dropped messages. A flood that lasts 10 seconds, a reply above the protocol maximum or a full outgoing queue stops the session like a crash: the process and its helpers end, tabs show the stopped notice with the reason, unsaved edits stay recoverable as after any process loss, and nothing restarts it. First-party extensions stay far below these limits.
+6. **Rate and size limits** (after v3.1.0). One extension cannot flood the editor. Every limit is a fixed counter per message; nothing runs while the extension is quiet. A short burst above a rate is dropped and the extension keeps running; each kind is written to **Show Log** at most once per minute with the number of dropped messages. A flood that lasts 10 seconds, a reply above the protocol maximum or a full outgoing queue stops the session like a crash: the process and its helpers end, tabs show the stopped notice with the reason, unsaved edits stay recoverable as after any process loss, and nothing restarts it. First-party extensions stay far below these limits.
 
     | Limit | Soft (dropped) | Hard (session stops) |
     | --- | --- | --- |
@@ -256,8 +263,8 @@ A session runs one process per window, extension and purpose. It stays alive unt
     | Reply (`result`) size | above 2 MiB: the request fails with an error | above 4 MiB (the line limit) |
     | Messages waiting to be written to the process | – | more than 128 (the process stopped reading) |
 
-6. **Dialogs and progress.** At any time the process can send `dialog` with the same [dialog types](#dialogs) as commands. The host sends the answer back as `answer`, not as a request; a custom editor's dialog that names a document `handle` is answered as [input on that document](#dialogs-for-a-document). `Context::show` sends a dialog during a request and `Notifier::show` from another thread. During a request, `Context::progress(title, percent, cancellable)` shows the title (up to 128 bytes) and an optional percentage in the status bar, at most 10 updates per second; the SDK and the host drop faster ones. A cancellable item has a × that sends `cancel` for that request. The item disappears when the request is answered, fails or the session stops, and dialogs of a stopped session close without an answer.
-7. **End.** `shutdown` asks the process to exit. The host kills it after a short grace period and reaps it. After a crash, a protocol violation or an incompatible handshake, all waiting requests fail. The session stays stopped until the extension is disabled and enabled again or updated. The host never restarts it automatically and never repeats a request.
+7. **Dialogs and progress.** At any time the process can send `dialog` with the same [dialog types](#dialogs) as commands. The host sends the answer back as `answer`, not as a request; a custom editor's dialog that names a document `handle` is answered as [input on that document](#dialogs-for-a-document). `Context::show` sends a dialog during a request and `Notifier::show` from another thread. During a request, `Context::progress(title, percent, cancellable)` shows the title (up to 128 bytes) and an optional percentage in the status bar, at most 10 updates per second; the SDK and the host drop faster ones. A cancellable item has a × that sends `cancel` for that request. The item disappears when the request is answered, fails or the session stops, and dialogs of a stopped session close without an answer.
+8. **End.** `shutdown` asks the process to exit. The host kills it after a short grace period and reaps it. After a crash, a protocol violation or an incompatible handshake, all waiting requests fail. The session stays stopped until the extension is disabled and enabled again or updated. The host never restarts it automatically and never repeats a request.
 
 [Word Session](../crates/creso-extension-api/examples/word_session/main.rs) is a complete example that keeps text per handle. Run its tests with `cargo test --locked -p creso-extension-api --example word_session`.
 
@@ -310,7 +317,7 @@ A new session first receives `Visibility` for each visible view, plus the curren
 
 ### Panels
 
-A view with `kind = "panel"` fills the sidebar with a header, a searchable list, a detail section and a form. The package sends a bounded data model; CresoEdit draws it, handles focus, theme and keyboard, and sends back what the user does. There is no bottom dock: the sidebar covers lists, details and forms, and the panel shares its button column with trees. Try [Data Browser](../crates/creso-extension-api/examples/data_browser/main.rs), with its [manifest](../crates/creso-extension-api/examples/data_browser/extension.toml): a panel of a million synthetic records and a second one with a task form.
+**After v3.1.0.** A view with `kind = "panel"` fills the sidebar with a header, a searchable list, a detail section and a form. The package sends a bounded data model; CresoEdit draws it, handles focus, theme and keyboard, and sends back what the user does. There is no bottom dock: the sidebar covers lists, details and forms, and the panel shares its button column with trees. Try [Data Browser](../crates/creso-extension-api/examples/data_browser/main.rs), with its [manifest](../crates/creso-extension-api/examples/data_browser/extension.toml): a panel of a million synthetic records and a second one with a task form.
 
 ```sh
 cargo build --locked -p creso-extension-api --example data_browser
@@ -375,6 +382,8 @@ Files with a matching extension open in the first default editor; files that loo
 | `editor.reload` | none; the file changed on disk and the tab has no edits | `Layout` |
 | `editor.restore` | `RestoreParams { steps }` on a fresh handle, only for editors supporting recovery | `Layout` |
 | `editor.tile` | `TileParams { page, scale, x, y, width, height, path }`, only for [canvas editors](#canvas-editors) | `Tile { format }` |
+
+**Widths.** A column's `width`, its `gap` and the `Layout`'s `row_header_width` count characters of the editor font (a monospace font, so a width of 10 is as wide as ten characters). The header column adds one more character of space. A `row_header_width` of `0` hides the row header.
 
 CresoEdit asks only for the rows on screen, in pages of 64, and caches up to 48 pages, so a document may have millions of rows. After an `Effect` with `changed`, it drops the cached rows that changed and asks again. Inputs are sent one at a time, in order, with the selection at that moment.
 
@@ -545,7 +554,7 @@ A set with `command` names one of the package's `[[commands]]`: clicking one of 
 
 ## Color themes
 
-A package with `kind = "theme"` adds color themes and no code: there is no executable, no process, and no `platform`. The archive holds `extension.toml` and the theme files it lists, nothing else:
+**After v3.1.0.** A package with `kind = "theme"` adds color themes and no code: there is no executable, no process, and no `platform`. The archive holds `extension.toml` and the theme files it lists, nothing else:
 
 ```toml
 id = "your-name.night-themes"

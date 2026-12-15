@@ -74,7 +74,7 @@ It covers the remote branches on `origin` and your local branches. It keeps `mai
 
 ## Build a release locally
 
-Commit the workspace version bump, lockfile, and versioned changelog entry on `main`. Rename **Unreleased** to the version and open it with a `### Highlights` section: 3–5 short bullets on what users will notice most, above the detailed entries (an optional `### Note from the maintainer` may come first). The GitHub release notes are this section, and the release script refuses a version without Highlights. Run the checks, then tag and push the release commit:
+Commit the workspace version bump, lockfile, and versioned changelog entry on `main`. Rename **Unreleased** to the version and open it with a `### Highlights` section: 3–5 short bullets on what users will notice most, above the detailed entries (an optional `### Note from the maintainer` may come first). The GitHub release notes are this section, and the release script refuses a version without Highlights. In the same commit, move the SDK tag of the extension template to the new version (`tag` in `crates/creso-extension-api/template/Cargo.toml`, `CRESOEDIT_REF` in its release workflow, and the tag in its README and in `docs/extension-api.md`; `scripts/check-extension-template.py` fails when they differ), and remove the **After vX.Y.Z** marks in `docs/extension-api.md` for features the release contains. Run the checks, then tag and push the release commit:
 
 ```bash
 tag=v1.2.0

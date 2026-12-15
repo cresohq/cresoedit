@@ -119,6 +119,10 @@ lint_sources() {
     python3 -I scripts/test-extension-releases.py
     python3 -I scripts/extensions-to-release.py --check
 
+    echo "==> Checking the extension template against the documented SDK"
+    python3 -I scripts/test-extension-template.py
+    python3 -I scripts/check-extension-template.py
+
     echo "==> Checking GitHub workflow permissions and runners"
     python3 -I scripts/test-workflows.py
 

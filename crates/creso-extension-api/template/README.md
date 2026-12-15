@@ -18,6 +18,21 @@ Copy this folder into a new repository (it is self-contained), then:
 5. Open **··· → Show Log** on the extension to see what it wrote to stderr and its recent errors,
    crashes, and timeouts.
 
+## Package it yourself
+
+The release workflow does this for you. To build a ZIP on your own machine, download the packager
+for the same tag as the `creso-extension-api` dependency (no checkout of CresoEdit needed; it
+needs Python 3.11 or newer):
+
+```sh
+cargo build --release
+curl -fsSLO https://raw.githubusercontent.com/cresohq/cresoedit/v3.1.0/scripts/package-addon.py
+python3 package-addon.py extension.toml packages --native target/release/creso-hello
+```
+
+Then use **Extensions → Install Trusted Native ZIP…**. The packager sets `platform` in the ZIP to
+your machine; the value in `extension.toml` only matters for the ZIP, never for a folder you load.
+
 ## Publish a release
 
 Set `version` in `extension.toml`, commit, and push a matching tag:
