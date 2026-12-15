@@ -129,7 +129,7 @@ pub struct StashEntry {
 }
 
 /// Options for [`crate::GitRepo::pull_with_options`], matching VS Code / Cursor `git pull`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PullOptions {
     /// `Some(true)` passes `-r`, `Some(false)` passes `--no-rebase`, `None` respects Git config.
     pub rebase: Option<bool>,
@@ -143,20 +143,8 @@ pub struct PullOptions {
     pub branch: Option<String>,
 }
 
-impl Default for PullOptions {
-    fn default() -> Self {
-        Self {
-            rebase: None,
-            auto_stash: false,
-            tags: true,
-            remote: None,
-            branch: None,
-        }
-    }
-}
-
 /// Options for [`crate::GitRepo::sync_with_options`], matching VS Code / Cursor Sync.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[expect(
     clippy::struct_excessive_bools,
     reason = "Independent orthogonal git pull/push CLI flags (--autostash, --tags, --follow-tags, fetch_on_pull)"
@@ -172,18 +160,6 @@ pub struct SyncOptions {
     pub follow_tags: bool,
     /// Run `git fetch --all` before pulling.
     pub fetch_on_pull: bool,
-}
-
-impl Default for SyncOptions {
-    fn default() -> Self {
-        Self {
-            rebase: None,
-            auto_stash: false,
-            pull_tags: true,
-            follow_tags: false,
-            fetch_on_pull: false,
-        }
-    }
 }
 
 /// Force-push mode for [`crate::GitRepo::push_with_options`].

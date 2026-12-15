@@ -5,7 +5,7 @@ fn defaults_match_vscode_cursor_conventions() {
     let settings = GitSettings::default();
     assert!(!settings.rebase_when_sync);
     assert!(!settings.auto_stash);
-    assert!(settings.pull_tags);
+    assert!(!settings.pull_tags);
     assert!(settings.confirm_sync);
     assert!(!settings.enable_smart_commit);
     assert!(settings.suggest_smart_commit);
@@ -27,7 +27,7 @@ fn partial_toml_deserializes_with_defaults() -> Result<(), toml::de::Error> {
     assert!(parsed.auto_stash);
     assert!(!parsed.confirm_sync);
     assert_eq!(parsed.post_commit_command, PostCommitCommand::Sync);
-    assert!(parsed.pull_tags);
+    assert!(!parsed.pull_tags);
     assert!(parsed.suggest_smart_commit);
     assert!(parsed.enable_status_bar_sync);
     assert!(parsed.inline_blame);

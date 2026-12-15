@@ -19,6 +19,7 @@ announcement start with these bullets.
 - New: Extension packages can add color themes. A theme package (`kind = "theme"`) holds theme JSON files in the format of the built-in themes and no code. Its themes appear in the theme picker next to the built-in ones, marked **Extension**, and disappear again when you disable or remove the package; a selected theme then falls back to the default. See [Color themes](docs/extension-api.md#color-themes).
 - Faster typing and table edits with extensions: a changed extension status label redraws only the status bar, and editing cells leaves unrelated sidebar and agent views cached.
 - Extension panels can open project files, switch an open tab of their own custom editor (for example to another table), and show query results as a table or monospace text in the detail section. The Data Browser example has a Query panel that does all three.
+- Git: Pulling no longer fails with a "Tag Conflict" error when a local tag differs from the remote one. Pull now retries without `--tags`, and fetching tags on pull is off by default.
 
 ## 3.1.0
 

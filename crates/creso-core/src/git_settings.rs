@@ -75,7 +75,7 @@ impl Default for GitSettings {
             auto_stash: false,
             fetch_on_pull: false,
             prune_on_fetch: false,
-            pull_tags: true,
+            pull_tags: false,
             follow_tags_when_sync: false,
             confirm_sync: true,
             enable_smart_commit: false,

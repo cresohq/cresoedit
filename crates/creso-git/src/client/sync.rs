@@ -119,7 +119,15 @@ impl GitRepo {
             }
         }
 
-        let stdout = self.run_git_network(&args)?;
+        let stdout = match self.run_git_network(&args) {
+            Ok(stdout) => stdout,
+            // A diverged local tag only breaks `--tags`; the plain pull still succeeds.
+            Err(err) if options.tags && err.code() == GitErrorCode::TagConflict => {
+                args.retain(|arg| *arg != "--tags");
+                self.run_git_network(&args)?
+            }
+            Err(err) => return Err(err),
+        };
         Ok(String::from_utf8_lossy(&stdout).trim().to_owned())
     }
 
@@ -378,3 +386,6 @@ fn sync_branch_changed() -> GitError {
         GitErrorCode::Unknown,
     )
 }
+
+#[cfg(test)]
+mod tests;
