@@ -1,6 +1,6 @@
 //! Negotiates the general extension API (`kind = "extension"`) per extension.
 //!
-//! The general extension API is stable from [`FIRST_STABLE_EXTENSION_API`] (version 1) under the
+//! The general extension API is stable from version 1 (`FIRST_STABLE_EXTENSION_API`) under the
 //! **N-1 rule**: a breaking change bumps `extension::VERSION`, keeps one adapter and fixtures
 //! (`fixtures/v<N>/`) for `VERSION - 1`, and deletes any older adapter (`OLDEST_EXTENSION_API`
 //! advances to `VERSION - 1`). Extensions built for the current version take the direct path.
@@ -23,7 +23,7 @@ pub(crate) mod session;
 pub(crate) const FIRST_STABLE_EXTENSION_API: u32 = 1;
 
 /// Oldest general extension API version this CresoEdit still runs (N-1 rule: `VERSION - 1`,
-/// floored at [`FIRST_STABLE_EXTENSION_API`]).
+/// floored at version 1).
 pub const OLDEST_EXTENSION_API: u32 = if VERSION > FIRST_STABLE_EXTENSION_API {
     VERSION - 1
 } else {
