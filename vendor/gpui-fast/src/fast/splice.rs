@@ -22,7 +22,6 @@
 //! was placed as an entity or an `AnyView`, and [`Rebuild`] what it inherited.
 
 use crate::fast::dependencies::RenderDependencies;
-use crate::fast::layers::invalidate::read_an_offset;
 use crate::fast::retained::{EnclosingRetained, OpenPaint};
 use crate::fast::retained::{
     PaintStatus, RetainedLayout, RetainedSubtree, ViewLayoutState, ViewPrepaint, ViewPrepaintState,
@@ -117,6 +116,104 @@ impl Window {
             cached_style: cached_style.cloned(),
         })
     }
+}
+
+/// CresoEdit patch: drops from `dependencies`, those of the spliced view
+/// `records[previous]` as of last frame, every state that changed since it
+/// was read and that only the views built again in the gaps read
+/// (`is_gap` tells their records). The union with what the gaps read this
+/// frame adds such a state back as it is now.
+///
+/// Without this the union keeps the version read last frame: the view
+/// around a list that was scrolled and built again (a scroll handle told to
+/// scroll to an item, then notified) would be built again in full the next
+/// time it is reached, although everything in it is up to date. A state the
+/// view read itself, or a nested view that is copied read, stays as it was
+/// read, so that its change is still seen.
+fn forget_states_read_only_in_gaps(
+    dependencies: &mut RenderDependencies,
+    records: &[RetainedSubtree],
+    previous: usize,
+    is_gap: impl Fn(usize) -> bool,
+) {
+    let changed = |(version, read_at): &(crate::fast::dependencies::StateVersion, u64)| {
+        version.get() != *read_at
+    };
+    let has_changed_state = dependencies.states.iter().any(changed);
+    let record = &records[previous];
+    if has_changed_state {
+        let mut read_outside: FxHashSet<usize> = record
+            .own_dependencies
+            .states
+            .iter()
+            .map(|(version, _)| version.id())
+            .collect();
+        let mut index = previous + 1;
+        while index <= previous + record.nested {
+            let nested = &records[index];
+            if !is_gap(index) {
+                read_outside.extend(
+                    nested
+                        .dependencies
+                        .states
+                        .iter()
+                        .map(|(version, _)| version.id()),
+                );
+            }
+            index += nested.nested + 1;
+        }
+        dependencies.states = dependencies
+            .states
+            .iter()
+            .filter(|state| !changed(state) || read_outside.contains(&state.0.id()))
+            .cloned()
+            .collect();
+    }
+    // CresoEdit patch: same for offset reads, so a spliced ancestor takes the fresh
+    // offset version read by its rebuilt gaps instead of keeping last frame's.
+    if dependencies.offset_reads.has_changed() {
+        let mut offset_outside: FxHashSet<usize> =
+            record.own_dependencies.offset_reads.ids().collect();
+        let mut index = previous + 1;
+        while index <= previous + record.nested {
+            let nested = &records[index];
+            if !is_gap(index) {
+                offset_outside.extend(nested.dependencies.offset_reads.ids());
+            }
+            index += nested.nested + 1;
+        }
+        dependencies
+            .offset_reads
+            .forget_changed_unless(|id| offset_outside.contains(&id));
+    }
+}
+
+/// CresoEdit patch: replays the dependencies of a spliced subtree into any
+/// enclosing dependency recording, replacing state and offset versions read
+/// only inside rebuilt gaps with the fresh versions read by those gaps.
+fn replay_spliced_dependencies(
+    records: &[RetainedSubtree],
+    previous: usize,
+    gaps: &[Gap],
+    cx: &mut App,
+) {
+    let raw = &records[previous].dependencies;
+    let has_changed_state = raw
+        .states
+        .iter()
+        .any(|(version, read_at)| version.get() != *read_at);
+    if !has_changed_state && !raw.offset_reads.has_changed() {
+        cx.replay_dependencies(raw);
+        return;
+    }
+    let mut cleaned = raw.clone();
+    forget_states_read_only_in_gaps(&mut cleaned, records, previous, |index| {
+        gaps.iter().any(|gap| gap.record == index)
+    });
+    for gap in gaps {
+        cleaned = cleaned.union(&gap.dependencies);
+    }
+    cx.replay_dependencies(&cleaned);
 }
 
 /// A nested view built again inside a view drawn from last frame, drawn the
@@ -337,12 +434,13 @@ impl Window {
         let records = &self.rendered_frame.retained.records;
         let record = &records[previous];
         let layout = record.layout.as_ref()?;
-        // A rebuilt gap can change an offset after gap selection. Let
-        // ordinary drawing check each view's reads when it tries to reuse it.
-        if read_an_offset(&record.dependencies)
-            || layout.rem_size != self.rem_size()
+        // CresoEdit patch: allow splicing views whose descendants read scroll offsets
+        // (virtually every real window); check `own_dependencies` here and verify after
+        // laying out gaps that no gap mutated an offset read outside the gaps.
+        if layout.rem_size != self.rem_size()
             || layout.text_style != self.text_style()
             || cx.dependencies_changed(&record.own_dependencies, self.inside_notified_view())
+            || crate::fast::layers::invalidate::offset_read_changed(self, &record.own_dependencies)
             || !self.hovers_unchanged(&record.own_hovers)
         {
             return None;
@@ -445,7 +543,10 @@ impl Window {
                 }
             }
         }
-        if !same_roots || self.fonts_stale() {
+        if !same_roots
+            || self.fonts_stale()
+            || self.offset_read_outside_gaps_changed(previous, &built)
+        {
             // The view around them is built after all; the views built so
             // far are taken over by their elements there, not built twice.
             self.layout_engine.as_mut().unwrap().release_kept(&kept);
@@ -456,7 +557,7 @@ impl Window {
         self.next_frame
             .accessed_element_states
             .extend(element_states.iter().cloned());
-        cx.replay_dependencies(&self.rendered_frame.retained.records[previous].dependencies);
+        replay_spliced_dependencies(&self.rendered_frame.retained.records, previous, &built, cx);
         let held = if unchanged {
             Vec::new()
         } else {
@@ -529,8 +630,10 @@ impl Window {
         }
         let records = &self.rendered_frame.retained.records;
         let record = &records[previous];
-        if read_an_offset(&record.dependencies)
-            || cx.notified_dependencies_changed(&record.own_dependencies)
+        // CresoEdit patch: allow splicing cached views whose descendants read scroll
+        // offsets; verify after building gaps that no offset read outside the gaps moved.
+        if cx.notified_dependencies_changed(&record.own_dependencies)
+            || crate::fast::layers::invalidate::offset_read_changed(self, &record.own_dependencies)
             || !self.hovers_unchanged(&record.own_hovers)
         {
             return None;
@@ -575,9 +678,15 @@ impl Window {
             .into_iter()
             .map(|gap| self.cached_gap(gap, cx))
             .collect::<Option<Vec<_>>>()?;
+        // CresoEdit patch: abort the splice if a rebuilt gap changed an offset read
+        // outside the gaps, stashing the gaps so ordinary drawing reuses them.
+        if self.offset_read_outside_gaps_changed(previous, &gaps) {
+            self.stash_gaps(gaps);
+            return None;
+        }
         // As in `splice_layout`: keep the reused parts' reads in the window's
         // entity subscriptions and in any enclosing dependency recording.
-        cx.replay_dependencies(&self.rendered_frame.retained.records[previous].dependencies);
+        replay_spliced_dependencies(&self.rendered_frame.retained.records, previous, &gaps, cx);
         Some(Splice {
             previous,
             entity_updates,
@@ -585,6 +694,27 @@ impl Window {
             layout,
             held: Vec::new(),
         })
+    }
+
+    /// CresoEdit patch: whether any scroll offset read by `previous` itself or by any
+    /// non-gap descendant inside `previous` has changed (e.g. written while building a gap).
+    fn offset_read_outside_gaps_changed(&self, previous: usize, gaps: &[Gap]) -> bool {
+        let records = &self.rendered_frame.retained.records;
+        let record = &records[previous];
+        if crate::fast::layers::invalidate::offset_read_changed(self, &record.own_dependencies) {
+            return true;
+        }
+        let mut index = previous + 1;
+        while index <= previous + record.nested {
+            let nested = &records[index];
+            if !gaps.iter().any(|gap| gap.record == index)
+                && crate::fast::layers::invalidate::offset_read_changed(self, &nested.dependencies)
+            {
+                return true;
+            }
+            index += nested.nested + 1;
+        }
+        false
     }
 
     /// Whether last frame's view `nested`, inside a view being drawn around
@@ -948,6 +1078,18 @@ impl Window {
             .written_up_to(writes_now);
         // Advance only the aggregate; each view keeps its own read checkpoint.
         dependencies.updates = entity_updates;
+        // CresoEdit patch: a state only the gaps read is as they read it now.
+        forget_states_read_only_in_gaps(
+            &mut dependencies,
+            &self.rendered_frame.retained.records,
+            previous,
+            |record| {
+                gaps.iter().any(|gap| gap.record == record)
+                    && target
+                        .by_id
+                        .contains_key(&self.rendered_frame.retained.records[record].id)
+            },
+        );
         for gap in &gaps {
             let gap_id = &self.rendered_frame.retained.records[gap.record].id;
             if let Some(&gap_index) = target.by_id.get(gap_id) {
@@ -1174,9 +1316,11 @@ impl Window {
         self.retained_state.open_paints.pop();
         self.retained_state.subtree_stack.pop();
 
-        // As for a view drawn from last frame, a hover found changed only now
-        // builds it on the next frame.
-        if !(self.hovers_unchanged(&own_hovers) && self.hovers_unchanged(&copied_hovers)) {
+        // As for a view drawn from last frame, a hover or an offset read outside the
+        // gaps found changed only now builds it on the next frame.
+        if !(self.hovers_unchanged(&own_hovers) && self.hovers_unchanged(&copied_hovers))
+            || self.offset_read_outside_gaps_changed(*previous, gaps)
+        {
             self.retained_state
                 .subtrees_dirty_next_frame
                 .extend(self.retained_state.subtree_stack.iter().cloned());

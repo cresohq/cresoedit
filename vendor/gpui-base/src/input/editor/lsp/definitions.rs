@@ -1,6 +1,7 @@
 use anyhow::Result;
 use gpui::{
-    App, Context, HighlightStyle, Hitbox, MouseDownEvent, Task, UnderlineStyle, Window, px,
+    App, Context, HighlightStyle, Hitbox, MouseButton, MouseDownEvent, Task, UnderlineStyle,
+    Window, px,
 };
 use ropey::Rope;
 use std::{ops::Range, rc::Rc};
@@ -11,6 +12,16 @@ use crate::input::{EditorMode, GoToDefinition, InputBaseState, RopeExt};
 ///
 /// https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/#textDocument_definition
 pub trait DefinitionProvider {
+    // CresoEdit patch: resolve local links at the click offset without a hover lookup.
+    /// Returns a destination that can be resolved synchronously during a modifier-click.
+    fn immediate_definition(
+        &self,
+        _text: &Rope,
+        _offset: usize,
+    ) -> Option<lsp_types::LocationLink> {
+        None
+    }
+
     /// textDocument/definition
     ///
     /// https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/#textDocument_definition
@@ -59,6 +70,7 @@ impl InputBaseState<EditorMode> {
     pub(crate) fn handle_hover_definition(
         &mut self,
         offset: usize,
+        show_tooltip: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -70,7 +82,6 @@ impl InputBaseState<EditorMode> {
             return;
         }
 
-        // Currently not implemented.
         let task = provider.definitions(&self.text, offset, window, cx);
         let mut symbol_range = self.text.word_range(offset).unwrap_or(offset..offset);
         let editor = cx.entity();
@@ -78,6 +89,19 @@ impl InputBaseState<EditorMode> {
             let locations = task.await?;
 
             _ = editor.update(cx, |editor, cx| {
+                // CresoEdit patch: links can show their compact hint and definition highlight together.
+                let tooltip = if show_tooltip {
+                    locations.first().and_then(|location| {
+                        editor
+                            .extras
+                            .lsp
+                            .hover_provider
+                            .as_ref()?
+                            .definition_hover_tooltip(location, cx)
+                    })
+                } else {
+                    None
+                };
                 if locations.is_empty() {
                     editor.extras.hover_definition.clear();
                 } else {
@@ -92,9 +116,13 @@ impl InputBaseState<EditorMode> {
                     editor
                         .extras
                         .hover_definition
-                        .update(symbol_range.clone(), locations.clone());
+                        .update(symbol_range.clone(), locations);
                 }
-                cx.notify();
+                if tooltip.is_some() || (show_tooltip && editor.hover_tooltip().is_some()) {
+                    editor.apply_hover_result(tooltip, symbol_range, true, cx);
+                } else {
+                    cx.notify();
+                }
             });
 
             Ok(())
@@ -147,6 +175,20 @@ impl InputBaseState<EditorMode> {
         let modifiers = super::pointer_modifiers(event.modifiers, window);
         if !modifiers.secondary(cx) || modifiers.alt {
             return false;
+        }
+
+        // CresoEdit patch: use the clicked text even if the pointer was moved and clicked before
+        // the hover request completed. A handled click returns before moving the caret.
+        if event.button == MouseButton::Left
+            && let Some(location) = self
+                .extras
+                .lsp
+                .definition_provider
+                .as_ref()
+                .and_then(|provider| provider.immediate_definition(&self.text, offset))
+        {
+            self.go_to_definition(&location, window, cx);
+            return true;
         }
 
         if self.extras.hover_definition.is_empty() {

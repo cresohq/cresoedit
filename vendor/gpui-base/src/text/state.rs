@@ -43,9 +43,14 @@ use crate::{
 const CONTEXT: &'static str = "TextView";
 // Keep coalescing bounded so sustained streams still render intermediate updates.
 const MAX_COALESCED_UPDATES_PER_PARSE: usize = 64;
-// Preserve exact first-layout height for small documents while bounding the
-// amount of source parsed synchronously on the UI thread.
-const MAX_SYNC_FULL_REPLACE_BYTES: usize = 4 * 1024;
+/// The largest text a full replacement parses synchronously, so its first
+/// layout has the exact height. Larger text is parsed on the background
+/// executor and lays out empty until that parse lands
+/// ([`TextViewState::is_parsing`]).
+///
+/// CresoEdit patch: public, so a host can tell which documents measure short
+/// at first.
+pub const MAX_SYNC_FULL_REPLACE_BYTES: usize = 4 * 1024;
 // Repaint a streamed fade at about 30 fps, not at the display refresh rate.
 const STREAM_FADE_TICK: Duration = Duration::from_millis(33);
 

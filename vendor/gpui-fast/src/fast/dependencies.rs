@@ -166,6 +166,8 @@ pub(crate) mod ambient {
     /// The modifier keys and caps lock: [`crate::Window::modifiers`] and
     /// [`crate::Window::capslock`].
     pub(crate) struct Keys;
+    /// CresoEdit patch: which element is focused: [`crate::Window::focused`].
+    pub(crate) struct Focus;
 }
 
 /// A window's handle on the app's dependency recording, so that reading the
@@ -174,6 +176,7 @@ pub(crate) mod ambient {
 #[derive(Clone)]
 pub(crate) struct AmbientReads {
     globals: Rc<RefCell<Vec<TypeId>>>,
+    states: Rc<RefCell<Vec<(StateVersion, u64)>>>,
     recordings: Rc<Cell<usize>>,
 }
 
@@ -185,6 +188,38 @@ impl AmbientReads {
         if self.recordings.get() > 0 {
             self.globals.borrow_mut().push(TypeId::of::<T>());
         }
+    }
+
+    /// CresoEdit patch: whether any dependency recording is open.
+    #[inline(always)]
+    pub(crate) fn is_recording(&self) -> bool {
+        self.recordings.get() > 0
+    }
+
+    /// CresoEdit patch: records a versioned state read without needing `&App`.
+    #[inline]
+    pub(crate) fn note_state(&self, version: &StateVersion) {
+        if self.recordings.get() > 0 {
+            self.states
+                .borrow_mut()
+                .push((version.clone(), version.get()));
+        }
+    }
+}
+
+/// CresoEdit patch: notes that the window's focused handle was read.
+#[inline(always)]
+pub(crate) fn read_focus(window: &crate::Window) {
+    window.retained_state.ambient_reads.note::<ambient::Focus>();
+}
+
+/// CresoEdit patch: notes that whether `id` is focused (or contains focus) was read.
+#[inline]
+pub(crate) fn read_focus_id(window: &crate::Window, id: crate::FocusId) {
+    let ambient = &window.retained_state.ambient_reads;
+    if ambient.is_recording() {
+        let version = window.retained_state.focus_version(id);
+        ambient.note_state(&version);
     }
 }
 
@@ -239,6 +274,7 @@ impl App {
     pub(crate) fn ambient_reads(&self) -> AmbientReads {
         AmbientReads {
             globals: self.dependencies.global_read_log.clone(),
+            states: self.dependencies.state_read_log.clone(),
             recordings: self.entities.access_log.recordings.clone(),
         }
     }
@@ -1069,6 +1105,11 @@ impl StateVersion {
     /// What tells this state apart from any other while it lives.
     pub(crate) fn id(&self) -> usize {
         self.ptr() as usize
+    }
+
+    /// CresoEdit patch: whether no retained subtree still depends on this version.
+    pub(crate) fn is_unshared(&self) -> bool {
+        Rc::strong_count(&self.0) == 1
     }
 }
 

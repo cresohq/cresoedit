@@ -77,6 +77,18 @@ impl LayoutMode {
         }
     }
 
+    /// CresoEdit patch: guide step in columns, the tab size unless set.
+    #[inline]
+    pub(super) fn indent_guide_size(&self) -> usize {
+        match self {
+            LayoutMode::CodeEditor {
+                indent_guide_size: Some(size),
+                ..
+            } => *size,
+            _ => self.tab_size().tab_size,
+        }
+    }
+
     #[inline]
     pub(super) fn tab_size(&self) -> TabSize {
         match self {
@@ -127,7 +139,8 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
         }
 
         let tab_size = state.mode.tab_size();
-        let width = tab_size.tab_size;
+        // CresoEdit patch: follow optional indent_guide_size override.
+        let width = state.mode.indent_guide_size();
         let (Some(&first), Some(&last)) = (
             last_layout.visible_buffer_lines.first(),
             last_layout.visible_buffer_lines.last(),
@@ -231,6 +244,37 @@ impl InputBaseState<crate::input::EditorMode> {
             *l = indent_guides;
         }
         cx.notify();
+    }
+
+    /// CresoEdit patch: whether indent guides are shown.
+    pub fn indent_guides_enabled(&self) -> bool {
+        self.mode.has_indent_guides()
+    }
+
+    /// CresoEdit patch: set the guide step in columns (the file's
+    /// indentation width); `None` falls back to the tab size.
+    pub fn indent_guide_size(mut self, size: Option<usize>) -> Self {
+        if let LayoutMode::CodeEditor {
+            indent_guide_size, ..
+        } = &mut self.mode
+        {
+            *indent_guide_size = size.filter(|size| *size > 0);
+        }
+        self
+    }
+
+    /// CresoEdit patch: change the guide step at runtime. Notifies only when
+    /// the value changes.
+    pub fn set_indent_guide_size(&mut self, size: Option<usize>, cx: &mut Context<Self>) {
+        let size = size.filter(|size| *size > 0);
+        if let LayoutMode::CodeEditor {
+            indent_guide_size, ..
+        } = &mut self.mode
+            && *indent_guide_size != size
+        {
+            *indent_guide_size = size;
+            cx.notify();
+        }
     }
 }
 

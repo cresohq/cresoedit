@@ -124,13 +124,15 @@ optional = true
 [target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.futures]
 version = "0.3.34"
 
+# CresoEdit patch: exact version, released in lockstep with the vendored core.
 [target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.gpui]
-version = "^0.1.23"
+version = "=0.1.23"
 default-features = false
 package = "gpui-fast"
 
+# CresoEdit patch: exact version, released in lockstep with the vendored core.
 [target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.gpui_renderer_wgpu]
-version = "^0.1.23"
+version = "=0.1.23"
 features = ["font-kit"]
 optional = true
 package = "gpui-fast-wgpu"

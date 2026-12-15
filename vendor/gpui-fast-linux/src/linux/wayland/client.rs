@@ -79,6 +79,9 @@ use wayland_protocols::{
     xdg::dialog::v1::client::xdg_dialog_v1::XdgDialogV1,
 };
 use wayland_protocols_plasma::blur::client::{org_kde_kwin_blur, org_kde_kwin_blur_manager};
+// CresoEdit patch: keyboard shortcuts inhibit.
+use super::shortcuts_inhibit::{self, ShortcutsInhibitor};
+use wayland_protocols::wp::keyboard_shortcuts_inhibit::zv1::client::zwp_keyboard_shortcuts_inhibit_manager_v1::ZwpKeyboardShortcutsInhibitManagerV1;
 use wayland_protocols_wlr::layer_shell::v1::client::{zwlr_layer_shell_v1, zwlr_layer_surface_v1};
 use xkbcommon::xkb::ffi::XKB_KEYMAP_FORMAT_TEXT_V1;
 use xkbcommon::xkb::{self, KEYMAP_COMPILE_NO_FLAGS, Keycode};
@@ -266,6 +269,8 @@ pub(crate) struct Globals {
     pub(crate) gesture_manager: Option<zwp_pointer_gestures_v1::ZwpPointerGesturesV1>,
     pub(crate) dialog: Option<xdg_wm_dialog_v1::XdgWmDialogV1>,
     pub(crate) system_bell: Option<xdg_system_bell_v1::XdgSystemBellV1>,
+    // CresoEdit patch: keyboard shortcuts inhibit.
+    pub(crate) keyboard_shortcuts_inhibit_manager: Option<ZwpKeyboardShortcutsInhibitManagerV1>,
     pub(crate) executor: ForegroundExecutor,
     pub(crate) frame_ping: Ping,
 }
@@ -318,6 +323,7 @@ impl Globals {
             gesture_manager: globals.bind(&qh, 1..=3, ()).ok(),
             dialog: globals.bind(&qh, dialog_v..=dialog_v, ()).ok(),
             system_bell: globals.bind(&qh, 1..=1, ()).ok(),
+            keyboard_shortcuts_inhibit_manager: globals.bind(&qh, 1..=1, ()).ok(),
             executor,
             qh,
             frame_ping,
@@ -425,6 +431,8 @@ pub(crate) struct WaylandClientState {
     registrations: Vec<RegistrationToken>,
     common: Rc<RefCell<LinuxCommon>>,
     ime_enabled: Option<bool>,
+    // CresoEdit patch: keyboard shortcuts inhibit.
+    shortcuts_inhibitor: ShortcutsInhibitor,
 }
 
 struct DragState<DataOffer = wl_data_offer::WlDataOffer, Window = WaylandWindowStatePtr> {
@@ -566,8 +574,39 @@ pub(crate) enum PendingActivation {
 }
 
 impl WaylandClientState {
+    // CresoEdit patch: keyboard shortcuts inhibit.
+    pub(crate) fn set_shortcuts_inhibit_enabled(&mut self, enabled: bool) {
+        let Self {
+            shortcuts_inhibitor,
+            wl_seat,
+            globals,
+            ..
+        } = self;
+        shortcuts_inhibitor.set_enabled(enabled, wl_seat, &globals.qh);
+    }
+
+    fn shortcuts_inhibit_focus_entered(&mut self, surface: &wl_surface::WlSurface) {
+        let Self {
+            shortcuts_inhibitor,
+            wl_seat,
+            globals,
+            ..
+        } = self;
+        shortcuts_inhibitor.focus_entered(surface, wl_seat, &globals.qh);
+    }
+
+    fn shortcuts_inhibit_focus_left(&mut self, surface_id: &ObjectId) {
+        self.shortcuts_inhibitor.focus_left(surface_id);
+    }
+
     fn consume_startup_activation_token(&mut self, surface: &wl_surface::WlSurface) {
-        let Some(startup_activation_token) = self.startup_activation_token.take() else {
+        // CresoEdit patch: a window opened for a launch that another process handed over uses
+        // that launch's token.
+        let Some(startup_activation_token) = self
+            .startup_activation_token
+            .take()
+            .or_else(crate::linux::external_activation::take_xdg_activation_token)
+        else {
             return;
         };
         let Some(activation) = self.globals.activation.as_ref() else {
@@ -805,6 +844,16 @@ impl WaylandClientStatePtr {
             callback();
             state = client.borrow_mut();
             state.common.borrow_mut().callbacks.keyboard_layout_change = Some(callback);
+        }
+    }
+
+    // CresoEdit patch: keyboard shortcuts inhibit. Called before the surface is destroyed.
+    pub(crate) fn release_shortcuts_inhibitor(&self, surface_id: &ObjectId) {
+        if let Some(client) = self.try_get_client() {
+            client
+                .borrow_mut()
+                .shortcuts_inhibitor
+                .surface_destroyed(surface_id);
         }
     }
 
@@ -1068,6 +1117,10 @@ impl WaylandConnection {
             .map(|primary_selection_manager| primary_selection_manager.get_device(&seat, &qh, ()));
 
         let cursor = Cursor::new(&conn, &globals, 24);
+        // CresoEdit patch: keyboard shortcuts inhibit.
+        let shortcuts_inhibitor =
+            ShortcutsInhibitor::new(globals.keyboard_shortcuts_inhibit_manager.clone());
+        let shortcuts_inhibit_supported = globals.keyboard_shortcuts_inhibit_manager.is_some();
 
         let state = Rc::new(RefCell::new(WaylandClientState {
             serial_tracker: SerialTracker::new(),
@@ -1151,11 +1204,14 @@ impl WaylandConnection {
             },
             registrations: Vec::new(),
             ime_enabled: None,
+            shortcuts_inhibitor,
         }));
 
         // From here on, `Drop` removes whatever was registered if a later step fails.
         let client = Self(state);
         let pointer = WaylandClientStatePtr(Rc::downgrade(&client.0));
+        // CresoEdit patch: keyboard shortcuts inhibit.
+        shortcuts_inhibit::register(pointer.clone(), handle.clone(), shortcuts_inhibit_supported);
 
         client.register_source(
             handle.insert_source(frame_ping_source, {
@@ -1480,6 +1536,8 @@ impl WaylandConnection {
             return;
         };
         if state.mouse_focused_window.is_some() || state.keyboard_focused_window.is_some() {
+            // CresoEdit patch: offer copied files to file managers next to the text.
+            let file_mime_types = crate::linux::file_list::offered_mime_types(&item);
             state.clipboard.set(item);
             let Some(serial) = state.serial_tracker.selection_serial() else {
                 log::warn!(
@@ -1489,7 +1547,7 @@ impl WaylandConnection {
             };
             let data_source = data_device_manager
                 .create_data_source(&state.globals.qh, DataSourceKind::Clipboard);
-            for mime_type in TEXT_MIME_TYPES {
+            for mime_type in file_mime_types.iter().chain(&TEXT_MIME_TYPES) {
                 data_source.offer(mime_type.to_string());
             }
             data_source.offer(state.clipboard.self_mime());
@@ -2071,6 +2129,10 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for WaylandClientStatePtr {
             wl_keyboard::Event::Enter { surface, .. } => {
                 state.keyboard_focused_window = get_window(&mut state, &surface.id());
                 state.enter_token = Some(());
+                // CresoEdit patch: keyboard shortcuts inhibit.
+                if state.keyboard_focused_window.is_some() {
+                    state.shortcuts_inhibit_focus_entered(&surface);
+                }
 
                 if let Some(window) = state.keyboard_focused_window.clone() {
                     drop(state);
@@ -2081,6 +2143,8 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for WaylandClientStatePtr {
                 let keyboard_focused_window = get_window(&mut state, &surface.id());
                 state.keyboard_focused_window = None;
                 state.enter_token.take();
+                // CresoEdit patch: keyboard shortcuts inhibit.
+                state.shortcuts_inhibit_focus_left(&surface.id());
                 // Prevent keyboard events from repeating after opening e.g. a file chooser and closing it quickly
                 state.repeat.current_id += 1;
                 state.restore_cursor_after_hide();

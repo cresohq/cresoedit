@@ -353,21 +353,26 @@ pub(crate) trait ManagedTooltipExt:
             let id = window.with_global_id("managed-tooltip-trigger".into(), |id, _| id.clone());
             // GPUI retains keyed element state for cached subtrees too, and
             // drops it after a frame that no longer contains the trigger.
-            let pointer = window.mouse_position();
-            let (lifetime, moved) =
+            let (lifetime, prev_bounds) =
                 window.with_element_state(&id, |state: Option<TooltipLifetime>, _| {
                     let state = state.unwrap_or_default();
-                    // The tooltip is anchored to the bounds the pointer
-                    // entered, so a trigger that moved away from under it
-                    // contains the pointer before the move, not after.
-                    let moved = state.last_bounds.get().is_some_and(|last| {
-                        last != bounds && (last.contains(&pointer) || bounds.contains(&pointer))
-                    });
-                    state.last_bounds.set(Some(bounds));
-                    ((Rc::downgrade(&state.keep_alive), moved), state)
+                    let prev = state.last_bounds.replace(Some(bounds));
+                    ((Rc::downgrade(&state.keep_alive), prev), state)
                 });
             // A trigger that moves under a resting pointer (a scroll, a
             // reflow) would leave its tooltip behind, so dismiss it instead.
+            // CresoEdit patch: only read `window.mouse_position()` when the
+            // trigger's bounds actually changed. Reading it unconditionally in
+            // prepaint records an `ambient::Pointer` dependency on every
+            // retained or cached view containing a tooltip, rebuilding all of
+            // them whenever the pointer moves.
+            let moved = prev_bounds.is_some_and(|last| {
+                if last == bounds {
+                    return false;
+                }
+                let pointer = window.mouse_position();
+                last.contains(&pointer) || bounds.contains(&pointer)
+            });
             if moved {
                 if let Some(overlay) = WindowState::tooltip_overlay(window, cx) {
                     overlay.update(cx, |overlay, cx| overlay.hide(cx));
