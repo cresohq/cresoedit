@@ -615,7 +615,7 @@ fn image_editor_two_comes_from_the_canvas_section_next_to_the_retired_one() -> R
     let [newest, old] = verified.releases.as_slice() else {
         return Err(AddonError::Invalid("expected both Image Editor releases"));
     };
-    assert_eq!(newest.manifest.version.to_string(), "2.0.0");
+    assert_eq!(newest.manifest.version.to_string(), "2.0.1");
     assert!(newest.manifest.compatible());
     assert!(!old.manifest.compatible(), "1.0.0 is retired");
     // In a list CresoEdit 3.0 reads, it would replace the version 3.0 can still run.
@@ -672,7 +672,7 @@ fn color_picker_two_comes_from_the_language_tool_section_next_to_the_retired_one
     let [newest, old] = verified.releases.as_slice() else {
         return Err(AddonError::Invalid("expected both Color Picker releases"));
     };
-    assert_eq!(newest.manifest.version.to_string(), "2.0.0");
+    assert_eq!(newest.manifest.version.to_string(), "2.0.1");
     assert!(newest.manifest.compatible());
     assert!(
         newest

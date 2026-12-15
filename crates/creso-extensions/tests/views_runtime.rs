@@ -152,7 +152,7 @@ fn panels_page_their_rows_and_report_events() -> TestResult {
     assert!(activation.refresh);
     assert_eq!(
         activation.message.as_deref(),
-        Some(r#"{"row":"3","type":"select"}"#)
+        Some(r#"{"type":"select","row":"3"}"#)
     );
     Ok(())
 }

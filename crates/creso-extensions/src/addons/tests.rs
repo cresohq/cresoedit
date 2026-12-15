@@ -119,7 +119,7 @@ fn unsupported_api_update_preserves_disabled_state() -> Result<(), AddonError> {
     };
     let old = manifest()
         .replace("api_version = 1", "api_version = 999")
-        .replace("2.0.0", "1.0.0");
+        .replace("2.0.1", "1.0.0");
     std::fs::write(
         store.marker(COLOR_PICKER, "zip"),
         archive(&old, Some(("plugin", PROVIDER)))?,
@@ -249,7 +249,7 @@ fn color_picker_one_is_retired_and_gives_way_to_the_bundled_copy() -> Result<(),
     let [addon] = inventory.installed.as_slice() else {
         return Err(AddonError::Invalid("expected the bundled Color Picker"));
     };
-    assert_eq!(addon.manifest.version.to_string(), "2.0.0");
+    assert_eq!(addon.manifest.version.to_string(), "2.0.1");
     assert!(is_color_extension(addon.runtime.as_ref()));
     assert!(installed.exists(), "nothing is deleted");
 

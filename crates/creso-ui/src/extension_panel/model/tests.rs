@@ -54,7 +54,8 @@ fn answers_fill_pages_and_stale_answers_are_dropped() {
     assert!(cache.insert(0, revision, rows(100, PAGE), 400));
     assert_eq!(title(&cache, 3).as_deref(), Some("Row 103"));
     assert_eq!(cache.total(), 400);
-    assert_eq!(cache.missing(0..10), vec![1]);
+    // Page 1 was asked for with the new revision and is still on its way.
+    assert_eq!(cache.missing(0..10), Vec::<usize>::new());
 }
 
 #[test]
