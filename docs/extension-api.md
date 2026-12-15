@@ -167,7 +167,7 @@ The host shows a command in Quick Open, menus and tooltips as `<extension name>:
 
 The initial button label comes from the manifest. `Effect::Status` updates it until the inventory reloads. Labels must be nonempty single lines of at most 48 UTF-8 bytes. The host draws the button. Typing, scrolling and rendering never invoke the extension.
 
-A package with commands and sessions (editors, views, language tools) ships one executable. The host starts it once per command (one envelope on stdin, then end of input) and once per [session](#session-protocol-v1-foundation) (a `hello` line first). Call `extension::run_or_serve(commands, capabilities, service)` from `main`: it reads the first line, serves a session when it is `hello` and otherwise answers the command like `extension::run_with_settings`. See [How the host starts a package](#session-protocol-v1-foundation).
+A package with commands and sessions (editors, views, language tools) ships one executable. The host starts it once per command (one envelope on stdin, then end of input) and once per [session](#session-protocol-v1-foundation) (a `hello` line first). Call `extension::run_or_serve(commands, capabilities, service)` from `main`: it reads the first line, serves a session when it is `hello` and otherwise answers the command like `extension::run_with_settings`. The session section shows the entry point.
 
 ### Menus, conditions and shortcuts
 
