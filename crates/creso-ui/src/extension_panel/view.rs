@@ -62,6 +62,7 @@ pub(crate) struct ExtensionPanel {
     pub(super) cache: PageCache,
     pub(super) query: String,
     pub(super) search: Entity<InputState>,
+    search_placeholder: String,
     /// The row picked by a click or Enter, highlighted until the extension names another.
     pub(super) picked: Option<String>,
     /// The row the arrow keys moved to.
@@ -98,6 +99,7 @@ impl ExtensionPanel {
             cache: PageCache::default(),
             query: String::new(),
             search,
+            search_placeholder: String::new(),
             picked: None,
             cursor: None,
             scroll: UniformListScrollHandle::new(),
@@ -133,10 +135,14 @@ impl ExtensionPanel {
             return;
         };
         self.sync_form(&model, window, cx);
-        let placeholder = model.search.clone().unwrap_or_default();
-        self.search.update(cx, |search, cx| {
-            search.set_placeholder(placeholder, window, cx);
-        });
+        let placeholder = model.search.as_deref().unwrap_or_default();
+        if placeholder != self.search_placeholder {
+            placeholder.clone_into(&mut self.search_placeholder);
+            let owned = self.search_placeholder.clone();
+            self.search.update(cx, |search, cx| {
+                search.set_placeholder(owned, window, cx);
+            });
+        }
     }
 
     fn sync_form(&mut self, model: &PanelModel, window: &mut Window, cx: &mut Context<'_, Self>) {
