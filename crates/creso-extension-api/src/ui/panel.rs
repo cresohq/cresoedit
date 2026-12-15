@@ -28,6 +28,12 @@ pub const MAX_DETAIL_TEXT: usize = 8 * 1024;
 pub const MAX_QUERY: usize = 256;
 /// Longest key-value value in bytes.
 pub const MAX_VALUE: usize = 1024;
+/// Most columns in a detail table.
+pub const MAX_TABLE_COLUMNS: usize = 16;
+/// Most rows in a detail table.
+pub const MAX_TABLE_ROWS: usize = 100;
+/// Longest table cell or column title in bytes.
+pub const MAX_TABLE_CELL: usize = 256;
 
 /// How a row or detail value is emphasised.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -124,9 +130,29 @@ pub struct Detail {
     /// Text of up to [`MAX_DETAIL_TEXT`] bytes; line breaks are kept.
     #[serde(default)]
     pub text: Option<String>,
+    /// Show `text` in a monospace font, so aligned columns and query output stay readable.
+    #[serde(default)]
+    pub mono: bool,
     /// Up to [`MAX_DETAIL_ROWS`] key-value rows.
     #[serde(default)]
     pub rows: Vec<KeyValue>,
+    /// A table below the text and the key-value rows, for example a query result.
+    #[serde(default)]
+    pub table: Option<Table>,
+}
+
+/// A bounded table in the detail section.
+///
+/// At most [`MAX_TABLE_COLUMNS`] columns and [`MAX_TABLE_ROWS`] rows. Cells are single lines of at most [`MAX_TABLE_CELL`] bytes (an empty
+/// cell is allowed); a row may have fewer cells than there are columns.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct Table {
+    /// Column titles, at least one.
+    pub columns: Vec<String>,
+    /// Rows of cell texts.
+    #[serde(default)]
+    pub rows: Vec<Vec<String>>,
 }
 
 /// A form below the detail section. Fields are the fields of [dialogs](crate::dialog).
@@ -319,6 +345,28 @@ impl Detail {
             .any(|row| !line(&row.key, super::MAX_TEXT) || !line(&row.value, MAX_VALUE))
         {
             return Err("invalid detail row");
+        }
+        self.table.as_ref().map_or(Ok(()), Table::validate)
+    }
+}
+
+impl Table {
+    fn validate(&self) -> Result<(), &'static str> {
+        if self.columns.is_empty() || self.columns.len() > MAX_TABLE_COLUMNS {
+            return Err("invalid table columns");
+        }
+        if self.rows.len() > MAX_TABLE_ROWS {
+            return Err("too many table rows");
+        }
+        let cell =
+            |text: &String| text.len() <= MAX_TABLE_CELL && !text.chars().any(char::is_control);
+        if !self.columns.iter().all(cell)
+            || self
+                .rows
+                .iter()
+                .any(|row| row.len() > self.columns.len() || !row.iter().all(cell))
+        {
+            return Err("invalid table cell");
         }
         Ok(())
     }

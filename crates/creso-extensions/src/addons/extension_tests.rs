@@ -395,7 +395,11 @@ fn panel_packages_are_replaced_under_another_id_without_changing_the_app()
             .collect();
         assert_eq!(
             kinds,
-            [("records", ViewKind::Panel), ("tasks", ViewKind::Panel)]
+            [
+                ("records", ViewKind::Panel),
+                ("tasks", ViewKind::Panel),
+                ("query", ViewKind::Panel)
+            ]
         );
         assert_eq!(executable_checksum()?, app);
     }

@@ -137,3 +137,52 @@ fn events_use_a_tagged_wire_format() -> Result<(), serde_json::Error> {
     assert_eq!(model, PanelModel::default());
     Ok(())
 }
+
+#[test]
+fn detail_tables_are_bounded_and_mono_text_is_optional() -> Result<(), serde_json::Error> {
+    let table = |columns: usize, rows: usize, cell: &str| PanelModel {
+        detail: Some(Detail {
+            mono: true,
+            table: Some(Table {
+                columns: (0..columns).map(|index| index.to_string()).collect(),
+                rows: vec![vec![cell.to_owned(); columns]; rows],
+            }),
+            ..Detail::default()
+        }),
+        ..PanelModel::default()
+    };
+    assert!(
+        table(MAX_TABLE_COLUMNS, MAX_TABLE_ROWS, "x")
+            .validate()
+            .is_ok()
+    );
+    assert!(
+        table(MAX_TABLE_COLUMNS, MAX_TABLE_ROWS, "")
+            .validate()
+            .is_ok()
+    );
+    assert!(table(0, 0, "x").validate().is_err());
+    assert!(table(MAX_TABLE_COLUMNS + 1, 1, "x").validate().is_err());
+    assert!(table(2, MAX_TABLE_ROWS + 1, "x").validate().is_err());
+    assert!(table(2, 1, "a\nb").validate().is_err());
+    assert!(
+        table(1, 1, &"x".repeat(MAX_TABLE_CELL + 1))
+            .validate()
+            .is_err()
+    );
+    let wide = PanelModel {
+        detail: Some(Detail {
+            table: Some(Table {
+                columns: vec!["a".into()],
+                rows: vec![vec!["1".into(), "2".into()]],
+            }),
+            ..Detail::default()
+        }),
+        ..PanelModel::default()
+    };
+    assert!(wide.validate().is_err());
+    // A detail section from before tables parses.
+    let old: Detail = serde_json::from_str(r#"{"title":"T","rows":[]}"#)?;
+    assert!(!old.mono && old.table.is_none());
+    Ok(())
+}

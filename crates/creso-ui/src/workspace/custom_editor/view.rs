@@ -139,6 +139,14 @@ impl CustomEditorView {
         }
     }
 
+    pub(crate) fn path(&self) -> &std::path::Path {
+        &self.path
+    }
+
+    pub(crate) const fn is_loaded(&self) -> bool {
+        self.document.is_some()
+    }
+
     pub(crate) fn extension_id(&self) -> &str {
         self.editors.extension_id()
     }

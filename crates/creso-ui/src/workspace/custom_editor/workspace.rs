@@ -61,6 +61,34 @@ pub(crate) fn answer_dialog(
     Ok(())
 }
 
+/// Runs `input` in the open tab of the extension `extension` that shows `path`, for a panel
+/// of that extension. Another extension's tab is never touched.
+///
+/// # Errors
+/// A message for the user when the extension has no such tab, or the tab has not loaded yet.
+pub(crate) fn run_extension_input(
+    ws: &CresoWorkspace,
+    extension: &str,
+    path: &Path,
+    input: creso_extensions::editors::Input,
+    cx: &mut gpui_kit::App,
+) -> Result<(), &'static str> {
+    let view = ws
+        .extensions
+        .custom_editors
+        .views()
+        .find(|view| {
+            let view = view.read(cx);
+            view.extension_id() == extension && view.path() == path
+        })
+        .ok_or("No open tab of this extension shows that file")?;
+    if !view.read(cx).is_loaded() {
+        return Err("The tab is still loading");
+    }
+    view.clone().update(cx, |view, cx| view.send(input, cx));
+    Ok(())
+}
+
 /// Creates the tab's view (the file opens when it is first drawn). `false` when no editor
 /// is available for it; the tab then shows nothing.
 pub(crate) fn attach_view(

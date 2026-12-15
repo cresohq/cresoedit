@@ -4,6 +4,7 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use creso_extension_api::dialog::{Field, FieldKind};
+use creso_extensions::ui::HostAction;
 use creso_extensions::ui::panel::{PanelEvent, PanelModel};
 use creso_extensions::views::LiveViews;
 use gpui_kit::component::input::{InputEvent, InputState, TextareaState};
@@ -32,6 +33,8 @@ pub(crate) enum Output {
     Failed(String),
     /// The extension wants its panel rendered again.
     Refresh,
+    /// The extension asks the host to do something for the user.
+    Host(HostAction),
     /// Escape in an empty search: hand the focus back to the editor.
     Dismiss,
 }
@@ -245,6 +248,9 @@ impl ExtensionPanel {
                 Ok(activation) => {
                     if let Some(message) = activation.message {
                         cx.emit(Output::Message(message));
+                    }
+                    if let Some(action) = activation.action {
+                        cx.emit(Output::Host(action));
                     }
                     if activation.refresh {
                         cx.emit(Output::Refresh);

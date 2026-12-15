@@ -4,14 +4,28 @@
 //! so the extension never builds the whole list. It searches by id, shows the selected record in
 //! the detail section and has a header action that reverses the order. `tasks` is a small list
 //! with a form that adds a task; selecting a task marks it done.
+//!
+//! `query` runs a query from a form and shows the result as a table and a monospace summary. It
+//! drives the editor too: **Open the sample table** opens `sample.browse` in the project through
+//! the host, and running a query switches that tab (if it is open) to the queried table. The tab
+//! is a separate session, so the panel cannot reach it itself: the host routes the action.
+
+mod grid;
+mod query;
+mod tables;
+
+use std::collections::HashMap;
 
 use creso_extension_api::dialog::{Field, FieldKind};
-use creso_extension_api::session::{self, Context, Incoming, Reply, Service};
+use creso_extension_api::editors;
+use creso_extension_api::session::{self, Context, Handle, Incoming, Reply, Service};
 use creso_extension_api::ui::panel::{
     Action, Detail, EventParams, Form, Icon, KeyValue, PanelEvent, PanelModel, Row, Rows,
     RowsParams, Tone,
 };
-use creso_extension_api::ui::{self, Activation, RenderParams, ViewModel, method};
+use creso_extension_api::ui::{
+    self, Activation, Event, EventBatch, RenderParams, ViewModel, method,
+};
 use serde_json::Value;
 
 /// Records in the synthetic data source. Nothing stores them: a record follows from its number.
@@ -33,6 +47,9 @@ struct Browser {
     counted: Option<(String, usize)>,
     tasks: Vec<Task>,
     selected_task: Option<usize>,
+    query: query::Query,
+    /// Open `.browse` tabs, by handle (the `editors` session).
+    grids: HashMap<Handle, grid::Grid>,
 }
 
 fn state(number: u64) -> usize {
@@ -95,6 +112,7 @@ impl Browser {
                     format!("{:06}", number.wrapping_mul(2_654_435_761) % 1_000_000),
                 ),
             ],
+            ..Detail::default()
         });
         PanelModel {
             actions: vec![Action {
@@ -127,6 +145,7 @@ impl Browser {
                     pair("Priority", task.priority.clone()),
                     pair("Done", if task.done { "yes" } else { "no" }.into()),
                 ],
+                ..Detail::default()
             });
         PanelModel {
             actions: vec![Action {
@@ -226,6 +245,7 @@ impl Browser {
         let refresh = |message: Option<&str>| Activation {
             message: message.map(str::to_owned),
             refresh: true,
+            ..Activation::default()
         };
         match (params.view.as_str(), params.event) {
             ("records", PanelEvent::Select { row }) => {
@@ -263,7 +283,7 @@ impl Browser {
                 if title.is_empty() || title.len() > ui::MAX_TEXT {
                     return Activation {
                         message: Some("A task needs a title".into()),
-                        refresh: false,
+                        ..Activation::default()
                     };
                 }
                 self.tasks.push(Task {
@@ -273,6 +293,7 @@ impl Browser {
                 });
                 refresh(Some("Task added"))
             }
+            ("query", event) => self.query.event(event),
             _ => Activation::default(),
         }
     }
@@ -288,14 +309,32 @@ fn to_reply(value: &impl serde::Serialize) -> Reply {
 
 impl Service for Browser {
     fn call(&mut self, _context: &mut Context<'_>, request: Incoming) -> Reply {
+        if let Some(reply) = request
+            .handle
+            .and_then(|handle| grid::handle(&mut self.grids, handle, &request))
+        {
+            return reply;
+        }
         match request.method.as_str() {
-            method::EVENTS => Reply::Value(Value::Null),
+            method::EVENTS => {
+                if let Ok(batch) = parse::<EventBatch>(request.params) {
+                    for event in batch.events {
+                        if let Event::Project { root, .. } = event {
+                            self.query = query::Query::in_project(root);
+                        }
+                    }
+                }
+                Reply::Value(Value::Null)
+            }
             method::RENDER => match parse::<RenderParams>(request.params) {
                 Ok(params) if params.view == "records" => {
                     to_reply(&ViewModel::Panel(Box::new(self.records_model())))
                 }
                 Ok(params) if params.view == "tasks" => {
                     to_reply(&ViewModel::Panel(Box::new(self.tasks_model())))
+                }
+                Ok(params) if params.view == "query" => {
+                    to_reply(&ViewModel::Panel(Box::new(self.query.model())))
                 }
                 Ok(_) => Reply::Error("Unknown view".into()),
                 Err(reply) => reply,
@@ -311,10 +350,14 @@ impl Service for Browser {
             other => Reply::Error(format!("Unknown method {other}")),
         }
     }
+
+    fn release(&mut self, handle: Handle) {
+        self.grids.remove(&handle);
+    }
 }
 
 fn main() -> std::io::Result<()> {
-    session::serve(&[ui::CAPABILITY], Browser::default())
+    session::serve(&[ui::CAPABILITY, editors::CAPABILITY], Browser::default())
 }
 
 #[cfg(test)]

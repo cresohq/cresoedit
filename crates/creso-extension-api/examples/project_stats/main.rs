@@ -212,6 +212,7 @@ impl Service for Stats {
                 to_reply(&Activation {
                     message: Some(message),
                     refresh: false,
+                    ..Activation::default()
                 })
             }
             other => Reply::Error(format!("Unknown method {other}")),

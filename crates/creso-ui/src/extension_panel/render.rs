@@ -1,6 +1,6 @@
 //! Drawing of the extension panel.
 
-use creso_extensions::ui::panel::{self, Action, Detail, Icon as PanelIcon, Row, Tone};
+use creso_extensions::ui::panel::{self, Action, Detail, Icon as PanelIcon, Row, Table, Tone};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
@@ -14,6 +14,8 @@ use gpui_kit::{
 use super::view::{Control, ExtensionPanel, FormState, PanelState};
 
 const ROW_HEIGHT_REMS: f32 = 1.5;
+/// Width of a table column in the detail section; a wider table scrolls sideways.
+const TABLE_COLUMN_PX: f32 = 96.0;
 /// Height of the detail and form area before it scrolls.
 const LOWER_MAX_HEIGHT_PX: f32 = 320.0;
 
@@ -331,7 +333,12 @@ fn render_detail(detail: &Detail, cx: &Context<'_, ExtensionPanel>) -> Div {
         column = column.child(div().text_sm().child(title.clone()));
     }
     if let Some(text) = &detail.text {
-        column = column.child(div().text_xs().child(text.clone()));
+        let text = div().text_xs().child(text.clone());
+        column = column.child(if detail.mono {
+            text.font_family(theme.mono_font_family.clone())
+        } else {
+            text
+        });
     }
     for pair in &detail.rows {
         column = column.child(
@@ -355,7 +362,50 @@ fn render_detail(detail: &Detail, cx: &Context<'_, ExtensionPanel>) -> Div {
                 ),
         );
     }
+    if let Some(table) = &detail.table {
+        column = column.child(render_table(table, cx));
+    }
     column
+}
+
+fn render_table(table: &Table, cx: &Context<'_, ExtensionPanel>) -> gpui_kit::Stateful<Div> {
+    let theme = cx.theme();
+    let cell = |text: &str, muted: bool| {
+        let cell = div()
+            .w(px(TABLE_COLUMN_PX))
+            .flex_shrink_0()
+            .truncate()
+            .pr_2()
+            .child(text.to_owned());
+        if muted {
+            cell.text_color(theme.muted_foreground)
+        } else {
+            cell
+        }
+    };
+    let mut grid = div()
+        .flex()
+        .flex_col()
+        .text_xs()
+        .font_family(theme.mono_font_family.clone())
+        .child(
+            div()
+                .flex()
+                .border_b_1()
+                .border_color(theme.border)
+                .children(table.columns.iter().map(|title| cell(title, true))),
+        );
+    for row in &table.rows {
+        grid = grid.child(
+            div()
+                .flex()
+                .children(row.iter().map(|text| cell(text, false))),
+        );
+    }
+    div()
+        .id("extension-panel-table")
+        .overflow_x_scroll()
+        .child(grid)
 }
 
 fn render_choice(

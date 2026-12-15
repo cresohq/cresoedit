@@ -337,11 +337,7 @@ impl LiveViews {
                 item: item.map(str::to_owned),
             },
         )?;
-        if activation
-            .message
-            .as_deref()
-            .is_some_and(|text| !ui::valid_text(text, ui::MAX_TEXT))
-        {
+        if activation.action.is_some() || activation.validate().is_err() {
             return Err(ExtensionError::InvalidResponse);
         }
         Ok(activation)
