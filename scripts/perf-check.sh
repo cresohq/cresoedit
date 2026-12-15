@@ -11,6 +11,9 @@
 # The scenarios read and write CresoEdit config files, so they run with a throwaway HOME.
 # `--workspace` keeps the feature set of `cargo test --workspace`, so nothing is rebuilt.
 #
+# The extension protocol budgets (crates/creso-ui/perf-budgets.json) are checked at the end;
+# `--update` records the measured ratios with headroom there too.
+#
 # The scenarios run one at a time inside a process (they share the sandbox config), but in
 # several processes at once, each with its own sandbox: CRESO_PERF_JOBS (default: half the CPU
 # cores, at most 12). `--update` runs them in one process, because every scenario rewrites the
@@ -47,7 +50,7 @@ fi
 
 echo "==> Checking render counts (${baseline})"
 export CRESO_PERF_BIN="$(cargo metadata --locked --format-version=1 --no-deps | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"]+"/debug")')"
-cargo build --locked -p creso-tables
+cargo build --locked -p creso-tables -p creso-hex-editor
 cargo build --locked -p creso-extension-api --example perf_status
 # Build the test binaries with the workspace feature set and find creso-ui's library tests.
 binary="$(cargo test --locked --workspace --lib --no-run --message-format=json \
@@ -121,6 +124,11 @@ if [ "${failed}" -ne 0 ]; then
 fi
 echo "${passed} scenarios passed in ${jobs} processes."
 
+# Protocol latency and throughput of the real Tables and Hex Editor processes. Run alone, after the
+# render scenarios, so that they do not compete for the CPU. Budgets are ratios (perf-budgets.json).
+echo "==> Checking extension protocol budgets (perf-budgets.json)"
+cargo test --locked -p creso-extensions --test protocol_perf -- --ignored --test-threads=1 --nocapture
+
 if [ "${update}" -eq 1 ]; then
-    echo "Updated crates/creso-ui/${baseline}. Review the diff before committing."
+    echo "Updated crates/creso-ui/${baseline} and crates/creso-ui/perf-budgets.json. Review the diff before committing."
 fi

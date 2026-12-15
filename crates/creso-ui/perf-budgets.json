@@ -1,0 +1,13 @@
+{
+  "latency": {
+    "keystroke_median": 6.3,
+    "keystroke_p95": 9.01
+  },
+  "throughput": {
+    "columns_256_page": 3.11,
+    "hex_jump_to_end": 0.77,
+    "hex_open": 5.51,
+    "hex_scroll_100_pages": 31.4,
+    "text_transaction_4mib": 4.08
+  }
+}
