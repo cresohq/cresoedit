@@ -267,6 +267,11 @@ pub(crate) fn watch_themes_app(cx: &App) -> Task<()> {
                 .background_executor()
                 .spawn(async move {
                     fs::create_dir_all(&dir)?;
+                    // The folder is read once and not watched in tests: on macOS the watcher
+                    // delivers events from its own thread, which the test scheduler rejects.
+                    if cfg!(test) {
+                        return Err(notify::Error::generic("theme watching is off in tests"));
+                    }
                     let mut watch = notify::recommended_watcher(
                         move |event: notify::Result<notify::Event>| {
                             if event.is_ok_and(|event| {
@@ -287,7 +292,9 @@ pub(crate) fn watch_themes_app(cx: &App) -> Task<()> {
                     Ok::<_, notify::Error>(watch)
                 })
                 .await;
-            if let Err(err) = &watch {
+            if let Err(err) = &watch
+                && !cfg!(test)
+            {
                 warn!(?err, "Could not watch user themes");
             }
             loop {
