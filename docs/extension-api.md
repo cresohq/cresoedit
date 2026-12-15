@@ -353,10 +353,21 @@ The [panel types](../crates/creso-extension-api/src/ui/panel.rs) describe:
 
 - **Header:** up to 8 `actions` (`id`, `label`, optional `icon`). A press sends `PanelEvent::Action`. The icon comes from a fixed set (`Icon`).
 - **List:** `total` rows, and a `search` placeholder to make it searchable. CresoEdit asks for the visible rows in pages of up to 100 (`limit`), keeps a few pages and drops the farthest. A row has an `id`, a `title`, an optional `subtitle` and `icon`, and a `tone` (`default`, `muted`, `info`, `success`, `warning`, `error`). With a search, `query` holds the text and `total` of the answer replaces the count. A click, or Enter after the arrow keys, sends `PanelEvent::Select { row }`. `selected` names the row to highlight.
-- **Detail:** an optional section with a `title`, a `text` of up to 8 KiB (line breaks kept) and up to 64 key-value rows.
+- **Detail:** an optional section with a `title`, a `text` of up to 8 KiB (line breaks kept; `mono: true` shows it in a monospace font), up to 64 key-value rows and an optional `table` for results. A table has 1 to 16 `columns` (titles) and up to 100 `rows` of cell texts; a cell is a single line of up to 256 bytes, a row may have fewer cells than columns, and a wider table scrolls sideways. Anything above these limits is rejected as a protocol error.
 - **Form:** an optional form with a `submit` label and the [dialog fields](#dialogs). Submitting checks the values like a dialog does, then sends `PanelEvent::Submit { values }`. The form keeps what the user typed until its `fields` change.
 
-After an event, answer with `refresh: true` when the model or the rows changed. CresoEdit then renders the panel again and fetches the visible rows again; without it nothing is requested. A package can also ask for a render at any time with the `Notifier`. Limits: 1,000,000 rows, 8 actions, 64 detail rows, 8 form fields, 100 rows per page and queries of 256 bytes. A model or page that breaks a limit is rejected as a protocol error.
+After an event, answer with `refresh: true` when the model or the rows changed. CresoEdit then renders the panel again and fetches the visible rows again; without it nothing is requested. A package can also ask for a render at any time with the `Notifier`. Limits: 1,000,000 rows, 8 actions, 64 detail rows, a table of 16 columns and 100 rows, 8 form fields, 100 rows per page and queries of 256 bytes. A model or page that breaks a limit is rejected as a protocol error.
+
+**Host actions.** The answer to `ui.panel-event` can carry `action` next to `message` and `refresh`; CresoEdit does it after the answer. It is additive: answers without `action` work as before, and the session protocol stays at version 1.
+
+| `action.type` | Fields | Effect |
+|---|---|---|
+| `open_file` | `path` | Opens the file in an editor tab. |
+| `editor_input` | `path`, `input` | Runs `input` in the open [custom editor](#custom-editors) tab of the same extension that shows the file `path`, as if the user had pressed it. Only `Input::Command { id }` (a toolbar command) and `Input::Submit { id, text, backwards }` (a toolbar prompt) are accepted, with ids and texts of up to 1024 bytes. |
+
+`path` is absolute or relative to the project folder, up to 1024 bytes, and must stay inside the project: paths with `..` and files outside the folder are refused with a message in the status bar, and nothing is opened. Without an open project nothing happens; a panel learns the folder from the `project` event. For `editor_input` CresoEdit looks for a tab of the extension that sent the answer with exactly that path: a tab of another extension is never touched, and without a matching, loaded tab the user only sees a short message. An action in the answer to `ui.activate` (status items and trees) is a protocol error. The panel and the tab are separate sessions, so the host is the only way for one to drive the other.
+
+[Data Browser](../crates/creso-extension-api/examples/data_browser/main.rs) shows both: its **Query** panel runs a form query, shows the rows as a table with a monospace summary, opens `sample.browse` from a header button (`open_file`) and, after each query, switches that tab to the queried table (`editor_input`).
 
 Keyboard: Tab and Shift-Tab move between the search field, the list and the form fields. ↑ and ↓ move through the list while the search field or the list has the focus, Enter picks the highlighted row, and Escape clears the search, then hands the focus back to the editor.
 

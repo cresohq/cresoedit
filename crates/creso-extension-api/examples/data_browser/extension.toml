@@ -1,10 +1,11 @@
 id = "example.data-browser"
 name = "Data Browser"
-description = "Browse a million synthetic records and a small task list in sidebar panels."
+description = "Browse a million synthetic records and a small task list in sidebar panels, run queries, and follow them in a table tab."
 kind = "extension"
 version = "1.0.0"
 api_version = 1
 platform = "linux-x86_64"
+events = ["project"]
 
 [[views]]
 id = "records"
@@ -15,3 +16,14 @@ title = "Records"
 id = "tasks"
 kind = "panel"
 title = "Tasks"
+
+[[views]]
+id = "query"
+kind = "panel"
+title = "Query"
+when = ["project", "local"]
+
+[[editors]]
+id = "browse"
+title = "Data Browser"
+extensions = ["browse"]

@@ -4412,6 +4412,17 @@
         },
         "Activation": {
           "properties": {
+            "action": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/HostAction"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
             "message": {
               "default": null,
               "type": [
@@ -4426,14 +4437,87 @@
           },
           "type": "object"
         },
+        "Answer": {
+          "properties": {
+            "response": {
+              "$ref": "#/$defs/Response"
+            },
+            "token": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "token",
+            "response"
+          ],
+          "type": "object"
+        },
+        "CanvasPoint": {
+          "properties": {
+            "page": {
+              "default": 0,
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "x": {
+              "format": "float",
+              "type": "number"
+            },
+            "y": {
+              "format": "float",
+              "type": "number"
+            }
+          },
+          "required": [
+            "x",
+            "y"
+          ],
+          "type": "object"
+        },
+        "Cell": {
+          "properties": {
+            "column": {
+              "format": "uint16",
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "row": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "row",
+            "column"
+          ],
+          "type": "object"
+        },
         "Detail": {
           "properties": {
+            "mono": {
+              "default": false,
+              "type": "boolean"
+            },
             "rows": {
               "default": [],
               "items": {
                 "$ref": "#/$defs/KeyValue"
               },
               "type": "array"
+            },
+            "table": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Table"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
             },
             "text": {
               "default": null,
@@ -4707,6 +4791,46 @@
           ],
           "type": "object"
         },
+        "HostAction": {
+          "oneOf": [
+            {
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "type": {
+                  "const": "open_file",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "path"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "input": {
+                  "$ref": "#/$defs/Input"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "type": {
+                  "const": "editor_input",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "path",
+                "input"
+              ],
+              "type": "object"
+            }
+          ]
+        },
         "Icon": {
           "oneOf": [
             {
@@ -4775,6 +4899,279 @@
             }
           ]
         },
+        "Input": {
+          "oneOf": [
+            {
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "modifiers": {
+                  "$ref": "#/$defs/Modifiers",
+                  "default": {
+                    "alt": false,
+                    "control": false,
+                    "platform": false,
+                    "shift": false
+                  }
+                },
+                "type": {
+                  "const": "key",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "key"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "text": {
+                  "type": "string"
+                },
+                "type": {
+                  "const": "text",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "text"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "cell": {
+                  "$ref": "#/$defs/Cell"
+                },
+                "count": {
+                  "format": "uint8",
+                  "maximum": 255,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "modifiers": {
+                  "$ref": "#/$defs/Modifiers",
+                  "default": {
+                    "alt": false,
+                    "control": false,
+                    "platform": false,
+                    "shift": false
+                  }
+                },
+                "type": {
+                  "const": "click",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "cell",
+                "count"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "type": {
+                  "const": "command",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "id"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "type": {
+                  "const": "copy",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "type": {
+                  "const": "cut",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "text": {
+                  "type": "string"
+                },
+                "type": {
+                  "const": "paste",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "text"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "type": {
+                  "const": "undo",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "type": {
+                  "const": "redo",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "backwards": {
+                  "default": false,
+                  "type": "boolean"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "type": {
+                  "const": "submit",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "id",
+                "text"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "cell": {
+                  "$ref": "#/$defs/Cell"
+                },
+                "type": {
+                  "const": "drag",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "cell"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "type": {
+                  "const": "select_all",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "type": {
+                  "const": "select",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "action": {
+                  "$ref": "#/$defs/PointerAction"
+                },
+                "count": {
+                  "default": 0,
+                  "format": "uint8",
+                  "maximum": 255,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "modifiers": {
+                  "$ref": "#/$defs/Modifiers",
+                  "default": {
+                    "alt": false,
+                    "control": false,
+                    "platform": false,
+                    "shift": false
+                  }
+                },
+                "point": {
+                  "$ref": "#/$defs/CanvasPoint"
+                },
+                "type": {
+                  "const": "pointer",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "action",
+                "point"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "answer": {
+                  "$ref": "#/$defs/Answer"
+                },
+                "type": {
+                  "const": "answer",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "answer"
+              ],
+              "type": "object"
+            }
+          ]
+        },
         "KeyValue": {
           "properties": {
             "key": {
@@ -4792,6 +5189,27 @@
             "key",
             "value"
           ],
+          "type": "object"
+        },
+        "Modifiers": {
+          "properties": {
+            "alt": {
+              "default": false,
+              "type": "boolean"
+            },
+            "control": {
+              "default": false,
+              "type": "boolean"
+            },
+            "platform": {
+              "default": false,
+              "type": "boolean"
+            },
+            "shift": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
           "type": "object"
         },
         "PanelEvent": {
@@ -4908,6 +5326,22 @@
           },
           "type": "object"
         },
+        "PointerAction": {
+          "oneOf": [
+            {
+              "const": "down",
+              "type": "string"
+            },
+            {
+              "const": "drag",
+              "type": "string"
+            },
+            {
+              "const": "up",
+              "type": "string"
+            }
+          ]
+        },
         "RenderParams": {
           "properties": {
             "view": {
@@ -4918,6 +5352,74 @@
             "view"
           ],
           "type": "object"
+        },
+        "Response": {
+          "oneOf": [
+            {
+              "properties": {
+                "ids": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "type": {
+                  "const": "picked",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "ids"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "type": {
+                  "const": "submitted",
+                  "type": "string"
+                },
+                "values": {
+                  "additionalProperties": true,
+                  "type": "object"
+                }
+              },
+              "required": [
+                "type",
+                "values"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "type": {
+                  "const": "button",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "id"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "type": {
+                  "const": "cancelled",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type"
+              ],
+              "type": "object"
+            }
+          ]
         },
         "Row": {
           "properties": {
@@ -5000,6 +5502,30 @@
             "view",
             "offset",
             "limit"
+          ],
+          "type": "object"
+        },
+        "Table": {
+          "properties": {
+            "columns": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "rows": {
+              "default": [],
+              "items": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "columns"
           ],
           "type": "object"
         },

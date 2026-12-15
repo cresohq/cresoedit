@@ -2,7 +2,7 @@
 //! sends. Both block; run them on a background executor.
 
 use creso_extension_api::ui::panel::{EventParams, PanelEvent, Rows, RowsParams};
-use creso_extension_api::ui::{self, Activation, method};
+use creso_extension_api::ui::{Activation, method};
 
 use super::{LiveViews, ViewKind};
 use crate::ExtensionError;
@@ -49,13 +49,9 @@ impl LiveViews {
                 event,
             },
         )?;
-        if activation
-            .message
-            .as_deref()
-            .is_some_and(|text| !ui::valid_text(text, ui::MAX_TEXT))
-        {
-            return Err(ExtensionError::InvalidResponse);
-        }
+        activation
+            .validate()
+            .map_err(|_| ExtensionError::InvalidResponse)?;
         Ok(activation)
     }
 

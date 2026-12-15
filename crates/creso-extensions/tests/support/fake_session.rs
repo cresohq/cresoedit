@@ -95,6 +95,7 @@ impl Fake {
             "ui.panel-event" => serde_json::to_value(Activation {
                 message: Some(request.params.get("event")?.to_string()),
                 refresh: true,
+                ..Activation::default()
             })
             .ok()?,
             "ui.activate" => {
@@ -106,6 +107,7 @@ impl Fake {
                 serde_json::to_value(Activation {
                     message: Some("Activated".into()),
                     refresh: false,
+                    ..Activation::default()
                 })
                 .ok()?
             }

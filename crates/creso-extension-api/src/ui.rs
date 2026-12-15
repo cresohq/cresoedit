@@ -194,6 +194,85 @@ pub struct Activation {
     /// Render the view again right away.
     #[serde(default)]
     pub refresh: bool,
+    /// Something for the host to do. Only honored in answers to
+    /// [`method::PANEL_EVENT`]; an answer to [`method::ACTIVATE`] that sets it is rejected.
+    #[serde(default)]
+    pub action: Option<HostAction>,
+}
+
+/// Longest path of a [`HostAction`] in bytes.
+pub const MAX_ACTION_PATH: usize = 1024;
+/// Longest tool id or text of a [`HostAction::EditorInput`] in bytes.
+pub const MAX_ACTION_INPUT: usize = 1024;
+
+/// What a panel asks the host to do for the user.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum HostAction {
+    /// Open a file of the project in an editor tab. `path` is absolute or relative to the
+    /// project folder and must stay inside it.
+    OpenFile {
+        /// The file.
+        path: String,
+    },
+    /// Run an input in the open custom editor tab of this extension that shows the file `path`
+    /// (a path as for [`Self::OpenFile`]). The host checks that the tab belongs to the
+    /// extension; without such a tab nothing happens and the user sees a message.
+    EditorInput {
+        /// The file of the tab.
+        path: String,
+        /// Only [`crate::editors::Input::Command`] and [`crate::editors::Input::Submit`] are
+        /// accepted, with ids and texts of at most [`MAX_ACTION_INPUT`] bytes.
+        input: crate::editors::Input,
+    },
+}
+
+impl HostAction {
+    /// Checks the limits of this action.
+    ///
+    /// # Errors
+    /// Names the broken rule.
+    pub fn validate(&self) -> Result<(), &'static str> {
+        let path = |path: &str| {
+            valid_text(path, MAX_ACTION_PATH)
+                .then_some(())
+                .ok_or("invalid action path")
+        };
+        match self {
+            Self::OpenFile { path: file } => path(file),
+            Self::EditorInput { path: file, input } => {
+                path(file)?;
+                let fits = |text: &str| text.len() <= MAX_ACTION_INPUT;
+                match input {
+                    crate::editors::Input::Command { id } if fits(id) && !id.is_empty() => Ok(()),
+                    crate::editors::Input::Submit { id, text, .. }
+                        if fits(id) && fits(text) && !id.is_empty() =>
+                    {
+                        Ok(())
+                    }
+                    _ => Err("unsupported editor input"),
+                }
+            }
+        }
+    }
+}
+
+impl Activation {
+    /// Checks the message and the action.
+    ///
+    /// # Errors
+    /// Names the broken rule.
+    pub fn validate(&self) -> Result<(), &'static str> {
+        if self
+            .message
+            .as_deref()
+            .is_some_and(|text| !valid_text(text, MAX_TEXT))
+        {
+            return Err("invalid message");
+        }
+        self.action.as_ref().map_or(Ok(()), HostAction::validate)
+    }
 }
 
 /// Whether `text` is a nonempty single line of at most `max` bytes.
@@ -311,5 +390,35 @@ mod tests {
             .map(|id| item(&id.to_string(), Vec::new()))
             .collect();
         assert!(tree(wide).validate().is_err());
+    }
+
+    #[test]
+    fn host_actions_are_bounded_and_old_answers_still_parse() -> Result<(), serde_json::Error> {
+        let old: Activation = serde_json::from_str(r#"{"message":"Done","refresh":true}"#)?;
+        assert_eq!(old.action, None);
+        let open = |path: &str| HostAction::OpenFile { path: path.into() };
+        assert!(open("src/main.rs").validate().is_ok());
+        assert!(open("").validate().is_err());
+        assert!(open("a\nb").validate().is_err());
+        assert!(open(&"x".repeat(MAX_ACTION_PATH + 1)).validate().is_err());
+        let input = |input| HostAction::EditorInput {
+            path: "a.db".into(),
+            input,
+        };
+        let command = |id: &str| crate::editors::Input::Command { id: id.into() };
+        assert!(input(command("table:users")).validate().is_ok());
+        assert!(input(command("")).validate().is_err());
+        assert!(input(crate::editors::Input::Undo).validate().is_err());
+        let wire = serde_json::to_string(&input(command("x")))?;
+        assert_eq!(
+            serde_json::from_str::<HostAction>(&wire)?,
+            input(command("x"))
+        );
+        let answer = Activation {
+            action: Some(open("a")),
+            ..Activation::default()
+        };
+        assert!(answer.validate().is_ok());
+        Ok(())
     }
 }

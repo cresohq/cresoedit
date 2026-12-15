@@ -70,6 +70,7 @@ fn open_panel(
                 Output::Message(message) => ws.set_info(message.clone()),
                 Output::Failed(error) => ws.set_error(format!("{}: {error}", owner.extension)),
                 Output::Refresh => super::refresh_extension_view(ws, &owner, cx),
+                Output::Host(action) => super::host_action::run(ws, &owner, action, window, cx),
                 Output::Dismiss => ws.move_focus(FocusTarget::ActiveEditor, window, cx),
             }
             cx.notify();

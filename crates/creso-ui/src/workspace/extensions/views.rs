@@ -4,6 +4,7 @@
 //! status view is visible while its conditions hold; a tree view while its sidebar panel is
 //! open. Processes start only for visible views and stop when the last one is hidden.
 
+mod host_action;
 pub(crate) mod model;
 mod panels;
 mod requests;

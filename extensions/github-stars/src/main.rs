@@ -50,6 +50,7 @@ impl Service for Extension {
             method::ACTIVATE => to_reply(&Activation {
                 message: self.stars.describe(),
                 refresh: false,
+                ..Activation::default()
             }),
             other => Reply::Error(format!("Unknown method {other}")),
         }
