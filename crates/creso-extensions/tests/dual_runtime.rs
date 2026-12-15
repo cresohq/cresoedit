@@ -38,6 +38,7 @@ fn shout() -> Event {
         selection: None,
         target: None,
         item: None,
+        file: None,
     }
 }
 
