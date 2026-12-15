@@ -184,6 +184,9 @@ keybinding = "cmd-shift-m"
 |---|---|
 | `menus` | Context menus that list the command: `explorer` (an Explorer item), `tab` (a file tab), `editor` (the text editor) |
 | `when` | Up to 8 conditions that must all hold. The command palette and the menus hide the command otherwise |
+| `when_any` | Up to 8 conditions of which at least one must hold, checked next to `when`. One entry per file type covers `extension:sqlite`, `extension:db` and so on |
+| `palette` | `palette = false` keeps the command out of the command palette, so it shows only in its `menus` (needs `menus`). Shortcuts and status buttons still work, but a command needs `menus` to be hidden. Default `true` |
+| `focused_file` | `focused_file = true` adds the focused file to `Event::Command` as `file: Some(FocusedFile { path, language })`. Without it `file` is `None`. Default `false` |
 | `keybinding` | Default shortcut: one or two keystrokes such as `cmd-shift-m` or `cmd-k m`, with `cmd`, `ctrl`, `alt` and `shift`. `cmd` is the main modifier, so it is Ctrl on Linux. The first keystroke needs `cmd`, `ctrl` or `alt` unless it is an F key |
 
 Commands accept the [view conditions](#views) plus `folder` and `selection`. In the Explorer and tab menus, `file`, `folder`, `extension:` and `language:` test the clicked item. Everywhere else they test the focused file.
@@ -193,7 +196,7 @@ Commands accept the [view conditions](#views) plus `folder` and `selection`. In 
 | `folder` | The menu belongs to a folder in the Explorer |
 | `selection` | The editor has a non-empty selection |
 
-A command chosen from the Explorer or a tab receives the item in `Event::Command { target: Some(Target { path, is_folder }), .. }`. From the palette, the status bar, the editor menu or a shortcut, `target` is `None`. Selection access works as above in every case. In SSH projects the path is an `ssh://host/path` URL. Match `Event::Command` with `..`, so that new fields don't break your build.
+A command chosen from the Explorer or a tab receives the item in `Event::Command { target: Some(Target { path, is_folder }), .. }`. From the palette, the status bar, the editor menu or a shortcut, `target` is `None`. Selection access works as above in every case. In SSH projects the path is an `ssh://host/path` URL. A command with `focused_file = true` also receives `file`, the file that has focus in the window (`None` when no file editor is focused), from every entry point including the Explorer and tab menus, where `target` names the clicked item. Match `Event::Command` with `..`, so that new fields don't break your build.
 
 Shortcuts are listed under the extension's name in **Settings → Keybindings**, where users can change or remove them. An extension shortcut never takes a key from a built-in shortcut, a user's shortcut, or an earlier extension. Such a key is skipped, and the settings list the conflict. When a shortcut's conditions don't hold, CresoEdit shows a message instead of running the command. Disabling or removing the extension removes its menu entries and shortcuts in every window.
 

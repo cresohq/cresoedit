@@ -105,6 +105,7 @@ mod tests {
                 }),
                 target: None,
                 item: None,
+                file: None,
             })
         };
         assert!(
@@ -119,6 +120,7 @@ mod tests {
                 is_folder: true,
             }),
             item: None,
+            file: None,
         });
         assert!(
             matches!(about, Effect::Message { text } if text == "Text Tools was opened on the folder /p/notes.")

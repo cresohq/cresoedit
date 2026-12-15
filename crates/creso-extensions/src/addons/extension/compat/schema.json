@@ -93,6 +93,16 @@
         "oneOf": [
           {
             "properties": {
+              "file": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/FocusedFile"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "id": {
                 "type": "string"
               },
@@ -180,6 +190,21 @@
             "type": "object"
           }
         ]
+      },
+      "FocusedFile": {
+        "properties": {
+          "language": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "language"
+        ],
+        "type": "object"
       },
       "Response": {
         "oneOf": [

@@ -260,6 +260,7 @@ fn command_targets_are_optional_on_the_wire() -> Result<(), serde_json::Error> {
         selection: None,
         target: None,
         item: None,
+        file: None,
     })?;
     assert_eq!(
         plain,
@@ -274,12 +275,32 @@ fn command_targets_are_optional_on_the_wire() -> Result<(), serde_json::Error> {
                 is_folder: false,
             }),
             item: None,
+            file: None,
         },
         &json!({
             "type": "command",
             "id": "about",
             "selection": null,
             "target": {"path": "/p/README.md", "is_folder": false}
+        }),
+    )?;
+    // The focused file is sent only to commands that ask for it.
+    assert_wire(
+        &Event::Command {
+            id: "open".into(),
+            selection: None,
+            target: None,
+            item: None,
+            file: Some(creso_extension_api::extension::FocusedFile {
+                path: "/p/a.db".into(),
+                language: "plaintext".into(),
+            }),
+        },
+        &json!({
+            "type": "command",
+            "id": "open",
+            "selection": null,
+            "file": {"path": "/p/a.db", "language": "plaintext"}
         }),
     )?;
     // Hosts before menus sent no target.
@@ -359,6 +380,7 @@ fn navigation_and_decorations_use_the_documented_wire_format() -> Result<(), ser
             selection: None,
             target: None,
             item: Some("todo-3".into()),
+            file: None,
         },
         &json!({"type": "command", "id": "open-note", "selection": null, "item": "todo-3"}),
     )?;

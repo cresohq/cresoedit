@@ -117,6 +117,10 @@ pub enum EditorAccess {
     EditSelection,
 }
 
+const fn yes() -> bool {
+    true
+}
+
 /// A command exposed in the editor UI.
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 pub struct AddonCommand {
@@ -134,6 +138,16 @@ pub struct AddonCommand {
     /// Conditions that must all hold for the command to show (`kind = "extension"`).
     #[serde(default)]
     pub when: Vec<String>,
+    /// Conditions of which at least one must hold, next to `when` (`kind = "extension"`).
+    #[serde(default)]
+    pub when_any: Vec<String>,
+    /// Whether the command shows in the command palette. `false` keeps it to its menus
+    /// (`kind = "extension"`, needs `menus`).
+    #[serde(default = "yes")]
+    pub palette: bool,
+    /// Send the focused file's path and language with the command (`kind = "extension"`).
+    #[serde(default)]
+    pub focused_file: bool,
     /// Default shortcut, for example `cmd-shift-m` (`kind = "extension"`).
     pub keybinding: Option<String>,
 }

@@ -73,6 +73,9 @@ pub enum Event {
         /// [`crate::language::decorations`]). Absent otherwise.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         item: Option<String>,
+        /// The focused file, sent only to commands that declare `focused_file = true`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        file: Option<FocusedFile>,
     },
     /// The user answered a dialog that an earlier invocation returned with
     /// [`Effect::Dialog`].
@@ -103,6 +106,18 @@ pub struct Target {
     pub path: String,
     /// Whether the item is a folder.
     pub is_folder: bool,
+}
+
+/// The file that has focus in the window when a command runs.
+///
+/// Since API 1.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct FocusedFile {
+    /// Path of the file: a local path, or `ssh://host/path` in SSH projects.
+    pub path: String,
+    /// Editor language key of the file.
+    pub language: String,
 }
 
 /// A stored credential. `Debug` never shows the value, so logging an [`Event`] cannot leak it.
@@ -268,6 +283,7 @@ mod tests {
             selection: None,
             target: None,
             item: None,
+            file: None,
         }
     }
 

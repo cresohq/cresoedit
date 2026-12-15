@@ -74,6 +74,7 @@ fn version_1_recordings_round_trip() -> TestResult {
             is_folder: false,
         }),
         item: None,
+        file: None,
     };
     let effect = replay(1, "command", command, settings)?;
     assert!(matches!(effect, Effect::ReplaceSelection { text } if text == "HELLO"));
@@ -83,6 +84,7 @@ fn version_1_recordings_round_trip() -> TestResult {
         selection: None,
         target: None,
         item: None,
+        file: None,
     };
     let effect = replay(1, "status", count, Settings::new())?;
     assert!(matches!(effect, Effect::Status { label } if label == "42 words"));
@@ -178,6 +180,7 @@ fn a_reply_in_another_version_is_rejected() {
         selection: None,
         target: None,
         item: None,
+        file: None,
     };
     let result = Protocol::Current.call(event, Settings::new(), &recorded);
     assert!(matches!(result, Err(ExtensionError::Incompatible(_))));

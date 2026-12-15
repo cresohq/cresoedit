@@ -83,6 +83,7 @@ mod tests {
             selection: None,
             target: None,
             item: None,
+            file: None,
         });
         assert!(matches!(effect, Effect::Error { .. }));
     }

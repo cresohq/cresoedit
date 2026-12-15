@@ -26,6 +26,7 @@ pub struct CommandPlacement {
     /// Menus that list the command.
     pub menus: Vec<MenuLocation>,
     when: Vec<Condition>,
+    when_any: Vec<Condition>,
     /// The default shortcut as a binding with `secondary` for the main modifier.
     pub keybinding: Option<String>,
 }
@@ -41,6 +42,11 @@ impl CommandPlacement {
                 .iter()
                 .filter_map(|text| Condition::parse(text).ok())
                 .collect(),
+            when_any: command
+                .when_any
+                .iter()
+                .filter_map(|text| Condition::parse(text).ok())
+                .collect(),
             keybinding: command
                 .keybinding
                 .as_deref()
@@ -53,15 +59,31 @@ impl CommandPlacement {
         self.menus.contains(&menu)
     }
 
-    /// Whether all conditions hold in `context`.
+    /// Whether all `when` conditions hold in `context` and, when `when_any` is set, at least
+    /// one of its conditions does.
     pub fn applies(&self, context: &WindowContext) -> bool {
         views::all_hold(&self.when, context)
+            && (self.when_any.is_empty()
+                || self
+                    .when_any
+                    .iter()
+                    .any(|condition| condition.holds(context)))
+    }
+
+    /// Whether the command has conditions to evaluate.
+    pub const fn is_conditional(&self) -> bool {
+        !self.when.is_empty() || !self.when_any.is_empty()
     }
 }
 
 /// Whether a command declares menus, conditions, or a shortcut (only extensions may).
 pub(super) const fn declares_placement(command: &AddonCommand) -> bool {
-    !command.menus.is_empty() || !command.when.is_empty() || command.keybinding.is_some()
+    !command.menus.is_empty()
+        || !command.when.is_empty()
+        || !command.when_any.is_empty()
+        || !command.palette
+        || command.focused_file
+        || command.keybinding.is_some()
 }
 
 /// Checks the menus, conditions, and shortcut of every command.
@@ -87,6 +109,20 @@ pub(super) fn validate(commands: &[AddonCommand]) -> Result<(), AddonError> {
             ));
         }
         views::parse_all(&command.when).map_err(|error| invalid("when", error.to_string()))?;
+        if command.when_any.len() > MAX_CONDITIONS {
+            return Err(invalid(
+                "when_any",
+                format!("too many conditions (at most {MAX_CONDITIONS})"),
+            ));
+        }
+        views::parse_all(&command.when_any)
+            .map_err(|error| invalid("when_any", error.to_string()))?;
+        if !command.palette && command.menus.is_empty() {
+            return Err(invalid(
+                "palette",
+                "a command hidden from the palette needs menus".into(),
+            ));
+        }
         if let Some(text) = &command.keybinding {
             binding(text).map_err(|reason| invalid("keybinding", reason))?;
         }

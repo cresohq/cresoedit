@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use creso_core::DocumentId;
 use creso_extensions::addons::{AddonRuntime, CommandOutcome, EditorAccess, InstalledAddon};
-use creso_extensions::editor_api::{CommandEffect, CommandRequest, Target};
+use creso_extensions::editor_api::{CommandEffect, CommandRequest, FocusedFile, Target};
 use gpui_kit::{Context, EntityId, SharedString, Window};
 
 use super::CresoWorkspace;
@@ -91,6 +91,7 @@ pub(in crate::workspace::extensions) fn run(
             return;
         }
     };
+    let file = entry.focused_file.then(|| focused_file(ws)).flatten();
     let generation = addons.generation;
     cx.spawn_in(window, async move |this, cx| {
         let (result, selection, command) = cx
@@ -102,6 +103,7 @@ pub(in crate::workspace::extensions) fn run(
                     selection: selection.as_ref().map(|context| context.text.as_str()),
                     target: origin.target,
                     item: origin.item,
+                    file,
                 };
                 let result = match runtime {
                     AddonRuntime::Editor(plugin) => plugin
@@ -151,6 +153,15 @@ pub(in crate::workspace::extensions) fn run(
         });
     })
     .detach();
+}
+
+/// The focused file of the window, for commands that declare `focused_file`.
+fn focused_file(ws: &CresoWorkspace) -> Option<FocusedFile> {
+    let file = super::super::views::window_context(ws).active_file?;
+    Some(FocusedFile {
+        path: file.path,
+        language: file.language,
+    })
 }
 
 fn capture_addon_selection(

@@ -1,7 +1,7 @@
 use std::error::Error;
 use std::fs;
 
-use creso_extension_api::extension::Target;
+use creso_extension_api::extension::{FocusedFile, Target};
 
 use super::super::package::{Package, parse_manifest};
 use super::super::tests::archive;
@@ -171,6 +171,7 @@ fn the_menu_target_reaches_the_command() -> Result<(), Box<dyn Error>> {
             is_folder: true,
         }),
         item: None,
+        file: None,
     })?;
     let request: serde_json::Value = serde_json::from_slice(&fs::read(&seen)?)?;
     assert_eq!(
@@ -183,8 +184,154 @@ fn the_menu_target_reaches_the_command() -> Result<(), Box<dyn Error>> {
         selection: None,
         target: None,
         item: None,
+        file: None,
     })?;
     let request: serde_json::Value = serde_json::from_slice(&fs::read(&seen)?)?;
     assert_eq!(request.pointer("/payload/target"), None);
+    Ok(())
+}
+
+fn with_command(extra: &str) -> String {
+    format!(
+        "{}\n[[commands]]\nid = \"extra\"\nlabel = \"Extra\"\n{extra}\n",
+        manifest()
+    )
+}
+
+fn extra_placement(extra: &str) -> Result<CommandPlacement, AddonError> {
+    let manifest = parse_manifest(&with_command(extra))?;
+    manifest
+        .commands
+        .iter()
+        .find(|command| command.id == "extra")
+        .map(CommandPlacement::of)
+        .ok_or(AddonError::Invalid("extra command missing"))
+}
+
+fn on_file(path: &str) -> WindowContext {
+    WindowContext {
+        active_file: Some(ActiveFile {
+            path: path.into(),
+            language: "plaintext".into(),
+        }),
+        ..WindowContext::default()
+    }
+}
+
+#[test]
+fn when_any_needs_one_of_its_conditions() -> Result<(), AddonError> {
+    let sqlite = extra_placement(
+        "menus = [\"explorer\"]\nwhen_any = [\"extension:sqlite\", \"extension:sqlite3\", \
+         \"extension:db\", \"extension:db3\"]",
+    )?;
+    for name in ["/p/a.sqlite", "/p/a.sqlite3", "/p/a.DB", "/p/a.db3"] {
+        assert!(sqlite.applies(&on_file(name)), "{name}");
+    }
+    assert!(!sqlite.applies(&on_file("/p/a.txt")));
+    assert!(!sqlite.applies(&WindowContext::default()));
+    assert!(sqlite.is_conditional());
+
+    let both = extra_placement("when = [\"file\"]\nwhen_any = [\"extension:db\", \"selection\"]")?;
+    assert!(both.applies(&on_file("/p/a.db")));
+    assert!(!both.applies(&on_file("/p/a.txt")));
+    assert!(!both.applies(&WindowContext {
+        selection: true,
+        ..WindowContext::default()
+    }));
+    assert!(!extra_placement("")?.is_conditional());
+    Ok(())
+}
+
+#[test]
+fn palette_and_when_any_are_checked() -> Result<(), AddonError> {
+    let hidden = parse_manifest(&with_command("menus = [\"tab\"]\npalette = false"))?;
+    assert!(
+        hidden
+            .commands
+            .iter()
+            .any(|c| c.id == "extra" && !c.palette)
+    );
+    assert!(
+        parse_manifest(&manifest())?
+            .commands
+            .iter()
+            .all(|c| c.palette)
+    );
+    for (extra, reason) in [
+        ("palette = false", "needs menus"),
+        ("when_any = [\"selected\"]", "unknown view condition"),
+        (
+            &format!("when_any = [{}]", ["\"file\""; 9].join(", ")),
+            "too many conditions",
+        ),
+    ] {
+        let error = parse_manifest(&with_command(extra))
+            .err()
+            .map(|e| e.to_string());
+        assert!(
+            error.as_deref().is_some_and(|error| error.contains(reason)),
+            "{extra}: {error:?}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn only_extensions_use_the_new_command_keys() {
+    let editor = "id = \"x.y\"\nname = \"Y\"\ndescription = \"d\"\nkind = \"editor\"\n\
+        version = \"1.0.0\"\napi_version = 1\n\n[[commands]]\nid = \"a\"\nlabel = \"A\"\n";
+    for extra in [
+        "when_any = [\"file\"]",
+        "palette = false",
+        "focused_file = true",
+    ] {
+        assert!(
+            parse_manifest(&format!("{editor}{extra}\n")).is_err(),
+            "{extra}"
+        );
+    }
+}
+
+#[test]
+fn the_focused_file_reaches_only_commands_that_declare_it() -> Result<(), Box<dyn Error>> {
+    let dir = tempfile::tempdir()?;
+    let seen = dir.path().join("seen.json");
+    let script = format!(
+        "#!/bin/sh\ncat > '{}'\nprintf '%s' '{{\"api_version\":1,\"payload\":{{\"type\":\"none\"}}}}'",
+        seen.display()
+    );
+    let text = format!("{}focused_file = true\n", with_command("")).replace(
+        "label = \"Extra\"\n\nfocused_file",
+        "label = \"Extra\"\nfocused_file",
+    );
+    let package = Package::read(&archive(&text, Some(("plugin", script.as_bytes())))?)?;
+    let AddonRuntime::Extension(plugin) = package.activate(None)? else {
+        return Err("missing runtime".into());
+    };
+    for (command, expected) in [
+        (
+            "extra",
+            Some(serde_json::json!({"path": "/p/a.db", "language": "plaintext"})),
+        ),
+        ("about", None),
+    ] {
+        plugin.run(&CommandRequest {
+            command,
+            language: None,
+            selection: None,
+            target: None,
+            item: None,
+            file: Some(FocusedFile {
+                path: "/p/a.db".into(),
+                language: "plaintext".into(),
+            }),
+        })?;
+        let request: serde_json::Value = serde_json::from_slice(&fs::read(&seen)?)?;
+        assert_eq!(
+            request.pointer("/payload/file"),
+            expected.as_ref(),
+            "{command}"
+        );
+    }
     Ok(())
 }

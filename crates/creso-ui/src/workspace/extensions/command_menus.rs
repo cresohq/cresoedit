@@ -212,7 +212,7 @@ pub(crate) fn on_run_extension_command(
         else {
             return;
         };
-        if !command.when.is_empty()
+        if CommandPlacement::of(command).is_conditional()
             && !CommandPlacement::of(command).applies(&context_with_selection(ws, cx))
         {
             ws.set_info(format!(
@@ -254,14 +254,20 @@ pub(crate) fn matching_addon_commands(
         if !addon.enabled || !addon.manifest.compatible() {
             continue;
         }
-        for command in &addon.manifest.commands {
+        for command in addon
+            .manifest
+            .commands
+            .iter()
+            .filter(|command| command.palette)
+        {
             let label = format!("{}: {}", addon.manifest.name, command.label);
             if !matches_query(&filter, &[&label, &addon.manifest.id]) {
                 continue;
             }
-            if !command.when.is_empty() {
+            let placement = CommandPlacement::of(command);
+            if placement.is_conditional() {
                 let context = context.get_or_insert_with(|| context_with_selection(ws, cx));
-                if !CommandPlacement::of(command).applies(context) {
+                if !placement.applies(context) {
                     continue;
                 }
             }
