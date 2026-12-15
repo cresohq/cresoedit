@@ -66,6 +66,7 @@
     "render_split_editor_tree": 1
   },
   "scrolling_extension_grid": {
+    "AgentPanelView": 1,
     "CresoWorkspace": 1,
     "CustomEditorView": 20,
     "render_active_modal": 1,
