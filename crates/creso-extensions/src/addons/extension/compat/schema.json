@@ -4341,6 +4341,32 @@
     "version": 1,
     "views": {
       "$defs": {
+        "Action": {
+          "properties": {
+            "icon": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Icon"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "id": {
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "label"
+          ],
+          "type": "object"
+        },
         "ActivateParams": {
           "properties": {
             "item": {
@@ -4371,6 +4397,32 @@
             "refresh": {
               "default": false,
               "type": "boolean"
+            }
+          },
+          "type": "object"
+        },
+        "Detail": {
+          "properties": {
+            "rows": {
+              "default": [],
+              "items": {
+                "$ref": "#/$defs/KeyValue"
+              },
+              "type": "array"
+            },
+            "text": {
+              "default": null,
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "title": {
+              "default": null,
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           "type": "object"
@@ -4479,6 +4531,358 @@
           ],
           "type": "object"
         },
+        "EventParams": {
+          "properties": {
+            "event": {
+              "$ref": "#/$defs/PanelEvent"
+            },
+            "view": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "view",
+            "event"
+          ],
+          "type": "object"
+        },
+        "Field": {
+          "oneOf": [
+            {
+              "properties": {
+                "placeholder": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "type": {
+                  "const": "text",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "type": {
+                  "const": "multiline",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "max": {
+                  "format": "double",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "min": {
+                  "format": "double",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "type": {
+                  "const": "number",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "type": {
+                  "const": "checkbox",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "options": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "type": {
+                  "const": "choice",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "options"
+              ],
+              "type": "object"
+            }
+          ],
+          "properties": {
+            "default": {},
+            "error": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "id": {
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "label"
+          ],
+          "type": "object"
+        },
+        "Form": {
+          "properties": {
+            "fields": {
+              "items": {
+                "$ref": "#/$defs/Field"
+              },
+              "type": "array"
+            },
+            "submit": {
+              "type": "string"
+            },
+            "title": {
+              "default": null,
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "submit",
+            "fields"
+          ],
+          "type": "object"
+        },
+        "Icon": {
+          "oneOf": [
+            {
+              "const": "file",
+              "type": "string"
+            },
+            {
+              "const": "text",
+              "type": "string"
+            },
+            {
+              "const": "folder",
+              "type": "string"
+            },
+            {
+              "const": "package",
+              "type": "string"
+            },
+            {
+              "const": "check",
+              "type": "string"
+            },
+            {
+              "const": "cross",
+              "type": "string"
+            },
+            {
+              "const": "info",
+              "type": "string"
+            },
+            {
+              "const": "warning",
+              "type": "string"
+            },
+            {
+              "const": "clock",
+              "type": "string"
+            },
+            {
+              "const": "settings",
+              "type": "string"
+            },
+            {
+              "const": "search",
+              "type": "string"
+            },
+            {
+              "const": "refresh",
+              "type": "string"
+            },
+            {
+              "const": "plus",
+              "type": "string"
+            },
+            {
+              "const": "play",
+              "type": "string"
+            },
+            {
+              "const": "trash",
+              "type": "string"
+            },
+            {
+              "const": "edit",
+              "type": "string"
+            }
+          ]
+        },
+        "KeyValue": {
+          "properties": {
+            "key": {
+              "type": "string"
+            },
+            "tone": {
+              "$ref": "#/$defs/Tone",
+              "default": "default"
+            },
+            "value": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "key",
+            "value"
+          ],
+          "type": "object"
+        },
+        "PanelEvent": {
+          "oneOf": [
+            {
+              "properties": {
+                "row": {
+                  "type": "string"
+                },
+                "type": {
+                  "const": "select",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "row"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "action": {
+                  "type": "string"
+                },
+                "type": {
+                  "const": "action",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "action"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "type": {
+                  "const": "submit",
+                  "type": "string"
+                },
+                "values": {
+                  "additionalProperties": true,
+                  "type": "object"
+                }
+              },
+              "required": [
+                "type",
+                "values"
+              ],
+              "type": "object"
+            }
+          ]
+        },
+        "PanelModel": {
+          "properties": {
+            "actions": {
+              "default": [],
+              "items": {
+                "$ref": "#/$defs/Action"
+              },
+              "type": "array"
+            },
+            "detail": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Detail"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "empty": {
+              "default": null,
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "form": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Form"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "search": {
+              "default": null,
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "selected": {
+              "default": null,
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "total": {
+              "default": 0,
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
         "RenderParams": {
           "properties": {
             "view": {
@@ -4489,6 +4893,118 @@
             "view"
           ],
           "type": "object"
+        },
+        "Row": {
+          "properties": {
+            "icon": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Icon"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "id": {
+              "type": "string"
+            },
+            "subtitle": {
+              "default": null,
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "title": {
+              "type": "string"
+            },
+            "tone": {
+              "$ref": "#/$defs/Tone",
+              "default": "default"
+            }
+          },
+          "required": [
+            "id",
+            "title"
+          ],
+          "type": "object"
+        },
+        "Rows": {
+          "properties": {
+            "rows": {
+              "items": {
+                "$ref": "#/$defs/Row"
+              },
+              "type": "array"
+            },
+            "total": {
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "rows",
+            "total"
+          ],
+          "type": "object"
+        },
+        "RowsParams": {
+          "properties": {
+            "limit": {
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "offset": {
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "query": {
+              "default": "",
+              "type": "string"
+            },
+            "view": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "view",
+            "offset",
+            "limit"
+          ],
+          "type": "object"
+        },
+        "Tone": {
+          "oneOf": [
+            {
+              "const": "default",
+              "type": "string"
+            },
+            {
+              "const": "muted",
+              "type": "string"
+            },
+            {
+              "const": "info",
+              "type": "string"
+            },
+            {
+              "const": "success",
+              "type": "string"
+            },
+            {
+              "const": "warning",
+              "type": "string"
+            },
+            {
+              "const": "error",
+              "type": "string"
+            }
+          ]
         },
         "Topic": {
           "oneOf": [
@@ -4577,6 +5093,19 @@
               "type": "object"
             },
             {
+              "$ref": "#/$defs/PanelModel",
+              "properties": {
+                "type": {
+                  "const": "panel",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type"
+              ],
+              "type": "object"
+            },
+            {
               "properties": {
                 "empty": {
                   "default": null,
@@ -4606,8 +5135,8 @@
         }
       },
       "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "maxItems": 6,
-      "minItems": 6,
+      "maxItems": 9,
+      "minItems": 9,
       "prefixItems": [
         {
           "$ref": "#/$defs/EventBatch"
@@ -4626,6 +5155,15 @@
         },
         {
           "$ref": "#/$defs/Topic"
+        },
+        {
+          "$ref": "#/$defs/RowsParams"
+        },
+        {
+          "$ref": "#/$defs/Rows"
+        },
+        {
+          "$ref": "#/$defs/EventParams"
         }
       ],
       "type": "array"

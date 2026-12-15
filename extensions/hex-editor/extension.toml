@@ -1,7 +1,7 @@
 id = "creso.hex-editor"
 name = "Hex Editor"
 description = "Inspect and edit the raw bytes of any file: go to an offset, search bytes or text, overwrite, insert, and delete with undo."
-version = "1.0.1"
+version = "1.0.2"
 api_version = 1
 kind = "extension"
 platform = "linux-x86_64"

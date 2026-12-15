@@ -35,6 +35,7 @@ mod editor_urls;
 mod environments;
 mod extension_dialogs;
 mod extension_mcp;
+mod extension_panel;
 mod extension_settings;
 mod file_find;
 mod file_icon_view;

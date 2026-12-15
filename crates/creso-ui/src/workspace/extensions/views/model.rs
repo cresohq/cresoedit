@@ -30,7 +30,7 @@ impl ViewKey {
 }
 
 /// Latest render result of a view.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) enum ViewState {
     Loading,
     Ready(ViewModel),
@@ -61,8 +61,10 @@ pub(crate) fn status_item(
                 .unwrap_or_else(|| format!("{extension_name}: {title}")),
         ),
         None
-        | Some(ViewState::Loading | ViewState::Ready(ViewModel::Hidden | ViewModel::Tree { .. })) =>
-        {
+        | Some(
+            ViewState::Loading
+            | ViewState::Ready(ViewModel::Hidden | ViewModel::Tree { .. } | ViewModel::Panel(_)),
+        ) => {
             return None;
         }
         Some(ViewState::Failed(error)) => {
@@ -74,6 +76,19 @@ pub(crate) fn status_item(
         label,
         tooltip,
     })
+}
+
+/// What the panel entity of a view shows for `state`.
+pub(crate) fn panel_state(state: &ViewState) -> crate::extension_panel::PanelState {
+    use crate::extension_panel::PanelState;
+    match state {
+        ViewState::Loading => PanelState::Loading,
+        ViewState::Failed(error) => PanelState::Failed(error.clone()),
+        ViewState::Ready(ViewModel::Panel(model)) => {
+            PanelState::Ready(std::sync::Arc::new((**model).clone()))
+        }
+        ViewState::Ready(_) => PanelState::Failed("This view returned no panel".to_owned()),
+    }
 }
 
 /// One visible tree row.

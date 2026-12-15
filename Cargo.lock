@@ -1776,7 +1776,7 @@ dependencies = [
 
 [[package]]
 name = "creso-color-picker"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "creso-extension-api",
  "num-traits",
@@ -1875,7 +1875,7 @@ dependencies = [
 
 [[package]]
 name = "creso-github-stars"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "creso-extension-api",
  "serde",
@@ -1885,7 +1885,7 @@ dependencies = [
 
 [[package]]
 name = "creso-hex-editor"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "creso-core",
  "creso-extension-api",
@@ -1921,7 +1921,7 @@ dependencies = [
 
 [[package]]
 name = "creso-image-editor"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "creso-extension-api",
  "creso-extensions",
@@ -1936,7 +1936,7 @@ dependencies = [
 
 [[package]]
 name = "creso-joplin"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "creso-extension-api",
  "serde",
@@ -1962,7 +1962,7 @@ dependencies = [
 
 [[package]]
 name = "creso-pdf-viewer"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "creso-extension-api",
  "pdfium-render",
@@ -2067,7 +2067,7 @@ dependencies = [
 
 [[package]]
 name = "creso-tables"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "creso-core",
  "creso-extension-api",

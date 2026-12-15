@@ -294,7 +294,7 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         if let Some(key) = views::model::ViewKey::from_button_id(id) {
-            views::select_extension_view(self, key, cx);
+            views::select_extension_view(self, key, window, cx);
         } else if let Some(extension) = self.extensions.find_extension(id).cloned() {
             self.select_extension(&extension, window, cx);
         }

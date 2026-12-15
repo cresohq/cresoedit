@@ -356,7 +356,7 @@ impl Pick {
 }
 
 impl Input {
-    fn validate(&self) -> Result<(), DialogError> {
+    pub(crate) fn validate(&self) -> Result<(), DialogError> {
         token(&self.token)?;
         line(&self.title, MAX_LABEL, "the title")?;
         if self.fields.is_empty() || self.fields.len() > MAX_FIELDS {

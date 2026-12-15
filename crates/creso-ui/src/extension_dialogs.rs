@@ -14,7 +14,9 @@ use std::sync::{Arc, Weak};
 use creso_extension_api::dialog::Answer;
 use creso_extensions::session::{Prompt, PromptSink, SessionKey, SessionRegistry};
 
-pub(crate) use model::{Arrival, OpenModal, Origin, ProgressList, arrival};
+pub(crate) use model::{
+    Arrival, Entry, OpenModal, Origin, ProgressList, arrival, initial_entry, submit,
+};
 pub(crate) use toast::ExtensionToast;
 pub(crate) use view::{Close, DialogView, Modal};
 

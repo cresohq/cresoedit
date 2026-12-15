@@ -9,6 +9,7 @@ use std::sync::Arc;
 use std::sync::mpsc;
 use std::time::Duration;
 
+use creso_extension_api::ui::panel::PanelEvent;
 use creso_extension_api::ui::{Topic, ViewModel};
 use creso_extensions::ExtensionError;
 use creso_extensions::session::{RefreshSink, SessionProgram, SessionRegistry};
@@ -35,6 +36,7 @@ fn views(registry: &Arc<SessionRegistry>) -> Result<LiveViews, Box<dyn Error>> {
             view("count", ViewKind::Status),
             view("saved", ViewKind::Tree),
             view("wrong", ViewKind::Status),
+            view("panel", ViewKind::Panel),
         ],
         &[Topic::Project, Topic::Saved],
         Arc::clone(registry),
@@ -122,5 +124,35 @@ fn hiding_every_view_ends_the_process() -> TestResult {
     );
     views.stop();
     assert_eq!(registry.running(), 0);
+    Ok(())
+}
+
+#[test]
+fn panels_page_their_rows_and_report_events() -> TestResult {
+    let registry = Arc::new(SessionRegistry::default());
+    let views = views(&registry)?;
+    // Hidden panels start nothing.
+    assert!(views.panel_rows("panel", 0, 10, "").is_err());
+    assert_eq!(registry.running(), 0);
+    views.set_visible("panel", true);
+    let ViewModel::Panel(model) = views.render("panel")? else {
+        return Err("expected a panel".into());
+    };
+    assert_eq!(model.total, 250);
+    let page = views.panel_rows("panel", 245, 10, "q")?;
+    let titles: Vec<&str> = page.rows.iter().map(|row| row.title.as_str()).collect();
+    assert_eq!(titles, ["q245", "q246", "q247", "q248", "q249"]);
+    assert_eq!(page.total, 250);
+    // Requests outside the limits never reach the extension.
+    assert!(views.panel_rows("panel", 0, 0, "").is_err());
+    assert!(views.panel_rows("panel", 0, 101, "").is_err());
+    // Only panels take panel requests.
+    assert!(views.panel_rows("count", 0, 10, "").is_err());
+    let activation = views.panel_event("panel", PanelEvent::Select { row: "3".into() })?;
+    assert!(activation.refresh);
+    assert_eq!(
+        activation.message.as_deref(),
+        Some(r#"{"row":"3","type":"select"}"#)
+    );
     Ok(())
 }

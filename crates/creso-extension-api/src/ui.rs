@@ -12,6 +12,8 @@
 //! a new render with [`crate::session::Notifier::refresh`]. The host only renders visible views
 //! and at most every [`MIN_REFRESH_MS`] milliseconds per view.
 
+pub mod panel;
+
 use serde::{Deserialize, Serialize};
 
 /// Capability name in the session handshake.
@@ -41,6 +43,10 @@ pub mod method {
     pub const RENDER: &str = "ui.render";
     /// A click on a view or tree item.
     pub const ACTIVATE: &str = "ui.activate";
+    /// Fetch a page of rows of a panel ([`super::panel::RowsParams`]).
+    pub const PANEL_ROWS: &str = "ui.panel-rows";
+    /// A row, header action or form of a panel was used ([`super::panel::EventParams`]).
+    pub const PANEL_EVENT: &str = "ui.panel-event";
 }
 
 /// Event topics a package can subscribe to in its manifest (`events = [...]`).
@@ -133,7 +139,7 @@ pub struct ActivateParams {
 }
 
 /// What a view shows. The kind must match the manifest.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ViewModel {
@@ -147,6 +153,8 @@ pub enum ViewModel {
     },
     /// Hide the status item until the next render.
     Hidden,
+    /// A panel in the sidebar with a list, a detail section and a form.
+    Panel(Box<panel::PanelModel>),
     /// A tree in the sidebar.
     Tree {
         /// Top-level items.
@@ -213,6 +221,7 @@ impl ViewModel {
                 }
                 Ok(())
             }
+            Self::Panel(model) => model.validate(),
             Self::Tree { items, empty } => {
                 if empty
                     .as_deref()

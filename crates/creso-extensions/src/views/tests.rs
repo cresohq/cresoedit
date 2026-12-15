@@ -33,6 +33,13 @@ fn contributions_are_validated() {
             .validate()
             .is_err()
     );
+    assert!(
+        contribution("browser", ViewKind::Panel, &["project"])
+            .validate()
+            .is_ok()
+    );
+    assert!(ViewKind::Panel.is_sidebar() && ViewKind::Tree.is_sidebar());
+    assert!(!ViewKind::Status.is_sidebar());
     let mut untitled = contribution("files", ViewKind::Tree, &[]);
     untitled.title = " ".into();
     assert!(untitled.validate().is_err());

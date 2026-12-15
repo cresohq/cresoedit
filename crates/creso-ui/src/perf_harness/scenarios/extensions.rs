@@ -142,3 +142,54 @@ fn grid(cx: &mut TestAppContext, edit: bool) {
     h.read_workspace(cx, |ws, _| ws.extensions.stop_perf_editors());
     check(name, &counts);
 }
+
+/// A panel of a million rows: scrolling fetches pages, picking a row renders the model again.
+#[gpui_kit::test]
+#[ignore = "run through scripts/perf-check.sh"]
+fn scrolling_extension_panel(cx: &mut TestAppContext) {
+    use crate::workspace::extensions::views::{model::ViewKey, select_extension_view};
+    let _fixture = Fixture::install(&[Extension::Panel]);
+    let name = "scrolling_extension_panel";
+    let h = Harness::boot(name, OpenFile::Main, cx);
+    h.update_workspace(cx, |ws, window, cx| {
+        let key = ViewKey {
+            extension: "example.data-browser".to_owned(),
+            view: "records".to_owned(),
+        };
+        select_extension_view(ws, key, window, cx);
+    });
+    let has_row = |cx: &TestAppContext, index| {
+        h.read_workspace(cx, |ws, cx| {
+            ws.extensions
+                .perf_panel()
+                .is_some_and(|panel| panel.read(cx).perf_has_row(index))
+        })
+    };
+    wait(cx, "first rows", || has_row(cx, 0));
+    let counts = h.measure(cx, |cx, _| {
+        for step in 1..=10 {
+            let row = step * 50_000;
+            h.update_workspace(cx, |ws, _, cx| {
+                if let Some(panel) = ws.extensions.perf_panel() {
+                    panel.update(cx, |panel, cx| panel.perf_scroll(row, cx));
+                }
+            });
+            wait(cx, "rows page", || has_row(cx, row));
+        }
+        h.update_workspace(cx, |ws, _, cx| {
+            if let Some(panel) = ws.extensions.perf_panel() {
+                panel.update(cx, |panel, cx| panel.perf_pick(500_000, cx));
+            }
+        });
+        wait(cx, "detail", || {
+            h.read_workspace(cx, |ws, cx| {
+                ws.extensions
+                    .perf_panel()
+                    .and_then(|panel| panel.read(cx).perf_detail_title())
+                    .is_some()
+            })
+        });
+    });
+    h.update_workspace(cx, |ws, _, _| ws.extensions.stop_perf_views());
+    check(name, &counts);
+}

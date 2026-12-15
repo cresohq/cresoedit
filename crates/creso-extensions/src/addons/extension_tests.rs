@@ -205,7 +205,7 @@ fn view_contributions_are_validated_with_the_manifest() -> Result<(), AddonError
     assert_eq!(manifest.events.len(), 2);
     for invalid in [
         text.replace("id = \"types\"", "id = \"count\""),
-        text.replace("kind = \"tree\"", "kind = \"panel\""),
+        text.replace("kind = \"tree\"", "kind = \"dock\""),
         text.replace(
             "when = [\"project\"]\n\n[[views]]",
             "when = [\"often\"]\n\n[[views]]",
@@ -345,5 +345,58 @@ fn every_supported_api_version_loads_and_others_say_why_not() -> Result<(), Addo
             .message()
             .contains("no longer supports")
     );
+    Ok(())
+}
+
+const BROWSER: &str =
+    include_str!("../../../creso-extension-api/examples/data_browser/extension.toml");
+
+fn executable_checksum() -> Result<String, Box<dyn Error>> {
+    use sha2::{Digest, Sha256};
+    let bytes = fs::read(std::env::current_exe()?)?;
+    Ok(format!("{:x}", Sha256::digest(bytes)))
+}
+
+#[test]
+fn panel_packages_are_replaced_under_another_id_without_changing_the_app()
+-> Result<(), Box<dyn Error>> {
+    use crate::views::ViewKind;
+
+    let dir = tempfile::tempdir()?;
+    let store = AddonStore {
+        directory: dir.path().join("store"),
+        bundled_color: None,
+    };
+    let path = dir.path().join("panels.zip");
+    let id = "third-party.panels";
+    let text = BROWSER
+        .replace("example.data-browser", id)
+        .replace("linux-x86_64", &host_platform());
+    let app = executable_checksum()?;
+    for version in ["1.0.0", "1.1.0"] {
+        let text = text.replace("version = \"1.0.0\"", &format!("version = \"{version}\""));
+        fs::write(&path, archive(&text, Some(("plugin", version.as_bytes())))?)?;
+        store.install_trusted_local(&path)?;
+        let inventory = store.inventory()?;
+        let addon = inventory
+            .installed
+            .iter()
+            .find(|addon| addon.manifest.id == id)
+            .ok_or("package not installed")?;
+        assert_eq!(addon.manifest.version.to_string(), version);
+        let Some(AddonRuntime::Extension(runtime)) = &addon.runtime else {
+            return Err("extension not registered".into());
+        };
+        let kinds: Vec<(&str, ViewKind)> = runtime
+            .views()
+            .iter()
+            .map(|view| (view.id.as_str(), view.kind))
+            .collect();
+        assert_eq!(
+            kinds,
+            [("records", ViewKind::Panel), ("tasks", ViewKind::Panel)]
+        );
+        assert_eq!(executable_checksum()?, app);
+    }
     Ok(())
 }

@@ -1,0 +1,17 @@
+id = "example.data-browser"
+name = "Data Browser"
+description = "Browse a million synthetic records and a small task list in sidebar panels."
+kind = "extension"
+version = "1.0.0"
+api_version = 1
+platform = "linux-x86_64"
+
+[[views]]
+id = "records"
+kind = "panel"
+title = "Records"
+
+[[views]]
+id = "tasks"
+kind = "panel"
+title = "Tasks"

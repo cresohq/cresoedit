@@ -21,6 +21,9 @@ pub(crate) fn render_extension_view_panel(
     ws: &CresoWorkspace,
     cx: &Context<'_, CresoWorkspace>,
 ) -> Option<Div> {
+    if let Some(panel) = super::active_extension_panel(ws) {
+        return Some(div().flex().flex_col().flex_1().min_h(px(0.0)).child(panel));
+    }
     let (key, title, state) = active_extension_tree(ws)?;
     let refresh_key = key.clone();
     let heading = header(title).child(

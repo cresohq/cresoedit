@@ -25,6 +25,7 @@ use creso_extension_api::session::{
     self, Context, ExtensionMessage, Handle, HostMessage, Incoming, MAX_MESSAGE, Notifier, Reply,
     Service, VERSION,
 };
+use creso_extension_api::ui::panel::{PanelModel, Row, Rows, RowsParams, Tone};
 use creso_extension_api::ui::{Activation, Event, EventBatch, TreeItem, ViewModel};
 use serde_json::{Value, json};
 
@@ -46,6 +47,10 @@ impl Fake {
             }
             "ui.render" => {
                 let model = match request.params.get("view").and_then(Value::as_str)? {
+                    "panel" => ViewModel::Panel(Box::new(PanelModel {
+                        total: 250,
+                        ..PanelModel::default()
+                    })),
                     "count" => ViewModel::Status {
                         label: format!("{} events", self.events.len()),
                         tooltip: self.events.iter().rev().find_map(|event| match event {
@@ -73,6 +78,25 @@ impl Fake {
                 };
                 serde_json::to_value(model).ok()?
             }
+            "ui.panel-rows" => {
+                let params: RowsParams = serde_json::from_value(request.params.clone()).ok()?;
+                let rows = (params.offset..250)
+                    .take(params.limit)
+                    .map(|index| Row {
+                        id: index.to_string(),
+                        title: format!("{}{index}", params.query),
+                        subtitle: None,
+                        icon: None,
+                        tone: Tone::Default,
+                    })
+                    .collect();
+                serde_json::to_value(Rows { rows, total: 250 }).ok()?
+            }
+            "ui.panel-event" => serde_json::to_value(Activation {
+                message: Some(request.params.get("event")?.to_string()),
+                refresh: true,
+            })
+            .ok()?,
             "ui.activate" => {
                 if request.params.get("item").and_then(Value::as_str) == Some("refresh") {
                     self.notifier

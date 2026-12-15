@@ -8,6 +8,7 @@
 mod conditions;
 mod events;
 mod gate;
+mod panel;
 #[cfg(test)]
 mod tests;
 
@@ -43,6 +44,15 @@ pub enum ViewKind {
     Status,
     /// A tree in the sidebar, with its own activity bar button.
     Tree,
+    /// A list, detail and form panel in the sidebar, with its own activity bar button.
+    Panel,
+}
+
+impl ViewKind {
+    /// Whether the view fills the sidebar panel instead of the status bar.
+    pub const fn is_sidebar(self) -> bool {
+        matches!(self, Self::Tree | Self::Panel)
+    }
 }
 
 /// A `[[views]]` entry of a package manifest.
@@ -306,6 +316,7 @@ impl LiveViews {
         let matches = match model {
             ViewModel::Status { .. } | ViewModel::Hidden => kind == ViewKind::Status,
             ViewModel::Tree { .. } => kind == ViewKind::Tree,
+            ViewModel::Panel(_) => kind == ViewKind::Panel,
         };
         if !matches {
             return Err(ExtensionError::InvalidResponse);
@@ -347,7 +358,7 @@ impl LiveViews {
         drop(released);
     }
 
-    fn kind(&self, view: &str) -> Result<ViewKind, ExtensionError> {
+    pub(super) fn kind(&self, view: &str) -> Result<ViewKind, ExtensionError> {
         self.views
             .iter()
             .find(|spec| spec.id == view)
@@ -355,7 +366,7 @@ impl LiveViews {
             .ok_or_else(|| ExtensionError::Provider("Unknown view".into()))
     }
 
-    fn request<T: DeserializeOwned>(
+    pub(super) fn request<T: DeserializeOwned>(
         &self,
         method: &str,
         params: &impl serde::Serialize,

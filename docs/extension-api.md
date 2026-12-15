@@ -263,7 +263,7 @@ A session runs one process per window, extension and purpose. It stays alive unt
 
 ## Views
 
-A package can add live status bar items and sidebar trees. CresoEdit draws them from data the package returns, and the package never draws anything itself. Try [Project Statistics](../crates/creso-extension-api/examples/project_stats/main.rs), with its [manifest](../crates/creso-extension-api/examples/project_stats/extension.toml):
+A package can add live status bar items, sidebar trees and [sidebar panels](#panels). CresoEdit draws them from data the package returns, and the package never draws anything itself. Try [Project Statistics](../crates/creso-extension-api/examples/project_stats/main.rs), with its [manifest](../crates/creso-extension-api/examples/project_stats/extension.toml):
 
 ```sh
 cargo build --locked -p creso-extension-api --example project_stats
@@ -281,7 +281,7 @@ events = ["project", "saved"]
 
 [[views]]
 id = "count"
-kind = "status"          # or "tree" for a sidebar panel
+kind = "status"          # or "tree" or "panel" for a sidebar panel
 title = "Files"          # status bar menu entry, and the panel heading
 when = ["project", "!remote"]
 ```
@@ -294,19 +294,49 @@ when = ["project", "!remote"]
 | `language:<key>` | The focused file has that language, for example `language:rust` |
 | `extension:<ext>` | The focused file's name ends in `.<ext>` (any case), for example `extension:md` |
 
-Prefix an entry with `!` to negate it. All entries must hold. A status view is visible while its conditions hold. A tree view is visible while its sidebar panel is open.
+Prefix an entry with `!` to negate it. All entries must hold. A status view is visible while its conditions hold. A tree or panel view is visible while its sidebar panel is open.
 
 **Lifecycle.** Installing a package starts nothing. When the first view becomes visible, CresoEdit starts the executable as a session with purpose `views` and capability `ui.views`. When the last view is hidden, it closes the session. Serve it with `session::serve(&[ui::CAPABILITY], service)` and the [view types](../crates/creso-extension-api/src/ui.rs):
 
 | Request | Parameters | Answer |
 |---|---|---|
 | `ui.events` | `EventBatch`: visibility changes and subscribed events | anything |
-| `ui.render` | `RenderParams { view }` | `ViewModel::Status`, `Hidden` or `Tree`, matching the view's kind |
+| `ui.render` | `RenderParams { view }` | `ViewModel::Status`, `Hidden`, `Tree` or `Panel`, matching the view's kind |
 | `ui.activate` | `ActivateParams { view, item }` after a click on a status item or tree leaf | `Activation` with an optional message and `refresh` |
 
 Every status item that applies in the open project is listed in the status bar's context menu. Unticking it hides the item for that project only. A hidden item counts as invisible, so it costs the package nothing. [GitHub Stars](../extensions/github-stars/src/main.rs) is a complete status item that refreshes itself on a timer.
 
 A new session first receives `Visibility` for each visible view, plus the current `Project` and `ActiveFile` if subscribed. After that, only changes are sent. Several changes are combined into one batch, and only the newest project and active file are kept. After each batch, CresoEdit renders every visible view again. A package can also request a render at any time with the `Notifier` passed to `Service::start`. CresoEdit renders only visible views, at most every 500 ms per view. Status labels are limited to 48 bytes, tree texts to 256 bytes, and trees to 2000 items and 8 levels.
+
+### Panels
+
+A view with `kind = "panel"` fills the sidebar with a header, a searchable list, a detail section and a form. The package sends a bounded data model; CresoEdit draws it, handles focus, theme and keyboard, and sends back what the user does. There is no bottom dock: the sidebar covers lists, details and forms, and the panel shares its button column with trees. Try [Data Browser](../crates/creso-extension-api/examples/data_browser/main.rs), with its [manifest](../crates/creso-extension-api/examples/data_browser/extension.toml): a panel of a million synthetic records and a second one with a task form.
+
+```sh
+cargo build --locked -p creso-extension-api --example data_browser
+python3 scripts/package-addon.py \
+  crates/creso-extension-api/examples/data_browser/extension.toml \
+  target/addons --native target/debug/examples/data_browser
+```
+
+A panel is visible only while the user has it open. A hidden panel receives no requests, and the process ends with the last visible view. The panel is its own view in the window: it redraws only when its own model or rows change.
+
+| Request | Parameters | Answer |
+|---|---|---|
+| `ui.render` | `RenderParams { view }` | `ViewModel::Panel(PanelModel)`: everything except the rows |
+| `ui.panel-rows` | `RowsParams { view, offset, limit, query }` | `Rows { rows, total }` |
+| `ui.panel-event` | `EventParams { view, event }` | `Activation` with an optional message and `refresh` |
+
+The [panel types](../crates/creso-extension-api/src/ui/panel.rs) describe:
+
+- **Header:** up to 8 `actions` (`id`, `label`, optional `icon`). A press sends `PanelEvent::Action`. The icon comes from a fixed set (`Icon`).
+- **List:** `total` rows, and a `search` placeholder to make it searchable. CresoEdit asks for the visible rows in pages of up to 100 (`limit`), keeps a few pages and drops the farthest. A row has an `id`, a `title`, an optional `subtitle` and `icon`, and a `tone` (`default`, `muted`, `info`, `success`, `warning`, `error`). With a search, `query` holds the text and `total` of the answer replaces the count. A click, or Enter after the arrow keys, sends `PanelEvent::Select { row }`. `selected` names the row to highlight.
+- **Detail:** an optional section with a `title`, a `text` of up to 8 KiB (line breaks kept) and up to 64 key-value rows.
+- **Form:** an optional form with a `submit` label and the [dialog fields](#dialogs). Submitting checks the values like a dialog does, then sends `PanelEvent::Submit { values }`. The form keeps what the user typed until its `fields` change.
+
+After an event, answer with `refresh: true` when the model or the rows changed. CresoEdit then renders the panel again and fetches the visible rows again; without it nothing is requested. A package can also ask for a render at any time with the `Notifier`. Limits: 1,000,000 rows, 8 actions, 64 detail rows, 8 form fields, 100 rows per page and queries of 256 bytes. A model or page that breaks a limit is rejected as a protocol error.
+
+Keyboard: Tab and Shift-Tab move between the search field, the list and the form fields. ↑ and ↓ move through the list while the search field or the list has the focus, Enter picks the highlighted row, and Escape clears the search, then hands the focus back to the editor.
 
 ## Custom editors
 

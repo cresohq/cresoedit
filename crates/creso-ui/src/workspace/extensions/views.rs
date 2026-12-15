@@ -5,6 +5,8 @@
 //! open. Processes start only for visible views and stop when the last one is hidden.
 
 pub(crate) mod model;
+mod panels;
+mod requests;
 pub(crate) mod status_menu;
 #[cfg(test)]
 mod tests;
@@ -19,11 +21,14 @@ use creso_extensions::addons::AddonRuntime;
 use creso_extensions::session::{RefreshSink, SessionRegistry};
 use creso_extensions::ui::{self, ViewModel};
 use creso_extensions::views::{
-    ActiveFile, LiveViews, ProjectContext, RefreshDecision, RefreshGate, ViewKind, WindowContext,
+    ActiveFile, LiveViews, ProjectContext, RefreshGate, ViewKind, WindowContext,
 };
 use gpui_kit::{Context, Subscription, Task};
 
 use self::model::{ViewKey, ViewState, ViewStatusItem};
+pub(crate) use self::panels::{active_extension_panel, select_extension_view};
+pub(crate) use self::requests::activate_extension_view;
+use self::requests::extension_view_refresh_requested;
 use crate::workspace::{CresoWorkspace, SidebarTab};
 
 /// One extension's views and display name.
@@ -43,6 +48,8 @@ pub(crate) struct ExtensionViews {
     registry: Arc<SessionRegistry>,
     entries: Vec<Entry>,
     models: HashMap<ViewKey, ViewState>,
+    /// The entities of opened panel views.
+    panels: HashMap<ViewKey, panels::OpenPanel>,
     status: Arc<[ViewStatusItem]>,
     trees: Arc<[TreeButton]>,
     /// The tree view whose panel the sidebar shows when its tab is `Extension`.
@@ -79,6 +86,7 @@ impl Default for ExtensionViews {
             registry: Arc::default(),
             entries: Vec::new(),
             models: HashMap::new(),
+            panels: HashMap::new(),
             status: Arc::default(),
             trees: Arc::default(),
             active_tree: None,
@@ -121,6 +129,7 @@ impl ExtensionViews {
             self.registry.stop_extension(entry.live.extension_id());
         }
         self.models.clear();
+        self.panels.clear();
         // A disabled or removed extension leaves nothing behind; the next sync fills these
         // again from the extensions that are still enabled.
         self.status = Arc::default();
@@ -175,7 +184,7 @@ impl ExtensionViews {
                         &spec.title,
                         self.models.get(&key),
                     )),
-                    ViewKind::Tree => trees.push(TreeButton {
+                    ViewKind::Tree | ViewKind::Panel => trees.push(TreeButton {
                         key,
                         title: spec.title.clone(),
                     }),
@@ -396,7 +405,9 @@ pub(in crate::workspace) fn sync_extension_views(
             let visible = spec.applies(&context)
                 && match spec.kind {
                     ViewKind::Status => !hidden.contains(&key),
-                    ViewKind::Tree => tree_open && views.active_tree.as_ref() == Some(&key),
+                    ViewKind::Tree | ViewKind::Panel => {
+                        tree_open && views.active_tree.as_ref() == Some(&key)
+                    }
                 };
             if live.set_visible(&spec.id, visible) && visible {
                 render.push(spec.id.clone());
@@ -435,9 +446,12 @@ fn drop_unavailable_tree(
         return;
     };
     let available = views.live(&key.extension).is_some_and(|live| {
-        live.views()
-            .iter()
-            .any(|spec| spec.id == key.view && spec.kind == ViewKind::Tree && spec.applies(context))
+        live.views().iter().any(|spec| {
+            spec.id == key.view
+                && spec.kind.is_sidebar()
+                && spec.applies(context)
+                && (spec.kind != ViewKind::Panel || views.panels.contains_key(key))
+        })
     });
     if available {
         return;
@@ -463,40 +477,6 @@ pub(in crate::workspace) fn extension_views_saved(
         entry.live.saved(&path);
     }
     sync_extension_views(ws, cx);
-}
-
-fn extension_view_refresh_requested(
-    ws: &mut CresoWorkspace,
-    key: ViewKey,
-    cx: &Context<'_, CresoWorkspace>,
-) {
-    let views = &mut ws.extensions.views;
-    let Some(live) = views.live(&key.extension).cloned() else {
-        return;
-    };
-    // Hidden views do not render, so an idle extension cannot keep the editor busy.
-    if !live.is_visible(&key.view) {
-        return;
-    }
-    match views.gate.request(&key.view_scope(), Instant::now()) {
-        RefreshDecision::Now => render_extension_views(ws, live, vec![key.view], cx),
-        RefreshDecision::Merged => {}
-        RefreshDecision::After(delay) => {
-            let generation = views.generation;
-            cx.spawn(async move |this, cx| {
-                cx.background_executor().timer(delay).await;
-                let _ = this.update(cx, |ws, cx| {
-                    let views = &mut ws.extensions.views;
-                    if views.generation != generation || !live.is_visible(&key.view) {
-                        views.gate.reset();
-                        return;
-                    }
-                    render_extension_views(ws, Arc::clone(&live), vec![key.view], cx);
-                });
-            })
-            .detach();
-        }
-    }
 }
 
 /// Sends waiting events and renders `render` on the background executor.
@@ -556,6 +536,7 @@ fn render_extension_views(
                     Ok(model) => ViewState::Ready(model),
                     Err(error) => ViewState::Failed(error),
                 };
+                panels::push_state(views, &key, &state, cx);
                 views.models.insert(key, state);
             }
             let context = window_context(ws);
@@ -578,58 +559,6 @@ pub(crate) fn refresh_extension_view(
     {
         render_extension_views(ws, live, vec![key.view.clone()], cx);
     }
-}
-
-/// Reports a click on a status item or tree row to its extension.
-pub(crate) fn activate_extension_view(
-    ws: &CresoWorkspace,
-    key: ViewKey,
-    item: Option<String>,
-    cx: &Context<'_, CresoWorkspace>,
-) {
-    let Some(live) = ws.extensions.views.live(&key.extension).cloned() else {
-        return;
-    };
-    let generation = ws.extensions.views.generation;
-    cx.spawn(async move |this, cx| {
-        let job = Arc::clone(&live);
-        let view = key.view.clone();
-        let result = cx
-            .background_executor()
-            .spawn(async move { job.activate(&view, item.as_deref()) })
-            .await;
-        let _ = this.update(cx, |ws, cx| {
-            if ws.extensions.views.generation != generation {
-                return;
-            }
-            match result {
-                Ok(activation) => {
-                    if let Some(message) = activation.message {
-                        ws.set_info(message);
-                    }
-                    if activation.refresh {
-                        render_extension_views(ws, live, vec![key.view], cx);
-                    }
-                }
-                Err(error) => ws.set_error(format!("{}: {error}", key.extension)),
-            }
-            cx.notify();
-        });
-    })
-    .detach();
-}
-
-/// Opens the sidebar panel of a tree view.
-pub(crate) fn select_extension_view(
-    ws: &mut CresoWorkspace,
-    key: ViewKey,
-    cx: &mut Context<'_, CresoWorkspace>,
-) {
-    ws.extensions.clear_active_provider();
-    ws.extensions.views.active_tree = Some(key);
-    ws.sidebar_tab = SidebarTab::Extension;
-    sync_extension_views(ws, cx);
-    cx.notify();
 }
 
 /// Flips a tree item's expansion.

@@ -14,6 +14,15 @@ impl super::super::ExtensionSidebar {
             refresh_extension_view(ws, &item.key, cx);
         }
     }
+    pub(crate) fn perf_panel(
+        &self,
+    ) -> Option<gpui_kit::Entity<crate::extension_panel::ExtensionPanel>> {
+        self.views
+            .panels
+            .values()
+            .next()
+            .map(|open| open.entity.clone())
+    }
     pub(crate) fn stop_perf_views(&mut self) {
         self.views.stop_all();
     }
