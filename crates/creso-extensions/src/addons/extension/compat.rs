@@ -1,9 +1,12 @@
 //! Negotiates the general extension API (`kind = "extension"`) per extension.
 //!
-//! A breaking change to the per-action messages bumps `extension::VERSION`; the adapters here
-//! keep older versions running. The session protocol (views, editors, language tools) has its
-//! own version and adapter in [`session`]. Update and bump every extension in `extensions/` in
-//! the same PR. See "Compatibility" in `docs/extension-api.md`.
+//! The general extension API is stable from [`FIRST_STABLE_EXTENSION_API`] (version 1) under the
+//! **N-1 rule**: a breaking change bumps `extension::VERSION`, keeps one adapter and fixtures
+//! (`fixtures/v<N>/`) for `VERSION - 1`, and deletes any older adapter (`OLDEST_EXTENSION_API`
+//! advances to `VERSION - 1`). Extensions built for the current version take the direct path.
+//! The session protocol (views, editors, canvases, panels, language tools) has its own version
+//! and N-1 adapter in [`session`]. Update and bump every extension in `extensions/` in the same
+//! PR. See "Compatibility" in `docs/extension-api.md`.
 
 use std::ops::RangeInclusive;
 
@@ -16,8 +19,16 @@ use crate::ExtensionError;
 
 pub(crate) mod session;
 
-/// Oldest general extension API version this CresoEdit still runs.
-pub const OLDEST_EXTENSION_API: u32 = 1;
+/// First general extension API version covered by the N-1 stability guarantee.
+pub(crate) const FIRST_STABLE_EXTENSION_API: u32 = 1;
+
+/// Oldest general extension API version this CresoEdit still runs (N-1 rule: `VERSION - 1`,
+/// floored at [`FIRST_STABLE_EXTENSION_API`]).
+pub const OLDEST_EXTENSION_API: u32 = if VERSION > FIRST_STABLE_EXTENSION_API {
+    VERSION - 1
+} else {
+    FIRST_STABLE_EXTENSION_API
+};
 
 /// Every `api_version` a `kind = "extension"` manifest may declare.
 pub const SUPPORTED_EXTENSION_APIS: RangeInclusive<u32> = OLDEST_EXTENSION_API..=VERSION;

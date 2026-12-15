@@ -140,6 +140,9 @@ fn version_1_recordings_round_trip() -> TestResult {
 #[test]
 fn every_supported_version_has_an_adapter_and_recordings() -> TestResult {
     assert_eq!(*SUPPORTED_EXTENSION_APIS.end(), VERSION);
+    let expected_oldest = VERSION.saturating_sub(1).max(FIRST_STABLE_EXTENSION_API);
+    assert_eq!(OLDEST_EXTENSION_API, expected_oldest);
+    assert!(SUPPORTED_EXTENSION_APIS.clone().count() <= 2);
     for version in SUPPORTED_EXTENSION_APIS {
         let protocol = Protocol::negotiate(version)
             .ok_or_else(|| format!("API {version} is supported but has no adapter"))?;

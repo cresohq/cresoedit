@@ -28,6 +28,9 @@ fn recordings(version: u32) -> Result<Vec<(Value, Value)>, Box<dyn std::error::E
 #[test]
 fn every_supported_version_has_an_adapter_and_recordings() -> TestResult {
     assert_eq!(*SUPPORTED_SESSION_APIS.end(), VERSION);
+    let expected_oldest = VERSION.saturating_sub(1).max(FIRST_STABLE_SESSION_API);
+    assert_eq!(OLDEST_SESSION_API, expected_oldest);
+    assert!(SUPPORTED_SESSION_APIS.clone().count() <= 2);
     for version in SUPPORTED_SESSION_APIS {
         let protocol = SessionProtocol::negotiate(version)
             .ok_or_else(|| format!("session API {version} has no adapter"))?;

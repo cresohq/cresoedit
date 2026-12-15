@@ -8,6 +8,7 @@ announcement start with these bullets.
 
 ## Unreleased
 
+- Extension API v1 and session protocol v1 are now stable: breaking changes keep a compatibility adapter for the previous version (N-1) so installed extensions keep working across CresoEdit updates. See [Compatibility](docs/extension-api.md#compatibility).
 - Extensions can add their own sidebar panels with a searchable list, a detail section and a form, for example a database browser or a task board. The panel appears next to the other sidebar buttons and does nothing while it is closed.
 - Installing the "cresoedit" Terminal command no longer asks for your password when it is already up to date.
 - Extensions with views, editors or language tools keep working when CresoEdit moves to a newer session protocol version, as long as the version is still supported.

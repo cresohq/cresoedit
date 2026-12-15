@@ -9,9 +9,10 @@
 //! messages are borrowed or moved through unchanged, without a copy.
 //!
 //! A breaking change to `HostMessage`, `ExtensionMessage` or a capability payload bumps
-//! `session::VERSION`. Keep the old shape alive here: add a variant, translate in
-//! [`SessionProtocol::host`] and [`SessionProtocol::extension`], record fixtures in
-//! `fixtures/session-v<N>/` and keep [`OLDEST_SESSION_API`] unchanged. See "Compatibility" in
+//! `session::VERSION` under the **N-1 rule** (stable from [`FIRST_STABLE_SESSION_API`], version 1):
+//! keep one adapter for `VERSION - 1` here, translate in [`SessionProtocol::host`] and
+//! [`SessionProtocol::extension`], keep its fixtures in `fixtures/session-v<N>/`, and delete any
+//! older adapter (`OLDEST_SESSION_API` advances to `VERSION - 1`). See "Compatibility" in
 //! `docs/extension-api.md`.
 
 use std::borrow::Cow;
@@ -21,8 +22,16 @@ use creso_extension_api::session::{ExtensionMessage, HostMessage, VERSION};
 
 use crate::ExtensionError;
 
-/// Oldest session protocol version this CresoEdit still speaks.
-pub(crate) const OLDEST_SESSION_API: u32 = 1;
+/// First session protocol version covered by the N-1 stability guarantee.
+pub(crate) const FIRST_STABLE_SESSION_API: u32 = 1;
+
+/// Oldest session protocol version this CresoEdit still speaks (N-1 rule: `VERSION - 1`,
+/// floored at [`FIRST_STABLE_SESSION_API`]).
+pub(crate) const OLDEST_SESSION_API: u32 = if VERSION > FIRST_STABLE_SESSION_API {
+    VERSION - 1
+} else {
+    FIRST_STABLE_SESSION_API
+};
 
 /// Every session version an extension may answer with in `ready`.
 pub(crate) const SUPPORTED_SESSION_APIS: RangeInclusive<u32> = OLDEST_SESSION_API..=VERSION;

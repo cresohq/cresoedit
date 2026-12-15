@@ -8,8 +8,8 @@ use serde::{Deserialize, Serialize};
 use crate::protocol;
 use crate::settings::Settings;
 
-/// Required `api_version` for packages with `kind = "extension"` while the API is unstable
-/// (see "Compatibility" in `docs/extension-api.md`).
+/// Current `api_version` for packages with `kind = "extension"` (stable from version 1 under the
+/// N-1 compatibility rule; see "Compatibility" in `docs/extension-api.md`).
 pub const VERSION: u32 = 1;
 /// Limit for one encoded request or response, including JSON escaping.
 pub const MAX_BYTES: u64 = 16 * 1024 * 1024;
