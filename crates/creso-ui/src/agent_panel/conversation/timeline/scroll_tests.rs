@@ -11,9 +11,9 @@ use creso_agents::{ChatMessage, ChatMessageRole};
 use gpui_kit::base::text::MAX_SYNC_FULL_REPLACE_BYTES;
 use gpui_kit::component::text::TextView;
 use gpui_kit::{
-    AnyElement, AppContext as _, Context, IntoElement, ListOffset, ParentElement, Pixels, Render,
-    ScrollDelta, ScrollEvent, Styled, TestAppContext, VisualTestContext, Window, WindowHandle,
-    WindowOptions, div, list, point, px,
+    AnyElement, Context, IntoElement, ListOffset, ParentElement, Pixels, Render, ScrollDelta,
+    ScrollEvent, Styled, TestAppContext, VisualTestContext, Window, WindowHandle, div, list, point,
+    px,
 };
 
 use super::markdown_rows::RowMessage;
@@ -99,22 +99,13 @@ fn assistant(id: u64, text: String) -> ChatMessage {
 }
 
 /// Opens the host and draws its first frame without running background tasks.
-#[expect(clippy::panic, reason = "the test fails when its window does not open")]
-fn open(rows: Vec<Row>, cx: &TestAppContext) -> (WindowHandle<Host>, VisualTestContext) {
+fn open(rows: Vec<Row>, cx: &mut TestAppContext) -> (WindowHandle<Host>, VisualTestContext) {
     cx.update(gpui_kit::init);
     let rows = Rc::new(rows);
-    let opened = cx.update(|cx| {
-        cx.open_window(WindowOptions::default(), |_, cx| {
-            cx.new(|_| Host {
-                timeline: Timeline::new(),
-                rows,
-            })
-        })
+    let window = cx.add_window(|_, _| Host {
+        timeline: Timeline::new(),
+        rows,
     });
-    let window = match opened {
-        Ok(window) => window,
-        Err(err) => panic!("could not open the test window: {err}"),
-    };
     let mut window_cx = VisualTestContext::from_window(window.into(), cx);
     window_cx.update(|window, cx| window.draw(cx).clear(cx));
     (window, window_cx)
@@ -135,7 +126,7 @@ fn item_height(window: WindowHandle<Host>, index: usize, cx: &VisualTestContext)
 }
 
 #[gpui_kit::test]
-fn scrolling_up_into_a_long_answer_that_is_still_parsing_does_not_skip_it(cx: &TestAppContext) {
+fn scrolling_up_into_a_long_answer_that_is_still_parsing_does_not_skip_it(cx: &mut TestAppContext) {
     let answer = "A paragraph of a long answer, wrapped over a few lines in the narrow list.\n\n"
         .repeat(MAX_SYNC_FULL_REPLACE_BYTES / 60);
     let rows = vec![
@@ -180,7 +171,7 @@ fn scrolling_up_into_a_long_answer_that_is_still_parsing_does_not_skip_it(cx: &T
 }
 
 #[gpui_kit::test]
-fn a_short_answer_has_its_final_height_in_the_first_frame(cx: &TestAppContext) {
+fn a_short_answer_has_its_final_height_in_the_first_frame(cx: &mut TestAppContext) {
     let rows = vec![
         Row::Fixed(VIEWPORT),
         Row::Message(Box::new(assistant(

@@ -1,7 +1,7 @@
 //! Linux, macOS shortcut style: help for Mac keyboards, and "Capture desktop shortcuts", which
 //! asks the Wayland compositor to send its own Super shortcuts to a focused CresoEdit window.
 //!
-//! The platform layer (`gpui_linux::keyboard_shortcuts_inhibit`) requests the inhibitor when
+//! The platform layer (`gpui_platform_linux::keyboard_shortcuts_inhibit`) requests the inhibitor when
 //! a window gains keyboard focus and releases it when the window loses focus. This module only
 //! decides whether the switch is on and holds the feature's user-visible strings.
 
@@ -94,7 +94,7 @@ pub(crate) fn capture_wanted(style: ShortcutStyle, setting: bool) -> bool {
 /// The current display connection's support.
 #[cfg(target_os = "linux")]
 pub(crate) fn current_support() -> CaptureSupport {
-    use gpui_linux::keyboard_shortcuts_inhibit::{Support, support};
+    use gpui_platform_linux::keyboard_shortcuts_inhibit::{Support, support};
     match support() {
         Support::Available => CaptureSupport::Available,
         Support::Unsupported => CaptureSupport::Unsupported,
@@ -113,7 +113,7 @@ pub(crate) const fn current_support() -> CaptureSupport {
 pub(crate) fn apply(config: &AppConfig) {
     let wanted = capture_wanted(config.shortcut_style, config.capture_desktop_shortcuts);
     #[cfg(target_os = "linux")]
-    gpui_linux::keyboard_shortcuts_inhibit::set_enabled(wanted);
+    gpui_platform_linux::keyboard_shortcuts_inhibit::set_enabled(wanted);
     #[cfg(not(target_os = "linux"))]
     let _ = wanted;
 }

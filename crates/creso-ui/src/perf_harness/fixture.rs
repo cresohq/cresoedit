@@ -177,7 +177,8 @@ impl Harness {
                 AppMetadata::current(),
                 creso_core::AppConfig::load_default_or_default(),
                 cx,
-            );
+            )
+            .detach();
         });
         cx.run_until_parked();
         let window = match cx.windows().as_slice() {

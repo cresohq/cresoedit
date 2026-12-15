@@ -80,7 +80,7 @@ pub(super) fn route_press(
 /// Wheel delta in lines (positive = up), with the same pixel scale as scrollback scrolling.
 pub(super) fn wheel_lines(delta: &ScrollDelta) -> f32 {
     match delta {
-        ScrollDelta::Lines(pt) => pt.y,
+        ScrollDelta::Lines(pt) | ScrollDelta::Pages(pt) => pt.y,
         ScrollDelta::Pixels(pt) => f32::from(pt.y) / SCROLL_PIXELS_PER_LINE,
     }
 }

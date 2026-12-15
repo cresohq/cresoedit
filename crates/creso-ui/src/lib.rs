@@ -137,13 +137,18 @@ pub fn run(config: creso_core::LoadedConfig) -> Result<(), UiError> {
         gpui_kit::init(cx);
         ui_scale::init(cx);
         gpui_kit::component::set_locale("en");
-        app_state::bootstrap(metadata, config, cx);
+        let ready = app_state::bootstrap(metadata, config, cx);
         #[cfg(unix)]
         app_state::quit_on_termination_signals(cx);
         if cfg!(target_os = "macos") {
             shell_command::register(cx);
         }
-        launch.start(cx);
+        cx.spawn(async move |cx| {
+            if ready.await {
+                cx.update(|cx| launch.start(cx));
+            }
+        })
+        .detach();
     });
 
     Ok(())

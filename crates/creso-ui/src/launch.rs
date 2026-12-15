@@ -19,7 +19,7 @@ use creso_core::launch::instance::{Claim, InstanceListener, claim};
 use creso_core::{
     FileKind, LaunchActivation, LaunchRequest, WindowSession, canonicalize_project_path,
 };
-use gpui_kit::{AnyWindowHandle, App, Entity};
+use gpui_kit::{AnyWindowHandle, App, AsyncApp, Entity};
 use tracing::{debug, warn};
 
 use self::plan::{LaunchTargets, OpenWindow, Step};
@@ -97,16 +97,14 @@ impl Launch {
 
     /// Opens the paths of this launch and of every later one. Call it once the saved windows are
     /// open. Nothing runs between launches: the listener thread sleeps in `accept`, and the task
-    /// below waits on the channel.
+    /// below waits on the channel. Requests run sequentially so pending external activation tokens
+    /// and newly opened windows cannot race across concurrent launches.
     pub(crate) fn start(self, cx: &App) {
         let Self {
             request,
             listener,
             later: (sender, requests),
         } = self;
-        if !request.paths.is_empty() {
-            open_request(request, cx);
-        }
         if let Some(listener) = listener
             && let Err(err) = listener.serve(move |request| {
                 let _ = sender.send_blocking(request);
@@ -116,37 +114,48 @@ impl Launch {
         }
         // Ends at once when nothing holds a sender: no socket and no URL handler.
         cx.spawn(async move |cx| {
+            if !request.paths.is_empty() {
+                open_request(request, cx).await;
+            }
             while let Ok(request) = requests.recv().await {
-                cx.update(|cx| open_request(request, cx));
+                open_request(request, cx).await;
             }
         })
         .detach();
     }
 }
 
-fn open_request(request: LaunchRequest, cx: &App) {
+/// Clears any pending platform activation token when a launch request finishes or is cancelled.
+struct PendingActivationGuard;
+
+impl Drop for PendingActivationGuard {
+    fn drop(&mut self) {
+        set_pending_activation(LaunchActivation::default());
+    }
+}
+
+#[expect(
+    clippy::future_not_send,
+    reason = "runs on GPUI's single-threaded foreground executor via cx.spawn"
+)]
+async fn open_request(request: LaunchRequest, cx: &AsyncApp) {
     let LaunchRequest { paths, activation } = request;
-    cx.spawn(async move |cx| {
-        let targets = cx
-            .background_executor()
-            .spawn(async move { read_targets(paths) })
-            .await;
-        cx.update(|cx| {
-            // The window that comes to the front, or opens, uses the launch's tokens. A token
-            // is used once: when a launch opens a new window and also adds files to an open one,
-            // the new window takes it.
-            set_pending_activation(activation);
-            open_targets(&targets, cx);
-            set_pending_activation(LaunchActivation::default());
-        });
-    })
-    .detach();
+    let targets = cx
+        .background_executor()
+        .spawn(async move { read_targets(paths) })
+        .await;
+    // The window that comes to the front, or opens, uses the launch's tokens. A token
+    // is used once: when a launch opens a new window and also adds files to an open one,
+    // the new window takes it. Keep the token pending until any async new window opens.
+    set_pending_activation(activation);
+    let _clear_activation = PendingActivationGuard;
+    open_targets(&targets, cx).await;
 }
 
 /// Hands the activation tokens of a launch to the platform for the next window activation.
 #[cfg(target_os = "linux")]
 fn set_pending_activation(activation: LaunchActivation) {
-    use gpui_linux::external_activation::{ExternalActivation, set_pending};
+    use gpui_platform_linux::external_activation::{ExternalActivation, set_pending};
     set_pending((!activation.is_empty()).then_some(ExternalActivation {
         xdg_activation_token: activation.xdg_activation_token,
         desktop_startup_id: activation.desktop_startup_id,
@@ -209,50 +218,62 @@ fn in_resolved_folder(file: &Path) -> PathBuf {
     }
 }
 
-fn open_targets(targets: &LaunchTargets, cx: &mut App) {
-    new_files::remember(&targets.new_files, cx);
-    let windows: Vec<(AnyWindowHandle, Entity<CresoWorkspace>)> = cx
-        .global::<AppState>()
-        .windows
-        .iter()
-        .filter_map(|tracked| Some((tracked.handle, tracked.workspace.upgrade()?)))
-        .collect();
-    let open: Vec<OpenWindow> = windows
-        .iter()
-        .map(|(_, workspace)| {
-            let workspace = workspace.read(cx);
-            OpenWindow {
-                root: workspace.launch_project_root(),
-                has_tabs: workspace.has_open_tabs(),
-            }
-        })
-        .collect();
-    // macOS hands paths over before it brings the app to the front: no window is active yet, so
-    // the front window of the app's window order stands in.
-    let position = |handle: AnyWindowHandle| {
-        windows
+#[expect(
+    clippy::future_not_send,
+    reason = "runs on GPUI's single-threaded foreground executor via cx.spawn"
+)]
+async fn open_targets(targets: &LaunchTargets, cx: &AsyncApp) {
+    let (windows, steps, active) = cx.update(|cx| {
+        new_files::remember(&targets.new_files, cx);
+        let windows: Vec<(AnyWindowHandle, Entity<CresoWorkspace>)> = cx
+            .global::<AppState>()
+            .windows
             .iter()
-            .position(|(open, _)| open.window_id() == handle.window_id())
-    };
-    let active = cx
-        .active_window()
-        .and_then(position)
-        .or_else(|| cx.window_stack()?.into_iter().find_map(position));
+            .filter_map(|tracked| Some((tracked.handle, tracked.workspace.upgrade()?)))
+            .collect();
+        let open: Vec<OpenWindow> = windows
+            .iter()
+            .map(|(_, workspace)| {
+                let workspace = workspace.read(cx);
+                OpenWindow {
+                    root: workspace.launch_project_root(),
+                    has_tabs: workspace.has_open_tabs(),
+                }
+            })
+            .collect();
+        // macOS hands paths over before it brings the app to the front: no window is active yet, so
+        // the front window of the app's window order stands in.
+        let position = |handle: AnyWindowHandle| {
+            windows
+                .iter()
+                .position(|(open, _)| open.window_id() == handle.window_id())
+        };
+        let active = cx
+            .active_window()
+            .and_then(position)
+            .or_else(|| cx.window_stack()?.into_iter().find_map(position));
+        let steps = plan::plan(targets, &open, active);
+        (windows, steps, active)
+    });
 
     let mut front = active;
-    for step in plan::plan(targets, &open, active) {
+    for step in steps {
         if let Step::Focus(window) = &step {
             front = Some(*window);
         }
         match step {
             Step::OpenFiles { window, files } => {
-                update_workspace(windows.get(window), cx, |workspace, window, cx| {
-                    workspace.open_launch_files(files, window, cx);
+                cx.update(|cx| {
+                    update_workspace(windows.get(window), cx, |workspace, window, cx| {
+                        workspace.open_launch_files(files, window, cx);
+                    });
                 });
             }
             Step::OpenProject { window, dir, files } => {
-                update_workspace(windows.get(window), cx, |workspace, window, cx| {
-                    workspace.open_launch_project(&dir, files, window, cx);
+                cx.update(|cx| {
+                    update_workspace(windows.get(window), cx, |workspace, window, cx| {
+                        workspace.open_launch_project(&dir, files, window, cx);
+                    });
                 });
             }
             Step::NewWindow { project, files } => {
@@ -262,25 +283,30 @@ fn open_targets(targets: &LaunchTargets, cx: &mut App) {
                     open_files: files,
                     ..WindowSession::default()
                 };
-                if let Err(err) = app_state::open_editor_window(Some(session), true, cx) {
+                let task = cx.update(|cx| app_state::open_editor_window(Some(session), true, cx));
+                if let Err(err) = task.await {
                     warn!(?err, "Cannot open a window for a launch");
                 }
             }
             Step::Focus(window) => {
-                if let Some((handle, _)) = windows.get(window) {
-                    let _ = handle.update(cx, |_, window, _| window.activate_window());
-                }
+                cx.update(|cx| {
+                    if let Some((handle, _)) = windows.get(window) {
+                        let _ = handle.update(cx, |_, window, _| window.activate_window());
+                    }
+                });
             }
         }
     }
-    // A path that does not exist opens nothing. Say so in the window that came to the front.
-    if let Some(notice) = plan::unreadable_notice(&targets.unreadable) {
-        update_workspace(windows.get(front.unwrap_or(0)), cx, |workspace, _, cx| {
-            workspace.set_error(notice);
-            cx.notify();
-        });
-    }
-    cx.activate(true);
+    cx.update(|cx| {
+        // A path that does not exist opens nothing. Say so in the window that came to the front.
+        if let Some(notice) = plan::unreadable_notice(&targets.unreadable) {
+            update_workspace(windows.get(front.unwrap_or(0)), cx, |workspace, _, cx| {
+                workspace.set_error(notice);
+                cx.notify();
+            });
+        }
+        cx.activate(true);
+    });
 }
 
 fn update_workspace(

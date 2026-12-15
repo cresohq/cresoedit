@@ -55,6 +55,7 @@ fn shift_and_cmd_keep_the_mouse_local() {
 #[test]
 fn wheel_lines_use_the_scrollback_pixel_scale() {
     assert!((wheel_lines(&ScrollDelta::Lines(point(0.0, -2.0))) + 2.0).abs() < f32::EPSILON);
+    assert!((wheel_lines(&ScrollDelta::Pages(point(0.0, -1.0))) + 1.0).abs() < f32::EPSILON);
     let pixels = ScrollDelta::Pixels(point(px(0.0), px(SCROLL_PIXELS_PER_LINE * 3.0)));
     assert!((wheel_lines(&pixels) - 3.0).abs() < 1e-4);
 }

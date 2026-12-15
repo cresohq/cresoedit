@@ -7,8 +7,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use gpui_kit::{
-    AppContext as _, Context, IntoElement, ParentElement, Pixels, Render, Styled, TestAppContext,
-    VisualTestContext, Window, WindowHandle, WindowOptions, div, list, px,
+    Context, IntoElement, ParentElement, Pixels, Render, Styled, TestAppContext, VisualTestContext,
+    Window, WindowHandle, div, list, px,
 };
 
 use super::Timeline;
@@ -35,22 +35,13 @@ impl Render for Host {
     }
 }
 
-#[expect(clippy::panic, reason = "the test fails when its window does not open")]
-fn open(heights: Vec<f32>, cx: &TestAppContext) -> (WindowHandle<Host>, VisualTestContext) {
+fn open(heights: Vec<f32>, cx: &mut TestAppContext) -> (WindowHandle<Host>, VisualTestContext) {
     cx.update(gpui_kit::init);
     let heights = Rc::new(RefCell::new(heights));
-    let opened = cx.update(|cx| {
-        cx.open_window(WindowOptions::default(), |_, cx| {
-            cx.new(|_| Host {
-                timeline: Timeline::new(),
-                heights,
-            })
-        })
+    let window = cx.add_window(|_, _| Host {
+        timeline: Timeline::new(),
+        heights,
     });
-    let window = match opened {
-        Ok(window) => window,
-        Err(err) => panic!("could not open the test window: {err}"),
-    };
     let mut window_cx = VisualTestContext::from_window(window.into(), cx);
     window_cx.update(|window, cx| window.draw(cx).clear(cx));
     (window, window_cx)
@@ -88,7 +79,7 @@ fn expand(
 }
 
 #[gpui_kit::test]
-fn a_disclosure_opened_at_the_bottom_opens_downward(cx: &TestAppContext) {
+fn a_disclosure_opened_at_the_bottom_opens_downward(cx: &mut TestAppContext) {
     // Pinned to the bottom: the 100 px tool row starts 50 px into the viewport, above the reply.
     let (window, mut cx) = open(vec![600.0, 100.0, 150.0], cx);
     assert_eq!(row_top(window, 1, &cx), Some(px(50.0)));
@@ -110,7 +101,7 @@ fn a_disclosure_opened_at_the_bottom_opens_downward(cx: &TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn without_holding_the_bottom_pushes_the_opened_row_up(cx: &TestAppContext) {
+fn without_holding_the_bottom_pushes_the_opened_row_up(cx: &mut TestAppContext) {
     // What the disclosures did before: the row's header moved up and out of view.
     let (window, mut cx) = open(vec![600.0, 100.0, 150.0], cx);
     expand(window, 1, 400.0, false, &mut cx);

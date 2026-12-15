@@ -12,14 +12,16 @@ mod signals;
 #[cfg(unix)]
 pub(crate) use signals::quit_on_termination_signals;
 
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use creso_agents::AgentProfilesConfig;
 use creso_core::{AppConfig, AppMetadata, AppSession, LoadedConfig, WindowSession};
 use creso_projects::ProjectStore;
 use gpui_kit::{
-    AnyWindowHandle, App, AppContext, BorrowAppContext, Global, PathPromptOptions, SharedString,
-    Subscription, WeakEntity, WindowId,
+    AnyWindowHandle, App, AppContext, AsyncApp, BorrowAppContext, Global, PathPromptOptions,
+    SharedString, Subscription, Task, WeakEntity, WindowId,
 };
 use tracing::{error, info, warn};
 
@@ -58,6 +60,8 @@ pub(crate) struct AppState {
     pub(crate) project_store: ProjectStore,
     pub(crate) bound_shortcuts: Vec<BoundShortcutKey>,
     pub(crate) windows: Vec<TrackedWindow>,
+    /// Number of asynchronous `open_editor_window` calls currently in flight.
+    opening_windows: Rc<Cell<usize>>,
     pub(crate) git_worktree_root: Option<PathBuf>,
     pub(crate) last_closed_snapshot: Option<WindowSession>,
     pub(crate) quitting: bool,
@@ -110,7 +114,7 @@ where
 
 /// Initializes global application state, native menus, Dock menu, lifecycle hooks, and restores
 /// all previously open editor windows.
-pub(crate) fn bootstrap(metadata: AppMetadata, loaded: LoadedConfig, cx: &mut App) {
+pub(crate) fn bootstrap(metadata: AppMetadata, loaded: LoadedConfig, cx: &mut App) -> Task<bool> {
     let config = loaded.config;
     let project_store = ProjectStore::load_default_or_empty();
     let saved_session = AppSession::load_default_or_empty();
@@ -165,6 +169,7 @@ pub(crate) fn bootstrap(metadata: AppMetadata, loaded: LoadedConfig, cx: &mut Ap
         project_store,
         bound_shortcuts,
         windows: Vec::new(),
+        opening_windows: Rc::new(Cell::new(0)),
         git_worktree_root: None,
         last_closed_snapshot: initial_last_closed,
         quitting: false,
@@ -177,6 +182,25 @@ pub(crate) fn bootstrap(metadata: AppMetadata, loaded: LoadedConfig, cx: &mut Ap
     });
     // Loads user themes on the background executor, then refreshes open windows.
     watch_themes_app(cx).detach();
+    init_app_services(cx);
+
+    cx.spawn(async move |cx| {
+        let restored_count = restore_initial_windows(saved_session, cx).await;
+        if restored_count == 0 {
+            error!("Failed to open any CresoEdit window on startup");
+            cx.update(|cx| cx.quit());
+            return false;
+        }
+
+        cx.update(|cx| {
+            cx.activate(true);
+            crate::updater::show_release_notes_on_launch(has_previous_session, cx);
+        });
+        true
+    })
+}
+
+fn init_app_services(cx: &mut App) {
     LanguageAddons::init(cx);
     crate::unsaved_backups::UnsavedBackups::init(cx);
     crate::speech_models::SpeechModels::init(cx);
@@ -207,19 +231,13 @@ pub(crate) fn bootstrap(metadata: AppMetadata, loaded: LoadedConfig, cx: &mut Ap
     cx.on_action(|_: &OpenFolder, cx| {
         prompt_open_folder_in_new_window(cx);
     });
-
-    let restored_count = restore_initial_windows(saved_session, cx);
-    if restored_count == 0 {
-        error!("Failed to open any CresoEdit window on startup");
-        cx.quit();
-        return;
-    }
-
-    cx.activate(true);
-    crate::updater::show_release_notes_on_launch(has_previous_session, cx);
 }
 
-fn restore_initial_windows(saved_session: AppSession, cx: &mut App) -> usize {
+#[expect(
+    clippy::future_not_send,
+    reason = "runs on GPUI's single-threaded foreground executor via cx.spawn"
+)]
+async fn restore_initial_windows(saved_session: AppSession, cx: &AsyncApp) -> usize {
     if !saved_session.windows.is_empty() {
         info!(
             count = saved_session.windows.len(),
@@ -227,32 +245,36 @@ fn restore_initial_windows(saved_session: AppSession, cx: &mut App) -> usize {
         );
         let mut opened = 0usize;
         for window_session in saved_session.windows {
-            match open_editor_window(Some(window_session), false, cx) {
+            let task = cx.update(|cx| open_editor_window(Some(window_session), false, cx));
+            match task.await {
                 Ok(_) => opened += 1,
                 Err(err) => error!(?err, "Failed to restore saved editor window"),
             }
         }
         if opened > 0 {
-            persist_current_session_async(cx);
+            cx.update(|cx| persist_current_session_async(cx));
             return opened;
         }
     }
 
     // First launch or migration from single-window storage: restore last active project if valid.
-    #[expect(clippy::disallowed_methods, reason = "legacy UI-thread I/O")]
-    let fallback_project = cx
-        .global::<AppState>()
-        .project_store
-        .active_project_path()
-        .map(Path::to_path_buf)
-        .filter(|path| path.is_dir());
-    let initial = fallback_project.map(|project_path| WindowSession {
-        project_path: Some(project_path),
-        ..WindowSession::default()
+    let initial = cx.update(|cx| {
+        #[expect(clippy::disallowed_methods, reason = "legacy UI-thread I/O")]
+        let fallback_project = cx
+            .global::<AppState>()
+            .project_store
+            .active_project_path()
+            .map(Path::to_path_buf)
+            .filter(|path| path.is_dir());
+        fallback_project.map(|project_path| WindowSession {
+            project_path: Some(project_path),
+            ..WindowSession::default()
+        })
     });
-    match open_editor_window(initial, false, cx) {
+    let task = cx.update(|cx| open_editor_window(initial, false, cx));
+    match task.await {
         Ok(_) => {
-            persist_current_session_async(cx);
+            cx.update(|cx| persist_current_session_async(cx));
             1
         }
         Err(err) => {
@@ -267,7 +289,8 @@ pub(crate) fn handle_reopen(cx: &mut App) {
     if !cx.has_global::<AppState>() {
         return;
     }
-    if !cx.global::<AppState>().windows.is_empty() {
+    let state = cx.global::<AppState>();
+    if !state.windows.is_empty() || state.opening_windows.get() > 0 {
         cx.activate(true);
         return;
     }
@@ -282,20 +305,28 @@ pub(crate) fn handle_reopen(cx: &mut App) {
                 .into_iter()
                 .last()
         });
-    if let Err(err) = open_editor_window(restore, true, cx) {
-        error!(?err, "Failed to reopen CresoEdit window");
-        return;
-    }
-    cx.activate(true);
+    let task = open_editor_window(restore, true, cx);
+    cx.spawn(async move |cx| {
+        if let Err(err) = task.await {
+            error!(?err, "Failed to reopen CresoEdit window");
+            return;
+        }
+        cx.update(|cx| cx.activate(true));
+    })
+    .detach();
 }
 
 /// Opens a fresh blank editor window (from Dock right-click "New Window", File menu, or `⌘⇧N`).
 pub(crate) fn open_new_empty_window(cx: &mut App) {
-    if let Err(err) = open_editor_window(None, true, cx) {
-        error!(?err, "Failed to open new CresoEdit window");
-        return;
-    }
-    cx.activate(true);
+    let task = open_editor_window(None, true, cx);
+    cx.spawn(async move |cx| {
+        if let Err(err) = task.await {
+            error!(?err, "Failed to open new CresoEdit window");
+            return;
+        }
+        cx.update(|cx| cx.activate(true));
+    })
+    .detach();
 }
 
 /// Opens a specific project folder directly inside a brand-new editor window.
@@ -304,11 +335,15 @@ pub(crate) fn open_project_in_new_window(project_path: PathBuf, cx: &mut App) {
         project_path: Some(project_path),
         ..WindowSession::default()
     };
-    if let Err(err) = open_editor_window(Some(session), true, cx) {
-        error!(?err, "Failed to open project in new CresoEdit window");
-        return;
-    }
-    cx.activate(true);
+    let task = open_editor_window(Some(session), true, cx);
+    cx.spawn(async move |cx| {
+        if let Err(err) = task.await {
+            error!(?err, "Failed to open project in new CresoEdit window");
+            return;
+        }
+        cx.update(|cx| cx.activate(true));
+    })
+    .detach();
 }
 
 /// Shows the native macOS folder picker and opens the chosen project folder in a new window.
@@ -340,12 +375,31 @@ pub(crate) fn prompt_open_folder_in_new_window(cx: &App) {
     .detach();
 }
 
+/// Tracks an in-flight asynchronous window creation and decrements the counter on exit or drop.
+struct OpeningWindowGuard(Rc<Cell<usize>>);
+
+impl OpeningWindowGuard {
+    fn enter(counter: Rc<Cell<usize>>) -> Self {
+        counter.set(counter.get().saturating_add(1));
+        Self(counter)
+    }
+}
+
+impl Drop for OpeningWindowGuard {
+    fn drop(&mut self) {
+        self.0.set(self.0.get().saturating_sub(1));
+    }
+}
+
 /// Opens an editor window with optional restored state and registers it in [`AppState`].
 pub(crate) fn open_editor_window(
     initial_session: Option<WindowSession>,
     persist_session: bool,
     cx: &mut App,
-) -> Result<AnyWindowHandle, UiError> {
+) -> Task<Result<AnyWindowHandle, UiError>> {
+    let opening_guard = cx
+        .try_global::<AppState>()
+        .map(|state| OpeningWindowGuard::enter(Rc::clone(&state.opening_windows)));
     let options = resolve_window_options(
         initial_session
             .as_ref()
@@ -353,33 +407,40 @@ pub(crate) fn open_editor_window(
         cx,
     );
     let initial_snapshot = initial_session.clone().unwrap_or_default();
-
-    let (handle, workspace) = gpui_kit::open_window(options, cx, move |window, cx| {
+    let opened = gpui_kit::open_window(options, cx, move |window, cx| {
         cx.new(move |cx| CresoWorkspace::new(initial_session.as_ref(), window, cx))
-    })
-    .map_err(|err| UiError::WindowOpen(err.to_string()))?;
-
-    let window_id = handle.window_id();
-    let captured_geometry = handle
-        .update(cx, |_, window, cx| capture_window_geometry(window, cx))
-        .ok();
-    let mut tracked_snapshot = initial_snapshot;
-    if let Some(geometry) = captured_geometry {
-        tracked_snapshot.geometry = Some(geometry);
-    }
-
-    cx.update_global::<AppState, _>(|state, _| {
-        state.windows.push(TrackedWindow {
-            window_id,
-            handle,
-            workspace: workspace.downgrade(),
-            last_snapshot: tracked_snapshot,
-        });
     });
 
-    if persist_session {
-        persist_current_session_async(cx);
-    }
+    cx.spawn(async move |cx| {
+        let _opening_guard = opening_guard;
+        let (handle, workspace) = opened
+            .await
+            .map_err(|err| UiError::WindowOpen(err.to_string()))?;
 
-    Ok(handle)
+        cx.update(|cx| {
+            let window_id = handle.window_id();
+            let captured_geometry = handle
+                .update(cx, |_, window, cx| capture_window_geometry(window, cx))
+                .ok();
+            let mut tracked_snapshot = initial_snapshot;
+            if let Some(geometry) = captured_geometry {
+                tracked_snapshot.geometry = Some(geometry);
+            }
+
+            cx.update_global::<AppState, _>(|state, _| {
+                state.windows.push(TrackedWindow {
+                    window_id,
+                    handle,
+                    workspace: workspace.downgrade(),
+                    last_snapshot: tracked_snapshot,
+                });
+            });
+
+            if persist_session {
+                persist_current_session_async(cx);
+            }
+        });
+
+        Ok(handle)
+    })
 }
