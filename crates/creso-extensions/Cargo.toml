@@ -34,6 +34,15 @@ test = false
 doc = false
 bench = false
 
+# Command, custom editor and view in one executable for `extension::run_or_serve`
+# (`tests/dual_runtime.rs`).
+[[bin]]
+name = "creso-fake-dual-extension"
+path = "tests/support/fake_dual.rs"
+test = false
+doc = false
+bench = false
+
 [features]
 # Test hooks for the integration tests (`extract_executables_into`); never enabled by the app.
 test-support = []

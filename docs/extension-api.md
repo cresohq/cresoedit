@@ -167,6 +167,8 @@ The host shows a command in Quick Open, menus and tooltips as `<extension name>:
 
 The initial button label comes from the manifest. `Effect::Status` updates it until the inventory reloads. Labels must be nonempty single lines of at most 48 UTF-8 bytes. The host draws the button. Typing, scrolling and rendering never invoke the extension.
 
+A package with commands and sessions (editors, views, language tools) ships one executable. The host starts it once per command (one envelope on stdin, then end of input) and once per [session](#session-protocol-v1-foundation) (a `hello` line first). Call `extension::run_or_serve(commands, capabilities, service)` from `main`: it reads the first line, serves a session when it is `hello` and otherwise answers the command like `extension::run_with_settings`. See [How the host starts a package](#session-protocol-v1-foundation).
+
 ### Menus, conditions and shortcuts
 
 A command can also appear in context menus, only where it applies, and have a default shortcut:
@@ -268,6 +270,16 @@ A session runs one process per window, extension and purpose. It stays alive unt
 
 7. **Dialogs and progress.** At any time the process can send `dialog` with the same [dialog types](#dialogs) as commands. The host sends the answer back as `answer`, not as a request; a custom editor's dialog that names a document `handle` is answered as [input on that document](#dialogs-for-a-document). `Context::show` sends a dialog during a request and `Notifier::show` from another thread. During a request, `Context::progress(title, percent, cancellable)` shows the title (up to 128 bytes) and an optional percentage in the status bar, at most 10 updates per second; the SDK and the host drop faster ones. A cancellable item has a × that sends `cancel` for that request. The item disappears when the request is answered, fails or the session stops, and dialogs of a stopped session close without an answer.
 8. **End.** `shutdown` asks the process to exit. The host kills it after a short grace period and reaps it. After a crash, a protocol violation or an incompatible handshake, all waiting requests fail. The session stays stopped until the extension is disabled and enabled again or updated. The host never restarts it automatically and never repeats a request.
+
+**One executable for both start modes.** A package that has commands and a session uses one executable and starts in one of two ways: for a command the host writes one JSON envelope and closes stdin; for a session it keeps stdin open and sends `hello` first. Call this from `main` instead of `session::serve` or `extension::run`:
+
+```rust
+fn main() -> std::io::Result<()> {
+    extension::run_or_serve(handle_command, &[editors::CAPABILITY, ui::CAPABILITY], MyService::default())
+}
+```
+
+`handle_command` is an `FnOnce(Event, Settings) -> Effect` and `MyService` implements `session::Service`. The SDK reads the first line of stdin: a `hello` starts the session with that line replayed, anything else is the command envelope. Only one of the two runs. Start-up costs one line read and the wire format is unchanged. `extension::run_or_serve_io` takes any `BufRead` and `Write` for tests.
 
 [Word Session](../crates/creso-extension-api/examples/word_session/main.rs) is a complete example that keeps text per handle. Run its tests with `cargo test --locked -p creso-extension-api --example word_session`.
 

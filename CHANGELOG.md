@@ -9,6 +9,7 @@ announcement start with these bullets.
 ## Unreleased
 
 - Extension commands can be limited to their context menus (no more "Choose a file…" errors from the command palette), can name several file types in one condition (`when_any`), and can ask for the path of the focused file. Existing extensions see no change.
+- Extension authors: a package with commands, editors and views can now be one executable. `extension::run_or_serve` handles both ways CresoEdit starts it.
 - Extension API v1 and session protocol v1 are now stable: breaking changes keep a compatibility adapter for the previous version (N-1) so installed extensions keep working across CresoEdit updates. See [Compatibility](docs/extension-api.md#compatibility).
 - Extensions can add their own sidebar panels with a searchable list, a detail section and a form, for example a database browser or a task board. The panel appears next to the other sidebar buttons and does nothing while it is closed.
 - The extension template and docs now agree: the template depends on the SDK through a git tag and packages with a downloadable script (no checkout of CresoEdit needed), the docs say which features are newer than the latest release, the command label prefix, and the unit of column widths, and a check keeps the template building.

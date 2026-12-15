@@ -1,12 +1,12 @@
 //! Rust entry point for multi-purpose native extensions. One invocation handles one event.
 //! Keep stdout for the protocol. CresoEdit starts the executable on demand.
 
-use std::io::{self, Read, Write};
+use std::io::{self, BufRead, Read, Write};
 
 use serde::{Deserialize, Serialize};
 
-use crate::protocol;
 use crate::settings::Settings;
+use crate::{protocol, session};
 
 /// Current `api_version` for packages with `kind = "extension"` (stable from version 1 under the
 /// N-1 compatibility rule; see "Compatibility" in `docs/extension-api.md`).
@@ -251,6 +251,70 @@ pub fn run_with_settings(handler: impl FnOnce(Event, Settings) -> Effect) -> io:
     dispatch(io::stdin().lock(), io::stdout().lock(), handler)
 }
 
+/// Entry point for a package that has commands and sessions (custom editors, views, language
+/// tools) in one executable. Call this from the extension's `main`.
+///
+/// The host starts the executable in two ways, and this tells them apart by the first line of
+/// stdin. A session begins with a `hello` message and is served like [`session::serve`] with
+/// `capabilities` and `service`. Anything else is one command envelope that `commands` answers
+/// like [`run_with_settings`]. `commands` and `service` only run in their own mode.
+///
+/// Since API 1.
+///
+/// # Errors
+/// Same as [`run`] for a command and [`session::serve`] for a session.
+pub fn run_or_serve(
+    commands: impl FnOnce(Event, Settings) -> Effect,
+    capabilities: &[&str],
+    service: impl session::Service,
+) -> io::Result<()> {
+    run_or_serve_io(
+        io::BufReader::new(io::stdin()),
+        io::stdout().lock(),
+        commands,
+        capabilities,
+        service,
+    )
+}
+
+/// [`run_or_serve`] on any byte streams, for tests and custom transports.
+///
+/// # Errors
+/// Same as [`run_or_serve`].
+pub fn run_or_serve_io(
+    mut input: impl BufRead + Send + 'static,
+    output: impl Write,
+    commands: impl FnOnce(Event, Settings) -> Effect,
+    capabilities: &[&str],
+    service: impl session::Service,
+) -> io::Result<()> {
+    let mut first = Vec::new();
+    // A line longer than a request is no valid start of either mode.
+    (&mut input)
+        .take(MAX_BYTES + 1)
+        .read_until(b'\n', &mut first)?;
+    if is_hello(&first) {
+        return session::serve_io(
+            io::Cursor::new(first).chain(input),
+            output,
+            capabilities,
+            service,
+        );
+    }
+    dispatch(io::Cursor::new(first).chain(input), output, commands)
+}
+
+/// Whether `line` is a session `hello`. A command envelope has no top-level `type`, and
+/// unparsable text (a pretty-printed envelope starts with `{`) is a command too.
+fn is_hello(line: &[u8]) -> bool {
+    #[derive(Deserialize)]
+    struct Probe {
+        r#type: Option<String>,
+    }
+    serde_json::from_slice::<Probe>(line)
+        .is_ok_and(|probe| probe.r#type.as_deref() == Some("hello"))
+}
+
 fn dispatch(
     input: impl Read,
     mut output: impl Write,
@@ -369,5 +433,32 @@ mod tests {
         let old: Event = serde_json::from_str(&plain)?;
         assert!(matches!(old, Event::Documents { secret: None, .. }));
         Ok(())
+    }
+
+    #[test]
+    fn only_a_hello_line_starts_a_session() -> io::Result<()> {
+        assert!(is_hello(br#"{"type":"hello","api_version":1}"#));
+        assert!(!is_hello(b"{\n"));
+        assert!(!is_hello(b""));
+        assert!(!is_hello(&serde_json::to_vec(&Envelope::new(count()))?));
+        let mut output = Vec::new();
+        let request = serde_json::to_vec_pretty(&Envelope::new(count()))?;
+        run_or_serve_io(
+            io::Cursor::new(request),
+            &mut output,
+            |_, _| Effect::None,
+            &[],
+            Quiet,
+        )?;
+        assert!(serde_json::from_slice::<Envelope<Effect>>(&output).is_ok());
+        Ok(())
+    }
+
+    struct Quiet;
+
+    impl session::Service for Quiet {
+        fn call(&mut self, _: &mut session::Context<'_>, _: session::Incoming) -> session::Reply {
+            session::Reply::Cancelled
+        }
     }
 }
