@@ -22,7 +22,13 @@ def git(*args):
 def changed(commit, folder):
     if not re.fullmatch("[0-9a-f]{40}", commit):
         raise ValueError(f"Invalid release commit for {folder}")
-    paths = ("--", str(folder), SDK)
+    paths = (
+        "--",
+        str(folder),
+        SDK,
+        f":(exclude){SDK}/template",
+        f":(exclude){SDK}/examples",
+    )
     return git("diff", "--name-only", commit, *paths) or git(
         "ls-files", "--others", "--exclude-standard", *paths
     )

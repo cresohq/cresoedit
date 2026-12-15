@@ -53,6 +53,14 @@ class Releases(unittest.TestCase):
         self.git("add", "crates")
         self.assertIn("sample: bump", self.command("--check", status=1).stderr)
 
+    def test_template_change_does_not_require_bump(self):
+        template = self.root / "crates/creso-extension-api/template/Cargo.toml"
+        template.parent.mkdir(parents=True)
+        template.write_text('tag = "v3.2.0"\n')
+        self.git("add", "crates")
+        self.command("--check")
+        self.assertEqual(self.command().stdout, "")
+
     def test_require_published(self):
         self.command("--require-published")
         self.manifest.write_text('version = "1.0.10"\n')

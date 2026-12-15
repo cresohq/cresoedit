@@ -6,21 +6,39 @@ bullets on what users will notice most, above the detailed entries (after an
 optional note from the maintainer). The GitHub release notes and the release
 announcement start with these bullets.
 
-## Unreleased
+## 3.2.0
 
-- Extension commands can be limited to their context menus (no more "Choose a file…" errors from the command palette), can name several file types in one condition (`when_any`), and can ask for the path of the focused file. Existing extensions see no change.
-- Extension authors: a package with commands, editors and views can now be one executable. `extension::run_or_serve` handles both ways CresoEdit starts it.
-- Extension API v1 and session protocol v1 are now stable: breaking changes keep a compatibility adapter for the previous version (N-1) so installed extensions keep working across CresoEdit updates. See [Compatibility](docs/extension-api.md#compatibility).
-- Extensions can add their own sidebar panels with a searchable list, a detail section and a form, for example a database browser or a task board. The panel appears next to the other sidebar buttons and does nothing while it is closed.
-- The extension template and docs now agree: the template depends on the SDK through a git tag and packages with a downloadable script (no checkout of CresoEdit needed), the docs say which features are newer than the latest release, the command label prefix, and the unit of column widths, and a check keeps the template building.
-- Installing the "cresoedit" Terminal command no longer asks for your password when it is already up to date.
-- Extensions with views, editors or language tools keep working when CresoEdit moves to a newer session protocol version, as long as the version is still supported.
-- Changed: a misbehaving extension can no longer slow down CresoEdit. Refresh requests (20 per second), dialogs and progress updates (50 per second) and replies above 2 MiB are limited, with a note in **Show Log** at most once a minute. An extension that keeps flooding for 10 seconds, sends a reply above 4 MiB or stops reading messages is stopped, and its tabs tell you why. See [the session protocol](docs/extension-api.md#session-protocol-v1-foundation).
+### Highlights
+
+- Extensions can add color themes (`kind = "theme"`) that appear alongside the built-in themes in the theme picker.
+- Extensions can add native sidebar panels with searchable lists, detail tables, forms, and actions that open project files or switch custom editor tabs.
+- Extension API v1 and session protocol v1 are now stable with N-1 compatibility, rate and size limits to keep CresoEdit responsive, and faster retained rendering for extension panels and grids.
+- Git pull no longer fails on tag conflicts, and installing the `cresoedit` Terminal command no longer asks for your password when it is already up to date.
+
+### Extension API
+
+- New: Extensions can add their own sidebar panels with a searchable list, a detail section and a form, for example a database browser or a task board. The panel appears next to the other sidebar buttons and does nothing while it is closed.
+- New: Extension panels can open project files, switch an open tab of their own custom editor (for example to another table), and show query results as a table or monospace text in the detail section. The Data Browser example has a Query panel that does all three.
 - New: Extension packages can add color themes. A theme package (`kind = "theme"`) holds theme JSON files in the format of the built-in themes and no code. Its themes appear in the theme picker next to the built-in ones, marked **Extension**, and disappear again when you disable or remove the package; a selected theme then falls back to the default. See [Color themes](docs/extension-api.md#color-themes).
+- New: Extension API v1 and session protocol v1 are now stable: breaking changes keep a compatibility adapter for the previous version (N-1) so installed extensions keep working across CresoEdit updates. See [Compatibility](docs/extension-api.md#compatibility).
+- New: Extensions with views, editors or language tools keep working when CresoEdit moves to a newer session protocol version, as long as the version is still supported.
+- New: Extension commands can be limited to their context menus (no more "Choose a file…" errors from the command palette), can name several file types in one condition (`when_any`), and can ask for the path of the focused file. Existing extensions see no change.
+- New: A package with commands, editors and views can now be one executable. `extension::run_or_serve` handles both ways CresoEdit starts it.
+- Changed: The extension template and docs now agree: the template depends on the SDK through a git tag and packages with a downloadable script (no checkout of CresoEdit needed), the docs say which features are newer than the latest release, the command label prefix, and the unit of column widths, and a check keeps the template building.
+
+### Extensions
+
+- Changed: A misbehaving extension can no longer slow down CresoEdit. Refresh requests (20 per second), dialogs and progress updates (50 per second) and replies above 2 MiB are limited, with a note in **Show Log** at most once a minute. An extension that keeps flooding for 10 seconds, sends a reply above 4 MiB or stops reading messages is stopped, and its tabs tell you why. See [the session protocol](docs/extension-api.md#session-protocol-v1-foundation).
 - Faster typing and table edits with extensions: a changed extension status label redraws only the status bar, and editing cells leaves unrelated sidebar and agent views cached.
-- Extension panels can open project files, switch an open tab of their own custom editor (for example to another table), and show query results as a table or monospace text in the detail section. The Data Browser example has a Query panel that does all three.
-- Git: Pulling no longer fails with a "Tag Conflict" error when a local tag differs from the remote one. Pull now retries without `--tags`, and fetching tags on pull is off by default.
 - Faster extension panel scrolling: scrolling or picking rows in an extension sidebar panel redraws only the panel itself instead of the whole workspace.
+
+### Git
+
+- Fixed: Pulling no longer fails with a "Tag Conflict" error when a local tag differs from the remote one. Pull now retries without `--tags`, and fetching tags on pull is off by default.
+
+### General
+
+- Fixed: Installing the "cresoedit" Terminal command no longer asks for your password when it is already up to date.
 
 ## 3.1.0
 

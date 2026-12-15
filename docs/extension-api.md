@@ -6,7 +6,7 @@ A native extension is a ZIP containing `extension.toml` and an executable named 
 
 ## Which SDK version
 
-The SDK is the `creso-extension-api` crate in the CresoEdit repository. Depend on it with a git tag, as the template does: `creso-extension-api = { git = "https://github.com/cresohq/cresoedit", tag = "v3.1.0" }`. You need no checkout of the app. The template pins the newest release, and everything the template uses is in it. Features marked **After v3.1.0** are documented here but are not in that tag yet: to use one, depend on a commit of `main` with `rev = "<sha>"` instead of `tag`, and move back to a tag once a release contains it.
+The SDK is the `creso-extension-api` crate in the CresoEdit repository. Depend on it with a git tag, as the template does: `creso-extension-api = { git = "https://github.com/cresohq/cresoedit", tag = "v3.2.0" }`. You need no checkout of the app. The template pins the newest release, and everything the template uses is in it. Features marked **After v3.2.0** are documented here but are not in that tag yet: to use one, depend on a commit of `main` with `rev = "<sha>"` instead of `tag`, and move back to a tag once a release contains it.
 
 ## Build your first extension
 
@@ -95,7 +95,7 @@ See the [manifest](../crates/creso-extension-api/examples/text_tools/extension.t
 The [template](#build-your-first-extension) is the easiest start. To begin from an empty project instead, run `cargo new my-extension` outside the editor workspace and put this entry under `[dependencies]` in its `Cargo.toml`. It is the same entry the template uses, so you need no checkout of the app. The SDK depends on Serde and serde_json. It has no GUI dependency.
 
 ```toml
-creso-extension-api = { git = "https://github.com/cresohq/cresoedit", tag = "v3.1.0" }
+creso-extension-api = { git = "https://github.com/cresohq/cresoedit", tag = "v3.2.0" }
 ```
 
 Create `extension.toml` next to `Cargo.toml`.
@@ -138,7 +138,7 @@ Build and package it from the new project directory. The packager is one Python 
 
 ```sh
 cargo build --release
-curl -fsSLO https://raw.githubusercontent.com/cresohq/cresoedit/v3.1.0/scripts/package-addon.py
+curl -fsSLO https://raw.githubusercontent.com/cresohq/cresoedit/v3.2.0/scripts/package-addon.py
 python3 package-addon.py extension.toml packages --native target/release/my-extension
 ```
 
@@ -259,7 +259,7 @@ A session runs one process per window, extension and purpose. It stays alive unt
 3. **Cancellation and deadlines.** When the deadline passes or the owner stops waiting, the host sends `cancel` and ignores a late answer.
 4. **Handles.** The host issues handles for its resources and sends `release` when it drops one. Handles reveal nothing about the resource.
 5. **Limits.** The host bounds the requests waiting for an answer and the messages waiting to be written. Cancelled requests count against the limit until the process answers them. If the process stops reading, new requests fail with a busy error instead of blocking the editor.
-6. **Rate and size limits** (after v3.1.0). One extension cannot flood the editor. Every limit is a fixed counter per message; nothing runs while the extension is quiet. A short burst above a rate is dropped and the extension keeps running; each kind is written to **Show Log** at most once per minute with the number of dropped messages. A flood that lasts 10 seconds, a reply above the protocol maximum or a full outgoing queue stops the session like a crash: the process and its helpers end, tabs show the stopped notice with the reason, unsaved edits stay recoverable as after any process loss, and nothing restarts it. First-party extensions stay far below these limits.
+6. **Rate and size limits**. One extension cannot flood the editor. Every limit is a fixed counter per message; nothing runs while the extension is quiet. A short burst above a rate is dropped and the extension keeps running; each kind is written to **Show Log** at most once per minute with the number of dropped messages. A flood that lasts 10 seconds, a reply above the protocol maximum or a full outgoing queue stops the session like a crash: the process and its helpers end, tabs show the stopped notice with the reason, unsaved edits stay recoverable as after any process loss, and nothing restarts it. First-party extensions stay far below these limits.
 
     | Limit | Soft (dropped) | Hard (session stops) |
     | --- | --- | --- |
@@ -332,7 +332,7 @@ A new session first receives `Visibility` for each visible view, plus the curren
 
 ### Panels
 
-**After v3.1.0.** A view with `kind = "panel"` fills the sidebar with a header, a searchable list, a detail section and a form. The package sends a bounded data model; CresoEdit draws it, handles focus, theme and keyboard, and sends back what the user does. There is no bottom dock: the sidebar covers lists, details and forms, and the panel shares its button column with trees. Try [Data Browser](../crates/creso-extension-api/examples/data_browser/main.rs), with its [manifest](../crates/creso-extension-api/examples/data_browser/extension.toml): a panel of a million synthetic records and a second one with a task form.
+A view with `kind = "panel"` fills the sidebar with a header, a searchable list, a detail section and a form. The package sends a bounded data model; CresoEdit draws it, handles focus, theme and keyboard, and sends back what the user does. There is no bottom dock: the sidebar covers lists, details and forms, and the panel shares its button column with trees. Try [Data Browser](../crates/creso-extension-api/examples/data_browser/main.rs), with its [manifest](../crates/creso-extension-api/examples/data_browser/extension.toml): a panel of a million synthetic records and a second one with a task form.
 
 ```sh
 cargo build --locked -p creso-extension-api --example data_browser
@@ -580,7 +580,7 @@ A set with `command` names one of the package's `[[commands]]`: clicking one of 
 
 ## Color themes
 
-**After v3.1.0.** A package with `kind = "theme"` adds color themes and no code: there is no executable, no process, and no `platform`. The archive holds `extension.toml` and the theme files it lists, nothing else:
+A package with `kind = "theme"` adds color themes and no code: there is no executable, no process, and no `platform`. The archive holds `extension.toml` and the theme files it lists, nothing else:
 
 ```toml
 id = "your-name.night-themes"
