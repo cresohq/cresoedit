@@ -79,8 +79,10 @@ fn holds_our_command(target: &Path) -> Result<bool, ShellCommandError> {
     }
 }
 
-/// Writes the command to `target`, replacing an older one of this app. Without the rights to
-/// write there, `run_as_admin` runs the shell command that does it.
+/// Writes the command to `target`, replacing an older one of this app.
+///
+/// Without the rights to write there, `run_as_admin` runs the shell command that does it. An
+/// up-to-date command is left alone, so no password is asked for.
 ///
 /// # Errors
 /// When another program's file is at `target`, or writing fails.
@@ -88,7 +90,11 @@ pub fn install(
     target: &Path,
     run_as_admin: impl FnOnce(&str) -> Result<(), ShellCommandError>,
 ) -> Result<(), ShellCommandError> {
-    holds_our_command(target)?;
+    if holds_our_command(target)?
+        && fs::read(target).is_ok_and(|content| content == script().as_bytes())
+    {
+        return Ok(());
+    }
     let folder = target.parent().unwrap_or_else(|| Path::new("/"));
     match write_script(folder) {
         Ok(file) => {

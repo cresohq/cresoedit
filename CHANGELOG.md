@@ -8,6 +8,8 @@ announcement start with these bullets.
 
 ## Unreleased
 
+- Installing the "cresoedit" Terminal command no longer asks for your password when it is already up to date.
+
 ## 3.1.0
 
 ### Highlights

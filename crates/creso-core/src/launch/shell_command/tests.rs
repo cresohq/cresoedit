@@ -169,3 +169,13 @@ fn quoting_keeps_shell_and_applescript_text_intact() {
     assert!(script.starts_with(r#"do shell script "/bin/rm -f '/usr/local/bin/cresoedit'" "#));
     assert!(script.ends_with("with administrator privileges"));
 }
+
+#[test]
+fn an_up_to_date_command_needs_no_admin_rights() -> TestResult {
+    let temp = tempfile::tempdir()?;
+    let target = temp.path().join("cresoedit");
+    install(&target, no_admin)?;
+    install(&target, |_| Err(ShellCommandError::Cancelled))?;
+    assert_eq!(fs::read_to_string(&target)?, script());
+    Ok(())
+}
