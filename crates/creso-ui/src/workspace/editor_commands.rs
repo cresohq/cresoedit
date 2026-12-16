@@ -178,6 +178,7 @@ impl CresoWorkspace {
             doc.toggle_line_ending();
             let label = doc.line_ending().label();
             self.pin_edited_preview(doc_id, cx);
+            self.autosave_or_back_up(doc_id, window, cx);
             self.set_info(format!("Changed line endings to {label}"));
             self.update_window_title(window, cx);
             cx.notify();

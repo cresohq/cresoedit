@@ -33,7 +33,7 @@ impl CresoWorkspace {
     }
 
     pub(crate) fn git_open_diff_async(
-        &self,
+        &mut self,
         repo_root: PathBuf,
         rel_path: String,
         staged: bool,
@@ -44,6 +44,7 @@ impl CresoWorkspace {
         let Some(repo) = self.git_repo_for_root(&repo_root) else {
             return;
         };
+        let request = self.git.diff_request.begin();
         let diff_mode = self.git.diff_mode;
         let rel_for_git = rel_path.clone();
         let open_as_image = raster_image_format_from_path(Path::new(&rel_path)).is_some();
@@ -55,36 +56,39 @@ impl CresoWorkspace {
                     .background_executor()
                     .spawn(async move { repo.image_diff_bytes(&rel_for_git, staged, untracked) })
                     .await;
-                let _ = this.update(cx, |ws, cx| match image_result {
-                    Ok(bytes) if bytes.is_empty() || bytes.sides_equal() => {
-                        ws.set_info(format!("No differences for {rel_path}"));
-                        cx.notify();
+                let _ = this.update(cx, |ws, cx| {
+                    if !ws.git.diff_request.is_current(request) {
+                        return;
                     }
-                    Ok(bytes) => {
-                        if let Some(image) = images_from_diff_bytes(&rel_path, bytes.clone()) {
-                            ws.present_active_diff(ActiveDiffView {
-                                repo_root,
-                                rel_path,
-                                staged,
-                                untracked,
-                                is_conflict: false,
-                                commit_rev: None,
-                                content_fingerprint: image_diff_content_fingerprint(&bytes),
-                                hunks: Vec::new(),
-                                encoding: TextEncoding::Utf8,
-                                state: None,
-                                image: Some(image),
-                                _subscription: None,
-                            });
-                        } else {
-                            ws.set_error(format!("Could not decode image diff for {rel_path}"));
+                    match image_result {
+                        Ok(bytes) if bytes.is_empty() || bytes.sides_equal() => {
+                            ws.set_info(format!("No differences for {rel_path}"));
                         }
-                        cx.notify();
+                        Ok(bytes) => {
+                            if let Some(image) = images_from_diff_bytes(&rel_path, bytes.clone()) {
+                                ws.present_active_diff(ActiveDiffView {
+                                    repo_root,
+                                    rel_path,
+                                    staged,
+                                    untracked,
+                                    is_conflict: false,
+                                    commit_rev: None,
+                                    content_fingerprint: image_diff_content_fingerprint(&bytes),
+                                    hunks: Vec::new(),
+                                    encoding: TextEncoding::Utf8,
+                                    state: None,
+                                    image: Some(image),
+                                    _subscription: None,
+                                });
+                            } else {
+                                ws.set_error(format!("Could not decode image diff for {rel_path}"));
+                            }
+                        }
+                        Err(err) => {
+                            ws.set_error(format!("Git image diff failed: {err}"));
+                        }
                     }
-                    Err(err) => {
-                        ws.set_error(format!("Git image diff failed: {err}"));
-                        cx.notify();
-                    }
+                    cx.notify();
                 });
                 return;
             }
@@ -94,47 +98,45 @@ impl CresoWorkspace {
                 .spawn(async move { decoded_diff(&repo, &rel_for_git, staged, untracked, known) })
                 .await;
 
-            let _ = this.update(cx, |ws, cx| match patch_result {
-                Ok((patch, _)) if patch.trim().is_empty() => {
-                    ws.set_info(format!("No differences for {rel_path}"));
-                    cx.notify();
+            let _ = this.update(cx, |ws, cx| {
+                if !ws.git.diff_request.is_current(request) {
+                    return;
                 }
-                Ok((patch, encoding)) => match DiffFile::parse(&patch) {
-                    Ok(files) => {
-                        let content_fingerprint = live_diff_content_fingerprint(&patch);
-                        let hunks = GitRepo::parse_diff_hunks(&patch);
-                        let state = cx.new(|cx| DiffState::new(files, cx).with_mode(diff_mode));
-                        ws.present_active_diff(ActiveDiffView {
-                            repo_root,
-                            rel_path,
-                            staged,
-                            untracked,
-                            is_conflict: false,
-                            commit_rev: None,
-                            content_fingerprint,
-                            hunks,
-                            encoding,
-                            state: Some(state),
-                            image: None,
-                            _subscription: None,
-                        });
-                        cx.notify();
+                match patch_result {
+                    Ok((patch, _)) if patch.trim().is_empty() => {
+                        ws.set_info(format!("No differences for {rel_path}"));
                     }
-                    Err(err) => {
-                        ws.set_error(format!("Could not parse diff: {err}"));
-                        cx.notify();
-                    }
-                },
-                Err(err) => {
-                    ws.set_error(format!("Git diff failed: {err}"));
-                    cx.notify();
+                    Ok((patch, encoding)) => match DiffFile::parse(&patch) {
+                        Ok(files) => {
+                            let content_fingerprint = live_diff_content_fingerprint(&patch);
+                            let hunks = GitRepo::parse_diff_hunks(&patch);
+                            let state = cx.new(|cx| DiffState::new(files, cx).with_mode(diff_mode));
+                            ws.present_active_diff(ActiveDiffView {
+                                repo_root,
+                                rel_path,
+                                staged,
+                                untracked,
+                                is_conflict: false,
+                                commit_rev: None,
+                                content_fingerprint,
+                                hunks,
+                                encoding,
+                                state: Some(state),
+                                image: None,
+                                _subscription: None,
+                            });
+                        }
+                        Err(err) => ws.set_error(format!("Could not parse diff: {err}")),
+                    },
+                    Err(err) => ws.set_error(format!("Git diff failed: {err}")),
                 }
+                cx.notify();
             });
         })
         .detach();
     }
     pub(crate) fn git_open_conflict_async(
-        &self,
+        &mut self,
         repo_root: PathBuf,
         rel_path: String,
         window: &Window,
@@ -143,6 +145,7 @@ impl CresoWorkspace {
         let Some(repo) = self.git_repo_for_root(&repo_root) else {
             return;
         };
+        let request = self.git.diff_request.begin();
         let diff_mode = self.git.diff_mode;
         let rel_for_read = rel_path.clone();
         let known = self.open_tab_encoding(&repo_root.join(&rel_path));
@@ -164,38 +167,48 @@ impl CresoWorkspace {
                 )
                 .await;
 
-            let _ = this.update_in(cx, |ws, window, cx| match read_result {
-                Ok(decoded) => match DiffFile::parse_conflicts(rel_path.clone(), &decoded.text) {
-                    Ok(file) => {
-                        let content_fingerprint = live_diff_content_fingerprint(&decoded.text);
-                        let state =
-                            cx.new(|cx| DiffState::new(vec![file], cx).with_mode(diff_mode));
-                        let subscription =
-                            Self::subscribe_conflict_diff(&state, repo_root.clone(), window, cx);
-                        ws.present_active_diff(ActiveDiffView {
-                            repo_root,
-                            rel_path,
-                            staged: false,
-                            untracked: false,
-                            is_conflict: true,
-                            commit_rev: None,
-                            content_fingerprint,
-                            hunks: Vec::new(),
-                            encoding: decoded.encoding,
-                            state: Some(state),
-                            image: None,
-                            _subscription: Some(subscription),
-                        });
-                        cx.notify();
-                    }
+            let _ = this.update_in(cx, |ws, window, cx| {
+                if !ws.git.diff_request.is_current(request) {
+                    return;
+                }
+                match read_result {
+                    Ok(decoded) => match DiffFile::parse_conflicts(rel_path.clone(), &decoded.text)
+                    {
+                        Ok(file) => {
+                            let content_fingerprint = live_diff_content_fingerprint(&decoded.text);
+                            let state =
+                                cx.new(|cx| DiffState::new(vec![file], cx).with_mode(diff_mode));
+                            let subscription = Self::subscribe_conflict_diff(
+                                &state,
+                                repo_root.clone(),
+                                window,
+                                cx,
+                            );
+                            ws.present_active_diff(ActiveDiffView {
+                                repo_root,
+                                rel_path,
+                                staged: false,
+                                untracked: false,
+                                is_conflict: true,
+                                commit_rev: None,
+                                content_fingerprint,
+                                hunks: Vec::new(),
+                                encoding: decoded.encoding,
+                                state: Some(state),
+                                image: None,
+                                _subscription: Some(subscription),
+                            });
+                            cx.notify();
+                        }
+                        Err(err) => {
+                            ws.set_error(format!("Could not parse conflicts: {err}"));
+                            cx.notify();
+                        }
+                    },
                     Err(err) => {
-                        ws.set_error(format!("Could not parse conflicts: {err}"));
+                        ws.set_error(format!("Could not read conflicted file: {err}"));
                         cx.notify();
                     }
-                },
-                Err(err) => {
-                    ws.set_error(format!("Could not read conflicted file: {err}"));
-                    cx.notify();
                 }
             });
         })
@@ -304,7 +317,7 @@ impl CresoWorkspace {
         match live_diff_apply_decision(fingerprint, recomputed) {
             LiveDiffApply::Keep => {}
             LiveDiffApply::Close => {
-                self.git.active_diff = None;
+                self.git.clear_active_diff();
                 self.set_info(format!("No differences for {}", target.rel_path));
                 cx.notify();
             }
@@ -360,7 +373,7 @@ impl CresoWorkspace {
         let fingerprint = live_diff_content_fingerprint(text);
         match DiffFile::parse_conflicts(rel_path.to_owned(), text) {
             Ok(file) if file.conflicts().is_empty() => {
-                self.git.active_diff = None;
+                self.git.clear_active_diff();
                 self.set_info(format!("No differences for {rel_path}"));
                 cx.notify();
             }
@@ -376,7 +389,7 @@ impl CresoWorkspace {
                 cx.notify();
             }
             Err(_) => {
-                self.git.active_diff = None;
+                self.git.clear_active_diff();
                 self.set_info(format!("No differences for {rel_path}"));
                 cx.notify();
             }
@@ -586,7 +599,7 @@ impl CresoWorkspace {
         cx.notify();
     }
     pub(crate) fn close_diff_view(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        self.git.active_diff = None;
+        self.git.clear_active_diff();
         self.focus_active_editor(window, cx);
         cx.notify();
     }
@@ -608,11 +621,11 @@ impl CresoWorkspace {
             self.reveal_folder_in_explorer(&full, cx);
             return;
         }
-        self.git.active_diff = None;
+        self.git.clear_active_diff();
         self.preview_file(full, true, None, window, cx);
     }
     pub(crate) fn git_open_commit_async(
-        &self,
+        &mut self,
         repo_root: PathBuf,
         rev: String,
         subject: String,
@@ -622,6 +635,7 @@ impl CresoWorkspace {
         let Some(repo) = self.git_repo_for_root(&repo_root) else {
             return;
         };
+        let request = self.git.diff_request.begin();
         let diff_mode = self.git.diff_mode;
         let rev_for_git = rev.clone();
 
@@ -631,39 +645,37 @@ impl CresoWorkspace {
                 .spawn(async move { repo.commit_show(&rev_for_git) })
                 .await;
 
-            let _ = this.update(cx, |ws, cx| match patch_result {
-                Ok(patch) if patch.trim().is_empty() => {
-                    ws.set_info(format!("Commit {rev} has no file diff"));
-                    cx.notify();
+            let _ = this.update(cx, |ws, cx| {
+                if !ws.git.diff_request.is_current(request) {
+                    return;
                 }
-                Ok(patch) => match DiffFile::parse(&patch) {
-                    Ok(files) => {
-                        let state = cx.new(|cx| DiffState::new(files, cx).with_mode(diff_mode));
-                        ws.present_active_diff(ActiveDiffView {
-                            repo_root,
-                            rel_path: subject,
-                            staged: false,
-                            untracked: false,
-                            is_conflict: false,
-                            commit_rev: Some(rev),
-                            content_fingerprint: live_diff_content_fingerprint(&patch),
-                            hunks: Vec::new(),
-                            encoding: TextEncoding::Utf8,
-                            state: Some(state),
-                            image: None,
-                            _subscription: None,
-                        });
-                        cx.notify();
+                match patch_result {
+                    Ok(patch) if patch.trim().is_empty() => {
+                        ws.set_info(format!("Commit {rev} has no file diff"));
                     }
-                    Err(err) => {
-                        ws.set_error(format!("Could not parse commit diff: {err}"));
-                        cx.notify();
-                    }
-                },
-                Err(err) => {
-                    ws.set_error(format!("git show failed: {err}"));
-                    cx.notify();
+                    Ok(patch) => match DiffFile::parse(&patch) {
+                        Ok(files) => {
+                            let state = cx.new(|cx| DiffState::new(files, cx).with_mode(diff_mode));
+                            ws.present_active_diff(ActiveDiffView {
+                                repo_root,
+                                rel_path: subject,
+                                staged: false,
+                                untracked: false,
+                                is_conflict: false,
+                                commit_rev: Some(rev),
+                                content_fingerprint: live_diff_content_fingerprint(&patch),
+                                hunks: Vec::new(),
+                                encoding: TextEncoding::Utf8,
+                                state: Some(state),
+                                image: None,
+                                _subscription: None,
+                            });
+                        }
+                        Err(err) => ws.set_error(format!("Could not parse commit diff: {err}")),
+                    },
+                    Err(err) => ws.set_error(format!("git show failed: {err}")),
                 }
+                cx.notify();
             });
         })
         .detach();

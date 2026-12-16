@@ -252,12 +252,13 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         self.enqueue_git_user_job(window, cx, move |ws, window, cx| {
+            let queue_gen = ws.git.queue.generation();
             let Some(repo) = ws.git_repo_for_root(&repo_root) else {
-                ws.finish_git_queue_step(window, cx);
+                ws.finish_git_queue_step(queue_gen, window, cx);
                 return;
             };
             if ws.git_repo_is_busy(cx) {
-                ws.finish_git_queue_step(window, cx);
+                ws.finish_git_queue_step(queue_gen, window, cx);
                 return;
             }
             let status = if cancel.is_some() {
@@ -301,7 +302,7 @@ impl CresoWorkspace {
                         ws.refresh_git_async(window, cx);
                         cx.notify();
                     }
-                    ws.finish_git_queue_step(window, cx);
+                    ws.finish_git_queue_step(queue_gen, window, cx);
                 });
             })
             .detach();
@@ -401,8 +402,9 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         self.enqueue_git_user_job(window, cx, move |ws, window, cx| {
+            let queue_gen = ws.git.queue.generation();
             let Some(repo) = ws.git_repo_for_root(&repo_root) else {
-                ws.finish_git_queue_step(window, cx);
+                ws.finish_git_queue_step(queue_gen, window, cx);
                 return;
             };
             ws.set_git_operation_status_for_root(
@@ -434,7 +436,7 @@ impl CresoWorkspace {
                                 if let Some(input) = ws.git_commit_input_for_root(&root).cloned() {
                                     input.update(cx, |input, cx| input.set_value("", window, cx));
                                 }
-                                ws.git.active_diff = None;
+                                ws.git.clear_active_diff();
                                 ws.set_info("Commit created locally");
                                 ws.refresh_git_async(window, cx);
                                 run_post = Some(post);
@@ -452,7 +454,7 @@ impl CresoWorkspace {
                         );
                         cx.notify();
                     }
-                    ws.finish_git_queue_step(window, cx);
+                    ws.finish_git_queue_step(queue_gen, window, cx);
                     match run_post {
                         Some(PostCommitCommand::Push) => {
                             ws.run_git_remote_confirmed(
@@ -495,8 +497,9 @@ impl CresoWorkspace {
         }
 
         self.enqueue_git_user_job(window, cx, move |ws, window, cx| {
+            let queue_gen = ws.git.queue.generation();
             let Some(repo) = ws.git_repo_for_root(&repo_root) else {
-                ws.finish_git_queue_step(window, cx);
+                ws.finish_git_queue_step(queue_gen, window, cx);
                 return;
             };
             ws.set_git_operation_status_for_root(
@@ -521,7 +524,7 @@ impl CresoWorkspace {
                                         input.set_value(&message, window, cx);
                                     });
                                 }
-                                ws.git.active_diff = None;
+                                ws.git.clear_active_diff();
                                 ws.set_info("Undid last commit (changes kept staged)");
                                 ws.refresh_git_async(window, cx);
                                 Ok("Undid last commit (changes kept staged)".to_owned())
@@ -538,7 +541,7 @@ impl CresoWorkspace {
                         );
                         cx.notify();
                     }
-                    ws.finish_git_queue_step(window, cx);
+                    ws.finish_git_queue_step(queue_gen, window, cx);
                 });
             })
             .detach();
@@ -574,8 +577,9 @@ impl CresoWorkspace {
         };
 
         self.enqueue_git_user_job(window, cx, move |ws, window, cx| {
+            let queue_gen = ws.git.queue.generation();
             let Some(repo) = ws.git_repo_for_root(&repo_root) else {
-                ws.finish_git_queue_step(window, cx);
+                ws.finish_git_queue_step(queue_gen, window, cx);
                 return;
             };
             let root = repo.root().to_path_buf();
@@ -606,7 +610,7 @@ impl CresoWorkspace {
                                 if let Some(input) = ws.git_commit_input_for_root(&root).cloned() {
                                     input.update(cx, |input, cx| input.set_value("", window, cx));
                                 }
-                                ws.git.active_diff = None;
+                                ws.git.clear_active_diff();
                                 ws.set_info("Amended last commit");
                                 ws.refresh_git_async(window, cx);
                                 Ok("Amended last commit".to_owned())
@@ -623,7 +627,7 @@ impl CresoWorkspace {
                         );
                         cx.notify();
                     }
-                    ws.finish_git_queue_step(window, cx);
+                    ws.finish_git_queue_step(queue_gen, window, cx);
                 });
             })
             .detach();

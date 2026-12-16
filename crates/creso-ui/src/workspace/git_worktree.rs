@@ -226,8 +226,9 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        let queue_gen = self.git.queue.generation();
         let Some(repo) = self.git_repo_for_root(repo_root) else {
-            self.finish_git_queue_step(window, cx);
+            self.finish_git_queue_step(queue_gen, window, cx);
             return;
         };
         if cx.global::<AppState>().git_worktree_root.is_some() {
@@ -237,7 +238,7 @@ impl CresoWorkspace {
                 "Wait for the current Git operation to finish.".to_owned(),
                 cx,
             );
-            self.finish_git_queue_step(window, cx);
+            self.finish_git_queue_step(queue_gen, window, cx);
             return;
         }
 
@@ -246,7 +247,7 @@ impl CresoWorkspace {
             Ok(snapshot) => snapshot,
             Err(error) => {
                 self.report_worktree_error(&root, &report, error, cx);
-                self.finish_git_queue_step(window, cx);
+                self.finish_git_queue_step(queue_gen, window, cx);
                 return;
             }
         };
@@ -292,7 +293,7 @@ impl CresoWorkspace {
                 }
                 origin.update(cx, |ws, window, cx| {
                     ws.apply_worktree_reloads(origin_files, window, cx);
-                    ws.finish_worktree_action(&root, report, result, window, cx);
+                    ws.finish_worktree_action(queue_gen, &root, report, result, window, cx);
                 });
             });
         })
@@ -301,6 +302,7 @@ impl CresoWorkspace {
 
     fn finish_worktree_action(
         &mut self,
+        queue_gen: u64,
         root: &Path,
         report: WorktreeReport,
         result: Result<(), GitError>,
@@ -332,7 +334,7 @@ impl CresoWorkspace {
                 }
             }
         }
-        self.finish_git_queue_step(window, cx);
+        self.finish_git_queue_step(queue_gen, window, cx);
         cx.notify();
     }
 
@@ -393,7 +395,7 @@ impl CresoWorkspace {
         if !self.has_git_repo(root) {
             return false;
         }
-        self.git.active_diff = None;
+        self.git.clear_active_diff();
         self.refresh_active_project(window, cx);
         true
     }

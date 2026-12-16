@@ -30,6 +30,7 @@ pub(crate) enum QueueDispatch<T> {
 
 /// Pure, GPUI-independent queue state machine serializing Git operations per workspace.
 pub(crate) struct GitOpQueue<T> {
+    generation: u64,
     active: Option<GitJobClass>,
     pending_user: VecDeque<T>,
     pending_refresh: bool,
@@ -38,6 +39,7 @@ pub(crate) struct GitOpQueue<T> {
 impl<T> Default for GitOpQueue<T> {
     fn default() -> Self {
         Self {
+            generation: 0,
             active: None,
             pending_user: VecDeque::new(),
             pending_refresh: false,
@@ -46,6 +48,12 @@ impl<T> Default for GitOpQueue<T> {
 }
 
 impl<T> GitOpQueue<T> {
+    /// Returns the current queue generation (bumped on every [`Self::clear`]).
+    #[must_use]
+    pub(crate) const fn generation(&self) -> u64 {
+        self.generation
+    }
+
     /// Returns `true` when any Git operation (background or user) is currently running.
     #[must_use]
     pub(crate) const fn is_busy(&self) -> bool {
@@ -100,7 +108,13 @@ impl<T> GitOpQueue<T> {
     }
 
     /// Marks the currently active operation as finished and returns the next item to dispatch.
-    pub(crate) fn finish_active(&mut self) -> QueueDispatch<T> {
+    ///
+    /// Completions from an earlier `generation` (before [`Self::clear`]) are ignored so a job from
+    /// a previous project never frees the current project's queue slot.
+    pub(crate) fn finish_active(&mut self, generation: u64) -> QueueDispatch<T> {
+        if generation != self.generation {
+            return QueueDispatch::Idle;
+        }
         if let Some(next_user) = self.pending_user.pop_front() {
             self.active = Some(GitJobClass::User);
             return QueueDispatch::RunUser(next_user);
@@ -114,8 +128,9 @@ impl<T> GitOpQueue<T> {
         QueueDispatch::Idle
     }
 
-    /// Clears queued jobs (e.g. when switching projects).
+    /// Clears queued jobs (e.g. when switching projects) and invalidates in-flight completions.
     pub(crate) fn clear(&mut self) {
+        self.generation = self.generation.wrapping_add(1);
         self.active = None;
         self.pending_user.clear();
         self.pending_refresh = false;
@@ -142,16 +157,20 @@ mod tests {
         assert!(!queue.request_refresh());
 
         // Background fetch finishes -> queued user Sync dispatches immediately (before refresh).
-        assert_eq!(queue.finish_active(), QueueDispatch::RunUser("sync"));
+        let generation = queue.generation();
+        assert_eq!(
+            queue.finish_active(generation),
+            QueueDispatch::RunUser("sync")
+        );
         assert!(queue.is_user_busy());
 
         // User Sync finishes -> coalesced refresh runs once.
-        assert_eq!(queue.finish_active(), QueueDispatch::RunRefresh);
+        assert_eq!(queue.finish_active(generation), QueueDispatch::RunRefresh);
         assert!(queue.is_busy());
         assert!(!queue.is_user_busy());
 
         // Refresh finishes -> idle.
-        assert_eq!(queue.finish_active(), QueueDispatch::Idle);
+        assert_eq!(queue.finish_active(generation), QueueDispatch::Idle);
         assert!(!queue.is_busy());
     }
 
@@ -159,6 +178,7 @@ mod tests {
     fn multiple_user_jobs_run_fifo() {
         let mut queue: GitOpQueue<&str> = GitOpQueue::default();
 
+        let generation = queue.generation();
         assert_eq!(
             queue.enqueue_user("commit"),
             QueueDispatch::RunUser("commit")
@@ -166,9 +186,15 @@ mod tests {
         assert_eq!(queue.enqueue_user("push"), QueueDispatch::Idle);
         assert_eq!(queue.enqueue_user("fetch"), QueueDispatch::Idle);
 
-        assert_eq!(queue.finish_active(), QueueDispatch::RunUser("push"));
-        assert_eq!(queue.finish_active(), QueueDispatch::RunUser("fetch"));
-        assert_eq!(queue.finish_active(), QueueDispatch::Idle);
+        assert_eq!(
+            queue.finish_active(generation),
+            QueueDispatch::RunUser("push")
+        );
+        assert_eq!(
+            queue.finish_active(generation),
+            QueueDispatch::RunUser("fetch")
+        );
+        assert_eq!(queue.finish_active(generation), QueueDispatch::Idle);
     }
 
     #[test]
@@ -179,6 +205,28 @@ mod tests {
         assert!(!queue.request_refresh());
 
         queue.clear();
+        assert!(!queue.is_busy());
+        assert!(queue.try_start_background());
+    }
+
+    #[test]
+    fn stale_completion_after_clear_does_not_free_new_job() {
+        let mut queue: GitOpQueue<&str> = GitOpQueue::default();
+        let gen_a = queue.generation();
+        assert_eq!(queue.enqueue_user("a"), QueueDispatch::RunUser("a"));
+
+        queue.clear();
+        let gen_b = queue.generation();
+        assert_ne!(gen_a, gen_b);
+        assert_eq!(queue.enqueue_user("b"), QueueDispatch::RunUser("b"));
+
+        // Stale completion from job A must not free B's slot or allow background work.
+        assert_eq!(queue.finish_active(gen_a), QueueDispatch::Idle);
+        assert!(queue.is_user_busy());
+        assert!(!queue.try_start_background());
+
+        // B's own completion frees the queue.
+        assert_eq!(queue.finish_active(gen_b), QueueDispatch::Idle);
         assert!(!queue.is_busy());
         assert!(queue.try_start_background());
     }

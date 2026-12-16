@@ -2,12 +2,15 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use super::{
+    SidebarToggleAction,
     crud::rename_stem_byte_len,
     selection::{
         clear_expanded_explorer_dirs, compact_segment_click_should_toggle,
         drop_lands_in_dragged_entry, select_sidebar_path_range, sidebar_drop_destination,
     },
+    sidebar_panel_toggle_action,
 };
+use crate::git_panel::SidebarTab;
 
 #[test]
 fn collapse_all_clears_expanded_dirs_once() {
@@ -122,4 +125,38 @@ fn dropping_a_selection_onto_its_own_folder_moves_nothing() {
         &dragged,
         Path::new("/proj/bb")
     ));
+}
+
+#[test]
+fn toggle_git_panel_with_hidden_sidebar_opens_git_instead_of_files() {
+    assert_eq!(
+        sidebar_panel_toggle_action(false, SidebarTab::Git, SidebarTab::Git),
+        SidebarToggleAction::OpenTarget
+    );
+    assert_eq!(
+        sidebar_panel_toggle_action(true, SidebarTab::Git, SidebarTab::Git),
+        SidebarToggleAction::ShowFiles
+    );
+    assert_eq!(
+        sidebar_panel_toggle_action(true, SidebarTab::Files, SidebarTab::Git),
+        SidebarToggleAction::OpenTarget
+    );
+}
+
+#[test]
+fn toggle_panel_decision_is_shared_for_projects_and_outline() {
+    for target in [SidebarTab::Projects, SidebarTab::Git, SidebarTab::Outline] {
+        assert_eq!(
+            sidebar_panel_toggle_action(false, target, target),
+            SidebarToggleAction::OpenTarget
+        );
+        assert_eq!(
+            sidebar_panel_toggle_action(true, target, target),
+            SidebarToggleAction::ShowFiles
+        );
+        assert_eq!(
+            sidebar_panel_toggle_action(true, SidebarTab::Files, target),
+            SidebarToggleAction::OpenTarget
+        );
+    }
 }

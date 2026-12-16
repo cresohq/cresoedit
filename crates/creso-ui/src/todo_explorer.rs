@@ -193,7 +193,7 @@ pub(crate) fn open_marker(
         .and_then(|text| relocate_marker(&text, &hit))
         .unwrap_or((hit.line_number, hit.column));
     let select = u32::try_from(hit.marker.chars().count()).unwrap_or(0);
-    ws.git.active_diff = None;
+    ws.git.clear_active_diff();
     ws.open_file_at_location_selecting(hit.full_path, line, column, select, window, cx);
 }
 

@@ -641,7 +641,7 @@ impl CresoWorkspace {
             .hover(move |s| s.bg(selected_surface))
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.dismiss_modal(window, cx);
-                this.git.active_diff = None;
+                this.git.clear_active_diff();
                 if let Some(target_line) = line {
                     this.open_file_at_location(
                         full_path.clone(),

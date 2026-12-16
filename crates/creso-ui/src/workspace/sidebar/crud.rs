@@ -116,7 +116,7 @@ impl CresoWorkspace {
                 }
 
                 if opened_any {
-                    ws.git.active_diff = None;
+                    ws.git.clear_active_diff();
                     ws.reveal_active_document_in_sidebar(cx);
                     ws.save_active_project_session(cx);
                     ws.focus_active_editor(window, cx);

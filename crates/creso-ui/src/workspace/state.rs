@@ -23,6 +23,32 @@ use super::{
     input_history, search,
 };
 
+/// Monotonic request counter that drops stale async Git diff results when a newer diff is
+/// requested or the diff view is closed / replaced by navigation.
+#[derive(Debug, Default)]
+pub(crate) struct DiffRequestGate {
+    current: u64,
+}
+
+impl DiffRequestGate {
+    /// Starts a new diff request and returns its token.
+    pub(crate) const fn begin(&mut self) -> u64 {
+        self.current = self.current.wrapping_add(1);
+        self.current
+    }
+
+    /// Invalidates any in-flight diff request so its result is dropped on arrival.
+    pub(crate) const fn invalidate(&mut self) {
+        self.current = self.current.wrapping_add(1);
+    }
+
+    /// Returns `true` only when `request` is still the latest diff request.
+    #[must_use]
+    pub(crate) const fn is_current(&self, request: u64) -> bool {
+        self.current == request
+    }
+}
+
 pub(crate) struct GitWorkspaceState {
     pub(crate) repo: Option<GitRepo>,
     /// Monotonic id for the in-flight [`super::CresoWorkspace::discover_and_refresh_git`] task (0 = idle).
@@ -50,6 +76,7 @@ pub(crate) struct GitWorkspaceState {
     pub(crate) ai_commit_gen_repo: Option<PathBuf>,
     pub(crate) pending_ai_commit_text: Option<(Option<PathBuf>, String)>,
     pub(crate) active_diff: Option<ActiveDiffView>,
+    pub(crate) diff_request: DiffRequestGate,
     pub(crate) pending_discard: Option<PendingDiscard>,
     pub(crate) selected: HashSet<GitChangeKey>,
     pub(crate) selection_anchor: Option<GitChangeKey>,
@@ -84,6 +111,7 @@ impl GitWorkspaceState {
             ai_commit_gen_repo: None,
             pending_ai_commit_text: None,
             active_diff: None,
+            diff_request: DiffRequestGate::default(),
             pending_discard: None,
             selected: HashSet::new(),
             selection_anchor: None,
@@ -101,6 +129,12 @@ impl GitWorkspaceState {
         }
     }
 
+    /// Clears the active diff view and invalidates any in-flight diff request.
+    pub(crate) fn clear_active_diff(&mut self) {
+        self.diff_request.invalidate();
+        self.active_diff = None;
+    }
+
     /// Forgets the repository's status, history and pending operations before discovery.
     pub(super) fn clear_repository(&mut self) {
         self.summary = None;
@@ -110,6 +144,7 @@ impl GitWorkspaceState {
         self.context_menu_repo = None;
         self.collapse = GitPanelCollapseState::default();
         self.queue.clear();
+        self.diff_request.invalidate();
         self.operation_status = None;
         self.cancel_remote_operation();
         self.identity = None;
@@ -213,5 +248,31 @@ impl ModalWorkspaceState {
         self.explorer_prompt = None;
         self.pending_delete.clear();
         crate::environments::load_project_environments(root, cx);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::DiffRequestGate;
+
+    #[test]
+    fn newer_diff_request_drops_earlier_in_flight_request() {
+        let mut gate = DiffRequestGate::default();
+        let req_a = gate.begin();
+        assert!(gate.is_current(req_a));
+
+        let req_b = gate.begin();
+        assert!(!gate.is_current(req_a));
+        assert!(gate.is_current(req_b));
+    }
+
+    #[test]
+    fn closing_diff_or_navigating_drops_in_flight_request() {
+        let mut gate = DiffRequestGate::default();
+        let req = gate.begin();
+        assert!(gate.is_current(req));
+
+        gate.invalidate();
+        assert!(!gate.is_current(req));
     }
 }

@@ -24,6 +24,29 @@ mod prompt_placement;
 
 pub(crate) use prompt_placement::inline_prompt_placement;
 
+/// What toggling a sidebar panel (`Projects`, `Git`, `Outline`) should do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::workspace) enum SidebarToggleAction {
+    /// The target tab is already visible: switch back to the Files tab.
+    ShowFiles,
+    /// The sidebar is hidden or on another tab: reveal the sidebar and open the target tab.
+    OpenTarget,
+}
+
+/// Pure decision for sidebar panel toggles shared by Projects, Git, and Outline shortcuts.
+#[must_use]
+pub(in crate::workspace) fn sidebar_panel_toggle_action(
+    sidebar_visible: bool,
+    active_tab: SidebarTab,
+    target: SidebarTab,
+) -> SidebarToggleAction {
+    if sidebar_visible && active_tab == target {
+        SidebarToggleAction::ShowFiles
+    } else {
+        SidebarToggleAction::OpenTarget
+    }
+}
+
 impl CresoWorkspace {
     pub(crate) fn set_sidebar_position(
         &mut self,
@@ -99,11 +122,18 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if self.config.sidebar_visible && self.sidebar_tab == SidebarTab::Outline {
-            self.sidebar_tab = SidebarTab::Files;
-            cx.notify();
-        } else {
-            self.open_outline_panel(window, cx);
+        match sidebar_panel_toggle_action(
+            self.config.sidebar_visible,
+            self.sidebar_tab,
+            SidebarTab::Outline,
+        ) {
+            SidebarToggleAction::ShowFiles => {
+                self.sidebar_tab = SidebarTab::Files;
+                cx.notify();
+            }
+            SidebarToggleAction::OpenTarget => {
+                self.open_outline_panel(window, cx);
+            }
         }
     }
 

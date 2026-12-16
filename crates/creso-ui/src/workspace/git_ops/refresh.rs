@@ -29,6 +29,7 @@ impl CresoWorkspace {
         if !self.git.queue.try_start_background() {
             return;
         }
+        let queue_gen = self.git.queue.generation();
 
         let root = repo.root().to_path_buf();
         let root_has_upstream = self
@@ -83,7 +84,7 @@ impl CresoWorkspace {
                         cx,
                     );
                 }
-                ws.finish_git_queue_step(window, cx);
+                ws.finish_git_queue_step(queue_gen, window, cx);
             });
         })
         .detach();
@@ -116,6 +117,7 @@ impl CresoWorkspace {
         if !self.git.queue.try_start_background() {
             return;
         }
+        let queue_gen = self.git.queue.generation();
 
         let has_upstream = self
             .git_summary_for_root(&repo_root)
@@ -175,7 +177,7 @@ impl CresoWorkspace {
                         cx.notify();
                     }
                 }
-                ws.finish_git_queue_step(window, cx);
+                ws.finish_git_queue_step(queue_gen, window, cx);
             });
         })
         .detach();
@@ -195,6 +197,7 @@ impl CresoWorkspace {
         let Some(repo) = self.git.repo.clone() else {
             return;
         };
+        let queue_gen = self.git.queue.generation();
 
         let root = repo.root().to_path_buf();
         cx.spawn_in(window, async move |this, cx| {
@@ -230,7 +233,7 @@ impl CresoWorkspace {
                         cx,
                     );
                 }
-                ws.finish_git_queue_step(window, cx);
+                ws.finish_git_queue_step(queue_gen, window, cx);
             });
         })
         .detach();

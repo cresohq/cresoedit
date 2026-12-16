@@ -79,7 +79,7 @@ impl CresoWorkspace {
         }
         self.drop_inactive_preview_in_pane(focused);
         self.modal.pending_close = None;
-        self.git.active_diff = None;
+        self.git.clear_active_diff();
         self.scroll_active_tab_into_view(focused);
         self.reveal_active_document_in_sidebar(cx);
         self.focus_active_editor(window, cx);
@@ -103,7 +103,7 @@ impl CresoWorkspace {
         }
         self.drop_inactive_preview_in_pane(focused);
         self.modal.pending_close = None;
-        self.git.active_diff = None;
+        self.git.clear_active_diff();
         self.scroll_active_tab_into_view(focused);
         self.reveal_active_document_in_sidebar(cx);
         self.focus_active_editor(window, cx);
@@ -233,12 +233,19 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if self.config.sidebar_visible && self.sidebar_tab == SidebarTab::Projects {
-            self.sidebar_tab = SidebarTab::Files;
-            self.focus_active_editor(window, cx);
-            cx.notify();
-        } else {
-            self.open_project_manager(window, cx);
+        match super::sidebar::sidebar_panel_toggle_action(
+            self.config.sidebar_visible,
+            self.sidebar_tab,
+            SidebarTab::Projects,
+        ) {
+            super::sidebar::SidebarToggleAction::ShowFiles => {
+                self.sidebar_tab = SidebarTab::Files;
+                self.focus_active_editor(window, cx);
+                cx.notify();
+            }
+            super::sidebar::SidebarToggleAction::OpenTarget => {
+                self.open_project_manager(window, cx);
+            }
         }
     }
 
@@ -248,12 +255,18 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if self.sidebar_tab == SidebarTab::Git {
-            self.config.sidebar_visible = true;
-            self.sidebar_tab = SidebarTab::Files;
-            cx.notify();
-        } else {
-            self.open_git_panel(window, cx);
+        match super::sidebar::sidebar_panel_toggle_action(
+            self.config.sidebar_visible,
+            self.sidebar_tab,
+            SidebarTab::Git,
+        ) {
+            super::sidebar::SidebarToggleAction::ShowFiles => {
+                self.sidebar_tab = SidebarTab::Files;
+                cx.notify();
+            }
+            super::sidebar::SidebarToggleAction::OpenTarget => {
+                self.open_git_panel(window, cx);
+            }
         }
     }
 

@@ -77,15 +77,19 @@ impl CresoWorkspace {
     }
 
     /// Marks the currently active Git queue step complete and dispatches the next queued job
-    /// (or coalesced status refresh).
+    /// (or coalesced status refresh). Ignores completions from before a project switch.
     pub(super) fn finish_git_queue_step(
         &mut self,
+        generation: u64,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        if generation != self.git.queue.generation() {
+            return;
+        }
         self.git.remote_cancel = None;
         self.clear_queued_git_statuses();
-        match self.git.queue.finish_active() {
+        match self.git.queue.finish_active(generation) {
             QueueDispatch::RunUser(job) => job(self, window, cx),
             QueueDispatch::RunRefresh => self.spawn_git_status_refresh(window, cx),
             QueueDispatch::Idle => {}
@@ -274,22 +278,18 @@ impl CresoWorkspace {
         F: FnOnce(GitRepo) -> Result<(), creso_git::GitError> + Send + 'static,
     {
         self.enqueue_git_user_job(window, cx, move |ws, window, cx| {
-            let Some(repo) = ws.git_repo_for_root(&repo_root) else {
+            let queue_gen = ws.git.queue.generation();
+            let repo = (!ws.git_repo_is_busy(cx))
+                .then(|| ws.git_repo_for_root(&repo_root))
+                .flatten();
+            let Some(repo) = repo else {
                 if let Some(summary) = rollback_summary {
                     ws.set_git_summary_for_root(&repo_root, summary);
                     cx.notify();
                 }
-                ws.finish_git_queue_step(window, cx);
+                ws.finish_git_queue_step(queue_gen, window, cx);
                 return;
             };
-            if ws.git_repo_is_busy(cx) {
-                if let Some(summary) = rollback_summary {
-                    ws.set_git_summary_for_root(&repo_root, summary);
-                    cx.notify();
-                }
-                ws.finish_git_queue_step(window, cx);
-                return;
-            }
 
             cx.spawn_in(window, async move |this, cx| {
                 let result = cx
@@ -301,7 +301,7 @@ impl CresoWorkspace {
                     match result {
                         Ok(()) => {
                             if clear_diff {
-                                ws.git.active_diff = None;
+                                ws.git.clear_active_diff();
                             }
                             ws.set_info(success_msg);
                             if reload_tree {
@@ -318,7 +318,7 @@ impl CresoWorkspace {
                             ws.refresh_git_async(window, cx);
                         }
                     }
-                    ws.finish_git_queue_step(window, cx);
+                    ws.finish_git_queue_step(queue_gen, window, cx);
                     cx.notify();
                 });
             })

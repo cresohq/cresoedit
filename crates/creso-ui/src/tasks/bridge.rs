@@ -176,7 +176,7 @@ pub(crate) fn open_tasks_file(ws: &mut CresoWorkspace, window: &Window, cx: &mut
         let _ = this.update_in(cx, |ws, window, cx| {
             match result {
                 Ok(path) => {
-                    ws.git.active_diff = None;
+                    ws.git.clear_active_diff();
                     ws.open_paths_async(vec![path], window, cx);
                     ws.set_info("Opened tasks file (Run Task reloads it)");
                 }

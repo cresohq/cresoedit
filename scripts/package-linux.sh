@@ -130,6 +130,7 @@ STAGE_DIR="${WORK_DIR}/stage"
 TOOLS_DIR="${WORK_DIR}/tools"
 rm -rf "${STAGE_DIR}"
 mkdir -p "${STAGE_DIR}" "${TOOLS_DIR}" "${OUT_DIR}"
+OUT_DIR="$(cd -- "${OUT_DIR}" && pwd)"
 
 RELEASE_DATE="$(date -u ${SOURCE_DATE_EPOCH:+--date="@${SOURCE_DATE_EPOCH}"} +%Y-%m-%d)"
 

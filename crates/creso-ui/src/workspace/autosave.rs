@@ -347,7 +347,12 @@ impl CresoWorkspace {
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
+    use creso_core::{Document, DocumentId, LineEnding};
+
     use super::document_is_autosaveable;
+    use crate::workspace::unsaved::plan::{TabContent, backup_due, needs_backup};
 
     #[test]
     fn autosave_covers_paths_and_extension_documents() {
@@ -371,5 +376,28 @@ mod tests {
             let covers = autosave && document_is_autosaveable(has_path, is_extension);
             assert_eq!(is_dirty && !covers, expect_dot);
         }
+    }
+
+    #[test]
+    fn toggling_line_ending_marks_dirty_and_requires_save_or_backup() {
+        let mut doc = Document::new_at_path(DocumentId::new(1), PathBuf::from("/tmp/sample.txt"));
+        doc.sync_content("line1\nline2\n");
+        let snapshot = doc.text_snapshot();
+        doc.mark_saved_snapshot(snapshot, LineEnding::Lf, doc.encoding());
+        assert_eq!(doc.line_ending(), LineEnding::Lf);
+        assert!(!doc.is_dirty());
+
+        doc.toggle_line_ending();
+        assert_eq!(doc.line_ending(), LineEnding::Crlf);
+        assert!(doc.is_dirty());
+        assert_eq!(
+            doc.text_snapshot()
+                .encoded_len(doc.line_ending(), doc.encoding()),
+            "line1\r\nline2\r\n".len()
+        );
+
+        // With autosave off, a backup is due and the dirty indicator is shown.
+        let needs = needs_backup(doc.is_dirty(), TabContent::Text);
+        assert!(backup_due(needs, false, false));
     }
 }

@@ -66,6 +66,7 @@ pub(crate) fn show_parsed_diff(
     let state = cx.new(|cx| DiffState::new(files, cx).with_mode(diff_mode));
     // Leave the AI workspace so the diff is visible (like `present_active_diff`).
     ws.agent_fullscreen_open = false;
+    ws.git.diff_request.invalidate();
     ws.git.active_diff = Some(ActiveDiffView {
         repo_root,
         rel_path: title,
