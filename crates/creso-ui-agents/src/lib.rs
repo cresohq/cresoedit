@@ -1,0 +1,13 @@
+//! Agent session state, persistence, and UI integration for CresoEdit.
+#![cfg_attr(
+    test,
+    expect(
+        clippy::disallowed_methods,
+        reason = "tests may block on files and processes"
+    )
+)]
+
+pub mod agent_panel;
+pub mod agent_registry;
+pub mod host;
+pub mod model_catalog;

@@ -16,13 +16,10 @@ use gpui_kit::{
 
 use super::chat_search::ChatSearchTarget;
 use super::conversation::TimelineView;
+use super::state::ARCHIVE_PREVIEW_ID;
 use super::{AgentPanelView, AgentSessionState};
 use crate::agent_registry::AgentRegistry;
 use crate::workspace::CresoWorkspace;
-
-/// Session id of the preview, outside the ids the hub and dormant chats use, so actions that
-/// look a chat up by id never reach it.
-pub(crate) const ARCHIVE_PREVIEW_ID: LocalSessionId = LocalSessionId::MAX;
 
 /// An archived chat loaded for reading.
 pub(crate) struct ArchivePreview {

@@ -79,7 +79,7 @@ pub(crate) fn show_parsed_diff(
         encoding: creso_core::TextEncoding::Utf8,
         state: Some(state),
         image: None,
-        _subscription: None,
+        conflict_subscription: None,
     });
 }
 

@@ -58,7 +58,7 @@ fn diff_header_keeps_its_buttons_reachable(cx: &TestAppContext) {
             encoding: creso_core::TextEncoding::Utf8,
             state: Some(state),
             image: None,
-            _subscription: None,
+            conflict_subscription: None,
         });
         cx.notify();
     });

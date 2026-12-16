@@ -2,10 +2,10 @@ use super::section::SettingsSection;
 use super::{agent_picker, routines};
 use crate::actions::shortcut_text;
 use crate::pilot::PilotHub;
-use crate::pull_requests::gh_status::SharedGhStatus;
 use crate::workspace::CresoWorkspace;
 use creso_core::ClockFormat;
 use creso_github::GhStatus;
+use creso_ui_shared::gh_status::SharedGhStatus;
 use gpui_kit::component::Disableable as _;
 use gpui_kit::component::button::{Button, ButtonVariants};
 
@@ -575,7 +575,7 @@ impl CresoWorkspace {
         let pilot = PilotHub::get(&project, cx);
         let settings = pilot
             .as_ref()
-            .and_then(|pilot| pilot.read(cx).settings.clone());
+            .and_then(|pilot| pilot.read(cx).settings().cloned());
         let description = settings.as_ref().map_or_else(
             || {
                 String::from(

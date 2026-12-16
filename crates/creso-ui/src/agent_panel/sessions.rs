@@ -86,7 +86,12 @@ impl CresoWorkspace {
         self.update_agent_state(cx, |agents| agents.active_chat_id = None);
         self.update_agent_state(cx, |agents| agents.rail_selection.clear());
         self.update_agent_state(cx, |agents| agents.attached_cwd = Some(cwd.clone()));
-        AgentRegistry::attach_window(&cwd, self.window_id, self.agent_panel.downgrade(), cx);
+        AgentRegistry::attach_window(
+            &cwd,
+            self.window_id,
+            self.agent_panel.downgrade().into(),
+            cx,
+        );
         crate::workspace::pull_requests::follow_project_pilot(self, &cwd, cx);
         crate::routines::RoutinesHub::project_opened(&cwd, cx);
         self.ensure_agent_ui_entries(cx);

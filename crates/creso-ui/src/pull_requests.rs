@@ -1,14 +1,5 @@
-//! "Pull requests" view of the fullscreen AI workspace: list, detail, actions, and agent reviews
-//! through the `gh` CLI.
+//! Workspace integrations for the pull request and GitHub Actions views.
+mod host;
 
-mod detail;
-mod fix;
-pub(crate) mod gh_status;
-pub(crate) mod model;
-mod render;
-pub(crate) mod review;
-pub(crate) mod ui;
-mod view;
-
-pub(crate) use fix::prepare_worktree as prepare_fix_worktree;
-pub(crate) use view::PullRequestsView;
+pub(crate) use creso_ui_git::pull_requests::PullRequestsView;
+pub(crate) use host::WorkspaceGitHubHost;

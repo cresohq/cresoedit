@@ -20,22 +20,9 @@ use gpui_kit::{App, Context, FocusHandle, Focusable, RenderImage, Task};
 use controls::VisibilityWatch;
 pub(crate) use tabs::{VideoTabs, release_retired};
 
-gpui_kit::actions!(
-    video_view,
-    [
-        #[derive(Eq)]
-        VideoTogglePlay,
-        #[derive(Eq)]
-        VideoSeekBack,
-        #[derive(Eq)]
-        VideoSeekForward,
-        #[derive(Eq)]
-        VideoToggleMute,
-    ]
-);
-
-/// Key context of a focused video tab.
-pub(crate) const VIDEO_CONTEXT: &str = "VideoView";
+use creso_ui_shared::actions::video_view::{
+    VIDEO_CONTEXT, VideoSeekBack, VideoSeekForward, VideoToggleMute, VideoTogglePlay,
+};
 
 /// Shortest and longest wait between playback ticks.
 const MIN_TICK: Duration = Duration::from_millis(8);

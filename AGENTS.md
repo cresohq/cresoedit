@@ -27,7 +27,8 @@ The extension API (`extension::VERSION`) and session protocol (`session::VERSION
 - `creso-media`: Local video playback through the system `ffmpeg`/`ffprobe` (probing, frame and PCM decoding, playback clock, `rodio` output); no codecs in the binary.
 - `creso-ssh`: Remote SSH projects (OpenSSH connection multiplexing, remote paths `ssh://host/path`, file reads and atomic saves, listing, search, the optional watch helper, askpass prompts). Other crates route remote paths through its connection registry and never fall back to local execution.
 - `creso-update`: In-app updates for the Linux packages (GitHub release lookup, checksum, replacing the AppImage / `.tar.gz` install, `.deb` download). macOS updates stay with Sparkle in `creso-ui`.
-- `creso-ui`: Native GPU UI on `gpui-kit` (GPUI).
+- `creso-ui`: Native GPU UI on `gpui-kit` (GPUI), including window and workspace integration.
+- `creso-ui-*`: Shared UI actions and helpers, extension views, terminal, Git and GitHub views, Pilot and routines, and agent session integration.
 - `creso-app`: Thin binary entrypoint (`cresoedit`).
 - `vendor/`: Patched upstream crates (currently `gpui-base`, `gpui-component`, `gpui-fast`, and `gpui-fast-linux`, via `[patch.crates-io]`). Read `vendor/README.md` before touching them or upgrading `gpui-kit`/`ropey`; keep changes minimal and listed there.
 
@@ -35,7 +36,7 @@ The extension API (`extension::VERSION`) and session protocol (`session::VERSION
 - **100% native Rust + GPUI (`gpui-kit`)** — never introduce browser, WebView, Electron, or JS application logic.
 - **Strict crate boundaries**:
   - Library crates (`creso-core`, `creso-projects`, `creso-git`, `creso-github`, `creso-history`, `creso-pilot`, `creso-terminal`, `creso-agents`, `creso-extensions`, `creso-extension-api`, `creso-speech`, `creso-remote`, `creso-media`, `creso-ssh`, `creso-update`) must **never** depend on `gpui` or `gpui-kit`.
-  - UI code lives only in `creso-ui`.
+  - UI code lives in `creso-ui` and `creso-ui-*`. Subsystem crates receive workspace services through host interfaces and never depend on `creso-ui`.
   - `creso-app` is a thin binary entrypoint (logging, bootstrap, OS integration).
 - **No blocking work on the UI thread**: file I/O, directory walks, Git calls, Tree-sitter init, and subprocesses always run asynchronously on the background executor.
   - Enforced in `creso-ui` by `crates/creso-ui/clippy.toml` (`disallowed-methods`: `std::fs`, `Path::exists/is_file/is_dir/canonicalize/…`, `thread::sleep`, waiting on subprocesses). Code that really runs off the UI thread opts out as narrowly as possible (on the `async move` block or a background-only helper) with `#[expect(clippy::disallowed_methods, reason = "runs on the background executor")]`.

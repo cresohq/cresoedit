@@ -10,7 +10,7 @@ use gpui_kit::{
 use super::CresoWorkspace;
 use crate::agent_panel::AgentPanelLayout;
 use crate::resize_handle::{ResizeCallbacks, resize_handle, resized};
-use crate::split_view::TerminalResizeDrag;
+use creso_ui_shared::drag::TerminalResizeDrag;
 
 impl CresoWorkspace {
     /// Whether the editor's top-left corner sits under the macOS window controls: no left panel

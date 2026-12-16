@@ -1,0 +1,24 @@
+[package]
+name = "creso-ui-git"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+creso-agents.workspace = true
+creso-core.workspace = true
+creso-git.workspace = true
+creso-github.workspace = true
+creso-pilot.workspace = true
+creso-ssh.workspace = true
+creso-ui-shared.workspace = true
+gpui-kit.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

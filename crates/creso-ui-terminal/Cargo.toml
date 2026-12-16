@@ -1,0 +1,27 @@
+[package]
+name = "creso-ui-terminal"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+test-support = []
+
+[dependencies]
+async-channel.workspace = true
+creso-agents.workspace = true
+creso-core.workspace = true
+creso-projects.workspace = true
+creso-terminal.workspace = true
+creso-ui-shared.workspace = true
+gpui-kit.workspace = true
+num-traits.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

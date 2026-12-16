@@ -28,7 +28,7 @@ pub(super) struct CapturedEditorCopy {
 mod queue;
 mod scheduled;
 
-pub(crate) use queue::{QueueAction, QueuedPromptEdit, queue_action};
+pub(crate) use queue::QueuedPromptEdit;
 
 impl CresoWorkspace {
     /// Focuses the agent prompt composer immediately so the user can type without an extra click.

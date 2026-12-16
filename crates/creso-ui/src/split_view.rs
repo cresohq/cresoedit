@@ -9,11 +9,13 @@ mod pane_view;
 
 use std::path::PathBuf;
 
+pub(crate) use creso_ui_shared::drag::{DragBadgeView, EmptyDragView};
+
 use creso_core::{DocumentId, DropZone, PaneId, SplitAxis, SplitNode, detect_drop_zone};
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::{
     AnyElement, AppContext, Context, Div, DragMoveEvent, InteractiveElement, IntoElement,
-    ParentElement, Render, StatefulInteractiveElement, Styled, Window, div, px, relative,
+    ParentElement, StatefulInteractiveElement, Styled, div, px, relative,
 };
 
 use crate::workspace::CresoWorkspace;
@@ -41,51 +43,6 @@ pub(crate) struct DraggedEditorTab {
 pub(crate) struct SplitResizeDrag {
     pub(crate) split_id: u64,
     pub(crate) axis: SplitAxis,
-}
-
-/// Drag token for resizing the bottom terminal height.
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct TerminalResizeDrag;
-
-/// Minimal invisible view used as the drag visual for resize handles.
-pub(crate) struct EmptyDragView;
-
-impl Render for EmptyDragView {
-    fn render(&mut self, _window: &mut Window, _cx: &mut Context<'_, Self>) -> impl IntoElement {
-        render_span!("EmptyDragView");
-        div()
-    }
-}
-
-/// Floating pill preview rendered under the cursor while dragging a file or tab.
-pub(crate) struct DragBadgeView {
-    label: String,
-}
-
-impl DragBadgeView {
-    pub(crate) fn new(label: impl Into<String>) -> Self {
-        Self {
-            label: label.into(),
-        }
-    }
-}
-
-impl Render for DragBadgeView {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
-        render_span!("DragBadgeView");
-        let theme = cx.theme();
-        div()
-            .px_2p5()
-            .py_1()
-            .rounded_md()
-            .bg(theme.popover)
-            .border_1()
-            .border_color(theme.primary)
-            .text_xs()
-            .text_color(theme.popover_foreground)
-            .shadow_md()
-            .child(self.label.clone())
-    }
 }
 
 /// Active drag-over preview target rendered on top of the hovered pane.

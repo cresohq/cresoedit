@@ -1,0 +1,11 @@
+{
+  "kind": "input",
+  "token": "test-form",
+  "title": "Configure greeting",
+  "fields": [
+    { "id": "name", "label": "Name", "type": "text", "default": "Ada" },
+    { "id": "count", "label": "Count", "type": "number", "min": 1, "max": 10, "default": 3 },
+    { "id": "loud", "label": "Loud", "type": "checkbox", "default": true },
+    { "id": "color", "label": "Color", "type": "choice", "options": ["red", "blue"], "default": "blue" }
+  ]
+}

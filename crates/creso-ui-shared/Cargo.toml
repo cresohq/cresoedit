@@ -1,0 +1,29 @@
+[package]
+name = "creso-ui-shared"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+async-channel.workspace = true
+creso-agents.workspace = true
+creso-core.workspace = true
+creso-extensions.workspace = true
+creso-github.workspace = true
+creso-projects.workspace = true
+gpui-kit.workspace = true
+jiff.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["NSDateFormatter", "NSFormatter", "NSLocale", "NSString", "std"] }
+
+[dev-dependencies]
+gpui-kit = { workspace = true, features = ["test-support"] }
+tempfile.workspace = true

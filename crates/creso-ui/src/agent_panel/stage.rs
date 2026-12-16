@@ -14,7 +14,7 @@ use gpui_kit::{
 use super::AgentPanelView;
 use crate::github_actions::ActionsView;
 use crate::pilot::{Follow, PilotHub, PilotView};
-use crate::pull_requests::PullRequestsView;
+use crate::pull_requests::{PullRequestsView, WorkspaceGitHubHost};
 use crate::routines::{RoutinesHub, RoutinesView};
 
 /// Content of the fullscreen stage.
@@ -60,8 +60,8 @@ impl AgentPanelView {
             view.update(cx, |view, cx| view.set_project(&project, cx));
             view.clone()
         } else {
-            let workspace = self.workspace.clone();
-            let view = cx.new(|cx| PullRequestsView::new(project, workspace, window, cx));
+            let host = std::rc::Rc::new(WorkspaceGitHubHost(self.workspace.clone()));
+            let view = cx.new(|cx| PullRequestsView::new(project, host, window, cx));
             self.stage_views.pull_requests = Some(view.clone());
             view
         };
@@ -78,8 +78,8 @@ impl AgentPanelView {
             view.update(cx, |view, cx| view.set_project(&project, cx));
             view.clone()
         } else {
-            let workspace = self.workspace.clone();
-            let view = cx.new(|cx| ActionsView::new(project, workspace, cx));
+            let host = std::rc::Rc::new(WorkspaceGitHubHost(self.workspace.clone()));
+            let view = cx.new(|cx| ActionsView::new(project, host, cx));
             self.stage_views.actions = Some(view.clone());
             view
         };
@@ -142,7 +142,9 @@ impl AgentPanelView {
             .cloned();
         let view = reuse.unwrap_or_else(|| {
             let workspace = self.workspace.clone();
-            let view = cx.new(|cx| PilotView::new(pilot.clone(), workspace, cx));
+            let markdown = crate::selectable_markdown::markdown_actions(&workspace);
+            let host = crate::pilot::window_actions(workspace);
+            let view = cx.new(|cx| PilotView::new(pilot.clone(), host, markdown, cx));
             self.stage_views.pilot = Some(view.clone());
             view
         });
@@ -174,11 +176,13 @@ impl AgentPanelView {
             .cloned();
         let view = reuse.unwrap_or_else(|| {
             let workspace = self.workspace.clone();
-            let view = cx.new(|cx| RoutinesView::new(runner, workspace, cx));
+            let host = crate::pilot::window_actions(workspace);
+            let view = cx.new(|cx| RoutinesView::new(runner, host, cx));
             self.stage_views.routines = Some(view.clone());
             view
         });
-        view.update(cx, RoutinesView::opened);
+        let twelve_hour = crate::routines::twelve_hour(cx);
+        view.update(cx, |view, cx| view.opened(twelve_hour, cx));
         self.stage_views.stage = AiStage::Routines;
         cx.notify();
     }
@@ -189,7 +193,7 @@ impl AgentPanelView {
         let Some(view) = &self.stage_views.routines else {
             return;
         };
-        let current = view.read(cx).project().read(cx).project.clone();
+        let current = view.read(cx).project().read(cx).path();
         if current == crate::agent_registry::runtime::normalize_workspace_path(project) {
             return;
         }

@@ -4,9 +4,10 @@ mod options;
 
 use std::borrow::Cow;
 
+pub(crate) use creso_ui_shared::file_find::{FindRow, PatternToggles, render_find_row};
+
 use crate::workspace::render_cx::RenderCx;
 use creso_core::DocumentId;
-use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::{
     ActiveTheme, Disableable, IconName, Selectable, Sizable,
     button::{Button, ButtonVariants},
@@ -16,9 +17,8 @@ use gpui_kit::component::{
     },
 };
 use gpui_kit::{
-    AnyElement, App, AppContext, ClickEvent, Context, Div, Entity, Focusable, InteractiveElement,
-    IntoElement as _, ParentElement, SharedString, StatefulInteractiveElement, Styled,
-    Subscription, Window, div, px,
+    AppContext, Context, Div, Entity, Focusable, InteractiveElement, IntoElement as _,
+    ParentElement, StatefulInteractiveElement, Styled, Subscription, Window, div, px,
 };
 use num_traits::ToPrimitive as _;
 
@@ -528,113 +528,6 @@ impl CresoWorkspace {
             cx.theme().danger,
         )
     }
-}
-
-type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
-
-/// The query row of a find bar.
-pub(crate) struct FindRow {
-    pub(crate) id: u64,
-    pub(crate) query: Entity<InputState>,
-    pub(crate) match_case: bool,
-    pub(crate) label: SharedString,
-    pub(crate) has_matches: bool,
-    /// A control before the query field (the Replace toggle in text tabs).
-    pub(crate) leading: Option<AnyElement>,
-    /// Why the query cannot be searched (an invalid regex), shown under the field.
-    pub(crate) error: Option<SharedString>,
-    /// Regex and Whole word (text tabs only).
-    pub(crate) pattern_toggles: Option<PatternToggles>,
-    pub(crate) on_toggle_case: ClickHandler,
-    pub(crate) on_previous: ClickHandler,
-    pub(crate) on_next: ClickHandler,
-    pub(crate) on_close: ClickHandler,
-}
-
-/// The Regex and Whole word toggles of a find row.
-pub(crate) struct PatternToggles {
-    pub(crate) regex: bool,
-    pub(crate) whole_word: bool,
-    pub(crate) on_toggle_regex: ClickHandler,
-    pub(crate) on_toggle_whole_word: ClickHandler,
-}
-
-/// Query field, Match case (plus Regex and Whole word), the result label, previous/next, close,
-/// and an invalid query's error under the field.
-pub(crate) fn render_find_row(row: FindRow, error_color: gpui_kit::Hsla) -> Div {
-    let button = |key: &'static str, icon: LucideIcon, tip: SharedString| {
-        Button::new((key, row.id))
-            .ghost()
-            .xsmall()
-            .icon(icon)
-            .tooltip(tip)
-    };
-    let (regex_toggle, whole_word_toggle) = row.pattern_toggles.map_or((None, None), |toggles| {
-        (
-            Some(
-                button(
-                    "regex",
-                    LucideIcon::Regex,
-                    SearchToggle::Regex.tooltip().into(),
-                )
-                .selected(toggles.regex)
-                .on_click(toggles.on_toggle_regex),
-            ),
-            Some(
-                button(
-                    "whole-word",
-                    LucideIcon::WholeWord,
-                    SearchToggle::WholeWord.tooltip().into(),
-                )
-                .selected(toggles.whole_word)
-                .on_click(toggles.on_toggle_whole_word),
-            ),
-        )
-    });
-    let controls = div()
-        .flex()
-        .items_center()
-        .gap_1()
-        .children(row.leading)
-        .child(
-            div()
-                .flex_1()
-                .min_w(px(0.))
-                .child(Input::new(&row.query).small()),
-        )
-        .child(
-            button(
-                "match-case",
-                LucideIcon::CaseSensitive,
-                SearchToggle::MatchCase.tooltip().into(),
-            )
-            .selected(row.match_case)
-            .on_click(row.on_toggle_case),
-        )
-        .children(whole_word_toggle)
-        .children(regex_toggle)
-        .child(div().text_xs().child(row.label))
-        .child(
-            button(
-                "find-prev",
-                LucideIcon::ChevronLeft,
-                "Previous match".into(),
-            )
-            .disabled(!row.has_matches)
-            .on_click(row.on_previous),
-        )
-        .child(
-            button("find-next", LucideIcon::ChevronRight, "Next match".into())
-                .disabled(!row.has_matches)
-                .on_click(row.on_next),
-        )
-        .child(
-            button("find-close", LucideIcon::Close, "Close (Esc)".into()).on_click(row.on_close),
-        );
-    div().flex().flex_col().gap_0p5().child(controls).children(
-        row.error
-            .map(|error| div().text_xs().text_color(error_color).child(error)),
-    )
 }
 
 /// End caret for a Project Search match selection starting at `start`.

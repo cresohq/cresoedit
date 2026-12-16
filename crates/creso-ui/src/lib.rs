@@ -10,8 +10,7 @@
 
 macro_rules! render_span {
     ($name:literal) => {
-        #[cfg(debug_assertions)]
-        let _render_span = tracing::trace_span!(target: "creso_render", $name).entered();
+        creso_ui_shared::render_span!($name);
     };
 }
 
