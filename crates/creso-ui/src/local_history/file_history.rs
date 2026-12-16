@@ -135,7 +135,7 @@ impl CresoWorkspace {
 
     /// Opens the Local History dialog for a conflicted file from the active turn-undo modal,
     /// returning to that modal when closed or after a version is restored.
-    pub(super) fn show_local_history_for_turn_undo(
+    pub(crate) fn show_local_history_for_turn_undo(
         &mut self,
         conflict_rel_path: PathBuf,
         window: &Window,

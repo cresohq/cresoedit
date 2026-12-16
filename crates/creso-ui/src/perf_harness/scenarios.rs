@@ -55,6 +55,8 @@ mod settings_file;
 mod shortcuts;
 mod terminal_find;
 mod todo_explorer;
+// Turn-undo conflict modal flow; checks state and rendering, not render counts.
+mod turn_undo_modal;
 #[cfg(not(target_os = "linux"))]
 mod workbook;
 // Workspace Profiles; checks state, not render counts.

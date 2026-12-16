@@ -109,6 +109,30 @@ impl TurnUndoModal {
         self.state.mark_restored(rel_path);
     }
 
+    /// Whether `rel_path` was already restored via Local History during this modal session.
+    #[cfg(test)]
+    pub(crate) fn is_restored(&self, rel_path: &Path) -> bool {
+        self.state.is_restored(rel_path)
+    }
+
+    /// Current inline notice, if any.
+    #[cfg(test)]
+    pub(crate) fn notice(&self) -> Option<&str> {
+        self.state.notice()
+    }
+
+    /// Number of conflicted/skipped files currently listed.
+    #[cfg(test)]
+    pub(crate) fn conflict_count(&self) -> usize {
+        self.state.conflicts().len()
+    }
+
+    /// Whether the modal currently offers an Undo Changes apply button.
+    #[cfg(test)]
+    pub(crate) const fn has_apply_action(&self) -> bool {
+        self.state.has_apply_action()
+    }
+
     /// Shows an inline notice inside the modal (for example when a file has no recorded history).
     pub(crate) fn set_notice(&mut self, notice: Option<String>) {
         self.state.set_notice(notice);
@@ -141,7 +165,7 @@ pub(crate) fn handle_turn_undo_key_down(
 }
 
 /// Confirms the turn-undo modal and runs `apply_revert` on the background executor.
-fn confirm_turn_undo_modal(
+pub(crate) fn confirm_turn_undo_modal(
     ws: &mut CresoWorkspace,
     window: &Window,
     cx: &mut Context<'_, CresoWorkspace>,
