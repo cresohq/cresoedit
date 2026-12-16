@@ -1,5 +1,7 @@
 //! Rendering of the Run Task picker (task list and add/edit form).
 
+use std::path::Path;
+
 use creso_projects::ProjectTask;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputState};
@@ -64,24 +66,42 @@ impl Render for TaskPicker {
     }
 }
 
+/// Status/empty-state message shown in the Run Task picker list.
+///
+/// Only `TasksLoad::Loaded` allows task rows to be listed and run; pending and failed reloads
+/// always report their load state instead of exposing stale commands.
+pub(super) fn picker_list_message(
+    root: Option<&Path>,
+    load: &TasksLoad,
+    task_count: usize,
+    visible_count: usize,
+) -> Option<String> {
+    match (root, load) {
+        (None, _) => Some("Open a project folder to save and run tasks.".to_owned()),
+        (_, TasksLoad::Failed(err)) => Some(format!("Could not read the tasks file: {err}")),
+        (_, TasksLoad::Loading | TasksLoad::Idle) => Some("Loading tasks…".to_owned()),
+        (Some(_), TasksLoad::Loaded) if task_count == 0 => {
+            Some("No tasks yet. Add one to run commands like cargo test or npm run dev.".to_owned())
+        }
+        (Some(_), TasksLoad::Loaded) if visible_count == 0 => {
+            Some("No task matches the filter.".to_owned())
+        }
+        (Some(_), TasksLoad::Loaded) => None,
+    }
+}
+
 impl TaskPicker {
     fn render_list(&self, cx: &Context<'_, Self>) -> Div {
         let theme = cx.theme();
         let state = self.tasks.read(cx);
         let visible = self.visible_indices(cx);
         let selected = self.selected.min(visible.len().saturating_sub(1));
-        let message = match (state.root(), state.load_state()) {
-            (None, _) => Some("Open a project folder to save and run tasks.".to_owned()),
-            (_, TasksLoad::Failed(err)) => Some(format!("Could not read the tasks file: {err}")),
-            (_, TasksLoad::Loading | TasksLoad::Idle) if state.tasks().is_empty() => {
-                Some("Loading tasks…".to_owned())
-            }
-            _ if state.tasks().is_empty() => Some(
-                "No tasks yet. Add one to run commands like cargo test or npm run dev.".to_owned(),
-            ),
-            _ if visible.is_empty() => Some("No task matches the filter.".to_owned()),
-            _ => None,
-        };
+        let message = picker_list_message(
+            state.root(),
+            state.load_state(),
+            state.tasks().len(),
+            visible.len(),
+        );
 
         let mut list = div()
             .id("task-picker-list")
@@ -92,9 +112,11 @@ impl TaskPicker {
             .max_h(px(LIST_MAX_HEIGHT_PX))
             .overflow_y_scroll()
             .track_scroll(&self.scroll);
-        for (row, &index) in visible.iter().enumerate() {
-            if let Some(task) = state.tasks().get(index) {
-                list = list.child(self.render_row(row, index, task, row == selected, cx));
+        if state.is_loaded() {
+            for (row, &index) in visible.iter().enumerate() {
+                if let Some(task) = state.tasks().get(index) {
+                    list = list.child(self.render_row(row, index, task, row == selected, cx));
+                }
             }
         }
         if let Some(message) = message {

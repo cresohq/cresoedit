@@ -22,7 +22,7 @@ use creso_core::{
 use gpui_kit::{AnyWindowHandle, App, AsyncApp, Entity};
 use tracing::{debug, warn};
 
-use self::plan::{LaunchTargets, OpenWindow, Step};
+use self::plan::{FrontWindow, LaunchTargets, OpenWindow, Step};
 use crate::app_state::{self, AppState};
 use crate::workspace::CresoWorkspace;
 
@@ -223,14 +223,9 @@ fn in_resolved_folder(file: &Path) -> PathBuf {
     reason = "runs on GPUI's single-threaded foreground executor via cx.spawn"
 )]
 async fn open_targets(targets: &LaunchTargets, cx: &AsyncApp) {
-    let (windows, steps, active) = cx.update(|cx| {
+    let (windows, steps, mut front) = cx.update(|cx| {
         new_files::remember(&targets.new_files, cx);
-        let windows: Vec<(AnyWindowHandle, Entity<CresoWorkspace>)> = cx
-            .global::<AppState>()
-            .windows
-            .iter()
-            .filter_map(|tracked| Some((tracked.handle, tracked.workspace.upgrade()?)))
-            .collect();
+        let windows = tracked_windows(cx);
         let open: Vec<OpenWindow> = windows
             .iter()
             .map(|(_, workspace)| {
@@ -253,14 +248,11 @@ async fn open_targets(targets: &LaunchTargets, cx: &AsyncApp) {
             .and_then(position)
             .or_else(|| cx.window_stack()?.into_iter().find_map(position));
         let steps = plan::plan(targets, &open, active);
-        (windows, steps, active)
+        let front = FrontWindow::from_open(&windows, active, |(handle, _)| handle.window_id());
+        (windows, steps, front)
     });
 
-    let mut front = active;
     for step in steps {
-        if let Step::Focus(window) = &step {
-            front = Some(*window);
-        }
         match step {
             Step::OpenFiles { window, files } => {
                 cx.update(|cx| {
@@ -284,14 +276,19 @@ async fn open_targets(targets: &LaunchTargets, cx: &AsyncApp) {
                     ..WindowSession::default()
                 };
                 let task = cx.update(|cx| app_state::open_editor_window(Some(session), true, cx));
-                if let Err(err) = task.await {
-                    warn!(?err, "Cannot open a window for a launch");
+                match task.await {
+                    Ok(handle) => front.opened(handle.window_id()),
+                    Err(err) => warn!(?err, "Cannot open a window for a launch"),
                 }
             }
             Step::Focus(window) => {
                 cx.update(|cx| {
-                    if let Some((handle, _)) = windows.get(window) {
-                        let _ = handle.update(cx, |_, window, _| window.activate_window());
+                    if let Some((handle, _)) = windows.get(window)
+                        && handle
+                            .update(cx, |_, window, _| window.activate_window())
+                            .is_ok()
+                    {
+                        front.focused(handle.window_id());
                     }
                 });
             }
@@ -300,13 +297,26 @@ async fn open_targets(targets: &LaunchTargets, cx: &AsyncApp) {
     cx.update(|cx| {
         // A path that does not exist opens nothing. Say so in the window that came to the front.
         if let Some(notice) = plan::unreadable_notice(&targets.unreadable) {
-            update_workspace(windows.get(front.unwrap_or(0)), cx, |workspace, _, cx| {
+            let tracked = tracked_windows(cx);
+            let target = front.resolve(&tracked, |(handle, _)| handle.window_id());
+            update_workspace(target, cx, |workspace, _, cx| {
                 workspace.set_error(notice);
                 cx.notify();
             });
         }
         cx.activate(true);
     });
+}
+
+/// Returns all currently open tracked windows whose workspace entity is still alive.
+fn tracked_windows(cx: &App) -> Vec<(AnyWindowHandle, Entity<CresoWorkspace>)> {
+    cx.try_global::<AppState>().map_or_else(Vec::new, |state| {
+        state
+            .windows
+            .iter()
+            .filter_map(|tracked| Some((tracked.handle, tracked.workspace.upgrade()?)))
+            .collect()
+    })
 }
 
 fn update_workspace(

@@ -10,6 +10,12 @@ announcement start with these bullets.
 
 ### Fixes
 
+- Run Task waits for the current task list and blocks stale commands after a load error. Rapid edits and deletions now survive reopening the picker.
+- Pull Requests follows project switches and keeps drafts and action results separate for each pull request. Finishing a fix preserves other active worktrees.
+- Unstaging a rename restores both paths in the index and keeps your working files intact.
+- Failed Claude and Pi adapter updates preserve the previous installation. Quota refresh can time out even when a helper leaves its output open.
+- Launch errors appear in the newly focused window, including when no window was open.
+- Shortcut recording captures keys already assigned to commands and shows conflicts without running the commands.
 - Pilot keeps older failures available for retry, preserves revoked full-auto consent when saving settings, and protects existing worktrees and branches when setup fails.
 - Scheduled messages stay active when another chat opens. Archiving and cancellation now survive recovery, and invalid send times leave pending plans intact.
 - Project Replace All respects project boundaries, filters, and ignore rules in open tabs.

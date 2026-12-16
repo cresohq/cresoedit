@@ -1,4 +1,6 @@
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use creso_agents::{ALL_PROVIDERS, LocalSessionId, ProviderId};
 use creso_ui_git::github_actions::GitHubHost;
@@ -129,6 +131,24 @@ impl PullRequestHost for WorkspaceGitHubHost {
             .and_then(|registry| registry.workspace(project))
             .and_then(|runtime| runtime.session_by_chat_id(id))
             .map(|session| (session.local_id, session.run_state.is_busy()))
+    }
+
+    fn active_worktrees(&self, _project: &Path, cx: &App) -> HashSet<PathBuf> {
+        let now = SystemTime::now();
+        cx.try_global::<AgentRegistry>()
+            .map_or_else(HashSet::new, |registry| {
+                registry
+                    .workspaces
+                    .values()
+                    .flat_map(|runtime| runtime.sessions.iter())
+                    .filter(|session| {
+                        session.run_state.is_busy()
+                            || session.rewinding
+                            || session.background.keeps_alive(now)
+                    })
+                    .map(|session| session.cwd.clone())
+                    .collect()
+            })
     }
 
     fn send_prompt(&self, project: &Path, chat_id: &str, prompt: &str, cx: &mut App) {

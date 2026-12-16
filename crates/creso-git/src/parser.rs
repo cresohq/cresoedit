@@ -94,7 +94,8 @@ pub fn parse_porcelain_v2_z(repo_root: PathBuf, raw: &[u8]) -> RepoSummary {
         } else if let Some(rest) = record.strip_prefix("2 ") {
             let orig_path = records
                 .next()
-                .map(|bytes| String::from_utf8_lossy(bytes).into_owned());
+                .map(|bytes| String::from_utf8_lossy(bytes).into_owned())
+                .filter(|path| !path.is_empty());
             parse_renamed_entry(rest, orig_path, &mut staged, &mut unstaged);
         } else if let Some(rest) = record.strip_prefix("u ") {
             if let Some((path, is_submodule)) = conflict_path_and_submodule(rest) {

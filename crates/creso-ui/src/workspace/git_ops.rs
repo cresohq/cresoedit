@@ -351,23 +351,11 @@ impl CresoWorkspace {
     pub(crate) fn git_unstage_file_async(
         &mut self,
         repo_root: PathBuf,
-        rel_path: String,
+        rel_path: &str,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let msg = format!("Unstaged: {rel_path}");
-        let paths = vec![rel_path.clone()];
-        let rollback = self.apply_optimistic_unstage(&repo_root, &paths, cx);
-        self.run_git_mutation(
-            repo_root,
-            msg,
-            true,
-            false,
-            rollback,
-            move |repo| repo.unstage_file(&rel_path),
-            window,
-            cx,
-        );
+        self.git_unstage_paths_async(repo_root, &[rel_path.to_owned()], window, cx);
     }
 
     pub(crate) fn git_stage_all_async(

@@ -1,6 +1,8 @@
 use std::collections::BTreeMap;
 use std::error::Error;
 use std::path::Path;
+use std::sync::{Arc, Barrier};
+use std::thread;
 
 use proptest::prelude::*;
 
@@ -335,4 +337,96 @@ fn remote_task_files_are_never_written_locally() {
         !Path::new("ssh:").exists(),
         "no local folder named after the remote path"
     );
+}
+
+#[test]
+fn delayed_earlier_save_cannot_restore_deleted_task() -> Result<(), Box<dyn Error>> {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path();
+    let initial = vec![task("A", "echo a"), task("B", "echo b")];
+    let deleted = vec![task("A", "echo a")];
+    save_tasks(root, &initial)?;
+
+    let delayed_a = reserve_task_save(root);
+    let delete_b = reserve_task_save(root);
+
+    // The newer save completes first; releasing the delayed earlier save must not overwrite it.
+    assert_eq!(delete_b.save(&deleted)?, TaskSaveOutcome::Written);
+    assert_eq!(delayed_a.save(&initial)?, TaskSaveOutcome::Superseded);
+    assert_eq!(load_tasks(root)?, deleted);
+    Ok(())
+}
+
+#[test]
+fn save_delayed_before_atomic_write_does_not_overwrite_newer_save() -> Result<(), Box<dyn Error>> {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path();
+    let initial = vec![task("A", "echo a"), task("B", "echo b")];
+    let deleted = vec![task("A", "echo a")];
+    save_tasks(root, &initial)?;
+
+    let entered = Arc::new(Barrier::new(2));
+    let release = Arc::new(Barrier::new(2));
+    let delayed_a = reserve_task_save(root);
+
+    let entered_a = Arc::clone(&entered);
+    let release_a = Arc::clone(&release);
+    let thread_a = thread::spawn(move || {
+        delayed_a.save_with_hook(&initial, || {
+            entered_a.wait();
+            release_a.wait();
+        })
+    });
+
+    // Wait until save A holds the per-project lock right before its atomic write.
+    entered.wait();
+
+    let delete_b = reserve_task_save(root);
+    let latest = deleted.clone();
+    let thread_b = thread::spawn(move || delete_b.save(&latest));
+
+    release.wait();
+
+    let outcome_a = thread_a.join().map_err(|_| "save A thread panicked")??;
+    let outcome_b = thread_b.join().map_err(|_| "save B thread panicked")??;
+    assert_eq!(outcome_a, TaskSaveOutcome::Written);
+    assert_eq!(outcome_b, TaskSaveOutcome::Written);
+    assert_eq!(load_tasks(root)?, deleted);
+    Ok(())
+}
+
+#[test]
+fn load_tasks_waits_for_in_progress_save() -> Result<(), Box<dyn Error>> {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path();
+    let initial = vec![task("A", "echo a"), task("B", "echo b")];
+    let deleted = vec![task("A", "echo a")];
+    save_tasks(root, &initial)?;
+
+    let entered = Arc::new(Barrier::new(2));
+    let release = Arc::new(Barrier::new(2));
+    let save_ticket = reserve_task_save(root);
+
+    let entered_writer = Arc::clone(&entered);
+    let release_writer = Arc::clone(&release);
+    let deleted_writer = deleted.clone();
+    let writer = thread::spawn(move || {
+        save_ticket.save_with_hook(&deleted_writer, || {
+            entered_writer.wait();
+            release_writer.wait();
+        })
+    });
+
+    entered.wait();
+
+    let reader_root = root.to_path_buf();
+    let reader = thread::spawn(move || load_tasks(&reader_root));
+
+    release.wait();
+
+    let outcome = writer.join().map_err(|_| "writer thread panicked")??;
+    let loaded = reader.join().map_err(|_| "reader thread panicked")??;
+    assert_eq!(outcome, TaskSaveOutcome::Written);
+    assert_eq!(loaded, deleted);
+    Ok(())
 }

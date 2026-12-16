@@ -262,13 +262,39 @@ impl GitRepo {
     ///
     /// Returns [`GitError`] if `git restore --staged` / `git rm --cached` fails.
     pub fn unstage_file(&self, rel_path: &str) -> Result<(), GitError> {
-        let pathspec = literal_pathspec(rel_path);
-        if self
-            .run_git(&["restore", "--staged", "--", &pathspec])
-            .is_err()
-        {
+        self.unstage_paths(&[rel_path])
+    }
+
+    /// Unstages one or more literal repository-relative paths together without discarding
+    /// working-tree edits.
+    ///
+    /// Passing both the destination and source paths of a staged rename restores both index
+    /// entries in a single `git restore --staged` invocation, leaving unrelated staged changes
+    /// untouched.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`GitError`] if `git restore --staged` / `git rm --cached` fails.
+    pub fn unstage_paths<S: AsRef<str>>(&self, rel_paths: &[S]) -> Result<(), GitError> {
+        if rel_paths.is_empty() {
+            return Ok(());
+        }
+        let pathspecs: Vec<String> = rel_paths
+            .iter()
+            .map(|rel_path| literal_pathspec(rel_path.as_ref()))
+            .collect();
+        let mut restore_args = Vec::with_capacity(pathspecs.len().saturating_add(3));
+        restore_args.extend(["restore", "--staged", "--"]);
+        restore_args.extend(pathspecs.iter().map(String::as_str));
+        if let Err(err) = self.run_git(&restore_args) {
+            if self.rev_exists("HEAD") {
+                return Err(err);
+            }
             // Unborn repository (no HEAD yet): fall back to removing from index.
-            self.run_git(&["rm", "--cached", "--", &pathspec])?;
+            let mut rm_args = Vec::with_capacity(pathspecs.len().saturating_add(3));
+            rm_args.extend(["rm", "--cached", "--"]);
+            rm_args.extend(pathspecs.iter().map(String::as_str));
+            self.run_git(&rm_args)?;
         }
         Ok(())
     }

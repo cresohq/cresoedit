@@ -6,6 +6,7 @@ use creso_github::{GhCli, ReviewAction, agent_review_body, review_prompt};
 use gpui_kit::{App, Context, Window};
 
 use super::host::{PullRequestChat, ReviewTurnEnd};
+use super::model::PrKey;
 use super::view::PullRequestsView;
 
 /// The first prompt of the review chat. Codex runs its native `/review` with the PR as
@@ -36,8 +37,9 @@ impl PullRequestsView {
         let Some(pr) = self.model.selected_summary().cloned() else {
             return;
         };
+        let key = PrKey::new(self.project.clone(), pr.number);
         let prompt = review_chat_prompt(provider, pr.number, &pr.title, &pr.base, &pr.head);
-        if self.reuse_review_chat(pr.number, provider, &prompt, window, cx) {
+        if self.reuse_review_chat(&key, provider, &prompt, window, cx) {
             return;
         }
         let title = format!("Review PR #{}", pr.number);
@@ -54,24 +56,28 @@ impl PullRequestsView {
         let created = match created {
             Ok(created) => created,
             Err(err) => {
-                self.model.finish_action(Err(err));
-                cx.notify();
+                if self.model.set_notice_for(&key, Err(err)) {
+                    cx.notify();
+                }
                 return;
             }
         };
         self.review_chats
-            .insert(pr.number, (provider, created.chat_id.clone()));
-        self.watch_review(pr.number, provider, created.chat_id.clone(), cx);
+            .insert(key.clone(), (provider, created.chat_id.clone()));
+        self.watch_review(key.clone(), provider, created.chat_id.clone(), cx);
         let post = self.host.posts_reviews(cx);
-        self.model.finish_action(Ok(if post {
-            format!(
-                "{} is reviewing #{}. Its findings will be posted to the PR.",
-                provider.display_name(),
-                pr.number
-            )
-        } else {
-            format!("{} is reviewing #{}.", provider.display_name(), pr.number)
-        }));
+        let _ = self.model.set_notice_for(
+            &key,
+            Ok(if post {
+                format!(
+                    "{} is reviewing #{}. Its findings will be posted to the PR.",
+                    provider.display_name(),
+                    pr.number
+                )
+            } else {
+                format!("{} is reviewing #{}.", provider.display_name(), pr.number)
+            }),
+        );
         self.host.show_chat(created.local_id, window, cx);
         cx.notify();
     }
@@ -81,7 +87,7 @@ impl PullRequestsView {
     /// Posts the findings when the review chat's turn ends (if the setting is on).
     fn watch_review(
         &self,
-        number: u64,
+        target: PrKey,
         provider: ProviderId,
         chat_id: String,
         cx: &mut Context<'_, Self>,
@@ -95,7 +101,7 @@ impl PullRequestsView {
         let view = cx.weak_entity();
         self.host.watch_turn_end(
             chat_id,
-            Box::new(move |end, cx| post_review(gh, number, provider, end, view, cx)),
+            Box::new(move |end, cx| post_review(gh, target, provider, end, view, cx)),
             cx,
         );
     }
@@ -105,32 +111,40 @@ impl PullRequestsView {
     /// no such chat (never started, other provider, or archived).
     fn reuse_review_chat(
         &mut self,
-        number: u64,
+        key: &PrKey,
         provider: ProviderId,
         prompt: &str,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> bool {
-        let Some((chat_provider, chat_id)) = self.review_chats.get(&number).cloned() else {
+        let Some((chat_provider, chat_id)) = self.review_chats.get(key).cloned() else {
             return false;
         };
-        let session = self.host.active_chat(&self.project, &chat_id, cx);
+        let session = self.host.active_chat(&key.project, &chat_id, cx);
         let Some((local_id, busy)) = session.filter(|_| chat_provider == provider) else {
-            self.review_chats.remove(&number);
+            self.review_chats.remove(key);
             return false;
         };
         if busy {
-            self.model.finish_action(Ok(format!(
-                "{} is still reviewing #{number}.",
-                provider.display_name()
-            )));
+            let _ = self.model.set_notice_for(
+                key,
+                Ok(format!(
+                    "{} is still reviewing #{}.",
+                    provider.display_name(),
+                    key.number
+                )),
+            );
         } else {
-            self.watch_review(number, provider, chat_id.clone(), cx);
-            self.host.send_prompt(&self.project, &chat_id, prompt, cx);
-            self.model.finish_action(Ok(format!(
-                "{} is reviewing #{number} again in the same chat.",
-                provider.display_name()
-            )));
+            self.watch_review(key.clone(), provider, chat_id.clone(), cx);
+            self.host.send_prompt(&key.project, &chat_id, prompt, cx);
+            let _ = self.model.set_notice_for(
+                key,
+                Ok(format!(
+                    "{} is reviewing #{} again in the same chat.",
+                    provider.display_name(),
+                    key.number
+                )),
+            );
         }
         self.host.show_chat(local_id, window, cx);
         cx.notify();
@@ -140,12 +154,13 @@ impl PullRequestsView {
 
 fn post_review(
     gh: GhCli,
-    number: u64,
+    target: PrKey,
     provider: ProviderId,
     end: ReviewTurnEnd,
     view: gpui_kit::WeakEntity<PullRequestsView>,
     cx: &mut App,
 ) {
+    let number = target.number;
     if !end.ok || end.final_text.trim().is_empty() {
         let reason = end.error.unwrap_or_else(|| {
             String::from(if end.cancelled {
@@ -155,9 +170,12 @@ fn post_review(
             })
         });
         let _ = view.update(cx, |view, cx| {
-            view.model
-                .finish_action(Err(format!("Review of #{number} not posted: {reason}")));
-            cx.notify();
+            if view.model.set_notice_for(
+                &target,
+                Err(format!("Review of #{number} not posted: {reason}")),
+            ) {
+                cx.notify();
+            }
         });
         return;
     }
@@ -168,12 +186,14 @@ fn post_review(
     cx.spawn(async move |cx| {
         let result = task.await;
         let _ = view.update(cx, |view, cx| {
-            view.model.finish_action(
+            if view.model.set_notice_for(
+                &target,
                 result
                     .map(|()| format!("Posted the agent review to #{number}."))
                     .map_err(|err| format!("Could not post the agent review: {err}")),
-            );
-            cx.notify();
+            ) {
+                cx.notify();
+            }
         });
     })
     .detach();

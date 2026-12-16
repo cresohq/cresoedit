@@ -14,6 +14,7 @@ use std::time::Duration;
 use async_channel::Sender;
 use serde::Deserialize;
 
+use super::claude_install::publish::{StagedInstall, publish_staged_install, set_executable};
 use super::{detect_cli_after_task, is_executable_file};
 use crate::{CliTaskEvent, ProviderId};
 
@@ -315,38 +316,7 @@ fn run_standalone_install(tx: &Sender<CliTaskEvent>) -> Result<(), String> {
         }
     }
 
-    let entry = app_dir.join("dist").join("index.js");
-    if !entry.is_file() {
-        return Err(String::from(
-            "pi-acp package did not contain dist/index.js.",
-        ));
-    }
-    set_executable(&entry)?;
-
-    let install_dir = share_parent.join("pi-acp");
-    let backup_dir = staging.path().join("previous");
-    let had_previous = install_dir.exists();
-    if had_previous {
-        fs::rename(&install_dir, &backup_dir).map_err(|err| {
-            format!(
-                "Failed to move previous installation at {}: {err}",
-                install_dir.display()
-            )
-        })?;
-    }
-    if let Err(err) = fs::rename(&app_dir, &install_dir) {
-        if had_previous {
-            let _ = fs::rename(&backup_dir, &install_dir);
-        }
-        return Err(format!(
-            "Failed to install pi-acp into {}: {err}",
-            install_dir.display()
-        ));
-    }
-
-    let target_bin = install_dir.join("dist").join("index.js");
-    let link_path = bin_dir.join("pi-acp");
-    replace_symlink(&target_bin, &link_path)?;
+    let link_path = install_staged_app(&app_dir, &share_parent, &bin_dir, staging.path())?;
     emit_log(tx, format!("Installed {}", link_path.display()));
     if find_standalone_pi_cli().is_none() {
         emit_log(
@@ -357,44 +327,32 @@ fn run_standalone_install(tx: &Sender<CliTaskEvent>) -> Result<(), String> {
     Ok(())
 }
 
-fn set_executable(path: &Path) -> Result<(), String> {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(path, fs::Permissions::from_mode(0o755))
-            .map_err(|err| format!("Failed to mark {} executable: {err}", path.display()))?;
+/// Validates `dist/index.js` inside `app_dir`, atomically installs `app_dir` under
+/// `share_parent/pi-acp`, and publishes `bin_dir/pi-acp`.
+pub(super) fn install_staged_app(
+    app_dir: &Path,
+    share_parent: &Path,
+    bin_dir: &Path,
+    staging_root: &Path,
+) -> Result<PathBuf, String> {
+    let entry_rel = Path::new("dist").join("index.js");
+    let entry = app_dir.join(&entry_rel);
+    if !entry.is_file() {
+        return Err(String::from(
+            "pi-acp package did not contain dist/index.js.",
+        ));
     }
-    #[cfg(not(unix))]
-    {
-        let _ = path;
-    }
-    Ok(())
+    set_executable(&entry)?;
+
+    publish_staged_install(&StagedInstall {
+        name: "pi-acp",
+        staged_dir: app_dir,
+        entry_rel: &entry_rel,
+        share_parent,
+        bin_dir,
+        staging_root,
+    })
 }
 
-fn replace_symlink(target: &Path, link_path: &Path) -> Result<(), String> {
-    #[cfg(unix)]
-    {
-        let parent = link_path
-            .parent()
-            .ok_or_else(|| format!("Invalid link path: {}", link_path.display()))?;
-        let tmp_link = parent.join(format!(".pi-acp.tmp.{}", std::process::id()));
-        let _ = fs::remove_file(&tmp_link);
-        std::os::unix::fs::symlink(target, &tmp_link)
-            .map_err(|err| format!("Failed to create symlink {}: {err}", tmp_link.display()))?;
-        if let Err(err) = fs::rename(&tmp_link, link_path) {
-            let _ = fs::remove_file(&tmp_link);
-            return Err(format!(
-                "Failed to link {} -> {}: {err}",
-                link_path.display(),
-                target.display()
-            ));
-        }
-        Ok(())
-    }
-    #[cfg(not(unix))]
-    {
-        fs::copy(target, link_path)
-            .map(|_| ())
-            .map_err(|err| format!("Failed to copy binary to {}: {err}", link_path.display()))
-    }
-}
+#[cfg(test)]
+mod tests;

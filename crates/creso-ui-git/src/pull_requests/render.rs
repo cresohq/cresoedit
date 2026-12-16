@@ -65,7 +65,7 @@ impl PullRequestsView {
                         .icon(Icon::new(LucideIcon::ChevronLeft).xsmall())
                         .label("Back")
                         .tooltip("Back to all pull requests")
-                        .on_click(cx.listener(|view, _, _, cx| view.back_to_list(cx))),
+                        .on_click(cx.listener(|view, _, window, cx| view.back_to_list(window, cx))),
                 )
             })
             .child(
@@ -167,7 +167,7 @@ impl PullRequestsView {
             .id(("pr-row", number))
             .cursor_pointer()
             .hover(|style| style.bg(theme.list_hover))
-            .on_click(cx.listener(move |view, _, _, cx| view.open_pr(number, cx)))
+            .on_click(cx.listener(move |view, _, window, cx| view.open_pr(number, window, cx)))
             .child(
                 div()
                     .flex()

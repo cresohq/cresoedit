@@ -88,9 +88,14 @@ impl AgentPanelView {
         cx.notify();
     }
 
-    /// The fullscreen AI workspace opened again: a shown Actions view reloads and refreshes
-    /// live again (its loop stopped while it was hidden).
-    pub(crate) fn resume_actions_stage(&mut self, cx: &mut Context<'_, Self>) {
+    /// Resume live Actions updates or load PRs after a project switch while hidden.
+    pub(crate) fn resume_github_stage(&mut self, cx: &mut Context<'_, Self>) {
+        if self.stage_views.stage == AiStage::PullRequests
+            && let Some(view) = &self.stage_views.pull_requests
+            && view.read(cx).needs_refresh()
+        {
+            view.update(cx, PullRequestsView::refresh);
+        }
         if self.shows_actions()
             && let Some(view) = &self.stage_views.actions
         {
@@ -103,14 +108,21 @@ impl AgentPanelView {
         self.stage_views.stage == AiStage::Actions
     }
 
-    /// Points a GitHub Actions view at `project` after the window switched projects, so it never
-    /// shows or acts on the previous repository. A shown view reloads right away.
-    pub(crate) fn follow_project_actions(
+    /// Invalidate both GitHub views on project switch. Only reload the visible one.
+    pub(crate) fn follow_project_github(
         &self,
         project: &Path,
         stage_on_screen: bool,
         cx: &mut Context<'_, Self>,
     ) {
+        if let Some(view) = &self.stage_views.pull_requests
+            && view.read(cx).project() != project
+        {
+            view.update(cx, |view, cx| view.set_project(project, cx));
+            if stage_on_screen && self.stage_views.stage == AiStage::PullRequests {
+                view.update(cx, PullRequestsView::refresh);
+            }
+        }
         let Some(view) = self.stage_views.actions.clone() else {
             return;
         };

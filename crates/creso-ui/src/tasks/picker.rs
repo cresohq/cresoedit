@@ -1,7 +1,7 @@
 //! Run Task picker: filter and run the project's tasks, and add, edit, rename or delete them.
 
 use creso_projects::TaskDraft;
-use creso_projects::tasks::{filter_tasks, remove_task, upsert_task};
+use creso_projects::tasks::{remove_task, upsert_task};
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::{
     AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, ScrollHandle,
@@ -100,10 +100,10 @@ impl TaskPicker {
         input.update(cx, |state, cx| state.focus(window, cx));
     }
 
-    /// Indices into the task list that match the filter, in saved order.
+    /// Indices into the loaded task list that match the filter, in saved order.
     pub(super) fn visible_indices(&self, cx: &gpui_kit::App) -> Vec<usize> {
         let query = self.filter.read(cx).value();
-        filter_tasks(self.tasks.read(cx).tasks(), &query)
+        self.tasks.read(cx).visible_indices(&query)
     }
 
     fn clamp_selection(&mut self, cx: &gpui_kit::App) {
@@ -131,14 +131,10 @@ impl TaskPicker {
         }
     }
 
-    /// Runs the task at list row `row` of the filtered list.
+    /// Runs the task at list row `row` of the filtered list, if the tasks file is loaded.
     pub(super) fn run_row(&self, row: usize, cx: &mut Context<'_, Self>) {
-        let index = self.visible_indices(cx).get(row).copied();
-        let tasks = self.tasks.read(cx);
-        let run = tasks.root().and_then(|root| {
-            let task = tasks.tasks().get(index?)?;
-            Some(TaskRun::from_task(task, root))
-        });
+        let query = self.filter.read(cx).value();
+        let run = self.tasks.read(cx).resolve_run(&query, row);
         if let Some(run) = run {
             cx.emit(TaskPickerEvent::Run(run));
         }

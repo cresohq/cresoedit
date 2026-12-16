@@ -335,7 +335,7 @@ impl CresoWorkspace {
         if self.agent_fullscreen_open {
             self.sync_workspace_chat_store(window, cx);
             self.agent_panel
-                .update(cx, AgentPanelView::resume_actions_stage);
+                .update(cx, AgentPanelView::resume_github_stage);
         }
         AgentRegistry::park_idle_subprocesses(None, cx);
 

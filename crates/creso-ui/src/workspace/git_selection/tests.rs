@@ -6,7 +6,7 @@ use creso_git::{FileChangeKind, RepoSummary, StatusEntry};
 use super::{
     optimistically_stage_all, optimistically_stage_paths, optimistically_unstage_all,
     optimistically_unstage_paths, ordered_git_keys, resolve_git_row_action_targets,
-    select_git_key_range,
+    resolve_git_unstage_row_paths, select_git_key_range,
 };
 use crate::git_panel::{ChangeBucket, GitChangeKey};
 
@@ -281,4 +281,106 @@ fn optimistic_stage_unknown_path_is_noop() {
         vec![entry("a.rs", FileChangeKind::Modified)]
     );
     assert_eq!(summary.staged, Vec::<StatusEntry>::new());
+}
+
+fn entry_with_origin(path: &str, original_path: &str, kind: FileChangeKind) -> StatusEntry {
+    StatusEntry {
+        path: path.to_owned(),
+        original_path: Some(original_path.to_owned()),
+        kind,
+        is_submodule: false,
+    }
+}
+
+#[test]
+fn unstage_row_action_carries_both_paths_for_single_and_multi_selected_renames_only() {
+    let mut summary = empty_summary();
+    summary.staged = vec![
+        entry_with_origin("b c.txt", "a.txt", FileChangeKind::Renamed),
+        entry_with_origin("d.txt", "c.txt", FileChangeKind::Renamed),
+        entry_with_origin("copy.txt", "src.txt", FileChangeKind::Copied),
+        entry("src.txt", FileChangeKind::Modified),
+        entry("unrelated.txt", FileChangeKind::Modified),
+    ];
+    summary.unstaged = vec![entry("work.txt", FileChangeKind::Modified)];
+
+    let empty = HashSet::new();
+    // Single click on a staged rename restores both destination and source.
+    let (display, restore) = resolve_git_unstage_row_paths(
+        Some(&summary),
+        &key("b c.txt", ChangeBucket::Staged),
+        &empty,
+    );
+    assert_eq!(display, ["b c.txt"]);
+    assert_eq!(restore, ["b c.txt", "a.txt"]);
+
+    // Single click on a staged copy restores only the copied destination, not its source.
+    let (display, restore) = resolve_git_unstage_row_paths(
+        Some(&summary),
+        &key("copy.txt", ChangeBucket::Staged),
+        &empty,
+    );
+    assert_eq!(display, ["copy.txt"]);
+    assert_eq!(restore, ["copy.txt"]);
+
+    // Multi-selection containing two renames, a copy, and an unrelated unstaged file.
+    let selected = HashSet::from([
+        key("b c.txt", ChangeBucket::Staged),
+        key("d.txt", ChangeBucket::Staged),
+        key("copy.txt", ChangeBucket::Staged),
+        key("work.txt", ChangeBucket::Unstaged),
+    ]);
+    let (display, restore) = resolve_git_unstage_row_paths(
+        Some(&summary),
+        &key("b c.txt", ChangeBucket::Staged),
+        &selected,
+    );
+    assert_eq!(display, ["b c.txt", "copy.txt", "d.txt"]);
+    assert_eq!(restore, ["b c.txt", "a.txt", "copy.txt", "d.txt", "c.txt"]);
+
+    // Clicking an unselected staged rename targets only that rename.
+    let single_selection = HashSet::from([key("b c.txt", ChangeBucket::Staged)]);
+    let (display, restore) = resolve_git_unstage_row_paths(
+        Some(&summary),
+        &key("d.txt", ChangeBucket::Staged),
+        &single_selection,
+    );
+    assert_eq!(display, ["d.txt"]);
+    assert_eq!(restore, ["d.txt", "c.txt"]);
+}
+
+#[test]
+fn optimistic_unstage_restores_rename_source_as_deleted_and_keeps_copy_source_staged() {
+    let mut summary = empty_summary();
+    summary.staged = vec![
+        entry_with_origin("b c.txt", "a.txt", FileChangeKind::Renamed),
+        entry_with_origin("copy.txt", "src.txt", FileChangeKind::Copied),
+        entry("src.txt", FileChangeKind::Modified),
+    ];
+    summary.unstaged = vec![entry_with_origin(
+        "b c.txt",
+        "a.txt",
+        FileChangeKind::Modified,
+    )];
+
+    optimistically_unstage_paths(
+        &mut summary,
+        &[String::from("b c.txt"), String::from("copy.txt")],
+    );
+
+    assert_eq!(
+        summary.staged,
+        vec![entry("src.txt", FileChangeKind::Modified)]
+    );
+    assert_eq!(
+        summary.unstaged,
+        vec![entry("a.txt", FileChangeKind::Deleted)]
+    );
+    assert_eq!(
+        summary.untracked,
+        vec![
+            entry("b c.txt", FileChangeKind::Untracked),
+            entry("copy.txt", FileChangeKind::Untracked),
+        ]
+    );
 }

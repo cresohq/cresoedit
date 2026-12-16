@@ -1,5 +1,6 @@
 //! Core Git data structures for status, branches, and editor gutter markers.
 
+use std::collections::HashSet;
 use std::ops::Range;
 use std::path::PathBuf;
 
@@ -48,6 +49,24 @@ pub struct StatusEntry {
     pub kind: FileChangeKind,
     /// `true` when porcelain reported this path as a Git submodule (`S…` sub field).
     pub is_submodule: bool,
+}
+
+impl StatusEntry {
+    /// Returns the original path that must also be restored in the index when unstaging this
+    /// entry.
+    ///
+    /// Only [`FileChangeKind::Renamed`] pairs the staged destination with a staged deletion at
+    /// `original_path`; [`FileChangeKind::Copied`] leaves the source intact in the index and must
+    /// not restore it.
+    #[must_use]
+    pub fn unstage_original_path(&self) -> Option<&str> {
+        if self.kind != FileChangeKind::Renamed {
+            return None;
+        }
+        self.original_path
+            .as_deref()
+            .filter(|orig| !orig.is_empty() && *orig != self.path)
+    }
 }
 
 /// Metadata for an initialized Git submodule discovered inside a parent repository.
@@ -260,6 +279,34 @@ impl RepoSummary {
     /// Total number of changed entries across all categories.
     pub const fn total_changes(&self) -> usize {
         self.staged.len() + self.unstaged.len() + self.untracked.len() + self.conflicted.len()
+    }
+
+    /// Expands staged entry paths into the literal repository-relative paths to restore in the
+    /// index together.
+    ///
+    /// For each staged [`FileChangeKind::Renamed`] entry, includes both `path` and
+    /// `original_path` so unstaging does not leave the source deletion staged. Staged
+    /// [`FileChangeKind::Copied`] entries keep only `path` so the source file's staged state is
+    /// untouched.
+    pub fn unstage_paths_for<S: AsRef<str>>(&self, paths: &[S]) -> Vec<String> {
+        let mut seen: HashSet<&str> = HashSet::with_capacity(paths.len());
+        let mut resolved = Vec::with_capacity(paths.len());
+        for path in paths {
+            let rel_path = path.as_ref();
+            if seen.insert(rel_path) {
+                resolved.push(rel_path.to_owned());
+            }
+            if let Some(orig) = self
+                .staged
+                .iter()
+                .find(|entry| entry.path == rel_path)
+                .and_then(StatusEntry::unstage_original_path)
+                && seen.insert(orig)
+            {
+                resolved.push(orig.to_owned());
+            }
+        }
+        resolved
     }
 }
 

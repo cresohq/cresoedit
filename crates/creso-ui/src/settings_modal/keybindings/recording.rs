@@ -50,14 +50,51 @@ pub(super) enum RecordOutcome {
     Wait,
 }
 
-/// The outcome of pressing `keystroke` while `slot` records. `binding` is the keystroke as it
-/// would be saved, `None` for a bare modifier. Esc cancels; Backspace or Delete remove a clicked
-/// key; every other key, also Backspace or Delete for "+", becomes the slot's key.
-pub(super) fn record_outcome(
-    slot: KeySlot,
+/// What the Settings keystroke interceptor should do with a key press when a badge may be
+/// recording.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum RecordingIntercept {
+    /// Recording is inactive or the keystroke belongs to another window; let normal keybinding
+    /// dispatch run.
+    PassThrough,
+    /// Recording owns this keystroke; stop propagation before action bindings run and apply the
+    /// outcome.
+    Capture(RecordOutcome),
+}
+
+/// Decides whether `keystroke` should be intercepted for shortcut recording before global action
+/// bindings run.
+///
+/// Captures every key press — including combinations already bound to built-in actions or
+/// extension commands, `Esc`, `Backspace`, `Delete`, and bare modifiers — while a badge in this
+/// window is recording. Returns [`RecordingIntercept::PassThrough`] without calling `binding`
+/// when nothing is recording or when the keystroke came from another window.
+pub(super) fn intercept_recording(
+    recording: Option<&ShortcutRecording>,
+    settings_in_window: bool,
     keystroke: &Keystroke,
-    binding: Option<String>,
-) -> RecordOutcome {
+    binding: impl FnOnce(&Keystroke) -> Option<String>,
+) -> RecordingIntercept {
+    let Some(recording) = recording.filter(|_| settings_in_window) else {
+        return RecordingIntercept::PassThrough;
+    };
+    if keystroke.is_modifier_key() {
+        return RecordingIntercept::Capture(RecordOutcome::Wait);
+    }
+    RecordingIntercept::Capture(record_outcome(
+        recording.slot,
+        keystroke,
+        binding(keystroke),
+    ))
+}
+
+/// The outcome of pressing `keystroke` while `slot` records. `binding` is the keystroke as it
+/// would be saved, `None` for a bare modifier. `Esc` cancels; `Backspace` or `Delete` remove a
+/// clicked key; every other key, also `Backspace` or `Delete` for `"+"`, becomes the slot's key.
+fn record_outcome(slot: KeySlot, keystroke: &Keystroke, binding: Option<String>) -> RecordOutcome {
+    if keystroke.is_modifier_key() {
+        return RecordOutcome::Wait;
+    }
     let modifiers = keystroke.modifiers;
     let no_mods = !modifiers.control && !modifiers.alt && !modifiers.shift && !modifiers.platform;
     let key = keystroke.key.to_ascii_lowercase();
@@ -80,57 +117,4 @@ pub(super) fn record_outcome(
 }
 
 #[cfg(test)]
-mod tests {
-    use gpui_kit::Keystroke;
-
-    use super::{KeySlot, RecordOutcome, record_outcome};
-    use crate::actions::KeyEdit;
-
-    fn press(
-        key: &'static str,
-        slot: KeySlot,
-    ) -> Result<RecordOutcome, Box<dyn std::error::Error>> {
-        let keystroke = Keystroke::parse(key)?;
-        let binding = (!matches!(key, "shift" | "cmd")).then(|| key.to_owned());
-        Ok(record_outcome(slot, &keystroke, binding))
-    }
-
-    #[test]
-    fn a_key_replaces_the_clicked_badge_or_adds_one() -> Result<(), Box<dyn std::error::Error>> {
-        assert_eq!(
-            press("cmd-e", KeySlot::Key(1))?,
-            RecordOutcome::Edit(KeyEdit::Replace(1, String::from("cmd-e")))
-        );
-        assert_eq!(
-            press("cmd-e", KeySlot::New)?,
-            RecordOutcome::Edit(KeyEdit::Add(String::from("cmd-e")))
-        );
-        assert_eq!(press("shift", KeySlot::New)?, RecordOutcome::Wait);
-        Ok(())
-    }
-
-    #[test]
-    fn escape_cancels_and_backspace_removes_the_recorded_key()
-    -> Result<(), Box<dyn std::error::Error>> {
-        for slot in [KeySlot::Key(0), KeySlot::New] {
-            assert_eq!(press("escape", slot)?, RecordOutcome::Cancel);
-        }
-        for key in ["backspace", "delete"] {
-            assert_eq!(
-                press(key, KeySlot::Key(2))?,
-                RecordOutcome::Edit(KeyEdit::Remove(2))
-            );
-            // On "+" they are recorded, so a removed bare Delete can be added back.
-            assert_eq!(
-                press(key, KeySlot::New)?,
-                RecordOutcome::Edit(KeyEdit::Add(key.to_owned()))
-            );
-        }
-        // With a modifier they are keys like any other.
-        assert_eq!(
-            press("cmd-backspace", KeySlot::New)?,
-            RecordOutcome::Edit(KeyEdit::Add(String::from("cmd-backspace")))
-        );
-        Ok(())
-    }
-}
+mod tests;

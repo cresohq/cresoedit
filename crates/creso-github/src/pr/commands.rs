@@ -6,8 +6,13 @@ use super::{
 };
 use crate::{GhCli, GhError};
 
-/// Upper bound for the PR list.
-const LIST_LIMIT: &str = "100";
+/// Upper bound for [`GhCli::list_open_prs`]. A list with this many entries may be truncated.
+pub const OPEN_PR_LIST_LIMIT: usize = 100;
+
+/// Returns `true` when `prs` reached [`OPEN_PR_LIST_LIMIT`] and may be missing older open PRs.
+pub const fn open_pr_list_is_truncated(prs: &[PullRequestSummary]) -> bool {
+    prs.len() >= OPEN_PR_LIST_LIMIT
+}
 
 impl GhCli {
     /// Lists the repository's open pull requests.
@@ -16,13 +21,14 @@ impl GhCli {
     ///
     /// Returns [`GhError`] when `gh` fails or prints unexpected JSON.
     pub fn list_open_prs(&self) -> Result<Vec<PullRequestSummary>, GhError> {
+        let limit = OPEN_PR_LIST_LIMIT.to_string();
         let out = self.run(&[
             "pr",
             "list",
             "--state",
             "open",
             "--limit",
-            LIST_LIMIT,
+            &limit,
             "--json",
             LIST_FIELDS,
         ])?;

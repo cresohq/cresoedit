@@ -75,7 +75,7 @@ impl CresoWorkspace {
                 self.git_apply_selected_hunk_async(false, true, selection, window, cx);
             }
             DiffHeaderAction::StageFile { staged: true } => {
-                self.git_unstage_file_async(repo_root, rel_path, window, cx);
+                self.git_unstage_file_async(repo_root, &rel_path, window, cx);
             }
             DiffHeaderAction::StageFile { staged: false } => {
                 self.git_stage_file_async(repo_root, rel_path, window, cx);
