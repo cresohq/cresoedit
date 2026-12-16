@@ -13,9 +13,17 @@ announcement start with these bullets.
 - New: Built-in read-only CresoEdit MCP server (`Settings → Agents`, on by default and configurable in the onboarding Agents step) so agent chats can inspect other active agents in the same repository (including worktrees and Creso Pilot runs), the open editor state, and current diagnostics without approval prompts.
 - Fixed: Restored chats in newly opened windows (and chats after switching providers) now show the model selector right away instead of only the approval mode until the first message is sent, and picking a model or thinking level works without starting the agent CLI upfront.
 
+### Git
+
+- Fixed: Switching projects while a Git operation is running no longer lets the old operation clear the new project's Git queue slot or cancel button.
+- Fixed: Opening a different Git diff, closing the diff view, or opening a file now drops slower earlier diff results instead of letting them replace the current view.
+- Fixed: Pressing the Git panel shortcut while the sidebar is hidden and Git was the last active tab now opens the Git panel instead of switching to Files.
+
 ### General
 
 - Changed: Updated the UI toolkit to GPUI Kit 1.0 and GPUI Fast 0.1.23, picking up upstream rendering, editor, and incremental Tree-sitter syntax highlighting improvements.
+- Fixed: Toggling LF/CRLF line endings from the status bar now saves immediately when autosave is on and schedules a backup when autosave is off.
+- Fixed: Restoring a session whose project folder no longer exists now clears the stale project state, shows the Projects list, and reports the missing folder.
 
 ## 3.2.0
 

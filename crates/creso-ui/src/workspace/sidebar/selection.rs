@@ -123,7 +123,7 @@ impl CresoWorkspace {
         if is_dir {
             self.toggle_directory(path, cx);
         } else {
-            self.git.active_diff = None;
+            self.git.clear_active_diff();
             // Single click keeps keyboard focus on sidebar so pressing `Enter` immediately enters
             // inline rename mode; double-click focuses the code editor for typing.
             self.preview_file(path.to_path_buf(), is_double_click, None, window, cx);

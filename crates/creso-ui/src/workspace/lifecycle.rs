@@ -11,6 +11,7 @@ use super::focus_fallback::{self, FocusTarget};
 use super::launch_files::PendingRestore;
 use super::{CresoWorkspace, StatusLevel, StatusNotice};
 use crate::app_state;
+use crate::git_panel::SidebarTab;
 use crate::launch::new_files;
 use crate::unsaved_backups::UnsavedBackups;
 
@@ -63,6 +64,21 @@ impl StatusNotice {
             },
         }
     }
+}
+
+/// Clears `pending_project_path` and `pending_restore` when the restored project folder is
+/// missing, returning the user-facing error message if this restore is still the pending one.
+fn clear_missing_restored_project(
+    pending_project_path: &mut Option<PathBuf>,
+    pending_restore: &mut PendingRestore,
+    missing: &std::path::Path,
+) -> Option<String> {
+    if pending_project_path.as_deref() != Some(missing) {
+        return None;
+    }
+    *pending_project_path = None;
+    pending_restore.tabs.clear();
+    Some(format!("Project folder not found: {}", missing.display()))
 }
 
 impl CresoWorkspace {
@@ -167,13 +183,18 @@ impl CresoWorkspace {
                             let project_ok =
                                 creso_ssh::is_remote(&project_root) || project_root.is_dir();
                             keep_openable(&mut restore, &new);
-                            (project_ok.then_some(project_root), restore)
+                            let project = if project_ok {
+                                Ok(project_root)
+                            } else {
+                                Err(project_root)
+                            };
+                            (project, restore)
                         },
                     )
                     .await;
                 let _ = this.update_in(cx, |ws, window, cx| match project_ok {
-                    Some(root) => ws.open_project_with_restore_async(&root, restore, window, cx),
-                    None => ws.finish_session_restore(window, cx),
+                    Ok(root) => ws.open_project_with_restore_async(&root, restore, window, cx),
+                    Err(missing) => ws.handle_missing_restored_project(&missing, window, cx),
                 });
             })
             .detach();
@@ -205,6 +226,29 @@ impl CresoWorkspace {
         }
 
         (restored_project, PendingRestore::new(restored, true))
+    }
+
+    /// Clears the pending restore when a saved project folder no longer exists, switches to the
+    /// Projects list, and tells the user which folder is missing.
+    pub(super) fn handle_missing_restored_project(
+        &mut self,
+        missing: &std::path::Path,
+        window: &Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if let Some(message) = clear_missing_restored_project(
+            &mut self.pending_project_path,
+            &mut self.pending_restore,
+            missing,
+        ) {
+            self.sidebar_tab = SidebarTab::Projects;
+            self.set_error(message);
+            self.finish_session_restore(window, cx);
+            self.sync_window_session(window, cx);
+            cx.notify();
+        } else {
+            self.finish_session_restore(window, cx);
+        }
     }
 
     pub(crate) fn prepare_for_window_close(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
@@ -292,5 +336,54 @@ impl CresoWorkspace {
             level.display_name()
         ));
         cx.notify();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::{Path, PathBuf};
+
+    use super::clear_missing_restored_project;
+    use crate::workspace::launch_files::PendingRestore;
+    use crate::workspace::session::RestoredTabs;
+
+    #[test]
+    fn missing_restored_project_clears_pending_state_and_names_folder() {
+        let missing = PathBuf::from("/volumes/offline/project");
+        let mut pending_project = Some(missing.clone());
+        let mut pending_restore = PendingRestore::new(
+            RestoredTabs::plain(
+                vec![missing.join("src/main.rs")],
+                Some(missing.join("src/main.rs")),
+            ),
+            true,
+        );
+
+        let error =
+            clear_missing_restored_project(&mut pending_project, &mut pending_restore, &missing);
+        assert_eq!(
+            error.as_deref(),
+            Some("Project folder not found: /volumes/offline/project")
+        );
+        assert!(pending_project.is_none());
+        assert!(pending_restore.tabs.is_empty());
+    }
+
+    #[test]
+    fn missing_restored_project_ignored_after_another_project_took_over() {
+        let mut pending_project = Some(PathBuf::from("/projects/other"));
+        let mut pending_restore = PendingRestore::new(
+            RestoredTabs::plain(vec![PathBuf::from("/projects/other/a.rs")], None),
+            true,
+        );
+
+        let error = clear_missing_restored_project(
+            &mut pending_project,
+            &mut pending_restore,
+            Path::new("/volumes/offline/project"),
+        );
+        assert!(error.is_none());
+        assert_eq!(pending_project, Some(PathBuf::from("/projects/other")));
+        assert!(!pending_restore.tabs.is_empty());
     }
 }

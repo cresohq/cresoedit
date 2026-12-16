@@ -365,7 +365,7 @@ impl CresoWorkspace {
 
             let _ = this.update_in(cx, |ws, window, cx| match ensure_res {
                 Ok(path) => {
-                    ws.git.active_diff = None;
+                    ws.git.clear_active_diff();
                     // Opening it as the active tab leaves the fullscreen AI workspace (e.g.
                     // Creso Pilot) and focuses the editor; a failed load keeps the view and
                     // reports the error in the status bar.

@@ -144,7 +144,7 @@ impl CresoWorkspace {
         }
         self.modal.pending_close = None;
         self.tab_bar = TabBarUiState::default();
-        self.git.active_diff = None;
+        self.git.clear_active_diff();
         self.editors.clear();
         self.image_viewers.clear();
         self.extensions.videos.clear();
@@ -304,7 +304,7 @@ impl CresoWorkspace {
         self.explorer.redo_stack.clear();
         self.modal.reset_for_project(root_path, cx);
         super::extensions::settings_sync::apply(self, cx);
-        self.git.active_diff = None;
+        self.git.clear_active_diff();
         self.git.pending_discard = None;
         self.set_routine_info(format!("Opened “{project_name}”"));
         self.update_explorer(cx);

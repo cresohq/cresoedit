@@ -114,7 +114,7 @@ impl CresoWorkspace {
                 column,
             } => {
                 self.dismiss_modal(window, cx);
-                self.git.active_diff = None;
+                self.git.clear_active_diff();
                 if let Some(target_line) = line {
                     self.open_file_at_location(
                         matched.full_path,
