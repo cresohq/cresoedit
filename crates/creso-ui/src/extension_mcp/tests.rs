@@ -8,7 +8,8 @@ use creso_extensions::addons::settings::{SettingContribution, StoredValues};
 use serde_json::json;
 
 use super::model::{
-    Offered, PreparedServer, Secrets, chat_label, enabled_servers, fingerprint, launches,
+    Offered, PreparedServer, Secrets, chat_label, enabled_servers, fingerprint,
+    fingerprint_with_builtin, launches,
 };
 
 fn server(id: &str, env: &[(&str, EnvSource)]) -> McpServerContribution {
@@ -145,6 +146,12 @@ fn keys_stay_unique_and_no_servers_means_no_fingerprint() {
     assert_eq!(keys, ["notes_x", "notes_x_2"]);
     assert_eq!(fingerprint(&[]), 0);
     assert_ne!(fingerprint(&launches(&servers, "/p")), 0);
+    assert_eq!(fingerprint_with_builtin(&[], false), 0);
+    assert_ne!(fingerprint_with_builtin(&[], true), 0);
+    assert_ne!(
+        fingerprint_with_builtin(&launches(&servers, "/p"), false),
+        fingerprint_with_builtin(&launches(&servers, "/p"), true)
+    );
 }
 
 #[test]

@@ -42,6 +42,12 @@ pub(crate) const fn installs_extensions(request: CloseRequest, has_selected: boo
     has_selected && matches!(request, CloseRequest::Finish)
 }
 
+/// Whether closing the wizard with `request` applies the CresoEdit MCP server choice: only
+/// **Finish**. **Skip** and Escape leave the existing setting untouched.
+pub(crate) const fn applies_cresoedit_mcp(request: CloseRequest) -> bool {
+    matches!(request, CloseRequest::Finish)
+}
+
 /// Whether a start shows the wizard. `completed` is the saved setting, which only an ending
 /// request ([`CloseRequest::ends_onboarding`]) sets.
 pub(crate) const fn shows_on_start(completed: bool) -> bool {
@@ -50,7 +56,9 @@ pub(crate) const fn shows_on_start(completed: bool) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{CloseRequest, installs_command, installs_extensions, shows_on_start};
+    use super::{
+        CloseRequest, applies_cresoedit_mcp, installs_command, installs_extensions, shows_on_start,
+    };
 
     #[test]
     fn only_finishing_with_the_checkbox_on_installs_the_command() {
@@ -68,6 +76,14 @@ mod tests {
         assert!(!installs_extensions(CloseRequest::Skip, true));
         assert!(!installs_extensions(CloseRequest::Escape, true));
         assert!(!installs_extensions(CloseRequest::Dismiss, true));
+    }
+
+    #[test]
+    fn only_finishing_applies_the_cresoedit_mcp_choice() {
+        assert!(applies_cresoedit_mcp(CloseRequest::Finish));
+        assert!(!applies_cresoedit_mcp(CloseRequest::Skip));
+        assert!(!applies_cresoedit_mcp(CloseRequest::Escape));
+        assert!(!applies_cresoedit_mcp(CloseRequest::Dismiss));
     }
 
     #[test]

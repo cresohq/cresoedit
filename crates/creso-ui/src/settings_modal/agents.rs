@@ -81,6 +81,19 @@ impl CresoWorkspace {
             |label| routines::render_routines_setting_row(self, label, cx),
         );
         section.row(
+            "Let agents see the editor and other agents (CresoEdit MCP server)",
+            &[
+                "mcp",
+                "cresoedit",
+                "server",
+                "active agents",
+                "editor state",
+                "diagnostics",
+                "parallel",
+            ],
+            |label| self.render_cresoedit_mcp_server_setting_row(label, cx),
+        );
+        section.row(
             "Commit message agent",
             &["git commit", "generate commit message"],
             |label| self.render_commit_message_agent_setting_row(label, cx),
@@ -444,6 +457,46 @@ impl CresoWorkspace {
             "Planned messages: On"
         } else {
             "Planned messages: Off"
+        });
+        cx.notify();
+    }
+
+    fn render_cresoedit_mcp_server_setting_row(
+        &self,
+        label: &'static str,
+        cx: &Context<'_, Self>,
+    ) -> Div {
+        let enabled = self.config.cresoedit_mcp_server;
+        let switch = Switch::new("settings-cresoedit-mcp-server")
+            .small()
+            .checked(enabled)
+            .accessibility_label(String::from(
+                "Let agents see the editor and other agents (CresoEdit MCP server)",
+            ))
+            .tooltip(
+                "Expose a read-only local MCP server so agent chats can inspect the active file, diagnostics, and other active agents in the same repository.",
+            )
+            .on_change(cx.listener(|this, enabled, _, cx| {
+                this.set_cresoedit_mcp_server(*enabled, cx);
+            }));
+        self.render_setting_row(
+            label,
+            "Read-only local MCP server showing active agents, editor state, and diagnostics to new chats",
+            switch,
+            cx,
+        )
+    }
+
+    fn set_cresoedit_mcp_server(&mut self, enabled: bool, cx: &mut Context<'_, Self>) {
+        if self.config.cresoedit_mcp_server == enabled {
+            return;
+        }
+        self.config.cresoedit_mcp_server = enabled;
+        self.persist_config_async(cx);
+        self.set_info(if enabled {
+            "CresoEdit MCP server: On (new chats will attach to it)"
+        } else {
+            "CresoEdit MCP server: Off"
         });
         cx.notify();
     }

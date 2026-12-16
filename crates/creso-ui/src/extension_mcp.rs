@@ -23,7 +23,9 @@ use creso_extensions::addons::settings::{SecretStore, SettingType, StoredValues}
 use gpui_kit::{App, BorrowAppContext as _, Global};
 
 pub(crate) use self::model::chat_label;
-use self::model::{Offered, PreparedServer, Secrets, enabled_servers, fingerprint, launches};
+use self::model::{
+    Offered, PreparedServer, Secrets, enabled_servers, fingerprint_with_builtin, launches,
+};
 use crate::agent_registry::AgentRegistry;
 use crate::workspace::CresoWorkspace;
 
@@ -55,27 +57,37 @@ struct Input {
 /// What a session was started with, for the chat.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct SessionMcp {
-    /// Names of the attached servers.
+    /// Names of the attached external servers.
     pub(crate) labels: Vec<String>,
-    /// [`fingerprint`] of the attached servers; `0` for none.
+    /// [`fingerprint_with_builtin`] of the attached servers; `0` for none.
     pub(crate) fingerprint: u64,
+    /// Whether this session actually attached CresoEdit's built-in read-only MCP server.
+    pub(crate) builtin_attached: bool,
 }
 
-/// Adds the enabled servers to `spec` (a session of the project at `project`) and returns what
-/// the chat shows. Reads memory only.
-pub(crate) fn attach(spec: &mut SessionLaunchSpec, project: &Path, cx: &App) -> SessionMcp {
-    let Some(prepared) = cx
+/// Adds the enabled extension servers and (when active) the built-in `cresoedit` MCP server to
+/// `spec`, returning what the chat shows. Reads memory only.
+pub(crate) fn attach(
+    spec: &mut SessionLaunchSpec,
+    project: &Path,
+    run_cwd: &Path,
+    chat_id: &str,
+    cx: &App,
+) -> SessionMcp {
+    let mut attached = cx
         .try_global::<ExtensionMcpServers>()
         .map(|servers| Arc::clone(&servers.prepared))
         .filter(|prepared| !prepared.is_empty())
-    else {
-        return SessionMcp::default();
-    };
-    let attached = project_launches(&prepared, project);
+        .map_or_default(|prepared| project_launches(&prepared, project));
+    // `cresoedit` is reserved across all launch, label, and fingerprint paths.
+    attached.retain(|item| item.server.key != creso_agents::creso_mcp::CRESOEDIT_MCP_SERVER_KEY);
     spec.mcp_servers = attached.iter().map(|item| item.server.clone()).collect();
+    let builtin = crate::creso_mcp::attach_builtin(spec, project, run_cwd, chat_id, cx);
     SessionMcp {
+        // Keep the built-in CresoEdit server silent in the chat header; show only external servers.
         labels: attached.iter().map(|item| item.label.clone()).collect(),
-        fingerprint: fingerprint(&attached),
+        fingerprint: fingerprint_with_builtin(&attached, builtin),
+        builtin_attached: builtin,
     }
 }
 
@@ -261,13 +273,11 @@ fn apply(requested: u64, prepared: Vec<PreparedServer>, cx: &mut App) {
 }
 
 /// Sets `mcp_changed` on running chats whose servers differ from what a new session would get.
-fn mark_changed_sessions(cx: &mut App) {
-    let Some(prepared) = cx
+pub(crate) fn mark_changed_sessions(cx: &mut App) {
+    let prepared = cx
         .try_global::<ExtensionMcpServers>()
-        .map(|servers| Arc::clone(&servers.prepared))
-    else {
-        return;
-    };
+        .map_or_else(|| Arc::from([]), |servers| Arc::clone(&servers.prepared));
+    let builtin_active = crate::creso_mcp::is_active(cx);
     let Some(registry) = cx.try_global::<AgentRegistry>() else {
         return;
     };
@@ -275,11 +285,18 @@ fn mark_changed_sessions(cx: &mut App) {
         .workspaces
         .iter()
         .filter_map(|(cwd, runtime)| {
-            let now = fingerprint(&project_launches(&prepared, cwd));
+            let local_builtin = builtin_active && creso_ssh::RemotePath::parse(cwd).is_none();
+            let mut attached = project_launches(&prepared, cwd);
+            attached.retain(|item| {
+                item.server.key != creso_agents::creso_mcp::CRESOEDIT_MCP_SERVER_KEY
+            });
+            let now = fingerprint_with_builtin(&attached, local_builtin);
             let sessions: Vec<_> = runtime
                 .sessions
                 .iter()
-                .filter(|session| !session.ephemeral && session.hub_connected)
+                .filter(|session| {
+                    !session.ephemeral && session.hub_connected && session.target.is_none()
+                })
                 .filter_map(|session| {
                     let changed = session.mcp.fingerprint != now;
                     (session.mcp_changed != changed).then_some((session.local_id, changed))

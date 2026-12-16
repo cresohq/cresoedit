@@ -395,14 +395,17 @@ fn acp_checklist_updates_remove_only_informational_plans() {
     );
 }
 
-#[test]
-fn permission_policy_preserves_manual_review_and_auto_approval_choice_order() {
-    let mut session = session();
-    let option = |id: &str, kind| PermissionOption {
+fn perm_option(id: &str, kind: PermissionOptionKind) -> PermissionOption {
+    PermissionOption {
         option_id: id.into(),
         label: id.into(),
         kind,
-    };
+    }
+}
+
+#[test]
+fn permission_policy_preserves_manual_review_and_auto_approval_choice_order() {
+    let mut session = session();
     let request = PermissionRequest {
         request_id: "request".into(),
         title: "Edit file".into(),
@@ -411,10 +414,11 @@ fn permission_policy_preserves_manual_review_and_auto_approval_choice_order() {
         command: None,
         file_path: Some(PathBuf::from("src/lib.rs")),
         crosses_sandbox_boundary: false,
+        mcp_server: None,
         options: vec![
-            option("reject", PermissionOptionKind::RejectOnce),
-            option("once", PermissionOptionKind::AllowOnce),
-            option("always", PermissionOptionKind::AllowAlways),
+            perm_option("reject", PermissionOptionKind::RejectOnce),
+            perm_option("once", PermissionOptionKind::AllowOnce),
+            perm_option("always", PermissionOptionKind::AllowAlways),
         ],
     };
     let request_event = |request| AgentEvent::PermissionRequested {
@@ -484,11 +488,6 @@ fn permission_policy_preserves_manual_review_and_auto_approval_choice_order() {
 fn hidden_oneshot_sessions_refuse_every_tool_even_in_full_auto() {
     let mut session = session();
     session.ephemeral = true;
-    let option = |id: &str, kind| PermissionOption {
-        option_id: id.into(),
-        label: id.into(),
-        kind,
-    };
     let request = PermissionRequest {
         request_id: "request".into(),
         title: "Run command".into(),
@@ -497,10 +496,11 @@ fn hidden_oneshot_sessions_refuse_every_tool_even_in_full_auto() {
         command: Some(String::from("rm -rf target")),
         file_path: None,
         crosses_sandbox_boundary: false,
+        mcp_server: None,
         options: vec![
-            option("always", PermissionOptionKind::AllowAlways),
-            option("never", PermissionOptionKind::RejectAlways),
-            option("no", PermissionOptionKind::RejectOnce),
+            perm_option("always", PermissionOptionKind::AllowAlways),
+            perm_option("never", PermissionOptionKind::RejectAlways),
+            perm_option("no", PermissionOptionKind::RejectOnce),
         ],
     };
     let effect = reduce_agent_event(

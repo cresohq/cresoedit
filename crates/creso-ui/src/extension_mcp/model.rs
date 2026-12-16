@@ -136,11 +136,19 @@ pub(crate) fn chat_label(labels: &[String], changed: bool) -> Option<String> {
 
 /// Fingerprint of what a session was started with, so a later change can be noticed without
 /// keeping secret values in the chat. `0` for no servers.
+#[cfg(test)]
 pub(crate) fn fingerprint(attached: &[Attached]) -> u64 {
-    if attached.is_empty() {
+    fingerprint_with_builtin(attached, false)
+}
+
+/// Fingerprint of the attached extension servers together with whether the built-in CresoEdit
+/// MCP server is active (never hashing the per-session token). `0` when neither is attached.
+pub(crate) fn fingerprint_with_builtin(attached: &[Attached], builtin_active: bool) -> u64 {
+    if attached.is_empty() && !builtin_active {
         return 0;
     }
     let mut hasher = DefaultHasher::new();
+    builtin_active.hash(&mut hasher);
     for item in attached {
         item.server.key.hash(&mut hasher);
         item.identity.hash(&mut hasher);

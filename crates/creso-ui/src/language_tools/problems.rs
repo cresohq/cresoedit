@@ -69,7 +69,7 @@ pub(crate) fn summary(rows: &[ProblemRow]) -> String {
 }
 
 /// Problems of every open editor that has a language tool.
-fn collect(ws: &CresoWorkspace, cx: &gpui_kit::App) -> Vec<ProblemRow> {
+pub(crate) fn collect(ws: &CresoWorkspace, cx: &gpui_kit::App) -> Vec<ProblemRow> {
     let mut rows = Vec::new();
     for (&doc_id, slot) in &ws.editors {
         let Some(tools) = slot.language.as_ref() else {

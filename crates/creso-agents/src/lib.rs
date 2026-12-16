@@ -6,6 +6,7 @@ pub mod chat_search;
 pub mod chat_store;
 pub mod cli_manager;
 pub mod credentials;
+pub mod creso_mcp;
 pub mod error;
 pub mod events;
 pub mod hub;

@@ -206,6 +206,37 @@ fn maps_mcp_elicitation_to_an_approval_prompt() {
         .map(|o| o.option_id.as_str())
         .collect();
     assert_eq!(ids, ["accept", "decline", "cancel"]);
+    assert_eq!(request.mcp_server.as_deref(), Some("word-tools"));
+    assert!(!request.can_auto_approve(crate::ApprovalMode::Ask, None));
+    assert!(!request.can_auto_approve(crate::ApprovalMode::Auto, None));
+
+    let builtin = map_elicitation_request(
+        String::from("8"),
+        &serde_json::json!({
+            "serverName": "cresoedit",
+            "mode": "form",
+            "message": "Allow cresoedit to run list_active_agents?",
+        }),
+    );
+    assert!(builtin.is_builtin_cresoedit_mcp());
+    assert!(!builtin.can_auto_approve(crate::ApprovalMode::Ask, None));
+    assert!(builtin.can_auto_approve_with_builtin_mcp(crate::ApprovalMode::Ask, None, true));
+    assert!(builtin.can_auto_approve_with_builtin_mcp(crate::ApprovalMode::Auto, None, true));
+
+    let url_elicitation = map_elicitation_request(
+        String::from("9"),
+        &serde_json::json!({
+            "serverName": "cresoedit",
+            "mode": "url",
+            "message": "Open external URL?",
+        }),
+    );
+    assert!(!url_elicitation.is_builtin_cresoedit_mcp());
+    assert!(!url_elicitation.can_auto_approve_with_builtin_mcp(
+        crate::ApprovalMode::Ask,
+        None,
+        true
+    ));
 }
 
 #[test]

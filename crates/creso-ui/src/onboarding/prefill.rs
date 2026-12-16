@@ -23,6 +23,8 @@ pub(crate) struct OnboardingPrefill {
     pub(crate) open_project_name: Option<String>,
     /// macOS: whether the `cresoedit` Terminal command checkbox starts checked.
     pub(crate) install_shell_command: bool,
+    /// Whether the built-in read-only CresoEdit MCP server checkbox starts checked.
+    pub(crate) enable_cresoedit_mcp: bool,
     /// Whether the wizard was opened manually by an existing user (**Help → Run Setup Again**).
     pub(crate) is_rerun: bool,
 }
@@ -55,6 +57,8 @@ impl OnboardingPrefill {
             // Only pre-check the shell-command install on a fresh macOS first run so re-running
             // setup does not unexpectedly ask for an administrator password.
             install_shell_command: is_macos && !is_rerun,
+            // Preselected on for a fresh first run; preserve the existing choice on re-run.
+            enable_cresoedit_mcp: !is_rerun || config.cresoedit_mcp_server,
             is_rerun,
         }
     }
@@ -87,11 +91,13 @@ mod tests {
         let mac =
             OnboardingPrefill::from_state(&config, &agents, BTreeSet::new(), None, false, true);
         assert!(mac.install_shell_command);
+        assert!(mac.enable_cresoedit_mcp);
         assert!(!mac.is_rerun);
 
         let linux =
             OnboardingPrefill::from_state(&config, &agents, BTreeSet::new(), None, false, false);
         assert!(!linux.install_shell_command);
+        assert!(linux.enable_cresoedit_mcp);
         assert_eq!(linux.shortcut_style, ShortcutStyle::Linux);
     }
 
@@ -122,6 +128,7 @@ mod tests {
 
         assert!(prefill.is_rerun);
         assert!(!prefill.install_shell_command);
+        assert!(!prefill.enable_cresoedit_mcp);
         assert_eq!(prefill.shortcut_style, ShortcutStyle::Macos);
         assert_eq!(prefill.theme_id, "tokyo-night");
         assert_eq!(prefill.default_provider, ProviderId::Claude);

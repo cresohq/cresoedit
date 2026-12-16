@@ -46,6 +46,7 @@ impl AgentRegistry {
             let model = profiles
                 .preferred_model_for_workspace(&session.cwd, provider)
                 .map(ToOwned::to_owned);
+            let chat_id = session.chat_id.clone();
             let new_id = registry.dormant_seq;
             registry.dormant_seq = new_id.saturating_add(1);
             session.adopt_switched_provider(new_id, provider, profile, model);
@@ -55,6 +56,7 @@ impl AgentRegistry {
                 .session_index
                 .insert(new_id, canonical_cwd.to_path_buf());
             registry.persist_live_session_inner(canonical_cwd, new_id, cx);
+            crate::creso_mcp::revoke_chat(canonical_cwd, &chat_id, cx);
             Ok(())
         })?;
 

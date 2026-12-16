@@ -33,6 +33,20 @@ pub(crate) struct CreatedChat {
     pub(crate) chat_id: String,
 }
 
+struct DormantConnectInfo {
+    chat_id: String,
+    provider: ProviderId,
+    profile_id: Option<String>,
+    session_cwd: std::path::PathBuf,
+    restore_cwd: Option<creso_agents::CwdRestore>,
+    resume_remote_id: Option<String>,
+    initial_model: Option<String>,
+    initial_config: std::collections::BTreeMap<String, String>,
+    full_auto: bool,
+    extra_env: Vec<(String, String)>,
+    targeted: bool,
+}
+
 impl AgentRegistry {
     /// Creates a new chat session in `cwd` with the `start` model and thinking level (optionally
     /// replacing an unused active tab title and enqueuing an `initial_prompt`).
@@ -98,11 +112,9 @@ impl AgentRegistry {
             restore_cwd: None,
             mcp_servers: Vec::new(),
         };
-        let mcp = if start.target.is_some() {
-            crate::extension_mcp::SessionMcp::default()
-        } else {
-            crate::extension_mcp::attach(&mut spec, &canonical_cwd, cx)
-        };
+        let (chat_id, target) = Self::resolve_chat_id(&canonical_cwd, provider, start.target, cx);
+        let mcp =
+            Self::attach_session_mcp(&mut spec, &canonical_cwd, &chat_id, target.is_some(), cx);
 
         let created = cx.update_global::<Self, Result<CreatedChat, String>>(|reg, _| {
             let local_id = reg
@@ -110,10 +122,6 @@ impl AgentRegistry {
                 .spawn_session(spec)
                 .map_err(|err| format!("Failed to start {}: {err}", provider.display_name()))?;
             let runtime = reg.ensure_workspace_mut(&canonical_cwd, false);
-            let (chat_id, target) = match start.target {
-                Some((id, target)) => (id, Some(target)),
-                None => (runtime.alloc_chat_id(provider), None),
-            };
             let title = reuse_title.unwrap_or_else(|| runtime.chat_store.next_chat_title());
             let mut state = AgentSessionState::new(
                 local_id,
@@ -131,8 +139,15 @@ impl AgentRegistry {
             state.set_mcp(mcp);
             runtime.sessions.push(state);
             reg.session_index.insert(local_id, canonical_cwd.clone());
-            Ok(CreatedChat { local_id, chat_id })
-        })?;
+            Ok(CreatedChat {
+                local_id,
+                chat_id: chat_id.clone(),
+            })
+        });
+        if created.is_err() {
+            crate::creso_mcp::revoke_chat(&canonical_cwd, &chat_id, cx);
+        }
+        let created = created?;
 
         info!(
             local_id = created.local_id,
@@ -143,6 +158,72 @@ impl AgentRegistry {
         Self::ensure_working_timer_running(cx);
         Self::notify_workspace_windows(&canonical_cwd, cx);
         Ok(created)
+    }
+
+    fn resolve_chat_id(
+        canonical_cwd: &Path,
+        provider: ProviderId,
+        target: Option<(String, super::targets::Target)>,
+        cx: &mut App,
+    ) -> (String, Option<super::targets::Target>) {
+        if let Some((id, target)) = target {
+            return (id, Some(target));
+        }
+        let id = cx.update_global::<Self, _>(|reg, _| {
+            reg.ensure_workspace_mut(canonical_cwd, false)
+                .alloc_chat_id(provider)
+        });
+        (id, None)
+    }
+
+    fn dormant_connect_info(
+        canonical_cwd: &Path,
+        local_id: LocalSessionId,
+        profiles: &creso_agents::AgentProfilesConfig,
+        cx: &App,
+    ) -> Option<DormantConnectInfo> {
+        let s = cx
+            .global::<Self>()
+            .workspaces
+            .get(canonical_cwd)?
+            .session(local_id)?;
+        if s.hub_connected || !profiles.is_provider_enabled(s.provider) {
+            return None;
+        }
+        let (session_cwd, restore_cwd) = match &s.target {
+            Some(t) => (t.location().ok()?.to_path_buf(), None),
+            None => (
+                s.cwd.clone(),
+                crate::pilot::chat_cwd_restore(canonical_cwd, &s.cwd, &s.title, cx),
+            ),
+        };
+        Some(DormantConnectInfo {
+            chat_id: s.chat_id.clone(),
+            provider: s.provider,
+            profile_id: s.profile_id.clone(),
+            session_cwd,
+            restore_cwd,
+            resume_remote_id: s.remote_session_id.clone(),
+            initial_model: s.selected_model.clone(),
+            initial_config: s.thought_config_overrides(),
+            full_auto: s.full_auto,
+            extra_env: s.run_env.clone(),
+            targeted: s.target.is_some(),
+        })
+    }
+
+    fn attach_session_mcp(
+        spec: &mut SessionLaunchSpec,
+        canonical_cwd: &Path,
+        chat_id: &str,
+        targeted: bool,
+        cx: &App,
+    ) -> crate::extension_mcp::SessionMcp {
+        if targeted {
+            return crate::extension_mcp::SessionMcp::default();
+        }
+        let run_cwd = spec.cwd.clone();
+        crate::extension_mcp::attach(spec, canonical_cwd, &run_cwd, chat_id, cx)
     }
 
     /// Ensures a dormant session is connected to a live CLI subprocess and returns its live
@@ -160,41 +241,22 @@ impl AgentRegistry {
 
         let canonical_cwd = normalize_workspace_path(cwd);
         let profiles = cx.global::<SharedAgentProfiles>().config.clone();
-        let connect_info = cx
-            .global::<Self>()
-            .workspaces
-            .get(&canonical_cwd)
-            .and_then(|rt| {
-                let s = rt.session(local_id)?;
-                if s.hub_connected || !profiles.is_provider_enabled(s.provider) {
-                    return None;
-                }
-                let (location, restore_cwd) = match &s.target {
-                    Some(t) => (t.location().ok()?.to_path_buf(), None),
-                    None => (
-                        s.cwd.clone(),
-                        crate::pilot::chat_cwd_restore(&canonical_cwd, &s.cwd, &s.title, cx),
-                    ),
-                };
-                Some((
-                    (s.provider, s.profile_id.clone(), location, restore_cwd),
-                    s.remote_session_id.clone(),
-                    s.selected_model.clone(),
-                    s.thought_config_overrides(),
-                    (s.full_auto, s.run_env.clone(), s.target.is_some()),
-                ))
-            });
-
-        let Some((
-            (provider, profile_id, session_cwd, restore_cwd),
+        let Some(info) = Self::dormant_connect_info(&canonical_cwd, local_id, &profiles, cx) else {
+            return local_id;
+        };
+        let DormantConnectInfo {
+            chat_id,
+            provider,
+            profile_id,
+            session_cwd,
+            restore_cwd,
             resume_remote_id,
             initial_model,
             initial_config,
-            (full_auto, extra_env, targeted),
-        )) = connect_info
-        else {
-            return local_id;
-        };
+            full_auto,
+            extra_env,
+            targeted,
+        } = info;
 
         let Some(binary) = SharedCliState::resolve_binary(provider, &profiles, cx) else {
             Self::record_connect_error(
@@ -244,11 +306,7 @@ impl AgentRegistry {
             restore_cwd,
             mcp_servers: Vec::new(),
         };
-        let mcp = if targeted {
-            crate::extension_mcp::SessionMcp::default()
-        } else {
-            crate::extension_mcp::attach(&mut spec, &canonical_cwd, cx)
-        };
+        let mcp = Self::attach_session_mcp(&mut spec, &canonical_cwd, &chat_id, targeted, cx);
 
         Self::spawn_reconnected_session(
             &canonical_cwd,

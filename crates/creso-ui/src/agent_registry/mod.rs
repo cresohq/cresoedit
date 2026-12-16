@@ -198,17 +198,27 @@ impl AgentRegistry {
             return Err(String::from("Agent registry unavailable."));
         }
         let canonical = normalize_workspace_path(cwd);
-        let mcp = if let Some(target) = cx
+        let session_meta = cx
             .global::<Self>()
             .workspace(&canonical)
             .and_then(|rt| rt.session(local_id))
-            .and_then(|s| s.target.as_ref())
-        {
-            spec.cwd = target.location()?.to_path_buf();
-            spec.restore_cwd = None;
-            crate::extension_mcp::SessionMcp::default()
-        } else {
-            crate::extension_mcp::attach(&mut spec, &canonical, cx)
+            .map(|s| {
+                let target_loc = s
+                    .target
+                    .as_ref()
+                    .map(|target| target.location().map(Path::to_path_buf));
+                (s.chat_id.clone(), s.cwd.clone(), target_loc)
+            });
+        let mcp = match session_meta {
+            Some((_, _, Some(location))) => {
+                spec.cwd = location?;
+                spec.restore_cwd = None;
+                crate::extension_mcp::SessionMcp::default()
+            }
+            Some((chat_id, run_cwd, None)) => {
+                crate::extension_mcp::attach(&mut spec, &canonical, &run_cwd, &chat_id, cx)
+            }
+            None => crate::extension_mcp::SessionMcp::default(),
         };
         let res = cx.update_global::<Self, _>(|reg, cx| {
             if was_connected {
@@ -229,10 +239,15 @@ impl AgentRegistry {
                 }
                 Err(err) => {
                     let msg = err.to_string();
+                    let mut failed_chat_id = None;
                     if let Some(rt) = reg.workspaces.get_mut(&canonical)
                         && let Some(s) = rt.session_mut(local_id)
                     {
+                        failed_chat_id = Some(s.chat_id.clone());
                         s.mark_account_switch_failed(profile, &msg);
+                    }
+                    if let Some(chat_id) = failed_chat_id {
+                        crate::creso_mcp::revoke_chat(&canonical, &chat_id, cx);
                     }
                     reg.persist_live_session_inner(&canonical, local_id, cx);
                     Err(msg)

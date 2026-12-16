@@ -80,14 +80,19 @@ impl AgentRegistry {
                 .filter(|&id| !rt.session(id).is_some_and(|s| s.rewinding))
                 .collect();
             let mut titles = Vec::new();
+            let mut archived_chat_ids = Vec::new();
             for &local_id in &archivable {
                 let Some(stored) = rt.session(local_id).map(|s| s.to_stored_chat(true)) else {
                     continue;
                 };
+                archived_chat_ids.push(stored.id.clone());
                 if !stored.messages.is_empty() {
                     titles.push(stored.title.clone());
                     rt.chat_store.upsert(stored);
                 }
+            }
+            for chat_id in archived_chat_ids {
+                crate::creso_mcp::revoke_chat(&canonical_cwd, &chat_id, cx);
             }
             if !titles.is_empty() {
                 let snapshot = rt.chat_store.take_persist_snapshot();
@@ -252,10 +257,13 @@ impl AgentRegistry {
             restore_cwd: crate::pilot::chat_cwd_restore(cwd, &stored.cwd, &stored.title, cx),
             mcp_servers: Vec::new(),
         };
-        let mcp = crate::extension_mcp::attach(&mut spec, cwd, cx);
+        let mcp = crate::extension_mcp::attach(&mut spec, cwd, &stored.cwd, &stored.id, cx);
         let local_id = cx
             .update_global::<Self, _>(|reg, _| reg.hub.spawn_session(spec))
-            .map_err(|err| format!("Failed to resume archived chat: {err}"))?;
+            .map_err(|err| {
+                crate::creso_mcp::revoke_chat(cwd, &stored.id, cx);
+                format!("Failed to resume archived chat: {err}")
+            })?;
         let mut session = AgentSessionState::from_stored(local_id, stored, true);
         session.apply_profile(profile.as_ref());
         session.set_mcp(mcp);
