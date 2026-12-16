@@ -106,6 +106,7 @@ mod tests {
         let mut config = AppConfig {
             shortcut_style: ShortcutStyle::Macos,
             theme_id: String::from("tokyo-night"),
+            cresoedit_mcp_server: false,
             ..AppConfig::default()
         };
         config

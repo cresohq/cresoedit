@@ -481,7 +481,7 @@ impl CresoWorkspace {
             }));
         self.render_setting_row(
             label,
-            "Read-only local MCP server showing active agents, editor state, and diagnostics to new chats",
+            "Read-only local MCP server showing active agents, editor state, and diagnostics to new chats (on by default)",
             switch,
             cx,
         )

@@ -398,7 +398,7 @@ impl Default for AppConfig {
             planned_messages_enabled: true,
             continue_after_usage_limit: true,
             routines_enabled: true,
-            cresoedit_mcp_server: false,
+            cresoedit_mcp_server: true,
             agent_file_mentions: true,
             github_post_agent_reviews: true,
             agent_tooltip_title_chars: DEFAULT_AGENT_TOOLTIP_TITLE_CHARS,

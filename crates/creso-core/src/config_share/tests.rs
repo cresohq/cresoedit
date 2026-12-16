@@ -378,18 +378,18 @@ fn no_default_config_key_is_dropped_on_save() -> Result<(), Box<dyn Error>> {
 }
 
 #[test]
-fn cresoedit_mcp_server_defaults_off_and_round_trips_as_shareable() -> Result<(), Box<dyn Error>> {
-    assert!(!AppConfig::default().cresoedit_mcp_server);
+fn cresoedit_mcp_server_defaults_on_and_round_trips_as_shareable() -> Result<(), Box<dyn Error>> {
+    assert!(AppConfig::default().cresoedit_mcp_server);
     let cfg = AppConfig {
-        cresoedit_mcp_server: true,
+        cresoedit_mcp_server: false,
         ..AppConfig::default()
     };
     assert!(
         cfg.render_shareable_toml()?
-            .contains("cresoedit_mcp_server = true")
+            .contains("cresoedit_mcp_server = false")
     );
     let loaded = save_and_reload(&cfg)?;
-    assert!(loaded.cresoedit_mcp_server);
+    assert!(!loaded.cresoedit_mcp_server);
     Ok(())
 }
 
