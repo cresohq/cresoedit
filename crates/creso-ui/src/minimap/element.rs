@@ -31,6 +31,7 @@ struct MinimapFrame {
     layout: MinimapLayout,
     picture: Option<Arc<RenderImage>>,
     viewport: Span,
+    actual_top: f32,
     selection: Option<Span>,
     markers: Rc<[MinimapMarker]>,
     hitbox: Hitbox,
@@ -113,7 +114,7 @@ fn prepaint(
         row_height: layout.row_height * scale,
         column_width: COLUMN_WIDTH * scale,
     };
-    let viewport = layout.viewport_for(editor);
+    let (viewport, actual_top) = layout.viewport_for(editor);
     let selection = selection_span(editor, &layout);
     let markers = cached_markers(&minimap, editor, revision, &layout);
     let picture = {
@@ -132,6 +133,7 @@ fn prepaint(
         layout,
         picture,
         viewport,
+        actual_top,
         selection,
         markers,
         hitbox,
@@ -201,6 +203,7 @@ fn register_mouse_handlers(bounds: Bounds<Pixels>, frame: &MinimapFrame, window:
     let top = bounds.origin.y;
     let layout = frame.layout;
     let viewport = frame.viewport;
+    let actual_top = frame.actual_top;
     window.on_mouse_event({
         let (minimap, editor, hitbox) = (
             frame.minimap.clone(),
@@ -215,9 +218,11 @@ fn register_mouse_handlers(bounds: Bounds<Pixels>, frame: &MinimapFrame, window:
                 return;
             }
             let y = f32::from(event.position.y - top);
-            let grab = grab_offset(viewport, y);
+            let grab = grab_offset(viewport, y, actual_top);
             minimap.0.borrow_mut().drag = Some(grab);
-            scroll_editor_to(&editor, &layout, y - grab, cx);
+            if !viewport.contains(y) {
+                scroll_editor_to(&editor, &layout, y - grab, cx);
+            }
         }
     });
     window.on_mouse_event({
@@ -286,12 +291,12 @@ fn scroll_editor_to(editor: &Entity<EditorState>, layout: &MinimapLayout, y: f32
 impl MinimapLayout {
     /// The viewport rectangle for what `editor` shows, in buffer lines (folds and soft wrap
     /// mapped back through the display map).
-    fn viewport_for(&self, editor: &EditorState) -> Span {
+    fn viewport_for(&self, editor: &EditorState) -> (Span, f32) {
         let line_height = editor
             .line_height()
             .map_or(0.0, |h| f64::from(f32::from(h)));
         if line_height <= 0.0 {
-            return self.viewport(0.0, 0.0);
+            return (self.viewport(0.0, 0.0), 0.0);
         }
         let first = -editor.scroll_y_f64() / line_height;
         let visible = f64::from(f32::from(editor.input_bounds().size.height)) / line_height;
@@ -302,7 +307,11 @@ impl MinimapLayout {
                 .display_pos_to_buffer_pos(DisplayPoint::new(whole.to_usize().unwrap_or(0), 0));
             point.line.to_f64().unwrap_or(0.0) + (row - whole)
         };
-        self.viewport(to_line(first), to_line(first + visible))
+        let first_line = to_line(first);
+        let top = (first_line * f64::from(self.row_height))
+            .to_f32()
+            .unwrap_or_default();
+        (self.viewport(first_line, to_line(first + visible)), top)
     }
 }
 

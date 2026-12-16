@@ -109,9 +109,9 @@ pub(crate) fn merge_spans(mut spans: Vec<Span>) -> Vec<Span> {
 
 /// Where in the viewport rectangle a press at `y` grabs it. A press outside the rectangle
 /// grabs its middle, so the editor first centers on the pressed line and then follows the drag.
-pub(crate) fn grab_offset(viewport: Span, y: f32) -> f32 {
+pub(crate) fn grab_offset(viewport: Span, y: f32, actual_top: f32) -> f32 {
     if viewport.contains(y) {
-        y - viewport.top
+        y - actual_top
     } else {
         viewport.height / 2.0
     }
