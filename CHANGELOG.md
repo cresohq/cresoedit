@@ -8,6 +8,10 @@ announcement start with these bullets.
 
 ## Unreleased
 
+### Agents
+
+- Fixed: Restored chats in newly opened windows (and chats after switching providers) now show the model selector right away instead of only the approval mode until the first message is sent, and picking a model or thinking level works without starting the agent CLI upfront.
+
 ### General
 
 - Changed: Updated the UI toolkit to GPUI Kit 1.0 and GPUI Fast 0.1.23, picking up upstream rendering, editor, and incremental Tree-sitter syntax highlighting improvements.

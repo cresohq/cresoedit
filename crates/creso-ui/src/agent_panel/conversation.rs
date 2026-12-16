@@ -5,6 +5,7 @@ mod attachments;
 mod background;
 mod changed_files;
 mod composer;
+mod dormant_options;
 mod formatting;
 mod markdown;
 mod messages;
@@ -21,6 +22,7 @@ mod user_markdown;
 
 pub(super) use background::background_accent;
 pub(super) use changed_files::ChatFileStatsCache;
+pub(super) use dormant_options::{PickerChoices, PickerResolutionInput, resolve_picker_choices};
 pub(crate) use markdown::{linkify_markdown_urls, open_agent_markdown_link};
 pub(super) use timeline::{Timeline, TimelineView};
 

@@ -31,6 +31,7 @@ use std::path::{Path, PathBuf};
 
 use gpui_kit::{App, AppContext as _, BorrowAppContext, Entity, Global};
 
+pub(crate) use choices::ModelChoice;
 pub(crate) use follow::Follow;
 pub(crate) use indicator::PilotIndicator;
 pub(crate) use models::ModelCatalog;

@@ -1,4 +1,5 @@
 use super::attachments::{inline_token_icons, render_attachment_chip, render_inline_token};
+use super::dormant_options::{composer_fallback_options, option_button_label};
 use crate::actions::{AGENT_COMPOSER_CONTEXT, SteerAgentPrompt};
 use crate::agent_panel::AgentSessionRef;
 use crate::agent_panel::file_picker::with_file_menu;
@@ -47,20 +48,7 @@ impl AgentPanelView {
             && (session.state.run_state != AgentRunState::Connecting
                 || !session.state.prompt_queue.is_empty());
 
-        let mut controls_left = div().flex().flex_row().flex_wrap().items_center().gap_1();
-
-        for (opt_idx, opt) in session.state.config_options.iter().enumerate() {
-            controls_left =
-                controls_left.child(self.render_config_option_control(local_id, opt_idx, opt));
-        }
-
-        if session.state.provider.supports_tool_approval() {
-            controls_left = if session.state.full_auto {
-                controls_left.child(full_auto_chip(local_id))
-            } else {
-                controls_left.child(self.render_approval_mode_dropdown(local_id))
-            };
-        }
+        let controls_left = self.render_composer_left_controls(session, cx);
 
         let planned_enabled = self.state.config.planned_messages_enabled;
         let schedule_active = self.state.schedule_picker.is_some();
@@ -146,6 +134,30 @@ impl AgentPanelView {
                     .child(controls_left)
                     .child(controls_right),
             )
+    }
+
+    fn render_composer_left_controls(
+        &self,
+        session: AgentSessionRef<'_>,
+        cx: &Context<'_, Self>,
+    ) -> Div {
+        let local_id = session.state.local_id;
+        let mut controls = div().flex().flex_row().flex_wrap().items_center().gap_1();
+        let fallback_options = composer_fallback_options(session.state, &self.state.profiles, cx);
+        let config_options = fallback_options
+            .as_deref()
+            .unwrap_or(&session.state.config_options);
+        for (opt_idx, opt) in config_options.iter().enumerate() {
+            controls = controls.child(self.render_config_option_control(local_id, opt_idx, opt));
+        }
+        if session.state.provider.supports_tool_approval() {
+            controls = if session.state.full_auto {
+                controls.child(full_auto_chip(local_id))
+            } else {
+                controls.child(self.render_approval_mode_dropdown(local_id))
+            };
+        }
+        controls
     }
 
     fn render_composer_schedule_editor(&self, cx: &Context<'_, Self>) -> Option<Div> {
@@ -571,12 +583,7 @@ impl AgentPanelView {
         opt: &ConfigOption,
     ) -> impl IntoElement {
         let current_value = opt.current_value.clone();
-        let current_label = opt
-            .choices
-            .iter()
-            .find(|c| c.value == current_value)
-            .map_or(current_value.as_str(), |c| c.label.as_str());
-        let button_label = format!("{current_label} ▾");
+        let button_label = format!("{} ▾", option_button_label(opt));
         let option_id = opt.id.clone();
         let opt_label = opt.label.clone();
 

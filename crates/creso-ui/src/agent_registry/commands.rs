@@ -494,12 +494,13 @@ impl AgentRegistry {
             return Ok(());
         }
         let canonical_cwd = normalize_workspace_path(cwd);
-        let (is_model, is_thought, provider, session_cwd) =
-            cx.update_global::<Self, _>(|reg, _| {
+        let (is_model, is_thought, provider, session_cwd, selected_model) = cx
+            .update_global::<Self, _>(|reg, _| {
                 let mut is_model = option_id == "model";
                 let mut is_thought = false;
                 let mut provider = None;
                 let mut session_cwd = canonical_cwd.clone();
+                let mut selected_model = None;
                 if let Some(rt) = reg.workspaces.get_mut(&canonical_cwd)
                     && let Some(s) = rt.session_mut(local_id)
                 {
@@ -513,11 +514,17 @@ impl AgentRegistry {
                     if is_model {
                         s.selected_model = Some(value.clone());
                     }
+                    selected_model.clone_from(&s.selected_model);
                 }
-                (is_model, is_thought, provider, session_cwd)
+                (is_model, is_thought, provider, session_cwd, selected_model)
             });
 
         if let Some(provider) = provider {
+            let is_thought = is_thought
+                || (!is_model
+                    && ModelCatalog::thought_options(provider, selected_model.as_deref(), cx)
+                        .iter()
+                        .any(|opt| opt.id == option_id));
             let kind = (is_model, is_thought);
             Self::remember_provider_preference(
                 &session_cwd,

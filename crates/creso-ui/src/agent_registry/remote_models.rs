@@ -69,7 +69,7 @@ impl AgentRegistry {
     /// Records a model or thinking choice on a chat that is not connected, without starting its
     /// CLI; it applies when the chat connects. Remembered as the workspace's preferred value like
     /// a choice on a connected chat. `false` when the chat is connected or the option is neither.
-    pub(super) fn choose_option_while_dormant(
+    pub(crate) fn choose_option_while_dormant(
         cwd: &Path,
         local_id: LocalSessionId,
         option_id: &str,

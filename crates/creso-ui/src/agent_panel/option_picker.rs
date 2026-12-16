@@ -1,6 +1,6 @@
 //! Searchable, scrollable overlay picker for large agent config option lists (e.g. 30+ Cursor models).
 
-use creso_agents::{ConfigOptionChoice, LocalSessionId};
+use creso_agents::{AgentRunState, ConfigOption, ConfigOptionChoice, LocalSessionId};
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::{ActiveTheme, Icon, Sizable};
@@ -9,8 +9,10 @@ use gpui_kit::{
     StatefulInteractiveElement, Styled, Subscription, Window, div, px, relative, rems,
 };
 
+use super::conversation::{PickerChoices, PickerResolutionInput, resolve_picker_choices};
 use crate::agent_registry::AgentRegistry;
 use crate::modals::modal_backdrop;
+use crate::pilot::ModelCatalog;
 use crate::workspace::CresoWorkspace;
 
 /// Currently open searchable option picker target.
@@ -93,6 +95,45 @@ impl CresoWorkspace {
         )
     }
 
+    fn resolve_option_picker_choices(
+        &self,
+        picker: &ActiveOptionPicker,
+        cx: &Context<'_, Self>,
+    ) -> PickerChoices {
+        let Some(session) = self.agent_session(picker.local_id, cx) else {
+            return PickerChoices {
+                current_value: String::new(),
+                choices: Vec::new(),
+                empty_message: None,
+            };
+        };
+        let session_opt = session.config_options.iter().find(|o| {
+            o.id == picker.option_id || (picker.option_id == "model" && o.is_model_option())
+        });
+        let needs_catalog = session_opt.is_none_or(|o| o.choices.is_empty())
+            && (picker.option_id == "model"
+                || session_opt.is_some_and(ConfigOption::is_model_option));
+        let catalog = needs_catalog.then(|| ModelCatalog::menu(session.provider, cx));
+        let preferred_model = needs_catalog
+            .then(|| {
+                self.agent_state(cx)
+                    .profiles
+                    .preferred_model_for_workspace(&session.cwd, session.provider)
+            })
+            .flatten();
+        resolve_picker_choices(&PickerResolutionInput {
+            option_id: &picker.option_id,
+            provider: session.provider,
+            run_state: session.run_state,
+            session_options: &session.config_options,
+            selected_model: session.selected_model.as_deref(),
+            preferred_model,
+            catalog_models: catalog.as_ref().map_or(&[][..], |m| m.choices.as_slice()),
+            catalog_loading: catalog.as_ref().is_some_and(|m| m.loading),
+            catalog_error: catalog.as_ref().and_then(|m| m.error.as_deref()),
+        })
+    }
+
     fn render_option_picker_list(
         &self,
         picker: &ActiveOptionPicker,
@@ -101,17 +142,11 @@ impl CresoWorkspace {
         let muted = cx.theme().muted_foreground;
 
         let query = self.modal.agent_option_picker_input.read(cx).value();
-
-        let option_opt = self
-            .agent_session(picker.local_id, cx)
-            .and_then(|s| s.config_options.iter().find(|o| o.id == picker.option_id));
-
-        let current_value = option_opt.map_or_default(|o| o.current_value.clone());
-        let filtered: Vec<(String, String)> = option_opt.map_or_default(|o| {
-            matching_choices(&o.choices, query.as_ref())
-                .map(|c| (c.value.clone(), c.label.clone()))
-                .collect()
-        });
+        let resolved = self.resolve_option_picker_choices(picker, cx);
+        let current_value = resolved.current_value;
+        let filtered: Vec<(String, String)> = matching_choices(&resolved.choices, query.as_ref())
+            .map(|c| (c.value.clone(), c.label.clone()))
+            .collect();
 
         let local_id = picker.local_id;
         let option_id = picker.option_id.clone();
@@ -127,13 +162,16 @@ impl CresoWorkspace {
             .gap_0p5();
 
         if filtered.is_empty() {
+            let message = resolved
+                .empty_message
+                .unwrap_or_else(|| String::from("No matching options."));
             return list.child(
                 div()
                     .px_2p5()
                     .py_4()
                     .text_xs()
                     .text_color(muted)
-                    .child("No matching options."),
+                    .child(message),
             );
         }
 
@@ -251,8 +289,40 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        // Model lists come from the live CLI; connect lazily when the picker is opened.
-        let local_id = self.ensure_agent_session_connected(local_id, cx);
+        let session_info = self.agent_session(local_id, cx).map(|session| {
+            let opt = session
+                .config_options
+                .iter()
+                .find(|o| o.id == option_id || (option_id == "model" && o.is_model_option()));
+            let is_model = option_id == "model" || opt.is_some_and(ConfigOption::is_model_option);
+            let has_choices = opt.is_some_and(|o| !o.choices.is_empty());
+            (
+                session.provider,
+                session.hub_connected,
+                session.run_state,
+                is_model,
+                has_choices,
+            )
+        });
+        let local_id = match session_info {
+            Some((provider, false, run_state, true, false)) => {
+                // Dormant chat without a live model list yet: reuse already-known models or run
+                // the lightweight provider probe once without starting a full chat subprocess.
+                if run_state != AgentRunState::Connecting
+                    && ModelCatalog::menu(provider, cx).choices.is_empty()
+                {
+                    let weak_ws = cx.weak_entity();
+                    let cwd = self.bound_agent_cwd(cx);
+                    ModelCatalog::when_settled(provider, cx, move |cx| {
+                        let _ = weak_ws.update(cx, |_, cx| cx.notify());
+                        AgentRegistry::notify_workspace_windows(&cwd, cx);
+                    });
+                }
+                local_id
+            }
+            Some((_, false, _, false, false)) => self.ensure_agent_session_connected(local_id, cx),
+            _ => local_id,
+        };
         self.modal
             .agent_option_picker_input
             .update(cx, |input, cx| input.set_value("", window, cx));
@@ -279,10 +349,9 @@ impl CresoWorkspace {
             return;
         };
         let query = self.modal.agent_option_picker_input.read(cx).value();
-        let chosen = self
-            .agent_session(picker.local_id, cx)
-            .and_then(|s| s.config_options.iter().find(|o| o.id == picker.option_id))
-            .and_then(|o| matching_choices(&o.choices, query.as_ref()).next())
+        let resolved = self.resolve_option_picker_choices(&picker, cx);
+        let chosen = matching_choices(&resolved.choices, query.as_ref())
+            .next()
             .map(|c| c.value.clone());
         if let Some(val) = chosen {
             self.set_agent_config_option(picker.local_id, picker.option_id, val, cx);
@@ -292,9 +361,9 @@ impl CresoWorkspace {
         cx.notify();
     }
 
-    /// Updates a dynamic runtime option (model, reasoning effort, mode) on a live session.
-    /// Model and thinking changes are persisted per provider for this workspace so future new
-    /// chats there inherit them, while other existing chats keep their own values untouched.
+    /// Updates a dynamic runtime option (model, reasoning effort, mode) on a session.
+    /// Model and thinking changes on a dormant chat are recorded without spawning its CLI and
+    /// applied on connect; connected chats and other options are sent to the live CLI.
     pub(crate) fn set_agent_config_option(
         &mut self,
         local_id: LocalSessionId,
@@ -303,8 +372,12 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         let cwd = self.bound_agent_cwd(cx);
-        if let Err(err) = AgentRegistry::set_config_option(&cwd, local_id, option_id, value, cx) {
-            self.report_error(crate::user_error::ErrorDomain::Agent, &err);
+        if !AgentRegistry::choose_option_while_dormant(&cwd, local_id, &option_id, &value, cx) {
+            let live_id = AgentRegistry::ensure_session_connected(&cwd, local_id, cx);
+            if let Err(err) = AgentRegistry::set_config_option(&cwd, live_id, option_id, value, cx)
+            {
+                self.report_error(crate::user_error::ErrorDomain::Agent, &err);
+            }
         }
         self.sync_shared_agent_profiles(cx);
         cx.notify();
