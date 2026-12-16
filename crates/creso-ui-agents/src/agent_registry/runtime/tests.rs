@@ -84,6 +84,8 @@ fn planned_messages_alone_keep_a_windowless_workspace_alive_and_listed()
         Vec::new(),
         std::time::SystemTime::UNIX_EPOCH,
     );
+    assert!(!session.is_unused());
+    assert_eq!(session.to_stored_chat(true).queue.scheduled.len(), 1);
     assert!(rt.needs_registry_timer());
     assert!(!rt.should_evict());
     assert!(rt.shows_without_window());
