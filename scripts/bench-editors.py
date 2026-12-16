@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import platform
 import plistlib
@@ -283,45 +284,47 @@ def bench_editor(ed: Editor, args: argparse.Namespace, work: Path, project: Path
     for i in range(args.runs + 1):
         start = time.monotonic()
         proc = launch()
-        ok = wait_for_window(proc, args.timeout)
-        elapsed = int((time.monotonic() - start) * 1000)
-        if not ok:
+        try:
+            ok = wait_for_window(proc, args.timeout)
+            elapsed = int((time.monotonic() - start) * 1000)
+            if not ok:
+                res.error = f"no window within {args.timeout}s (run {i})"
+                log(f"  ! {ed.name}: {res.error}")
+                return res
+            if i == 0:
+                log(f"  warm-up: {elapsed} ms (discarded)")
+                time.sleep(args.warmup_settle)
+            else:
+                res.startup_ms.append(elapsed)
+                log(f"  startup {i}/{args.runs}: {elapsed} ms")
+        finally:
             stop_all(proc)
-            res.error = f"no window within {args.timeout}s (run {i})"
-            log(f"  ! {ed.name}: {res.error}")
-            return res
-        if i == 0:
-            log(f"  warm-up: {elapsed} ms (discarded)")
-            time.sleep(args.warmup_settle)
-        else:
-            res.startup_ms.append(elapsed)
-            log(f"  startup {i}/{args.runs}: {elapsed} ms")
-        stop_all(proc)
 
     for i in range(args.mem_runs):
         proc = launch()
-        if not wait_for_window(proc, args.timeout):
+        try:
+            if not wait_for_window(proc, args.timeout):
+                res.error = "no window during memory run"
+                return res
+            time.sleep(args.settle)
+            pids = [p for p in tree(proc.pid) if alive(p)]
+            res.processes.append(len(pids))
+            res.rss_mib.append(round(rss_mib(pids), 1))
+            footprint = footprint_mib(pids)
+            if footprint is not None:
+                res.footprint_mib.append(round(footprint, 1))
+            memory = f"{footprint:.1f} MiB" if footprint is not None else "unavailable"
+            before = cpu_seconds(pids)
+            time.sleep(args.idle)
+            pids = [p for p in tree(proc.pid) if alive(p)]
+            res.idle_cpu.append(round(max(0.0, cpu_seconds(pids) - before) / args.idle * 100, 1))
+            log(
+                f"  memory {i + 1}/{args.mem_runs}: {memory} footprint, "
+                f"{res.rss_mib[-1]} MiB RSS, {res.processes[-1]} processes, "
+                f"{res.idle_cpu[-1]}% idle CPU"
+            )
+        finally:
             stop_all(proc)
-            res.error = "no window during memory run"
-            return res
-        time.sleep(args.settle)
-        pids = [p for p in tree(proc.pid) if alive(p)]
-        res.processes.append(len(pids))
-        res.rss_mib.append(round(rss_mib(pids), 1))
-        footprint = footprint_mib(pids)
-        if footprint is not None:
-            res.footprint_mib.append(round(footprint, 1))
-        memory = f"{footprint:.1f} MiB" if footprint is not None else "unavailable"
-        before = cpu_seconds(pids)
-        time.sleep(args.idle)
-        pids = [p for p in tree(proc.pid) if alive(p)]
-        res.idle_cpu.append(round(max(0.0, cpu_seconds(pids) - before) / args.idle * 100, 1))
-        log(
-            f"  memory {i + 1}/{args.mem_runs}: {memory} footprint, "
-            f"{res.rss_mib[-1]} MiB RSS, {res.processes[-1]} processes, "
-            f"{res.idle_cpu[-1]}% idle CPU"
-        )
-        stop_all(proc)
     if args.mem_runs and not res.footprint_mib:
         res.error = "no complete footprint samples"
     return res
@@ -573,6 +576,8 @@ def main() -> int:
     parser.add_argument("--include-cresoedit", action="store_true")
     parser.add_argument("--out", type=Path, default=ROOT / "target" / "bench")
     args = parser.parse_args()
+    if not math.isfinite(args.idle) or args.idle <= 0:
+        parser.error("--idle must be finite and greater than zero")
 
     if sys.platform != "darwin":
         log("ERROR: bench-editors.py supports macOS only.")
