@@ -2,9 +2,13 @@
 
 use async_channel::Receiver;
 use creso_agents::BackgroundTaskState;
+use creso_core::theme::DEFAULT_DARK;
+use creso_projects::environments::LaunchTarget;
+use creso_ui_terminal::{
+    FollowedTask, TerminalHost, TerminalLayoutProps, TerminalView, TerminalViewEvent,
+};
 use gpui_kit::{App, AppContext as _, Context, Entity, Subscription, Window};
 
-use super::{FollowedTask, TerminalLayoutProps, TerminalView, TerminalViewEvent};
 use crate::actions::ToggleTerminal;
 use crate::workspace::CresoWorkspace;
 
@@ -14,7 +18,27 @@ impl CresoWorkspace {
         window: &Window,
         cx: &mut Context<'_, Self>,
     ) -> Entity<TerminalView> {
-        let terminal = cx.new(TerminalView::new);
+        let terminal = cx.new(|cx| {
+            TerminalView::new(
+                TerminalHost {
+                    shell_environment: |cx, root| {
+                        crate::environments::launch_env(cx, root, LaunchTarget::Terminal)
+                    },
+                    ansi_palette: |cx, theme_id| {
+                        crate::app_state::themes(cx)
+                            .get(theme_id)
+                            .map_or(&DEFAULT_DARK.ansi, |scheme| &scheme.ansi)
+                    },
+                    spawn_error_message: |error| {
+                        crate::user_error::user_message(
+                            crate::user_error::ErrorDomain::Terminal,
+                            format!("could not start ({error})"),
+                        )
+                    },
+                },
+                cx,
+            )
+        });
         subscriptions.push(cx.subscribe_in(
             &terminal,
             window,

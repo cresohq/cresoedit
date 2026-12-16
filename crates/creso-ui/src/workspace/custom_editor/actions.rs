@@ -6,34 +6,7 @@ use gpui_kit::{Context, Div, InteractiveElement as _, Stateful, Window};
 
 use super::view::CustomEditorView;
 
-/// Key context of the grid.
-pub(crate) const CUSTOM_EDITOR_CONTEXT: &str = "CustomEditor";
-
-gpui_kit::actions!(
-    custom_editor,
-    [
-        #[derive(Eq)]
-        GridCopy,
-        #[derive(Eq)]
-        GridCut,
-        #[derive(Eq)]
-        GridPaste,
-        #[derive(Eq)]
-        GridUndo,
-        #[derive(Eq)]
-        GridRedo,
-        #[derive(Eq)]
-        GridSelectAll,
-        #[derive(Eq)]
-        GridGoTo,
-        #[derive(Eq)]
-        GridEscape,
-        #[derive(Eq)]
-        GridTab,
-        #[derive(Eq)]
-        GridShiftTab,
-    ]
-);
+pub(super) use creso_ui_shared::actions::custom_editor::*;
 
 impl CustomEditorView {
     /// Whether edit input may go to the extension.

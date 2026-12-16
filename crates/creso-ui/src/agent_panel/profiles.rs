@@ -1,20 +1,30 @@
 //! Account profiles and agent policy settings.
 
-use std::path::PathBuf;
+use std::{collections::BTreeMap, path::PathBuf};
 
 use creso_agents::{
-    AgentProfilesConfig, ApprovalMode, LocalSessionId, PermissionRequest, ProviderId,
-    SessionLaunchSpec,
+    AccountProfile, AgentProfilesConfig, ApprovalMode, LocalSessionId, PermissionRequest,
+    ProviderId, SessionLaunchSpec,
 };
 use gpui_kit::{BorrowAppContext, Context, Window};
 use tracing::info;
 
 use super::events::pick_auto_approve_option;
-use super::state::SessionAccountSwitchPrep;
 use crate::agent_registry::AgentRegistry;
 use crate::{
     app_state::SharedAgentProfiles, git_panel::AiCommitGenState, workspace::CresoWorkspace,
 };
+
+/// Validated inputs for reconnecting an existing chat under a different account profile.
+struct SessionAccountSwitchPrep {
+    provider: ProviderId,
+    profile: AccountProfile,
+    binary: PathBuf,
+    cwd: PathBuf,
+    initial_model: Option<String>,
+    initial_config: BTreeMap<String, String>,
+    was_connected: bool,
+}
 
 impl CresoWorkspace {
     /// Sets the tool approval mode for the active workspace (`Ask`, `Auto`, or `AutoApprove`)

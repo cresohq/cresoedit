@@ -77,21 +77,7 @@ pub(crate) struct AppState {
 
 impl Global for AppState {}
 
-pub(crate) struct SharedAgentProfiles {
-    pub(crate) config: AgentProfilesConfig,
-    writer: async_channel::Sender<AgentProfilesConfig>,
-}
-
-impl Global for SharedAgentProfiles {}
-
-impl SharedAgentProfiles {
-    pub(crate) fn persist(&mut self, config: AgentProfilesConfig) {
-        self.config = config;
-        if self.writer.try_send(self.config.clone()).is_err() {
-            warn!("Agent profile writer stopped");
-        }
-    }
-}
+pub(crate) use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 
 fn spawn_coalesced_writer<T, F>(cx: &App, save: F) -> async_channel::Sender<T>
 where
@@ -151,10 +137,10 @@ pub(crate) fn bootstrap(metadata: AppMetadata, loaded: LoadedConfig, cx: &mut Ap
             warn!(?err, "Failed to save agents.json");
         }
     });
-    cx.set_global(SharedAgentProfiles {
-        config: AgentProfilesConfig::load_default(),
-        writer: agent_profile_writer,
-    });
+    cx.set_global(SharedAgentProfiles::new(
+        AgentProfilesConfig::load_default(),
+        agent_profile_writer,
+    ));
 
     let window_closed_sub = cx.on_window_closed(|cx, window_id| {
         handle_window_closed(window_id, cx);
@@ -207,6 +193,8 @@ fn init_app_services(cx: &mut App) {
     let initial_remote_config = cx.global::<AppState>().config.remote.clone();
     let planned_messages = cx.global::<AppState>().config.planned_messages_enabled;
     crate::agent_registry::SharedCliState::init(cx);
+    crate::agent_registry::host::install(cx);
+    crate::pilot::automation::install(cx);
     crate::agent_registry::AgentRegistry::init(&initial_remote_config.pinned_projects, cx);
     crate::remote_bridge::RemoteService::init(&initial_remote_config, cx);
     crate::remote_bridge::RemoteService::set_planned_messages_enabled(planned_messages, cx);

@@ -2293,6 +2293,12 @@ dependencies = [
  "creso-speech",
  "creso-ssh",
  "creso-terminal",
+ "creso-ui-agents",
+ "creso-ui-extensions",
+ "creso-ui-git",
+ "creso-ui-pilot",
+ "creso-ui-shared",
+ "creso-ui-terminal",
  "creso-update",
  "futures-util",
  "gpui-fast-linux",
@@ -2315,6 +2321,111 @@ dependencies = [
  "tracing-subscriber",
  "tree-sitter",
  "zip",
+]
+
+[[package]]
+name = "creso-ui-agents"
+version = "3.2.0"
+dependencies = [
+ "async-channel",
+ "creso-agents",
+ "creso-core",
+ "creso-extension-api",
+ "creso-extensions",
+ "creso-git",
+ "creso-history",
+ "creso-pilot",
+ "creso-remote",
+ "creso-ssh",
+ "creso-ui-shared",
+ "gpui-kit",
+ "jiff 1.0.3",
+ "serde_json",
+ "tempfile",
+ "tracing",
+]
+
+[[package]]
+name = "creso-ui-extensions"
+version = "3.2.0"
+dependencies = [
+ "async-channel",
+ "creso-extension-api",
+ "creso-extensions",
+ "creso-ui-shared",
+ "gpui-kit",
+ "serde_json",
+ "tracing",
+]
+
+[[package]]
+name = "creso-ui-git"
+version = "3.2.0"
+dependencies = [
+ "creso-agents",
+ "creso-core",
+ "creso-git",
+ "creso-github",
+ "creso-pilot",
+ "creso-ssh",
+ "creso-ui-shared",
+ "gpui-kit",
+ "tempfile",
+ "tracing",
+]
+
+[[package]]
+name = "creso-ui-pilot"
+version = "3.2.0"
+dependencies = [
+ "async-channel",
+ "creso-agents",
+ "creso-core",
+ "creso-git",
+ "creso-github",
+ "creso-pilot",
+ "creso-remote",
+ "creso-ui-agents",
+ "creso-ui-shared",
+ "gpui-kit",
+ "jiff 1.0.3",
+ "serde_json",
+ "tempfile",
+ "tracing",
+]
+
+[[package]]
+name = "creso-ui-shared"
+version = "3.2.0"
+dependencies = [
+ "async-channel",
+ "creso-agents",
+ "creso-core",
+ "creso-extensions",
+ "creso-github",
+ "creso-projects",
+ "gpui-kit",
+ "jiff 1.0.3",
+ "objc2-foundation 0.3.2",
+ "serde_json",
+ "tempfile",
+ "tracing",
+]
+
+[[package]]
+name = "creso-ui-terminal"
+version = "3.2.0"
+dependencies = [
+ "async-channel",
+ "creso-agents",
+ "creso-core",
+ "creso-projects",
+ "creso-terminal",
+ "creso-ui-shared",
+ "gpui-kit",
+ "num-traits",
+ "tempfile",
+ "tracing",
 ]
 
 [[package]]

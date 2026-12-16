@@ -12,14 +12,13 @@ use tracing::{debug, warn};
 
 use super::CresoWorkspace;
 use super::git_selection::ordered_git_keys;
-use crate::git_panel::model::GitPanelModel;
 use crate::git_panel::submodules::{
     SubmoduleGitState, SubmoduleRefreshSnapshot, collect_submodule_paths_from_summary,
     pick_repo_root_for_file, total_workspace_git_changes,
 };
 use crate::git_panel::{
     GitChangeKey, GitOperationStatus, GitPanelCollapseState, GitPanelSection, PendingDiscard,
-    SidebarTab,
+    SidebarTab, git_panel_model,
 };
 
 /// Discovers initialized submodules under `root_repo` on a background thread and collects their
@@ -688,7 +687,7 @@ impl CresoWorkspace {
 
     /// Keys of the repository sections the Git sidebar shows, in their saved order.
     fn visible_git_repo_keys(&self, cx: &App) -> Vec<String> {
-        GitPanelModel::from_workspace(self)
+        git_panel_model(self)
             .shown_repos(cx)
             .into_iter()
             .map(|repo| repo.repo_key.clone())

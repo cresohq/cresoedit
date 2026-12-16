@@ -2,11 +2,10 @@
 
 use std::collections::HashMap;
 
-use creso_agents::{AgentRunState, ContextAttachment};
+use creso_agents::ContextAttachment;
 use gpui_kit::component::input::TextareaState;
 use gpui_kit::{AppContext, Context, Entity, Window};
 
-use crate::agent_panel::events::is_cancel_reason;
 use crate::agent_panel::file_picker::FileMenuView;
 use crate::agent_panel::inline_attachments::{
     build_input_content_from_attachments, extract_prompt_with_inline_attachments,
@@ -22,28 +21,6 @@ pub(crate) struct QueuedPromptEdit {
     header_attachments: Vec<ContextAttachment>,
     pub(crate) resume_queue: bool,
     pub(in crate::agent_panel) file_menu: Entity<FileMenuView>,
-}
-
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) enum QueueAction {
-    ClearSendNow,
-    Dispatch,
-    Pause,
-}
-
-pub(crate) fn queue_action(
-    state: AgentRunState,
-    send_now: bool,
-    stop_reason: Option<&str>,
-) -> QueueAction {
-    let reason = stop_reason.map(str::to_ascii_lowercase);
-    if state == AgentRunState::Error || matches!(reason.as_deref(), Some("error" | "failed")) {
-        QueueAction::ClearSendNow
-    } else if send_now || !is_cancel_reason(stop_reason) {
-        QueueAction::Dispatch
-    } else {
-        QueueAction::Pause
-    }
 }
 
 impl SessionViewUi {
@@ -258,47 +235,6 @@ impl CresoWorkspace {
             && let Err(err) = AgentRegistry::steer_queued_prompt(&cwd, local_id, id, cx)
         {
             self.report_error(crate::user_error::ErrorDomain::Agent, &err);
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_explicit_send_now_resumes_queue_after_cancellation() {
-        for reason in ["cancelled", "CANCELED", "Interrupted"] {
-            assert_eq!(
-                queue_action(AgentRunState::Idle, false, Some(reason)),
-                QueueAction::Pause
-            );
-            assert_eq!(
-                queue_action(AgentRunState::Idle, true, Some(reason)),
-                QueueAction::Dispatch
-            );
-        }
-        assert_eq!(
-            queue_action(AgentRunState::Idle, false, Some("end_turn")),
-            QueueAction::Dispatch
-        );
-        assert_eq!(
-            queue_action(AgentRunState::Idle, false, None),
-            QueueAction::Dispatch
-        );
-    }
-
-    #[test]
-    fn never_dispatches_a_queued_prompt_after_failure() {
-        assert_eq!(
-            queue_action(AgentRunState::Error, true, None),
-            QueueAction::ClearSendNow
-        );
-        for reason in ["error", "FAILED"] {
-            assert_eq!(
-                queue_action(AgentRunState::Idle, true, Some(reason)),
-                QueueAction::ClearSendNow
-            );
         }
     }
 }

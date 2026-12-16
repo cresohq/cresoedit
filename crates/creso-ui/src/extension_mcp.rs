@@ -54,16 +54,7 @@ struct Input {
     projects: BTreeMap<String, StoredValues>,
 }
 
-/// What a session was started with, for the chat.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(crate) struct SessionMcp {
-    /// Names of the attached external servers.
-    pub(crate) labels: Vec<String>,
-    /// [`fingerprint_with_builtin`] of the attached servers; `0` for none.
-    pub(crate) fingerprint: u64,
-    /// Whether this session actually attached CresoEdit's built-in read-only MCP server.
-    pub(crate) builtin_attached: bool,
-}
+pub(crate) use creso_ui_agents::host::SessionMcp;
 
 /// Adds the enabled extension servers and (when active) the built-in `cresoedit` MCP server to
 /// `spec`, returning what the chat shows. Reads memory only.

@@ -6,7 +6,7 @@ use super::{
 use super::{explorer, extensions, search};
 use crate::app_state::{self, AppState, SharedAgentProfiles};
 use crate::git_panel::SidebarTab;
-use crate::icon_pack_registry::IconPackRegistry;
+use crate::icon_pack_registry::{BUILTIN, IconPackRegistry};
 use crate::language_addons::LanguageAddons;
 use crate::theme::ThemeCatalog;
 use creso_core::{AppConfig, AppMetadata, SplitTree, TabManager, WindowSession};
@@ -117,7 +117,7 @@ impl CresoWorkspace {
             installed_languages: cx.global::<LanguageAddons>().installed(),
             window_id,
             metadata,
-            icon_packs: std::sync::Arc::new(IconPackRegistry::builtin()),
+            icon_packs: std::sync::Arc::new(IconPackRegistry::builtin(BUILTIN)),
             _window_subscriptions: window_subscriptions,
             agent_fullscreen_open: false,
             agent_layout: None,

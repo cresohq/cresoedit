@@ -18,14 +18,6 @@ use gpui_kit::{BorrowAppContext, Context, Div, ParentElement, PromptLevel, Style
 use std::fmt::Write as _;
 use std::sync::Arc;
 
-impl AgentSessionState {
-    pub(super) fn send_blocked(&self) -> bool {
-        self.rewinding
-            || !self.pending_image_pastes.is_empty()
-            || self.target.as_ref().is_some_and(|t| t.location().is_err())
-    }
-}
-
 pub(super) fn pick_target(
     ws: &CresoWorkspace,
     provider: ProviderId,

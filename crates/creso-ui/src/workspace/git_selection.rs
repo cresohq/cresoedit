@@ -14,22 +14,6 @@ use crate::actions::{
 };
 use crate::git_panel::{ChangeBucket, GitChangeKey, PendingDiscard};
 
-impl ChangeBucket {
-    /// Only files shown under this header. Submodules have their own group.
-    pub(crate) fn stage_paths(self, summary: &RepoSummary) -> Vec<String> {
-        let entries = match self {
-            Self::Unstaged => &summary.unstaged,
-            Self::Untracked => &summary.untracked,
-            Self::Staged | Self::Conflicted => return Vec::new(),
-        };
-        entries
-            .iter()
-            .filter(|entry| !entry.is_submodule)
-            .map(|entry| entry.path.clone())
-            .collect()
-    }
-}
-
 /// Instantly moves matching unstaged/untracked entries into `staged` so the Changes list
 /// updates before `git add` finishes. A later status refresh reconciles the real index.
 pub(super) fn optimistically_stage_paths(summary: &mut RepoSummary, paths: &[String]) {

@@ -6,7 +6,7 @@ use crate::actions::{
     TogglePreviewTabs, ToggleTabCloseButton, ToggleTabIcons,
 };
 use crate::app_state;
-use crate::icon_pack_registry::IconPackRegistry;
+use crate::icon_pack_registry::{BUILTIN, IconPackRegistry};
 use crate::language_addons::LanguageAddons;
 use crate::modals::ActiveModal;
 use crate::settings_modal::{SettingsCategory, SettingsModalState, SkillSettings};
@@ -25,7 +25,9 @@ impl CresoWorkspace {
         cx.spawn_in(window, async |this, cx| {
             let loaded = cx
                 .background_executor()
-                .spawn(async { IconPackRegistry::load_user_packs(&pack_directory("icon-packs")) })
+                .spawn(async {
+                    IconPackRegistry::load_user_packs(&pack_directory("icon-packs"), BUILTIN)
+                })
                 .await;
             match loaded {
                 Ok(packs) => {

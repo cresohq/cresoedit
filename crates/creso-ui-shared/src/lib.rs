@@ -1,0 +1,35 @@
+//! Actions, presentation helpers, and shared UI state for CresoEdit.
+#![cfg_attr(
+    test,
+    expect(
+        clippy::disallowed_methods,
+        reason = "tests may block on files and processes"
+    )
+)]
+
+pub mod actions;
+pub mod agent_profiles;
+pub mod background_task;
+pub mod clock_format;
+pub mod documentation;
+pub mod drag;
+pub mod file_find;
+pub mod file_icon_view;
+pub mod gh_status;
+pub mod icon_pack_registry;
+pub mod input_history;
+pub mod markdown_urls;
+pub mod search_history;
+pub mod selectable_markdown;
+pub mod view_helpers;
+
+/// Traces a render under `creso_render` in debug builds.
+#[macro_export]
+macro_rules! render_span {
+    ($name:literal) => {
+        #[cfg(debug_assertions)]
+        let _render_span = tracing::trace_span!(target: "creso_render", $name).entered();
+    };
+}
+
+pub mod user_error;

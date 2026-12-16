@@ -33,10 +33,6 @@ use creso_extensions::editors::ExtensionEditors;
 use creso_extensions::session::SessionRegistry;
 use gpui_kit::{App, AppContext as _, Context, Entity, Subscription, Window};
 
-pub(crate) use actions::{
-    CUSTOM_EDITOR_CONTEXT, GridCopy, GridCut, GridEscape, GridGoTo, GridPaste, GridRedo,
-    GridSelectAll, GridShiftTab, GridTab, GridUndo,
-};
 pub(crate) use queue::SaveTarget;
 pub(crate) use view::{CustomEditorEvent, CustomEditorView};
 

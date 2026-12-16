@@ -3,7 +3,7 @@
 //! [`SidebarView`] draws the frame and the tab switcher from a pushed [`SidebarChrome`] and never
 //! reads the workspace, so it is rebuilt only when what it shows changes. The Explorer is a
 //! [`FilesView`] drawn from a pushed [`ExplorerModel`], the Git tab a [`GitPanelView`] drawn
-//! from a pushed [`GitPanelModel`], the Outline an [`OutlineView`] drawn from a pushed
+//! from a pushed [`GitPanelModel`](crate::git_panel::model::GitPanelModel), the Outline an [`OutlineView`] drawn from a pushed
 //! [`crate::sidebar::OutlineSource`], and extension panels render their own
 //! [`crate::extension_panel::ExtensionPanel`] directly as cached views; the other tabs are a
 //! cached [`SidebarBodyView`] that still renders through the workspace and is rebuilt when it
@@ -25,8 +25,7 @@ use creso_extensions::ExtensionIcon;
 
 use super::chrome::SidebarChrome;
 use crate::extension_panel::ExtensionPanel;
-use crate::git_panel::model::GitPanelModel;
-use crate::git_panel::{GitPanelView, SidebarTab};
+use crate::git_panel::{GitPanelView, SidebarTab, git_panel_model, sidebar_host};
 use crate::pilot::{PilotHub, PilotIndicator, PilotProject};
 use crate::sidebar::{ExplorerModel, FilesView, OutlineView};
 use crate::window_chrome::{has_traffic_lights, left_panel_drag_strip};
@@ -60,7 +59,7 @@ impl SidebarView {
             workspace: workspace.clone(),
         });
         let files = cx.new(|cx| FilesView::new(workspace.clone(), cx.weak_entity()));
-        let git = cx.new(|_| GitPanelView::new(workspace.clone()));
+        let git = cx.new(|_| GitPanelView::new(sidebar_host(workspace.clone())));
         let outline = cx.new(|_| OutlineView::new(workspace.clone()));
         cx.new(|_| Self {
             workspace,
@@ -81,7 +80,8 @@ impl SidebarView {
             indicator.clone()
         } else {
             let workspace = self.workspace.clone();
-            let indicator = cx.new(|_| PilotIndicator::new(workspace));
+            let host = crate::pilot::window_actions(workspace);
+            let indicator = cx.new(|_| PilotIndicator::new(host));
             self.pilot = Some(indicator.clone());
             cx.notify();
             indicator
@@ -113,7 +113,7 @@ impl SidebarView {
         let chrome = SidebarChrome::from_workspace(ws);
         // Only the shown tab needs its model; switching to a tab notifies and syncs it.
         let explorer = (chrome.tab == SidebarTab::Files).then(|| ExplorerModel::from_workspace(ws));
-        let git = (chrome.tab == SidebarTab::Git).then(|| GitPanelModel::from_workspace(ws));
+        let git = (chrome.tab == SidebarTab::Git).then(|| git_panel_model(ws));
         // The Outline gets a source only while it is visible; hiding it drops its data and its
         // editor observation, so a closed Outline costs nothing.
         let outline = (chrome.tab == SidebarTab::Outline && ws.config.sidebar_visible)

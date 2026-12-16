@@ -1,85 +1,30 @@
-//! Creso Pilot in the UI: one runner entity per project ([`PilotProject`]), the Pilot view of
-//! the fullscreen AI workspace, and the sidebar indicator.
+//! Workspace wiring for Pilot views.
 
-mod actions;
-mod archive;
-mod availability;
-mod chat_start;
-mod choices;
-mod follow;
-mod indicator;
-mod label_choices;
-mod label_picker;
-mod manual_test_text;
-mod models;
-mod ops;
-pub(crate) mod project;
-pub(crate) mod remote;
-mod restore;
-mod retry;
-pub(crate) mod save_queue;
-mod settings_render;
-pub(crate) mod thinking_menu;
-mod view;
-mod view_archive;
-mod view_manual_tests;
-mod view_sections;
-mod view_settings;
+pub(crate) mod automation;
 
-use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use creso_ui_pilot::{WindowAction, WindowActions};
+use gpui_kit::WeakEntity;
 
-use gpui_kit::{App, AppContext as _, BorrowAppContext, Entity, Global};
+use crate::workspace::{CresoWorkspace, pull_requests};
 
-pub(crate) use choices::ModelChoice;
-pub(crate) use follow::Follow;
-pub(crate) use indicator::PilotIndicator;
-pub(crate) use models::ModelCatalog;
-pub(crate) use project::PilotProject;
-pub(crate) use restore::chat_cwd_restore;
-pub(crate) use settings_render::{account_label, docs_button};
-pub(crate) use view::PilotView;
-pub(crate) use view_settings::block_reason;
+pub(crate) use creso_ui_pilot::pilot::{
+    Follow, ModelCatalog, ModelChoice, PilotHub, PilotIndicator, PilotProject, PilotView, remote,
+};
 
-/// Pilot runners by project. Only contains projects whose Pilot view was opened.
-#[derive(Default)]
-pub(crate) struct PilotHub {
-    projects: HashMap<PathBuf, Entity<PilotProject>>,
-}
-
-impl Global for PilotHub {}
-
-impl PilotHub {
-    /// The project's runner, created on first use.
-    pub(crate) fn project(project: &Path, cx: &mut App) -> Entity<PilotProject> {
-        if let Some(existing) = Self::get(project, cx) {
-            return existing;
-        }
-        let entity = cx.new(|_| PilotProject::new(project.to_path_buf()));
-        if !cx.has_global::<Self>() {
-            cx.set_global(Self::default());
-        }
-        cx.update_global::<Self, _>(|hub, _| {
-            hub.projects.insert(project.to_path_buf(), entity.clone());
+pub(crate) fn window_actions(workspace: WeakEntity<CresoWorkspace>) -> WindowActions {
+    WindowActions::new(move |action, window, cx| {
+        let _ = workspace.update(cx, |ws, cx| match action {
+            WindowAction::OpenPilot => pull_requests::open_pilot_view(ws, window, cx),
+            WindowAction::OpenFile(path) => {
+                ws.open_paths_async(vec![path], window, cx);
+                ws.agent_fullscreen_open = false;
+                cx.notify();
+            }
+            WindowAction::ShowChat(local_id) => {
+                pull_requests::show_agent_chat(ws, local_id, window, cx);
+            }
+            WindowAction::InstallGitHubCli => pull_requests::install_gh_cli(window, cx),
+            WindowAction::SignInToGitHub => pull_requests::run_gh_auth_login(ws, window, cx),
         });
-        entity
-    }
-
-    /// The project's runner if it exists.
-    pub(crate) fn get(project: &Path, cx: &App) -> Option<Entity<PilotProject>> {
-        cx.try_global::<Self>()?.projects.get(project).cloned()
-    }
-
-    /// What a window view following `current` does now that the window shows `project`
-    /// (see [`follow::follow_runner`]). Never creates a runner.
-    pub(crate) fn follow(
-        project: &Path,
-        current: Option<&Entity<PilotProject>>,
-        cx: &App,
-    ) -> Follow<Entity<PilotProject>> {
-        cx.try_global::<Self>().map_or_else(
-            || follow::follow_runner(&HashMap::new(), project, current),
-            |hub| follow::follow_runner(&hub.projects, project, current),
-        )
-    }
+    })
 }

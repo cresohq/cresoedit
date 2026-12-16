@@ -6,12 +6,12 @@
 mod bridge;
 mod picker;
 mod picker_view;
-mod run_state;
 
 use std::path::{Path, PathBuf};
 
 use creso_projects::ProjectTask;
 use creso_projects::tasks::{load_tasks, save_tasks};
+use creso_ui_terminal::TaskRun;
 use gpui_kit::Context;
 
 pub(crate) use bridge::{
@@ -20,7 +20,6 @@ pub(crate) use bridge::{
     run_command_in_terminal,
 };
 pub(crate) use picker::{TaskPicker, TaskPickerEvent};
-pub(crate) use run_state::{TaskRun, TaskTabState, task_tab_label};
 
 /// Loading state of the current project's task list.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]

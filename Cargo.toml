@@ -18,6 +18,12 @@ members = [
     "crates/creso-ssh",
     "crates/creso-workbook",
     "crates/creso-ui",
+    "crates/creso-ui-agents",
+    "crates/creso-ui-extensions",
+    "crates/creso-ui-git",
+    "crates/creso-ui-pilot",
+    "crates/creso-ui-shared",
+    "crates/creso-ui-terminal",
     "crates/creso-app",
     "extensions/joplin",
     "extensions/color-picker",
@@ -60,6 +66,12 @@ creso-media = { path = "crates/creso-media" }
 creso-ssh = { path = "crates/creso-ssh" }
 creso-workbook = { path = "crates/creso-workbook" }
 creso-ui = { path = "crates/creso-ui" }
+creso-ui-agents = { path = "crates/creso-ui-agents" }
+creso-ui-extensions = { path = "crates/creso-ui-extensions" }
+creso-ui-git = { path = "crates/creso-ui-git" }
+creso-ui-pilot = { path = "crates/creso-ui-pilot" }
+creso-ui-shared = { path = "crates/creso-ui-shared" }
+creso-ui-terminal = { path = "crates/creso-ui-terminal" }
 
 # Without default features: the defaults also enable `gpui-pre` (pulling in the unused upstream
 # `gpui` engine alongside `gpui-fast`). `web-threads` (also a default) only matters for wasm.

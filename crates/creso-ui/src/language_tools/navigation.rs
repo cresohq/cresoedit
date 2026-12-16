@@ -23,7 +23,7 @@ use creso_core::DocumentId;
 use creso_extension_api::language::Locations;
 use creso_extensions::language_tools::{Navigation, PositionRequest};
 use gpui_kit::component::input::Rope;
-use gpui_kit::{Action, AnyElement, App, Context, Entity, IntoElement as _, Subscription, Task};
+use gpui_kit::{AnyElement, App, Context, Entity, IntoElement as _, Subscription, Task};
 
 pub(crate) use self::find_references::on_find_references;
 pub(crate) use self::references_view::ReferencesView;
@@ -32,15 +32,7 @@ use self::rename_view::{RenameInput, RenamePreview};
 use super::worker::Command;
 use crate::workspace::CresoWorkspace;
 
-/// Lists the references of the symbol at the cursor.
-#[derive(Action, Clone, Default, PartialEq, Eq)]
-#[action(namespace = creso, no_json)]
-pub(crate) struct FindReferences;
-
-/// Renames the symbol at the cursor across files.
-#[derive(Action, Clone, Default, PartialEq, Eq)]
-#[action(namespace = creso, no_json)]
-pub(crate) struct RenameSymbol;
+pub(crate) use creso_ui_shared::actions::{FindReferences, RenameSymbol};
 
 /// The answer to a definitions or references request.
 pub(crate) type LocateReply = async_channel::Receiver<Result<Option<Locations>, String>>;

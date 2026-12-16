@@ -78,7 +78,7 @@ impl CresoWorkspace {
                                     encoding: TextEncoding::Utf8,
                                     state: None,
                                     image: Some(image),
-                                    _subscription: None,
+                                    conflict_subscription: None,
                                 });
                             } else {
                                 ws.set_error(format!("Could not decode image diff for {rel_path}"));
@@ -123,7 +123,7 @@ impl CresoWorkspace {
                                 encoding,
                                 state: Some(state),
                                 image: None,
-                                _subscription: None,
+                                conflict_subscription: None,
                             });
                         }
                         Err(err) => ws.set_error(format!("Could not parse diff: {err}")),
@@ -196,7 +196,7 @@ impl CresoWorkspace {
                                 encoding: decoded.encoding,
                                 state: Some(state),
                                 image: None,
-                                _subscription: Some(subscription),
+                                conflict_subscription: Some(subscription),
                             });
                             cx.notify();
                         }
@@ -668,7 +668,7 @@ impl CresoWorkspace {
                                 encoding: TextEncoding::Utf8,
                                 state: Some(state),
                                 image: None,
-                                _subscription: None,
+                                conflict_subscription: None,
                             });
                         }
                         Err(err) => ws.set_error(format!("Could not parse commit diff: {err}")),

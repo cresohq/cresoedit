@@ -1,0 +1,107 @@
+//! App services used by the agent session registry.
+
+use std::collections::HashSet;
+use std::path::Path;
+
+use creso_agents::{CwdRestore, LocalSessionId, SessionLaunchSpec};
+use creso_core::AppConfig;
+use creso_remote::PilotControl;
+use gpui_kit::{App, Global};
+
+use crate::agent_registry::desktop::DesktopUpdateBatch;
+use crate::agent_registry::{EphemeralResult, TurnActivity};
+
+type LaunchEnvironment = fn(&App, &Path, &[(String, String)]) -> Vec<(String, String)>;
+type AttachMcp = fn(&mut SessionLaunchSpec, &Path, &Path, &str, &App) -> SessionMcp;
+
+/// The MCP servers a session was started with, as shown in the agent panel.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SessionMcp {
+    /// External server labels.
+    pub labels: Vec<String>,
+    /// Fingerprint of the attached servers, or zero when there are none.
+    pub fingerprint: u64,
+    /// Whether CresoEdit's built-in MCP server was attached.
+    pub builtin_attached: bool,
+}
+
+/// How a registry action interacts with a window's queued-prompt editor.
+#[derive(Debug, Clone, Copy)]
+pub enum QueueEdit {
+    Check { resume_queue: bool },
+    Discard,
+}
+
+/// App-provided services for desktop windows, chat launches, and optional integrations.
+#[derive(Debug, Clone, Copy)]
+pub struct AgentHost {
+    pub config: fn(&App) -> Option<&AppConfig>,
+    pub launch_environment: LaunchEnvironment,
+    pub attach_mcp: AttachMcp,
+    pub revoke_chat: fn(&Path, &str, &App),
+    pub restore_cwd: fn(&Path, &Path, &str, &App) -> Option<CwdRestore>,
+    pub pilot_control: fn(&Path, PilotControl, &mut App),
+    pub sync_remote_workspaces: fn(bool, &mut App),
+    pub record_turn_activity: fn(TurnActivity, &Path, &mut App),
+    pub notify_desktop_agents_batch: fn(&Path, DesktopUpdateBatch, &mut App),
+    pub tick_desktop_clocks: fn(&mut App),
+    pub reconcile_window_selections: fn(&HashSet<u64>, Vec<String>, &mut App),
+    pub cli_notice: fn(bool, &str, &mut App),
+    pub notify_all_windows: fn(&mut App),
+    pub ephemeral_result: fn(u64, LocalSessionId, EphemeralResult, &mut App),
+    pub update_queue_edit: fn(&Path, &str, u64, QueueEdit, &mut App) -> bool,
+    pub refresh_git: fn(&Path, &mut App) -> bool,
+    pub select_chat: fn(&Path, &str, &mut App),
+    pub pin_timeline: fn(&Path, &str, &mut App),
+}
+
+impl Global for AgentHost {}
+
+impl AgentHost {
+    /// Reads the app integration when installed.
+    pub fn get(cx: &App) -> Option<Self> {
+        cx.try_global::<Self>().copied()
+    }
+}
+
+pub(crate) fn attach(
+    spec: &mut SessionLaunchSpec,
+    project: &Path,
+    run_cwd: &Path,
+    chat_id: &str,
+    cx: &App,
+) -> SessionMcp {
+    AgentHost::get(cx).map_or_else(SessionMcp::default, |host| {
+        (host.attach_mcp)(spec, project, run_cwd, chat_id, cx)
+    })
+}
+
+pub(crate) fn revoke_chat(project: &Path, chat_id: &str, cx: &App) {
+    if let Some(host) = AgentHost::get(cx) {
+        (host.revoke_chat)(project, chat_id, cx);
+    }
+}
+
+pub(crate) fn chat_cwd_restore(
+    project: &Path,
+    run_cwd: &Path,
+    chat_title: &str,
+    cx: &App,
+) -> Option<CwdRestore> {
+    AgentHost::get(cx).and_then(|host| (host.restore_cwd)(project, run_cwd, chat_title, cx))
+}
+
+pub(crate) fn agent_launch_env(
+    cx: &App,
+    cwd: &Path,
+    own: &[(String, String)],
+) -> Vec<(String, String)> {
+    AgentHost::get(cx).map_or_else(
+        || own.to_vec(),
+        |host| (host.launch_environment)(cx, cwd, own),
+    )
+}
+
+pub(crate) fn config(cx: &App) -> Option<&AppConfig> {
+    AgentHost::get(cx).and_then(|host| (host.config)(cx))
+}

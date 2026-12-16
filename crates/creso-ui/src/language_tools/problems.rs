@@ -8,17 +8,14 @@ use std::sync::Arc;
 use creso_core::DocumentId;
 use creso_extension_api::language::Severity;
 use gpui_kit::component::input::RopeExt as _;
-use gpui_kit::{Action, AppContext as _, Context, Window};
+use gpui_kit::{AppContext as _, Context, Window};
 
 use super::problems_view::ProblemsEvent;
 pub(crate) use super::problems_view::ProblemsView;
 use crate::modals::ActiveModal;
 use crate::workspace::CresoWorkspace;
 
-/// Opens the Problems list.
-#[derive(Action, Clone, Default, PartialEq, Eq)]
-#[action(namespace = creso, no_json)]
-pub(crate) struct ShowProblems;
+pub(crate) use creso_ui_shared::actions::ShowProblems;
 
 /// One problem in the list.
 #[derive(Debug, Clone, PartialEq, Eq)]

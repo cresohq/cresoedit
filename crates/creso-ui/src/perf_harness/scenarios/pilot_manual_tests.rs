@@ -40,7 +40,7 @@ fn pilot_manual_tests_can_be_selected_and_copied(cx: &mut TestAppContext) {
     let Some(pilot) = pilot else {
         panic!("the shortcut did not open Creso Pilot");
     };
-    let path = cx.read(|cx| pilot.read(cx).store.manual_tests_path());
+    let path = cx.read(|cx| pilot.read(cx).manual_tests_path());
     // `boot` checked that this is the sandbox HOME.
     #[expect(clippy::disallowed_methods, reason = "test setup in the sandbox HOME")]
     let written = path
@@ -98,7 +98,7 @@ fn pilot_manual_tests_can_be_selected_and_copied(cx: &mut TestAppContext) {
     );
 
     let entries = window_cx.read(|cx| {
-        let list = &pilot.read(cx).manual_tests;
+        let list = pilot.read(cx).manual_tests();
         list.entries.iter().map(|e| e.tested).collect::<Vec<_>>()
     });
     assert_eq!(entries, [false, true], "selecting text changed the list");

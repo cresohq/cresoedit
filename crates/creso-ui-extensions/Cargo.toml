@@ -1,0 +1,22 @@
+[package]
+name = "creso-ui-extensions"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+test-support = []
+
+[dependencies]
+async-channel.workspace = true
+creso-extension-api.workspace = true
+creso-extensions.workspace = true
+creso-ui-shared.workspace = true
+gpui-kit.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
