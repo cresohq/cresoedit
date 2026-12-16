@@ -28,6 +28,7 @@ scenarios marked ² only in `perf-baseline-linux.json`.
 | `typing_with_extension_button` | Types with a contributed toolbar button and its label visible; compared with `typing_single_pane` |
 | `typing_unused_extension` | Installs Tables, checks that no editor session starts and compares with plain typing |
 | `typing_status_extension` | Types while the SDK counter refreshes its visible status once per character |
+| `scrolling_extension_panel` | Scrolls a panel contributed by an extension |
 | `scrolling_extension_grid` | Scrolls ten pages of 64 rows in a CSV tab |
 | `editing_extension_grid` | Moves down and commits two characters in each of ten cells |
 | `scrolling_a_hex_editor` ¹ | Scrolls ten pages of 64 rows in the Hex Editor |
@@ -101,8 +102,10 @@ The check runs against debug builds of the extensions, like the render-count sce
 
 ## Workspace rendering
 
-The starting coordinator has 35 fields and inherent implementations in 117 UI
-source files. `scripts/check-workspace-structure.py` checks both counts.
+The [workspace structure check](../scripts/check-workspace-structure.py) limits
+both the number of fields in `CresoWorkspace` and the number of UI source files
+with inherent implementations. Run `python3 -I scripts/check-workspace-structure.py`
+to see each current count and its limit.
 
 Debug builds collect render counts when `RUST_LOG=creso_render=trace` is set
 (`CRESO_LOG` takes precedence). Each active one-second window produces a
