@@ -226,7 +226,7 @@ def footprint_mib(pids: list[int]) -> float | None:
     if not pids:
         return None
     try:
-        sizes = physical_footprints(set(pids))
+        sizes = physical_footprints(set(pids), require_success=True)
         if any(type(sizes.get(pid)) is not int or sizes[pid] <= 0 for pid in pids):
             return None
         return sum(sizes[pid] for pid in pids) / 2**20
@@ -426,7 +426,7 @@ def editor_processes(
     return roots, [processes[pid] for pid in sorted(members)]
 
 
-def physical_footprints(pids: set[int]) -> dict[int, int]:
+def physical_footprints(pids: set[int], *, require_success: bool = False) -> dict[int, int]:
     if not pids:
         return {}
     with tempfile.TemporaryDirectory(prefix="bench-footprint-") as work:
@@ -435,8 +435,8 @@ def physical_footprints(pids: set[int]) -> dict[int, int]:
         for pid in sorted(pids):
             args.extend(["-p", str(pid)])
         out = subprocess.run(args, capture_output=True, text=True, timeout=30)
-        if out.returncode or not path.is_file():
-            raise RuntimeError(out.stderr.strip() or "footprint did not produce JSON")
+        if (require_success and out.returncode) or not path.is_file():
+            raise RuntimeError((out.stderr or "").strip() or "footprint failed or produced no JSON")
         # A process can exit during sampling while the remaining PIDs still produce data.
         data = json.loads(path.read_text())
     return {

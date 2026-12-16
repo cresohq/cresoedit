@@ -105,6 +105,9 @@ class AttachTests(unittest.TestCase):
 
             with patch("subprocess.run", side_effect=capture):
                 self.assertEqual(bench["footprint_mib"](pids), expected)
+                if status:
+                    # Attach can still report complete samples for other editors.
+                    self.assertEqual(bench["physical_footprints"]({2, 3}), {2: 1048576})
 
     def test_footprint_reads_kernel_physical_counter(self):
         fixture = {
