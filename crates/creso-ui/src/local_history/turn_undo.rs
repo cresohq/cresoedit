@@ -4,12 +4,14 @@
 use std::sync::Arc;
 
 use creso_agents::{ChatMessageRole, LocalSessionId};
-use creso_history::{RevertOutcome, TurnRef};
+use creso_history::{HistoryStore, RevertOutcome, TurnRef};
 use gpui_kit::{Context, PromptLevel, Window};
 
 use super::LocalHistory;
-use super::format::{describe_conflicts, describe_undo_plan, undo_summary};
+use super::format::{describe_undo_plan, undo_summary};
+use super::turn_undo_modal::{TurnUndoModal, modal_title_for_preview};
 use crate::agent_registry::AgentRegistry;
+use crate::modals::ActiveModal;
 use crate::workspace::CresoWorkspace;
 
 impl CresoWorkspace {
@@ -53,36 +55,28 @@ impl CresoWorkspace {
                     return;
                 }
             };
-            if plan.file_count() == 0 {
-                let _ = this.update_in(cx, |ws, window, cx| {
-                    if plan.conflicts().is_empty() {
-                        ws.set_info("No recorded file changes to undo for this message.");
-                    } else {
-                        let notice = window.prompt(
-                            PromptLevel::Warning,
-                            "These changes cannot be undone automatically",
-                            Some(&describe_conflicts(plan.conflicts())),
-                            &["OK"],
-                            cx,
-                        );
-                        cx.spawn(async move |_, _| {
-                            let _ = notice.await;
-                        })
-                        .detach();
-                    }
+            if plan.file_count() == 0 && plan.conflicts().is_empty() {
+                let _ = this.update(cx, |ws, cx| {
+                    ws.set_info("No recorded file changes to undo for this message.");
                     cx.notify();
                 });
                 return;
             }
+            if !plan.conflicts().is_empty() {
+                let _ = this.update_in(cx, |ws, window, cx| {
+                    let focus_handle = cx.focus_handle();
+                    let modal = TurnUndoModal::preview(local_id, plan, store, focus_handle.clone());
+                    ws.present_modal(
+                        ActiveModal::TurnUndo(Box::new(modal)),
+                        Some(focus_handle),
+                        window,
+                        cx,
+                    );
+                });
+                return;
+            }
             let Ok(answer) = this.update_in(cx, |_, window, cx| {
-                let title = if plan.file_count() == 1 {
-                    String::from("Undo this message's changes in 1 file?")
-                } else {
-                    format!(
-                        "Undo this message's changes in {} files?",
-                        plan.file_count()
-                    )
-                };
+                let title = modal_title_for_preview(plan.file_count());
                 window.prompt(
                     PromptLevel::Warning,
                     &title,
@@ -99,49 +93,56 @@ impl CresoWorkspace {
             let Ok(protected) = this.update(cx, |ws, _| ws.rewind_protected_paths()) else {
                 return;
             };
+            let apply_store = Arc::clone(&store);
             let outcome = executor
-                .spawn(async move { store.apply_revert(plan, &protected) })
+                .spawn(async move { apply_store.apply_revert(plan, &protected) })
                 .await;
             let _ = this.update_in(cx, |ws, window, cx| {
-                ws.finish_turn_undo(local_id, &outcome, window, cx);
+                ws.finish_turn_undo(local_id, store, &outcome, window, cx);
             });
         })
         .detach();
     }
 
-    fn finish_turn_undo(
+    pub(super) fn finish_turn_undo(
         &mut self,
         local_id: LocalSessionId,
+        store: Arc<HistoryStore>,
         outcome: &RevertOutcome,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
         let summary = undo_summary(outcome);
-        let cwd = self.bound_agent_cwd(cx);
-        let noted = AgentRegistry::with_session_mut(&cwd, local_id, true, cx, |session| {
+        let cwd = store.root();
+        let noted = AgentRegistry::with_session_mut(cwd, local_id, true, cx, |session| {
             session.push_message(ChatMessageRole::System, summary.clone(), Vec::new(), false);
         });
         if noted.is_some() {
-            AgentRegistry::persist_live_session(&cwd, local_id, cx);
+            AgentRegistry::persist_live_session(cwd, local_id, cx);
         }
         if !outcome.restored.is_empty() {
             self.refresh_git_async(window, cx);
         }
         if outcome.late_conflicts.is_empty() {
+            if matches!(self.modal.active, Some(ActiveModal::TurnUndo(_))) {
+                self.modal.active = None;
+                self.dismiss_modal(window, cx);
+            }
             self.set_info(summary);
         } else {
             self.set_error(summary);
-            let notice = window.prompt(
-                PromptLevel::Warning,
-                "Some files changed during the undo",
-                Some(&describe_conflicts(&outcome.late_conflicts)),
-                &["OK"],
+            let focus_handle = cx.focus_handle();
+            let modal = TurnUndoModal::late_conflicts(
+                store,
+                outcome.late_conflicts.clone(),
+                focus_handle.clone(),
+            );
+            self.present_modal(
+                ActiveModal::TurnUndo(Box::new(modal)),
+                Some(focus_handle),
+                window,
                 cx,
             );
-            cx.spawn(async move |_, _| {
-                let _ = notice.await;
-            })
-            .detach();
         }
         cx.notify();
     }

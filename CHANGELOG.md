@@ -6,6 +6,12 @@ bullets on what users will notice most, above the detailed entries (after an
 optional note from the maintainer). The GitHub release notes and the release
 announcement start with these bullets.
 
+## Unreleased
+
+### Agents
+
+- Improved: When undoing an agent turn's file changes hits conflicts, CresoEdit now shows a scrollable modal with an **Open Local History** action on each skipped file and returns to the modal after closing or restoring so you can step through multiple conflicted files without losing the list.
+
 ## 3.3.0
 
 ### Highlights

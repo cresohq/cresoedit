@@ -1,14 +1,15 @@
 //! Local History dialog: every recorded version of a file, who changed it, a diff against the
 //! current file, and restoring a version.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::SystemTime;
 
 use creso_history::{HistoryStore, TimelineEntry};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::diff::{Diff, DiffFile, DiffMode, DiffState};
-use gpui_kit::component::{ActiveTheme, Sizable};
+use gpui_kit::component::{ActiveTheme, Disableable as _, Sizable};
 use gpui_kit::{
     AppContext, Context, Entity, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent,
     ParentElement, PromptLevel, ScrollHandle, StatefulInteractiveElement, Styled, Window, div, px,
@@ -17,6 +18,7 @@ use jiff::tz::TimeZone;
 
 use super::LocalHistory;
 use super::format::{entry_stats, entry_time, entry_title};
+use super::turn_undo_modal::TurnUndoModal;
 use crate::modals::{ActiveModal, modal_card};
 use crate::workspace::CresoWorkspace;
 
@@ -24,8 +26,21 @@ use crate::workspace::CresoWorkspace;
 const TIMELINE_LIMIT: usize = 300;
 const LIST_HEIGHT: f32 = 520.0;
 
+static NEXT_HISTORY_MODAL_ID: AtomicU64 = AtomicU64::new(1);
+
+fn next_history_modal_id() -> u64 {
+    NEXT_HISTORY_MODAL_ID.fetch_add(1, Ordering::Relaxed)
+}
+
+/// Stashed turn-undo modal to return to after closing or restoring in Local History.
+struct TurnUndoReturn {
+    modal: TurnUndoModal,
+    conflict_rel_path: PathBuf,
+}
+
 /// State of the open Local History dialog.
 pub(crate) struct LocalHistoryModal {
+    id: u64,
     path: PathBuf,
     file_name: String,
     store: Arc<HistoryStore>,
@@ -34,6 +49,8 @@ pub(crate) struct LocalHistoryModal {
     pub(crate) scroll: ScrollHandle,
     pub(crate) focus_handle: FocusHandle,
     preview: Preview,
+    restoring: bool,
+    return_to: Option<TurnUndoReturn>,
 }
 
 enum Preview {
@@ -53,6 +70,11 @@ impl Preview {
 impl LocalHistoryModal {
     pub(crate) const fn len(&self) -> usize {
         self.entries.len()
+    }
+
+    /// Whether closing or restoring in this dialog returns to a turn-undo modal.
+    pub(crate) const fn has_return_target(&self) -> bool {
+        self.return_to.is_some()
     }
 
     fn selected(&self) -> Option<&TimelineEntry> {
@@ -95,50 +117,182 @@ impl CresoWorkspace {
                 .spawn(async move { reader.timeline(&lookup, TIMELINE_LIMIT) })
                 .await;
             let _ = this.update_in(cx, |ws, window, cx| {
-                let file_name = path
-                    .file_name()
-                    .map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned());
+                let file_name = file_display_name(&path);
                 match entries {
                     Ok(entries) if !entries.is_empty() => {
-                        let focus_handle = cx.focus_handle();
-                        let modal = LocalHistoryModal {
-                            path,
-                            file_name,
-                            store,
-                            entries,
-                            selected_index: 0,
-                            scroll: ScrollHandle::new(),
-                            focus_handle: focus_handle.clone(),
-                            preview: Preview::Note(u64::MAX, String::new()),
-                        };
-                        ws.present_modal(
-                            ActiveModal::LocalHistory(Box::new(modal)),
-                            Some(focus_handle),
-                            window,
-                            cx,
+                        ws.present_local_history_modal(
+                            path, file_name, store, entries, None, window, cx,
                         );
-                        ws.load_local_history_preview(window, cx);
                     }
-                    Ok(_) => match ws
-                        .tabs
-                        .document_id_for_path(&path)
-                        .and_then(|id| ws.tabs.document(id))
-                        .map(creso_core::Document::encoding)
-                        .filter(|encoding| !encoding.is_utf8())
-                    {
-                        Some(encoding) => ws.set_info(format!(
-                            "Local history only records UTF-8 text files. {file_name} is {encoding}, so it has no versions."
-                        )),
-                        None => ws.set_info(format!(
-                            "No local history for {file_name} yet. Versions are recorded from now on whenever the file changes."
-                        )),
-                    },
+                    Ok(_) => ws.set_info(ws.empty_history_notice(&path, &file_name)),
                     Err(err) => ws.set_error(err.to_string()),
                 }
                 cx.notify();
             });
         })
         .detach();
+    }
+
+    /// Opens the Local History dialog for a conflicted file from the active turn-undo modal,
+    /// returning to that modal when closed or after a version is restored.
+    pub(super) fn show_local_history_for_turn_undo(
+        &mut self,
+        conflict_rel_path: PathBuf,
+        window: &Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(ActiveModal::TurnUndo(modal)) = &mut self.modal.active else {
+            return;
+        };
+        let Some((modal_id, request_id)) = modal.begin_loading_history(conflict_rel_path.clone())
+        else {
+            return;
+        };
+        let store = modal.store();
+        let abs_path = modal.conflict_abs_path(&conflict_rel_path);
+        cx.notify();
+
+        cx.spawn_in(window, async move |this, cx| {
+            let reader = Arc::clone(&store);
+            let lookup = abs_path.clone();
+            let entries = cx
+                .background_executor()
+                .spawn(async move { reader.timeline(&lookup, TIMELINE_LIMIT) })
+                .await;
+            let _ = this.update_in(cx, |ws, window, cx| {
+                let still_matching = matches!(
+                    &ws.modal.active,
+                    Some(ActiveModal::TurnUndo(turn_modal))
+                        if turn_modal.matches_history_request(modal_id, request_id)
+                );
+                if !still_matching {
+                    return;
+                }
+                let file_name = file_display_name(&abs_path);
+                match entries {
+                    Ok(entries) if !entries.is_empty() => {
+                        let return_to = match ws.modal.active.take() {
+                            Some(ActiveModal::TurnUndo(mut turn_modal)) => {
+                                turn_modal.clear_loading_history();
+                                Some(TurnUndoReturn {
+                                    modal: *turn_modal,
+                                    conflict_rel_path,
+                                })
+                            }
+                            other => {
+                                ws.modal.active = other;
+                                None
+                            }
+                        };
+                        ws.present_local_history_modal(
+                            abs_path, file_name, store, entries, return_to, window, cx,
+                        );
+                    }
+                    Ok(_) => {
+                        let notice = ws.empty_history_notice(&abs_path, &file_name);
+                        if let Some(ActiveModal::TurnUndo(turn_modal)) = &mut ws.modal.active {
+                            turn_modal.clear_loading_history();
+                            turn_modal.set_notice(Some(notice.clone()));
+                        }
+                        ws.set_info(notice);
+                    }
+                    Err(err) => {
+                        let notice = err.to_string();
+                        if let Some(ActiveModal::TurnUndo(turn_modal)) = &mut ws.modal.active {
+                            turn_modal.clear_loading_history();
+                            turn_modal.set_notice(Some(notice.clone()));
+                        }
+                        ws.set_error(notice);
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "modal construction passes the resolved path, display name, store, entries, optional return target, and GPUI handles"
+    )]
+    fn present_local_history_modal(
+        &mut self,
+        path: PathBuf,
+        file_name: String,
+        store: Arc<HistoryStore>,
+        entries: Vec<TimelineEntry>,
+        return_to: Option<TurnUndoReturn>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let focus_handle = cx.focus_handle();
+        let modal = LocalHistoryModal {
+            id: next_history_modal_id(),
+            path,
+            file_name,
+            store,
+            entries,
+            selected_index: 0,
+            scroll: ScrollHandle::new(),
+            focus_handle: focus_handle.clone(),
+            preview: Preview::Note(u64::MAX, String::new()),
+            restoring: false,
+            return_to,
+        };
+        self.present_modal(
+            ActiveModal::LocalHistory(Box::new(modal)),
+            Some(focus_handle),
+            window,
+            cx,
+        );
+        self.load_local_history_preview(window, cx);
+    }
+
+    /// Closes Local History, returning to its parent turn-undo modal when opened from one.
+    pub(crate) fn close_local_history_modal(
+        &mut self,
+        restored_in_history: bool,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let return_to = match &mut self.modal.active {
+            Some(ActiveModal::LocalHistory(modal)) => modal.return_to.take(),
+            _ => None,
+        };
+        if let Some(mut ret) = return_to {
+            if restored_in_history {
+                ret.modal.mark_restored(ret.conflict_rel_path);
+            }
+            let focus_handle = ret.modal.focus_handle();
+            self.present_modal(
+                ActiveModal::TurnUndo(Box::new(ret.modal)),
+                Some(focus_handle),
+                window,
+                cx,
+            );
+            return;
+        }
+        self.dismiss_modal(window, cx);
+    }
+
+    fn empty_history_notice(&self, path: &Path, file_name: &str) -> String {
+        self.tabs
+            .document_id_for_path(path)
+            .and_then(|id| self.tabs.document(id))
+            .map(creso_core::Document::encoding)
+            .filter(|encoding| !encoding.is_utf8())
+            .map_or_else(
+                || {
+                    format!(
+                        "No local history for {file_name} yet. Versions are recorded from now on whenever the file changes."
+                    )
+                },
+                |encoding| {
+                    format!(
+                        "Local history only records UTF-8 text files. {file_name} is {encoding}, so it has no versions."
+                    )
+                },
+            )
     }
 
     /// Opens the dialog for the active editor tab.
@@ -259,7 +413,7 @@ impl CresoWorkspace {
             "up" => self.select_local_history_entry(selected.saturating_sub(1), window, cx),
             "down" => self.select_local_history_entry(selected + 1, window, cx),
             "enter" => self.restore_selected_local_history(window, cx),
-            "escape" => self.dismiss_modal(window, cx),
+            "escape" => self.close_local_history_modal(false, window, cx),
             _ => return false,
         }
         cx.stop_propagation();
@@ -271,9 +425,18 @@ impl CresoWorkspace {
         let Some(modal) = self.local_history_modal() else {
             return;
         };
+        if modal.restoring {
+            return;
+        }
         let Some(entry) = modal.selected().cloned() else {
             return;
         };
+        modal.restoring = true;
+        let modal_id = modal.id;
+        let parent_turn_undo = modal
+            .return_to
+            .as_ref()
+            .map(|ret| (ret.modal.id(), ret.conflict_rel_path.clone()));
         let store = Arc::clone(&modal.store);
         let path = modal.path.clone();
         let file_name = modal.file_name.clone();
@@ -281,6 +444,7 @@ impl CresoWorkspace {
         let detail = format!(
             "{file_name} is replaced with the version from {when}. The current content stays in the local history."
         );
+        cx.notify();
         let answer = window.prompt(
             PromptLevel::Warning,
             "Restore this version?",
@@ -290,6 +454,14 @@ impl CresoWorkspace {
         );
         cx.spawn_in(window, async move |this, cx| {
             if !matches!(answer.await, Ok(1)) {
+                let _ = this.update(cx, |ws, cx| {
+                    if let Some(ActiveModal::LocalHistory(m)) = &mut ws.modal.active
+                        && m.id == modal_id
+                    {
+                        m.restoring = false;
+                        cx.notify();
+                    }
+                });
                 return;
             }
             let Ok(protected) = this.update(cx, |ws, _| ws.rewind_protected_paths()) else {
@@ -302,11 +474,30 @@ impl CresoWorkspace {
             let _ = this.update_in(cx, |ws, window, cx| {
                 match result {
                     Ok(_) => {
-                        ws.dismiss_modal(window, cx);
+                        match &mut ws.modal.active {
+                            Some(ActiveModal::LocalHistory(m)) if m.id == modal_id => {
+                                ws.close_local_history_modal(true, window, cx);
+                            }
+                            Some(ActiveModal::TurnUndo(turn_modal)) => {
+                                if let Some((parent_id, rel_path)) = parent_turn_undo
+                                    && turn_modal.id() == parent_id
+                                {
+                                    turn_modal.mark_restored(rel_path);
+                                }
+                            }
+                            _ => {}
+                        }
                         ws.set_info(format!("Restored {file_name} to the version from {when}."));
                         ws.refresh_git_async(window, cx);
                     }
-                    Err(err) => ws.set_error(format!("Could not restore {file_name}. {err}")),
+                    Err(err) => {
+                        if let Some(ActiveModal::LocalHistory(m)) = &mut ws.modal.active
+                            && m.id == modal_id
+                        {
+                            m.restoring = false;
+                        }
+                        ws.set_error(format!("Could not restore {file_name}. {err}"));
+                    }
                 }
                 cx.notify();
             });
@@ -358,8 +549,14 @@ impl CresoWorkspace {
             Preview::Note(_, note) => preview_note(note, cx),
         };
 
+        let returns_to_undo = modal.has_return_target();
+        let esc_hint = if returns_to_undo {
+            "Esc returns"
+        } else {
+            "Esc"
+        };
         let subtitle = format!(
-            "{} version(s) · compared with the current file · ↑↓ select · Enter restores · Esc",
+            "{} version(s) · compared with the current file · ↑↓ select · Enter restores · {esc_hint}",
             modal.len()
         );
         modal_card(
@@ -391,16 +588,21 @@ impl CresoWorkspace {
                     Button::new("local-history-close")
                         .small()
                         .ghost()
-                        .label("Close")
-                        .on_click(
-                            cx.listener(|this, _, window, cx| this.dismiss_modal(window, cx)),
-                        ),
+                        .label(if returns_to_undo { "Back" } else { "Close" })
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.close_local_history_modal(false, window, cx);
+                        })),
                 )
                 .child(
                     Button::new("local-history-restore")
                         .small()
                         .primary()
-                        .label("Restore This Version")
+                        .label(if modal.restoring {
+                            "Restoring…"
+                        } else {
+                            "Restore This Version"
+                        })
+                        .disabled(modal.restoring)
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.restore_selected_local_history(window, cx);
                         })),
@@ -454,6 +656,13 @@ impl CresoWorkspace {
                     .child(entry_title(entry)),
             )
     }
+}
+
+fn file_display_name(path: &Path) -> String {
+    path.file_name().map_or_else(
+        || path.display().to_string(),
+        |name| name.to_string_lossy().into_owned(),
+    )
 }
 
 fn preview_note(note: &str, cx: &Context<'_, CresoWorkspace>) -> gpui_kit::Div {
