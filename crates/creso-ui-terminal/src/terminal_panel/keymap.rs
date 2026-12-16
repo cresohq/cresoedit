@@ -6,25 +6,24 @@ pub(super) fn encode_terminal_key(
     alt: bool,
     shift: bool,
 ) -> Option<Vec<u8>> {
-    // Ctrl+A..Z control codes (`0x01..=0x1a`)
+    // AltGr (Ctrl+Alt on some layouts) produces a composed character that differs from `key`.
+    let is_altgr_text = control
+        && alt
+        && key_char.is_some_and(|ch| {
+            !ch.is_empty()
+                && ch != " "
+                && !ch.chars().any(char::is_control)
+                && !ch.eq_ignore_ascii_case(key)
+        });
     if control
-        && !alt
-        && key.len() == 1
-        && let Some(byte) = key.as_bytes().first().copied()
+        && !is_altgr_text
+        && let Some(ctrl_byte) = control_byte(key)
     {
-        let lower = byte.to_ascii_lowercase();
-        if lower.is_ascii_lowercase() {
-            return Some(vec![lower - b'a' + 1]);
-        }
-        if byte == b'[' {
-            return Some(vec![0x1b]);
-        }
-        if byte == b'\\' {
-            return Some(vec![0x1c]);
-        }
-        if byte == b']' {
-            return Some(vec![0x1d]);
-        }
+        return Some(if alt {
+            vec![0x1b, ctrl_byte]
+        } else {
+            vec![ctrl_byte]
+        });
     }
 
     if let Some(bytes) = encode_modified_navigation(key, control, alt, shift) {
@@ -108,83 +107,26 @@ fn encode_modified_navigation(key: &str, control: bool, alt: bool, shift: bool) 
     Some(out)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::encode_terminal_key;
-
-    #[test]
-    fn maps_terminal_navigation_and_editing_keys() {
-        for (key, shift, expected) in [
-            ("enter", false, b"\r".as_slice()),
-            ("backspace", false, b"\x7f"),
-            ("up", false, b"\x1b[A"),
-            ("delete", false, b"\x1b[3~"),
-            ("pageup", false, b"\x1b[5~"),
-            ("tab", false, b"\t"),
-            ("tab", true, b"\x1b[Z"),
-        ] {
-            let bytes = encode_terminal_key(key, None, false, false, shift);
-            assert_eq!(bytes.as_deref(), Some(expected));
-        }
+/// Maps a key pressed with `Ctrl` to its ASCII C0 control byte (`0x00..=0x1f`).
+fn control_byte(key: &str) -> Option<u8> {
+    if key == "space" {
+        return Some(0x00);
     }
-
-    #[test]
-    fn option_arrows_jump_words_and_option_backspace_deletes_one() {
-        let alt = |key| encode_terminal_key(key, None, false, true, false);
-        assert_eq!(alt("left").as_deref(), Some(b"\x1bb".as_slice()));
-        assert_eq!(alt("right").as_deref(), Some(b"\x1bf".as_slice()));
-        assert_eq!(alt("backspace").as_deref(), Some(b"\x1b\x7f".as_slice()));
-        assert_eq!(alt("delete").as_deref(), Some(b"\x1bd".as_slice()));
-        assert_eq!(alt("up").as_deref(), Some(b"\x1b[1;3A".as_slice()));
+    if key.len() != 1 {
+        return None;
     }
-
-    #[test]
-    fn modified_navigation_keys_use_the_xterm_parameter() {
-        for (key, control, alt, shift, expected) in [
-            ("left", true, false, false, b"\x1b[1;5D".as_slice()),
-            ("right", false, false, true, b"\x1b[1;2C"),
-            ("left", false, true, true, b"\x1b[1;4D"),
-            ("home", true, false, true, b"\x1b[1;6H"),
-            ("end", true, true, true, b"\x1b[1;8F"),
-        ] {
-            let bytes = encode_terminal_key(key, None, control, alt, shift);
-            assert_eq!(bytes.as_deref(), Some(expected), "{key}");
-        }
-        assert_eq!(
-            encode_terminal_key("left", None, false, false, false).as_deref(),
-            Some(b"\x1b[D".as_slice())
-        );
-    }
-
-    #[test]
-    fn maps_control_letters_and_punctuation() {
-        for (key, byte) in [("a", 1), ("Z", 26), ("[", 27), ("\\", 28), ("]", 29)] {
-            assert_eq!(
-                encode_terminal_key(key, None, true, false, false),
-                Some(vec![byte])
-            );
-        }
-        assert_eq!(encode_terminal_key("c", None, true, true, false), None);
-    }
-
-    #[test]
-    fn preserves_utf8_text_and_prefixes_alt_without_control() {
-        let text = Some("ä");
-        assert_eq!(
-            encode_terminal_key("a", text, false, false, false),
-            Some("ä".as_bytes().to_vec())
-        );
-        assert_eq!(
-            encode_terminal_key("a", text, false, true, false),
-            Some("\x1bä".as_bytes().to_vec())
-        );
-        assert_eq!(
-            encode_terminal_key("a", text, true, true, false),
-            Some("ä".as_bytes().to_vec())
-        );
-        assert_eq!(
-            encode_terminal_key("a", Some(""), false, false, false),
-            None
-        );
+    let byte = *key.as_bytes().first()?;
+    match byte.to_ascii_lowercase() {
+        b' ' | b'@' => Some(0x00),
+        b'a'..=b'z' => Some(byte.to_ascii_lowercase() - b'a' + 1),
+        b'[' => Some(0x1b),
+        b'\\' => Some(0x1c),
+        b']' => Some(0x1d),
+        b'^' => Some(0x1e),
+        b'_' | b'/' => Some(0x1f),
+        _ => None,
     }
 }
+
+#[cfg(test)]
+mod tests;

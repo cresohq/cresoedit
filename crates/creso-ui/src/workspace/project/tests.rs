@@ -4,7 +4,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::{
     choose_restored_files, existing_file_paths, should_replace_editor_tabs_on_project_open,
-    should_reveal_explorer_on_project_open, tabs_for_workspace_switch,
+    should_reveal_explorer_on_project_open,
 };
 
 #[test]
@@ -33,23 +33,6 @@ fn restore_files_fall_back_to_entry_when_override_empty() {
     assert_eq!(
         choose_restored_files(entry_files.clone(), Vec::new()),
         entry_files
-    );
-}
-
-#[test]
-fn workspace_switch_replaces_tabs_instead_of_merging() {
-    let previous = vec![
-        PathBuf::from("/proj-a/main.rs"),
-        PathBuf::from("/proj-a/lib.rs"),
-    ];
-    let restored = vec![PathBuf::from("/proj-b/index.ts")];
-    assert_eq!(
-        tabs_for_workspace_switch(&previous, restored.clone()),
-        restored
-    );
-    assert_eq!(
-        tabs_for_workspace_switch(&previous, Vec::new()),
-        Vec::<PathBuf>::new()
     );
 }
 

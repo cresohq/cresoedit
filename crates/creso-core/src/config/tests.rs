@@ -21,7 +21,6 @@ fn defaults_match_expected_layout_and_scale_values() {
     assert!(cfg.minimap);
     assert!((cfg.minimap_width - super::DEFAULT_MINIMAP_WIDTH).abs() < f32::EPSILON);
     assert!(cfg.autosave);
-    assert_eq!(cfg.autosave_delay_ms, 0);
     assert!(!cfg.soft_wrap);
     assert_eq!(cfg.soft_wrap_extensions, vec!["md", "txt"]);
     assert!(!cfg.show_whitespace);
@@ -436,7 +435,6 @@ fn config_round_trips_and_clamps_extremes() -> Result<(), Box<dyn Error>> {
         keybindings,
         find_mode: super::FindMode::FindOnly,
         autosave: true,
-        autosave_delay_ms: 800,
         format_on_save: true,
         sidebar_position: SidebarPosition::Left,
         sidebar_width: 320.0,
@@ -584,7 +582,6 @@ fn schema_v1_config_round_trips_and_rejects_unsupported_versions() -> Result<(),
         font_size: 15.0,
         tab_size: 2,
         soft_wrap: true,
-        autosave_delay_ms: 900,
         ..AppConfig::default()
     };
     cfg.save_to(&path)?;
@@ -594,7 +591,19 @@ fn schema_v1_config_round_trips_and_rejects_unsupported_versions() -> Result<(),
     assert!((loaded.font_size - 15.0).abs() < f32::EPSILON);
     assert_eq!(loaded.tab_size, 2);
     assert!(loaded.soft_wrap);
-    assert_eq!(loaded.autosave_delay_ms, 900);
+
+    // Older configs that still contain the removed `autosave_delay_ms` key load cleanly
+    // and do not re-emit the dead key when saved again.
+    fs::write(
+        &path,
+        "schema_version = 1\nautosave = true\nautosave_delay_ms = 2000\ntab_size = 2\n",
+    )?;
+    let legacy = AppConfig::load(&path)?;
+    assert!(legacy.autosave);
+    assert_eq!(legacy.tab_size, 2);
+    legacy.save_to(&path)?;
+    let rewritten = fs::read_to_string(&path)?;
+    assert!(!rewritten.contains("autosave_delay_ms"));
 
     fs::write(&path, "schema_version = 9\ntheme_id = \"one-dark\"\n")?;
     assert!(matches!(

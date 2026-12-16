@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use super::{
     SidebarToggleAction,
-    crud::rename_stem_byte_len,
+    crud::{delete_entries_batch, rename_stem_byte_len},
     selection::{
         clear_expanded_explorer_dirs, compact_segment_click_should_toggle,
         drop_lands_in_dragged_entry, select_sidebar_path_range, sidebar_drop_destination,
@@ -159,4 +159,34 @@ fn toggle_panel_decision_is_shared_for_projects_and_outline() {
             SidebarToggleAction::OpenTarget
         );
     }
+}
+
+#[test]
+fn partial_delete_keeps_deleted_paths_and_undo_snapshots_on_error()
+-> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path().join("project");
+    std::fs::create_dir_all(&root)?;
+
+    let first = root.join("first.txt");
+    let third = root.join("third.txt");
+    let outside = dir.path().join("outside.txt");
+    std::fs::write(&first, "keep me via undo")?;
+    std::fs::write(&third, "untouched")?;
+    std::fs::write(&outside, "cannot delete outside root")?;
+
+    let outcome = delete_entries_batch(vec![first.clone(), outside.clone(), third.clone()], &root);
+    assert!(outcome.error.is_some());
+    assert_eq!(outcome.deleted_paths, vec![first.clone()]);
+    assert_eq!(outcome.snapshots.len(), 1);
+    assert!(!first.exists());
+    assert!(outside.exists());
+    assert!(third.exists());
+
+    // Undo restores the entry that was actually deleted before the error.
+    if let Some(snap) = outcome.snapshots.first() {
+        creso_projects::restore_snapshot(snap, &root)?;
+    }
+    assert_eq!(std::fs::read_to_string(&first)?, "keep me via undo");
+    Ok(())
 }

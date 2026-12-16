@@ -34,6 +34,36 @@ struct SidebarMoveOutcome {
     error: Option<creso_projects::ProjectError>,
 }
 
+/// What a sidebar delete did: snapshots and paths of deleted entries, and any error that stopped it.
+#[derive(Default)]
+pub(super) struct SidebarDeleteOutcome {
+    pub(super) snapshots: Vec<FsSnapshot>,
+    pub(super) deleted_paths: Vec<PathBuf>,
+    pub(super) error: Option<creso_projects::ProjectError>,
+}
+
+/// Deletes `targets` under `root` in order, keeping snapshots and paths for every entry that was
+/// actually removed so partial failures still support Undo and tab cleanup.
+/// Blocking: background executor only.
+pub(super) fn delete_entries_batch(targets: Vec<PathBuf>, root: &Path) -> SidebarDeleteOutcome {
+    let mut outcome = SidebarDeleteOutcome::default();
+    for target in targets {
+        if !creso_projects::entry_exists(&target) {
+            continue;
+        }
+        let snap = snapshot_entry(&target, root).ok().flatten();
+        if let Err(err) = delete_entry(&target, root) {
+            outcome.error = Some(err);
+            break;
+        }
+        if let Some(snap) = snap {
+            outcome.snapshots.push(snap);
+        }
+        outcome.deleted_paths.push(target);
+    }
+    outcome
+}
+
 impl CresoWorkspace {
     pub(crate) fn handle_sidebar_files_drop(
         target_pane: PaneId,
@@ -572,31 +602,16 @@ impl CresoWorkspace {
 
         let count = targets.len();
         cx.spawn_in(window, async move |this, cx| {
-            let result = cx
+            let outcome = cx
                 .background_executor()
-                .spawn(async move {
-                    let mut snapshots = Vec::new();
-                    let mut deleted_paths = Vec::new();
-                    for target in targets {
-                        if creso_projects::entry_exists(&target) {
-                            if let Ok(Some(snap)) = snapshot_entry(&target, &root) {
-                                snapshots.push(snap);
-                            }
-                            delete_entry(&target, &root)?;
-                            deleted_paths.push(target);
-                        }
-                    }
-                    Ok::<(Vec<FsSnapshot>, Vec<PathBuf>), creso_projects::ProjectError>((
-                        snapshots,
-                        deleted_paths,
-                    ))
-                })
+                .spawn(async move { delete_entries_batch(targets, &root) })
                 .await;
 
-            let _ = this.update_in(cx, |ws, window, cx| match result {
-                Ok((snapshots, deleted_paths)) => {
+            let _ = this.update_in(cx, |ws, window, cx| {
+                let any_deleted = !outcome.deleted_paths.is_empty();
+                if any_deleted {
                     let mut close_ids = Vec::new();
-                    for path in &deleted_paths {
+                    for path in &outcome.deleted_paths {
                         close_ids.extend(ws.tabs.documents_under_path(path));
                     }
                     close_ids.sort_by_key(|id| id.raw());
@@ -604,24 +619,26 @@ impl CresoWorkspace {
                     for doc_id in close_ids {
                         ws.force_close_tab(doc_id, window, cx);
                     }
-                    if !snapshots.is_empty() {
-                        ws.push_sidebar_undo(SidebarUndoOp::Deleted(snapshots));
+                    if !outcome.snapshots.is_empty() {
+                        ws.push_sidebar_undo(SidebarUndoOp::Deleted(outcome.snapshots));
                     }
+                }
+                if any_deleted || outcome.error.is_none() {
                     ws.explorer.selected_tree_paths.clear();
                     ws.explorer.selection_anchor = None;
                     ws.explorer.focused_tree_path = None;
                     ws.refresh_active_project(window, cx);
+                }
+                if let Some(err) = outcome.error {
+                    ws.set_error(format!("Delete failed: {err}"));
+                } else {
                     ws.set_info(if count == 1 {
                         String::from("Item deleted")
                     } else {
                         format!("Deleted {count} items")
                     });
-                    cx.notify();
                 }
-                Err(err) => {
-                    ws.set_error(format!("Delete failed: {err}"));
-                    cx.notify();
-                }
+                cx.notify();
             });
         })
         .detach();

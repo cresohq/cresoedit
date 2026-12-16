@@ -304,21 +304,35 @@ impl TerminalView {
     ) {
         self.layout = layout;
         self.visible = true;
-        self.spawn_new_tab_at(Some(cwd), window, cx);
+        let _ = self.spawn_new_tab_at(Some(cwd), window, cx);
     }
 
     /// Spawns a new concurrent PTY terminal tab rooted at the active project directory.
     pub(super) fn spawn_new_tab(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        self.spawn_new_tab_at(None, window, cx);
+        let _ = self.spawn_new_tab_at(None, window, cx);
+    }
+
+    /// Replaces an exited shell tab by spawning the new tab first so restarting the only tab
+    /// never empties `self.tabs` or triggers `HideRequested`.
+    fn restart_exited_tab(
+        &mut self,
+        dead_id: u64,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.spawn_new_tab_at(None, window, cx) {
+            self.kill_tab(dead_id, window, cx);
+        }
     }
 
     /// Spawns a new PTY tab at `cwd`, falling back to the project root / process cwd.
+    /// Returns `true` when the new session was created.
     fn spawn_new_tab_at(
         &mut self,
         cwd: Option<PathBuf>,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
-    ) {
+    ) -> bool {
         let cwd = cwd
             .or_else(|| self.layout.project_root.clone())
             .or_else(|| std::env::current_dir().ok());
@@ -331,14 +345,19 @@ impl TerminalView {
             .project_root
             .as_deref()
             .map_or_else(Vec::new, |root| (self.host.shell_environment)(cx, root));
-        match TerminalSession::spawn_with_env(cwd.as_deref(), rows, cols, &env) {
+        let spawned = match TerminalSession::spawn_with_env(cwd.as_deref(), rows, cols, &env) {
             Ok(session) => {
                 let id = self.push_tab(String::from("Terminal"), session, None, (rows, cols));
                 self.activate_new_session(id, window, cx);
+                true
             }
-            Err(err) => self.report_spawn_error(&err, cx),
-        }
+            Err(err) => {
+                self.report_spawn_error(&err, cx);
+                false
+            }
+        };
         cx.notify();
+        spawned
     }
 
     fn push_tab(
@@ -430,23 +449,19 @@ impl TerminalView {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let Some(pos) = self.tabs.iter().position(|t| t.id == tab_id) else {
-            return;
-        };
-        let removed = self.tabs.remove(pos);
-        drop(removed);
-
-        if self.tabs.is_empty() {
-            self.active_tab_id = None;
-            self.clear_selection();
-            self.visible = false;
-            drop(self.poll_task.take());
-            cx.emit(TerminalViewEvent::HideRequested);
-        } else if self.active_tab_id == Some(tab_id) {
-            let next_idx = pos.min(self.tabs.len().saturating_sub(1));
-            self.active_tab_id = self.tabs.get(next_idx).map(|t| t.id);
-            self.clear_selection();
-            self.focus_handle.focus(window, cx);
+        match remove_tab_from_list(&mut self.tabs, &mut self.active_tab_id, tab_id, |t| t.id) {
+            TabRemoval::NotFound => return,
+            TabRemoval::HidLastTab => {
+                self.clear_selection();
+                self.visible = false;
+                drop(self.poll_task.take());
+                cx.emit(TerminalViewEvent::HideRequested);
+            }
+            TabRemoval::SelectedNext => {
+                self.clear_selection();
+                self.focus_handle.focus(window, cx);
+            }
+            TabRemoval::KeptActive => {}
         }
         cx.notify();
     }
@@ -617,8 +632,7 @@ impl TerminalView {
                     self.request_rerun(run, cx);
                 } else {
                     let dead_id = tab.id;
-                    self.kill_tab(dead_id, window, cx);
-                    self.spawn_new_tab(window, cx);
+                    self.restart_exited_tab(dead_id, window, cx);
                 }
                 window.prevent_default();
                 cx.stop_propagation();
@@ -630,3 +644,37 @@ impl TerminalView {
         }
     }
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TabRemoval {
+    NotFound,
+    HidLastTab,
+    SelectedNext,
+    KeptActive,
+}
+
+fn remove_tab_from_list<T>(
+    tabs: &mut Vec<T>,
+    active_tab_id: &mut Option<u64>,
+    tab_id: u64,
+    id_of: impl Fn(&T) -> u64,
+) -> TabRemoval {
+    let Some(pos) = tabs.iter().position(|t| id_of(t) == tab_id) else {
+        return TabRemoval::NotFound;
+    };
+    let removed = tabs.remove(pos);
+    drop(removed);
+    if tabs.is_empty() {
+        *active_tab_id = None;
+        TabRemoval::HidLastTab
+    } else if *active_tab_id == Some(tab_id) {
+        let next_idx = pos.min(tabs.len().saturating_sub(1));
+        *active_tab_id = tabs.get(next_idx).map(id_of);
+        TabRemoval::SelectedNext
+    } else {
+        TabRemoval::KeptActive
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -168,3 +168,35 @@ fn raster_image_reload_updates_size_without_text_change() -> Result<(), Box<dyn 
     assert!(doc.is_image());
     Ok(())
 }
+
+#[test]
+fn reconcile_reload_keeps_tab_document_id_when_backup_carries_placeholder_id() {
+    let path = Path::new("/repo/lib.rs");
+    let mut open_tab = Document::new_scratch(
+        DocumentId::new(7),
+        "lib.rs",
+        LanguageId::Rust,
+        "fn a() {}\n",
+    );
+    open_tab.rebind_path(path.to_path_buf());
+
+    // Unsaved-tab restore builds documents with placeholder id 0 before placing them.
+    let mut restored_backup = Document::new_scratch(
+        DocumentId::new(0),
+        "lib.rs",
+        LanguageId::PlainText,
+        "fn a() {}\n",
+    );
+    restored_backup.rebind_path(path.to_path_buf());
+    restored_backup.sync_content("fn a() { restored(); }\n");
+    assert!(restored_backup.is_dirty());
+
+    assert_eq!(
+        reconcile_reload(&mut open_tab, path, Ok(restored_backup)),
+        Reload::Updated { text_changed: true },
+    );
+    assert_eq!(open_tab.id(), DocumentId::new(7));
+    assert_eq!(open_tab.language(), LanguageId::Rust);
+    assert_eq!(open_tab.text(), "fn a() { restored(); }\n");
+    assert!(open_tab.is_dirty());
+}

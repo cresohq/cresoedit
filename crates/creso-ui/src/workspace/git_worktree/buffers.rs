@@ -74,6 +74,7 @@ pub(super) fn reconcile_reload(
     match loaded {
         Ok(mut loaded) => {
             let text_changed = doc.rope() != loaded.rope();
+            loaded.set_id(doc.id());
             loaded.set_language(doc.language());
             *doc = loaded;
             Reload::Updated { text_changed }

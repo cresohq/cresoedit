@@ -80,7 +80,6 @@ struct ShareableConfig<'a> {
     extra_keybindings: BTreeMap<&'a str, &'a [String]>,
     find_mode: FindMode,
     autosave: bool,
-    autosave_delay_ms: u64,
     format_on_save: bool,
     formatter_prompts_dismissed: &'a [String],
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -203,7 +202,6 @@ impl<'a> ShareableConfig<'a> {
             extra_keybindings,
             find_mode: config.find_mode,
             autosave: config.autosave,
-            autosave_delay_ms: config.autosave_delay_ms,
             format_on_save: config.format_on_save,
             formatter_prompts_dismissed: &config.formatter_prompts_dismissed,
             formatters: &config.formatters,
