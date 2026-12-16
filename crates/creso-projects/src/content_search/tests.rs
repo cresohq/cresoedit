@@ -351,6 +351,36 @@ fn replace_literal_respects_case_folding() {
 }
 
 #[test]
+fn open_replacements_follow_disk_scope() -> Result<(), Box<dyn Error>> {
+    let dir = tempdir()?;
+    let root = dir.path().join("project");
+    fs::create_dir(&root)?;
+    fs::write(root.join(".gitignore"), "ignored.rs\n")?;
+    let paths = [
+        "keep.rs",
+        "ignored.rs",
+        "excluded.rs",
+        "other.txt",
+        "../outside.rs",
+    ]
+    .map(|name| root.join(name));
+    for path in &paths {
+        fs::write(path, "hello")?;
+    }
+    let scope = super::scoped_replace_paths(
+        &root,
+        SearchFileFilters {
+            include: "*.rs",
+            exclude: "excluded.rs",
+            respect_gitignore: true,
+        },
+        paths.to_vec(),
+    )?;
+    assert_eq!(scope, HashSet::from([root.join("keep.rs")]));
+    Ok(())
+}
+
+#[test]
 fn replace_project_text_writes_matches_and_skips_paths() -> Result<(), Box<dyn Error>> {
     let dir = tempdir()?;
     let root = dir.path();

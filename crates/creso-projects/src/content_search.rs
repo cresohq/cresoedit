@@ -23,6 +23,7 @@ pub use filters::{SearchFileFilters, SearchPathFilterError};
 pub use pattern::{SearchOptions, SearchPattern, SearchPatternError};
 pub use replace::{
     ProjectTextReplaceSummary, ReplaceFailure, ReplaceFailureReason, replace_project_text,
+    scoped_replace_paths,
 };
 
 /// Skip files larger than 2 MiB to keep global project search instantaneous.

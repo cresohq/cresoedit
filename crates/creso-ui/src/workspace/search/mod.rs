@@ -356,6 +356,11 @@ impl CresoWorkspace {
             return;
         };
 
+        let paths = self
+            .open_text_buffers()
+            .into_iter()
+            .map(|(_, path)| path)
+            .collect();
         let snapshots = self.snapshot_open_text_buffers(cx);
         self.search.inputs.replace_in_progress = true;
         self.search.replace_failures = None;
@@ -365,14 +370,28 @@ impl CresoWorkspace {
             let (request, compiled) = cx
                 .background_executor()
                 .spawn(async move {
-                    let compiled = request.pattern().map(|pattern| {
-                        let outcomes = replace_in_snapshots(&request, &pattern, snapshots);
-                        (pattern, outcomes)
-                    });
+                    let compiled =
+                        request
+                            .pattern()
+                            .map_err(|e| e.to_string())
+                            .and_then(|pattern| {
+                                let scope = creso_projects::scoped_replace_paths(
+                                    &request.root,
+                                    SearchFileFilters {
+                                        include: &request.include,
+                                        exclude: &request.exclude,
+                                        respect_gitignore: request.respect_gitignore,
+                                    },
+                                    paths,
+                                )
+                                .map_err(|e| e.to_string())?;
+                                let outcomes = replace_in_snapshots(&request, &pattern, snapshots);
+                                Ok((pattern, outcomes, scope))
+                            });
                     (request, compiled)
                 })
                 .await;
-            let (pattern, outcomes) = match compiled {
+            let (pattern, outcomes, scope) = match compiled {
                 Ok(compiled) => compiled,
                 Err(err) => {
                     let _ = this.update(cx, |ws, cx| {
@@ -385,7 +404,7 @@ impl CresoWorkspace {
             };
 
             let Ok(open) = this.update_in(cx, |ws, window, cx| {
-                ws.apply_replace_to_open_buffers(&request, &pattern, outcomes, window, cx)
+                ws.apply_replace_to_open_buffers(&request, &pattern, (outcomes, scope), window, cx)
             }) else {
                 return;
             };
@@ -508,7 +527,10 @@ impl CresoWorkspace {
         &mut self,
         request: &ProjectReplaceRequest,
         pattern: &SearchPattern,
-        mut outcomes: HashMap<DocumentId, OpenBufferOutcome>,
+        (mut outcomes, scope): (
+            HashMap<DocumentId, OpenBufferOutcome>,
+            std::collections::HashSet<PathBuf>,
+        ),
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> OpenBufferReplaceResult {
@@ -516,7 +538,10 @@ impl CresoWorkspace {
         let mut clean_to_save = Vec::new();
 
         for (doc_id, path) in self.open_text_buffers() {
-            result.skip_paths.insert(path);
+            result.skip_paths.insert(path.clone());
+            if !scope.contains(&path) {
+                continue;
+            }
             let revision = self.settled_revision(doc_id);
             let replaced = match outcomes.remove(&doc_id) {
                 Some(outcome) if revision.is_some() && outcome.revision == revision => {
