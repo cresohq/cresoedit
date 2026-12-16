@@ -355,8 +355,9 @@ impl Document {
         self.id
     }
 
-    /// Reassigns the internal document identifier when registering an async-loaded buffer.
-    pub(crate) const fn set_id(&mut self, id: DocumentId) {
+    /// Reassigns the internal document identifier when registering an async-loaded buffer
+    /// or replacing a tab's buffer in place.
+    pub const fn set_id(&mut self, id: DocumentId) {
         self.id = id;
     }
 

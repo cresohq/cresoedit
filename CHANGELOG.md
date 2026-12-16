@@ -24,6 +24,10 @@ announcement start with these bullets.
 - Changed: Updated the UI toolkit to GPUI Kit 1.0 and GPUI Fast 0.1.23, picking up upstream rendering, editor, and incremental Tree-sitter syntax highlighting improvements.
 - Fixed: Toggling LF/CRLF line endings from the status bar now saves immediately when autosave is on and schedules a backup when autosave is off.
 - Fixed: Restoring a session whose project folder no longer exists now clears the stale project state, shows the Projects list, and reports the missing folder.
+- Fixed: Restoring an unsaved backup into an already open, unedited tab now keeps the tab's document ID so saving, closing, and dirty state continue to work.
+- Fixed: Deleting multiple Explorer items when one item fails now still records Undo, closes tabs, and refreshes the tree for the items that were deleted before showing the error.
+- Fixed: Pressing Enter in the only exited terminal tab now restarts the shell in place instead of hiding the terminal panel.
+- Fixed: Terminal control shortcuts now send the expected control codes (`Ctrl+Space` / `Ctrl+@` send NUL, `Ctrl+^` sends `0x1e`, `Ctrl+_` / `Ctrl+/` send `0x1f`, and `Ctrl+Alt+<key>` sends ESC plus the control byte).
 
 ## 3.2.0
 

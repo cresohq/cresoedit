@@ -57,8 +57,6 @@ pub const MIN_FONT_SIZE: f32 = 10.0;
 pub const MAX_FONT_SIZE: f32 = 28.0;
 /// Default editor font size in logical pixels.
 pub const DEFAULT_FONT_SIZE: f32 = 14.0;
-/// Default autosave delay in milliseconds (`0` = instant save on edit).
-pub const DEFAULT_AUTOSAVE_DELAY_MS: u64 = 0;
 
 /// Narrowest editor minimap in logical pixels.
 pub const MIN_MINIMAP_WIDTH: f32 = 40.0;
@@ -202,10 +200,8 @@ pub struct AppConfig {
     pub keymap_preset: KeymapPreset,
     /// Whether Find in File shows the replacement field.
     pub find_mode: FindMode,
-    /// Whether saved files automatically persist after edits pause.
+    /// Whether saved files automatically persist on edit.
     pub autosave: bool,
-    /// Debounce delay (in milliseconds) before autosave writes to disk.
-    pub autosave_delay_ms: u64,
     /// Whether explicit saves (⌘S, Save & Close) run the document formatter first.
     pub format_on_save: bool,
     /// Formatter tools whose "not installed" prompt was turned off for Format on save
@@ -384,7 +380,6 @@ impl Default for AppConfig {
             keymap_preset: KeymapPreset::default(),
             find_mode: FindMode::default(),
             autosave: true,
-            autosave_delay_ms: DEFAULT_AUTOSAVE_DELAY_MS,
             format_on_save: false,
             formatter_prompts_dismissed: Vec::new(),
             formatters: BTreeMap::new(),
@@ -468,7 +463,6 @@ impl AppConfig {
             crate::sticky_scroll::MIN_STICKY_SCROLL_LINES,
             crate::sticky_scroll::MAX_STICKY_SCROLL_LINES,
         );
-        self.autosave_delay_ms = self.autosave_delay_ms.min(30_000);
         self.sidebar_width = if self.sidebar_width.is_finite() {
             self.sidebar_width
                 .clamp(MIN_SIDEBAR_WIDTH, MAX_SIDEBAR_WIDTH)

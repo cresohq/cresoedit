@@ -46,15 +46,6 @@ fn existing_file_paths(paths: Vec<PathBuf>, new: &HashSet<PathBuf>) -> Vec<PathB
         .collect()
 }
 
-/// Open editor tabs after a workspace switch: always the restored set alone. Previous tabs
-/// are never merged in — each project owns its own tab list.
-const fn tabs_for_workspace_switch(
-    _previous_open: &[PathBuf],
-    restored: Vec<PathBuf>,
-) -> Vec<PathBuf> {
-    restored
-}
-
 /// Replace in-memory editor tabs when the project root changes (or when opening
 /// the first project). Re-opening the same root keeps the current tabs/edits.
 fn should_replace_editor_tabs_on_project_open(
@@ -182,7 +173,6 @@ impl CresoWorkspace {
             return;
         };
         let previous_root = self.explorer.root_path().map(Path::to_path_buf);
-        let previous_open = self.open_file_paths();
         self.save_active_project_session(cx);
 
         let entry = match app_state::add_or_open_project(dir, cx) {
@@ -213,10 +203,7 @@ impl CresoWorkspace {
         };
         // Per-workspace isolation: restore only this project's tabs (never merge with the
         // previous project's still-open documents).
-        let restored_files = tabs_for_workspace_switch(
-            &previous_open,
-            choose_restored_files(entry.open_files, override_files),
-        );
+        let restored_files = choose_restored_files(entry.open_files, override_files);
         let restored_search = entry.search;
         let project_name = entry.name;
 

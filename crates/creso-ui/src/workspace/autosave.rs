@@ -124,9 +124,6 @@ impl CresoWorkspace {
 
     pub(crate) fn toggle_autosave(&mut self, cx: &mut Context<'_, Self>) {
         self.config.autosave = !self.config.autosave;
-        if self.config.autosave {
-            self.config.autosave_delay_ms = 0;
-        }
         self.persist_config_async(cx);
         self.set_info(if self.config.autosave {
             "Autosave: Immediate"
