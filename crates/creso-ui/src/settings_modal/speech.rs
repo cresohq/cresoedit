@@ -155,6 +155,13 @@ impl CresoWorkspace {
                     )
                     .into_any_element()
             }
+            SpeechModelState::RemovalFailed(_) => {
+                Button::new(format!("settings-speech-retry-remove-{}", spec.id))
+                    .small()
+                    .label("Retry")
+                    .on_click(move |_, _, cx| SpeechModels::remove(spec, cx))
+                    .into_any_element()
+            }
             SpeechModelState::Failed(_) => {
                 Button::new(format!("settings-speech-retry-{}", spec.id))
                     .small()
@@ -193,7 +200,7 @@ impl CresoWorkspace {
                 )
                 .child(div().flex_shrink_0().child(action)),
         );
-        if let SpeechModelState::Failed(message) = status {
+        if let SpeechModelState::Failed(message) | SpeechModelState::RemovalFailed(message) = status {
             row = row.child(
                 div()
                     .px_2()

@@ -19,12 +19,20 @@ pub(crate) enum SpeechModelState {
     Removing,
     /// Last operation failed.
     Failed(String),
+    /// Removal failed. Retry must not start a download.
+    RemovalFailed(String),
 }
 
 impl SpeechModelState {
     pub(crate) const fn can_install(&self) -> bool {
         matches!(self, Self::Available | Self::Failed(_))
     }
+}
+
+#[test]
+fn failed_removal_cannot_start_download() {
+    assert!(!SpeechModelState::RemovalFailed(String::new()).can_install());
+    assert!(SpeechModelState::Failed(String::new()).can_install());
 }
 
 /// Global map of Whisper model install states.
@@ -84,7 +92,7 @@ impl SpeechModels {
     pub(crate) fn remove(spec: &'static SpeechModelSpec, cx: &mut App) {
         if !matches!(
             cx.global::<Self>().status(spec.id),
-            SpeechModelState::Installed | SpeechModelState::Failed(_)
+            SpeechModelState::Installed | SpeechModelState::RemovalFailed(_)
         ) {
             return;
         }
@@ -98,7 +106,7 @@ impl SpeechModels {
             cx.update(|cx| {
                 let state = match result {
                     Ok(()) => SpeechModelState::Available,
-                    Err(err) => SpeechModelState::Failed(err.to_string()),
+                    Err(err) => SpeechModelState::RemovalFailed(err.to_string()),
                 };
                 Self::set_status(id, state, cx);
             });
