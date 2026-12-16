@@ -129,6 +129,7 @@ pub(super) fn map_permission_request(
             .and_then(Value::as_str)
             .map(PathBuf::from),
         crosses_sandbox_boundary: true,
+        mcp_server: None,
         options,
     }
 }
@@ -143,6 +144,9 @@ pub(super) fn map_elicitation_request(request_id: String, params: &Value) -> Per
         .and_then(Value::as_str)
         .unwrap_or_default();
     let server = params.get("serverName").and_then(Value::as_str);
+    let elicitation_mode = params.get("mode").and_then(Value::as_str);
+    let is_builtin_tool_elicitation = server == Some(crate::creso_mcp::CRESOEDIT_MCP_SERVER_KEY)
+        && !matches!(elicitation_mode, Some("url"));
     let title = server.map_or_else(
         || String::from("Codex wants to call an MCP tool"),
         |name| format!("Codex wants to call an MCP tool of {name}"),
@@ -159,7 +163,14 @@ pub(super) fn map_elicitation_request(request_id: String, params: &Value) -> Per
         tool_name: Some(ELICITATION_METHOD.to_owned()),
         command: None,
         file_path: None,
-        crosses_sandbox_boundary: true,
+        crosses_sandbox_boundary: !is_builtin_tool_elicitation,
+        mcp_server: if is_builtin_tool_elicitation {
+            Some(String::from(crate::creso_mcp::CRESOEDIT_MCP_SERVER_KEY))
+        } else {
+            server
+                .filter(|name| *name != crate::creso_mcp::CRESOEDIT_MCP_SERVER_KEY)
+                .map(ToOwned::to_owned)
+        },
         options: vec![
             option("accept", "Allow once", PermissionOptionKind::AllowOnce),
             option("decline", "Deny", PermissionOptionKind::RejectOnce),

@@ -101,6 +101,10 @@ fn main() -> Result<ExitCode> {
     if let Some(code) = creso_ssh::askpass::run_client_from_env() {
         return Ok(ExitCode::from(code));
     }
+    // Started by an agent CLI as `cresoedit --mcp`: serve stdio MCP over the local socket.
+    if let Some(code) = creso_agents::creso_mcp::run_cli_if_requested() {
+        return Ok(ExitCode::from(code));
+    }
     // Install the panic hook first so a failure during setup still leaves a crash report.
     install_panic_hook();
     // Read once: the log level comes from it, and the UI starts with it.

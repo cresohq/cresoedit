@@ -18,6 +18,7 @@ profiler = ["creso-ui/profiler"]
 
 [dependencies]
 anyhow.workspace = true
+creso-agents.workspace = true
 creso-core.workspace = true
 creso-ssh.workspace = true
 creso-ui.workspace = true

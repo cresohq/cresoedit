@@ -134,14 +134,18 @@ impl AgentRegistry {
             restore_cwd: None,
             mcp_servers: Vec::new(),
         };
-        let mcp = crate::extension_mcp::attach(&mut spec, &canonical_cwd, cx);
+        let chat_id = cx.update_global::<Self, _>(|reg, _| {
+            reg.ensure_workspace_mut(&canonical_cwd, false)
+                .alloc_chat_id(provider)
+        });
+        let mcp =
+            crate::extension_mcp::attach(&mut spec, &canonical_cwd, &chat.run_cwd, &chat_id, cx);
         let created = cx.update_global::<Self, Result<CreatedChat, String>>(|reg, _| {
             let local_id = reg
                 .hub
                 .spawn_session(spec)
                 .map_err(|err| format!("Failed to start {}: {err}", provider.display_name()))?;
             let runtime = reg.ensure_workspace_mut(&canonical_cwd, false);
-            let chat_id = runtime.alloc_chat_id(provider);
             let mut state = AgentSessionState::new(
                 local_id,
                 chat_id.clone(),
@@ -159,8 +163,15 @@ impl AgentRegistry {
             state.automatic_prompt = chat.full_auto.then_some(id);
             runtime.sessions.push(state);
             reg.session_index.insert(local_id, canonical_cwd.clone());
-            Ok(CreatedChat { local_id, chat_id })
-        })?;
+            Ok(CreatedChat {
+                local_id,
+                chat_id: chat_id.clone(),
+            })
+        });
+        if created.is_err() {
+            crate::creso_mcp::revoke_chat(&canonical_cwd, &chat_id, cx);
+        }
+        let created = created?;
         info!(
             local_id = created.local_id,
             provider = %provider,

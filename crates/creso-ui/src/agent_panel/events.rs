@@ -281,7 +281,10 @@ fn reduce_permission(
         .as_deref()
         .map(|session| session.cwd.as_path())
         .or(fallback_cwd);
-    if request.can_auto_approve(mode, cwd)
+    let builtin_mcp_attached = session
+        .as_deref()
+        .is_some_and(|session| session.mcp.builtin_attached);
+    if request.can_auto_approve_with_builtin_mcp(mode, cwd, builtin_mcp_attached)
         && let Some(option_id) = pick_auto_approve_option(&request)
     {
         return Effect::Approve {
@@ -535,13 +538,13 @@ pub(super) fn pick_reject_option(req: &PermissionRequest) -> Option<String> {
 }
 
 pub(super) fn pick_auto_approve_option(req: &PermissionRequest) -> Option<String> {
-    if req.crosses_sandbox_boundary
+    if (req.crosses_sandbox_boundary || req.is_builtin_cresoedit_mcp())
         && let Some(once) = req
             .options
             .iter()
             .find(|option| option.kind == PermissionOptionKind::AllowOnce)
     {
-        // Keep a later switch to Auto effective for the next protected command.
+        // Keep a later switch to Auto or disabling the built-in MCP server effective.
         return Some(once.option_id.clone());
     }
 

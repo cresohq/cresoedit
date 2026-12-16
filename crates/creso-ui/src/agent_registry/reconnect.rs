@@ -43,7 +43,7 @@ impl AgentRegistry {
         (spec, mcp): (SessionLaunchSpec, crate::extension_mcp::SessionMcp),
         cx: &mut App,
     ) -> LocalSessionId {
-        let new_id = cx.update_global::<Self, _>(|reg, _| match reg.hub.spawn_session(spec) {
+        let new_id = cx.update_global::<Self, _>(|reg, cx| match reg.hub.spawn_session(spec) {
             Ok(live_id) => {
                 if let Some(rt) = reg.workspaces.get_mut(canonical_cwd)
                     && let Some(s) = rt.session_mut(local_id)
@@ -62,14 +62,19 @@ impl AgentRegistry {
                 live_id
             }
             Err(err) => {
+                let mut failed_chat_id = None;
                 if let Some(rt) = reg.workspaces.get_mut(canonical_cwd)
                     && let Some(s) = rt.session_mut(local_id)
                 {
+                    failed_chat_id = Some(s.chat_id.clone());
                     s.last_error = Some(format!(
                         "Failed to reconnect {}: {err}",
                         provider.display_name()
                     ));
                     s.run_state = AgentRunState::Error;
+                }
+                if let Some(chat_id) = failed_chat_id {
+                    crate::creso_mcp::revoke_chat(canonical_cwd, &chat_id, cx);
                 }
                 local_id
             }

@@ -212,6 +212,8 @@ fn init_app_services(cx: &mut App) {
     crate::remote_bridge::RemoteService::set_planned_messages_enabled(planned_messages, cx);
     let routines = cx.global::<AppState>().config.routines_enabled;
     crate::routines::RoutinesHub::apply_setting(routines, cx);
+    let cresoedit_mcp = cx.global::<AppState>().config.cresoedit_mcp_server;
+    crate::creso_mcp::apply_setting(cresoedit_mcp, cx);
     crate::updater::register(cx);
     crate::bug_report::register(cx);
     install_app_menus(cx);

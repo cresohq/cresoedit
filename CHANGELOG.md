@@ -10,6 +10,7 @@ announcement start with these bullets.
 
 ### Agents
 
+- New: Built-in read-only CresoEdit MCP server (`Settings → Agents`, offered preselected in the onboarding Agents step; off by default for existing configs) so agent chats can inspect other active agents in the same repository (including worktrees and Creso Pilot runs), the open editor state, and current diagnostics without approval prompts.
 - Fixed: Restored chats in newly opened windows (and chats after switching providers) now show the model selector right away instead of only the approval mode until the first message is sent, and picking a model or thinking level works without starting the agent CLI upfront.
 
 ### General

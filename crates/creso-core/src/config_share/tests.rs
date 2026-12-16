@@ -377,6 +377,22 @@ fn no_default_config_key_is_dropped_on_save() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+#[test]
+fn cresoedit_mcp_server_defaults_off_and_round_trips_as_shareable() -> Result<(), Box<dyn Error>> {
+    assert!(!AppConfig::default().cresoedit_mcp_server);
+    let cfg = AppConfig {
+        cresoedit_mcp_server: true,
+        ..AppConfig::default()
+    };
+    assert!(
+        cfg.render_shareable_toml()?
+            .contains("cresoedit_mcp_server = true")
+    );
+    let loaded = save_and_reload(&cfg)?;
+    assert!(loaded.cresoedit_mcp_server);
+    Ok(())
+}
+
 fn is_empty_collection(value: &toml::Value) -> bool {
     match value {
         toml::Value::Array(items) => items.is_empty(),

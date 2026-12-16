@@ -36,6 +36,7 @@ fn permission(request_id: &str) -> PermissionRequest {
         command: Some("cargo test".into()),
         file_path: None,
         crosses_sandbox_boundary: false,
+        mcp_server: None,
         options: vec![
             PermissionOption {
                 option_id: "allow".into(),

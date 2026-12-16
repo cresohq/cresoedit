@@ -17,6 +17,7 @@ fn request(
         command: command.map(ToOwned::to_owned),
         file_path: file_path.map(PathBuf::from),
         crosses_sandbox_boundary: false,
+        mcp_server: None,
         options: Vec::new(),
     }
 }
@@ -32,6 +33,7 @@ fn auto_mode_approves_safe_actions_and_blocks_risky_ones() {
         command: Some(String::from("cargo test --workspace && git status")),
         file_path: None,
         crosses_sandbox_boundary: false,
+        mcp_server: None,
         options: Vec::new(),
     };
     assert!(safe_cmd.is_safe_for_auto(root));
@@ -50,6 +52,7 @@ fn auto_mode_approves_safe_actions_and_blocks_risky_ones() {
         command: None,
         file_path: Some(PathBuf::from("/tmp/project/src/main.rs")),
         crosses_sandbox_boundary: false,
+        mcp_server: None,
         options: Vec::new(),
     };
     assert!(safe_edit.is_safe_for_auto(root));
@@ -404,6 +407,7 @@ fn rejects_symlinks_escaping_workspace_or_targeting_sensitive_files()
             command: None,
             file_path: Some(path),
             crosses_sandbox_boundary: false,
+            mcp_server: None,
             options: Vec::new(),
         }
         .can_auto_approve(ApprovalMode::Auto, Some(&workspace))

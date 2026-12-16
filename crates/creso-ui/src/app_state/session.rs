@@ -95,6 +95,7 @@ pub(super) fn handle_app_quit(cx: &mut App) -> Task<()> {
                 .collect()
         });
     let remote_stopped = crate::remote_bridge::RemoteService::shutdown(cx);
+    let mcp_stopped = crate::creso_mcp::shutdown(cx);
     let targets = crate::agent_registry::AgentRegistry::target_shutdown(cx);
     crate::agent_registry::AgentRegistry::shutdown_all(cx);
 
@@ -187,6 +188,7 @@ pub(super) fn handle_app_quit(cx: &mut App) -> Task<()> {
         if let Some(remote_stopped) = remote_stopped {
             let _ = remote_stopped.recv().await;
         }
+        mcp_stopped.await;
     })
 }
 

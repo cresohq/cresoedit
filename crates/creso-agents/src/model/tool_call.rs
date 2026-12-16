@@ -119,17 +119,47 @@ pub struct PermissionRequest {
     /// The provider requested approval to cross its sandbox boundary.
     #[serde(default)]
     pub crosses_sandbox_boundary: bool,
+    /// Structured MCP server name when the request targets an MCP tool call.
+    #[serde(default)]
+    pub mcp_server: Option<String>,
     /// Clickable decision buttons supplied by the protocol adapter.
     pub options: Vec<PermissionOption>,
 }
 
 impl PermissionRequest {
-    /// Applies the current automatic approval policy to this request.
+    /// Returns `true` when this permission request targets CresoEdit's own read-only MCP server
+    /// with no shell command or file edit attached.
+    #[must_use]
+    pub fn is_builtin_cresoedit_mcp(&self) -> bool {
+        self.mcp_server.as_deref() == Some(crate::creso_mcp::CRESOEDIT_MCP_SERVER_KEY)
+            && self.command.is_none()
+            && self.file_path.is_none()
+    }
+
+    /// Applies the current automatic approval policy to this request without assuming the
+    /// session attached CresoEdit's built-in MCP server.
     pub fn can_auto_approve(
         &self,
         mode: super::ApprovalMode,
         workspace_root: Option<&Path>,
     ) -> bool {
+        self.can_auto_approve_with_builtin_mcp(mode, workspace_root, false)
+    }
+
+    /// Applies the current automatic approval policy to this request.
+    ///
+    /// Built-in `cresoedit` read-only MCP calls are auto-approved only when
+    /// `builtin_mcp_attached` is `true` for the calling session, preventing untrusted external
+    /// configs from spoofing auto-approval when the setting is off or on SSH/targeted sessions.
+    pub fn can_auto_approve_with_builtin_mcp(
+        &self,
+        mode: super::ApprovalMode,
+        workspace_root: Option<&Path>,
+        builtin_mcp_attached: bool,
+    ) -> bool {
+        if builtin_mcp_attached && self.is_builtin_cresoedit_mcp() {
+            return true;
+        }
         match mode {
             super::ApprovalMode::Ask => false,
             super::ApprovalMode::Auto => {

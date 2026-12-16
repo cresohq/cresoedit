@@ -116,12 +116,11 @@ Read the end of the `check.sh` output: only a final `CHECKS PASSED.` line means 
 The size guard warns at 700 lines and enforces an 800-line hard limit (with a shrinking-only ratchet in `scripts/file-size-allowlist.txt`). Release performance budgets can be checked on macOS with `./scripts/bench.sh --check-budgets`. Dependency duplicates are reported as warnings in the CI `deny` job. For local checks, install `cargo-deny` with `cargo install --locked cargo-deny --version 0.22.2` and `cargo-nextest` with `cargo install --locked cargo-nextest` (it runs the test binaries in parallel; `check.sh` falls back to `cargo test` without it).
 
 ### 5.1 Own failures only (multi-agent)
-Several agents often work in the same checkout at once. **Do not fix Clippy, fmt, test, doc, deny, or other check failures you did not introduce** — another agent is usually already on them, and colliding edits cause thrash and broken diffs.
+Before editing files in a shared checkout, or when `check.sh` / Clippy reports failures outside your changes, call `list_active_agents` on the built-in `cresoedit` MCP server to see which other agents are working in this repository and on which files.
 
-- **Fix:** diagnostics clearly caused by *this* session's edits (new/changed code, renames, imports you touched).
-- **Do not touch:** pre-existing or unrelated failures in files/areas outside the assigned task — even if `check.sh` / Clippy is red because of them.
-- **Exception:** only when the user **explicitly** asks you to fix that failure (or to clean the whole workspace / make `check.sh` green end-to-end).
-- If the workspace is red only for unrelated reasons: report the unrelated failures briefly, leave those files alone, and treat your own change as done once *your* edits are clean.
+- **Fix** diagnostics caused by *this* session's edits (or when no other agent is touching those files and the user asks to fix them).
+- **Leave alone** files or unrelated failures owned by another active agent — report them briefly and consider your change done once your own edits are clean.
+- **Fallback (started outside CresoEdit, without the `cresoedit` MCP server):** do not fix pre-existing or unrelated failures outside your assigned task unless the user explicitly asks.
 
 ## 6. Build / Cargo disk hygiene
 A full debug or release `target/` is multi‑GB. Duplicate target trees (extra `CARGO_TARGET_DIR`, agent worktrees each running `cargo`) are what blew past ~90 GB — prevent that; do not rely on later cleanup.

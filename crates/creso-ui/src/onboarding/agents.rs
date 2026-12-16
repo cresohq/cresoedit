@@ -5,6 +5,7 @@
 
 use creso_agents::{ALL_PROVIDERS, CliStatus, ProviderId};
 use gpui_kit::component::button::Button;
+use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::{ActiveTheme, Disableable as _, Sizable as _};
 use gpui_kit::{
     Context, Div, InteractiveElement, ParentElement, ScrollHandle, Stateful,
@@ -95,10 +96,12 @@ pub(super) fn enter_step(ws: &mut CresoWorkspace, cx: &mut Context<'_, CresoWork
     ws.select_only_agent_provider(keep, cx);
 }
 
-/// Renders the interactive Agents step: provider picker + CLI install actions + compact shortcuts.
+/// Renders the interactive Agents step: provider picker + CLI install actions + built-in MCP
+/// server opt-in + compact shortcuts.
 pub(super) fn render_step(
     ws: &CresoWorkspace,
     scroll: &ScrollHandle,
+    enable_cresoedit_mcp: bool,
     cx: &Context<'_, CresoWorkspace>,
 ) -> Div {
     let theme = cx.theme();
@@ -109,7 +112,7 @@ pub(super) fn render_step(
         .id("onboarding-agents-list")
         .track_scroll(scroll)
         .overflow_y_scroll()
-        .max_h(rems(13.5))
+        .max_h(rems(11.5))
         .flex()
         .flex_col()
         .gap_1p5();
@@ -160,7 +163,39 @@ pub(super) fn render_step(
                 ),
         )
         .child(list)
+        .child(render_cresoedit_mcp_opt_in(enable_cresoedit_mcp, cx))
         .child(render_compact_shortcuts(cx))
+}
+
+fn render_cresoedit_mcp_opt_in(enabled: bool, cx: &Context<'_, CresoWorkspace>) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap_1()
+        .pt_2()
+        .border_t_1()
+        .border_color(cx.theme().border)
+        .child(
+            Checkbox::new("onboarding-cresoedit-mcp-server")
+                .label("Let agents see the editor and other agents (CresoEdit MCP server)")
+                .checked(enabled)
+                .on_click(cx.listener(|workspace, checked: &bool, _, cx| {
+                    if let Some(ActiveModal::Onboarding(state)) = &mut workspace.modal.active {
+                        state.enable_cresoedit_mcp = *checked;
+                    }
+                    cx.notify();
+                })),
+        )
+        .child(
+            div()
+                .text_xs()
+                .text_color(cx.theme().muted_foreground)
+                .child(
+                    "Read-only context so parallel agents see your open file, diagnostics, and \
+                     which files other agents are editing — keeping them from getting in each \
+                     other's way.",
+                ),
+        )
 }
 
 fn render_provider_row(
