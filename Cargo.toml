@@ -61,7 +61,9 @@ creso-ssh = { path = "crates/creso-ssh" }
 creso-workbook = { path = "crates/creso-workbook" }
 creso-ui = { path = "crates/creso-ui" }
 
-gpui-kit = { version = "1.0", features = ["gpui-fast", "speech", "tree-sitter"] }
+# Without default features: the defaults also enable `gpui-pre` (pulling in the unused upstream
+# `gpui` engine alongside `gpui-fast`). `web-threads` (also a default) only matters for wasm.
+gpui-kit = { version = "1.0", default-features = false, features = ["gpui-fast", "component", "assets", "x11", "speech", "tree-sitter"] }
 dirs = "6"
 globset = "0.4"
 ignore = "0.4"
