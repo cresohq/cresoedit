@@ -4,7 +4,6 @@ mod replace_all;
 mod replace_report;
 mod stream;
 
-use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -20,8 +19,7 @@ use gpui_kit::{App, AppContext, Context, Entity, Focusable, Subscription, Window
 use tracing::warn;
 
 use self::replace_all::{
-    OpenBufferOutcome, OpenBufferReplaceResult, OpenBufferSnapshot, ProjectReplaceRequest,
-    replace_in_snapshots,
+    OpenBufferReplaceResult, OpenBufferSnapshot, ProjectReplaceRequest, ScopedBuffers,
 };
 pub(crate) use self::replace_report::ReplaceFailures;
 use self::replace_report::replace_outcome_message;
@@ -356,55 +354,51 @@ impl CresoWorkspace {
             return;
         };
 
-        let paths = self
-            .open_text_buffers()
-            .into_iter()
-            .map(|(_, path)| path)
-            .collect();
-        let snapshots = self.snapshot_open_text_buffers(cx);
+        let mut buffers = self.open_text_buffers();
+        let mut snapshots = self.snapshot_open_text_buffers(cx);
         self.search.inputs.replace_in_progress = true;
         self.search.replace_failures = None;
         cx.notify();
 
         cx.spawn_in(window, async move |this, cx| {
-            let (request, compiled) = cx
-                .background_executor()
-                .spawn(async move {
-                    let compiled =
-                        request
-                            .pattern()
-                            .map_err(|e| e.to_string())
-                            .and_then(|pattern| {
-                                let scope = creso_projects::scoped_replace_paths(
-                                    &request.root,
-                                    SearchFileFilters {
-                                        include: &request.include,
-                                        exclude: &request.exclude,
-                                        respect_gitignore: request.respect_gitignore,
-                                    },
-                                    paths,
-                                )
-                                .map_err(|e| e.to_string())?;
-                                let outcomes = replace_in_snapshots(&request, &pattern, snapshots);
-                                Ok((pattern, outcomes, scope))
-                            });
-                    (request, compiled)
-                })
-                .await;
-            let (pattern, outcomes, scope) = match compiled {
-                Ok(compiled) => compiled,
-                Err(err) => {
-                    let _ = this.update(cx, |ws, cx| {
-                        ws.search.inputs.replace_in_progress = false;
-                        ws.set_error(err.to_string());
-                        cx.notify();
-                    });
-                    return;
+            let mut request = request;
+            let (pattern, scoped) = loop {
+                let paths = buffers.clone();
+                let (returned, compiled) = cx
+                    .background_executor()
+                    .spawn(async move {
+                        let compiled = request.prepare_buffers(paths, snapshots);
+                        (request, compiled)
+                    })
+                    .await;
+                request = returned;
+                match compiled {
+                    Ok(compiled) => {
+                        let Ok(next) = this.update(cx, |ws, cx| {
+                            let current = ws.open_text_buffers();
+                            (current != buffers)
+                                .then(|| (current, ws.snapshot_open_text_buffers(cx)))
+                        }) else {
+                            return;
+                        };
+                        let Some(next) = next else {
+                            break compiled;
+                        };
+                        (buffers, snapshots) = next;
+                    }
+                    Err(err) => {
+                        let _ = this.update(cx, |ws, cx| {
+                            ws.search.inputs.replace_in_progress = false;
+                            ws.set_error(err);
+                            cx.notify();
+                        });
+                        return;
+                    }
                 }
             };
 
             let Ok(open) = this.update_in(cx, |ws, window, cx| {
-                ws.apply_replace_to_open_buffers(&request, &pattern, (outcomes, scope), window, cx)
+                ws.apply_replace_to_open_buffers(&request, &pattern, scoped, window, cx)
             }) else {
                 return;
             };
@@ -527,10 +521,10 @@ impl CresoWorkspace {
         &mut self,
         request: &ProjectReplaceRequest,
         pattern: &SearchPattern,
-        (mut outcomes, scope): (
-            HashMap<DocumentId, OpenBufferOutcome>,
-            std::collections::HashSet<PathBuf>,
-        ),
+        ScopedBuffers {
+            mut outcomes,
+            scope,
+        }: ScopedBuffers,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> OpenBufferReplaceResult {
@@ -538,10 +532,10 @@ impl CresoWorkspace {
         let mut clean_to_save = Vec::new();
 
         for (doc_id, path) in self.open_text_buffers() {
-            result.skip_paths.insert(path.clone());
             if !scope.contains(&path) {
                 continue;
             }
+            result.skip_paths.insert(path);
             let revision = self.settled_revision(doc_id);
             let replaced = match outcomes.remove(&doc_id) {
                 Some(outcome) if revision.is_some() && outcome.revision == revision => {

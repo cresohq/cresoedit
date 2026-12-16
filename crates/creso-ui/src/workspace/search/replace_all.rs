@@ -20,7 +20,37 @@ pub(super) struct ProjectReplaceRequest {
     pub(super) exclude: String,
 }
 
+pub(super) struct ScopedBuffers {
+    pub(super) outcomes: HashMap<DocumentId, OpenBufferOutcome>,
+    pub(super) scope: HashSet<PathBuf>,
+}
+
 impl ProjectReplaceRequest {
+    pub(super) fn prepare_buffers(
+        &self,
+        paths: Vec<(DocumentId, PathBuf)>,
+        mut snapshots: Vec<OpenBufferSnapshot>,
+    ) -> Result<(SearchPattern, ScopedBuffers), String> {
+        let pattern = self.pattern().map_err(|e| e.to_string())?;
+        let scope = creso_projects::scoped_replace_paths(
+            &self.root,
+            creso_projects::SearchFileFilters {
+                include: &self.include,
+                exclude: &self.exclude,
+                respect_gitignore: self.respect_gitignore,
+            },
+            paths.iter().map(|(_, path)| path.clone()).collect(),
+        )
+        .map_err(|e| e.to_string())?;
+        let eligible: HashSet<_> = paths
+            .into_iter()
+            .filter_map(|(id, path)| scope.contains(&path).then_some(id))
+            .collect();
+        snapshots.retain(|snapshot| eligible.contains(&snapshot.doc_id));
+        let outcomes = replace_in_snapshots(self, &pattern, snapshots);
+        Ok((pattern, ScopedBuffers { outcomes, scope }))
+    }
+
     /// The query compiled with the search options, like Project Search compiles it.
     pub(super) fn pattern(&self) -> Result<SearchPattern, SearchPatternError> {
         SearchPattern::from_field(&self.query, self.options)

@@ -200,7 +200,8 @@ impl CresoWorkspace {
                 )
                 .child(div().flex_shrink_0().child(action)),
         );
-        if let SpeechModelState::Failed(message) | SpeechModelState::RemovalFailed(message) = status {
+        if let SpeechModelState::Failed(message) | SpeechModelState::RemovalFailed(message) = status
+        {
             row = row.child(
                 div()
                     .px_2()

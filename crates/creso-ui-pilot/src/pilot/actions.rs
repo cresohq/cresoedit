@@ -588,7 +588,7 @@ impl PilotProject {
                 reason: String::from("The run was stopped by the user."),
             }),
         };
-        let keep = resume.is_some();
+        let keep = resume.is_some() || run.prepare_error.is_some();
         if let Some(resume) = resume {
             self.retries.insert(run.issue.number, resume);
         }

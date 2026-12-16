@@ -11,6 +11,24 @@ use crate::agent_panel::{ScheduleTimePicker, schedule};
 use crate::agent_registry::AgentRegistry;
 use crate::workspace::CresoWorkspace;
 
+pub(super) fn validate_schedule<T>(
+    open: bool,
+    resolve: impl FnOnce() -> Option<T>,
+) -> Result<Option<T>, ()> {
+    if open {
+        resolve().map(Some).ok_or(())
+    } else {
+        Ok(None)
+    }
+}
+
+#[test]
+fn invalid_schedule_stops_before_plan_resolution() {
+    assert!(validate_schedule(true, || None::<u64>).is_err());
+    assert_eq!(validate_schedule(false, || Some(1)), Ok(None));
+    assert_eq!(validate_schedule(true, || Some(1)), Ok(Some(1)));
+}
+
 impl CresoWorkspace {
     /// Opens or closes the HH:MM schedule picker above the composer.
     pub(crate) fn toggle_agent_schedule_picker(
