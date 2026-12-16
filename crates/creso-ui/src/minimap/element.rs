@@ -15,7 +15,7 @@ use gpui_kit::{
 };
 use num_traits::ToPrimitive as _;
 
-use super::layout::{COLUMN_WIDTH, MinimapLayout, Span, grab_offset, scroll_for_top_row};
+use super::layout::{COLUMN_WIDTH, Drag, MinimapLayout, Span, grab_offset, scroll_for_top_row};
 use super::markers::{self, MarkerKey, MarkerKind, MinimapMarker};
 use super::refresh::{RefreshSource, rgba8};
 use super::{Minimap, StyleKey, Target, has_retired_images};
@@ -219,7 +219,12 @@ fn register_mouse_handlers(bounds: Bounds<Pixels>, frame: &MinimapFrame, window:
             }
             let y = f32::from(event.position.y - top);
             let grab = grab_offset(viewport, y, actual_top);
-            minimap.0.borrow_mut().drag = Some(grab);
+            minimap.0.borrow_mut().drag = Some(Drag {
+                grab,
+                origin: viewport
+                    .contains(y)
+                    .then(|| (y, editor.read(cx).scroll_y_f64())),
+            });
             if !viewport.contains(y) {
                 scroll_editor_to(&editor, &layout, y - grab, cx);
             }
@@ -229,19 +234,21 @@ fn register_mouse_handlers(bounds: Bounds<Pixels>, frame: &MinimapFrame, window:
         let (minimap, editor) = (frame.minimap.clone(), frame.editor.clone());
         move |event: &MouseMoveEvent, phase, _, cx| {
             let grab = minimap.0.borrow().drag;
-            let Some(grab) = grab.filter(|_| phase == DispatchPhase::Bubble) else {
+            let Some(drag) = grab.filter(|_| phase == DispatchPhase::Bubble) else {
                 return;
             };
             if event.pressed_button != Some(MouseButton::Left) {
                 minimap.0.borrow_mut().drag = None;
                 return;
             }
-            scroll_editor_to(
-                &editor,
-                &layout,
-                f32::from(event.position.y - top) - grab,
-                cx,
-            );
+            let y = f32::from(event.position.y - top);
+            if let Some(scroll) = drag.original_scroll(y) {
+                if (editor.read(cx).scroll_y_f64() - scroll).abs() > f64::EPSILON {
+                    editor.update(cx, |editor, cx| editor.set_scroll_y_f64(scroll, cx));
+                }
+            } else {
+                scroll_editor_to(&editor, &layout, y - drag.grab, cx);
+            }
         }
     });
     window.on_mouse_event({

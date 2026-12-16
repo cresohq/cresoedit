@@ -106,6 +106,12 @@ fn presses_inside_the_viewport_keep_their_grab_point() {
     let layout = MinimapLayout::new(10_000, 500.0);
     let clamped = layout.viewport(9975.0, 10000.0);
     let grab = grab_offset(clamped, 497.0, layout.line_y(9975));
+    let drag = super::Drag {
+        grab,
+        origin: Some((497.0, -159_600.5)),
+    };
+    assert_eq!(drag.original_scroll(497.0), Some(-159_600.5));
+    assert_eq!(drag.original_scroll(496.0), None);
     assert!((layout.line_at(497.0 - grab) - 9975.0).abs() < 0.001);
     assert!((layout.line_at(496.0 - grab) - 9955.0).abs() < 0.001);
     assert!(close(grab_offset(viewport, 110.0, viewport.top), 10.0));

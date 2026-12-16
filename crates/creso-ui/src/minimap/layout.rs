@@ -107,6 +107,21 @@ pub(crate) fn merge_spans(mut spans: Vec<Span>) -> Vec<Span> {
     merged
 }
 
+/// Press position and exact editor offset, including wrapped display rows.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Drag {
+    pub(crate) grab: f32,
+    pub(crate) origin: Option<(f32, f64)>,
+}
+
+impl Drag {
+    pub(crate) fn original_scroll(self, y: f32) -> Option<f64> {
+        self.origin
+            .filter(|(start, _)| (y - start).abs() < f32::EPSILON)
+            .map(|(_, scroll)| scroll)
+    }
+}
+
 /// Where in the viewport rectangle a press at `y` grabs it. A press outside the rectangle
 /// grabs its middle, so the editor first centers on the pressed line and then follows the drag.
 pub(crate) fn grab_offset(viewport: Span, y: f32, actual_top: f32) -> f32 {

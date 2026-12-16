@@ -59,12 +59,13 @@ fn worktree_lifecycle_keeps_the_main_checkout_untouched() -> Result<(), Box<dyn 
     git(&wt_path, &["add", "b.txt"])?;
     git(&wt_path, &["commit", "-qm", "feature"])?;
     let tip = git(&wt_path, &["rev-parse", "HEAD"])?;
+    fs::write(wt_path.join("b.txt"), "unsaved work\n")?;
     for start in ["origin/main", "pilot/1-test"] {
         assert!(
             repo.prepare_worktree(&wt_path, "pilot/1-test", start)
                 .is_err()
         );
-        assert_eq!(fs::read_to_string(wt_path.join("b.txt"))?, "two\n");
+        assert_eq!(fs::read_to_string(wt_path.join("b.txt"))?, "unsaved work\n");
     }
     assert!(
         repo.prepare_worktree(
@@ -89,6 +90,13 @@ fn worktree_lifecycle_keeps_the_main_checkout_untouched() -> Result<(), Box<dyn 
     assert_eq!(worktree_count(repo.root())?, 1);
     assert_eq!(fs::read_to_string(main.join("a.txt"))?, "user edit\n");
     assert_eq!(git(&main, &["branch", "--show-current"])?, "main");
+
+    repo.prepare_worktree(&wt_path, "pilot/1-test", "pilot/1-test")?;
+    assert_eq!(git(&wt_path, &["rev-parse", "HEAD"])?, tip);
+    repo.remove_worktree(&wt_path)?;
+    repo.prepare_worktree(&wt_path, "pilot/2-new", "main")?;
+    assert_eq!(git(&wt_path, &["branch", "--show-current"])?, "pilot/2-new");
+    repo.remove_worktree(&wt_path)?;
 
     // Re-adding resets the existing branch instead of failing.
     repo.add_worktree(&wt_path, "pilot/1-test", "main")?;

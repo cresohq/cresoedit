@@ -150,7 +150,7 @@ struct MinimapState {
     git_generation: u64,
     markers: Option<(MarkerKey, Rc<[MinimapMarker]>)>,
     /// Where the pointer grabbed the viewport rectangle while dragging.
-    drag: Option<f32>,
+    drag: Option<layout::Drag>,
     busy: bool,
     task: Option<Task<()>>,
 }
