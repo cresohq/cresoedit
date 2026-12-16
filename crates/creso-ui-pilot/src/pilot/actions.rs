@@ -476,7 +476,6 @@ impl PilotProject {
             .clone()
             .unwrap_or_else(|| String::from("The issue could not be prepared."));
         let gh = self.gh(cx);
-        let project = self.project.clone();
         let result = IssueResult {
             issue: run.issue.number,
             title: run.issue.title.clone(),
@@ -488,17 +487,10 @@ impl PilotProject {
             // A retry that could not be prepared keeps the chat for the next retry.
             chat_id: run.retry.as_ref().and_then(|retry| retry.chat_id.clone()),
         };
-        // A retry keeps the issue branch with the earlier run's commits.
-        let branch = if run.retry.is_some() {
-            String::new()
-        } else {
-            run.branch.clone()
-        };
         let task = cx.background_executor().spawn(async move {
             if let Some(gh) = gh {
                 ops::mark_failed(&gh, run.issue.number, &reason);
             }
-            ops::cleanup(&project, &run.worktree, &branch);
         });
         cx.spawn(async move |this, cx| {
             task.await;

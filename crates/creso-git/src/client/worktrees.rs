@@ -53,6 +53,34 @@ impl GitRepo {
         Self::discover(path)
     }
 
+    /// Creates a linked checkout without resetting existing branches. A start point
+    /// equal to the branch reuses that local branch.
+    ///
+    /// # Errors
+    /// Returns an error if Git cannot create or switch the checkout.
+    pub fn prepare_worktree(&self, path: &Path, branch: &str, start: &str) -> Result<(), GitError> {
+        self.run_git(&[
+            "worktree",
+            "add",
+            "--quiet",
+            "--detach",
+            "--",
+            &path.to_string_lossy(),
+            start,
+        ])?;
+        let result = Self::discover(path).and_then(|wt| {
+            if branch == start {
+                wt.switch_branch(branch)
+            } else {
+                wt.create_and_switch_branch_from(branch, None)
+            }
+        });
+        if result.is_err() {
+            let _ = self.remove_worktree(path);
+        }
+        result
+    }
+
     /// Removes a linked worktree (discarding its changes) and prunes stale entries.
     ///
     /// # Errors

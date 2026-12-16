@@ -58,6 +58,25 @@ fn worktree_lifecycle_keeps_the_main_checkout_untouched() -> Result<(), Box<dyn 
     fs::write(wt_path.join("b.txt"), "two\n")?;
     git(&wt_path, &["add", "b.txt"])?;
     git(&wt_path, &["commit", "-qm", "feature"])?;
+    let tip = git(&wt_path, &["rev-parse", "HEAD"])?;
+    for start in ["origin/main", "pilot/1-test"] {
+        assert!(
+            repo.prepare_worktree(&wt_path, "pilot/1-test", start)
+                .is_err()
+        );
+        assert_eq!(fs::read_to_string(wt_path.join("b.txt"))?, "two\n");
+    }
+    assert!(
+        repo.prepare_worktree(
+            &temp.path().join("collision"),
+            "pilot/1-test",
+            "origin/main"
+        )
+        .is_err()
+    );
+    assert_eq!(worktree_count(&main)?, 2);
+    assert_eq!(git(&main, &["rev-parse", "pilot/1-test"])?, tip);
+
     assert_eq!(worktree.commits_ahead_of("origin/main")?, 1);
     worktree.push_head_to("origin", "main")?;
     assert_eq!(

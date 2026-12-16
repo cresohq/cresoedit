@@ -104,11 +104,10 @@ pub(super) fn prepare_issue(input: &Prepare) -> Result<String, String> {
     if input.retry {
         return prepare_retry(&repo, input);
     }
-    remove_worktree_dir(&repo, &input.worktree);
     if let Some(parent) = input.worktree.parent() {
         fs::create_dir_all(parent).map_err(|err| err.to_string())?;
     }
-    repo.add_worktree(
+    repo.prepare_worktree(
         &input.worktree,
         &input.branch,
         &format!("{REMOTE}/{}", input.base),
@@ -136,11 +135,10 @@ fn prepare_retry(repo: &GitRepo, input: &Prepare) -> Result<String, String> {
         repo.fetch_branch(REMOTE, branch)
             .map_err(|err| format!("Could not fetch {branch}: {err}"))?;
     }
-    remove_worktree_dir(repo, &input.worktree);
     if let Some(parent) = input.worktree.parent() {
         fs::create_dir_all(parent).map_err(|err| err.to_string())?;
     }
-    repo.add_worktree(&input.worktree, &plan.branch, &plan.start_point)
+    repo.prepare_worktree(&input.worktree, &plan.branch, &plan.start_point)
         .map_err(|err| format!("Could not create the worktree: {err}"))?;
     Ok(plan.branch)
 }
