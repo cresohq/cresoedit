@@ -233,6 +233,8 @@ CresoEdit only connects to the network for:
 | Extensions and language packs | GitHub (signed catalog) | When you browse or install extensions |
 | Speech models | Hugging Face | Only when you download a model |
 | Agent CLI versions | Provider release feeds, the npm registry, or the CLI's own update check | The first time you use an agent feature, then every four hours |
+| Automatic Git fetches | Configured Git remotes | CresoEdit fetches the upstream every five minutes with the Git panel hidden, every minute when visible, or every 20 seconds when focused. While visible, the panel also fetches all remotes every five minutes |
+| Manual Git transfers | The selected Git remote | When you request a fetch, pull, push, or sync |
 | GitHub data (Pilot, pull requests, Actions, GitHub Stars) | GitHub, through your own `gh` CLI | While those views are open or the GitHub Stars badge is shown |
 | Remote SSH projects | The host you connect to, through your own `ssh` | Only after you connect to a host |
 | Agent chats | The provider you chose, through its own CLI | When you send a message |
