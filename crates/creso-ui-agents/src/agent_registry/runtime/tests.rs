@@ -99,17 +99,35 @@ fn planned_messages_alone_keep_a_windowless_workspace_alive_and_listed()
     rt.attached_windows.clear();
     rt.root_dir_exists = true;
 
+    let store = tempfile::tempdir()?;
+    rt.sessions
+        .first_mut()
+        .ok_or("session")?
+        .scheduled_prompts
+        .enqueue(
+            String::from("second"),
+            Vec::new(),
+            std::time::SystemTime::UNIX_EPOCH,
+        );
     assert!(rt.store_session(1));
-    // Once sent or removed, the project is as cheap as before.
-    let session = rt.sessions.first_mut().ok_or("missing session")?;
-    assert!(session.scheduled_prompts.remove(id).is_some());
-    assert!(rt.store_session(1));
-    assert!(
-        rt.chat_store
-            .chats
-            .first()
-            .is_some_and(|chat| chat.queue.scheduled.is_empty())
-    );
+    rt.chat_store
+        .take_persist_snapshot()
+        .save_to(store.path(), &cwd)?;
+    for (cancel, remaining) in [(Some(id), 1), (None, 0)] {
+        let checkpoint = rt.cancel_scheduled(1, cancel).ok_or("missing checkpoint")?;
+        checkpoint.save_to(store.path(), &cwd)?;
+        let recovered = WorkspaceChatStore::load_from(store.path(), &cwd);
+        assert!(recovered.load_error().is_none());
+        // Recovery omits an empty chat after its last scheduled prompt is cleared.
+        assert_eq!(
+            recovered
+                .chats
+                .iter()
+                .map(|chat| chat.queue.scheduled.len())
+                .sum::<usize>(),
+            remaining
+        );
+    }
     assert!(!rt.needs_registry_timer());
     assert!(rt.should_evict());
     assert!(!rt.listed_in_companion());

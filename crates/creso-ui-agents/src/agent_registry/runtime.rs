@@ -406,6 +406,27 @@ impl WorkspaceAgentRuntime {
         true
     }
 
+    /// Remove one scheduled prompt (or all) and capture the recovery checkpoint.
+    pub(super) fn cancel_scheduled(
+        &mut self,
+        local_id: LocalSessionId,
+        id: Option<u64>,
+    ) -> Option<creso_agents::ChatStorePersistSnapshot> {
+        if self.load_state != StoreLoadState::Loaded || self.chat_store.load_error().is_some() {
+            return None;
+        }
+        let queue = &mut self.session_mut(local_id)?.scheduled_prompts;
+        if let Some(id) = id {
+            queue.remove(id)?;
+        } else if queue.is_empty() {
+            return None;
+        } else {
+            queue.clear();
+        }
+        self.store_session(local_id)
+            .then(|| self.chat_store.take_persist_snapshot())
+    }
+
     /// Returns `local_id`s of every session whose subprocess can be parked right now.
     #[must_use]
     pub fn parkable_session_ids(&self, except: Option<LocalSessionId>) -> Vec<LocalSessionId> {
