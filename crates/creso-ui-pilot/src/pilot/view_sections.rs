@@ -331,20 +331,23 @@ impl PilotView {
             .items_center()
             .child(section_title("RESULTS", cx))
             .child(div().flex_1())
-            .when(show_retry(&retryable, pilot.results.iter().rev().map(|r| r.issue)), |header| {
-                header.child(
-                    Button::new("pilot-retry-failed")
-                        .xsmall()
-                        .ghost()
-                        .icon(Icon::new(LucideIcon::RefreshCw).xsmall())
-                        .label(format!("Retry failed ({})", retryable.len()))
-                        .tooltip(RETRY_TOOLTIP)
-                        .on_click(cx.listener(|view, _, _, cx| {
-                            view.pilot
-                                .update(cx, |pilot, cx| pilot.retry_issues(None, cx));
-                        })),
-                )
-            })
+            .when(
+                show_retry(&retryable, pilot.results.iter().rev().map(|r| r.issue)),
+                |header| {
+                    header.child(
+                        Button::new("pilot-retry-failed")
+                            .xsmall()
+                            .ghost()
+                            .icon(Icon::new(LucideIcon::RefreshCw).xsmall())
+                            .label(format!("Retry failed ({})", retryable.len()))
+                            .tooltip(RETRY_TOOLTIP)
+                            .on_click(cx.listener(|view, _, _, cx| {
+                                view.pilot
+                                    .update(cx, |pilot, cx| pilot.retry_issues(None, cx));
+                            })),
+                    )
+                },
+            )
             .when(can_archive && !pilot.results.is_empty(), |header| {
                 header.child(
                     Button::new("pilot-archive-all")
