@@ -94,9 +94,7 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         let cwd = self.bound_agent_cwd(cx);
-        AgentRegistry::with_session_mut(&cwd, local_id, true, cx, |session| {
-            session.scheduled_prompts.remove(id);
-        });
+        AgentRegistry::cancel_scheduled(&cwd, local_id, Some(id), cx);
         cx.notify();
     }
 
@@ -106,9 +104,7 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         let cwd = self.bound_agent_cwd(cx);
-        AgentRegistry::with_session_mut(&cwd, local_id, true, cx, |session| {
-            session.scheduled_prompts.clear();
-        });
+        AgentRegistry::cancel_scheduled(&cwd, local_id, None, cx);
         cx.notify();
     }
 

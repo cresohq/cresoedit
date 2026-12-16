@@ -99,9 +99,17 @@ fn planned_messages_alone_keep_a_windowless_workspace_alive_and_listed()
     rt.attached_windows.clear();
     rt.root_dir_exists = true;
 
+    assert!(rt.store_session(1));
     // Once sent or removed, the project is as cheap as before.
     let session = rt.sessions.first_mut().ok_or("missing session")?;
     assert!(session.scheduled_prompts.remove(id).is_some());
+    assert!(rt.store_session(1));
+    assert!(
+        rt.chat_store
+            .chats
+            .first()
+            .is_some_and(|chat| chat.queue.scheduled.is_empty())
+    );
     assert!(!rt.needs_registry_timer());
     assert!(rt.should_evict());
     assert!(!rt.listed_in_companion());

@@ -272,11 +272,22 @@ impl AgentRegistry {
         let Some(local_id) = Self::find_local_id_by_chat_id(cwd, chat_id, cx) else {
             return;
         };
+        Self::cancel_scheduled(cwd, local_id, Some(prompt_id), cx);
+    }
+
+    /// Cancel one scheduled prompt or clear the entire queue, then checkpoint the chat.
+    pub fn cancel_scheduled(cwd: &Path, local_id: LocalSessionId, id: Option<u64>, cx: &mut App) {
         let removed = Self::with_session_mut(cwd, local_id, false, cx, |session| {
-            session.scheduled_prompts.remove(prompt_id).is_some()
+            if let Some(id) = id {
+                return session.scheduled_prompts.remove(id).is_some();
+            }
+            let changed = !session.scheduled_prompts.is_empty();
+            session.scheduled_prompts.clear();
+            changed
         })
         .unwrap_or(false);
         if removed {
+            Self::persist_live_session(cwd, local_id, cx);
             Self::notify_workspace_windows(cwd, cx);
         }
     }
