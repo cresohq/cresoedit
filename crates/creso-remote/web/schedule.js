@@ -14,6 +14,41 @@ export function defaultPlanTime(now = new Date()) {
 }
 
 /**
+ * All instants on the local calendar date `(year, month, day)` whose local wall-clock time is
+ * `hours:minutes:00`, sorted ascending. Returns 0 instants for a spring-forward gap and 2 for a
+ * fall-back repeated hour.
+ */
+function localTimeInstantsOnDate(year, month, day, hours, minutes, extraOffset) {
+  const offsets = new Set([
+    extraOffset,
+    new Date(year, month, day - 1, 12, 0, 0, 0).getTimezoneOffset(),
+    new Date(year, month, day, 0, 0, 0, 0).getTimezoneOffset(),
+    new Date(year, month, day, 6, 0, 0, 0).getTimezoneOffset(),
+    new Date(year, month, day, 12, 0, 0, 0).getTimezoneOffset(),
+    new Date(year, month, day, 18, 0, 0, 0).getTimezoneOffset(),
+    new Date(year, month, day + 1, 0, 0, 0, 0).getTimezoneOffset(),
+    new Date(year, month, day + 1, 12, 0, 0, 0).getTimezoneOffset(),
+  ]);
+  const baseUtc = Date.UTC(year, month, day, hours, minutes, 0, 0);
+  const matches = [];
+  for (const offsetMins of offsets) {
+    const ms = baseUtc + offsetMins * 60 * 1000;
+    const candidate = new Date(ms);
+    if (
+      candidate.getFullYear() === year &&
+      candidate.getMonth() === month &&
+      candidate.getDate() === day &&
+      candidate.getHours() === hours &&
+      candidate.getMinutes() === minutes
+    ) {
+      matches.push(ms);
+    }
+  }
+  matches.sort((a, b) => a - b);
+  return matches;
+}
+
+/**
  * UNIX seconds of the next local occurrence of `value` (`HH:MM`) after `now`: today if that
  * time is still ahead, otherwise tomorrow. Returns `null` for anything that is not a valid time.
  */
@@ -23,9 +58,24 @@ export function resolvePlanSendAt(value, now = new Date()) {
   const hours = Number(match[1]);
   const minutes = Number(match[2]);
   if (hours > 23 || minutes > 59) return null;
-  const when = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hours, minutes, 0, 0);
-  if (when <= now) when.setDate(when.getDate() + 1);
-  return Math.floor(when.getTime() / 1000);
+  const nowMs = now.getTime();
+  const nowOffset = now.getTimezoneOffset();
+  for (let dayOffset = 0; dayOffset <= 7; dayOffset++) {
+    const ref = new Date(now.getFullYear(), now.getMonth(), now.getDate() + dayOffset, 12, 0, 0, 0);
+    const instants = localTimeInstantsOnDate(
+      ref.getFullYear(),
+      ref.getMonth(),
+      ref.getDate(),
+      hours,
+      minutes,
+      nowOffset,
+    );
+    const next = instants.find((ms) => ms > nowMs);
+    if (next !== undefined) {
+      return Math.floor(next / 1000);
+    }
+  }
+  return null;
 }
 
 function el(tag, className = "", text = "") {

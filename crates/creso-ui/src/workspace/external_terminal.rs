@@ -34,10 +34,20 @@ pub(crate) fn mac_open_terminal_command(cwd: &Path) -> Command {
 
 #[cfg(target_os = "macos")]
 fn spawn_external_terminal(cwd: &Path) -> Result<(), String> {
-    mac_open_terminal_command(cwd)
-        .spawn()
-        .map(|_| ())
-        .map_err(|err| format!("Could not open Terminal.app ({err})"))
+    run_external_terminal_command(mac_open_terminal_command(cwd))
+}
+
+#[cfg(target_os = "macos")]
+#[expect(clippy::disallowed_methods, reason = "runs on the background executor")]
+fn run_external_terminal_command(mut command: Command) -> Result<(), String> {
+    let status = command
+        .status()
+        .map_err(|err| format!("Could not open Terminal.app ({err})"))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("Could not open Terminal.app ({status})"))
+    }
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -180,6 +190,25 @@ mod tests {
                 String::from("Terminal"),
                 String::from("/Users/dev/project"),
             ]
+        );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn mac_external_terminal_waits_for_exit_status() {
+        assert_eq!(
+            run_external_terminal_command(Command::new("/usr/bin/true")),
+            Ok(())
+        );
+        let failed = run_external_terminal_command(Command::new("/usr/bin/false"));
+        assert!(
+            matches!(failed, Err(ref msg) if msg.starts_with("Could not open Terminal.app (")),
+            "expected non-zero exit error, got {failed:?}"
+        );
+        let missing = run_external_terminal_command(Command::new("/nonexistent/creso-open"));
+        assert!(
+            matches!(missing, Err(ref msg) if msg.starts_with("Could not open Terminal.app (")),
+            "expected spawn error, got {missing:?}"
         );
     }
 }

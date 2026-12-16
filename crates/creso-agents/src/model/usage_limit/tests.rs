@@ -488,3 +488,173 @@ fn decide_handles_completed_notices_and_imminent_timestamps() -> Result<(), Box<
 
     Ok(())
 }
+
+#[test]
+fn rejects_malformed_signed_timezone_offsets_without_overflow() -> Result<(), Box<dyn Error>> {
+    // Regression tests for #380: malformed double signs and signed subfields must not overflow or
+    // silently resolve to a wrong reset time.
+    for bad in [
+        "+-1000000:00",
+        "--01:00",
+        "++01:00",
+        "+01:-30",
+        "+01:+30",
+        "-01:-30",
+        "UTC+-1000000:00",
+        "GMT+01:-30",
+        "+1:5",
+        "+01:30:00",
+        "+15:00",
+        "+01:60",
+    ] {
+        assert_eq!(
+            clock::parse_timezone_token(bad),
+            None,
+            "should reject malformed offset: {bad}"
+        );
+    }
+
+    for good in [
+        "+01:30",
+        "-05:00",
+        "+5:30",
+        "+0130",
+        "+2",
+        "UTC+2",
+        "GMT-07:00",
+    ] {
+        assert!(
+            clock::parse_timezone_token(good).is_some(),
+            "should accept valid offset: {good}"
+        );
+    }
+
+    let now = fixed_now(2026, 12, 11, 11, 0, "UTC")?;
+    for bad_iso in [
+        "Rate limit reached. Resets at 2026-12-11T17:30:00+-1000000:00",
+        "Rate limit reached. Resets at 2026-12-11T17:30:00+01:-30",
+        "Rate limit reached. Resets at 2026-12-11T17:30:00--01:00",
+    ] {
+        assert_eq!(
+            parse_reset_time_from_text(bad_iso, &now),
+            None,
+            "should reject malformed ISO offset: {bad_iso}"
+        );
+    }
+
+    let expected_1600_utc = unix_secs(&fixed_now(2026, 12, 11, 16, 0, "UTC")?)?;
+    assert_eq!(
+        parse_reset_time_from_text("Resets at 2026-12-11T17:30:00+01:30", &now),
+        Some(expected_1600_utc)
+    );
+    Ok(())
+}
+
+#[test]
+fn ignores_quoted_and_reported_limit_notices_in_completed_answers() -> Result<(), Box<dyn Error>> {
+    // Regression tests for #378: discussing or quoting a limit notice in normal prose must not
+    // arm auto-continue.
+    let now = fixed_now(2026, 12, 11, 11, 0, "UTC")?;
+    let empty_usage = UsageSnapshot::default();
+    for prose in [
+        "I changed the warning to say you've hit your limit. Try again in 15 minutes.",
+        "\"You've hit your limit. Try again in 15 minutes.\"",
+        "> You've hit your limit. Try again in 15 minutes.",
+        "The user sees: You've hit your usage limit. Resets in 20 minutes.",
+        "The provider reported:\n\n> ⚠ Individual quota reached. Resets in 5h31m51s.",
+        "The error reads: \"⚠ Individual quota reached. Resets in 5h31m51s.\"",
+        "Here is the notice: Individual quota reached. Resets in 10 minutes.",
+    ] {
+        assert_eq!(
+            extract_usage_limit_notice(prose),
+            None,
+            "should ignore prose/quoted notice: {prose}"
+        );
+        assert_eq!(
+            decide_usage_limit_continue(
+                true,
+                UsageLimitTurnInput::Completed {
+                    last_assistant_text: prose,
+                },
+                &empty_usage,
+                &now,
+            ),
+            UsageLimitDecision::Ignore,
+            "should not arm auto-continue for prose: {prose}"
+        );
+    }
+
+    // Genuine standalone notice after a paragraph break (LF or CRLF) still triggers.
+    let crlf_notice = "Finished the refactor.\r\n\r\nYou've hit your limit · resets 5pm (UTC)";
+    assert_eq!(
+        extract_usage_limit_notice(crlf_notice),
+        Some("You've hit your limit · resets 5pm (UTC)")
+    );
+    Ok(())
+}
+
+#[test]
+fn recognizes_google_antigravity_individual_quota_notices() -> Result<(), Box<dyn Error>> {
+    // Regression tests for #472: Google Antigravity (agy) quota notice with leading warning
+    // marker and compact NhNmNs countdown.
+    let now = fixed_now(2026, 12, 11, 11, 0, "UTC")?;
+    let now_secs = unix_secs(&now)?;
+    let empty_usage = UsageSnapshot::default();
+    let agy_notice = "⚠ Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 5h31m51s.";
+    let expected_duration = 5 * 3600 + 31 * 60 + 51;
+    let expected_send = UNIX_EPOCH
+        + Duration::from_secs(now_secs + expected_duration + USAGE_LIMIT_RESET_MARGIN_SECS);
+
+    assert!(is_usage_limit_error(agy_notice));
+    assert_eq!(extract_usage_limit_notice(agy_notice), Some(agy_notice));
+    assert_eq!(
+        parse_reset_time_from_text(agy_notice, &now),
+        Some(now_secs + expected_duration)
+    );
+    assert_eq!(
+        parse_reset_time_from_text("Resets in 1h0m5s.", &now),
+        Some(now_secs + 3605)
+    );
+
+    // Error path arms Wait.
+    assert_eq!(
+        decide_usage_limit_continue(
+            true,
+            UsageLimitTurnInput::Error {
+                error: agy_notice,
+                last_assistant_text: None,
+            },
+            &empty_usage,
+            &now,
+        ),
+        UsageLimitDecision::Wait(PendingUsageLimitContinue {
+            send_at: expected_send,
+            source: ResetTimeSource::MessageText,
+        })
+    );
+
+    // Completed-turn standalone notice (and variation selector ⚠️, and after paragraph break).
+    for completed in [
+        agy_notice,
+        "⚠️ Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 5h31m51s.",
+        "I finished step 1.\n\n⚠ Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 5h31m51s.",
+    ] {
+        assert_eq!(
+            decide_usage_limit_continue(
+                true,
+                UsageLimitTurnInput::Completed {
+                    last_assistant_text: completed,
+                },
+                &empty_usage,
+                &now,
+            ),
+            UsageLimitDecision::Wait(PendingUsageLimitContinue {
+                send_at: expected_send,
+                source: ResetTimeSource::MessageText,
+            }),
+            "should arm Wait for: {completed}"
+        );
+    }
+
+    Ok(())
+}

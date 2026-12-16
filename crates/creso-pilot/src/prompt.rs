@@ -13,11 +13,11 @@ Setup (already done for you):
 - Read the issue with `gh issue view {issue_number} --comments`.
 
 Workflow:
-1. Read the project's rules first: AGENTS.md, CLAUDE.md, CONTRIBUTING and README (whichever exist). Follow them; they win over this list.
+1. Read the project's rules first: AGENTS.md, CLAUDE.md, CONTRIBUTING and README (whichever exist). Follow them; they win over this list (including any check order or quick check mode they define).
 2. If the issue leaves a product question open (scope, naming, user-visible behavior it does not describe), do not guess: post the question with `gh issue comment {issue_number}`, run `gh issue edit {issue_number} --add-label {blocked_label} --remove-label {working_label}`, and finish with `PILOT-RESULT: blocked`. Decide technical questions yourself.
-3. Implement the issue with tests, staying inside its scope.
-4. Run the project's checks (tests, linters, formatters, whatever the project uses) until they pass.
-5. Review your own diff against `{base_branch}` like a strict reviewer and fix every real finding. Run the checks again.
+3. Implement the issue with tests, staying inside its scope. While implementing, run fast checks scoped to what you changed (affected packages, related tests, linters on changed files), if the project offers them.
+4. Review your own diff against `{base_branch}` like a strict reviewer and fix every real finding.
+5. Run the project's full checks (tests, linters, formatters, whatever the project uses) once. Fix any failures and rerun until they pass.
 6. Commit with a clear message that ends with `Closes #{issue_number}` and push the branch: `git push -u origin {branch}`.
 7. {finish_steps}
 
@@ -43,7 +43,7 @@ PILOT-CHECKS: passed | failed
 ";
 
 /// End of a prompt sent into an existing chat: finish the workflow and report.
-const FINISH_AND_REPORT: &str = "Follow the workflow from your first message to the end: the project's checks until they pass, your own review, then commit and push the branch (`git push -u origin {branch}`). Then: {finish_steps}
+const FINISH_AND_REPORT: &str = "Follow the workflow from your first message to the end: finish the implementation, review your own diff against `{base_branch}` and fix every real finding, run the project's full checks once until they pass, then commit and push the branch (`git push -u origin {branch}`). Then: {finish_steps}
 
 Do not end your turn while work is still running in the background: wait for it and finish first. If you cannot finish the issue, say why and report `failed`.
 
@@ -163,95 +163,4 @@ pub fn takeover_prompt(workflow: &str, previous: &str, reason: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{
-        DEFAULT_WORKFLOW, PromptContext, REPORT_TEMPLATE, expand_prompt, limit_resume_prompt,
-        resume_prompt, retry_prompt, takeover_prompt,
-    };
-    use crate::FinishMode;
-
-    fn ctx(finish: FinishMode) -> PromptContext<'static> {
-        PromptContext {
-            issue_number: 42,
-            issue_title: "Add dark mode",
-            issue_url: "https://github.com/o/r/issues/42",
-            repo: "o/r",
-            base_branch: "main",
-            branch: "pilot/42-add-dark-mode",
-            worktree: "/tmp/wt",
-            finish,
-        }
-    }
-
-    #[test]
-    fn default_workflow_has_no_placeholders_left() {
-        for finish in [FinishMode::OpenPr, FinishMode::MergeIntoBase] {
-            let prompt = expand_prompt(DEFAULT_WORKFLOW, &ctx(finish));
-            assert!(!prompt.contains('{'), "unexpanded placeholder in {prompt}");
-            assert!(prompt.contains("issue #42 of o/r"));
-            assert!(prompt.contains("/tmp/wt on branch `pilot/42-add-dark-mode`"));
-            assert!(prompt.contains("--add-label agent:blocked --remove-label agent:working"));
-        }
-    }
-
-    #[test]
-    fn finish_mode_changes_the_last_step() {
-        let pr = expand_prompt("{finish_steps} / {finish_mode}", &ctx(FinishMode::OpenPr));
-        assert!(pr.contains("gh pr create --base main --head pilot/42-add-dark-mode"));
-        assert!(pr.ends_with("open a pull request against main"));
-        let merge = expand_prompt("{finish_steps}", &ctx(FinishMode::MergeIntoBase));
-        assert!(merge.contains("CresoEdit merges `pilot/42-add-dark-mode` into `main`"));
-    }
-
-    #[test]
-    fn takeover_mentions_the_previous_provider() {
-        let prompt = takeover_prompt("WORKFLOW", "Codex", "usage limit reached");
-        assert!(prompt.starts_with("Codex stopped working on this issue (usage limit reached)."));
-        assert!(prompt.ends_with("WORKFLOW"));
-    }
-
-    #[test]
-    fn the_default_workflow_ends_with_the_report() {
-        assert!(DEFAULT_WORKFLOW.ends_with(REPORT_TEMPLATE));
-    }
-
-    #[test]
-    fn resume_asks_to_finish_and_report() {
-        for finish in [FinishMode::OpenPr, FinishMode::MergeIntoBase] {
-            let prompt = resume_prompt("The agent did not report a result.", &ctx(finish));
-            assert!(!prompt.contains('{'), "unexpanded placeholder in {prompt}");
-            assert!(prompt.starts_with(
-                "Creso Pilot ended your run on issue #42 before it was finished: The agent did not report a result."
-            ));
-            assert!(prompt.contains("/tmp/wt is on branch `pilot/42-add-dark-mode`"));
-            assert!(prompt.contains("Do not end your turn while work is still running"));
-            assert!(prompt.contains("PILOT-RESULT: done | blocked | failed"));
-            assert!(prompt.contains("## #42 Add dark mode"));
-        }
-        let pr = resume_prompt("x", &ctx(FinishMode::OpenPr));
-        assert!(pr.contains("gh pr create --base main --head pilot/42-add-dark-mode"));
-    }
-
-    #[test]
-    fn limit_resume_names_the_limit_and_asks_to_report() {
-        for finish in [FinishMode::OpenPr, FinishMode::MergeIntoBase] {
-            let prompt = limit_resume_prompt(&ctx(finish));
-            assert!(!prompt.contains('{'), "unexpanded placeholder in {prompt}");
-            assert!(prompt.starts_with(
-                "Your run on issue #42 was interrupted because the usage limit was reached."
-            ));
-            assert!(prompt.contains("check `git status` and `git log` first"));
-            assert!(prompt.contains("git push -u origin pilot/42-add-dark-mode"));
-            assert!(prompt.ends_with(&expand_prompt(REPORT_TEMPLATE, &ctx(finish))));
-        }
-    }
-
-    #[test]
-    fn retry_keeps_the_workflow_and_names_the_reason() {
-        let prompt = retry_prompt("WORKFLOW", "No changes were committed.");
-        assert!(prompt.starts_with(
-            "A previous run on this issue ended before it was finished: No changes were committed."
-        ));
-        assert!(prompt.ends_with("WORKFLOW"));
-    }
-}
+mod tests;

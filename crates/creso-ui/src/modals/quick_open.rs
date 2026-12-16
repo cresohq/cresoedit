@@ -66,6 +66,8 @@ pub(crate) struct QuickOpenTab {
     language: LanguageId,
     is_active: bool,
     is_dirty: bool,
+    pub(crate) line: Option<usize>,
+    pub(crate) column: Option<usize>,
 }
 
 impl CresoWorkspace {
@@ -168,7 +170,7 @@ impl CresoWorkspace {
             .as_ref()
             .map(|idx| idx.root_path.as_path());
 
-        let build_tab_item = |doc: &Document| {
+        let build_tab_item = |doc: &Document, line: Option<usize>, column: Option<usize>| {
             let parent_dir = doc.path().map_or_else(
                 || String::from("Untitled"),
                 |path| {
@@ -191,6 +193,8 @@ impl CresoWorkspace {
                 language: doc.language(),
                 is_active: active_id == Some(doc.id()),
                 is_dirty: self.show_dirty_indicator(doc),
+                line,
+                column,
             })
         };
 
@@ -201,9 +205,9 @@ impl CresoWorkspace {
                 let mut current = None;
                 for doc in recent {
                     if active_id == Some(doc.id()) {
-                        current = Some(build_tab_item(doc));
+                        current = Some(build_tab_item(doc, None, None));
                     } else {
-                        others.push(build_tab_item(doc));
+                        others.push(build_tab_item(doc, None, None));
                     }
                 }
                 if let Some(active_item) = current {
@@ -229,21 +233,16 @@ impl CresoWorkspace {
             .collect();
         }
 
-        let needle = file_query.to_ascii_lowercase();
-        self.tabs
-            .recent_documents()
-            .into_iter()
-            .filter(|doc| {
-                needle.is_empty()
-                    || doc.display_name().to_ascii_lowercase().contains(&needle)
-                    || doc
-                        .path()
-                        .and_then(Path::to_str)
-                        .is_some_and(|p| p.to_ascii_lowercase().contains(&needle))
-            })
-            .take(QUICK_OPEN_LIMIT)
-            .map(build_tab_item)
-            .collect()
+        crate::quick_open_query::match_standalone_tabs(
+            self.tabs.recent_documents(),
+            file_query,
+            line,
+            column,
+            QUICK_OPEN_LIMIT,
+        )
+        .into_iter()
+        .map(|(doc, target_line, target_col)| build_tab_item(doc, target_line, target_col))
+        .collect()
     }
 
     fn render_quick_open_list(
@@ -512,7 +511,13 @@ impl CresoWorkspace {
         let dirty_dot = theme.warning;
 
         let doc_id = tab.doc_id;
-        let lang_name = tab.language.display_name();
+        let line = tab.line;
+        let column = tab.column;
+        let lang_name = crate::quick_open_query::format_quick_open_location_label(
+            tab.language.display_name(),
+            line,
+            column,
+        );
 
         div()
             .id(("quick-open-tab-row", index))
@@ -536,9 +541,7 @@ impl CresoWorkspace {
             })
             .hover(move |s| s.bg(selected_surface))
             .on_click(cx.listener(move |this, _, window, cx| {
-                this.dismiss_modal(window, cx);
-                crate::workspace::navigation::record_jump_origin(this, cx);
-                this.activate_open_tab(doc_id, window, cx);
+                this.activate_quick_open_tab(doc_id, line, column, window, cx);
             }))
             .child(
                 div()
@@ -612,11 +615,11 @@ impl CresoWorkspace {
             .filter(|p| !p.is_empty())
             .unwrap_or("")
             .to_owned();
-        let lang_name = match (line, column) {
-            (Some(l), Some(c)) => format!(":{l}:{c} · {}", item.language.display_name()),
-            (Some(l), None) => format!(":{l} · {}", item.language.display_name()),
-            (None, _) => item.language.display_name().to_owned(),
-        };
+        let lang_name = crate::quick_open_query::format_quick_open_location_label(
+            item.language.display_name(),
+            line,
+            column,
+        );
 
         div()
             .id(("quick-open-row", index))

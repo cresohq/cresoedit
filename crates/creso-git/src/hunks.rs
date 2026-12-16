@@ -113,10 +113,48 @@ pub fn parse_unified_hunks(patch: &str) -> Vec<DiffHunk> {
 /// The file headers and `@@` line of a patch that applies only `hunk` to `rel_path`, up to the
 /// hunk's body.
 pub(crate) fn single_hunk_patch_header(rel_path: &str, hunk: &DiffHunk) -> String {
+    let old_path = format_git_diff_path('a', rel_path);
+    let new_path = format_git_diff_path('b', rel_path);
     format!(
-        "diff --git a/{rel_path} b/{rel_path}\n--- a/{rel_path}\n+++ b/{rel_path}\n{}\n",
+        "diff --git {old_path} {new_path}\n--- {old_path}\n+++ {new_path}\n{}\n",
         hunk.header
     )
+}
+
+/// Formats `prefix/rel_path` for Git diff headers, applying Git-compatible C-quoting whenever
+/// `rel_path` contains control characters (including `\t`), `"`, or `\`.
+fn format_git_diff_path(prefix: char, rel_path: &str) -> String {
+    use std::fmt::Write as _;
+
+    let needs_quote = rel_path
+        .bytes()
+        .any(|b| b < 0x20 || b == 0x7f || b == b'"' || b == b'\\');
+    if !needs_quote {
+        return format!("{prefix}/{rel_path}");
+    }
+    let mut quoted = String::with_capacity(rel_path.len() + 6);
+    quoted.push('"');
+    quoted.push(prefix);
+    quoted.push('/');
+    for ch in rel_path.chars() {
+        match ch {
+            '"' => quoted.push_str("\\\""),
+            '\\' => quoted.push_str("\\\\"),
+            '\x07' => quoted.push_str("\\a"),
+            '\x08' => quoted.push_str("\\b"),
+            '\t' => quoted.push_str("\\t"),
+            '\n' => quoted.push_str("\\n"),
+            '\x0b' => quoted.push_str("\\v"),
+            '\x0c' => quoted.push_str("\\f"),
+            '\r' => quoted.push_str("\\r"),
+            c if (c as u32) < 0x20 || c == '\x7f' => {
+                let _ = write!(quoted, "\\{:03o}", c as u32);
+            }
+            c => quoted.push(c),
+        }
+    }
+    quoted.push('"');
+    quoted
 }
 
 fn parse_hunk_header(header: &str) -> Option<(u32, u32, u32, u32)> {
@@ -217,6 +255,30 @@ diff --git a/app.rs b/app.rs
         assert_eq!(
             hunks.first().map(|hunk| hunk.body.as_str()),
             Some("-old\r\n+new\r\n")
+        );
+    }
+
+    #[test]
+    fn quotes_control_characters_quotes_and_backslashes_in_patch_headers() {
+        let hunk = super::DiffHunk {
+            old_start: 1,
+            old_count: 1,
+            new_start: 1,
+            new_count: 1,
+            header: String::from("@@ -1 +1 @@"),
+            body: String::from("-old\n+new\n"),
+        };
+        assert_eq!(
+            single_hunk_patch_header("dir/my file.txt", &hunk),
+            "diff --git a/dir/my file.txt b/dir/my file.txt\n--- a/dir/my file.txt\n+++ b/dir/my file.txt\n@@ -1 +1 @@\n"
+        );
+        assert_eq!(
+            single_hunk_patch_header("tab\there.txt", &hunk),
+            "diff --git \"a/tab\\there.txt\" \"b/tab\\there.txt\"\n--- \"a/tab\\there.txt\"\n+++ \"b/tab\\there.txt\"\n@@ -1 +1 @@\n"
+        );
+        assert_eq!(
+            single_hunk_patch_header("q\"b\\c\x1f.txt", &hunk),
+            "diff --git \"a/q\\\"b\\\\c\\037.txt\" \"b/q\\\"b\\\\c\\037.txt\"\n--- \"a/q\\\"b\\\\c\\037.txt\"\n+++ \"b/q\\\"b\\\\c\\037.txt\"\n@@ -1 +1 @@\n"
         );
     }
 }

@@ -230,3 +230,81 @@ fn commit_message_and_commit_diffs_ignore_external_diff() -> Result<(), Box<dyn 
     assert!(shown.to_lowercase().contains("+changed"), "{shown}");
     Ok(())
 }
+
+#[cfg(unix)]
+#[test]
+fn apply_hunk_handles_tab_in_filename_without_touching_prefix_file() -> Result<(), Box<dyn Error>> {
+    let temp = tempdir()?;
+    let root = temp.path();
+    git(root, &["init", "-b", "main"])?;
+    git(root, &["config", "user.name", "Creso Test"])?;
+    git(root, &["config", "user.email", "test@cresoedit.dev"])?;
+    git(root, &["config", "diff.context", "3"])?;
+
+    let repo = GitRepo::discover(root)?;
+    let tab_name = "tab\there.txt";
+    let prefix_name = "tab";
+    let tab_file = root.join(tab_name);
+    let prefix_file = root.join(prefix_name);
+
+    let contents = |first: &str, last: &str| {
+        let mut lines = vec![first.to_owned()];
+        lines.extend((2..20).map(|line| format!("line{line}")));
+        lines.extend([last.to_owned(), String::new()]);
+        lines.join("\n")
+    };
+    let baseline = contents("line1", "line20");
+    let prefix_baseline = "prefix original\n";
+    let prefix_edited = "prefix modified\n";
+
+    fs::write(&tab_file, &baseline)?;
+    fs::write(&prefix_file, prefix_baseline)?;
+    repo.stage_file(tab_name)?;
+    repo.stage_file(prefix_name)?;
+    commit(&repo, "baseline with tab filename")?;
+
+    let edited = contents("CHANGED-A", "CHANGED-B");
+    let first_change = contents("CHANGED-A", "line20");
+    fs::write(&tab_file, &edited)?;
+    fs::write(&prefix_file, prefix_edited)?;
+
+    let patch = repo.diff_file_with(tab_name, false, false, lossy)?;
+    let hunks = GitRepo::parse_diff_hunks(&patch);
+    assert_eq!(hunks.len(), 2, "{patch}");
+    let first = hunks.first().ok_or("expected first hunk")?;
+
+    // Stage first hunk of "tab\there.txt".
+    repo.apply_hunk_encoded(tab_name, first, HunkApplyMode::Stage, |body| {
+        Ok(body.as_bytes().to_vec())
+    })?;
+    assert_eq!(
+        git(root, &["show", &format!(":{tab_name}")])?,
+        first_change.as_bytes()
+    );
+    assert_eq!(git(root, &["show", ":tab"])?, prefix_baseline.as_bytes());
+    assert_eq!(fs::read(&prefix_file)?, prefix_edited.as_bytes());
+
+    // Unstage that hunk.
+    let staged_patch = repo.diff_file_with(tab_name, true, false, lossy)?;
+    let staged_hunks = GitRepo::parse_diff_hunks(&staged_patch);
+    assert_eq!(staged_hunks.len(), 1, "{staged_patch}");
+    let staged = staged_hunks.first().ok_or("expected staged hunk")?;
+    repo.apply_hunk_encoded(tab_name, staged, HunkApplyMode::Unstage, |body| {
+        Ok(body.as_bytes().to_vec())
+    })?;
+    assert_eq!(
+        git(root, &["show", &format!(":{tab_name}")])?,
+        baseline.as_bytes()
+    );
+    assert_eq!(git(root, &["show", ":tab"])?, prefix_baseline.as_bytes());
+
+    // Discard second hunk of "tab\there.txt".
+    let second = hunks.get(1).ok_or("expected second hunk")?;
+    repo.apply_hunk_encoded(tab_name, second, HunkApplyMode::Discard, |body| {
+        Ok(body.as_bytes().to_vec())
+    })?;
+    assert_eq!(fs::read(&tab_file)?, first_change.as_bytes());
+    assert_eq!(fs::read(&prefix_file)?, prefix_edited.as_bytes());
+    assert_eq!(git(root, &["show", ":tab"])?, prefix_baseline.as_bytes());
+    Ok(())
+}

@@ -366,30 +366,32 @@ impl CresoWorkspace {
             .value()
             .to_string();
 
-        match parse_remote_port(&raw_port) {
-            Ok(port) => {
-                self.config.remote.port = port;
-            }
-            Err(err) => {
-                self.set_error(err);
-                cx.notify();
-                return;
-            }
-        }
-
-        match normalize_public_url(&raw_url) {
-            Ok(url) => self.config.remote.public_url = url,
-            Err(err) => {
-                self.set_error(err);
-                cx.notify();
-                return;
-            }
+        if let Err(err) =
+            apply_validated_remote_inputs(&mut self.config.remote, &raw_port, &raw_url)
+        {
+            self.set_error(err);
+            cx.notify();
+            return;
         }
         self.persist_config_async(cx);
         refresh_remote_firewall(self, true, cx);
         self.set_info("Saved Remote Companion settings.");
         cx.notify();
     }
+}
+
+/// Validates both Remote Companion fields before mutating `config` so a rejected Apply never
+/// leaves a partial edit behind in memory.
+fn apply_validated_remote_inputs(
+    config: &mut creso_core::RemoteAccessConfig,
+    raw_port: &str,
+    raw_url: &str,
+) -> Result<(), String> {
+    let port = parse_remote_port(raw_port)?;
+    let public_url = normalize_public_url(raw_url).map_err(str::to_owned)?;
+    config.port = port;
+    config.public_url = public_url;
+    Ok(())
 }
 
 fn parse_remote_port(raw: &str) -> Result<u16, String> {

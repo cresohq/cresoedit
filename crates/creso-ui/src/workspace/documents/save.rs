@@ -429,7 +429,8 @@ impl CresoWorkspace {
             // Notify only for what the workspace or its synced views (status bar, sidebar) show.
             // Instant autosave saves after every keystroke; such a save leaves the unsaved dot
             // hidden and repeats the notice, and notifying would rebuild every editor pane.
-            let close_prompt = self.modal.pending_close.take().is_some() || close_after;
+            let close_prompt =
+                clear_pending_close_for(&mut self.modal.pending_close, doc_id) || close_after;
             let redraw = marked_before != self.dirty_indicator_shown(doc_id)
                 || notice_before != self.status.notice
                 || path_changed
@@ -546,8 +547,41 @@ impl CresoWorkspace {
             self.force_close_tab(doc_id, window, cx);
             return;
         }
-        self.modal.pending_close = None;
+        clear_pending_close_for(&mut self.modal.pending_close, doc_id);
         self.update_window_title(window, cx);
         cx.notify();
+    }
+}
+
+/// Clears a pending dirty-close prompt only when it belongs to `saved_doc`, so an unrelated
+/// delayed save never dismisses another tab's close confirmation.
+fn clear_pending_close_for(pending_close: &mut Option<DocumentId>, saved_doc: DocumentId) -> bool {
+    if *pending_close == Some(saved_doc) {
+        *pending_close = None;
+        true
+    } else {
+        false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::clear_pending_close_for;
+    use creso_core::DocumentId;
+
+    #[test]
+    fn unrelated_save_does_not_clear_another_tabs_pending_close() {
+        let doc_a = DocumentId::new(1);
+        let doc_b = DocumentId::new(2);
+        let mut pending = Some(doc_b);
+
+        assert!(!clear_pending_close_for(&mut pending, doc_a));
+        assert_eq!(pending, Some(doc_b));
+
+        assert!(clear_pending_close_for(&mut pending, doc_b));
+        assert_eq!(pending, None);
+
+        assert!(!clear_pending_close_for(&mut pending, doc_a));
+        assert_eq!(pending, None);
     }
 }
