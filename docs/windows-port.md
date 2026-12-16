@@ -16,7 +16,7 @@ Not tried. Only the `aarch64-apple-darwin` target is installed for the pinned to
 
 ## Already Windows-Ready
 
-- **UI runtime:** `gpui-kit` (`0.12`, `gpui-fast` runtime) supports Windows through `gpui-fast-windows` (Direct3D 11, DirectComposition, DirectWrite, Win32). `gpui-kit` enables `windows-manifest-provided-by-host` on `gpui-fast`, so GPUI embeds no manifest and the app must provide one (Phase 1). The `speech` feature adds WinRT `Media.SpeechRecognition` and `cpal` (WASAPI) microphone capture.
+- **UI runtime:** `gpui-kit` (`1.0`, `gpui-fast` runtime with `default-features = false`) supports Windows through `gpui-fast-windows` (Direct3D 11, DirectComposition, DirectWrite, Win32). With `gpui-pre` disabled, `gpui-fast-windows` embeds its own default Windows manifest unless the host enables `windows-manifest-provided-by-host` on `gpui-fast-platform` / `gpui-fast-windows` (Phase 1). The `speech` feature adds WinRT `Media.SpeechRecognition` and `cpal` (WASAPI) microphone capture.
 - **Storage paths:** `dirs::config_dir()` and `dirs::data_dir()` both map to `%APPDATA%` (Roaming) on Windows, so config, logs, local history, chats, and speech models all end up in `%APPDATA%\cresoedit` (see Phase 2).
 - **Terminal PTY:** `portable-pty` 0.9 uses ConPTY. `resolve_shell` in `crates/creso-terminal/src/session.rs` uses `$SHELL` if set, otherwise `COMSPEC` / `cmd.exe` (`#[cfg(windows)]`); `configure_shell_args` adds no flags on non-Unix.
 - **Native extension binaries:** In `crates/creso-extensions/src/host.rs`, `temporary_executable` appends `std::env::consts::EXE_SUFFIX` (`.exe`), local extension manifests get `.exe` added to an `executable` without an extension (`cfg!(windows)`), and the `PermissionsExt` checks are behind `#[cfg(unix)]`.
@@ -31,7 +31,7 @@ Not tried. Only the `aarch64-apple-darwin` target is installed for the pinned to
 - [ ] **Configure `creso-app` as a Windows GUI app with manifest & icon**
   - Files: `crates/creso-app/src/main.rs`, a new `crates/creso-app/build.rs`, a new Windows manifest and `.ico` asset (the only icon today is `crates/creso-app/assets/CresoEdit.icns`)
   - Add `#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]` so launching CresoEdit does not open a console window. Logging already goes to a daily rolling file in `creso_core::logs_dir()` as well as stderr.
-  - Embed an application manifest (Per-Monitor V2 DPI awareness, UTF-8 active code page, common controls) and the `.ico` resource via `build.rs`. `gpui-fast` skips its own manifest because `gpui-kit` sets `windows-manifest-provided-by-host`, so there is no collision; `gpui-fast`'s `resources/windows/gpui.manifest.xml` can serve as a template.
+  - Embed an application manifest (Per-Monitor V2 DPI awareness, UTF-8 active code page, common controls) and the `.ico` resource via `build.rs`, and enable `windows-manifest-provided-by-host` on `gpui-fast-platform` / `gpui-fast-windows` so `gpui-fast-windows` skips its default manifest and avoids a resource collision; `gpui-fast-windows`'s `resources/gpui.manifest.xml` can serve as a template.
 - [ ] **Verify the `creso-speech` MSVC build (`whisper-rs`)**
   - File: `crates/creso-speech/Cargo.toml`
   - Verify that `whisper.cpp` compiles and links with MSVC + CMake.
