@@ -221,7 +221,7 @@ impl CresoWorkspace {
                 self.filtered_branches(&input.read(cx).value()).count()
             }
             Some(ActiveModal::DefinitionPicker { targets, .. }) => targets.len(),
-            Some(ActiveModal::LocalHistory(_)) => return,
+            Some(ActiveModal::LocalHistory(_) | ActiveModal::TurnUndo(_)) => return,
             Some(ActiveModal::Onboarding(state))
                 if state.step == crate::onboarding::OnboardingStep::Theme =>
             {
@@ -295,6 +295,7 @@ impl CresoWorkspace {
                 | ActiveModal::Problems { .. }
                 | ActiveModal::Navigation(_)
                 | ActiveModal::LocalHistory(_)
+                | ActiveModal::TurnUndo(_)
                 | ActiveModal::CreateBranch(_)
                 | ActiveModal::RenameAgentChat { .. }
                 | ActiveModal::ColorPicker { .. }
@@ -318,6 +319,19 @@ impl CresoWorkspace {
         if matches!(self.modal.active, Some(ActiveModal::Onboarding(_))) {
             // Only Finish, Skip, and Escape end the first-run wizard; this keeps it open.
             self.close_onboarding(OnboardingCloseRequest::Dismiss, window, cx);
+            return;
+        }
+        if matches!(
+            &self.modal.active,
+            Some(ActiveModal::LocalHistory(modal)) if modal.has_return_target()
+        ) {
+            self.close_local_history_modal(false, window, cx);
+            return;
+        }
+        if matches!(
+            &self.modal.active,
+            Some(ActiveModal::TurnUndo(modal)) if modal.is_applying()
+        ) {
             return;
         }
         self.cancel_theme_preview(window, cx);

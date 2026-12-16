@@ -88,6 +88,8 @@ pub(crate) enum ActiveModal {
     Onboarding(Box<OnboardingState>),
     /// Recorded versions of one file with a diff preview (Local History).
     LocalHistory(Box<crate::local_history::LocalHistoryModal>),
+    /// Conflict-aware turn-undo modal with per-file Local History links.
+    TurnUndo(Box<crate::local_history::TurnUndoModal>),
     /// Problems that language tools report for open files.
     Problems {
         view: Entity<crate::language_tools::problems::ProblemsView>,
@@ -212,6 +214,9 @@ impl CresoWorkspace {
             ActiveModal::Onboarding(_) => self.render_onboarding_modal(cx),
             ActiveModal::LocalHistory(modal) => {
                 Self::render_local_history_card(modal, cx).into_any_element()
+            }
+            ActiveModal::TurnUndo(modal) => {
+                crate::local_history::render_turn_undo_card(modal, cx).into_any_element()
             }
             ActiveModal::RunTask { picker, .. } => picker.clone().into_any_element(),
             ActiveModal::Problems { view, .. } => view.clone().into_any_element(),

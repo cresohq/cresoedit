@@ -10,6 +10,7 @@ mod file_history;
 mod format;
 mod settings;
 mod turn_undo;
+mod turn_undo_modal;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -29,6 +30,9 @@ pub(crate) use settings::{
     ClearScope, LocalHistoryUsage, ROWS, SECTION_KEYWORDS, SECTION_TITLE, clear,
     local_history_section_visible, measure_usage, set_enabled, step_keep, step_max_size,
 };
+#[cfg(test)]
+pub(crate) use turn_undo_modal::confirm_turn_undo_modal;
+pub(crate) use turn_undo_modal::{TurnUndoModal, handle_turn_undo_key_down, render_turn_undo_card};
 
 /// How often recorded watcher changes are written to the history. Idle polls only read an atomic.
 const RECORD_INTERVAL: Duration = Duration::from_millis(300);

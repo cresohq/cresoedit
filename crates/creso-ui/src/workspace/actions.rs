@@ -26,6 +26,9 @@ impl CresoWorkspace {
                 if this.handle_local_history_key_down(event, window, cx) {
                     return;
                 }
+                if crate::local_history::handle_turn_undo_key_down(this, event, window, cx) {
+                    return;
+                }
                 if this.handle_definition_picker_key_down(event, window, cx) {
                     return;
                 }
