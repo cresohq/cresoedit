@@ -15,6 +15,7 @@ announcement start with these bullets.
 ### General
 
 - Fixed: Remote Companion code blocks now follow the selected theme and stay readable in light themes.
+- Fixed: On macOS, typing characters such as `@`, `[`, and `|` with Option in the terminal no longer sends an extra Escape.
 
 ## 3.3.0
 

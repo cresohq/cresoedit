@@ -108,15 +108,30 @@ fn ctrl_alt_control_keys_send_esc_plus_control_byte() {
 }
 
 #[test]
-fn preserves_utf8_text_and_prefixes_alt_without_control() {
+fn option_preserves_layout_text_on_macos_and_meta_for_unchanged_keys() {
+    for (key, text) in [("l", "@"), ("5", "["), ("7", "|"), ("a", "ä")] {
+        let expected = if cfg!(target_os = "macos") {
+            text.to_owned()
+        } else {
+            format!("\x1b{text}")
+        };
+        assert_eq!(
+            encode_terminal_key(key, Some(text), false, true, false),
+            Some(expected.into_bytes())
+        );
+    }
+    assert_eq!(
+        encode_terminal_key("l", Some("l"), false, true, false),
+        Some(b"\x1bl".to_vec())
+    );
+}
+
+#[test]
+fn preserves_utf8_text_and_altgr() {
     let text = Some("ä");
     assert_eq!(
         encode_terminal_key("a", text, false, false, false),
         Some("ä".as_bytes().to_vec())
-    );
-    assert_eq!(
-        encode_terminal_key("a", text, false, true, false),
-        Some("\x1bä".as_bytes().to_vec())
     );
     // AltGr (Ctrl+Alt producing a composed character) keeps the composed UTF-8 text.
     assert_eq!(
