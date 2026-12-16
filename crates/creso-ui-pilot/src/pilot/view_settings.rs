@@ -16,10 +16,57 @@ use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 
 /// Editable copy of the settings while the form is open.
 pub(crate) struct SettingsForm {
+    original: PilotSettings,
     pub(super) draft: PilotSettings,
     pub(super) env: Entity<TextareaState>,
     /// Base branch choices, loaded in the background when the form opens (`None` = loading).
     pub(super) branches: Option<Vec<String>>,
+}
+
+fn merge_form(mut live: PilotSettings, old: &PilotSettings, draft: PilotSettings) -> PilotSettings {
+    if draft.pickup_label != old.pickup_label {
+        live.pickup_label = draft.pickup_label;
+    }
+    if draft.base_branch != old.base_branch {
+        live.base_branch = draft.base_branch;
+    }
+    if draft.finish != old.finish {
+        live.finish = draft.finish;
+    }
+    if draft.providers != old.providers {
+        live.providers = draft.providers;
+    }
+    if draft.retry_minutes != old.retry_minutes {
+        live.retry_minutes = draft.retry_minutes;
+    }
+    if draft.env != old.env {
+        live.env = draft.env;
+    }
+    if draft.notifications != old.notifications {
+        live.notifications = draft.notifications;
+    }
+    if old.full_auto_confirmed && !draft.full_auto_confirmed {
+        live.full_auto_confirmed = false;
+    }
+    live
+}
+
+#[test]
+fn stale_form_cannot_grant_consent() {
+    let old = PilotSettings {
+        full_auto_confirmed: true,
+        ..PilotSettings::default()
+    };
+    let live = PilotSettings {
+        retry_minutes: 42,
+        ..PilotSettings::default()
+    };
+    let mut draft = old.clone();
+    draft.notifications = !old.notifications;
+    let saved = merge_form(live, &old, draft);
+    assert!(!saved.full_auto_confirmed);
+    assert_eq!(saved.retry_minutes, 42);
+    assert_ne!(saved.notifications, old.notifications);
 }
 
 impl SettingsForm {
@@ -33,6 +80,7 @@ impl SettingsForm {
             s.set_value(EnvVar::format_lines(&settings.env), window, cx);
         });
         Self {
+            original: settings.clone(),
             draft: settings,
             env,
             branches: None,
@@ -61,7 +109,9 @@ impl PilotView {
     pub(super) fn toggle_settings(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.close_label_picker(cx);
         if self.form.take().is_none() {
-            let settings = self.pilot.read(cx).settings.clone().unwrap_or_default();
+            let Some(settings) = self.pilot.read(cx).settings.clone() else {
+                return;
+            };
             for entry in &settings.providers {
                 ModelCatalog::ensure(entry.provider, cx);
             }
@@ -98,6 +148,10 @@ impl PilotView {
         self.close_label_picker(cx);
         let settings = form.collect(cx);
         self.pilot.update(cx, |pilot, cx| {
+            let Some(current) = pilot.settings.clone() else {
+                return;
+            };
+            let settings = merge_form(current, &form.original, settings);
             let label_changed = pilot
                 .settings
                 .as_ref()

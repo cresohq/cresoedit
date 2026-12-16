@@ -23,7 +23,8 @@ pub mod watcher;
 pub use content_search::{
     ProjectTextReplaceSummary, ReplaceFailure, ReplaceFailureReason, SearchFileFilters,
     SearchOptions, SearchPathFilterError, SearchPattern, SearchPatternError, TextSearchHit,
-    TextSearchResult, replace_project_text, search_project_text_with_progress,
+    TextSearchResult, replace_project_text, scoped_replace_paths,
+    search_project_text_with_progress,
 };
 pub use creso_core::ATOMIC_SAVE_TEMP_MARKER;
 pub use disk_probe::{PathStampProbe, open_paths_outside_root, outside_root_paths_match};

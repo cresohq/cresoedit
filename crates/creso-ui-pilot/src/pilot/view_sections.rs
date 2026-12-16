@@ -19,6 +19,20 @@ use creso_ui_shared::clock_format::format_unix_time;
 use creso_ui_shared::view_helpers::{Tone, badge, card, hint_row, muted, section_title};
 
 const RESULTS_SHOWN: usize = 20;
+
+fn show_retry(eligible: &[u64], newest: impl Iterator<Item = u64>) -> bool {
+    match eligible {
+        [] => false,
+        [issue] => !newest.take(RESULTS_SHOWN).any(|n| n == *issue),
+        _ => true,
+    }
+}
+
+#[test]
+fn retry_remains_available_beyond_visible_results() {
+    assert!(show_retry(&[1], (1..=21).rev()));
+    assert!(!show_retry(&[1], (1..=20).rev()));
+}
 /// Queued issues listed at first and added per "Show more".
 pub(super) const QUEUE_PAGE: usize = 25;
 
@@ -317,20 +331,23 @@ impl PilotView {
             .items_center()
             .child(section_title("RESULTS", cx))
             .child(div().flex_1())
-            .when(retryable.len() > 1, |header| {
-                header.child(
-                    Button::new("pilot-retry-failed")
-                        .xsmall()
-                        .ghost()
-                        .icon(Icon::new(LucideIcon::RefreshCw).xsmall())
-                        .label(format!("Retry failed ({})", retryable.len()))
-                        .tooltip(RETRY_TOOLTIP)
-                        .on_click(cx.listener(|view, _, _, cx| {
-                            view.pilot
-                                .update(cx, |pilot, cx| pilot.retry_issues(None, cx));
-                        })),
-                )
-            })
+            .when(
+                show_retry(&retryable, pilot.results.iter().rev().map(|r| r.issue)),
+                |header| {
+                    header.child(
+                        Button::new("pilot-retry-failed")
+                            .xsmall()
+                            .ghost()
+                            .icon(Icon::new(LucideIcon::RefreshCw).xsmall())
+                            .label(format!("Retry failed ({})", retryable.len()))
+                            .tooltip(RETRY_TOOLTIP)
+                            .on_click(cx.listener(|view, _, _, cx| {
+                                view.pilot
+                                    .update(cx, |pilot, cx| pilot.retry_issues(None, cx));
+                            })),
+                    )
+                },
+            )
             .when(can_archive && !pilot.results.is_empty(), |header| {
                 header.child(
                     Button::new("pilot-archive-all")

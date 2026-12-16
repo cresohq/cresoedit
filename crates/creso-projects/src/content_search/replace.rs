@@ -128,6 +128,87 @@ impl fmt::Display for ReplaceFailureReason {
     }
 }
 
+fn replace_walk(
+    root: &Path,
+    respect: bool,
+    exclude: GlobSet,
+    candidates: Option<HashSet<PathBuf>>,
+) -> WalkBuilder {
+    let mut walk = WalkBuilder::new(root);
+    let root = root.to_path_buf();
+    walk.hidden(false)
+        .require_git(false)
+        .ignore(respect)
+        .git_ignore(respect)
+        .git_global(respect)
+        .git_exclude(respect)
+        .max_filesize(Some(MAX_SEARCH_FILE_BYTES))
+        .filter_entry(move |entry| {
+            candidates
+                .as_ref()
+                .is_none_or(|paths| paths.contains(entry.path()))
+                && !is_always_skipped_entry_name(entry.file_name())
+                && (exclude.is_empty()
+                    || entry
+                        .path()
+                        .strip_prefix(&root)
+                        .map_or(true, |path| !exclude.is_match(path)))
+        });
+    walk
+}
+
+fn included(relative: &Path, include: &GlobSet) -> bool {
+    include.is_empty()
+        || relative
+            .ancestors()
+            .any(|path| !path.as_os_str().is_empty() && include.is_match(path))
+}
+
+/// Open paths reached by the disk pass, pruning unrelated directories.
+///
+/// # Errors
+/// Returns an error for invalid include or exclude patterns.
+pub fn scoped_replace_paths(
+    root: &Path,
+    filters: SearchFileFilters<'_>,
+    paths: Vec<PathBuf>,
+) -> Result<HashSet<PathBuf>, SearchPathFilterError> {
+    let include = compile_patterns(filters.include).map_err(SearchPathFilterError::Include)?;
+    let exclude = compile_patterns(filters.exclude).map_err(SearchPathFilterError::Exclude)?;
+    let root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+    let pairs: Vec<_> = paths
+        .into_iter()
+        .filter_map(|path| {
+            let canonical = path.canonicalize().ok()?;
+            canonical.starts_with(&root).then_some((path, canonical))
+        })
+        .collect();
+    if pairs.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let candidates = pairs
+        .iter()
+        .flat_map(|(_, path)| path.ancestors().map(Path::to_path_buf))
+        .collect();
+    let reached: HashSet<_> =
+        replace_walk(&root, filters.respect_gitignore, exclude, Some(candidates))
+            .build()
+            .filter_map(Result::ok)
+            .filter(|entry| {
+                entry.file_type().is_some_and(|ty| ty.is_file())
+                    && entry
+                        .path()
+                        .strip_prefix(&root)
+                        .is_ok_and(|rel| included(rel, &include))
+            })
+            .map(ignore::DirEntry::into_path)
+            .collect();
+    Ok(pairs
+        .into_iter()
+        .filter_map(|(path, canonical)| reached.contains(&canonical).then_some(path))
+        .collect())
+}
+
 /// Replaces every match of `pattern` under `root`, skipping `skip_paths`.
 ///
 /// Regex patterns expand capture groups in `replacement` (see [`SearchPattern::replace_all`]).
@@ -167,26 +248,7 @@ pub fn replace_project_text<S: ::std::hash::BuildHasher>(
         replacements: AtomicUsize::new(0),
         failed: Mutex::new(Vec::new()),
     });
-    let exclude_for_filter = Arc::new(exclude);
-    let walk_root = Arc::clone(&shared.root);
-
-    WalkBuilder::new(shared.root.as_path())
-        .hidden(false)
-        .require_git(false)
-        .ignore(filters.respect_gitignore)
-        .git_ignore(filters.respect_gitignore)
-        .git_global(filters.respect_gitignore)
-        .git_exclude(filters.respect_gitignore)
-        .max_filesize(Some(MAX_SEARCH_FILE_BYTES))
-        .threads(0)
-        .filter_entry(move |entry| {
-            !is_always_skipped_entry_name(entry.file_name())
-                && (exclude_for_filter.is_empty()
-                    || entry
-                        .path()
-                        .strip_prefix(walk_root.as_path())
-                        .map_or(true, |path| !exclude_for_filter.is_match(path)))
-        })
+    replace_walk(&shared.root, filters.respect_gitignore, exclude, None)
         .build_parallel()
         .run(|| {
             let shared = Arc::clone(&shared);
@@ -248,11 +310,7 @@ fn visit_replace_entry(
     }
 
     let relative = path.strip_prefix(shared.root.as_path()).unwrap_or(path);
-    if !shared.include.is_empty()
-        && !relative
-            .ancestors()
-            .any(|path| !path.as_os_str().is_empty() && shared.include.is_match(path))
-    {
+    if !included(relative, &shared.include) {
         return WalkState::Continue;
     }
 

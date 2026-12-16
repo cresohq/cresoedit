@@ -272,13 +272,26 @@ impl AgentRegistry {
         let Some(local_id) = Self::find_local_id_by_chat_id(cwd, chat_id, cx) else {
             return;
         };
-        let removed = Self::with_session_mut(cwd, local_id, false, cx, |session| {
-            session.scheduled_prompts.remove(prompt_id).is_some()
-        })
-        .unwrap_or(false);
-        if removed {
-            Self::notify_workspace_windows(cwd, cx);
+        Self::cancel_scheduled(cwd, local_id, Some(prompt_id), cx);
+    }
+
+    /// Cancel one scheduled prompt or clear the entire queue, then checkpoint the chat.
+    pub fn cancel_scheduled(cwd: &Path, local_id: LocalSessionId, id: Option<u64>, cx: &mut App) {
+        if !cx.has_global::<Self>() {
+            return;
         }
+        let canonical = normalize_workspace_path(cwd);
+        cx.update_global::<Self, _>(|reg, cx| {
+            if let Some(snapshot) = reg
+                .workspaces
+                .get_mut(&canonical)
+                .and_then(|rt| rt.cancel_scheduled(local_id, id))
+            {
+                reg.persistence
+                    .persist_async(canonical.clone(), snapshot, cx);
+            }
+        });
+        Self::notify_workspace_windows(&canonical, cx);
     }
 
     /// Sends `prompt` to the chat `chat_id` in `cwd`: reconnects it if parked, queues the prompt

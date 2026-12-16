@@ -496,6 +496,7 @@ impl AgentSessionState {
         self.messages.is_empty()
             && self.attachments.is_empty()
             && self.prompt_queue.is_empty()
+            && self.scheduled_prompts.is_empty()
             && self.pending_permission.is_none()
             && self.pending_plan.is_none()
             && self.pending_image_pastes.is_empty()

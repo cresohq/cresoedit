@@ -11,6 +11,69 @@ use gpui_kit::component::{
 use gpui_kit::{Context, Div, IntoElement, ParentElement, Styled, div, px};
 
 impl CresoWorkspace {
+    fn model_action(
+        spec: &'static creso_speech::SpeechModelSpec,
+        status: &SpeechModelState,
+        is_active: bool,
+        cx: &Context<'_, Self>,
+    ) -> gpui_kit::AnyElement {
+        match status {
+            SpeechModelState::Available | SpeechModelState::Failed(_) => {
+                Button::new(format!("settings-speech-install-{}", spec.id))
+                    .small()
+                    .label(if matches!(status, SpeechModelState::Available) {
+                        "Download"
+                    } else {
+                        "Retry"
+                    })
+                    .on_click(move |_, _, cx| SpeechModels::install(spec, cx))
+                    .into_any_element()
+            }
+            SpeechModelState::Installing | SpeechModelState::Removing => div()
+                .text_xs()
+                .text_color(cx.theme().muted_foreground)
+                .child(if matches!(status, SpeechModelState::Installing) {
+                    "Downloading…"
+                } else {
+                    "Removing…"
+                })
+                .into_any_element(),
+            SpeechModelState::Installed => {
+                let workspace = cx.weak_entity();
+                let model_id = spec.id;
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        Button::new(format!("settings-speech-use-{}", spec.id))
+                            .small()
+                            .label(if is_active { "Active" } else { "Use" })
+                            .disabled(is_active)
+                            .on_click(move |_, window, cx| {
+                                let _ = workspace.update(cx, |this, cx| {
+                                    this.set_speech_model(model_id, window, cx);
+                                });
+                            }),
+                    )
+                    .child(
+                        Button::new(format!("settings-speech-remove-{}", spec.id))
+                            .small()
+                            .label("Remove")
+                            .on_click(move |_, _, cx| SpeechModels::remove(spec, cx)),
+                    )
+                    .into_any_element()
+            }
+            SpeechModelState::RemovalFailed(_) => {
+                Button::new(format!("settings-speech-retry-remove-{}", spec.id))
+                    .small()
+                    .label("Retry")
+                    .on_click(move |_, _, cx| SpeechModels::remove(spec, cx))
+                    .into_any_element()
+            }
+        }
+    }
+
     pub(super) fn render_settings_speech(
         &self,
         query: &str,
@@ -111,58 +174,7 @@ impl CresoWorkspace {
             spec.blurb.to_owned()
         };
 
-        let action = match &status {
-            SpeechModelState::Available => {
-                Button::new(format!("settings-speech-install-{}", spec.id))
-                    .small()
-                    .label("Download")
-                    .on_click(move |_, _, cx| SpeechModels::install(spec, cx))
-                    .into_any_element()
-            }
-            SpeechModelState::Installing => div()
-                .text_xs()
-                .text_color(cx.theme().muted_foreground)
-                .child("Downloading…")
-                .into_any_element(),
-            SpeechModelState::Removing => div()
-                .text_xs()
-                .text_color(cx.theme().muted_foreground)
-                .child("Removing…")
-                .into_any_element(),
-            SpeechModelState::Installed => {
-                let workspace = cx.weak_entity();
-                let model_id = spec.id;
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .child(
-                        Button::new(format!("settings-speech-use-{}", spec.id))
-                            .small()
-                            .label(if is_active { "Active" } else { "Use" })
-                            .disabled(is_active)
-                            .on_click(move |_, window, cx| {
-                                let _ = workspace.update(cx, |this, cx| {
-                                    this.set_speech_model(model_id, window, cx);
-                                });
-                            }),
-                    )
-                    .child(
-                        Button::new(format!("settings-speech-remove-{}", spec.id))
-                            .small()
-                            .label("Remove")
-                            .on_click(move |_, _, cx| SpeechModels::remove(spec, cx)),
-                    )
-                    .into_any_element()
-            }
-            SpeechModelState::Failed(_) => {
-                Button::new(format!("settings-speech-retry-{}", spec.id))
-                    .small()
-                    .label("Retry")
-                    .on_click(move |_, _, cx| SpeechModels::install(spec, cx))
-                    .into_any_element()
-            }
-        };
+        let action = Self::model_action(spec, &status, is_active, cx);
 
         let theme = cx.theme();
         let mut row = div().flex().flex_col().gap_2().child(
@@ -193,7 +205,8 @@ impl CresoWorkspace {
                 )
                 .child(div().flex_shrink_0().child(action)),
         );
-        if let SpeechModelState::Failed(message) = status {
+        if let SpeechModelState::Failed(message) | SpeechModelState::RemovalFailed(message) = status
+        {
             row = row.child(
                 div()
                     .px_2()

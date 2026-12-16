@@ -78,7 +78,9 @@ impl AgentRegistry {
                     continue;
                 };
                 archived_chat_ids.push(stored.id.clone());
-                if !stored.messages.is_empty() {
+                if stored.has_content()
+                    || rt.chat_store.chats.iter().any(|chat| chat.id == stored.id)
+                {
                     titles.push(stored.title.clone());
                     rt.chat_store.upsert(stored);
                 }

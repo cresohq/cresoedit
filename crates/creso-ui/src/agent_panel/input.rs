@@ -18,6 +18,8 @@ use crate::agent_registry::AgentRegistry;
 use crate::clipboard::{clipboard_paths, read_clipboard};
 use crate::workspace::CresoWorkspace;
 
+use scheduled::validate_schedule;
+
 /// A copied editor selection that can be pasted as a context attachment.
 #[derive(Debug, Clone)]
 pub(super) struct CapturedEditorCopy {
@@ -368,6 +370,15 @@ impl CresoWorkspace {
             return;
         };
 
+        let schedule_open =
+            self.config.planned_messages_enabled && self.agent_state(cx).schedule_picker.is_some();
+        let Ok(scheduled_for) =
+            validate_schedule(schedule_open, || self.agent_schedule_send_at(cx))
+        else {
+            self.set_info("Enter a valid hour (0–23) and minute (0–59) to schedule.");
+            cx.notify();
+            return;
+        };
         let local_id = self.ensure_agent_session_connected(local_id, cx);
         if self
             .agent_session(local_id, cx)
@@ -398,16 +409,6 @@ impl CresoWorkspace {
         }
 
         let cwd = self.bound_agent_cwd(cx);
-        let schedule_open =
-            self.config.planned_messages_enabled && self.agent_state(cx).schedule_picker.is_some();
-        let scheduled_for = schedule_open
-            .then(|| self.agent_schedule_send_at(cx))
-            .flatten();
-        if schedule_open && scheduled_for.is_none() {
-            self.set_info("Enter a valid hour (0–23) and minute (0–59) to schedule.");
-            cx.notify();
-            return;
-        }
         if let Some(send_at) = scheduled_for {
             AgentRegistry::with_session_mut(&cwd, local_id, true, cx, |s| {
                 s.attachments.clear();

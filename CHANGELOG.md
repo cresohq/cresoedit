@@ -8,6 +8,14 @@ announcement start with these bullets.
 
 ## Unreleased
 
+### Fixes
+
+- Pilot keeps older failures available for retry, preserves revoked full-auto consent when saving settings, and protects existing worktrees and branches when setup fails.
+- Scheduled messages stay active when another chat opens. Archiving and cancellation now survive recovery, and invalid send times leave pending plans intact.
+- Project Replace All respects project boundaries, filters, and ignore rules in open tabs.
+- Grabbing the minimap near the end of a file no longer jumps upward. Syntax colors update across blank lines after multiline edits.
+- Retrying a failed transcription model removal now repeats the removal.
+
 ### Agents
 
 - Improved: When undoing an agent turn's file changes hits conflicts, CresoEdit now shows a scrollable modal with an **Open Local History** action on each skipped file and returns to the modal after closing or restoring so you can step through multiple conflicted files without losing the list.
