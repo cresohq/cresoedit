@@ -10,10 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use creso_core::DocumentId;
-use creso_projects::{
-    ProjectSearchSession, SearchFileFilters, SearchOptions, SearchPattern, TextSearchResult,
-    replace_project_text,
-};
+use creso_projects::{ProjectSearchSession, SearchOptions, SearchPattern, TextSearchResult};
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::{App, AppContext, Context, Entity, Focusable, Subscription, Window};
 use tracing::warn;
@@ -408,19 +405,7 @@ impl CresoWorkspace {
             let open_replacements = open.replacements;
             let disk = cx
                 .background_executor()
-                .spawn(async move {
-                    replace_project_text(
-                        &request.root,
-                        &pattern,
-                        &request.replacement,
-                        SearchFileFilters {
-                            include: &request.include,
-                            exclude: &request.exclude,
-                            respect_gitignore: request.respect_gitignore,
-                        },
-                        &open.skip_paths,
-                    )
-                })
+                .spawn(async move { request.replace_disk(&pattern, &open.skip_paths) })
                 .await;
 
             let _ = this.update_in(cx, |ws, window, cx| {

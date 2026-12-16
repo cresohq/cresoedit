@@ -26,6 +26,28 @@ pub(super) struct ScopedBuffers {
 }
 
 impl ProjectReplaceRequest {
+    fn filters(&self) -> creso_projects::SearchFileFilters<'_> {
+        creso_projects::SearchFileFilters {
+            include: &self.include,
+            exclude: &self.exclude,
+            respect_gitignore: self.respect_gitignore,
+        }
+    }
+    pub(super) fn replace_disk(
+        &self,
+        pattern: &SearchPattern,
+        skip: &HashSet<PathBuf>,
+    ) -> Result<creso_projects::ProjectTextReplaceSummary, creso_projects::SearchPathFilterError>
+    {
+        creso_projects::replace_project_text(
+            &self.root,
+            pattern,
+            &self.replacement,
+            self.filters(),
+            skip,
+        )
+    }
+
     pub(super) fn prepare_buffers(
         &self,
         paths: Vec<(DocumentId, PathBuf)>,
@@ -34,11 +56,7 @@ impl ProjectReplaceRequest {
         let pattern = self.pattern().map_err(|e| e.to_string())?;
         let scope = creso_projects::scoped_replace_paths(
             &self.root,
-            creso_projects::SearchFileFilters {
-                include: &self.include,
-                exclude: &self.exclude,
-                respect_gitignore: self.respect_gitignore,
-            },
+            self.filters(),
             paths.iter().map(|(_, path)| path.clone()).collect(),
         )
         .map_err(|e| e.to_string())?;
