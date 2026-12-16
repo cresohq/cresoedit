@@ -221,23 +221,16 @@ def rss_mib(pids: list[int]) -> float:
     return sum(int(x) for x in out.stdout.split()) / 1024
 
 
-def footprint_mib(pids: list[int]) -> float:
-    with tempfile.NamedTemporaryFile(suffix=".json", delete=False) as fh:
-        path = Path(fh.name)
+def footprint_mib(pids: list[int]) -> float | None:
+    if not pids:
+        return None
     try:
-        args = ["footprint", "-f", "bytes", "-j", str(path)]
-        for pid in pids:
-            args += ["-p", str(pid)]
-        subprocess.run(args, capture_output=True, text=True, timeout=120)
-        data = json.loads(path.read_text() or "{}")
-    except (subprocess.TimeoutExpired, json.JSONDecodeError, OSError):
-        return float("nan")
-    finally:
-        path.unlink(missing_ok=True)
-    total = 0
-    for proc in data.get("processes", []):
-        total += int(proc.get("footprint", 0))
-    return total / (1024 * 1024)
+        sizes = physical_footprints(set(pids))
+        if any(type(sizes.get(pid)) is not int or sizes[pid] <= 0 for pid in pids):
+            return None
+        return sum(sizes[pid] for pid in pids) / 2**20
+    except (subprocess.TimeoutExpired, ValueError, OSError, RuntimeError, KeyError, TypeError):
+        return None
 
 
 def parse_cpu_time(value: str) -> float:
@@ -315,17 +308,22 @@ def bench_editor(ed: Editor, args: argparse.Namespace, work: Path, project: Path
         pids = [p for p in tree(proc.pid) if alive(p)]
         res.processes.append(len(pids))
         res.rss_mib.append(round(rss_mib(pids), 1))
-        res.footprint_mib.append(round(footprint_mib(pids), 1))
+        footprint = footprint_mib(pids)
+        if footprint is not None:
+            res.footprint_mib.append(round(footprint, 1))
+        memory = f"{footprint:.1f} MiB" if footprint is not None else "unavailable"
         before = cpu_seconds(pids)
         time.sleep(args.idle)
         pids = [p for p in tree(proc.pid) if alive(p)]
         res.idle_cpu.append(round(max(0.0, cpu_seconds(pids) - before) / args.idle * 100, 1))
         log(
-            f"  memory {i + 1}/{args.mem_runs}: {res.footprint_mib[-1]} MiB footprint, "
+            f"  memory {i + 1}/{args.mem_runs}: {memory} footprint, "
             f"{res.rss_mib[-1]} MiB RSS, {res.processes[-1]} processes, "
             f"{res.idle_cpu[-1]}% idle CPU"
         )
         stop_all(proc)
+    if args.mem_runs and not res.footprint_mib:
+        res.error = "no complete footprint samples"
     return res
 
 
@@ -434,7 +432,7 @@ def physical_footprints(pids: set[int]) -> dict[int, int]:
         for pid in sorted(pids):
             args.extend(["-p", str(pid)])
         out = subprocess.run(args, capture_output=True, text=True, timeout=30)
-        if not path.is_file():
+        if out.returncode or not path.is_file():
             raise RuntimeError(out.stderr.strip() or "footprint did not produce JSON")
         # A process can exit during sampling while the remaining PIDs still produce data.
         data = json.loads(path.read_text())
@@ -640,7 +638,7 @@ def main() -> int:
     )
     sys.stdout.write(md)
     log(f"Wrote {args.out / f'editors-{stamp}.md'}")
-    return 0
+    return int(any(r.error for r in results))
 
 
 if __name__ == "__main__":

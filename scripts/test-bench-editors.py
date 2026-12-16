@@ -57,6 +57,19 @@ class AttachTests(unittest.TestCase):
         self.assertEqual(result["footprint_bytes"], 1500)
         self.assertEqual(result["idle_cpu_percent"], 20)
 
+    def test_launch_requires_success_and_complete_memory_data(self):
+        complete = '{"processes":[{"pid":2,"auxiliary":{"phys_footprint":1048576}}]}'
+        for status, data, pids, expected in (
+            (1, complete, [2], None), (0, "", [2], None),
+            (0, complete, [2, 3], None), (0, complete, [2], 1.0),
+        ):
+            def capture(args, **kwargs):
+                Path(args[args.index("-j") + 1]).write_text(data)
+                return CompletedProcess(args, status, stderr="failure")
+
+            with patch("subprocess.run", side_effect=capture):
+                self.assertEqual(bench["footprint_mib"](pids), expected)
+
     def test_footprint_reads_kernel_physical_counter(self):
         fixture = {
             "processes": [
@@ -68,6 +81,7 @@ class AttachTests(unittest.TestCase):
         def capture(args, **kwargs):
             output = Path(args[args.index("-j") + 1])
             output.write_text(json.dumps(fixture))
+            return CompletedProcess(args, 0)
 
         with patch("subprocess.run", side_effect=capture):
             self.assertEqual(bench["physical_footprints"]({2, 3}), {2: 100})
