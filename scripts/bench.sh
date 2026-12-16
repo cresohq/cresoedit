@@ -169,10 +169,21 @@ else:
 '
 }
 
-kill_bench_procs() {
-    # Only kill binaries launched from this repo's release path.
-    pkill -f "${BIN_PATH}" 2>/dev/null || true
-    sleep 0.3
+bench_pid=""
+stop_bench_child() {
+    [ -n "${bench_pid}" ] || return 0
+    if jobs -p | grep -Fxq "${bench_pid}"; then
+        kill "${bench_pid}" 2>/dev/null || true
+    fi
+    wait "${bench_pid}" 2>/dev/null || true
+    bench_pid=""
+}
+
+check_session() {
+    if ps -axo comm= | grep -Fx "${BIN_PATH}" >/dev/null; then
+        echo "Already running: ${BIN_PATH}. Close it before benchmarking." >&2
+        return 1
+    fi
 }
 
 window_count() {
@@ -370,20 +381,23 @@ STAMP="$(date -u +"%Y%m%dT%H%M%SZ")"
 REPORT="${OUT_DIR}/report-${STAMP}.txt"
 CSV="${OUT_DIR}/startup-${STAMP}.csv"
 
-kill_bench_procs
+check_session
+trap stop_bench_child EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
 
 startup_ms_list=()
 echo "index,startup_ms" > "${CSV}"
 
 echo "==> Startup runs (exec → first window)..."
 for i in $(seq 1 "${RUNS}"); do
-    kill_bench_procs
     sleep 0.5
     start_ms="$(now_ms)"
     "${BIN_PATH}" >/dev/null 2>&1 &
-    pid=$!
+    bench_pid=$!
+    pid=${bench_pid}
     if ! wait_for_window "${pid}"; then
-        kill_bench_procs
         exit 1
     fi
     end_ms="$(now_ms)"
@@ -391,7 +405,7 @@ for i in $(seq 1 "${RUNS}"); do
     startup_ms_list+=("${elapsed}")
     echo "${i},${elapsed}" >> "${CSV}"
     echo "    run ${i}/${RUNS}: ${elapsed} ms (pid=${pid})"
-    kill_bench_procs
+    stop_bench_child
 done
 
 median_startup="$(printf '%s\n' "${startup_ms_list[@]}" | median_int)"
@@ -399,12 +413,11 @@ min_startup="$(printf '%s\n' "${startup_ms_list[@]}" | sort -n | head -1)"
 max_startup="$(printf '%s\n' "${startup_ms_list[@]}" | sort -n | tail -1)"
 
 echo "==> Memory / idle sample (settle ${SETTLE_SECS}s)..."
-kill_bench_procs
 sleep 0.5
 "${BIN_PATH}" >/dev/null 2>&1 &
-mem_pid=$!
+bench_pid=$!
+mem_pid=${bench_pid}
 if ! wait_for_window "${mem_pid}"; then
-    kill_bench_procs
     exit 1
 fi
 sleep "${SETTLE_SECS}"
@@ -413,7 +426,7 @@ rss_mib="$(python3 -c "print(f'{${rss_kib} / 1024:.1f}')")"
 idle_cpu="$(sample_idle_cpu "${mem_pid}" "${IDLE_SAMPLE_SECS}")"
 tree_pids="$(process_tree_pids "${mem_pid}")"
 proc_count="$(echo "${tree_pids}" | wc -w | tr -d ' ')"
-kill_bench_procs
+stop_bench_child
 
 displays="$(display_summary || true)"
 

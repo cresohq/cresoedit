@@ -63,7 +63,6 @@ impl Render for Pressable {
         let hovered = self.hovered.clone();
         let pressable = div()
             .id("pressable")
-            .debug_selector(|| "pressable".into())
             .w(px(50.0))
             .h(px(20.0))
             .bg(gpui_kit::black())
@@ -103,7 +102,6 @@ impl Render for TooltipButton {
         self.builds.set(self.builds.get() + 1);
         let button = self.shown.then(|| {
             Button::new("tooltip-button")
-                .debug_selector(|| "tooltip-button".into())
                 .w(px(80.0))
                 .h(px(30.0))
                 .label("Press")
@@ -146,11 +144,9 @@ fn open(
     (window_cx, builds)
 }
 
-fn center(cx: &mut VisualTestContext, selector: &'static str) -> Point<Pixels> {
-    let Some(bounds) = cx.debug_bounds(selector) else {
-        panic!("`{selector}` was not drawn");
-    };
-    bounds.center()
+// The 80×30 button follows a 20px reader row. Debug selectors disappear in release builds.
+fn tooltip_center() -> Point<Pixels> {
+    point(px(40.0), px(35.0))
 }
 
 fn move_to(cx: &mut VisualTestContext, position: Point<Pixels>) {
@@ -195,7 +191,8 @@ impl PressableFixture {
             },
             cx,
         );
-        let at = center(&mut cx, "pressable");
+        // The 50×20 pressable is the only child at the window origin.
+        let at = point(px(25.0), px(10.0));
         move_to(&mut cx, at);
         Self {
             cx,
@@ -306,7 +303,7 @@ fn a_press_on_a_button_with_a_tooltip_dismisses_it_without_drawing_other_views(
     cx: &mut TestAppContext,
 ) {
     let (mut cx, _, reader) = open_tooltip_button(false, cx);
-    let at = center(&mut cx, "tooltip-button");
+    let at = tooltip_center();
     let away = point(px(390.0), px(390.0));
     let without_tooltip = quads_after_wait(&mut cx);
     move_to(&mut cx, at);
@@ -348,7 +345,7 @@ fn a_press_on_a_button_with_a_tooltip_dismisses_it_without_drawing_other_views(
 #[gpui_kit::test]
 fn a_press_on_a_removed_button_ends_when_the_pointer_moves_away(cx: &mut TestAppContext) {
     let (mut cx, button, _) = open_tooltip_button(true, cx);
-    let at = center(&mut cx, "tooltip-button");
+    let at = tooltip_center();
     move_to(&mut cx, at);
     let with_tooltip = quads_after_wait(&mut cx);
 

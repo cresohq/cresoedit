@@ -149,6 +149,10 @@ lint_sources() {
     echo "==> Testing the try-build script"
     python3 -I scripts/test-try-build.py
 
+    echo "==> Testing benchmark sampling and cleanup"
+    python3 -I scripts/test-bench.py
+    python3 -I scripts/test-bench-editors.py >/dev/null
+
     echo "==> Checking embedded asset budgets"
     ./scripts/check-assets.sh
 

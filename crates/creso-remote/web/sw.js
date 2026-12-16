@@ -1,4 +1,4 @@
-const CACHE_NAME = "creso-remote-v33";
+const CACHE_NAME = "creso-remote-v34";
 const STATIC_ASSETS = [
   "/",
   "/index.html",

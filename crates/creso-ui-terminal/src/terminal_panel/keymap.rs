@@ -63,7 +63,8 @@ pub(super) fn encode_terminal_key(
     if let Some(ch) = key_char
         && !ch.is_empty()
     {
-        if alt && !control {
+        // macOS supplies the text produced by Option separately from the base key.
+        if alt && !control && (!cfg!(target_os = "macos") || ch.eq_ignore_ascii_case(key)) {
             let mut out = Vec::with_capacity(1 + ch.len());
             out.push(0x1b);
             out.extend_from_slice(ch.as_bytes());

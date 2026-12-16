@@ -892,7 +892,7 @@ button {
   border-left: 3px solid var(--accent);
   color: var(--text-muted);
 }
-.md-body code {
+.md-body code:not(pre > code) {
   font-family: var(--mono);
   font-size: 13px;
   background: var(--surface-elevated);
@@ -904,7 +904,8 @@ button {
 }
 .md-code-block {
   margin: 8px 0;
-  background: #090c10;
+  background: var(--surface);
+  color: var(--text);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   overflow: hidden;
@@ -916,7 +917,7 @@ button {
   padding: 5px 10px;
   background: var(--surface-elevated);
   font-size: 11px;
-  color: var(--text-muted);
+  color: var(--text);
   font-family: var(--mono);
 }
 .md-code-block pre {
@@ -925,7 +926,9 @@ button {
   overflow-x: auto;
   font-family: var(--mono);
   font-size: 12.5px;
-  color: #e6edf3;
+}
+.md-code-block pre code {
+  font: inherit;
 }
 .md-body a {
   color: var(--accent);

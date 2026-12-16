@@ -12,6 +12,11 @@ announcement start with these bullets.
 
 - Improved: When undoing an agent turn's file changes hits conflicts, CresoEdit now shows a scrollable modal with an **Open Local History** action on each skipped file and returns to the modal after closing or restoring so you can step through multiple conflicted files without losing the list.
 
+### General
+
+- Fixed: Remote Companion code blocks now follow the selected theme and stay readable in light themes.
+- Fixed: On macOS, typing characters such as `@`, `[`, and `|` with Option in the terminal no longer sends an extra Escape.
+
 ## 3.3.0
 
 ### Highlights
