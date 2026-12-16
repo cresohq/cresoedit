@@ -6,11 +6,14 @@
 mod bridge;
 mod picker;
 mod picker_view;
+mod state;
+#[cfg(test)]
+mod tests;
 
 use std::path::{Path, PathBuf};
 
 use creso_projects::ProjectTask;
-use creso_projects::tasks::{load_tasks, save_tasks};
+use creso_projects::tasks::load_tasks;
 use creso_ui_terminal::TaskRun;
 use gpui_kit::Context;
 
@@ -20,125 +23,141 @@ pub(crate) use bridge::{
     run_command_in_terminal,
 };
 pub(crate) use picker::{TaskPicker, TaskPickerEvent};
-
-/// Loading state of the current project's task list.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub(crate) enum TasksLoad {
-    /// Nothing requested yet (or no project open).
-    #[default]
-    Idle,
-    /// A background read is in flight.
-    Loading,
-    /// The list reflects the tasks file.
-    Loaded,
-    /// The tasks file could not be read or parsed.
-    Failed(String),
-}
+pub(crate) use state::TasksLoad;
+use state::{ReplaceResult, TaskEffect, TasksState};
 
 /// Task list of the active project, owned by the workspace as its own entity.
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub(crate) struct ProjectTasks {
-    root: Option<PathBuf>,
-    tasks: Vec<ProjectTask>,
-    load: TasksLoad,
-    /// Last save error, shown in the picker until the next successful change.
-    save_error: Option<String>,
-    /// Bumped per request so a slow load for a previous project never overwrites newer state.
-    generation: u64,
+    state: TasksState,
 }
 
 impl ProjectTasks {
     pub(crate) fn root(&self) -> Option<&Path> {
-        self.root.as_deref()
+        self.state.root()
     }
 
     pub(crate) fn tasks(&self) -> &[ProjectTask] {
-        &self.tasks
+        self.state.tasks()
     }
 
     pub(crate) const fn load_state(&self) -> &TasksLoad {
-        &self.load
+        self.state.load_state()
+    }
+
+    /// `true` when the list reflects the active project's tasks file, so tasks may be run.
+    pub(crate) const fn is_loaded(&self) -> bool {
+        self.state.is_loaded()
     }
 
     /// `true` when the list reflects the tasks file, so it may be changed and written back.
-    pub(crate) fn is_editable(&self) -> bool {
-        self.root.is_some() && self.load == TasksLoad::Loaded
+    pub(crate) const fn is_editable(&self) -> bool {
+        self.state.is_editable()
     }
 
     pub(crate) fn save_error(&self) -> Option<&str> {
-        self.save_error.as_deref()
+        self.state.save_error()
+    }
+
+    /// Indices into the loaded task list that match `query`, in saved order.
+    pub(crate) fn visible_indices(&self, query: &str) -> Vec<usize> {
+        self.state.visible_indices(query)
+    }
+
+    /// Resolves `row` of the filtered list to a [`TaskRun`], or `None` unless the active
+    /// project's tasks file is loaded.
+    pub(crate) fn resolve_run(&self, query: &str, row: usize) -> Option<TaskRun> {
+        self.state.resolve_run(query, row)
     }
 
     /// Re-reads the tasks file of `root` in the background (also picks up hand edits).
     ///
-    /// Switching to another project clears the previous project's list immediately.
+    /// Clears stale tasks immediately (including on same-root reloads) and orders the read
+    /// behind any pending save for `root`.
     pub(crate) fn reload(&mut self, root: Option<PathBuf>, cx: &mut Context<'_, Self>) {
-        self.generation = self.generation.wrapping_add(1);
-        let generation = self.generation;
-        if self.root != root {
-            self.root.clone_from(&root);
-            self.tasks.clear();
-            self.save_error = None;
-        }
-        let Some(root) = root else {
-            self.load = TasksLoad::Idle;
-            cx.notify();
-            return;
-        };
-        self.load = TasksLoad::Loading;
+        let effect = self.state.reload(root);
         cx.notify();
-        cx.spawn(async move |this, cx| {
-            let result = cx
-                .background_executor()
-                .spawn(async move { load_tasks(&root) })
-                .await;
-            let _ = this.update(cx, |state, cx| {
-                if state.generation != generation {
-                    return;
-                }
-                match result {
-                    Ok(tasks) => {
-                        state.tasks = tasks;
-                        state.load = TasksLoad::Loaded;
-                    }
-                    Err(err) => state.load = TasksLoad::Failed(err.to_string()),
-                }
-                cx.notify();
-            });
-        })
-        .detach();
+        Self::dispatch(effect, cx);
     }
 
     /// Applies `tasks` immediately and writes them to the tasks file in the background.
     ///
     /// Ignored unless the list was loaded: writing an unloaded (or unreadable) list would
-    /// overwrite the tasks in the file.
+    /// overwrite the tasks in the file. Serialised per project so overlapping edits never
+    /// race on disk.
     pub(crate) fn replace(&mut self, tasks: Vec<ProjectTask>, cx: &mut Context<'_, Self>) {
-        if !self.is_editable() {
-            return;
-        }
-        let Some(root) = self.root.clone() else {
+        let ReplaceResult::Applied(effect) = self.state.replace(tasks) else {
             return;
         };
-        self.generation = self.generation.wrapping_add(1);
-        let generation = self.generation;
-        self.tasks.clone_from(&tasks);
-        self.load = TasksLoad::Loaded;
-        self.save_error = None;
         cx.notify();
-        cx.spawn(async move |this, cx| {
-            let result = cx
-                .background_executor()
-                .spawn(async move { save_tasks(&root, &tasks) })
-                .await;
-            if let Err(err) = result {
-                tracing::warn!(%err, "could not save project tasks");
-                let _ = this.update(cx, |state, cx| {
-                    if state.generation == generation {
-                        state.save_error = Some(format!("Could not save tasks: {err}"));
-                        cx.notify();
+        Self::dispatch(effect, cx);
+    }
+
+    fn dispatch(effect: Option<TaskEffect>, cx: &Context<'_, Self>) {
+        let Some(effect) = effect else {
+            return;
+        };
+        // Keep the queue alive if the workspace closes while an older save is in flight.
+        // A newer reservation can supersede that write before its replacement starts.
+        let this = cx.entity();
+        cx.spawn(async move |_, cx| {
+            let mut current = effect;
+            loop {
+                let next = match current {
+                    TaskEffect::Save {
+                        root,
+                        save_generation,
+                        ticket,
+                        tasks,
+                    } => {
+                        let result = cx
+                            .background_executor()
+                            .spawn(async move { ticket.save(&tasks) })
+                            .await;
+                        if let Err(err) = &result {
+                            tracing::warn!(%err, "could not save project tasks");
+                        }
+                        let mapped = match result {
+                            Ok(_) => Ok(()),
+                            Err(err) => Err(err.to_string()),
+                        };
+                        this.update(cx, |project_tasks, cx| {
+                            let (changed, next) =
+                                project_tasks
+                                    .state
+                                    .finish_save(&root, save_generation, mapped);
+                            if changed {
+                                cx.notify();
+                            }
+                            next
+                        })
                     }
-                });
+                    TaskEffect::Reload {
+                        root,
+                        load_generation,
+                    } => {
+                        let load_root = root.clone();
+                        let result = cx
+                            .background_executor()
+                            .spawn(async move { load_tasks(&load_root) })
+                            .await;
+                        let mapped = result.map_err(|err| err.to_string());
+                        this.update(cx, |project_tasks, cx| {
+                            let (changed, next) =
+                                project_tasks
+                                    .state
+                                    .finish_reload(&root, load_generation, mapped);
+                            if changed {
+                                cx.notify();
+                            }
+                            next
+                        })
+                    }
+                };
+                let Some(op) = next else {
+                    break;
+                };
+                current = op;
             }
         })
         .detach();

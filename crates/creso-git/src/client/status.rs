@@ -20,7 +20,7 @@ impl GitRepo {
     }
 
     /// Returns `true` when `git rev-parse -q --verify <rev>` succeeds.
-    fn rev_exists(&self, rev: &str) -> bool {
+    pub(super) fn rev_exists(&self, rev: &str) -> bool {
         let mut command = super::new_git_command();
         command
             .arg("-C")

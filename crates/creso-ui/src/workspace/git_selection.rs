@@ -1,97 +1,24 @@
 //! Git Changes list selection, range select, and context-menu actions.
 
+mod optimistic;
+
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-use creso_git::{FileChangeKind, RepoSummary, StatusEntry};
+use creso_git::{RepoSummary, StatusEntry};
 use gpui_kit::component::native_menu::NativeMenu;
 use gpui_kit::{ClickEvent, Context, Pixels, Point, Window};
 
+use self::optimistic::{
+    optimistically_stage_all, optimistically_stage_paths, optimistically_unstage_all,
+    optimistically_unstage_paths,
+};
 use super::CresoWorkspace;
 use crate::actions::{
     GitDiscardSelected, GitOpenSelected, GitOursSelected, GitStageSelected, GitTheirsSelected,
     GitUnstageSelected,
 };
 use crate::git_panel::{ChangeBucket, GitChangeKey, PendingDiscard};
-
-/// Instantly moves matching unstaged/untracked entries into `staged` so the Changes list
-/// updates before `git add` finishes. A later status refresh reconciles the real index.
-pub(super) fn optimistically_stage_paths(summary: &mut RepoSummary, paths: &[String]) {
-    if paths.is_empty() {
-        return;
-    }
-    let wanted: HashSet<&str> = paths.iter().map(String::as_str).collect();
-    let mut moving = take_matching_entries(&mut summary.untracked, &wanted);
-    moving.extend(take_matching_entries(&mut summary.unstaged, &wanted));
-    for mut entry in moving {
-        if entry.kind == FileChangeKind::Untracked {
-            entry.kind = FileChangeKind::Added;
-        }
-        upsert_status_entry(&mut summary.staged, entry);
-    }
-}
-
-/// Instantly moves matching staged entries back to unstaged/untracked for snappy UI feedback.
-pub(super) fn optimistically_unstage_paths(summary: &mut RepoSummary, paths: &[String]) {
-    if paths.is_empty() {
-        return;
-    }
-    let wanted: HashSet<&str> = paths.iter().map(String::as_str).collect();
-    let moving = take_matching_entries(&mut summary.staged, &wanted);
-    for mut entry in moving {
-        if entry.kind == FileChangeKind::Added {
-            entry.kind = FileChangeKind::Untracked;
-            upsert_status_entry(&mut summary.untracked, entry);
-        } else {
-            upsert_status_entry(&mut summary.unstaged, entry);
-        }
-    }
-}
-
-/// Stages every currently unstaged/untracked entry in the in-memory summary.
-pub(super) fn optimistically_stage_all(summary: &mut RepoSummary) {
-    let paths: Vec<String> = summary
-        .unstaged
-        .iter()
-        .chain(summary.untracked.iter())
-        .map(|entry| entry.path.clone())
-        .collect();
-    optimistically_stage_paths(summary, &paths);
-}
-
-/// Unstages every currently staged entry in the in-memory summary.
-pub(super) fn optimistically_unstage_all(summary: &mut RepoSummary) {
-    let paths: Vec<String> = summary
-        .staged
-        .iter()
-        .map(|entry| entry.path.clone())
-        .collect();
-    optimistically_unstage_paths(summary, &paths);
-}
-
-fn take_matching_entries(
-    entries: &mut Vec<StatusEntry>,
-    wanted: &HashSet<&str>,
-) -> Vec<StatusEntry> {
-    let mut taken = Vec::new();
-    entries.retain(|entry| {
-        if wanted.contains(entry.path.as_str()) {
-            taken.push(entry.clone());
-            false
-        } else {
-            true
-        }
-    });
-    taken
-}
-
-fn upsert_status_entry(entries: &mut Vec<StatusEntry>, entry: StatusEntry) {
-    if let Some(existing) = entries.iter_mut().find(|item| item.path == entry.path) {
-        *existing = entry;
-    } else {
-        entries.push(entry);
-    }
-}
 
 /// Flatten a repo summary into the Changes-list display order.
 ///
@@ -101,7 +28,7 @@ fn upsert_status_entry(entries: &mut Vec<StatusEntry>, entry: StatusEntry) {
 /// the bottom.
 pub(super) fn ordered_git_keys(summary: &RepoSummary) -> Vec<GitChangeKey> {
     let mut keys = Vec::new();
-    let mut push_all = |entries: &[creso_git::StatusEntry], bucket: ChangeBucket| {
+    let mut push_all = |entries: &[StatusEntry], bucket: ChangeBucket| {
         for entry in entries {
             keys.push(GitChangeKey {
                 path: entry.path.clone(),
@@ -112,7 +39,7 @@ pub(super) fn ordered_git_keys(summary: &RepoSummary) -> Vec<GitChangeKey> {
     push_all(&summary.conflicted, ChangeBucket::Conflicted);
     push_all(&summary.staged, ChangeBucket::Staged);
 
-    let mut push_regular = |entries: &[creso_git::StatusEntry], bucket: ChangeBucket| {
+    let mut push_regular = |entries: &[StatusEntry], bucket: ChangeBucket| {
         for entry in entries.iter().filter(|entry| !entry.is_submodule) {
             keys.push(GitChangeKey {
                 path: entry.path.clone(),
@@ -123,7 +50,7 @@ pub(super) fn ordered_git_keys(summary: &RepoSummary) -> Vec<GitChangeKey> {
     push_regular(&summary.unstaged, ChangeBucket::Unstaged);
     push_regular(&summary.untracked, ChangeBucket::Untracked);
 
-    let mut push_submodules = |entries: &[creso_git::StatusEntry], bucket: ChangeBucket| {
+    let mut push_submodules = |entries: &[StatusEntry], bucket: ChangeBucket| {
         for entry in entries.iter().filter(|entry| entry.is_submodule) {
             keys.push(GitChangeKey {
                 path: entry.path.clone(),
@@ -199,6 +126,28 @@ pub(crate) fn resolve_git_row_action_targets(
     }
     targets.sort_by(|a, b| a.path.cmp(&b.path));
     targets
+}
+
+/// Resolves the staged display paths and literal Git restore paths for a staged row action (`−`).
+///
+/// For every targeted staged rename, includes both the destination path and `original_path` in
+/// the restore list so unstaging does not leave the source deletion staged. Staged copies keep
+/// only their destination path.
+pub(super) fn resolve_git_unstage_row_paths(
+    summary: Option<&RepoSummary>,
+    clicked: &GitChangeKey,
+    selected: &HashSet<GitChangeKey>,
+) -> (Vec<String>, Vec<String>) {
+    let display_paths: Vec<String> = resolve_git_row_action_targets(clicked, selected)
+        .into_iter()
+        .filter(|entry| entry.bucket == ChangeBucket::Staged)
+        .map(|entry| entry.path)
+        .collect();
+    let restore_paths = summary.map_or_else(
+        || display_paths.clone(),
+        |summary| summary.unstage_paths_for(&display_paths),
+    );
+    (display_paths, restore_paths)
 }
 
 impl CresoWorkspace {
@@ -366,16 +315,27 @@ impl CresoWorkspace {
     ) {
         let empty = HashSet::new();
         let selected = self.git_selected_for_root(&repo_root).unwrap_or(&empty);
+        if clicked.bucket == ChangeBucket::Staged {
+            let (display_paths, restore_paths) = resolve_git_unstage_row_paths(
+                self.git_summary_for_root(&repo_root),
+                clicked,
+                selected,
+            );
+            self.git_unstage_resolved_paths_async(
+                repo_root,
+                &display_paths,
+                restore_paths,
+                window,
+                cx,
+            );
+            return;
+        }
         let targets = resolve_git_row_action_targets(clicked, selected);
         let paths: Vec<String> = targets.into_iter().map(|k| k.path).collect();
         if paths.is_empty() {
             return;
         }
-        if clicked.bucket == ChangeBucket::Staged {
-            self.git_unstage_paths_async(repo_root, paths, window, cx);
-        } else {
-            self.git_stage_paths_async(repo_root, paths, window, cx);
-        }
+        self.git_stage_paths_async(repo_root, paths, window, cx);
     }
 
     /// Handles clicking `↶` (discard) on a row: prompts for all compatible selected rows when the
@@ -436,37 +396,47 @@ impl CresoWorkspace {
         );
     }
 
-    fn git_unstage_paths_async(
+    pub(super) fn git_unstage_paths_async(
         &mut self,
         repo_root: PathBuf,
-        paths: Vec<String>,
+        paths: &[String],
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if paths.is_empty() {
+        let restore_paths = self.git_summary_for_root(&repo_root).map_or_else(
+            || paths.to_vec(),
+            |summary| summary.unstage_paths_for(paths),
+        );
+        self.git_unstage_resolved_paths_async(repo_root, paths, restore_paths, window, cx);
+    }
+
+    fn git_unstage_resolved_paths_async(
+        &mut self,
+        repo_root: PathBuf,
+        display_paths: &[String],
+        restore_paths: Vec<String>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if display_paths.is_empty() || restore_paths.is_empty() {
             return;
         }
-        let msg = if let [single] = paths.as_slice() {
+        let msg = if let [single] = display_paths {
             format!("Unstaged: {single}")
         } else {
-            format!("Unstaged {} files", paths.len())
+            format!("Unstaged {} files", display_paths.len())
         };
         if let Some(selected) = self.git_selected_mut_for_root(&repo_root) {
             selected.clear();
         }
-        let rollback = self.apply_optimistic_unstage(&repo_root, &paths, cx);
+        let rollback = self.apply_optimistic_unstage(&repo_root, display_paths, cx);
         self.run_git_mutation(
             repo_root,
             msg,
             true,
             false,
             rollback,
-            move |repo| {
-                for path in &paths {
-                    repo.unstage_file(path)?;
-                }
-                Ok(())
-            },
+            move |repo| repo.unstage_paths(&restore_paths),
             window,
             cx,
         );
@@ -558,7 +528,7 @@ impl CresoWorkspace {
             .filter(|k| k.bucket == ChangeBucket::Staged)
             .map(|k| k.path)
             .collect();
-        self.git_unstage_paths_async(repo_root, paths, window, cx);
+        self.git_unstage_paths_async(repo_root, &paths, window, cx);
     }
     pub(super) fn on_git_discard_selected(
         &mut self,

@@ -60,6 +60,51 @@ pub(super) enum Step {
     Focus(usize),
 }
 
+/// Tracks which window ends up in front as a launch plan executes.
+///
+/// Pre-launch windows are addressed by their position in the list given to [`plan`]. Each
+/// [`Step::NewWindow`] that succeeds becomes the front window, and a later [`Step::Focus`] brings
+/// an existing window back to the front.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct FrontWindow<H> {
+    handle: Option<H>,
+}
+
+impl<H> FrontWindow<H> {
+    /// Starts from the pre-launch active window, if one is open.
+    pub(super) fn from_open<T>(
+        open: &[T],
+        active: Option<usize>,
+        handle_of: impl FnOnce(&T) -> H,
+    ) -> Self {
+        Self {
+            handle: active.and_then(|index| open.get(index)).map(handle_of),
+        }
+    }
+
+    /// Records the handle of a newly opened window as the current front window.
+    pub(super) fn opened(&mut self, handle: H) {
+        self.handle = Some(handle);
+    }
+
+    /// Records an existing window that was brought to the front.
+    pub(super) fn focused(&mut self, handle: H) {
+        self.handle = Some(handle);
+    }
+}
+
+impl<H: Eq> FrontWindow<H> {
+    /// Resolves the window that should display a launch notice from the live tracked windows.
+    ///
+    /// Returns the tracked front window when it is still open, or falls back to the first
+    /// remaining window so a launch error is not dropped if the preferred window closed.
+    pub(super) fn resolve<T>(self, tracked: &[T], handle_of: impl Fn(&T) -> H) -> Option<&T> {
+        self.handle
+            .and_then(|front| tracked.iter().find(|entry| handle_of(entry) == front))
+            .or_else(|| tracked.first())
+    }
+}
+
 /// A window that takes part in a launch: an open one, or one to be opened.
 struct Destination {
     window: Option<usize>,

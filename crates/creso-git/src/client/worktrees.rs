@@ -81,6 +81,16 @@ impl GitRepo {
         result
     }
 
+    /// Removes only the named worktree, respecting Git's dirty and locked checks.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`GitError`] if Git refuses removal.
+    pub fn remove_clean_worktree(&self, path: &Path) -> Result<(), GitError> {
+        self.run_git(&["worktree", "remove", "--", &path.to_string_lossy()])?;
+        Ok(())
+    }
+
     /// Removes a linked worktree (discarding its changes) and prunes stale entries.
     ///
     /// # Errors

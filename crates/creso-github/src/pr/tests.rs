@@ -3,8 +3,8 @@ use std::error::Error;
 use proptest::prelude::*;
 
 use super::{
-    CheckState, MergeMethod, PullRequestState, ReviewState, parse_pr_detail, parse_pr_list,
-    rollup_checks,
+    CheckState, MergeMethod, OPEN_PR_LIST_LIMIT, PullRequestState, PullRequestSummary, ReviewState,
+    open_pr_list_is_truncated, parse_pr_detail, parse_pr_list, rollup_checks,
 };
 
 const LIST_JSON: &str = r#"[
@@ -112,6 +112,29 @@ fn merge_methods_map_to_gh_flags() {
     assert_eq!(MergeMethod::default(), MergeMethod::Squash);
     let flags: Vec<_> = MergeMethod::ALL.iter().map(|m| m.flag()).collect();
     assert_eq!(flags, ["--squash", "--merge", "--rebase"]);
+}
+
+#[test]
+fn open_pr_list_truncation_matches_limit() {
+    let summary = |number: u64| PullRequestSummary {
+        number,
+        title: String::new(),
+        author: String::new(),
+        head: String::new(),
+        base: String::new(),
+        is_draft: false,
+        checks: CheckState::None,
+        review: ReviewState::None,
+        url: String::new(),
+        updated_at: String::new(),
+        state: PullRequestState::Open,
+        is_cross_repository: false,
+    };
+    let limit = u64::try_from(OPEN_PR_LIST_LIMIT).unwrap_or(100);
+    let below: Vec<_> = (1..limit).map(summary).collect();
+    let at_limit: Vec<_> = (1..=limit).map(summary).collect();
+    assert!(!open_pr_list_is_truncated(&below));
+    assert!(open_pr_list_is_truncated(&at_limit));
 }
 
 fn any_state() -> impl Strategy<Value = CheckState> {

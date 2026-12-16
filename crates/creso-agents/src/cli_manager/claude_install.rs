@@ -16,6 +16,8 @@ use async_channel::Sender;
 use super::detect_cli_after_task;
 use crate::{CliTaskEvent, ProviderId};
 
+pub(super) mod publish;
+
 /// Base URL for the latest GitHub Release assets of `claude-agent-acp`.
 const CLAUDE_ACP_RELEASE_DOWNLOAD_BASE: &str =
     "https://github.com/agentclientprotocol/claude-agent-acp/releases/latest/download";
@@ -198,34 +200,17 @@ pub(super) fn install_from_archive(
             "Release archive did not contain both claude-agent-acp and claude executables.",
         ));
     }
-    set_executable_permissions(&adapter_bin)?;
-    set_executable_permissions(&bundled_claude)?;
+    publish::set_executable(&adapter_bin)?;
+    publish::set_executable(&bundled_claude)?;
 
-    let install_dir = share_parent.join("claude-agent-acp");
-    let backup_dir = staging_root.join("previous");
-    let had_previous = install_dir.exists();
-    if had_previous {
-        fs::rename(&install_dir, &backup_dir).map_err(|err| {
-            format!(
-                "Failed to move previous installation at {}: {err}",
-                install_dir.display()
-            )
-        })?;
-    }
-    if let Err(err) = fs::rename(&extracted_dir, &install_dir) {
-        if had_previous {
-            let _ = fs::rename(&backup_dir, &install_dir);
-        }
-        return Err(format!(
-            "Failed to install claude-agent-acp into {}: {err}",
-            install_dir.display()
-        ));
-    }
-
-    let target_bin = install_dir.join("claude-agent-acp");
-    let link_path = bin_dir.join("claude-agent-acp");
-    replace_symlink(&target_bin, &link_path)?;
-    Ok(link_path)
+    publish::publish_staged_install(&publish::StagedInstall {
+        name: "claude-agent-acp",
+        staged_dir: &extracted_dir,
+        entry_rel: Path::new("claude-agent-acp"),
+        share_parent,
+        bin_dir,
+        staging_root,
+    })
 }
 
 fn extract_archive(archive_path: &Path, asset_name: &str, dest_dir: &Path) -> Result<(), String> {
@@ -280,130 +265,5 @@ fn extract_archive(archive_path: &Path, asset_name: &str, dest_dir: &Path) -> Re
     })
 }
 
-fn set_executable_permissions(path: &Path) -> Result<(), String> {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(path, fs::Permissions::from_mode(0o755))
-            .map_err(|err| format!("Failed to mark {} executable: {err}", path.display()))?;
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = path;
-    }
-    Ok(())
-}
-
-fn replace_symlink(target: &Path, link_path: &Path) -> Result<(), String> {
-    #[cfg(unix)]
-    {
-        let parent = link_path
-            .parent()
-            .ok_or_else(|| format!("Invalid link path: {}", link_path.display()))?;
-        let tmp_link = parent.join(format!(".claude-agent-acp.tmp.{}", std::process::id()));
-        let _ = fs::remove_file(&tmp_link);
-        std::os::unix::fs::symlink(target, &tmp_link)
-            .map_err(|err| format!("Failed to create symlink {}: {err}", tmp_link.display()))?;
-        if let Err(err) = fs::rename(&tmp_link, link_path) {
-            let _ = fs::remove_file(&tmp_link);
-            return Err(format!(
-                "Failed to link {} -> {}: {err}",
-                link_path.display(),
-                target.display()
-            ));
-        }
-        Ok(())
-    }
-    #[cfg(not(unix))]
-    {
-        fs::copy(target, link_path)
-            .map(|_| ())
-            .map_err(|err| format!("Failed to copy binary to {}: {err}", link_path.display()))
-    }
-}
-
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn maps_supported_targets_to_release_archives() {
-        assert_eq!(
-            release_asset_name("macos", "aarch64", false),
-            Some("claude-agent-acp-darwin-arm64.zip")
-        );
-        assert_eq!(
-            release_asset_name("macos", "x86_64", false),
-            Some("claude-agent-acp-darwin-x64.zip")
-        );
-        assert_eq!(
-            release_asset_name("linux", "x86_64", false),
-            Some("claude-agent-acp-linux-x64.tar.gz")
-        );
-        assert_eq!(
-            release_asset_name("linux", "x86_64", true),
-            Some("claude-agent-acp-linux-x64-musl.tar.gz")
-        );
-        assert_eq!(
-            release_asset_name("linux", "aarch64", false),
-            Some("claude-agent-acp-linux-arm64.tar.gz")
-        );
-        assert_eq!(release_asset_name("freebsd", "x86_64", false), None);
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn extracts_and_replaces_standalone_claude_acp_install()
-    -> Result<(), Box<dyn std::error::Error>> {
-        let root = tempfile::tempdir()?;
-        let src_dir = root.path().join("src");
-        let share_parent = root.path().join("share");
-        let bin_dir = root.path().join("bin");
-        fs::create_dir_all(&src_dir)?;
-        fs::create_dir_all(&share_parent)?;
-        fs::create_dir_all(&bin_dir)?;
-
-        fs::write(
-            src_dir.join("claude-agent-acp"),
-            "#!/bin/sh\necho 0.117.0\n",
-        )?;
-        fs::write(src_dir.join("claude"), "#!/bin/sh\necho claude\n")?;
-        let archive = root.path().join("claude-agent-acp-linux-x64.tar.gz");
-        let status = Command::new("tar")
-            .arg("-czf")
-            .arg(&archive)
-            .arg("-C")
-            .arg(&src_dir)
-            .args(["claude-agent-acp", "claude"])
-            .status()?;
-        assert!(status.success());
-
-        let staging1 = tempfile::tempdir_in(&share_parent)?;
-        let installed = install_from_archive(
-            &archive,
-            "claude-agent-acp-linux-x64.tar.gz",
-            &share_parent,
-            &bin_dir,
-            staging1.path(),
-        )?;
-        assert_eq!(installed, bin_dir.join("claude-agent-acp"));
-        assert!(installed.is_file());
-        assert!(share_parent.join("claude-agent-acp/claude").is_file());
-
-        // Re-installing (updating) over an existing directory succeeds cleanly.
-        let staging2 = tempfile::tempdir_in(&share_parent)?;
-        let updated = install_from_archive(
-            &archive,
-            "claude-agent-acp-linux-x64.tar.gz",
-            &share_parent,
-            &bin_dir,
-            staging2.path(),
-        )?;
-        assert_eq!(updated, installed);
-        assert_eq!(
-            fs::canonicalize(&updated)?,
-            fs::canonicalize(share_parent.join("claude-agent-acp/claude-agent-acp"))?
-        );
-        Ok(())
-    }
-}
+mod tests;

@@ -246,7 +246,6 @@ impl CresoWorkspace {
             .p_4()
             .gap_3()
             .on_click(|_, _, cx| cx.stop_propagation())
-            .capture_key_down(cx.listener(Self::handle_settings_key_down))
             .child(Self::render_settings_header(settings, cx))
             .child(
                 div()

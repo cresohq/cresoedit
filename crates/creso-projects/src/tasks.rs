@@ -4,6 +4,8 @@
 //! environment variables. This module owns the task model, (de)serialisation, validation, and
 //! the conversion between the on-disk model and the editable form used by the UI.
 
+mod io_lock;
+
 use std::collections::BTreeMap;
 use std::fs;
 use std::io;
@@ -12,6 +14,8 @@ use std::path::{Path, PathBuf};
 use creso_core::{CoreError, atomic_write};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
+
+pub use io_lock::{TaskSaveOutcome, TaskWriteTicket, reserve_task_save};
 
 /// Directory (relative to the project root) holding project-local CresoEdit files.
 pub const TASKS_DIR: &str = ".cresoedit";
@@ -160,30 +164,47 @@ pub fn empty_tasks_file() -> String {
 
 /// Loads the tasks of `project_root`. A missing tasks file means "no tasks".
 ///
+/// Serialised per project against [`save_tasks`] and [`ensure_tasks_file`].
+///
 /// # Errors
 ///
 /// Returns [`TaskError`] if the file exists but cannot be read or parsed.
 pub fn load_tasks(project_root: &Path) -> Result<Vec<ProjectTask>, TaskError> {
-    if creso_ssh::is_remote(project_root) {
-        return match creso_ssh::ops::read(&tasks_file_path(project_root)) {
-            Ok(bytes) => parse_tasks(&String::from_utf8_lossy(&bytes)),
+    io_lock::with_project_io_lock(project_root, || {
+        if creso_ssh::is_remote(project_root) {
+            return match creso_ssh::ops::read(&tasks_file_path(project_root)) {
+                Ok(bytes) => parse_tasks(&String::from_utf8_lossy(&bytes)),
+                Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
+                Err(err) => Err(err.into()),
+            };
+        }
+        match fs::read_to_string(tasks_file_path(project_root)) {
+            Ok(text) => parse_tasks(&text),
             Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
             Err(err) => Err(err.into()),
-        };
-    }
-    match fs::read_to_string(tasks_file_path(project_root)) {
-        Ok(text) => parse_tasks(&text),
-        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
-        Err(err) => Err(err.into()),
-    }
+        }
+    })
 }
 
 /// Atomically writes `tasks` to the tasks file of `project_root`, creating `.cresoedit/`.
+///
+/// Serialised per project so overlapping writes never race to replace the same file.
 ///
 /// # Errors
 ///
 /// Returns [`TaskError`] if validation, serialisation, or writing fails.
 pub fn save_tasks(project_root: &Path, tasks: &[ProjectTask]) -> Result<(), TaskError> {
+    validate_tasks(tasks)?;
+    let ticket = reserve_task_save(project_root);
+    let _ = ticket.save(tasks)?;
+    Ok(())
+}
+
+/// Writes `tasks` assuming the caller already holds the per-project I/O lock.
+pub(super) fn write_tasks_unlocked(
+    project_root: &Path,
+    tasks: &[ProjectTask],
+) -> Result<(), TaskError> {
     validate_tasks(tasks)?;
     let path = tasks_file_path(project_root);
     if creso_ssh::is_remote(&path) {
@@ -201,33 +222,37 @@ pub fn save_tasks(project_root: &Path, tasks: &[ProjectTask]) -> Result<(), Task
 /// Creates the tasks file with only the explanatory header when it does not exist yet, and
 /// returns its path. Existing files are left untouched.
 ///
+/// Serialised per project against [`load_tasks`] and [`save_tasks`].
+///
 /// # Errors
 ///
 /// Returns [`TaskError::Io`] if the directory or file cannot be created.
 pub fn ensure_tasks_file(project_root: &Path) -> Result<PathBuf, TaskError> {
-    let path = tasks_file_path(project_root);
-    if creso_ssh::is_remote(&path) {
-        if !creso_ssh::ops::exists(&path)? {
-            create_remote_parent(&path)?;
-            creso_ssh::ops::write(&path, empty_tasks_file().as_bytes())?;
+    io_lock::with_project_io_lock(project_root, || {
+        let path = tasks_file_path(project_root);
+        if creso_ssh::is_remote(&path) {
+            if !creso_ssh::ops::exists(&path)? {
+                create_remote_parent(&path)?;
+                creso_ssh::ops::write(&path, empty_tasks_file().as_bytes())?;
+            }
+            return Ok(path);
         }
-        return Ok(path);
-    }
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    match fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&path)
-    {
-        Ok(mut file) => {
-            io::Write::write_all(&mut file, empty_tasks_file().as_bytes())?;
-            Ok(path)
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)?;
         }
-        Err(err) if err.kind() == io::ErrorKind::AlreadyExists => Ok(path),
-        Err(err) => Err(err.into()),
-    }
+        match fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+        {
+            Ok(mut file) => {
+                io::Write::write_all(&mut file, empty_tasks_file().as_bytes())?;
+                Ok(path)
+            }
+            Err(err) if err.kind() == io::ErrorKind::AlreadyExists => Ok(path),
+            Err(err) => Err(err.into()),
+        }
+    })
 }
 
 /// Creates the `.cresoedit` folder of a remote tasks file on its host.

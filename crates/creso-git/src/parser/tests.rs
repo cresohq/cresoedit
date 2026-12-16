@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use super::{
     build_untracked_unified_patch, compute_gutter_marks, parse_log_graph, parse_porcelain_v2_z,
 };
-use crate::{FileChangeKind, GutterChangeKind};
+use crate::{FileChangeKind, GutterChangeKind, StatusEntry};
 
 #[test]
 fn parses_branch_ahead_behind_and_all_change_buckets() {
@@ -148,4 +148,68 @@ fn parses_log_graph_records_and_ignores_pure_graph_lines() -> Result<(), String>
 fn compute_gutter_marks_short_circuits_identical_text() {
     let text = "line 1\nline 2\nline 3\n".repeat(200);
     assert_eq!(compute_gutter_marks(&text, &text), Vec::new());
+}
+
+#[test]
+fn parses_staged_rename_with_spaces_and_keeps_copy_distinct() {
+    let raw = concat!(
+        "# branch.oid abcdef1234567\0",
+        "# branch.head main\0",
+        "2 R. N... 100644 100644 100644 aaa bbb R100 b c.txt\0a.txt\0",
+        "2 RM N... 100644 100644 100644 aaa bbb R100 dir/new file.txt\0dir/old file.txt\0",
+        "2 C. N... 100644 100644 100644 aaa bbb C100 copy of a.txt\0a.txt\0",
+        "1 M. N... 100644 100644 100644 aaa bbb a.txt\0",
+    );
+
+    let summary = parse_porcelain_v2_z(PathBuf::from("/repo"), raw.as_bytes());
+    let rename = summary.staged.iter().find(|entry| entry.path == "b c.txt");
+    assert_eq!(
+        rename.map(|entry| entry.kind),
+        Some(FileChangeKind::Renamed)
+    );
+    assert_eq!(
+        rename.and_then(|entry| entry.original_path.as_deref()),
+        Some("a.txt")
+    );
+    assert_eq!(
+        rename.and_then(StatusEntry::unstage_original_path),
+        Some("a.txt")
+    );
+
+    let rename_with_edit = summary
+        .unstaged
+        .iter()
+        .find(|entry| entry.path == "dir/new file.txt");
+    assert_eq!(
+        rename_with_edit.map(|entry| entry.kind),
+        Some(FileChangeKind::Modified)
+    );
+    assert_eq!(
+        rename_with_edit.and_then(StatusEntry::unstage_original_path),
+        None
+    );
+
+    let copy = summary
+        .staged
+        .iter()
+        .find(|entry| entry.path == "copy of a.txt");
+    assert_eq!(copy.map(|entry| entry.kind), Some(FileChangeKind::Copied));
+    assert_eq!(
+        copy.and_then(|entry| entry.original_path.as_deref()),
+        Some("a.txt")
+    );
+    assert_eq!(copy.and_then(StatusEntry::unstage_original_path), None);
+
+    assert_eq!(
+        summary.unstage_paths_for(&["b c.txt"]),
+        ["b c.txt", "a.txt"]
+    );
+    assert_eq!(
+        summary.unstage_paths_for(&["copy of a.txt"]),
+        ["copy of a.txt"]
+    );
+    assert_eq!(
+        summary.unstage_paths_for(&["b c.txt", "copy of a.txt"]),
+        ["b c.txt", "a.txt", "copy of a.txt"]
+    );
 }

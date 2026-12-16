@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use super::{LaunchTargets, OpenWindow, Step, plan, unreadable_notice};
+use super::{FrontWindow, LaunchTargets, OpenWindow, Step, plan, unreadable_notice};
 
 fn targets(dirs: &[&str], files: &[&str]) -> LaunchTargets {
     LaunchTargets {
@@ -215,4 +215,153 @@ fn paths_that_cannot_be_opened_are_named() {
         unreadable_notice(&paths(&["/p/a", "/p/b", "/p/c"])).as_deref(),
         Some("Cannot open /p/a and 2 more: they do not exist or cannot be read")
     );
+}
+
+fn targets_with_unreadable(dirs: &[&str], files: &[&str], unreadable: &[&str]) -> LaunchTargets {
+    LaunchTargets {
+        dirs: paths(dirs),
+        files: paths(files),
+        new_files: Vec::new(),
+        unreadable: paths(unreadable),
+    }
+}
+
+/// Runs `plan` against synthetic window IDs `0..open.len()` (new windows get `open.len()..`) and
+/// returns the planned steps along with the window ID that receives any unreadable-path notice.
+fn resolve_notice_target(
+    request: &LaunchTargets,
+    open: &[OpenWindow],
+    active: Option<usize>,
+) -> (Vec<Step>, Option<usize>) {
+    let pre_launch: Vec<usize> = (0..open.len()).collect();
+    let mut tracked = pre_launch.clone();
+    let mut next_id = open.len();
+    let mut front = FrontWindow::from_open(&pre_launch, active, |&id| id);
+    let steps = plan(request, open, active);
+
+    for step in &steps {
+        match step {
+            Step::OpenFiles { .. } | Step::OpenProject { .. } => {}
+            Step::NewWindow { .. } => {
+                let id = next_id;
+                next_id += 1;
+                tracked.push(id);
+                front.opened(id);
+            }
+            Step::Focus(window) => {
+                if let Some(&id) = pre_launch.get(*window) {
+                    front.focused(id);
+                }
+            }
+        }
+    }
+
+    let notice_window = front.resolve(&tracked, |&id| id).copied();
+    (steps, notice_window)
+}
+
+#[test]
+fn mixed_launch_reports_unreadable_paths_in_newly_opened_window() {
+    let request = targets_with_unreadable(&["/b"], &[], &["/no-such-dir/bad.txt"]);
+    let open = windows(&[Some("/a")]);
+
+    let (steps, notice_window) = resolve_notice_target(&request, &open, Some(0));
+
+    assert_eq!(
+        steps,
+        [Step::NewWindow {
+            project: Some(PathBuf::from("/b")),
+            files: Vec::new(),
+        }]
+    );
+    assert_eq!(
+        unreadable_notice(&request.unreadable).as_deref(),
+        Some("Cannot open /no-such-dir/bad.txt: it does not exist or cannot be read")
+    );
+    // The new `/b` window (id 1) came to the front; the notice must not go to old window 0.
+    assert_eq!(notice_window, Some(1));
+}
+
+#[test]
+fn launch_without_existing_windows_reports_unreadable_paths_in_new_window() {
+    let unreadable_only = targets_with_unreadable(&[], &[], &["/no-such-dir/bad.txt"]);
+    let (steps, notice_window) = resolve_notice_target(&unreadable_only, &[], None);
+
+    assert_eq!(
+        steps,
+        [Step::NewWindow {
+            project: None,
+            files: Vec::new(),
+        }]
+    );
+    assert_eq!(notice_window, Some(0));
+
+    let mixed = targets_with_unreadable(&["/b"], &[], &["/no-such-dir/bad.txt"]);
+    let (steps, notice_window) = resolve_notice_target(&mixed, &[], None);
+
+    assert_eq!(
+        steps,
+        [Step::NewWindow {
+            project: Some(PathBuf::from("/b")),
+            files: Vec::new(),
+        }]
+    );
+    assert_eq!(notice_window, Some(0));
+}
+
+#[test]
+fn notice_follows_later_focus_after_new_window() {
+    let request = targets_with_unreadable(
+        &["/p"],
+        &["/p/src/main.rs", "/q/other.rs"],
+        &["/no-such-dir/bad.txt"],
+    );
+    let open = windows(&[Some("/q")]);
+
+    let (steps, notice_window) = resolve_notice_target(&request, &open, Some(0));
+
+    assert_eq!(
+        steps,
+        [
+            Step::OpenFiles {
+                window: 0,
+                files: paths(&["/q/other.rs"]),
+            },
+            Step::NewWindow {
+                project: Some(PathBuf::from("/p")),
+                files: paths(&["/p/src/main.rs"]),
+            },
+            Step::Focus(0),
+        ]
+    );
+    // `Step::Focus(0)` ran after `Step::NewWindow`, so existing window 0 is back in front.
+    assert_eq!(notice_window, Some(0));
+}
+
+#[test]
+fn notice_goes_to_last_opened_new_window_when_multiple_open() {
+    let request = targets_with_unreadable(&["/b", "/c"], &[], &["/no-such-dir/bad.txt"]);
+    let open = windows(&[Some("/a")]);
+
+    let (_, notice_window) = resolve_notice_target(&request, &open, Some(0));
+
+    assert_eq!(notice_window, Some(2));
+}
+
+#[test]
+fn notice_falls_back_when_new_window_fails_or_front_closes() {
+    let open_ids = [10usize, 20];
+    // Opening a new window fails: keep the pre-launch active window.
+    let front = FrontWindow::from_open(&open_ids, Some(1), |&id| id);
+    assert_eq!(front.resolve(&open_ids, |&id| id), Some(&20));
+
+    // A newly opened window closes before notice delivery: fall back to a live window.
+    let mut front = FrontWindow::from_open(&open_ids, Some(0), |&id| id);
+    front.opened(30);
+    assert_eq!(front.resolve(&open_ids, |&id| id), Some(&10));
+
+    // No windows existed and none opened: there is no window to receive the notice.
+    let empty: [usize; 0] = [];
+    let front = FrontWindow::from_open(&empty, None, |&id| id);
+    assert_eq!(front.resolve(&empty, |&id| id), None);
 }

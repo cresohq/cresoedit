@@ -25,7 +25,7 @@ use tracing::debug;
 use crate::hub::SessionLaunchSpec;
 use crate::{AccountProfile, AgentEvent, LocalSessionId, ProviderId, UsageSnapshot};
 
-use cache::{CacheDecision, CacheKey, ProbeOutcome, QuotaReport, global_cache};
+use cache::{CacheDecision, CacheKey, ProbeOutcome, QuotaCache, QuotaReport, global_cache};
 
 /// Environment variable that suppresses out-of-band quota probing (used by isolated mock tests).
 pub(crate) const DISABLE_QUOTA_PROBE_ENV: &str = "CRESO_DISABLE_QUOTA_PROBE";
@@ -170,6 +170,7 @@ impl AcpQuotaRefresher {
         let thread_name = format!("creso-quota-{}-{local_id}", probe_spec.provider.as_str());
 
         let spawned = thread::Builder::new().name(thread_name).spawn(move || {
+            let _in_flight_guard = InFlightFlagGuard(thread_in_flight);
             let report = probe_provider_quota(&probe_spec, force);
             if let Some(report) = report {
                 apply_report_and_emit(local_id, report, &usage, &event_tx, force);
@@ -179,7 +180,6 @@ impl AcpQuotaRefresher {
                     usage: guard.clone(),
                 });
             }
-            thread_in_flight.store(false, Ordering::Release);
         });
 
         if spawned.is_err() {
@@ -188,25 +188,65 @@ impl AcpQuotaRefresher {
     }
 }
 
+struct InFlightFlagGuard(Arc<AtomicBool>);
+
+impl Drop for InFlightFlagGuard {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
+
+struct CacheProbeGuard<'a> {
+    cache: &'a QuotaCache,
+    key: &'a CacheKey,
+    finished: bool,
+}
+
+impl<'a> CacheProbeGuard<'a> {
+    const fn new(cache: &'a QuotaCache, key: &'a CacheKey) -> Self {
+        Self {
+            cache,
+            key,
+            finished: false,
+        }
+    }
+
+    fn finish(mut self, outcome: ProbeOutcome, now: Instant) -> Option<QuotaReport> {
+        self.finished = true;
+        self.cache.finish(self.key, outcome, now)
+    }
+}
+
+impl Drop for CacheProbeGuard<'_> {
+    fn drop(&mut self) {
+        if !self.finished {
+            let _ = self
+                .cache
+                .finish(self.key, ProbeOutcome::Unavailable, Instant::now());
+        }
+    }
+}
+
 /// Fetches (or returns cached) account quota for any supported ACP provider.
 pub(crate) fn probe_provider_quota(spec: &QuotaProbeSpec, force: bool) -> Option<QuotaReport> {
+    probe_provider_quota_in(global_cache(), spec, force, Instant::now())
+}
+
+fn probe_provider_quota_in(
+    cache: &QuotaCache,
+    spec: &QuotaProbeSpec,
+    force: bool,
+    now: Instant,
+) -> Option<QuotaReport> {
     if !spec.provider.supports_quota() || spec.is_disabled() {
         return None;
     }
     let key = spec.cache_key();
-    let cache = global_cache();
-    match cache.begin(&key, force, Instant::now()) {
+    match cache.begin(&key, force, now) {
         CacheDecision::UseCached(cached) => cached,
         CacheDecision::Probe => {
-            let outcome = match spec.provider {
-                ProviderId::Antigravity => antigravity::probe(spec),
-                ProviderId::Claude => claude::probe(spec),
-                ProviderId::Cursor => cursor::probe(spec),
-                ProviderId::Copilot => copilot::probe(spec),
-                ProviderId::Grok => grok::probe(spec),
-                ProviderId::OpenCode => opencode::probe(spec),
-                ProviderId::Codex | ProviderId::Pi | ProviderId::Qwen => ProbeOutcome::Unavailable,
-            };
+            let guard = CacheProbeGuard::new(cache, &key);
+            let outcome = run_provider_probe(spec);
             debug!(
                 provider = spec.provider.as_str(),
                 force,
@@ -214,8 +254,20 @@ pub(crate) fn probe_provider_quota(spec: &QuotaProbeSpec, force: bool) -> Option
                 succeeded = matches!(outcome, ProbeOutcome::Success(_)),
                 "Finished ACP quota probe"
             );
-            cache.finish(&key, outcome, Instant::now())
+            guard.finish(outcome, now.max(Instant::now()))
         }
+    }
+}
+
+fn run_provider_probe(spec: &QuotaProbeSpec) -> ProbeOutcome {
+    match spec.provider {
+        ProviderId::Antigravity => antigravity::probe(spec),
+        ProviderId::Claude => claude::probe(spec),
+        ProviderId::Cursor => cursor::probe(spec),
+        ProviderId::Copilot => copilot::probe(spec),
+        ProviderId::Grok => grok::probe(spec),
+        ProviderId::OpenCode => opencode::probe(spec),
+        ProviderId::Codex | ProviderId::Pi | ProviderId::Qwen => ProbeOutcome::Unavailable,
     }
 }
 
@@ -263,5 +315,7 @@ fn apply_report_and_emit(
 mod api_key_tests;
 #[cfg(test)]
 mod claude_tests;
+#[cfg(all(test, unix))]
+mod refresh_tests;
 #[cfg(test)]
 mod tests;

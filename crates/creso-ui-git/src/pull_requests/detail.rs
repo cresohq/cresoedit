@@ -98,7 +98,7 @@ impl PullRequestsView {
                     ))
                     .child(badges),
             );
-        if let Some(notice) = &self.model.notice {
+        if let Some(notice) = self.model.selected_notice() {
             header = header.child(self.render_notice(notice, pr.is_cross_repository, cx));
         }
         header
@@ -131,7 +131,7 @@ impl PullRequestsView {
                     .ghost()
                     .icon(Icon::new(LucideIcon::Bot).xsmall())
                     .label("Fix and merge with agent ▾")
-                    .disabled(fork || self.model.busy.is_some())
+                    .disabled(fork || self.model.selected_busy().is_some())
                     .tooltip(if fork {
                         "The PR comes from a fork; an agent cannot push to it"
                     } else {
@@ -171,7 +171,7 @@ impl PullRequestsView {
     }
 
     fn render_actions(&self, cx: &Context<'_, Self>) -> Div {
-        let busy = self.model.busy.is_some();
+        let busy = self.model.selected_busy().is_some();
         let method = self.model.merge_method;
         let delete_branch = self.model.delete_branch;
         let view = cx.weak_entity();
@@ -253,7 +253,7 @@ impl PullRequestsView {
             Button::new("pr-merge")
                 .small()
                 .primary()
-                .label(self.model.busy.unwrap_or("Merge"))
+                .label(self.model.selected_busy().unwrap_or("Merge"))
                 .disabled(busy)
                 .on_click(cx.listener(|view, _, window, cx| {
                     view.run_action(PrAction::Merge, window, cx);
@@ -262,7 +262,7 @@ impl PullRequestsView {
     }
 
     fn render_composer(&self, cx: &Context<'_, Self>) -> Div {
-        let busy = self.model.busy.is_some();
+        let busy = self.model.selected_busy().is_some();
         let own = self.selected_pr_is_own();
         let button = |id: &'static str, label: &'static str, action: PrAction| {
             let blocked = own && action != PrAction::Comment;

@@ -4,6 +4,8 @@ mod commands;
 #[cfg(test)]
 mod tests;
 
+pub use commands::{OPEN_PR_LIST_LIMIT, open_pr_list_is_truncated};
+
 use serde::{Deserialize, Serialize};
 
 /// Fields requested for the PR list.

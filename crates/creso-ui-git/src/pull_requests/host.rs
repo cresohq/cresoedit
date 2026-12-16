@@ -1,4 +1,5 @@
 //! Workspace services invoked by the pull request view.
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use creso_agents::{LocalSessionId, ProviderId};
@@ -60,6 +61,8 @@ pub trait PullRequestHost: GitHubHost {
     /// Returns an error if the requested agent chat could not be started.
     fn start_chat(&self, chat: PullRequestChat<'_>, cx: &mut App) -> Result<StartedChat, String>;
     fn active_chat(&self, project: &Path, id: &str, cx: &App) -> Option<(LocalSessionId, bool)>;
+    /// Working directories currently used by running or rewinding agent chats.
+    fn active_worktrees(&self, project: &Path, cx: &App) -> HashSet<PathBuf>;
     fn send_prompt(&self, project: &Path, chat_id: &str, prompt: &str, cx: &mut App);
     fn watch_turn_end(&self, chat_id: String, callback: ReviewTurnCallback, cx: &mut App);
 }

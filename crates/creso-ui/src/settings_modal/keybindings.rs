@@ -7,8 +7,8 @@ use crate::modals::ActiveModal;
 use crate::workspace::CresoWorkspace;
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::{
-    Context, Div, Focusable, InputPreference, KeyDownEvent, KeystrokeEvent, ParentElement, Styled,
-    Subscription, Window, div,
+    Context, Div, Focusable, InputPreference, KeystrokeEvent, ParentElement, Styled, Subscription,
+    Window, div,
 };
 
 mod capture_row;
@@ -23,8 +23,7 @@ mod style_row;
 use conflicts::effective_shortcut_conflicts;
 use creso_core::{KeymapPreset, ShortcutStyle};
 pub(crate) use recording::ShortcutRecording;
-use recording::{KeySlot, ShortcutId};
-use recording::{RecordOutcome, record_outcome};
+use recording::{KeySlot, RecordOutcome, RecordingIntercept, ShortcutId, intercept_recording};
 use search_capture::{is_text_field_command, shortcut_matches};
 use style_row::{StyleSection, style_section};
 
@@ -73,9 +72,43 @@ impl CresoWorkspace {
         let workspace = cx.weak_entity();
         cx.intercept_keystrokes(move |event, window, cx| {
             let _ = workspace.update(cx, |this, cx| {
+                if this.capture_settings_shortcut_recording(event, window, cx) {
+                    return;
+                }
                 this.capture_settings_shortcut_query(event, window, cx);
             });
         })
+    }
+
+    fn capture_settings_shortcut_recording(
+        &mut self,
+        event: &KeystrokeEvent,
+        window: &Window,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        let Some(ActiveModal::Settings(settings)) = &self.modal.active else {
+            return false;
+        };
+        let Some(recording) = settings.recording_shortcut.as_ref() else {
+            return false;
+        };
+        let RecordingIntercept::Capture(outcome) = intercept_recording(
+            Some(recording),
+            settings.focus_handle.is_rendered(window),
+            &event.keystroke,
+            keystroke_to_binding_string,
+        ) else {
+            return false;
+        };
+        let action_id = recording.action_id.clone();
+
+        cx.stop_propagation();
+        match outcome {
+            RecordOutcome::Wait => {}
+            RecordOutcome::Cancel => edit::stop_recording(self, cx),
+            RecordOutcome::Edit(edit) => edit::edit_keys(self, &action_id, edit, cx),
+        }
+        true
     }
 
     fn capture_settings_shortcut_query(
@@ -121,29 +154,6 @@ impl CresoWorkspace {
         let binding = resolve_binding(&binding, KeyStyle::current());
         if search.read(cx).value().as_ref() != binding {
             search.update(cx, |input, cx| input.replace_all(binding, window, cx));
-        }
-    }
-
-    pub(super) fn handle_settings_key_down(
-        &mut self,
-        event: &KeyDownEvent,
-        _window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        let recording = match &self.modal.active {
-            Some(ActiveModal::Settings(state)) => state.recording_shortcut.clone(),
-            _ => None,
-        };
-        let Some(recording) = recording else {
-            return;
-        };
-
-        cx.stop_propagation();
-        let binding = keystroke_to_binding_string(&event.keystroke);
-        match record_outcome(recording.slot, &event.keystroke, binding) {
-            RecordOutcome::Wait => {}
-            RecordOutcome::Cancel => edit::stop_recording(self, cx),
-            RecordOutcome::Edit(edit) => edit::edit_keys(self, &recording.action_id, edit, cx),
         }
     }
 

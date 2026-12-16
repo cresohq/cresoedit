@@ -3,7 +3,9 @@ use std::fs;
 use std::path::Path;
 use std::process::Command;
 
-use creso_git::{CommitOptions, GitError, GitRepo, HunkApplyMode, StashOptions, SyncOptions};
+use creso_git::{
+    CommitOptions, FileChangeKind, GitError, GitRepo, HunkApplyMode, StashOptions, SyncOptions,
+};
 use tempfile::{TempDir, tempdir};
 
 fn git(root: &Path, args: &[&str]) -> Result<String, Box<dyn Error>> {
@@ -438,5 +440,196 @@ fn switch_and_merge_allow_overwriting_gitignored_files_but_protect_untracked()
         "{\"from\":\"branch\"}\n"
     );
 
+    Ok(())
+}
+
+#[test]
+fn unstaging_staged_rename_restores_both_index_paths_and_preserves_worktree()
+-> Result<(), Box<dyn Error>> {
+    let (_dir, repo) = repository()?;
+    let root = repo.root();
+    fs::write(root.join("a.txt"), "original content\nline 2\n")?;
+    fs::write(root.join("unrelated.txt"), "base\n")?;
+    repo.stage_all()?;
+    commit(&repo, "initial")?;
+
+    // Pure reproduction from #401: rename with spaces, unstage, expect empty staged diff.
+    git(root, &["mv", "a.txt", "b c.txt"])?;
+    let summary = repo.status()?;
+    let rename = summary
+        .staged
+        .iter()
+        .find(|entry| entry.path == "b c.txt")
+        .ok_or("expected staged rename for b c.txt")?;
+    assert_eq!(rename.kind, FileChangeKind::Renamed);
+    assert_eq!(rename.original_path.as_deref(), Some("a.txt"));
+
+    let restore_paths = summary.unstage_paths_for(&["b c.txt"]);
+    assert_eq!(restore_paths, ["b c.txt", "a.txt"]);
+    repo.unstage_paths(&restore_paths)?;
+
+    assert_eq!(git(root, &["diff", "--cached", "--name-status"])?, "");
+    assert!(!root.join("a.txt").exists());
+    assert_eq!(
+        fs::read_to_string(root.join("b c.txt"))?,
+        "original content\nline 2\n"
+    );
+    let after = repo.status()?;
+    assert_eq!(after.staged, []);
+    assert!(
+        after
+            .unstaged
+            .iter()
+            .any(|entry| entry.path == "a.txt" && entry.kind == FileChangeKind::Deleted)
+    );
+    assert!(
+        after
+            .untracked
+            .iter()
+            .any(|entry| entry.path == "b c.txt" && entry.kind == FileChangeKind::Untracked)
+    );
+
+    // Re-stage the rename, add an unrelated staged edit and a worktree edit on the destination.
+    repo.stage_file("a.txt")?;
+    repo.stage_file("b c.txt")?;
+    fs::write(
+        root.join("b c.txt"),
+        "original content\nline 2\nlocal edit\n",
+    )?;
+    fs::write(root.join("unrelated.txt"), "unrelated staged\n")?;
+    repo.stage_file("unrelated.txt")?;
+
+    let summary = repo.status()?;
+    let restore_paths = summary.unstage_paths_for(&["b c.txt"]);
+    assert_eq!(restore_paths, ["b c.txt", "a.txt"]);
+    repo.unstage_paths(&restore_paths)?;
+
+    assert_eq!(
+        git(root, &["diff", "--cached", "--name-status"])?,
+        "M\tunrelated.txt"
+    );
+    assert_eq!(
+        fs::read_to_string(root.join("b c.txt"))?,
+        "original content\nline 2\nlocal edit\n"
+    );
+    assert_eq!(
+        fs::read_to_string(root.join("unrelated.txt"))?,
+        "unrelated staged\n"
+    );
+    Ok(())
+}
+
+#[test]
+fn unstaging_multi_selection_handles_literal_renames_and_keeps_copies_distinct()
+-> Result<(), Box<dyn Error>> {
+    let (_dir, repo) = repository()?;
+    let root = repo.root();
+    git(root, &["config", "status.renames", "copies"])?;
+    fs::write(root.join("[old].txt"), "alpha\nbeta\ngamma\ndelta\n")?;
+    fs::write(root.join("old.txt"), "neighbor must stay intact\n")?;
+    fs::write(root.join("src.txt"), "copy1\ncopy2\ncopy3\ncopy4\ncopy5\n")?;
+    fs::write(root.join("other.txt"), "other base\n")?;
+    fs::write(root.join("keep.txt"), "keep base\n")?;
+    repo.stage_all()?;
+    commit(&repo, "base")?;
+
+    git(root, &["mv", "[old].txt", "new *.txt"])?;
+    fs::write(root.join("copy.txt"), "copy1\ncopy2\ncopy3\ncopy4\ncopy5\n")?;
+    fs::write(
+        root.join("src.txt"),
+        "copy1\ncopy2\ncopy3\ncopy4\ncopy5\nsource staged edit\n",
+    )?;
+    fs::write(root.join("other.txt"), "other staged\n")?;
+    fs::write(root.join("keep.txt"), "keep staged\n")?;
+    repo.stage_file("copy.txt")?;
+    repo.stage_file("src.txt")?;
+    repo.stage_file("other.txt")?;
+    repo.stage_file("keep.txt")?;
+
+    let summary = repo.status()?;
+    assert!(summary.staged.iter().any(|entry| {
+        entry.path == "new *.txt"
+            && entry.kind == FileChangeKind::Renamed
+            && entry.original_path.as_deref() == Some("[old].txt")
+    }));
+    assert!(summary.staged.iter().any(|entry| {
+        entry.path == "copy.txt"
+            && entry.kind == FileChangeKind::Copied
+            && entry.original_path.as_deref() == Some("src.txt")
+    }));
+
+    // Multi-select the copy, the rename, and `other.txt`; leave `src.txt` and `keep.txt` staged.
+    let restore_paths = summary.unstage_paths_for(&["copy.txt", "new *.txt", "other.txt"]);
+    assert_eq!(
+        restore_paths,
+        ["copy.txt", "new *.txt", "[old].txt", "other.txt"]
+    );
+    repo.unstage_paths(&restore_paths)?;
+
+    let cached = git(root, &["diff", "--cached", "--name-status"])?;
+    assert_eq!(cached, "M\tkeep.txt\nM\tsrc.txt");
+    assert_eq!(
+        fs::read_to_string(root.join("old.txt"))?,
+        "neighbor must stay intact\n"
+    );
+    assert_eq!(
+        fs::read_to_string(root.join("new *.txt"))?,
+        "alpha\nbeta\ngamma\ndelta\n"
+    );
+    assert_eq!(
+        fs::read_to_string(root.join("copy.txt"))?,
+        "copy1\ncopy2\ncopy3\ncopy4\ncopy5\n"
+    );
+    assert_eq!(
+        fs::read_to_string(root.join("other.txt"))?,
+        "other staged\n"
+    );
+    let after = repo.status()?;
+    assert!(
+        after
+            .unstaged
+            .iter()
+            .any(|entry| entry.path == "[old].txt" && entry.kind == FileChangeKind::Deleted)
+    );
+    assert!(
+        after
+            .untracked
+            .iter()
+            .any(|entry| entry.path == "new *.txt" && entry.kind == FileChangeKind::Untracked)
+    );
+    assert!(
+        after
+            .untracked
+            .iter()
+            .any(|entry| entry.path == "copy.txt" && entry.kind == FileChangeKind::Untracked)
+    );
+    Ok(())
+}
+
+#[test]
+fn unstage_paths_handles_unborn_repo_and_does_not_rm_cached_when_head_exists()
+-> Result<(), Box<dyn Error>> {
+    let (_dir, repo) = repository()?;
+    let root = repo.root();
+    fs::write(root.join("a.txt"), "first\n")?;
+    fs::write(root.join("b*.txt"), "second\n")?;
+    repo.stage_all()?;
+
+    repo.unstage_paths(&["a.txt", "b*.txt"])?;
+    assert_eq!(repo.status()?.staged, []);
+    assert_eq!(fs::read_to_string(root.join("a.txt"))?, "first\n");
+    assert_eq!(fs::read_to_string(root.join("b*.txt"))?, "second\n");
+
+    repo.stage_all()?;
+    commit(&repo, "initial")?;
+    fs::write(root.join("a.txt"), "edited\n")?;
+    repo.stage_file("a.txt")?;
+
+    // Failing `git restore --staged` on a repo with HEAD must not fall back to `git rm --cached`.
+    assert!(repo.unstage_paths(&["a.txt", "missing.txt"]).is_err());
+    assert_eq!(
+        git(root, &["diff", "--cached", "--name-status"])?,
+        "M\ta.txt"
+    );
     Ok(())
 }

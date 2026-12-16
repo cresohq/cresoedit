@@ -1,20 +1,42 @@
 //! "Fix and merge with agent": after a failed merge, an agent chat works in a worktree with a
 //! copy of the PR branch (outside the user's checkout), resolves what blocks the merge, pushes,
-//! and merges. The worktree is removed once the PR is no longer open.
+//! and merges. The worktree is removed only after that specific PR is confirmed closed or merged,
+//! and only while clean and unused.
 
+#[cfg(test)]
+mod tests;
+
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use creso_agents::ProviderId;
 use creso_git::GitRepo;
+use creso_github::pr::OPEN_PR_LIST_LIMIT;
 use creso_github::{FixMerge, GhCli, PullRequestState, fix_merge_prompt};
 use creso_pilot::PilotStore;
 use gpui_kit::{App, Context, WeakEntity, Window};
 
-use super::host::PullRequestChat;
+use super::host::{PullRequestChat, PullRequestHost};
+use super::model::{ActionKind, ActionToken, PrKey};
 use super::view::PullRequestsView;
 
 const REMOTE: &str = "origin";
+
+/// Outcome of attempting to remove a single PR fix worktree.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RemoveWorktreeOutcome {
+    /// No worktree directory exists for this PR.
+    Missing,
+    /// Preserved because an active agent session is using this worktree.
+    SkippedInUse,
+    /// Preserved because the worktree has uncommitted or untracked changes (or cannot be inspected).
+    SkippedDirty,
+    /// Preserved because Git refused to remove the worktree.
+    RemoveFailed,
+    /// Git removed the worktree cleanly, keeping any unmerged branch.
+    Removed,
+}
 
 /// Local branch the fix worktree uses for PR `number`.
 pub(crate) fn fix_branch(number: u64) -> String {
@@ -26,12 +48,67 @@ pub(crate) fn pr_number_of_dir(name: &str) -> Option<u64> {
     name.strip_prefix("pr-")?.parse().ok()
 }
 
+/// `true` when `path` (or a subdirectory inside it) is used by an active agent session.
+#[expect(clippy::disallowed_methods, reason = "runs on the background executor")]
+fn is_in_use(path: &Path, in_use: &HashSet<PathBuf>) -> bool {
+    if in_use.is_empty() {
+        return false;
+    }
+    if in_use
+        .iter()
+        .any(|used| used == path || used.starts_with(path))
+    {
+        return true;
+    }
+    let Ok(canonical_path) = fs::canonicalize(path) else {
+        return false;
+    };
+    in_use.iter().any(|used| {
+        used == &canonical_path
+            || used.starts_with(&canonical_path)
+            || fs::canonicalize(used)
+                .is_ok_and(|canon| canon == canonical_path || canon.starts_with(&canonical_path))
+    })
+}
+
+/// `true` when `path` has uncommitted/untracked changes, an in-progress merge/rebase, or cannot
+/// be verified as a clean Git worktree rooted at `path`.
+#[expect(clippy::disallowed_methods, reason = "runs on the background executor")]
+fn worktree_is_dirty(path: &Path) -> bool {
+    if !path.join(".git").exists() {
+        return true;
+    }
+    let Ok(wt) = GitRepo::discover(path) else {
+        return true;
+    };
+    let same_root = match (fs::canonicalize(path), fs::canonicalize(wt.root())) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => wt.root() == path,
+    };
+    if !same_root {
+        return true;
+    }
+    let Ok(summary) = wt.status() else {
+        return true;
+    };
+    !summary.staged.is_empty()
+        || !summary.unstaged.is_empty()
+        || !summary.untracked.is_empty()
+        || !summary.conflicted.is_empty()
+        || summary.in_merge
+        || summary.in_rebase
+}
+
 /// Creates (or recreates) the fix worktree for a PR from `origin/<head>`.
+///
+/// Refuses to overwrite an existing worktree with uncommitted changes or when Git cannot remove
+/// it cleanly.
 ///
 /// # Errors
 ///
 /// Returns an error if the repository cannot be opened, the branch cannot be fetched,
-/// or the fix worktree cannot be created.
+/// an existing worktree has uncommitted changes or cannot be removed, or the fix worktree
+/// cannot be created.
 #[expect(clippy::disallowed_methods, reason = "runs on the background executor")]
 pub fn prepare_worktree(
     project: &Path,
@@ -43,9 +120,21 @@ pub fn prepare_worktree(
     repo.fetch_branch(REMOTE, head)
         .map_err(|err| format!("Could not fetch {head}: {err}"))?;
     let path = dir.join(format!("pr-{number}"));
-    let _ = repo.remove_worktree(&path);
     if path.exists() {
-        let _ = fs::remove_dir_all(&path);
+        if worktree_is_dirty(&path) {
+            return Err(format!(
+                "Fix worktree for PR #{number} has uncommitted changes; preserving {}",
+                path.display()
+            ));
+        }
+        repo.remove_clean_worktree(&path)
+            .map_err(|err| format!("Could not remove existing worktree: {err}"))?;
+        if path.exists() {
+            return Err(format!(
+                "Existing fix worktree could not be removed: {}",
+                path.display()
+            ));
+        }
     }
     fs::create_dir_all(dir).map_err(|err| err.to_string())?;
     repo.add_worktree(&path, &fix_branch(number), &format!("{REMOTE}/{head}"))
@@ -53,14 +142,94 @@ pub fn prepare_worktree(
     Ok(path)
 }
 
-/// Removes fix worktrees of PRs that are no longer open.
-#[expect(clippy::disallowed_methods, reason = "runs on the background executor")]
-pub(crate) fn prune_fix_worktrees(project: &Path, open: &[u64]) {
+/// Removes the fix worktree for one PR that has already been confirmed closed or merged.
+///
+/// Preserves the directory and its branch when the worktree is in use, dirty, or Git refuses to
+/// remove it.
+pub(crate) fn remove_fix_worktree(
+    project: &Path,
+    number: u64,
+    in_use: &HashSet<PathBuf>,
+) -> RemoveWorktreeOutcome {
     let dir = PilotStore::for_project(project).pr_worktrees_dir();
-    let Ok(entries) = fs::read_dir(&dir) else {
-        return;
-    };
+    remove_fix_worktree_in_dir(project, &dir, number, in_use)
+}
+
+#[expect(clippy::disallowed_methods, reason = "runs on the background executor")]
+fn remove_fix_worktree_in_dir(
+    project: &Path,
+    dir: &Path,
+    number: u64,
+    in_use: &HashSet<PathBuf>,
+) -> RemoveWorktreeOutcome {
+    let path = dir.join(format!("pr-{number}"));
+    if !path.exists() {
+        return RemoveWorktreeOutcome::Missing;
+    }
+    if is_in_use(&path, in_use) {
+        return RemoveWorktreeOutcome::SkippedInUse;
+    }
+    if worktree_is_dirty(&path) {
+        return RemoveWorktreeOutcome::SkippedDirty;
+    }
     let Ok(repo) = GitRepo::discover(project) else {
+        return RemoveWorktreeOutcome::RemoveFailed;
+    };
+    if let Err(err) = repo.remove_clean_worktree(&path) {
+        tracing::warn!(
+            pr = number,
+            path = %path.display(),
+            %err,
+            "Could not remove PR fix worktree; preserving directory and branch"
+        );
+        return RemoveWorktreeOutcome::RemoveFailed;
+    }
+    if path.exists() {
+        tracing::warn!(
+            pr = number,
+            path = %path.display(),
+            "PR fix worktree still exists after git removal; preserving directory and branch"
+        );
+        return RemoveWorktreeOutcome::RemoveFailed;
+    }
+    if let Err(err) = repo.delete_branch(&fix_branch(number), false) {
+        tracing::debug!(
+            pr = number,
+            branch = %fix_branch(number),
+            %err,
+            "Removed PR fix worktree but could not delete its local branch"
+        );
+    }
+    RemoveWorktreeOutcome::Removed
+}
+
+/// Removes fix worktrees for PRs that are individually confirmed closed or merged.
+///
+/// Absence from `open` is never enough on its own: truncated lists (`open.len() >=
+/// OPEN_PR_LIST_LIMIT`) skip pruning altogether, and every candidate absent from a non-truncated
+/// list must still pass `confirm_closed` plus in-use and dirty guards.
+pub(crate) fn prune_fix_worktrees(
+    project: &Path,
+    open: &[u64],
+    in_use: &HashSet<PathBuf>,
+    confirm_closed: impl Fn(u64) -> bool,
+) {
+    let dir = PilotStore::for_project(project).pr_worktrees_dir();
+    prune_fix_worktrees_in_dir(project, &dir, open, in_use, confirm_closed);
+}
+
+#[expect(clippy::disallowed_methods, reason = "runs on the background executor")]
+pub(crate) fn prune_fix_worktrees_in_dir(
+    project: &Path,
+    dir: &Path,
+    open: &[u64],
+    in_use: &HashSet<PathBuf>,
+    confirm_closed: impl Fn(u64) -> bool,
+) {
+    if open.len() >= OPEN_PR_LIST_LIMIT {
+        return;
+    }
+    let Ok(entries) = fs::read_dir(dir) else {
         return;
     };
     for entry in entries.flatten() {
@@ -72,12 +241,22 @@ pub(crate) fn prune_fix_worktrees(project: &Path, open: &[u64]) {
             continue;
         }
         let path = entry.path();
-        let _ = repo.remove_worktree(&path);
-        if path.exists() {
-            let _ = fs::remove_dir_all(&path);
+        if is_in_use(&path, in_use) || worktree_is_dirty(&path) {
+            continue;
         }
-        let _ = repo.delete_branch(&fix_branch(number), true);
+        if !confirm_closed(number) {
+            continue;
+        }
+        let _ = remove_fix_worktree_in_dir(project, dir, number, in_use);
     }
+}
+
+struct FixChatLaunch {
+    token: ActionToken,
+    provider: ProviderId,
+    path: PathBuf,
+    prompt: String,
+    gh: GhCli,
 }
 
 impl PullRequestsView {
@@ -91,16 +270,20 @@ impl PullRequestsView {
         let (Some(gh), Some(pr), Some(notice)) = (
             self.gh(),
             self.model.selected_summary().cloned(),
-            self.model.notice.clone(),
+            self.model
+                .selected_notice()
+                .filter(|notice| notice.failed_merge)
+                .cloned(),
         ) else {
             return;
         };
-        if !self
-            .model
-            .begin_action("Preparing a worktree for the agent…")
-        {
+        let Some(token) = self.model.begin_action(
+            "Preparing a worktree for the agent…",
+            ActionKind::FixWorktree,
+            None,
+        ) else {
             return;
-        }
+        };
         let prompt = fix_merge_prompt(&FixMerge {
             number: pr.number,
             title: &pr.title,
@@ -110,19 +293,35 @@ impl PullRequestsView {
             delete_branch: self.model.delete_branch,
             error: &notice.text,
         });
-        let project = self.project.clone();
+        let project = token.target.project.clone();
         let dir = PilotStore::for_project(&project).pr_worktrees_dir();
         let (number, head) = (pr.number, pr.head);
-        let task = cx
-            .background_executor()
-            .spawn(async move { prepare_worktree(&project, &dir, number, &head) });
+        let in_use = self.host.active_worktrees(&project, cx);
+        let task = cx.background_executor().spawn(async move {
+            if is_in_use(&dir.join(format!("pr-{number}")), &in_use) {
+                return Err(format!("An agent is already working on PR #{number}."));
+            }
+            prepare_worktree(&project, &dir, number, &head)
+        });
         cx.spawn_in(window, async move |this, cx| {
             let prepared = task.await;
             let _ = this.update_in(cx, |view, window, cx| match prepared {
-                Ok(path) => view.start_fix_chat(provider, path, prompt, gh, number, window, cx),
+                Ok(path) => view.start_fix_chat(
+                    FixChatLaunch {
+                        token,
+                        provider,
+                        path,
+                        prompt,
+                        gh,
+                    },
+                    window,
+                    cx,
+                ),
                 Err(err) => {
-                    view.model.finish_action(Err(err));
-                    cx.notify();
+                    let completion = view.model.finish_action(&token, Err(err));
+                    if completion.view_changed {
+                        cx.notify();
+                    }
                 }
             });
         })
@@ -130,26 +329,20 @@ impl PullRequestsView {
         cx.notify();
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "one call site; the values belong together"
-    )]
     fn start_fix_chat(
         &mut self,
-        provider: ProviderId,
-        path: PathBuf,
-        prompt: String,
-        gh: GhCli,
-        number: u64,
+        launch: FixChatLaunch,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        let target = launch.token.target.clone();
+        let number = target.number;
         let created = self.host.start_chat(
             PullRequestChat {
-                project: &self.project,
-                worktree: Some(path),
-                provider,
-                prompt,
+                project: &target.project,
+                worktree: Some(launch.path),
+                provider: launch.provider,
+                prompt: launch.prompt,
                 title: format!("Fix and merge PR #{number}"),
             },
             cx,
@@ -157,74 +350,83 @@ impl PullRequestsView {
         let created = match created {
             Ok(created) => created,
             Err(err) => {
-                self.model.finish_action(Err(err));
-                cx.notify();
+                let completion = self.model.finish_action(&launch.token, Err(err));
+                if completion.view_changed {
+                    cx.notify();
+                }
                 return;
             }
         };
         let view = cx.weak_entity();
-        let project = self.project.clone();
+        let host = self.host.clone();
+        let turn_target = target.clone();
         self.host.watch_turn_end(
             created.chat_id,
-            Box::new(move |_, cx| after_fix_turn(gh, project, number, view, cx)),
+            Box::new(move |_, cx| after_fix_turn(launch.gh, turn_target, host.as_ref(), view, cx)),
             cx,
         );
-        self.model.finish_action(Ok(format!(
-            "{} is fixing and merging #{number}. Follow it in the chat.",
-            provider.display_name()
-        )));
-        self.host.show_chat(created.local_id, window, cx);
-        cx.notify();
+        let completion = self.model.finish_action(
+            &launch.token,
+            Ok(format!(
+                "{} is fixing and merging #{number}. Follow it in the chat.",
+                launch.provider.display_name()
+            )),
+        );
+        if self.project == target.project {
+            self.host.show_chat(created.local_id, window, cx);
+        }
+        if completion.view_changed {
+            cx.notify();
+        }
     }
 }
 
-/// After the agent's turn: refresh the view and drop the worktree once the PR is not open.
+/// After the agent's turn: refresh the view and remove ONLY this PR's worktree once confirmed
+/// closed or merged (never touching unrelated fix worktrees).
 fn after_fix_turn(
     gh: GhCli,
-    project: PathBuf,
-    number: u64,
+    target: PrKey,
+    host: &dyn PullRequestHost,
     view: WeakEntity<PullRequestsView>,
     cx: &App,
 ) {
+    let mut in_use = host.active_worktrees(&target.project, cx);
+    if let Some(view_entity) = view.upgrade() {
+        let dir = PilotStore::for_project(&target.project).pr_worktrees_dir();
+        for pr_num in view_entity
+            .read(cx)
+            .model
+            .in_flight_fix_prs(&target.project)
+        {
+            in_use.insert(dir.join(format!("pr-{pr_num}")));
+        }
+    }
+    let project = target.project.clone();
+    let number = target.number;
     let task = cx.background_executor().spawn(async move {
         let state = gh.pr_state(number).ok();
-        if state.is_some_and(|state| state != PullRequestState::Open) {
-            prune_fix_worktrees(&project, &[]);
+        if matches!(
+            state,
+            Some(PullRequestState::Closed | PullRequestState::Merged)
+        ) {
+            let _ = remove_fix_worktree(&project, number, &in_use);
         }
         state
     });
     cx.spawn(async move |cx| {
         let state = task.await;
         let _ = view.update(cx, |view, cx| {
-            if state == Some(PullRequestState::Merged) {
-                view.model
-                    .finish_action(Ok(format!("The agent merged #{number}.")));
+            if state == Some(PullRequestState::Merged)
+                && view
+                    .model
+                    .set_notice_for(&target, Ok(format!("The agent merged #{}.", target.number)))
+            {
+                cx.notify();
             }
-            view.refresh(cx);
+            if view.project == target.project {
+                view.refresh(cx);
+            }
         });
     })
     .detach();
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{fix_branch, pr_number_of_dir, prepare_worktree};
-
-    #[test]
-    fn worktree_names_round_trip() {
-        assert_eq!(fix_branch(7), "creso/pr-7");
-        assert_eq!(pr_number_of_dir("pr-7"), Some(7));
-        assert_eq!(pr_number_of_dir("issue-7"), None);
-        assert_eq!(pr_number_of_dir("pr-x"), None);
-    }
-    #[test]
-    fn failed_repository_lookup_does_not_create_fix_directory() -> Result<(), std::io::Error> {
-        let temp = tempfile::tempdir()?;
-        let missing_repository = temp.path().join("missing");
-        let worktrees = temp.path().join("worktrees");
-
-        assert!(prepare_worktree(&missing_repository, &worktrees, 7, "feature").is_err());
-        assert!(!worktrees.exists());
-        Ok(())
-    }
 }
