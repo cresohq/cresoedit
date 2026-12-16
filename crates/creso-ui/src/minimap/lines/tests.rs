@@ -103,6 +103,14 @@ fn changed_lines_handles_appends_and_deletions_at_the_ends() {
 fn restyling_stops_once_colors_match_again() {
     let a = line_of("a");
     let b = line_of("bb");
+    let mut before = vec![LineRuns::default(); SETTLE_LINES];
+    let mut after = before.clone();
+    assert_eq!(settled_len(&before, &after, false), None);
+    before.push(a.clone());
+    after.push(b.clone());
+    for (old, new) in [(&before, &after), (&after, &before)] {
+        assert_eq!(settled_len(old, new, true), Some(new.len()));
+    }
     let old = vec![a.clone(); 6];
     // Two recolored lines, then the old colors return.
     let mut new = vec![b.clone(), b.clone()];

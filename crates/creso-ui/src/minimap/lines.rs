@@ -184,7 +184,8 @@ pub(crate) const SETTLE_LINES: usize = 3;
 pub(crate) fn settled_len(old: &[LineRuns], new: &[LineRuns], at_end: bool) -> Option<usize> {
     let mut matching = 0;
     for (index, line) in new.iter().enumerate() {
-        if old.get(index) == Some(line) {
+        // Blank rows carry no evidence that the syntax state has converged.
+        if !line.is_empty() && old.get(index) == Some(line) {
             matching += 1;
             if matching == SETTLE_LINES {
                 return Some(index + 1 - SETTLE_LINES);
