@@ -6,7 +6,14 @@ bullets on what users will notice most, above the detailed entries (after an
 optional note from the maintainer). The GitHub release notes and the release
 announcement start with these bullets.
 
-## Unreleased
+## 3.3.0
+
+### Highlights
+
+- Agent chats can use the new built-in, read-only CresoEdit MCP server to see other agents working in the same repository, the open editor, and current diagnostics, without approval prompts.
+- Updated to GPUI Kit 1.0 and GPUI Fast 0.1.23, with incremental Tree-sitter syntax highlighting.
+- Restored chats show the model selector right away, and picking a model no longer starts the agent CLI upfront.
+- Many fixes for Git diffs and the Git queue, autosave, backup restore, Explorer deletes, and terminal restart and control keys.
 
 ### Agents
 
