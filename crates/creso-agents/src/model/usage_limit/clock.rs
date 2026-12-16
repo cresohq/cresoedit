@@ -375,22 +375,24 @@ fn parse_numeric_offset(raw: &str) -> Option<Offset> {
     } else {
         (-1_i32, rest.strip_prefix('-')?)
     };
-    let (hours, mins): (i32, i32) = if let Some((h, m)) = digits.split_once(':') {
-        (h.parse().ok()?, m.parse().ok()?)
+    let (hours, mins): (u8, u8) = if let Some((h, m)) = digits.split_once(':') {
+        if m.len() != 2 {
+            return None;
+        }
+        (parse_digits_u8(h)?, parse_digits_u8(m)?)
     } else if digits.len() == 4 && digits.bytes().all(|b| b.is_ascii_digit()) {
         (
-            digits.get(0..2)?.parse().ok()?,
-            digits.get(2..4)?.parse().ok()?,
+            parse_digits_u8(digits.get(0..2)?)?,
+            parse_digits_u8(digits.get(2..4)?)?,
         )
-    } else if (1..=2).contains(&digits.len()) && digits.bytes().all(|b| b.is_ascii_digit()) {
-        (digits.parse().ok()?, 0)
     } else {
-        return None;
+        (parse_digits_u8(digits)?, 0)
     };
     if hours > 14 || mins > 59 {
         return None;
     }
-    Offset::from_seconds(sign * (hours * 3600 + mins * 60)).ok()
+    let total_secs = i32::from(hours) * 3600 + i32::from(mins) * 60;
+    Offset::from_seconds(sign * total_secs).ok()
 }
 
 fn resolve_date_and_time(

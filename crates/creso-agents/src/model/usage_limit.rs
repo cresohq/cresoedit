@@ -100,6 +100,8 @@ pub fn is_usage_limit_error(message: &str) -> bool {
         "rate_limit",
         "quota exceeded",
         "exceeded your quota",
+        "quota reached",
+        "individual quota",
         "too many requests",
         "limit reached",
         "hit your limit",
@@ -124,6 +126,8 @@ pub fn is_usage_limit_error(message: &str) -> bool {
 pub fn extract_usage_limit_notice(assistant_text: &str) -> Option<&str> {
     const LEADING_NOTICES: &[&str] = &[
         "claude ai usage limit reached",
+        "individual quota reached",
+        "quota reached",
         "usage limit reached",
         "usage limit exceeded",
         "rate limit reached",
@@ -136,26 +140,26 @@ pub fn extract_usage_limit_notice(assistant_text: &str) -> Option<&str> {
         "error 429",
         "429 ",
     ];
-    let paragraph = assistant_text
-        .rsplit("\n\n")
-        .map(str::trim)
-        .find(|part| !part.is_empty())?;
-    if paragraph.chars().count() > MAX_NOTICE_PARAGRAPH_CHARS || paragraph.contains("```") {
-        return None;
-    }
-    let lower = paragraph.to_ascii_lowercase();
-    let hit_personal_limit = [
+    const PERSONAL_PREFIXES: &[&str] = &[
         "you've hit your",
         "you have hit your",
         "you've reached your",
         "you have reached your",
+        "you've exceeded your",
+        "you have exceeded your",
         "hit your usage limit",
         "hit your rate limit",
         "reached your usage limit",
         "reached your rate limit",
-    ]
-    .iter()
-    .any(|prefix| lower.contains(prefix))
+    ];
+    let paragraph = last_non_empty_paragraph(assistant_text)?;
+    if paragraph.chars().count() > MAX_NOTICE_PARAGRAPH_CHARS || paragraph.contains("```") {
+        return None;
+    }
+    let lower = strip_leading_notice_marker(paragraph).to_ascii_lowercase();
+    let hit_personal_limit = PERSONAL_PREFIXES
+        .iter()
+        .any(|prefix| lower.starts_with(prefix))
         && (lower.contains("limit") || lower.contains("quota"));
 
     let starts_with_notice = LEADING_NOTICES
@@ -163,6 +167,31 @@ pub fn extract_usage_limit_notice(assistant_text: &str) -> Option<&str> {
         .any(|prefix| lower.starts_with(prefix));
 
     (hit_personal_limit || starts_with_notice).then_some(paragraph)
+}
+
+fn strip_leading_notice_marker(text: &str) -> &str {
+    text.trim_start_matches(|c: char| {
+        c.is_whitespace() || matches!(c, '⚠' | '\u{FE0F}' | '⛔' | '🚫' | '❌' | '✖')
+    })
+}
+
+fn last_non_empty_paragraph(text: &str) -> Option<&str> {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let mut para_start = 0;
+    let mut offset = 0;
+    for line in trimmed.split_inclusive('\n') {
+        if line.trim().is_empty() {
+            para_start = offset + line.len();
+        }
+        offset += line.len();
+    }
+    trimmed
+        .get(para_start..)
+        .map(str::trim)
+        .filter(|part| !part.is_empty())
 }
 
 /// Resolves the quota reset time (Unix seconds) and its source.

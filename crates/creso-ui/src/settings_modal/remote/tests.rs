@@ -1,9 +1,10 @@
+use creso_core::RemoteAccessConfig;
 use creso_remote::{FirewallPortStatus, LinuxFirewallHint};
 
 use super::devices::format_device_activity;
 use super::firewall::{firewall_banner_copy, remote_firewall_section_visible};
 use super::qr::{DarkQrRun, compress_dark_qr_runs, qr_layout_metrics};
-use super::{normalize_public_url, parse_remote_port};
+use super::{apply_validated_remote_inputs, normalize_public_url, parse_remote_port};
 
 #[test]
 fn device_activity_formats_relative_timestamps() {
@@ -79,4 +80,31 @@ fn remote_firewall_section_matches_firewall_search_queries() {
     assert!(remote_firewall_section_visible("UFW"));
     assert!(remote_firewall_section_visible("remote"));
     assert!(!remote_firewall_section_visible("tab size"));
+}
+
+#[test]
+fn rejected_remote_apply_leaves_port_and_public_url_unchanged() {
+    let mut config = RemoteAccessConfig {
+        port: 4789,
+        public_url: String::from("https://initial.example.com"),
+        ..RemoteAccessConfig::default()
+    };
+
+    // Valid new port + invalid URL must not mutate `port` in memory (#353).
+    assert!(apply_validated_remote_inputs(&mut config, "5000", "foo").is_err());
+    assert_eq!(config.port, 4789);
+    assert_eq!(config.public_url, "https://initial.example.com");
+
+    // Invalid port + valid URL must not mutate `public_url` either.
+    assert!(apply_validated_remote_inputs(&mut config, "80", "https://next.example.com").is_err());
+    assert_eq!(config.port, 4789);
+    assert_eq!(config.public_url, "https://initial.example.com");
+
+    // Once both inputs are valid, both fields update together.
+    assert_eq!(
+        apply_validated_remote_inputs(&mut config, "5000", " https://next.example.com/// "),
+        Ok(())
+    );
+    assert_eq!(config.port, 5000);
+    assert_eq!(config.public_url, "https://next.example.com");
 }

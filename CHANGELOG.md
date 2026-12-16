@@ -19,6 +19,21 @@ announcement start with these bullets.
 ### Agents
 
 - Improved: When undoing an agent turn's file changes hits conflicts, CresoEdit now shows a scrollable modal with an **Open Local History** action on each skipped file and returns to the modal after closing or restoring so you can step through multiple conflicted files without losing the list.
+- Improved: Creso Pilot runs the project's full checks once, after its own review.
+- Fixed: Continue after usage limit now recognizes Google Antigravity individual-quota notices with leading warning markers and compact countdowns (such as `5h31m51s`).
+- Fixed: Quoting or discussing a usage-limit notice in an ordinary completed agent reply no longer triggers automatic continue, and malformed signed timezone offsets no longer overflow the reset-time parser.
+
+### Git
+
+- Fixed: Staging, unstaging, and discarding single hunks now works for filenames containing tabs or control characters.
+
+### General
+
+- Fixed: Opening a folder in External Terminal on macOS now reaps the `open` process and reports an error when launching Terminal fails.
+- Fixed: Rejecting an invalid Remote Companion public URL no longer keeps a pending port change in memory.
+- Fixed: Completing a save on one tab no longer dismisses the unsaved-changes close prompt for another dirty tab.
+- Fixed: Quick Open now jumps to `:line` and `:line:column` coordinates when selecting an open standalone tab without a project tree.
+- Fixed: Remote Companion planned messages now schedule at the right local time across daylight-saving clock changes instead of jumping a day late or shifting tomorrow's hour.
 
 ### General
 

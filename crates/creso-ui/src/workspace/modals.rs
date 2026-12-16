@@ -104,9 +104,7 @@ impl CresoWorkspace {
         let clamped = selected_idx.min(items.len().saturating_sub(1));
         match items.swap_remove(clamped) {
             QuickOpenItem::OpenTab(tab) => {
-                self.dismiss_modal(window, cx);
-                crate::workspace::navigation::record_jump_origin(self, cx);
-                self.activate_open_tab(tab.doc_id, window, cx);
+                self.activate_quick_open_tab(tab.doc_id, tab.line, tab.column, window, cx);
             }
             QuickOpenItem::ProjectFile {
                 matched,

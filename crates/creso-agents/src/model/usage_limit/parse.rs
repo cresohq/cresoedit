@@ -114,8 +114,14 @@ fn parse_iso_at_start(slice: &str, now: &ZonedDateTime) -> Option<u64> {
             pos += 1;
         }
     }
-    let tail = slice.get(pos..)?.trim_start();
-    let tz = parse_leading_timezone(tail).unwrap_or_else(|| now.time_zone().clone());
+    let raw_tail = slice.get(pos..)?;
+    let attached_offset = raw_tail.starts_with('+') || raw_tail.starts_with('-');
+    let tail = raw_tail.trim_start();
+    let tz = match parse_leading_timezone(tail) {
+        Some(tz) => tz,
+        None if attached_offset => return None,
+        None => now.time_zone().clone(),
+    };
     let civil = Date::new(year, month, day).ok()?;
     let time = Time::new(hour, minute, second, 0).ok()?;
     let zoned = civil.to_datetime(time).to_zoned_datetime(tz).ok()?;

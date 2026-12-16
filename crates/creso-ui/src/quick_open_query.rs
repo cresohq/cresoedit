@@ -3,6 +3,7 @@
 
 use std::path::Path;
 
+use creso_core::{Document, DocumentId};
 use creso_projects::{SymbolDef, extract_file_symbols};
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::input::Position;
@@ -135,6 +136,44 @@ pub(crate) fn filter_file_symbols(
     scored.into_iter().take(limit).map(|(_, sym)| sym).collect()
 }
 
+/// Filters open tabs in MRU order for Quick Open when no project tree is open, preserving any
+/// parsed `:line[:col]` target coordinates from the query.
+pub(crate) fn match_standalone_tabs<'a>(
+    recent_docs: impl IntoIterator<Item = &'a Document>,
+    file_query: &str,
+    line: Option<usize>,
+    column: Option<usize>,
+    limit: usize,
+) -> Vec<(&'a Document, Option<usize>, Option<usize>)> {
+    let needle = file_query.to_ascii_lowercase();
+    recent_docs
+        .into_iter()
+        .filter(|doc| {
+            needle.is_empty()
+                || doc.display_name().to_ascii_lowercase().contains(&needle)
+                || doc
+                    .path()
+                    .and_then(Path::to_str)
+                    .is_some_and(|p| p.to_ascii_lowercase().contains(&needle))
+        })
+        .take(limit)
+        .map(|doc| (doc, line, column))
+        .collect()
+}
+
+/// Formats a Quick Open row's language badge with an optional `:line` or `:line:col` prefix.
+pub(crate) fn format_quick_open_location_label(
+    language_name: &str,
+    line: Option<usize>,
+    column: Option<usize>,
+) -> String {
+    match (line, column) {
+        (Some(l), Some(c)) => format!(":{l}:{c} · {language_name}"),
+        (Some(l), None) => format!(":{l} · {language_name}"),
+        (None, _) => language_name.to_owned(),
+    }
+}
+
 impl CresoWorkspace {
     /// Extracts live symbols from the currently focused text editor buffer.
     pub(crate) fn active_document_symbols(&self, limit_query: Option<&str>) -> Vec<SymbolDef> {
@@ -153,6 +192,28 @@ impl CresoWorkspace {
         match limit_query {
             Some(q) => filter_file_symbols(symbols, q, crate::modals::QUICK_OPEN_LIMIT),
             None => symbols,
+        }
+    }
+
+    /// Activates an open tab selected from Quick Open and moves its caret to the optional 1-based
+    /// `line` and `column`.
+    pub(crate) fn activate_quick_open_tab(
+        &mut self,
+        doc_id: DocumentId,
+        line: Option<usize>,
+        column: Option<usize>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.dismiss_modal(window, cx);
+        crate::workspace::navigation::record_jump_origin(self, cx);
+        self.activate_open_tab(doc_id, window, cx);
+        if let Some(target_line) = line {
+            let target_line = u32::try_from(target_line.saturating_sub(1)).unwrap_or(0);
+            let target_col = u32::try_from(column.unwrap_or(1).saturating_sub(1)).unwrap_or(0);
+            let caret = PreviewCaret::from(Position::new(target_line, target_col));
+            self.apply_preview_cursor(doc_id, Some(caret), true, window, cx);
+            cx.notify();
         }
     }
 
@@ -313,7 +374,14 @@ impl CresoWorkspace {
 
 #[cfg(test)]
 mod tests {
-    use super::{QuickOpenMode, parse_quick_open_mode};
+    use std::path::PathBuf;
+
+    use creso_core::{Document, DocumentId};
+
+    use super::{
+        QuickOpenMode, format_quick_open_location_label, match_standalone_tabs,
+        parse_quick_open_mode,
+    };
 
     #[test]
     fn parses_line_symbol_and_file_line_queries() {
@@ -368,5 +436,37 @@ mod tests {
                 column: None,
             }
         );
+    }
+
+    #[test]
+    fn standalone_tab_matches_preserve_line_and_column_coordinates() -> Result<(), &'static str> {
+        let foo = Document::new_at_path(DocumentId::new(1), PathBuf::from("/tmp/foo.rs"));
+        let bar = Document::new_at_path(DocumentId::new(2), PathBuf::from("/tmp/bar.rs"));
+        let docs = [&foo, &bar];
+
+        let QuickOpenMode::File {
+            query,
+            line,
+            column,
+        } = parse_quick_open_mode("foo.rs:42:7")
+        else {
+            return Err("expected file mode");
+        };
+        let matches = match_standalone_tabs(docs, query, line, column, 14);
+        assert_eq!(matches.len(), 1);
+        assert_eq!(
+            matches.first().map(|(doc, l, c)| (doc.id(), *l, *c)),
+            Some((DocumentId::new(1), Some(42), Some(7)))
+        );
+        assert_eq!(
+            format_quick_open_location_label("Rust", Some(42), None),
+            ":42 · Rust"
+        );
+        assert_eq!(
+            format_quick_open_location_label("Rust", Some(42), Some(7)),
+            ":42:7 · Rust"
+        );
+        assert_eq!(format_quick_open_location_label("Rust", None, None), "Rust");
+        Ok(())
     }
 }
