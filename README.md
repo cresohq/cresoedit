@@ -95,9 +95,9 @@ Install, update, enable, or disable every CLI under **Settings → Agents**. Cre
 | OpenAI Codex | `codex` | ✓ | |
 | Google Antigravity | `agy` | via browser sign-in | |
 | Cursor Agent | `agent` or `cursor-agent` | ✓ | |
-| Claude Code | `claude-agent-acp` | ✓ | Installs `@agentclientprotocol/claude-agent-acp`; needs Node.js and `npm` |
+| Claude Code | `claude-agent-acp` | ✓ | CresoEdit downloads a standalone adapter for supported macOS and Linux systems. Only the manual `npm` fallback needs Node.js and `npm` |
 | OpenCode | `opencode acp` | | Free models work without an account; run `opencode auth login` for other providers |
-| Pi | `pi-acp` + `pi` | | Needs Node.js 22.19+, `npm`, and a configured [model](https://docs.pi.dev/latest/models); tools run through Pi's own permissions |
+| Pi | `pi-acp` + `pi` | | CresoEdit downloads the adapter directly from the npm registry without the `npm` CLI. Running it requires Node.js 22.19+, `pi`, and a configured [model](https://docs.pi.dev/latest/models). Pi controls tool permissions |
 | GitHub Copilot | `copilot --acp` | ✓ | Needs a Copilot plan (Free included); sign in from **Settings → Agents** |
 | Qwen Code | `qwen --acp` | ✓ | Run `qwen` in a terminal and use `/auth` to sign in or connect a model provider |
 | xAI Grok Build | `grok agent stdio` | ✓ | Needs SuperGrok, X Premium+, or an `XAI_API_KEY`; sign in from **Settings → Agents** |
