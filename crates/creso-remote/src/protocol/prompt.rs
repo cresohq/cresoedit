@@ -78,11 +78,11 @@ pub(crate) fn normalize_prompt_images(
 pub enum SendPromptError {
     /// Neither text nor images.
     Empty,
-    /// More than [`MAX_PROMPT_IMAGES`] images.
+    /// More than `MAX_PROMPT_IMAGES` images.
     TooManyImages,
     /// One image is larger than 12 MiB.
     ImageTooLarge,
-    /// All images together exceed [`MAX_PROMPT_IMAGE_TOTAL_BYTES`].
+    /// All images together exceed `MAX_PROMPT_IMAGE_TOTAL_BYTES`.
     ImagesTooLarge,
     /// The image at this 1-based position could not be read.
     InvalidImage(usize),
