@@ -139,8 +139,12 @@ impl ConfirmDialog {
                 .centered()
                 .w((window.rem_size() * width_rem).min(window.viewport_size().width * 0.94))
                 .title(spec.title.clone())
-                // Enter must not pick a choice on its own; a focused button handles it.
-                .on_ok(|_, _, _| false)
+                // The dialog binds Enter to its own "OK", which would swallow the key. Pass it on
+                // so the focused button or option row answers instead.
+                .on_ok(|_, _, cx| {
+                    cx.propagate();
+                    false
+                })
                 .on_close(move |_, _, _| dismissed.dismiss())
                 .children(spec.detail.as_ref().map(|detail| render_detail(detail, cx)))
                 .when_options(spec.has_options(), |dialog| {
