@@ -110,6 +110,21 @@ impl GitDialogState {
     }
 }
 
+/// Builds an error modal for a Git failure that only has a message (for example an operation
+/// that could not start because open files have unsaved edits).
+#[must_use]
+pub(crate) fn dialog_for_git_message(message: String) -> GitDialogState {
+    GitDialogState {
+        kind: GitDialogKind::Error,
+        title: "Git Error".to_owned(),
+        message,
+        command_output: None,
+        show_output: false,
+        buttons: vec![GitDialogButton::primary("Close", GitDialogAction::Dismiss)],
+        repo_root: None,
+    }
+}
+
 /// Builds a VS Code / Cursor-compatible error modal for any [`GitError`].
 #[must_use]
 pub(crate) fn dialog_for_git_error(err: &GitError) -> GitDialogState {
@@ -436,9 +451,26 @@ impl CresoWorkspace {
     ) {
         let mut dialog = dialog_for_git_error(err);
         dialog.repo_root = repo_root;
-        let status_msg =
-            crate::user_error::user_message(crate::user_error::ErrorDomain::Git, &dialog.message);
-        self.set_error(status_msg);
+        self.show_git_error_dialog(dialog, cx);
+    }
+
+    /// Like [`Self::present_git_error_for_repo`] for a failure that only has a message.
+    pub(crate) fn present_git_message_error(
+        &mut self,
+        message: String,
+        repo_root: Option<PathBuf>,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let mut dialog = dialog_for_git_message(message);
+        dialog.repo_root = repo_root;
+        self.show_git_error_dialog(dialog, cx);
+    }
+
+    /// The modal is the only report of the failure: the status bar keeps no truncated copy,
+    /// and a progress notice such as `Pushing…` from the failed operation is cleared.
+    fn show_git_error_dialog(&mut self, dialog: GitDialogState, cx: &mut Context<'_, Self>) {
+        tracing::warn!(title = %dialog.title, message = %dialog.message, "Git operation failed");
+        self.clear_info_notice();
         self.open_git_dialog(dialog, cx);
     }
 
@@ -666,89 +698,4 @@ impl CresoWorkspace {
 }
 
 #[cfg(test)]
-mod tests {
-    use creso_core::PostCommitCommand;
-    use creso_git::GitError;
-
-    use super::{
-        GitDialogAction, GitDialogKind, confirm_sync_dialog, dialog_for_git_error,
-        smart_commit_dialog,
-    };
-
-    #[test]
-    fn maps_push_rejected_to_sync_recovery_dialog() {
-        let err = GitError::command_failed(
-            &["push", "origin", "main"],
-            "",
-            "! [rejected] main -> main (non-fast-forward)",
-        );
-        let dialog = dialog_for_git_error(&err);
-        assert_eq!(dialog.kind, GitDialogKind::Error);
-        assert!(dialog.message.contains("Pull"));
-        assert!(dialog.command_output.is_some());
-        assert!(
-            dialog
-                .buttons
-                .iter()
-                .any(|b| b.action == GitDialogAction::RunSyncNow)
-        );
-    }
-
-    #[test]
-    fn maps_merge_conflict_to_warning_with_show_changes() {
-        let err = GitError::command_failed(
-            &["pull", "origin", "main"],
-            "CONFLICT (content): Merge conflict in src/lib.rs",
-            "",
-        );
-        let dialog = dialog_for_git_error(&err);
-        assert_eq!(dialog.kind, GitDialogKind::Warning);
-        assert!(
-            dialog
-                .buttons
-                .iter()
-                .any(|b| b.action == GitDialogAction::ShowGitChanges)
-        );
-    }
-
-    #[test]
-    fn maps_missing_identity_to_profile_picker_action() {
-        let err = GitError::command_failed(
-            &["commit", "-m", "test"],
-            "",
-            "Author identity unknown\n*** Please tell me who you are.",
-        );
-        let dialog = dialog_for_git_error(&err);
-        assert!(
-            dialog
-                .buttons
-                .iter()
-                .any(|b| b.action == GitDialogAction::OpenGitProfilePicker)
-        );
-    }
-
-    #[test]
-    fn smart_commit_and_confirm_sync_dialogs_have_expected_actions() {
-        let smart = smart_commit_dialog(String::from("feat: test"), PostCommitCommand::Sync);
-        assert_eq!(smart.buttons.len(), 4);
-        assert!(smart.buttons.iter().any(|b| matches!(
-            &b.action,
-            GitDialogAction::RunSmartCommit {
-                save_always: true,
-                post: PostCommitCommand::Sync,
-                ..
-            }
-        )));
-
-        let confirm = confirm_sync_dialog("origin/main", true);
-        assert!(confirm.message.contains("origin/main"));
-        assert!(confirm.message.contains("rebase"));
-        assert!(confirm.buttons.iter().any(|b| matches!(
-            b.action,
-            GitDialogAction::ConfirmSync {
-                rebase: true,
-                dont_show_again: true
-            }
-        )));
-    }
-}
+mod tests;

@@ -148,12 +148,13 @@ pub const fn scoped_row_id(slot: usize, index: usize) -> usize {
 /// A submodule stays hidden while completely clean & synced (including clean detached-HEAD
 /// submodules), and immediately surfaces when it has working-tree/staged/untracked/conflicted
 /// changes, a merge/rebase in progress, commits ahead/behind upstream, an unpublished local
-/// branch, stashes, an active/errored operation, or a typed commit draft.
+/// branch, stashes, a queued/running/cancelled operation notice, or a typed commit draft.
+/// A failed operation does not keep it open: its error is shown in the Git error modal.
 #[must_use]
 pub const fn submodule_has_panel_activity(
     summary: &RepoSummary,
     has_stashes: bool,
-    operation_active_or_error: bool,
+    operation_notice: bool,
     has_commit_draft: bool,
 ) -> bool {
     summary.total_changes() > 0
@@ -163,7 +164,7 @@ pub const fn submodule_has_panel_activity(
         || summary.behind > 0
         || (!summary.detached && summary.upstream.is_none())
         || has_stashes
-        || operation_active_or_error
+        || operation_notice
         || has_commit_draft
 }
 

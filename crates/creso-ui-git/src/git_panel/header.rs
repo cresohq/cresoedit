@@ -228,14 +228,10 @@ impl GitPanelCx<'_> {
 
     fn render_git_remote_notice(&self, view: &GitRepoModel, cx: &App) -> Option<Div> {
         let theme = cx.theme();
-        let (message, is_error) = match &view.operation_status {
-            Some(
-                GitOperationStatus::Queued(message) | GitOperationStatus::Running { message, .. },
-            ) => ((*message).to_owned(), false),
-            Some(GitOperationStatus::Cancelled) => (String::from("Cancelled"), false),
-            Some(GitOperationStatus::Finished(Err(error))) => (error.clone(), true),
-            Some(GitOperationStatus::Finished(Ok(_))) | None => return None,
-        };
+        let message = view
+            .operation_status
+            .as_ref()
+            .and_then(GitOperationStatus::panel_notice)?;
         let cancellable = view
             .operation_status
             .as_ref()
@@ -248,11 +244,7 @@ impl GitPanelCx<'_> {
                 .items_center()
                 .gap_1()
                 .text_xs()
-                .text_color(if is_error {
-                    theme.danger
-                } else {
-                    theme.muted_foreground
-                })
+                .text_color(theme.muted_foreground)
                 .child(
                     div()
                         .id(("git-remote-notice", view.ui_slot))
