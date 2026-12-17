@@ -32,6 +32,8 @@ audit_sources() {
     # Statement-position print macros avoid matching snippets in test strings.
     check_pattern "print!/println!/eprint!/eprintln! (use tracing)" '^[[:space:]]*e?print(ln)?[[:space:]]*!'
     check_pattern "process::exit" '\bprocess[[:space:]]*::[[:space:]]*exit\b'
+    # No OS alert sheets: confirmations and choices use in-app dialogs (AGENTS.md §1).
+    check_pattern "OS system modal (PromptLevel/PromptButton/set_prompt_builder)" '\b(PromptLevel|PromptButton|set_prompt_builder)\b'
 
     # Keep Wasmtime engines centralized (shared OnceLock per engine config).
     local wasm_engines

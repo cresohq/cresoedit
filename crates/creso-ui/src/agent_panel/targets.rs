@@ -14,8 +14,7 @@ use gpui_kit::component::{
     Sizable,
     button::{Button, ButtonVariants},
 };
-use gpui_kit::{BorrowAppContext, Context, Div, ParentElement, PromptLevel, Styled, Window, div};
-use std::fmt::Write as _;
+use gpui_kit::{BorrowAppContext, Context, Div, ParentElement, Styled, Window, div};
 use std::sync::Arc;
 
 pub(super) fn pick_target(
@@ -26,21 +25,15 @@ pub(super) fn pick_target(
     cx: &mut Context<'_, CresoWorkspace>,
 ) {
     let cwd = ws.bound_agent_cwd(cx);
-    let mut detail =
-        String::from("Only committed files transfer to targets. Uncommitted changes stay here.");
-    let mut labels = vec!["This project"];
+    let mut dialog = crate::modals::ConfirmDialog::new("run-in-target", "Run in")
+        .detail("Only committed files transfer to targets. Uncommitted changes stay here.")
+        .option("This project", "Run the chat in this checkout.");
     for offer in &offers {
-        labels.push(&offer.target.name);
-        let _ = write!(
-            detail,
-            "\n{} — {}",
-            offer.target.name, offer.target.description
-        );
+        dialog = dialog.option(offer.target.name.clone(), offer.target.description.clone());
     }
-    labels.push("Cancel");
-    let answer = window.prompt(PromptLevel::Info, "Run in", Some(&detail), &labels, cx);
+    let answer = dialog.secondary("Cancel").open(window, cx);
     cx.spawn_in(window, async move |this, cx| {
-        let Ok(index) = answer.await else { return };
+        let Some(index) = answer.await else { return };
         if index == 0 {
             let _ = this.update_in(cx, |ws, window, cx| {
                 if ws.bound_agent_cwd(cx) == cwd {

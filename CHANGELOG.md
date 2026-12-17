@@ -35,6 +35,7 @@ announcement start with these bullets.
 
 ### General
 
+- Confirmations and notices (clearing or restoring Local History, undoing an agent turn, rewinding a chat, dropping a stash, overwriting a read-only file, reopening with another encoding, trusting, updating, or removing extensions, switching to a production environment) and the agent "Run in" picker now open as themed dialogs inside the window instead of system alerts. They stack above open modals like Settings and close with Esc.
 - Fixed: Opening a folder in External Terminal on macOS now reaps the `open` process and reports an error when launching Terminal fails.
 - Fixed: Rejecting an invalid Remote Companion public URL no longer keeps a pending port change in memory.
 - Fixed: Completing a save on one tab no longer dismisses the unsaved-changes close prompt for another dirty tab.

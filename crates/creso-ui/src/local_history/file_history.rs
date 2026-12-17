@@ -12,7 +12,7 @@ use gpui_kit::component::diff::{Diff, DiffFile, DiffMode, DiffState};
 use gpui_kit::component::{ActiveTheme, Disableable as _, Sizable};
 use gpui_kit::{
     AppContext, Context, Entity, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent,
-    ParentElement, PromptLevel, ScrollHandle, StatefulInteractiveElement, Styled, Window, div, px,
+    ParentElement, ScrollHandle, StatefulInteractiveElement, Styled, Window, div, px,
 };
 use jiff::tz::TimeZone;
 
@@ -445,15 +445,13 @@ impl CresoWorkspace {
             "{file_name} is replaced with the version from {when}. The current content stays in the local history."
         );
         cx.notify();
-        let answer = window.prompt(
-            PromptLevel::Warning,
-            "Restore this version?",
-            Some(&detail),
-            &["Cancel", "Restore"],
-            cx,
-        );
+        let answer = crate::modals::ConfirmDialog::new("restore-version", "Restore this version?")
+            .detail(detail)
+            .secondary("Cancel")
+            .danger("Restore")
+            .open(window, cx);
         cx.spawn_in(window, async move |this, cx| {
-            if !matches!(answer.await, Ok(1)) {
+            if answer.await != Some(1) {
                 let _ = this.update(cx, |ws, cx| {
                     if let Some(ActiveModal::LocalHistory(m)) = &mut ws.modal.active
                         && m.id == modal_id

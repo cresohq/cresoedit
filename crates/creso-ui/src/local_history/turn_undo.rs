@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use creso_agents::{ChatMessageRole, LocalSessionId};
 use creso_history::{HistoryStore, RevertOutcome, TurnRef};
-use gpui_kit::{Context, PromptLevel, Window};
+use gpui_kit::{Context, Window};
 
 use super::LocalHistory;
 use super::format::{describe_undo_plan, undo_summary};
@@ -77,17 +77,15 @@ impl CresoWorkspace {
             }
             let Ok(answer) = this.update_in(cx, |_, window, cx| {
                 let title = modal_title_for_preview(plan.file_count());
-                window.prompt(
-                    PromptLevel::Warning,
-                    &title,
-                    Some(&describe_undo_plan(&plan)),
-                    &["Cancel", "Undo Changes"],
-                    cx,
-                )
+                crate::modals::ConfirmDialog::new("turn-undo", title)
+                    .detail(describe_undo_plan(&plan))
+                    .secondary("Cancel")
+                    .danger("Undo Changes")
+                    .open(window, cx)
             }) else {
                 return;
             };
-            if !matches!(answer.await, Ok(1)) {
+            if answer.await != Some(1) {
                 return;
             }
             let Ok(protected) = this.update(cx, |ws, _| ws.rewind_protected_paths()) else {

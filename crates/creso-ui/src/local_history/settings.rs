@@ -4,7 +4,7 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use creso_core::format_disk_size;
-use gpui_kit::{Context, PromptLevel, Window};
+use gpui_kit::{Context, Window};
 use tracing::warn;
 
 use super::LocalHistory;
@@ -189,15 +189,13 @@ pub(crate) fn clear(
             "Every recorded version of every project is deleted. Undo changes on earlier agent messages stops working.",
         ),
     };
-    let answer = window.prompt(
-        PromptLevel::Warning,
-        title,
-        Some(detail),
-        &["Cancel", "Clear"],
-        cx,
-    );
+    let answer = crate::modals::ConfirmDialog::new("clear-local-history", title)
+        .detail(detail)
+        .secondary("Cancel")
+        .danger("Clear")
+        .open(window, cx);
     cx.spawn(async move |this, cx| {
-        if !matches!(answer.await, Ok(1)) {
+        if answer.await != Some(1) {
             return;
         }
         let project = match (scope, root) {

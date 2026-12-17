@@ -8,7 +8,7 @@ use std::sync::Arc;
 use creso_extensions::addons::{
     AddonError, AddonManifest, AddonStore, PendingInstall, Release, ReleaseSource,
 };
-use gpui_kit::{Context, PromptLevel, Window};
+use gpui_kit::{Context, Window};
 
 use super::disclosure::Disclosure;
 use crate::workspace::CresoWorkspace;
@@ -183,15 +183,13 @@ fn confirm(
     cx: &mut Context<'_, CresoWorkspace>,
     install: impl FnOnce(&AddonStore) -> Result<(), AddonError> + Send + 'static,
 ) {
-    let answer = window.prompt(
-        PromptLevel::Warning,
-        &title,
-        Some(&detail),
-        &["Cancel", button],
-        cx,
-    );
+    let answer = crate::modals::ConfirmDialog::new("extension-trust", title)
+        .detail(detail)
+        .secondary("Cancel")
+        .primary(button)
+        .open(window, cx);
     cx.spawn_in(window, async move |this, cx| {
-        if !matches!(answer.await, Ok(1)) {
+        if answer.await != Some(1) {
             return;
         }
         let _ = this.update_in(cx, |ws, window, cx| {

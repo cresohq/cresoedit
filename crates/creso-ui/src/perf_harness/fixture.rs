@@ -229,6 +229,27 @@ impl Harness {
         result.unwrap_or_else(|_| panic!("the workspace window closed"))
     }
 
+    /// Whether an in-app dialog (`ConfirmDialog`) is open in the window.
+    pub(super) fn has_dialog(&self, cx: &TestAppContext) -> bool {
+        use gpui_kit::component::WindowExt as _;
+        let mut window_cx = gpui_kit::VisualTestContext::from_window(self.window, cx);
+        window_cx.update(gpui_kit::Window::has_active_dialog)
+    }
+
+    /// Clicks the open dialog's button labeled `label`, like a person answering it.
+    pub(super) fn answer_dialog(&self, cx: &TestAppContext, label: &str) {
+        let mut window_cx = gpui_kit::VisualTestContext::from_window(self.window, cx);
+        window_cx.update(|window, _| window.refresh());
+        window_cx.run_until_parked();
+        // `debug_bounds` takes a `'static` selector; a few bytes per answered dialog in a test.
+        let selector: &'static str = format!("confirm-dialog-{label}").leak();
+        let Some(bounds) = window_cx.debug_bounds(selector) else {
+            panic!("the open dialog has no {label} button");
+        };
+        window_cx.simulate_click(bounds.center(), gpui_kit::Modifiers::default());
+        window_cx.run_until_parked();
+    }
+
     /// Runs `update` on the workspace with its window.
     pub(super) fn update_workspace(
         &self,

@@ -6,7 +6,7 @@ use creso_core::{
     AppConfig, ConfigNotice, CoreError, DiskStamp, Document, DocumentId, DocumentTextSnapshot,
     LoadedConfig, ReadOnlyPolicy, TextEncoding, compute_minimal_edit,
 };
-use gpui_kit::{App, Context, PromptLevel, Window};
+use gpui_kit::{App, Context, Window};
 use tracing::{error, info, warn};
 
 mod targets;
@@ -464,15 +464,14 @@ impl CresoWorkspace {
             return;
         }
         let detail = path.display().to_string();
-        let answer = window.prompt(
-            PromptLevel::Warning,
-            super::read_only::QUESTION,
-            Some(&detail),
-            &["Cancel", "Overwrite"],
-            cx,
-        );
+        let answer =
+            crate::modals::ConfirmDialog::new("overwrite-read-only", super::read_only::QUESTION)
+                .detail(detail)
+                .secondary("Cancel")
+                .danger("Overwrite")
+                .open(window, cx);
         cx.spawn_in(window, async move |this, cx| {
-            let overwrite = matches!(answer.await, Ok(1));
+            let overwrite = answer.await == Some(1);
             let _ = this.update_in(cx, |ws, window, cx| {
                 if ws.tabs.document(doc_id).is_none() {
                     return;

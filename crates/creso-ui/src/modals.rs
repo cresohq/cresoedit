@@ -24,11 +24,13 @@ use crate::settings_modal::SettingsModalState;
 use crate::workspace::CresoWorkspace;
 
 mod branches;
+mod confirm_dialog;
 pub(crate) mod git_dialog;
 mod quick_open;
 pub(crate) mod shell;
 
 pub(crate) use branches::{BranchCreation, BranchPickerMode};
+pub(crate) use confirm_dialog::ConfirmDialog;
 pub(crate) use git_dialog::GitDialogState;
 pub(crate) use quick_open::{QUICK_OPEN_LIMIT, QuickOpenItem};
 pub(crate) use shell::modal_card;

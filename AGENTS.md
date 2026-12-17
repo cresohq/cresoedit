@@ -42,6 +42,7 @@ The extension API (`extension::VERSION`) and session protocol (`session::VERSION
   - Enforced in `creso-ui` by `crates/creso-ui/clippy.toml` (`disallowed-methods`: `std::fs`, `Path::exists/is_file/is_dir/canonicalize/…`, `thread::sleep`, waiting on subprocesses). Code that really runs off the UI thread opts out as narrowly as possible (on the `async move` block or a background-only helper) with `#[expect(clippy::disallowed_methods, reason = "runs on the background executor")]`.
   - Remaining UI-thread exceptions use `reason = "legacy UI-thread I/O: …"`. Their count is ratcheted in `check.sh` (`legacy_ui_io_limit`): never add one; lower the limit when you remove one.
   - `crates/creso-ui/clippy.toml` replaces the workspace `clippy.toml` for that crate; keep shared settings (e.g. `doc-valid-idents`) identical — `check.sh` verifies it.
+- **No OS system modals**: confirmations, notices, and choices are themed in-app dialogs (`crate::modals::ConfirmDialog` in `creso-ui`, or `window.open_dialog` for custom content), never `Window::prompt` alert sheets. `gpui::Window::prompt` and `gpui::App::set_prompt_builder` are in `disallowed-methods` of every `crates/creso-ui*/clippy.toml`, and `check.sh` rejects `PromptLevel`, `PromptButton`, and `set_prompt_builder`. Native file and folder pickers (`prompt_for_paths`, `prompt_for_new_path`) stay allowed.
 
 ## 2. Forbidden shortcuts ("no cheating")
 - **No `unsafe`** (`unsafe_code = "forbid"` in the workspace).
