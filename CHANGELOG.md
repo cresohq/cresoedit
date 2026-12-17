@@ -6,6 +6,12 @@ bullets on what users will notice most, above the detailed entries (after an
 optional note from the maintainer). The GitHub release notes and the release
 announcement start with these bullets.
 
+## Unreleased
+
+### Fixes
+
+- Narrow Markdown table columns, such as issue numbers like **#157** or short numbers and headers in the agent chat, stay on one line instead of breaking mid-number, also at zoom levels other than 100%.
+
 ## 3.4.0
 
 ### Highlights
