@@ -7,7 +7,6 @@
 //! only the texts that changed, on the background executor. The workspace hooks are in
 //! `autosave.rs`.
 
-mod guard;
 pub(super) mod plan;
 
 use std::collections::HashSet;
