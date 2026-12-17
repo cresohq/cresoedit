@@ -5,12 +5,16 @@ use gpui_kit::component::input::Input;
 use gpui_kit::component::{ActiveTheme, Icon, Sizable};
 use gpui_kit::{
     AnyElement, App, Div, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, div, px, rems,
+    StatefulInteractiveElement, Styled, Window, div, px, rems,
 };
 
 use super::super::depth_indent_rems;
 use super::super::explorer_model::ExplorerModel;
 use super::super::indent::TREE_ROW_HEIGHT_REMS;
+use super::super::prompt_window::{
+    PromptListItem, PromptListSlot, prompt_list_len, prompt_list_slots, tree_row_height,
+    visible_positions,
+};
 use super::FilesView;
 use crate::workspace::sidebar::inline_prompt_placement;
 use crate::workspace::{CresoWorkspace, ExplorerPromptKind};
@@ -19,6 +23,7 @@ impl FilesView {
     pub(super) fn render_inline_prompt_list(
         &self,
         model: &ExplorerModel,
+        window: &Window,
         cx: &App,
     ) -> Option<AnyElement> {
         let prompt = model.prompt.as_ref()?;
@@ -29,6 +34,21 @@ impl FilesView {
 
         // Mount the input in the regular layout and share the virtual list's scroll offset.
         let scroll = model.scroll.0.borrow().base_handle.clone();
+        let row_height = tree_row_height(window);
+        let viewport = scroll.bounds().size.height;
+        let viewport = if viewport > px(0.0) {
+            viewport
+        } else {
+            window.viewport_size().height
+        };
+        // Build only the rows near the viewport; a scroll redraws this view.
+        let len = prompt_list_len(rows.len(), placement);
+        let visible = visible_positions(
+            len,
+            f32::from(row_height),
+            -f32::from(scroll.offset().y),
+            f32::from(viewport),
+        );
         let mut list = div()
             .id("file-tree-inline-prompt")
             .flex()
@@ -38,24 +58,35 @@ impl FilesView {
             .overflow_y_scroll()
             .track_scroll(&scroll);
 
-        for (index, row) in rows.iter().enumerate() {
-            if index == placement.index {
-                if placement.replaces_row {
-                    list = list.child(render_prompt_row(
+        for slot in prompt_list_slots(len, visible, placement.index, placement) {
+            let element = match slot {
+                PromptListSlot::Gap(count) => {
+                    #[expect(
+                        clippy::cast_precision_loss,
+                        reason = "spacer heights only need pixel precision"
+                    )]
+                    let height = row_height * count as f32;
+                    Some(div().flex_shrink_0().h(height).into_any_element())
+                }
+                PromptListSlot::Item(PromptListItem::Row(index)) => rows
+                    .get(index)
+                    .map(|row| self.render_tree_row(model, index, row, model.row_state(row), cx)),
+                PromptListSlot::Item(PromptListItem::Prompt {
+                    replaces: Some(index),
+                }) => rows.get(index).map(|row| {
+                    render_prompt_row(
                         model,
                         ("tree-row-rename", index).into(),
                         row.depth,
                         model.icons.tree(row, cx),
                         cx,
-                    ));
-                    continue;
+                    )
+                }),
+                PromptListSlot::Item(PromptListItem::Prompt { replaces: None }) => {
+                    Some(render_create_row(model, placement.depth, prompt.kind, cx))
                 }
-                list = list.child(render_create_row(model, placement.depth, prompt.kind, cx));
-            }
-            list = list.child(self.render_tree_row(model, index, row, model.row_state(row), cx));
-        }
-        if !placement.replaces_row && placement.index == rows.len() {
-            list = list.child(render_create_row(model, placement.depth, prompt.kind, cx));
+            };
+            list = list.children(element);
         }
         Some(list.into_any_element())
     }

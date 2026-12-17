@@ -28,7 +28,7 @@ pub use content_search::{
 };
 pub use creso_core::ATOMIC_SAVE_TEMP_MARKER;
 pub use disk_probe::{PathStampProbe, open_paths_outside_root, outside_root_paths_match};
-pub use error::ProjectError;
+pub use error::{ProjectError, SnapshotLimit};
 pub use markers::{
     MarkerHit, MarkerQuery, MarkerSearchSummary, MarkerSet, filter_marker_hits, relocate_marker,
     search_project_markers,
@@ -48,9 +48,10 @@ pub use symbols::{
 pub use tasks::{ProjectTask, TaskDraft, TaskError};
 pub use tree::{
     CompactSegment, DEFAULT_MAX_INDEX_ENTRIES, ExplorerEntry, ExplorerListing, ExplorerRows,
-    ExplorerTree, FlatTreeRow, FsSnapshot, ProjectFile, create_directory, create_file,
-    delete_entry, duplicate_entry, entry_exists, import_bytes_into_dir, import_entry_into_dir,
-    move_entry_exact, move_entry_into_dir, read_explorer_directory, relative_display_path,
-    rename_entry, restore_snapshot, scan_project_files, snapshot_entry,
+    ExplorerTree, FlatTreeRow, FsSnapshot, ProjectFile, capture_entry, create_directory,
+    create_file, delete_entries_with_snapshots, delete_entry, duplicate_entry, entry_exists,
+    import_bytes_into_dir, import_entry_into_dir, move_entry_exact, move_entry_into_dir,
+    read_explorer_directory, relative_display_path, rename_entry, restore_snapshot,
+    scan_project_files, snapshot_entry,
 };
 pub use watcher::{ChangeFeed, ChangedPaths, ExplorerChanges, FeedBatch, ProjectWatcher};

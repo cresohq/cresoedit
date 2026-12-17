@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use creso_projects::{ExplorerChanges, ExplorerTree, FlatTreeRow, read_explorer_directory};
-use gpui_kit::{Context, ScrollStrategy, Task};
+use gpui_kit::{Context, ScrollStrategy, Task, Window, point, px};
 
 use super::CresoWorkspace;
 
@@ -125,11 +125,20 @@ impl CresoWorkspace {
         self.explorer.scroll.scroll_to_item(index, strategy);
     }
 
-    pub(super) fn scroll_explorer_to_prompt(&mut self, index: usize) {
+    /// Scrolls the column with the inline input so its row at `index` is visible. The column
+    /// only builds the rows near the viewport, so the offset is computed from the row height.
+    pub(super) fn scroll_explorer_to_prompt(&mut self, index: usize, window: &Window) {
         self.explorer.visible_rows.reveal = None;
         let mut scroll = self.explorer.scroll.0.borrow_mut();
         scroll.deferred_scroll_to_item = None;
-        scroll.base_handle.scroll_to_item(index);
+        let offset = scroll.base_handle.offset();
+        let top = crate::sidebar::reveal_scroll_top(
+            -f32::from(offset.y),
+            f32::from(scroll.base_handle.bounds().size.height),
+            index,
+            f32::from(crate::sidebar::tree_row_height(window)),
+        );
+        scroll.base_handle.set_offset(point(offset.x, px(-top)));
     }
 
     pub(super) fn reveal_explorer_path(&mut self, path: PathBuf, cx: &Context<'_, Self>) {

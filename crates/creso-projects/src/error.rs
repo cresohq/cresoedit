@@ -5,6 +5,20 @@ use std::path::PathBuf;
 use creso_core::CoreError;
 use thiserror::Error;
 
+/// Why an entry cannot be captured as an in-memory snapshot for sidebar Undo/Redo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+pub enum SnapshotLimit {
+    /// Entries on a remote host are not captured locally.
+    #[error("files on a remote host cannot be kept")]
+    RemoteProject,
+    /// The entry and its contents exceed the in-memory snapshot limit.
+    #[error("its contents are larger than 16 MiB")]
+    TooLarge,
+    /// The entry (or something inside it) is neither a file, folder, nor symbolic link.
+    #[error("it contains an unsupported file type")]
+    UnsupportedType,
+}
+
 /// Domain errors returned by `creso-projects`.
 #[derive(Debug, Error)]
 pub enum ProjectError {
@@ -38,6 +52,14 @@ pub enum ProjectError {
     /// A remote project cannot be watched: its host is not connected or the helper is missing.
     #[error("watching for outside changes is unavailable: {0}")]
     RemoteWatchUnavailable(String),
+    /// An entry could not be kept in memory, so removing it could not be redone.
+    #[error("cannot keep a copy of {path} for Redo: {reason}")]
+    SnapshotUnavailable {
+        /// The entry that could not be captured.
+        path: PathBuf,
+        /// Why it could not be captured.
+        reason: SnapshotLimit,
+    },
     /// Failed to start or configure the filesystem watcher.
     #[error("filesystem watcher error: {0}")]
     Watcher(#[from] notify::Error),

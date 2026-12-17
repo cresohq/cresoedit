@@ -10,6 +10,8 @@ announcement start with these bullets.
 
 ### Fixes
 
+- Undoing the creation of a file or folder in the Explorer no longer deletes it when its contents cannot be kept for Redo (larger than 16 MiB or an unsupported file type). The Explorer shows why and keeps the step, so you can try Undo again. In remote projects, Undo of a creation says it cannot be undone and leaves the files in place.
+- The Explorer stays responsive with very large selections and while the inline New File, New Folder, or Rename field is open in big folders.
 - Failed Git operations show their error only in the Git error dialog. The Git panel no longer keeps a cut-off red message under the branch, the status bar no longer keeps a stale "Pushing…" or a truncated error, and Git operations that cannot start (for example because of unsaved files) now open the dialog too.
 - Run Task waits for the current task list and blocks stale commands after a load error. Rapid edits and deletions now survive reopening the picker.
 - Pull Requests follows project switches and keeps drafts and action results separate for each pull request. Finishing a fix preserves other active worktrees.

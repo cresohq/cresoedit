@@ -65,7 +65,7 @@ impl FilesView {
 }
 
 impl Render for FilesView {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         render_span!("FilesView");
         // The cached body slot does not stretch its content: fill it.
         let body = div().flex().flex_col().gap_2().size_full();
@@ -78,7 +78,7 @@ impl Render for FilesView {
             body.child(self.render_no_project_actions(cx))
         };
         body.children(self.render_delete_confirm_bar(model, cx))
-            .child(self.render_file_tree_section(model, cx))
+            .child(self.render_file_tree_section(model, window, cx))
     }
 }
 
@@ -253,7 +253,12 @@ impl FilesView {
         )
     }
 
-    fn render_file_tree_section(&self, model: &ExplorerModel, cx: &Context<'_, Self>) -> Div {
+    fn render_file_tree_section(
+        &self,
+        model: &ExplorerModel,
+        window: &Window,
+        cx: &Context<'_, Self>,
+    ) -> Div {
         render_span!("render_file_tree_section");
         let Some(project) = &model.project else {
             return div().flex_1();
@@ -287,7 +292,7 @@ impl FilesView {
             .on_drop::<DraggedSidebarFiles>(self.listener(
                 move |ws, drag: &DraggedSidebarFiles, window, cx| {
                     ws.move_sidebar_entries_into_dir(
-                        drag.paths.clone(),
+                        drag.paths.to_vec(),
                         root_drop_move.clone(),
                         window,
                         cx,
@@ -308,7 +313,7 @@ impl FilesView {
             ));
 
         let row_count = model.rows().len();
-        if let Some(prompt_list) = self.render_inline_prompt_list(model, cx) {
+        if let Some(prompt_list) = self.render_inline_prompt_list(model, window, cx) {
             inner = inner.child(prompt_list);
         } else if row_count == 0 {
             let message = project
@@ -404,7 +409,7 @@ impl FilesView {
                     move |ws, drag: &DraggedSidebarFiles, window, cx| {
                         cx.stop_propagation();
                         ws.move_sidebar_entries_into_dir(
-                            drag.paths.clone(),
+                            drag.paths.to_vec(),
                             seg_path_drop.clone(),
                             window,
                             cx,
@@ -596,7 +601,7 @@ impl FilesView {
                 move |ws, drag: &DraggedSidebarFiles, window, cx| {
                     cx.stop_propagation();
                     ws.move_sidebar_entries_into_dir(
-                        drag.paths.clone(),
+                        drag.paths.to_vec(),
                         drop_dir_move.clone(),
                         window,
                         cx,

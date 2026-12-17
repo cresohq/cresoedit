@@ -8,6 +8,7 @@ mod pane_body;
 mod pane_view;
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 pub(crate) use creso_ui_shared::drag::{DragBadgeView, EmptyDragView};
 
@@ -25,9 +26,11 @@ pub(crate) use pane_view::PaneView;
 use pane_view::{shown_in_earlier_pane, top_left_pane};
 
 /// Drag payload emitted when dragging one or more files from the sidebar explorer.
+///
+/// Every selected Explorer row carries the same shared selection, so it is an `Arc`.
 #[derive(Debug, Clone)]
 pub(crate) struct DraggedSidebarFiles {
-    pub(crate) paths: Vec<PathBuf>,
+    pub(crate) paths: Arc<[PathBuf]>,
 }
 
 /// Drag payload emitted when dragging an open tab from any pane's tab bar.
