@@ -6,7 +6,15 @@ bullets on what users will notice most, above the detailed entries (after an
 optional note from the maintainer). The GitHub release notes and the release
 announcement start with these bullets.
 
-## Unreleased
+## 3.4.0
+
+### Highlights
+
+- Confirmations and notices open as themed in-app dialogs instead of system alerts.
+- Remote Companion chats can attach or paste images from your phone.
+- Closing a window, quitting, or switching projects asks before discarding unsaved PDF and extension-document edits.
+- Failed Git operations show only in the Git error dialog; Explorer Undo is safer with unrestorable files.
+- Undoing an agent turn with conflicts opens a scrollable modal with Local History per file.
 
 ### Fixes
 
@@ -49,9 +57,6 @@ announcement start with these bullets.
 - Fixed: Completing a save on one tab no longer dismisses the unsaved-changes close prompt for another dirty tab.
 - Fixed: Quick Open now jumps to `:line` and `:line:column` coordinates when selecting an open standalone tab without a project tree.
 - Fixed: Remote Companion planned messages now schedule at the right local time across daylight-saving clock changes instead of jumping a day late or shifting tomorrow's hour.
-
-### General
-
 - Fixed: Remote Companion code blocks now follow the selected theme and stay readable in light themes.
 - Fixed: On macOS, typing characters such as `@`, `[`, and `|` with Option in the terminal no longer sends an extra Escape.
 
