@@ -470,7 +470,17 @@ impl CresoWorkspace {
                 self.git.worktree.error = Some(error);
                 cx.notify();
             }
-            WorktreeReport::Branch(..) | WorktreeReport::Panel(_) => {
+            WorktreeReport::Panel(_) => {
+                // Drop a stale `Cancelled`, but keep the progress of an operation still running.
+                if !self
+                    .git_operation_status_for_root(root)
+                    .is_some_and(GitOperationStatus::is_busy)
+                {
+                    self.set_git_operation_status_for_root(root, None);
+                }
+                self.present_git_message_error(error, Some(root.to_path_buf()), cx);
+            }
+            WorktreeReport::Branch(..) => {
                 self.present_git_message_error(error, Some(root.to_path_buf()), cx);
             }
         }
