@@ -4,16 +4,17 @@
 
 <h1 align="center">CresoEdit</h1>
 
-<p align="center"><strong>Native editing on Mac and Linux. Your choice of coding agent.</strong></p>
+<p align="center"><strong>One editor. Multiple AI agents.</strong></p>
 
 <p align="center">
-  A GPU-rendered code editor built in Rust. Write code with Codex, Claude Code,
-  Cursor, and more agents side by side, or let Creso Pilot turn your GitHub
-  issues into pull requests while you do something else.
+  Run Claude Code and Codex side by side in a native code editor for Linux and macOS.
+  Review each agent’s changes, undo a single reply, or let Creso Pilot turn GitHub issues into pull requests.
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/cresohq/cresoedit/releases/latest">Download for Mac and Linux</a></strong>
+  <strong><a href="https://edit.creso.dev/download/#linux">Download for Linux</a></strong>
+  · <strong><a href="https://edit.creso.dev/download/#mac">Download for macOS</a></strong>
+  · <a href="https://edit.creso.dev/guides/claude-code-and-codex/">Try two agents together</a>
   · <a href="https://edit.creso.dev">Website</a>
   · <a href="#creso-pilot">Creso Pilot</a>
   · <a href="#agents">Agents</a>
