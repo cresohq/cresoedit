@@ -3,5 +3,5 @@ github-stars = { version = "1.0.2", commit = "28a7ad952b3eb245be7fb6a3412220ca98
 hex-editor = { version = "1.0.2", commit = "28a7ad952b3eb245be7fb6a3412220ca9811c322" }
 image-editor = { version = "2.0.1", commit = "28a7ad952b3eb245be7fb6a3412220ca9811c322" }
 joplin = { version = "2.0.2", commit = "28a7ad952b3eb245be7fb6a3412220ca9811c322" }
-pdf-viewer = { version = "2.0.2", commit = "28a7ad952b3eb245be7fb6a3412220ca9811c322" }
+pdf-viewer = { version = "2.0.3", commit = "d60936681fd06505fed0cd24f2c5a3d29e25924b" }
 tables = { version = "1.0.2", commit = "28a7ad952b3eb245be7fb6a3412220ca9811c322" }
