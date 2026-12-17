@@ -286,19 +286,18 @@ impl CresoWorkspace {
                         let status = match result {
                             Ok(()) => {
                                 ws.set_info(success.clone());
-                                GitOperationStatus::Finished(Ok(success))
+                                Some(GitOperationStatus::Finished(success))
                             }
                             Err(error) if error.is_cancelled() => {
                                 ws.set_info("Cancelled");
-                                GitOperationStatus::Cancelled
+                                Some(GitOperationStatus::Cancelled)
                             }
                             Err(error) => {
-                                let text = error.to_string();
                                 ws.present_git_error_for_repo(&error, Some(root.clone()), cx);
-                                GitOperationStatus::Finished(Err(text))
+                                None
                             }
                         };
-                        ws.set_git_operation_status_for_root(&root, Some(status));
+                        ws.set_git_operation_status_for_root(&root, status);
                         ws.refresh_git_async(window, cx);
                         cx.notify();
                     }
@@ -440,18 +439,16 @@ impl CresoWorkspace {
                                 ws.set_info("Commit created locally");
                                 ws.refresh_git_async(window, cx);
                                 run_post = Some(post);
-                                Ok("Commit created locally".to_owned())
+                                Some(GitOperationStatus::Finished(
+                                    "Commit created locally".to_owned(),
+                                ))
                             }
                             Err(err) => {
-                                let text = format!("Commit failed: {err}");
                                 ws.present_git_error_for_repo(&err, Some(root.clone()), cx);
-                                Err(text)
+                                None
                             }
                         };
-                        ws.set_git_operation_status_for_root(
-                            &root,
-                            Some(GitOperationStatus::Finished(notice)),
-                        );
+                        ws.set_git_operation_status_for_root(&root, notice);
                         cx.notify();
                     }
                     ws.finish_git_queue_step(queue_gen, window, cx);
@@ -527,18 +524,16 @@ impl CresoWorkspace {
                                 ws.git.clear_active_diff();
                                 ws.set_info("Undid last commit (changes kept staged)");
                                 ws.refresh_git_async(window, cx);
-                                Ok("Undid last commit (changes kept staged)".to_owned())
+                                Some(GitOperationStatus::Finished(
+                                    "Undid last commit (changes kept staged)".to_owned(),
+                                ))
                             }
                             Err(err) => {
-                                let text = format!("Undo failed: {err}");
                                 ws.present_git_error_for_repo(&err, Some(root.clone()), cx);
-                                Err(text)
+                                None
                             }
                         };
-                        ws.set_git_operation_status_for_root(
-                            &root,
-                            Some(GitOperationStatus::Finished(notice)),
-                        );
+                        ws.set_git_operation_status_for_root(&root, notice);
                         cx.notify();
                     }
                     ws.finish_git_queue_step(queue_gen, window, cx);
@@ -613,18 +608,16 @@ impl CresoWorkspace {
                                 ws.git.clear_active_diff();
                                 ws.set_info("Amended last commit");
                                 ws.refresh_git_async(window, cx);
-                                Ok("Amended last commit".to_owned())
+                                Some(GitOperationStatus::Finished(
+                                    "Amended last commit".to_owned(),
+                                ))
                             }
                             Err(err) => {
-                                let text = format!("Amend failed: {err}");
                                 ws.present_git_error_for_repo(&err, Some(root.clone()), cx);
-                                Err(text)
+                                None
                             }
                         };
-                        ws.set_git_operation_status_for_root(
-                            &root,
-                            Some(GitOperationStatus::Finished(notice)),
-                        );
+                        ws.set_git_operation_status_for_root(&root, notice);
                         cx.notify();
                     }
                     ws.finish_git_queue_step(queue_gen, window, cx);

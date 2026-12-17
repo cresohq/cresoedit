@@ -279,6 +279,20 @@ impl CresoWorkspace {
         self.status.notice_held_until = None;
     }
 
+    /// Removes an informational notice (such as the progress of a Git operation that failed),
+    /// keeping errors and launch notices.
+    pub(crate) fn clear_info_notice(&mut self) {
+        if self
+            .status
+            .notice
+            .as_ref()
+            .is_some_and(|notice| notice.level == StatusLevel::Info)
+        {
+            self.status.notice = None;
+            self.status.notice_held_until = None;
+        }
+    }
+
     /// Like [`Self::set_info`], and kept over the format and save messages that follow within a
     /// few seconds ([`Self::set_format_info`]), so a notice about the work it starts is seen.
     pub(crate) fn set_held_info(&mut self, message: impl Into<String>) {

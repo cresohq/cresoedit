@@ -50,10 +50,11 @@ fn repos_from_workspace(ws: &CresoWorkspace) -> Vec<GitRepoModel> {
         shown_without_draft: true,
     });
     for (idx, sub) in git.submodules.iter().enumerate() {
-        let operation_active_or_error = sub
+        let operation_notice = sub
             .operation_status
             .as_ref()
-            .is_some_and(GitOperationStatus::is_active_or_error);
+            .and_then(GitOperationStatus::panel_notice)
+            .is_some();
         repos.push(GitRepoModel {
             root: sub.repo.root().to_path_buf(),
             summary: sub.summary.clone(),
@@ -72,7 +73,7 @@ fn repos_from_workspace(ws: &CresoWorkspace) -> Vec<GitRepoModel> {
             shown_without_draft: submodule_has_panel_activity(
                 &sub.summary,
                 !sub.stashes.is_empty(),
-                operation_active_or_error,
+                operation_notice,
                 false,
             ),
         });

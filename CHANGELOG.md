@@ -10,6 +10,7 @@ announcement start with these bullets.
 
 ### Fixes
 
+- Failed Git operations show their error only in the Git error dialog. The Git panel no longer keeps a cut-off red message under the branch, the status bar no longer keeps a stale "Pushing…" or a truncated error, and Git operations that cannot start (for example because of unsaved files) now open the dialog too.
 - Run Task waits for the current task list and blocks stale commands after a load error. Rapid edits and deletions now survive reopening the picker.
 - Pull Requests follows project switches and keeps drafts and action results separate for each pull request. Finishing a fix preserves other active worktrees.
 - Unstaging a rename restores both paths in the index and keeps your working files intact.

@@ -325,13 +325,14 @@ impl CresoWorkspace {
                         Some(GitOperationStatus::Cancelled),
                     );
                 }
-                Err(error) => {
-                    let text = error.to_string();
-                    self.report_worktree_error(root, &report, text, cx);
-                    if matches!(report, WorktreeReport::Panel(_)) {
+                Err(error) => match report {
+                    WorktreeReport::Branch(id, _) if self.branch_modal_id() == Some(id) => {
+                        self.git.worktree.error = Some(error.to_string());
+                    }
+                    WorktreeReport::Branch(..) | WorktreeReport::Panel(_) => {
                         self.present_git_error_for_repo(&error, Some(root.to_path_buf()), cx);
                     }
-                }
+                },
             }
         }
         self.finish_git_queue_step(queue_gen, window, cx);
@@ -455,6 +456,8 @@ impl CresoWorkspace {
         Ok(reload_files)
     }
 
+    /// Reports an operation that could not start: inside the branch modal while it is open,
+    /// otherwise in the Git error modal.
     fn report_worktree_error(
         &mut self,
         root: &Path,
@@ -462,20 +465,15 @@ impl CresoWorkspace {
         error: String,
         cx: &mut Context<'_, Self>,
     ) {
-        self.set_error(error.clone());
         match report {
             WorktreeReport::Branch(id, _) if self.branch_modal_id() == Some(*id) => {
                 self.git.worktree.error = Some(error);
+                cx.notify();
             }
-            WorktreeReport::Panel(_) => {
-                self.set_git_operation_status_for_root(
-                    root,
-                    Some(GitOperationStatus::Finished(Err(error))),
-                );
+            WorktreeReport::Branch(..) | WorktreeReport::Panel(_) => {
+                self.present_git_message_error(error, Some(root.to_path_buf()), cx);
             }
-            WorktreeReport::Branch(_, _) => {}
         }
-        cx.notify();
     }
 
     fn report_worktree_success(
@@ -495,7 +493,7 @@ impl CresoWorkspace {
             WorktreeReport::Panel(success) => {
                 self.set_git_operation_status_for_root(
                     root,
-                    Some(GitOperationStatus::Finished(Ok(success.clone()))),
+                    Some(GitOperationStatus::Finished(success.clone())),
                 );
                 success
             }

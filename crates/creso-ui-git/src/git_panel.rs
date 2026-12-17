@@ -238,7 +238,9 @@ pub enum GitOperationStatus {
         /// `true` only for remote network operations (Sync / Publish / Push / Pull / Fetch).
         is_remote: bool,
     },
-    Finished(Result<String, String>),
+    /// The last operation succeeded with this message. Failures leave no status behind: they
+    /// are shown in the Git error modal instead.
+    Finished(String),
     /// The user cancelled a network operation and its `git` process was stopped.
     Cancelled,
 }
@@ -280,11 +282,14 @@ impl GitOperationStatus {
         matches!(self, Self::Queued(_))
     }
 
-    pub const fn is_active_or_error(&self) -> bool {
-        matches!(
-            self,
-            Self::Queued(_) | Self::Running { .. } | Self::Finished(Err(_)) | Self::Cancelled
-        )
+    /// The notice shown under the branch header: progress while queued or running, and
+    /// `Cancelled` after the user stopped an operation. `None` once it finished.
+    pub const fn panel_notice(&self) -> Option<&'static str> {
+        match self {
+            Self::Queued(message) | Self::Running { message, .. } => Some(message),
+            Self::Cancelled => Some("Cancelled"),
+            Self::Finished(_) => None,
+        }
     }
 }
 
@@ -637,7 +642,31 @@ impl GitPanelCx<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::SidebarTab;
+    use super::{GitOperationStatus, SidebarTab};
+
+    #[test]
+    fn panel_notice_shows_progress_and_cancel_only() {
+        assert_eq!(
+            GitOperationStatus::Queued("Waiting for Git…").panel_notice(),
+            Some("Waiting for Git…")
+        );
+        assert_eq!(
+            GitOperationStatus::running_remote("Pushing…").panel_notice(),
+            Some("Pushing…")
+        );
+        assert_eq!(
+            GitOperationStatus::running_local("Creating commit…").panel_notice(),
+            Some("Creating commit…")
+        );
+        assert_eq!(
+            GitOperationStatus::Cancelled.panel_notice(),
+            Some("Cancelled")
+        );
+        assert_eq!(
+            GitOperationStatus::Finished(String::from("Pushed")).panel_notice(),
+            None
+        );
+    }
 
     #[test]
     fn a_turned_off_outline_falls_back_to_files() {
