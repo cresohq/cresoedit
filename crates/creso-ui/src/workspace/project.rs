@@ -172,6 +172,10 @@ impl CresoWorkspace {
         else {
             return;
         };
+        // After connecting, so an SSH project that connects first asks only once.
+        let Some(restore) = self.ask_before_project_switch(dir, restore, window, cx) else {
+            return;
+        };
         let previous_root = self.explorer.root_path().map(Path::to_path_buf);
         self.save_active_project_session(cx);
 

@@ -110,6 +110,10 @@ pub struct Document {
     untitled_name: String,
     language: LanguageId,
     kind: FileKind,
+    /// Whether `rope` holds the file's text. Fixed when the file is read: a viewer tab (raster
+    /// image, video, custom editor) keeps no text, also after a rename to a text name, so its
+    /// empty placeholder is never saved over the file.
+    has_text: bool,
     line_ending: LineEnding,
     /// Encoding the file was read in and is saved in.
     encoding: TextEncoding,
@@ -138,8 +142,12 @@ impl Document {
     ) -> Self {
         let line_ending = LineEnding::detect(raw);
         let rope = Rope::from_str(&normalize_line_endings(raw));
+        let has_text = path
+            .as_deref()
+            .map_or(kind == FileKind::Text, |path| kind.opens_as_text(path));
         Self {
             id,
+            has_text,
             path,
             canonical_path: None,
             untitled_name,
@@ -436,8 +444,8 @@ impl Document {
 
     /// Returns `true` for documents shown by a viewer without a text buffer (raster images,
     /// videos, and custom editors).
-    pub fn is_viewer_only(&self) -> bool {
-        self.is_custom() || self.is_video() || (self.is_image() && !self.is_svg())
+    pub const fn is_viewer_only(&self) -> bool {
+        !self.has_text
     }
 
     /// Returns `true` for viewers that edit the file themselves and save it (extension editor
@@ -454,13 +462,14 @@ impl Document {
         }
     }
 
-    /// Returns `true` when the path is an SVG (preview + editable source).
+    /// Returns `true` when the path is an SVG whose source was loaded (preview + editable
+    /// source). A raster image renamed to `.svg` keeps no text and is not one.
     pub fn is_svg(&self) -> bool {
-        self.path.as_deref().is_some_and(FileKind::is_svg_path)
+        self.has_text && self.path.as_deref().is_some_and(FileKind::is_svg_path)
     }
 
     /// Returns `true` when the document has an editable text buffer (including SVG source).
-    pub fn can_edit_text(&self) -> bool {
+    pub const fn can_edit_text(&self) -> bool {
         !self.is_viewer_only()
     }
 
@@ -625,10 +634,9 @@ impl Document {
         if self.path.as_deref() == Some(new_path.as_path()) {
             return;
         }
-        // An extension editor keeps the file. Other tabs follow the new extension.
-        if !self.kind.is_custom() {
-            self.kind = FileKind::from_path(&new_path);
-        }
+        // A viewer tab (extension editor, image, video) stays one; a text tab follows the new
+        // extension while it still opens as text.
+        self.kind = self.kind.after_rename(self.has_text, &new_path);
         self.language = LanguageId::from_path(&new_path);
         self.path = Some(new_path);
         self.disk_stamp = None;

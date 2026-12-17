@@ -34,4 +34,8 @@ pub(crate) struct UnsavedTracker {
     pub(super) adopted: Vec<SlotId>,
     /// The delayed backup, while one is scheduled.
     pub(super) timer: Option<Task<()>>,
+    /// The Save or Discard dialog of a close, quit, or project switch is open.
+    pub(super) asking: bool,
+    /// The project switch that starts now was answered with Save or Discard already.
+    pub(super) leave_confirmed: bool,
 }

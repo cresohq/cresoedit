@@ -23,6 +23,82 @@ pub(crate) fn needs_backup(dirty: bool, content: TabContent) -> bool {
     dirty && content == TabContent::Text
 }
 
+/// Whether a tab's unsaved edits need a Save or Discard answer before its window closes, the app
+/// quits, or the project switches: they are `dirty` and no backup covers them (edits a viewer
+/// such as a PDF editor holds, documents an extension stores). Previews show another tab's text.
+pub(crate) const fn needs_save_decision(dirty: bool, content: TabContent) -> bool {
+    dirty && matches!(content, TabContent::Viewer | TabContent::Extension)
+}
+
+/// What is about to drop the tabs that need a Save or Discard answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LeaveReason {
+    /// The window closes.
+    CloseWindow,
+    /// The app quits.
+    Quit,
+    /// The window opens another project.
+    SwitchProject,
+}
+
+/// How many file names the Save or Discard dialog lists before it counts the rest.
+const LISTED_NAMES: usize = 8;
+
+/// Title and body of the dialog asking whether to save the `names` tabs before `reason`.
+pub(crate) fn save_decision_text(reason: LeaveReason, names: &[String]) -> (String, String) {
+    let action = match reason {
+        LeaveReason::CloseWindow => "closing the window",
+        LeaveReason::Quit => "quitting",
+        LeaveReason::SwitchProject => "switching projects",
+    };
+    let title = format!("Save changes before {action}?");
+    let intro = match names {
+        [name] => format!("“{name}” has changes that are not saved."),
+        _ => String::from("These files have changes that are not saved:"),
+    };
+    let mut lines = vec![intro];
+    if names.len() > 1 {
+        lines.extend(
+            names
+                .iter()
+                .take(LISTED_NAMES)
+                .map(|name| format!("• {name}")),
+        );
+        let rest = names.len().saturating_sub(LISTED_NAMES);
+        if rest > 0 {
+            lines.push(format!("and {rest} more"));
+        }
+    }
+    let detail = format!(
+        "{}\n\nThey cannot be restored later: if you discard them, they are lost.",
+        lines.join("\n")
+    );
+    (title, detail)
+}
+
+/// The state of a Save answered in the Save or Discard dialog.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SaveProgress {
+    /// Saves are still running.
+    Wait,
+    /// Everything was saved: the close, quit, or switch goes on.
+    Saved,
+    /// A save failed (or never finished): nothing closes.
+    Failed,
+}
+
+/// Where a Save stands: `any_dirty` tabs remain, `busy` saves still run, `timed_out` after the
+/// longest wait.
+pub(crate) const fn save_progress(any_dirty: bool, busy: bool, timed_out: bool) -> SaveProgress {
+    if !any_dirty {
+        SaveProgress::Saved
+    } else if busy && !timed_out {
+        SaveProgress::Wait
+    } else {
+        SaveProgress::Failed
+    }
+}
+
 /// Whether a change to a buffer calls for a backup soon: it needs one and no save is about to
 /// write it (Instant autosave), or its backup on disk is outdated or no longer needed.
 pub(crate) const fn backup_due(needs: bool, save_in_flight: bool, backed_up: bool) -> bool {
@@ -73,6 +149,8 @@ mod tests {
     use creso_core::DocumentId;
 
     use super::{TabContent, backup_due, needs_backup, plan_backup};
+
+    mod decision;
 
     #[test]
     fn only_unsaved_text_buffers_of_the_editor_need_a_backup() {

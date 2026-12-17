@@ -221,6 +221,12 @@ impl Recovery {
         Ok(())
     }
 
+    /// The file was renamed or moved (Explorer rename, parent folder move): later saves, resets
+    /// and conflict checks name `path`. The open descriptor and the versions follow the file.
+    pub fn rebind(&self, path: &str) {
+        path.clone_into(&mut self.lock().path);
+    }
+
     pub(super) fn check_save(&self, path: Option<&str>) -> Result<(), ExtensionError> {
         let journal = self.lock();
         if journal.save_as_only && path.is_none_or(|path| path == journal.path) {
@@ -297,5 +303,49 @@ impl ExtensionEditors {
         path.clone_into(&mut journal.path);
         document.recovery = Some(recovery.clone());
         Ok((document, layout))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+    fn recovery(path: &Path) -> Result<Recovery, ExtensionError> {
+        let key = SessionKey {
+            window: 1,
+            extension_id: "test".into(),
+            purpose: "editors".into(),
+        };
+        let path = path.to_string_lossy();
+        Recovery::new(&key, "grid", &path, "v1", Version::at(&path))
+    }
+
+    /// #371: after a rename, a tab that may only Save As still refuses to overwrite its file, and
+    /// a reset reads the file under its new name.
+    #[test]
+    fn a_renamed_file_keeps_its_save_conflict_and_resets() -> TestResult {
+        let dir = tempfile::tempdir()?;
+        let old = dir.path().join("a.pdf");
+        std::fs::write(&old, b"%PDF")?;
+        let recovery = recovery(&old)?;
+        recovery.lock().save_as_only = true;
+        let new = dir.path().join("moved").join("b.pdf");
+        std::fs::create_dir(dir.path().join("moved"))?;
+        std::fs::rename(&old, &new)?;
+        let new = new.to_string_lossy();
+        recovery.rebind(&new);
+        assert!(matches!(
+            recovery.check_save(Some(&new)),
+            Err(ExtensionError::Conflict)
+        ));
+        assert!(recovery.check_save(None).is_err());
+        assert!(recovery.check_save(Some("elsewhere.pdf")).is_ok());
+        recovery.reset()?;
+        assert_eq!(recovery.lock().path, new);
+        recovery.saved(None);
+        assert_eq!(recovery.lock().saved, Version::at(&new));
+        Ok(())
     }
 }

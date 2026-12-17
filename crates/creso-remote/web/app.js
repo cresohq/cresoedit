@@ -26,6 +26,7 @@ import { renderRoutinesTab } from "/routines.js";
 import { runRestore } from "/restore.js";
 import { buildThemePicker } from "/theme_picker.js";
 import { attachPlanToolbar } from "/schedule.js";
+import { appendContextChips, attachImagePicker, imagesPayload, sendBlockedReason } from "/images.js";
 
 const systemColorQuery = window.matchMedia("(prefers-color-scheme: light)");
 const desktopLayoutQuery = window.matchMedia("(min-width: 900px)");
@@ -1306,6 +1307,7 @@ function renderChatTimelineOnly() {
       !isBusyState(detail.summary.run_state) &&
       detail.summary.usage_limit_continue_at_secs == null;
   }
+  composerImages?.sync(detail);
 
   if (state.chatAutoScroll) {
     // Pin at once so no scroll event sees the rebuilt timeline away from the bottom, then
@@ -1344,13 +1346,7 @@ function fillChatTimeline(container, detail) {
       );
     }
 
-    if (msg.context_chips && msg.context_chips.length > 0) {
-      const chips = el("div", "chip-row");
-      for (const chip of msg.context_chips) {
-        chips.append(el("span", "chip", chip.label || chip.path));
-      }
-      wrap.append(chips);
-    }
+    appendContextChips(wrap, msg.context_chips);
 
     if (msg.thinking && msg.thinking.trim()) {
       const key = `${msg.id}:thinking`;
@@ -2281,6 +2277,7 @@ function openQueuedPromptEditor(chat, item) {
 
 /** "Plan for later" controller of the composer on screen, refreshed when host settings change. */
 let composerPlan = null;
+let composerImages = null; // Image attachments of the composer on screen.
 
 function buildComposer(workspaceId, chatId, detail) {
   const form = el("form", "composer");
@@ -2318,33 +2315,35 @@ function buildComposer(workspaceId, chatId, detail) {
   sendBtn.type = "submit";
   const plan = attachPlanToolbar(form, textarea, sendBtn, () => state.me?.planned_messages === true);
   composerPlan = plan;
+  const images = (composerImages = attachImagePicker(form, textarea, chatId, detail, showToast));
 
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const prompt = textarea.value.trim();
-    if (!prompt) return;
+    const attached = images.images();
+    if (!prompt && attached.length === 0) return;
     const planning = plan.isOpen();
     const sendAtSecs = plan.sendAtSecs();
-    if (planning && sendAtSecs == null) {
-      showToast("Pick a time to plan the message.", "error");
-      return;
-    }
+    const blocked = sendBlockedReason(planning, sendAtSecs, attached.length, images.supported());
+    if (blocked) return showToast(blocked, "error");
     textarea.value = "";
     state.draftByChat.delete(chatId);
     state.chatAutoScroll = !planning;
     resize();
+    images.clear();
     try {
       if (planning) {
         await api.schedulePrompt(workspaceId, chatId, prompt, sendAtSecs);
         plan.close();
         showToast(`Planned for ${formatScheduledSendAt(sendAtSecs)}`, "turn_completed");
       } else {
-        await api.sendPrompt(workspaceId, chatId, prompt);
+        await api.sendPrompt(workspaceId, chatId, prompt, imagesPayload(attached));
       }
     } catch (err) {
       state.draftByChat.set(chatId, prompt);
       textarea.value = prompt;
       resize();
+      images.restore(attached);
       showToast(err.message, "error");
     }
   });

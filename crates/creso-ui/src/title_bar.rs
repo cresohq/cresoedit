@@ -168,11 +168,16 @@ impl Render for WindowTitleBar {
                 .h(rems(TITLE_BAR_REMS))
                 .pl(px(6.0))
                 .on_close_window(move |_, window, cx| {
-                    // The same path as File → Close Window: save the session, then close.
-                    let _ = workspace.update(cx, |workspace, cx| {
-                        workspace.prepare_for_window_close(window, cx);
-                    });
-                    window.remove_window();
+                    // The same path as File → Close Window: ask about edits no backup covers,
+                    // save the session, then close.
+                    let close_now = workspace
+                        .update(cx, |workspace, cx| {
+                            workspace.request_window_close(window, cx)
+                        })
+                        .unwrap_or(true);
+                    if close_now {
+                        window.remove_window();
+                    }
                 })
                 .child(content),
         )

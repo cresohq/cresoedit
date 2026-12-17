@@ -214,11 +214,13 @@ impl PdfEditor {
     }
 
     /// The selected range of every display page that `wanted` accepts, with that page's text
-    /// (read as needed, so a cache eviction never loses a page).
+    /// (read as needed, so a cache eviction never loses a page). A page whose text cannot be
+    /// read is left out and its error passed to `failed`.
     pub(crate) fn selection_texts(
         &mut self,
         selection: Selection,
         wanted: impl Fn(usize) -> bool,
+        mut failed: impl FnMut(String),
     ) -> Vec<(usize, std::ops::Range<usize>, Rc<Vec<TextChar>>)> {
         let (start, end) = selection.ordered();
         let mut out = Vec::new();
@@ -226,8 +228,12 @@ impl PdfEditor {
             let Some(source) = self.edits.pages().get(page).map(|entry| entry.source) else {
                 continue;
             };
-            let Ok(chars) = self.text_of(source) else {
-                continue;
+            let chars = match self.text_of(source) {
+                Ok(chars) => chars,
+                Err(error) => {
+                    failed(error);
+                    continue;
+                }
             };
             let range = selection.page_range(page, chars.len());
             if !range.is_empty() {

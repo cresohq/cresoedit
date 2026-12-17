@@ -41,10 +41,10 @@ pub use protocol::{
     ProviderModelsReply, ProviderOptionDto, QueuedPromptDto, QueuedPromptEditError,
     QueuedPromptEditReply, RemoteCommand, RemoteRunState, RemoteServerStatus,
     RespondPermissionRequest, RespondPlanRequest, SchedulePromptError, SchedulePromptReply,
-    SchedulePromptRequest, ScheduledPromptDto, SendPromptRequest, ServerEvent,
-    SetConfigOptionRequest, StopBackgroundTaskRequest, ThemeListResponse, ThinkingOptionDto,
-    WorkspaceChatsResponse, WorkspaceOverviewDto, WorkspaceSnapshot, is_hex_color,
-    workspace_id_for_path,
+    SchedulePromptRequest, ScheduledPromptDto, SendPromptError, SendPromptReply, SendPromptRequest,
+    ServerEvent, SetConfigOptionRequest, StopBackgroundTaskRequest, ThemeListResponse,
+    ThinkingOptionDto, WorkspaceChatsResponse, WorkspaceOverviewDto, WorkspaceSnapshot,
+    is_hex_color, workspace_id_for_path,
 };
 pub use qr::{QrMatrix, build_pairing_url, detect_lan_ipv4, resolve_access_url};
 pub use routines::{RoutineDto, RoutineRunDto, RoutinesResponse, routine_dto};

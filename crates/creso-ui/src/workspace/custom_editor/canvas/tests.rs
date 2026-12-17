@@ -178,3 +178,33 @@ fn scrolling_keys_move_the_view_and_others_pass() {
     assert_eq!(state.scroll_for_key("a", false), None);
     assert_eq!(state.scroll_for_key("pagedown", true), None);
 }
+
+#[test]
+fn deleting_the_last_page_at_the_bottom_keeps_a_page_in_view() {
+    let page = PageSize {
+        width: 612,
+        height: 792,
+    };
+    let mut state = CanvasState::new(vec![page; 2]);
+    state.viewport = [0.0, 0.0, 800.0, 600.0];
+    state.fit = None;
+    let bottom = state.layout().max_scroll(state.viewport_size()).1;
+    state.scroll_to((0.0, bottom));
+    assert!(state.scroll.1 > 0.0);
+    let _ = state.replace_pages(vec![page]);
+    let max = state.layout().max_scroll(state.viewport_size()).1;
+    assert!(state.scroll.1 <= max, "the scroll stays inside the content");
+    assert_eq!(state.view_page(), Some(0), "the remaining page is in view");
+    state.fit = Some(Fit::Width);
+    let _ = state.replace_pages(vec![
+        PageSize {
+            width: 792,
+            height: 612,
+        };
+        1
+    ]);
+    assert!(close(
+        state.zoom,
+        super::layout::fit_width_zoom(&state.pages, 800.0)
+    ));
+}

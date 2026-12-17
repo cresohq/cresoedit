@@ -9,9 +9,9 @@ use gpui_kit::{
 
 use super::CresoWorkspace;
 use crate::actions::{
-    ArchiveAgentChat, AttachSelectionToAgent, CloseWindow, DuplicateLineDown, DuplicateLineUp,
-    EditWithAgent, MinimizeWindow, OpenCresoPilot, OpenFile, OpenFolder, RefreshExplorer,
-    RenameAgentChat, ReopenClosedTab, ReportBug, RunSetupWizard, ShowLocalHistory, ToggleAgentDock,
+    ArchiveAgentChat, AttachSelectionToAgent, DuplicateLineDown, DuplicateLineUp, EditWithAgent,
+    MinimizeWindow, OpenCresoPilot, OpenFile, OpenFolder, RefreshExplorer, RenameAgentChat,
+    ReopenClosedTab, ReportBug, RunSetupWizard, ShowLocalHistory, ToggleAgentDock,
     ToggleAgentFullscreen, ToggleFullscreen, ToggleLineComment, ToggleMinimap, ZoomWindow,
     shortcut_text,
 };
@@ -92,10 +92,7 @@ impl CresoWorkspace {
             .on_action(cx.listener(|_this, _: &ZoomWindow, window, _cx| {
                 window.zoom_window();
             }))
-            .on_action(cx.listener(|this, _: &CloseWindow, window, cx| {
-                this.prepare_for_window_close(window, cx);
-                window.remove_window();
-            }))
+            .on_action(cx.listener(Self::on_close_window))
             .on_action(cx.listener(Self::on_zoom_in))
             .on_action(cx.listener(Self::on_zoom_out))
             .on_action(cx.listener(Self::on_zoom_reset))

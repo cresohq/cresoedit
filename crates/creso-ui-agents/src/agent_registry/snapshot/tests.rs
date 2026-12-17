@@ -40,6 +40,7 @@ fn dummy_chat(id: &str, updated_at_secs: u64) -> ChatDetailDto {
         offers_steering: false,
         can_steer: false,
         background_tasks: Vec::new(),
+        supports_images: None,
         usage: UsageSnapshot::default(),
     }
 }

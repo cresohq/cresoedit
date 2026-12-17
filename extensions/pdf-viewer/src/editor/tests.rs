@@ -32,6 +32,8 @@ type Saves = Rc<RefCell<Vec<(Vec<SavePage>, Vec<Markup>)>>>;
 struct Fixture {
     count: usize,
     long_text: bool,
+    /// A page whose text cannot be read.
+    unreadable: Option<u32>,
     reads: Rc<RefCell<Vec<u32>>>,
 }
 
@@ -48,6 +50,9 @@ impl Pdf for FakePdf {
 
     fn text(&self, page: u32) -> Result<Vec<TextChar>, String> {
         self.fixture.reads.borrow_mut().push(page);
+        if self.fixture.unreadable == Some(page) {
+            return Err("broken text layer".into());
+        }
         if self.fixture.long_text {
             let mut chars = vec![TextChar { c: 'a', rect: None }; 4095];
             if page == 2047 {
@@ -574,5 +579,36 @@ fn saving_through_a_link_keeps_the_link_and_the_permissions()
         std::fs::metadata(&fresh)?.permissions().mode() & 0o777,
         0o644
     );
+    Ok(())
+}
+
+#[test]
+fn highlight_fails_instead_of_skipping_an_unreadable_page_in_the_selection() -> Result<(), String> {
+    let dir = tempfile::tempdir().map_err(|error| error.to_string())?;
+    let path = dir.path().join("doc.pdf");
+    std::fs::write(&path, b"%PDF").map_err(|error| error.to_string())?;
+    let engine = FakeEngine {
+        fixture: Fixture {
+            count: 3,
+            unreadable: Some(1),
+            ..Fixture::default()
+        },
+        saves: Saves::default(),
+    };
+    let mut editor = PdfEditor::open(&engine, &path, false)?;
+    editor.selection = Some(crate::selection::Selection {
+        anchor: crate::selection::TextPoint { page: 0, caret: 0 },
+        head: crate::selection::TextPoint { page: 2, caret: 0 },
+    });
+    let effect = command(&mut editor, "highlight", 0);
+    assert!(
+        effect
+            .message
+            .as_deref()
+            .is_some_and(|text| text.contains("broken text layer")),
+        "the failure is reported"
+    );
+    assert!(effect.layout.is_none(), "nothing was applied");
+    assert!(editor.edits.highlights().is_empty(), "no partial highlight");
     Ok(())
 }

@@ -19,18 +19,44 @@ def git(*args):
     return subprocess.check_output(["git", *args])
 
 
+PROTOCOLS = tuple(f"{SDK}/src/{name}.rs" for name in ("extension", "session", "protocol"))
+VERSION_CONST = re.compile(rb"^pub const VERSION: u32 = (\d+);$", re.MULTILINE)
+
+
+def protocol_version(source, path):
+    match = VERSION_CONST.search(source)
+    if match is None:
+        raise ValueError(f"Cannot read `pub const VERSION: u32` from {path}")
+    return int(match.group(1))
+
+
+def protocol_raised(commit, cache={}):
+    """True when a protocol version in the working tree is above the one at `commit`."""
+    if commit not in cache:
+        raised = False
+        for path in PROTOCOLS:
+            try:
+                recorded = git("show", f"{commit}:{path}")
+            except subprocess.CalledProcessError as error:
+                raise ValueError(f"Cannot read {path} at {commit}") from error
+            current = protocol_version(Path(path).read_bytes(), path)
+            raised |= current > protocol_version(recorded, f"{path} at {commit}")
+        cache[commit] = raised
+    return cache[commit]
+
+
 def changed(commit, folder):
+    """Own sources changed, or a protocol version went up since `commit`.
+
+    Additive SDK changes keep every protocol version and need no extension release (N-1 rule).
+    """
     if not re.fullmatch("[0-9a-f]{40}", commit):
         raise ValueError(f"Invalid release commit for {folder}")
-    paths = (
-        "--",
-        str(folder),
-        SDK,
-        f":(exclude){SDK}/template",
-        f":(exclude){SDK}/examples",
-    )
-    return git("diff", "--name-only", commit, *paths) or git(
-        "ls-files", "--others", "--exclude-standard", *paths
+    paths = ("--", str(folder))
+    return bool(
+        git("diff", "--name-only", commit, *paths)
+        or git("ls-files", "--others", "--exclude-standard", *paths)
+        or protocol_raised(commit)
     )
 
 
@@ -108,4 +134,8 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except ValueError as error:
+        print(f"error: {error}", file=sys.stderr)
+        sys.exit(2)

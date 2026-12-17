@@ -17,8 +17,8 @@
 //! - Catalog payload schema is `1` (see `extensions/README.md`). The published file name remains
 //!   `catalog-v2.json`.
 //! - General extension API: [`extension::VERSION`]. Additive changes keep the version.
-//!   Until the API is stable, breaking changes raise the affected protocol version and
-//!   require updated extensions. The host provides no adapters.
+//!   The API is stable under the N-1 rule: a breaking change raises the affected protocol
+//!   version by one, and the host keeps one adapter for the previous version only.
 //!   Each type of the general API notes the version it first appeared in
 //!   (`Since API 1.`).
 //!   The full policy is under "Compatibility" in `docs/extension-api.md`.

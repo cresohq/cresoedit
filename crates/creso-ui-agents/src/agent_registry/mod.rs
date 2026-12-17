@@ -25,6 +25,7 @@ mod quota;
 mod reconnect;
 mod remote_models;
 pub mod remote_ops;
+mod remote_prompt;
 mod remote_queue;
 pub mod runtime;
 mod scheduled;

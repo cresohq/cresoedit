@@ -156,6 +156,19 @@ impl CanvasState {
         );
     }
 
+    /// Takes new page sizes (pages deleted, rotated, reordered): refits the zoom and keeps the
+    /// scroll inside the new content, so a view below the last page never stays blank. Returns
+    /// the dropped tiles.
+    pub(super) fn replace_pages(&mut self, pages: Vec<PageSize>) -> Vec<Arc<RenderImage>> {
+        self.pages = pages;
+        // A press on a page that is gone ends here.
+        self.pressed = None;
+        let dropped = self.cache.clear();
+        self.refit();
+        self.clamp_scroll();
+        dropped
+    }
+
     /// The scale tiles are drawn at now.
     pub(super) fn scale_milli(&self) -> u32 {
         layout::scale_milli(self.zoom, self.scale_factor)
@@ -182,13 +195,8 @@ impl CustomEditorView {
         match self.canvas.as_mut() {
             Some(state) if state.pages == pages => {}
             Some(state) => {
-                state.pages = pages;
-                // A press on a page that is gone ends here.
-                state.pressed = None;
-                let dropped = state.cache.clear();
+                let dropped = state.replace_pages(pages);
                 crate::workspace::custom_editor::images::drop_images(dropped, cx);
-                state.refit();
-                state.clamp_scroll();
             }
             None => self.canvas = Some(CanvasState::new(pages)),
         }

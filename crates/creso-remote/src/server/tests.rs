@@ -152,6 +152,8 @@ fn server_auth_pairing_and_commands_work_end_to_end() -> Result<(), Box<dyn std:
                     workspace_id: String::from("ws-1"),
                     chat_id: String::from("chat-1"),
                     prompt: String::from("Hello from phone"),
+                    images: Vec::new(),
+                    reply: None,
                 }
             );
 
