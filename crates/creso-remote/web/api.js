@@ -71,10 +71,10 @@ export const api = {
       `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/providers/${encodeURIComponent(provider)}/models`,
     );
   },
-  sendPrompt(workspaceId, chatId, prompt) {
+  sendPrompt(workspaceId, chatId, prompt, images = []) {
     return requestJson(
       `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/chats/${encodeURIComponent(chatId)}/prompt`,
-      { method: "POST", body: { prompt } },
+      { method: "POST", body: images.length > 0 ? { prompt, images } : { prompt } },
     );
   },
   sendQueuedPromptNow(workspaceId, chatId, promptId) {

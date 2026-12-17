@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use creso_core::DocumentId;
+use creso_extensions::ExtensionError;
 use creso_extensions::editors::{
     Effect, ExtensionEditors, Input, Layout, OpenDocument, Recovery, Selection,
 };
@@ -51,6 +52,9 @@ pub(super) enum Phase {
 pub(crate) struct CustomEditorView {
     pub(super) doc_id: DocumentId,
     pub(super) path: PathBuf,
+    /// The path the extension's document was opened at or last written to. An Explorer rename
+    /// moves only `path`; a reload then opens the file under its new name.
+    known_path: PathBuf,
     pub(super) focus: FocusHandle,
     pub(super) editors: Arc<ExtensionEditors>,
     pub(super) editor: String,
@@ -99,6 +103,21 @@ fn stamp_of(path: &std::path::Path) -> Option<(u64, std::time::SystemTime)> {
     Some((metadata.len(), metadata.modified().ok()?))
 }
 
+/// Reads the file again. After a rename the extension still knows the old name, so the file is
+/// opened under its new one instead. Blocking.
+fn read_again(
+    document: &OpenDocument,
+    renamed: Option<(Arc<ExtensionEditors>, String)>,
+    path: &std::path::Path,
+) -> Result<(Option<OpenDocument>, Layout), ExtensionError> {
+    match renamed {
+        Some((editors, editor)) => editors
+            .open(&editor, &path.to_string_lossy())
+            .map(|(document, layout)| (Some(document), layout)),
+        None => Ok((None, document.reload()?)),
+    }
+}
+
 impl CustomEditorView {
     pub(crate) fn new(
         doc_id: DocumentId,
@@ -109,6 +128,7 @@ impl CustomEditorView {
     ) -> Self {
         Self {
             doc_id,
+            known_path: path.clone(),
             path,
             focus: cx.focus_handle(),
             editors,
@@ -170,13 +190,13 @@ impl CustomEditorView {
                 .background_executor()
                 .spawn(async move {
                     let stamp = if shared { None } else { stamp_of(&path) };
-                    let path = path.to_string_lossy();
+                    let name = path.to_string_lossy();
                     let opened = if retry {
-                        editors.reopen(&editor, &path, recovery.as_ref())
+                        editors.reopen(&editor, &name, recovery.as_ref())
                     } else {
-                        editors.open(&editor, &path)
+                        editors.open(&editor, &name)
                     };
-                    opened.map(|(document, layout)| (document, layout, stamp))
+                    opened.map(|(document, layout)| (document, layout, stamp, path))
                 })
                 .await;
             let _ = this.update(cx, |view, cx| {
@@ -185,7 +205,8 @@ impl CustomEditorView {
                     return;
                 }
                 match opened {
-                    Ok((document, layout, stamp)) => {
+                    Ok((document, layout, stamp, path)) => {
+                        view.known_path = path;
                         view.watch_end(&document, cx);
                         view.recovery = document.recovery();
                         view.document = Some(Arc::new(document));
@@ -579,6 +600,7 @@ impl CustomEditorView {
                     Ok((effect, stamp)) => {
                         view.stamp = stamp;
                         view.path.clone_from(&written_path);
+                        view.known_path.clone_from(&written_path);
                         view.apply_effect(effect, cx);
                         view.set_dirty(false, cx);
                         cx.emit(CustomEditorEvent::Saved {
@@ -607,10 +629,15 @@ impl CustomEditorView {
 
     fn reload(&self, document: Arc<OpenDocument>, cx: &Context<'_, Self>) {
         let path = self.path.clone();
+        let renamed =
+            (self.known_path != path).then(|| (Arc::clone(&self.editors), self.editor.clone()));
         cx.spawn(async move |this, cx| {
             let reloaded = cx
                 .background_executor()
-                .spawn(async move { document.reload().map(|layout| (layout, stamp_of(&path))) })
+                .spawn(async move {
+                    let (reopened, layout) = read_again(&document, renamed, &path)?;
+                    Ok::<_, ExtensionError>((reopened, layout, stamp_of(&path), path))
+                })
                 .await;
             let _ = this.update(cx, |view, cx| {
                 if view.document.is_none() {
@@ -618,7 +645,15 @@ impl CustomEditorView {
                 }
                 view.queue.finish();
                 match reloaded {
-                    Ok((layout, stamp)) => {
+                    Ok((reopened, layout, stamp, path)) => {
+                        if let Some(document) = reopened {
+                            // The previous document's process end no longer stops this tab.
+                            view.opening = view.opening.wrapping_add(1);
+                            view.watch_end(&document, cx);
+                            view.recovery = document.recovery();
+                            view.document = Some(Arc::new(document));
+                            view.known_path = path;
+                        }
                         view.stamp = stamp;
                         view.apply_layout(layout, cx);
                     }

@@ -197,6 +197,17 @@ pub(crate) fn save_in_place(
     save(ws, doc_id, target, close_after, cx);
 }
 
+/// Whether the custom editor tab still has edits or a save queued or running.
+pub(crate) fn is_busy(ws: &CresoWorkspace, doc_id: DocumentId, cx: &App) -> bool {
+    ws.extensions
+        .custom_editors
+        .view(doc_id)
+        .is_some_and(|view| {
+            let view = view.read(cx);
+            view.queue.running || view.queue.has_input()
+        })
+}
+
 /// Saves a custom editor tab under `path` (Save As).
 pub(crate) fn save_as(
     ws: &mut CresoWorkspace,
@@ -227,7 +238,13 @@ fn save(
 /// The tab's file was renamed or moved in the Explorer: later saves write to `path`.
 pub(crate) fn rebind(ws: &CresoWorkspace, doc_id: DocumentId, path: PathBuf, cx: &mut App) {
     if let Some(view) = ws.extensions.custom_editors.view(doc_id) {
-        view.update(cx, |view, _| view.path = path);
+        view.update(cx, |view, _| {
+            // Unsaved edits stay; a tab that may only Save As keeps refusing to overwrite.
+            if let Some(recovery) = &view.recovery {
+                recovery.rebind(&path.to_string_lossy());
+            }
+            view.path = path;
+        });
     }
 }
 

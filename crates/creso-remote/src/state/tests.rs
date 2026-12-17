@@ -103,6 +103,7 @@ fn chat_details_equal_short_circuits_shared_arcs_and_detects_changes() {
         offers_steering: false,
         can_steer: false,
         background_tasks: Vec::new(),
+        supports_images: None,
         usage: UsageSnapshot::default(),
     };
     let identical = base.clone();

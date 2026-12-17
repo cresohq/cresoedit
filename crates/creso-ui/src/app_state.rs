@@ -27,6 +27,8 @@ use tracing::{error, info, warn};
 
 pub(crate) use placement::capture_window_geometry;
 use placement::resolve_window_options;
+use quit::QuitPhase;
+pub(crate) use quit::quit_in_progress;
 use session::{handle_app_quit, handle_window_closed, persist_current_session_async};
 pub(crate) use session::{record_window_closing, update_window_snapshot};
 pub(crate) use shared::{
@@ -65,8 +67,8 @@ pub(crate) struct AppState {
     pub(crate) git_worktree_root: Option<PathBuf>,
     pub(crate) last_closed_snapshot: Option<WindowSession>,
     pub(crate) quitting: bool,
-    /// The Quit command is waiting for saves and backups before it quits.
-    quit_requested: bool,
+    /// Where the Quit command stands (asking, waiting for saves and backups).
+    quit_phase: QuitPhase,
     /// Launch notice (unused `config.toml`, crash); consumed by the first workspace window.
     pending_notice: Option<StartupNotice>,
     config_writer: async_channel::Sender<AppConfig>,
@@ -159,7 +161,7 @@ pub(crate) fn bootstrap(metadata: AppMetadata, loaded: LoadedConfig, cx: &mut Ap
         git_worktree_root: None,
         last_closed_snapshot: initial_last_closed,
         quitting: false,
-        quit_requested: false,
+        quit_phase: QuitPhase::Idle,
         pending_notice: notice,
         config_writer,
         project_writer,
@@ -210,7 +212,7 @@ fn init_app_services(cx: &mut App) {
     let icon = crate::app_icons::resolve(&config.app_icon, &config.theme_id);
     crate::dock_icon::apply(icon, cx);
 
-    cx.on_action(|_: &Quit, cx| quit::quit_after_saves(cx));
+    cx.on_action(|_: &Quit, cx| quit::quit_after_saves(true, cx));
     cx.on_action(|_: &NewWindow, cx| {
         open_new_empty_window(cx);
     });

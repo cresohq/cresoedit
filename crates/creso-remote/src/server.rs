@@ -4,6 +4,7 @@ mod background;
 mod chat_detail;
 mod new_chat;
 mod origin;
+mod prompt;
 mod queue;
 mod routines;
 mod schedule;
@@ -17,7 +18,7 @@ use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use axum::extract::ws::WebSocketUpgrade;
-use axum::extract::{Path, State};
+use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::{HeaderMap, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, patch, post};
@@ -30,8 +31,8 @@ use tracing::{info, warn};
 use crate::RemoteError;
 use crate::assets::serve_asset;
 use crate::protocol::{
-    API_VERSION, MeResponse, RemoteCommand, RemoteServerStatus, RespondPermissionRequest,
-    RespondPlanRequest, SendPromptRequest, SetConfigOptionRequest,
+    API_VERSION, MeResponse, PROMPT_BODY_LIMIT, RemoteCommand, RemoteServerStatus,
+    RespondPermissionRequest, RespondPlanRequest, SetConfigOptionRequest,
 };
 use crate::qr::{detect_lan_ipv4, resolve_access_url};
 use crate::state::RemoteBridge;
@@ -40,6 +41,7 @@ use background::handle_stop_background_task;
 use chat_detail::{handle_chat_detail, handle_restore_chat};
 use new_chat::{handle_create_chat, handle_provider_models};
 use origin::{normalize_origin, origin_allowed, require_same_origin};
+use prompt::handle_send_prompt;
 use queue::{
     handle_edit_queued_prompt, handle_remove_queued_prompt, handle_remove_scheduled_prompt,
     handle_send_queued_prompt_now, handle_send_scheduled_prompt_now, handle_steer_queued_prompt,
@@ -325,7 +327,8 @@ fn build_router(state: AppRouterState) -> Router {
         )
         .route(
             "/api/v1/workspaces/{workspace_id}/chats/{chat_id}/prompt",
-            post(handle_send_prompt),
+            // Only this route takes images; every other one keeps Axum's 2 MiB default.
+            post(handle_send_prompt).layer(DefaultBodyLimit::max(PROMPT_BODY_LIMIT)),
         )
         .route(
             "/api/v1/workspaces/{workspace_id}/chats/{chat_id}/queue/{prompt_id}",
@@ -446,32 +449,6 @@ async fn handle_workspace_chats(
         return not_found_response("Workspace not found");
     };
     Json(payload).into_response()
-}
-
-async fn handle_send_prompt(
-    State(state): State<Arc<AppRouterState>>,
-    headers: HeaderMap,
-    Path((workspace_id, chat_id)): Path<(String, String)>,
-    Json(req): Json<SendPromptRequest>,
-) -> Response {
-    if authenticate(&state.bridge, &headers).is_none() {
-        return unauthorized_response();
-    }
-    if req.prompt.trim().is_empty() {
-        return (
-            StatusCode::BAD_REQUEST,
-            Json(json!({ "error": "Prompt cannot be empty" })),
-        )
-            .into_response();
-    }
-    dispatch_command(
-        &state.bridge,
-        RemoteCommand::SendPrompt {
-            workspace_id,
-            chat_id,
-            prompt: req.prompt,
-        },
-    )
 }
 
 async fn handle_cancel_turn(
@@ -656,6 +633,9 @@ fn not_found_response(msg: &str) -> Response {
 
 #[cfg(test)]
 mod origin_rest_tests;
+
+#[cfg(test)]
+mod prompt_tests;
 
 #[cfg(test)]
 mod queue_tests;

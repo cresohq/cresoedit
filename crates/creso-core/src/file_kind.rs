@@ -51,6 +51,36 @@ impl FileKind {
         matches!(self, Self::Custom)
     }
 
+    /// Returns `true` when a file of this kind at `path` opens with its text in the editor
+    /// (plain text and SVG source). Raster images, PDFs, videos, and custom editors are shown by
+    /// a viewer and keep no text.
+    pub fn opens_as_text(self, path: &Path) -> bool {
+        match self {
+            Self::Text => true,
+            Self::Image => Self::is_svg_path(path),
+            Self::Pdf | Self::Video | Self::Custom => false,
+        }
+    }
+
+    /// The kind of a document of this kind after its file moved to `new_path`.
+    ///
+    /// The loaded form never changes with the name: a tab without text (`has_text` is `false`)
+    /// stays the viewer it is until it is read again, so its empty placeholder is never taken as
+    /// file contents. A tab with text follows the new name while that name still opens as text,
+    /// and stays plain text otherwise.
+    #[must_use]
+    pub fn after_rename(self, has_text: bool, new_path: &Path) -> Self {
+        if !has_text {
+            return self;
+        }
+        let detected = Self::from_path(new_path);
+        if detected.opens_as_text(new_path) {
+            detected
+        } else {
+            Self::Text
+        }
+    }
+
     /// Returns `true` when `path` has an SVG extension.
     pub fn is_svg_path(path: &Path) -> bool {
         path.extension()
@@ -142,5 +172,22 @@ mod tests {
         assert_eq!(FileKind::format_byte_size(512), "512 B");
         assert_eq!(FileKind::format_byte_size(1536), "1.5 KB");
         assert_eq!(FileKind::format_byte_size(2 * 1024 * 1024), "2.0 MB");
+    }
+
+    #[test]
+    fn renaming_keeps_the_loaded_form() {
+        let rename = |kind: FileKind, has_text, to| kind.after_rename(has_text, Path::new(to));
+        // Viewer tabs stay viewers whatever the new name says (#370).
+        assert_eq!(rename(FileKind::Image, false, "shot.txt"), FileKind::Image);
+        assert_eq!(rename(FileKind::Image, false, "shot.svg"), FileKind::Image);
+        assert_eq!(rename(FileKind::Video, false, "clip.txt"), FileKind::Video);
+        assert_eq!(rename(FileKind::Custom, false, "doc.png"), FileKind::Custom);
+        // Text tabs follow the name while it still opens as text.
+        assert_eq!(rename(FileKind::Text, true, "logo.svg"), FileKind::Image);
+        assert_eq!(rename(FileKind::Image, true, "logo.txt"), FileKind::Text);
+        assert_eq!(rename(FileKind::Image, true, "logo.png"), FileKind::Text);
+        assert_eq!(rename(FileKind::Text, true, "notes.pdf"), FileKind::Text);
+        assert!(FileKind::Image.opens_as_text(Path::new("a.SVG")));
+        assert!(!FileKind::Image.opens_as_text(Path::new("a.png")));
     }
 }

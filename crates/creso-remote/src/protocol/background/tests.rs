@@ -60,6 +60,7 @@ fn chat(
         offers_steering: false,
         can_steer: false,
         background_tasks,
+        supports_images: None,
         usage: UsageSnapshot::default(),
     }
 }

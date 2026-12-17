@@ -114,12 +114,9 @@ impl CresoWorkspace {
         });
         let weak_self = cx.weak_entity();
         window.on_window_should_close(cx, move |window, cx| {
-            if let Some(entity) = weak_self.upgrade() {
-                entity.update(cx, |ws, cx| {
-                    ws.prepare_for_window_close(window, cx);
-                });
-            }
-            true
+            weak_self.upgrade().is_none_or(|entity| {
+                entity.update(cx, |ws, cx| ws.request_window_close(window, cx))
+            })
         });
         vec![bounds_sub, activation_sub, focus_lost_sub]
     }

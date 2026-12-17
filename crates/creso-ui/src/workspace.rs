@@ -72,6 +72,7 @@ pub(crate) mod video_view;
 
 pub(crate) use image_viewer::{ImageViewMode, ImageViewerState};
 pub(crate) use tab_selection::TabBarUiState;
+pub(crate) use unsaved::plan::LeaveReason;
 
 use std::collections::HashMap;
 use std::path::PathBuf;

@@ -136,6 +136,36 @@ fn from_file_opens_images_without_reading_utf8() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+/// #370: renaming an open PNG to `.txt` must not turn its empty placeholder into text to save.
+#[test]
+fn renamed_raster_image_stays_a_viewer_without_text() -> Result<(), Box<dyn Error>> {
+    let dir = tempdir()?;
+    let path = dir.path().join("shot.png");
+    fs::write(
+        &path,
+        [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0x00],
+    )?;
+    let mut doc = Document::from_file(DocumentId::new(40), path)?;
+    for renamed in ["shot.txt", "shot.svg", "shot"] {
+        doc.rebind_path(dir.path().join(renamed));
+        assert_eq!(doc.kind(), FileKind::Image, "renamed to {renamed}");
+        assert!(doc.is_viewer_only() && !doc.can_edit_text() && !doc.is_svg());
+        doc.sync_content("placeholder");
+        assert_eq!(doc.text(), "");
+        assert!(!doc.is_dirty());
+    }
+
+    // An SVG keeps its editable source when renamed to a raster name.
+    let svg_path = dir.path().join("logo.svg");
+    fs::write(&svg_path, "<svg/>\n")?;
+    let mut svg = Document::from_file(DocumentId::new(41), svg_path)?;
+    svg.rebind_path(dir.path().join("logo.png"));
+    assert_eq!(svg.kind(), FileKind::Text);
+    assert!(svg.can_edit_text());
+    assert_eq!(svg.text(), "<svg/>\n");
+    Ok(())
+}
+
 #[test]
 fn from_file_loads_svg_source_for_code_view() -> Result<(), Box<dyn Error>> {
     let dir = tempdir()?;

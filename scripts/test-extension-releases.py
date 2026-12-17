@@ -8,6 +8,7 @@ import tempfile
 import unittest
 
 SCRIPT = Path(__file__).resolve().with_name("extensions-to-release.py")
+PROTOCOLS = ("extension", "session", "protocol")
 
 
 class Releases(unittest.TestCase):
@@ -22,14 +23,19 @@ class Releases(unittest.TestCase):
         self.manifest = self.root / "extensions/sample/extension.toml"
         self.manifest.parent.mkdir(parents=True)
         self.manifest.write_text('version = "1.0.9"\n')
-        self.sdk = self.root / "crates/creso-extension-api/lib.rs"
+        self.sdk = self.root / "crates/creso-extension-api/src/lib.rs"
         self.sdk.parent.mkdir(parents=True)
         self.sdk.write_text("original")
+        for name in PROTOCOLS:
+            self.protocol(name).write_text("//! Docs.\npub const VERSION: u32 = 1;\n")
         self.git("add", ".")
         tree = self.git("write-tree")
         # A tree object works as a diff base without a Git identity.
         self.ledger = self.root / "extensions/released.toml"
         self.ledger.write_text(f'sample = {{ version = "1.0.9", commit = "{tree}" }}\n')
+
+    def protocol(self, name):
+        return self.sdk.parent / f"{name}.rs"
 
     def command(self, *args, status=0):
         result = subprocess.run([sys.executable, "-I", SCRIPT, *args], cwd=self.root,
@@ -48,10 +54,14 @@ class Releases(unittest.TestCase):
         self.command("--check")
         self.assertEqual(self.command().stdout, "sample: 1.0.9 → 1.0.10\n")
 
-    def test_sdk(self):
+    def test_additive_sdk_change_does_not_require_bump(self):
         self.sdk.write_text("changed")
+        example = self.root / "crates/creso-extension-api/examples/demo.rs"
+        example.parent.mkdir(parents=True)
+        example.write_text("fn main() {}")
         self.git("add", "crates")
-        self.assertIn("sample: bump", self.command("--check", status=1).stderr)
+        self.command("--check")
+        self.assertEqual(self.command().stdout, "")
 
     def test_template_change_does_not_require_bump(self):
         template = self.root / "crates/creso-extension-api/template/Cargo.toml"
@@ -60,6 +70,25 @@ class Releases(unittest.TestCase):
         self.git("add", "crates")
         self.command("--check")
         self.assertEqual(self.command().stdout, "")
+
+    def test_protocol_bump_requires_bump(self):
+        for name in PROTOCOLS:
+            with self.subTest(name=name):
+                self.protocol(name).write_text("pub const VERSION: u32 = 2;\n")
+                self.assertIn("sample: bump", self.command("--check", status=1).stderr)
+                self.manifest.write_text('version = "1.0.10"\n')
+                self.command("--check")
+                self.protocol(name).write_text("pub const VERSION: u32 = 1;\n")
+                self.manifest.write_text('version = "1.0.9"\n')
+
+    def test_unreadable_protocol_version_fails(self):
+        self.protocol("session").write_text("pub const VERSION: u32 = TWO;\n")
+        self.assertIn("error: Cannot read `pub const VERSION: u32`",
+                      self.command("--check", status=2).stderr)
+
+    def test_lower_version_fails(self):
+        self.manifest.write_text('version = "1.0.8"\n')
+        self.assertIn("sample: bump", self.command("--check", status=1).stderr)
 
     def test_require_published(self):
         self.command("--require-published")

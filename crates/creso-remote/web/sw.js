@@ -1,4 +1,4 @@
-const CACHE_NAME = "creso-remote-v34";
+const CACHE_NAME = "creso-remote-v35";
 const STATIC_ASSETS = [
   "/",
   "/index.html",
@@ -9,6 +9,7 @@ const STATIC_ASSETS = [
   "/chat_choice.js",
   "/chat_scroll.js",
   "/host_theme.js",
+  "/images.js",
   "/markdown.js",
   "/pilot.js",
   "/restore.js",

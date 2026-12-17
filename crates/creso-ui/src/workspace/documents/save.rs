@@ -139,8 +139,13 @@ impl CresoWorkspace {
             return;
         }
         self.sync_editor_to_document(doc_id, cx);
-        // A video has no text buffer: Save As would write an empty file.
-        let Some(doc) = self.tabs.document(doc_id).filter(|doc| !doc.is_video()) else {
+        // Images and videos have no text buffer: Save As would write an empty file. An extension
+        // editor saves its own content.
+        let Some(doc) = self
+            .tabs
+            .document(doc_id)
+            .filter(|doc| doc.is_custom() || !doc.is_viewer_only())
+        else {
             return;
         };
         let suggested_name = doc.display_name();
@@ -205,7 +210,12 @@ impl CresoWorkspace {
         window: &Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let Some(doc) = self.tabs.document(doc_id) else {
+        // A viewer tab's empty placeholder is never file contents, whatever its name says.
+        let Some(doc) = self
+            .tabs
+            .document(doc_id)
+            .filter(|doc| !doc.is_viewer_only())
+        else {
             return;
         };
         if self.saves.running.contains(&doc_id) {

@@ -80,6 +80,7 @@ fn seed_chat(
         offers_steering: can_steer,
         can_steer,
         background_tasks: Vec::new(),
+        supports_images: None,
         usage: UsageSnapshot::default(),
     };
     bridge.sync_workspaces(BTreeMap::from([(

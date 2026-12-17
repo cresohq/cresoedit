@@ -79,7 +79,7 @@ impl PdfEditor {
             self.view_page.saturating_sub(SELECTION_PAGES)..=self.view_page + SELECTION_PAGES;
         let (start, end) = selection.ordered();
         let wanted = |page: usize| near.contains(&page) || page == start.page || page == end.page;
-        let mut pages = self.selection_texts(selection, wanted);
+        let mut pages = self.selection_texts(selection, wanted, |_| {});
         pages.sort_unstable_by_key(|(page, _, _)| page.abs_diff(self.view_page));
         for (page, range, chars) in pages {
             if shapes.len() >= MAX_OVERLAYS {

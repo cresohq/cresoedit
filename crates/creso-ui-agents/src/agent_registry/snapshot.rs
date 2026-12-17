@@ -472,6 +472,7 @@ fn session_to_chat_detail(
         offers_steering: st.offers_steering(),
         can_steer: st.can_steer(),
         background_tasks,
+        supports_images: st.supports_images,
         usage: st.usage.clone(),
     }
 }

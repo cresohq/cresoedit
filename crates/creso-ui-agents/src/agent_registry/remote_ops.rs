@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use creso_agents::{LocalSessionId, PromptQueue};
 use creso_remote::{
     ArchiveRestoreReply, EditQueuedPromptRequest, GitOverviewDto, QueuedPromptEditError,
-    RemoteCommand, SchedulePromptError, git_overview_from_summary,
+    RemoteCommand, SchedulePromptError, SendPromptError, git_overview_from_summary,
 };
 use gpui_kit::{App, BorrowAppContext};
 use tracing::warn;
@@ -37,6 +37,9 @@ impl AgentRegistry {
                 } => {
                     reply.respond(Err(String::from("Workspace not found.")));
                 }
+                RemoteCommand::SendPrompt {
+                    reply: Some(reply), ..
+                } => reply.respond(Err(SendPromptError::Missing)),
                 _ => warn!(workspace_id = %ws_id, "Remote command targeted unknown workspace"),
             }
             return;
@@ -48,8 +51,12 @@ impl AgentRegistry {
     fn dispatch_remote_command(cwd: &Path, cmd: RemoteCommand, cx: &mut App) {
         match cmd {
             RemoteCommand::SendPrompt {
-                chat_id, prompt, ..
-            } => Self::handle_remote_send_prompt(cwd, &chat_id, &prompt, cx),
+                chat_id,
+                prompt,
+                images,
+                reply,
+                ..
+            } => Self::handle_remote_prompt_with_images(cwd, &chat_id, &prompt, images, reply, cx),
             cmd @ (RemoteCommand::EditQueuedPrompt { .. }
             | RemoteCommand::RemoveQueuedPrompt { .. }
             | RemoteCommand::SendQueuedPromptNow { .. }
@@ -292,52 +299,6 @@ impl AgentRegistry {
             }
         });
         Self::notify_workspace_windows(&canonical, cx);
-    }
-
-    /// Sends `prompt` to the chat `chat_id` in `cwd`: reconnects it if parked, queues the prompt
-    /// while it is busy, and sends it right away otherwise.
-    pub fn handle_remote_send_prompt(cwd: &Path, chat_id: &str, prompt: &str, cx: &mut App) {
-        let trimmed = prompt.trim();
-        if trimmed.is_empty() {
-            return;
-        }
-        let Some(local_id) = Self::find_local_id_by_chat_id(cwd, chat_id, cx) else {
-            return;
-        };
-        let live_id = Self::ensure_session_connected(cwd, local_id, cx);
-        let (connected, is_busy, has_plan) = cx
-            .global::<Self>()
-            .workspaces
-            .get(cwd)
-            .and_then(|rt| rt.session(live_id))
-            .map_or((false, false, false), |s| {
-                (
-                    s.hub_connected,
-                    s.run_state.is_busy(),
-                    s.pending_plan.is_some(),
-                )
-            });
-        if has_plan {
-            let _ = Self::respond_plan(cwd, live_id, false, None, cx);
-        }
-        if !connected {
-            return;
-        }
-        if is_busy {
-            cx.update_global::<Self, _>(|reg, _| {
-                if let Some(rt) = reg.workspaces.get_mut(cwd)
-                    && let Some(s) = rt.session_mut(live_id)
-                {
-                    let id = s.prompt_queue.enqueue(trimmed.to_owned(), Vec::new());
-                    if s.full_auto && s.automatic_prompt.is_none() {
-                        s.automatic_prompt = Some(id);
-                    }
-                }
-            });
-            Self::notify_workspace_windows(cwd, cx);
-        } else {
-            let _ = Self::dispatch_prompt_now(cwd, live_id, trimmed, &[], cx);
-        }
     }
 
     /// Triggers a Git status refresh: delegates to an open window when one exists, otherwise runs

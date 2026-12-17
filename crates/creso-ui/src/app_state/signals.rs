@@ -32,7 +32,7 @@ pub(crate) fn quit_on_termination_signals(cx: &App) {
             received += 1;
             info!(?signal, "Quitting on termination signal");
             if received == 1 {
-                cx.update(super::quit::quit_after_saves);
+                cx.update(|cx| super::quit::quit_after_saves(false, cx));
             } else {
                 cx.update(|cx| cx.quit());
             }

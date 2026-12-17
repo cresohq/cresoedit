@@ -22,9 +22,14 @@ announcement start with these bullets.
 - Project Replace All respects project boundaries, filters, and ignore rules in open tabs.
 - Grabbing the minimap near the end of a file no longer jumps upward. Syntax colors update across blank lines after multiline edits.
 - Retrying a failed transcription model removal now repeats the removal.
+- Closing a window, quitting, or switching projects asks whether to save or discard unsaved PDF and extension-document edits instead of silently losing them.
+- Saving an open image or video after renaming it in the Explorer (for example to `.txt`) no longer empties the file.
+- Renaming or moving an open PDF in the Explorer keeps its unsaved edits and conflict protection, and reloading it after a change on disk no longer fails.
+- PDF Viewer: Highlight reports an error instead of silently leaving out a page whose text cannot be read.
 
 ### Agents
 
+- Remote Companion: attach or paste images in a chat from your phone. Large photos are scaled down automatically, and images show as thumbnails in the chat timeline.
 - Improved: When undoing an agent turn's file changes hits conflicts, CresoEdit now shows a scrollable modal with an **Open Local History** action on each skipped file and returns to the modal after closing or restoring so you can step through multiple conflicted files without losing the list.
 - Improved: Creso Pilot runs the project's full checks once, after its own review.
 - Fixed: Continue after usage limit now recognizes Google Antigravity individual-quota notices with leading warning markers and compact countdowns (such as `5h31m51s`).

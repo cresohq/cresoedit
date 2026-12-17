@@ -142,7 +142,7 @@ impl CresoWorkspace {
         self.toggle_autosave(cx);
     }
 
-    fn tab_content(&self, doc: &Document) -> TabContent {
+    pub(super) fn tab_content(&self, doc: &Document) -> TabContent {
         if self.markdown_previews.contains_key(&doc.id()) {
             TabContent::Preview
         } else if self.extensions.has_document(doc.id()) {
@@ -197,7 +197,7 @@ impl CresoWorkspace {
 
     /// Takes every editor's latest text into its document, also edits whose change event has
     /// not arrived yet, and marks backed-up buffers that changed this way.
-    fn sync_editors_for_backup(&mut self, cx: &App) {
+    pub(super) fn sync_editors_for_backup(&mut self, cx: &App) {
         let pending: Vec<DocumentId> = self
             .editors
             .iter()

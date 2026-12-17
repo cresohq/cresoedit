@@ -207,8 +207,19 @@ impl PdfEditor {
         let Some(selection) = self.selection.filter(|selection| !selection.is_empty()) else {
             return Effect::default();
         };
-        let marks: Vec<(u32, Vec<[f32; 4]>)> = self
-            .selection_texts(selection, |_| true)
+        // A page that cannot be read fails the whole highlight instead of leaving a gap in it.
+        let mut failure = None;
+        let pages = self.selection_texts(
+            selection,
+            |_| true,
+            |error| {
+                failure.get_or_insert(error);
+            },
+        );
+        if let Some(error) = failure {
+            return message(&format!("Could not highlight the selection: {error}"));
+        }
+        let marks: Vec<(u32, Vec<[f32; 4]>)> = pages
             .into_iter()
             .filter_map(|(page, range, chars)| {
                 let source = self.edits.pages().get(page)?.source;

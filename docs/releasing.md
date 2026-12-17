@@ -37,6 +37,12 @@ Publish every listed extension for all platforms first using **Publish Extension
 `cresohq/cresoedit-addons` with the reviewed source commit. The new app may no longer run
 older packages. Pull the resulting commits and repeat the command until it exits successfully
 with an empty list. If the check reports changed sources, bump the package version first.
+
+An extension needs a new version (and so a publish) only when files in its own
+`extensions/<name>/` folder changed since its recorded commit, when `extension::VERSION`,
+`session::VERSION`, or `protocol::VERSION` in `crates/creso-extension-api` went up, or when
+someone bumped its version on purpose (for example to ship an SDK bug fix). Additive SDK
+changes that keep every protocol version do not force a rebuild of the first-party extensions.
 `./scripts/prepare-macos-release.sh` refuses to build while the release commit lists any
 extension, and so do the **Linux Packages** workflow for a release tag and the **Sparkle Update
 Feed** workflow before it publishes the feed.

@@ -6,6 +6,7 @@ mod background;
 mod device;
 mod host_theme;
 mod new_chat;
+mod prompt;
 mod queue;
 mod schedule;
 
@@ -13,8 +14,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use creso_agents::{
-    AgentPlan, AgentRunState, ChatMessage, ConfigOption, ModelInfo, PermissionRequest, ProviderId,
-    UsageSnapshot,
+    AgentPlan, AgentRunState, AttachedImage, ChatMessage, ConfigOption, ModelInfo,
+    PermissionRequest, ProviderId, UsageSnapshot,
 };
 use creso_pilot::PilotThinking;
 use serde::{Deserialize, Serialize};
@@ -28,9 +29,11 @@ pub use host_theme::{HostThemeDto, ThemeListResponse, is_hex_color};
 pub use new_chat::{
     CreateChatRequest, ModelOptionDto, ProviderModelsDto, ProviderModelsReply, ThinkingOptionDto,
 };
+pub(crate) use prompt::{PROMPT_BODY_LIMIT, normalize_prompt_images};
+pub use prompt::{SendPromptError, SendPromptReply, SendPromptRequest};
 pub use queue::{
     EditQueuedPromptRequest, QueuedPromptDto, QueuedPromptEditError, QueuedPromptEditReply,
-    ScheduledPromptDto, SendPromptRequest,
+    ScheduledPromptDto,
 };
 pub use schedule::{SchedulePromptError, SchedulePromptReply, SchedulePromptRequest};
 
@@ -246,6 +249,9 @@ pub struct ChatDetailDto {
     /// Background tasks the agent still runs, in the order they started.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub background_tasks: Vec<BackgroundTaskDto>,
+    /// Whether the chat's agent accepts images (`None` until the agent reports it).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supports_images: Option<bool>,
     /// Token/quota usage snapshot.
     pub usage: UsageSnapshot,
 }
@@ -480,8 +486,12 @@ pub enum RemoteCommand {
         workspace_id: String,
         /// Target chat ID.
         chat_id: String,
-        /// Prompt text.
+        /// Prompt text, possibly empty when images are attached.
         prompt: String,
+        /// Images validated and normalized off the UI thread (empty for text-only prompts).
+        images: Vec<AttachedImage>,
+        /// Pending HTTP response for prompts with images, so the phone can show a rejection.
+        reply: Option<SendPromptReply>,
     },
     /// Stops the active turn if needed and dispatches a selected queued prompt.
     SendQueuedPromptNow {
