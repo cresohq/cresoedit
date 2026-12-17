@@ -3765,7 +3765,7 @@ mod link_hover_tests {
 }
 
 #[cfg(test)]
-mod uniform_list_tests {
+pub(crate) mod uniform_list_tests {
     use gpui::{
         AppContext as _, Context, Entity, IntoElement, ParentElement as _, Pixels, Render,
         Styled as _, TestAppContext, Window, div, prelude::FluentBuilder as _, px, relative,
@@ -3821,6 +3821,19 @@ mod uniform_list_tests {
         static EARLY_WRAPS: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
         static PAINTED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
         static RECORDING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+        /// CresoEdit patch (#502): every painted line and whether it
+        /// wrapped, while [`record_painted_lines`] runs.
+        static LINES: std::cell::RefCell<Option<Vec<(String, bool)>>> = const { std::cell::RefCell::new(None) };
+    }
+
+    /// Runs `f` and returns the text of every line painted meanwhile, with
+    /// whether it wrapped onto more than one row.
+    pub(crate) fn record_painted_lines(f: impl FnOnce()) -> Vec<(String, bool)> {
+        let recording = RECORDING.replace(true);
+        LINES.set(Some(Vec::new()));
+        f();
+        RECORDING.set(recording);
+        LINES.take().unwrap_or_default()
     }
 
     pub(super) fn record_paint(
@@ -3833,6 +3846,11 @@ mod uniform_list_tests {
         }
         PAINTED.set(PAINTED.get() + 1);
         for line in layout.line_layouts() {
+            LINES.with_borrow_mut(|lines| {
+                if let Some(lines) = lines {
+                    lines.push((text.to_string(), !line.wrap_boundaries.is_empty()));
+                }
+            });
             let early_wrap = !line.wrap_boundaries.is_empty()
                 && line.unwrapped_layout.width <= bounds.size.width;
             let other_width = line

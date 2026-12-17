@@ -3762,18 +3762,54 @@ struct TableColumn {
     divider: f32,
 }
 
-/// Horizontal padding of a table cell: `px_3` unless `style.table_cell`
-/// sets it.
-fn table_cell_padding_x(style: &TextViewStyle, rem_size: Pixels) -> f32 {
+// CresoEdit patch: the cell padding follows `rem_size` and device-pixel
+// rounding, and the column width keeps a device pixel of slack (#502).
+
+/// Horizontal padding of a table cell: `px_3` (`rems(0.75)` per side) unless
+/// `style.table_cell` sets it. Layout rounds authored padding to device
+/// pixels, so each side is rounded up to one here: the measured column then
+/// never leaves its text less room than the cell draws around it.
+fn table_cell_padding_x(style: &TextViewStyle, rem_size: Pixels, scale_factor: f32) -> f32 {
     let padding = &style.table_cell().padding;
-    let side = |length: Option<DefiniteLength>| match length {
-        Some(DefiniteLength::Absolute(length)) => f32::from(length.to_pixels(rem_size)),
-        _ => CELL_PAD_PX / 2.,
+    let side = |length: Option<DefiniteLength>| {
+        let length = match length {
+            Some(DefiniteLength::Absolute(length)) => length,
+            _ => rems(CELL_PAD_REMS).into(),
+        };
+        device_ceil(f32::from(length.to_pixels(rem_size)), scale_factor)
     };
     side(padding.left) + side(padding.right)
 }
 
-const CELL_PAD_PX: f32 = 24.0; // px_3 horizontal padding
+/// `width` rounded up to a whole device pixel.
+fn device_ceil(width: f32, scale_factor: f32) -> f32 {
+    if scale_factor > 0. {
+        (width * scale_factor).ceil() / scale_factor
+    } else {
+        width.ceil()
+    }
+}
+
+/// The border-box width (divider excluded) that keeps a cell's widest
+/// line on one line. `measured` is a width from [`measure_table_columns`]:
+/// the content width plus [`CELL_PAD_PX`] and the divider. The content is
+/// rounded up to a device pixel and given one more, so the subpixel residue
+/// of flex layout and edge snapping cannot push it below its own width.
+fn table_column_max_width(measured: f32, divider: f32, padding_x: f32, scale_factor: f32) -> f32 {
+    let content = (measured - CELL_PAD_PX - divider).max(0.);
+    let slack = if scale_factor > 0. {
+        1. / scale_factor
+    } else {
+        1.
+    };
+    device_ceil(content, scale_factor) + slack + padding_x
+}
+
+/// `px_3`, the cell padding on each side.
+const CELL_PAD_REMS: f32 = 0.75;
+/// The padding column measurements are stored with (`px_3` at a 16 px rem);
+/// [`table_column_max_width`] swaps it for the padding the cell draws.
+const CELL_PAD_PX: f32 = 24.0;
 const CELL_MIN_PX: f32 = 48.0;
 const CELL_BORDER_PX: f32 = 1.0; // border_r_1 drawn by every column but the last
 
@@ -4453,18 +4489,23 @@ impl BlockNode {
         let nowrap = style.table_cell().text.white_space == Some(WhiteSpace::Nowrap);
         let rem_size = window.rem_size();
         let wrap_min_px = f32::from(rems(4.).to_pixels(rem_size));
-        // Widths were measured with the default cell padding.
-        let padding_delta = table_cell_padding_x(style, rem_size) - CELL_PAD_PX;
         // Lengths are rounded to device pixels for layout. Round the content
         // widths up, or a column can lose the fraction of a pixel that keeps
         // its text on one line.
         let scale_factor = window.scale_factor();
-        let device_ceil = |width: f32| (width * scale_factor).ceil() / scale_factor;
+        let padding_x = table_cell_padding_x(style, rem_size, scale_factor);
+        let device_ceil = |width: f32| device_ceil(width, scale_factor);
         let columns: Vec<TableColumn> = col_w
             .iter()
             .enumerate()
             .map(|(ix, &w)| {
-                let w = w + padding_delta;
+                let divider = if ix + 1 < col_count {
+                    CELL_BORDER_PX
+                } else {
+                    0.
+                };
+                // Widths were measured with the default cell padding.
+                let w = table_column_max_width(w, divider, padding_x, scale_factor) + divider;
                 let floor = if scroll && nowrap {
                     w
                 } else if scroll {
@@ -4473,11 +4514,6 @@ impl BlockNode {
                         .min(w)
                 } else {
                     w.min(wrap_min_px)
-                };
-                let divider = if ix + 1 < col_count {
-                    CELL_BORDER_PX
-                } else {
-                    0.
                 };
                 let max = device_ceil(w - divider);
                 TableColumn {
@@ -5022,6 +5058,10 @@ impl BlockNode {
         }
     }
 }
+
+// CresoEdit patch (#502).
+#[cfg(test)]
+mod table_fit_tests;
 
 #[cfg(test)]
 mod tests {
