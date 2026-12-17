@@ -445,7 +445,7 @@ impl CresoWorkspace {
             _subscription: subscription,
         });
 
-        self.scroll_explorer_to_prompt(placement.index);
+        self.scroll_explorer_to_prompt(placement.index, window);
         cx.notify();
 
         // Let the opening key event finish before focusing the inline input.

@@ -22,7 +22,7 @@ pub(crate) use view::SidebarView;
 mod clipboard;
 mod prompt_placement;
 
-pub(crate) use prompt_placement::inline_prompt_placement;
+pub(crate) use prompt_placement::{InlinePromptPlacement, inline_prompt_placement};
 
 /// What toggling a sidebar panel (`Projects`, `Git`, `Outline`) should do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

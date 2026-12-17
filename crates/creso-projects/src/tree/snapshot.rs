@@ -7,6 +7,7 @@ use super::{
     canonicalize_root, create_symlink, entry_exists, resolve_destination_entry, resolve_entry,
 };
 use crate::ProjectError;
+use crate::error::SnapshotLimit;
 
 /// Maximum total bytes captured in memory for a single sidebar undo snapshot (16 MiB).
 const MAX_SNAPSHOT_BYTES: usize = 16 * 1024 * 1024;
@@ -67,9 +68,31 @@ pub fn snapshot_entry(
     target: &Path,
     project_root: &Path,
 ) -> Result<Option<FsSnapshot>, ProjectError> {
+    match capture_entry(target, project_root) {
+        Err(ProjectError::SnapshotUnavailable { .. }) => Ok(None),
+        other => other,
+    }
+}
+
+/// Like [`snapshot_entry`], but reports why an existing entry cannot be captured instead of
+/// returning `Ok(None)` for it. Returns `Ok(None)` only when `target` does not exist.
+///
+/// # Errors
+///
+/// Returns [`ProjectError::SnapshotUnavailable`] when `target` exists but cannot be kept in
+/// memory (remote project, over the byte cap, unsupported file type), plus the errors of
+/// [`snapshot_entry`].
+pub fn capture_entry(
+    target: &Path,
+    project_root: &Path,
+) -> Result<Option<FsSnapshot>, ProjectError> {
+    let unavailable = |reason| ProjectError::SnapshotUnavailable {
+        path: target.to_path_buf(),
+        reason,
+    };
     if creso_ssh::is_remote(project_root) {
         // Deleting on a host cannot be undone from a local snapshot.
-        return Ok(None);
+        return Err(unavailable(SnapshotLimit::RemoteProject));
     }
     if !entry_exists(target) {
         return Ok(None);
@@ -77,22 +100,101 @@ pub fn snapshot_entry(
     let canonical_root = canonicalize_root(project_root);
     let resolved_target = resolve_entry(target, &canonical_root)?;
     let mut remaining = MAX_SNAPSHOT_BYTES;
-    snapshot_recursive(&resolved_target, &mut remaining)
+    snapshot_recursive(&resolved_target, &mut remaining)?
+        .map(Some)
+        .map_err(unavailable)
 }
 
+/// Removes `paths` (in reverse order) for an Undo of their creation and returns the snapshots
+/// that redo it, in the order they were removed.
+///
+/// Every existing entry is captured before anything is removed: if one cannot be captured,
+/// nothing is removed. If a removal fails, whatever was already removed is restored (a folder
+/// that was only partly removed gets its missing contents back). Remote projects are refused
+/// with [`SnapshotLimit::RemoteProject`], since nothing on a host is captured locally. Missing
+/// paths are skipped, and so are paths inside another path of the batch (the outer snapshot
+/// already holds them).
+///
+/// # Errors
+///
+/// Returns [`ProjectError::SnapshotUnavailable`] when an entry cannot be captured, or the error
+/// of the failed capture or removal.
+pub fn delete_entries_with_snapshots(
+    paths: &[PathBuf],
+    project_root: &Path,
+) -> Result<Vec<FsSnapshot>, ProjectError> {
+    if creso_ssh::is_remote(project_root) {
+        let path = paths.first().cloned().unwrap_or_default();
+        return Err(ProjectError::SnapshotUnavailable {
+            path,
+            reason: SnapshotLimit::RemoteProject,
+        });
+    }
+    let roots = outermost_paths(paths);
+    let mut snapshots = Vec::with_capacity(roots.len());
+    for path in roots.into_iter().rev() {
+        if let Some(snapshot) = capture_entry(path, project_root)? {
+            snapshots.push(snapshot);
+        }
+    }
+    for (removed, snapshot) in snapshots.iter().enumerate() {
+        if let Err(err) = super::delete_entry(snapshot.path(), project_root) {
+            // The failed entry may be partly removed: put back what is missing, then the
+            // entries removed before it.
+            for restored in snapshots.iter().take(removed.saturating_add(1)).rev() {
+                if let Err(restore_err) = restore_missing(restored, project_root) {
+                    tracing::error!(
+                        path = %restored.path().display(),
+                        "could not restore entry after a failed Undo: {restore_err}"
+                    );
+                }
+            }
+            return Err(err);
+        }
+    }
+    Ok(snapshots)
+}
+
+/// `paths` without duplicates and without paths nested inside another one, in their order.
+fn outermost_paths(paths: &[PathBuf]) -> Vec<&PathBuf> {
+    // Sorted by components, a path's descendants (and duplicates) directly follow it.
+    let mut order: Vec<usize> = (0..paths.len()).collect();
+    order.sort_by(|&a, &b| paths.get(a).cmp(&paths.get(b)));
+    let mut keep = vec![false; paths.len()];
+    let mut outer: Option<&PathBuf> = None;
+    for index in order {
+        let Some(path) = paths.get(index) else {
+            continue;
+        };
+        if outer.is_some_and(|outer| path.starts_with(outer)) {
+            continue;
+        }
+        outer = Some(path);
+        if let Some(slot) = keep.get_mut(index) {
+            *slot = true;
+        }
+    }
+    paths
+        .iter()
+        .zip(keep)
+        .filter_map(|(path, keep)| keep.then_some(path))
+        .collect()
+}
+
+/// Captures `path`, or the reason it cannot be kept in memory.
 fn snapshot_recursive(
     path: &Path,
     remaining: &mut usize,
-) -> Result<Option<FsSnapshot>, ProjectError> {
+) -> Result<Result<FsSnapshot, SnapshotLimit>, ProjectError> {
     let meta = fs::symlink_metadata(path)?;
     if meta.file_type().is_symlink() {
         let target = fs::read_link(path)?;
         let len = target.as_os_str().len();
         if len > *remaining {
-            return Ok(None);
+            return Ok(Err(SnapshotLimit::TooLarge));
         }
         *remaining = remaining.saturating_sub(len);
-        return Ok(Some(FsSnapshot::Symlink {
+        return Ok(Ok(FsSnapshot::Symlink {
             path: path.to_path_buf(),
             target,
         }));
@@ -100,11 +202,14 @@ fn snapshot_recursive(
     if meta.is_file() {
         let len = usize::try_from(meta.len()).unwrap_or(usize::MAX);
         if len > *remaining {
-            return Ok(None);
+            return Ok(Err(SnapshotLimit::TooLarge));
         }
         let bytes = fs::read(path)?;
+        if bytes.len() > *remaining {
+            return Ok(Err(SnapshotLimit::TooLarge));
+        }
         *remaining = remaining.saturating_sub(bytes.len());
-        return Ok(Some(FsSnapshot::File {
+        return Ok(Ok(FsSnapshot::File {
             path: path.to_path_buf(),
             bytes,
             permissions: Some(meta.permissions()),
@@ -114,18 +219,18 @@ fn snapshot_recursive(
         let mut children = Vec::new();
         for entry in fs::read_dir(path)? {
             let entry = entry?;
-            let Some(child) = snapshot_recursive(&entry.path(), remaining)? else {
-                return Ok(None);
-            };
-            children.push(child);
+            match snapshot_recursive(&entry.path(), remaining)? {
+                Ok(child) => children.push(child),
+                Err(limit) => return Ok(Err(limit)),
+            }
         }
-        return Ok(Some(FsSnapshot::Dir {
+        return Ok(Ok(FsSnapshot::Dir {
             path: path.to_path_buf(),
             children,
             permissions: Some(meta.permissions()),
         }));
     }
-    Ok(None)
+    Ok(Err(SnapshotLimit::UnsupportedType))
 }
 
 /// Restores a previously captured [`FsSnapshot`] back to disk strictly inside `project_root`.
@@ -205,6 +310,37 @@ fn resolve_snapshot_paths<'a>(
                 permissions: permissions.as_ref(),
             })
         }
+    }
+}
+
+/// Like [`restore_snapshot`], but fills in only what is missing below an entry that may still
+/// partly exist, without overwriting anything.
+fn restore_missing(snapshot: &FsSnapshot, project_root: &Path) -> Result<(), ProjectError> {
+    let canonical_root = canonicalize_root(project_root);
+    let resolved = resolve_snapshot_paths(snapshot, &canonical_root)?;
+    restore_missing_recursive(&resolved, &canonical_root)
+}
+
+fn restore_missing_recursive(
+    snapshot: &ResolvedSnapshot<'_>,
+    canonical_root: &Path,
+) -> Result<(), ProjectError> {
+    match snapshot {
+        ResolvedSnapshot::Dir {
+            path,
+            children,
+            permissions,
+        } if entry_exists(path) => {
+            for child in children {
+                restore_missing_recursive(child, canonical_root)?;
+            }
+            if let Some(permissions) = permissions {
+                fs::set_permissions(path, (*permissions).clone())?;
+            }
+            Ok(())
+        }
+        _ if entry_exists(snapshot.path()) => Ok(()),
+        _ => restore_recursive(snapshot, canonical_root),
     }
 }
 

@@ -4,6 +4,7 @@
 //! that changes none of it (a status message, a Git refresh, typing in an editor) leaves the
 //! Explorer alone. The rows are shared with the workspace and compared by pointer.
 
+use std::cell::OnceCell;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -26,6 +27,9 @@ pub(crate) struct ExplorerModel {
     /// Whether dragged entries slide from their rows into the card stack.
     pub(super) animate_drags: bool,
     pub(super) selected: HashSet<PathBuf>,
+    /// The sorted selection a drag of a selected row carries, built on first use and shared by
+    /// every selected row (and every clone of this model) until the selection changes.
+    drag_selection: Rc<OnceCell<Arc<[PathBuf]>>>,
     pub(super) focused: Option<PathBuf>,
     /// The open editor's file, as the Explorer names it.
     pub(super) active: Option<PathBuf>,
@@ -97,6 +101,7 @@ impl ExplorerModel {
             show_ignored: !ws.config.explorer_respect_gitignore,
             animate_drags: ws.config.explorer_animate_drags,
             selected: explorer.selected_tree_paths.clone(),
+            drag_selection: Rc::default(),
             focused: explorer.focused_tree_path.clone(),
             active,
             prompt: ws
@@ -141,8 +146,8 @@ impl ExplorerModel {
     }
 
     /// The paths a drag of `path` carries: the whole selection when it is part of it.
-    pub(super) fn drag_paths(&self, path: &Path, is_selected: bool) -> Vec<PathBuf> {
-        drag_paths(&self.selected, path, is_selected)
+    pub(super) fn drag_paths(&self, path: &Path, is_selected: bool) -> Arc<[PathBuf]> {
+        drag_paths(&self.selected, &self.drag_selection, path, is_selected)
     }
 
     pub(super) fn delete_prompt(&self) -> Option<String> {
@@ -171,13 +176,22 @@ fn row_state(
     }
 }
 
-fn drag_paths(selection: &HashSet<PathBuf>, path: &Path, is_selected: bool) -> Vec<PathBuf> {
+/// The drag payload of one row. A selected row in a multi-selection shares the sorted selection
+/// in `sorted`, so rendering many selected rows sorts and copies the selection once.
+fn drag_paths(
+    selection: &HashSet<PathBuf>,
+    sorted: &OnceCell<Arc<[PathBuf]>>,
+    path: &Path,
+    is_selected: bool,
+) -> Arc<[PathBuf]> {
     if is_selected && selection.len() > 1 {
-        let mut multi: Vec<PathBuf> = selection.iter().cloned().collect();
-        multi.sort();
-        return multi;
+        return Arc::clone(sorted.get_or_init(|| {
+            let mut multi: Vec<PathBuf> = selection.iter().cloned().collect();
+            multi.sort_unstable();
+            multi.into()
+        }));
     }
-    vec![path.to_path_buf()]
+    Arc::from([path.to_path_buf()])
 }
 
 fn delete_prompt(pending: &[PathBuf]) -> Option<String> {

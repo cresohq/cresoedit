@@ -11,6 +11,7 @@ mod files_view;
 mod indent;
 mod outline_tree;
 mod outline_view;
+mod prompt_window;
 
 pub(crate) use explorer_model::ExplorerModel;
 pub(crate) use files_view::FilesView;
@@ -18,6 +19,7 @@ pub(crate) use outline_view::{OutlineSource, OutlineStatus, OutlineView};
 
 pub(crate) use indent::depth_indent_rems;
 use indent::indent_guide_rems;
+pub(crate) use prompt_window::{reveal_scroll_top, tree_row_height};
 
 use gpui_kit::{Context, Div, ParentElement, Styled, div, px};
 

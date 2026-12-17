@@ -69,7 +69,7 @@ impl AgentPanelView {
             .child(div().absolute().child(self.clock.clone()))
             .on_drop::<DraggedSidebarFiles>(self.workspace_listener(
                 |this, drag: &DraggedSidebarFiles, window, cx| {
-                    this.attach_dropped_paths_to_agent(drag.paths.clone(), window, cx);
+                    this.attach_dropped_paths_to_agent(drag.paths.to_vec(), window, cx);
                 },
             ))
             .on_drop::<DraggedEditorTab>(self.workspace_listener(

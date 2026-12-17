@@ -1,6 +1,8 @@
 use super::super::{MAX_SIDEBAR_UNDO_HISTORY, SidebarUndoOp};
 use super::CresoWorkspace;
-use creso_projects::{delete_entry, move_entry_exact, restore_snapshot, snapshot_entry};
+use creso_projects::{
+    ProjectError, SnapshotLimit, delete_entries_with_snapshots, move_entry_exact, restore_snapshot,
+};
 use gpui_kit::component::input::{Redo, Undo};
 use gpui_kit::{Context, Window};
 use std::path::{Path, PathBuf};
@@ -61,10 +63,19 @@ impl CresoWorkspace {
                     });
                     cx.notify();
                 }
-                Err(err) => {
+                Err(failure) => {
+                    // The disk was left (or put back) as it was: keep the step to try again.
+                    if let Some(op) = failure.retry {
+                        if is_undo {
+                            ws.explorer.undo_stack.push(op);
+                        } else {
+                            ws.explorer.redo_stack.push(op);
+                        }
+                    }
                     ws.set_error(format!(
-                        "{} failed: {err}",
-                        if is_undo { "Undo" } else { "Redo" }
+                        "{} failed: {}",
+                        if is_undo { "Undo" } else { "Redo" },
+                        failure.error
                     ));
                     cx.notify();
                 }
@@ -80,15 +91,23 @@ struct SidebarHistoryOutcome {
     message: String,
 }
 
+/// A failed history step, with the step itself when the disk was left unchanged.
+struct SidebarHistoryFailure {
+    error: ProjectError,
+    retry: Option<SidebarUndoOp>,
+}
+
+impl From<ProjectError> for Box<SidebarHistoryFailure> {
+    fn from(error: ProjectError) -> Self {
+        Self::new(SidebarHistoryFailure { error, retry: None })
+    }
+}
+
 /// Executes the inverse of a recorded sidebar filesystem operation off the UI thread.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "only called from background executor tasks or worker threads"
-)]
 fn execute_sidebar_history_op(
     op: SidebarUndoOp,
     root: &Path,
-) -> Result<SidebarHistoryOutcome, creso_projects::ProjectError> {
+) -> Result<SidebarHistoryOutcome, Box<SidebarHistoryFailure>> {
     match op {
         SidebarUndoOp::Moved(pairs) => {
             let mut rebinds = Vec::new();
@@ -111,15 +130,22 @@ fn execute_sidebar_history_op(
             })
         }
         SidebarUndoOp::Created(paths) => {
-            let mut snapshots = Vec::new();
-            for path in paths.into_iter().rev() {
-                if std::fs::symlink_metadata(&path).is_ok() {
-                    if let Ok(Some(snap)) = snapshot_entry(&path, root) {
-                        snapshots.push(snap);
-                    }
-                    delete_entry(&path, root)?;
+            // Captures every entry before removing any, so nothing is lost without a Redo.
+            let snapshots = match delete_entries_with_snapshots(&paths, root) {
+                Ok(snapshots) => snapshots,
+                Err(error) => {
+                    // A remote step can never succeed: drop it so older steps stay reachable.
+                    let retry = (!matches!(
+                        error,
+                        ProjectError::SnapshotUnavailable {
+                            reason: SnapshotLimit::RemoteProject,
+                            ..
+                        }
+                    ))
+                    .then_some(SidebarUndoOp::Created(paths));
+                    return Err(Box::new(SidebarHistoryFailure { error, retry }));
                 }
-            }
+            };
             let message = if snapshots.len() == 1 {
                 String::from("creation")
             } else {

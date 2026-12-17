@@ -95,7 +95,7 @@ impl CresoWorkspace {
                         .filter(|h| h.pane_id == pane_id)
                         .map_or(DropZone::Center, |h| h.zone);
                     this.tab_bar.drag_hover = None;
-                    Self::handle_sidebar_files_drop(pane_id, zone, drag.paths.clone(), window, cx);
+                    Self::handle_sidebar_files_drop(pane_id, zone, drag.paths.to_vec(), window, cx);
                 },
             ))
             .on_drop::<DraggedEditorTab>(cx.listener(
@@ -283,7 +283,7 @@ impl CresoWorkspace {
                 Self::handle_sidebar_files_drop(
                     pane_id,
                     DropZone::Center,
-                    drag.paths.clone(),
+                    drag.paths.to_vec(),
                     window,
                     cx,
                 );
