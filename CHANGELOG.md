@@ -10,6 +10,7 @@ announcement start with these bullets.
 
 ### Fixes
 
+- Markdown links to addresses such as `https://www.example.com` stay clickable in agent chats.
 - Narrow Markdown table columns, such as issue numbers like **#157** or short numbers and headers in the agent chat, stay on one line instead of breaking mid-number, also at zoom levels other than 100%.
 
 ## 3.4.0

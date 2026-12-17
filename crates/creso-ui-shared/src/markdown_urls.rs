@@ -42,12 +42,17 @@ fn linkify_inline_line(line: &str, out: &mut String) {
         }
         if !in_code
             && let Some(rest) = line.get(i..)
-            && !matches!(
-                i.checked_sub(1).and_then(|p| bytes.get(p)),
-                Some(b'<' | b'(' | b'"' | b'\'' | b'=')
-            )
             && let Some((kind, url)) = scan_bare_url(rest)
         {
+            // Consume protected URLs whole so the www. inside https://www. isn't linked again.
+            if matches!(
+                i.checked_sub(1).and_then(|p| bytes.get(p)),
+                Some(b'<' | b'(' | b'"' | b'\'' | b'=')
+            ) {
+                out.push_str(url);
+                i += url.len();
+                continue;
+            }
             match kind {
                 BareUrlKind::Http => {
                     out.push('<');
@@ -77,6 +82,15 @@ fn linkify_inline_line(line: &str, out: &mut String) {
 #[cfg(test)]
 mod tests {
     use super::linkify_markdown_urls;
+
+    #[test]
+    fn preserves_www_destinations_and_still_links_following_bare_urls() {
+        let links = "### 1. [Name](https://www.example.org/about/)\n\n[Article](https://www.example.org/blog/worktrees/) and <http://www.example.org>";
+        assert_eq!(
+            linkify_markdown_urls(&format!("{links} www.example.net")),
+            format!("{links} [www.example.net](https://www.example.net)")
+        );
+    }
 
     #[test]
     fn linkifies_localhost_and_bare_urls_while_preserving_code_and_markdown_links() {
