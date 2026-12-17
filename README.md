@@ -106,7 +106,7 @@ Available models, permissions, and account features depend on the provider.
 
 ## Remote Companion
 
-**Your agents, in your pocket.** Enable **Settings → Remote** and pair your phone or another browser with a one-time QR code. Stream replies, approve tool permissions and plans, start new chats, check uncommitted Git files, and run the Creso Pilot. Pin a project under **Settings → Remote → Always-Available Projects** to reach it while CresoEdit is running, even with its window closed.
+**Your agents, in your pocket.** Enable **Settings → Remote** and pair your phone or another browser with a one-time QR code. Stream replies, approve tool permissions and plans, attach or paste images into a chat, start new chats, check uncommitted Git files, and run the Creso Pilot. Pin a project under **Settings → Remote → Always-Available Projects** to reach it while CresoEdit is running, even with its window closed.
 
 | Creso Pilot | Active chats | Live chat | Git status |
 | --- | --- | --- | --- |
