@@ -2,7 +2,7 @@
 //! settings and secrets are deleted with it.
 
 use creso_extensions::addons::settings::SecretStore;
-use gpui_kit::{Context, PromptLevel, Window};
+use gpui_kit::{Context, Window};
 
 use crate::workspace::CresoWorkspace;
 
@@ -23,15 +23,13 @@ pub(super) fn remove(
         ws.change_addons(window, cx, move |store| store.remove(&id));
         return;
     };
-    let answer = window.prompt(
-        PromptLevel::Warning,
-        &format!("Remove “{name}”?"),
-        Some("Its settings and the secrets stored for it are deleted too."),
-        &["Cancel", "Remove"],
-        cx,
-    );
+    let answer = crate::modals::ConfirmDialog::new("extension-remove", format!("Remove “{name}”?"))
+        .detail("Its settings and the secrets stored for it are deleted too.")
+        .secondary("Cancel")
+        .danger("Remove")
+        .open(window, cx);
     cx.spawn_in(window, async move |this, cx| {
-        if !matches!(answer.await, Ok(1)) {
+        if answer.await != Some(1) {
             return;
         }
         let _ = this.update_in(cx, |ws, window, cx| {

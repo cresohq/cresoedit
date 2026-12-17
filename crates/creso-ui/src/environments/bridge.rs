@@ -7,9 +7,7 @@ use std::path::{Path, PathBuf};
 
 use creso_projects::environments::{import_name_for, parse_dotenv};
 use gpui_kit::component::native_menu::NativeMenu;
-use gpui_kit::{
-    Action, AppContext as _, Context, PathPromptOptions, Pixels, Point, PromptLevel, Window,
-};
+use gpui_kit::{Action, AppContext as _, Context, PathPromptOptions, Pixels, Point, Window};
 
 use super::choices::{EnvironmentChoice, menu_entries};
 use super::registry;
@@ -117,18 +115,17 @@ pub(crate) fn request_switch(
         return;
     };
     let name = name.unwrap_or_default();
-    let answer = window.prompt(
-        PromptLevel::Warning,
-        &format!("Switch to “{name}”?"),
-        Some(
-            "This looks like a production environment. New terminals and tasks of this project \
+    let answer =
+        crate::modals::ConfirmDialog::new("environment-switch", format!("Switch to “{name}”?"))
+            .detail(
+                "This looks like a production environment. New terminals and tasks of this project \
              (and AI agents, if enabled) will use its variables. Running processes keep theirs.",
-        ),
-        &["Cancel", "Switch"],
-        cx,
-    );
+            )
+            .secondary("Cancel")
+            .danger("Switch")
+            .open(window, cx);
     cx.spawn_in(window, async move |this, cx| {
-        if !matches!(answer.await, Ok(1)) {
+        if answer.await != Some(1) {
             return;
         }
         let _ = this.update(cx, |ws, cx| apply_switch(ws, &root, id.as_deref(), cx));

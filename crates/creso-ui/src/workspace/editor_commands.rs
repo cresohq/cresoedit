@@ -11,9 +11,7 @@ use creso_core::{
 };
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::input::{EditorState, RopeExt as _};
-use gpui_kit::{
-    ClipboardItem, Context, EntityInputHandler as _, Pixels, Point, PromptLevel, Window,
-};
+use gpui_kit::{ClipboardItem, Context, EntityInputHandler as _, Pixels, Point, Window};
 
 /// Change per click of the minimap width stepper, in logical pixels.
 const MINIMAP_WIDTH_STEP: f32 = 10.0;
@@ -408,17 +406,15 @@ impl CresoWorkspace {
         };
         let answer = doc.is_dirty().then(|| {
             let title = format!("Reopen {} with {encoding}?", doc.display_name());
-            window.prompt(
-                PromptLevel::Warning,
-                &title,
-                Some("The unsaved changes in this tab are discarded."),
-                &["Cancel", "Reopen"],
-                cx,
-            )
+            crate::modals::ConfirmDialog::new("reopen-encoding", title)
+                .detail("The unsaved changes in this tab are discarded.")
+                .secondary("Cancel")
+                .danger("Reopen")
+                .open(window, cx)
         });
         cx.spawn_in(window, async move |this, cx| {
             if let Some(answer) = answer
-                && !matches!(answer.await, Ok(1))
+                && answer.await != Some(1)
             {
                 return;
             }

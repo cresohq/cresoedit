@@ -10,9 +10,7 @@ use creso_agents::{
 };
 use creso_core::{CoreError, Document, DocumentId};
 use gpui_kit::component::input::TextareaState;
-use gpui_kit::{
-    AppContext, AsyncWindowContext, Context, Entity, Focusable, PromptLevel, WeakEntity, Window,
-};
+use gpui_kit::{AppContext, AsyncWindowContext, Context, Entity, Focusable, WeakEntity, Window};
 
 use super::file_picker::FileMenuView;
 use super::inline_attachments::{
@@ -273,17 +271,16 @@ impl CresoWorkspace {
             self.set_error(
                 "Chat rewound with new file conflicts. Review the skipped files before sending.",
             );
-            let notice = window.prompt(
-                PromptLevel::Warning,
-                "Some files changed during rewind",
-                Some(&describe_conflicts(&result.late_conflicts)),
-                &["OK"],
-                cx,
+            // A notice only: nothing waits for the answer.
+            drop(
+                crate::modals::ConfirmDialog::new(
+                    "rewind-late-conflicts",
+                    "Some files changed during rewind",
+                )
+                .detail(describe_conflicts(&result.late_conflicts))
+                .primary("OK")
+                .open(window, cx),
             );
-            cx.spawn(async move |_, _| {
-                let _ = notice.await;
-            })
-            .detach();
         }
         let can_restore_into_composer = self.active_agent_session_id(cx) == Some(local_id)
             && self
@@ -350,14 +347,13 @@ fn confirm_rewind(
         detail.push_str(&describe_conflicts(plan.conflicts()));
     }
     let action = rewind_action(plan.file_count(), !plan.conflicts().is_empty(), edit);
-    let answer = window.prompt(
-        PromptLevel::Warning,
-        "Rewind to before this message?",
-        Some(&detail),
-        &["Cancel", action],
-        cx,
-    );
-    async move { matches!(answer.await, Ok(1)) }
+    let answer =
+        crate::modals::ConfirmDialog::new("rewind-confirm", "Rewind to before this message?")
+            .detail(detail)
+            .secondary("Cancel")
+            .danger(action)
+            .open(window, cx);
+    async move { answer.await == Some(1) }
 }
 
 const fn rewind_action(restored: usize, conflicts: bool, edit: bool) -> &'static str {

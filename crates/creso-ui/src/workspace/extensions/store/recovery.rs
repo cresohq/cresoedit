@@ -7,7 +7,7 @@ use gpui_kit::component::{
     button::{Button, ButtonVariants as _},
     dialog::DialogFooter,
 };
-use gpui_kit::{Context, Global, PromptLevel, Task, Window};
+use gpui_kit::{Context, Global, Task, Window};
 use gpui_kit::{ParentElement, SharedString, Styled, div};
 use std::sync::Arc;
 
@@ -123,22 +123,21 @@ pub(super) fn check_extension_updates(
     };
     recovery.shown = true;
     let generation = state.generation;
-    let answer = window.prompt(
-        PromptLevel::Info,
-        &title,
-        Some(&detail),
-        &["Update all", "Later"],
-        cx,
-    );
+    let answer = crate::modals::ConfirmDialog::new("extension-recovery", title)
+        .detail(detail)
+        .secondary("Later")
+        .primary("Update all")
+        .open(window, cx);
+    // Only an explicit "Later" saves the reminder; a dismissal asks again next time.
     cx.spawn_in(window, async move |this, cx| match answer.await {
-        Ok(0) => {
+        Some(1) => {
             let _ = this.update_in(cx, |ws, window, cx| {
                 if ws.addon_generation() == generation {
                     confirm_updates(ws, releases, window, cx);
                 }
             });
         }
-        Ok(1) => {
+        Some(0) => {
             cx.background_executor()
                 .spawn(async move {
                     if let Err(error) = creso_core::atomic_write(&path(), key.as_bytes()) {

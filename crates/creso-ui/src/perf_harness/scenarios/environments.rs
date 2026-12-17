@@ -120,16 +120,15 @@ fn environments_switch_from_quick_open_and_the_status_menu(cx: &mut TestAppConte
     cx.dispatch_action(harness.window, choose_production.clone());
     cx.run_until_parked();
     assert!(
-        cx.has_pending_prompt(),
+        harness.has_dialog(cx),
         "switching to Production did not ask"
     );
-    cx.simulate_prompt_answer("Cancel");
-    cx.run_until_parked();
+    harness.answer_dialog(cx, "Cancel");
+    assert!(!harness.has_dialog(cx), "Cancel left the dialog open");
     assert_eq!(active_name(&harness, cx, &root).as_deref(), Some("Staging"));
     cx.dispatch_action(harness.window, choose_production);
     cx.run_until_parked();
-    cx.simulate_prompt_answer("Switch");
-    cx.run_until_parked();
+    harness.answer_dialog(cx, "Switch");
     assert_eq!(
         active_name(&harness, cx, &root).as_deref(),
         Some("Production")

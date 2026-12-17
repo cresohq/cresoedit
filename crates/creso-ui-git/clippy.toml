@@ -45,4 +45,6 @@ disallowed-methods = [
     { path = "std::process::Command::status", reason = "waits for a subprocess: run it on the background executor" },
     { path = "std::process::Child::wait", reason = "waits for a subprocess: run it on the background executor" },
     { path = "std::process::Child::wait_with_output", reason = "waits for a subprocess: run it on the background executor" },
+    { path = "gpui::Window::prompt", reason = "no OS system modals: use crate::modals::ConfirmDialog or window.open_dialog (AGENTS.md §1)" },
+    { path = "gpui::App::set_prompt_builder", reason = "no OS system modals: use crate::modals::ConfirmDialog or window.open_dialog (AGENTS.md §1)" },
 ]

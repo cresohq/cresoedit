@@ -653,15 +653,13 @@ impl CresoWorkspace {
             "stash@{{{}}} · {}\nThis removes the saved entry from the stash list.",
             entry.index, entry.message
         );
-        let answer = window.prompt(
-            gpui_kit::PromptLevel::Warning,
-            "Drop this stash?",
-            Some(&detail),
-            &["Cancel", "Drop Stash"],
-            cx,
-        );
+        let answer = crate::modals::ConfirmDialog::new("drop-stash", "Drop this stash?")
+            .detail(detail)
+            .secondary("Cancel")
+            .danger("Drop Stash")
+            .open(window, cx);
         cx.spawn_in(window, async move |this, cx| {
-            if !matches!(answer.await, Ok(1)) {
+            if answer.await != Some(1) {
                 return;
             }
             let _ = this.update_in(cx, |ws, window, cx| {
