@@ -2,10 +2,13 @@
 //! the fullscreen AI workspace, and the sidebar indicator.
 
 mod actions;
+mod agent_run;
 mod archive;
 mod availability;
 mod chat_start;
 mod choices;
+mod finish_run;
+mod fleet_view;
 mod follow;
 mod indicator;
 mod label_choices;
@@ -16,12 +19,14 @@ pub(crate) mod project;
 pub mod remote;
 mod restore;
 mod retry;
+mod retry_timer;
 pub(crate) mod save_queue;
 mod settings_render;
 pub(crate) mod thinking_menu;
 mod view;
 mod view_archive;
 mod view_manual_tests;
+mod view_runs;
 mod view_sections;
 mod view_settings;
 

@@ -1,12 +1,16 @@
 //! Blocking `gh` and Git steps of a Pilot run. Every function here runs on the background
 //! executor; none touches the user's checkout (only linked worktrees outside the project).
+//!
+//! Parallel runs share the repository's refs and worktree list: steps that fetch, add or remove
+//! worktrees, merge, or push hold [`git_lock`] so two runs never update the same ref at once.
 
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use creso_agents::ProviderId;
-use creso_git::GitRepo;
+use creso_git::{GitErrorCode, GitRepo};
 use creso_github::{GhCli, IssueSummary, RepoInfo};
 use creso_pilot::{
     BLOCKED_LABEL, FAILED_LABEL, FinishFacts, FinishMode, FinishPlan, IssueResult, Platform,
@@ -17,6 +21,14 @@ use creso_pilot::{
 use super::project::now_secs;
 
 const REMOTE: &str = "origin";
+
+static GIT_LOCK: Mutex<()> = Mutex::new(());
+
+/// Serializes the ref-updating Git steps of all Pilot runs (fetch, worktree add/remove, merge,
+/// push). A panic in another holder does not block the others.
+fn git_lock() -> MutexGuard<'static, ()> {
+    GIT_LOCK.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 /// Loads the queue for `label` and the repository info (default branch).
 pub(super) fn load_queue(
@@ -63,6 +75,7 @@ pub(super) fn check_base(project: &Path, base: &str) -> Result<(), QueueLoadFail
     let repo = GitRepo::discover(project).map_err(|err| {
         QueueLoadFailure::BaseBranch(format!("Could not open the Git repository: {err}"))
     })?;
+    let _git = git_lock();
     repo.fetch_branch(REMOTE, base)
         .map_err(|err| QueueLoadFailure::BaseBranch(base_fetch_error(base, &err.to_string())))
 }
@@ -99,6 +112,7 @@ pub(super) fn prepare_issue(input: &Prepare) -> Result<String, String> {
         .edit_issue_labels(input.issue, &[WORKING_LABEL], &[input.pickup.as_str()])
         .map_err(|err| err.to_string())?;
     let repo = GitRepo::discover(&input.project).map_err(|err| err.to_string())?;
+    let _git = git_lock();
     repo.fetch_branch(REMOTE, &input.base)
         .map_err(|err| format!("Could not fetch {}: {err}", input.base))?;
     if input.retry {
@@ -158,6 +172,14 @@ pub(super) struct Finish {
 }
 
 /// Result of [`finish_issue`].
+pub(super) enum FinishOutcome {
+    /// The issue ended (done, blocked, or failed) and its worktree was removed.
+    Done(Finished),
+    /// Merging into the base branch conflicted: nothing was recorded, labeled, or removed.
+    MergeConflict,
+}
+
+/// A recorded end of an issue.
 pub(super) struct Finished {
     pub(super) result: IssueResult,
     /// The agent's manual test section, when the issue was done.
@@ -165,7 +187,8 @@ pub(super) struct Finished {
 }
 
 /// Checks the agent's work, opens the PR or merges, labels the issue, and removes the worktree.
-pub(super) fn finish_issue(input: &Finish) -> Finished {
+/// A merge conflict changes nothing, so the agent can resolve it in the same worktree.
+pub(super) fn finish_issue(input: &Finish) -> FinishOutcome {
     let report = parse_agent_report(&input.final_text);
     let number = input.issue.number;
     let worktree = GitRepo::discover(&input.worktree).ok();
@@ -211,7 +234,10 @@ pub(super) fn finish_issue(input: &Finish) -> Finished {
         FinishPlan::PushAndOpenPr => {
             open_pr(input, worktree.as_ref(), report.manual_test.as_deref())
         }
-        FinishPlan::MergeIntoBase => merge_into_base(input, worktree.as_ref()),
+        FinishPlan::MergeIntoBase => match merge_into_base(input, worktree.as_ref()) {
+            Merge::Conflict => return FinishOutcome::MergeConflict,
+            Merge::Done(outcome) => outcome,
+        },
         FinishPlan::Fail(reason) => Err(reason),
     };
     let done = outcome.is_ok();
@@ -222,7 +248,7 @@ pub(super) fn finish_issue(input: &Finish) -> Finished {
     // A failed run keeps its local branch: a retry continues from its commits.
     let branch = if done { input.branch.as_str() } else { "" };
     cleanup(&input.project, &input.worktree, branch);
-    Finished {
+    FinishOutcome::Done(Finished {
         result: IssueResult {
             issue: number,
             title: input.issue.title.clone(),
@@ -238,7 +264,7 @@ pub(super) fn finish_issue(input: &Finish) -> Finished {
         } else {
             None
         },
-    }
+    })
 }
 
 type Outcome = Result<(ResultKind, String, String), String>;
@@ -263,17 +289,53 @@ fn open_pr(input: &Finish, worktree: Option<&GitRepo>, manual_test: Option<&str>
     Ok((ResultKind::PrOpen, url, String::new()))
 }
 
-fn merge_into_base(input: &Finish, worktree: Option<&GitRepo>) -> Outcome {
-    let repo = worktree.ok_or_else(|| String::from("The worktree is gone."))?;
+/// How merging into the base branch went.
+enum Merge {
+    Done(Outcome),
+    /// The base branch moved on (other runs merged first) and conflicts with the issue branch.
+    Conflict,
+}
+
+fn merge_into_base(input: &Finish, worktree: Option<&GitRepo>) -> Merge {
+    let Some(repo) = worktree else {
+        return Merge::Done(Err(String::from("The worktree is gone.")));
+    };
+    let pushed = {
+        let _git = git_lock();
+        merge_and_push(repo, input)
+    };
+    match pushed {
+        Ok(()) => Merge::Done(Ok(merged(input))),
+        Err(MergeError::Conflict) => Merge::Conflict,
+        Err(MergeError::Other(reason)) => Merge::Done(Err(reason)),
+    }
+}
+
+enum MergeError {
+    Conflict,
+    Other(String),
+}
+
+/// Fetches the latest base branch, merges it into the issue branch, and pushes the result to
+/// the base branch. A conflict aborts the merge and leaves the worktree as it was.
+fn merge_and_push(repo: &GitRepo, input: &Finish) -> Result<(), MergeError> {
     let upstream = format!("{REMOTE}/{}", input.base);
     repo.fetch_branch(REMOTE, &input.base)
-        .map_err(|err| format!("Could not fetch {}: {err}", input.base))?;
+        .map_err(|err| MergeError::Other(format!("Could not fetch {}: {err}", input.base)))?;
     if let Err(err) = repo.merge_branch(&upstream) {
         let _ = repo.abort_merge();
-        return Err(format!("Merging {} needs a person: {err}", input.base));
+        return Err(if err.code() == GitErrorCode::Conflict {
+            MergeError::Conflict
+        } else {
+            MergeError::Other(format!("Merging {} needs a person: {err}", input.base))
+        });
     }
     repo.push_head_to(REMOTE, &input.base)
-        .map_err(|err| format!("Could not push to {}: {err}", input.base))?;
+        .map_err(|err| MergeError::Other(format!("Could not push to {}: {err}", input.base)))
+}
+
+/// Closes the merged issue and describes the result.
+fn merged(input: &Finish) -> (ResultKind, String, String) {
     let number = input.issue.number;
     let _ = input.gh.issue_comment(
         number,
@@ -281,11 +343,11 @@ fn merge_into_base(input: &Finish, worktree: Option<&GitRepo>) -> Outcome {
     );
     let _ = input.gh.close_issue(number);
     let _ = input.gh.edit_issue_labels(number, &[], &[WORKING_LABEL]);
-    Ok((
+    (
         ResultKind::Merged,
         input.issue.url.clone(),
         format!("Merged into {}.", input.base),
-    ))
+    )
 }
 
 /// Queues a failed issue again: the pickup label replaces the failed label.
@@ -335,6 +397,7 @@ pub(super) fn cleanup(project: &Path, worktree: &Path, branch: &str) {
     let Ok(repo) = GitRepo::discover(project) else {
         return;
     };
+    let _git = git_lock();
     remove_worktree_dir(&repo, worktree);
     if !branch.is_empty() {
         let _ = repo.delete_branch(branch, true);

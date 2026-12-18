@@ -1,22 +1,19 @@
-//! Pilot view sections: current issue, queue, results.
+//! Pilot view sections: queue and results (running issues in [`super::view_runs`]).
 
 use std::rc::Rc;
 
-use creso_pilot::{PilotProvider, PilotSettings, PilotState, QueueEntry};
+use creso_pilot::{PilotProvider, PilotSettings, QueueEntry};
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
 use gpui_kit::component::{ActiveTheme, Disableable as _, Icon, Sizable};
-use gpui_kit::{
-    Context, Div, FontWeight, InteractiveElement, IntoElement, ParentElement, Styled, div,
-};
+use gpui_kit::{Context, Div, InteractiveElement, IntoElement, ParentElement, Styled, div};
 
 use super::PilotProject;
 use super::thinking_menu::thinking_button;
 use super::view::PilotView;
 use super::view_archive::result_tone;
-use creso_ui_shared::clock_format::format_unix_time;
-use creso_ui_shared::view_helpers::{Tone, badge, card, hint_row, muted, section_title};
+use creso_ui_shared::view_helpers::{Tone, badge, muted, section_title};
 
 const RESULTS_SHOWN: usize = 20;
 
@@ -53,93 +50,6 @@ fn provider_label(entry: &PilotProvider) -> String {
 }
 
 impl PilotView {
-    pub(super) fn render_current(pilot: &PilotProject, cx: &Context<'_, Self>) -> Div {
-        let mut section = div()
-            .flex()
-            .flex_col()
-            .gap_1()
-            .child(section_title("NOW", cx));
-        let Some(run) = pilot.current.as_ref() else {
-            let text = match pilot.state {
-                PilotState::Picking => "Picking the next issue…",
-                PilotState::Paused => "Paused. Press Play to continue with the next issue.",
-                _ => "Not running. Press Play to work through the queue.",
-            };
-            let notice = pilot
-                .stop_notice
-                .as_ref()
-                .filter(|_| pilot.state == PilotState::Idle)
-                .map(|reason| hint_row(LucideIcon::Info, reason.to_string(), cx));
-            return section.children(notice).child(muted(text, cx));
-        };
-        let waiting_reason = run
-            .waiting_reason
-            .as_ref()
-            .filter(|_| matches!(pilot.state, PilotState::Waiting { .. }))
-            .map(|reason| hint_row(LucideIcon::Info, reason.to_string(), cx));
-        let phase = match pilot.state {
-            PilotState::Working { phase, .. } => phase.label().to_owned(),
-            PilotState::Waiting { .. } => pilot.retry_at.map_or_else(
-                || String::from("Waiting for a provider"),
-                |at| format!("Waiting for a provider · retry at {}", format_unix_time(at)),
-            ),
-            other => other.label().to_owned(),
-        };
-        let provider = run
-            .provider
-            .map_or_else(|| String::from("—"), |p| p.display_name().to_owned());
-        let url = run.issue.url.clone();
-        let chat_id = run.chat_id.clone();
-        section = section.child(
-            card(cx)
-                .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .gap_2()
-                        .child(
-                            div()
-                                .flex_1()
-                                .text_sm()
-                                .font_weight(FontWeight::MEDIUM)
-                                .truncate()
-                                .child(format!("#{} {}", run.issue.number, run.issue.title)),
-                        )
-                        .child(
-                            Button::new("pilot-open-chat")
-                                .xsmall()
-                                .ghost()
-                                .icon(Icon::new(LucideIcon::Bot).xsmall())
-                                .label("Open chat")
-                                .disabled(chat_id.is_none())
-                                .on_click(cx.listener(move |view, _, window, cx| {
-                                    if let Some(chat_id) = chat_id.clone() {
-                                        view.open_chat(&chat_id, window, cx);
-                                    }
-                                })),
-                        )
-                        .child(
-                            Button::new("pilot-open-issue")
-                                .xsmall()
-                                .ghost()
-                                .icon(Icon::new(LucideIcon::ExternalLink).xsmall())
-                                .on_click(move |_, _, cx| cx.open_url(&url)),
-                        ),
-                )
-                .child(muted(
-                    format!(
-                        "{phase} · {provider} · branch {} · since {}",
-                        run.branch,
-                        format_unix_time(run.started_at)
-                    ),
-                    cx,
-                ))
-                .children(waiting_reason),
-        );
-        section
-    }
-
     pub(super) fn render_queue(&self, pilot: &PilotProject, cx: &Context<'_, Self>) -> Div {
         let header = div()
             .flex()

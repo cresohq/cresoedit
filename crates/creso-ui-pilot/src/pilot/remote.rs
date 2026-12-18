@@ -8,9 +8,9 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use creso_github::GhStatus;
-use creso_pilot::PilotEvent;
+use creso_pilot::FleetEvent;
 use creso_remote::{
-    PilotControl, PilotCurrentSource, PilotSource, RemoteBridge, pilot_status_dto, queue_is_stale,
+    PilotControl, PilotRunSource, PilotSource, RemoteBridge, pilot_status_dto, queue_is_stale,
     workspace_id_for_path,
 };
 use gpui_kit::{App, Entity};
@@ -68,10 +68,13 @@ pub fn handle_control(project: &Path, action: PilotControl, cx: &mut App) {
                 tracing::info!(blocker, "Companion could not start Creso Pilot");
                 return;
             }
-            pilot.dispatch(PilotEvent::Play, cx);
+            pilot.dispatch(FleetEvent::Play, cx);
         }),
-        PilotControl::Pause => pilot.update(cx, |pilot, cx| pilot.dispatch(PilotEvent::Pause, cx)),
-        PilotControl::Stop => pilot.update(cx, |pilot, cx| pilot.dispatch(PilotEvent::Stop, cx)),
+        PilotControl::Pause => pilot.update(cx, |pilot, cx| pilot.dispatch(FleetEvent::Pause, cx)),
+        PilotControl::Stop => pilot.update(cx, |pilot, cx| pilot.dispatch(FleetEvent::Stop, cx)),
+        PilotControl::StopIssue { issue } => pilot.update(cx, |pilot, cx| {
+            pilot.dispatch(FleetEvent::StopIssue(issue), cx);
+        }),
         PilotControl::Refresh => refresh_queue(&pilot, cx),
         PilotControl::RefreshIfStale => {
             if queue_is_stale(pilot.read(cx).queue_loaded_at, now_secs()) {
@@ -135,17 +138,27 @@ pub fn sync_pilots(
             continue;
         }
         sent.insert(project.clone(), key);
-        let current = pilot.current.as_ref().map(|run| PilotCurrentSource {
-            issue: &run.issue,
-            provider: run.provider,
-            started_at: run.started_at,
-            chat_id: run.chat_id.as_deref(),
-        });
+        let runs: Vec<PilotRunSource<'_>> = pilot
+            .runs
+            .iter()
+            .filter_map(|(issue, run)| {
+                let state = pilot.fleet.run(*issue)?;
+                Some(PilotRunSource {
+                    issue: &run.issue,
+                    slot: run.slot,
+                    step: state.step,
+                    retry_at: pilot.retry_due.at(*issue),
+                    provider: run.provider,
+                    started_at: run.started_at,
+                    chat_id: run.chat_id.as_deref(),
+                })
+            })
+            .collect();
         let blocker = pilot.remote_start_blocker(cx);
         let dto = pilot_status_dto(&PilotSource {
-            state: pilot.state,
-            current,
-            retry_at: pilot.retry_at,
+            mode: pilot.fleet.mode(),
+            label: pilot.fleet.label(),
+            runs: &runs,
             queue: &pilot.queue,
             results: &pilot.results,
             manual_tests: &pilot.manual_tests,

@@ -144,5 +144,24 @@ impl SharedLimits {
     }
 }
 
+/// How many runs use each of `providers` right now (parallel to `providers`).
+///
+/// `running` holds the entries the project's other runs currently run with. Entries match by
+/// account and model, not by priority ([`PilotProvider::same_entry`]).
+pub fn active_runs<'a>(
+    providers: &[PilotProvider],
+    running: impl IntoIterator<Item = &'a PilotProvider>,
+) -> Vec<usize> {
+    let mut counts = vec![0; providers.len()];
+    for used in running {
+        if let Some(index) = providers.iter().position(|entry| entry.same_entry(used))
+            && let Some(count) = counts.get_mut(index)
+        {
+            *count += 1;
+        }
+    }
+    counts
+}
+
 #[cfg(test)]
 mod tests;

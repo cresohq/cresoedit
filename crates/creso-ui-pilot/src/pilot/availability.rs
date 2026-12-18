@@ -11,17 +11,16 @@ impl PilotProject {
     /// Starts CLI detection and, while a provider is not checked yet (it would count as not
     /// installed), calls [`Self::start_agent`] again once detection finishes. Returns whether it
     /// waits.
-    pub(super) fn wait_for_clis(&self, from: usize, cx: &mut Context<'_, Self>) -> bool {
+    pub(super) fn wait_for_clis(issue: u64, from: usize, cx: &mut Context<'_, Self>) -> bool {
         let Some(detected) = automation::host(cx).and_then(|host| host.wait_for_cli_detection(cx))
         else {
             return false;
         };
-        let issue = self.current.as_ref().map(|run| run.issue.number);
         cx.spawn(async move |this, cx| {
             let _ = detected.recv().await;
             let _ = this.update(cx, |pilot, cx| {
-                if pilot.current.as_ref().map(|run| run.issue.number) == issue {
-                    pilot.start_agent(from, cx);
+                if pilot.runs.contains_key(&issue) {
+                    pilot.start_agent(issue, from, cx);
                 }
             });
         })
@@ -29,11 +28,12 @@ impl PilotProject {
         true
     }
 
-    /// Marks providers that are disabled or not installed as unavailable for this round.
-    pub(super) fn refresh_availability(&mut self, cx: &App) {
+    /// Marks the run's providers that are disabled or not installed as unavailable for this
+    /// round.
+    pub(super) fn refresh_availability(&mut self, issue: u64, cx: &App) {
         let profiles = cx.try_global::<SharedAgentProfiles>().map(|p| &p.config);
         let host = automation::host(cx);
-        let Some(run) = self.current.as_mut() else {
+        let Some(run) = self.runs.get_mut(&issue) else {
             return;
         };
         let slots = run.availability.iter_mut().zip(run.blocks.iter_mut());

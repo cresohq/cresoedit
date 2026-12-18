@@ -6,7 +6,9 @@ mod tests;
 
 use creso_agents::ProviderId;
 use creso_github::IssueSummary;
-use creso_pilot::{IssueResult, ManualTestList, PilotState, Platform, QueueEntry, ResultKind};
+use creso_pilot::{
+    FleetMode, IssueResult, ManualTestList, Platform, QueueEntry, ResultKind, RunStep, StopWait,
+};
 use serde::{Deserialize, Serialize};
 
 /// Results shown on the phone.
@@ -22,10 +24,15 @@ pub const QUEUE_STALE_SECS: u64 = 60;
 pub enum PilotControl {
     /// Start (or continue) working through the queue.
     Play,
-    /// Finish the current issue, then pause.
+    /// Finish the running issues, then pause.
     Pause,
-    /// Stop and give the current issue back.
+    /// Stop and give every running issue back.
     Stop,
+    /// Stop one running issue and give it back; the others continue.
+    StopIssue {
+        /// Issue number.
+        issue: u64,
+    },
     /// Reload the queue from GitHub (the Refresh button).
     Refresh,
     /// Reload the queue only when it is older than [`QUEUE_STALE_SECS`] (screen opened).
@@ -49,11 +56,11 @@ pub const fn queue_is_stale(loaded_at: Option<u64>, now: u64) -> bool {
 pub enum PilotRunState {
     /// Stopped.
     Idle,
-    /// Picking or working on an issue.
+    /// Picking or working on issues.
     Running,
-    /// Paused between issues (or pausing after the current one).
+    /// Paused (or pausing after the running issues).
     Paused,
-    /// Waiting for a provider.
+    /// Every running issue waits for a provider.
     Waiting,
 }
 
@@ -66,8 +73,18 @@ pub struct PilotCurrentDto {
     pub title: String,
     /// Issue URL.
     pub url: String,
-    /// Phase label ("Agent working", …).
+    /// Step label ("Agent working", …).
     pub phase: String,
+    /// Step key (`preparing`, `working`, `awaiting_finish`, `finishing`, `resolving_conflict`,
+    /// `waiting`, `failing`, `stopping`).
+    #[serde(default)]
+    pub step: String,
+    /// Slot of the run (1 to 4); parallel runs each have their own.
+    #[serde(default)]
+    pub slot: u8,
+    /// Unix seconds of the run's next retry while it waits for a provider.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retry_at: Option<u64>,
     /// Provider display name, when an agent runs.
     pub provider: Option<String>,
     /// Unix seconds when work started (the phone computes the elapsed time).
@@ -131,8 +148,11 @@ pub struct PilotStatusDto {
     pub state: PilotRunState,
     /// Status label from the desktop.
     pub state_label: String,
-    /// Current issue.
+    /// First running issue (kept for older Companion versions; see `runs`).
     pub current: Option<PilotCurrentDto>,
+    /// Every running issue, by issue number.
+    #[serde(default)]
+    pub runs: Vec<PilotCurrentDto>,
     /// Unix seconds of the next retry while waiting.
     pub retry_at: Option<u64>,
     /// Next issues in order.
@@ -162,11 +182,17 @@ pub struct PilotStatusDto {
     pub error: Option<String>,
 }
 
-/// The issue being worked on, as the desktop knows it.
+/// One running issue, as the desktop knows it.
 #[derive(Debug, Clone, Copy)]
-pub struct PilotCurrentSource<'a> {
+pub struct PilotRunSource<'a> {
     /// The issue.
     pub issue: &'a IssueSummary,
+    /// Slot of the run.
+    pub slot: u8,
+    /// Step of the run.
+    pub step: RunStep,
+    /// Unix seconds of the run's next retry while it waits for a provider.
+    pub retry_at: Option<u64>,
     /// Provider of the running agent.
     pub provider: Option<ProviderId>,
     /// Unix seconds when work started.
@@ -178,12 +204,12 @@ pub struct PilotCurrentSource<'a> {
 /// Borrowed Pilot state to map from.
 #[derive(Debug, Clone, Copy)]
 pub struct PilotSource<'a> {
-    /// State machine state.
-    pub state: PilotState,
-    /// Current issue.
-    pub current: Option<PilotCurrentSource<'a>>,
-    /// Next retry while waiting.
-    pub retry_at: Option<u64>,
+    /// What the Pilot as a whole does.
+    pub mode: FleetMode,
+    /// Status label from the desktop.
+    pub label: &'a str,
+    /// Running issues, by issue number.
+    pub runs: &'a [PilotRunSource<'a>],
     /// Queue.
     pub queue: &'a [QueueEntry],
     /// Results, oldest first.
@@ -202,25 +228,49 @@ pub struct PilotSource<'a> {
     pub error: Option<&'a str>,
 }
 
+/// Stable key of a run step for the Companion.
+pub const fn step_key(step: RunStep) -> &'static str {
+    match step {
+        RunStep::Preparing => "preparing",
+        RunStep::Working => "working",
+        RunStep::AwaitingFinish => "awaiting_finish",
+        RunStep::Finishing => "finishing",
+        RunStep::ResolvingConflict => "resolving_conflict",
+        RunStep::Waiting => "waiting",
+        RunStep::Failing => "failing",
+        RunStep::Stopping(StopWait::Prepare | StopWait::Finish | StopWait::Abort) => "stopping",
+    }
+}
+
+fn run_dto(run: &PilotRunSource<'_>) -> PilotCurrentDto {
+    PilotCurrentDto {
+        number: run.issue.number,
+        title: run.issue.title.clone(),
+        url: run.issue.url.clone(),
+        phase: run.step.label().to_owned(),
+        step: step_key(run.step).to_owned(),
+        slot: run.slot,
+        retry_at: (run.step == RunStep::Waiting)
+            .then_some(run.retry_at)
+            .flatten(),
+        provider: run.provider.map(|p| p.display_name().to_owned()),
+        started_at: run.started_at,
+        chat_id: run.chat_id.map(ToOwned::to_owned),
+    }
+}
+
 /// Maps the desktop's Pilot state to the Companion DTO.
 pub fn pilot_status_dto(source: &PilotSource<'_>) -> PilotStatusDto {
-    let state = match source.state {
-        PilotState::Idle => PilotRunState::Idle,
-        PilotState::Paused
-        | PilotState::Working {
-            pause_requested: true,
-            ..
-        } => PilotRunState::Paused,
-        PilotState::Waiting { .. } => PilotRunState::Waiting,
-        PilotState::Picking | PilotState::Working { .. } | PilotState::Stopping { .. } => {
-            PilotRunState::Running
-        }
+    let all_waiting =
+        !source.runs.is_empty() && source.runs.iter().all(|run| run.step == RunStep::Waiting);
+    let state = match source.mode {
+        FleetMode::Idle => PilotRunState::Idle,
+        FleetMode::Paused => PilotRunState::Paused,
+        FleetMode::Running if all_waiting => PilotRunState::Waiting,
+        FleetMode::Running | FleetMode::Stopping => PilotRunState::Running,
     };
-    let phase = match source.state {
-        PilotState::Working { phase, .. } => phase.label(),
-        other => other.label(),
-    };
-    let startable = matches!(source.state, PilotState::Idle | PilotState::Paused);
+    let startable = matches!(source.mode, FleetMode::Idle | FleetMode::Paused);
+    let runs: Vec<PilotCurrentDto> = source.runs.iter().map(run_dto).collect();
     PilotStatusDto {
         can_start: startable && source.start_blocker.is_none(),
         finished: source.finished,
@@ -232,19 +282,14 @@ pub fn pilot_status_dto(source: &PilotSource<'_>) -> PilotStatusDto {
             .flatten()
             .map(ToOwned::to_owned),
         state,
-        state_label: source.state.label().to_owned(),
-        current: source.current.map(|current| PilotCurrentDto {
-            number: current.issue.number,
-            title: current.issue.title.clone(),
-            url: current.issue.url.clone(),
-            phase: phase.to_owned(),
-            provider: current.provider.map(|p| p.display_name().to_owned()),
-            started_at: current.started_at,
-            chat_id: current.chat_id.map(ToOwned::to_owned),
-        }),
-        retry_at: matches!(state, PilotRunState::Waiting)
-            .then_some(source.retry_at)
-            .flatten(),
+        state_label: source.label.to_owned(),
+        retry_at: if state == PilotRunState::Waiting {
+            runs.iter().filter_map(|run| run.retry_at).min()
+        } else {
+            None
+        },
+        current: runs.first().cloned(),
+        runs,
         queue: source
             .queue
             .iter()

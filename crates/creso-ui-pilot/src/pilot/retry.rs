@@ -31,11 +31,10 @@ impl PilotProject {
     /// Failed issues that can be retried now: newest result failed, and not running, queued,
     /// or retried already.
     pub(crate) fn retryable(&self) -> Vec<&IssueResult> {
-        let current = self.current.as_ref().map(|run| run.issue.number);
         retryable_failures(&self.results)
             .into_iter()
             .filter(|result| {
-                Some(result.issue) != current
+                !self.runs.contains_key(&result.issue)
                     && !self.retries.contains_key(&result.issue)
                     && !self.queue.iter().any(|e| e.issue.number == result.issue)
             })
@@ -110,15 +109,16 @@ impl PilotProject {
     /// provider is the one picked. Returns `true` when the agent was started that way.
     pub(super) fn resume_failed_chat(
         &mut self,
+        issue: u64,
         index: usize,
         provider: ProviderId,
         settings: &PilotSettings,
         cx: &mut Context<'_, Self>,
     ) -> bool {
-        let Some(run) = self.current.as_ref() else {
+        let Some(run) = self.runs.get(&issue) else {
             return false;
         };
-        let issue = run.issue.number;
+        let slot = run.slot;
         // A provider of this round already failed: the next one starts a new chat.
         if run.chat_id.is_some() || run.last_failure.is_some() {
             return false;
@@ -139,7 +139,8 @@ impl PilotProject {
         {
             return false;
         }
-        let Some(prompt) = self.with_prompt_context(settings, |ctx| resume_prompt(&reason, ctx))
+        let Some(prompt) =
+            self.with_prompt_context(issue, settings, |ctx| resume_prompt(&reason, ctx))
         else {
             return false;
         };
@@ -150,7 +151,7 @@ impl PilotProject {
             provider,
             index,
             prompt,
-            env: settings.run_env(&self.project.to_string_lossy()),
+            env: settings.run_env_for_slot(&self.project.to_string_lossy(), slot),
         };
         self.send_resume(resume, cx)
     }
