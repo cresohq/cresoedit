@@ -334,7 +334,7 @@ impl CresoWorkspace {
             }))
             .on_action(cx.listener(Self::on_sidebar_rename))
             .on_action(cx.listener(Self::on_sidebar_delete))
-            .on_action(cx.listener(Self::on_sidebar_reveal_in_finder))
+            .on_action(cx.listener(Self::on_reveal_in_finder))
             .on_action(cx.listener(Self::on_open_external_terminal))
             .on_action(cx.listener(Self::on_open_integrated_terminal))
             .on_action(cx.listener(Self::on_sidebar_copy))

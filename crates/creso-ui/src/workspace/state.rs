@@ -195,6 +195,8 @@ pub(crate) struct ExplorerWorkspaceState {
     pub(super) file_clipboard: Vec<PathBuf>,
     /// Paths targeted by the latest Explorer / tab context menu for Copy Path actions.
     pub(super) path_copy_targets: Vec<PathBuf>,
+    /// File shown in the system file manager by Reveal in Finder from the latest context menu.
+    pub(super) reveal_target: Option<PathBuf>,
     /// Working directory for the latest Open in External/Integrated Terminal action.
     pub(super) launch_terminal_cwd: Option<PathBuf>,
     pub(super) undo_stack: Vec<SidebarUndoOp>,
