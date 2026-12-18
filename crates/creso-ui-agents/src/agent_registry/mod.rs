@@ -29,6 +29,7 @@ mod remote_models;
 pub mod remote_ops;
 mod remote_prompt;
 mod remote_queue;
+mod rewind;
 pub mod runtime;
 mod scheduled;
 pub mod snapshot;
@@ -281,21 +282,6 @@ impl AgentRegistry {
         Self::ensure_working_timer_running(cx);
         Self::notify_workspace_windows(&canonical, cx);
         res
-    }
-
-    /// Starts a Codex thread rewind RPC on the global hub.
-    ///
-    /// # Errors
-    /// Returns an error if the rewind cannot be sent to a live agent session.
-    pub fn rewind_session(
-        local_id: LocalSessionId,
-        plan: creso_agents::RewindPlan,
-        cx: &App,
-    ) -> Result<
-        async_channel::Receiver<Result<creso_agents::RewindPlan, creso_agents::AgentError>>,
-        creso_agents::AgentError,
-    > {
-        cx.global::<Self>().hub.rewind(local_id, plan)
     }
 
     /// Attaches a desktop window to `cwd` and loads its persisted chats on demand.

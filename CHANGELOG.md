@@ -20,6 +20,7 @@ announcement start with these bullets.
 
 ### Fixes
 
+- Rewinding a Codex chat no longer leaves it locked when you close the window or switch it to another project before the rewind finishes and the chat stays open in another window: it can send and be archived again. A finished rewind still trims the right chat, and an edited prompt is sent (or kept in the chat if it cannot be sent).
 - An image pasted into an agent chat still arrives, and Send turns back on, when you switch the window to another project or close it while the image is loading and the chat stays open in another window. Images pasted at the same time in two windows no longer get in each other's way.
 - Markdown links to addresses such as `https://www.example.com` stay clickable in agent chats.
 - Narrow Markdown table columns, such as issue numbers like **#157** or short numbers and headers in the agent chat, stay on one line instead of breaking mid-number, also at zoom levels other than 100%.

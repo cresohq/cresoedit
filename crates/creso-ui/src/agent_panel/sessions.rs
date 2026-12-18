@@ -110,16 +110,6 @@ impl CresoWorkspace {
         super::AgentPanelView::refresh_chat_search(&self.agent_panel, cx);
     }
 
-    /// Persists a live session into the global workspace chat store.
-    pub(super) fn persist_live_session(
-        &self,
-        local_id: LocalSessionId,
-        cx: &mut Context<'_, Self>,
-    ) {
-        let cwd = self.bound_agent_cwd(cx);
-        AgentRegistry::persist_live_session(&cwd, local_id, cx);
-    }
-
     /// Resolves which installed+enabled provider should generate commit messages.
     pub(crate) fn resolve_commit_message_provider(&self, cx: &App) -> Option<ProviderId> {
         self.resolve_oneshot_provider(&self.config.commit_message_agent, cx)
