@@ -17,6 +17,7 @@ announcement start with these bullets.
 
 ### Fixes
 
+- **Copy** on a code block in the Remote Companion now copies the code on the phone also when the Companion is opened over plain `http://` (local Wi-Fi or a Tailscale IP) instead of showing **Failed**.
 - The Git panel's **More Actions** (`···`) menu opens at the top again, with Sync and Pull in view, instead of jumping down to an enabled setting such as Inline Git Blame.
 - Clicking Commit in the Git panel now disables the button and shows a spinner right away, also while the commit waits for another Git job ("Waiting to commit…"). Clicking again or using another commit action for the same repository no longer queues a second commit, and Commit & Push or Commit & Sync runs the push or sync only once. A failed commit keeps your message so you can try again.
 - Switching to another project no longer ends an agent's running background tasks or its scheduled wake-up: the project stays reachable in the Remote Companion until that work is done or the wake-up has passed.
