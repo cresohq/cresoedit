@@ -11,6 +11,9 @@ announcement start with these bullets.
 ### Fixes
 
 - Switching to another project no longer ends an agent's running background tasks or its scheduled wake-up: the project stays reachable in the Remote Companion until that work is done or the wake-up has passed.
+- Typing an `@symbol` filter in Quick Open no longer stutters in large files: it reuses the symbols the editor already found in the background (the same list the Outline shows) instead of reading the whole file again on every keystroke.
+- Turning on inline Git blame in Settings or in another window now shows blame in tabs that are already open, without reopening them.
+- An agent PR review in one project can no longer be posted to another project's pull request when both projects' chats happen to get the same internal id; Creso Pilot and routine runs in different projects no longer pick up each other's turn ends either.
 
 ## 3.5.0
 

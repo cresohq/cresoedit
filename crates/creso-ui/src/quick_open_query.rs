@@ -4,7 +4,7 @@
 use std::path::Path;
 
 use creso_core::{Document, DocumentId};
-use creso_projects::{SymbolDef, extract_file_symbols};
+use creso_projects::SymbolDef;
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::input::Position;
 use gpui_kit::{
@@ -101,17 +101,20 @@ fn split_file_and_line_suffix(input: &str) -> (&str, Option<usize>, Option<usize
 }
 
 /// Filters `symbols` by a case-insensitive query, preserving file order for empty queries.
+///
+/// Borrows the shared symbol list and clones only the (at most `limit`) returned symbols, so a
+/// filter change costs one pass over the names, not a copy of the whole list.
 pub(crate) fn filter_file_symbols(
-    symbols: Vec<SymbolDef>,
+    symbols: &[SymbolDef],
     query: &str,
     limit: usize,
 ) -> Vec<SymbolDef> {
     let needle = query.trim().to_ascii_lowercase();
     if needle.is_empty() {
-        return symbols.into_iter().take(limit).collect();
+        return symbols.iter().take(limit).cloned().collect();
     }
-    let mut scored: Vec<(i32, SymbolDef)> = symbols
-        .into_iter()
+    let mut scored: Vec<(i32, &SymbolDef)> = symbols
+        .iter()
         .filter_map(|sym| {
             let lower = sym.name.to_ascii_lowercase();
             let score = if lower == needle {
@@ -133,7 +136,11 @@ pub(crate) fn filter_file_symbols(
         })
         .collect();
     scored.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.line.cmp(&b.1.line)));
-    scored.into_iter().take(limit).map(|(_, sym)| sym).collect()
+    scored
+        .into_iter()
+        .take(limit)
+        .map(|(_, sym)| sym.clone())
+        .collect()
 }
 
 /// Filters open tabs in MRU order for Quick Open when no project tree is open, preserving any
@@ -175,24 +182,22 @@ pub(crate) fn format_quick_open_location_label(
 }
 
 impl CresoWorkspace {
-    /// Extracts live symbols from the currently focused text editor buffer.
-    pub(crate) fn active_document_symbols(&self, limit_query: Option<&str>) -> Vec<SymbolDef> {
+    /// The focused editor's symbols matching `query` (at most `QUICK_OPEN_LIMIT`).
+    ///
+    /// Reads the symbols the editor analysis already extracted on the background executor for
+    /// the current revision (the same list the Outline shows), so typing a filter never parses
+    /// the file again or copies its text on the UI thread.
+    pub(crate) fn active_document_symbols(&self, query: &str) -> Vec<SymbolDef> {
         if !self.config.symbol_navigation {
             return Vec::new();
         }
-        let Some(doc_id) = self.active_focused_doc_id() else {
+        let Some(slot) = self
+            .active_focused_doc_id()
+            .and_then(|doc_id| self.editors.get(&doc_id))
+        else {
             return Vec::new();
         };
-        let Some(doc) = self.tabs.document(doc_id) else {
-            return Vec::new();
-        };
-        let path = doc.path().unwrap_or_else(|| Path::new("<buffer>"));
-        let rel = doc.display_name();
-        let symbols = extract_file_symbols(path, &rel, doc.language(), &doc.text());
-        match limit_query {
-            Some(q) => filter_file_symbols(symbols, q, crate::modals::QUICK_OPEN_LIMIT),
-            None => symbols,
-        }
+        filter_file_symbols(&slot.cached_symbols, query, crate::modals::QUICK_OPEN_LIMIT)
     }
 
     /// Activates an open tab selected from Quick Open and moves its caret to the optional 1-based
@@ -373,100 +378,4 @@ impl CresoWorkspace {
 }
 
 #[cfg(test)]
-mod tests {
-    use std::path::PathBuf;
-
-    use creso_core::{Document, DocumentId};
-
-    use super::{
-        QuickOpenMode, format_quick_open_location_label, match_standalone_tabs,
-        parse_quick_open_mode,
-    };
-
-    #[test]
-    fn parses_line_symbol_and_file_line_queries() {
-        assert_eq!(
-            parse_quick_open_mode(":42"),
-            QuickOpenMode::GoToLine {
-                line: Some(42),
-                column: None,
-            }
-        );
-        assert_eq!(
-            parse_quick_open_mode(":42:10"),
-            QuickOpenMode::GoToLine {
-                line: Some(42),
-                column: Some(10),
-            }
-        );
-        assert_eq!(
-            parse_quick_open_mode("@createOrder"),
-            QuickOpenMode::FileSymbols("createOrder")
-        );
-        assert_eq!(
-            parse_quick_open_mode("#OrderService"),
-            QuickOpenMode::ProjectSymbols("OrderService")
-        );
-        assert_eq!(
-            parse_quick_open_mode("!todo login"),
-            QuickOpenMode::Markers("todo login")
-        );
-        assert_eq!(parse_quick_open_mode(" ! "), QuickOpenMode::Markers(""));
-        assert_eq!(
-            parse_quick_open_mode("OrderController.php:128"),
-            QuickOpenMode::File {
-                query: "OrderController.php",
-                line: Some(128),
-                column: None,
-            }
-        );
-        assert_eq!(
-            parse_quick_open_mode("OrderController.php:128:9"),
-            QuickOpenMode::File {
-                query: "OrderController.php",
-                line: Some(128),
-                column: Some(9),
-            }
-        );
-        assert_eq!(
-            parse_quick_open_mode("OrderController.php"),
-            QuickOpenMode::File {
-                query: "OrderController.php",
-                line: None,
-                column: None,
-            }
-        );
-    }
-
-    #[test]
-    fn standalone_tab_matches_preserve_line_and_column_coordinates() -> Result<(), &'static str> {
-        let foo = Document::new_at_path(DocumentId::new(1), PathBuf::from("/tmp/foo.rs"));
-        let bar = Document::new_at_path(DocumentId::new(2), PathBuf::from("/tmp/bar.rs"));
-        let docs = [&foo, &bar];
-
-        let QuickOpenMode::File {
-            query,
-            line,
-            column,
-        } = parse_quick_open_mode("foo.rs:42:7")
-        else {
-            return Err("expected file mode");
-        };
-        let matches = match_standalone_tabs(docs, query, line, column, 14);
-        assert_eq!(matches.len(), 1);
-        assert_eq!(
-            matches.first().map(|(doc, l, c)| (doc.id(), *l, *c)),
-            Some((DocumentId::new(1), Some(42), Some(7)))
-        );
-        assert_eq!(
-            format_quick_open_location_label("Rust", Some(42), None),
-            ":42 · Rust"
-        );
-        assert_eq!(
-            format_quick_open_location_label("Rust", Some(42), Some(7)),
-            ":42:7 · Rust"
-        );
-        assert_eq!(format_quick_open_location_label("Rust", None, None), "Rust");
-        Ok(())
-    }
-}
+mod tests;

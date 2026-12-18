@@ -5,7 +5,7 @@
 //! Remote Companion like any other chat, but its CLI runs in `run_cwd` (e.g. an issue worktree)
 //! with full-auto approvals and optional extra environment variables.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -22,6 +22,7 @@ use super::commands::CreatedChat;
 use super::runtime::normalize_workspace_path;
 use crate::agent_panel::AgentSessionState;
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
+use watchers::WatcherMap;
 
 /// How a watched chat's turn ended.
 #[derive(Debug, Clone)]
@@ -47,11 +48,10 @@ struct TurnWatcher {
     handles_usage_limit: bool,
 }
 
-/// One-shot callbacks keyed by chat id. Only exists once a feature registered a watcher.
+/// One-shot callbacks keyed by canonical project and chat id (chat ids are only unique per
+/// project). Only exists once a feature registered a watcher.
 #[derive(Default)]
-struct TurnWatchers {
-    by_chat: HashMap<String, TurnWatcher>,
-}
+struct TurnWatchers(WatcherMap<TurnWatcher>);
 
 impl Global for TurnWatchers {}
 
@@ -333,39 +333,45 @@ impl AgentRegistry {
             .map(|chat| chat.id.clone())
     }
 
-    /// Calls `callback` once when the chat's turn ends (finished, failed, or CLI exited).
+    /// Calls `callback` once when the turn of `project`'s chat `chat_id` ends (finished, failed,
+    /// or CLI exited).
     ///
     /// Non-Pilot callers (e.g. PR review, PR merge fix) share the ordinary usage-limit
     /// wait-and-`continue` path and stay registered until the continued turn finishes.
     pub fn watch_turn_end(
+        project: &Path,
         chat_id: String,
         callback: impl FnOnce(TurnEnd, &mut App) + 'static,
         cx: &mut App,
     ) {
-        Self::register_turn_watcher(chat_id, false, callback, cx);
+        Self::register_turn_watcher(project, chat_id, false, callback, cx);
     }
 
     /// Calls `callback` once when a Creso Pilot chat's turn ends. Pilot manages its own
     /// usage-limit retry and provider fallback, so ordinary chat auto-continue stays out of it.
     pub fn watch_pilot_turn_end(
+        project: &Path,
         chat_id: String,
         callback: impl FnOnce(TurnEnd, &mut App) + 'static,
         cx: &mut App,
     ) {
-        Self::register_turn_watcher(chat_id, true, callback, cx);
+        Self::register_turn_watcher(project, chat_id, true, callback, cx);
     }
 
     fn register_turn_watcher(
+        project: &Path,
         chat_id: String,
         handles_usage_limit: bool,
         callback: impl FnOnce(TurnEnd, &mut App) + 'static,
         cx: &mut App,
     ) {
+        let canonical_cwd = normalize_workspace_path(project);
         if !cx.has_global::<TurnWatchers>() {
             cx.set_global(TurnWatchers::default());
         }
         cx.update_global::<TurnWatchers, _>(|watchers, _| {
-            watchers.by_chat.insert(
+            watchers.0.insert(
+                canonical_cwd,
                 chat_id,
                 TurnWatcher {
                     callback: Box::new(callback),
@@ -375,21 +381,23 @@ impl AgentRegistry {
         });
     }
 
-    /// `true` when `chat_id` is currently watched by Creso Pilot's own retry machine.
-    pub(super) fn is_pilot_watched_chat(chat_id: &str, cx: &App) -> bool {
+    /// `true` when `canonical_cwd`'s chat `chat_id` is currently watched by Creso Pilot's own
+    /// retry machine.
+    pub(super) fn is_pilot_watched_chat(canonical_cwd: &Path, chat_id: &str, cx: &App) -> bool {
         cx.try_global::<TurnWatchers>()
-            .and_then(|watchers| watchers.by_chat.get(chat_id))
+            .and_then(|watchers| watchers.0.get(canonical_cwd, chat_id))
             .is_some_and(|watcher| watcher.handles_usage_limit)
     }
 
-    /// Drops a pending turn callback.
-    pub fn unwatch_turn_end(chat_id: &str, cx: &mut App) {
+    /// Drops the pending turn callback of `project`'s chat `chat_id`.
+    pub fn unwatch_turn_end(project: &Path, chat_id: &str, cx: &mut App) {
+        let canonical_cwd = normalize_workspace_path(project);
         let watched = cx
             .try_global::<TurnWatchers>()
-            .is_some_and(|watchers| watchers.by_chat.contains_key(chat_id));
+            .is_some_and(|watchers| watchers.0.contains(&canonical_cwd, chat_id));
         if watched {
             cx.update_global::<TurnWatchers, _>(|watchers, _| {
-                watchers.by_chat.remove(chat_id);
+                watchers.0.remove(&canonical_cwd, chat_id);
             });
         }
     }
@@ -404,7 +412,7 @@ impl AgentRegistry {
     ) {
         if cx
             .try_global::<TurnWatchers>()
-            .is_none_or(|watchers| watchers.by_chat.is_empty())
+            .is_none_or(|watchers| watchers.0.is_empty())
         {
             return;
         }
@@ -416,8 +424,8 @@ impl AgentRegistry {
             .and_then(|rt| rt.session(local_id))
             .and_then(|session| {
                 cx.global::<TurnWatchers>()
-                    .by_chat
-                    .get(&session.chat_id)
+                    .0
+                    .get(canonical_cwd, &session.chat_id)
                     .map(|watcher| (session, watcher.handles_usage_limit))
             })
         else {
@@ -433,8 +441,9 @@ impl AgentRegistry {
             return;
         };
         let (chat_id, end) = end;
-        let watcher =
-            cx.update_global::<TurnWatchers, _>(|watchers, _| watchers.by_chat.remove(&chat_id));
+        let watcher = cx.update_global::<TurnWatchers, _>(|watchers, _| {
+            watchers.0.remove(canonical_cwd, &chat_id)
+        });
         if let Some(watcher) = watcher {
             if watcher.handles_usage_limit {
                 Self::end_automation(canonical_cwd, &chat_id, cx);
@@ -462,7 +471,7 @@ impl AgentRegistry {
 
     /// Stop or disable an automation before its normal turn callback fires.
     pub fn stop_automation(project: &Path, chat_id: &str, cx: &mut App) {
-        Self::unwatch_turn_end(chat_id, cx);
+        Self::unwatch_turn_end(project, chat_id, cx);
         Self::end_automation(&normalize_workspace_path(project), chat_id, cx);
     }
 
@@ -560,3 +569,4 @@ fn wakeup_only_deadline(session: &AgentSessionState, now: SystemTime) -> Option<
 
 #[cfg(test)]
 mod tests;
+mod watchers;

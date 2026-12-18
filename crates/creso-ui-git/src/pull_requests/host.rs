@@ -64,5 +64,12 @@ pub trait PullRequestHost: GitHubHost {
     /// Working directories currently used by running or rewinding agent chats.
     fn active_worktrees(&self, project: &Path, cx: &App) -> HashSet<PathBuf>;
     fn send_prompt(&self, project: &Path, chat_id: &str, prompt: &str, cx: &mut App);
-    fn watch_turn_end(&self, chat_id: String, callback: ReviewTurnCallback, cx: &mut App);
+    /// Calls `callback` once when the turn of `project`'s chat `chat_id` ends.
+    fn watch_turn_end(
+        &self,
+        project: &Path,
+        chat_id: String,
+        callback: ReviewTurnCallback,
+        cx: &mut App,
+    );
 }

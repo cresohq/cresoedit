@@ -223,16 +223,51 @@ fn visual_line_end_offset(editor: &EditorState, row: usize) -> usize {
     line_end
 }
 
+/// How the inline blame setting changed between two configs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum InlineBlameTransition {
+    Enabled,
+    Disabled,
+    Unchanged,
+}
+
+const fn inline_blame_transition(was_enabled: bool, is_enabled: bool) -> InlineBlameTransition {
+    match (was_enabled, is_enabled) {
+        (false, true) => InlineBlameTransition::Enabled,
+        (true, false) => InlineBlameTransition::Disabled,
+        _ => InlineBlameTransition::Unchanged,
+    }
+}
+
 impl CresoWorkspace {
     /// Toggles inline Git blame annotations, persists config, and refreshes open editors when
     /// turned on.
     pub(crate) fn toggle_inline_blame(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        self.config.git.inline_blame = !self.config.git.inline_blame;
+        let was_enabled = self.config.git.inline_blame;
+        self.config.git.inline_blame = !was_enabled;
         self.persist_config_async(cx);
-        if self.config.git.inline_blame {
-            self.refresh_all_editor_blames(window, cx);
-        }
+        self.sync_inline_blame_setting(was_enabled, window, cx);
         cx.notify();
+    }
+
+    /// Brings open editors in line with the inline blame setting after it may have changed
+    /// (toggle, Settings, or a sibling window's config): fetches blame for every open tab
+    /// when it was turned on, and releases the cached blame when it was turned off.
+    pub(crate) fn sync_inline_blame_setting(
+        &mut self,
+        was_enabled: bool,
+        window: &Window,
+        cx: &Context<'_, Self>,
+    ) {
+        match inline_blame_transition(was_enabled, self.config.git.inline_blame) {
+            InlineBlameTransition::Enabled => self.refresh_all_editor_blames(window, cx),
+            InlineBlameTransition::Disabled => {
+                for slot in self.editors.values_mut() {
+                    slot.git_blame = None;
+                }
+            }
+            InlineBlameTransition::Unchanged => {}
+        }
     }
 
     /// Refreshes cached Git blame metadata for every currently open document.
@@ -308,7 +343,8 @@ impl CresoWorkspace {
                     .document(doc_id)
                     .and_then(Document::path)
                     .is_some_and(|p| p == doc_path);
-                if !path_matches {
+                // Blame turned off while this fetch ran: drop the stale result.
+                if !path_matches || !ws.config.git.inline_blame {
                     return;
                 }
 
