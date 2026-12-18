@@ -28,7 +28,7 @@ pub(crate) fn remember_git_commit_message(repo_root: &Path, message: &str, cx: &
         if state
             .project_store
             .remember_commit_message(repo_root, message)
-            && let Err(err) = state.project_writer.try_send(state.project_store.clone())
+            && let Err(err) = state.project_writer.send(state.project_store.clone())
         {
             warn!(?err, "Project writer stopped");
         }
@@ -48,7 +48,7 @@ pub(crate) fn update_and_persist_config(origin_window: WindowId, config: AppConf
     let siblings: Vec<(AnyWindowHandle, WeakEntity<CresoWorkspace>)> = cx
         .update_global::<AppState, _>(|state, _| {
             state.config = config.clone();
-            if let Err(err) = state.config_writer.try_send(config.clone()) {
+            if let Err(err) = state.config_writer.send(config.clone()) {
                 warn!(?err, "Config writer stopped");
             }
             state
@@ -157,7 +157,7 @@ fn update_theme_catalog(cx: &mut App, change: impl FnOnce(&mut crate::theme::The
 pub(crate) fn add_or_open_project(dir: &Path, cx: &mut App) -> Result<ProjectEntry, ProjectError> {
     let result = cx.update_global::<AppState, _>(|state, _| {
         let entry = state.project_store.add_or_open(dir)?;
-        if let Err(err) = state.project_writer.try_send(state.project_store.clone()) {
+        if let Err(err) = state.project_writer.send(state.project_store.clone()) {
             warn!(?err, "Project writer stopped");
         }
         Ok(entry)
@@ -169,7 +169,7 @@ pub(crate) fn add_or_open_project(dir: &Path, cx: &mut App) -> Result<ProjectEnt
 }
 
 fn persist_project_store(state: &AppState) {
-    if let Err(err) = state.project_writer.try_send(state.project_store.clone()) {
+    if let Err(err) = state.project_writer.send(state.project_store.clone()) {
         warn!(?err, "Project writer stopped");
     }
 }

@@ -11,6 +11,7 @@ pub mod actions;
 pub mod agent_profiles;
 pub mod background_task;
 pub mod clock_format;
+pub mod coalesced_writer;
 pub mod documentation;
 pub mod drag;
 pub mod file_find;

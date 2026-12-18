@@ -71,33 +71,25 @@ pub(crate) struct AppState {
     quit_phase: QuitPhase,
     /// Launch notice (unused `config.toml`, crash); consumed by the first workspace window.
     pending_notice: Option<StartupNotice>,
-    config_writer: async_channel::Sender<AppConfig>,
-    project_writer: async_channel::Sender<ProjectStore>,
-    session_writer: async_channel::Sender<AppSession>,
+    config_writer: CoalescedWriter<AppConfig>,
+    project_writer: CoalescedWriter<ProjectStore>,
+    session_writer: CoalescedWriter<AppSession>,
     _lifecycle_subscriptions: Vec<Subscription>,
 }
 
 impl Global for AppState {}
 
 pub(crate) use creso_ui_shared::agent_profiles::SharedAgentProfiles;
+use creso_ui_shared::coalesced_writer::CoalescedWriter;
 
-fn spawn_coalesced_writer<T, F>(cx: &App, save: F) -> async_channel::Sender<T>
+fn spawn_coalesced_writer<T, F>(cx: &App, save: F) -> CoalescedWriter<T>
 where
     T: Send + 'static,
     F: Fn(T) + Send + 'static,
 {
-    let (tx, rx) = async_channel::unbounded::<T>();
-    cx.background_executor()
-        .spawn(async move {
-            while let Ok(mut latest) = rx.recv().await {
-                while let Ok(next) = rx.try_recv() {
-                    latest = next;
-                }
-                save(latest);
-            }
-        })
-        .detach();
-    tx
+    let (writer, run) = CoalescedWriter::new(save);
+    cx.background_executor().spawn(run).detach();
+    writer
 }
 
 /// Initializes global application state, native menus, Dock menu, lifecycle hooks, and restores

@@ -129,56 +129,61 @@ pub(super) fn handle_app_quit(cx: &mut App) -> Task<()> {
         }
     }
 
-    let (session_snapshot, project_snapshot, config_snapshot) =
-        cx.update_global::<AppState, _>(|state, cx| {
-            for (window_id, snapshot) in refreshed_windows {
-                if let Some(tracked) = state
-                    .windows
-                    .iter_mut()
-                    .find(|tracked| tracked.window_id == window_id)
-                {
-                    tracked.last_snapshot = snapshot;
-                }
+    let (window_count, final_saves) = cx.update_global::<AppState, _>(|state, cx| {
+        for (window_id, snapshot) in refreshed_windows {
+            if let Some(tracked) = state
+                .windows
+                .iter_mut()
+                .find(|tracked| tracked.window_id == window_id)
+            {
+                tracked.last_snapshot = snapshot;
             }
-            for (root, session) in refreshed_projects {
-                state.project_store.update_session(&root, session);
-            }
+        }
+        for (root, session) in refreshed_projects {
+            state.project_store.update_session(&root, session);
+        }
 
-            let session = if state.windows.is_empty() {
-                state
-                    .last_closed_snapshot
-                    .clone()
-                    .map_or_default(|last| AppSession {
-                        windows: vec![last],
-                        ..AppSession::default()
-                    })
-            } else {
-                build_ordered_session(&state.windows, cx)
-            };
+        let session = if state.windows.is_empty() {
+            state
+                .last_closed_snapshot
+                .clone()
+                .map_or_default(|last| AppSession {
+                    windows: vec![last],
+                    ..AppSession::default()
+                })
+        } else {
+            build_ordered_session(&state.windows, cx)
+        };
 
-            (session, state.project_store.clone(), state.config.clone())
-        });
+        // The final saves queue behind the ordinary writes of the same files, so an older
+        // write still running cannot finish last and overwrite them.
+        let window_count = session.windows.len();
+        let final_session = (window_count > 0).then_some(session);
+        let final_saves = vec![
+            state.session_writer.flush(final_session),
+            state
+                .project_writer
+                .flush(Some(state.project_store.clone())),
+            state.config_writer.flush(Some(state.config.clone())),
+        ];
+        (window_count, final_saves)
+    });
+    let profiles_saved = cx
+        .try_global::<super::SharedAgentProfiles>()
+        .map(super::SharedAgentProfiles::flushed);
 
-    info!(
-        window_count = session_snapshot.windows.len(),
-        "Saving CresoEdit session before quit"
-    );
+    info!(window_count, "Saving CresoEdit session before quit");
     // Also covers a window that closed right before (the last window on Linux).
     let backups_flushed = crate::unsaved_backups::UnsavedBackups::flushed(cx);
 
     background.spawn(async move {
         // Ends the SSH masters of remote projects; nothing to do without one.
         creso_ssh::registry::close_all();
-        if !session_snapshot.windows.is_empty()
-            && let Err(err) = session_snapshot.save_default()
-        {
-            warn!(?err, "Failed to save session.toml on quit");
+        for saved in final_saves {
+            let _ = saved.recv().await;
         }
-        if let Err(err) = project_snapshot.save() {
-            warn!(?err, "Failed to save projects.toml on quit");
-        }
-        if let Err(err) = config_snapshot.save_default() {
-            warn!(?err, "Failed to save config.toml on quit");
+        if let Some(saved) = profiles_saved {
+            let _ = saved.recv().await;
         }
         // Last: the quit gets little time, and the backups were mostly written before.
         let _ = backups_flushed.recv().await;
@@ -245,7 +250,7 @@ fn send_session_write(session: AppSession, cx: &App) {
     if !cx.has_global::<AppState>() {
         return;
     }
-    if let Err(err) = cx.global::<AppState>().session_writer.try_send(session) {
+    if let Err(err) = cx.global::<AppState>().session_writer.send(session) {
         warn!(?err, "Session writer stopped");
     }
 }
