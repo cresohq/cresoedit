@@ -28,6 +28,8 @@ announcement start with these bullets.
 - AI commit messages and inline edits never run a tool, even when the agent offers no way to decline it: instead of approving it in the background or waiting on a hidden approval prompt, the request stops and shows an error.
 - A chat search that is open while you switch to another project now finds that project's saved chats once they have loaded, instead of showing no results until you change the search. It never shows results from the project you left.
 - An open chat search updates when you restore, archive, or delete a chat it lists: a restored chat no longer shows as **Archived** until you clear the search, and a deleted one leaves the results.
+- The context chip preview shows its text in full at larger interface zoom instead of cutting off the bottom of each line.
+- The "ready" hint of an empty agent chat no longer draws over an error message below it when the chat panel is short.
 - Quitting always keeps your latest open tabs, windows, projects, settings, and agent profiles: an earlier save still running in the background can no longer finish last and bring back an older state on the next start.
 - When Duplicate or dropping files into the Explorer fails partway, the copies made before the error now show up in the tree and Undo removes them, instead of undoing an unrelated earlier action. A copy that failed halfway is no longer left behind.
 - Settings → Remote no longer freezes the window while it checks saved project folders, for example on a disconnected network drive: the folders are checked in the background and **Add Saved Project** fills in once the check is done.

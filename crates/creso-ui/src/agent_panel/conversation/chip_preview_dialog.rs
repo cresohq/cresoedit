@@ -22,8 +22,9 @@ use crate::agent_panel::AgentPanelView;
 use crate::agent_panel::chip_preview::{ChipPreview, chip_preview, has_preview_content};
 use crate::workspace::CresoWorkspace;
 
-/// Height of one text row in the preview.
-const ROW_HEIGHT: f32 = 18.0;
+/// Height of one text row in the preview, in rems, so rows grow with the window's interface zoom
+/// together with the `text_xs` font instead of clipping it.
+const ROW_HEIGHT_REMS: f32 = 1.25;
 
 /// Where a clicked chip's content is looked up when the click arrives.
 #[derive(Debug, Clone)]
@@ -232,8 +233,11 @@ impl ChipPreviewView {
         }
         let preview = self.preview.clone();
         let rows = preview.lines.len();
-        let height = max_height
-            .min(px(ROW_HEIGHT) * f32::from(u16::try_from(rows).unwrap_or(u16::MAX)) + px(16.0));
+        let row_height = window.rem_size() * ROW_HEIGHT_REMS;
+        // `py_2` adds half a rem above and below the rows.
+        let height = max_height.min(
+            row_height * f32::from(u16::try_from(rows).unwrap_or(u16::MAX)) + window.rem_size(),
+        );
         let fg = theme.foreground;
         let mut body = div().flex().flex_col().gap_1();
         if let Some(note) = preview.cut_note.clone() {
@@ -253,6 +257,7 @@ impl ChipPreviewView {
                 .px_2()
                 .font_family(theme.mono_font_family.clone())
                 .text_xs()
+                .line_height(row_height)
                 .text_color(fg)
                 .child(
                     uniform_list(
@@ -264,7 +269,7 @@ impl ChipPreviewView {
                                 .map(|(index, line)| {
                                     div()
                                         .id(("chip-preview-line", index))
-                                        .h(px(ROW_HEIGHT))
+                                        .h(row_height)
                                         .whitespace_nowrap()
                                         .overflow_hidden()
                                         .child(line.clone())

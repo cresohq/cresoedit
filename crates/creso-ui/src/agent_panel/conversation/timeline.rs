@@ -179,7 +179,9 @@ impl AgentPanelView {
                 .state
                 .active_model_label()
                 .map_or_else(String::new, |m| format!(" · {m}"));
+            // Clipped: when banners below squeeze the slot, the hint must not draw over them.
             return timeline
+                .overflow_hidden()
                 .child(
                     div().py_3().text_xs().text_color(cx.theme().muted_foreground).child(format!(
                         "{} ready{model_hint}. Drop files or tabs here, or press {} to attach code.",
