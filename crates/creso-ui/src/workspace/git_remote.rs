@@ -308,6 +308,13 @@ impl CresoWorkspace {
         });
     }
 
+    /// Returns whether a commit for the repository at `root` is queued or running.
+    pub(crate) fn git_commit_pending(&self, root: &Path) -> bool {
+        self.git
+            .pending_commits
+            .is_pending(root, self.git.queue.generation())
+    }
+
     /// Cursor / VS Code-compatible Commit flow:
     ///
     /// - During rebase/merge (with no conflicts): continues the rebase or merge.
@@ -322,6 +329,9 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        if self.git_commit_pending(&repo_root) {
+            return;
+        }
         let Some(summary) = self.git_summary_for_root(&repo_root).cloned() else {
             return;
         };
@@ -400,9 +410,18 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        // Marked before queueing so the button spins on the next frame and no second commit for
+        // this repository can be queued while this one waits or runs.
+        let pending_gen = self.git.queue.generation();
+        if !self.git.pending_commits.try_begin(&repo_root, pending_gen) {
+            return;
+        }
+        cx.notify();
         self.enqueue_git_user_job(window, cx, move |ws, window, cx| {
             let queue_gen = ws.git.queue.generation();
             let Some(repo) = ws.git_repo_for_root(&repo_root) else {
+                ws.git.pending_commits.finish(&repo_root, pending_gen);
+                cx.notify();
                 ws.finish_git_queue_step(queue_gen, window, cx);
                 return;
             };
@@ -410,7 +429,7 @@ impl CresoWorkspace {
                 &repo_root,
                 Some(GitOperationStatus::running_local("Creating commit…")),
             );
-            let root = repo.root().to_path_buf();
+            let root = repo_root;
             cx.notify();
 
             cx.spawn_in(window, async move |this, cx| {
@@ -425,6 +444,7 @@ impl CresoWorkspace {
                     .await;
 
                 let _ = this.update_in(cx, |ws, window, cx| {
+                    ws.git.pending_commits.finish(&root, pending_gen);
                     if let Ok(message) = &result {
                         app_state::remember_git_commit_message(&root, message, cx);
                     }

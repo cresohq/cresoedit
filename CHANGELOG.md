@@ -16,6 +16,7 @@ announcement start with these bullets.
 
 ### Fixes
 
+- Clicking Commit in the Git panel now disables the button and shows a spinner right away, also while the commit waits for another Git job ("Waiting to commit…"). Clicking again or using another commit action for the same repository no longer queues a second commit, and Commit & Push or Commit & Sync runs the push or sync only once. A failed commit keeps your message so you can try again.
 - Switching to another project no longer ends an agent's running background tasks or its scheduled wake-up: the project stays reachable in the Remote Companion until that work is done or the wake-up has passed.
 - Typing an `@symbol` filter in Quick Open no longer stutters in large files: it reuses the symbols the editor already found in the background (the same list the Outline shows) instead of reading the whole file again on every keystroke.
 - Turning on inline Git blame in Settings or in another window now shows blame in tabs that are already open, without reopening them.
