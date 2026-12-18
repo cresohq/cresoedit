@@ -296,7 +296,7 @@ const MAX_DUPLICATE_ATTEMPTS: usize = 10_000;
 ///
 /// Returns [`ProjectError::OutsideProjectRoot`] if `source` is `project_root` or resolves outside
 /// it, [`ProjectError::AlreadyExists`] if no free sibling name can be allocated, or
-/// [`ProjectError::Io`] on filesystem failure.
+/// [`ProjectError::Io`] on filesystem failure. A copy that fails partway is removed again.
 pub fn duplicate_entry(source: &Path, project_root: &Path) -> Result<PathBuf, ProjectError> {
     if creso_ssh::is_remote(project_root) {
         return remote_ops::duplicate_entry(source, project_root);
@@ -319,11 +319,27 @@ pub fn duplicate_entry(source: &Path, project_root: &Path) -> Result<PathBuf, Pr
     if is_symlink {
         copy_symlink(&resolved_source, &target)?;
     } else if is_dir {
-        copy_dir_recursive(&resolved_source, &target)?;
-    } else {
-        fs::copy(&resolved_source, &target)?;
+        fs::create_dir(&target)?;
+        if let Err(err) = copy_dir_contents(&resolved_source, &target) {
+            remove_partial_copy(&target, fs::remove_dir_all(&target));
+            return Err(err);
+        }
+    } else if let Err(err) = fs::copy(&resolved_source, &target) {
+        // `fs::copy` creates the target before streaming data, so a read or write failure can
+        // leave a truncated copy behind that would otherwise show up in the tree outside Undo.
+        if entry_exists(&target) {
+            remove_partial_copy(&target, fs::remove_file(&target));
+        }
+        return Err(err.into());
     }
     Ok(target)
+}
+
+/// Logs a failed cleanup of a partially written duplicate; the copy error itself is reported.
+fn remove_partial_copy(target: &Path, cleanup: io::Result<()>) {
+    if let Err(err) = cleanup {
+        tracing::warn!(?target, %err, "Could not remove a partial duplicate");
+    }
 }
 
 /// Moves a file, symlink, or directory `source` into `target_dir` strictly inside `project_root`.

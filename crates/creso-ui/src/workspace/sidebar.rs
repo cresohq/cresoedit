@@ -9,6 +9,7 @@ use creso_core::{DocumentId, SidebarPosition};
 use gpui_kit::{Context, Window};
 use std::path::Path;
 
+mod batch;
 mod chrome;
 mod context_menu;
 mod crud;

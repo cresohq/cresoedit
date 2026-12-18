@@ -128,6 +128,40 @@ fn duplicate_entry_creates_unique_copies_and_respects_root_boundary() -> Result<
     Ok(())
 }
 
+/// Makes `path` unreadable and reports whether that took effect (it does not for root).
+#[cfg(unix)]
+fn make_unreadable(path: &std::path::Path) -> Result<bool, Box<dyn Error>> {
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(path, fs::Permissions::from_mode(0o000))?;
+    Ok(fs::File::open(path).is_err())
+}
+
+#[cfg(unix)]
+#[test]
+fn failed_duplicate_leaves_no_partial_copy() -> Result<(), Box<dyn Error>> {
+    use std::os::unix::fs::PermissionsExt;
+    let temp = tempdir()?;
+    let root = temp.path().join("proj");
+    let folder = root.join("docs");
+    fs::create_dir_all(&folder)?;
+    fs::write(folder.join("a.txt"), "readable")?;
+    let locked = folder.join("z.txt");
+    fs::write(&locked, "secret")?;
+    if !make_unreadable(&locked)? {
+        return Ok(());
+    }
+
+    let folder_result = duplicate_entry(&folder, &root);
+    let file_result = duplicate_entry(&locked, &root);
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o644))?;
+
+    assert!(folder_result.is_err());
+    assert!(file_result.is_err());
+    assert!(!root.join("docs copy").exists());
+    assert!(!folder.join("z copy.txt").exists());
+    Ok(())
+}
+
 #[test]
 fn import_entry_into_dir_accepts_external_sources() -> Result<(), Box<dyn Error>> {
     let temp = tempdir()?;

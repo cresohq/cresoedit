@@ -3,14 +3,12 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use super::super::{ExplorerPrompt, ExplorerPromptKind, SidebarUndoOp};
+use super::batch::{delete_entries_batch, duplicate_entries_batch, import_entries_batch};
 use super::selection::drop_lands_in_dragged_entry;
 use super::{CresoWorkspace, inline_prompt_placement};
 use crate::actions::SidebarDuplicateSelected;
 use creso_core::{Document, DocumentId, DropZone, OpenOutcome, PaneId};
-use creso_projects::{
-    FsSnapshot, create_directory, create_file, delete_entry, duplicate_entry,
-    import_entry_into_dir, move_entry_into_dir, rename_entry, snapshot_entry,
-};
+use creso_projects::{create_directory, create_file, move_entry_into_dir, rename_entry};
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::{AppContext, Context, Window};
 use tracing::error;
@@ -32,36 +30,6 @@ pub(super) fn rename_stem_byte_len(name: &str, is_dir: bool) -> usize {
 struct SidebarMoveOutcome {
     moved: Vec<(PathBuf, PathBuf)>,
     error: Option<creso_projects::ProjectError>,
-}
-
-/// What a sidebar delete did: snapshots and paths of deleted entries, and any error that stopped it.
-#[derive(Default)]
-pub(super) struct SidebarDeleteOutcome {
-    pub(super) snapshots: Vec<FsSnapshot>,
-    pub(super) deleted_paths: Vec<PathBuf>,
-    pub(super) error: Option<creso_projects::ProjectError>,
-}
-
-/// Deletes `targets` under `root` in order, keeping snapshots and paths for every entry that was
-/// actually removed so partial failures still support Undo and tab cleanup.
-/// Blocking: background executor only.
-pub(super) fn delete_entries_batch(targets: Vec<PathBuf>, root: &Path) -> SidebarDeleteOutcome {
-    let mut outcome = SidebarDeleteOutcome::default();
-    for target in targets {
-        if !creso_projects::entry_exists(&target) {
-            continue;
-        }
-        let snap = snapshot_entry(&target, root).ok().flatten();
-        if let Err(err) = delete_entry(&target, root) {
-            outcome.error = Some(err);
-            break;
-        }
-        if let Some(snap) = snap {
-            outcome.snapshots.push(snap);
-        }
-        outcome.deleted_paths.push(target);
-    }
-    outcome
 }
 
 impl CresoWorkspace {
@@ -174,43 +142,26 @@ impl CresoWorkspace {
 
         let target_for_ui = target_dir.clone();
         cx.spawn_in(window, async move |this, cx| {
-            let result = cx
+            let outcome = cx
                 .background_executor()
-                .spawn(
-                    #[expect(
-                        clippy::disallowed_methods,
-                        reason = "runs on the background executor"
-                    )]
-                    async move {
-                        let mut created = Vec::new();
-                        for src in sources {
-                            if std::fs::symlink_metadata(&src).is_ok() {
-                                created.push(import_entry_into_dir(&src, &target_dir, &root)?);
-                            }
-                        }
-                        Ok::<Vec<PathBuf>, creso_projects::ProjectError>(created)
-                    },
-                )
+                .spawn(async move { import_entries_batch(sources, &target_dir, &root) })
                 .await;
 
-            let _ = this.update_in(cx, |ws, window, cx| match result {
-                Ok(created) if !created.is_empty() => {
-                    let count = created.len();
-                    ws.push_sidebar_undo(SidebarUndoOp::Created(created));
+            let _ = this.update_in(cx, |ws, window, cx| {
+                if outcome.created.is_empty() && outcome.error.is_none() {
+                    return;
+                }
+                let message = outcome.message("Imported", "Import");
+                if !outcome.created.is_empty() {
+                    ws.push_sidebar_undo(SidebarUndoOp::Created(outcome.created));
                     ws.explorer.expanded_dirs.insert(target_for_ui);
                     ws.refresh_active_project(window, cx);
-                    ws.set_info(if count == 1 {
-                        String::from("Imported 1 item")
-                    } else {
-                        format!("Imported {count} items")
-                    });
-                    cx.notify();
                 }
-                Ok(_) => {}
-                Err(err) => {
-                    ws.set_error(format!("Import failed: {err}"));
-                    cx.notify();
+                match message {
+                    Ok(info) => ws.set_info(info),
+                    Err(error) => ws.set_error(error),
                 }
+                cx.notify();
             });
         })
         .detach();
@@ -658,37 +609,25 @@ impl CresoWorkspace {
         };
 
         cx.spawn_in(window, async move |this, cx| {
-            let result = cx
+            let outcome = cx
                 .background_executor()
-                .spawn(async move {
-                    let mut created = Vec::new();
-                    for src in sources {
-                        if creso_projects::entry_exists(&src) {
-                            created.push(duplicate_entry(&src, &root)?);
-                        }
-                    }
-                    Ok::<Vec<PathBuf>, creso_projects::ProjectError>(created)
-                })
+                .spawn(async move { duplicate_entries_batch(sources, &root) })
                 .await;
 
-            let _ = this.update_in(cx, |ws, window, cx| match result {
-                Ok(created) => {
-                    let count = created.len();
-                    if !created.is_empty() {
-                        ws.push_sidebar_undo(SidebarUndoOp::Created(created));
-                    }
+            let _ = this.update_in(cx, |ws, window, cx| {
+                let message = outcome.message("Duplicated", "Duplicate");
+                let created_any = !outcome.created.is_empty();
+                if created_any {
+                    ws.push_sidebar_undo(SidebarUndoOp::Created(outcome.created));
+                }
+                if created_any || outcome.error.is_none() {
                     ws.refresh_active_project(window, cx);
-                    ws.set_info(if count == 1 {
-                        String::from("Duplicated 1 item")
-                    } else {
-                        format!("Duplicated {count} items")
-                    });
-                    cx.notify();
                 }
-                Err(err) => {
-                    ws.set_error(format!("Duplicate failed: {err}"));
-                    cx.notify();
+                match message {
+                    Ok(info) => ws.set_info(info),
+                    Err(error) => ws.set_error(error),
                 }
+                cx.notify();
             });
         })
         .detach();

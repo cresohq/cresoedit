@@ -3,7 +3,8 @@ use std::path::{Path, PathBuf};
 
 use super::{
     SidebarToggleAction,
-    crud::{delete_entries_batch, rename_stem_byte_len},
+    batch::delete_entries_batch,
+    crud::rename_stem_byte_len,
     selection::{
         clear_expanded_explorer_dirs, compact_segment_click_should_toggle,
         drop_lands_in_dragged_entry, select_sidebar_path_range, sidebar_drop_destination,
