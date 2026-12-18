@@ -65,149 +65,164 @@ fn close_editor(
     cx.notify();
 }
 
-impl CresoWorkspace {
-    fn open_mcp_server_editor(
-        &mut self,
-        original: Option<UserMcpServer>,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        let text = original.as_ref().map_or_default(FormText::of);
-        let project = original.as_ref().and_then(|server| server.project.clone());
-        let input = |value: String,
-                     placeholder: &'static str,
-                     window: &mut Window,
-                     cx: &mut Context<'_, Self>| {
-            cx.new(|cx| {
-                InputState::new(window, cx)
-                    .placeholder(placeholder)
-                    .default_value(value)
-            })
-        };
-        let area = |value: String,
-                    placeholder: &'static str,
-                    window: &mut Window,
-                    cx: &mut Context<'_, Self>| {
-            cx.new(|cx| {
-                TextareaState::new(window, cx)
-                    .auto_grow(2, 6)
-                    .placeholder(placeholder)
-                    .default_value(value)
-            })
-        };
-        let key = input(text.key, "postgres", window, cx);
-        let command = input(text.command, "npx", window, cx);
-        let args = area(
-            text.args,
-            "-y\n@modelcontextprotocol/server-postgres",
-            window,
-            cx,
-        );
-        let env = area(text.env, "PGHOST=localhost", window, cx);
-        let secrets = area(text.secrets, "PGPASSWORD=…", window, cx);
-        key.update(cx, |input, cx| input.focus(window, cx));
-        let Some(ActiveModal::Settings(settings)) = &mut self.modal.active else {
-            return;
-        };
-        settings.mcp_servers.editor = Some(McpServerEditor {
-            original,
-            key,
-            command,
-            args,
-            env,
-            secrets,
-            project,
-            error: None,
-            confirm_delete: false,
-        });
-        cx.notify();
-    }
+fn open_mcp_server_editor(
+    ws: &mut CresoWorkspace,
+    original: Option<UserMcpServer>,
+    window: &mut Window,
+    cx: &mut Context<'_, CresoWorkspace>,
+) {
+    let text = original.as_ref().map_or_default(FormText::of);
+    let project = original.as_ref().and_then(|server| server.project.clone());
+    let input = |value: String,
+                 placeholder: &'static str,
+                 window: &mut Window,
+                 cx: &mut Context<'_, CresoWorkspace>| {
+        cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder(placeholder)
+                .default_value(value)
+        })
+    };
+    let area = |value: String,
+                placeholder: &'static str,
+                window: &mut Window,
+                cx: &mut Context<'_, CresoWorkspace>| {
+        cx.new(|cx| {
+            TextareaState::new(window, cx)
+                .auto_grow(2, 6)
+                .placeholder(placeholder)
+                .default_value(value)
+        })
+    };
+    let key = input(text.key, "postgres", window, cx);
+    let command = input(text.command, "npx", window, cx);
+    let args = area(
+        text.args,
+        "-y\n@modelcontextprotocol/server-postgres",
+        window,
+        cx,
+    );
+    let env = area(text.env, "PGHOST=localhost", window, cx);
+    let secrets = area(text.secrets, "PGPASSWORD=…", window, cx);
+    key.update(cx, |input, cx| input.focus(window, cx));
+    let Some(ActiveModal::Settings(settings)) = &mut ws.modal.active else {
+        return;
+    };
+    settings.mcp_servers.editor = Some(McpServerEditor {
+        original,
+        key,
+        command,
+        args,
+        env,
+        secrets,
+        project,
+        error: None,
+        confirm_delete: false,
+    });
+    cx.notify();
+}
 
-    fn save_mcp_server(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let servers = self.config.user_mcp_servers.clone();
-        let Some(editor) = editor_mut(self) else {
-            return;
-        };
-        let text = FormText {
-            key: editor.key.read(cx).value().to_string(),
-            command: editor.command.read(cx).value().to_string(),
-            args: editor.args.read(cx).value().to_string(),
-            env: editor.env.read(cx).value().to_string(),
-            secrets: editor.secrets.read(cx).value().to_string(),
-        };
-        let original = editor.original.clone();
-        let parsed = match parse(&text, editor.project.clone(), original.as_ref(), &servers) {
-            Ok(parsed) => parsed,
-            Err(error) => {
-                editor.error = Some(error);
-                cx.notify();
-                return;
-            }
-        };
-        let key = parsed.server.key.clone();
-        let index = original
-            .as_ref()
-            .and_then(|original| servers.iter().position(|server| server.key == original.key));
-        match index.and_then(|index| self.config.user_mcp_servers.get_mut(index)) {
-            Some(slot) => *slot = parsed.server,
-            None => self.config.user_mcp_servers.push(parsed.server),
-        }
-        close_editor(self, window, cx);
-        self.persist_config_async(cx);
-        self.set_info(format!("Saved MCP server “{key}”. New chats get it."));
-        store_secrets(parsed.secrets, cx);
-    }
-
-    fn delete_mcp_server(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let Some(editor) = editor_mut(self) else {
-            return;
-        };
-        let Some(key) = editor.original.as_ref().map(|server| server.key.clone()) else {
-            return;
-        };
-        if !editor.confirm_delete {
-            editor.confirm_delete = true;
+fn save_mcp_server(
+    ws: &mut CresoWorkspace,
+    window: &mut Window,
+    cx: &mut Context<'_, CresoWorkspace>,
+) {
+    let servers = ws.config.user_mcp_servers.clone();
+    let Some(editor) = editor_mut(ws) else {
+        return;
+    };
+    let text = FormText {
+        key: editor.key.read(cx).value().to_string(),
+        command: editor.command.read(cx).value().to_string(),
+        args: editor.args.read(cx).value().to_string(),
+        env: editor.env.read(cx).value().to_string(),
+        secrets: editor.secrets.read(cx).value().to_string(),
+    };
+    let original = editor.original.clone();
+    let parsed = match parse(&text, editor.project.clone(), original.as_ref(), &servers) {
+        Ok(parsed) => parsed,
+        Err(error) => {
+            editor.error = Some(error);
             cx.notify();
             return;
         }
-        self.config
-            .user_mcp_servers
-            .retain(|server| server.key != key);
-        close_editor(self, window, cx);
-        self.persist_config_async(cx);
-        self.set_info(format!("Removed MCP server “{key}”."));
-        let task = cx.background_executor().spawn(async move {
-            if let Some(store) = UserMcpSecrets::for_user()
-                && let Err(error) = store.remove_server(&key)
-            {
-                tracing::warn!(server = %key, %error, "could not delete the secrets of an MCP server");
-            }
-        });
-        task.detach();
+    };
+    let key = parsed.server.key.clone();
+    let index = original
+        .as_ref()
+        .and_then(|original| servers.iter().position(|server| server.key == original.key));
+    match index.and_then(|index| ws.config.user_mcp_servers.get_mut(index)) {
+        Some(slot) => *slot = parsed.server,
+        None => ws.config.user_mcp_servers.push(parsed.server),
     }
+    close_editor(ws, window, cx);
+    ws.persist_config_async(cx);
+    ws.set_info(format!("Saved MCP server “{key}”. New chats get it."));
+    store_secrets(parsed.secrets, cx);
+}
 
-    fn set_mcp_server_enabled(&mut self, key: &str, enabled: bool, cx: &mut Context<'_, Self>) {
-        let Some(server) = self
-            .config
-            .user_mcp_servers
-            .iter_mut()
-            .find(|server| server.key == key)
-        else {
-            return;
-        };
-        if server.enabled == enabled {
-            return;
-        }
-        server.enabled = enabled;
-        self.persist_config_async(cx);
+fn delete_mcp_server(
+    ws: &mut CresoWorkspace,
+    window: &mut Window,
+    cx: &mut Context<'_, CresoWorkspace>,
+) {
+    let Some(editor) = editor_mut(ws) else {
+        return;
+    };
+    let Some(key) = editor.original.as_ref().map(|server| server.key.clone()) else {
+        return;
+    };
+    if !editor.confirm_delete {
+        editor.confirm_delete = true;
         cx.notify();
+        return;
     }
-
-    fn set_mcp_server_scope(&mut self, project: Option<String>, cx: &mut Context<'_, Self>) {
-        if let Some(editor) = editor_mut(self) {
-            editor.project = project;
-            cx.notify();
+    ws.config
+        .user_mcp_servers
+        .retain(|server| server.key != key);
+    close_editor(ws, window, cx);
+    ws.persist_config_async(cx);
+    ws.set_info(format!("Removed MCP server “{key}”."));
+    let task = cx.background_executor().spawn(async move {
+        if let Some(store) = UserMcpSecrets::for_user()
+            && let Err(error) = store.remove_server(&key)
+        {
+            tracing::warn!(server = %key, %error, "could not delete the secrets of an MCP server");
         }
+    });
+    task.detach();
+}
+
+fn set_mcp_server_enabled(
+    ws: &mut CresoWorkspace,
+    key: &str,
+    enabled: bool,
+    cx: &mut Context<'_, CresoWorkspace>,
+) {
+    let Some(server) = ws
+        .config
+        .user_mcp_servers
+        .iter_mut()
+        .find(|server| server.key == key)
+    else {
+        return;
+    };
+    if server.enabled == enabled {
+        return;
+    }
+    server.enabled = enabled;
+    ws.persist_config_async(cx);
+    cx.notify();
+}
+
+fn set_mcp_server_scope(
+    ws: &mut CresoWorkspace,
+    project: Option<String>,
+    cx: &mut Context<'_, CresoWorkspace>,
+) {
+    if let Some(editor) = editor_mut(ws) {
+        editor.project = project;
+        cx.notify();
     }
 }
 
@@ -282,7 +297,7 @@ pub(super) fn render_section(
         .primary()
         .label("Add server")
         .on_click(cx.listener(|this, _, window, cx| {
-            this.open_mcp_server_editor(None, window, cx);
+            open_mcp_server_editor(this, None, window, cx);
         }));
     let header = div()
         .flex()
@@ -335,14 +350,14 @@ fn render_row(index: usize, server: &UserMcpServer, cx: &Context<'_, CresoWorksp
         .checked(server.enabled)
         .accessibility_label(format!("Give new chats the MCP server {}", server.key))
         .on_change(cx.listener(move |this, enabled, _, cx| {
-            this.set_mcp_server_enabled(&key, *enabled, cx);
+            set_mcp_server_enabled(this, &key, *enabled, cx);
         }));
     let editing = server.clone();
     let edit = Button::new(("settings-mcp-edit", index))
         .small()
         .label("Edit")
         .on_click(cx.listener(move |this, _, window, cx| {
-            this.open_mcp_server_editor(Some(editing.clone()), window, cx);
+            open_mcp_server_editor(this, Some(editing.clone()), window, cx);
         }));
     div()
         .flex()
@@ -426,7 +441,7 @@ fn render_editor(
             .small()
             .label(scope_label(scope.as_deref()))
             .on_click(cx.listener(move |this, _, _, cx| {
-                this.set_mcp_server_scope(scope.clone(), cx);
+                set_mcp_server_scope(this, scope.clone(), cx);
             }));
         if selected { button.primary() } else { button }
     });
@@ -438,7 +453,7 @@ fn render_editor(
         } else {
             "Remove"
         })
-        .on_click(cx.listener(|this, _, window, cx| this.delete_mcp_server(window, cx)));
+        .on_click(cx.listener(|this, _, window, cx| delete_mcp_server(this, window, cx)));
     let cancel = Button::new("settings-mcp-cancel")
         .small()
         .label("Cancel")
@@ -447,7 +462,7 @@ fn render_editor(
         .small()
         .primary()
         .label("Save server")
-        .on_click(cx.listener(|this, _, window, cx| this.save_mcp_server(window, cx)));
+        .on_click(cx.listener(|this, _, window, cx| save_mcp_server(this, window, cx)));
     div()
         .flex()
         .flex_col()
