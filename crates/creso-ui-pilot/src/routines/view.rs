@@ -124,6 +124,7 @@ impl RoutinesView {
                 .preferred_model_for_workspace(&project, provider)
                 .map(ToOwned::to_owned),
             thinking: None,
+            priority: 0,
         }
     }
 

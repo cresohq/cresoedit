@@ -1,6 +1,6 @@
 use creso_agents::ProviderId;
 
-use super::{EnvVar, FinishMode, PilotProvider, PilotSettings};
+use super::{EnvVar, FinishMode, PilotProvider, PilotSettings, SLOT_ENV_VAR};
 use crate::thinking::PilotThinking;
 
 fn level(option: &str, value: &str) -> PilotThinking {
@@ -64,8 +64,102 @@ fn env_expands_project_and_skips_empty_keys() {
     };
     assert_eq!(
         settings.run_env("/p"),
-        [(String::from("CARGO_TARGET_DIR"), String::from("/p/target"))]
+        [
+            (String::from("CARGO_TARGET_DIR"), String::from("/p/target")),
+            (String::from(SLOT_ENV_VAR), String::from("1")),
+        ]
     );
+}
+
+#[test]
+fn slot_env_expands_slot_and_a_user_slot_variable_wins() {
+    let mut settings = PilotSettings {
+        env: vec![EnvVar {
+            key: String::from("CARGO_TARGET_DIR"),
+            value: String::from("{project}/target/pilot-{slot}"),
+        }],
+        ..PilotSettings::default()
+    };
+    assert_eq!(
+        settings.run_env_for_slot("/p", 3),
+        [
+            (
+                String::from("CARGO_TARGET_DIR"),
+                String::from("/p/target/pilot-3")
+            ),
+            (String::from(SLOT_ENV_VAR), String::from("3")),
+        ]
+    );
+    settings.env.push(EnvVar {
+        key: format!(" {SLOT_ENV_VAR} "),
+        value: String::from("x{slot}"),
+    });
+    let env = settings.run_env_for_slot("/p", 2);
+    assert_eq!(env.len(), 2);
+    assert_eq!(
+        env.last(),
+        Some(&(String::from(SLOT_ENV_VAR), String::from("x2")))
+    );
+}
+
+#[test]
+fn max_parallel_is_clamped_and_old_files_run_one_issue() -> Result<(), serde_json::Error> {
+    let old: PilotSettings = serde_json::from_str("{}")?;
+    assert_eq!(old.max_parallel(), 1);
+    assert_eq!(old.template, None);
+    for (stored, used) in [(0, 1), (1, 1), (3, 3), (4, 4), (9, 4)] {
+        let settings = PilotSettings {
+            max_parallel: stored,
+            ..PilotSettings::default()
+        };
+        assert_eq!(settings.max_parallel(), used);
+    }
+    Ok(())
+}
+
+#[test]
+fn old_provider_lists_get_their_position_as_priority() -> Result<(), serde_json::Error> {
+    let old: PilotSettings = serde_json::from_str(
+        r#"{"providers":[{"provider":"claude"},{"provider":"codex","priority":0},{"provider":"claude","model":"x"}],"issue_overrides":{"7":{"provider":"codex"}}}"#,
+    )?;
+    let priorities: Vec<u8> = old.providers.iter().map(|p| p.priority).collect();
+    assert_eq!(priorities, [0, 0, 2]);
+    assert_eq!(old.issue_overrides.get(&7).map(|p| p.priority), Some(0));
+    // After a save the priorities are explicit and a reload keeps them.
+    let json = serde_json::to_string(&old)?;
+    assert!(json.contains("\"priority\":2"));
+    let reloaded: PilotSettings = serde_json::from_str(&json)?;
+    assert_eq!(reloaded, old);
+    assert_eq!(old.next_priority(), 2);
+    assert_eq!(PilotSettings::default().next_priority(), 0);
+    Ok(())
+}
+
+#[test]
+fn an_override_is_tried_first_and_the_list_keeps_its_groups() {
+    let entry = |provider, priority| PilotProvider {
+        priority,
+        ..PilotProvider::new(provider)
+    };
+    let mut settings = PilotSettings {
+        providers: vec![entry(ProviderId::Codex, 0), entry(ProviderId::Claude, 0)],
+        ..PilotSettings::default()
+    };
+    settings
+        .issue_overrides
+        .insert(4, entry(ProviderId::Claude, 5));
+    let order: Vec<_> = settings
+        .providers_for(4)
+        .iter()
+        .map(|p| (p.provider, p.priority))
+        .collect();
+    assert_eq!(order, [(ProviderId::Claude, 0), (ProviderId::Codex, 1)]);
+    let plain: Vec<_> = settings
+        .providers_for(5)
+        .iter()
+        .map(|p| p.priority)
+        .collect();
+    assert_eq!(plain, [0, 0]);
 }
 
 #[test]

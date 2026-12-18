@@ -37,6 +37,7 @@ fn gh_detected_after_the_settings_sends_the_overview_again(cx: &TestAppContext) 
                     profile_id: None,
                     model: None,
                     thinking: None,
+                    priority: 0,
                 }],
                 full_auto_confirmed: true,
                 ..PilotSettings::default()
