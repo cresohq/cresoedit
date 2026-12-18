@@ -199,6 +199,7 @@ impl RoutineProject {
         // The run handles usage limits itself (provider fallback), like Creso Pilot.
         if let Some(host) = automation::host(cx) {
             host.watch_turn(
+                &self.project,
                 chat_id,
                 Box::new(move |end, cx| {
                     let _ = this.update(cx, |project, cx| {

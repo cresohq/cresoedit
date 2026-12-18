@@ -4,8 +4,8 @@ use creso_git::{BlameCommit, LineBlame, parse_blame_porcelain};
 use gpui_kit::{Bounds, point, px, size};
 
 use super::{
-    EditorBlameCache, blame_label_bounds, format_inline_blame, format_relative_time,
-    truncate_summary,
+    EditorBlameCache, InlineBlameTransition, blame_label_bounds, format_inline_blame,
+    format_relative_time, inline_blame_transition, truncate_summary,
 };
 
 #[test]
@@ -209,4 +209,26 @@ fn late_remap_of_a_replaced_blame_cache_is_ignored() {
     );
     rebuilt.apply_remapped(&old_blame, stale);
     assert_eq!(author(&rebuilt, 0), Some("Alice"));
+}
+
+/// Regression for #361: a config change from Settings or a sibling window that turns inline
+/// blame on must refresh open editors, just like the toggle.
+#[test]
+fn inline_blame_transition_detects_enable_and_disable() {
+    assert_eq!(
+        inline_blame_transition(false, true),
+        InlineBlameTransition::Enabled
+    );
+    assert_eq!(
+        inline_blame_transition(true, false),
+        InlineBlameTransition::Disabled
+    );
+    assert_eq!(
+        inline_blame_transition(true, true),
+        InlineBlameTransition::Unchanged
+    );
+    assert_eq!(
+        inline_blame_transition(false, false),
+        InlineBlameTransition::Unchanged
+    );
 }
