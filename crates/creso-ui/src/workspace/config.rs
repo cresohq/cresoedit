@@ -134,8 +134,10 @@ impl CresoWorkspace {
         let show_whitespace_changed = next.show_whitespace != self.config.show_whitespace;
         let brackets_changed = next.bracket_pair_colors != self.config.bracket_pair_colors;
         let editorconfig_changed = next.editorconfig != self.config.editorconfig;
+        let blame_was_enabled = self.config.git.inline_blame;
         next.preserve_window_layout(&self.config);
         self.replace_config(next, cx);
+        self.sync_inline_blame_setting(blame_was_enabled, window, cx);
         crate::language_tools::rebuild(self, cx);
         self.apply_outline_sidebar_setting();
         self.sync_local_history_recording(true, cx);
@@ -188,8 +190,10 @@ impl CresoWorkspace {
         let show_whitespace_changed = next.show_whitespace != self.config.show_whitespace;
         let brackets_changed = next.bracket_pair_colors != self.config.bracket_pair_colors;
         let editorconfig_changed = next.editorconfig != self.config.editorconfig;
+        let blame_was_enabled = self.config.git.inline_blame;
         let auto_check_changed = next.auto_check_updates != self.config.auto_check_updates;
         self.replace_config(next, cx);
+        self.sync_inline_blame_setting(blame_was_enabled, window, cx);
         crate::language_tools::rebuild(self, cx);
         self.apply_outline_sidebar_setting();
         self.sync_local_history_recording(true, cx);

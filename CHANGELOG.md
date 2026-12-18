@@ -6,6 +6,12 @@ bullets on what users will notice most, above the detailed entries (after an
 optional note from the maintainer). The GitHub release notes and the release
 announcement start with these bullets.
 
+## Unreleased
+
+### Fixes
+
+- Turning on inline Git blame in Settings or in another window now shows blame in tabs that are already open, without reopening them.
+
 ## 3.5.0
 
 ### Highlights
