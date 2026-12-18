@@ -17,9 +17,17 @@ use crate::automation::{self, TurnEnd, UnattendedChat};
 
 impl PilotProject {
     /// Starts the run's next provider. `from == 0` starts a new round (nothing tried yet);
-    /// otherwise the providers that failed in this round are skipped.
-    pub(super) fn start_agent(&mut self, issue: u64, from: usize, cx: &mut Context<'_, Self>) {
-        if Self::wait_for_clis(issue, from, cx) {
+    /// otherwise the providers that failed in this round are skipped. While the run resolves a
+    /// merge conflict (`conflict`), every start gets the conflict prompt: a new chat, or the
+    /// chat a usage limit interrupted.
+    pub(super) fn start_agent(
+        &mut self,
+        issue: u64,
+        from: usize,
+        conflict: bool,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.wait_for_clis(issue, from, conflict, cx) {
             return;
         }
         self.refresh_availability(issue, cx);
@@ -39,18 +47,25 @@ impl PilotProject {
         let settings = self.settings.clone().unwrap_or_default();
         if let Some(ChatStart::Continue(chat_id)) = self.plan_start(issue, index) {
             let chat_id = chat_id.to_owned();
-            if self.continue_limited_chat(issue, index, entry.provider, chat_id, &settings, cx) {
+            let start = (issue, index, entry.provider);
+            if self.continue_limited_chat(start, chat_id, &settings, conflict, cx) {
                 return;
             }
         }
-        if self.resume_failed_chat(issue, index, entry.provider, &settings, cx) {
+        // A retried run's chat is continued only for the implementation, not for a conflict.
+        if !conflict && self.resume_failed_chat(issue, index, entry.provider, &settings, cx) {
             return;
         }
         // Planned again: a chat that could not be continued was dropped.
         let Some(ChatStart::New(new)) = self.plan_start(issue, index) else {
             return;
         };
-        let prompt = self.new_chat_prompt(issue, new, &settings);
+        let prompt = if conflict {
+            self.with_prompt_context(issue, &settings, conflict_prompt)
+                .unwrap_or_default()
+        } else {
+            self.new_chat_prompt(issue, new, &settings)
+        };
         let Some(run) = self.runs.get(&issue) else {
             return;
         };
@@ -92,10 +107,11 @@ impl PilotProject {
     /// The provider entry the run of `issue` starts next, by priority, the other runs' use, and
     /// the project's shared usage limits.
     fn pick_entry(&mut self, issue: u64, from: usize, now: u64) -> Option<usize> {
+        // Only runs whose agent works use their provider (not runs that wait to finish).
         let others: Vec<PilotProvider> = self
             .runs
             .iter()
-            .filter(|(number, _)| **number != issue)
+            .filter(|(number, _)| **number != issue && self.fleet.agent_running(**number))
             .filter_map(|(_, run)| run.entry.clone())
             .collect();
         let run = self.runs.get_mut(&issue)?;
@@ -137,6 +153,7 @@ impl PilotProject {
             run.chat_id = Some(chat_id);
             run.provider = Some(provider);
             run.entry = run.providers.get(index).cloned();
+            run.turn_started_at = now_secs();
             run.waiting_reason = None;
         }
         self.dispatch(FleetEvent::AgentStarted(issue, index), cx);
@@ -165,9 +182,10 @@ impl PilotProject {
         } = super::chat_start::turn_verdict(&end)
         else {
             run.final_text = end.final_text;
-            // The account works again: other runs may use it right away.
-            if let Some(entry) = run.entry.as_ref() {
-                self.limits.clear(entry);
+            // The account works again: other runs may use it right away (only when this turn
+            // began after the limit was seen). The run no longer uses its provider.
+            if let Some(entry) = run.entry.take() {
+                self.limits.clear_after_success(&entry, run.turn_started_at);
             }
             self.dispatch(FleetEvent::AgentFinished(issue), cx);
             return;
@@ -193,8 +211,9 @@ impl PilotProject {
         if kind == FailureKind::UsageLimit
             && let Some(entry) = run.providers.get(index)
         {
-            let until = limited_until.unwrap_or_else(|| now_secs().saturating_add(retry_secs));
-            self.limits.mark_limited(entry, until);
+            let now = now_secs();
+            let until = limited_until.unwrap_or_else(|| now.saturating_add(retry_secs));
+            self.limits.mark_limited(entry, until, now);
         }
         run.entry = None;
         if let Some(provider) = run.provider {

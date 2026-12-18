@@ -21,13 +21,19 @@ impl PilotProject {
         match action {
             FleetAction::LoadQueue => self.load_queue(true, cx),
             FleetAction::PrepareIssue { issue, slot } => self.prepare_issue(issue, slot, cx),
-            FleetAction::StartAgent { issue, from } => self.start_agent(issue, from, cx),
+            FleetAction::StartAgent {
+                issue,
+                from,
+                conflict,
+            } => self.start_agent(issue, from, conflict, cx),
             FleetAction::FinishIssue(issue) => self.finish_issue(issue, cx),
             FleetAction::FailIssue(issue) => self.fail_issue(issue, cx),
             FleetAction::AbortIssue(issue) => self.abort_issue(issue, cx),
             FleetAction::ResolveConflict(issue) => self.resolve_conflict(issue, cx),
             FleetAction::ScheduleRetry(issue) => self.schedule_retry(issue, cx),
             FleetAction::CancelRetry(issue) => self.cancel_retry(issue, cx),
+            FleetAction::ScheduleRefill => self.schedule_refill(cx),
+            FleetAction::CancelRefill => self.cancel_refill(cx),
             FleetAction::NotifyQueueEmpty => {
                 let reason = self
                     .stop_notice
@@ -189,6 +195,7 @@ impl PilotProject {
             chat_id: None,
             provider: None,
             entry: None,
+            turn_started_at: 0,
             last_failure: None,
             interrupted: None,
             final_text: String::new(),

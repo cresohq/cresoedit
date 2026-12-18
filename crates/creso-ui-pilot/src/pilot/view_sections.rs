@@ -91,7 +91,8 @@ impl PilotView {
         let shown = self.queue_shown.min(pilot.queue.len());
         for entry in pilot.queue.iter().take(shown) {
             let retry = pilot.retries.contains_key(&entry.issue.number);
-            section = section.child(self.render_queue_row(entry, &settings, retry, cx));
+            let held = pilot.fleet.is_held(entry.issue.number);
+            section = section.child(self.render_queue_row(entry, &settings, (retry, held), cx));
         }
         let more = pilot.queue.len() - shown;
         if more > 0 {
@@ -115,7 +116,7 @@ impl PilotView {
         &self,
         entry: &QueueEntry,
         settings: &PilotSettings,
-        retry: bool,
+        (retry, held): (bool, bool),
         cx: &Context<'_, Self>,
     ) -> Div {
         let number = entry.issue.number;
@@ -148,6 +149,8 @@ impl PilotView {
         });
         row.child(title)
             .children(retry.then(|| badge("retry", Tone::Warning, cx)))
+            // Stopped on its own: not picked again until the next Play.
+            .children(held.then(|| badge("stopped · next Play", Tone::Neutral, cx)))
             .children(waiting.map(|text| badge(text, Tone::Warning, cx)))
             .children(
                 entry

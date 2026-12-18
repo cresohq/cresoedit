@@ -9,9 +9,18 @@
 //! finishes at a time, the others wait in arrival order. When merging hits a conflict, the agent
 //! gets one chance to resolve it in its chat before the issue fails.
 //!
+//! A run stopped on its own (its Stop button, or its chat stopped by hand) is *held*: it is not
+//! picked again until the next Play from Idle or Paused (or a global Stop), so stopping an issue
+//! never restarts it right away. When only held issues are ready and nothing else runs, the
+//! Pilot rests as with an empty queue.
+//!
+//! While some runs work and a slot stays free because the last queue load failed or found too
+//! few ready issues, the queue is loaded again on the retry timer ([`FleetAction::ScheduleRefill`]);
+//! nothing is scheduled while idle or with every slot in use.
+//!
 //! Events that do not fit (unknown issues, late replies after Stop, double clicks) change nothing.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use crate::settings::MAX_PARALLEL;
 
@@ -96,6 +105,12 @@ pub struct Run {
     pub provider: usize,
     /// The agent already had its one chance to resolve a merge conflict.
     pub conflict_retry_used: bool,
+    /// The run resolves a merge conflict: every agent start of this phase (another provider,
+    /// a retry after waiting) gets the conflict prompt. Cleared when the agent finishes.
+    pub resolving_conflict: bool,
+    /// Unique per run of the coordinator: tells a late callback of an earlier run of the same
+    /// issue apart from the current one.
+    pub generation: u64,
 }
 
 /// Input to the coordinator.
@@ -133,6 +148,8 @@ pub enum FleetEvent {
     MergeConflict(u64),
     /// The issue's retry timer fired.
     RetryDue(u64),
+    /// The refill timer fired: load the queue again for the free slots.
+    RefillDue,
 }
 
 /// Work the runner performs after an event.
@@ -153,6 +170,8 @@ pub enum FleetAction {
         issue: u64,
         /// First provider index to try.
         from: usize,
+        /// The run resolves a merge conflict: start with the conflict prompt.
+        conflict: bool,
     },
     /// Check the result, open the PR or merge, record it, and clean up; then send `Finished`
     /// (or `MergeConflict` without recording anything).
@@ -168,6 +187,10 @@ pub enum FleetAction {
     ScheduleRetry(u64),
     /// Drop the issue's retry.
     CancelRetry(u64),
+    /// Load the queue again after the retry interval (send `RefillDue`), for free slots.
+    ScheduleRefill,
+    /// Drop the scheduled refill.
+    CancelRefill,
     /// Tell the user the queue is empty.
     NotifyQueueEmpty,
     /// Tell the user no provider is available for the issue.
@@ -184,6 +207,12 @@ pub struct FleetState {
     runs: BTreeMap<u64, Run>,
     /// Runs waiting for the integration lock, oldest first.
     finish_queue: VecDeque<u64>,
+    /// Issues stopped on their own; not picked again until the next Play from rest.
+    held: BTreeSet<u64>,
+    /// The last queue load failed or left a slot free.
+    refill_pending: bool,
+    /// Generation of the next run.
+    next_generation: u64,
 }
 
 impl Default for FleetState {
@@ -211,6 +240,9 @@ impl FleetState {
             max_parallel: clamp_parallel(max_parallel),
             runs: BTreeMap::new(),
             finish_queue: VecDeque::new(),
+            held: BTreeSet::new(),
+            refill_pending: false,
+            next_generation: 0,
         }
     }
 
@@ -244,6 +276,27 @@ impl FleetState {
         self.runs.get(&issue).map(|run| run.slot)
     }
 
+    /// `true` while an agent of `issue`'s run may be working (it counts as using its provider).
+    pub fn agent_running(&self, issue: u64) -> bool {
+        self.runs
+            .get(&issue)
+            .is_some_and(|run| run.step.agent_running())
+    }
+
+    /// `true` when `issue` was stopped on its own and is not picked until the next Play.
+    pub fn is_held(&self, issue: u64) -> bool {
+        self.held.contains(&issue)
+    }
+
+    /// `true` while a refill of free slots is due on the retry timer.
+    pub fn wants_refill(&self) -> bool {
+        self.refill_pending
+            && self.mode == FleetMode::Running
+            && !self.picking
+            && !self.runs.is_empty()
+            && self.free_slots() > 0
+    }
+
     /// How many more issues may start now.
     pub fn free_slots(&self) -> usize {
         usize::from(self.max_parallel).saturating_sub(self.runs.len())
@@ -272,11 +325,22 @@ impl FleetState {
     /// Applies `event` and returns the actions the runner performs, in order.
     pub fn apply(&mut self, event: FleetEvent) -> Vec<FleetAction> {
         let mut out = Vec::new();
+        let refill_before = self.wants_refill();
         match event {
             FleetEvent::Play => self.on_play(&mut out),
             FleetEvent::Pause => self.on_pause(&mut out),
             FleetEvent::Stop => self.on_stop(&mut out),
-            FleetEvent::StopIssue(issue) => self.stop_run(issue, &mut out),
+            FleetEvent::StopIssue(issue) => {
+                if self.runs.contains_key(&issue) {
+                    self.held.insert(issue);
+                }
+                self.stop_run(issue, &mut out);
+            }
+            FleetEvent::RefillDue => {
+                if self.wants_refill() {
+                    self.fill(&mut out);
+                }
+            }
             FleetEvent::SetMaxParallel(max) => {
                 self.max_parallel = clamp_parallel(max);
                 self.fill(&mut out);
@@ -287,6 +351,11 @@ impl FleetState {
             other => self.on_run_event(&other, &mut out),
         }
         self.grant_lock(&mut out);
+        match (refill_before, self.wants_refill()) {
+            (false, true) => out.push(FleetAction::ScheduleRefill),
+            (true, false) => out.push(FleetAction::CancelRefill),
+            _ => {}
+        }
         out
     }
 
@@ -297,6 +366,7 @@ impl FleetState {
             && self.runs.len() < usize::from(self.max_parallel)
         {
             self.picking = true;
+            self.refill_pending = false;
             out.push(FleetAction::LoadQueue);
         }
     }
@@ -304,19 +374,18 @@ impl FleetState {
     fn on_play(&mut self, out: &mut Vec<FleetAction>) {
         match self.mode {
             FleetMode::Stopping => return,
-            FleetMode::Idle | FleetMode::Paused => self.mode = FleetMode::Running,
+            FleetMode::Idle | FleetMode::Paused => {
+                // A new start: issues stopped on their own may be picked again.
+                self.held.clear();
+                self.mode = FleetMode::Running;
+            }
             FleetMode::Running => {}
         }
         // Runs waiting for a provider try again right away.
         for (issue, run) in &mut self.runs {
             if run.step == RunStep::Waiting {
-                run.step = RunStep::Working;
-                run.provider = 0;
                 out.push(FleetAction::CancelRetry(*issue));
-                out.push(FleetAction::StartAgent {
-                    issue: *issue,
-                    from: 0,
-                });
+                out.push(run.restart(*issue));
             }
         }
         self.fill(out);
@@ -340,6 +409,8 @@ impl FleetState {
     }
 
     fn on_stop(&mut self, out: &mut Vec<FleetAction>) {
+        self.held.clear();
+        self.refill_pending = false;
         if self.mode == FleetMode::Idle {
             return;
         }
@@ -385,10 +456,13 @@ impl FleetState {
             if self.runs.len() >= usize::from(self.max_parallel) {
                 break;
             }
-            if self.runs.contains_key(&issue) {
+            // In flight already, or stopped on its own (held until the next Play).
+            if self.runs.contains_key(&issue) || self.held.contains(&issue) {
                 continue;
             }
             let slot = self.lowest_free_slot();
+            let generation = self.next_generation;
+            self.next_generation = self.next_generation.wrapping_add(1);
             self.runs.insert(
                 issue,
                 Run {
@@ -396,13 +470,20 @@ impl FleetState {
                     step: RunStep::Preparing,
                     provider: 0,
                     conflict_retry_used: false,
+                    resolving_conflict: false,
+                    generation,
                 },
             );
             out.push(FleetAction::PrepareIssue { issue, slot });
         }
         if self.runs.is_empty() {
+            // Nothing ready, or only issues the user stopped: rest as with an empty queue.
             self.mode = FleetMode::Idle;
+            self.refill_pending = false;
             out.push(FleetAction::NotifyQueueEmpty);
+        } else {
+            // Too few ready issues for the free slots: look again later.
+            self.refill_pending = self.free_slots() > 0;
         }
     }
 
@@ -412,6 +493,8 @@ impl FleetState {
         }
         if self.mode == FleetMode::Running && self.runs.is_empty() {
             self.mode = FleetMode::Idle;
+        } else {
+            self.refill_pending = true;
         }
     }
 
@@ -456,9 +539,7 @@ impl FleetState {
         };
         match (run.step, event) {
             (S::Preparing, E::Prepared(_)) | (S::Waiting, E::RetryDue(_)) => {
-                run.step = S::Working;
-                run.provider = 0;
-                out.push(A::StartAgent { issue, from: 0 });
+                out.push(run.restart(issue));
             }
             (S::Stopping(StopWait::Prepare), E::Prepared(_) | E::PrepareFailed(_))
             | (S::Stopping(StopWait::Finish), E::MergeConflict(_)) => {
@@ -477,15 +558,22 @@ impl FleetState {
                 out.push(A::StartAgent {
                     issue,
                     from: run.provider.saturating_add(1),
+                    conflict: run.resolving_conflict,
                 });
             }
             (S::Working | S::ResolvingConflict, E::AgentFinished(_)) => {
                 run.step = S::AwaitingFinish;
-                self.finish_queue.push_back(issue);
+                // A resolved conflict merges next, before other runs move the base again.
+                if std::mem::take(&mut run.resolving_conflict) {
+                    self.finish_queue.push_front(issue);
+                } else {
+                    self.finish_queue.push_back(issue);
+                }
             }
             (S::Finishing, E::MergeConflict(_)) if !run.conflict_retry_used => {
                 run.step = S::ResolvingConflict;
                 run.conflict_retry_used = true;
+                run.resolving_conflict = true;
                 out.push(A::ResolveConflict(issue));
             }
             // A failed preparation, or a second conflict: record a failure.
@@ -517,6 +605,23 @@ impl FleetState {
         (1..=MAX_PARALLEL)
             .find(|slot| self.runs.values().all(|run| run.slot != *slot))
             .unwrap_or(MAX_PARALLEL)
+    }
+}
+
+impl Run {
+    /// Starts a new provider round: back to working (or resolving the conflict it was on).
+    const fn restart(&mut self, issue: u64) -> FleetAction {
+        self.step = if self.resolving_conflict {
+            RunStep::ResolvingConflict
+        } else {
+            RunStep::Working
+        };
+        self.provider = 0;
+        FleetAction::StartAgent {
+            issue,
+            from: 0,
+            conflict: self.resolving_conflict,
+        }
     }
 }
 
