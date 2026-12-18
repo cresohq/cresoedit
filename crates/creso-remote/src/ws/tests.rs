@@ -93,6 +93,14 @@ fn socket_commands_reach_cresoedit() -> Result<(), Box<dyn std::error::Error>> {
         action: PilotControl::Refresh,
     };
     assert_eq!(commands.try_recv()?, expected);
+    // The Stop button of one running issue.
+    let raw = r#"{"type":"pilot_control","workspace_id":"w","action":{"stop_issue":{"issue":5}}}"#;
+    assert!(handle_ws_command(&bridge, raw).is_none());
+    let expected = RemoteCommand::PilotControl {
+        workspace_id: String::from("w"),
+        action: PilotControl::StopIssue { issue: 5 },
+    };
+    assert_eq!(commands.try_recv()?, expected);
     // An action this desktop does not know is rejected without running anything.
     let raw = r#"{"type":"pilot_control","workspace_id":"w","action":"rewind"}"#;
     assert!(matches!(

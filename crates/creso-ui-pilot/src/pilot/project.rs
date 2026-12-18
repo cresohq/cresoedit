@@ -1,8 +1,9 @@
 //! One project's Creso Pilot: settings, state machine, queue, current run, results.
 //!
 //! The entity does nothing until the user opens the Pilot view or presses Play: settings are
-//! loaded on first open, the queue only on open/refresh/Play, and while running exactly one
-//! issue is in flight. The only timer is the retry timer while waiting for a provider.
+//! loaded on first open, the queue only on open/refresh/Play, and while running up to the
+//! "parallel issues" setting are in flight ([`FleetState`]). The only timer is the retry timer
+//! while a run waits for a provider (one timer for the earliest retry).
 
 use std::collections::{BTreeMap, VecDeque};
 use std::path::PathBuf;
@@ -11,23 +12,26 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use creso_agents::ProviderId;
 use creso_github::{GhCli, IssueSummary, RepoInfo};
 use creso_pilot::{
-    ArchiveOp, FailureKind, IssueResult, ManualTestList, ManualTestOp, PilotEvent, PilotSettings,
-    PilotState, PilotStore, ProviderAvailability, ProviderBlock, QueueEntry, StopReason,
-    UserTemplates, transition,
+    ArchiveOp, FailureKind, FleetEvent, FleetMode, FleetState, IssueResult, MAX_PARALLEL,
+    ManualTestList, ManualTestOp, PilotProvider, PilotSettings, PilotStore, ProviderAvailability,
+    ProviderBlock, QueueEntry, SharedLimits, StopReason, UserTemplates,
 };
 use gpui_kit::{Context, EventEmitter, Task};
 
 use super::archive::ArchiveState;
 use super::manual_test_text::{ManualTestText, manual_test_texts};
 use super::retry::RetryRequest;
+use super::retry_timer::RetrySchedule;
 use super::save_queue::CoalescedSave;
 use super::template_load::load_synced_settings;
 use creso_ui_shared::gh_status::SharedGhStatus;
 
-/// The issue being worked on.
+/// An issue being worked on.
 #[derive(Debug, Clone)]
 pub(crate) struct CurrentRun {
     pub(crate) issue: IssueSummary,
+    /// Slot of the run (1 to 4): names its build folder (`{slot}`, `CRESO_PILOT_SLOT`).
+    pub(crate) slot: u8,
     pub(crate) base: String,
     pub(crate) branch: String,
     pub(crate) worktree: PathBuf,
@@ -44,6 +48,10 @@ pub(crate) struct CurrentRun {
     pub(crate) chat_id: Option<String>,
     /// Provider of the current agent run.
     pub(crate) provider: Option<ProviderId>,
+    /// Provider entry of the current agent run (counts as active for the other runs' picks).
+    pub(crate) entry: Option<PilotProvider>,
+    /// Per provider: already tried in this round (parallel to `providers`).
+    pub(crate) tried: Vec<bool>,
     /// Why the previous provider stopped (for the takeover prompt; cleared on retry).
     pub(crate) last_failure: Option<(ProviderId, FailureKind)>,
     /// Per provider: its chat that a usage limit interrupted in this run, continued when the
@@ -55,6 +63,8 @@ pub(crate) struct CurrentRun {
     pub(crate) final_text: String,
     /// Why preparing the issue failed.
     pub(crate) prepare_error: Option<String>,
+    /// Why the run fails after it was prepared (merge conflicts the agent could not resolve).
+    pub(crate) fail_reason: Option<String>,
     /// The issue is a retry of a failed run: its chat is continued (first provider only).
     pub(crate) retry: Option<RetryRequest>,
 }
@@ -71,12 +81,16 @@ pub struct PilotProject {
     settings_saves: CoalescedSave<PilotSettings>,
     /// Active background save for `settings.json`.
     settings_save: Option<Task<()>>,
-    pub(crate) state: PilotState,
+    /// Mode and runs of the coordinator.
+    pub(crate) fleet: FleetState,
     pub(crate) queue: Vec<QueueEntry>,
     pub(crate) queue_loading: bool,
     /// Unix seconds of the last successful queue load (the Companion reloads older queues).
     pub(crate) queue_loaded_at: Option<u64>,
-    pub(crate) current: Option<CurrentRun>,
+    /// Issues in flight, by issue number (the coordinator's runs).
+    pub(crate) runs: BTreeMap<u64, CurrentRun>,
+    /// Usage limits any run hit, so no other run starts that account until it resets.
+    pub(crate) limits: SharedLimits,
     pub(crate) results: Vec<IssueResult>,
     /// Archived results, read when the Pilot view opens.
     pub(crate) archive: ArchiveState,
@@ -99,14 +113,15 @@ pub struct PilotProject {
     pub(crate) error: Option<String>,
     /// Why the last Play stopped right away; kept until the next Play or a queue change.
     pub(crate) stop_notice: Option<StopReason>,
-    /// Unix seconds of the next retry while waiting for a provider.
-    pub(crate) retry_at: Option<u64>,
+    /// When each run that waits for a provider retries.
+    pub(crate) retry_due: RetrySchedule,
     pub(crate) repo: Option<RepoInfo>,
     /// Edited workflow prompt from `workflow.md` (`None` = built-in default).
     pub(crate) workflow: Option<String>,
     /// Bumped on every visible change (cheap fingerprint for the Remote Companion).
     pub(crate) revision: u64,
-    pub(super) retry_task: Option<Task<()>>,
+    /// The one retry timer, for the earliest entry of `retry_due`, with its due time.
+    pub(super) retry_task: Option<(u64, Task<()>)>,
     loading: bool,
     /// The Pilot view asked for the queue before the settings were loaded.
     pub(crate) queue_on_load: bool,
@@ -118,7 +133,7 @@ impl std::fmt::Debug for PilotProject {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("PilotProject")
             .field("project", &self.project)
-            .field("state", &self.state)
+            .field("fleet", &self.fleet)
             .finish_non_exhaustive()
     }
 }
@@ -150,11 +165,12 @@ impl PilotProject {
             settings: None,
             settings_saves: CoalescedSave::new(),
             settings_save: None,
-            state: PilotState::Idle,
+            fleet: FleetState::new(1),
             queue: Vec::new(),
             queue_loading: false,
             queue_loaded_at: None,
-            current: None,
+            runs: BTreeMap::new(),
+            limits: SharedLimits::default(),
             results: Vec::new(),
             archive: ArchiveState::NotLoaded,
             archive_ops: VecDeque::new(),
@@ -167,7 +183,7 @@ impl PilotProject {
             manual_test_save: None,
             error: None,
             stop_notice: None,
-            retry_at: None,
+            retry_due: RetrySchedule::default(),
             repo: None,
             workflow: None,
             revision: 0,
@@ -217,7 +233,7 @@ impl PilotProject {
                 pilot.workflow = workflow.ok().flatten();
                 // The Pilot view is open and waited for the settings: show the queue now.
                 // Without a ready `gh` the load records why, so the reason is shown.
-                if std::mem::take(&mut pilot.queue_on_load) && pilot.state == PilotState::Idle {
+                if std::mem::take(&mut pilot.queue_on_load) && pilot.is_idle() {
                     pilot.refresh_queue(cx);
                 }
                 pilot.changed(cx);
@@ -236,7 +252,32 @@ impl PilotProject {
         if let Some(next) = self.settings_saves.enqueue(to_save) {
             self.start_settings_save(next, cx);
         }
+        self.sync_max_parallel(cx);
         self.changed(cx);
+    }
+
+    /// `true` while the Pilot is stopped and nothing runs.
+    pub(crate) fn is_idle(&self) -> bool {
+        !self.fleet.is_active()
+    }
+
+    /// Tells the coordinator the "parallel issues" setting when it changed (raising it while
+    /// running picks more issues; lowering it never stops a run).
+    fn sync_max_parallel(&mut self, cx: &mut Context<'_, Self>) {
+        let Some(want) = self
+            .settings
+            .as_ref()
+            .map(|settings| u8::try_from(settings.max_parallel()).unwrap_or(MAX_PARALLEL))
+        else {
+            return;
+        };
+        if want == self.fleet.max_parallel() {
+            return;
+        }
+        let actions = self.fleet.apply(FleetEvent::SetMaxParallel(want));
+        for action in actions {
+            self.run_action(action, cx);
+        }
     }
 
     /// Writes `settings` on the background executor, then starts the newest queued save if any.
@@ -304,17 +345,16 @@ impl PilotProject {
         None
     }
 
-    /// Feeds an event to the state machine and runs the resulting actions.
-    pub(crate) fn dispatch(&mut self, event: PilotEvent, cx: &mut Context<'_, Self>) {
-        if event == PilotEvent::Play {
+    /// Feeds an event to the coordinator and runs the resulting actions.
+    pub(crate) fn dispatch(&mut self, event: FleetEvent, cx: &mut Context<'_, Self>) {
+        if event == FleetEvent::Play {
             self.stop_notice = None;
         }
-        let (next, actions) = transition(self.state, event);
-        tracing::info!(?event, from = ?self.state, to = ?next, ?actions, "Creso Pilot transition");
-        self.state = next;
-        if !matches!(next, PilotState::Waiting { .. }) {
-            self.retry_at = None;
-        }
+        // Settings loaded since the last event: the coordinator uses the current limit.
+        self.sync_max_parallel(cx);
+        tracing::info!(?event, mode = ?self.fleet.mode(), "Creso Pilot event");
+        let actions = self.fleet.apply(event);
+        tracing::info!(mode = ?self.fleet.mode(), ?actions, "Creso Pilot actions");
         for action in actions {
             self.run_action(action, cx);
         }
@@ -335,7 +375,7 @@ impl PilotProject {
     /// Loads the queue because the Companion asked. Only while idle or paused: while running,
     /// the state machine loads the queue itself and is not disturbed.
     pub(crate) fn refresh_for_remote(&mut self, cx: &mut Context<'_, Self>) {
-        if !matches!(self.state, PilotState::Idle | PilotState::Paused) {
+        if !matches!(self.fleet.mode(), FleetMode::Idle | FleetMode::Paused) {
             return;
         }
         if self.settings.is_none() {

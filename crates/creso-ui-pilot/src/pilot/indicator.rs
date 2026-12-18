@@ -4,7 +4,7 @@
 use creso_ui_shared::render_span;
 use std::path::Path;
 
-use creso_pilot::PilotState;
+use creso_pilot::{FleetMode, RunStep};
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::{ActiveTheme, Icon, Sizable};
 use gpui_kit::{
@@ -20,7 +20,7 @@ pub struct PilotIndicator {
     host: WindowActions,
     pilot: Option<(Entity<PilotProject>, Subscription)>,
     /// Last drawn state, so unrelated pilot changes do not redraw the sidebar.
-    shown: Option<(PilotState, Option<u64>)>,
+    shown: Option<Shown>,
 }
 
 impl PilotIndicator {
@@ -69,32 +69,46 @@ impl PilotIndicator {
     }
 }
 
-/// What the indicator shows: nothing while idle, else the state and the current issue.
-fn shown_state(pilot: &PilotProject) -> Option<(PilotState, Option<u64>)> {
-    pilot.state.is_active().then(|| {
-        (
-            pilot.state,
-            pilot.current.as_ref().map(|run| run.issue.number),
-        )
+/// What the indicator draws (compared on every Pilot change, so it allocates nothing).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Shown {
+    mode: FleetMode,
+    label: &'static str,
+    /// Every run waits for a provider.
+    waiting: bool,
+    runs: usize,
+    first: Option<u64>,
+}
+
+/// What the indicator shows: nothing while idle, else the state and the running issues.
+fn shown_state(pilot: &PilotProject) -> Option<Shown> {
+    let fleet = &pilot.fleet;
+    fleet.is_active().then(|| Shown {
+        mode: fleet.mode(),
+        label: fleet.label(),
+        waiting: !fleet.runs().is_empty()
+            && fleet
+                .runs()
+                .values()
+                .all(|run| run.step == RunStep::Waiting),
+        runs: fleet.runs().len(),
+        first: fleet.runs().keys().next().copied(),
     })
 }
 
 impl Render for PilotIndicator {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         render_span!("PilotIndicator");
-        let Some((state, issue)) = self.shown else {
+        let Some(shown) = self.shown else {
             return div().into_any_element();
         };
         let theme = cx.theme();
-        let (icon, color) = match state {
-            PilotState::Paused => (LucideIcon::Pause, theme.muted_foreground),
-            PilotState::Waiting { .. } => (LucideIcon::TriangleAlert, theme.warning),
+        let (icon, color) = match shown.mode {
+            FleetMode::Paused => (LucideIcon::Pause, theme.muted_foreground),
+            _ if shown.waiting => (LucideIcon::TriangleAlert, theme.warning),
             _ => (LucideIcon::Play, theme.success),
         };
-        let label = issue.map_or_else(
-            || format!("Creso Pilot · {}", state.label()),
-            |number| format!("Creso Pilot · #{number} · {}", state.label()),
-        );
+        let label = super::fleet_view::indicator_label(shown.label, shown.runs, shown.first);
         let host = self.host.clone();
         div()
             .id("sidebar-pilot-indicator")

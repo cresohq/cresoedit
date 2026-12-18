@@ -1,0 +1,151 @@
+//! Pilot view section "NOW": one card per running issue with its own Stop button.
+//!
+//! Cards show when a run started (not a ticking clock), so a running Pilot redraws the view only
+//! when a run changes.
+
+use std::fmt::Write as _;
+
+use creso_pilot::{FleetEvent, FleetMode, RunStep};
+use gpui_kit::assets::IconName as LucideIcon;
+use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::{Disableable as _, Icon, Sizable};
+use gpui_kit::{Context, Div, FontWeight, ParentElement, Styled, div};
+
+use super::PilotProject;
+use super::fleet_view::{can_stop_run, idle_text};
+use super::project::CurrentRun;
+use super::view::PilotView;
+use creso_ui_shared::clock_format::format_unix_time;
+use creso_ui_shared::view_helpers::{card, hint_row, muted, section_title};
+
+impl PilotView {
+    pub(super) fn render_runs(pilot: &PilotProject, cx: &Context<'_, Self>) -> Div {
+        let count = pilot.runs.len();
+        let title = if count > 1 {
+            format!("NOW · {count} ISSUES")
+        } else {
+            String::from("NOW")
+        };
+        let mut section = div()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .child(section_title(title, cx));
+        if pilot.runs.is_empty() {
+            let notice = pilot
+                .stop_notice
+                .as_ref()
+                .filter(|_| pilot.fleet.mode() == FleetMode::Idle)
+                .map(|reason| hint_row(LucideIcon::Info, reason.to_string(), cx));
+            let text = idle_text(pilot.fleet.mode(), pilot.fleet.is_picking());
+            return section.children(notice).child(muted(text, cx));
+        }
+        for (issue, run) in &pilot.runs {
+            let Some(state) = pilot.fleet.run(*issue) else {
+                continue;
+            };
+            let retry_at = pilot.retry_due.at(*issue);
+            section = section.child(Self::render_run(run, state.step, count, retry_at, cx));
+        }
+        section
+    }
+
+    fn render_run(
+        run: &CurrentRun,
+        step: RunStep,
+        count: usize,
+        retry_at: Option<u64>,
+        cx: &Context<'_, Self>,
+    ) -> Div {
+        let number = run.issue.number;
+        let waiting_reason = run
+            .waiting_reason
+            .as_ref()
+            .filter(|_| step == RunStep::Waiting)
+            .map(|reason| hint_row(LucideIcon::Info, reason.to_string(), cx));
+        let mut status = step.label().to_owned();
+        if let Some(at) = retry_at.filter(|_| step == RunStep::Waiting) {
+            let _ = write!(status, " · retry at {}", format_unix_time(at));
+        }
+        if count > 1 {
+            let _ = write!(status, " · slot {}", run.slot);
+        }
+        let provider = run.entry.as_ref().map_or_else(
+            || {
+                run.provider
+                    .map_or_else(|| String::from("—"), |p| p.display_name().to_owned())
+            },
+            |entry| {
+                let mut label = entry.provider.display_name().to_owned();
+                if let Some(model) = entry.model.as_deref().filter(|m| !m.is_empty()) {
+                    label.push_str(" · ");
+                    label.push_str(model);
+                }
+                label
+            },
+        );
+        let url = run.issue.url.clone();
+        let chat_id = run.chat_id.clone();
+        card(cx)
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_sm()
+                            .font_weight(FontWeight::MEDIUM)
+                            .truncate()
+                            .child(format!("#{number} {}", run.issue.title)),
+                    )
+                    .child(
+                        Button::new(("pilot-open-chat", number))
+                            .xsmall()
+                            .ghost()
+                            .icon(Icon::new(LucideIcon::Bot).xsmall())
+                            .label("Open chat")
+                            .disabled(chat_id.is_none())
+                            .on_click(cx.listener(move |view, _, window, cx| {
+                                if let Some(chat_id) = chat_id.clone() {
+                                    view.open_chat(&chat_id, window, cx);
+                                }
+                            })),
+                    )
+                    .child(
+                        Button::new(("pilot-open-issue", number))
+                            .xsmall()
+                            .ghost()
+                            .icon(Icon::new(LucideIcon::ExternalLink).xsmall())
+                            .on_click(move |_, _, cx| cx.open_url(&url)),
+                    )
+                    .child(
+                        Button::new(("pilot-stop-issue", number))
+                            .xsmall()
+                            .ghost()
+                            .icon(Icon::new(LucideIcon::Square).xsmall())
+                            .label("Stop")
+                            .tooltip(
+                                "Give only this issue back to the queue; the others keep running",
+                            )
+                            .disabled(!can_stop_run(step))
+                            .on_click(cx.listener(move |view, _, _, cx| {
+                                view.pilot.update(cx, |pilot, cx| {
+                                    pilot.dispatch(FleetEvent::StopIssue(number), cx);
+                                });
+                            })),
+                    ),
+            )
+            .child(muted(
+                format!(
+                    "{status} · {provider} · branch {} · since {}",
+                    run.branch,
+                    format_unix_time(run.started_at)
+                ),
+                cx,
+            ))
+            .children(waiting_reason)
+    }
+}

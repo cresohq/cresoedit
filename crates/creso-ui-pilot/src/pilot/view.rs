@@ -1,6 +1,6 @@
 //! The "Creso Pilot" view of the fullscreen AI workspace.
 
-use creso_pilot::{PilotEvent, PilotState};
+use creso_pilot::FleetEvent;
 use creso_ui_shared::render_span;
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::button::{Button, ButtonVariants};
@@ -17,7 +17,7 @@ use super::view_settings::SettingsForm;
 use crate::{WindowAction, WindowActions};
 use creso_ui_shared::gh_status::SharedGhStatus;
 use creso_ui_shared::selectable_markdown::MarkdownActions;
-use creso_ui_shared::view_helpers::{Tone, badge, card, hint_row, muted};
+use creso_ui_shared::view_helpers::{badge, card, hint_row, muted};
 
 pub struct PilotView {
     pub(super) pilot: Entity<PilotProject>,
@@ -94,7 +94,7 @@ impl PilotView {
                 let _ = pilot.update(cx, |pilot, cx| {
                     if pilot.settings.is_none() {
                         pilot.queue_on_load = true;
-                    } else if pilot.state == PilotState::Idle {
+                    } else if pilot.is_idle() {
                         pilot.refresh_queue(cx);
                     }
                 });
@@ -116,14 +116,14 @@ impl PilotView {
             return;
         }
         self.pilot
-            .update(cx, |pilot, cx| pilot.dispatch(PilotEvent::Play, cx));
+            .update(cx, |pilot, cx| pilot.dispatch(FleetEvent::Play, cx));
     }
 
     pub(super) fn confirm_full_auto(&mut self, cx: &mut Context<'_, Self>) {
         self.confirming = false;
         self.pilot.update(cx, |pilot, cx| {
             pilot.update_settings(|s| s.full_auto_confirmed = true, cx);
-            pilot.dispatch(PilotEvent::Play, cx);
+            pilot.dispatch(FleetEvent::Play, cx);
         });
         cx.notify();
     }
@@ -140,22 +140,17 @@ impl PilotView {
     }
 
     fn render_header(&self, pilot: &PilotProject, cx: &Context<'_, Self>) -> Div {
-        let state = pilot.state;
+        let steps: Vec<creso_pilot::RunStep> =
+            pilot.fleet.runs().values().map(|run| run.step).collect();
+        let controls = super::fleet_view::header_controls(pilot.fleet.mode(), &steps);
         let blocker = pilot.play_blocker(cx);
-        let can_play = matches!(
-            state,
-            PilotState::Idle | PilotState::Paused | PilotState::Waiting { .. }
-        ) || matches!(
-            state,
-            PilotState::Working {
-                pause_requested: true,
-                ..
-            }
-        );
-        let tone = match state {
-            PilotState::Idle | PilotState::Paused => Tone::Neutral,
-            PilotState::Waiting { .. } | PilotState::Stopping { .. } => Tone::Warning,
-            PilotState::Picking | PilotState::Working { .. } => Tone::Success,
+        let play_tooltip = if pilot.fleet.max_parallel() > 1 {
+            format!(
+                "Work through the queue, up to {} issues at a time",
+                pilot.fleet.max_parallel()
+            )
+        } else {
+            String::from("Work through the queue, one issue at a time")
         };
         let project_name = pilot
             .project
@@ -176,7 +171,7 @@ impl PilotView {
                     .child("Creso Pilot"),
             )
             .child(muted(project_name, cx))
-            .child(badge(state.label(), tone, cx))
+            .child(badge(pilot.fleet.label(), controls.tone, cx))
             .child(div().flex_1())
             // Run controls belong to the queue, not to the settings form.
             .when(self.form.is_none(), |header| {
@@ -185,13 +180,15 @@ impl PilotView {
                         .small()
                         .primary()
                         .icon(Icon::new(LucideIcon::Play).xsmall())
-                        .label(if matches!(state, PilotState::Waiting { .. }) {
-                            "Retry now"
-                        } else {
-                            "Play"
-                        })
-                        .tooltip(blocker.unwrap_or("Work through the queue, one issue at a time"))
-                        .disabled(!can_play || blocker.is_some())
+                        .label(
+                            if controls.play == Some(super::fleet_view::PlayButton::RetryNow) {
+                                "Retry now"
+                            } else {
+                                "Play"
+                            },
+                        )
+                        .tooltip(blocker.map_or(play_tooltip, ToOwned::to_owned))
+                        .disabled(controls.play.is_none() || blocker.is_some())
                         .on_click(cx.listener(|view, _, _, cx| view.play(cx))),
                 )
                 .child(
@@ -200,14 +197,11 @@ impl PilotView {
                         .ghost()
                         .icon(Icon::new(LucideIcon::Pause).xsmall())
                         .label("Pause")
-                        .tooltip("Finish the current issue, then stop picking new ones")
-                        .disabled(matches!(
-                            state,
-                            PilotState::Idle | PilotState::Paused | PilotState::Stopping { .. }
-                        ))
+                        .tooltip("Finish the running issues, then stop picking new ones")
+                        .disabled(!controls.can_pause)
                         .on_click(cx.listener(|view, _, _, cx| {
                             view.pilot
-                                .update(cx, |pilot, cx| pilot.dispatch(PilotEvent::Pause, cx));
+                                .update(cx, |pilot, cx| pilot.dispatch(FleetEvent::Pause, cx));
                         })),
                 )
                 .child(
@@ -216,11 +210,11 @@ impl PilotView {
                         .ghost()
                         .icon(Icon::new(LucideIcon::Square).xsmall())
                         .label("Stop")
-                        .tooltip("Cancel the current issue and give it back to the queue")
-                        .disabled(state == PilotState::Idle)
+                        .tooltip("Cancel every running issue and give them back to the queue")
+                        .disabled(!controls.can_stop)
                         .on_click(cx.listener(|view, _, _, cx| {
                             view.pilot
-                                .update(cx, |pilot, cx| pilot.dispatch(PilotEvent::Stop, cx));
+                                .update(cx, |pilot, cx| pilot.dispatch(FleetEvent::Stop, cx));
                         })),
                 )
             })
@@ -377,7 +371,7 @@ impl Render for PilotView {
             );
         } else {
             body = body
-                .child(Self::render_current(pilot, cx))
+                .child(Self::render_runs(pilot, cx))
                 .child(self.render_queue(pilot, cx))
                 .child(Self::render_results(pilot, cx))
                 .child(self.render_archive(pilot, cx))

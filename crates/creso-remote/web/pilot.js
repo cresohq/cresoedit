@@ -1,7 +1,8 @@
-// Read-only Creso Pilot overview for one workspace (state, current issue, queue, results,
-// manual tests). Data comes from the workspace response and live `pilot_updated` events.
+// Creso Pilot overview for one workspace (state, running issues, queue, results, manual
+// tests). Data comes from the workspace response and live `pilot_updated` events.
 
 import { renderMarkdown } from "/markdown.js";
+import { pilotRuns, runChips, stopIssueAction } from "/pilot_runs.js";
 
 const STATE_LABELS = {
   idle: "Idle",
@@ -61,7 +62,7 @@ function renderControls(pilot, control) {
   const pause = button("Pause", "btn-secondary", () => control("pause"));
   pause.disabled = !running;
   const stop = button("Stop", "btn-secondary", () => {
-    if (confirm("Stop Creso Pilot? The current issue goes back to the queue.")) {
+    if (confirm("Stop Creso Pilot? Every running issue goes back to the queue.")) {
       control("stop");
     }
   });
@@ -97,9 +98,39 @@ function section(title) {
   return box;
 }
 
+/** One running issue: step, slot, provider, elapsed time, and its own Stop button. */
+function renderRun(cur, runCount, { openChat, control }) {
+  const card = el("div", "chat-card pilot-current");
+  const top = el("div", "chat-card-top");
+  top.append(el("div", "chat-card-title", `#${cur.number} ${cur.title}`));
+  const meta = el("div", "chat-card-meta");
+  for (const chip of runChips(cur, runCount)) meta.append(el("span", "chip", chip));
+  if (cur.retry_at) meta.append(el("span", "", `retry at ${formatClock(cur.retry_at)}`));
+  meta.append(el("span", "", formatElapsed(cur.started_at)));
+  const actions = el("div", "pilot-actions");
+  actions.append(link(cur.url, "Issue on GitHub"));
+  if (cur.chat_id) {
+    const chatBtn = el("button", "btn btn-secondary btn-sm", "Open chat");
+    chatBtn.addEventListener("click", () => openChat(cur.chat_id));
+    actions.append(chatBtn);
+  }
+  if (cur.step !== "stopping") {
+    actions.append(
+      button("Stop", "btn-secondary", () => {
+        if (confirm(`Stop #${cur.number}? It goes back to the queue; other issues keep running.`)) {
+          control(stopIssueAction(cur.number));
+        }
+      }),
+    );
+  }
+  card.append(top, meta, actions);
+  return card;
+}
+
 /**
  * Renders the Pilot tab. `actions.openChat(chatId)` opens the run's chat;
- * `actions.control("play" | "pause" | "stop" | "refresh")` sends a Pilot button press.
+ * `actions.control("play" | "pause" | "stop" | "refresh" | { stop_issue: { issue } })` sends a
+ * Pilot button press.
  */
 export function renderPilotTab(container, pilot, actions) {
   const { openChat, control } = actions;
@@ -125,26 +156,12 @@ export function renderPilotTab(container, pilot, actions) {
     container.append(el("div", "pilot-error", pilot.error));
   }
 
-  const now = section("Now");
-  if (pilot.current) {
-    const cur = pilot.current;
-    const card = el("div", "chat-card pilot-current");
-    const top = el("div", "chat-card-top");
-    top.append(el("div", "chat-card-title", `#${cur.number} ${cur.title}`));
-    const meta = el("div", "chat-card-meta");
-    meta.append(el("span", "chip", cur.phase));
-    if (cur.provider) meta.append(el("span", "chip", cur.provider));
-    meta.append(el("span", "", formatElapsed(cur.started_at)));
-    const actions = el("div", "pilot-actions");
-    actions.append(link(cur.url, "Issue on GitHub"));
-    if (cur.chat_id) {
-      const chatBtn = el("button", "btn btn-secondary btn-sm", "Open chat");
-      chatBtn.addEventListener("click", () => openChat(cur.chat_id));
-      actions.append(chatBtn);
-    }
-    card.append(top, meta, actions);
-    now.append(card);
-  } else {
+  const runs = pilotRuns(pilot);
+  const now = section(runs.length > 1 ? `Now (${runs.length})` : "Now");
+  for (const cur of runs) {
+    now.append(renderRun(cur, runs.length, { openChat, control }));
+  }
+  if (runs.length === 0) {
     now.append(el("div", "chat-card-meta", "No issue in progress."));
   }
   container.append(now);

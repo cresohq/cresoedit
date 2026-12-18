@@ -1,7 +1,7 @@
 use creso_agents::ProviderId;
 use proptest::prelude::*;
 
-use super::{ProviderPick, SharedLimits, pick_provider};
+use super::{ProviderPick, SharedLimits, active_runs, pick_provider};
 use crate::fallback::ProviderAvailability as A;
 use crate::settings::PilotProvider;
 
@@ -136,4 +136,18 @@ proptest! {
             }
         }
     }
+}
+
+#[test]
+fn counts_the_runs_of_each_entry_ignoring_priority() {
+    let claude = entry(ProviderId::Claude, 0);
+    let providers = [claude.clone(), entry(ProviderId::Codex, 1)];
+    let running = [
+        entry(ProviderId::Claude, 3),
+        claude,
+        entry(ProviderId::Cursor, 0),
+    ];
+    assert_eq!(active_runs(&providers, &running), vec![2, 0]);
+    assert_eq!(active_runs(&providers, []), vec![0, 0]);
+    assert_eq!(active_runs(&[], &running), Vec::<usize>::new());
 }
