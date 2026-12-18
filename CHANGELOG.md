@@ -19,6 +19,7 @@ announcement start with these bullets.
 - Turning on inline Git blame in Settings or in another window now shows blame in tabs that are already open, without reopening them.
 - An agent PR review in one project can no longer be posted to another project's pull request when both projects' chats happen to get the same internal id; Creso Pilot and routine runs in different projects no longer pick up each other's turn ends either.
 - The Remote Companion no longer reports "Agent finished turn" while the agent still has background tasks running or a wake-up pending.
+- Staging and unstaging in the Git panel no longer waits several seconds behind an automatic fetch, and staged rows no longer jump back to Changes and return a moment later. Staging or unstaging many files at once now takes a single Git call.
 
 ## 3.5.0
 

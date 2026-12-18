@@ -18,6 +18,7 @@ use super::CresoWorkspace;
 use super::git_image_diff::{
     image_diff_content_fingerprint, images_from_diff_bytes, raster_image_format_from_path,
 };
+use super::git_ops::GitMutationKind;
 use crate::git_panel::ActiveDiffView;
 pub(crate) use live::live_diff_content_fingerprint;
 use live::{
@@ -576,8 +577,7 @@ impl CresoWorkspace {
             self.run_git_mutation(
                 repo_root,
                 msg,
-                true,
-                false,
+                GitMutationKind::Index,
                 None,
                 move |repo| apply_hunk_in(&repo, &rel_path, &hunk, mode, encoding),
                 window,
