@@ -147,3 +147,109 @@ fn chat_details_equal_short_circuits_shared_arcs_and_detects_changes() {
     };
     assert!(!super::chat_details_equal(&base, &background));
 }
+
+fn notification_chat(run_state: crate::protocol::RemoteRunState) -> crate::protocol::ChatDetailDto {
+    use creso_agents::{ProviderId, UsageSnapshot};
+
+    use crate::protocol::{ChatDetailDto, ChatSummaryDto};
+
+    ChatDetailDto {
+        summary: ChatSummaryDto {
+            chat_id: String::from("c-1"),
+            workspace_id: String::from("w-1"),
+            provider: ProviderId::Codex,
+            provider_label: String::from("Codex"),
+            profile_label: String::from("Default"),
+            title: String::from("#1"),
+            selected_model: None,
+            run_state,
+            has_pending_permission: false,
+            has_pending_plan: false,
+            archived: false,
+            message_count: 1,
+            updated_at_secs: 10,
+            last_error: None,
+            background_task_count: 0,
+            background_wakeup: None,
+            usage_limit_continue_at_secs: None,
+        },
+        messages: Vec::new(),
+        models: Vec::new(),
+        config_options: Vec::new(),
+        pending_permission: None,
+        pending_plan: None,
+        queued_prompts: Vec::new(),
+        queue_items: Vec::new(),
+        scheduled_items: Vec::new(),
+        connecting_prompt_id: None,
+        offers_steering: false,
+        can_steer: false,
+        background_tasks: Vec::new(),
+        supports_images: None,
+        usage: UsageSnapshot::default(),
+    }
+}
+
+fn hint_kind(
+    prev: &crate::protocol::ChatDetailDto,
+    next: &crate::protocol::ChatDetailDto,
+) -> Option<(String, String)> {
+    match super::build_notification_hint("w-1", "cresoedit", Some(prev), next) {
+        Some(crate::protocol::ServerEvent::NotificationHint { kind, message, .. }) => {
+            Some((kind, message))
+        }
+        _ => None,
+    }
+}
+
+#[test]
+fn turn_end_with_background_tasks_sends_no_finished_hint() {
+    use crate::protocol::RemoteRunState;
+
+    let working = notification_chat(RemoteRunState::Working);
+    let mut idle = notification_chat(RemoteRunState::Idle);
+    idle.summary.background_task_count = 2;
+    assert_eq!(hint_kind(&working, &idle), None);
+}
+
+#[test]
+fn turn_end_with_pending_wakeup_sends_no_finished_hint() {
+    use crate::protocol::{BackgroundWakeupDto, RemoteRunState};
+
+    let working = notification_chat(RemoteRunState::Working);
+    let mut idle = notification_chat(RemoteRunState::Idle);
+    idle.summary.background_wakeup = Some(BackgroundWakeupDto {
+        at_secs: 100,
+        reason: String::from("check the build"),
+    });
+    assert_eq!(hint_kind(&working, &idle), None);
+}
+
+#[test]
+fn turn_end_without_background_work_sends_finished_hint() {
+    use crate::protocol::RemoteRunState;
+
+    let working = notification_chat(RemoteRunState::Working);
+    let idle = notification_chat(RemoteRunState::Idle);
+    assert_eq!(
+        hint_kind(&working, &idle),
+        Some((
+            String::from("turn_completed"),
+            String::from("Agent finished turn")
+        ))
+    );
+}
+
+#[test]
+fn error_hint_still_fires_with_background_work() {
+    use crate::protocol::RemoteRunState;
+
+    let working = notification_chat(RemoteRunState::Working);
+    let mut failed = notification_chat(RemoteRunState::Error);
+    failed.summary.background_task_count = 1;
+    failed.summary.last_error = Some(String::from("boom"));
+    assert_eq!(
+        hint_kind(&working, &failed),
+        Some((String::from("error"), String::from("boom")))
+    );
+}

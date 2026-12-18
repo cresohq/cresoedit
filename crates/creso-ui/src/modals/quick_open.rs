@@ -106,7 +106,7 @@ impl CresoWorkspace {
                 }]
             }
             crate::quick_open_query::QuickOpenMode::FileSymbols(filter) => self
-                .active_document_symbols(Some(filter))
+                .active_document_symbols(filter)
                 .into_iter()
                 .map(|symbol| QuickOpenItem::Symbol {
                     symbol,
