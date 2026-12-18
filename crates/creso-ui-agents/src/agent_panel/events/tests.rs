@@ -173,6 +173,7 @@ fn partial_tool_updates_keep_titles_output_and_unique_paths() {
         touched_files: vec![PathBuf::from("main.rs")],
         subagent: None,
         parent_call_id: None,
+        mcp: None,
     };
     assert!(matches!(
         apply(&mut session, tool_event(initial.clone())),

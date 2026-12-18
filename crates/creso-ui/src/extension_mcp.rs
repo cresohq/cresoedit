@@ -74,6 +74,10 @@ pub(crate) fn attach(
     SessionMcp {
         // Keep the built-in CresoEdit server silent in the chat header; show only external servers.
         labels: attached.iter().map(|item| item.label.clone()).collect(),
+        server_labels: attached
+            .iter()
+            .map(|item| (item.server.key.clone(), item.label.clone()))
+            .collect(),
         fingerprint: fingerprint_with_builtin(&attached, builtin),
         builtin_attached: builtin,
     }

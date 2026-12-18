@@ -19,6 +19,8 @@ type AttachMcp = fn(&mut SessionLaunchSpec, &Path, &Path, &str, &App) -> Session
 pub struct SessionMcp {
     /// External server labels.
     pub labels: Vec<String>,
+    /// External server keys (as agents name them in tool calls) with their labels.
+    pub server_labels: Vec<(String, String)>,
     /// Fingerprint of the attached servers, or zero when there are none.
     pub fingerprint: u64,
     /// Whether CresoEdit's built-in MCP server was attached.

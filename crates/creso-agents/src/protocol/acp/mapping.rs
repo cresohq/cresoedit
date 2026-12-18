@@ -10,9 +10,9 @@ pub(super) use super::plan::{
     cursor_create_plan_result, cursor_todos_event, parse_cursor_create_plan, parse_plan_todos,
     todos_to_json,
 };
-use crate::protocol::{tool_output_preview, truncate_preview};
+use crate::protocol::{mcp_call, truncate_preview};
 use crate::{
-    AgentEvent, ConfigOption, ConfigOptionChoice, LocalSessionId, ModelInfo, ToolCallInfo,
+    AgentEvent, ConfigOption, ConfigOptionChoice, LocalSessionId, McpCall, ModelInfo, ToolCallInfo,
     ToolCallStatus, UsageSnapshot, clamp_chat_title,
 };
 
@@ -208,10 +208,11 @@ fn parse_acp_tool_call(update: &Value) -> ToolCallInfo {
         _ => ToolCallStatus::Running,
     };
 
+    let mcp = acp_mcp_call(update, raw_name, raw_title);
     let output = update
         .get("rawOutput")
         .or_else(|| update.get("raw_output"))
-        .map(raw_output_preview);
+        .map(mcp_call::result_preview);
 
     ToolCallInfo {
         call_id,
@@ -222,24 +223,34 @@ fn parse_acp_tool_call(update: &Value) -> ToolCallInfo {
         touched_files,
         subagent: None,
         parent_call_id: None,
+        mcp,
     }
 }
 
-/// Preview of a raw tool result: plain text, the text of content blocks, or else the JSON.
-fn raw_output_preview(val: &Value) -> String {
-    if let Some(text) = val.as_str() {
-        return tool_output_preview(text);
-    }
-    let blocks: Option<Vec<&str>> = val.as_array().map(|items| {
-        items
-            .iter()
-            .filter_map(|item| item.get("text").and_then(Value::as_str))
-            .collect()
-    });
-    match blocks {
-        Some(texts) if !texts.is_empty() => tool_output_preview(&texts.join("\n")),
-        _ => tool_output_preview(&val.to_string()),
-    }
+/// MCP server through which Claude's ACP adapter runs its own built-in tools (`mcp__acp__Read`,
+/// `mcp__acp__Bash`, ...). Calls to it are not MCP calls for the user.
+const CLAUDE_ACP_BUILTIN_SERVER: &str = "acp";
+
+/// The MCP server and tool of an ACP tool call, from Claude's `_meta.claudeCode.toolName`, the
+/// tool name, or the title, with the arguments from `rawInput`.
+fn acp_mcp_call(
+    update: &Value,
+    raw_name: Option<&str>,
+    raw_title: Option<&str>,
+) -> Option<McpCall> {
+    let meta_name = update
+        .pointer("/_meta/claudeCode/toolName")
+        .and_then(Value::as_str);
+    let mut call = [meta_name, raw_name, raw_title]
+        .into_iter()
+        .flatten()
+        .find_map(McpCall::from_tool_name)
+        .filter(|call| call.server != CLAUDE_ACP_BUILTIN_SERVER)?;
+    call.arguments = update
+        .get("rawInput")
+        .or_else(|| update.get("raw_input"))
+        .and_then(mcp_call::arguments_text);
+    Some(call)
 }
 
 fn extract_acp_touched_files(update: &Value) -> (Vec<PathBuf>, bool) {

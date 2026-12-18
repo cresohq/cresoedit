@@ -31,6 +31,7 @@ fn tool(name: &str, status: ToolCallStatus) -> ToolCallInfo {
         touched_files: vec![PathBuf::from("src/a.rs")],
         subagent: None,
         parent_call_id: None,
+        mcp: None,
     }
 }
 
