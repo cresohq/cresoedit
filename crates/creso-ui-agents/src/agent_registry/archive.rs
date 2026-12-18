@@ -104,7 +104,7 @@ impl AgentRegistry {
         });
         Self::reschedule_usage_limit_timer(cx);
         Self::evict_if_unused(&canonical_cwd, cx);
-        Self::notify_workspace_windows(&canonical_cwd, cx);
+        Self::notify_archive_changed(&canonical_cwd, cx);
         archived_titles
     }
 
@@ -482,8 +482,13 @@ impl AgentRegistry {
                 rt.restoring_chats.remove(chat_id);
             }
         });
+        let restored = result.is_ok();
         done(result, cx);
-        Self::notify_workspace_windows(cwd, cx);
+        if restored {
+            Self::notify_archive_changed(cwd, cx);
+        } else {
+            Self::notify_workspace_windows(cwd, cx);
+        }
         Self::evict_if_unused(cwd, cx);
     }
 
@@ -508,7 +513,7 @@ impl AgentRegistry {
             true
         });
         if deleted {
-            Self::notify_workspace_windows(&cwd, cx);
+            Self::notify_archive_changed(&cwd, cx);
         }
         deleted
     }
@@ -537,7 +542,7 @@ impl AgentRegistry {
             deleted
         });
         if deleted > 0 {
-            Self::notify_workspace_windows(&cwd, cx);
+            Self::notify_archive_changed(&cwd, cx);
         }
         deleted
     }

@@ -25,6 +25,7 @@ announcement start with these bullets.
 - The terminal draws wide characters such as Chinese, Japanese, or Korean text and emoji two cells wide, so the text after them, the cursor, selections, clickable links, and Find highlights line up with the characters again.
 - AI commit messages and inline edits never run a tool, even when the agent offers no way to decline it: instead of approving it in the background or waiting on a hidden approval prompt, the request stops and shows an error.
 - A chat search that is open while you switch to another project now finds that project's saved chats once they have loaded, instead of showing no results until you change the search. It never shows results from the project you left.
+- An open chat search updates when you restore, archive, or delete a chat it lists: a restored chat no longer shows as **Archived** until you clear the search, and a deleted one leaves the results.
 - Quitting always keeps your latest open tabs, windows, projects, settings, and agent profiles: an earlier save still running in the background can no longer finish last and bring back an older state on the next start.
 - When Duplicate or dropping files into the Explorer fails partway, the copies made before the error now show up in the tree and Undo removes them, instead of undoing an unrelated earlier action. A copy that failed halfway is no longer left behind.
 

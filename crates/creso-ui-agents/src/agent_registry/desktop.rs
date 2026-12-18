@@ -9,44 +9,74 @@ use super::runtime::WorkspaceAgentRuntime;
 use crate::host::AgentHost;
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 
+/// What the windows do with the active chat's changed-files stats.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChangedFilesUpdate {
+    /// Leave them.
+    Keep,
+    /// Read them again when the edited files changed.
+    Refresh,
+    /// A turn ended: read them again in any case.
+    Bump,
+}
+
+impl ChangedFilesUpdate {
+    /// The stronger of two updates, so a coalesced batch never loses a bump.
+    #[must_use]
+    const fn max(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::Bump, _) | (_, Self::Bump) => Self::Bump,
+            (Self::Refresh, _) | (_, Self::Refresh) => Self::Refresh,
+            (Self::Keep, Self::Keep) => Self::Keep,
+        }
+    }
+}
+
 /// Coalesced desktop UI updates accumulated for one workspace across a batch of agent events.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DesktopUpdateBatch {
     pub reconcile_chats: bool,
-    pub refresh_changed_files: bool,
-    pub bump_changed_files: bool,
+    pub changed_files: ChangedFilesUpdate,
+    /// Chats moved into or out of the archive, or left it for good: an open chat search reruns.
+    pub archive_changed: bool,
 }
 
 impl DesktopUpdateBatch {
     pub(super) const fn stream() -> Self {
         Self {
             reconcile_chats: false,
-            refresh_changed_files: false,
-            bump_changed_files: false,
+            changed_files: ChangedFilesUpdate::Keep,
+            archive_changed: false,
         }
     }
 
     pub(super) const fn edited_files() -> Self {
         Self {
-            reconcile_chats: false,
-            refresh_changed_files: true,
-            bump_changed_files: false,
+            changed_files: ChangedFilesUpdate::Refresh,
+            ..Self::stream()
         }
     }
 
     pub(super) const fn session() -> Self {
         Self {
             reconcile_chats: true,
-            refresh_changed_files: true,
-            bump_changed_files: false,
+            changed_files: ChangedFilesUpdate::Refresh,
+            archive_changed: false,
         }
     }
 
     pub(super) const fn turn_ended() -> Self {
         Self {
-            reconcile_chats: false,
-            refresh_changed_files: false,
-            bump_changed_files: true,
+            changed_files: ChangedFilesUpdate::Bump,
+            ..Self::stream()
+        }
+    }
+
+    /// A chat was archived, restored, or deleted from the archive.
+    pub(super) const fn archive() -> Self {
+        Self {
+            archive_changed: true,
+            ..Self::session()
         }
     }
 
@@ -54,8 +84,8 @@ impl DesktopUpdateBatch {
     pub(super) const fn merge(self, other: Self) -> Self {
         Self {
             reconcile_chats: self.reconcile_chats || other.reconcile_chats,
-            refresh_changed_files: self.refresh_changed_files || other.refresh_changed_files,
-            bump_changed_files: self.bump_changed_files || other.bump_changed_files,
+            changed_files: self.changed_files.max(other.changed_files),
+            archive_changed: self.archive_changed || other.archive_changed,
         }
     }
 }
@@ -70,6 +100,12 @@ impl AgentRegistry {
 
     pub fn notify_workspace_windows(cwd: &Path, cx: &mut App) {
         Self::notify_desktop_agents_batch(cwd, DesktopUpdateBatch::session(), cx);
+    }
+
+    /// Like [`Self::notify_workspace_windows`], and also reruns an open chat search in those
+    /// windows, for a change of which chats are archived.
+    pub fn notify_archive_changed(cwd: &Path, cx: &mut App) {
+        Self::notify_desktop_agents_batch(cwd, DesktopUpdateBatch::archive(), cx);
     }
 
     pub(super) fn notify_desktop_agents_batch(
@@ -157,23 +193,29 @@ impl AgentRegistry {
 
 #[cfg(test)]
 mod tests {
-    use super::DesktopUpdateBatch;
+    use super::{ChangedFilesUpdate, DesktopUpdateBatch};
 
     #[test]
     fn coalesced_desktop_updates_preserve_all_flags() {
         let stream = DesktopUpdateBatch::stream();
         assert!(!stream.reconcile_chats);
-        assert!(!stream.refresh_changed_files);
-        assert!(!stream.bump_changed_files);
+        assert_eq!(stream.changed_files, ChangedFilesUpdate::Keep);
+        assert!(!stream.archive_changed);
 
         let edited = stream.merge(DesktopUpdateBatch::edited_files());
         assert!(!edited.reconcile_chats);
-        assert!(edited.refresh_changed_files);
-        assert!(!edited.bump_changed_files);
+        assert_eq!(edited.changed_files, ChangedFilesUpdate::Refresh);
 
         let combined = DesktopUpdateBatch::session().merge(DesktopUpdateBatch::turn_ended());
         assert!(combined.reconcile_chats);
-        assert!(combined.refresh_changed_files);
-        assert!(combined.bump_changed_files);
+        assert_eq!(combined.changed_files, ChangedFilesUpdate::Bump);
+        assert!(!combined.archive_changed);
+        let reversed = DesktopUpdateBatch::turn_ended().merge(DesktopUpdateBatch::session());
+        assert_eq!(reversed, combined);
+
+        let archive = DesktopUpdateBatch::archive();
+        assert!(archive.reconcile_chats && archive.archive_changed);
+        assert!(stream.merge(archive).archive_changed);
+        assert!(archive.merge(stream).archive_changed);
     }
 }

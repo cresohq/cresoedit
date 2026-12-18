@@ -83,6 +83,40 @@ impl AgentPanelView {
         true
     }
 
+    /// Moves the archived chat `chat_id` back into the chat list without starting its agent,
+    /// as a finished restore does, and tells the windows the archive changed. `false` when the
+    /// chat is not archived.
+    pub(crate) fn restore_archived_chat_for_perf(
+        &self,
+        chat_id: &str,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        let Some(cwd) = self.state.attached_cwd.clone() else {
+            return false;
+        };
+        let restored = cx.update_global::<AgentRegistry, _>(|registry, _| {
+            let runtime = registry.ensure_workspace_mut(&cwd, false);
+            let entry = runtime.chat_store.archived_chat(chat_id).cloned()?;
+            let stored = entry.load_for_workspace(&cwd).ok()?;
+            let local_id = 950_000 + u64::try_from(runtime.sessions.len()).unwrap_or_default();
+            let session = AgentSessionState::from_stored(local_id, stored, false);
+            if !runtime
+                .chat_store
+                .restore(&entry, session.to_stored_chat(false))
+            {
+                return None;
+            }
+            runtime.sessions.push(session);
+            registry.session_index.insert(local_id, cwd.clone());
+            Some(())
+        });
+        if restored.is_none() {
+            return false;
+        }
+        AgentRegistry::notify_archive_changed(&cwd, cx);
+        true
+    }
+
     /// The text in the chat search field.
     pub(crate) fn chat_search_text_for_perf(&self, cx: &App) -> String {
         let input = self.chat_search_field.read(cx).input.read(cx);

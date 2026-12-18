@@ -177,6 +177,126 @@ fn chat_search_waits_for_loading_chats(cx: &mut TestAppContext) {
     );
 }
 
+/// Archiving, restoring, or deleting a chat that an open search lists (#348) runs the search
+/// again, so the hit follows the chat without clearing the field. Checks results only, so it
+/// has no baseline entry.
+#[gpui_kit::test]
+#[ignore = "run through scripts/perf-check.sh"]
+fn chat_search_follows_archive_changes(cx: &mut TestAppContext) {
+    let harness = Harness::boot("chat_search_follows_archive_changes", OpenFile::Main, cx);
+    let mut added = false;
+    harness.update_workspace(cx, |workspace, _, cx| {
+        added = workspace.agent_panel.update(cx, |panel, cx| {
+            let added = panel.add_idle_chats_for_perf(3, cx);
+            panel.add_replies_to_chats_for_perf(1, cx);
+            added
+        });
+    });
+    assert!(added, "the agent panel has no project or provider");
+    cx.dispatch_action(harness.window, ToggleAgentFullscreen);
+    cx.run_until_parked();
+    harness.update_workspace(cx, |workspace, window, cx| {
+        let panel = workspace.agent_panel.clone();
+        panel.update(cx, |panel, cx| panel.focus_chat_search_for_perf(window, cx));
+    });
+    cx.run_until_parked();
+    cx.simulate_input(harness.window, "number 1");
+    settle(cx);
+    let chat_number_1 = |archived| vec![(String::from("Chat number 1"), archived)];
+    assert_eq!(
+        titles(&harness, cx),
+        chat_number_1(false),
+        "before archiving"
+    );
+
+    let session = harness.read_workspace(cx, |workspace, cx| {
+        workspace.agent_runtime(cx).and_then(|runtime| {
+            runtime
+                .sessions
+                .iter()
+                .find(|session| session.title == "Chat number 1")
+                .map(|session| (session.local_id, session.chat_id.clone()))
+        })
+    });
+    assert!(session.is_some(), "Chat number 1 is missing");
+    let (local_id, chat_id) = session.unwrap_or_default();
+    harness.update_workspace(cx, |workspace, _, cx| {
+        workspace.archive_agent_session(local_id, cx);
+    });
+    settle(cx);
+    assert_eq!(titles(&harness, cx), chat_number_1(true), "after archiving");
+
+    let mut restored = false;
+    harness.update_workspace(cx, |workspace, _, cx| {
+        restored = workspace.agent_panel.update(cx, |panel, cx| {
+            panel.restore_archived_chat_for_perf(&chat_id, cx)
+        });
+    });
+    assert!(restored, "the chat was not in the archive");
+    settle(cx);
+    assert_eq!(
+        titles(&harness, cx),
+        chat_number_1(false),
+        "after restoring"
+    );
+    // The search is still open and its hit opens the restored chat.
+    let target = ChatSearchTarget {
+        chat_id: chat_id.clone(),
+        archived: false,
+        message_index: Some(0),
+    };
+    harness.update_workspace(cx, |workspace, window, cx| {
+        crate::agent_panel::open_chat_search_hit(workspace, &target, window, cx);
+    });
+    cx.run_until_parked();
+    let shown = harness.read_workspace(cx, |workspace, cx| {
+        let panel = workspace.agent_panel.read(cx);
+        (
+            panel.chat_search_for_perf(cx).0,
+            panel.active_timeline_for_perf(cx).map(|(title, _)| title),
+        )
+    });
+    assert_eq!(shown, (true, Some(String::from("Chat number 1"))));
+
+    let session = harness.read_workspace(cx, |workspace, cx| {
+        workspace
+            .agent_runtime(cx)
+            .and_then(|runtime| runtime.session_by_chat_id(&chat_id))
+            .map(|session| session.local_id)
+    });
+    assert!(
+        session.is_some(),
+        "the restored chat is not in the chat list"
+    );
+    let local_id = session.unwrap_or_default();
+    harness.update_workspace(cx, |workspace, _, cx| {
+        workspace.archive_agent_session(local_id, cx);
+    });
+    settle(cx);
+    assert_eq!(titles(&harness, cx), chat_number_1(true), "archived again");
+    harness.update_workspace(cx, |workspace, _, cx| {
+        workspace.delete_archived_chat(&chat_id, cx);
+    });
+    settle(cx);
+    assert_eq!(titles(&harness, cx), [], "after deleting");
+}
+
+/// Lets a search triggered by the last step finish.
+fn settle(cx: &TestAppContext) {
+    cx.run_until_parked();
+    cx.executor().advance_clock(SEARCH_SETTLE);
+    cx.run_until_parked();
+}
+
+/// Each hit's chat title and whether it is archived.
+fn titles(harness: &Harness, cx: &TestAppContext) -> Vec<(String, bool)> {
+    search(harness, cx)
+        .1
+        .into_iter()
+        .map(|(title, archived, _)| (title, archived))
+        .collect()
+}
+
 fn search(harness: &Harness, cx: &TestAppContext) -> (bool, Vec<(String, bool, Option<usize>)>) {
     harness.read_workspace(cx, |workspace, cx| {
         workspace.agent_panel.read(cx).chat_search_for_perf(cx)

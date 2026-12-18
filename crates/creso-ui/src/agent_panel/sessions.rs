@@ -107,8 +107,7 @@ impl CresoWorkspace {
     }
 
     fn refresh_chat_search(&self, cx: &mut Context<'_, Self>) {
-        let search = self.agent_panel.read(cx).chat_search.clone();
-        search.update(cx, super::chat_search::ChatSearchView::refresh);
+        super::AgentPanelView::refresh_chat_search(&self.agent_panel, cx);
     }
 
     /// Persists a live session into the global workspace chat store.
