@@ -3,7 +3,7 @@ use creso_git::GitError;
 
 use super::{
     GitDialogAction, GitDialogKind, confirm_sync_dialog, dialog_for_git_error,
-    dialog_for_git_message, smart_commit_dialog,
+    dialog_for_git_message, empty_commit_dialog, rebased_branch_dialog, smart_commit_dialog,
 };
 
 #[test]
@@ -96,4 +96,46 @@ fn plain_message_errors_open_a_closable_error_dialog() {
             .iter()
             .all(|b| b.action == GitDialogAction::Dismiss)
     );
+}
+
+#[test]
+fn error_details_include_title_message_and_command_output() {
+    let err = GitError::command_failed(
+        &["push", "origin", "main"],
+        "",
+        "! [rejected] main -> main (non-fast-forward)",
+    );
+    let dialog = dialog_for_git_error(&err);
+    let text = dialog.error_details_text();
+    assert!(text.starts_with("Git: Push Rejected\n\nCan't push refs to remote."));
+    assert!(text.contains("\n\nCommand output:\n> git push origin main\n"));
+    assert!(text.ends_with("(non-fast-forward)"));
+}
+
+#[test]
+fn error_details_without_output_are_title_and_message() {
+    let dialog = dialog_for_git_message(String::from("Save open files before discarding."));
+    assert_eq!(
+        dialog.error_details_text(),
+        "Git Error\n\nSave open files before discarding."
+    );
+}
+
+#[test]
+fn only_failure_dialogs_offer_copy_and_ask_agent() {
+    let push = GitError::command_failed(&["push"], "", "! [rejected] main -> main (fetch first)");
+    let conflict = GitError::command_failed(
+        &["pull"],
+        "CONFLICT (content): Merge conflict in src/lib.rs",
+        "",
+    );
+    assert!(dialog_for_git_error(&push).offers_error_actions());
+    assert!(dialog_for_git_error(&conflict).offers_error_actions());
+    assert!(dialog_for_git_message(String::from("failed")).offers_error_actions());
+
+    let post = PostCommitCommand::None;
+    assert!(!smart_commit_dialog(String::from("m"), post).offers_error_actions());
+    assert!(!confirm_sync_dialog("origin/main", false).offers_error_actions());
+    assert!(!rebased_branch_dialog("main", false, None).offers_error_actions());
+    assert!(!empty_commit_dialog(String::from("m"), post).offers_error_actions());
 }

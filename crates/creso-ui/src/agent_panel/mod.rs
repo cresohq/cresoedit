@@ -43,6 +43,7 @@ mod state;
 mod surface;
 mod tab_strip;
 mod targets;
+mod text_handoff;
 mod view;
 
 use std::collections::{BTreeMap, HashMap};

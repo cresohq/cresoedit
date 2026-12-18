@@ -7,16 +7,20 @@
 use std::path::PathBuf;
 
 use creso_core::PostCommitCommand;
-use creso_git::{CommitOptions, GitError, GitErrorCode};
+use creso_git::{CommitOptions, GitError};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{ActiveTheme, Sizable as _};
 use gpui_kit::{
-    Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    ClipboardItem, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder as _, px,
 };
 
 use super::{ActiveModal, CresoWorkspace};
 use crate::git_panel::{GitRemoteOperation, SidebarTab};
+
+mod error_copy;
+
+use error_copy::{error_dialog_buttons, error_dialog_copy};
 
 /// Visual severity of a Git dialog modal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -108,6 +112,34 @@ impl GitDialogState {
         self.repo_root = Some(root);
         self
     }
+
+    /// Whether the dialog reports a failure, so it offers **Copy** and **Ask Agent**: every
+    /// error, and warnings that carry command output (merge, stash, or cherry-pick conflicts).
+    /// Confirmations and informational prompts do not.
+    #[must_use]
+    pub(crate) const fn offers_error_actions(&self) -> bool {
+        match self.kind {
+            GitDialogKind::Error => true,
+            GitDialogKind::Warning => self.command_output.is_some(),
+            GitDialogKind::Info => false,
+        }
+    }
+
+    /// The full failure as plain text: title, message, and the command output when present.
+    #[must_use]
+    pub(crate) fn error_details_text(&self) -> String {
+        let mut text = format!("{}\n\n{}", self.title.trim(), self.message.trim());
+        if let Some(output) = self
+            .command_output
+            .as_deref()
+            .map(str::trim_end)
+            .filter(|output| !output.trim().is_empty())
+        {
+            text.push_str("\n\nCommand output:\n");
+            text.push_str(output);
+        }
+        text
+    }
 }
 
 /// Builds an error modal for a Git failure that only has a message (for example an operation
@@ -138,142 +170,6 @@ pub(crate) fn dialog_for_git_error(err: &GitError) -> GitDialogState {
         show_output: false,
         buttons: error_dialog_buttons(code),
         repo_root: None,
-    }
-}
-
-fn error_dialog_copy(code: GitErrorCode, err: &GitError) -> (GitDialogKind, &'static str, String) {
-    let Some((kind, title, message)) = static_error_copy(code) else {
-        return (
-            GitDialogKind::Error,
-            "Git Error",
-            concise_error_summary(err),
-        );
-    };
-    (kind, title, message.to_owned())
-}
-
-const fn static_error_copy(
-    code: GitErrorCode,
-) -> Option<(GitDialogKind, &'static str, &'static str)> {
-    use GitDialogKind::{Error, Info, Warning};
-    Some(match code {
-        GitErrorCode::DirtyWorkTree => (
-            Error,
-            "Git: Working Tree Not Clean",
-            "Please clean your repository working tree before continuing.",
-        ),
-        GitErrorCode::PushRejected => (
-            Error,
-            "Git: Push Rejected",
-            "Can't push refs to remote. Try running \"Pull\" first to integrate your changes.",
-        ),
-        GitErrorCode::ForcePushWithLeaseRejected => (
-            Error,
-            "Git: Force Push Rejected",
-            "Can't force push refs to remote. The tip of the remote-tracking branch has been updated since the last fetch. Pull the latest changes first.",
-        ),
-        GitErrorCode::PushRejectedFileTooLarge => (
-            Error,
-            "Git: File Exceeds Size Limit",
-            "Can't push refs to remote because a file exceeds the remote's file size limit. Track large files with Git LFS or remove them from commit history.",
-        ),
-        GitErrorCode::Conflict => (
-            Warning,
-            "Git: Merge Conflicts",
-            "There are merge conflicts. Please resolve them before committing your changes.",
-        ),
-        GitErrorCode::StashConflict => (
-            Warning,
-            "Git: Stash Conflicts",
-            "There are merge conflicts while applying the stash. Please resolve them before committing your changes.",
-        ),
-        GitErrorCode::CherryPickConflict => (
-            Warning,
-            "Git: Cherry-Pick Conflicts",
-            "There were merge conflicts while cherry-picking the changes. Resolve them before committing.",
-        ),
-        GitErrorCode::AuthenticationFailed => (
-            Error,
-            "Git: Authentication Failed",
-            "Failed to authenticate to the Git remote. Verify your credentials or SSH key.",
-        ),
-        GitErrorCode::PermissionDenied => (
-            Error,
-            "Git: Permission Denied",
-            "Permission denied by the remote repository. Check your SSH key or repository permissions.",
-        ),
-        GitErrorCode::RemoteConnectionError => (
-            Error,
-            "Git: Remote Connection Error",
-            "Could not read from the remote repository. Check your network connection and remote URL.",
-        ),
-        GitErrorCode::NoUserNameConfigured => (
-            Error,
-            "Git: Author Identity Missing",
-            "Make sure you configure your \"user.name\" and \"user.email\" in Git.",
-        ),
-        GitErrorCode::NoUpstreamBranch => (
-            Error,
-            "Git: No Upstream Branch",
-            "The current branch has no upstream branch configured. Publish the branch first.",
-        ),
-        GitErrorCode::TagConflict => (
-            Error,
-            "Git: Tag Conflict",
-            "Pulling failed because a local tag conflicts with a tag on the remote repository.",
-        ),
-        GitErrorCode::BranchNotFullyMerged => (
-            Warning,
-            "Git: Branch Not Fully Merged",
-            "This branch is not fully merged yet and could not be deleted safely.",
-        ),
-        GitErrorCode::LocalChangesOverwritten => (
-            Error,
-            "Git: Local Files Would Be Overwritten",
-            "Local or untracked files would be overwritten by this operation. Commit, stash, or remove them first.",
-        ),
-        GitErrorCode::EmptyCommitMessage => (
-            Info,
-            "Git: Empty Commit Message",
-            "Commit operation was cancelled due to an empty commit message.",
-        ),
-        GitErrorCode::CaseInsensitiveRefConflict => (
-            Warning,
-            "Git: Conflicting Branch Names",
-            "The remote has branches that differ only by letter casing. On this case-insensitive disk, Git cannot store all of them. Rename or delete the duplicate remote branches, or migrate the repository to the reftable ref format.",
-        ),
-        GitErrorCode::NetworkTimeout => (
-            Error,
-            "Git: No Progress",
-            "Git stopped the operation because it made no progress for too long. Check your network connection, VPN, or SSH setup, and any Git hooks that run during it, then try again.",
-        ),
-        GitErrorCode::RepositoryIsLocked
-        | GitErrorCode::CantLockRef
-        | GitErrorCode::CantRebaseMultipleBranches
-        | GitErrorCode::Cancelled
-        | GitErrorCode::Unknown => return None,
-    })
-}
-
-fn error_dialog_buttons(code: GitErrorCode) -> Vec<GitDialogButton> {
-    match code {
-        GitErrorCode::PushRejected => vec![
-            GitDialogButton::primary("Pull & Push (Sync)", GitDialogAction::RunSyncNow),
-            GitDialogButton::secondary("Close", GitDialogAction::Dismiss),
-        ],
-        GitErrorCode::DirtyWorkTree
-        | GitErrorCode::Conflict
-        | GitErrorCode::StashConflict
-        | GitErrorCode::CherryPickConflict
-        | GitErrorCode::LocalChangesOverwritten => vec![
-            GitDialogButton::primary("Show Changes", GitDialogAction::ShowGitChanges),
-            GitDialogButton::secondary("Close", GitDialogAction::Dismiss),
-        ],
-        GitErrorCode::NoUserNameConfigured => vec![
-            GitDialogButton::primary("Select Git Profile", GitDialogAction::OpenGitProfilePicker),
-            GitDialogButton::secondary("Close", GitDialogAction::Dismiss),
-        ],
-        _ => vec![GitDialogButton::primary("Close", GitDialogAction::Dismiss)],
     }
 }
 
@@ -407,33 +303,6 @@ pub(crate) fn empty_commit_dialog(message: String, post: PostCommitCommand) -> G
     }
 }
 
-fn concise_error_summary(err: &GitError) -> String {
-    let raw = match err {
-        GitError::CommandFailed { stderr, stdout, .. } => {
-            if stderr.trim().is_empty() {
-                stdout.as_str()
-            } else {
-                stderr.as_str()
-            }
-        }
-        _ => return err.to_string(),
-    };
-    let first_line = raw
-        .lines()
-        .map(str::trim)
-        .find(|line| !line.is_empty() && !line.starts_with("> husky"))
-        .unwrap_or("");
-    let cleaned = first_line
-        .strip_prefix("error: ")
-        .or_else(|| first_line.strip_prefix("fatal: "))
-        .unwrap_or(first_line);
-    if cleaned.is_empty() {
-        err.to_string()
-    } else {
-        format!("Git: {cleaned}")
-    }
-}
-
 impl CresoWorkspace {
     /// Displays a [`GitDialogState`] modal on top of the workspace.
     pub(crate) fn open_git_dialog(&mut self, dialog: GitDialogState, cx: &mut Context<'_, Self>) {
@@ -474,20 +343,14 @@ impl CresoWorkspace {
         self.open_git_dialog(dialog, cx);
     }
 
-    pub(super) fn render_git_dialog_card(
-        dialog: &GitDialogState,
-        cx: &Context<'_, Self>,
-    ) -> impl IntoElement {
-        let theme = cx.theme();
-        let accent = match dialog.kind {
-            GitDialogKind::Error => theme.danger,
-            GitDialogKind::Warning => theme.warning,
-            GitDialogKind::Info => theme.primary,
-        };
+    /// Footer: Copy / command output toggles on the left, Ask Agent and the dialog buttons on the
+    /// right.
+    fn render_git_dialog_footer(dialog: &GitDialogState, cx: &Context<'_, Self>) -> gpui_kit::Div {
         let has_output = dialog.command_output.is_some();
         let show_output = dialog.show_output;
+        let error_actions = dialog.offers_error_actions();
 
-        let mut footer = div()
+        let footer = div()
             .flex()
             .flex_row()
             .flex_wrap()
@@ -495,26 +358,52 @@ impl CresoWorkspace {
             .justify_between()
             .gap_2();
 
-        let left_controls = div().flex().items_center().when(has_output, |slot| {
-            slot.child(
-                Button::new("git-dialog-toggle-output")
-                    .small()
-                    .ghost()
-                    .label(if show_output {
-                        "Hide Command Output"
-                    } else {
-                        "Show Command Output"
-                    })
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        if let Some(ActiveModal::GitDialog(state)) = &mut this.modal.active {
-                            state.show_output = !state.show_output;
-                            cx.notify();
-                        }
-                    })),
-            )
-        });
+        let left_controls = div()
+            .flex()
+            .items_center()
+            .gap_1()
+            .when(error_actions, |slot| {
+                slot.child(
+                    Button::new("git-dialog-copy")
+                        .small()
+                        .ghost()
+                        .label("Copy")
+                        .tooltip("Copy the full error, including command output")
+                        .on_click(cx.listener(|this, _, _, cx| this.copy_git_dialog_error(cx))),
+                )
+            })
+            .when(has_output, |slot| {
+                slot.child(
+                    Button::new("git-dialog-toggle-output")
+                        .small()
+                        .ghost()
+                        .label(if show_output {
+                            "Hide Command Output"
+                        } else {
+                            "Show Command Output"
+                        })
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            if let Some(ActiveModal::GitDialog(state)) = &mut this.modal.active {
+                                state.show_output = !state.show_output;
+                                cx.notify();
+                            }
+                        })),
+                )
+            });
 
         let mut right_buttons = div().flex().flex_row().flex_wrap().items_center().gap_2();
+        if error_actions {
+            right_buttons = right_buttons.child(
+                Button::new("git-dialog-ask-agent")
+                    .small()
+                    .secondary()
+                    .label("Ask Agent")
+                    .tooltip("Start a new agent chat with this error attached")
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.ask_agent_about_git_dialog(window, cx);
+                    })),
+            );
+        }
         for (idx, btn) in dialog.buttons.iter().enumerate() {
             let action = btn.action.clone();
             let label = btn.label.clone();
@@ -530,7 +419,21 @@ impl CresoWorkspace {
             )));
         }
 
-        footer = footer.child(left_controls).child(right_buttons);
+        footer.child(left_controls).child(right_buttons)
+    }
+
+    pub(super) fn render_git_dialog_card(
+        dialog: &GitDialogState,
+        cx: &Context<'_, Self>,
+    ) -> impl IntoElement {
+        let theme = cx.theme();
+        let accent = match dialog.kind {
+            GitDialogKind::Error => theme.danger,
+            GitDialogKind::Warning => theme.warning,
+            GitDialogKind::Info => theme.primary,
+        };
+        let show_output = dialog.show_output;
+        let footer = Self::render_git_dialog_footer(dialog, cx);
 
         let mut card = div()
             .id("git-dialog-card")
@@ -579,6 +482,26 @@ impl CresoWorkspace {
         }
 
         card.child(footer)
+    }
+
+    /// Copies the open error dialog's full details to the system clipboard.
+    fn copy_git_dialog_error(&mut self, cx: &mut Context<'_, Self>) {
+        let Some(ActiveModal::GitDialog(dialog)) = &self.modal.active else {
+            return;
+        };
+        cx.write_to_clipboard(ClipboardItem::new_string(dialog.error_details_text()));
+        self.set_info("Copied Git error to clipboard.");
+        cx.notify();
+    }
+
+    /// Closes the error dialog and attaches its full details to a new agent chat.
+    fn ask_agent_about_git_dialog(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let Some(ActiveModal::GitDialog(dialog)) = &self.modal.active else {
+            return;
+        };
+        let details = dialog.error_details_text();
+        self.dismiss_modal(window, cx);
+        self.attach_text_to_new_agent_chat("git-error", &details, window, cx);
     }
 
     fn handle_git_dialog_action(

@@ -14,6 +14,7 @@ use super::inline_attachments::{
     extract_prompt_with_inline_attachments, inline_insert_padding, inline_token_for_attachment,
     large_paste_attachment, next_inline_token_id, normalize_newlines, prefers_plain_text_paste,
 };
+use super::text_handoff::named_text_attachment;
 use crate::agent_registry::AgentRegistry;
 use crate::agent_registry::image_paste::ImagePasteOutcome;
 use crate::clipboard::{clipboard_paths, read_clipboard};
@@ -532,6 +533,40 @@ impl CresoWorkspace {
                 cx,
             );
         }
+    }
+
+    /// Starts a new chat with the default agent and attaches `text` to its prompt as a chip
+    /// named `name`. Nothing is sent: the prompt is focused so the user can add an instruction.
+    pub(crate) fn attach_text_to_new_agent_chat(
+        &mut self,
+        name: &str,
+        text: &str,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(chip) = named_text_attachment(name, text) else {
+            return;
+        };
+        let Some(provider) = self.default_chat_provider(cx) else {
+            self.set_error("Install an agent CLI in Settings → Agents to ask an agent.");
+            self.open_agent_settings(window, cx);
+            return;
+        };
+        let previous = self.active_agent_session_id(cx);
+        self.start_selected_chat(
+            provider,
+            crate::agent_registry::ChatStart::default(),
+            window,
+            cx,
+        );
+        let started = self.active_agent_session_id(cx);
+        if started.is_none() || started == previous {
+            // `start_selected_chat` already reported why the chat could not start.
+            return;
+        }
+        let label = chip.label.clone();
+        self.insert_inline_attachment(chip, window, cx);
+        self.set_info(format!("Attached {label} to a new agent chat."));
     }
 
     /// Inserts a non-image context chip inline at the composer cursor, falling back to the top
