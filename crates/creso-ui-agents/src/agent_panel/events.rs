@@ -261,6 +261,10 @@ fn reduce_update(session: &mut AgentSessionState, event: AgentEvent) -> Effect {
     }
 }
 
+/// The error a hidden oneshot session fails with when the agent asks for a tool it cannot refuse.
+const EPHEMERAL_TOOL_REFUSED: &str =
+    "The agent asked to use a tool without offering a way to decline, so the request was stopped.";
+
 fn reduce_permission(
     session: Option<&mut AgentSessionState>,
     request: PermissionRequest,
@@ -270,12 +274,15 @@ fn reduce_permission(
     if session.as_deref().is_some_and(|session| session.ephemeral) {
         // A hidden oneshot session (commit message, inline edit) answers from its prompt
         // alone, and nobody could see its approval prompt: refuse every tool.
-        if let Some(option_id) = pick_reject_option(&request) {
-            return Effect::Approve {
+        return match pick_reject_option(&request) {
+            Some(option_id) => Effect::Approve {
                 request_id: request.request_id,
                 option_id,
-            };
-        }
+            },
+            // Without a way to refuse, neither approve nor leave an invisible prompt
+            // waiting: fail the request so the registry discards the hidden session.
+            None => Effect::Error(String::from(EPHEMERAL_TOOL_REFUSED)),
+        };
     }
     let cwd = session
         .as_deref()

@@ -520,6 +520,63 @@ fn hidden_oneshot_sessions_refuse_every_tool_even_in_full_auto() {
 }
 
 #[test]
+fn hidden_oneshot_sessions_without_reject_option_fail_instead_of_approving_or_waiting() {
+    let request = PermissionRequest {
+        request_id: "request".into(),
+        title: "Run command".into(),
+        detail: String::new(),
+        tool_name: None,
+        command: Some(String::from("rm -rf target")),
+        file_path: None,
+        crosses_sandbox_boundary: false,
+        mcp_server: None,
+        options: vec![perm_option("once", PermissionOptionKind::AllowOnce)],
+    };
+    let reduce = |session: &mut AgentSessionState, mode| {
+        reduce_agent_event(
+            Some(session),
+            AgentEvent::PermissionRequested {
+                local_id: SESSION_ID,
+                request: request.clone(),
+            },
+            mode,
+            None,
+            Instant::now(),
+        )
+    };
+    for mode in [
+        ApprovalMode::Ask,
+        ApprovalMode::Auto,
+        ApprovalMode::AutoApprove,
+    ] {
+        let mut hidden = session();
+        hidden.ephemeral = true;
+        assert!(
+            matches!(reduce(&mut hidden, mode), Effect::Error(ref message) if message == EPHEMERAL_TOOL_REFUSED),
+            "{mode:?}"
+        );
+        assert!(hidden.pending_permission.is_none(), "{mode:?}");
+        assert_ne!(
+            hidden.run_state,
+            AgentRunState::WaitingForApproval,
+            "{mode:?}"
+        );
+    }
+
+    // Ordinary chats keep their configured behavior for the same request.
+    let mut visible = session();
+    assert!(matches!(
+        reduce(&mut visible, ApprovalMode::Ask),
+        Effect::WaitForApproval
+    ));
+    assert_eq!(visible.pending_permission.as_ref(), Some(&request));
+    assert!(matches!(
+        reduce(&mut session(), ApprovalMode::AutoApprove),
+        Effect::Approve { option_id, .. } if option_id == "once"
+    ));
+}
+
+#[test]
 fn errors_survive_turn_completion_and_exit_cancels_pending_plan() {
     let mut session = session();
     apply(
