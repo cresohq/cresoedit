@@ -1,8 +1,9 @@
 //! Plain text of the scrollback and the viewport, and the matching behind Find in a terminal.
 //!
-//! Positions are counted in rendered columns: one per `char` of a row's text, the same unit the
-//! UI uses to draw a row. Wide characters take one column here (their continuation cell is
-//! skipped), matching how the row is drawn.
+//! Matching compares the `char`s of the rows; positions in a [`TerminalMatch`] are grid columns,
+//! where a wide glyph covers two (see [`CellLayout`]).
+
+use crate::cells::CellLayout;
 
 /// One terminal row as plain text.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -11,6 +12,8 @@ pub struct TextRow {
     pub text: String,
     /// `true` when the row continues on the next row (a soft wrap, not a line break).
     pub soft_wrapped: bool,
+    /// Grid columns of [`Self::text`].
+    pub cells: CellLayout,
 }
 
 /// Plain text of the whole terminal: scrollback rows (oldest first), then the live viewport.
@@ -31,7 +34,7 @@ pub struct TerminalText {
 pub struct TextPos {
     /// Row index into [`TerminalText::rows`].
     pub row: usize,
-    /// Column (character index) on that row.
+    /// Grid column on that row.
     pub col: usize,
 }
 
@@ -46,9 +49,9 @@ impl TextPos {
 /// One occurrence of the query. A match in a soft-wrapped line can continue on following rows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct TerminalMatch {
-    /// First character of the match.
+    /// First column of the match.
     pub start: TextPos,
-    /// Just past the last character, on the row of the last character.
+    /// Just past the last column of the match, on the row of its last character.
     pub end: TextPos,
 }
 
@@ -100,7 +103,7 @@ pub fn find_matches(rows: &[TextRow], query: &str, match_case: bool) -> Vec<Term
                 break;
             }
         }
-        find_in_line(&line, &needle, &row_starts, &mut matches);
+        find_in_line(&line, &needle, &row_starts, rows, &mut matches);
     }
     matches
 }
@@ -110,6 +113,7 @@ fn find_in_line(
     line: &[char],
     needle: &[char],
     row_starts: &[(usize, usize)],
+    rows: &[TextRow],
     matches: &mut Vec<TerminalMatch>,
 ) {
     let Some(first) = needle.first() else {
@@ -128,15 +132,22 @@ fn find_in_line(
         }
         let start = position_at(row_starts, offset);
         let last = position_at(row_starts, offset + len - 1);
+        let layout = |row: usize| rows.get(row).map(|text_row| &text_row.cells);
+        let start_col =
+            layout(start.row).map_or(start.col, |cells| cells.cell_of_char(start.col).0);
+        let end_col = layout(last.row).map_or(last.col + 1, |cells| {
+            let (col, width) = cells.cell_of_char(last.col);
+            col + width
+        });
         matches.push(TerminalMatch {
-            start,
-            end: TextPos::new(last.row, last.col + 1),
+            start: TextPos::new(start.row, start_col),
+            end: TextPos::new(last.row, end_col),
         });
         offset += len;
     }
 }
 
-/// The row and column of the character at `offset` in a logical line.
+/// The row and `char` index of the character at `offset` in a logical line.
 fn position_at(row_starts: &[(usize, usize)], offset: usize) -> TextPos {
     let index = row_starts
         .partition_point(|(_, start)| *start <= offset)
@@ -146,7 +157,7 @@ fn position_at(row_starts: &[(usize, usize)], offset: usize) -> TextPos {
 }
 
 /// `ch` as compared: itself with `match_case`, else its lowercase form when that is one
-/// character (so columns stay one per character).
+/// character (so `char` indices keep matching the row text).
 fn fold(ch: char, match_case: bool) -> char {
     if match_case {
         return ch;

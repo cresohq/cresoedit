@@ -6,7 +6,8 @@ use super::{
     urls_in_row,
 };
 use creso_terminal::{
-    TerminalCellPos, TerminalColor, TerminalRow, TerminalSnapshot, TerminalSpan, TerminalTextStyle,
+    CellLayout, TerminalCellPos, TerminalColor, TerminalRow, TerminalSnapshot, TerminalSpan,
+    TerminalTextStyle,
 };
 
 fn span(text: &str) -> TerminalSpan {
@@ -25,6 +26,7 @@ fn snapshot(rows: &[&str], cols: u16) -> TerminalSnapshot {
             .iter()
             .map(|text| TerminalRow {
                 spans: vec![span(text)],
+                cells: CellLayout::default(),
             })
             .collect(),
         num_rows: u16::try_from(rows.len()).unwrap_or(0),
@@ -44,7 +46,7 @@ fn snapshot(rows: &[&str], cols: u16) -> TerminalSnapshot {
 #[test]
 fn maps_bare_http_and_www_urls_to_columns() -> Result<(), Box<dyn Error>> {
     let text = "see https://example.com/x and www.a.test!";
-    let hits = urls_in_row(text);
+    let hits = urls_in_row(text, &CellLayout::default());
     assert_eq!(hits.len(), 2);
     let http = hits.first().ok_or("missing http hit")?;
     assert_eq!(
@@ -129,7 +131,7 @@ fn terminal_file_links_require_an_existing_file() -> Result<(), Box<dyn Error>> 
 #[test]
 fn handles_multibyte_prefixes_before_url() -> Result<(), Box<dyn Error>> {
     let text = "café https://ex.test";
-    let hits = urls_in_row(text);
+    let hits = urls_in_row(text, &CellLayout::default());
     assert_eq!(hits.len(), 1);
     let hit = hits.first().ok_or("missing url hit")?;
     assert_eq!(hit.start_col, 5);
@@ -137,5 +139,18 @@ fn handles_multibyte_prefixes_before_url() -> Result<(), Box<dyn Error>> {
         hit.target,
         TerminalLinkTarget::Url(String::from("https://ex.test"))
     );
+    Ok(())
+}
+
+#[test]
+fn wide_characters_shift_link_columns_to_the_grid() -> Result<(), Box<dyn Error>> {
+    // `日本` covers columns 0-3, the space 4, and the URL starts at column 5.
+    let text = "日本 https://ex.test";
+    let mut cells = CellLayout::default();
+    cells.push_cell(0, 1, 2);
+    cells.push_cell(1, 1, 2);
+    let hits = urls_in_row(text, &cells);
+    let hit = hits.first().ok_or("missing url hit")?;
+    assert_eq!((hit.start_col, hit.end_col), (5, 19));
     Ok(())
 }

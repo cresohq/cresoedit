@@ -368,7 +368,7 @@ impl TerminalView {
                     selection.and_then(|sel| sel.columns_for_row(row_u16, snap.num_cols));
                 grid = grid.child(render_terminal_row(
                     row_u16,
-                    &row.spans,
+                    row,
                     RowOverlays {
                         cursor_col,
                         selected_cols,

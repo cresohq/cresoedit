@@ -4,7 +4,7 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 use creso_core::{DetectedUrl, find_urls};
-use creso_terminal::{TerminalCellPos, TerminalSnapshot};
+use creso_terminal::{CellLayout, TerminalCellPos, TerminalSnapshot};
 
 /// Destination opened when clicking a detected terminal link.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -38,9 +38,10 @@ impl TerminalUrlHit {
     }
 }
 
-/// Finds every clickable URL and `file:line[:col]` reference on a terminal row's plain text.
+/// Finds every clickable URL and `file:line[:col]` reference on a terminal row's plain text,
+/// addressed by the grid columns `cells` gives the text (a wide glyph covers two).
 #[must_use]
-pub(super) fn urls_in_row(row_text: &str) -> Vec<TerminalUrlHit> {
+pub(super) fn urls_in_row(row_text: &str, cells: &CellLayout) -> Vec<TerminalUrlHit> {
     let mut hits: Vec<TerminalUrlHit> = find_urls(row_text)
         .into_iter()
         .filter_map(|detected| detected_to_hit(row_text, detected))
@@ -56,6 +57,14 @@ pub(super) fn urls_in_row(row_text: &str) -> Vec<TerminalUrlHit> {
     }
 
     hits.sort_by_key(|h| h.start_col);
+    if !cells.is_plain() {
+        for hit in &mut hits {
+            let (start, end) =
+                cells.columns_of_chars(usize::from(hit.start_col), usize::from(hit.end_col));
+            hit.start_col = u16::try_from(start).unwrap_or(u16::MAX);
+            hit.end_col = u16::try_from(end).unwrap_or(u16::MAX);
+        }
+    }
     hits
 }
 
@@ -66,7 +75,7 @@ pub(super) fn link_at_cell(
     cell: TerminalCellPos,
 ) -> Option<TerminalLinkTarget> {
     let row = snapshot.rows.get(usize::from(cell.row))?;
-    urls_in_row(&row.plain_text())
+    urls_in_row(&row.plain_text(), &row.cells)
         .into_iter()
         .find(|hit| hit.contains_col(cell.col))
         .map(|hit| hit.target)
@@ -96,7 +105,7 @@ fn resolve_terminal_file_path(raw_path: &str, project_root: Option<&Path>) -> Pa
 }
 
 fn detected_to_hit(text: &str, detected: DetectedUrl) -> Option<TerminalUrlHit> {
-    let (start_col, end_col) = byte_range_to_inclusive_cols(text, &detected.range)?;
+    let (start_col, end_col) = byte_range_to_inclusive_chars(text, &detected.range)?;
     Some(TerminalUrlHit {
         start_col,
         end_col,
@@ -129,7 +138,7 @@ fn find_file_links_in_row(row_text: &str) -> Vec<TerminalUrlHit> {
             if looks_like_source_path(raw_path) {
                 let end = digits_start + digits_len;
                 if let Some((start_col, end_col)) =
-                    byte_range_to_inclusive_cols(row_text, &(path_start..end))
+                    byte_range_to_inclusive_chars(row_text, &(path_start..end))
                 {
                     out.push(TerminalUrlHit {
                         start_col,
@@ -169,7 +178,7 @@ fn find_file_links_in_row(row_text: &str) -> Vec<TerminalUrlHit> {
         if let Some((raw_path, line, col)) = parse_paren_file_ref(paren_token)
             && looks_like_source_path(raw_path)
             && let Some((start_col, end_col)) =
-                byte_range_to_inclusive_cols(row_text, &(start..(start + paren_token.len())))
+                byte_range_to_inclusive_chars(row_text, &(start..(start + paren_token.len())))
         {
             out.push(TerminalUrlHit {
                 start_col,
@@ -186,7 +195,7 @@ fn find_file_links_in_row(row_text: &str) -> Vec<TerminalUrlHit> {
         if let Some((raw_path, line, col)) = parse_colon_file_ref(trimmed_end)
             && looks_like_source_path(raw_path)
             && let Some((start_col, end_col)) =
-                byte_range_to_inclusive_cols(row_text, &(start..tok_end))
+                byte_range_to_inclusive_chars(row_text, &(start..tok_end))
         {
             out.push(TerminalUrlHit {
                 start_col,
@@ -270,8 +279,9 @@ fn looks_like_source_path(raw: &str) -> bool {
         && ext.bytes().any(|b| b.is_ascii_alphabetic())
 }
 
-/// Maps a byte range in a single-line string to inclusive character columns.
-fn byte_range_to_inclusive_cols(text: &str, range: &Range<usize>) -> Option<(u16, u16)> {
+/// Maps a byte range in a single-line string to inclusive `char` indices (`urls_in_row` turns
+/// them into grid columns).
+fn byte_range_to_inclusive_chars(text: &str, range: &Range<usize>) -> Option<(u16, u16)> {
     if range.start >= range.end || range.end > text.len() {
         return None;
     }

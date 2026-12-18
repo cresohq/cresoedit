@@ -1,4 +1,5 @@
 use super::*;
+use crate::snapshot::{TerminalCellPos, TerminalSelectionRange};
 
 fn row_text(snapshot: &TerminalSnapshot, row_idx: usize) -> String {
     snapshot.rows.get(row_idx).map_or_default(|row| {
@@ -231,6 +232,43 @@ fn wide_unicode_characters_render_without_duplicate_continuation_cells() {
     assert_eq!(row_text(&snap, 0), "A日本B🚀C");
     // Width: A(1) + 日(2) + 本(2) + B(1) + 🚀(2) + C(1) = 9 columns
     assert_eq!(snap.cursor_col, 9);
+}
+
+#[test]
+fn wide_characters_keep_their_emulator_columns() {
+    let mut emu = TerminalEmulator::new(3, 20, 50);
+    emu.process("日本語 abc\x1b[31me\u{301}x\x1b[0m".as_bytes());
+    let snap = emu.snapshot(true, 1);
+    let row = snap.rows.first().cloned().unwrap_or_default();
+
+    // Text after the wide glyphs sits on the column the cursor and mouse use.
+    let cols: Vec<(&str, usize, usize)> = row
+        .spans
+        .iter()
+        .scan(0, |first_char, span| {
+            let start = *first_char;
+            *first_char += span.text.chars().count();
+            Some(row.cells.cells(&span.text, start).collect::<Vec<_>>())
+        })
+        .flatten()
+        .map(|cell| (cell.text, cell.col, cell.width))
+        .collect();
+    assert_eq!(cols.first(), Some(&("日", 0, 2)));
+    assert_eq!(cols.get(4), Some(&("a", 7, 1)));
+    assert_eq!(cols.get(7), Some(&("e\u{301}", 10, 1)));
+    assert_eq!(cols.get(8), Some(&("x", 11, 1)));
+    assert_eq!(snap.cursor_col, 12);
+
+    // Selection and Find count the same columns.
+    let selection =
+        TerminalSelectionRange::new(TerminalCellPos::new(0, 3), TerminalCellPos::new(0, 8));
+    assert_eq!(snap.selected_text(selection), "本語 ab");
+    let text = emu.text(1);
+    let hits = crate::search::find_matches(&text.rows, "語 a", true);
+    assert_eq!(
+        hits.first().map(|hit| (hit.start.col, hit.end.col)),
+        Some((4, 8))
+    );
 }
 
 #[test]

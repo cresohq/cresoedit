@@ -13,6 +13,7 @@ mod sgr;
 
 use std::ops::Range;
 
+use crate::cells::CellLayout;
 use crate::snapshot::TerminalColor;
 
 /// One physical grid row as plain text, used by Find (see [`crate::search`]).
@@ -21,6 +22,8 @@ pub(crate) struct PhysicalRow {
     pub(crate) text: String,
     /// `true` when this row soft-wraps into the next physical row.
     pub(crate) soft_wrapped: bool,
+    /// Grid columns of [`Self::text`].
+    pub(crate) cells: CellLayout,
 }
 
 /// Drawing attributes of one cell (the subset `vt100` keeps per cell).

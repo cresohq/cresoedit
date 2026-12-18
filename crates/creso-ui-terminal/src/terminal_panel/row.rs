@@ -1,7 +1,9 @@
 //! One row of the terminal grid: styled spans plus cursor, selection, links, and find matches.
 
+use std::ops::Range;
+
 use creso_core::theme::TerminalAnsiPalette;
-use creso_terminal::{TerminalColor, TerminalSpan};
+use creso_terminal::{TerminalColor, TerminalRow};
 use gpui_kit::{Div, Hsla, ParentElement, Pixels, Styled, div, px, rgb};
 
 use super::find::RowHit;
@@ -80,36 +82,33 @@ fn cells_width(metrics: TerminalGridMetrics, start: usize, cols: usize) -> Pixel
     px(metrics.span_width(start, cols))
 }
 
-/// Draws grid row `row`: its styled spans plus cursor, selection, links, and find matches.
+/// Draws grid row `row_idx`: its styled spans plus cursor, selection, links, and find matches.
+///
+/// Each cell gets the width of the columns it covers, so a wide glyph takes two and the text
+/// after it stays on the emulator's columns.
 pub(super) fn render_terminal_row(
-    row: u16,
-    spans: &[TerminalSpan],
+    row_idx: u16,
+    row: &TerminalRow,
     overlays: RowOverlays<'_>,
     style: &TerminalRowStyle<'_>,
 ) -> Div {
     let RowOverlays {
         cursor_col,
         selected_cols,
-        url_hits,
-        find_hits,
+        ..
     } = overlays;
     let TerminalRowStyle {
         default_text,
         default_surface,
-        cursor_surface,
-        cursor_text,
-        selection_surface,
-        match_surface,
-        current_match_surface,
-        link_text,
         metrics,
         palette,
+        ..
     } = *style;
     let mut row_div = div()
         .flex()
         .flex_row()
         .items_center()
-        .h(px(metrics.row_height(row)))
+        .h(px(metrics.row_height(row_idx)))
         .w_full()
         .whitespace_nowrap();
 
@@ -118,7 +117,14 @@ pub(super) fn render_terminal_row(
     let sel_start = selected_cols.map(|(s, _)| usize::from(s));
     let sel_end = selected_cols.map(|(_, e)| usize::from(e));
 
-    for span in spans {
+    let mut next_char = 0usize;
+    for span in &row.spans {
+        let span_first_char = next_char;
+        next_char += if span.text.is_ascii() {
+            span.text.len()
+        } else {
+            span.text.chars().count()
+        };
         let fg_raw = resolve_terminal_color(span.fg, default_text, palette);
         let bg_raw = resolve_terminal_color(span.bg, default_surface, palette);
         let (fg, bg) = if span.inverse {
@@ -142,42 +148,21 @@ pub(super) fn render_terminal_row(
             continue;
         }
 
-        for ch in span.text.chars() {
-            let is_cursor = cursor_col == Some(col_offset);
-            let is_selected = cell_is_selected(col_offset, sel_start, sel_end);
-            let is_url = u16::try_from(col_offset)
-                .is_ok_and(|col| url_hits.iter().any(|hit| hit.contains_col(col)));
-            let base_fg = if is_url { link_text } else { fg };
-            let find_hit = find_hits
-                .iter()
-                .find(|(start, end, _)| (*start..*end).contains(&col_offset));
-            let (glyph_color, fill_color) = if is_cursor {
-                (cursor_text, cursor_surface)
-            } else if is_selected {
-                (base_fg, selection_surface)
-            } else if let Some((_, _, current)) = find_hit {
-                let surface = if *current {
-                    current_match_surface
-                } else {
-                    match_surface
-                };
-                (base_fg, surface)
-            } else {
-                (base_fg, bg)
-            };
+        for cell in row.cells.cells(&span.text, span_first_char) {
+            let cols = cell.col..cell.col + cell.width;
+            let overlay = cell_overlay(&cols, &overlays);
+            let (glyph_color, fill_color) = overlay.colors(fg, bg, style);
             row_div = row_div.child(terminal_text(
-                cells_width(metrics, col_offset, 1),
+                cells_width(metrics, cell.col, cell.width),
                 glyph_color,
                 fill_color,
-                ch.to_string(),
+                cell.text.to_owned(),
                 span.text_style.bold,
-                is_url || span.text_style.underline,
-                is_url,
+                overlay.is_url || span.text_style.underline,
+                overlay.is_url,
             ));
-            if is_cursor {
-                cursor_drawn = true;
-            }
-            col_offset += 1;
+            cursor_drawn |= overlay.is_cursor;
+            col_offset = cols.end;
         }
     }
 
@@ -191,6 +176,56 @@ pub(super) fn render_terminal_row(
         style,
     );
     append_trailing_selection(row_div, col_offset, sel_start, sel_end, style)
+}
+
+/// What covers one cell spanning the columns `cols` (two for a wide glyph).
+#[derive(Debug, Default, PartialEq, Eq)]
+struct CellOverlay {
+    is_cursor: bool,
+    is_selected: bool,
+    is_url: bool,
+    /// `Some(current)` when a find match covers the cell.
+    find_hit: Option<bool>,
+}
+
+impl CellOverlay {
+    /// Glyph and fill color of a cell whose span draws `fg` on `bg`.
+    const fn colors(&self, fg: Hsla, bg: Hsla, style: &TerminalRowStyle<'_>) -> (Hsla, Hsla) {
+        let fg = if self.is_url { style.link_text } else { fg };
+        if self.is_cursor {
+            (style.cursor_text, style.cursor_surface)
+        } else if self.is_selected {
+            (fg, style.selection_surface)
+        } else if let Some(current) = self.find_hit {
+            let surface = if current {
+                style.current_match_surface
+            } else {
+                style.match_surface
+            };
+            (fg, surface)
+        } else {
+            (fg, bg)
+        }
+    }
+}
+
+/// An overlay covers a cell when it touches any of the cell's columns.
+fn cell_overlay(cols: &Range<usize>, overlays: &RowOverlays<'_>) -> CellOverlay {
+    let selected = overlays
+        .selected_cols
+        .map(|(first, last)| (usize::from(first), usize::from(last)));
+    CellOverlay {
+        is_cursor: overlays.cursor_col.is_some_and(|col| cols.contains(&col)),
+        is_selected: selected.is_some_and(|(first, last)| first < cols.end && last >= cols.start),
+        is_url: overlays.url_hits.iter().any(|hit| {
+            usize::from(hit.start_col) < cols.end && usize::from(hit.end_col) >= cols.start
+        }),
+        find_hit: overlays
+            .find_hits
+            .iter()
+            .find(|(start, end, _)| *start < cols.end && *end > cols.start)
+            .map(|(_, _, current)| *current),
+    }
 }
 
 /// Draw plain monospace runs as a single text element. Keep individual cells for
@@ -327,62 +362,4 @@ fn append_trailing_selection(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::terminal_panel::urls::TerminalLinkTarget;
-
-    const fn overlays(
-        cursor_col: Option<usize>,
-        selected_cols: Option<(u16, u16)>,
-    ) -> RowOverlays<'static> {
-        RowOverlays {
-            cursor_col,
-            selected_cols,
-            url_hits: &[],
-            find_hits: &[],
-        }
-    }
-
-    #[test]
-    fn batches_plain_output_but_preserves_cell_overlays() {
-        let text = "1000000000000";
-        assert!(can_batch_span(text, 0, &overlays(Some(text.len()), None)));
-        assert!(!can_batch_span(text, 0, &overlays(Some(4), None)));
-        assert!(!can_batch_span(text, 5, &overlays(None, Some((3, 5)))));
-        assert!(can_batch_span(text, 6, &overlays(None, Some((3, 5)))));
-        assert!(!can_batch_span("序列", 0, &overlays(None, None)));
-
-        let link = [TerminalUrlHit {
-            start_col: 4,
-            end_col: 8,
-            target: TerminalLinkTarget::Url(String::from("https://example.com")),
-        }];
-        let with_link = RowOverlays {
-            url_hits: &link,
-            ..overlays(None, None)
-        };
-        assert!(!can_batch_span(text, 0, &with_link));
-    }
-
-    #[test]
-    fn find_matches_split_a_batched_span_only_where_they_overlap() {
-        let text = "hello world";
-        let hits = [(6, 11, true)];
-        let with_hits = RowOverlays {
-            find_hits: &hits,
-            ..overlays(None, None)
-        };
-        assert!(!can_batch_span(text, 0, &with_hits));
-        // The span ends where the match starts, or starts where it ends.
-        assert!(can_batch_span("hello ", 0, &with_hits));
-        assert!(can_batch_span("!!", 11, &with_hits));
-        // A match that runs to the end of the row.
-        let to_end = [(3, usize::MAX, false)];
-        let wrapped = RowOverlays {
-            find_hits: &to_end,
-            ..overlays(None, None)
-        };
-        assert!(!can_batch_span("abcdef", 0, &wrapped));
-        assert!(can_batch_span("abc", 0, &wrapped));
-    }
-}
+mod tests;

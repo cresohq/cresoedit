@@ -1,6 +1,6 @@
 use super::{
-    TerminalCellPos, TerminalColor, TerminalRow, TerminalSelectionRange, TerminalSnapshot,
-    TerminalSpan, TerminalTextStyle,
+    CellLayout, TerminalCellPos, TerminalColor, TerminalRow, TerminalSelectionRange,
+    TerminalSnapshot, TerminalSpan, TerminalTextStyle,
 };
 
 fn span(text: &str) -> TerminalSpan {
@@ -19,6 +19,7 @@ fn snapshot(rows: &[&str], cols: u16) -> TerminalSnapshot {
             .iter()
             .map(|text| TerminalRow {
                 spans: vec![span(text)],
+                cells: CellLayout::default(),
             })
             .collect(),
         num_rows: u16::try_from(rows.len()).unwrap_or(0),

@@ -6,6 +6,7 @@ use std::num::NonZeroU16;
 mod clear;
 mod queries;
 
+use crate::cells::CellLayout;
 use crate::mouse::{MouseEncoding, MouseMode, TerminalInputModes};
 use crate::reflow::{
     CellAttrs, CursorPlacement, PhysicalCursor, PhysicalRow, StyledRow, plan_reflow,
@@ -260,6 +261,7 @@ impl TerminalEmulator {
             .map(|row| TextRow {
                 text: row.text,
                 soft_wrapped: row.soft_wrapped,
+                cells: row.cells,
             })
             .collect();
         let screen = self.parser.screen();
@@ -351,6 +353,8 @@ const fn convert_color(color: vt100::Color) -> TerminalColor {
 /// Reads one visible row as plain text plus its soft-wrap flag for width reflow.
 fn read_physical_row(screen: &vt100::Screen, row_idx: u16, num_cols: u16) -> PhysicalRow {
     let mut text = String::new();
+    let mut cells = CellLayout::default();
+    let mut chars = 0usize;
     let mut end = 0usize;
     for col_idx in 0..num_cols {
         let Some(cell) = screen.cell(row_idx, col_idx) else {
@@ -360,18 +364,37 @@ fn read_physical_row(screen: &vt100::Screen, row_idx: u16, num_cols: u16) -> Phy
             continue;
         }
         if cell.has_contents() {
-            text.push_str(cell.contents());
+            chars += push_cell_text(&mut text, &mut cells, chars, cell, cell.contents());
             end = text.len();
         } else {
             // Preserve gaps between glyphs; trailing empty cells are trimmed below.
-            text.push(' ');
+            chars += push_cell_text(&mut text, &mut cells, chars, cell, " ");
         }
     }
     text.truncate(end);
     PhysicalRow {
         text,
         soft_wrapped: screen.row_wrapped(row_idx),
+        cells,
     }
+}
+
+/// Appends one cell's text and records its width; returns the `char`s it added.
+fn push_cell_text(
+    text: &mut String,
+    cells: &mut CellLayout,
+    first_char: usize,
+    cell: &vt100::Cell,
+    piece: &str,
+) -> usize {
+    let chars = if piece.is_ascii() {
+        piece.len()
+    } else {
+        piece.chars().count()
+    };
+    cells.push_cell(first_char, chars, if cell.is_wide() { 2 } else { 1 });
+    text.push_str(piece);
+    chars
 }
 
 /// Reads one visible row with each cell's attributes for width reflow.
@@ -412,10 +435,12 @@ fn cell_attrs(cell: &vt100::Cell) -> CellAttrs {
 /// (background color, inverse video, or underline).
 fn build_row(screen: &vt100::Screen, row_idx: u16, num_cols: u16) -> TerminalRow {
     let Some(last_visible_col) = find_last_visible_col(screen, row_idx, num_cols) else {
-        return TerminalRow { spans: Vec::new() };
+        return TerminalRow::default();
     };
 
     let mut spans: Vec<TerminalSpan> = Vec::new();
+    let mut cells = CellLayout::default();
+    let mut chars = 0usize;
     let mut current_style: Option<CellStyle> = None;
 
     for col_idx in 0..=last_visible_col {
@@ -436,13 +461,15 @@ fn build_row(screen: &vt100::Screen, row_idx: u16, num_cols: u16) -> TerminalRow
         if current_style == Some(style)
             && let Some(last_span) = spans.last_mut()
         {
-            last_span.text.push_str(text_piece);
+            chars += push_cell_text(&mut last_span.text, &mut cells, chars, cell, text_piece);
             continue;
         }
 
         current_style = Some(style);
+        let mut text = String::new();
+        chars += push_cell_text(&mut text, &mut cells, chars, cell, text_piece);
         spans.push(TerminalSpan {
-            text: text_piece.to_owned(),
+            text,
             fg: style.fg,
             bg: style.bg,
             text_style: style.text_style,
@@ -450,7 +477,7 @@ fn build_row(screen: &vt100::Screen, row_idx: u16, num_cols: u16) -> TerminalRow
         });
     }
 
-    TerminalRow { spans }
+    TerminalRow { spans, cells }
 }
 
 /// Finds the rightmost column index containing either non-empty text or visible blank styling.

@@ -7,6 +7,7 @@ fn row(text: &str, soft_wrapped: bool) -> TextRow {
     TextRow {
         text: text.to_owned(),
         soft_wrapped,
+        cells: CellLayout::default(),
     }
 }
 
@@ -120,7 +121,7 @@ fn captured_text_includes_scrollback_and_wrapped_rows() {
 }
 
 #[test]
-fn captured_text_counts_a_wide_character_as_one_column() {
+fn match_columns_count_a_wide_character_as_two_columns() {
     let mut emu = TerminalEmulator::new(3, 20, 100);
     emu.process("a中文b".as_bytes());
     let text = emu.text(1);
@@ -128,10 +129,11 @@ fn captured_text_counts_a_wide_character_as_one_column() {
         text.rows.first().map(|row| row.text.as_str()),
         Some("a中文b")
     );
+    // `a` 0, `中` 1-2, `文` 3-4, `b` 5.
     let hits = find_matches(&text.rows, "文b", true);
     assert_eq!(
         hits.first().map(|hit| (hit.start, hit.end)),
-        Some((TextPos::new(0, 2), TextPos::new(0, 4)))
+        Some((TextPos::new(0, 3), TextPos::new(0, 6)))
     );
 }
 

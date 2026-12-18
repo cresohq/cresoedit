@@ -25,7 +25,7 @@ impl TerminalFrame {
         let links = snapshot
             .rows
             .iter()
-            .map(|row| urls_in_row(&row.plain_text()))
+            .map(|row| urls_in_row(&row.plain_text(), &row.cells))
             .collect();
         let has_output = snapshot.has_output();
         Self {

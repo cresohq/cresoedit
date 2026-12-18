@@ -3,6 +3,7 @@
 //! Zero UI dependencies: PTY output is decoded off the caller thread into lightweight,
 //! span-coalesced [`TerminalSnapshot`] values ready for GPU rendering.
 
+pub mod cells;
 pub mod command;
 pub mod emulator;
 pub mod error;
@@ -14,6 +15,7 @@ pub mod search;
 pub mod session;
 pub mod snapshot;
 
+pub use cells::{CellLayout, RowCell};
 pub use command::{CommandSpec, TerminalExit, shell_command_args};
 pub use emulator::TerminalEmulator;
 pub use error::TerminalError;

@@ -1,5 +1,6 @@
 //! Immutable snapshot types representing the visible terminal grid for UI rendering.
 
+use crate::cells::CellLayout;
 use crate::mouse::TerminalInputModes;
 
 /// Zero-based cell coordinate inside a terminal viewport.
@@ -127,6 +128,8 @@ pub struct TerminalSpan {
 pub struct TerminalRow {
     /// Styled spans ordered from left to right across the row.
     pub spans: Vec<TerminalSpan>,
+    /// Grid columns of the row's text: wide glyphs take two columns (see [`CellLayout`]).
+    pub cells: CellLayout,
 }
 
 impl TerminalRow {
@@ -137,6 +140,18 @@ impl TerminalRow {
             .iter()
             .map(|span| span.text.as_str())
             .collect::<String>()
+    }
+
+    /// Text of the cells that touch the inclusive columns `first..=last`; a wide glyph is
+    /// included when either of its columns is.
+    #[must_use]
+    pub fn text_in_columns(&self, first: usize, last: usize) -> String {
+        let text = self.plain_text();
+        self.cells
+            .cells(&text, 0)
+            .filter(|cell| cell.col <= last && cell.col + cell.width > first)
+            .map(|cell| cell.text)
+            .collect()
     }
 }
 
@@ -198,16 +213,12 @@ impl TerminalSnapshot {
             else {
                 continue;
             };
-            let row_text = self
+            let slice = self
                 .rows
                 .get(usize::from(row_idx))
-                .map_or_else(String::new, TerminalRow::plain_text);
-            let chars: Vec<char> = row_text.chars().collect();
-            let from = usize::from(col_start).min(chars.len());
-            let to_exclusive = usize::from(col_end).saturating_add(1).min(chars.len());
-            let slice = chars
-                .get(from..to_exclusive)
-                .map_or_default(|part| part.iter().collect::<String>());
+                .map_or_else(String::new, |row| {
+                    row.text_in_columns(usize::from(col_start), usize::from(col_end))
+                });
             lines.push(slice.trim_end().to_owned());
         }
         lines.join("\n")
