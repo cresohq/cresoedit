@@ -1,6 +1,6 @@
 use super::{
-    DEFAULT_WORKFLOW, PromptContext, REPORT_TEMPLATE, expand_prompt, limit_resume_prompt,
-    resume_prompt, retry_prompt, takeover_prompt,
+    DEFAULT_WORKFLOW, PromptContext, REPORT_TEMPLATE, conflict_prompt, expand_prompt,
+    limit_resume_prompt, resume_prompt, retry_prompt, takeover_prompt,
 };
 use crate::FinishMode;
 
@@ -112,4 +112,23 @@ fn retry_keeps_the_workflow_and_names_the_reason() {
         "A previous run on this issue ended before it was finished: No changes were committed."
     ));
     assert!(prompt.ends_with("WORKFLOW"));
+}
+
+#[test]
+fn conflict_prompt_asks_to_rebase_check_push_and_report() {
+    for finish in [FinishMode::OpenPr, FinishMode::MergeIntoBase] {
+        let prompt = conflict_prompt(&ctx(finish));
+        assert!(!prompt.contains('{'), "unexpanded placeholder in {prompt}");
+        assert!(prompt.starts_with(
+            "Creso Pilot could not merge `main` into `pilot/42-add-dark-mode`: other Creso Pilot runs merged"
+        ));
+        assert!(prompt.contains("worktree at /tmp/wt"));
+        assert!(prompt.contains("rebase onto `origin/main`"));
+        assert!(prompt.contains("keep the other runs' changes and your own"));
+        assert!(prompt.contains("quick checks scoped to what changed"));
+        assert!(prompt.contains("git push --force-with-lease origin pilot/42-add-dark-mode"));
+        assert!(prompt.ends_with(&expand_prompt(REPORT_TEMPLATE, &ctx(finish))));
+    }
+    let merge = conflict_prompt(&ctx(FinishMode::MergeIntoBase));
+    assert!(merge.contains("CresoEdit merges `pilot/42-add-dark-mode` into `main`"));
 }
