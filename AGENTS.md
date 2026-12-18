@@ -139,10 +139,11 @@ A full debug or release `target/` is multi‑GB. Duplicate target trees (extra `
 ### 6.2 Shared `target/` and prune
 - Prefer the default workspace `CARGO_TARGET_DIR` (`<repo>/target`); do not invent a new one per test or agent run. Reuse that same dir for successive builds/tests.
 - If a git worktree is unavoidable, point `CARGO_TARGET_DIR` at the **main checkout’s** `target/` so artefacts are not duplicated.
+- **Creso Pilot runs** build in their own folder per slot: the Pilot's Rust template sets `CARGO_TARGET_DIR={project}/target/pilot-{slot}` (slots 1–4, reused across runs, also exported as `CRESO_PILOT_SLOT`), so parallel runs do not wait on each other's Cargo lock. Keep the `CARGO_TARGET_DIR` a Pilot run was started with.
 - Never touch `dist/` (§6.1); bundle into `target/agent-bundle/` instead.
 - Only create a temporary build directory when isolation is truly required. Delete every directory **you** created after the run (**including on failure**), but only after confirming no other `cargo`/`rustc` process is using it (e.g. no matching `CARGO_TARGET_DIR` / cwd locks).
 - After finishing, remove obsolete test packages and reproducible Cargo intermediates you produced; never leave abandoned worktrees or extra target trees behind.
-- **Auto-prune:** `./scripts/prune-build-artifacts.sh` caps `target/debug/incremental` (default 3 GiB), drops `target/doc`, clears Sparkle appcast caches, and removes stale `target/release` (default after 36 h, or immediately with `--release`). `./scripts/check.sh` runs it at the end; a Cursor `stop` hook also runs it. If disk is tight mid-session, run it yourself (add `--release` after a release build).
+- **Auto-prune:** `./scripts/prune-build-artifacts.sh` caps `target/debug/incremental` (default 3 GiB), drops `target/doc` (both also in every `target/pilot-*` slot folder), clears Sparkle appcast caches, and removes stale `target/release` (default after 36 h, or immediately with `--release`). `./scripts/check.sh` runs it at the end; a Cursor `stop` hook also runs it. If disk is tight mid-session, run it yourself (add `--release` after a release build).
 
 ### 6.3 Release checklist
 

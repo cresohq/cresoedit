@@ -12,14 +12,12 @@
 #   - ~/Library/Caches/Sparkle_generate_appcast (stale app bundles)
 #   - target/release (+ release-tools) with --release, or when older than
 #     CRESO_RELEASE_MAX_AGE_HOURS (default 36)
+#   - the same caps inside every Creso Pilot slot tree (target/pilot-<slot>,
+#     the Rust template's per-slot build folder)
 set -euo pipefail
 
 root_dir="$(cd "$(dirname "$0")/.." && pwd)"
 target_dir="${CARGO_TARGET_DIR:-"$root_dir/target"}"
-incremental_dir="$target_dir/debug/incremental"
-doc_dir="$target_dir/doc"
-release_dir="$target_dir/release"
-release_tools_dir="$target_dir/release-tools"
 sparkle_cache="${HOME}/Library/Caches/Sparkle_generate_appcast"
 
 incremental_max_gb="${CRESO_INCREMENTAL_MAX_GB:-3}"
@@ -142,47 +140,67 @@ fi
 before_target="$(human_size "$target_dir")"
 actions=0
 
-if [ -d "$incremental_dir" ]; then
-    inc_kb="$(size_kb "$incremental_dir")"
-    inc_gb="$(kb_to_gb_int "$inc_kb")"
-    if [ "$inc_gb" -ge "$incremental_max_gb" ]; then
-        if remove_path "$incremental_dir" "debug/incremental (>= ${incremental_max_gb}GiB)"; then
-            actions=$((actions + 1))
-        fi
-    else
-        log "Keep debug/incremental ($(human_size "$incremental_dir"); under ${incremental_max_gb}GiB cap)"
-    fi
-fi
+# Caps one build tree (the shared target or a Pilot slot tree).
+prune_tree() {
+    local tree="$1"
+    local name="$2"
+    local incremental="$tree/debug/incremental"
+    local release="$tree/release"
+    local release_tools="$tree/release-tools"
 
-if remove_path "$doc_dir" "target/doc"; then
-    actions=$((actions + 1))
-fi
+    if [ -d "$incremental" ]; then
+        local inc_kb inc_gb
+        inc_kb="$(size_kb "$incremental")"
+        inc_gb="$(kb_to_gb_int "$inc_kb")"
+        if [ "$inc_gb" -ge "$incremental_max_gb" ]; then
+            if remove_path "$incremental" "${name}debug/incremental (>= ${incremental_max_gb}GiB)"; then
+                actions=$((actions + 1))
+            fi
+        else
+            log "Keep ${name}debug/incremental ($(human_size "$incremental"); under ${incremental_max_gb}GiB cap)"
+        fi
+    fi
+
+    if remove_path "$tree/doc" "${name}doc"; then
+        actions=$((actions + 1))
+    fi
+
+    if [ -d "$release" ] || [ -d "$release_tools" ]; then
+        local should_drop_release=0
+        if [ "$prune_release" -eq 1 ]; then
+            should_drop_release=1
+        elif [ -d "$release" ]; then
+            local age_h
+            age_h="$(dir_age_hours "$release")"
+            if [ "$age_h" -ge "$release_max_age_hours" ]; then
+                should_drop_release=1
+                log "${name}release age ${age_h}h >= ${release_max_age_hours}h"
+            fi
+        fi
+        if [ "$should_drop_release" -eq 1 ]; then
+            if remove_path "$release" "${name}release"; then
+                actions=$((actions + 1))
+            fi
+            if remove_path "$release_tools" "${name}release-tools"; then
+                actions=$((actions + 1))
+            fi
+        else
+            log "Keep ${name}release ($(human_size "$release"); use --release or wait ${release_max_age_hours}h)"
+        fi
+    fi
+}
+
+prune_tree "$target_dir" "target/"
+
+# Creso Pilot slot trees (CARGO_TARGET_DIR={project}/target/pilot-{slot}).
+for slot_tree in "$target_dir"/pilot-*; do
+    if [ -d "$slot_tree" ]; then
+        prune_tree "$slot_tree" "target/$(basename "$slot_tree")/"
+    fi
+done
 
 if remove_path "$sparkle_cache" "Sparkle_generate_appcast cache"; then
     actions=$((actions + 1))
-fi
-
-if [ -d "$release_dir" ] || [ -d "$release_tools_dir" ]; then
-    should_drop_release=0
-    if [ "$prune_release" -eq 1 ]; then
-        should_drop_release=1
-    elif [ -d "$release_dir" ]; then
-        age_h="$(dir_age_hours "$release_dir")"
-        if [ "$age_h" -ge "$release_max_age_hours" ]; then
-            should_drop_release=1
-            log "Release tree age ${age_h}h >= ${release_max_age_hours}h"
-        fi
-    fi
-    if [ "$should_drop_release" -eq 1 ]; then
-        if remove_path "$release_dir" "target/release"; then
-            actions=$((actions + 1))
-        fi
-        if remove_path "$release_tools_dir" "target/release-tools"; then
-            actions=$((actions + 1))
-        fi
-    else
-        log "Keep target/release ($(human_size "$release_dir"); use --release or wait ${release_max_age_hours}h)"
-    fi
 fi
 
 after_target="$(human_size "$target_dir")"
