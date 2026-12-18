@@ -73,6 +73,26 @@ The worktree at {{worktree}} on branch `{{branch}}` still holds your work, and a
     expand_prompt(&template, ctx)
 }
 
+/// Sent into the chat of a run whose branch conflicts with the base branch.
+///
+/// Other Pilot runs merged into the base branch first: the agent brings the branch up to date,
+/// resolves the conflicts, checks, pushes, and reports again.
+pub fn conflict_prompt(ctx: &PromptContext<'_>) -> String {
+    let template = format!(
+        "Creso Pilot could not merge `{{base_branch}}` into `{{branch}}`: other Creso Pilot runs merged into `{{base_branch}}` while you worked, and their changes conflict with yours.\n\n\
+Bring your branch up to date in the worktree at {{worktree}}:\n\
+1. Run `git fetch origin {{base_branch}}` and rebase onto `origin/{{base_branch}}` (merge `origin/{{base_branch}}` instead if a rebase gets out of hand).\n\
+2. Resolve every conflict so that both sides keep working: keep the other runs' changes and your own. Never drop one side just to make a conflict go away.\n\
+3. Run the project's quick checks scoped to what changed (its full checks if it has no quick mode) and fix any failures.\n\
+4. Push the branch: `git push --force-with-lease origin {{branch}}` after a rebase, `git push origin {{branch}}` after a merge.\n\
+5. Then: {{finish_steps}}\n\n\
+Do not end your turn while work is still running in the background: wait for it and finish first. If you cannot resolve the conflicts, say why and report `failed`.\n\n\
+When you are done, end your final message with exactly this report:\n\n\
+{REPORT_TEMPLATE}"
+    );
+    expand_prompt(&template, ctx)
+}
+
 /// Prompt for a new chat when a failed issue is retried and its old chat cannot be continued.
 pub fn retry_prompt(workflow: &str, reason: &str) -> String {
     format!(
