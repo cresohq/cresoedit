@@ -10,6 +10,39 @@ use crate::hunks::{
 use crate::parser::build_untracked_unified_patch;
 use crate::types::ImageDiffBytes;
 
+/// Most literal pathspecs passed to one `git add` / `git restore` call.
+const MAX_PATHSPECS_PER_CALL: usize = 512;
+/// Most pathspec bytes passed to one call, well below the platform argument limits.
+const MAX_PATHSPEC_BYTES: usize = 64 * 1024;
+
+/// Turns `rel_paths` into literal pathspecs split into chunks of at most `max_count` entries and
+/// about `max_bytes` bytes each (a single longer path still gets its own chunk).
+fn pathspec_chunks<S: AsRef<str>>(
+    rel_paths: &[S],
+    max_count: usize,
+    max_bytes: usize,
+) -> Vec<Vec<String>> {
+    let mut chunks: Vec<Vec<String>> = Vec::new();
+    let mut current: Vec<String> = Vec::new();
+    let mut current_bytes = 0usize;
+    for rel_path in rel_paths {
+        let pathspec = literal_pathspec(rel_path.as_ref());
+        let len = pathspec.len().saturating_add(1);
+        if !current.is_empty()
+            && (current.len() >= max_count.max(1) || current_bytes.saturating_add(len) > max_bytes)
+        {
+            chunks.push(std::mem::take(&mut current));
+            current_bytes = 0;
+        }
+        current_bytes = current_bytes.saturating_add(len);
+        current.push(pathspec);
+    }
+    if !current.is_empty() {
+        chunks.push(current);
+    }
+    chunks
+}
+
 fn utf8_lossy_owned(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).into_owned()
 }
@@ -256,45 +289,72 @@ impl GitRepo {
         Ok(())
     }
 
+    /// Stages several literal repository-relative paths with as few `git add` calls as possible.
+    ///
+    /// Paths go to one `git add -- <paths…>` invocation (split into chunks only for very long
+    /// lists), so `.git/index` is rewritten once per chunk instead of once per file.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`GitError`] if a `git add` call fails.
+    pub fn stage_files<S: AsRef<str>>(&self, rel_paths: &[S]) -> Result<(), GitError> {
+        for chunk in pathspec_chunks(rel_paths, MAX_PATHSPECS_PER_CALL, MAX_PATHSPEC_BYTES) {
+            let mut args = Vec::with_capacity(chunk.len().saturating_add(2));
+            args.extend(["add", "--"]);
+            args.extend(chunk.iter().map(String::as_str));
+            self.run_git(&args)?;
+        }
+        Ok(())
+    }
+
     /// Unstages a single file path without discarding working-tree edits.
     ///
     /// # Errors
     ///
     /// Returns [`GitError`] if `git restore --staged` / `git rm --cached` fails.
     pub fn unstage_file(&self, rel_path: &str) -> Result<(), GitError> {
-        self.unstage_paths(&[rel_path])
+        self.unstage_files(&[rel_path])
     }
 
     /// Unstages one or more literal repository-relative paths together without discarding
     /// working-tree edits.
     ///
-    /// Passing both the destination and source paths of a staged rename restores both index
-    /// entries in a single `git restore --staged` invocation, leaving unrelated staged changes
-    /// untouched.
+    /// Same as [`Self::unstage_files`]; kept for callers that restore both sides of a rename.
     ///
     /// # Errors
     ///
     /// Returns [`GitError`] if `git restore --staged` / `git rm --cached` fails.
     pub fn unstage_paths<S: AsRef<str>>(&self, rel_paths: &[S]) -> Result<(), GitError> {
-        if rel_paths.is_empty() {
-            return Ok(());
-        }
-        let pathspecs: Vec<String> = rel_paths
-            .iter()
-            .map(|rel_path| literal_pathspec(rel_path.as_ref()))
-            .collect();
-        let mut restore_args = Vec::with_capacity(pathspecs.len().saturating_add(3));
-        restore_args.extend(["restore", "--staged", "--"]);
-        restore_args.extend(pathspecs.iter().map(String::as_str));
-        if let Err(err) = self.run_git(&restore_args) {
-            if self.rev_exists("HEAD") {
-                return Err(err);
+        self.unstage_files(rel_paths)
+    }
+
+    /// Unstages one or more literal repository-relative paths with as few Git calls as possible,
+    /// without discarding working-tree edits.
+    ///
+    /// Paths go to one `git restore --staged -- <paths…>` invocation (split into chunks only for
+    /// very long lists). Passing both the destination and source paths of a staged rename
+    /// restores both index entries together, leaving unrelated staged changes untouched. In a
+    /// repository without commits (unborn `HEAD`), it falls back to `git rm --cached`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`GitError`] if `git restore --staged` / `git rm --cached` fails.
+    pub fn unstage_files<S: AsRef<str>>(&self, rel_paths: &[S]) -> Result<(), GitError> {
+        let mut unborn = None;
+        for chunk in pathspec_chunks(rel_paths, MAX_PATHSPECS_PER_CALL, MAX_PATHSPEC_BYTES) {
+            let mut restore_args = Vec::with_capacity(chunk.len().saturating_add(3));
+            restore_args.extend(["restore", "--staged", "--"]);
+            restore_args.extend(chunk.iter().map(String::as_str));
+            if let Err(err) = self.run_git(&restore_args) {
+                if !*unborn.get_or_insert_with(|| !self.rev_exists("HEAD")) {
+                    return Err(err);
+                }
+                // Unborn repository (no HEAD yet): fall back to removing from index.
+                let mut rm_args = Vec::with_capacity(chunk.len().saturating_add(3));
+                rm_args.extend(["rm", "--cached", "--"]);
+                rm_args.extend(chunk.iter().map(String::as_str));
+                self.run_git(&rm_args)?;
             }
-            // Unborn repository (no HEAD yet): fall back to removing from index.
-            let mut rm_args = Vec::with_capacity(pathspecs.len().saturating_add(3));
-            rm_args.extend(["rm", "--cached", "--"]);
-            rm_args.extend(pathspecs.iter().map(String::as_str));
-            self.run_git(&rm_args)?;
         }
         Ok(())
     }

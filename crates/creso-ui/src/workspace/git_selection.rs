@@ -14,6 +14,7 @@ use self::optimistic::{
     optimistically_unstage_paths,
 };
 use super::CresoWorkspace;
+use super::git_ops::GitMutationKind;
 use crate::actions::{
     GitDiscardSelected, GitOpenSelected, GitOursSelected, GitStageSelected, GitTheirsSelected,
     GitUnstageSelected,
@@ -404,15 +405,9 @@ impl CresoWorkspace {
         self.run_git_mutation(
             repo_root,
             msg,
-            true,
-            false,
+            GitMutationKind::Index,
             rollback,
-            move |repo| {
-                for path in &paths {
-                    repo.stage_file(path)?;
-                }
-                Ok(())
-            },
+            move |repo| repo.stage_files(&paths),
             window,
             cx,
         );
@@ -455,10 +450,9 @@ impl CresoWorkspace {
         self.run_git_mutation(
             repo_root,
             msg,
-            true,
-            false,
+            GitMutationKind::Index,
             rollback,
-            move |repo| repo.unstage_paths(&restore_paths),
+            move |repo| repo.unstage_files(&restore_paths),
             window,
             cx,
         );

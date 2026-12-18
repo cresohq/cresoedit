@@ -2,29 +2,36 @@
 
 mod policy;
 mod refresh;
+mod remote_fetch;
 
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
-use creso_git::{GitErrorCode, GitRepo, RepoSummary, StashEntry, StashOptions};
+use creso_git::{GitRepo, RepoSummary, StashEntry, StashOptions};
 use gpui_kit::{Context, Window};
-use tracing::{debug, warn};
 
 use self::policy::{
     GIT_AUTO_REFRESH_TICK, GIT_FULL_FETCH_REFRESH, GIT_HIDDEN_REFRESH, GIT_STATUS_REFRESH_VISIBLE,
     git_auto_refresh_policy,
 };
 use super::CresoWorkspace;
-use super::git_queue::QueueDispatch;
+use super::git_queue::{GitRefreshScope, GitUserJobKind};
 use super::git_submodules::collect_submodule_snapshots;
-use crate::git_panel::{GitOperationStatus, SidebarTab};
+use crate::git_panel::SidebarTab;
 
 /// Queued user-initiated Git action awaiting execution in [`super::git_queue::GitOpQueue`].
 pub(crate) type GitQueuedJob =
     Box<dyn FnOnce(&mut CresoWorkspace, &mut Window, &mut Context<'_, CresoWorkspace>)>;
 
-const GIT_BACKGROUND_FETCH_TIMEOUT: Duration = Duration::from_secs(15);
-const GIT_BACKGROUND_FULL_FETCH_TIMEOUT: Duration = Duration::from_secs(30);
+/// What a [`CresoWorkspace::run_git_mutation`] changes, which decides when it runs and what it
+/// refreshes afterwards.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum GitMutationKind {
+    /// Index only (stage, unstage, hunks): runs during a background fetch and refreshes status.
+    Index,
+    /// Branches: waits for a background fetch and reloads the project afterwards.
+    Branch,
+}
 
 /// How much of the remotes a background refresh should pull.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -35,67 +42,7 @@ pub(crate) enum GitRemoteFetchScope {
     All,
 }
 
-fn log_automatic_fetch_failure(err: &creso_git::GitError) {
-    if err.code() == GitErrorCode::CaseInsensitiveRefConflict {
-        debug!(?err, "Automatic git fetch hit case-conflicting remote refs");
-    } else {
-        warn!(?err, "Automatic git fetch failed");
-    }
-}
-
 impl CresoWorkspace {
-    /// Enqueues a user-initiated Git action so it never races with background auto-fetch or
-    /// another Git command.
-    pub(super) fn enqueue_git_user_job(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-        job: impl FnOnce(&mut Self, &mut Window, &mut Context<'_, Self>) + 'static,
-    ) {
-        match self.git.queue.enqueue_user(Box::new(job)) {
-            QueueDispatch::RunUser(job) => {
-                self.clear_queued_git_statuses();
-                job(self, window, cx);
-            }
-            QueueDispatch::RunRefresh => {
-                self.clear_queued_git_statuses();
-                self.spawn_git_status_refresh(window, cx);
-            }
-            QueueDispatch::Idle => {
-                if !self
-                    .git
-                    .operation_status
-                    .as_ref()
-                    .is_some_and(GitOperationStatus::is_busy)
-                {
-                    self.git.operation_status =
-                        Some(GitOperationStatus::Queued("Waiting for Git…"));
-                    cx.notify();
-                }
-            }
-        }
-    }
-
-    /// Marks the currently active Git queue step complete and dispatches the next queued job
-    /// (or coalesced status refresh). Ignores completions from before a project switch.
-    pub(super) fn finish_git_queue_step(
-        &mut self,
-        generation: u64,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        if generation != self.git.queue.generation() {
-            return;
-        }
-        self.git.remote_cancel = None;
-        self.clear_queued_git_statuses();
-        match self.git.queue.finish_active(generation) {
-            QueueDispatch::RunUser(job) => job(self, window, cx),
-            QueueDispatch::RunRefresh => self.spawn_git_status_refresh(window, cx),
-            QueueDispatch::Idle => {}
-        }
-    }
-
     pub(super) fn schedule_git_auto_refresh(window: &Window, cx: &Context<'_, Self>) {
         cx.spawn_in(window, async move |this, cx| {
             let now = Instant::now();
@@ -211,13 +158,8 @@ impl CresoWorkspace {
                     let identity = repo.identity().ok();
                     let history = repo.log_graph(80).unwrap_or_default();
                     let stashes = repo.stash_list().unwrap_or_default();
-                    let submodules = collect_submodule_snapshots(
-                        &repo,
-                        summary.as_ref(),
-                        false,
-                        &profiles,
-                        &bindings,
-                    );
+                    let submodules =
+                        collect_submodule_snapshots(&repo, summary.as_ref(), &profiles, &bindings);
                     Some((
                         repo, summary, branches, identity, history, stashes, submodules,
                     ))
@@ -262,14 +204,13 @@ impl CresoWorkspace {
 
     #[expect(
         clippy::too_many_arguments,
-        reason = "Internal mutation runner forwarding target repo, message, refresh flags, rollback summary, and Git closure"
+        reason = "Internal mutation runner forwarding target repo, message, kind, rollback summary, and Git closure"
     )]
     pub(super) fn run_git_mutation<F>(
         &mut self,
         repo_root: PathBuf,
         success_msg: String,
-        clear_diff: bool,
-        reload_tree: bool,
+        kind: GitMutationKind,
         rollback_summary: Option<RepoSummary>,
         op: F,
         window: &mut Window,
@@ -277,7 +218,11 @@ impl CresoWorkspace {
     ) where
         F: FnOnce(GitRepo) -> Result<(), creso_git::GitError> + Send + 'static,
     {
-        self.enqueue_git_user_job(window, cx, move |ws, window, cx| {
+        let job_kind = match kind {
+            GitMutationKind::Index => GitUserJobKind::Index,
+            GitMutationKind::Branch => GitUserJobKind::Exclusive,
+        };
+        self.enqueue_git_job(job_kind, window, cx, move |ws, window, cx| {
             let queue_gen = ws.git.queue.generation();
             let repo = (!ws.git_repo_is_busy(cx))
                 .then(|| ws.git_repo_for_root(&repo_root))
@@ -300,14 +245,15 @@ impl CresoWorkspace {
                 let _ = this.update_in(cx, |ws, window, cx| {
                     match result {
                         Ok(()) => {
-                            if clear_diff {
-                                ws.git.clear_active_diff();
-                            }
+                            ws.git.clear_active_diff();
                             ws.set_info(success_msg);
-                            if reload_tree {
-                                ws.refresh_active_project(window, cx);
-                            } else {
-                                ws.refresh_git_async(window, cx);
+                            match kind {
+                                GitMutationKind::Index => ws.request_git_refresh(
+                                    GitRefreshScope::status_of(repo_root.clone()),
+                                    window,
+                                    cx,
+                                ),
+                                GitMutationKind::Branch => ws.refresh_active_project(window, cx),
                             }
                         }
                         Err(err) => {
@@ -333,19 +279,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let msg = format!("Staged: {rel_path}");
-        let paths = vec![rel_path.clone()];
-        let rollback = self.apply_optimistic_stage(&repo_root, &paths, cx);
-        self.run_git_mutation(
-            repo_root,
-            msg,
-            true,
-            false,
-            rollback,
-            move |repo| repo.stage_file(&rel_path),
-            window,
-            cx,
-        );
+        self.git_stage_paths_async(repo_root, vec![rel_path], window, cx);
     }
 
     pub(crate) fn git_unstage_file_async(
@@ -368,8 +302,7 @@ impl CresoWorkspace {
         self.run_git_mutation(
             repo_root,
             String::from("Staged all changes"),
-            true,
-            false,
+            GitMutationKind::Index,
             rollback,
             |repo| repo.stage_all(),
             window,
@@ -387,8 +320,7 @@ impl CresoWorkspace {
         self.run_git_mutation(
             repo_root,
             String::from("Unstaged all changes"),
-            true,
-            false,
+            GitMutationKind::Index,
             rollback,
             |repo| repo.unstage_all(),
             window,
@@ -440,8 +372,7 @@ impl CresoWorkspace {
         self.run_git_mutation(
             repo_root,
             msg,
-            true,
-            true,
+            GitMutationKind::Branch,
             None,
             move |repo| repo.delete_branch(&branch, false),
             window,
@@ -460,8 +391,7 @@ impl CresoWorkspace {
         self.run_git_mutation(
             repo_root,
             msg,
-            true,
-            true,
+            GitMutationKind::Branch,
             None,
             move |repo| repo.delete_remote_branch(&remote_branch),
             window,

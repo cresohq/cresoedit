@@ -23,6 +23,7 @@ announcement start with these bullets.
 - An agent PR review in one project can no longer be posted to another project's pull request when both projects' chats happen to get the same internal id; Creso Pilot and routine runs in different projects no longer pick up each other's turn ends either.
 - Startup no longer checks the disk for downloaded Whisper models. CresoEdit looks them up in the background the first time you open Settings, click the dictation button, or open the Whisper model menu.
 - The Remote Companion no longer reports "Agent finished turn" while the agent still has background tasks running or a wake-up pending.
+- Staging and unstaging in the Git panel no longer waits several seconds behind an automatic fetch, and staged rows no longer jump back to Changes and return a moment later. Staging or unstaging many files at once now takes a single Git call.
 - The language label and Copy button of code blocks in agent chats and Creso Pilot no longer cover the end of the first code line, at every interface zoom.
 
 ## 3.5.0
