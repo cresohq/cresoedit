@@ -8,6 +8,10 @@ announcement start with these bullets.
 
 ## Unreleased
 
+### Features
+
+- Add your own MCP servers for agent chats under Settings → Agents → MCP servers: a name, a command (like `npx @modelcontextprotocol/server-postgres`), arguments, and environment variables, for all projects or just one. Secret variables are stored outside `config.toml` and never shown in logs or chats. New chats get the enabled servers together with those from extensions; a server named like an extension's server replaces it.
+
 ### Fixes
 
 - Switching to another project no longer ends an agent's running background tasks or its scheduled wake-up: the project stays reachable in the Remote Companion until that work is done or the wake-up has passed.

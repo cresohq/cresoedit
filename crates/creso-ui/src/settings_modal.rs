@@ -14,6 +14,7 @@ mod icons;
 mod keybindings;
 mod language_tools;
 mod languages;
+mod mcp_servers;
 mod ollama;
 pub(crate) use ollama::render_section as render_ollama_section;
 mod profiles;
@@ -36,6 +37,7 @@ use gpui_kit::{
     StatefulInteractiveElement, Styled, Subscription, div, prelude::FluentBuilder as _, px,
     relative, rems,
 };
+pub(crate) use mcp_servers::McpServerSettings;
 pub(crate) use remote::{
     RemoteFirewallState, refresh_remote_firewall, remote_firewall_section_visible,
 };
@@ -81,6 +83,8 @@ pub(crate) struct SettingsModalState {
     /// Settings → Agents Ollama host field and model status, created when that page opens.
     pub(crate) ollama_form: Option<ollama::OllamaForm>,
     pub(crate) skills: SkillSettings,
+    /// Settings → Agents → MCP servers editor.
+    pub(crate) mcp_servers: McpServerSettings,
     pub(crate) recording_shortcut: Option<keybindings::ShortcutRecording>,
     /// Disk space of Local History, measured while its section is shown.
     pub(crate) local_history_usage: crate::local_history::LocalHistoryUsage,
@@ -445,7 +449,10 @@ impl CresoWorkspace {
             SettingsCategory::Environments => {
                 environments::render_settings_environments(self, settings, query, cx)
             }
-            SettingsCategory::Agents => self.render_settings_agents(query, cx),
+            SettingsCategory::Agents => section::settings_page([
+                self.render_settings_agents(query, cx),
+                mcp_servers::render_section(self, settings, query, cx),
+            ]),
             SettingsCategory::Skills => self.render_settings_skills(settings, query, cx),
             SettingsCategory::Remote => self.render_settings_remote(settings, query, cx),
             SettingsCategory::Speech => self.render_settings_speech(query, cx),

@@ -334,6 +334,9 @@ pub struct AppConfig {
     pub extension_status_hidden: BTreeMap<String, BTreeSet<String>>,
     /// Extension settings changed under Settings → Extensions (global and per project).
     pub extension_settings: ExtensionSettings,
+    /// MCP servers the user added under Settings → Agents.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub user_mcp_servers: Vec<crate::user_mcp::UserMcpServer>,
     /// Older key for hidden GitHub Stars badges; read once and moved into
     /// `extension_status_hidden` by [`Self::migrate_legacy_values`].
     #[serde(default, skip_serializing)]
@@ -433,6 +436,7 @@ impl Default for AppConfig {
             local_formatters: BTreeMap::new(),
             extension_status_hidden: BTreeMap::new(),
             extension_settings: ExtensionSettings::default(),
+            user_mcp_servers: Vec::new(),
             github_stars_hidden: BTreeSet::new(),
         }
     }

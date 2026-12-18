@@ -45,6 +45,7 @@ pub mod sticky_scroll;
 pub mod tabs;
 pub mod unsaved;
 pub mod urls;
+pub mod user_mcp;
 pub mod workspace_profiles;
 
 pub use bracket_depth::{BracketDepthCache, BracketToken};
