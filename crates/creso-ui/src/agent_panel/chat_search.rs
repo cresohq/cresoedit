@@ -466,6 +466,13 @@ impl Render for ChatSearchView {
 }
 
 impl AgentPanelView {
+    /// Runs an open chat search again, for example after chats were archived, restored, or
+    /// deleted. Updates only the result list, and does nothing while the field is empty.
+    pub(crate) fn refresh_chat_search(panel: &Entity<Self>, cx: &mut App) {
+        let search = panel.read(cx).chat_search.clone();
+        search.update(cx, ChatSearchView::refresh);
+    }
+
     /// The search field above a chat list.
     pub(super) fn render_chat_search_field(&self) -> AnyElement {
         div()

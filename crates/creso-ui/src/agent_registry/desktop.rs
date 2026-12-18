@@ -1,7 +1,7 @@
 //! Desktop workspace updates requested by the agent registry.
 use std::{collections::HashSet, path::Path};
 
-use creso_ui_agents::agent_registry::desktop::DesktopUpdateBatch;
+use creso_ui_agents::agent_registry::desktop::{ChangedFilesUpdate, DesktopUpdateBatch};
 use gpui_kit::App;
 
 use super::AgentRegistry;
@@ -50,12 +50,15 @@ pub(crate) fn notify_desktop_agents_batch(cwd: &Path, update: DesktopUpdateBatch
             if update.reconcile_chats {
                 panel.update(cx, |panel, cx| panel.reconcile_visible_chats(cx));
             }
+            if update.archive_changed {
+                AgentPanelView::refresh_chat_search(&panel, cx);
+            }
             if panel.read(cx).is_visible() {
                 cx.notify(panel.entity_id());
             }
             let badge = panel.read(cx).status_badge(cx);
             let refresh_badge = workspace.read(cx).status.badge != badge;
-            let refresh_stats = update.refresh_changed_files || update.bump_changed_files;
+            let refresh_stats = update.changed_files != ChangedFilesUpdate::Keep;
             if refresh_badge || refresh_stats {
                 let _ = window.update(cx, |_, window, cx| {
                     workspace.update(cx, |workspace, cx| {
@@ -63,10 +66,15 @@ pub(crate) fn notify_desktop_agents_batch(cwd: &Path, update: DesktopUpdateBatch
                             workspace.status.badge = badge;
                             cx.notify();
                         }
-                        if update.bump_changed_files {
-                            workspace.bump_chat_changed_files_stats(window, cx);
-                        } else if update.refresh_changed_files {
-                            workspace.refresh_active_chat_changed_files_stats(false, window, cx);
+                        match update.changed_files {
+                            ChangedFilesUpdate::Keep => {}
+                            ChangedFilesUpdate::Refresh => {
+                                workspace
+                                    .refresh_active_chat_changed_files_stats(false, window, cx);
+                            }
+                            ChangedFilesUpdate::Bump => {
+                                workspace.bump_chat_changed_files_stats(window, cx);
+                            }
                         }
                     });
                 });
