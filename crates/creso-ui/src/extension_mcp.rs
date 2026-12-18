@@ -1,4 +1,5 @@
-//! MCP servers that extensions offer to agent chats (`[[mcp_servers]]`).
+//! MCP servers that extensions offer to agent chats (`[[mcp_servers]]`), together with the
+//! user's own servers from Settings → Agents ([`user`]).
 //!
 //! The servers the user turned on under Settings → Extensions are prepared off the UI thread
 //! (the extension's executable extracted, secrets read) into the [`ExtensionMcpServers`] global.
@@ -10,6 +11,8 @@
 mod model;
 #[cfg(test)]
 mod tests;
+pub(crate) mod user;
+mod user_model;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -56,7 +59,7 @@ struct Input {
 
 pub(crate) use creso_ui_agents::host::SessionMcp;
 
-/// Adds the enabled extension servers and (when active) the built-in `cresoedit` MCP server to
+/// Adds the enabled extension and user servers and (when active) the built-in `cresoedit` MCP server to
 /// `spec`, returning what the chat shows. Reads memory only.
 pub(crate) fn attach(
     spec: &mut SessionLaunchSpec,
@@ -65,13 +68,7 @@ pub(crate) fn attach(
     chat_id: &str,
     cx: &App,
 ) -> SessionMcp {
-    let mut attached = cx
-        .try_global::<ExtensionMcpServers>()
-        .map(|servers| Arc::clone(&servers.prepared))
-        .filter(|prepared| !prepared.is_empty())
-        .map_or_default(|prepared| project_launches(&prepared, project));
-    // `cresoedit` is reserved across all launch, label, and fingerprint paths.
-    attached.retain(|item| item.server.key != creso_agents::creso_mcp::CRESOEDIT_MCP_SERVER_KEY);
+    let attached = project_attached(project, cx);
     spec.mcp_servers = attached.iter().map(|item| item.server.clone()).collect();
     let builtin = crate::creso_mcp::attach_builtin(spec, project, run_cwd, chat_id, cx);
     SessionMcp {
@@ -86,13 +83,26 @@ pub(crate) fn attach(
     }
 }
 
-/// How a session of the project at `project` starts `prepared`. None for projects on an SSH host:
-/// their agent runs there, where the extension's executable does not exist.
-fn project_launches(prepared: &[PreparedServer], project: &Path) -> Vec<model::Attached> {
+/// How a session of the project at `project` starts the extension and user servers that apply
+/// to it, without the reserved built-in key. None for projects on an SSH host: their agent runs
+/// there, where the servers' programs do not exist. Reads memory only.
+fn project_attached(project: &Path, cx: &App) -> Vec<model::Attached> {
     if creso_ssh::RemotePath::parse(project).is_some() {
         return Vec::new();
     }
-    launches(prepared, &project.to_string_lossy())
+    let folder = project.to_string_lossy();
+    let extension = cx
+        .try_global::<ExtensionMcpServers>()
+        .filter(|servers| !servers.prepared.is_empty())
+        .map_or_default(|servers| launches(&servers.prepared, &folder));
+    let own = cx
+        .try_global::<user::UserMcpServers>()
+        .filter(|servers| !servers.prepared.is_empty())
+        .map_or_default(|servers| user_model::user_launches(&servers.prepared, &folder));
+    let mut attached = user_model::combine(extension, own);
+    // `cresoedit` is reserved across all launch, label, and fingerprint paths.
+    attached.retain(|item| item.server.key != creso_agents::creso_mcp::CRESOEDIT_MCP_SERVER_KEY);
+    attached
 }
 
 /// Prepares the servers `ws` has turned on when they changed. `secrets_changed` prepares them
@@ -269,9 +279,6 @@ fn apply(requested: u64, prepared: Vec<PreparedServer>, cx: &mut App) {
 
 /// Sets `mcp_changed` on running chats whose servers differ from what a new session would get.
 pub(crate) fn mark_changed_sessions(cx: &mut App) {
-    let prepared = cx
-        .try_global::<ExtensionMcpServers>()
-        .map_or_else(|| Arc::from([]), |servers| Arc::clone(&servers.prepared));
     let builtin_active = crate::creso_mcp::is_active(cx);
     let Some(registry) = cx.try_global::<AgentRegistry>() else {
         return;
@@ -281,10 +288,7 @@ pub(crate) fn mark_changed_sessions(cx: &mut App) {
         .iter()
         .filter_map(|(cwd, runtime)| {
             let local_builtin = builtin_active && creso_ssh::RemotePath::parse(cwd).is_none();
-            let mut attached = project_launches(&prepared, cwd);
-            attached.retain(|item| {
-                item.server.key != creso_agents::creso_mcp::CRESOEDIT_MCP_SERVER_KEY
-            });
+            let attached = project_attached(cwd, cx);
             let now = fingerprint_with_builtin(&attached, local_builtin);
             let sessions: Vec<_> = runtime
                 .sessions

@@ -13,9 +13,10 @@ use creso_agents::ProviderId;
 use creso_git::{GitErrorCode, GitRepo};
 use creso_github::{GhCli, IssueSummary, RepoInfo};
 use creso_pilot::{
-    BLOCKED_LABEL, FAILED_LABEL, FinishFacts, FinishMode, FinishPlan, IssueResult, Platform,
-    QueueEntry, QueueLoadFailure, ResultKind, WORKING_LABEL, build_queue, other_platform,
-    parse_agent_report, parse_dependencies, plan_finish, plan_issue_restore,
+    BLOCKED_LABEL, FAILED_LABEL, FinishFacts, FinishMode, FinishPlan, IssueResult,
+    MergedRemoteBranch, Platform, QueueEntry, QueueLoadFailure, ResultKind, WORKING_LABEL,
+    build_queue, deletes_remote_branch, other_platform, parse_agent_report, parse_dependencies,
+    plan_finish, plan_issue_restore, remote_branch_already_gone,
 };
 
 use super::project::now_secs;
@@ -166,6 +167,8 @@ pub(super) struct Finish {
     pub(super) branch: String,
     pub(super) worktree: PathBuf,
     pub(super) mode: FinishMode,
+    /// What happens to the issue branch on the remote after merging into the base branch.
+    pub(super) merged_remote_branch: MergedRemoteBranch,
     pub(super) final_text: String,
     pub(super) provider: Option<ProviderId>,
     pub(super) chat_id: Option<String>,
@@ -211,7 +214,9 @@ pub(super) fn finish_issue(input: &Finish) -> FinishOutcome {
             .and_then(|repo| repo.commits_ahead_of(&upstream).ok())
             .unwrap_or(0),
     };
-    let outcome = match plan_finish(&facts) {
+    let plan = plan_finish(&facts);
+    let merging = plan == FinishPlan::MergeIntoBase;
+    let outcome = match plan {
         FinishPlan::Blocked => {
             let _ = input
                 .gh
@@ -241,13 +246,20 @@ pub(super) fn finish_issue(input: &Finish) -> FinishOutcome {
         FinishPlan::Fail(reason) => Err(reason),
     };
     let done = outcome.is_ok();
-    let (kind, url, detail) = outcome.unwrap_or_else(|reason| {
+    let (kind, url, mut detail) = outcome.unwrap_or_else(|reason| {
         mark_failed(&input.gh, number, &reason);
         (ResultKind::Failed, input.issue.url.clone(), reason)
     });
     // A failed run keeps its local branch: a retry continues from its commits.
     let branch = if done { input.branch.as_str() } else { "" };
     cleanup(&input.project, &input.worktree, branch);
+    if deletes_remote_branch(input.mode, merging && done, input.merged_remote_branch)
+        && let Err(err) = delete_remote_issue_branch(&input.project, &input.branch)
+    {
+        // The issue still counts as merged; the result only mentions the leftover branch.
+        tracing::warn!(%err, branch = %input.branch, "Creso Pilot could not delete the remote branch");
+        detail = format!("{detail} {err}");
+    }
     FinishOutcome::Done(Finished {
         result: IssueResult {
             issue: number,
@@ -401,6 +413,22 @@ pub(super) fn cleanup(project: &Path, worktree: &Path, branch: &str) {
     remove_worktree_dir(&repo, worktree);
     if !branch.is_empty() {
         let _ = repo.delete_branch(branch, true);
+    }
+}
+
+/// Deletes the merged issue branch on the remote. A branch that is not on the remote (never
+/// pushed, or already deleted) counts as deleted.
+fn delete_remote_issue_branch(project: &Path, branch: &str) -> Result<(), String> {
+    let remote_branch = format!("{REMOTE}/{branch}");
+    let failed = |err: &dyn std::fmt::Display| {
+        format!("Could not delete the remote branch {remote_branch}: {err}")
+    };
+    let repo = GitRepo::discover(project).map_err(|err| failed(&err))?;
+    let _git = git_lock();
+    match repo.delete_remote_branch(&remote_branch) {
+        Ok(()) => Ok(()),
+        Err(err) if remote_branch_already_gone(&err.to_string()) => Ok(()),
+        Err(err) => Err(failed(&err)),
     }
 }
 

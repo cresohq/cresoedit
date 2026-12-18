@@ -11,6 +11,8 @@ announcement start with these bullets.
 ### Features
 
 - MCP tool calls in the agent chat now show which server and tool they called, for example "GitHub · list issues", marked with a plug icon, instead of a raw name like `mcp__github__list_issues`. Expanding the call shows its arguments (as readable key: value lines or formatted JSON) and its result, or the error message when it failed. Works for Claude and Codex chats.
+- Add your own MCP servers for agent chats under Settings → Agents → MCP servers: a name, a command (like `npx @modelcontextprotocol/server-postgres`), arguments, and environment variables, for all projects or just one. Secret variables are stored outside `config.toml` and never shown in logs or chats. New chats get the enabled servers together with those from extensions; a server named like an extension's server replaces it.
+- Creso Pilot deletes the issue branch on the remote after merging it into the base branch, so merged `pilot/…` branches no longer pile up. Turn it off with **Delete remote branch after merge** in the Pilot settings.
 
 ### Fixes
 

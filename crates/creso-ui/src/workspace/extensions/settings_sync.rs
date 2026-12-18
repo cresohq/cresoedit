@@ -66,6 +66,7 @@ pub(crate) fn project_key(ws: &CresoWorkspace) -> Option<String> {
 /// (and reading secrets) on the background executor.
 pub(crate) fn apply(ws: &CresoWorkspace, cx: &mut App) {
     crate::extension_mcp::publish(ws, false, cx);
+    crate::extension_mcp::user::publish(ws, false, cx);
     let root = project_key(ws);
     let stored = &ws.config.extension_settings;
     let changed: Vec<LiveSettings> = declared(ws)
