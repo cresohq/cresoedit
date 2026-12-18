@@ -6,7 +6,7 @@ A native extension is a ZIP containing `extension.toml` and an executable named 
 
 ## Which SDK version
 
-The SDK is the `creso-extension-api` crate in the CresoEdit repository. Depend on it with a git tag, as the template does: `creso-extension-api = { git = "https://github.com/cresohq/cresoedit", tag = "v3.4.0" }`. You need no checkout of the app. The template pins the newest release, and everything the template uses is in it. Features marked **After v3.4.0** are documented here but are not in that tag yet: to use one, depend on a commit of `main` with `rev = "<sha>"` instead of `tag`, and move back to a tag once a release contains it.
+The SDK is the `creso-extension-api` crate in the CresoEdit repository. Depend on it with a git tag, as the template does: `creso-extension-api = { git = "https://github.com/cresohq/cresoedit", tag = "v3.5.0" }`. You need no checkout of the app. The template pins the newest release, and everything the template uses is in it. Features marked **After v3.5.0** are documented here but are not in that tag yet: to use one, depend on a commit of `main` with `rev = "<sha>"` instead of `tag`, and move back to a tag once a release contains it.
 
 ## Build your first extension
 
@@ -95,7 +95,7 @@ See the [manifest](../crates/creso-extension-api/examples/text_tools/extension.t
 The [template](#build-your-first-extension) is the easiest start. To begin from an empty project instead, run `cargo new my-extension` outside the editor workspace and put this entry under `[dependencies]` in its `Cargo.toml`. It is the same entry the template uses, so you need no checkout of the app. The SDK depends on Serde and serde_json. It has no GUI dependency.
 
 ```toml
-creso-extension-api = { git = "https://github.com/cresohq/cresoedit", tag = "v3.4.0" }
+creso-extension-api = { git = "https://github.com/cresohq/cresoedit", tag = "v3.5.0" }
 ```
 
 Create `extension.toml` next to `Cargo.toml`.
@@ -138,7 +138,7 @@ Build and package it from the new project directory. The packager is one Python 
 
 ```sh
 cargo build --release
-curl -fsSLO https://raw.githubusercontent.com/cresohq/cresoedit/v3.4.0/scripts/package-addon.py
+curl -fsSLO https://raw.githubusercontent.com/cresohq/cresoedit/v3.5.0/scripts/package-addon.py
 python3 package-addon.py extension.toml packages --native target/release/my-extension
 ```
 

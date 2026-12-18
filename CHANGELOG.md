@@ -6,7 +6,15 @@ bullets on what users will notice most, above the detailed entries (after an
 optional note from the maintainer). The GitHub release notes and the release
 announcement start with these bullets.
 
-## Unreleased
+## 3.5.0
+
+### Highlights
+
+- Creso Pilot works on up to four issues in parallel, with provider priorities, project templates, and checks that take turns so builds do not overload the computer.
+- Run Codex, OpenCode, and Claude Code chats on local Ollama models (off by default, under Settings → Agents → Local models).
+- Click a context chip in the agent chat to preview the pasted text, selection, or image it contains.
+- The terminal draws Chinese, Japanese, Korean text and emoji two cells wide, so the cursor, selections, and links line up again.
+- Quitting always keeps your latest tabs, windows, and settings, and Settings → Remote no longer freezes on unreachable project folders.
 
 ### Features
 
