@@ -327,11 +327,10 @@ impl AgentPanelView {
     fn render_dictation_controls(&self, cx: &Context<'_, Self>) -> Div {
         let local_engine = self.state.config.speech_engine == SpeechEngine::Local;
         let needs_model = local_engine
-            && !matches!(
-                cx.global::<SpeechModels>()
-                    .status(&self.state.config.speech_model),
-                SpeechModelState::Installed
-            );
+            && cx
+                .global::<SpeechModels>()
+                .status(&self.state.config.speech_model)
+                .needs_download();
         // Use the mirrored snapshot — never `speech_state.read` here, or level
         // ticks / waveform animation frames dirty the whole panel and flicker hover.
         let status = self.speech_ui.status;
@@ -370,9 +369,9 @@ impl AgentPanelView {
                 .on_click({
                     let workspace = self.workspace.clone();
                     move |_, window, cx| {
-                        if needs_model {
+                        if local_engine {
                             let _ = workspace.update(cx, |this, cx| {
-                                this.open_speech_settings(window, cx);
+                                this.toggle_local_dictation(window, cx);
                             });
                             return;
                         }
@@ -429,29 +428,28 @@ impl AgentPanelView {
             .dropdown_menu(move |mut menu, _, cx| {
                 for spec in SPEECH_MODELS {
                     let workspace = workspace.clone();
-                    let installed = matches!(
-                        cx.global::<SpeechModels>().status(spec.id),
-                        SpeechModelState::Installed
-                    );
                     let checked = spec.id == active_model;
-                    let label = if installed {
-                        format!("{} · {}", spec.label, spec.size_label())
-                    } else {
-                        format!("{} · Download in Settings", spec.label)
+                    let label = match cx.global::<SpeechModels>().status(spec.id) {
+                        SpeechModelState::Installed => {
+                            format!("{} · {}", spec.label, spec.size_label())
+                        }
+                        SpeechModelState::Checking => spec.label.to_owned(),
+                        _ => format!("{} · Download in Settings", spec.label),
                     };
                     menu = menu.item(PopupMenuItem::new(label).checked(checked).on_click(
                         move |_, window, cx| {
                             let _ = workspace.update(cx, |this, cx| {
-                                if installed {
-                                    this.set_speech_model(spec.id, window, cx);
-                                } else {
-                                    this.open_speech_settings(window, cx);
-                                }
+                                this.choose_local_speech_model(spec.id, window, cx);
                             });
                         },
                     ));
                 }
                 menu
+            })
+            .on_open_change(|open, _, cx| {
+                if *open {
+                    drop(SpeechModels::ensure_probed(cx));
+                }
             })
     }
 

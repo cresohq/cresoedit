@@ -29,13 +29,15 @@ impl CresoWorkspace {
                     .on_click(move |_, _, cx| SpeechModels::install(spec, cx))
                     .into_any_element()
             }
-            SpeechModelState::Installing | SpeechModelState::Removing => div()
+            SpeechModelState::Checking
+            | SpeechModelState::Installing
+            | SpeechModelState::Removing => div()
                 .text_xs()
                 .text_color(cx.theme().muted_foreground)
-                .child(if matches!(status, SpeechModelState::Installing) {
-                    "Downloading…"
-                } else {
-                    "Removing…"
+                .child(match status {
+                    SpeechModelState::Checking => "Checking…",
+                    SpeechModelState::Installing => "Downloading…",
+                    _ => "Removing…",
                 })
                 .into_any_element(),
             SpeechModelState::Installed => {

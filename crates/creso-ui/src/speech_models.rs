@@ -1,14 +1,22 @@
 //! Install state for local Whisper models (Settings → Speech).
+//!
+//! Startup does not look at the disk: the inventory is probed once, on the
+//! background executor, the first time something needs it
+//! ([`SpeechModels::ensure_probed`]).
 
 use std::collections::BTreeMap;
 
 use creso_speech::{SPEECH_MODELS, SpeechModelSpec, download_model, model_installed, remove_model};
-use gpui_kit::{App, BorrowAppContext, Global};
+use futures_util::FutureExt as _;
+use futures_util::future::Shared;
+use gpui_kit::{App, BorrowAppContext, Global, Task};
 use tracing::warn;
 
 /// Download / install lifecycle for one catalog model.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum SpeechModelState {
+    /// The disk has not been checked yet.
+    Checking,
     /// Not on disk yet.
     Available,
     /// Download in flight.
@@ -27,21 +35,42 @@ impl SpeechModelState {
     pub(crate) const fn can_install(&self) -> bool {
         matches!(self, Self::Available | Self::Failed(_))
     }
+
+    pub(crate) const fn is_checking(&self) -> bool {
+        matches!(self, Self::Checking)
+    }
+
+    /// Whether dictation has to send the user to Settings to download this model.
+    /// Unknown while the disk check runs, so `Checking` does not count.
+    pub(crate) const fn needs_download(&self) -> bool {
+        !matches!(self, Self::Installed | Self::Checking)
+    }
 }
 
-#[test]
-fn failed_removal_cannot_start_download() {
-    assert!(!SpeechModelState::RemovalFailed(String::new()).can_install());
-    assert!(SpeechModelState::Failed(String::new()).can_install());
-}
+/// The disk check, shared by everyone who waits for it.
+type Probe = Shared<Task<()>>;
 
 /// Global map of Whisper model install states.
-pub(crate) struct SpeechModels(BTreeMap<&'static str, SpeechModelState>);
+#[derive(Default)]
+pub(crate) struct SpeechModels {
+    /// States set by the probe or by install/remove. A missing id is unknown.
+    states: BTreeMap<&'static str, SpeechModelState>,
+    /// Whether the probe results are in `states`.
+    probed: bool,
+    /// Started by the first [`Self::ensure_probed`].
+    probe: Option<Probe>,
+}
 
 impl Global for SpeechModels {}
 
 impl SpeechModels {
+    /// Installs the global without touching the disk.
     pub(crate) fn init(cx: &mut App) {
+        cx.set_global(Self::default());
+    }
+
+    /// Deletes the voices of the retired read-aloud engine on the background executor.
+    pub(crate) fn remove_retired_voices(cx: &App) {
         cx.background_executor()
             .spawn(async {
                 if let Err(error) = creso_speech::remove_legacy_voices() {
@@ -49,20 +78,49 @@ impl SpeechModels {
                 }
             })
             .detach();
-        let mut map = BTreeMap::new();
-        for spec in SPEECH_MODELS {
-            let state = if model_installed(spec.id) {
-                SpeechModelState::Installed
-            } else {
-                SpeechModelState::Available
-            };
-            map.insert(spec.id, state);
-        }
-        cx.set_global(Self(map));
     }
 
     pub(crate) fn status(&self, id: &str) -> &SpeechModelState {
-        self.0.get(id).unwrap_or(&SpeechModelState::Available)
+        match self.states.get(id) {
+            Some(state) => state,
+            None if self.probed => &SpeechModelState::Available,
+            None => &SpeechModelState::Checking,
+        }
+    }
+
+    /// Whether the disk probe has started (used by tests and callers that
+    /// must not trigger it).
+    #[cfg(test)]
+    pub(crate) const fn probe_started(&self) -> bool {
+        self.probe.is_some()
+    }
+
+    /// Starts the inventory probe on first use and returns a future that
+    /// resolves once its results are in the global.
+    pub(crate) fn ensure_probed(cx: &mut App) -> Probe {
+        if let Some(probe) = &cx.global::<Self>().probe {
+            return probe.clone();
+        }
+        let probe = cx
+            .spawn(async move |cx| {
+                let found = cx
+                    .background_executor()
+                    .spawn(async { probe_disk(model_installed) })
+                    .await;
+                cx.update_global::<Self, _>(|models, _| models.apply_probe(found));
+            })
+            .shared();
+        cx.global_mut::<Self>().probe = Some(probe.clone());
+        probe
+    }
+
+    /// Records probe results. States set by an install or removal that
+    /// happened meanwhile are newer and stay.
+    fn apply_probe(&mut self, found: Vec<(&'static str, SpeechModelState)>) {
+        for (id, state) in found {
+            self.states.entry(id).or_insert(state);
+        }
+        self.probed = true;
     }
 
     pub(crate) fn install(spec: &'static SpeechModelSpec, cx: &mut App) {
@@ -116,7 +174,25 @@ impl SpeechModels {
 
     fn set_status(id: &'static str, state: SpeechModelState, cx: &mut App) {
         cx.update_global::<Self, _>(|models, _| {
-            models.0.insert(id, state);
+            models.states.insert(id, state);
         });
     }
 }
+
+/// Install state of every catalog model, from `installed` (a disk check).
+fn probe_disk(installed: impl Fn(&str) -> bool) -> Vec<(&'static str, SpeechModelState)> {
+    SPEECH_MODELS
+        .iter()
+        .map(|spec| {
+            let state = if installed(spec.id) {
+                SpeechModelState::Installed
+            } else {
+                SpeechModelState::Available
+            };
+            (spec.id, state)
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests;

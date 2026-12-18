@@ -11,6 +11,7 @@ announcement start with these bullets.
 ### Fixes
 
 - An agent PR review in one project can no longer be posted to another project's pull request when both projects' chats happen to get the same internal id; Creso Pilot and routine runs in different projects no longer pick up each other's turn ends either.
+- Startup no longer checks the disk for downloaded Whisper models. CresoEdit looks them up in the background the first time you open Settings, click the dictation button, or open the Whisper model menu.
 
 ## 3.5.0
 

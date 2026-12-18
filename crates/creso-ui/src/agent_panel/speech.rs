@@ -9,6 +9,7 @@ use gpui_kit::{AppContext, Context, Entity, Subscription, Window};
 
 use super::inline_attachments::with_preserved_tokens;
 use super::{AgentPanelState, SpeechCancelMode};
+use crate::speech_models::{SpeechModelState, SpeechModels};
 use crate::whisper_recognizer::{WHISPER_STOP_TIMEOUT, WhisperRecognizer};
 use crate::workspace::CresoWorkspace;
 
@@ -147,6 +148,53 @@ impl CresoWorkspace {
             self.rebuild_agent_speech_state(window, cx);
         }
         cx.notify();
+    }
+
+    /// Starts or stops Local Whisper dictation, or sends the user to Settings
+    /// when the model is not downloaded. Checks the disk first when needed.
+    pub(crate) fn toggle_local_dictation(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let speech = self.agent_state(cx).speech_state.clone();
+        if speech.read(cx).status().is_active() {
+            speech.update(cx, SpeechState::toggle);
+            return;
+        }
+        let model = self.config.speech_model.clone();
+        match cx.global::<SpeechModels>().status(&model) {
+            SpeechModelState::Installed => speech.update(cx, SpeechState::toggle),
+            SpeechModelState::Checking => {
+                let probe = SpeechModels::ensure_probed(cx);
+                cx.spawn_in(window, async move |this, cx| {
+                    probe.await;
+                    this.update_in(cx, |this, window, cx| {
+                        if !cx.global::<SpeechModels>().status(&model).is_checking() {
+                            this.toggle_local_dictation(window, cx);
+                        }
+                    })
+                })
+                .detach();
+            }
+            _ => self.open_speech_settings(window, cx),
+        }
+    }
+
+    /// Makes `model_id` the dictation model, or opens Settings to download it.
+    pub(crate) fn choose_local_speech_model(
+        &mut self,
+        model_id: &'static str,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        match cx.global::<SpeechModels>().status(model_id) {
+            SpeechModelState::Installed => self.set_speech_model(model_id, window, cx),
+            // The menu started the disk check when it opened; it lands within
+            // milliseconds, so a click this early only happens on a stalled disk.
+            SpeechModelState::Checking => {}
+            _ => self.open_speech_settings(window, cx),
+        }
     }
 
     /// Opens Settings → Speech (used when Local Whisper has no model yet).
