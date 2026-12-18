@@ -99,7 +99,7 @@ If the agent has a product question, it comments on the issue, sets `agent:block
 | **Play** | Starts working through the queue. While waiting for a provider it reads **Retry now**. |
 | **Pause** | Finishes the running issues, then stops picking new ones. |
 | **Stop** | Stops every running issue: cancels its agent, gives the issue back to the queue (pickup label restored), and removes its worktree. An issue that is being prepared or finished shows **Stopping…** and waits for that step first. A finished PR is never undone. |
-| **Stop** on a run | Stops only that issue in the same way; the other runs continue and the free slot picks the next issue. |
+| **Stop** on a run | Stops only that issue in the same way; the other runs continue and the free slot picks the next issue. The stopped issue stays in the queue marked "stopped · next Play" and is not picked again until the next Play after the Pilot was stopped or paused. If only stopped issues are left and nothing else runs, the Pilot stops as with an empty queue. |
 
 Stopping a Pilot chat by hand in the agent panel stops that issue like its **Stop** button; the other runs continue.
 
@@ -109,9 +109,9 @@ A small indicator in the sidebar shows while the Pilot runs or is paused, with t
 
 **Parallel issues** (1–4, default 1) sets how many issues the Pilot works on at the same time. Each running issue has its own worktree, branch, chat, and **slot** (1 to 4). A run keeps its slot until it ends, and a new run takes the lowest free slot, so slot folders are reused and stay warm.
 
-- **Picking.** When a slot is free, the Pilot loads the queue and starts the next ready issues. An issue that `Depends on #N` a running issue waits until #N is closed.
+- **Picking.** When a slot is free, the Pilot loads the queue and starts the next ready issues. An issue that `Depends on #N` a running issue waits until #N is closed. If a slot stays free while other issues run (the queue could not be loaded or had too few ready issues), the Pilot looks again every retry interval.
 - **Finishing one at a time.** Runs work side by side, but only one run at a time merges or pushes its result. The others wait for their turn ("Waiting to finish"), so two runs never push to the base branch at once.
-- **Conflicts.** A run whose merge conflicts with work another run merged first resolves it in its own chat (see [How an issue is worked on](#how-an-issue-is-worked-on)).
+- **Conflicts.** A run whose merge conflicts with work another run merged first resolves it in its own chat (see [How an issue is worked on](#how-an-issue-is-worked-on)). If its provider fails or hits a usage limit meanwhile, the next provider continues the conflict resolution. Once resolved, it merges before runs that are still waiting.
 - **Build folders.** Each run gets `CRESO_PILOT_SLOT` (its slot number) and `{slot}` in environment variables. Tools that lock a shared build folder, such as Cargo, need one folder per slot, or parallel runs wait for each other's builds. The **Rust** template does this for you; see [Templates](#templates).
 - **Usage.** Parallel runs use a provider's usage limit faster. A limit that one run hits counts for every run of the project until it resets.
 
