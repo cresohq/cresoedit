@@ -1,5 +1,4 @@
-//! Layout of the Pilot settings: a width-limited column of sections, each row with a label and
-//! explanation on the left and its control on the right.
+//! Project settings share one draft across pages.
 
 use creso_pilot::{FinishMode, MAX_PARALLEL, PLACEHOLDERS};
 use gpui_kit::assets::IconName as LucideIcon;
@@ -7,7 +6,7 @@ use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::Textarea;
 use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
 use gpui_kit::component::switch::Switch;
-use gpui_kit::component::{ActiveTheme, Disableable as _, Icon, Selectable as _, Sizable};
+use gpui_kit::component::{ActiveTheme, Disableable as _, Icon, Sizable};
 use gpui_kit::{
     App, Context, Div, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, px,
 };
@@ -19,10 +18,16 @@ use creso_ui_shared::view_helpers::{card, muted};
 
 /// Widest the settings column grows on large screens.
 const MAX_WIDTH_PX: f32 = 760.0;
-/// Width of the label column.
-const LABEL_WIDTH_PX: f32 = 230.0;
-/// One labeled row: label and explanation left, control right.
-pub(super) fn row(
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum SettingsPage {
+    Providers,
+    Issues,
+    Environment,
+    Workflow,
+    Safety,
+}
+
+fn row(
     label: &'static str,
     description: impl Into<SharedString>,
     control: impl IntoElement,
@@ -31,15 +36,17 @@ pub(super) fn row(
     div()
         .flex()
         .flex_row()
+        .flex_wrap()
         .items_center()
-        .gap_4()
+        .gap_2()
         .py_1()
         .child(
             div()
                 .flex()
                 .flex_col()
-                .flex_shrink_0()
-                .w(px(LABEL_WIDTH_PX))
+                .flex_grow(1.)
+                .flex_basis(px(236.))
+                .min_w(px(0.))
                 .child(div().text_sm().child(label))
                 .child(
                     div()
@@ -48,16 +55,25 @@ pub(super) fn row(
                         .child(description.into()),
                 ),
         )
-        .child(div().flex().flex_1().min_w(px(0.0)).child(control))
+        .child(
+            div()
+                .flex()
+                .flex_grow(1.)
+                .flex_basis(px(280.))
+                .min_w(px(0.))
+                .child(control),
+        )
 }
 
 /// Titled card holding a group of rows.
 pub(super) fn section(title: &'static str, cx: &App) -> Div {
-    card(cx).gap_1().p_3().child(
+    card(cx).gap_3().p_4().child(
         div()
             .text_sm()
             .font_weight(FontWeight::SEMIBOLD)
-            .pb_1()
+            .pb_2()
+            .border_b_1()
+            .border_color(cx.theme().border)
             .child(title),
     )
 }
@@ -69,6 +85,14 @@ impl PilotView {
         pilot: &PilotProject,
         cx: &Context<'_, Self>,
     ) -> Div {
+        use SettingsPage::{Environment, Issues, Providers, Safety, Workflow};
+        let tabs = [
+            (Providers, "Providers"),
+            (Issues, "Issues"),
+            (Environment, "Environment"),
+            (Workflow, "Workflow"),
+            (Safety, "Safety"),
+        ];
         let project = pilot
             .project
             .file_name()
@@ -79,38 +103,69 @@ impl PilotView {
             .gap_3()
             .w_full()
             .max_w(px(MAX_WIDTH_PX))
+            .min_w(px(0.))
             .child(
                 div()
                     .flex()
                     .flex_row()
                     .items_center()
+                    .flex_wrap()
                     .gap_2()
                     .child(
                         div()
-                            .flex_1()
-                            .text_base()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(format!("Settings for {project}")),
+                            .flex_grow(1.)
+                            .flex_basis(px(180.))
+                            .min_w(px(0.))
+                            .flex()
+                            .flex_col()
+                            .child(
+                                div()
+                                    .text_lg()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child("Pilot settings"),
+                            )
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_xs()
+                                    .text_color(cx.theme().muted_foreground)
+                                    .child(project),
+                            ),
                     )
                     .child(creso_ui_shared::documentation::pilot_docs_button(
                         "pilot-settings-docs",
                     ))
                     .child(Self::save_buttons("pilot-settings-top", cx)),
             )
-            .child(Self::render_providers(form, cx))
-            .child(self.render_issue_settings(form, cx))
-            .child(Self::render_workflow_settings(pilot, cx))
-            .child(Self::render_safety_settings(form, cx))
             .child(
                 div()
                     .flex()
-                    .flex_row()
-                    .justify_end()
-                    .child(Self::save_buttons("pilot-settings-bottom", cx)),
+                    .flex_wrap()
+                    .gap_1()
+                    .children(tabs.into_iter().map(|(page, title)| {
+                        let button =
+                            Button::new(SharedString::from(format!("pilot-settings-{title}")))
+                                .small()
+                                .label(title);
+                        if page == form.page {
+                            button.primary()
+                        } else {
+                            button.ghost().on_click(cx.listener(move |view, _, _, cx| {
+                                view.edit_draft(|f| f.page = page, cx);
+                            }))
+                        }
+                    })),
             )
+            .child(match form.page {
+                Providers => Self::render_providers(form, cx),
+                Issues => self.render_issue_settings(form, cx),
+                Environment => Self::render_environment(form, cx),
+                Workflow => Self::render_workflow_settings(pilot, cx),
+                Safety => Self::render_safety_settings(form, cx),
+            })
     }
 
-    /// Cancel and Save, shown above and below the settings so saving needs no scrolling.
+    /// Cancel and Save apply to the entire draft.
     fn save_buttons(id: &'static str, cx: &Context<'_, Self>) -> Div {
         div()
             .flex()
@@ -137,16 +192,18 @@ impl PilotView {
     fn render_issue_settings(&self, form: &SettingsForm, cx: &Context<'_, Self>) -> Div {
         let finish = form.draft.finish;
         let finish_button = |id: &'static str, mode: FinishMode| {
-            Button::new(id)
-                .xsmall()
-                .ghost()
-                .selected(finish == mode)
-                .label(mode.label())
-                .on_click(cx.listener(move |view, _, _, cx| {
-                    view.edit_draft(|form| form.draft.finish = mode, cx);
-                }))
+            let button = Button::new(id).xsmall();
+            (if finish == mode {
+                button.primary()
+            } else {
+                button.outline()
+            })
+            .label(mode.label())
+            .on_click(cx.listener(move |view, _, _, cx| {
+                view.edit_draft(|form| form.draft.finish = mode, cx);
+            }))
         };
-        section("Issues", cx)
+        section("Issue processing", cx)
             .child(row(
                 "Pickup label",
                 "Open issues with this label are worked on.",
@@ -165,6 +222,7 @@ impl PilotView {
                 div()
                     .flex()
                     .flex_row()
+                    .flex_wrap()
                     .gap_1()
                     .child(finish_button("pilot-finish-pr", FinishMode::OpenPr))
                     .child(finish_button(
@@ -175,7 +233,7 @@ impl PilotView {
             ))
             .child(row(
                 "Parallel issues",
-                "Each running issue gets its own worktree and slot; see Template for build folders.",
+                "Each issue gets its own worktree and slot.",
                 Self::parallel_stepper(form.draft.max_parallel(), cx),
                 cx,
             ))
@@ -185,18 +243,17 @@ impl PilotView {
                 Self::retry_stepper(form.draft.retry_minutes, cx),
                 cx,
             ))
-            .child(row(
-                "Template",
-                "Ready-made variables for the kind of project; your own templates work in every project.",
+    }
+    fn render_environment(form: &SettingsForm, cx: &Context<'_, Self>) -> Div {
+        section("Run environment",cx).child(row(
+"Template",
+                "Reuse environment variables across projects.",
                 Self::render_template_control(form, cx),
                 cx,
             ))
-            .child(row(
-                "Environment variables",
-                "KEY=value per line for agent runs; {project} is the project folder, {slot} the run's slot (1–4).",
-                div().w_full().child(Textarea::new(&form.env)),
-                cx,
-            ))
+            .child(div().text_sm().child("Environment variables"))
+.child(div().w_full().child(Textarea::new(&form.env)))
+.child(muted("Enter one KEY=value per line. Use {project} for the project folder and {slot} for the run number (1–4).",cx))
     }
 
     fn render_workflow_settings(pilot: &PilotProject, cx: &Context<'_, Self>) -> Div {
@@ -212,6 +269,7 @@ impl PilotView {
                 div()
                     .flex()
                     .flex_row()
+                    .flex_wrap()
                     .gap_1()
                     .child(
                         Button::new("pilot-workflow-edit")
@@ -283,6 +341,9 @@ impl PilotView {
             .flex()
             .flex_row()
             .items_center()
+            .rounded_md()
+            .border_1()
+            .border_color(cx.theme().border)
             .gap_1()
             .child(
                 Button::new("pilot-parallel-less")
@@ -297,7 +358,14 @@ impl PilotView {
                         );
                     })),
             )
-            .child(div().w(px(56.0)).text_sm().child(count.to_string()))
+            .child(
+                div()
+                    .min_w(px(48.))
+                    .text_center()
+                    .whitespace_nowrap()
+                    .text_sm()
+                    .child(count.to_string()),
+            )
             .child(
                 Button::new("pilot-parallel-more")
                     .xsmall()
@@ -318,6 +386,9 @@ impl PilotView {
             .flex()
             .flex_row()
             .items_center()
+            .rounded_md()
+            .border_1()
+            .border_color(cx.theme().border)
             .gap_1()
             .child(
                 Button::new("pilot-retry-less")
@@ -335,7 +406,14 @@ impl PilotView {
                         );
                     })),
             )
-            .child(div().w(px(56.0)).text_sm().child(format!("{retry} min")))
+            .child(
+                div()
+                    .min_w(px(48.))
+                    .text_center()
+                    .whitespace_nowrap()
+                    .text_sm()
+                    .child(format!("{retry} min")),
+            )
             .child(
                 Button::new("pilot-retry-more")
                     .xsmall()
@@ -361,6 +439,8 @@ impl PilotView {
         Button::new("pilot-base-branch")
             .xsmall()
             .outline()
+            .max_w_full()
+            .tooltip(label.clone())
             .label(format!("{label} ▾"))
             .dropdown_menu(move |mut menu, _, _| {
                 let choices = std::iter::once(None)

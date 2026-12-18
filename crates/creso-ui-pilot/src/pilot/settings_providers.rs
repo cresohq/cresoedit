@@ -11,12 +11,12 @@ use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
 use gpui_kit::component::{ActiveTheme, Disableable as _, Icon, Sizable};
 use gpui_kit::{Context, Div, IntoElement, ParentElement, Styled, div, px};
 
-use super::settings_render::section;
 use super::thinking_menu::thinking_button;
 use super::view::PilotView;
 use super::view_settings::{SettingsForm, block_reason};
 use super::{ModelCatalog, ModelChoice};
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
+use creso_ui_shared::view_helpers::card;
 use creso_ui_shared::view_helpers::muted;
 
 /// Highest priority number the stepper offers (0 is the highest priority).
@@ -31,91 +31,141 @@ pub(super) fn step_priority(current: u8, up: bool) -> u8 {
     }
 }
 
+fn field(title: &'static str, control: impl IntoElement, cx: &gpui_kit::App) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .flex_grow(1.)
+        .flex_basis(px(200.))
+        .min_w(px(0.))
+        .gap_1()
+        .child(
+            div()
+                .text_xs()
+                .text_color(cx.theme().muted_foreground)
+                .child(title),
+        )
+        .child(control)
+}
+
 impl PilotView {
     pub(super) fn render_providers(form: &SettingsForm, cx: &Context<'_, Self>) -> Div {
         let theme = cx.theme();
         let count = form.draft.providers.len();
-        let draft_can_move = |index: usize, up: bool| form.draft.can_move_provider(index, up);
-        let mut section = section("Providers", cx).child(muted(
-            "Priority 0 runs first. Same number: used side by side, one issue each. Higher number: used only when all lower ones hit a usage limit or are unavailable. If a provider fails, the next one continues the same issue. The list is shown in priority order; the arrows reorder providers with the same priority (the order breaks ties).",
-            cx,
-        ));
+        let mut section = div().flex().flex_col().gap_3().child(
+            div()
+                .flex()
+                .items_center()
+                .flex_wrap()
+                .gap_2()
+                .child(
+                    div()
+                        .flex_grow(1.)
+                        .text_sm()
+                        .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                        .child(format!("Providers ({count})")),
+                )
+                .child(Self::add_provider_button(cx)),
+        );
         if count == 0 {
-            section = section.child(muted(
+            return section.child(muted(
                 "No provider yet. Play stays disabled until you add one.",
                 cx,
             ));
         }
         for (index, entry) in form.draft.providers.iter().enumerate() {
             section = section.child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap_2()
-                    .py_0p5()
-                    .border_b_1()
-                    .border_color(theme.border)
+                card(cx)
+                    .p_3()
+                    .gap_3()
                     .child(
                         div()
-                            .w(px(24.0))
-                            .text_sm()
-                            .text_color(theme.muted_foreground)
-                            .child(format!("{}.", index + 1)),
-                    )
-                    .child(
-                        div()
-                            .w(px(140.0))
-                            .text_sm()
-                            .child(entry.provider.display_name()),
+                            .flex()
+                            .flex_wrap()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .flex_grow(1.)
+                                    .text_sm()
+                                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                                    .child(format!(
+                                        "{}. {}",
+                                        index + 1,
+                                        entry.provider.display_name()
+                                    )),
+                            )
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap_2()
+                                    .child(
+                                        div()
+                                            .text_xs()
+                                            .text_color(theme.muted_foreground)
+                                            .child("Priority"),
+                                    )
+                                    .child(Self::priority_stepper(index, entry.priority, cx)),
+                            )
+                            .child(Self::provider_actions(form, index, cx)),
                     )
                     .child(
                         div()
                             .flex()
-                            .flex_row()
-                            .flex_1()
-                            .min_w(px(0.0))
-                            .gap_1()
-                            .child(Self::account_menu(index, entry, cx))
-                            .child(Self::model_menu(index, entry, cx))
-                            .child(Self::thinking_menu(index, entry, cx)),
-                    )
-                    .child(Self::priority_stepper(index, entry.priority, cx))
-                    .child(
-                        Button::new(("pilot-provider-up", index))
-                            .xsmall()
-                            .ghost()
-                            .label("↑")
-                            .tooltip("Try earlier (within the same priority)")
-                            .disabled(!draft_can_move(index, true))
-                            .on_click(cx.listener(move |view, _, _, cx| {
-                                view.move_provider(index, true, cx);
-                            })),
-                    )
-                    .child(
-                        Button::new(("pilot-provider-down", index))
-                            .xsmall()
-                            .ghost()
-                            .label("↓")
-                            .tooltip("Try later (within the same priority)")
-                            .disabled(!draft_can_move(index, false))
-                            .on_click(cx.listener(move |view, _, _, cx| {
-                                view.move_provider(index, false, cx);
-                            })),
-                    )
-                    .child(
-                        Button::new(("pilot-provider-remove", index))
-                            .xsmall()
-                            .ghost()
-                            .icon(Icon::new(LucideIcon::Trash).xsmall())
-                            .tooltip("Remove")
-                            .on_click(cx.listener(move |view, _, _, cx| {
-                                view.remove_provider(index, cx);
-                            })),
+                            .flex_wrap()
+                            .gap_2()
+                            .child(field("Account", Self::account_menu(index, entry, cx), cx))
+                            .child(field("Model", Self::model_menu(index, entry, cx), cx))
+                            .child(field("Thinking", Self::thinking_menu(index, entry, cx), cx)),
                     ),
             );
         }
-        section.child(div().flex().pt_1().child(Self::add_provider_button(cx)))
+        let help = "Priority 0 runs first. Equal priorities share issues in parallel. Use the arrows to break ties. Higher numbers take over when earlier providers are unavailable or reach their limit. If a run fails, the next provider continues the issue.";
+        section.child(
+            div()
+                .text_xs()
+                .text_color(theme.muted_foreground)
+                .child(help),
+        )
+    }
+
+    fn provider_actions(form: &SettingsForm, index: usize, cx: &Context<'_, Self>) -> Div {
+        div()
+            .flex()
+            .items_center()
+            .child(
+                Button::new(("pilot-provider-up", index))
+                    .xsmall()
+                    .ghost()
+                    .label("↑")
+                    .tooltip("Try earlier (within the same priority)")
+                    .disabled(!form.draft.can_move_provider(index, true))
+                    .on_click(cx.listener(move |view, _, _, cx| {
+                        view.move_provider(index, true, cx);
+                    })),
+            )
+            .child(
+                Button::new(("pilot-provider-down", index))
+                    .xsmall()
+                    .ghost()
+                    .label("↓")
+                    .tooltip("Try later (within the same priority)")
+                    .disabled(!form.draft.can_move_provider(index, false))
+                    .on_click(cx.listener(move |view, _, _, cx| {
+                        view.move_provider(index, false, cx);
+                    })),
+            )
+            .child(
+                Button::new(("pilot-provider-remove", index))
+                    .xsmall()
+                    .ghost()
+                    .icon(Icon::new(LucideIcon::Trash).xsmall())
+                    .tooltip("Remove")
+                    .on_click(cx.listener(move |view, _, _, cx| {
+                        view.remove_provider(index, cx);
+                    })),
+            )
     }
 
     /// Priority of one provider row: − / number / +.
@@ -138,6 +188,9 @@ impl PilotView {
             .flex()
             .flex_row()
             .flex_shrink_0()
+            .border_1()
+            .border_color(cx.theme().border)
+            .rounded_md()
             .items_center()
             .child(
                 Button::new(("pilot-provider-priority-less", index))
@@ -150,10 +203,11 @@ impl PilotView {
             )
             .child(
                 div()
-                    .w(px(28.0))
+                    .min_w(px(24.))
+                    .whitespace_nowrap()
                     .text_sm()
                     .text_center()
-                    .child(format!("P{priority}")),
+                    .child(priority.to_string()),
             )
             .child(
                 Button::new(("pilot-provider-priority-more", index))
@@ -171,7 +225,7 @@ impl PilotView {
         let view = cx.weak_entity();
         Button::new("pilot-provider-add")
             .xsmall()
-            .ghost()
+            .outline()
             .icon(Icon::new(LucideIcon::Bot).xsmall())
             .label("Add provider ▾")
             .dropdown_menu(move |mut menu, _, cx| {
@@ -230,7 +284,7 @@ impl PilotView {
         Button::new(("pilot-provider-account", index))
             .xsmall()
             .outline()
-            .flex_shrink(1.0)
+            .w_full()
             .min_w(px(0.0))
             .label(format!("{label} ▾"))
             .tooltip(format!("Account used for this provider's runs: {label}"))
@@ -274,7 +328,7 @@ impl PilotView {
         Button::new(("pilot-provider-model", index))
             .xsmall()
             .outline()
-            .flex_shrink(1.0)
+            .w_full()
             .min_w(px(0.0))
             .tooltip(format!("Model: {label}"))
             .label(format!("{label} ▾"))

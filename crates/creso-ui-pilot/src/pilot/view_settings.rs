@@ -18,6 +18,7 @@ use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 
 /// Editable copy of the settings while the form is open.
 pub(crate) struct SettingsForm {
+    pub(super) page: super::settings_render::SettingsPage,
     original: PilotSettings,
     pub(super) draft: PilotSettings,
     pub(super) env: Entity<TextareaState>,
@@ -104,6 +105,7 @@ impl SettingsForm {
             }
         });
         Self {
+            page: super::settings_render::SettingsPage::Providers,
             original: settings.clone(),
             draft: settings,
             env,
