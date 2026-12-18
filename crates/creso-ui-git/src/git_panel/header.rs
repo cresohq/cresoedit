@@ -218,6 +218,9 @@ impl GitPanelCx<'_> {
             .tooltip("More Actions…")
             .disabled(busy)
             .dropdown_menu(move |menu, _, _| {
+                // A command menu: its checked rows are setting toggles, not a
+                // current value, so it opens at Sync / Pull, not on a toggle.
+                let menu = menu.scroll_to_checked(false);
                 let menu = append_sync_pull_menu(menu, &workspace, &repo_root, &flags);
                 let menu = append_push_fetch_menu(menu, &workspace, &repo_root, &flags, &git_cfg);
                 let menu = append_branch_stash_menu(menu, &workspace, &repo_root, &flags);
