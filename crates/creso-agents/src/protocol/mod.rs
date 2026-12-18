@@ -4,6 +4,7 @@ pub(crate) mod acp;
 pub(crate) mod codex;
 pub(crate) mod jsonrpc;
 pub(crate) mod leftover;
+mod mcp_call;
 pub(crate) mod owner;
 mod transport;
 

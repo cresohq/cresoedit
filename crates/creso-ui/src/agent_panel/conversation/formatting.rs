@@ -1,4 +1,8 @@
+mod mcp;
+
 use creso_agents::{AgentPlan, ToolCallEntry, ToolCallInfo, ToolCallStatus, subagent_status};
+
+pub(super) use self::mcp::{describe_mcp_call, mcp_arguments_display, shared_mcp_tool};
 
 /// Label for the agent-chat account chip: prefer a set profile name over the email hint.
 pub(super) fn chat_profile_chip_label(profile_label: &str, account_hint: Option<&str>) -> String {
@@ -67,7 +71,11 @@ pub(super) fn plan_step_count(plan: &AgentPlan) -> usize {
     }
 }
 
-pub(super) fn describe_tool_call(tc: &ToolCallInfo) -> String {
+/// Row title of a tool call. `mcp_servers` are the labels of the session's MCP servers by key.
+pub(super) fn describe_tool_call(tc: &ToolCallInfo, mcp_servers: &[(String, String)]) -> String {
+    if let Some(mcp) = &tc.mcp {
+        return describe_mcp_call(mcp, mcp_servers);
+    }
     let name = tc.name.trim();
     let summary = tc.summary.trim();
     if is_command_execution(name) {
@@ -111,13 +119,26 @@ fn command_text(summary: &str) -> Option<&str> {
     (!text.is_empty() && !is_command_execution(text)).then_some(text)
 }
 
+/// Text panel above the output. MCP calls show their arguments instead.
 pub(super) fn tool_call_detail(tc: &ToolCallInfo) -> Option<(&'static str, &str)> {
+    if tc.mcp.is_some() {
+        return None;
+    }
     let name = tc.name.trim();
     let summary = tc.summary.trim();
     if is_command_execution(name) {
         command_text(summary).map(|command| ("Command", command))
     } else {
         (!summary.is_empty() && !summary.eq_ignore_ascii_case(name)).then_some(("Details", summary))
+    }
+}
+
+/// Heading of a call's output panel: MCP calls show their result, or the error when they failed.
+pub(super) const fn tool_call_output_label(tc: &ToolCallInfo) -> &'static str {
+    match (&tc.mcp, tc.status) {
+        (None, _) => "Output",
+        (Some(_), ToolCallStatus::Failed) => "Error",
+        (Some(_), _) => "Result",
     }
 }
 

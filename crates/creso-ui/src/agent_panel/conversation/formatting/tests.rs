@@ -3,13 +3,15 @@ use std::path::PathBuf;
 use super::{
     USER_MESSAGE_COLLAPSE_MAX_CHARS, USER_MESSAGE_COLLAPSE_MAX_LINES, chat_profile_chip_label,
     describe_tool_call, format_queue_preview, plan_step_count, subagent_heading,
-    summarize_tool_entries, tool_call_count, tool_call_detail, tool_call_preview,
-    truncate_plan_overview, user_message_is_collapsible,
+    summarize_tool_entries, tool_call_count, tool_call_detail, tool_call_output_label,
+    tool_call_preview, truncate_plan_overview, user_message_is_collapsible,
 };
 use creso_agents::{
-    AgentPlan, PlanDecision, PlanPhase, PlanTodo, PlanTodoStatus, SubagentInfo, ToolCallInfo,
-    ToolCallStatus, group_tool_calls,
+    AgentPlan, McpCall, PlanDecision, PlanPhase, PlanTodo, PlanTodoStatus, SubagentInfo,
+    ToolCallInfo, ToolCallStatus, group_tool_calls,
 };
+
+mod mcp;
 
 #[test]
 fn prefers_profile_name_over_email_in_chat_chip() {
@@ -112,6 +114,7 @@ fn tool_group_status_keeps_failures_visible_during_live_progress() {
         touched_files: Vec::new(),
         subagent: None,
         parent_call_id: None,
+        mcp: None,
     };
     let mut calls = vec![
         call(ToolCallStatus::Completed),
@@ -157,15 +160,16 @@ fn avoids_repeated_tool_names_and_falls_back_to_the_changed_file() {
         touched_files: vec![PathBuf::from("crates/creso-ui/Cargo.toml")],
         subagent: None,
         parent_call_id: None,
+        mcp: None,
     };
-    assert_eq!(describe_tool_call(&tool), "Read Cargo.toml");
+    assert_eq!(describe_tool_call(&tool, &[]), "Read Cargo.toml");
     tool.summary = String::from("Cargo.toml");
-    assert_eq!(describe_tool_call(&tool), "Read: Cargo.toml");
+    assert_eq!(describe_tool_call(&tool, &[]), "Read: Cargo.toml");
     tool.name.clear();
     tool.summary.clear();
-    assert_eq!(describe_tool_call(&tool), "File: Cargo.toml");
+    assert_eq!(describe_tool_call(&tool, &[]), "File: Cargo.toml");
     tool.touched_files.clear();
-    assert_eq!(describe_tool_call(&tool), "Step");
+    assert_eq!(describe_tool_call(&tool, &[]), "Step");
 }
 
 #[test]
@@ -179,19 +183,20 @@ fn command_rows_use_the_command_without_a_generic_prefix() {
         touched_files: Vec::new(),
         subagent: None,
         parent_call_id: None,
+        mcp: None,
     };
-    assert_eq!(describe_tool_call(&tool), "cargo check");
+    assert_eq!(describe_tool_call(&tool, &[]), "cargo check");
     assert_eq!(tool_call_detail(&tool), Some(("Command", "cargo check")));
     tool.name = String::from("Command Execution");
     tool.summary = String::from("Command Execution: cargo check\n cargo test");
-    assert_eq!(describe_tool_call(&tool), "cargo check\n cargo test");
+    assert_eq!(describe_tool_call(&tool, &[]), "cargo check\n cargo test");
     assert_eq!(
         tool_call_detail(&tool),
         Some(("Command", "cargo check\n cargo test"))
     );
 
     tool.summary = String::from("command_execution");
-    assert_eq!(describe_tool_call(&tool), "Command");
+    assert_eq!(describe_tool_call(&tool, &[]), "Command");
     assert_eq!(tool_call_detail(&tool), None);
 }
 
@@ -220,6 +225,7 @@ fn launch(summary: &str, label: &str, task: &str) -> ToolCallInfo {
             ..SubagentInfo::default()
         }),
         parent_call_id: None,
+        mcp: None,
     }
 }
 
@@ -253,4 +259,44 @@ fn tool_call_count_uses_singular_for_one() {
     assert_eq!(tool_call_count(1), "1 tool call");
     assert_eq!(tool_call_count(0), "0 tool calls");
     assert_eq!(tool_call_count(4), "4 tool calls");
+}
+
+fn mcp_call(server: &str, tool: &str, status: ToolCallStatus) -> ToolCallInfo {
+    ToolCallInfo {
+        call_id: format!("{server}-{tool}"),
+        summary: format!("mcp__{server}__{tool}: hint"),
+        status,
+        mcp: Some(McpCall {
+            server: server.to_owned(),
+            tool: tool.to_owned(),
+            arguments: Some(String::from(r#"{"repo":"a/b"}"#)),
+        }),
+        ..ToolCallInfo::default()
+    }
+}
+
+#[test]
+fn mcp_calls_show_server_and_tool_without_a_details_panel() {
+    let call = mcp_call("github", "list_issues", ToolCallStatus::Completed);
+    assert_eq!(describe_tool_call(&call, &[]), "GitHub · list issues");
+    let known = [(String::from("acme_tracker"), String::from("Acme Tracker"))];
+    let call = mcp_call("acme_tracker", "getTicket", ToolCallStatus::Running);
+    assert_eq!(
+        describe_tool_call(&call, &known),
+        "Acme Tracker · get ticket"
+    );
+    assert_eq!(tool_call_detail(&call), None);
+}
+
+#[test]
+fn mcp_output_is_labeled_result_or_error() {
+    let done = mcp_call("github", "get_issue", ToolCallStatus::Completed);
+    let failed = mcp_call("github", "get_issue", ToolCallStatus::Failed);
+    let plain = ToolCallInfo {
+        status: ToolCallStatus::Failed,
+        ..ToolCallInfo::default()
+    };
+    assert_eq!(tool_call_output_label(&done), "Result");
+    assert_eq!(tool_call_output_label(&failed), "Error");
+    assert_eq!(tool_call_output_label(&plain), "Output");
 }

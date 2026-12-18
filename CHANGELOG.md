@@ -8,6 +8,10 @@ announcement start with these bullets.
 
 ## Unreleased
 
+### Features
+
+- MCP tool calls in the agent chat now show which server and tool they called, for example "GitHub · list issues", marked with a plug icon, instead of a raw name like `mcp__github__list_issues`. Expanding the call shows its arguments (as readable key: value lines or formatted JSON) and its result, or the error message when it failed. Works for Claude and Codex chats.
+
 ### Fixes
 
 - Switching to another project no longer ends an agent's running background tasks or its scheduled wake-up: the project stays reachable in the Remote Companion until that work is done or the wake-up has passed.
