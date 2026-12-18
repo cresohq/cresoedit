@@ -7,8 +7,8 @@
 
 use creso_agents::ProviderId;
 use creso_pilot::{
-    ChatStart, DEFAULT_WORKFLOW, NewChat, PilotSettings, RunStep, StartFacts, TurnFacts,
-    TurnVerdict, expand_prompt, judge_turn, limit_resume_prompt, plan_chat_start,
+    ChatStart, DEFAULT_WORKFLOW, NewChat, PilotSettings, StartFacts, TurnFacts, TurnVerdict,
+    conflict_prompt, expand_prompt, judge_turn, limit_resume_prompt, plan_chat_start,
 };
 use gpui_kit::{App, Context};
 
@@ -103,20 +103,26 @@ impl PilotProject {
 
     /// Continues the chat a usage limit interrupted at provider entry `index`. Returns `true`
     /// when the agent was started that way (or the archived chat is being restored for it);
-    /// `false` after the chat was found impossible to continue and dropped.
+    /// `false` after the chat was found impossible to continue and dropped. While the run
+    /// resolves a merge conflict (`conflict`), the chat gets the conflict prompt.
     pub(super) fn continue_limited_chat(
         &mut self,
-        issue: u64,
-        index: usize,
-        provider: ProviderId,
+        start: (u64, usize, ProviderId),
         chat_id: String,
         settings: &PilotSettings,
+        conflict: bool,
         cx: &mut Context<'_, Self>,
     ) -> bool {
+        let (issue, index, provider) = start;
         let Some(slot) = self.runs.get(&issue).map(|run| run.slot) else {
             return false;
         };
-        let Some(prompt) = self.with_prompt_context(issue, settings, limit_resume_prompt) else {
+        let prompt = if conflict {
+            self.with_prompt_context(issue, settings, conflict_prompt)
+        } else {
+            self.with_prompt_context(issue, settings, limit_resume_prompt)
+        };
+        let Some(prompt) = prompt else {
             return false;
         };
         tracing::info!(%chat_id, issue, "Creso Pilot continues the chat a usage limit interrupted");
@@ -232,7 +238,7 @@ impl PilotProject {
             && self
                 .fleet
                 .run(resume.issue)
-                .is_some_and(|run| run.step == RunStep::Working);
+                .is_some_and(|run| run.step.agent_running());
         if !waiting {
             return;
         }
@@ -242,7 +248,11 @@ impl PilotProject {
                 tracing::info!(%err, "Creso Pilot could not continue the restored chat; starting a new one");
                 self.forget_chat(&resume);
                 // Started again within the same round: providers that failed stay skipped.
-                self.start_agent(resume.issue, resume.index.max(1), cx);
+                let conflict = self
+                    .fleet
+                    .run(resume.issue)
+                    .is_some_and(|run| run.resolving_conflict);
+                self.start_agent(resume.issue, resume.index.max(1), conflict, cx);
             }
         }
     }

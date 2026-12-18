@@ -48,8 +48,12 @@ pub(crate) struct CurrentRun {
     pub(crate) chat_id: Option<String>,
     /// Provider of the current agent run.
     pub(crate) provider: Option<ProviderId>,
-    /// Provider entry of the current agent run (counts as active for the other runs' picks).
+    /// Provider entry of the current agent run (counts as active for the other runs' picks
+    /// while the run's agent works).
     pub(crate) entry: Option<PilotProvider>,
+    /// Unix seconds when the current agent turn started (a success after a limit was seen
+    /// clears the limit for every run).
+    pub(crate) turn_started_at: u64,
     /// Per provider: already tried in this round (parallel to `providers`).
     pub(crate) tried: Vec<bool>,
     /// Why the previous provider stopped (for the takeover prompt; cleared on retry).

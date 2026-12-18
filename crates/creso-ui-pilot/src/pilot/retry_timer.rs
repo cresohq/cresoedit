@@ -2,7 +2,8 @@
 //!
 //! Each waiting run has its own retry time ([`RetrySchedule`]). Only one timer runs, for the
 //! earliest of them; when it fires, every run that is due retries and the timer is armed for
-//! the next one. Without waiting runs there is no timer.
+//! the next one. The same timer loads the queue again for free slots while other runs work
+//! (the coordinator's refill). Without waiting runs or a refill there is no timer.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -18,6 +19,8 @@ use super::project::{PilotProject, now_secs};
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct RetrySchedule {
     due: BTreeMap<u64, u64>,
+    /// When the queue is loaded again for free slots.
+    refill: Option<u64>,
 }
 
 impl RetrySchedule {
@@ -36,9 +39,28 @@ impl RetrySchedule {
         self.due.get(&issue).copied()
     }
 
-    /// The earliest retry of all runs.
+    /// Sets (or moves) the refill of free slots.
+    pub(crate) const fn schedule_refill(&mut self, at: u64) {
+        self.refill = Some(at);
+    }
+
+    /// Drops the refill; `true` when one was scheduled.
+    pub(crate) const fn cancel_refill(&mut self) -> bool {
+        self.refill.take().is_some()
+    }
+
+    /// Removes the refill when it is due at `now`; `true` when it was.
+    pub(crate) fn take_refill(&mut self, now: u64) -> bool {
+        if self.refill.is_some_and(|at| at <= now) {
+            self.refill = None;
+            return true;
+        }
+        false
+    }
+
+    /// The earliest retry of all runs, or the refill when it comes first.
     pub(crate) fn next(&self) -> Option<u64> {
-        self.due.values().min().copied()
+        self.due.values().copied().chain(self.refill).min()
     }
 
     /// Removes and returns the issues whose retry is due at `now`, earliest first.
@@ -100,7 +122,25 @@ impl PilotProject {
         }
     }
 
-    /// Keeps exactly one timer for the earliest retry (none while no run waits).
+    /// Loads the queue again for free slots after the retry interval.
+    pub(super) fn schedule_refill(&mut self, cx: &Context<'_, Self>) {
+        let interval = self
+            .settings
+            .as_ref()
+            .map_or(300, PilotSettings::retry_secs);
+        self.retry_due
+            .schedule_refill(now_secs().saturating_add(interval));
+        self.arm_retry_timer(cx);
+    }
+
+    /// Drops the refill of free slots.
+    pub(super) fn cancel_refill(&mut self, cx: &Context<'_, Self>) {
+        if self.retry_due.cancel_refill() {
+            self.arm_retry_timer(cx);
+        }
+    }
+
+    /// Keeps exactly one timer for the earliest retry or refill (none while nothing is due).
     fn arm_retry_timer(&mut self, cx: &Context<'_, Self>) {
         let Some(at) = self.retry_due.next() else {
             self.retry_task = None;
@@ -123,6 +163,9 @@ impl PilotProject {
         self.limits.clear_expired(now);
         for issue in self.retry_due.take_due(now) {
             self.dispatch(FleetEvent::RetryDue(issue), cx);
+        }
+        if self.retry_due.take_refill(now) {
+            self.dispatch(FleetEvent::RefillDue, cx);
         }
         self.arm_retry_timer(cx);
     }
@@ -150,5 +193,21 @@ mod tests {
         assert!(schedule.cancel(7));
         assert!(!schedule.cancel(7));
         assert_eq!(schedule.next(), None);
+    }
+
+    #[test]
+    fn the_refill_shares_the_timer_with_the_retries() {
+        let mut schedule = RetrySchedule::default();
+        schedule.schedule(4, 500);
+        schedule.schedule_refill(300);
+        assert_eq!(schedule.next(), Some(300));
+        assert!(!schedule.take_refill(299));
+        assert!(schedule.take_refill(300));
+        assert!(!schedule.take_refill(300));
+        assert_eq!(schedule.next(), Some(500));
+        schedule.schedule_refill(900);
+        assert!(schedule.cancel_refill());
+        assert!(!schedule.cancel_refill());
+        assert_eq!(schedule.next(), Some(500));
     }
 }

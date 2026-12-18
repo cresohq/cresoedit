@@ -78,8 +78,8 @@ fn shared_limits_block_every_slot_until_the_reset() {
     };
     let mut limits = SharedLimits::default();
     assert!(limits.is_empty());
-    limits.mark_limited(&claude, 500);
-    limits.mark_limited(&claude, 300);
+    limits.mark_limited(&claude, 500, 10);
+    limits.mark_limited(&claude, 300, 20);
     // The account is limited, whatever the model; another profile is not.
     assert_eq!(limits.limited_until(&other_model, 100), Some(500));
     assert!(!limits.is_limited(&work, 100));
@@ -93,9 +93,26 @@ fn shared_limits_block_every_slot_until_the_reset() {
     assert!(!limits.clear_expired(499));
     assert!(limits.clear_expired(500));
     assert!(!limits.is_limited(&claude, 100));
-    limits.mark_limited(&work, 900);
-    limits.clear(&work);
+    limits.mark_limited(&work, 900, 100);
+    // A turn that began before the limit was seen does not clear it.
+    assert!(!limits.clear_after_success(&work, 100));
+    assert!(limits.is_limited(&work, 200));
+    assert!(limits.clear_after_success(&work, 101));
     assert!(limits.is_empty());
+}
+
+#[test]
+fn a_run_with_an_older_own_limit_takes_the_later_shared_reset() {
+    let claude = entry(ProviderId::Claude, 0);
+    let mut limits = SharedLimits::default();
+    limits.mark_limited(&claude, 1200, 50);
+    let providers = [claude.clone(), claude.clone(), claude];
+    let mut availability = [A::LimitedUntil(1000), A::LimitedUntil(1500), A::Unavailable];
+    limits.apply(&providers, &mut availability, 100);
+    assert_eq!(
+        availability,
+        [A::LimitedUntil(1200), A::LimitedUntil(1500), A::Unavailable]
+    );
 }
 
 proptest! {

@@ -43,7 +43,11 @@ fn happy_path_runs_one_issue_and_picks_again() {
         [
             A::LoadQueue,
             A::PrepareIssue { issue: 7, slot: 1 },
-            A::StartAgent { issue: 7, from: 0 },
+            A::StartAgent {
+                issue: 7,
+                from: 0,
+                conflict: false
+            },
             A::FinishIssue(7),
             A::LoadQueue,
         ]
@@ -67,11 +71,19 @@ fn provider_fallback_then_waiting_then_retry() {
     );
     assert_eq!(step(&state, 3), Some(S::Waiting));
     assert_eq!(state.label(), "Waiting for a provider");
-    assert!(actions.contains(&A::StartAgent { issue: 3, from: 2 }));
+    assert!(actions.contains(&A::StartAgent {
+        issue: 3,
+        from: 2,
+        conflict: false
+    }));
     assert!(actions.ends_with(&[A::ScheduleRetry(3), A::NotifyNoProvider(3)]));
     assert_eq!(
         state.apply(E::RetryDue(3)),
-        [A::StartAgent { issue: 3, from: 0 }]
+        [A::StartAgent {
+            issue: 3,
+            from: 0,
+            conflict: false
+        }]
     );
     assert_eq!(step(&state, 3), Some(S::Working));
     assert_eq!(state.run(3).map(|run| run.provider), Some(0));
@@ -90,7 +102,14 @@ fn play_while_waiting_retries_right_away() {
     );
     assert_eq!(
         state.apply(E::Play),
-        [A::CancelRetry(3), A::StartAgent { issue: 3, from: 0 }]
+        [
+            A::CancelRetry(3),
+            A::StartAgent {
+                issue: 3,
+                from: 0,
+                conflict: false
+            }
+        ]
     );
 }
 
@@ -230,7 +249,8 @@ fn nothing_new_while_issues_run_keeps_running() {
     assert!(!state.is_picking());
     // The next finished run picks again.
     state.apply(E::PrepareFailed(1));
-    assert_eq!(state.apply(E::Finished(1)), [A::LoadQueue]);
+    // The refill scheduled for the free slot is dropped: this load replaces it.
+    assert_eq!(state.apply(E::Finished(1)), [A::LoadQueue, A::CancelRefill]);
 }
 
 #[test]
@@ -240,7 +260,7 @@ fn only_one_load_is_in_flight() {
     // The load started before the pause is used once it arrives.
     assert_eq!(
         state.apply(E::QueueLoaded(vec![4])),
-        [A::PrepareIssue { issue: 4, slot: 1 }]
+        [A::PrepareIssue { issue: 4, slot: 1 }, A::ScheduleRefill]
     );
     // A load nobody asked for changes nothing.
     assert_eq!(state.apply(E::QueueLoaded(vec![9])), NONE);
@@ -312,7 +332,13 @@ fn stopping_one_issue_keeps_the_others_and_refills() {
     assert_eq!(step(&state, 1), Some(S::Stopping(StopWait::Abort)));
     assert_eq!(step(&state, 2), Some(S::Working));
     assert_eq!(state.mode(), M::Running);
+    assert!(state.is_held(1));
     assert_eq!(state.apply(E::Finished(1)), [A::LoadQueue]);
+    // The stopped issue is back in the queue but not picked again; the next one is.
+    assert_eq!(
+        state.apply(E::QueueLoaded(vec![1, 3])),
+        [A::PrepareIssue { issue: 3, slot: 1 }]
+    );
 }
 
 #[test]
@@ -371,4 +397,153 @@ fn global_stop_ends_every_run() {
     assert_eq!(state.apply(E::Finished(3)), NONE);
     assert_eq!(state.mode(), M::Idle);
     assert!(!state.is_active());
+}
+
+// --- Review fixes: held issues, conflict phase, refill. ---
+
+#[test]
+fn a_stopped_single_run_is_not_restarted_and_the_pilot_rests() {
+    // One slot, as on main: stopping the only run never restarts it.
+    let (mut state, _) = run(1, &[E::Play, E::QueueLoaded(vec![5]), E::Prepared(5)]);
+    assert_eq!(state.apply(E::StopIssue(5)), [A::AbortIssue(5)]);
+    assert_eq!(state.apply(E::Finished(5)), [A::LoadQueue]);
+    // Only the held issue is ready: rest as with an empty queue.
+    assert_eq!(state.apply(E::QueueLoaded(vec![5])), [A::NotifyQueueEmpty]);
+    assert_eq!(state.mode(), M::Idle);
+    // The next Play picks it again.
+    assert_eq!(state.apply(E::Play), [A::LoadQueue]);
+    assert!(!state.is_held(5));
+    assert_eq!(
+        state.apply(E::QueueLoaded(vec![5])),
+        [A::PrepareIssue { issue: 5, slot: 1 }]
+    );
+}
+
+#[test]
+fn held_issues_are_released_by_a_global_stop_but_not_by_retry_now() {
+    let (mut state, _) = run(
+        2,
+        &[
+            E::Play,
+            E::QueueLoaded(vec![1, 2]),
+            E::Prepared(1),
+            E::Prepared(2),
+        ],
+    );
+    state.apply(E::StopIssue(1));
+    // "Retry now" while running keeps the issue held.
+    state.apply(E::Play);
+    assert!(state.is_held(1));
+    state.apply(E::Stop);
+    assert!(!state.is_held(1));
+    // Stopping an issue that does not run holds nothing.
+    state.apply(E::StopIssue(9));
+    assert!(!state.is_held(9));
+}
+
+#[test]
+fn the_conflict_phase_survives_a_provider_change_and_a_wait() {
+    let (mut state, _) = run(
+        1,
+        &[
+            E::Play,
+            E::QueueLoaded(vec![1]),
+            E::Prepared(1),
+            E::AgentFinished(1),
+            E::MergeConflict(1),
+        ],
+    );
+    assert!(state.run(1).is_some_and(|run| run.resolving_conflict));
+    assert_eq!(
+        state.apply(E::ProviderFailed(1)),
+        [A::StartAgent {
+            issue: 1,
+            from: 1,
+            conflict: true
+        }]
+    );
+    state.apply(E::NoProviderAvailable(1));
+    assert_eq!(step(&state, 1), Some(S::Waiting));
+    assert_eq!(
+        state.apply(E::RetryDue(1)),
+        [A::StartAgent {
+            issue: 1,
+            from: 0,
+            conflict: true
+        }]
+    );
+    assert_eq!(step(&state, 1), Some(S::ResolvingConflict));
+    assert_eq!(state.apply(E::AgentFinished(1)), [A::FinishIssue(1)]);
+    assert!(state.run(1).is_some_and(|run| !run.resolving_conflict));
+}
+
+#[test]
+fn a_resolved_conflict_finishes_before_runs_that_waited_longer() {
+    let (mut state, _) = run(
+        3,
+        &[
+            E::Play,
+            E::QueueLoaded(vec![1, 2, 3]),
+            E::Prepared(1),
+            E::Prepared(2),
+            E::Prepared(3),
+            E::AgentFinished(1),
+            E::AgentFinished(2),
+        ],
+    );
+    // #1 conflicts; #2 takes the lock while #1 resolves; #3 waits behind #2.
+    state.apply(E::MergeConflict(1));
+    state.apply(E::AgentFinished(3));
+    state.apply(E::AgentFinished(1));
+    let actions = state.apply(E::Finished(2));
+    assert!(actions.contains(&A::FinishIssue(1)));
+    assert_eq!(step(&state, 3), Some(S::AwaitingFinish));
+}
+
+#[test]
+fn only_runs_with_a_working_agent_use_their_provider() {
+    let (mut state, _) = run(2, &[E::Play, E::QueueLoaded(vec![1, 2]), E::Prepared(1)]);
+    assert!(state.agent_running(1));
+    assert!(!state.agent_running(2));
+    state.apply(E::AgentFinished(1));
+    assert!(!state.agent_running(1));
+}
+
+#[test]
+fn every_run_gets_its_own_generation() {
+    let (mut state, _) = run(1, &[E::Play, E::QueueLoaded(vec![5]), E::Prepared(5)]);
+    let first = state.run(5).map(|run| run.generation);
+    state.apply(E::Stop);
+    state.apply(E::Finished(5));
+    state.apply(E::Play);
+    state.apply(E::QueueLoaded(vec![5]));
+    assert_ne!(state.run(5).map(|run| run.generation), first);
+}
+
+#[test]
+fn free_slots_are_refilled_on_the_timer_while_other_runs_work() {
+    // A failed refill load with a run in flight schedules a refill.
+    let (mut state, _) = run(2, &[E::Play, E::QueueLoaded(vec![1, 2]), E::Prepared(1)]);
+    state.apply(E::PrepareFailed(2));
+    assert_eq!(state.apply(E::Finished(2)), [A::LoadQueue]);
+    assert_eq!(state.apply(E::QueueFailed), [A::ScheduleRefill]);
+    assert!(state.wants_refill());
+    assert_eq!(state.apply(E::RefillDue), [A::LoadQueue, A::CancelRefill]);
+    // Still nothing ready: look again later.
+    assert_eq!(state.apply(E::QueueLoaded(vec![])), [A::ScheduleRefill]);
+    // A full house needs no refill.
+    assert_eq!(state.apply(E::SetMaxParallel(1)), [A::CancelRefill]);
+    assert_eq!(state.apply(E::RefillDue), NONE);
+}
+
+#[test]
+fn no_refill_is_scheduled_while_resting() {
+    // Nothing ready and nothing running: the Pilot rests without a timer.
+    let (_, actions) = run(2, &[E::Play, E::QueueLoaded(vec![])]);
+    assert_eq!(actions, [A::LoadQueue, A::NotifyQueueEmpty]);
+    let (_, actions) = run(2, &[E::Play, E::QueueFailed, E::RefillDue]);
+    assert_eq!(actions, [A::LoadQueue]);
+    // Pausing drops a scheduled refill.
+    let (mut state, _) = run(2, &[E::Play, E::QueueLoaded(vec![1]), E::Prepared(1)]);
+    assert_eq!(state.apply(E::Pause), [A::CancelRefill]);
 }

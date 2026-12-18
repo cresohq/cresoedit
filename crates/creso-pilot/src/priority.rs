@@ -82,25 +82,38 @@ impl LimitKey {
     }
 }
 
+/// One recorded usage limit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Limit {
+    /// Unix time the limit resets.
+    until: u64,
+    /// Unix time the limit was last seen.
+    marked_at: u64,
+}
+
 /// Usage limits seen by any run of a project, so no other slot starts a limited account.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SharedLimits {
-    until: BTreeMap<LimitKey, u64>,
+    until: BTreeMap<LimitKey, Limit>,
 }
 
 impl SharedLimits {
-    /// Records that `entry`'s account is limited until the Unix time `until` (use now plus the
-    /// retry interval when the reset time is unknown). A later known reset wins.
-    pub fn mark_limited(&mut self, entry: &PilotProvider, until: u64) {
-        let slot = self.until.entry(LimitKey::of(entry)).or_insert(until);
-        *slot = (*slot).max(until);
+    /// Records at `now` that `entry`'s account is limited until the Unix time `until` (use now
+    /// plus the retry interval when the reset time is unknown). A later known reset wins.
+    pub fn mark_limited(&mut self, entry: &PilotProvider, until: u64, now: u64) {
+        let limit = self.until.entry(LimitKey::of(entry)).or_insert(Limit {
+            until,
+            marked_at: now,
+        });
+        limit.until = limit.until.max(until);
+        limit.marked_at = limit.marked_at.max(now);
     }
 
     /// When `entry`'s account is limited at `now`, the Unix time its limit resets.
     pub fn limited_until(&self, entry: &PilotProvider, now: u64) -> Option<u64> {
         self.until
             .get(&LimitKey::of(entry))
-            .copied()
+            .map(|limit| limit.until)
             .filter(|until| *until > now)
     }
 
@@ -109,15 +122,26 @@ impl SharedLimits {
         self.limited_until(entry, now).is_some()
     }
 
-    /// Forgets `entry`'s limit (it ran successfully again).
-    pub fn clear(&mut self, entry: &PilotProvider) {
-        self.until.remove(&LimitKey::of(entry));
+    /// Forgets `entry`'s limit after a turn that started at `turn_started_at` ran successfully,
+    /// but only when that turn started after the limit was seen: a turn that began before
+    /// another run hit the limit says nothing about it. `true` when the limit was dropped.
+    pub fn clear_after_success(&mut self, entry: &PilotProvider, turn_started_at: u64) -> bool {
+        let key = LimitKey::of(entry);
+        if self
+            .until
+            .get(&key)
+            .is_some_and(|limit| turn_started_at > limit.marked_at)
+        {
+            self.until.remove(&key);
+            return true;
+        }
+        false
     }
 
     /// Drops limits that have reset by `now`; `true` when one was dropped.
     pub fn clear_expired(&mut self, now: u64) -> bool {
         let before = self.until.len();
-        self.until.retain(|_, until| *until > now);
+        self.until.retain(|_, limit| limit.until > now);
         self.until.len() != before
     }
 
@@ -127,7 +151,8 @@ impl SharedLimits {
     }
 
     /// Marks the entries whose account is limited as [`ProviderAvailability::LimitedUntil`]
-    /// (only entries that are available now; `availability` is parallel to `providers`).
+    /// (`availability` is parallel to `providers`). An available entry becomes limited; a run's
+    /// own older limit is moved to the later reset another run saw. Unavailable entries stay.
     pub fn apply(
         &self,
         providers: &[PilotProvider],
@@ -135,11 +160,16 @@ impl SharedLimits {
         now: u64,
     ) {
         for (entry, state) in providers.iter().zip(availability.iter_mut()) {
-            if *state == ProviderAvailability::Available
-                && let Some(until) = self.limited_until(entry, now)
-            {
-                *state = ProviderAvailability::LimitedUntil(until);
-            }
+            let Some(shared) = self.limited_until(entry, now) else {
+                continue;
+            };
+            *state = match *state {
+                ProviderAvailability::Available => ProviderAvailability::LimitedUntil(shared),
+                ProviderAvailability::LimitedUntil(own) => {
+                    ProviderAvailability::LimitedUntil(own.max(shared))
+                }
+                ProviderAvailability::Unavailable => ProviderAvailability::Unavailable,
+            };
         }
     }
 }

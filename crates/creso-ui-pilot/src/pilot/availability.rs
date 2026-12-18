@@ -11,16 +11,30 @@ impl PilotProject {
     /// Starts CLI detection and, while a provider is not checked yet (it would count as not
     /// installed), calls [`Self::start_agent`] again once detection finishes. Returns whether it
     /// waits.
-    pub(super) fn wait_for_clis(issue: u64, from: usize, cx: &mut Context<'_, Self>) -> bool {
+    ///
+    /// The deferred start only happens for the same run (its generation) while its agent is
+    /// still due to start: a run stopped meanwhile, or a later run of the same issue, starts
+    /// nothing twice.
+    pub(super) fn wait_for_clis(
+        &self,
+        issue: u64,
+        from: usize,
+        conflict: bool,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
         let Some(detected) = automation::host(cx).and_then(|host| host.wait_for_cli_detection(cx))
         else {
             return false;
         };
+        let generation = self.fleet.run(issue).map(|run| run.generation);
         cx.spawn(async move |this, cx| {
             let _ = detected.recv().await;
             let _ = this.update(cx, |pilot, cx| {
-                if pilot.runs.contains_key(&issue) {
-                    pilot.start_agent(issue, from, cx);
+                let same_run = pilot.fleet.run(issue).is_some_and(|run| {
+                    Some(run.generation) == generation && run.step.agent_running()
+                });
+                if same_run && pilot.runs.contains_key(&issue) {
+                    pilot.start_agent(issue, from, conflict, cx);
                 }
             });
         })
