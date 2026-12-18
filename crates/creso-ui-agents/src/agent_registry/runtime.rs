@@ -11,7 +11,7 @@ use std::time::SystemTime;
 
 use creso_agents::{
     AgentCommand, AgentProfilesConfig, AgentRunState, ArchivedChat, LocalSessionId, ProviderId,
-    StoredChat, WorkspaceChatStore,
+    StoredChat, WAKEUP_GRACE, WorkspaceChatStore,
 };
 use creso_core::canonicalize_project_path;
 use creso_remote::{ArchivedChatSnapshot, GitOverviewDto, workspace_id_for_path};
@@ -50,6 +50,9 @@ pub struct WorkspaceAgentRuntime {
     pub archived_dto_cache: Option<(u64, Arc<Vec<ArchivedChatSnapshot>>)>,
     /// Last slash command list each provider reported here, shown until a chat reports its own.
     known_commands: HashMap<ProviderId, Arc<[AgentCommand]>>,
+    /// Expiry of the wake-up an eviction recheck is already scheduled for (see
+    /// [`Self::wakeup_eviction_deadline`]), so repeated checks do not stack timers.
+    pub eviction_recheck_at: Option<SystemTime>,
 }
 
 impl std::fmt::Debug for WorkspaceAgentRuntime {
@@ -83,6 +86,7 @@ impl WorkspaceAgentRuntime {
             root_dir_exists: true,
             archived_dto_cache: None,
             known_commands: HashMap::new(),
+            eviction_recheck_at: None,
         }
     }
 
@@ -176,8 +180,24 @@ impl WorkspaceAgentRuntime {
                     .as_ref()
                     .is_some_and(super::targets::Target::is_live)
             })
+            && !self.has_background_work()
             && !self.has_scheduled_prompts()
             && !self.has_usage_limit_continues()
+    }
+
+    /// When the last pending wake-up of a workspace no window shows stops counting as pending,
+    /// so the workspace can be checked for eviction again. `None` while a window shows it, it is
+    /// pinned for Remote Companion, or no wake-up is pending.
+    #[must_use]
+    pub fn wakeup_eviction_deadline(&self, now: SystemTime) -> Option<SystemTime> {
+        if self.is_window_open() || self.pinned_for_remote {
+            return None;
+        }
+        self.sessions
+            .iter()
+            .filter_map(|session| session.background.wakeup(now))
+            .filter_map(|wakeup| wakeup.at.checked_add(WAKEUP_GRACE))
+            .max()
     }
 
     /// Returns `(working_or_connecting, waiting_for_approval)` counts for timer and badge updates.
