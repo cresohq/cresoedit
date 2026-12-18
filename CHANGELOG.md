@@ -15,6 +15,7 @@ announcement start with these bullets.
 
 ### Fixes
 
+- An image pasted into an agent chat still arrives, and Send turns back on, when you switch the window to another project or close it while the image is loading and the chat stays open in another window. Images pasted at the same time in two windows no longer get in each other's way.
 - Markdown links to addresses such as `https://www.example.com` stay clickable in agent chats.
 - Narrow Markdown table columns, such as issue numbers like **#157** or short numbers and headers in the agent chat, stay on one line instead of breaking mid-number, also at zoom levels other than 100%.
 - The terminal draws wide characters such as Chinese, Japanese, or Korean text and emoji two cells wide, so the text after them, the cursor, selections, clickable links, and Find highlights line up with the characters again.

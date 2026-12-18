@@ -15,6 +15,7 @@ use super::inline_attachments::{
     large_paste_attachment, next_inline_token_id, normalize_newlines, prefers_plain_text_paste,
 };
 use crate::agent_registry::AgentRegistry;
+use crate::agent_registry::image_paste::ImagePasteOutcome;
 use crate::clipboard::{clipboard_paths, read_clipboard};
 use crate::workspace::CresoWorkspace;
 
@@ -197,9 +198,7 @@ impl CresoWorkspace {
             }
             return self.try_paste_large_text_as_attachment(item, window, cx);
         };
-        let Some((supports_images, chat_id)) = self
-            .agent_session(local_id, cx)
-            .map(|s| (s.supports_images, s.chat_id.clone()))
+        let Some(supports_images) = self.agent_session(local_id, cx).map(|s| s.supports_images)
         else {
             return false;
         };
@@ -213,59 +212,24 @@ impl CresoWorkspace {
             cx.notify();
             return true;
         }
-        let paste_id = self.agent_state(cx).image_paste_seq;
-        self.update_agent_state(cx, |agents| agents.image_paste_seq += 1);
         let cwd = self.bound_agent_cwd(cx);
-        AgentRegistry::with_session_mut(&cwd, local_id, false, cx, |s| {
-            s.pending_image_pastes.insert(paste_id);
-        });
+        let Some(paste) = AgentRegistry::begin_image_paste(&cwd, local_id, cx) else {
+            return false;
+        };
         let image = image.bytes.clone();
+        let decode = cx
+            .background_executor()
+            .spawn(async move { AttachedImage::from_bytes(&image) });
+        // The registry resolves the paste in the chat it was pasted into, even when this window
+        // has switched projects or closed in the meantime.
         cx.spawn(async move |workspace, cx| {
-            let decoded = cx
-                .background_executor()
-                .spawn(async move { AttachedImage::from_bytes(&image) })
-                .await;
-            let _ = workspace.update(cx, |this, cx| {
-                let Some(target_id) = this
-                    .agent_runtime(cx)
-                    .and_then(|rt| rt.session_by_chat_id(&chat_id))
-                    .map(|s| s.local_id)
-                else {
-                    return;
-                };
-                let mut err_to_report = None;
-                // Already inside `workspace.update`; notify via `cx.notify` below
-                // instead of `with_session_mut(..., notify: true)`.
-                AgentRegistry::with_session_mut(&cwd, target_id, false, cx, |s| {
-                    if !s.pending_image_pastes.remove(&paste_id) {
-                        return;
-                    }
-                    match decoded {
-                        Ok(image) => {
-                            let next = s
-                                .attachments
-                                .iter()
-                                .filter(|chip| chip.image.is_some())
-                                .count()
-                                + 1;
-                            s.attachments.push(ContextAttachment {
-                                label: format!("Screenshot {next}"),
-                                path: PathBuf::new(),
-                                line_range: None,
-                                snippet: None,
-                                image: Some(image),
-                                prompt_skill: false,
-                                inline_range: None,
-                            });
-                        }
-                        Err(err) => err_to_report = Some(err),
-                    }
-                });
-                if let Some(err) = err_to_report {
+            let decoded = decode.await;
+            let outcome = cx.update(|cx| AgentRegistry::finish_image_paste(&paste, decoded, cx));
+            if let ImagePasteOutcome::Failed(err) = outcome {
+                let _ = workspace.update(cx, |this, _| {
                     this.report_error(crate::user_error::ErrorDomain::Agent, &err);
-                }
-                cx.notify();
-            });
+                });
+            }
         })
         .detach();
         cx.notify();

@@ -16,6 +16,7 @@ pub mod commands;
 pub mod desktop;
 mod ephemeral;
 pub mod events;
+pub mod image_paste;
 pub mod open_order;
 mod parking;
 pub mod persistence;

@@ -91,7 +91,6 @@ pub(crate) struct AgentPanelState {
     pub(crate) ui_by_chat: HashMap<String, SessionViewUi>,
     /// Monotonic counter bumped whenever Git status refreshes so per-chat numstats revalidate.
     pub(crate) git_stats_epoch: u64,
-    image_paste_seq: u64,
     inline_attachment_seq: u64,
     last_editor_copy: Option<CapturedEditorCopy>,
     /// Inline attachments keyed by the `InlineToken` IDs currently referenced in `prompt_input`.
@@ -158,7 +157,6 @@ impl AgentPanelState {
             active_chat_id: None,
             ui_by_chat: HashMap::new(),
             git_stats_epoch: 0,
-            image_paste_seq: 0,
             inline_attachment_seq: 0,
             last_editor_copy: None,
             inline_attachments: HashMap::new(),
