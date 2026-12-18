@@ -29,6 +29,7 @@ announcement start with these bullets.
 - An open chat search updates when you restore, archive, or delete a chat it lists: a restored chat no longer shows as **Archived** until you clear the search, and a deleted one leaves the results.
 - Quitting always keeps your latest open tabs, windows, projects, settings, and agent profiles: an earlier save still running in the background can no longer finish last and bring back an older state on the next start.
 - When Duplicate or dropping files into the Explorer fails partway, the copies made before the error now show up in the tree and Undo removes them, instead of undoing an unrelated earlier action. A copy that failed halfway is no longer left behind.
+- Settings → Remote no longer freezes the window while it checks saved project folders, for example on a disconnected network drive: the folders are checked in the background and **Add Saved Project** fills in once the check is done.
 
 ## 3.4.0
 

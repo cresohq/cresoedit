@@ -3,11 +3,16 @@
 //! Lets users pin projects so they remain reachable in Remote Companion even when no desktop
 //! CresoEdit window is open for them, via either a native folder dialog or 1-click picks from
 //! saved `ProjectStore` entries.
+//!
+//! Rendering never touches the file system: pinned entries are already canonical, folder
+//! existence of pinned projects comes from the [`AgentRegistry`], and saved project folders are
+//! checked in the background ([`saved`]).
+
+mod saved;
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-use creso_core::canonicalize_project_path;
 use gpui_kit::component::{
     ActiveTheme, Sizable,
     button::Button,
@@ -18,10 +23,14 @@ use gpui_kit::{
 };
 use tracing::warn;
 
+pub(crate) use self::saved::{
+    SavedProjectFolders, refresh_saved_project_folders, saved_projects_section_visible,
+};
 use super::section::SettingsSection;
 use crate::agent_registry::AgentRegistry;
 use crate::agent_registry::snapshot::workspace_display_name;
 use crate::app_state;
+use crate::modals::ActiveModal;
 use crate::workspace::CresoWorkspace;
 
 /// Availability status of a pinned remote project shown in Settings.
@@ -47,14 +56,16 @@ impl PinnedProjectStatus {
 }
 
 /// Classifies a pinned project's current runtime state for display in Settings.
+///
+/// `path` is a stored pinned entry, which is canonical already, so this never touches the file
+/// system (it runs while rendering).
 #[must_use]
 pub(crate) fn classify_pinned_project(
     path: &Path,
     open_window_paths: &HashSet<PathBuf>,
     exists_on_disk: bool,
 ) -> PinnedProjectStatus {
-    let canonical = canonicalize_project_path(path);
-    if open_window_paths.contains(&canonical) {
+    if open_window_paths.contains(path) {
         PinnedProjectStatus::WindowOpen
     } else if exists_on_disk {
         PinnedProjectStatus::Background
@@ -80,25 +91,11 @@ impl CresoWorkspace {
         cx: &Context<'_, Self>,
     ) -> Option<Div> {
         let muted = cx.theme().muted_foreground;
-        let mut section = SettingsSection::new(
-            "Always-Available Projects",
-            query,
-            &[
-                "remote",
-                "projects",
-                "background",
-                "headless",
-                "always",
-                "pinned",
-                "folder",
-                "window",
-            ],
-        );
-        section.row(
-            "Pinned remote projects",
-            &["projects", "background", "headless", "always", "pinned"],
-            |_| self.render_remote_pinned_projects_card(cx),
-        );
+        let mut section =
+            SettingsSection::new(saved::SECTION_TITLE, query, saved::SECTION_KEYWORDS);
+        section.row(saved::ROW_LABEL, saved::ROW_KEYWORDS, |_| {
+            self.render_remote_pinned_projects_card(cx)
+        });
         section.finish(muted)
     }
 
@@ -154,14 +151,17 @@ impl CresoWorkspace {
     }
 
     fn render_remote_pinned_projects_actions(&self, cx: &Context<'_, Self>) -> Div {
-        let unpinned_saved: Vec<(String, PathBuf)> = app_state::project_store(cx)
-            .filter_projects("")
-            .into_iter()
-            .filter(|entry| {
-                entry.exists_on_disk() && !self.config.remote.is_project_pinned(&entry.root_path)
-            })
-            .map(|entry| (entry.name.clone(), entry.root_path.clone()))
-            .collect();
+        let existing = match &self.modal.active {
+            Some(ActiveModal::Settings(settings)) => Some(settings.remote_saved_folders.existing()),
+            _ => None,
+        };
+        let unpinned_saved = existing.map_or_default(|existing| {
+            saved::unpinned_saved_projects(
+                app_state::project_store(cx).filter_projects(""),
+                existing,
+                &self.config.remote,
+            )
+        });
 
         let workspace = cx.weak_entity();
         let mut actions = div()
@@ -213,10 +213,12 @@ impl CresoWorkspace {
         let muted = theme.muted_foreground;
         let name = workspace_display_name(path);
         let display_path = compact_home_path(path);
+        // Registry keys and pinned entries are both canonical: look up directly, since
+        // `AgentRegistry::workspace` would canonicalize (a file system call) while rendering.
         let exists = open_paths.contains(path)
             || cx
-                .try_global::<crate::agent_registry::AgentRegistry>()
-                .and_then(|reg| reg.workspace(path))
+                .try_global::<AgentRegistry>()
+                .and_then(|reg| reg.workspaces.get(path))
                 .is_none_or(|rt| rt.root_dir_exists);
         let status = classify_pinned_project(path, open_paths, exists);
         let (dot_color, status_color) = match status {

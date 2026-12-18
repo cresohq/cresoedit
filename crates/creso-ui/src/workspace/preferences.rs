@@ -233,6 +233,7 @@ impl CresoWorkspace {
             recording_shortcut: None,
             local_history_usage: crate::local_history::LocalHistoryUsage::default(),
             remote_firewall: crate::settings_modal::RemoteFirewallState::default(),
+            remote_saved_folders: crate::settings_modal::SavedProjectFolders::default(),
             environments: None,
             profiles: None,
             extensions: None,

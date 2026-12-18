@@ -39,6 +39,8 @@ use gpui_kit::{
 pub(crate) use remote::{
     RemoteFirewallState, refresh_remote_firewall, remote_firewall_section_visible,
 };
+pub(crate) use remote_projects::SavedProjectFolders;
+use remote_projects::{refresh_saved_project_folders, saved_projects_section_visible};
 use section::settings_query_matches;
 pub(crate) use skills::SkillSettings;
 
@@ -84,6 +86,8 @@ pub(crate) struct SettingsModalState {
     pub(crate) local_history_usage: crate::local_history::LocalHistoryUsage,
     /// Lazy Linux firewall check for Remote Companion LAN access.
     pub(crate) remote_firewall: RemoteFirewallState,
+    /// Saved project folders found on disk, checked off the UI thread while Remote is shown.
+    pub(crate) remote_saved_folders: SavedProjectFolders,
     /// Settings → Environments editor, created when that page opens.
     pub(crate) environments: Option<Entity<crate::environments::EnvironmentEditor>>,
     /// Settings → Extensions editor, created when that page opens.
@@ -153,7 +157,10 @@ pub(crate) fn page_opened(
             crate::environments::open_settings_page(ws, window, cx);
         }
         SettingsCategory::Files => crate::local_history::measure_usage(ws, cx),
-        SettingsCategory::Remote => refresh_remote_firewall(ws, false, cx),
+        SettingsCategory::Remote => {
+            refresh_remote_firewall(ws, false, cx);
+            refresh_saved_project_folders(ws, true, cx);
+        }
         SettingsCategory::Agents => {
             crate::agent_registry::SharedCliState::ensure_all_detected(cx);
             crate::agent_panel::open_api_key_settings(ws, window, cx);
@@ -187,6 +194,9 @@ pub(crate) fn search_subscription(
             }
             if !query.trim().is_empty() && remote_firewall_section_visible(&query) {
                 refresh_remote_firewall(ws, false, cx);
+            }
+            if !query.trim().is_empty() && saved_projects_section_visible(&query) {
+                refresh_saved_project_folders(ws, false, cx);
             }
             if crate::agent_panel::agent_provider_cards_visible(&query) {
                 crate::agent_registry::SharedCliState::ensure_all_detected(cx);

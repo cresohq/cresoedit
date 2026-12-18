@@ -124,9 +124,16 @@ pub struct ProjectEntry {
 impl ProjectEntry {
     /// Returns `true` if the project root directory still exists on disk.
     ///
-    /// Remote projects count as existing: their host is only asked once connected.
+    /// Remote projects count as existing: their host is only asked once connected. This touches
+    /// the file system (and can hang on a disconnected volume), so never call it while rendering.
     pub fn exists_on_disk(&self) -> bool {
-        self.is_remote() || self.root_path.is_dir()
+        Self::root_exists(&self.root_path)
+    }
+
+    /// Like [`Self::exists_on_disk`] for a bare project root, so callers can probe roots on a
+    /// background thread without cloning whole entries.
+    pub fn root_exists(root_path: &Path) -> bool {
+        creso_ssh::is_remote(root_path) || root_path.is_dir()
     }
 
     /// Whether the project lives on an SSH host.

@@ -445,3 +445,17 @@ fn remote_projects_are_stored_by_host_and_path_without_credentials() -> Result<(
     assert!(reloaded.get(&root).is_some_and(ProjectEntry::is_remote));
     Ok(())
 }
+
+#[test]
+fn root_exists_checks_local_folders_and_trusts_remote_roots() -> Result<(), Box<dyn Error>> {
+    let dir = tempfile::tempdir()?;
+    assert!(ProjectEntry::root_exists(dir.path()));
+    assert!(!ProjectEntry::root_exists(&dir.path().join("gone")));
+    let file = dir.path().join("file.txt");
+    std::fs::write(&file, "x")?;
+    assert!(!ProjectEntry::root_exists(&file));
+    assert!(ProjectEntry::root_exists(&creso_ssh::encode(
+        "devbox", "/srv/app"
+    )));
+    Ok(())
+}
