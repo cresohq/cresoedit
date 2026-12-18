@@ -101,7 +101,7 @@ If the agent has a product question, it comments on the issue, sets `agent:block
 | **Stop** | Stops every running issue: cancels its agent, gives the issue back to the queue (pickup label restored), and removes its worktree. An issue that is being prepared or finished shows **Stopping…** and waits for that step first. A finished PR is never undone. |
 | **Stop** on a run | Stops only that issue in the same way; the other runs continue and the free slot picks the next issue. |
 
-Stopping the Pilot's chat by hand in the agent panel also stops the Pilot.
+Stopping a Pilot chat by hand in the agent panel stops that issue like its **Stop** button; the other runs continue.
 
 A small indicator in the sidebar shows while the Pilot runs or is paused, with the number of running issues. Click it to open the Pilot view.
 
