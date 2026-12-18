@@ -11,6 +11,7 @@ announcement start with these bullets.
 ### Features
 
 - Add your own MCP servers for agent chats under Settings → Agents → MCP servers: a name, a command (like `npx @modelcontextprotocol/server-postgres`), arguments, and environment variables, for all projects or just one. Secret variables are stored outside `config.toml` and never shown in logs or chats. New chats get the enabled servers together with those from extensions; a server named like an extension's server replaces it.
+- Creso Pilot deletes the issue branch on the remote after merging it into the base branch, so merged `pilot/…` branches no longer pile up. Turn it off with **Delete remote branch after merge** in the Pilot settings.
 
 ### Fixes
 
@@ -18,6 +19,7 @@ announcement start with these bullets.
 - Typing an `@symbol` filter in Quick Open no longer stutters in large files: it reuses the symbols the editor already found in the background (the same list the Outline shows) instead of reading the whole file again on every keystroke.
 - Turning on inline Git blame in Settings or in another window now shows blame in tabs that are already open, without reopening them.
 - An agent PR review in one project can no longer be posted to another project's pull request when both projects' chats happen to get the same internal id; Creso Pilot and routine runs in different projects no longer pick up each other's turn ends either.
+- The Remote Companion no longer reports "Agent finished turn" while the agent still has background tasks running or a wake-up pending.
 
 ## 3.5.0
 

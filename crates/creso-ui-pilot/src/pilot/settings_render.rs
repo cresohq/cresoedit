@@ -1,6 +1,6 @@
 //! Project settings share one draft across pages.
 
-use creso_pilot::{FinishMode, MAX_PARALLEL, PLACEHOLDERS};
+use creso_pilot::{FinishMode, MAX_PARALLEL, MergedRemoteBranch, PLACEHOLDERS};
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::Textarea;
@@ -229,6 +229,23 @@ impl PilotView {
                         "pilot-finish-merge",
                         FinishMode::MergeIntoBase,
                     )),
+                cx,
+            ))
+            .child(row(
+                "Delete remote branch after merge",
+                "Removes the issue branch from the remote once it is merged into the base branch.",
+                Switch::new("pilot-delete-remote-branch")
+                    .small()
+                    .checked(form.draft.merged_remote_branch == MergedRemoteBranch::Delete)
+                    .disabled(finish != FinishMode::MergeIntoBase)
+                    .on_change(cx.listener(|view, on: &bool, _, cx| {
+                        let choice = if *on {
+                            MergedRemoteBranch::Delete
+                        } else {
+                            MergedRemoteBranch::Keep
+                        };
+                        view.edit_draft(|f| f.draft.merged_remote_branch = choice, cx);
+                    })),
                 cx,
             ))
             .child(row(

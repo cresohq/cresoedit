@@ -37,6 +37,17 @@ impl FinishMode {
     }
 }
 
+/// What happens to the issue branch on the remote after merging into the base branch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MergedRemoteBranch {
+    /// Delete it, so merged issue branches do not pile up on the remote.
+    #[default]
+    Delete,
+    /// Leave it on the remote.
+    Keep,
+}
+
 /// One entry of the ordered provider list.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PilotProvider {
@@ -168,6 +179,8 @@ pub struct PilotSettings {
     pub base_branch: Option<String>,
     /// What happens when an issue is done.
     pub finish: FinishMode,
+    /// What happens to the issue branch on the remote after merging into the base branch.
+    pub merged_remote_branch: MergedRemoteBranch,
     /// Ordered provider list. Play is disabled while it is empty. Entries without a stored
     /// priority (files from before priorities existed) get their list position.
     #[serde(deserialize_with = "providers_with_priority")]
@@ -210,6 +223,7 @@ impl Default for PilotSettings {
             pickup_label: String::from(DEFAULT_PICKUP_LABEL),
             base_branch: None,
             finish: FinishMode::OpenPr,
+            merged_remote_branch: MergedRemoteBranch::Delete,
             providers: Vec::new(),
             retry_minutes: DEFAULT_RETRY_MINUTES,
             env: Vec::new(),

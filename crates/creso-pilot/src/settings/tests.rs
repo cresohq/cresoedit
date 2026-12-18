@@ -1,6 +1,6 @@
 use creso_agents::ProviderId;
 
-use super::{EnvVar, FinishMode, PilotProvider, PilotSettings, SLOT_ENV_VAR};
+use super::{EnvVar, FinishMode, MergedRemoteBranch, PilotProvider, PilotSettings, SLOT_ENV_VAR};
 use crate::thinking::PilotThinking;
 
 fn level(option: &str, value: &str) -> PilotThinking {
@@ -279,5 +279,22 @@ fn gate_variable_follows_the_setting() {
 fn settings_without_the_gate_field_turn_it_on() -> Result<(), serde_json::Error> {
     let settings: PilotSettings = serde_json::from_str(r#"{"max_parallel": 4}"#)?;
     assert!(settings.checks_one_at_a_time);
+    Ok(())
+}
+
+#[test]
+fn remote_branch_deletion_defaults_on_and_survives_a_reload() -> Result<(), serde_json::Error> {
+    let delete = MergedRemoteBranch::Delete;
+    assert_eq!(PilotSettings::default().merged_remote_branch, delete);
+    let old: PilotSettings = serde_json::from_str(r#"{"finish":"merge_into_base"}"#)?;
+    assert_eq!(old.merged_remote_branch, delete);
+    let off = PilotSettings {
+        merged_remote_branch: MergedRemoteBranch::Keep,
+        ..PilotSettings::default()
+    };
+    let json = serde_json::to_string(&off)?;
+    assert!(json.contains(r#""merged_remote_branch":"keep""#));
+    let reloaded: PilotSettings = serde_json::from_str(&json)?;
+    assert_eq!(reloaded.merged_remote_branch, MergedRemoteBranch::Keep);
     Ok(())
 }

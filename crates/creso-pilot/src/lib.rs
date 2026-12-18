@@ -33,7 +33,9 @@ pub use continuation::{ChatStart, NewChat, StartFacts, keeps_chat, plan_chat_sta
 pub use fallback::{
     FailureKind, ProviderAvailability, classify_failure, first_available, retry_delay,
 };
-pub use finish::{FinishFacts, FinishPlan, plan_finish};
+pub use finish::{
+    FinishFacts, FinishPlan, deletes_remote_branch, plan_finish, remote_branch_already_gone,
+};
 pub use fleet::{FleetAction, FleetEvent, FleetMode, FleetState, Run, RunStep, StopWait};
 pub use gate::{GATE_ENV_VAR, GATE_NOTE, with_gate_note};
 pub use manual_tests::{ManualTestEntry, ManualTestList, ManualTestOp};
@@ -49,8 +51,8 @@ pub use queue::{Platform, QueueEntry, build_queue, other_platform, parse_depende
 pub use restore::{IssueRestore, PilotWorktree, plan_issue_restore};
 pub use retry::retryable_failures;
 pub use settings::{
-    AppliedTemplate, EnvVar, FinishMode, MAX_PARALLEL, PilotProvider, PilotSettings, SLOT_ENV_VAR,
-    provider_block_reason,
+    AppliedTemplate, EnvVar, FinishMode, MAX_PARALLEL, MergedRemoteBranch, PilotProvider,
+    PilotSettings, SLOT_ENV_VAR, provider_block_reason,
 };
 pub use stop_reason::{
     OtherPlatformIssue, ProviderBlock, QueueLoadFailure, StopReason, WaitingIssue,
