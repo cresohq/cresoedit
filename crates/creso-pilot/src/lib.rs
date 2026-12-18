@@ -14,6 +14,7 @@ pub mod manual_tests;
 pub mod naming;
 pub mod notify;
 pub mod outcome;
+pub mod priority;
 pub mod prompt;
 pub mod queue;
 pub mod restore;
@@ -22,6 +23,7 @@ pub mod routine;
 pub mod settings;
 pub mod stop_reason;
 pub mod store;
+pub mod templates;
 pub mod thinking;
 pub mod turn_end;
 
@@ -36,6 +38,7 @@ pub use manual_tests::{ManualTestEntry, ManualTestList, ManualTestOp};
 pub use naming::{chat_title, issue_branch_name, title_from_chat, worktree_path};
 pub use notify::send_desktop_notification;
 pub use outcome::{AgentReport, ReportedResult, parse_agent_report};
+pub use priority::{LimitKey, ProviderPick, SharedLimits, pick_provider};
 pub use prompt::{
     DEFAULT_WORKFLOW, PLACEHOLDERS, PromptContext, expand_prompt, limit_resume_prompt,
     resume_prompt, retry_prompt, takeover_prompt,
@@ -43,12 +46,19 @@ pub use prompt::{
 pub use queue::{Platform, QueueEntry, build_queue, other_platform, parse_dependencies};
 pub use restore::{IssueRestore, PilotWorktree, plan_issue_restore};
 pub use retry::retryable_failures;
-pub use settings::{EnvVar, FinishMode, PilotProvider, PilotSettings, provider_block_reason};
+pub use settings::{
+    AppliedTemplate, EnvVar, FinishMode, MAX_PARALLEL, PilotProvider, PilotSettings, SLOT_ENV_VAR,
+    provider_block_reason,
+};
 pub use stop_reason::{
     OtherPlatformIssue, ProviderBlock, QueueLoadFailure, StopReason, WaitingIssue,
     queue_stop_reason, unavailable_providers,
 };
 pub use store::{IssueResult, MAX_RESULTS, PilotStore, ResultKind, StoreError};
+pub use templates::{
+    EnvTemplate, TemplateError, TemplateOp, UserTemplates, apply_template, builtin_templates,
+    detect_template, find_template, is_modified, sync_template, template_label,
+};
 pub use thinking::{
     PilotThinking, ThinkingChoice, config_with_thinking, model_thought_options, resolve_thinking,
     thinking_choices,
