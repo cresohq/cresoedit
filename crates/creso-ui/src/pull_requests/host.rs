@@ -155,8 +155,15 @@ impl PullRequestHost for WorkspaceGitHubHost {
         AgentRegistry::handle_remote_send_prompt(project, chat_id, prompt, cx);
     }
 
-    fn watch_turn_end(&self, chat_id: String, callback: ReviewTurnCallback, cx: &mut App) {
+    fn watch_turn_end(
+        &self,
+        project: &Path,
+        chat_id: String,
+        callback: ReviewTurnCallback,
+        cx: &mut App,
+    ) {
         AgentRegistry::watch_turn_end(
+            project,
             chat_id,
             move |end, cx| {
                 callback(

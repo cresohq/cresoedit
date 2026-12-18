@@ -106,12 +106,12 @@ impl AutomationHost for DesktopAutomation {
         AgentRegistry::restore_archived_chat(project, chat_id, cx, done);
     }
 
-    fn watch_turn(&self, chat_id: String, callback: TurnCallback, cx: &mut App) {
-        AgentRegistry::watch_pilot_turn_end(chat_id, callback, cx);
+    fn watch_turn(&self, project: &Path, chat_id: String, callback: TurnCallback, cx: &mut App) {
+        AgentRegistry::watch_pilot_turn_end(project, chat_id, callback, cx);
     }
 
-    fn unwatch_turn(&self, chat_id: &str, cx: &mut App) {
-        AgentRegistry::unwatch_turn_end(chat_id, cx);
+    fn unwatch_turn(&self, project: &Path, chat_id: &str, cx: &mut App) {
+        AgentRegistry::unwatch_turn_end(project, chat_id, cx);
     }
 
     fn stop_chat(&self, project: &Path, chat_id: &str, cx: &mut App) {

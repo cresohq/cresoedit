@@ -94,7 +94,7 @@ impl AgentRegistry {
         let Some(chat_id) = chat_id else {
             return false;
         };
-        if Self::is_pilot_watched_chat(&chat_id, cx) {
+        if Self::is_pilot_watched_chat(canonical_cwd, &chat_id, cx) {
             return false;
         }
 

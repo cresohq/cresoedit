@@ -361,6 +361,7 @@ impl PullRequestsView {
         let host = self.host.clone();
         let turn_target = target.clone();
         self.host.watch_turn_end(
+            &target.project,
             created.chat_id,
             Box::new(move |_, cx| after_fix_turn(launch.gh, turn_target, host.as_ref(), view, cx)),
             cx,

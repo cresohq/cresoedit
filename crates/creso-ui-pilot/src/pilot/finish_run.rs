@@ -127,7 +127,7 @@ impl PilotProject {
             && let Some(chat_id) = run.chat_id.as_deref()
             && let Some(host) = automation::host(cx)
         {
-            host.unwatch_turn(chat_id, cx);
+            host.unwatch_turn(&self.project, chat_id, cx);
         }
         if let Some(section) = manual_test
             && let Some(result) = result.as_ref()
@@ -177,7 +177,7 @@ impl PilotProject {
         if let Some(chat_id) = run.chat_id.as_deref()
             && let Some(host) = automation::host(cx)
         {
-            host.unwatch_turn(chat_id, cx);
+            host.unwatch_turn(&self.project, chat_id, cx);
             host.stop_chat(&self.project, chat_id, cx);
         }
         let gh = self.gh(cx);
