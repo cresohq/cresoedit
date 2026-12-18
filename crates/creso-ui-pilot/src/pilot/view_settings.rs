@@ -40,6 +40,9 @@ fn merge_form(mut live: PilotSettings, old: &PilotSettings, draft: PilotSettings
     if draft.finish != old.finish {
         live.finish = draft.finish;
     }
+    if draft.merged_remote_branch != old.merged_remote_branch {
+        live.merged_remote_branch = draft.merged_remote_branch;
+    }
     if draft.providers != old.providers {
         live.providers = draft.providers;
     }

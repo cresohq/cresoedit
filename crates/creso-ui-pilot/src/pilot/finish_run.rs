@@ -41,6 +41,10 @@ impl PilotProject {
             branch: run.branch,
             worktree: run.worktree,
             mode: self.settings.as_ref().map_or_default(|s| s.finish),
+            merged_remote_branch: self
+                .settings
+                .as_ref()
+                .map_or_default(|s| s.merged_remote_branch),
             final_text: run.final_text,
             provider: run.provider,
             chat_id: run.chat_id,

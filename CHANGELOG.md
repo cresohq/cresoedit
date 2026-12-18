@@ -8,6 +8,10 @@ announcement start with these bullets.
 
 ## Unreleased
 
+### Features
+
+- Creso Pilot deletes the issue branch on the remote after merging it into the base branch, so merged `pilot/…` branches no longer pile up. Turn it off with **Delete remote branch after merge** in the Pilot settings.
+
 ### Fixes
 
 - Turning on inline Git blame in Settings or in another window now shows blame in tabs that are already open, without reopening them.
