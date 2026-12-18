@@ -68,7 +68,8 @@ Creso Pilot turns GitHub issues into pull requests (or merges) without you watch
 2. Open the AI workspace (⌘I) → **Creso Pilot** → **Settings**.
 3. Add at least one provider under **Providers** and pick its model. Press **Save**.
 4. Press **Play**. The first time in a project, a warning explains that agents will run without asking; confirm it.
-5. Follow the current issue in its chat ("Pilot #N: …"), or leave. You get a desktop notification after each issue.
+5. Follow each running issue in its chat ("Pilot #N: …"), or leave. You get a desktop notification after each issue.
+6. Optional: raise **Parallel issues** in the settings to work on up to four issues at the same time (see [Several issues at once](#several-issues-at-once)).
 
 ### How an issue is worked on
 
@@ -86,7 +87,7 @@ Creso Pilot turns GitHub issues into pull requests (or merges) without you watch
    - finish with a short report.
 4. **Finish.**
    - **Open a PR** (default): the agent's PR is kept. If the agent pushed commits but opened no PR, the Pilot opens it.
-   - **Merge into the base branch**: once the agent reports passing checks, the Pilot merges the base branch into the issue branch, pushes the result to the base branch, comments on the issue, and closes it. A conflict stops here and the issue is marked failed.
+   - **Merge into the base branch**: once the agent reports passing checks, the Pilot merges the base branch into the issue branch, pushes the result to the base branch, comments on the issue, and closes it. If the merge conflicts (usually because another run merged first), the agent gets one more turn in its chat to rebase onto the latest base branch, resolve the conflict, and run the checks again; then the Pilot merges again. A second conflict marks the issue failed.
 5. **Clean up.** The worktree and the local issue branch are removed, the result is recorded, the agent's manual test notes are added to the list, and the next issue starts.
 
 If the agent has a product question, it comments on the issue, sets `agent:blocked`, and the Pilot moves on. An issue that could not be finished gets `agent:failed` and a comment with the reason, so it is not picked again. To retry it, put the pickup label back.
@@ -96,23 +97,38 @@ If the agent has a product question, it comments on the issue, sets `agent:block
 | Button | Effect |
 |---|---|
 | **Play** | Starts working through the queue. While waiting for a provider it reads **Retry now**. |
-| **Pause** | Finishes the current issue, then stops picking new ones. |
-| **Stop** | Cancels the agent, gives the issue back to the queue (pickup label restored), and removes its worktree. If the Pilot is preparing or finishing an issue at that moment, it shows **Stopping…** and waits for that step first. A finished PR is never undone. |
+| **Pause** | Finishes the running issues, then stops picking new ones. |
+| **Stop** | Stops every running issue: cancels its agent, gives the issue back to the queue (pickup label restored), and removes its worktree. An issue that is being prepared or finished shows **Stopping…** and waits for that step first. A finished PR is never undone. |
+| **Stop** on a run | Stops only that issue in the same way; the other runs continue and the free slot picks the next issue. |
 
 Stopping the Pilot's chat by hand in the agent panel also stops the Pilot.
 
-A small indicator in the sidebar shows while the Pilot runs or is paused. Click it to open the Pilot view.
+A small indicator in the sidebar shows while the Pilot runs or is paused, with the number of running issues. Click it to open the Pilot view.
+
+### Several issues at once
+
+**Parallel issues** (1–4, default 1) sets how many issues the Pilot works on at the same time. Each running issue has its own worktree, branch, chat, and **slot** (1 to 4). A run keeps its slot until it ends, and a new run takes the lowest free slot, so slot folders are reused and stay warm.
+
+- **Picking.** When a slot is free, the Pilot loads the queue and starts the next ready issues. An issue that `Depends on #N` a running issue waits until #N is closed.
+- **Finishing one at a time.** Runs work side by side, but only one run at a time merges or pushes its result. The others wait for their turn ("Waiting to finish"), so two runs never push to the base branch at once.
+- **Conflicts.** A run whose merge conflicts with work another run merged first resolves it in its own chat (see [How an issue is worked on](#how-an-issue-is-worked-on)).
+- **Build folders.** Each run gets `CRESO_PILOT_SLOT` (its slot number) and `{slot}` in environment variables. Tools that lock a shared build folder, such as Cargo, need one folder per slot, or parallel runs wait for each other's builds. The **Rust** template does this for you; see [Templates](#templates).
+- **Usage.** Parallel runs use a provider's usage limit faster. A limit that one run hits counts for every run of the project until it resets.
 
 ### Providers and fallback
 
-The provider list is tried in order. Each entry has an account, a model, and a thinking level:
+Each entry in the provider list has an account, a model, a thinking level, and a **priority**:
 - **Account:** "Active account" follows the account selected for the provider under Settings → Agents; or pick a fixed profile.
 - **Model:** the menu lists what the provider's CLI reports, fetched automatically when the settings open.
 - **Thinking:** the thinking levels (reasoning effort) the provider's CLI reports for that model. "Default thinking" keeps the level you last used in this project's chats with that provider.
 
+- **Priority** (0 = highest) decides which providers are used. Providers with the same number are used side by side: a new run takes the one with the fewest running issues, and on a tie the one higher in the list. A provider with a higher number is used only when every provider with a lower number has hit its usage limit or is unavailable.
+  - Example: Claude 0, Codex 0 → with two parallel issues, one runs on Claude and one on Codex.
+  - Example: Claude 0, Codex 1 → every issue runs on Claude until Claude hits its usage limit; then Codex takes over until Claude's limit resets.
+  - Lists from before priorities existed keep their order: the first entry gets 0, the second 1, and so on. A newly added provider joins the lowest-priority group; change its number to use it side by side.
 - If a provider fails (usage limit, not signed in, crash, protocol error), the next provider continues **the same issue** in the same worktree. It is told what happened and to keep the work done so far.
 - If no provider is available, the Pilot waits and tries again after the retry interval (5 minutes by default). When a provider reported when its usage limit resets, the Pilot waits until then instead.
-- From the queue you can give a single issue a different provider or model (**Default order ▾** next to the issue). That provider is tried first for that issue.
+- From the queue you can give a single issue a different provider or model (**Default order ▾** next to the issue). That provider is tried first for that issue, whatever its priority.
 - Next to it, **Default thinking ▾** sets a thinking level for that one issue, alone or together with a provider. It wins over the provider's own level, for every provider that offers it, including on fallback and retry. Order: issue level → provider level → the project's last-used level.
 
 ### Settings
@@ -121,15 +137,34 @@ All settings are per project. Open them from the Pilot view; **Settings → Agen
 
 | Setting | Default | Meaning |
 |---|---|---|
-| Providers | none | Order, agent, account, model, and thinking level (default: "Default thinking"). Play is disabled until there is one. |
+| Providers | none | Order, agent, account, model, thinking level (default: "Default thinking"), and priority. Play is disabled until there is one. |
+| Parallel issues | 1 | How many issues run at the same time (1–4). |
 | Pickup label | `agent:ready` | Issues with this label are worked on. Pick it from the repository's labels (with their open-issue counts) or type a new name. The label chip in the queue header opens the same picker. |
 | Base branch | repository default | Worktrees start from it; PRs and merges target it. |
 | When an issue is done | Open a PR | Or: merge into the base branch. |
 | Retry interval | 5 min | Wait when no provider is available. |
-| Environment variables | none | `KEY=value` per line, set for every agent run. `{project}` is the project folder, e.g. `CARGO_TARGET_DIR={project}/target` to share a build cache. |
+| Template | detected | Fills the environment variables; see [Templates](#templates). |
+| Environment variables | from the template | `KEY=value` per line, set for every agent run. `{project}` is the project folder and `{slot}` the run's slot (1–4), e.g. `CARGO_TARGET_DIR={project}/target/pilot-{slot}`. `CRESO_PILOT_SLOT` is always set to the slot. |
 | Workflow prompt | built-in | See below. |
 | Desktop notifications | on | Issue done, queue empty, no provider available. |
 | Full-auto confirmation | not given | Asked before the first Play; **Revoke** to be asked again. |
+
+### Templates
+
+A template is a set of environment variables for a kind of project. Pick one under **Template** in the Pilot settings; it fills the environment variables, where you can still edit them.
+
+| Template | Sets | Why |
+|---|---|---|
+| Rust | `CARGO_TARGET_DIR={project}/target/pilot-{slot}` | Cargo locks its build folder: one folder per slot lets parallel runs build at the same time and keeps each slot's build cache between issues. Each slot folder can take several GB. |
+| Node / TypeScript | nothing | `node_modules` lives in each worktree. |
+| Python | nothing | Virtual environments live in each worktree. |
+| Go | nothing | Go's build cache handles parallel builds. |
+| Empty | nothing | |
+
+- **First open.** When a project's Pilot settings are created, the template is chosen from the project folder (`Cargo.toml` → Rust, `go.mod` → Go, `pyproject.toml`/`requirements.txt`/`setup.py` → Python, `package.json` → Node / TypeScript). After that only you change it.
+- **Your own templates.** Edit the variables and the template shows as "Rust (modified)". **Save as template…** stores them under a new name; your templates are available in every project. Your own templates can be updated, renamed, and deleted; the built-in ones cannot be changed.
+- **Updates.** As long as you have not edited the variables a template set, the project follows that template: when CresoEdit ships a better built-in template, or you update your own, the project picks it up the next time the Pilot settings load. Edited variables are never touched.
+- **Existing projects.** A project without variables gets the detected template once. A project that still has the old recommendation `CARGO_TARGET_DIR={project}/target` switches to the Rust template; its first run after the switch builds from scratch once.
 
 ### Workflow prompt
 
@@ -184,11 +219,13 @@ Nothing is written into your repository. Per project, CresoEdit keeps a folder u
 | `github.json` | Remembered merge method of the PR view. |
 | `worktrees/`, `pr-worktrees/` | Temporary worktrees of running issues and of "Fix and merge" chats. |
 
+Your own templates are shared by all projects, in `templates.json` directly in the `pilot/` folder.
+
 ### Remote Companion
 
 The Companion has a **Pilot** tab per workspace. It shows:
 - the Pilot's state,
-- the current issue with phase, agent, and elapsed time, plus **Open chat**,
+- every running issue with its step, slot, agent, and elapsed time, plus **Open chat** and **Stop** for that issue,
 - the queue and the last results with GitHub links (archived results are left out),
 - the manual test list, read-only.
 

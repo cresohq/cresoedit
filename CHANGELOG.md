@@ -10,6 +10,9 @@ announcement start with these bullets.
 
 ### Features
 
+- Creso Pilot can work on up to four issues at the same time: set **Parallel issues** in the Pilot settings (default 1). Each running issue shows its own card with a **Stop** button, also in the Remote Companion. Runs merge one after another, and a run whose merge conflicts with work merged in the meantime resolves it in its own chat before it gives up.
+- Pilot providers have a **Priority**: providers with the same number share the work, a higher number is only used once the lower ones hit their usage limit. A limit one run hits now counts for every run of the project. Existing provider lists keep their order.
+- Pilot **Templates** set the environment for a kind of project: the Rust template gives every parallel run its own Cargo build folder, so runs do not wait for each other's builds. The template is chosen from the project folder the first time, you can save your own templates for all projects, and untouched settings follow template updates. `{slot}` and `CRESO_PILOT_SLOT` are available in the environment variables.
 - Click a context chip in the agent chat (a long paste, an editor or terminal selection, or an image) to see what it contains: a read-only preview with its source, line count, the full text, and a Copy button, in the composer, in queued messages, and in sent messages.
 - Run Codex, OpenCode, and Claude Code chats on local models from Ollama: turn on **Ollama** under Settings → Agents → Local models (off by default, host editable), then pick the new **Ollama** account in a chat. Its model picker lists the models installed in Ollama, it shows no cloud usage limits, and it tells you when Ollama is not running or has no models. Your agents' own configuration files stay untouched.
 
