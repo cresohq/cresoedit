@@ -11,7 +11,7 @@ use gpui_kit::component::{
 };
 use gpui_kit::{
     App, ClipboardItem, Div, Entity, InteractiveElement as _, ParentElement, Styled, Window, div,
-    px,
+    rems,
 };
 
 type OpenLink = Arc<dyn Fn(&str, &mut Window, &mut App) + Send + Sync>;
@@ -113,7 +113,9 @@ fn code_block_copy_actions(
         row = row.child(
             div()
                 .text_xs()
-                .line_height(px(16.))
+                // As tall as the `xsmall` Copy button, so the row stays one
+                // control high at every zoom and clear of the first code line.
+                .line_height(rems(1.25))
                 .text_color(muted)
                 .child(lang),
         );

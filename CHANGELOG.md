@@ -20,6 +20,7 @@ announcement start with these bullets.
 - Turning on inline Git blame in Settings or in another window now shows blame in tabs that are already open, without reopening them.
 - An agent PR review in one project can no longer be posted to another project's pull request when both projects' chats happen to get the same internal id; Creso Pilot and routine runs in different projects no longer pick up each other's turn ends either.
 - The Remote Companion no longer reports "Agent finished turn" while the agent still has background tasks running or a wake-up pending.
+- The language label and Copy button of code blocks in agent chats and Creso Pilot no longer cover the end of the first code line, at every interface zoom.
 
 ## 3.5.0
 
