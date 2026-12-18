@@ -4,11 +4,12 @@
 use creso_agents::ProviderId;
 use creso_git::GitRepo;
 use creso_pilot::{EnvVar, PilotProvider, PilotSettings, provider_block_reason};
-use gpui_kit::component::input::TextareaState;
-use gpui_kit::{App, AppContext as _, Context, Entity, Window};
+use gpui_kit::component::input::{InputEvent, TextareaState};
+use gpui_kit::{App, AppContext as _, Context, Entity, Subscription, Window};
 
 use super::ModelCatalog;
 use super::choices::base_branch_choices;
+use super::settings_templates::TemplateFormState;
 use super::view::PilotView;
 use crate::WindowAction;
 use crate::automation;
@@ -21,6 +22,10 @@ pub(crate) struct SettingsForm {
     pub(super) env: Entity<TextareaState>,
     /// Base branch choices, loaded in the background when the form opens (`None` = loading).
     pub(super) branches: Option<Vec<String>>,
+    /// Template select state.
+    pub(super) template: TemplateFormState,
+    /// Keeps `draft.env` in step with the variables field (for the template's "modified" state).
+    _env_change: Subscription,
 }
 
 fn merge_form(mut live: PilotSettings, old: &PilotSettings, draft: PilotSettings) -> PilotSettings {
@@ -39,8 +44,13 @@ fn merge_form(mut live: PilotSettings, old: &PilotSettings, draft: PilotSettings
     if draft.retry_minutes != old.retry_minutes {
         live.retry_minutes = draft.retry_minutes;
     }
-    if draft.env != old.env {
+    // The variables and the template they came from are saved together.
+    if draft.env != old.env || draft.template != old.template {
         live.env = draft.env;
+        live.template = draft.template;
+    }
+    if draft.max_parallel != old.max_parallel {
+        live.max_parallel = draft.max_parallel;
     }
     if draft.notifications != old.notifications {
         live.notifications = draft.notifications;
@@ -70,20 +80,35 @@ fn stale_form_cannot_grant_consent() {
 }
 
 impl SettingsForm {
-    fn new(settings: PilotSettings, window: &mut Window, cx: &mut App) -> Self {
+    fn new(settings: PilotSettings, window: &mut Window, cx: &mut Context<'_, PilotView>) -> Self {
         let env = cx.new(|cx| {
             TextareaState::new(window, cx)
                 .auto_grow(2, 6)
-                .placeholder("CARGO_TARGET_DIR={project}/target")
+                .placeholder("CARGO_TARGET_DIR={project}/target/pilot-{slot}")
         });
         env.update(cx, |s, cx| {
             s.set_value(EnvVar::format_lines(&settings.env), window, cx);
+        });
+        let env_change = cx.subscribe_in(&env, window, |view, env, event: &InputEvent, _, cx| {
+            if matches!(event, InputEvent::Change) {
+                let vars = EnvVar::parse_lines(&env.read(cx).value());
+                view.edit_draft(
+                    |form| {
+                        if form.draft.env != vars {
+                            form.draft.env = vars;
+                        }
+                    },
+                    cx,
+                );
+            }
         });
         Self {
             original: settings.clone(),
             draft: settings,
             env,
             branches: None,
+            template: TemplateFormState::new(cx),
+            _env_change: env_change,
         }
     }
 
@@ -179,7 +204,14 @@ impl PilotView {
     pub(super) fn add_provider(&mut self, provider: ProviderId, cx: &mut Context<'_, Self>) {
         ModelCatalog::ensure(provider, cx);
         self.edit_draft(
-            |form| form.draft.providers.push(PilotProvider::new(provider)),
+            |form| {
+                // A new entry joins the lowest-priority group (a fallback by default).
+                let priority = form.draft.next_priority();
+                form.draft.providers.push(PilotProvider {
+                    priority,
+                    ..PilotProvider::new(provider)
+                });
+            },
             cx,
         );
     }
