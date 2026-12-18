@@ -12,10 +12,14 @@ announcement start with these bullets.
 
 - MCP tool calls in the agent chat now show which server and tool they called, for example "GitHub · list issues", marked with a plug icon, instead of a raw name like `mcp__github__list_issues`. Expanding the call shows its arguments (as readable key: value lines or formatted JSON) and its result, or the error message when it failed. Works for Claude and Codex chats.
 - Add your own MCP servers for agent chats under Settings → Agents → MCP servers: a name, a command (like `npx @modelcontextprotocol/server-postgres`), arguments, and environment variables, for all projects or just one. Secret variables are stored outside `config.toml` and never shown in logs or chats. New chats get the enabled servers together with those from extensions; a server named like an extension's server replaces it.
+- Right-clicking a changed file in the Git panel now offers **Copy Path**, **Copy Relative Path**, and **Reveal in Finder** (**Show in File Manager** on Linux), like the Explorer; with several files selected, the copy items copy one path per line. Editor tabs get **Reveal in Finder** next to their copy items.
 - Creso Pilot deletes the issue branch on the remote after merging it into the base branch, so merged `pilot/…` branches no longer pile up. Turn it off with **Delete remote branch after merge** in the Pilot settings.
 
 ### Fixes
 
+- **Copy** on a code block in the Remote Companion now copies the code on the phone also when the Companion is opened over plain `http://` (local Wi-Fi or a Tailscale IP) instead of showing **Failed**.
+- The Git panel's **More Actions** (`···`) menu opens at the top again, with Sync and Pull in view, instead of jumping down to an enabled setting such as Inline Git Blame.
+- Clicking Commit in the Git panel now disables the button and shows a spinner right away, also while the commit waits for another Git job ("Waiting to commit…"). Clicking again or using another commit action for the same repository no longer queues a second commit, and Commit & Push or Commit & Sync runs the push or sync only once. A failed commit keeps your message so you can try again.
 - Switching to another project no longer ends an agent's running background tasks or its scheduled wake-up: the project stays reachable in the Remote Companion until that work is done or the wake-up has passed.
 - Typing an `@symbol` filter in Quick Open no longer stutters in large files: it reuses the symbols the editor already found in the background (the same list the Outline shows) instead of reading the whole file again on every keystroke.
 - Turning on inline Git blame in Settings or in another window now shows blame in tabs that are already open, without reopening them.

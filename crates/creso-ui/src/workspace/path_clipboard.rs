@@ -1,13 +1,29 @@
-//! Copy absolute / project-relative paths from Explorer and editor tab context menus, and
-//! `path:line` locations from the editor gutter.
+//! Copy absolute / project-relative paths and Reveal in Finder from the Explorer, editor tab,
+//! and Git Changes context menus, and `path:line` locations from the editor gutter.
 
 use std::path::{Path, PathBuf};
 
 use creso_core::{Document, DocumentId};
+use gpui_kit::component::native_menu::NativeMenu;
 use gpui_kit::{Action, ClipboardItem, Context, Window};
 
 use super::CresoWorkspace;
-use crate::actions::{CopyAbsolutePath, CopyRelativePath};
+use crate::actions::{CopyAbsolutePath, CopyRelativePath, SidebarRevealInFinder};
+
+/// Menu label for showing an entry in the system file manager.
+const REVEAL_LABEL: &str = if cfg!(target_os = "macos") {
+    "Reveal in Finder"
+} else {
+    "Show in File Manager"
+};
+
+/// Appends Copy Path, Copy Relative Path, and Reveal in Finder / Show in File Manager, acting on
+/// the targets set with [`CresoWorkspace::set_path_menu_targets`].
+pub(crate) fn add_path_items(menu: NativeMenu) -> NativeMenu {
+    menu.menu("Copy Path", Box::new(CopyAbsolutePath))
+        .menu("Copy Relative Path", Box::new(CopyRelativePath))
+        .menu(REVEAL_LABEL, Box::new(SidebarRevealInFinder))
+}
 
 /// Copies the location of a gutter line (`path:line`) of an open document.
 #[derive(Action, Clone, Debug, PartialEq, Eq)]
@@ -95,11 +111,14 @@ fn join_path_texts(texts: impl IntoIterator<Item = String>) -> String {
 }
 
 impl CresoWorkspace {
-    pub(crate) fn set_path_copy_targets(&mut self, paths: Vec<PathBuf>) {
+    /// Sets the files the path items of a context menu act on: `paths` for Copy Path and Copy
+    /// Relative Path, `reveal` for Reveal in Finder.
+    pub(crate) fn set_path_menu_targets(&mut self, paths: Vec<PathBuf>, reveal: Option<PathBuf>) {
         self.explorer.path_copy_targets = paths;
+        self.explorer.reveal_target = reveal;
     }
 
-    /// First file targeted by the latest Explorer or tab context menu.
+    /// First file targeted by the latest Explorer, tab, or Git Changes context menu.
     pub(crate) fn context_menu_path(&self) -> Option<PathBuf> {
         self.explorer.path_copy_targets.first().cloned()
     }
@@ -155,6 +174,17 @@ impl CresoWorkspace {
             format!("Copied {count} paths")
         });
         cx.notify();
+    }
+
+    pub(in crate::workspace) fn on_reveal_in_finder(
+        &mut self,
+        _: &SidebarRevealInFinder,
+        _window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if let Some(path) = &self.explorer.reveal_target {
+            cx.reveal_path(path);
+        }
     }
 
     pub(in crate::workspace) fn on_copy_path_with_line(

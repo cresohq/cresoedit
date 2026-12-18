@@ -19,8 +19,8 @@ use crate::git_panel::{
 use crate::modals::ActiveModal;
 
 use super::{
-    ExplorerPrompt, ProjectSearchInputs, SidebarUndoOp, explorer, git_ops, git_queue, git_worktree,
-    input_history, search,
+    ExplorerPrompt, ProjectSearchInputs, SidebarUndoOp, explorer, git_ops, git_pending_commit,
+    git_queue, git_worktree, input_history, search,
 };
 
 /// Monotonic request counter that drops stale async Git diff results when a newer diff is
@@ -59,6 +59,8 @@ pub(crate) struct GitWorkspaceState {
     pub(crate) submodules: Vec<crate::git_panel::submodules::SubmoduleGitState>,
     pub(crate) worktree: git_worktree::GitWorktreeState,
     pub(crate) queue: git_queue::GitOpQueue<git_ops::GitQueuedJob>,
+    /// Commits submitted per repository that are still queued or running.
+    pub(crate) pending_commits: git_pending_commit::PendingCommits,
     pub(crate) operation_status: Option<GitOperationStatus>,
     /// Cancels the running network operation (push, pull, fetch, sync, publish), if any.
     pub(crate) remote_cancel: Option<creso_git::GitCancelToken>,
@@ -98,6 +100,7 @@ impl GitWorkspaceState {
             submodules: Vec::new(),
             worktree: git_worktree::GitWorktreeState::default(),
             queue: git_queue::GitOpQueue::default(),
+            pending_commits: git_pending_commit::PendingCommits::default(),
             operation_status: None,
             remote_cancel: None,
             identity: None,
@@ -144,6 +147,7 @@ impl GitWorkspaceState {
         self.context_menu_repo = None;
         self.collapse = GitPanelCollapseState::default();
         self.queue.clear();
+        self.pending_commits.clear();
         self.diff_request.invalidate();
         self.operation_status = None;
         self.cancel_remote_operation();
@@ -195,6 +199,8 @@ pub(crate) struct ExplorerWorkspaceState {
     pub(super) file_clipboard: Vec<PathBuf>,
     /// Paths targeted by the latest Explorer / tab context menu for Copy Path actions.
     pub(super) path_copy_targets: Vec<PathBuf>,
+    /// File shown in the system file manager by Reveal in Finder from the latest context menu.
+    pub(super) reveal_target: Option<PathBuf>,
     /// Working directory for the latest Open in External/Integrated Terminal action.
     pub(super) launch_terminal_cwd: Option<PathBuf>,
     pub(super) undo_stack: Vec<SidebarUndoOp>,

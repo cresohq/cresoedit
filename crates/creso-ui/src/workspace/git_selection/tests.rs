@@ -4,9 +4,9 @@ use std::path::PathBuf;
 use creso_git::{FileChangeKind, RepoSummary, StatusEntry};
 
 use super::{
-    optimistically_stage_all, optimistically_stage_paths, optimistically_unstage_all,
-    optimistically_unstage_paths, ordered_git_keys, resolve_git_row_action_targets,
-    resolve_git_unstage_row_paths, select_git_key_range,
+    git_key_absolute_paths, optimistically_stage_all, optimistically_stage_paths,
+    optimistically_unstage_all, optimistically_unstage_paths, ordered_git_keys,
+    resolve_git_row_action_targets, resolve_git_unstage_row_paths, select_git_key_range,
 };
 use crate::git_panel::{ChangeBucket, GitChangeKey};
 
@@ -382,5 +382,49 @@ fn optimistic_unstage_restores_rename_source_as_deleted_and_keeps_copy_source_st
             entry("b c.txt", FileChangeKind::Untracked),
             entry("copy.txt", FileChangeKind::Untracked),
         ]
+    );
+}
+
+#[test]
+fn copy_targets_join_single_key_onto_repo_root() {
+    let root = PathBuf::from("/repo");
+    let keys = [key("src/lib.rs", ChangeBucket::Unstaged)];
+    assert_eq!(
+        git_key_absolute_paths(&root, &keys),
+        vec![PathBuf::from("/repo/src/lib.rs")]
+    );
+}
+
+#[test]
+fn copy_targets_sort_and_dedup_multi_select() {
+    let root = PathBuf::from("/repo");
+    let selected = HashSet::from([
+        key("b.rs", ChangeBucket::Untracked),
+        key("a/x.rs", ChangeBucket::Staged),
+        key("a/x.rs", ChangeBucket::Unstaged),
+        key("c.rs", ChangeBucket::Conflicted),
+    ]);
+    assert_eq!(
+        git_key_absolute_paths(&root, &selected),
+        vec![
+            PathBuf::from("/repo/a/x.rs"),
+            PathBuf::from("/repo/b.rs"),
+            PathBuf::from("/repo/c.rs"),
+        ]
+    );
+}
+
+#[test]
+fn copy_targets_use_the_current_path_of_a_renamed_entry() {
+    let root = PathBuf::from("/repo");
+    let mut summary = empty_summary();
+    summary.staged.push(StatusEntry {
+        original_path: Some(String::from("old/name.rs")),
+        ..entry("new/name.rs", FileChangeKind::Renamed)
+    });
+    let keys = ordered_git_keys(&summary);
+    assert_eq!(
+        git_key_absolute_paths(&root, &keys),
+        vec![PathBuf::from("/repo/new/name.rs")]
     );
 }

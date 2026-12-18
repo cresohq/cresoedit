@@ -2,22 +2,14 @@ use super::super::ExplorerPromptKind;
 use super::super::external_terminal::terminal_cwd_for_entry;
 use super::CresoWorkspace;
 use crate::actions::{
-    CopyAbsolutePath, CopyRelativePath, OpenExternalTerminal, OpenIntegratedTerminal,
-    ShowLocalHistory, SidebarCopySelected, SidebarDeleteSelected, SidebarDuplicateSelected,
-    SidebarNewFile, SidebarNewFolder, SidebarPasteFiles, SidebarRenameSelected,
-    SidebarRevealInFinder,
+    OpenExternalTerminal, OpenIntegratedTerminal, ShowLocalHistory, SidebarCopySelected,
+    SidebarDeleteSelected, SidebarDuplicateSelected, SidebarNewFile, SidebarNewFolder,
+    SidebarPasteFiles, SidebarRenameSelected,
 };
 use creso_extensions::addons::command_menus::MenuLocation;
 use gpui_kit::component::native_menu::NativeMenu;
 use gpui_kit::{Context, Pixels, Point, Window};
 use std::path::Path;
-
-/// Menu label for showing an entry in the system file manager.
-const REVEAL_LABEL: &str = if cfg!(target_os = "macos") {
-    "Reveal in Finder"
-} else {
-    "Show in File Manager"
-};
 
 impl CresoWorkspace {
     pub(crate) fn open_sidebar_context_menu(
@@ -34,7 +26,10 @@ impl CresoWorkspace {
             self.explorer.selection_anchor = Some(path.to_path_buf());
         }
         self.explorer.focused_tree_path = Some(path.to_path_buf());
-        self.set_path_copy_targets(self.collect_selected_sidebar_paths());
+        self.set_path_menu_targets(
+            self.collect_selected_sidebar_paths(),
+            Some(path.to_path_buf()),
+        );
         self.set_launch_terminal_cwd(terminal_cwd_for_entry(
             path,
             self.explorer_path_is_dir(path),
@@ -87,11 +82,7 @@ impl CresoWorkspace {
                 self.explorer_path_is_dir(path),
             );
         }
-        menu = menu
-            .separator()
-            .menu("Copy Path", Box::new(CopyAbsolutePath))
-            .menu("Copy Relative Path", Box::new(CopyRelativePath))
-            .menu(REVEAL_LABEL, Box::new(SidebarRevealInFinder))
+        menu = super::super::path_clipboard::add_path_items(menu.separator())
             .separator()
             .menu(
                 "Open in Integrated Terminal",
@@ -121,17 +112,5 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         self.request_delete_selected_entries(window, cx);
-    }
-
-    pub(in crate::workspace) fn on_sidebar_reveal_in_finder(
-        &mut self,
-        _: &SidebarRevealInFinder,
-        _window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        let Some(path) = self.explorer.focused_tree_path.clone() else {
-            return;
-        };
-        cx.reveal_path(&path);
     }
 }

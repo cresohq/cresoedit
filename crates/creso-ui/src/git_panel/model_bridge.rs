@@ -4,6 +4,7 @@ use super::GitOperationStatus;
 use super::model::{ActiveDiffKey, GitPanelModel, GitRepoModel, root_repo_title};
 use super::submodules::submodule_has_panel_activity;
 use crate::workspace::CresoWorkspace;
+use crate::workspace::git_pending_commit::panel_status;
 
 pub(crate) fn git_panel_model(ws: &CresoWorkspace) -> GitPanelModel {
     let git = &ws.git;
@@ -40,7 +41,10 @@ fn repos_from_workspace(ws: &CresoWorkspace) -> Vec<GitRepoModel> {
         section: git.section,
         collapse: git.collapse,
         commit_input: git.commit_input.clone(),
-        operation_status: git.operation_status.clone(),
+        operation_status: panel_status(
+            git.operation_status.as_ref(),
+            ws.git_commit_pending(root_repo.root()),
+        ),
         selected: git.selected.clone(),
         pending_discard: git.pending_discard.clone(),
         repo_key: ROOT_REPO_KEY.to_owned(),
@@ -50,8 +54,11 @@ fn repos_from_workspace(ws: &CresoWorkspace) -> Vec<GitRepoModel> {
         shown_without_draft: true,
     });
     for (idx, sub) in git.submodules.iter().enumerate() {
-        let operation_notice = sub
-            .operation_status
+        let operation_status = panel_status(
+            sub.operation_status.as_ref(),
+            ws.git_commit_pending(sub.repo.root()),
+        );
+        let operation_notice = operation_status
             .as_ref()
             .and_then(GitOperationStatus::panel_notice)
             .is_some();
@@ -63,7 +70,7 @@ fn repos_from_workspace(ws: &CresoWorkspace) -> Vec<GitRepoModel> {
             section: sub.section,
             collapse: sub.collapse,
             commit_input: sub.commit_input.clone(),
-            operation_status: sub.operation_status.clone(),
+            operation_status,
             selected: sub.selected.clone(),
             pending_discard: sub.pending_discard.clone(),
             repo_key: sub.rel_path.clone(),

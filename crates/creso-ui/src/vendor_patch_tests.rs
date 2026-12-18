@@ -6,7 +6,8 @@
 //! buttons still stay dismissed after a press until the pointer leaves. `scroll_state` covers
 //! the scroll state of a list inside a cached view, `gutter_menu` the gutter right-click of
 //! `vendor/gpui-base`, `highlighter_timeout` Tree-sitter parser recovery after a timed-out
-//! synchronous parse in `vendor/gpui-component`, and `native_menu_pointer` the pointer that a
+//! synchronous parse in `vendor/gpui-component`, `menu_scroll` whether a popup menu opens on its
+//! checked item, and `native_menu_pointer` the pointer that a
 //! native menu re-reads when it closes.
 #![expect(
     clippy::panic,
@@ -17,6 +18,7 @@ mod editor_upgrade;
 mod focus_retained;
 mod gutter_menu;
 mod highlighter_timeout;
+mod menu_scroll;
 mod native_menu_pointer;
 mod scroll_state;
 
