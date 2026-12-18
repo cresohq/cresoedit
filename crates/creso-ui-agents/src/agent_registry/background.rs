@@ -50,6 +50,52 @@ impl AgentRegistry {
             // whose own end then fires the watcher.
             Self::schedule_settled_check(canonical_cwd.to_path_buf(), local_id, cx);
         }
+        Self::schedule_wakeup_eviction_recheck(canonical_cwd, cx);
+    }
+
+    /// A workspace no window shows stays loaded while a wake-up is pending. Checks it for
+    /// eviction again once the wake-up has expired without starting a turn (a turn that does
+    /// start ends with its own check). Does nothing while a window shows the workspace, no
+    /// wake-up is pending, or a recheck is already scheduled.
+    pub(super) fn schedule_wakeup_eviction_recheck(canonical_cwd: &Path, cx: &mut App) {
+        let deadline = cx.try_global::<Self>().and_then(|reg| {
+            let rt = reg.workspaces.get(canonical_cwd)?;
+            if rt.eviction_recheck_at.is_some() {
+                return None;
+            }
+            rt.wakeup_eviction_deadline(SystemTime::now())
+        });
+        let Some(deadline) = deadline else {
+            return;
+        };
+        cx.update_global::<Self, _>(|reg, _| {
+            if let Some(rt) = reg.workspaces.get_mut(canonical_cwd) {
+                rt.eviction_recheck_at = Some(deadline);
+            }
+        });
+        let delay = deadline
+            .duration_since(SystemTime::now())
+            .unwrap_or_default();
+        let canonical_cwd = canonical_cwd.to_path_buf();
+        cx.spawn(async move |cx| {
+            cx.background_executor().timer(delay).await;
+            cx.update(|cx| {
+                let still_loaded = cx.update_global::<Self, _>(|reg, _| {
+                    let Some(rt) = reg.workspaces.get_mut(&canonical_cwd) else {
+                        return false;
+                    };
+                    if rt.eviction_recheck_at != Some(deadline) {
+                        return false;
+                    }
+                    rt.eviction_recheck_at = None;
+                    true
+                });
+                if still_loaded {
+                    Self::evict_if_unused(&canonical_cwd, cx);
+                }
+            });
+        })
+        .detach();
     }
 
     /// After the auto-park delay: report the turn's end to a waiting watcher, then park.

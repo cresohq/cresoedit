@@ -615,11 +615,12 @@ impl AgentRegistry {
     }
 
     /// Flushes and removes a workspace runtime if it is neither pinned, open in a window, nor
-    /// running active work.
+    /// running active or background work.
     pub fn evict_if_unused(canonical_cwd: &Path, cx: &mut App) {
         if !cx.has_global::<Self>() {
             return;
         }
+        Self::schedule_wakeup_eviction_recheck(canonical_cwd, cx);
         cx.update_global::<Self, _>(|reg, cx| {
             let should_evict = reg
                 .workspaces

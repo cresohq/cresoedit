@@ -64,6 +64,64 @@ fn background_work_keeps_a_windowless_workspace_in_the_companion()
     });
     assert!(rt.has_background_work());
     assert!(rt.shows_without_window());
+    // Switching away must not close the CLI that runs the task.
+    assert!(!rt.should_evict());
+
+    let session = rt.sessions.first_mut().ok_or("missing session")?;
+    session.background.apply_task(creso_agents::BackgroundTask {
+        id: String::from("t1"),
+        name: String::from("sleep 60"),
+        kind: String::from("shell"),
+        description: String::from("sleep 60"),
+        can_stop: true,
+        state: creso_agents::BackgroundTaskState::Completed,
+        output_file: None,
+    });
+    assert!(!rt.has_background_work());
+    assert!(rt.should_evict());
+    Ok(())
+}
+
+#[test]
+fn a_pending_wakeup_keeps_a_windowless_workspace_until_it_expires()
+-> Result<(), Box<dyn std::error::Error>> {
+    use creso_agents::{ScheduledWakeup, WAKEUP_GRACE, WakeupChange};
+    use std::time::{Duration, SystemTime};
+
+    let cwd = PathBuf::from("/nonexistent/creso-wakeup");
+    let mut rt = WorkspaceAgentRuntime::new(&cwd, false);
+    rt.load_state = StoreLoadState::Loaded;
+    rt.sessions.push(make_session(1, "claude-1", &cwd));
+    let now = SystemTime::now();
+    assert_eq!(rt.wakeup_eviction_deadline(now), None);
+
+    let at = now
+        .checked_add(Duration::from_secs(300))
+        .ok_or("time overflow")?;
+    let session = rt.sessions.first_mut().ok_or("missing session")?;
+    session
+        .background
+        .apply_wakeup(WakeupChange::Scheduled(ScheduledWakeup {
+            at,
+            reason: String::from("check CI"),
+        }));
+    assert!(!rt.should_evict());
+    let expiry = at.checked_add(WAKEUP_GRACE).ok_or("time overflow")?;
+    assert_eq!(rt.wakeup_eviction_deadline(now), Some(expiry));
+
+    // An open window or a pin keeps the workspace anyway: no recheck needed.
+    rt.attached_windows.insert(7);
+    assert_eq!(rt.wakeup_eviction_deadline(now), None);
+    rt.attached_windows.clear();
+    rt.pinned_for_remote = true;
+    assert_eq!(rt.wakeup_eviction_deadline(now), None);
+    rt.pinned_for_remote = false;
+
+    // Once the wake-up has expired, nothing keeps the workspace loaded.
+    assert_eq!(rt.wakeup_eviction_deadline(expiry), None);
+    let session = rt.sessions.first_mut().ok_or("missing session")?;
+    session.background.apply_wakeup(WakeupChange::Cancelled);
+    assert!(rt.should_evict());
     Ok(())
 }
 
