@@ -74,6 +74,9 @@ pub enum TemplateOp {
 pub struct UserTemplates {
     /// Templates in the order they were saved.
     pub templates: Vec<EnvTemplate>,
+    /// Number of the newest template id. Only grows, so the id of a deleted template is never
+    /// given to a new one (a project still linked to it would otherwise pick up its variables).
+    pub next_seq: u64,
 }
 
 impl UserTemplates {
@@ -183,8 +186,8 @@ impl UserTemplates {
         Ok(name.to_owned())
     }
 
-    /// A new unique id from `name`, e.g. `user-my-rust`.
-    fn new_id(&self, name: &str) -> String {
+    /// A new id from `name` that was never used before, e.g. `user-my-rust-3`.
+    fn new_id(&mut self, name: &str) -> String {
         let mut slug = String::new();
         for c in name.chars() {
             if c.is_ascii_alphanumeric() {
@@ -198,15 +201,16 @@ impl UserTemplates {
             "{USER_ID_PREFIX}{}",
             if slug.is_empty() { "template" } else { slug }
         );
-        let taken = |id: &str| self.templates.iter().any(|template| template.id == id);
-        if !taken(&base) {
-            return base;
+        let mut id = String::new();
+        // Ids from older files may already use a number: at most `len` of them are taken.
+        for _ in 0..=self.templates.len() {
+            self.next_seq = self.next_seq.saturating_add(1);
+            id = format!("{base}-{}", self.next_seq);
+            if !self.templates.iter().any(|template| template.id == id) {
+                break;
+            }
         }
-        // At most `len` ids are taken, so one of the first `len + 1` suffixes is free.
-        (2..=self.templates.len().saturating_add(2))
-            .map(|n| format!("{base}-{n}"))
-            .find(|id| !taken(id))
-            .unwrap_or(base)
+        id
     }
 }
 

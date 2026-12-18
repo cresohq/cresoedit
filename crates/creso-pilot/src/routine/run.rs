@@ -11,13 +11,16 @@ use crate::settings::PilotProvider;
 /// Longest slug taken from the routine name for branch names.
 const MAX_SLUG_CHARS: usize = 40;
 
-/// Providers a run tries in order: the routine's own entry, then the project's Pilot list.
+/// Providers a run tries in order: the routine's own entry, then the project's Pilot list by
+/// priority (list order within a priority).
 ///
 /// This is the same fallback as Creso Pilot. An entry with the same provider and account as an
 /// earlier one is left out: it would hit the same usage limit.
 pub fn provider_order(own: &PilotProvider, pilot: &[PilotProvider]) -> Vec<PilotProvider> {
     let mut out = vec![own.clone()];
-    for entry in pilot {
+    let mut by_priority: Vec<&PilotProvider> = pilot.iter().collect();
+    by_priority.sort_by_key(|entry| entry.priority);
+    for entry in by_priority {
         let same_account = out
             .iter()
             .any(|e| e.provider == entry.provider && e.profile_id == entry.profile_id);
@@ -127,6 +130,18 @@ mod tests {
             ]
         );
         assert_eq!(order.first(), Some(&own));
+        // The Pilot list is taken by priority, list order within a priority.
+        let prioritized = [
+            PilotProvider {
+                priority: 1,
+                ..entry(ProviderId::Codex, None, None)
+            },
+            entry(ProviderId::OpenCode, None, None),
+        ];
+        let first_fallback = provider_order(&own, &prioritized)
+            .get(1)
+            .map(|e| e.provider);
+        assert_eq!(first_fallback, Some(ProviderId::OpenCode));
     }
 
     #[test]

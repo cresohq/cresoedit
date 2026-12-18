@@ -161,7 +161,7 @@ impl PilotView {
 
     /// Per-issue thinking level; the levels shown are those of the provider tried first.
     fn issue_thinking_button(&self, number: u64, settings: &PilotSettings) -> impl IntoElement {
-        let first = settings.providers_for(number).into_iter().next();
+        let first = settings.first_provider_for(number);
         let pilot = self.pilot.downgrade();
         thinking_button(
             ("pilot-issue-thinking", number),

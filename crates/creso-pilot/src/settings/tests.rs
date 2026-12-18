@@ -124,13 +124,18 @@ fn old_provider_lists_get_their_position_as_priority() -> Result<(), serde_json:
     )?;
     let priorities: Vec<u8> = old.providers.iter().map(|p| p.priority).collect();
     assert_eq!(priorities, [0, 0, 2]);
+    // Sorted by priority, list order kept within a priority.
+    assert_eq!(
+        old.providers.get(1).map(|p| p.provider),
+        Some(ProviderId::Codex)
+    );
     assert_eq!(old.issue_overrides.get(&7).map(|p| p.priority), Some(0));
     // After a save the priorities are explicit and a reload keeps them.
     let json = serde_json::to_string(&old)?;
     assert!(json.contains("\"priority\":2"));
     let reloaded: PilotSettings = serde_json::from_str(&json)?;
     assert_eq!(reloaded, old);
-    assert_eq!(old.next_priority(), 2);
+    assert_eq!(old.next_priority(), 3);
     assert_eq!(PilotSettings::default().next_priority(), 0);
     Ok(())
 }

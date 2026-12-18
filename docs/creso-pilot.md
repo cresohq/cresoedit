@@ -125,7 +125,8 @@ Each entry in the provider list has an account, a model, a thinking level, and a
 - **Priority** (0 = highest) decides which providers are used. Providers with the same number are used side by side: a new run takes the one with the fewest running issues, and on a tie the one higher in the list. A provider with a higher number is used only when every provider with a lower number has hit its usage limit or is unavailable.
   - Example: Claude 0, Codex 0 → with two parallel issues, one runs on Claude and one on Codex.
   - Example: Claude 0, Codex 1 → every issue runs on Claude until Claude hits its usage limit; then Codex takes over until Claude's limit resets.
-  - Lists from before priorities existed keep their order: the first entry gets 0, the second 1, and so on. A newly added provider joins the lowest-priority group; change its number to use it side by side.
+  - Lists from before priorities existed keep their order: the first entry gets 0, the second 1, and so on. A newly added provider gets the next higher number, so it is a pure fallback; give it the same number as another provider to share the work.
+  - The list is shown in priority order. Changing a number moves the provider into that group; the ↑/↓ arrows reorder providers with the same priority, which decides who goes first on a tie.
 - If a provider fails (usage limit, not signed in, crash, protocol error), the next provider continues **the same issue** in the same worktree. It is told what happened and to keep the work done so far.
 - If no provider is available, the Pilot waits and tries again after the retry interval (5 minutes by default). When a provider reported when its usage limit resets, the Pilot waits until then instead.
 - From the queue you can give a single issue a different provider or model (**Default order ▾** next to the issue). That provider is tried first for that issue, whatever its priority.

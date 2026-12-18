@@ -21,7 +21,7 @@ fn sync(settings: &mut PilotSettings, user: &UserTemplates, first_open: bool) ->
         settings,
         &builtin_templates(),
         user,
-        TEMPLATE_NODE,
+        Some(TEMPLATE_NODE),
         first_open,
     )
 }
@@ -190,4 +190,44 @@ fn user_templates_are_followed_too() {
     };
     assert!(sync(&mut settings, &user, false));
     assert_eq!(settings.env, vec![var("X", "2")]);
+}
+
+#[test]
+fn a_project_linked_to_a_deleted_template_keeps_its_variables() -> Result<(), super::TemplateError>
+{
+    let mut user = UserTemplates::default();
+    let foo = |value: &str| super::TemplateOp::SaveAs {
+        name: String::from("Foo"),
+        env: vec![var("FOO", value)],
+    };
+    let first = user.apply(foo("old"))?.unwrap_or_default();
+    let mut settings = PilotSettings::default();
+    if let Some(template) = find_template(&builtin_templates(), &user, &first).cloned() {
+        apply_template(&mut settings, &template);
+    }
+    user.apply(super::TemplateOp::Delete { id: first })?;
+    // A new template with the same name gets another id: the project is not re-applied.
+    user.apply(foo("new"))?;
+    let before = settings.clone();
+    assert!(!sync(&mut settings, &user, false));
+    assert_eq!(settings, before);
+    assert_eq!(settings.env, vec![var("FOO", "old")]);
+    Ok(())
+}
+
+#[test]
+fn without_detection_new_and_empty_settings_stay_unlinked() {
+    let builtins = builtin_templates();
+    let user = UserTemplates::default();
+    let mut fresh = PilotSettings::default();
+    assert!(!sync_template(&mut fresh, &builtins, &user, None, true));
+    assert!(!sync_template(&mut fresh, &builtins, &user, None, false));
+    assert_eq!(fresh, PilotSettings::default());
+    // The old Cargo recommendation still moves to the Rust template.
+    let mut legacy = PilotSettings {
+        env: vec![var("CARGO_TARGET_DIR", "{project}/target")],
+        ..PilotSettings::default()
+    };
+    assert!(sync_template(&mut legacy, &builtins, &user, None, false));
+    assert_eq!(legacy.env, rust_env());
 }

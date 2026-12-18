@@ -91,13 +91,14 @@ struct StoredProvider {
 }
 
 /// Reads the provider list, giving entries without a priority their list position, so old
-/// files keep their strict fallback order.
+/// files keep their strict fallback order. The list is sorted by priority (stable), so its order
+/// is the order providers are tried in, also for hand-edited files.
 fn providers_with_priority<'de, D>(deserializer: D) -> Result<Vec<PilotProvider>, D::Error>
 where
     D: serde::Deserializer<'de>,
 {
     let stored = Vec::<StoredProvider>::deserialize(deserializer)?;
-    Ok(stored
+    let mut providers: Vec<PilotProvider> = stored
         .into_iter()
         .enumerate()
         .map(|(index, stored)| PilotProvider {
@@ -106,7 +107,9 @@ where
                 .unwrap_or_else(|| u8::try_from(index).unwrap_or(u8::MAX)),
             ..stored.entry
         })
-        .collect())
+        .collect();
+    providers.sort_by_key(|entry| entry.priority);
+    Ok(providers)
 }
 
 /// An environment variable set for every run (e.g. `CARGO_TARGET_DIR`).
@@ -263,10 +266,15 @@ impl PilotSettings {
         usize::from(self.max_parallel.clamp(1, MAX_PARALLEL))
     }
 
-    /// Priority for a provider the user adds: 0 for the first entry, else the highest priority
-    /// in the list, so a new entry joins the lowest-priority group (the user can change it).
+    /// Priority for a provider the user adds: 0 for the first entry, else one below the lowest
+    /// priority in the list, so a new entry is a pure fallback (the user can change it to share
+    /// the work with a group).
     pub fn next_priority(&self) -> u8 {
-        self.providers.iter().map(|p| p.priority).max().unwrap_or(0)
+        self.providers
+            .iter()
+            .map(|p| p.priority)
+            .max()
+            .map_or(0, |max| max.saturating_add(1))
     }
 
     /// Thinking level for running `issue` with `entry`, whose CLI reported the `known` options:
@@ -316,6 +324,8 @@ impl PilotSettings {
         out
     }
 }
+
+mod order;
 
 #[cfg(test)]
 mod tests;

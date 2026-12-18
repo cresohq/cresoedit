@@ -9,6 +9,7 @@ use gpui_kit::{App, AppContext as _, Context, Entity, Subscription, Window};
 
 use super::ModelCatalog;
 use super::choices::base_branch_choices;
+use super::settings_providers::MAX_PRIORITY;
 use super::settings_templates::TemplateFormState;
 use super::view::PilotView;
 use crate::WindowAction;
@@ -90,16 +91,16 @@ impl SettingsForm {
             s.set_value(EnvVar::format_lines(&settings.env), window, cx);
         });
         let env_change = cx.subscribe_in(&env, window, |view, env, event: &InputEvent, _, cx| {
-            if matches!(event, InputEvent::Change) {
-                let vars = EnvVar::parse_lines(&env.read(cx).value());
-                view.edit_draft(
-                    |form| {
-                        if form.draft.env != vars {
-                            form.draft.env = vars;
-                        }
-                    },
-                    cx,
-                );
+            if !matches!(event, InputEvent::Change) {
+                return;
+            }
+            let vars = EnvVar::parse_lines(&env.read(cx).value());
+            // Redraw only when the variables changed, not on every keystroke.
+            if let Some(form) = view.form.as_mut()
+                && form.draft.env != vars
+            {
+                form.draft.env = vars;
+                cx.notify();
             }
         });
         Self {
@@ -205,8 +206,8 @@ impl PilotView {
         ModelCatalog::ensure(provider, cx);
         self.edit_draft(
             |form| {
-                // A new entry joins the lowest-priority group (a fallback by default).
-                let priority = form.draft.next_priority();
+                // A new entry is a fallback: one below the lowest priority in the list.
+                let priority = form.draft.next_priority().min(MAX_PRIORITY);
                 form.draft.providers.push(PilotProvider {
                     priority,
                     ..PilotProvider::new(provider)
@@ -216,19 +217,11 @@ impl PilotView {
         );
     }
 
+    /// Moves an entry within its priority group (the list stays sorted by priority).
     pub(super) fn move_provider(&mut self, index: usize, up: bool, cx: &mut Context<'_, Self>) {
         self.edit_draft(
             |form| {
-                let other = if up {
-                    index.checked_sub(1)
-                } else {
-                    Some(index + 1)
-                };
-                if let Some(other) = other.filter(|o| *o < form.draft.providers.len())
-                    && index < form.draft.providers.len()
-                {
-                    form.draft.providers.swap(index, other);
-                }
+                form.draft.move_provider(index, up);
             },
             cx,
         );

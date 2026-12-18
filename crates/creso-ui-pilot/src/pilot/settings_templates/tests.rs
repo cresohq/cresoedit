@@ -25,7 +25,10 @@ fn own(id: &str, name: &str, env: Vec<EnvVar>) -> EnvTemplate {
 }
 
 fn user_with(templates: Vec<EnvTemplate>) -> UserTemplates {
-    UserTemplates { templates }
+    UserTemplates {
+        templates,
+        next_seq: 0,
+    }
 }
 
 #[test]

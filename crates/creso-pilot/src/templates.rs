@@ -151,18 +151,20 @@ pub fn template_label(
 /// - `first_open` (no settings file existed): applies `detected_id`.
 /// - No template yet: empty variables get `detected_id`; exactly the old recommendation
 ///   `CARGO_TARGET_DIR={project}/target` gets the Rust template; anything else stays custom.
+/// - `detected_id` is `None` when the project folder could not be listed (e.g. a remote
+///   project): the rules that need it do nothing, so detection can happen on a later load.
 /// - An unmodified template whose variables changed (an app update, or the user overwrote
 ///   their template) is applied again. Edited variables and deleted templates are left alone.
 pub fn sync_template(
     settings: &mut PilotSettings,
     builtins: &[EnvTemplate],
     user: &UserTemplates,
-    detected_id: &str,
+    detected_id: Option<&str>,
     first_open: bool,
 ) -> bool {
     let target = match &settings.template {
-        _ if first_open => Some(detected_id),
-        None if settings.env.is_empty() => Some(detected_id),
+        _ if first_open => detected_id,
+        None if settings.env.is_empty() => detected_id,
         None if is_legacy_rust_env(&settings.env) => Some(TEMPLATE_RUST),
         None => None,
         Some(applied) if applied.applied_env != settings.env => None,

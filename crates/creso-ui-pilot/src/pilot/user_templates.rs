@@ -71,6 +71,10 @@ impl PilotTemplates {
             let loaded = task.await;
             let _ = this.update(cx, |templates, cx| {
                 templates.loading = false;
+                // A change saved meanwhile already set the newer list: keep it.
+                if templates.user.is_some() {
+                    return;
+                }
                 match loaded {
                     Ok(user) => templates.user = Some(user),
                     Err(err) => {

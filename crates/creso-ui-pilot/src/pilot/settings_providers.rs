@@ -20,7 +20,7 @@ use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 use creso_ui_shared::view_helpers::muted;
 
 /// Highest priority number the stepper offers (0 is the highest priority).
-const MAX_PRIORITY: u8 = 9;
+pub(super) const MAX_PRIORITY: u8 = 9;
 
 /// The priority after one click on − (`up == false`) or + (`up == true`), kept in `0..=9`.
 pub(super) fn step_priority(current: u8, up: bool) -> u8 {
@@ -35,8 +35,9 @@ impl PilotView {
     pub(super) fn render_providers(form: &SettingsForm, cx: &Context<'_, Self>) -> Div {
         let theme = cx.theme();
         let count = form.draft.providers.len();
+        let draft_can_move = |index: usize, up: bool| form.draft.can_move_provider(index, up);
         let mut section = section("Providers", cx).child(muted(
-            "Priority 0 runs first. Same number: used side by side, one issue each. Higher number: used only when all lower ones hit a usage limit or are unavailable. If a provider fails, the next one continues the same issue; the list order breaks ties.",
+            "Priority 0 runs first. Same number: used side by side, one issue each. Higher number: used only when all lower ones hit a usage limit or are unavailable. If a provider fails, the next one continues the same issue. The list is shown in priority order; the arrows reorder providers with the same priority (the order breaks ties).",
             cx,
         ));
         if count == 0 {
@@ -85,8 +86,8 @@ impl PilotView {
                             .xsmall()
                             .ghost()
                             .label("↑")
-                            .tooltip("Try earlier")
-                            .disabled(index == 0)
+                            .tooltip("Try earlier (within the same priority)")
+                            .disabled(!draft_can_move(index, true))
                             .on_click(cx.listener(move |view, _, _, cx| {
                                 view.move_provider(index, true, cx);
                             })),
@@ -96,8 +97,8 @@ impl PilotView {
                             .xsmall()
                             .ghost()
                             .label("↓")
-                            .tooltip("Try later")
-                            .disabled(index + 1 >= count)
+                            .tooltip("Try later (within the same priority)")
+                            .disabled(!draft_can_move(index, false))
                             .on_click(cx.listener(move |view, _, _, cx| {
                                 view.move_provider(index, false, cx);
                             })),
@@ -123,8 +124,10 @@ impl PilotView {
             cx.listener(move |view: &mut Self, _: &gpui_kit::ClickEvent, _, cx| {
                 view.edit_draft(
                     |form| {
-                        if let Some(entry) = form.draft.providers.get_mut(index) {
-                            entry.priority = step_priority(entry.priority, up);
+                        // The entry moves into its new priority group (sorted list).
+                        if let Some(current) = form.draft.providers.get(index).map(|e| e.priority) {
+                            form.draft
+                                .set_provider_priority(index, step_priority(current, up));
                         }
                     },
                     cx,
