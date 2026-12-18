@@ -118,20 +118,17 @@ fn file_symbol_filter_ranks_exact_prefix_contains_and_container_matches() {
     let symbols = sample_symbols();
     assert_eq!(
         names(&filter_file_symbols(&symbols, "order", 14)),
-        [
-            "order",
-            "OrderService",
-            "OrderService",
-            "create_order",
-            "cancel"
-        ]
+        ["order", "OrderService", "create_order", "cancel"]
     );
     assert_eq!(
         names(&filter_file_symbols(&symbols, "  ", 2)),
         names(symbols.get(..2).unwrap_or_default())
     );
     assert_eq!(filter_file_symbols(&symbols, "order", 1).len(), 1);
-    assert!(filter_file_symbols(&symbols, "missing", 14).is_empty());
+    assert_eq!(
+        names(&filter_file_symbols(&symbols, "missing", 14)),
+        Vec::<&str>::new()
+    );
 }
 
 /// Regression test for #396: typing an `@` filter reuses the symbols the editor analysis
