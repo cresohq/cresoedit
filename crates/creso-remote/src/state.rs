@@ -656,8 +656,12 @@ fn build_notification_hint(
     }
 
     let prev = prev_chat?;
+    // A chat with background tasks or a pending wake-up is `Idle` but not finished.
+    let has_background_work = next_chat.summary.background_task_count > 0
+        || next_chat.summary.background_wakeup.is_some();
     if prev.summary.run_state == RemoteRunState::Working
         && next_chat.summary.run_state == RemoteRunState::Idle
+        && !has_background_work
     {
         return Some(ServerEvent::NotificationHint {
             workspace_id: ws_id.to_owned(),
