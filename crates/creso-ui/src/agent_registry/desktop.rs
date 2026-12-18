@@ -97,6 +97,7 @@ pub(crate) fn tick_desktop_clocks(cx: &mut App) {
 }
 
 pub(crate) fn reconcile_window_selections(
+    cwd: &Path,
     attached: &HashSet<u64>,
     visible_chat_ids: Vec<String>,
     cx: &mut App,
@@ -110,6 +111,7 @@ pub(crate) fn reconcile_window_selections(
         .filter(|w| attached.contains(&w.window_id.as_u64()))
         .map(|w| (w.handle, w.workspace.clone()))
         .collect();
+    let cwd = cwd.to_path_buf();
     // Same deferral as the desktop notification callback: avoid nested
     // `CresoWorkspace` updates if this runs during an existing lease.
     cx.defer(move |cx| {
@@ -119,6 +121,8 @@ pub(crate) fn reconcile_window_selections(
                 if let Some(ws) = weak_ws.upgrade() {
                     ws.update(cx, |this, cx| {
                         this.reconcile_active_chat_selection(&visible, window, cx);
+                        // A search started while the store loaded saw none of its chats.
+                        this.refresh_chat_search_if_attached(&cwd, cx);
                     });
                 }
             });

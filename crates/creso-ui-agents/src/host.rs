@@ -45,7 +45,9 @@ pub struct AgentHost {
     pub record_turn_activity: fn(TurnActivity, &Path, &mut App),
     pub notify_desktop_agents_batch: fn(&Path, DesktopUpdateBatch, &mut App),
     pub tick_desktop_clocks: fn(&mut App),
-    pub reconcile_window_selections: fn(&HashSet<u64>, Vec<String>, &mut App),
+    /// Runs once a project's chat store has loaded, for the windows attached to it: fixes
+    /// their chat selection and reruns an active chat search over the loaded chats.
+    pub reconcile_window_selections: fn(&Path, &HashSet<u64>, Vec<String>, &mut App),
     pub cli_notice: fn(bool, &str, &mut App),
     pub notify_all_windows: fn(&mut App),
     pub ephemeral_result: fn(u64, LocalSessionId, EphemeralResult, &mut App),

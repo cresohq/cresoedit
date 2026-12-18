@@ -151,7 +151,7 @@ impl AgentRegistry {
         if attached.is_empty() {
             return;
         }
-        (host.reconcile_window_selections)(&attached, visible_chat_ids, cx);
+        (host.reconcile_window_selections)(canonical_cwd, &attached, visible_chat_ids, cx);
     }
 }
 

@@ -3,9 +3,11 @@
 use std::sync::Arc;
 
 use creso_agents::{ChatMessage, ChatMessageRole};
+use creso_ui_agents::agent_registry::runtime::StoreLoadState;
+use creso_ui_agents::host::AgentHost;
 use gpui_kit::{App, BorrowAppContext as _, Context, Window};
 
-use crate::agent_panel::AgentPanelView;
+use crate::agent_panel::{AgentPanelView, AgentSessionState};
 use crate::agent_registry::AgentRegistry;
 
 impl AgentPanelView {
@@ -39,6 +41,46 @@ impl AgentPanelView {
                 }
             }
         });
+    }
+
+    /// Takes this project's chats out and marks its store as still loading, as right after
+    /// switching to a project whose chats are not read yet. Returns the chats taken out.
+    pub(crate) fn start_loading_chats_for_perf(
+        &self,
+        cx: &mut Context<'_, Self>,
+    ) -> Vec<AgentSessionState> {
+        let Some(cwd) = self.state.attached_cwd.clone() else {
+            return Vec::new();
+        };
+        cx.update_global::<AgentRegistry, _>(|registry, _| {
+            let runtime = registry.ensure_workspace_mut(&cwd, false);
+            runtime.load_state = StoreLoadState::Loading;
+            std::mem::take(&mut runtime.sessions)
+        })
+    }
+
+    /// Ends the load started by `start_loading_chats_for_perf`: puts the chats back and tells
+    /// the windows, as the registry does once a store has loaded. `false` without a host.
+    pub(crate) fn finish_loading_chats_for_perf(
+        &self,
+        sessions: Vec<AgentSessionState>,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        let (Some(cwd), Some(host)) = (self.state.attached_cwd.clone(), AgentHost::get(cx)) else {
+            return false;
+        };
+        let (attached, visible) = cx.update_global::<AgentRegistry, _>(|registry, _| {
+            let runtime = registry.ensure_workspace_mut(&cwd, false);
+            runtime.sessions = sessions;
+            runtime.load_state = StoreLoadState::Loaded;
+            let visible = runtime
+                .visible_sessions(&self.state.profiles)
+                .map(|session| session.chat_id.clone())
+                .collect();
+            (runtime.attached_windows.clone(), visible)
+        });
+        (host.reconcile_window_selections)(&cwd, &attached, visible, cx);
+        true
     }
 
     /// The text in the chat search field.

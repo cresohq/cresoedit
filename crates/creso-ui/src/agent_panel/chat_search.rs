@@ -9,9 +9,10 @@
 mod hits;
 #[cfg(all(test, not(target_os = "linux")))]
 mod perf_support;
+mod readiness;
 
 use std::fmt::Write as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use creso_agents::{ArchivedChat, ChatSearchQuery, ProviderId, Snippet};
@@ -26,6 +27,7 @@ use gpui_kit::{
 use jiff::ZonedDateTime;
 
 use self::hits::{ActiveChatSource, ChatSearchHit, search_active, search_archived};
+use self::readiness::Readiness;
 use super::AgentPanelView;
 use super::archive_preview::open_chat_search_hit;
 use crate::actions::DismissModal;
@@ -165,7 +167,8 @@ impl ChatSearchView {
             .min_w(px(0.0))
     }
 
-    /// Runs the current query again, for the chats of a newly attached project.
+    /// Runs the current query again, for the chats of a newly attached or just loaded project.
+    /// Does nothing while the field is empty.
     pub(super) fn refresh(&mut self, cx: &mut Context<'_, Self>) {
         if let Some(query) = ChatSearchQuery::parse(&self.query) {
             self.start(query, cx);
@@ -192,28 +195,18 @@ impl ChatSearchView {
         }
     }
 
-    /// Replaces any running search. Old hits stay until the new run starts after the pause.
+    /// Replaces any running search. Old hits stay until the new run starts after the pause; the
+    /// run reads the chats the panel shows at that moment.
     fn start(&mut self, query: ChatSearchQuery, cx: &mut Context<'_, Self>) {
-        let Some(sources) = self.collect_sources(cx) else {
-            self.task = None;
-            self.hits.clear();
-            self.status = SearchStatus::Done;
-            cx.notify();
-            return;
-        };
         if self.status != SearchStatus::Running {
             self.status = SearchStatus::Running;
             cx.notify();
         }
         self.task = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(DEBOUNCE).await;
-            let started = this.update(cx, |view, cx| {
-                view.hits.clear();
-                cx.notify();
-            });
-            if started.is_err() {
+            let Ok(Some(sources)) = this.update(cx, Self::begin_run) else {
                 return;
-            }
+            };
             let SearchSources {
                 cwd,
                 active,
@@ -224,7 +217,10 @@ impl ChatSearchView {
                 .background_executor()
                 .spawn(async move { search_active(&active_query, &active) })
                 .await;
-            if this.update(cx, |view, cx| view.push(found, cx)).is_err() {
+            if !this
+                .update(cx, |view, cx| view.push(&cwd, found, cx))
+                .unwrap_or(false)
+            {
                 return;
             }
             for batch in archived.chunks(ARCHIVE_BATCH) {
@@ -237,7 +233,10 @@ impl ChatSearchView {
                         })
                     })
                     .await;
-                if this.update(cx, |view, cx| view.push(found, cx)).is_err() {
+                if !this
+                    .update(cx, |view, cx| view.push(&cwd, found, cx))
+                    .unwrap_or(false)
+                {
                     return;
                 }
             }
@@ -246,6 +245,30 @@ impl ChatSearchView {
                 cx.notify();
             });
         }));
+    }
+
+    /// Clears the old hits when the pause ends and takes the chats to search, or `None` when
+    /// there are none to search yet.
+    fn begin_run(&mut self, cx: &mut Context<'_, Self>) -> Option<SearchSources> {
+        self.hits.clear();
+        cx.notify();
+        let load_state = self
+            .panel
+            .upgrade()
+            .and_then(|panel| panel.read(cx).runtime(cx).map(|runtime| runtime.load_state));
+        match Readiness::of(load_state) {
+            Readiness::Ready => {
+                let sources = self.collect_sources(cx);
+                if sources.is_some() {
+                    return sources;
+                }
+            }
+            // Stays "Searching chats…": the store's load runs the search again.
+            Readiness::Loading => return None,
+            Readiness::NoProject => {}
+        }
+        self.status = SearchStatus::Done;
+        None
     }
 
     /// Takes the project's visible chats: active ones in sidebar order (their messages shared,
@@ -284,9 +307,23 @@ impl ChatSearchView {
         })
     }
 
-    fn push(&mut self, found: Vec<ChatSearchHit>, cx: &mut Context<'_, Self>) {
+    /// Shows hits a run found in the project at `run_cwd`. Returns `false`, showing nothing,
+    /// when the panel has moved to another project since the run started.
+    fn push(
+        &mut self,
+        run_cwd: &Path,
+        found: Vec<ChatSearchHit>,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        let current = self
+            .panel
+            .upgrade()
+            .is_some_and(|panel| panel.read(cx).is_attached_to(run_cwd));
+        if !current {
+            return false;
+        }
         if found.is_empty() {
-            return;
+            return true;
         }
         let now = ZonedDateTime::now();
         self.hits.extend(found.into_iter().map(|hit| HitRow {
@@ -294,6 +331,7 @@ impl ChatSearchView {
             hit,
         }));
         cx.notify();
+        true
     }
 
     fn render_hit(&self, index: usize, row: &HitRow, cx: &App) -> AnyElement {

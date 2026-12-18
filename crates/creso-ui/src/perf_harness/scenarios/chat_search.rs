@@ -125,6 +125,58 @@ fn typing_a_chat_search(cx: &mut TestAppContext) {
     );
 }
 
+/// A search typed while the project's chats are still loading (#337) shows them once the load
+/// is done, without typing again. Checks results only, so it has no baseline entry.
+#[gpui_kit::test]
+#[ignore = "run through scripts/perf-check.sh"]
+fn chat_search_waits_for_loading_chats(cx: &mut TestAppContext) {
+    let harness = Harness::boot("chat_search_waits_for_loading_chats", OpenFile::Main, cx);
+    let mut loading = Vec::new();
+    harness.update_workspace(cx, |workspace, _, cx| {
+        loading = workspace.agent_panel.update(cx, |panel, cx| {
+            panel.add_idle_chats_for_perf(3, cx);
+            panel.add_replies_to_chats_for_perf(1, cx);
+            panel.start_loading_chats_for_perf(cx)
+        });
+    });
+    assert_eq!(
+        loading.len(),
+        3,
+        "the agent panel has no project or provider"
+    );
+    cx.dispatch_action(harness.window, ToggleAgentFullscreen);
+    cx.run_until_parked();
+    harness.update_workspace(cx, |workspace, window, cx| {
+        let panel = workspace.agent_panel.clone();
+        panel.update(cx, |panel, cx| panel.focus_chat_search_for_perf(window, cx));
+    });
+    cx.run_until_parked();
+    cx.simulate_input(harness.window, "number 1");
+    cx.executor().advance_clock(SEARCH_SETTLE);
+    cx.run_until_parked();
+    let (active, hits) = search(&harness, cx);
+    assert!(
+        active && hits.is_empty(),
+        "searched a loading store: {hits:?}"
+    );
+
+    let mut finished = false;
+    harness.update_workspace(cx, |workspace, _, cx| {
+        finished = workspace.agent_panel.update(cx, |panel, cx| {
+            panel.finish_loading_chats_for_perf(std::mem::take(&mut loading), cx)
+        });
+    });
+    assert!(finished, "no agent host to report the load");
+    cx.run_until_parked();
+    cx.executor().advance_clock(SEARCH_SETTLE);
+    cx.run_until_parked();
+    assert_eq!(
+        search(&harness, cx).1,
+        [(String::from("Chat number 1"), false, Some(0))],
+        "the loaded chats were not searched"
+    );
+}
+
 fn search(harness: &Harness, cx: &TestAppContext) -> (bool, Vec<(String, bool, Option<usize>)>) {
     harness.read_workspace(cx, |workspace, cx| {
         workspace.agent_panel.read(cx).chat_search_for_perf(cx)

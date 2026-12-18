@@ -95,6 +95,18 @@ impl CresoWorkspace {
         crate::workspace::pull_requests::follow_project_pilot(self, &cwd, cx);
         crate::routines::RoutinesHub::project_opened(&cwd, cx);
         self.ensure_agent_ui_entries(cx);
+        self.refresh_chat_search(cx);
+    }
+
+    /// Runs an active chat search again when this window still shows the project at `cwd`, for
+    /// example once its chat store has loaded.
+    pub(crate) fn refresh_chat_search_if_attached(&self, cwd: &Path, cx: &mut Context<'_, Self>) {
+        if self.agent_panel.read(cx).is_attached_to(cwd) {
+            self.refresh_chat_search(cx);
+        }
+    }
+
+    fn refresh_chat_search(&self, cx: &mut Context<'_, Self>) {
         let search = self.agent_panel.read(cx).chat_search.clone();
         search.update(cx, super::chat_search::ChatSearchView::refresh);
     }
