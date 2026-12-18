@@ -6,6 +6,12 @@ bullets on what users will notice most, above the detailed entries (after an
 optional note from the maintainer). The GitHub release notes and the release
 announcement start with these bullets.
 
+## Unreleased
+
+### Fixes
+
+- Typing an `@symbol` filter in Quick Open no longer stutters in large files: it reuses the symbols the editor already found in the background (the same list the Outline shows) instead of reading the whole file again on every keystroke.
+
 ## 3.5.0
 
 ### Highlights
