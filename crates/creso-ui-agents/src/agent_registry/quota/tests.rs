@@ -121,3 +121,29 @@ fn sync_sibling_quota_propagates_to_same_provider_and_profile_only() -> Result<(
     );
     Ok(())
 }
+
+#[test]
+fn a_chat_on_the_api_key_gets_no_subscription_quota_from_its_siblings() -> Result<(), Box<dyn Error>>
+{
+    let cwd = PathBuf::from("/workspace/a");
+    let profile = make_profile("claude-default", ProviderId::Claude);
+    let mut source = make_session(1, &cwd, ProviderId::Claude, Some(&profile), false);
+    source.usage.plan_label = Some(String::from("Max"));
+    let mut on_key = make_session(2, &cwd, ProviderId::Claude, Some(&profile), true);
+    assert!(on_key.choose_api_key(&profile, true));
+
+    let mut rt = WorkspaceAgentRuntime::new(&cwd, false);
+    rt.sessions.extend([source, on_key]);
+    let mut workspaces = BTreeMap::from([(cwd.clone(), rt)]);
+    assert_eq!(
+        sync_sibling_quota(&mut workspaces, &cwd, 1),
+        Vec::<PathBuf>::new()
+    );
+    let on_key = workspaces
+        .get(&cwd)
+        .and_then(|rt| rt.session(2))
+        .ok_or("chat on the key exists")?;
+    assert_eq!(on_key.usage.plan_label, None);
+    assert_eq!(on_key.account_label.as_deref(), Some("API key"));
+    Ok(())
+}

@@ -74,6 +74,9 @@ pub struct StoredChat {
     pub profile_label: String,
     /// Cached signed-in account identity hint, if known.
     pub account_label: Option<String>,
+    /// The chat's own "Use API key" choice; `None` follows the account profile.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub use_api_key: Option<bool>,
     /// Provider-assigned session or thread ID used when resuming the CLI process.
     pub remote_session_id: Option<String>,
     /// Session or thread the chat used before a fresh one replaced it (failed resume, account

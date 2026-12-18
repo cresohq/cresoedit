@@ -340,6 +340,70 @@ impl CresoWorkspace {
         cx.notify();
     }
 
+    /// Runs the chat `local_id` on the stored API key or on its account's sign-in. Picking the
+    /// key while it is not known to be stored reads the store off the UI thread first.
+    pub(crate) fn choose_chat_api_key(
+        &mut self,
+        local_id: LocalSessionId,
+        use_api_key: bool,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if !use_api_key || super::api_key_choice::StoredApiKeyStatus::get(cx) == Some(true) {
+            self.apply_chat_api_key(local_id, use_api_key, cx);
+            return;
+        }
+        cx.spawn(async move |this, cx| {
+            let stored = cx
+                .background_executor()
+                .spawn(async move {
+                    creso_agents::CredentialStore::for_user()
+                        .ok_or_else(|| {
+                            creso_agents::AgentError::Unsupported(String::from(
+                                "no configuration folder",
+                            ))
+                        })?
+                        .is_set(ProviderId::Claude)
+                })
+                .await;
+            let _ = this.update(cx, |ws, cx| match stored {
+                Ok(true) => {
+                    super::api_key_choice::StoredApiKeyStatus::record(true, cx);
+                    ws.apply_chat_api_key(local_id, true, cx);
+                }
+                Ok(false) => {
+                    super::api_key_choice::StoredApiKeyStatus::record(false, cx);
+                    ws.set_error("No API key is stored. Set one in Settings → Agents.");
+                    cx.notify();
+                }
+                Err(err) => {
+                    tracing::warn!(%err, "could not check the stored Claude Code API key");
+                    ws.set_error("The stored API key could not be read.");
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    fn apply_chat_api_key(
+        &mut self,
+        local_id: LocalSessionId,
+        use_api_key: bool,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let cwd = self.bound_agent_cwd(cx);
+        match AgentRegistry::choose_session_api_key(&cwd, local_id, use_api_key, cx) {
+            Ok(true) => self.set_info(if use_api_key {
+                "This chat now uses the stored API key, starting with your next message."
+            } else {
+                "This chat now uses the account's sign-in, starting with your next message."
+            }),
+            Ok(false) => return,
+            Err(err) => self.set_error(err),
+        }
+        cx.notify();
+    }
+
     /// Removes a non-default account profile.
     pub(crate) fn delete_agent_profile(&mut self, profile_id: &str, cx: &mut Context<'_, Self>) {
         match self.update_agent_state(cx, |agents| agents.profiles.remove_profile(profile_id)) {

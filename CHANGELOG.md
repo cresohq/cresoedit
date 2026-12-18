@@ -12,10 +12,12 @@ announcement start with these bullets.
 
 - MCP tool calls in the agent chat now show which server and tool they called, for example "GitHub · list issues", marked with a plug icon, instead of a raw name like `mcp__github__list_issues`. Expanding the call shows its arguments (as readable key: value lines or formatted JSON) and its result, or the error message when it failed. Works for Claude and Codex chats.
 - Add your own MCP servers for agent chats under Settings → Agents → MCP servers: a name, a command (like `npx @modelcontextprotocol/server-postgres`), arguments, and environment variables, for all projects or just one. Secret variables are stored outside `config.toml` and never shown in logs or chats. New chats get the enabled servers together with those from extensions; a server named like an extension's server replaces it.
+- A Claude chat can switch between the account's sign-in and the API key stored in **Settings → Agents** from the account menu at the top of the chat, without changing the account's default for new chats. The chat keeps its conversation, shows "· API key" next to the account while it runs on the key, and uses the new choice from the next message on; other chats stay as they are. Without a stored key the menu shows "API key (none stored)" and it cannot be picked.
 - Creso Pilot deletes the issue branch on the remote after merging it into the base branch, so merged `pilot/…` branches no longer pile up. Turn it off with **Delete remote branch after merge** in the Pilot settings.
 
 ### Fixes
 
+- The **Use API key** switch on the Claude Code account rows in **Settings → Agents** now shows its track and thumb while it is off, in light and dark themes, instead of only its label.
 - Switching to another project no longer ends an agent's running background tasks or its scheduled wake-up: the project stays reachable in the Remote Companion until that work is done or the wake-up has passed.
 - Typing an `@symbol` filter in Quick Open no longer stutters in large files: it reuses the symbols the editor already found in the background (the same list the Outline shows) instead of reading the whole file again on every keystroke.
 - Turning on inline Git blame in Settings or in another window now shows blame in tabs that are already open, without reopening them.

@@ -1,5 +1,6 @@
 //! GPUI-independent agent session state and transitions.
 
+mod api_key_choice;
 mod dormant_choice;
 mod queue;
 mod session_switch;
@@ -48,6 +49,7 @@ pub struct AgentSessionState {
     pub profile_id: Option<String>,
     pub profile_label: String,
     pub account_label: Option<String>,
+    pub api_key_choice: Option<bool>,
     pub remote_session_id: Option<String>,
     /// Session the chat used before a fresh one replaced it, kept so it stays reachable.
     pub previous_remote_session_id: Option<String>,
@@ -198,6 +200,7 @@ impl AgentSessionState {
             account_label: profile
                 .and_then(|p| p.account_hint.clone())
                 .or(cached_account),
+            api_key_choice: None,
             remote_session_id: None,
             previous_remote_session_id: None,
             hub_connected: true,
@@ -265,6 +268,7 @@ impl AgentSessionState {
             profile_id: stored.profile_id,
             profile_label: stored.profile_label,
             account_label: stored.account_label,
+            api_key_choice: stored.use_api_key,
             remote_session_id,
             previous_remote_session_id: stored.previous_remote_session_id,
             hub_connected,
@@ -324,6 +328,7 @@ impl AgentSessionState {
         let profile_id = profile.map(|p| p.id.clone());
         if self.profile_id != profile_id {
             self.account_label = profile.and_then(|p| p.account_hint.clone());
+            self.api_key_choice = None;
             self.usage = UsageSnapshot::default();
         }
         self.profile_id = profile_id;
@@ -444,6 +449,7 @@ impl AgentSessionState {
             profile_id: self.profile_id.clone(),
             profile_label: self.profile_label.clone(),
             account_label: self.account_label.clone(),
+            use_api_key: self.api_key_choice,
             remote_session_id: self.remote_session_id.clone(),
             previous_remote_session_id: self.previous_remote_session_id.clone(),
             model_id: self.selected_model.clone(),

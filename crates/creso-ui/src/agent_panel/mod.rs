@@ -8,6 +8,7 @@
 
 mod account_login;
 mod api_key;
+mod api_key_choice;
 mod archive;
 mod archive_clear;
 mod archive_preview;

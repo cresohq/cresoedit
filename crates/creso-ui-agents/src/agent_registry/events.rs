@@ -284,12 +284,18 @@ impl AgentRegistry {
             .and_then(|s| {
                 s.profile_id
                     .clone()
-                    .map(|pid| (s.provider, pid, s.account_label.clone()))
+                    .map(|pid| (s, pid, s.account_label.clone()))
             });
-        if let Some((provider, profile_id, account_label)) = hint_update
-            && cx.has_global::<SharedAgentProfiles>()
+        if let Some((session, profile_id, account_label)) = hint_update
+            && let Some(shared) = cx.try_global::<SharedAgentProfiles>()
+            // A chat on its own "Use API key" choice signs in differently from its profile.
+            && !shared
+                .config
+                .profile_by_id(&profile_id)
+                .is_some_and(|profile| session.overrides_api_key(profile))
         {
-            let mut updated = cx.global::<SharedAgentProfiles>().config.clone();
+            let provider = session.provider;
+            let mut updated = shared.config.clone();
             updated.update_account_hint(provider, Some(&profile_id), account_label);
             cx.update_global::<SharedAgentProfiles, _>(|shared, _| {
                 shared.persist(updated);

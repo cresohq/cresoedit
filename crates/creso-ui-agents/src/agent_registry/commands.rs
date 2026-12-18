@@ -38,6 +38,7 @@ struct DormantConnectInfo {
     chat_id: String,
     provider: ProviderId,
     profile_id: Option<String>,
+    api_key_choice: Option<bool>,
     session_cwd: std::path::PathBuf,
     restore_cwd: Option<creso_agents::CwdRestore>,
     resume_remote_id: Option<String>,
@@ -204,6 +205,7 @@ impl AgentRegistry {
             chat_id: s.chat_id.clone(),
             provider: s.provider,
             profile_id: s.profile_id.clone(),
+            api_key_choice: s.api_key_choice,
             session_cwd,
             restore_cwd,
             resume_remote_id: s.remote_session_id.clone(),
@@ -251,6 +253,7 @@ impl AgentRegistry {
             chat_id,
             provider,
             profile_id,
+            api_key_choice,
             session_cwd,
             restore_cwd,
             resume_remote_id,
@@ -281,7 +284,8 @@ impl AgentRegistry {
             Self::record_connect_error(&canonical_cwd, local_id, missing_profile_notice(), cx);
             return local_id;
         };
-        let profile = profile.cloned();
+        // The chat's own "Use API key" choice reaches the CLI through its launch environment.
+        let profile = profile.map(|profile| profile.with_api_key_choice(api_key_choice));
         let merged_config = if initial_config.is_empty() {
             profiles.preferred_config_for_workspace(&session_cwd, provider)
         } else {

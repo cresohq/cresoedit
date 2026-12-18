@@ -35,7 +35,30 @@ pub struct AccountProfile {
 impl AccountProfile {
     /// Whether chats on this profile run on the stored API key.
     pub const fn uses_api_key(&self) -> bool {
-        self.use_api_key && self.provider.api_key_env_var().is_some() && self.ollama.is_none()
+        self.use_api_key && self.supports_api_key()
+    }
+
+    /// Whether chats on this profile can run on the stored API key instead of its sign-in.
+    pub const fn supports_api_key(&self) -> bool {
+        self.provider.api_key_env_var().is_some() && self.ollama.is_none()
+    }
+
+    /// This profile as one chat runs it: `choice` is the chat's own "Use API key" pick and
+    /// overrides [`Self::use_api_key`] for that chat only (`None` follows the profile). The
+    /// account hint follows the choice, as with [`AgentProfilesConfig::set_profile_uses_api_key`].
+    ///
+    /// [`AgentProfilesConfig::set_profile_uses_api_key`]: crate::AgentProfilesConfig::set_profile_uses_api_key
+    #[must_use]
+    pub fn with_api_key_choice(&self, choice: Option<bool>) -> Self {
+        let mut profile = self.clone();
+        if let Some(use_api_key) = choice.filter(|&c| c != self.use_api_key)
+            && self.supports_api_key()
+        {
+            profile.use_api_key = use_api_key;
+            profile.account_hint =
+                use_api_key.then(|| crate::credentials::API_KEY_ACCOUNT_LABEL.to_owned());
+        }
+        profile
     }
 
     /// Whether this is a built-in Ollama profile.

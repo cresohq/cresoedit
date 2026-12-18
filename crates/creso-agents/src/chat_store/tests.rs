@@ -11,6 +11,7 @@ fn sample_chat(id: &str, title: &str, cwd: &Path, archived: bool) -> StoredChat 
         profile_id: None,
         profile_label: String::from("Default"),
         account_label: None,
+        use_api_key: None,
         remote_session_id: Some(String::from("remote-1")),
         previous_remote_session_id: None,
         model_id: Some(String::from("gemini-3-pro")),

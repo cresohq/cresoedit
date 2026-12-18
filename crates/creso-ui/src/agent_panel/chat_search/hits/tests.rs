@@ -63,6 +63,7 @@ fn archive(titles: &[&str]) -> Vec<ArchivedChat> {
             profile_id: None,
             profile_label: String::new(),
             account_label: None,
+            use_api_key: None,
             remote_session_id: None,
             previous_remote_session_id: None,
             model_id: None,

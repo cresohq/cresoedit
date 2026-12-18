@@ -26,6 +26,8 @@ pub struct Switch {
     on_click: Option<Rc<dyn Fn(&bool, &mut Window, &mut App)>>,
     size: Size,
     color: Option<Hsla>,
+    // CresoEdit patch: track color when unchecked (see `Self::unchecked_color`).
+    unchecked_color: Option<Hsla>,
     tooltip: ComponentTooltip,
     tab_stop: bool,
     tab_index: isize,
@@ -47,6 +49,7 @@ impl Switch {
             label_side: Side::Right,
             size: Size::Medium,
             color: None,
+            unchecked_color: None,
             tooltip: ComponentTooltip::default(),
             tab_stop: true,
             tab_index: 0,
@@ -114,6 +117,14 @@ impl Switch {
     /// Defaults to `cx.theme().primary`.
     pub fn color(mut self, color: impl Into<Hsla>) -> Self {
         self.color = Some(color.into());
+        self
+    }
+
+    /// CresoEdit patch: set the track color when unchecked, for a switch on a
+    /// surface where the theme's `switch.background` does not stand out.
+    /// Defaults to `cx.theme().switch`.
+    pub fn unchecked_color(mut self, color: impl Into<Hsla>) -> Self {
+        self.unchecked_color = Some(color.into());
         self
     }
 
@@ -194,7 +205,11 @@ impl RenderOnce for Switch {
             .color
             .map(Background::from)
             .unwrap_or(cx.theme().tokens.primary.into());
-        let unchecked_bg: Background = cx.theme().tokens.switch.into();
+        // CresoEdit patch: `unchecked_color`.
+        let unchecked_bg: Background = self
+            .unchecked_color
+            .map(Background::from)
+            .unwrap_or(cx.theme().tokens.switch.into());
         // GPUI's element opacity multiplies each primitive's alpha instead of
         // compositing the subtree as one group, so fading the whole control
         // would let the track show through the thumb. Fading the track alone

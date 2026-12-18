@@ -232,7 +232,7 @@ impl AgentRegistry {
             session.run_state = AgentRunState::Error;
             return Ok(ArchiveReturn::Dormant(session));
         };
-        let profile = profile.cloned();
+        let profile = profile.map(|profile| profile.with_api_key_choice(stored.use_api_key));
         let mut spec = SessionLaunchSpec {
             provider,
             binary,

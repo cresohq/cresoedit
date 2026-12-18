@@ -185,3 +185,62 @@ fn flag_is_omitted_from_agents_json_until_set() -> Result<(), Box<dyn Error>> {
     );
     Ok(())
 }
+
+#[test]
+fn a_chat_choice_overrides_the_profile_default_for_that_chat_only() -> Result<(), Box<dyn Error>> {
+    let dir = tempfile::tempdir()?;
+    let store = store_with_key(dir.path())?;
+    let cwd = Path::new("/work");
+    let mut signed_in = profile(ProviderId::Claude, false);
+    signed_in.account_hint = Some(String::from("me@example.com"));
+
+    let on_key = signed_in.with_api_key_choice(Some(true));
+    assert!(on_key.uses_api_key() && !signed_in.uses_api_key());
+    assert_eq!(on_key.account_hint.as_deref(), Some(API_KEY_ACCOUNT_LABEL));
+    let env = AgentProfilesConfig::launch_env(Some(&on_key), cwd, &[], Some(&store))?;
+    assert_eq!(value(&env, VAR), [KEY]);
+
+    let key_default = profile(ProviderId::Claude, true);
+    let on_login = key_default.with_api_key_choice(Some(false));
+    assert!(!on_login.uses_api_key() && on_login.account_hint.is_none());
+    let env = AgentProfilesConfig::launch_env(Some(&on_login), cwd, &[], Some(&store))?;
+    assert_eq!(value(&env, VAR), [] as [&str; 0]);
+
+    // No choice, or the same choice as the profile, leaves the profile unchanged.
+    assert_eq!(signed_in.with_api_key_choice(None), signed_in);
+    assert_eq!(signed_in.with_api_key_choice(Some(false)), signed_in);
+    Ok(())
+}
+
+#[test]
+fn a_chat_choice_never_gives_the_key_to_other_providers_or_ollama() -> Result<(), Box<dyn Error>> {
+    let dir = tempfile::tempdir()?;
+    let store = store_with_key(dir.path())?;
+    let mut ollama = profile(ProviderId::Claude, false);
+    ollama.ollama = Some(crate::ollama::OllamaBackend {
+        host: String::from("http://localhost:11434"),
+        model: None,
+    });
+    for candidate in [profile(ProviderId::Codex, false), ollama] {
+        let chosen = candidate.with_api_key_choice(Some(true));
+        assert!(!chosen.supports_api_key() && !chosen.uses_api_key());
+        let env =
+            AgentProfilesConfig::launch_env(Some(&chosen), Path::new("/work"), &[], Some(&store))?;
+        assert!(!env.iter().any(|(_, value)| value == KEY), "{chosen:?}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_chat_on_the_key_without_a_stored_key_fails_to_launch() -> Result<(), Box<dyn Error>> {
+    let dir = tempfile::tempdir()?;
+    let store = CredentialStore::new(dir.path());
+    let chosen = profile(ProviderId::Claude, false).with_api_key_choice(Some(true));
+    let result =
+        AgentProfilesConfig::launch_env(Some(&chosen), Path::new("/work"), &[], Some(&store));
+    assert!(matches!(
+        result,
+        Err(AgentError::MissingApiKey(ProviderId::Claude))
+    ));
+    Ok(())
+}

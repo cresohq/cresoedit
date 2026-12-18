@@ -9,7 +9,7 @@ use super::{AgentSessionState, PlanHandoff};
 
 impl AgentSessionState {
     /// Whether the chat holds conversation worth handing to a new CLI session.
-    pub(super) fn has_handoff_history(&self) -> bool {
+    pub(crate) fn has_handoff_history(&self) -> bool {
         self.messages.iter().any(|message| {
             matches!(
                 message.role,

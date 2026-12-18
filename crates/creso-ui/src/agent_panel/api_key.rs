@@ -135,6 +135,7 @@ fn run_in_background(
             })
             .await;
         let _ = this.update(cx, |ws, cx| {
+            super::api_key_choice::record_settings_result(&result, cx);
             let Some(form) = form_mut(ws) else {
                 return;
             };
@@ -194,7 +195,8 @@ pub(super) fn render_api_key_block(
             .child(div().text_xs().text_color(muted).child(
                 "Run chats on an Anthropic API key instead of a subscription sign-in: turn on \
                  “Use API key” for an account below. The key is stored in CresoEdit's private \
-                 credential folder and applies to new chats.",
+                 credential folder. The switch sets the default for new chats; each Claude chat \
+                 can switch in its account menu.",
             ))
             .child(
                 div()
@@ -240,12 +242,19 @@ pub(super) fn use_api_key_switch(
         .api_key_env_var()
         .filter(|_| !profile.is_ollama())?;
     let profile_id = profile.id.clone();
+    // The thumb has the row's background color, so the theme's faint track alone hid the
+    // switch while off.
+    let track = cx.theme().muted_foreground.opacity(0.5);
     Some(
         Switch::new(("profile-api-key", (profile.provider as usize) * 100 + idx))
             .small()
             .checked(profile.use_api_key)
+            .unchecked_color(track)
             .label("Use API key")
-            .tooltip("New chats on this account use the API key stored above.")
+            .tooltip(
+                "New chats on this account use the API key stored above. A chat can switch in \
+                 its account menu.",
+            )
             .on_change(cx.listener(move |ws, enabled, _, cx| {
                 ws.set_profile_uses_api_key(&profile_id, *enabled, cx);
             })),

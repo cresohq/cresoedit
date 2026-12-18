@@ -88,7 +88,7 @@ impl AgentRegistry {
             .as_deref()
             .and_then(|id| profiles.profile_by_id(id))
             .or_else(|| profiles.active_profile(session.provider))
-            .cloned();
+            .map(|profile| session.chat_profile(profile));
         let binary =
             SharedCliState::resolve_binary(session.provider, &profiles, cx).unwrap_or_default();
         let spec = QuotaProbeSpec {
@@ -103,6 +103,8 @@ impl AgentRegistry {
 
     /// Shows `profile`'s account on its chats again and drops the plan and quota windows they
     /// showed, after the profile switched between its own sign-in and the stored API key.
+    /// Chats with their own "Use API key" choice keep it, and connected chats keep the mode their
+    /// CLI started with as their own choice: the new default applies to new chats.
     pub fn reset_profile_account(profile: &AccountProfile, cx: &mut App) {
         if !cx.has_global::<Self>() {
             return;
@@ -113,7 +115,15 @@ impl AgentRegistry {
                 .values_mut()
                 .flat_map(|rt| rt.sessions.iter_mut());
             for session in sessions {
-                if session.profile_id.as_deref() == Some(profile.id.as_str()) {
+                if session.profile_id.as_deref() != Some(profile.id.as_str())
+                    || session.api_key_choice.is_some()
+                {
+                    continue;
+                }
+                if session.hub_connected {
+                    // Its CLI keeps running as it started: pin that, so the chat shows it.
+                    session.api_key_choice = Some(!profile.use_api_key);
+                } else {
                     session.account_label.clone_from(&profile.account_hint);
                     session.usage.quota_windows.clear();
                     session.usage.plan_label = None;
@@ -146,8 +156,9 @@ impl AgentRegistry {
                     .profile_id
                     .as_deref()
                     .and_then(|pid| profiles.profile_by_id(pid))
-                    .or_else(|| profiles.active_profile(session.provider));
-                seed_session_quota_from_cache(session, profile);
+                    .or_else(|| profiles.active_profile(session.provider))
+                    .map(|profile| session.chat_profile(profile));
+                seed_session_quota_from_cache(session, profile.as_ref());
             }
         });
     }
@@ -172,18 +183,19 @@ pub(super) fn sync_sibling_quota(
     source_cwd: &Path,
     source_id: LocalSessionId,
 ) -> Vec<PathBuf> {
-    let Some((provider, profile_id, quota_windows, plan_label, account_label)) = workspaces
-        .get(source_cwd)
-        .and_then(|rt| rt.session(source_id))
-        .map(|s| {
-            (
-                s.provider,
-                s.profile_id.clone(),
-                s.usage.quota_windows.clone(),
-                s.usage.plan_label.clone(),
-                s.account_label.clone(),
-            )
-        })
+    let Some((provider, (profile_id, api_key_choice), quota_windows, plan_label, account_label)) =
+        workspaces
+            .get(source_cwd)
+            .and_then(|rt| rt.session(source_id))
+            .map(|s| {
+                (
+                    s.provider,
+                    (s.profile_id.clone(), s.api_key_choice),
+                    s.usage.quota_windows.clone(),
+                    s.usage.plan_label.clone(),
+                    s.account_label.clone(),
+                )
+            })
     else {
         return Vec::new();
     };
@@ -198,6 +210,8 @@ pub(super) fn sync_sibling_quota(
             if (cwd == source_cwd && session.local_id == source_id)
                 || session.provider != provider
                 || session.profile_id != profile_id
+                // A chat on its own "Use API key" choice may run on another account.
+                || session.api_key_choice != api_key_choice
             {
                 continue;
             }

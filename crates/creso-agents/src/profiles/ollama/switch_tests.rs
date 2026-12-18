@@ -148,6 +148,7 @@ fn ollama_chat(provider: ProviderId, messages: Vec<Arc<ChatMessage>>) -> StoredC
         profile_id: Some(crate::ollama_profile_id(provider)),
         profile_label: String::from("Ollama"),
         account_label: None,
+        use_api_key: None,
         remote_session_id: Some(String::from("remote-1")),
         previous_remote_session_id: None,
         model_id: Some(String::from("ollama/qwen3:0.6b")),

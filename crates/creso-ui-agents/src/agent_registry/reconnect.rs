@@ -4,8 +4,8 @@ use std::path::Path;
 use std::time::Instant;
 
 use creso_agents::{
-    AccountProfile, AgentProfilesConfig, AgentRunState, ChatStartOptions, LocalSessionId,
-    ProviderId, SessionLaunchSpec, StoredChat,
+    AccountProfile, AgentProfilesConfig, AgentRunState, ChatMessageRole, ChatProfile,
+    ChatStartOptions, LocalSessionId, ProviderId, SessionLaunchSpec, StoredChat,
 };
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 use gpui_kit::{App, BorrowAppContext};
@@ -55,6 +55,82 @@ pub(super) fn fit_account_switch_spec(
 }
 
 impl AgentRegistry {
+    /// Runs one chat on the stored API key (`use_api_key`) or on its account's sign-in, without
+    /// changing the profile default. A connected CLI is closed between turns, so the next message
+    /// reconnects in the new mode and resumes the conversation. Returns whether anything changed.
+    ///
+    /// # Errors
+    /// Returns a message when the chat is missing, busy, or its account profile is gone.
+    pub fn choose_session_api_key(
+        cwd: &Path,
+        local_id: LocalSessionId,
+        use_api_key: bool,
+        cx: &mut App,
+    ) -> Result<bool, String> {
+        let Some(profiles) = cx
+            .try_global::<SharedAgentProfiles>()
+            .map(|p| p.config.clone())
+        else {
+            return Err(String::from("Agent profiles unavailable."));
+        };
+        if !cx.has_global::<Self>() {
+            return Err(String::from("Agent registry unavailable."));
+        }
+        let canonical = super::normalize_workspace_path(cwd);
+        let chat_id = cx.update_global::<Self, _>(|reg, cx| {
+            let session = reg
+                .workspaces
+                .get_mut(&canonical)
+                .and_then(|rt| rt.session_mut(local_id))
+                .ok_or_else(|| String::from("This chat is no longer open."))?;
+            // The same moments a chat may change provider: between turns, nothing pending.
+            if !session.can_switch_provider() {
+                return Err(String::from(
+                    "Wait until the current turn finishes, then switch again.",
+                ));
+            }
+            let ChatProfile::Use(Some(profile)) =
+                profiles.resolve_chat_profile(session.provider, session.profile_id.as_deref())
+            else {
+                return Err(missing_profile_notice());
+            };
+            if !session.choose_api_key(profile, use_api_key) {
+                return Ok(None);
+            }
+            if session.has_handoff_history() {
+                let mode = if use_api_key {
+                    "the stored API key"
+                } else {
+                    "the account's sign-in"
+                };
+                session.push_message(
+                    ChatMessageRole::System,
+                    format!("This chat now runs on {mode}."),
+                    Vec::new(),
+                    false,
+                );
+            }
+            let reconnect = session.hub_connected;
+            if reconnect {
+                session.mark_parked();
+            }
+            let chat_id = session.chat_id.clone();
+            if reconnect {
+                reg.close_hub_session(local_id);
+            }
+            reg.persist_live_session_inner(&canonical, local_id, cx);
+            Ok(Some((chat_id, reconnect)))
+        })?;
+        let Some((chat_id, reconnected)) = chat_id else {
+            return Ok(false);
+        };
+        if reconnected {
+            crate::host::revoke_chat(&canonical, &chat_id, cx);
+        }
+        Self::notify_workspace_windows(&canonical, cx);
+        Ok(true)
+    }
+
     /// Moves a dormant chat whose Ollama profile is gone to its provider's active profile before
     /// it connects, and saves the change.
     pub(super) fn leave_vanished_ollama_profile(
