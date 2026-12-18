@@ -58,8 +58,10 @@ pub trait AutomationHost: Sync {
     fn is_archived_chat(&self, project: &Path, chat_id: &str, cx: &App) -> bool;
     fn newest_chat(&self, project: &Path, cwd: &Path, title: &str, cx: &App) -> Option<String>;
     fn restore_chat(&self, project: &Path, chat_id: &str, done: RestoreCallback, cx: &mut App);
-    fn watch_turn(&self, chat_id: String, callback: TurnCallback, cx: &mut App);
-    fn unwatch_turn(&self, chat_id: &str, cx: &mut App);
+    /// Calls `callback` once when the turn of `project`'s chat `chat_id` ends.
+    fn watch_turn(&self, project: &Path, chat_id: String, callback: TurnCallback, cx: &mut App);
+    /// Drops the turn callback of `project`'s chat `chat_id`.
+    fn unwatch_turn(&self, project: &Path, chat_id: &str, cx: &mut App);
     fn stop_chat(&self, project: &Path, chat_id: &str, cx: &mut App);
 }
 

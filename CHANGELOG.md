@@ -11,6 +11,7 @@ announcement start with these bullets.
 ### Fixes
 
 - Turning on inline Git blame in Settings or in another window now shows blame in tabs that are already open, without reopening them.
+- An agent PR review in one project can no longer be posted to another project's pull request when both projects' chats happen to get the same internal id; Creso Pilot and routine runs in different projects no longer pick up each other's turn ends either.
 
 ## 3.5.0
 

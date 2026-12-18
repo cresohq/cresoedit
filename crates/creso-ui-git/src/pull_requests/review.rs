@@ -99,7 +99,9 @@ impl PullRequestsView {
             return;
         };
         let view = cx.weak_entity();
+        let project = target.project.clone();
         self.host.watch_turn_end(
+            &project,
             chat_id,
             Box::new(move |end, cx| post_review(gh, target, provider, end, view, cx)),
             cx,

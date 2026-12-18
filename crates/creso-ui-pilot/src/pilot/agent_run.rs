@@ -142,6 +142,7 @@ impl PilotProject {
         let pilot = cx.weak_entity();
         if let Some(host) = automation::host(cx) {
             host.watch_turn(
+                &self.project,
                 chat_id.clone(),
                 Box::new(move |end, cx| {
                     let _ = pilot.update(cx, |pilot, cx| pilot.on_turn_end(issue, end, cx));
