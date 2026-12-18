@@ -231,15 +231,26 @@ impl AgentRegistry {
                     .target
                     .as_ref()
                     .map(|target| target.location().map(Path::to_path_buf));
-                (s.chat_id.clone(), s.cwd.clone(), target_loc)
+                (
+                    s.chat_id.clone(),
+                    s.cwd.clone(),
+                    target_loc,
+                    s.profile_id.clone(),
+                )
             });
+        if let (Some(meta), Some(profiles)) =
+            (&session_meta, cx.try_global::<SharedAgentProfiles>())
+        {
+            reconnect::fit_account_switch_spec(&mut spec, meta.3.as_deref(), &profiles.config);
+        }
+        let start_model = spec.initial_model.clone();
         let mcp = match session_meta {
-            Some((_, _, Some(location))) => {
+            Some((_, _, Some(location), _)) => {
                 spec.cwd = location?;
                 spec.restore_cwd = None;
                 crate::host::SessionMcp::default()
             }
-            Some((chat_id, run_cwd, None)) => {
+            Some((chat_id, run_cwd, None, _)) => {
                 crate::host::attach(&mut spec, &canonical, &run_cwd, &chat_id, cx)
             }
             None => crate::host::SessionMcp::default(),
@@ -254,6 +265,7 @@ impl AgentRegistry {
                         && let Some(s) = rt.session_mut(local_id)
                     {
                         s.adopt_switched_account(live_id, profile);
+                        s.selected_model = start_model;
                         s.set_mcp(mcp);
                     }
                     reg.session_index.remove(&local_id);
@@ -269,6 +281,7 @@ impl AgentRegistry {
                     {
                         failed_chat_id = Some(s.chat_id.clone());
                         s.mark_account_switch_failed(profile, &msg);
+                        s.selected_model = start_model;
                     }
                     if let Some(chat_id) = failed_chat_id {
                         crate::host::revoke_chat(&canonical, &chat_id, cx);
@@ -399,12 +412,13 @@ impl AgentRegistry {
             .persistence
             .load_task(canonical_cwd.clone(), cx);
         cx.spawn(async move |cx| {
-            let (dir_exists, loaded) = load.await;
+            let (dir_exists, mut loaded) = load.await;
 
             cx.update(|cx| {
                 if !cx.has_global::<Self>() {
                     return;
                 }
+                let left_ollama = reconnect::leave_vanished_ollama_profiles(&mut loaded.chats, cx);
                 let (resume_queues, newly_added_ids) = cx.update_global::<Self, _>(|reg, cx| {
                     let mut next_dormant = reg.dormant_seq;
                     let mut newly_added_ids = Vec::new();
@@ -418,7 +432,7 @@ impl AgentRegistry {
                             let id = next_dormant;
                             next_dormant = next_dormant.saturating_add(1);
                             id
-                        });
+                        }) || left_ollama;
                         for s in rt.sessions.iter().skip(before_len) {
                             newly_added_ids.push(s.local_id);
                         }

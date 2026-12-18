@@ -30,6 +30,9 @@ announcement start with these bullets.
 - An open chat search updates when you restore, archive, or delete a chat it lists: a restored chat no longer shows as **Archived** until you clear the search, and a deleted one leaves the results.
 - The context chip preview shows its text in full at larger interface zoom instead of cutting off the bottom of each line.
 - The "ready" hint of an empty agent chat no longer draws over an error message below it when the chat panel is short.
+- Edit with Agent keeps its instruction field usable in a narrow editor: Accept and Reject are compact buttons, and the line below names their keys.
+- After Duplicate, Paste, or New File from a context menu, the Explorer no longer highlights a row that moved under the pointer as if it were selected.
+- A chat switched from an Ollama account back to a regular account starts on your preferred model and reasoning effort again, and a chat whose Ollama account is gone after turning Ollama off moves to the regular account instead of getting stuck.
 - Quitting always keeps your latest open tabs, windows, projects, settings, and agent profiles: an earlier save still running in the background can no longer finish last and bring back an older state on the next start.
 - When Duplicate or dropping files into the Explorer fails partway, the copies made before the error now show up in the tree and Undo removes them, instead of undoing an unrelated earlier action. A copy that failed halfway is no longer left behind.
 - Settings → Remote no longer freezes the window while it checks saved project folders, for example on a disconnected network drive: the folders are checked in the background and **Add Saved Project** fills in once the check is done.

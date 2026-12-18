@@ -243,6 +243,7 @@ impl AgentRegistry {
 
         let canonical_cwd = normalize_workspace_path(cwd);
         let profiles = cx.global::<SharedAgentProfiles>().config.clone();
+        Self::leave_vanished_ollama_profile(&canonical_cwd, local_id, &profiles, cx);
         let Some(info) = Self::dormant_connect_info(&canonical_cwd, local_id, &profiles, cx) else {
             return local_id;
         };

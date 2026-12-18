@@ -9,6 +9,8 @@ mod launch_env;
 mod ollama;
 mod storage;
 
+pub use ollama::ChatStartOptions;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -304,7 +306,9 @@ impl AgentProfilesConfig {
     ///
     /// A chat without a stored profile uses the active one. A stored profile that is gone is
     /// [`ChatProfile::Missing`] for providers with isolated accounts; providers without them only
-    /// have one account, so they keep using the active profile.
+    /// have one account, so they keep using the active profile. So does a chat on the built-in
+    /// Ollama profile after the Ollama setting was turned off: that profile shares the CLI's
+    /// account location, so the active profile does not start a different conversation store.
     pub fn resolve_chat_profile(
         &self,
         provider: ProviderId,
@@ -319,7 +323,11 @@ impl AgentProfilesConfig {
             .find(|p| p.provider == provider && p.id == profile_id)
         {
             Some(profile) => ChatProfile::Use(Some(profile)),
-            None if provider.supports_isolated_profiles() => ChatProfile::Missing,
+            None if provider.supports_isolated_profiles()
+                && !ollama::is_ollama_profile_id(provider, Some(profile_id)) =>
+            {
+                ChatProfile::Missing
+            }
             None => ChatProfile::Use(self.active_profile(provider)),
         }
     }

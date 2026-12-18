@@ -190,7 +190,7 @@ impl AgentRegistry {
     fn connect_archived_chat(
         cwd: &Path,
         entry: &ArchivedChat,
-        stored: StoredChat,
+        mut stored: StoredChat,
         cx: &mut App,
     ) -> Result<ArchiveReturn, String> {
         let profiles = cx
@@ -204,6 +204,7 @@ impl AgentRegistry {
         {
             return Err(String::from("Archived chat is no longer available."));
         }
+        profiles.leave_vanished_ollama_profile(&mut stored);
         if stored.target.is_some() {
             let id = cx.update_global::<Self, _>(|reg, _| {
                 let id = reg.dormant_seq;

@@ -4272,6 +4272,16 @@ impl Window {
         self.mouse_position
     }
 
+    /// CresoEdit patch: re-reads the pointer position from the platform window.
+    ///
+    /// A native modal loop (the AppKit context menu) takes every mouse move while it runs, so
+    /// afterwards the window still hit tests at the position from before it, and hover styles
+    /// show on whatever row now lies there. Call this when such a loop returns, before the
+    /// redraw. Does not redraw by itself.
+    pub fn sync_mouse_position(&mut self) {
+        self.mouse_position = self.platform_window.mouse_position();
+    }
+
     /// Captures the pointer for the given hitbox. While captured, all mouse move and mouse up
     /// events will be routed to listeners that check this hitbox's `is_hovered` status,
     /// regardless of actual hit testing. This enables drag operations that continue

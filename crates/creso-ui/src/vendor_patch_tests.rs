@@ -5,8 +5,9 @@
 //! a press and its release draw only what shows the pressed state, and the managed tooltips of
 //! buttons still stay dismissed after a press until the pointer leaves. `scroll_state` covers
 //! the scroll state of a list inside a cached view, `gutter_menu` the gutter right-click of
-//! `vendor/gpui-base`, and `highlighter_timeout` Tree-sitter parser recovery after a timed-out
-//! synchronous parse in `vendor/gpui-component`.
+//! `vendor/gpui-base`, `highlighter_timeout` Tree-sitter parser recovery after a timed-out
+//! synchronous parse in `vendor/gpui-component`, and `native_menu_pointer` the pointer that a
+//! native menu re-reads when it closes.
 #![expect(
     clippy::panic,
     reason = "a test fails when its window or elements are missing"
@@ -16,6 +17,7 @@ mod editor_upgrade;
 mod focus_retained;
 mod gutter_menu;
 mod highlighter_timeout;
+mod native_menu_pointer;
 mod scroll_state;
 
 use std::cell::{Cell, RefCell};

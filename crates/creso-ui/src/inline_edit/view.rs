@@ -7,7 +7,7 @@ use gpui_kit::component::{ActiveTheme as _, IconName, Sizable as _, spinner::Spi
 use gpui_kit::{
     AppContext as _, Context, Entity, EventEmitter, FocusHandle, InteractiveElement as _,
     IntoElement, ParentElement as _, Render, SharedString, Styled as _, Subscription, Window, div,
-    px,
+    px, rems,
 };
 
 use crate::actions::shortcut_text;
@@ -145,8 +145,10 @@ impl InlineEditView {
         let text: SharedString = match &self.model.phase {
             ViewPhase::Working => format!("Editing with {agent}…").into(),
             ViewPhase::Proposal { added, removed } => format!(
-                "{agent} proposes +{added} −{removed} lines. Change the instruction and press \
-                 Enter to try again."
+                "{agent} proposes +{added} −{removed} lines · {} to accept · {} to reject · Enter \
+                 to try again",
+                accept_key(),
+                shortcut_text("{key:escape}")
             )
             .into(),
             ViewPhase::Prompt if agent.is_empty() => {
@@ -181,19 +183,23 @@ impl InlineEditView {
                     .label(format!("Cancel  {escape}"))
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(InlineEditEvent::Cancel))),
             ),
+            // Icons only, like Close above: the row shares a narrow editor with the instruction,
+            // and the status line below names both keys.
             ViewPhase::Proposal { .. } => row
                 .child(
                     Button::new("inline-edit-accept")
                         .primary()
                         .xsmall()
-                        .label(format!("Accept  {}", accept_key()))
+                        .icon(IconName::Check)
+                        .tooltip(format!("Accept ({})", accept_key()))
                         .on_click(cx.listener(|_, _, _, cx| cx.emit(InlineEditEvent::Accept))),
                 )
                 .child(
                     Button::new("inline-edit-reject")
                         .outline()
                         .xsmall()
-                        .label(format!("Reject  {escape}"))
+                        .icon(IconName::Close)
+                        .tooltip(format!("Reject ({escape})"))
                         .on_click(cx.listener(|_, _, _, cx| cx.emit(InlineEditEvent::Reject))),
                 ),
         }
@@ -247,7 +253,7 @@ impl Render for InlineEditView {
                     .child(
                         div()
                             .flex_1()
-                            .min_w(px(0.0))
+                            .min_w(rems(6.0))
                             .child(Input::new(&self.input).small()),
                     )
                     .child(self.buttons(cx)),

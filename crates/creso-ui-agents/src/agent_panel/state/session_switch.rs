@@ -1,7 +1,8 @@
 use std::sync::Arc;
 
 use creso_agents::{
-    AccountProfile, AgentRunState, ChatMessageRole, LocalSessionId, ProviderId, UsageSnapshot,
+    AccountProfile, AgentProfilesConfig, AgentRunState, ChatMessageRole, LocalSessionId,
+    ProviderId, UsageSnapshot,
 };
 
 use super::{AgentSessionState, PlanHandoff};
@@ -63,6 +64,25 @@ impl AgentSessionState {
         if let Some(last) = self.messages.last_mut().filter(|last| last.is_streaming) {
             Arc::make_mut(last).is_streaming = false;
         }
+    }
+
+    /// Moves a chat whose Ollama profile is gone (the setting was turned off) to its provider's
+    /// active profile and the workspace's preferred model; its next message starts a fresh
+    /// session with the conversation so far. Returns whether the chat changed.
+    pub fn leave_vanished_ollama_profile(&mut self, profiles: &AgentProfilesConfig) -> bool {
+        if !profiles.has_vanished_ollama_profile(self.provider, self.profile_id.as_deref()) {
+            return false;
+        }
+        let profile = profiles.active_profile(self.provider);
+        self.apply_profile(profile);
+        if profile.is_none() {
+            self.profile_label = String::from("Default");
+        }
+        self.selected_model = profiles
+            .preferred_model_for_workspace(&self.cwd, self.provider)
+            .map(ToOwned::to_owned);
+        self.reset_for_fresh_session();
+        true
     }
 
     /// Only switch between turns, once outstanding requests to the old provider are resolved.

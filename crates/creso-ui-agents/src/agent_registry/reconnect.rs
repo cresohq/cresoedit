@@ -3,7 +3,11 @@
 use std::path::Path;
 use std::time::Instant;
 
-use creso_agents::{AccountProfile, AgentRunState, LocalSessionId, ProviderId, SessionLaunchSpec};
+use creso_agents::{
+    AccountProfile, AgentProfilesConfig, AgentRunState, ChatStartOptions, LocalSessionId,
+    ProviderId, SessionLaunchSpec, StoredChat,
+};
+use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 use gpui_kit::{App, BorrowAppContext};
 
 use super::AgentRegistry;
@@ -17,7 +21,60 @@ pub(super) fn missing_profile_notice() -> String {
     )
 }
 
+/// Moves loaded chats whose Ollama profile is gone (the setting was turned off) to their
+/// provider's active profile. Returns whether any chat changed.
+pub(super) fn leave_vanished_ollama_profiles(chats: &mut [StoredChat], cx: &App) -> bool {
+    let Some(profiles) = cx.try_global::<SharedAgentProfiles>() else {
+        return false;
+    };
+    // Every chat has to be checked, so this does not stop at the first one that moved.
+    let mut changed = false;
+    for chat in chats {
+        changed |= profiles.config.leave_vanished_ollama_profile(chat);
+    }
+    changed
+}
+
+/// Sets the model and thinking config `spec` starts with when a chat on `from_profile` switches
+/// to `spec.profile` (see [`AgentProfilesConfig::account_switch_start`]).
+pub(super) fn fit_account_switch_spec(
+    spec: &mut SessionLaunchSpec,
+    from_profile: Option<&str>,
+    profiles: &AgentProfilesConfig,
+) {
+    let Some(to) = spec.profile.as_ref() else {
+        return;
+    };
+    let current = ChatStartOptions {
+        model: spec.initial_model.take(),
+        config: std::mem::take(&mut spec.initial_config),
+    };
+    let start = profiles.account_switch_start(&spec.cwd, spec.provider, from_profile, to, current);
+    spec.initial_model = start.model;
+    spec.initial_config = start.config;
+}
+
 impl AgentRegistry {
+    /// Moves a dormant chat whose Ollama profile is gone to its provider's active profile before
+    /// it connects, and saves the change.
+    pub(super) fn leave_vanished_ollama_profile(
+        canonical_cwd: &Path,
+        local_id: LocalSessionId,
+        profiles: &AgentProfilesConfig,
+        cx: &mut App,
+    ) {
+        cx.update_global::<Self, _>(|reg, cx| {
+            let moved = reg
+                .workspaces
+                .get_mut(canonical_cwd)
+                .and_then(|rt| rt.session_mut(local_id))
+                .is_some_and(|s| !s.hub_connected && s.leave_vanished_ollama_profile(profiles));
+            if moved {
+                reg.persist_live_session_inner(canonical_cwd, local_id, cx);
+            }
+        });
+    }
+
     pub(super) fn record_connect_error(
         canonical_cwd: &Path,
         local_id: LocalSessionId,

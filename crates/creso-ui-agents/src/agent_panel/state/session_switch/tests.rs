@@ -210,3 +210,36 @@ fn a_fresh_session_remembers_the_replaced_remote_session() {
         Some("old-thread")
     );
 }
+
+#[test]
+fn a_chat_leaves_its_vanished_ollama_profile() {
+    let mut profiles = AgentProfilesConfig::default();
+    profiles.set_preferred_model(ProviderId::Claude, "sonnet");
+    let mut chat = session(ProviderId::Claude);
+    chat.profile_id = Some(creso_agents::ollama_profile_id(ProviderId::Claude));
+    chat.profile_label = String::from("Ollama");
+    chat.remote_session_id = Some(String::from("ollama-session"));
+    chat.push_message(ChatMessageRole::User, String::from("Hi"), Vec::new(), false);
+
+    assert!(chat.leave_vanished_ollama_profile(&profiles));
+    assert_eq!(chat.profile_id.as_deref(), Some("claude-default"));
+    assert_eq!(chat.profile_label, "Default");
+    assert_eq!(chat.selected_model.as_deref(), Some("sonnet"));
+    assert_eq!(chat.remote_session_id, None);
+    assert_eq!(
+        chat.previous_remote_session_id.as_deref(),
+        Some("ollama-session")
+    );
+    assert!(chat.needs_history_handoff);
+    assert!(!chat.leave_vanished_ollama_profile(&profiles));
+}
+
+#[test]
+fn a_chat_keeps_an_ollama_profile_that_exists() {
+    let mut profiles = AgentProfilesConfig::default();
+    profiles.set_ollama_enabled(true);
+    let mut chat = session(ProviderId::OpenCode);
+    chat.profile_id = Some(creso_agents::ollama_profile_id(ProviderId::OpenCode));
+    assert!(!chat.leave_vanished_ollama_profile(&profiles));
+    assert_eq!(chat.selected_model.as_deref(), Some("old-model"));
+}
