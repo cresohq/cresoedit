@@ -1,10 +1,8 @@
 //! Git mutations, serialized operation queue dispatch, and background status/fetch refresh.
 
-mod dispatch;
 mod policy;
 mod refresh;
 mod remote_fetch;
-mod status_refresh;
 
 use std::path::{Path, PathBuf};
 use std::time::Instant;
