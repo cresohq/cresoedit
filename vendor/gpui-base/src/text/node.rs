@@ -2855,8 +2855,9 @@ impl CodeBlock {
         let leaf_key = self.span.map(|span| TextLeafKey::block(span.start));
         // The language sits quietly in the top-right corner, where custom
         // actions go instead when the caller provides them; the top padding
-        // keeps the first line clear of it. Like the actions, it stays out of
-        // the scrolled content so it holds its corner.
+        // keeps the first line clear of either (`code_block_top_padding`,
+        // CresoEdit patch #504). Like the actions, it stays out of the
+        // scrolled content so it holds its corner.
         let lang_label = self
             .lang()
             .filter(|lang| !lang.is_empty() && node_cx.code_block_actions.is_none())
@@ -2876,11 +2877,10 @@ impl CodeBlock {
             .w_full()
             .min_w_0()
             .px_4()
-            .pt(if lang_label.is_some() {
-                px(28.)
-            } else {
-                px(14.)
-            })
+            .pt(code_block_top_padding(
+                lang_label.is_some(),
+                node_cx.code_block_actions.is_some(),
+            ))
             .pb(px(14.))
             .bg(style.code_background())
             .border_1()
@@ -5062,6 +5062,28 @@ impl BlockNode {
 // CresoEdit patch (#502).
 #[cfg(test)]
 mod table_fit_tests;
+
+/// CresoEdit patch (#504): the top padding of a code block, which keeps its
+/// first line below the language label or the caller's actions in the
+/// top-right corner.
+///
+/// The actions sit `top_2` (0.5rem) from the top and hold one `xsmall`
+/// control row (1.25rem), so they need 1.75rem plus a 0.25rem gap. Both are
+/// in rems, so the clearance follows the window's `rem_size` (interface
+/// zoom) instead of a fixed pixel height.
+pub(crate) fn code_block_top_padding(lang_label: bool, actions: bool) -> DefiniteLength {
+    if actions {
+        rems(2.).into()
+    } else if lang_label {
+        px(28.).into()
+    } else {
+        px(14.).into()
+    }
+}
+
+// CresoEdit patch (#504).
+#[cfg(test)]
+mod code_block_actions_tests;
 
 #[cfg(test)]
 mod tests {

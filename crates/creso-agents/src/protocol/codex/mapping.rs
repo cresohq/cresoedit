@@ -4,9 +4,9 @@ use num_traits::AsPrimitive as _;
 use serde_json::{Value, json};
 use tracing::debug;
 
-use crate::protocol::tool_output_preview;
+use crate::protocol::{mcp_call, tool_output_preview};
 use crate::{
-    AgentEvent, LocalSessionId, ModelInfo, PermissionOption, PermissionOptionKind,
+    AgentEvent, LocalSessionId, McpCall, ModelInfo, PermissionOption, PermissionOptionKind,
     PermissionRequest, ToolCallInfo, ToolCallStatus, UsageSnapshot, UsageWindow,
 };
 
@@ -500,11 +500,15 @@ fn parse_codex_tool_item(params: &Value, completed: bool) -> Option<ToolCallInfo
         }
     }
 
-    let output = item
-        .get("aggregatedOutput")
-        .or_else(|| item.get("output"))
-        .and_then(Value::as_str)
-        .map(tool_output_preview);
+    let mcp = (item_type == "mcpToolCall").then(|| codex_mcp_call(item));
+    let output = if mcp.is_some() {
+        codex_mcp_output(item, status)
+    } else {
+        item.get("aggregatedOutput")
+            .or_else(|| item.get("output"))
+            .and_then(Value::as_str)
+            .map(tool_output_preview)
+    };
 
     Some(ToolCallInfo {
         call_id,
@@ -515,7 +519,37 @@ fn parse_codex_tool_item(params: &Value, completed: bool) -> Option<ToolCallInfo
         touched_files,
         subagent: None,
         parent_call_id: None,
+        mcp,
     })
+}
+
+/// Server, tool, and arguments of a Codex `mcpToolCall` item.
+fn codex_mcp_call(item: &Value) -> McpCall {
+    let text = |key| {
+        item.get(key)
+            .and_then(Value::as_str)
+            .map_or_else(String::new, |text| text.trim().to_owned())
+    };
+    McpCall {
+        server: text("server"),
+        tool: text("tool"),
+        arguments: item.get("arguments").and_then(mcp_call::arguments_text),
+    }
+}
+
+/// Result text of a Codex `mcpToolCall` item, or the error message when it failed.
+fn codex_mcp_output(item: &Value, status: ToolCallStatus) -> Option<String> {
+    let error = item.get("error").and_then(mcp_call::error_message);
+    let result = item
+        .get("result")
+        .filter(|result| !result.is_null())
+        .map(mcp_call::result_preview)
+        .filter(|text| !text.trim().is_empty());
+    if status == ToolCallStatus::Failed {
+        error.or(result)
+    } else {
+        result.or(error)
+    }
 }
 
 #[cfg(test)]

@@ -37,6 +37,7 @@ gpui_kit::assets::icon_assets!(
         Pause,
         Pencil,
         Play,
+        Plug,
         Puzzle,
         Regex,
         Terminal,

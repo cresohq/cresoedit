@@ -155,6 +155,9 @@ struct LocalConfig<'a> {
     /// Extension values hold project folders and may hold private server addresses.
     #[serde(skip_serializing_if = "crate::config::ExtensionSettings::is_empty")]
     extension_settings: &'a crate::config::ExtensionSettings,
+    /// Commands, project folders, and environment values are machine-specific.
+    #[serde(skip_serializing_if = "<[crate::user_mcp::UserMcpServer]>::is_empty")]
+    user_mcp_servers: &'a [crate::user_mcp::UserMcpServer],
     /// SSH host names depend on the machine's SSH config.
     #[serde(skip_serializing_if = "<[String]>::is_empty")]
     remote_helper_declined: &'a [String],
@@ -261,6 +264,7 @@ impl<'a> LocalConfig<'a> {
             local_formatters: &config.local_formatters,
             extension_status_hidden: &config.extension_status_hidden,
             extension_settings: &config.extension_settings,
+            user_mcp_servers: &config.user_mcp_servers,
             remote_helper_declined: &config.remote_helper_declined,
         }
     }

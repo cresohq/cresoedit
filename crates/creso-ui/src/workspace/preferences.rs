@@ -232,6 +232,7 @@ impl CresoWorkspace {
             api_key_form: None,
             ollama_form: None,
             skills: SkillSettings::default(),
+            mcp_servers: crate::settings_modal::McpServerSettings::default(),
             recording_shortcut: None,
             local_history_usage: crate::local_history::LocalHistoryUsage::default(),
             remote_firewall: crate::settings_modal::RemoteFirewallState::default(),

@@ -87,7 +87,7 @@ Creso Pilot turns GitHub issues into pull requests (or merges) without you watch
    - finish with a short report.
 4. **Finish.**
    - **Open a PR** (default): the agent's PR is kept. If the agent pushed commits but opened no PR, the Pilot opens it.
-   - **Merge into the base branch**: once the agent reports passing checks, the Pilot merges the base branch into the issue branch, pushes the result to the base branch, comments on the issue, and closes it. If the merge conflicts (usually because another run merged first), the agent gets one more turn in its chat to rebase onto the latest base branch, resolve the conflict, and run the checks again; then the Pilot merges again. A second conflict marks the issue failed.
+   - **Merge into the base branch**: once the agent reports passing checks, the Pilot merges the base branch into the issue branch, pushes the result to the base branch, comments on the issue, and closes it. If the merge conflicts (usually because another run merged first), the agent gets one more turn in its chat to rebase onto the latest base branch, resolve the conflict, and run the checks again; then the Pilot merges again. A second conflict marks the issue failed. With **Delete remote branch after merge** on (the default), the Pilot then also deletes the issue branch on `origin`; if that fails, the issue still counts as merged and the result names the leftover branch.
 5. **Clean up.** The worktree and the local issue branch are removed, the result is recorded, the agent's manual test notes are added to the list, and the next issue starts.
 
 If the agent has a product question, it comments on the issue, sets `agent:blocked`, and the Pilot moves on. An issue that could not be finished gets `agent:failed` and a comment with the reason, so it is not picked again. To retry it, put the pickup label back.
@@ -145,6 +145,7 @@ All settings are per project. Open them from the Pilot view; **Settings → Agen
 | Pickup label | `agent:ready` | Issues with this label are worked on. Pick it from the repository's labels (with their open-issue counts) or type a new name. The label chip in the queue header opens the same picker. |
 | Base branch | repository default | Worktrees start from it; PRs and merges target it. |
 | When an issue is done | Open a PR | Or: merge into the base branch. |
+| Delete remote branch after merge | on | After merging into the base branch, deletes the issue branch on `origin`. A failed run keeps it for a retry; **Open a PR** never deletes it. |
 | Retry interval | 5 min | Wait when no provider is available. |
 | Template | detected | Fills the environment variables; see [Templates](#templates). |
 | Environment variables | from the template | `KEY=value` per line, set for every agent run. `{project}` is the project folder and `{slot}` the run's slot (1–4), e.g. `CARGO_TARGET_DIR={project}/target/pilot-{slot}`. `CRESO_PILOT_SLOT` is always set to the slot. |

@@ -1,9 +1,11 @@
+mod mcp;
 mod shell;
 
 use std::path::{Component, Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+pub use self::mcp::McpCall;
 use self::shell::is_safe_shell_command;
 
 /// Execution status of a single agent tool call rendered in the chat timeline.
@@ -41,6 +43,9 @@ pub struct ToolCallInfo {
     /// The launch call of the subagent that made this call.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent_call_id: Option<String>,
+    /// Set when the call goes to a tool of an MCP server.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mcp: Option<McpCall>,
 }
 
 impl ToolCallInfo {
@@ -73,6 +78,11 @@ impl ToolCallInfo {
         }
         if incoming.parent_call_id.is_some() {
             self.parent_call_id = incoming.parent_call_id;
+        }
+        match (&mut self.mcp, incoming.mcp) {
+            (Some(known), Some(update)) => known.merge(update),
+            (known @ None, update @ Some(_)) => *known = update,
+            (_, None) => {}
         }
     }
 }

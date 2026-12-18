@@ -261,3 +261,59 @@ fn elicitation_answers_with_an_action_and_items_with_a_decision() {
         serde_json::json!({ "decision": "decline" })
     );
 }
+
+#[test]
+fn maps_mcp_tool_call_with_server_arguments_and_result() -> Result<(), &'static str> {
+    // Shaped after the app-server `mcpToolCall` thread item.
+    let started = serde_json::json!({ "item": {
+        "type": "mcpToolCall", "id": "mcp_1", "server": "github", "tool": "list_issues",
+        "status": "inProgress", "arguments": { "repo": "cresohq/cresoedit", "state": "open" },
+        "result": null, "error": null
+    }});
+    let mut call = parse_codex_tool_item(&started, false).ok_or("missing tool call")?;
+    let mcp = call.mcp.clone().ok_or("missing MCP call")?;
+    assert_eq!(
+        (mcp.server.as_str(), mcp.tool.as_str()),
+        ("github", "list_issues")
+    );
+    assert_eq!(
+        mcp.arguments.as_deref(),
+        Some(r#"{"repo":"cresohq/cresoedit","state":"open"}"#)
+    );
+    assert_eq!(call.output, None);
+    assert_eq!(call.status, ToolCallStatus::Running);
+
+    let completed = serde_json::json!({ "item": {
+        "type": "mcpToolCall", "id": "mcp_1", "server": "github", "tool": "list_issues",
+        "status": "completed", "arguments": { "repo": "cresohq/cresoedit", "state": "open" },
+        "result": { "content": [{ "type": "text", "text": "#444 Show MCP tool calls" }] },
+        "error": null
+    }});
+    call.merge_update(parse_codex_tool_item(&completed, true).ok_or("missing tool call")?);
+    assert_eq!(call.status, ToolCallStatus::Completed);
+    assert_eq!(call.output.as_deref(), Some("#444 Show MCP tool calls"));
+    assert!(call.mcp.is_some_and(|mcp| mcp.arguments.is_some()));
+    Ok(())
+}
+
+#[test]
+fn failed_mcp_tool_call_shows_the_error() -> Result<(), &'static str> {
+    let failed = serde_json::json!({ "item": {
+        "type": "mcpToolCall", "id": "mcp_2", "server": "github", "tool": "get_issue",
+        "status": "failed", "arguments": {}, "result": null,
+        "error": { "message": "tool call failed: not found" }
+    }});
+    let call = parse_codex_tool_item(&failed, true).ok_or("missing tool call")?;
+    assert_eq!(call.status, ToolCallStatus::Failed);
+    assert_eq!(call.output.as_deref(), Some("tool call failed: not found"));
+    assert_eq!(call.mcp.and_then(|mcp| mcp.arguments), None);
+    Ok(())
+}
+
+#[test]
+fn other_items_have_no_mcp_call() -> Result<(), &'static str> {
+    let item = serde_json::json!({ "item": { "type": "commandExecution", "command": "ls" } });
+    let call = parse_codex_tool_item(&item, false).ok_or("missing tool call")?;
+    assert_eq!(call.mcp, None);
+    Ok(())
+}

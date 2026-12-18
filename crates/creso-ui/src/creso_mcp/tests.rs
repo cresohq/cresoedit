@@ -62,6 +62,7 @@ fn builtin_mcp_auto_approves_only_when_attached_and_prefers_allow_once() {
     // Attached: Ask mode auto-approves with AllowOnce (not AllowAlways).
     session.set_mcp(SessionMcp {
         labels: Vec::new(),
+        server_labels: Vec::new(),
         fingerprint: 1,
         builtin_attached: true,
     });
