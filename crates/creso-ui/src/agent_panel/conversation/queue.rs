@@ -1,6 +1,7 @@
 mod presentation;
 
 use super::attachments::{inline_token_icons, render_inline_token};
+use super::chip_preview_dialog::{ChipSource, token_click_listener};
 use super::formatting::format_queue_preview;
 use crate::actions::shortcut_text;
 use crate::agent_panel::AgentPanelView;
@@ -200,7 +201,12 @@ impl AgentPanelView {
             .child(with_file_menu(
                 &edit.file_menu,
                 self.agent_textarea(&edit.input)
-                    .token(move |token, _, _| render_inline_token(token, &token_icons)),
+                    .token(move |token, _, _| render_inline_token(token, &token_icons))
+                    .on_token_click(token_click_listener(
+                        self.workspace.clone(),
+                        local_id,
+                        |token_id| ChipSource::QueueEdit { token_id },
+                    )),
                 cx,
             ))
             .child(

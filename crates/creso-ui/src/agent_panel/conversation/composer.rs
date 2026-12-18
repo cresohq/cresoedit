@@ -1,4 +1,5 @@
 use super::attachments::{inline_token_icons, render_attachment_chip, render_inline_token};
+use super::chip_preview_dialog::composer_token_click;
 use super::dormant_options::{composer_fallback_options, option_button_label};
 use crate::actions::{AGENT_COMPOSER_CONTEXT, SteerAgentPrompt};
 use crate::agent_panel::AgentSessionRef;
@@ -286,7 +287,8 @@ impl AgentPanelView {
         let token_icons = inline_token_icons(&self.state.inline_attachments);
         let textarea = self
             .agent_textarea(&self.state.prompt_input)
-            .token(move |token, _, _| render_inline_token(token, &token_icons));
+            .token(move |token, _, _| render_inline_token(token, &token_icons))
+            .on_token_click(composer_token_click(cx));
         with_file_menu(&self.file_menu, textarea, cx)
             .key_context(AGENT_COMPOSER_CONTEXT)
             .capture_action(self.workspace_listener(|this, enter: &Enter, window, cx| {

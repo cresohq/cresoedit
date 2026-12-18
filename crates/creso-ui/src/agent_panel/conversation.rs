@@ -4,6 +4,7 @@ use crate::agent_panel::AgentPanelView;
 mod attachments;
 mod background;
 mod changed_files;
+mod chip_preview_dialog;
 mod composer;
 mod dormant_options;
 mod formatting;

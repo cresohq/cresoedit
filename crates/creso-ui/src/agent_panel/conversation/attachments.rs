@@ -98,7 +98,7 @@ pub(super) fn render_attachment_chip(
         .child(label)
 }
 
-fn gpui_image_from_attachment(image: &AttachedImage) -> Option<Arc<Image>> {
+pub(super) fn gpui_image_from_attachment(image: &AttachedImage) -> Option<Arc<Image>> {
     let bytes = image.bytes();
     if bytes.is_empty() {
         return None;

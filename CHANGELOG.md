@@ -8,6 +8,10 @@ announcement start with these bullets.
 
 ## Unreleased
 
+### Features
+
+- Click a context chip in the agent chat (a long paste, an editor or terminal selection, or an image) to see what it contains: a read-only preview with its source, line count, the full text, and a Copy button, in the composer, in queued messages, and in sent messages.
+
 ### Fixes
 
 - Markdown links to addresses such as `https://www.example.com` stay clickable in agent chats.

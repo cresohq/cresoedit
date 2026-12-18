@@ -1,10 +1,14 @@
 use super::attachments::{inline_token_icons, render_attachment_chip, render_inline_token};
+use super::chip_preview_dialog::{
+    ChipSource, chip_index, open_chip_preview_from, token_click_listener,
+};
 use super::formatting::{USER_MESSAGE_COLLAPSE_MAX_HEIGHT_PX, user_message_is_collapsible};
 use super::markdown::linkify_markdown_urls;
 use super::timeline::MarkdownPart;
 use super::user_markdown::{UserBodyDisplay, user_body_display};
 use crate::agent_panel::AgentPanelView;
 use crate::agent_panel::AgentSessionRef;
+use crate::agent_panel::chip_preview::has_preview_content;
 use crate::agent_panel::file_picker::with_file_menu;
 use crate::agent_panel::inline_attachments::{
     MessageBlock, MessageInlinePart, layout_message_with_inline_attachments,
@@ -24,7 +28,72 @@ use gpui_kit::{
     StatefulInteractiveElement, Styled, WeakEntity, div, px,
 };
 
+/// The chips a message (or an unsent prompt) owns, so a click can name the chip it hit.
+struct ChipOwner<'a> {
+    local_id: u64,
+    kind: OwnerKind,
+    chips: &'a [ContextAttachment],
+}
+
+#[derive(Clone, Copy)]
+enum OwnerKind {
+    Message(u64),
+    Prompt(u64),
+}
+
+impl<'a> ChipOwner<'a> {
+    const fn message(local_id: u64, msg_id: u64, chips: &'a [ContextAttachment]) -> Self {
+        Self {
+            local_id,
+            kind: OwnerKind::Message(msg_id),
+            chips,
+        }
+    }
+
+    const fn prompt(local_id: u64, id: u64, chips: &'a [ContextAttachment]) -> Self {
+        Self {
+            local_id,
+            kind: OwnerKind::Prompt(id),
+            chips,
+        }
+    }
+
+    /// The source a click on `chip` opens, when the chip has content to show.
+    fn source(&self, chip: &ContextAttachment) -> Option<(ChipSource, u64)> {
+        if !has_preview_content(chip) {
+            return None;
+        }
+        let index = chip_index(self.chips, chip)?;
+        let (owner_id, source) = match self.kind {
+            OwnerKind::Message(msg_id) => (msg_id, ChipSource::Message { msg_id, index }),
+            OwnerKind::Prompt(id) => (id, ChipSource::Prompt { id, index }),
+        };
+        Some((source, owner_id.wrapping_mul(256) ^ index as u64))
+    }
+}
+
 impl AgentPanelView {
+    /// `element` as the chip `chip`; it opens the content preview when clicked if it has any.
+    fn openable_chip(
+        &self,
+        chip: &ContextAttachment,
+        owner: &ChipOwner<'_>,
+        element: Div,
+    ) -> AnyElement {
+        let Some((source, id)) = owner.source(chip) else {
+            return element.into_any_element();
+        };
+        let local_id = owner.local_id;
+        div()
+            .id(("message-chip-preview", id))
+            .cursor_pointer()
+            .on_click(self.workspace_listener(move |this, _, window, cx| {
+                open_chip_preview_from(this, local_id, &source, window, cx);
+            }))
+            .child(element)
+            .into_any_element()
+    }
+
     pub(super) fn render_chat_message(
         &self,
         session: AgentSessionRef<'_>,
@@ -46,7 +115,11 @@ impl AgentPanelView {
         let (header_chips, body_blocks) =
             layout_message_with_inline_attachments(&msg.text, &msg.context_chips);
 
-        card = card.children(Self::render_message_header_chips(header_chips, cx));
+        card = card.children(self.render_message_header_chips(
+            header_chips,
+            &ChipOwner::message(session.state.local_id, msg_id, &msg.context_chips),
+            cx,
+        ));
 
         if !msg.thinking.is_empty() {
             card = card.child(self.render_thinking_block(session, msg, &held, cx));
@@ -120,9 +193,14 @@ impl AgentPanelView {
             layout_message_with_inline_attachments(&prompt.text, &prompt.attachments);
         let mut card = Self::user_message_card(cx)
             .child(Self::message_header("You", true, actions, cx))
-            .children(Self::render_message_header_chips(header_chips, cx));
+            .children(self.render_message_header_chips(
+                header_chips,
+                &ChipOwner::prompt(local_id, id, &prompt.attachments),
+                cx,
+            ));
         if !body_blocks.is_empty() {
-            let mut body = self.render_message_body(local_id, id, true, body_blocks, &[], cx);
+            let owner = ChipOwner::prompt(local_id, id, &prompt.attachments);
+            let mut body = self.render_message_body(id, true, body_blocks, &[], &owner, cx);
             if user_message_is_collapsible(&prompt.text) {
                 body = body
                     .max_h(px(USER_MESSAGE_COLLAPSE_MAX_HEIGHT_PX))
@@ -144,7 +222,12 @@ impl AgentPanelView {
             .bg(cx.theme().secondary.opacity(0.65))
     }
 
-    fn render_message_header_chips(header_chips: Vec<&ContextAttachment>, cx: &App) -> Option<Div> {
+    fn render_message_header_chips(
+        &self,
+        header_chips: Vec<&ContextAttachment>,
+        owner: &ChipOwner<'_>,
+        cx: &App,
+    ) -> Option<Div> {
         if header_chips.is_empty() {
             return None;
         }
@@ -157,11 +240,15 @@ impl AgentPanelView {
                 .gap_1()
                 .items_start()
                 .children(header_chips.into_iter().map(|chip| {
-                    render_attachment_chip(
+                    self.openable_chip(
                         chip,
-                        theme.background.opacity(0.7),
-                        theme.muted_foreground,
-                        false,
+                        owner,
+                        render_attachment_chip(
+                            chip,
+                            theme.background.opacity(0.7),
+                            theme.muted_foreground,
+                            false,
+                        ),
                     )
                 })),
         )
@@ -181,7 +268,8 @@ impl AgentPanelView {
         let is_user = msg.role == ChatMessageRole::User;
         let collapsible = is_user && user_message_is_collapsible(&msg.text);
         let expanded = session.ui.expanded_user_messages.contains(&msg_id);
-        let mut body = self.render_message_body(local_id, msg_id, is_user, body_blocks, held, cx);
+        let owner = ChipOwner::message(local_id, msg_id, &msg.context_chips);
+        let mut body = self.render_message_body(msg_id, is_user, body_blocks, held, &owner, cx);
         if collapsible && !expanded {
             body = body
                 .max_h(px(USER_MESSAGE_COLLAPSE_MAX_HEIGHT_PX))
@@ -234,7 +322,12 @@ impl AgentPanelView {
             .child(with_file_menu(
                 &edit.file_menu,
                 Textarea::new(&edit.input)
-                    .token(move |token, _, _| render_inline_token(token, &token_icons)),
+                    .token(move |token, _, _| render_inline_token(token, &token_icons))
+                    .on_token_click(token_click_listener(
+                        self.workspace.clone(),
+                        local_id,
+                        |token_id| ChipSource::RewindEdit { token_id },
+                    )),
                 cx,
             ))
             .child(
@@ -270,13 +363,14 @@ impl AgentPanelView {
 
     fn render_message_body(
         &self,
-        local_id: u64,
         msg_id: u64,
         is_user: bool,
         body_blocks: Vec<MessageBlock<'_>>,
         held: &[(MarkdownPart, Entity<TextViewState>)],
+        owner: &ChipOwner<'_>,
         cx: &App,
     ) -> Div {
+        let local_id = owner.local_id;
         let theme = cx.theme();
         let fg = theme.foreground;
         let ws = self.workspace.clone();
@@ -316,7 +410,11 @@ impl AgentPanelView {
                                 row = row.child(div().min_w_0().child(text.to_owned()));
                             }
                             MessageInlinePart::Chip(chip) => {
-                                row = row.child(render_attachment_chip(chip, chip_bg, fg, false));
+                                row = row.child(self.openable_chip(
+                                    chip,
+                                    owner,
+                                    render_attachment_chip(chip, chip_bg, fg, false),
+                                ));
                             }
                         }
                     }

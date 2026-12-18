@@ -12,6 +12,7 @@ mod archive;
 mod archive_clear;
 mod archive_preview;
 mod chat_search;
+mod chip_preview;
 mod cli;
 mod cli_toast;
 mod command_menu;
