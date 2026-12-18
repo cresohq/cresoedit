@@ -565,17 +565,19 @@ impl AgentRegistry {
             return Ok(());
         }
         let canonical_cwd = normalize_workspace_path(cwd);
-        let (is_model, is_thought, provider, session_cwd, selected_model) = cx
+        let (is_model, is_thought, provider, session_cwd, selected_model, profile_id) = cx
             .update_global::<Self, _>(|reg, _| {
                 let mut is_model = option_id == "model";
                 let mut is_thought = false;
                 let mut provider = None;
                 let mut session_cwd = canonical_cwd.clone();
                 let mut selected_model = None;
+                let mut profile_id = None;
                 if let Some(rt) = reg.workspaces.get_mut(&canonical_cwd)
                     && let Some(s) = rt.session_mut(local_id)
                 {
                     provider = Some(s.provider);
+                    profile_id.clone_from(&s.profile_id);
                     session_cwd.clone_from(&s.cwd);
                     if let Some(opt) = s.config_options.iter_mut().find(|opt| opt.id == option_id) {
                         opt.current_value.clone_from(&value);
@@ -587,7 +589,14 @@ impl AgentRegistry {
                     }
                     selected_model.clone_from(&s.selected_model);
                 }
-                (is_model, is_thought, provider, session_cwd, selected_model)
+                (
+                    is_model,
+                    is_thought,
+                    provider,
+                    session_cwd,
+                    selected_model,
+                    profile_id,
+                )
             });
 
         if let Some(provider) = provider {
@@ -599,7 +608,7 @@ impl AgentRegistry {
             let kind = (is_model, is_thought);
             Self::remember_provider_preference(
                 &session_cwd,
-                provider,
+                (provider, profile_id.as_deref()),
                 kind,
                 &option_id,
                 &value,
@@ -616,35 +625,6 @@ impl AgentRegistry {
         });
         Self::notify_workspace_windows(&canonical_cwd, cx);
         res
-    }
-
-    /// Persists a model (`kind.0`) or thinking level (`kind.1`) choice as the workspace's
-    /// preferred value for `provider`, so future new chats there inherit it.
-    pub(super) fn remember_provider_preference(
-        session_cwd: &Path,
-        provider: ProviderId,
-        (is_model, is_thought): (bool, bool),
-        option_id: &str,
-        value: &str,
-        cx: &mut App,
-    ) {
-        if !(is_model || is_thought) || !cx.has_global::<SharedAgentProfiles>() {
-            return;
-        }
-        let mut updated_cfg = cx.global::<SharedAgentProfiles>().config.clone();
-        if is_model {
-            updated_cfg.set_preferred_model_for_workspace(session_cwd, provider, value.to_owned());
-        } else {
-            updated_cfg.set_preferred_config_for_workspace(
-                session_cwd,
-                provider,
-                option_id.to_owned(),
-                value.to_owned(),
-            );
-        }
-        cx.update_global::<SharedAgentProfiles, _>(|shared, _| {
-            shared.persist(updated_cfg);
-        });
     }
 
     /// Renames a live chat session and updates `chat_store`.

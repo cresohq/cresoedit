@@ -15,6 +15,7 @@ mod lossy_lines;
 mod mcp;
 pub mod model;
 mod model_probe;
+pub mod ollama;
 mod oneshot;
 pub mod profiles;
 mod prompt_format;
@@ -62,6 +63,10 @@ pub use model::{
     subagent_status,
 };
 pub use model_probe::{ProbedModels, probe_models};
+pub use ollama::{
+    DEFAULT_OLLAMA_HOST, OLLAMA_PROFILE_LABEL, OllamaBackend, OllamaSettings, fetch_ollama_models,
+    normalize_host, ollama_profile_id, supports_ollama,
+};
 pub use oneshot::{
     CODEX_FAST_MODEL, oneshot_low_effort_config, oneshot_model_choice, pick_fast_oneshot_model,
 };

@@ -175,6 +175,7 @@ print(json.dumps({
         config_dir: Some(dir.path().to_path_buf()),
         is_default: false,
         use_api_key: false,
+        ollama: None,
     };
     let parked_id = 42_424;
     let base_usage = UsageSnapshot {

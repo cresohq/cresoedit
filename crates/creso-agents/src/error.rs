@@ -47,6 +47,9 @@ pub enum AgentError {
     /// An API key that is empty, too long, or spans several lines.
     #[error("Enter the API key as a single line")]
     InvalidApiKey,
+    /// A chat on Ollama cannot start (server unreachable, no models); the message is for the chat.
+    #[error("{0}")]
+    Ollama(String),
     /// Operation is not supported by this provider or active backend.
     #[error("unsupported operation: {0}")]
     Unsupported(String),

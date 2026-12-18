@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
 use super::*;
+use crate::ProviderId;
 
 #[test]
 fn sandbox_policy_enables_network_for_workspace_write() {

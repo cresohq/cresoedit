@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 use super::ProviderId;
+use crate::ollama::OllamaBackend;
 
 /// A named account profile for a provider (isolated config dir for Codex, Cursor, and Claude Code; single active
 /// profile with browser account switch for Antigravity).
@@ -25,12 +26,27 @@ pub struct AccountProfile {
     /// Only takes effect for providers with an [`ProviderId::api_key_env_var`].
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub use_api_key: bool,
+    /// The Ollama server of a built-in "Ollama" profile (see [`crate::ollama`]); `None` for every
+    /// other profile. Such profiles are derived from the Ollama setting and never saved.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ollama: Option<OllamaBackend>,
 }
 
 impl AccountProfile {
     /// Whether chats on this profile run on the stored API key.
     pub const fn uses_api_key(&self) -> bool {
-        self.use_api_key && self.provider.api_key_env_var().is_some()
+        self.use_api_key && self.provider.api_key_env_var().is_some() && self.ollama.is_none()
+    }
+
+    /// Whether this is a built-in Ollama profile.
+    pub const fn is_ollama(&self) -> bool {
+        self.ollama.is_some()
+    }
+
+    /// Whether chats on this profile have no subscription account: no sign-in checks, usage
+    /// windows, or quota probes (API-key and Ollama chats).
+    pub const fn skips_account_usage(&self) -> bool {
+        self.uses_api_key() || self.is_ollama()
     }
 }
 

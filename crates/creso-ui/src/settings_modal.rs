@@ -14,6 +14,8 @@ mod icons;
 mod keybindings;
 mod language_tools;
 mod languages;
+mod ollama;
+pub(crate) use ollama::render_section as render_ollama_section;
 mod profiles;
 mod remote;
 mod remote_projects;
@@ -74,6 +76,8 @@ pub(crate) struct SettingsModalState {
     pub(crate) account_code_form: Option<crate::agent_panel::AccountCodeForm>,
     /// Settings → Agents API key form, created when that page opens.
     pub(crate) api_key_form: Option<crate::agent_panel::ApiKeyForm>,
+    /// Settings → Agents Ollama host field and model status, created when that page opens.
+    pub(crate) ollama_form: Option<ollama::OllamaForm>,
     pub(crate) skills: SkillSettings,
     pub(crate) recording_shortcut: Option<keybindings::ShortcutRecording>,
     /// Disk space of Local History, measured while its section is shown.
@@ -153,6 +157,7 @@ pub(crate) fn page_opened(
         SettingsCategory::Agents => {
             crate::agent_registry::SharedCliState::ensure_all_detected(cx);
             crate::agent_panel::open_api_key_settings(ws, window, cx);
+            ollama::open_settings_page(ws, window, cx);
         }
         SettingsCategory::Extensions => {
             crate::extension_settings::open_settings_page(ws, window, cx);
@@ -186,6 +191,9 @@ pub(crate) fn search_subscription(
             if crate::agent_panel::agent_provider_cards_visible(&query) {
                 crate::agent_registry::SharedCliState::ensure_all_detected(cx);
                 crate::agent_panel::open_api_key_settings(ws, window, cx);
+            }
+            if ollama::section_visible(&query) {
+                ollama::open_settings_page(ws, window, cx);
             }
             cx.notify();
         },

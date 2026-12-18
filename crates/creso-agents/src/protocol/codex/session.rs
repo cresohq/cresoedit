@@ -19,19 +19,16 @@ use super::mapping::{
     map_notification, map_permission_request, name_field, parse_codex_account, parse_codex_models,
     thread_name,
 };
-use super::models::codex_effort_option;
+use super::models::{build_codex_config_options, initial_codex_model};
 use super::rate_limits::CodexUsage;
 use super::subagents::CodexSubagents;
 use super::transport::{initialize_codex_client, initialize_codex_rpc, spawn};
 use crate::hub::{SessionCommand, SessionLaunchSpec};
-use crate::oneshot::oneshot_model_choice;
+use crate::ollama::OllamaChat;
 use crate::protocol::jsonrpc::{IncomingRpc, JsonRpcProcess};
 use crate::protocol::owner::{ProcessOwner, launch_owned};
 use crate::protocol::transport::{SessionInput, multiplex_session_input};
-use crate::{
-    AccountProfile, AgentError, AgentEvent, ConfigOption, ConfigOptionChoice, LocalSessionId,
-    ModelInfo, ProviderId, UsageSnapshot,
-};
+use crate::{AccountProfile, AgentError, AgentEvent, LocalSessionId, ModelInfo, UsageSnapshot};
 use policy::{
     codex_approval_policy, codex_config_read_params, codex_sandbox_policy,
     codex_thread_start_params,
@@ -64,6 +61,8 @@ struct CodexSessionState {
     subagents: CodexSubagents,
     /// Owns the helper process that names the chat, so closing the chat stops it.
     processes: ProcessOwner,
+    /// Runs on Ollama: there is no `OpenAI` account or rate limits to read.
+    ollama: bool,
 }
 
 /// Runs a complete Codex App-Server session lifecycle on a dedicated background thread.
@@ -74,31 +73,10 @@ pub(crate) fn run_codex_session(
     cmd_rx: &Receiver<SessionCommand>,
     event_tx: &Sender<AgentEvent>,
 ) {
-    let launch = || {
-        spawn(
-            &spec.binary,
-            &spec.cwd,
-            spec.profile.as_ref(),
-            &spec.extra_env,
-        )
-    };
-    let Some((rpc, incoming_rx)) =
-        launch_owned(owner, local_id, event_tx, "codex app-server", launch)
+    let Some((rpc, incoming_rx, mut state)) = start_codex_session(local_id, spec, owner, event_tx)
     else {
         return;
     };
-
-    let Some(mut state) = initialize_codex_session(local_id, spec, &rpc, event_tx) else {
-        rpc.shutdown();
-        if !rpc.was_aborted() {
-            let _ = event_tx.send_blocking(AgentEvent::Exited {
-                local_id,
-                exit_code: None,
-            });
-        }
-        return;
-    };
-    state.processes = owner.clone();
 
     let mux_rx = multiplex_session_input("codex", local_id, cmd_rx, incoming_rx);
 
@@ -110,6 +88,9 @@ pub(crate) fn run_codex_session(
                 }
             }
             SessionInput::Rpc(IncomingRpc::Notification { method, params }) => {
+                if state.ollama && method.starts_with("account/") {
+                    continue;
+                }
                 if apply_session_notification(
                     local_id, spec, &rpc, &method, &params, &mut state, event_tx,
                 ) {
@@ -179,6 +160,35 @@ pub(crate) fn run_codex_session(
     }
 }
 
+/// Starts `codex app-server` (on Ollama for an Ollama profile) and opens the session. Reports
+/// failures in the chat and returns `None` then.
+fn start_codex_session(
+    local_id: LocalSessionId,
+    spec: &SessionLaunchSpec,
+    owner: &ProcessOwner,
+    event_tx: &Sender<AgentEvent>,
+) -> Option<(JsonRpcProcess, Receiver<IncomingRpc>, CodexSessionState)> {
+    let ollama = crate::ollama::prepare_or_report(local_id, spec, event_tx).ok()?;
+    let launch = || {
+        let profile = spec.profile.as_ref();
+        spawn(&spec.binary, &spec.cwd, profile, &spec.extra_env)
+    };
+    let (rpc, incoming_rx) = launch_owned(owner, local_id, event_tx, "codex app-server", launch)?;
+    let Some(mut state) = initialize_codex_session(local_id, spec, &rpc, ollama.as_ref(), event_tx)
+    else {
+        rpc.shutdown();
+        if !rpc.was_aborted() {
+            let _ = event_tx.send_blocking(AgentEvent::Exited {
+                local_id,
+                exit_code: None,
+            });
+        }
+        return None;
+    };
+    state.processes = owner.clone();
+    Some((rpc, incoming_rx, state))
+}
+
 /// Handles subagent and thread-level notifications that do not belong to a turn; returns
 /// whether it did.
 fn apply_session_notification(
@@ -232,6 +242,7 @@ fn initialize_codex_session(
     local_id: LocalSessionId,
     spec: &SessionLaunchSpec,
     rpc: &JsonRpcProcess,
+    ollama: Option<&OllamaChat>,
     event_tx: &Sender<AgentEvent>,
 ) -> Option<CodexSessionState> {
     // The experimental API lists and stops background terminals.
@@ -241,35 +252,26 @@ fn initialize_codex_session(
     }
 
     let mut usage = CodexUsage::default();
-    let account_label = refresh_codex_account(local_id, rpc, &mut usage, None, event_tx);
-
-    let models = rpc
-        .call("model/list", &json!({}), Duration::from_secs(8))
-        .ok()
-        .map_or_default(|v| parse_codex_models(&v));
-    let selected_model = if spec.oneshot_text {
-        oneshot_model_choice(ProviderId::Codex, spec.initial_model.as_deref(), &models)
-            .unwrap_or_default()
-    } else {
-        spec.initial_model
-            .as_deref()
-            .map(str::trim)
-            .filter(|wanted| !wanted.is_empty())
-            .filter(|wanted| models.is_empty() || models.iter().any(|m| m.id == *wanted))
-            .map(ToOwned::to_owned)
-            .or_else(|| {
-                models
-                    .iter()
-                    .find(|m| m.is_default)
-                    .or_else(|| models.first())
-                    .map(|m| m.id.clone())
-            })
-            .unwrap_or_default()
-    };
+    // An Ollama chat has no OpenAI account, and its models come from Ollama.
+    let (account_label, models, selected_model) = ollama.map_or_else(
+        || {
+            let label = refresh_codex_account(local_id, rpc, &mut usage, None, event_tx);
+            let models = rpc
+                .call("model/list", &json!({}), Duration::from_secs(8))
+                .ok()
+                .map_or_default(|v| parse_codex_models(&v));
+            let selected = initial_codex_model(spec, &models);
+            (label, models, selected)
+        },
+        |chat| {
+            let label = Some(OllamaChat::account_label());
+            (label, chat.agent_models(), chat.model.clone())
+        },
+    );
     let selected_effort = resolve_codex_initial_effort(spec);
     let config_options = build_codex_config_options(&models, &selected_model, &selected_effort);
 
-    let (thread_res, resumed_id) = open_or_resume_codex_thread(spec, rpc);
+    let (thread_res, resumed_id) = open_or_resume_codex_thread(spec, rpc, ollama);
     let resume_failed = codex_resume_id(spec)
         .filter(|_| resumed_id.is_none())
         .map(ToOwned::to_owned);
@@ -331,6 +333,7 @@ fn initialize_codex_session(
         terminals: BackgroundTerminals::new(output_dir_for(local_id)),
         subagents: CodexSubagents::default(),
         processes: ProcessOwner::default(),
+        ollama: ollama.is_some(),
     };
     if !spec.oneshot_text {
         state
@@ -351,6 +354,7 @@ fn codex_resume_id(spec: &SessionLaunchSpec) -> Option<&str> {
 fn open_or_resume_codex_thread(
     spec: &SessionLaunchSpec,
     rpc: &JsonRpcProcess,
+    ollama: Option<&OllamaChat>,
 ) -> (Result<Value, AgentError>, Option<String>) {
     let mut start_params = codex_thread_start_params(
         &spec.cwd,
@@ -358,6 +362,9 @@ fn open_or_resume_codex_thread(
         spec.unattended,
         &spec.mcp_servers,
     );
+    if let (Some(chat), Some(params)) = (ollama, start_params.as_object_mut()) {
+        params.insert(String::from("model"), json!(chat.model));
+    }
     if !spec.oneshot_text
         && let Ok(effective) = rpc.call(
             "config/read",
@@ -532,6 +539,10 @@ fn handle_codex_command(
         SessionCommand::Rewind { plan, result } => {
             let _ = result.try_send(rewind::rewind(rpc, state, plan));
         }
+        SessionCommand::RefreshUsage if state.ollama => {
+            let usage = state.usage.snapshot.clone();
+            let _ = event_tx.send_blocking(AgentEvent::UsageUpdated { local_id, usage });
+        }
         SessionCommand::RefreshUsage => {
             refresh_codex_account(local_id, rpc, &mut state.usage, None, event_tx);
         }
@@ -639,31 +650,6 @@ fn resolve_codex_initial_effort(spec: &SessionLaunchSpec) -> String {
         .map(str::trim)
         .filter(|value| ALLOWED.contains(value))
         .map_or_else(|| String::from("medium"), ToOwned::to_owned)
-}
-
-fn build_codex_config_options(
-    models: &[ModelInfo],
-    selected_model: &str,
-    selected_effort: &str,
-) -> Vec<ConfigOption> {
-    let mut options = Vec::new();
-    if !models.is_empty() {
-        options.push(ConfigOption {
-            id: String::from("model"),
-            category: Some(String::from("model")),
-            label: String::from("Model"),
-            current_value: selected_model.to_owned(),
-            choices: models
-                .iter()
-                .map(|m| ConfigOptionChoice {
-                    value: m.id.clone(),
-                    label: m.display_name.clone(),
-                })
-                .collect(),
-        });
-    }
-    options.push(codex_effort_option(selected_effort));
-    options
 }
 
 #[cfg(test)]

@@ -238,7 +238,7 @@ impl CresoWorkspace {
                     session.hub_connected,
                 )
             })?;
-        if !provider.supports_isolated_profiles() {
+        if !self.agent_state(cx).profiles.has_profile_choice(provider) {
             return None;
         }
         if same_profile {
@@ -352,7 +352,7 @@ impl CresoWorkspace {
         cx.notify();
     }
 
-    pub(super) fn persist_agent_profiles_async(&self, cx: &mut Context<'_, Self>) {
+    pub(crate) fn persist_agent_profiles_async(&self, cx: &mut Context<'_, Self>) {
         let config = self.agent_state(cx).profiles.clone();
         cx.update_global::<SharedAgentProfiles, _>(|profiles, _| profiles.persist(config));
     }

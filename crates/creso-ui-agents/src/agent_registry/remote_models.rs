@@ -81,10 +81,11 @@ impl AgentRegistry {
             .try_global::<Self>()
             .and_then(|reg| reg.workspaces.get(&canonical_cwd)?.session(local_id))
             .filter(|s| !s.hub_connected)
-            .map(|s| (s.provider, s.selected_model.clone()))
+            .map(|s| ((s.provider, s.profile_id.clone()), s.selected_model.clone()))
         else {
             return false;
         };
+        let (provider, profile_id) = provider;
         let known = ModelCatalog::thought_options(provider, model.as_deref(), cx);
         let new_model_known = ModelCatalog::thought_options(provider, Some(value.trim()), cx);
         let chosen = cx.update_global::<Self, _>(|reg, cx| {
@@ -106,7 +107,7 @@ impl AgentRegistry {
         let is_model = choice == DormantChoice::Model;
         Self::remember_provider_preference(
             &session_cwd,
-            provider,
+            (provider, profile_id.as_deref()),
             (is_model, !is_model),
             option_id,
             value.trim(),

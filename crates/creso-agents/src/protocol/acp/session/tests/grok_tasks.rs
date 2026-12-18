@@ -40,7 +40,7 @@ IFS= read -r next"#;
                 &spec,
                 &session,
                 &rpc,
-                LoadReplay::default(),
+                (LoadReplay::default(), None),
                 &mux,
                 &event_tx,
             );

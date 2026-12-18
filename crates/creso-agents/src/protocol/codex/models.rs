@@ -7,7 +7,12 @@ use serde_json::json;
 
 use super::mapping::parse_codex_models;
 use super::transport::{initialize_codex_rpc, spawn};
-use crate::{AccountProfile, AgentError, ConfigOption, ConfigOptionChoice, ProbedModels};
+use crate::hub::SessionLaunchSpec;
+use crate::oneshot::oneshot_model_choice;
+use crate::{
+    AccountProfile, AgentError, ConfigOption, ConfigOptionChoice, ModelInfo, ProbedModels,
+    ProviderId,
+};
 
 const PROBE_TIMEOUT: Duration = Duration::from_secs(15);
 
@@ -52,4 +57,52 @@ pub(crate) fn probe_codex_models(
         models: parse_codex_models(&list?),
         thought_options: vec![codex_effort_option("medium")],
     })
+}
+
+/// The model a new or resumed session starts on.
+pub(super) fn initial_codex_model(spec: &SessionLaunchSpec, models: &[ModelInfo]) -> String {
+    if spec.oneshot_text {
+        return oneshot_model_choice(ProviderId::Codex, spec.initial_model.as_deref(), models)
+            .unwrap_or_default();
+    }
+    spec.initial_model
+        .as_deref()
+        .map(str::trim)
+        .filter(|wanted| !wanted.is_empty())
+        .filter(|wanted| models.is_empty() || models.iter().any(|m| m.id == *wanted))
+        .map(ToOwned::to_owned)
+        .or_else(|| {
+            models
+                .iter()
+                .find(|m| m.is_default)
+                .or_else(|| models.first())
+                .map(|m| m.id.clone())
+        })
+        .unwrap_or_default()
+}
+
+/// The options a Codex chat shows: the model (when any are known) and the reasoning effort.
+pub(super) fn build_codex_config_options(
+    models: &[ModelInfo],
+    selected_model: &str,
+    selected_effort: &str,
+) -> Vec<ConfigOption> {
+    let mut options = Vec::new();
+    if !models.is_empty() {
+        options.push(ConfigOption {
+            id: String::from("model"),
+            category: Some(String::from("model")),
+            label: String::from("Model"),
+            current_value: selected_model.to_owned(),
+            choices: models
+                .iter()
+                .map(|m| ConfigOptionChoice {
+                    value: m.id.clone(),
+                    label: m.display_name.clone(),
+                })
+                .collect(),
+        });
+    }
+    options.push(codex_effort_option(selected_effort));
+    options
 }

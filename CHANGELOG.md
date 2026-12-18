@@ -11,6 +11,7 @@ announcement start with these bullets.
 ### Features
 
 - Click a context chip in the agent chat (a long paste, an editor or terminal selection, or an image) to see what it contains: a read-only preview with its source, line count, the full text, and a Copy button, in the composer, in queued messages, and in sent messages.
+- Run Codex, OpenCode, and Claude Code chats on local models from Ollama: turn on **Ollama** under Settings → Agents → Local models (off by default, host editable), then pick the new **Ollama** account in a chat. Its model picker lists the models installed in Ollama, it shows no cloud usage limits, and it tells you when Ollama is not running or has no models. Your agents' own configuration files stay untouched.
 
 ### Fixes
 

@@ -546,6 +546,7 @@ fn chat_profile_resolution_reports_missing_profiles() {
         config_dir: Some(PathBuf::from("/tmp/codex-private")),
         is_default: false,
         use_api_key: false,
+        ollama: None,
     };
     config.profiles.push(private.clone());
 

@@ -360,6 +360,9 @@ pub fn probe_account_hint(
     profile: &AccountProfile,
     cwd: &Path,
 ) -> Result<Option<String>, String> {
+    if profile.is_ollama() {
+        return Ok(None);
+    }
     match provider {
         ProviderId::Cursor => {
             let env = AgentProfilesConfig::env_overrides_for_profile(Some(profile));

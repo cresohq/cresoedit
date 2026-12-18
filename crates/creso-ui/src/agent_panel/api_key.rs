@@ -235,7 +235,10 @@ pub(super) fn use_api_key_switch(
     profile: &AccountProfile,
     cx: &Context<'_, CresoWorkspace>,
 ) -> Option<Switch> {
-    profile.provider.api_key_env_var()?;
+    profile
+        .provider
+        .api_key_env_var()
+        .filter(|_| !profile.is_ollama())?;
     let profile_id = profile.id.clone();
     Some(
         Switch::new(("profile-api-key", (profile.provider as usize) * 100 + idx))

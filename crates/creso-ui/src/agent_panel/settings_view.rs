@@ -1,10 +1,7 @@
 //! `Settings → Agents` tab: CLI status detection, 1-click install & update, live logs,
 //! browser sign-in, and account profiles for providers with isolated configuration.
 
-use creso_agents::{
-    ALL_PROVIDERS, AccountProfile, CLAUDE_CLI_DETECTED_DETAIL, CliStatus, PI_CLI_DETECTED_DETAIL,
-    ProviderId,
-};
+use creso_agents::{ALL_PROVIDERS, AccountProfile, CliStatus, ProviderId};
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::{Sizable, input::Input, switch::Switch};
 use gpui_kit::{
@@ -24,7 +21,7 @@ mod status_badge;
 pub(crate) use search::agent_provider_cards_visible;
 use search::{CODEX_NETWORK_LABEL, PROVIDERS_KEYWORDS, provider_card_matches};
 pub(crate) use status_badge::DETECTING_LABEL;
-use status_badge::{cli_command_preview, format_cli_status_badge};
+use status_badge::{cli_command_preview, format_cli_status_badge, install_button_label};
 
 /// Status line and dot color of a provider card.
 fn provider_card_status(
@@ -76,6 +73,7 @@ impl CresoWorkspace {
         settings_page([
             providers.finish(cx.theme().muted_foreground),
             self.render_agent_preferences(query, cx),
+            crate::settings_modal::render_ollama_section(self, query, cx),
             self.render_github_settings(query, cx),
         ])
     }
@@ -535,8 +533,10 @@ impl CresoWorkspace {
         let fg = theme.foreground;
         let muted = theme.muted_foreground;
         let hint = profile
-            .account_hint
-            .as_deref()
+            .ollama
+            .as_ref()
+            .map(|backend| backend.host.as_str())
+            .or(profile.account_hint.as_deref())
             .unwrap_or(if profile.is_default {
                 "Standard CLI directory"
             } else {
@@ -627,6 +627,10 @@ impl CresoWorkspace {
                     .child("Use"),
             );
         }
+        // The built-in Ollama account has no sign-in and is removed by turning Ollama off.
+        if profile.is_ollama() {
+            return row_actions;
+        }
         row_actions = row_actions.child(
             div()
                 .id(("profile-login", (provider as usize) * 100 + idx))
@@ -672,23 +676,5 @@ impl CresoWorkspace {
             );
         }
         row_actions
-    }
-}
-
-fn install_button_label(
-    provider: ProviderId,
-    status: Option<&CliStatus>,
-    running: bool,
-) -> &'static str {
-    if running {
-        "Installing…"
-    } else if (provider == ProviderId::Claude
-        && status.and_then(|s| s.detail.as_deref()) == Some(CLAUDE_CLI_DETECTED_DETAIL))
-        || (provider == ProviderId::Pi
-            && status.and_then(|s| s.detail.as_deref()) == Some(PI_CLI_DETECTED_DETAIL))
-    {
-        "Install Adapter"
-    } else {
-        "Install CLI"
     }
 }

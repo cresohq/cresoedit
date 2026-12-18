@@ -115,6 +115,7 @@ exit 0
             config_dir: Some(dir.path().to_path_buf()),
             is_default: false,
             use_api_key: false,
+            ollama: None,
         }),
         extra_env: vec![
             (String::from("STATE_FILE"), state_file.display().to_string()),
@@ -212,6 +213,7 @@ exit 0
             config_dir: Some(dir.path().to_path_buf()),
             is_default: false,
             use_api_key: false,
+            ollama: None,
         }),
         cwd: dir.path().to_path_buf(),
         resume_remote_id: None,

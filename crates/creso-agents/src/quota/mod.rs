@@ -57,11 +57,12 @@ impl QuotaProbeSpec {
         cache_key_for(self.provider, self.profile.as_ref())
     }
 
-    /// Probing is off by request, and for API-key chats: the probes read subscription limits.
+    /// Probing is off by request, and for API-key and Ollama chats: the probes read
+    /// subscription limits.
     fn is_disabled(&self) -> bool {
         self.profile
             .as_ref()
-            .is_some_and(AccountProfile::uses_api_key)
+            .is_some_and(AccountProfile::skips_account_usage)
             || http::env_var(&self.extra_env, DISABLE_QUOTA_PROBE_ENV)
                 .is_some_and(|val| matches!(val.as_str(), "1" | "true" | "TRUE" | "yes"))
     }
@@ -83,7 +84,7 @@ pub(crate) fn apply_cached_quota_report(
 ) -> Option<String> {
     if !provider.supports_quota()
         || provider == ProviderId::Codex
-        || profile.is_some_and(AccountProfile::uses_api_key)
+        || profile.is_some_and(AccountProfile::skips_account_usage)
     {
         return None;
     }

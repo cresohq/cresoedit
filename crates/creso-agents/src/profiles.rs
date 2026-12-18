@@ -6,6 +6,7 @@
 
 mod foreign;
 mod launch_env;
+mod ollama;
 mod storage;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -15,7 +16,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use tracing::warn;
 
-use crate::{ALL_PROVIDERS, AccountProfile, AgentError, ApprovalMode, ProviderId};
+use crate::{ALL_PROVIDERS, AccountProfile, AgentError, ApprovalMode, OllamaSettings, ProviderId};
 
 /// Filename stored inside CresoEdit's platform config directory.
 const AGENTS_CONFIG_FILE: &str = "agents.json";
@@ -90,6 +91,9 @@ pub struct AgentProfilesConfig {
     /// Per-workspace last-used model / config / approval overrides, keyed by canonical cwd.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub workspace_prefs: BTreeMap<String, WorkspaceAgentPrefs>,
+    /// Local Ollama models for Codex, `OpenCode`, and Claude Code chats (off by default).
+    #[serde(default, skip_serializing_if = "OllamaSettings::is_default")]
+    pub ollama: OllamaSettings,
     /// Entries of providers unknown to this build, written back unchanged on save.
     #[serde(skip)]
     foreign: serde_json::Value,
@@ -113,6 +117,7 @@ impl Default for AgentProfilesConfig {
             preferred_models: BTreeMap::new(),
             preferred_config: BTreeMap::new(),
             workspace_prefs: BTreeMap::new(),
+            ollama: OllamaSettings::default(),
             foreign: serde_json::Value::Null,
         };
         config.ensure_defaults();
@@ -190,6 +195,8 @@ impl AgentProfilesConfig {
     pub fn save_to(&self, path: &Path) -> Result<(), AgentError> {
         let mut normalized = self.clone();
         normalized.schema_version = SCHEMA_VERSION;
+        // Built-in Ollama profiles follow the setting; they are added again on load.
+        normalized.profiles.retain(|profile| !profile.is_ollama());
         let serialized = if self.foreign.is_null() {
             serde_json::to_string_pretty(&normalized)?
         } else {
@@ -212,6 +219,7 @@ impl AgentProfilesConfig {
 
     /// Ensures every built-in provider has at least one default profile and a valid active pointer.
     pub fn ensure_defaults(&mut self) {
+        self.sync_ollama_profiles();
         for provider in ALL_PROVIDERS {
             let default_id = default_profile_id(provider);
             if !self
@@ -227,6 +235,7 @@ impl AgentProfilesConfig {
                     config_dir: None,
                     is_default: true,
                     use_api_key: false,
+                    ollama: None,
                 });
             }
 
@@ -364,6 +373,7 @@ impl AgentProfilesConfig {
             config_dir: Some(config_dir),
             is_default: false,
             use_api_key: false,
+            ollama: None,
         };
         self.profiles.push(profile.clone());
         self.active_profiles.insert(provider, candidate_id);
@@ -410,9 +420,9 @@ impl AgentProfilesConfig {
                 "profile index out of range",
             )));
         };
-        if profile.is_default {
+        if profile.is_default || profile.is_ollama() {
             return Err(AgentError::InvalidProfile(String::from(
-                "cannot delete the default profile",
+                "cannot delete a built-in profile",
             )));
         }
         let provider = profile.provider;

@@ -18,6 +18,7 @@ fn profile(provider: ProviderId, use_api_key: bool) -> AccountProfile {
         config_dir: Some(PathBuf::from("/profiles/work")),
         is_default: false,
         use_api_key,
+        ollama: None,
     }
 }
 

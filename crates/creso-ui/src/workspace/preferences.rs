@@ -228,6 +228,7 @@ impl CresoWorkspace {
             remote_public_url_input,
             account_code_form: None,
             api_key_form: None,
+            ollama_form: None,
             skills: SkillSettings::default(),
             recording_shortcut: None,
             local_history_usage: crate::local_history::LocalHistoryUsage::default(),

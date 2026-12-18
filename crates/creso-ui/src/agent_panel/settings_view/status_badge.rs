@@ -1,6 +1,9 @@
 //! Status line and install/update command preview shown for each provider CLI in agent settings.
 
-use creso_agents::{CliStatus, InstallMethod, ProviderId, update_shell_command};
+use creso_agents::{
+    CLAUDE_CLI_DETECTED_DETAIL, CliStatus, InstallMethod, PI_CLI_DETECTED_DETAIL, ProviderId,
+    update_shell_command,
+};
 
 use crate::agent_panel::CliTaskProgress;
 
@@ -80,6 +83,25 @@ pub(super) fn cli_command_preview(provider: ProviderId, status: Option<&CliStatu
         );
     }
     format!("Install cmd: {}", provider.install_shell_command())
+}
+
+/// Label of a provider card's install button.
+pub(super) fn install_button_label(
+    provider: ProviderId,
+    status: Option<&CliStatus>,
+    running: bool,
+) -> &'static str {
+    if running {
+        "Installing…"
+    } else if (provider == ProviderId::Claude
+        && status.and_then(|s| s.detail.as_deref()) == Some(CLAUDE_CLI_DETECTED_DETAIL))
+        || (provider == ProviderId::Pi
+            && status.and_then(|s| s.detail.as_deref()) == Some(PI_CLI_DETECTED_DETAIL))
+    {
+        "Install Adapter"
+    } else {
+        "Install CLI"
+    }
 }
 
 #[cfg(test)]

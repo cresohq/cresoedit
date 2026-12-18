@@ -41,7 +41,7 @@ fn restore_on_fake_agent<T>(
     let (cmd_tx, cmd_rx) = async_channel::unbounded();
     let (event_tx, events) = async_channel::unbounded();
     thread::scope(|scope| {
-        scope.spawn(|| serve_acp_session(7, &spec, &rpc, incoming, &cmd_rx, &event_tx));
+        scope.spawn(|| serve_acp_session(7, &spec, &rpc, incoming, (&cmd_rx, None), &event_tx));
         let result = test(&cmd_tx, &events);
         let _ = cmd_tx.send_blocking(SessionCommand::Close);
         rpc.shutdown();

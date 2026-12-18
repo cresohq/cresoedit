@@ -17,6 +17,7 @@ use super::AcpSession;
 use super::load::{LoadContext, LoadEnd, LoadReplay, load_exit_message, wait_for_load};
 use crate::cli_manager::probe_cursor_models;
 use crate::hub::SessionLaunchSpec;
+use crate::ollama::OllamaChat;
 use crate::oneshot::oneshot_model_choice;
 use crate::protocol::jsonrpc::JsonRpcProcess;
 use crate::protocol::transport::SessionInput;
@@ -45,7 +46,7 @@ pub(super) fn initialize_acp_session(
     local_id: LocalSessionId,
     spec: &SessionLaunchSpec,
     rpc: &JsonRpcProcess,
-    inputs: &Receiver<SessionInput>,
+    (inputs, ollama): (&Receiver<SessionInput>, Option<&OllamaChat>),
     event_tx: &Sender<AgentEvent>,
 ) -> Result<(AcpSession, LoadReplay), SetupFailure> {
     let failed = SetupFailure::Failed { exit_code: None };
@@ -93,7 +94,11 @@ pub(super) fn initialize_acp_session(
         .or(loaded_id)
         .unwrap_or_else(|| String::from("default"));
 
-    let (models, mut config_options) = resolve_initial_models_and_options(spec, &session_val);
+    let (mut models, mut config_options) = resolve_initial_models_and_options(spec, &session_val);
+    if let Some(chat) = ollama {
+        models = chat.agent_models();
+        chat.restrict_options(&mut config_options);
+    }
     apply_acp_initial_model(&remote_session_id, rpc, &mut config_options, &models, spec);
     apply_acp_initial_config(
         &remote_session_id,
@@ -114,7 +119,10 @@ pub(super) fn initialize_acp_session(
         remote_session_id: remote_session_id.clone(),
         models,
         config_options,
-        account_label: spec.profile.as_ref().and_then(|p| p.account_hint.clone()),
+        account_label: match ollama {
+            Some(_) => Some(OllamaChat::account_label()),
+            None => spec.profile.as_ref().and_then(|p| p.account_hint.clone()),
+        },
         supports_images,
         supports_steering,
         resume_failed: failed_acp_resume(spec, loaded),

@@ -33,7 +33,7 @@ IFS= read -r rest"#;
     };
     let (_tx, inputs) = std::sync::mpsc::channel();
     let (events, received) = async_channel::unbounded();
-    let result = initialize_acp_session(7, &spec, &rpc, &inputs, &events);
+    let result = initialize_acp_session(7, &spec, &rpc, (&inputs, None), &events);
     rpc.shutdown();
     assert!(result.is_ok());
     let AgentEvent::Connected { config_options, .. } = received.try_recv()? else {
@@ -144,7 +144,7 @@ IFS= read -r next"#;
                 &spec,
                 &session,
                 &rpc,
-                LoadReplay::default(),
+                (LoadReplay::default(), None),
                 &mux,
                 &event_tx,
             );
@@ -220,7 +220,7 @@ IFS= read -r next"#;
                 &spec,
                 &session,
                 &rpc,
-                LoadReplay::default(),
+                (LoadReplay::default(), None),
                 &mux,
                 &event_tx,
             );
@@ -313,7 +313,7 @@ IFS= read -r next"#;
                 &spec,
                 &session,
                 &rpc,
-                LoadReplay::default(),
+                (LoadReplay::default(), None),
                 &mux,
                 &event_tx,
             );

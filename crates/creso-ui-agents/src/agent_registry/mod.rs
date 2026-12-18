@@ -19,6 +19,7 @@ pub mod events;
 pub mod open_order;
 mod parking;
 pub mod persistence;
+mod preferences;
 mod provider_switch;
 mod queue_policy;
 mod quota;

@@ -7,9 +7,13 @@ use std::path::{Path, PathBuf};
 
 use tracing::warn;
 
+use crate::ollama::launch::model_option_value;
 use crate::protocol::acp::probe_acp_models;
 use crate::protocol::codex::probe_codex_models;
-use crate::{AccountProfile, AgentError, ConfigOption, ModelInfo, ProviderId};
+use crate::{
+    AccountProfile, AgentError, ConfigOption, ModelInfo, ProviderId, fetch_ollama_models,
+    supports_ollama,
+};
 
 #[cfg(test)]
 mod tests;
@@ -115,10 +119,30 @@ pub fn probe_models(
     binary: &Path,
     profile: Option<&AccountProfile>,
 ) -> Result<ProbedModels, AgentError> {
+    if let Some(backend) = profile.and_then(|p| p.ollama.as_ref())
+        && supports_ollama(provider)
+    {
+        return probe_ollama_models(provider, &backend.host);
+    }
     let dir = probe_dir(dirs::cache_dir().as_deref())?;
     let cwd = dir.path();
     match provider {
         ProviderId::Codex => probe_codex_models(binary, profile, cwd),
         _ => probe_acp_models(provider, binary, profile, cwd),
     }
+}
+
+/// The models installed on the Ollama server at `host`, as `provider`'s chats name them.
+fn probe_ollama_models(provider: ProviderId, host: &str) -> Result<ProbedModels, AgentError> {
+    let models = fetch_ollama_models(host)?
+        .into_iter()
+        .map(|info| ModelInfo {
+            id: model_option_value(provider, &info.id),
+            ..info
+        })
+        .collect();
+    Ok(ProbedModels {
+        models,
+        thought_options: Vec::new(),
+    })
 }

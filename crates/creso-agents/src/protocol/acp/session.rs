@@ -24,6 +24,7 @@ use super::subagents::{Route, SubagentRouter};
 use super::transport::spawn;
 use crate::credentials::turn_error;
 use crate::hub::{SessionCommand, SessionLaunchSpec, format_prompt_with_attachments};
+use crate::ollama::OllamaChat;
 use crate::protocol::jsonrpc::{IncomingRpc, JsonRpcProcess};
 use crate::protocol::owner::{ProcessOwner, launch_owned};
 use crate::protocol::transport::{SessionInput, multiplex_session_input};
@@ -64,6 +65,8 @@ struct AcpEventLoopState {
     steers: HashMap<u64, u64>,
     /// Subagent launches and the links to their work.
     subagents: SubagentRouter,
+    /// The chat runs on Ollama: its model picker keeps to the installed models.
+    ollama: Option<OllamaChat>,
 }
 
 /// Runs a complete ACP session lifecycle on a dedicated background thread.
@@ -74,6 +77,11 @@ pub(crate) fn run_acp_session(
     cmd_rx: &Receiver<SessionCommand>,
     event_tx: &Sender<AgentEvent>,
 ) {
+    let Ok(ollama) = crate::ollama::prepare_or_report(local_id, spec, event_tx) else {
+        return;
+    };
+    let patched = ollama.as_ref().map(|chat| chat.launch_spec(spec));
+    let spec = patched.as_ref().unwrap_or(spec);
     let what = format!("{} via ACP", spec.provider.display_name());
     let profile = spec.profile.as_ref();
     let launch = || {
@@ -86,7 +94,14 @@ pub(crate) fn run_acp_session(
         )
     };
     if let Some((rpc, incoming_rx)) = launch_owned(owner, local_id, event_tx, &what, launch) {
-        serve_acp_session(local_id, spec, &rpc, incoming_rx, cmd_rx, event_tx);
+        serve_acp_session(
+            local_id,
+            spec,
+            &rpc,
+            incoming_rx,
+            (cmd_rx, ollama),
+            event_tx,
+        );
     }
 }
 
@@ -96,12 +111,13 @@ fn serve_acp_session(
     spec: &SessionLaunchSpec,
     rpc: &JsonRpcProcess,
     incoming_rx: Receiver<IncomingRpc>,
-    cmd_rx: &Receiver<SessionCommand>,
+    (cmd_rx, ollama): (&Receiver<SessionCommand>, Option<OllamaChat>),
     event_tx: &Sender<AgentEvent>,
 ) {
     // Read from the start: a restored chat answers the agent and sees it exit while it loads.
     let mux_rx = multiplex_session_input("acp", local_id, cmd_rx, incoming_rx);
-    let (session, replay) = match initialize_acp_session(local_id, spec, rpc, &mux_rx, event_tx) {
+    let opened = initialize_acp_session(local_id, spec, rpc, (&mux_rx, ollama.as_ref()), event_tx);
+    let (session, replay) = match opened {
         Ok(opened) => opened,
         Err(failure) => {
             rpc.shutdown();
@@ -116,6 +132,7 @@ fn serve_acp_session(
             return;
         }
     };
+    let replay = (replay, ollama);
     run_acp_event_loop(local_id, spec, &session, rpc, replay, &mux_rx, event_tx);
 }
 
@@ -125,12 +142,13 @@ fn run_acp_event_loop(
     spec: &SessionLaunchSpec,
     session: &AcpSession,
     rpc: &JsonRpcProcess,
-    replay: LoadReplay,
+    (replay, ollama): (LoadReplay, Option<OllamaChat>),
     mux_rx: &mpsc::Receiver<SessionInput>,
     event_tx: &Sender<AgentEvent>,
 ) {
     let mut state = AcpEventLoopState {
         pending_permissions: replay.pending_requests,
+        ollama,
         shell_tasks: ShellTaskTracker::for_provider(spec.provider),
         grok_tasks: GrokTaskTracker::for_provider(spec.provider),
         subagents: SubagentRouter::for_provider(spec.provider),
@@ -265,14 +283,11 @@ fn handle_acp_command(
             None => report_requeued_steer(local_id, prompt_id, event_tx),
         },
         SessionCommand::SetConfigOption { option_id, value } => {
-            apply_acp_config_option(
-                local_id,
-                remote_session_id,
-                rpc,
-                &option_id,
-                &value,
-                event_tx,
-            );
+            if let Some(chat) = state.ollama.as_mut().filter(|_| option_id == "model") {
+                chat.select(&value);
+            }
+            let target = (remote_session_id, state.ollama.as_ref());
+            apply_acp_config_option(local_id, target, rpc, &option_id, &value, event_tx);
         }
         // Answered above.
         SessionCommand::RespondPermission { .. }
@@ -449,7 +464,7 @@ fn report_acp_turn_error(
 
 fn apply_acp_config_option(
     local_id: LocalSessionId,
-    remote_session_id: &str,
+    (remote_session_id, ollama): (&str, Option<&OllamaChat>),
     rpc: &JsonRpcProcess,
     option_id: &str,
     value: &str,
@@ -480,7 +495,10 @@ fn apply_acp_config_option(
     };
     match res {
         Ok(val) => {
-            let updated = parse_acp_config_options(&val);
+            let mut updated = parse_acp_config_options(&val);
+            if let Some(chat) = ollama {
+                chat.restrict_update(&mut updated);
+            }
             if !updated.is_empty() {
                 let _ = event_tx.send_blocking(AgentEvent::ConfigOptionsUpdated {
                     local_id,
@@ -551,6 +569,11 @@ fn handle_acp_notification(
                     }
                     // A subagent's text and thinking stay inside its block.
                     _ if parent.is_some() => return,
+                    AgentEvent::ConfigOptionsUpdated { options, .. } => {
+                        if let Some(chat) = &state.ollama {
+                            chat.restrict_update(options);
+                        }
+                    }
                     _ => {}
                 }
                 let (wakeup, task_outputs) = match &mut event {

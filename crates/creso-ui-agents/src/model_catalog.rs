@@ -63,7 +63,17 @@ impl ModelCatalog {
         let Some(binary) = SharedCliState::resolve_binary(provider, &profiles, cx) else {
             return;
         };
-        let profile = profiles.active_profile(provider).cloned();
+        // The catalog lists the cloud models; Ollama chats list their own models.
+        let profile = profiles
+            .active_profile(provider)
+            .filter(|profile| !profile.is_ollama())
+            .or_else(|| {
+                profiles
+                    .profiles_for(provider)
+                    .into_iter()
+                    .find(|profile| profile.is_default)
+            })
+            .cloned();
         Self::set(provider, ModelFetch::Loading, cx);
         let task = cx.background_executor().spawn(async move {
             probe_models(provider, &binary, profile.as_ref()).map_err(|err| err.to_string())
@@ -137,12 +147,16 @@ impl ModelCatalog {
             Some(ModelFetch::Failed(err)) => (&[], false, Some(err.clone())),
             None => (&[], false, None),
         };
+        let profiles = cx.try_global::<SharedAgentProfiles>().map(|p| &p.config);
         let sessions = cx
             .try_global::<AgentRegistry>()
             .into_iter()
             .flat_map(|registry| registry.workspaces.values())
             .flat_map(|runtime| runtime.sessions.iter())
             .filter(|session| session.provider == provider)
+            .filter(|session| {
+                profiles.is_none_or(|p| !p.is_ollama_profile(session.profile_id.as_deref()))
+            })
             .map(|session| (session.config_options.as_slice(), session.models.as_slice()));
         let choices = model_choices(std::iter::once((&[][..], models)).chain(sessions));
         ModelMenu {

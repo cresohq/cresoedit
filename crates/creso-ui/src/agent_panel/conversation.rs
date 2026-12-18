@@ -214,7 +214,7 @@ impl AgentPanelView {
             session.state.account_label.as_deref(),
         );
 
-        if provider.supports_isolated_profiles() {
+        if self.state.profiles.has_profile_choice(provider) {
             let profiles: Vec<(String, String)> = self
                 .state
                 .profiles
