@@ -13,8 +13,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 
-/// Most issues that can run at the same time.
-pub const MAX_PARALLEL: u8 = 4;
+use crate::settings::MAX_PARALLEL;
 
 /// What the Pilot as a whole does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

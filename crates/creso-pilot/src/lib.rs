@@ -34,9 +34,7 @@ pub use fallback::{
     FailureKind, ProviderAvailability, classify_failure, first_available, retry_delay,
 };
 pub use finish::{FinishFacts, FinishPlan, plan_finish};
-pub use fleet::{
-    FleetAction, FleetEvent, FleetMode, FleetState, MAX_PARALLEL, Run, RunStep, StopWait,
-};
+pub use fleet::{FleetAction, FleetEvent, FleetMode, FleetState, Run, RunStep, StopWait};
 pub use machine::{PilotAction, PilotEvent, PilotState, RunPhase, transition};
 pub use manual_tests::{ManualTestEntry, ManualTestList, ManualTestOp};
 pub use naming::{chat_title, issue_branch_name, title_from_chat, worktree_path};
