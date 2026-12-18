@@ -157,6 +157,8 @@ impl CresoWorkspace {
 
     pub(crate) fn open_settings_modal(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.cancel_theme_preview(window, cx);
+        // Settings → Speech lists which Whisper models are on disk.
+        drop(crate::speech_models::SpeechModels::ensure_probed(cx));
         let initial_exts = self.config.format_soft_wrap_extensions();
         let wrap_extensions_input = cx.new(|cx| {
             InputState::new(window, cx)
@@ -230,6 +232,7 @@ impl CresoWorkspace {
             api_key_form: None,
             ollama_form: None,
             skills: SkillSettings::default(),
+            mcp_servers: crate::settings_modal::McpServerSettings::default(),
             recording_shortcut: None,
             local_history_usage: crate::local_history::LocalHistoryUsage::default(),
             remote_firewall: crate::settings_modal::RemoteFirewallState::default(),

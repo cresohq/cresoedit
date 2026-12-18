@@ -38,6 +38,7 @@ fn working_session() -> AgentSessionState {
         touched_files: Vec::new(),
         subagent: None,
         parent_call_id: None,
+        mcp: None,
     });
     session
 }

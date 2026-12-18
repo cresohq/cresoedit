@@ -51,7 +51,7 @@ pub use model::{
     ALL_PROVIDERS, AccountProfile, AgentCommand, AgentPlan, AgentRunState, ApprovalMode,
     AutonomousTurnCause, BackgroundTask, BackgroundTaskState, BackgroundWork, ChatMessage,
     ChatMessageRole, CliStatus, ConfigOption, ConfigOptionChoice, ContextAttachment, InstallMethod,
-    ModelInfo, PendingUsageLimitContinue, PermissionOption, PermissionOptionKind,
+    McpCall, ModelInfo, PendingUsageLimitContinue, PermissionOption, PermissionOptionKind,
     PermissionRequest, PlanDecision, PlanPhase, PlanTodo, PlanTodoStatus, PromptQueue, ProviderId,
     QueuedPrompt, ResetTimeSource, ScheduledPrompt, ScheduledPromptQueue, ScheduledWakeup,
     SubagentInfo, SubagentState, ToolCallEntry, ToolCallInfo, ToolCallStatus,

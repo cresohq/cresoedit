@@ -1,5 +1,7 @@
 use super::formatting::{
-    describe_tool_call, summarize_tool_entries, tool_call_detail, tool_call_preview,
+    describe_mcp_call, describe_tool_call, mcp_arguments_display, shared_mcp_tool,
+    summarize_tool_entries, tool_call_count, tool_call_detail, tool_call_output_label,
+    tool_call_preview,
 };
 use crate::agent_panel::AgentPanelView;
 use crate::agent_panel::AgentSessionRef;
@@ -41,7 +43,14 @@ impl AgentPanelView {
         if grouped {
             let (summary, status) = summarize_tool_entries(&entries);
             let (_, _, color) = tool_status_style(status, cx);
-            let label = format!("{} tool calls", msg.tool_calls.len());
+            let count = tool_call_count(msg.tool_calls.len());
+            let label = match shared_mcp_tool(&msg.tool_calls) {
+                Some(mcp) => format!(
+                    "{count} · {}",
+                    describe_mcp_call(mcp, &session.state.mcp.server_labels)
+                ),
+                None => count,
+            };
             group = group.child(
                 Button::new("tool-group-disclosure")
                     .small()
@@ -118,15 +127,22 @@ impl AgentPanelView {
         let theme = cx.theme();
         let local_id = session.state.local_id;
         let key = (msg_id, index);
-        let title = tool_call_preview(&describe_tool_call(call));
+        let title = tool_call_preview(&describe_tool_call(call, &session.state.mcp.server_labels));
         let description = tool_call_detail(call);
+        let arguments = call
+            .mcp
+            .as_ref()
+            .and_then(|mcp| mcp.arguments.as_deref())
+            .filter(|text| !text.trim().is_empty());
         let (icon, status, color) = tool_status_style(call.status, cx);
         let output = call
             .output
             .as_deref()
             .filter(|text| !text.trim().is_empty());
-        let has_details =
-            description.is_some() || output.is_some() || !call.touched_files.is_empty();
+        let has_details = description.is_some()
+            || arguments.is_some()
+            || output.is_some()
+            || !call.touched_files.is_empty();
         let expanded = has_details && session.ui.expanded_tool_calls.contains(&key);
         let mut row = div().id(("tool-call", index)).flex().flex_col().min_w_0();
         let header = div()
@@ -137,6 +153,11 @@ impl AgentPanelView {
             .gap_2()
             .text_xs()
             .child(Icon::new(icon).xsmall().text_color(color))
+            .children(call.mcp.is_some().then(|| {
+                Icon::new(LucideIcon::Plug)
+                    .xsmall()
+                    .text_color(theme.muted_foreground)
+            }))
             .child(
                 div()
                     .flex_1()
@@ -171,7 +192,8 @@ impl AgentPanelView {
         );
 
         if expanded {
-            row = row.child(self.render_tool_call_details(call, description, output, cx));
+            row =
+                row.child(self.render_tool_call_details(call, description, arguments, output, cx));
         }
         row
     }
@@ -180,6 +202,7 @@ impl AgentPanelView {
         &self,
         call: &ToolCallInfo,
         description: Option<(&'static str, &str)>,
+        arguments: Option<&str>,
         output: Option<&str>,
         cx: &App,
     ) -> Div {
@@ -187,8 +210,14 @@ impl AgentPanelView {
         if let Some((label, text)) = description {
             details = details.child(self.render_tool_text_panel(label, text, px(112.0), cx));
         }
+        if let Some(arguments) = arguments {
+            // Formatted only while the call is expanded.
+            let text = mcp_arguments_display(arguments);
+            details = details.child(self.render_tool_text_panel("Arguments", &text, px(112.0), cx));
+        }
         if let Some(output) = output {
-            details = details.child(self.render_tool_text_panel("Output", output, px(180.0), cx));
+            let label = tool_call_output_label(call);
+            details = details.child(self.render_tool_text_panel(label, output, px(180.0), cx));
         }
 
         if !call.touched_files.is_empty() {

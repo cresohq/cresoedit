@@ -13,6 +13,7 @@ fn call(id: &str, status: ToolCallStatus) -> ToolCallInfo {
         touched_files: Vec::new(),
         subagent: None,
         parent_call_id: None,
+        mcp: None,
     }
 }
 
