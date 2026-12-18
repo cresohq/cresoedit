@@ -374,6 +374,9 @@ pub struct PopupMenu {
     /// Frames left to scroll the checked item into view on open. Zero once
     /// done, so the user's scrolling is not overridden afterwards.
     scroll_to_checked_frames: u8,
+    /// CresoEdit patch: whether a scrollable menu opens on its checked item.
+    /// Off for command menus whose checked rows are toggles, not a value.
+    scroll_to_checked: bool,
     external_link_icon: bool,
     scroll_handle: ScrollHandle,
     /// The side of its parent menu this submenu is on, as last drawn.
@@ -424,6 +427,7 @@ impl PopupMenu {
             bounds: Bounds::default(),
             scrollable: false,
             scroll_to_checked_frames: SCROLL_TO_CHECKED_FRAMES,
+            scroll_to_checked: true,
             scroll_handle: ScrollHandle::default(),
             external_link_icon: true,
             size: Size::default(),
@@ -537,6 +541,15 @@ impl PopupMenu {
     /// Set the menu to be scrollable to show vertical scrollbar.
     pub fn scrollable(mut self, scrollable: bool) -> Self {
         self.scrollable = scrollable;
+        self
+    }
+
+    /// CresoEdit patch: whether a scrollable menu opens scrolled to its first
+    /// checked item, the way a picker opens on its current value. Default is
+    /// `true`. Turn it off for command menus that also hold checked toggles,
+    /// so they open at their first command.
+    pub fn scroll_to_checked(mut self, scroll_to_checked: bool) -> Self {
+        self.scroll_to_checked = scroll_to_checked;
         self
     }
 
@@ -1051,7 +1064,7 @@ impl PopupMenu {
     /// are measured on the first prepaint, so until then this asks for another
     /// frame, up to `SCROLL_TO_CHECKED_FRAMES` times.
     fn scroll_to_checked_item(&mut self, cx: &mut Context<Self>) {
-        if !self.scrollable || self.scroll_to_checked_frames == 0 {
+        if !self.scrollable || !self.scroll_to_checked || self.scroll_to_checked_frames == 0 {
             return;
         }
 
