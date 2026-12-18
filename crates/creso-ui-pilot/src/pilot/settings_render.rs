@@ -1,10 +1,7 @@
 //! Layout of the Pilot settings: a width-limited column of sections, each row with a label and
 //! explanation on the left and its control on the right.
 
-use std::rc::Rc;
-
-use creso_agents::ALL_PROVIDERS;
-use creso_pilot::{FinishMode, PLACEHOLDERS, PilotProvider};
+use creso_pilot::{FinishMode, MAX_PARALLEL, PLACEHOLDERS};
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::Textarea;
@@ -15,11 +12,9 @@ use gpui_kit::{
     App, Context, Div, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, px,
 };
 
-use super::thinking_menu::thinking_button;
+use super::PilotProject;
 use super::view::PilotView;
-use super::view_settings::{SettingsForm, block_reason};
-use super::{ModelCatalog, ModelChoice, PilotProject};
-use creso_ui_shared::agent_profiles::SharedAgentProfiles;
+use super::view_settings::SettingsForm;
 use creso_ui_shared::view_helpers::{card, muted};
 
 /// Widest the settings column grows on large screens.
@@ -27,7 +22,7 @@ const MAX_WIDTH_PX: f32 = 760.0;
 /// Width of the label column.
 const LABEL_WIDTH_PX: f32 = 230.0;
 /// One labeled row: label and explanation left, control right.
-fn row(
+pub(super) fn row(
     label: &'static str,
     description: impl Into<SharedString>,
     control: impl IntoElement,
@@ -57,7 +52,7 @@ fn row(
 }
 
 /// Titled card holding a group of rows.
-fn section(title: &'static str, cx: &App) -> Div {
+pub(super) fn section(title: &'static str, cx: &App) -> Div {
     card(cx).gap_1().p_3().child(
         div()
             .text_sm()
@@ -139,120 +134,6 @@ impl PilotView {
             )
     }
 
-    fn render_providers(form: &SettingsForm, cx: &Context<'_, Self>) -> Div {
-        let theme = cx.theme();
-        let count = form.draft.providers.len();
-        let mut section = section("Providers", cx).child(muted(
-            "Tried in this order. If one fails or hits its usage limit, the next one continues the same issue.",
-            cx,
-        ));
-        if count == 0 {
-            section = section.child(muted(
-                "No provider yet. Play stays disabled until you add one.",
-                cx,
-            ));
-        }
-        for (index, entry) in form.draft.providers.iter().enumerate() {
-            section = section.child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap_2()
-                    .py_0p5()
-                    .border_b_1()
-                    .border_color(theme.border)
-                    .child(
-                        div()
-                            .w(px(24.0))
-                            .text_sm()
-                            .text_color(theme.muted_foreground)
-                            .child(format!("{}.", index + 1)),
-                    )
-                    .child(
-                        div()
-                            .w(px(140.0))
-                            .text_sm()
-                            .child(entry.provider.display_name()),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_row()
-                            .flex_1()
-                            .min_w(px(0.0))
-                            .gap_1()
-                            .child(Self::account_menu(index, entry, cx))
-                            .child(Self::model_menu(index, entry, cx))
-                            .child(Self::thinking_menu(index, entry, cx)),
-                    )
-                    .child(
-                        Button::new(("pilot-provider-up", index))
-                            .xsmall()
-                            .ghost()
-                            .label("↑")
-                            .tooltip("Try earlier")
-                            .disabled(index == 0)
-                            .on_click(cx.listener(move |view, _, _, cx| {
-                                view.move_provider(index, true, cx);
-                            })),
-                    )
-                    .child(
-                        Button::new(("pilot-provider-down", index))
-                            .xsmall()
-                            .ghost()
-                            .label("↓")
-                            .tooltip("Try later")
-                            .disabled(index + 1 >= count)
-                            .on_click(cx.listener(move |view, _, _, cx| {
-                                view.move_provider(index, false, cx);
-                            })),
-                    )
-                    .child(
-                        Button::new(("pilot-provider-remove", index))
-                            .xsmall()
-                            .ghost()
-                            .icon(Icon::new(LucideIcon::Trash).xsmall())
-                            .tooltip("Remove")
-                            .on_click(cx.listener(move |view, _, _, cx| {
-                                view.remove_provider(index, cx);
-                            })),
-                    ),
-            );
-        }
-        section.child(div().flex().pt_1().child(Self::add_provider_button(cx)))
-    }
-
-    /// Menu of all providers; unusable ones are disabled with the reason.
-    fn add_provider_button(cx: &Context<'_, Self>) -> impl IntoElement {
-        let view = cx.weak_entity();
-        Button::new("pilot-provider-add")
-            .xsmall()
-            .ghost()
-            .icon(Icon::new(LucideIcon::Bot).xsmall())
-            .label("Add provider ▾")
-            .dropdown_menu(move |mut menu, _, cx| {
-                for provider in ALL_PROVIDERS {
-                    let reason = block_reason(provider, cx);
-                    let label = reason.map_or_else(
-                        || provider.display_name().to_owned(),
-                        |reason| format!("{} — {reason}", provider.display_name()),
-                    );
-                    let view = view.clone();
-                    menu = menu.item(
-                        PopupMenuItem::new(label)
-                            .disabled(reason.is_some())
-                            .on_click(move |_, _, cx| {
-                                let _ = view.update(cx, |view, cx| {
-                                    view.add_provider(provider, cx);
-                                });
-                            }),
-                    );
-                }
-                menu
-            })
-    }
-
     fn render_issue_settings(&self, form: &SettingsForm, cx: &Context<'_, Self>) -> Div {
         let finish = form.draft.finish;
         let finish_button = |id: &'static str, mode: FinishMode| {
@@ -293,14 +174,26 @@ impl PilotView {
                 cx,
             ))
             .child(row(
+                "Parallel issues",
+                "Each running issue gets its own worktree and slot; see Template for build folders.",
+                Self::parallel_stepper(form.draft.max_parallel(), cx),
+                cx,
+            ))
+            .child(row(
                 "Retry interval",
                 "How often to try again when no provider is available.",
                 Self::retry_stepper(form.draft.retry_minutes, cx),
                 cx,
             ))
             .child(row(
+                "Template",
+                "Ready-made variables for the kind of project; your own templates work in every project.",
+                Self::render_template_control(form, cx),
+                cx,
+            ))
+            .child(row(
                 "Environment variables",
-                "KEY=value per line for agent runs; {project} is the project folder.",
+                "KEY=value per line for agent runs; {project} is the project folder, {slot} the run's slot (1–4).",
                 div().w_full().child(Textarea::new(&form.env)),
                 cx,
             ))
@@ -383,6 +276,43 @@ impl PilotView {
             ))
     }
 
+    /// Parallel issues: − / count / +, within `1..=MAX_PARALLEL`.
+    fn parallel_stepper(count: usize, cx: &Context<'_, Self>) -> Div {
+        let max = usize::from(MAX_PARALLEL);
+        div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap_1()
+            .child(
+                Button::new("pilot-parallel-less")
+                    .xsmall()
+                    .ghost()
+                    .label("−")
+                    .disabled(count <= 1)
+                    .on_click(cx.listener(|view, _, _, cx| {
+                        view.edit_draft(
+                            |f| f.draft.max_parallel = step_parallel(&f.draft, false),
+                            cx,
+                        );
+                    })),
+            )
+            .child(div().w(px(56.0)).text_sm().child(count.to_string()))
+            .child(
+                Button::new("pilot-parallel-more")
+                    .xsmall()
+                    .ghost()
+                    .label("+")
+                    .disabled(count >= max)
+                    .on_click(cx.listener(|view, _, _, cx| {
+                        view.edit_draft(
+                            |f| f.draft.max_parallel = step_parallel(&f.draft, true),
+                            cx,
+                        );
+                    })),
+            )
+    }
+
     fn retry_stepper(retry: u32, cx: &Context<'_, Self>) -> Div {
         div()
             .flex()
@@ -456,182 +386,34 @@ impl PilotView {
                 menu
             })
     }
-
-    /// Account (profile) of one provider row: the provider's active account or a fixed one.
-    fn account_menu(
-        index: usize,
-        entry: &PilotProvider,
-        cx: &Context<'_, Self>,
-    ) -> impl IntoElement {
-        let provider = entry.provider;
-        let current = entry.profile_id.clone();
-        let profiles: Vec<(String, String)> =
-            cx.try_global::<SharedAgentProfiles>()
-                .map_or_else(Vec::new, |shared| {
-                    shared
-                        .config
-                        .profiles_for(provider)
-                        .into_iter()
-                        .map(|p| {
-                            (
-                                p.id.clone(),
-                                account_label(&p.label, p.account_hint.as_deref()),
-                            )
-                        })
-                        .collect()
-                });
-        let label = current
-            .as_ref()
-            .and_then(|id| profiles.iter().find(|(pid, _)| pid == id))
-            .map_or_else(
-                || String::from("Active account"),
-                |(_, label)| label.clone(),
-            );
-        let view = cx.weak_entity();
-        Button::new(("pilot-provider-account", index))
-            .xsmall()
-            .outline()
-            .flex_shrink(1.0)
-            .min_w(px(0.0))
-            .label(format!("{label} ▾"))
-            .tooltip(format!("Account used for this provider's runs: {label}"))
-            .dropdown_menu(move |mut menu, _, _| {
-                let choices = std::iter::once((None, String::from("Active account"))).chain(
-                    profiles
-                        .iter()
-                        .map(|(id, label)| (Some(id.clone()), label.clone())),
-                );
-                for (id, text) in choices {
-                    let checked = id == current;
-                    let view = view.clone();
-                    menu = menu.item(PopupMenuItem::new(text).checked(checked).on_click(
-                        move |_, _, cx| {
-                            let id = id.clone();
-                            let _ = view.update(cx, |view, cx| {
-                                view.edit_draft(
-                                    |form| {
-                                        if let Some(entry) = form.draft.providers.get_mut(index) {
-                                            entry.profile_id = id;
-                                        }
-                                    },
-                                    cx,
-                                );
-                            });
-                        },
-                    ));
-                }
-                menu
-            })
-    }
-
-    /// Model of one provider row: the provider's default or a model its CLI reported.
-    fn model_menu(index: usize, entry: &PilotProvider, cx: &Context<'_, Self>) -> impl IntoElement {
-        let provider = entry.provider;
-        let current = entry.model.clone();
-        let view = cx.weak_entity();
-        let label = current
-            .clone()
-            .unwrap_or_else(|| String::from("Default model"));
-        Button::new(("pilot-provider-model", index))
-            .xsmall()
-            .outline()
-            .flex_shrink(1.0)
-            .min_w(px(0.0))
-            .tooltip(format!("Model: {label}"))
-            .label(format!("{label} ▾"))
-            .dropdown_menu(move |mut menu, _, cx| {
-                let known = ModelCatalog::menu(provider, cx);
-                let mut choices: Vec<Option<ModelChoice>> = vec![None];
-                choices.extend(known.choices.into_iter().map(Some));
-                // Keep a saved model selectable even when the CLI did not report it.
-                if let Some(saved) = current.as_ref()
-                    && !choices.iter().flatten().any(|c| &c.id == saved)
-                {
-                    choices.push(Some(ModelChoice {
-                        id: saved.clone(),
-                        label: saved.clone(),
-                    }));
-                }
-                let only_default = choices.len() == 1;
-                for choice in choices {
-                    let id = choice.as_ref().map(|c| c.id.clone());
-                    let text = choice.map_or_else(|| String::from("Default model"), |c| c.label);
-                    let checked = id == current;
-                    let view = view.clone();
-                    menu = menu.item(PopupMenuItem::new(text).checked(checked).on_click(
-                        move |_, _, cx| {
-                            let id = id.clone();
-                            let _ = view.update(cx, |view, cx| {
-                                view.edit_draft(
-                                    |form| {
-                                        if let Some(entry) = form.draft.providers.get_mut(index) {
-                                            entry.model = id;
-                                        }
-                                    },
-                                    cx,
-                                );
-                            });
-                        },
-                    ));
-                }
-                if only_default {
-                    let note = if known.loading {
-                        String::from("Loading models…")
-                    } else if let Some(err) = known.error {
-                        format!("Could not load models: {err}")
-                    } else {
-                        format!("{} reported no models", provider.display_name())
-                    };
-                    menu = menu.item(PopupMenuItem::new(note).disabled(true));
-                }
-                menu
-            })
-    }
-
-    /// Thinking level of one provider row: "Default" or a level its CLI reported.
-    fn thinking_menu(
-        index: usize,
-        entry: &PilotProvider,
-        cx: &Context<'_, Self>,
-    ) -> impl IntoElement {
-        let view = cx.weak_entity();
-        thinking_button(
-            ("pilot-provider-thinking", index),
-            Some(entry.provider),
-            entry.model.clone(),
-            entry.thinking.clone(),
-            "Thinking level for this provider's runs",
-            true,
-            Rc::new(move |thinking, cx| {
-                let _ = view.update(cx, |view, cx| {
-                    view.edit_draft(
-                        |form| {
-                            if let Some(entry) = form.draft.providers.get_mut(index) {
-                                entry.thinking = thinking;
-                            }
-                        },
-                        cx,
-                    );
-                });
-            }),
-        )
-    }
 }
 
-/// `Work (me@example.com)` or just `Work`.
-pub(crate) fn account_label(label: &str, hint: Option<&str>) -> String {
-    hint.filter(|hint| !hint.trim().is_empty() && *hint != label)
-        .map_or_else(|| label.to_owned(), |hint| format!("{label} ({hint})"))
+/// The parallel-issues value after one click, kept in `1..=MAX_PARALLEL`.
+fn step_parallel(settings: &creso_pilot::PilotSettings, up: bool) -> u8 {
+    let current = u8::try_from(settings.max_parallel()).unwrap_or(MAX_PARALLEL);
+    if up {
+        current.saturating_add(1).min(MAX_PARALLEL)
+    } else {
+        current.saturating_sub(1).max(1)
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::account_label;
+    use creso_pilot::PilotSettings;
+
+    use super::step_parallel;
 
     #[test]
-    fn account_labels_add_the_hint_once() {
-        assert_eq!(account_label("Work", Some("me@x.dev")), "Work (me@x.dev)");
-        assert_eq!(account_label("Work", Some("Work")), "Work");
-        assert_eq!(account_label("Default", None), "Default");
+    fn parallel_steps_stay_between_one_and_four() {
+        let with = |max_parallel| PilotSettings {
+            max_parallel,
+            ..PilotSettings::default()
+        };
+        assert_eq!(step_parallel(&with(1), false), 1);
+        assert_eq!(step_parallel(&with(1), true), 2);
+        assert_eq!(step_parallel(&with(4), true), 4);
+        assert_eq!(step_parallel(&with(0), true), 2, "0 counts as 1");
+        assert_eq!(step_parallel(&with(9), false), 3, "9 counts as 4");
     }
 }

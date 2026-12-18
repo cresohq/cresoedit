@@ -13,7 +13,7 @@ use creso_github::{GhCli, IssueSummary, RepoInfo};
 use creso_pilot::{
     ArchiveOp, FailureKind, IssueResult, ManualTestList, ManualTestOp, PilotEvent, PilotSettings,
     PilotState, PilotStore, ProviderAvailability, ProviderBlock, QueueEntry, StopReason,
-    transition,
+    UserTemplates, transition,
 };
 use gpui_kit::{Context, EventEmitter, Task};
 
@@ -21,6 +21,7 @@ use super::archive::ArchiveState;
 use super::manual_test_text::{ManualTestText, manual_test_texts};
 use super::retry::RetryRequest;
 use super::save_queue::CoalescedSave;
+use super::template_load::load_synced_settings;
 use creso_ui_shared::gh_status::SharedGhStatus;
 
 /// The issue being worked on.
@@ -190,9 +191,11 @@ impl PilotProject {
         }
         self.loading = true;
         let store = self.store.clone();
+        let project = self.project.clone();
         let task = cx.background_executor().spawn(async move {
             (
-                store.load_settings(),
+                // New projects get the detected template; unchanged templates follow updates.
+                load_synced_settings(&store, &project, &UserTemplates::default_path()),
                 store.load_results(),
                 store.load_manual_tests(),
                 store.load_workflow(),
@@ -203,7 +206,7 @@ impl PilotProject {
             let _ = this.update(cx, |pilot, cx| {
                 pilot.loading = false;
                 match settings {
-                    Ok(settings) => pilot.settings = Some(settings.unwrap_or_default()),
+                    Ok(settings) => pilot.settings = Some(settings),
                     Err(err) => {
                         pilot.settings = Some(PilotSettings::default());
                         pilot.error = Some(err.to_string());
