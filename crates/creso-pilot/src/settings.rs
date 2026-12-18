@@ -186,6 +186,9 @@ pub struct PilotSettings {
     pub issue_thinking: BTreeMap<u64, PilotThinking>,
     /// Issues worked on at the same time (read through [`Self::max_parallel`]).
     pub max_parallel: u8,
+    /// Runs build and test one at a time through the checks gate ([`crate::gate`]), so parallel
+    /// runs do not overload the computer.
+    pub checks_one_at_a_time: bool,
     /// The environment template last applied to `env` (`None` = custom variables).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub template: Option<AppliedTemplate>,
@@ -215,6 +218,7 @@ impl Default for PilotSettings {
             issue_overrides: BTreeMap::new(),
             issue_thinking: BTreeMap::new(),
             max_parallel: 1,
+            checks_one_at_a_time: true,
             template: None,
         }
     }
@@ -290,6 +294,25 @@ impl PilotSettings {
             entry.thinking.as_ref(),
             known,
         )
+    }
+
+    /// Environment for a run in `slot` (see [`Self::run_env_for_slot`]), plus
+    /// [`crate::GATE_ENV_VAR`] with `gate_script` while checks run one at a time and the user did
+    /// not set the variable.
+    pub fn run_env_with_gate(
+        &self,
+        project: &str,
+        slot: u8,
+        gate_script: &std::path::Path,
+    ) -> Vec<(String, String)> {
+        let mut out = self.run_env_for_slot(project, slot);
+        if self.checks_one_at_a_time && !out.iter().any(|(key, _)| key == crate::GATE_ENV_VAR) {
+            out.push((
+                crate::GATE_ENV_VAR.to_owned(),
+                gate_script.to_string_lossy().into_owned(),
+            ));
+        }
+        out
     }
 
     /// Environment for runs with `{project}` expanded, as slot 1 (see [`Self::run_env_for_slot`]).

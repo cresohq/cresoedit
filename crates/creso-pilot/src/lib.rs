@@ -2,7 +2,7 @@
 //!
 //! This crate holds everything that does not need the UI: per-project settings and storage,
 //! queue order, `Depends on #N` parsing and `platform:` labels, provider fallback and retry timing, continuing a chat after
-//! a usage limit, the coordinator that runs several issues at once (`fleet`), routines (prompts run on a schedule), the reason Play stopped right away, thinking levels, retrying failed issues, archiving results, workflow prompt placeholders, the manual test list, the agent's result report, and
+//! a usage limit, the coordinator that runs several issues at once (`fleet`), the lock that lets one run check at a time (`gate`), routines (prompts run on a schedule), the reason Play stopped right away, thinking levels, retrying failed issues, archiving results, workflow prompt placeholders, the manual test list, the agent's result report, and
 //! desktop notifications. The UI drives the coordinator and runs agents, `gh`, and Git.
 
 pub mod archive;
@@ -10,6 +10,7 @@ pub mod continuation;
 pub mod fallback;
 pub mod finish;
 pub mod fleet;
+pub mod gate;
 pub mod manual_tests;
 pub mod naming;
 pub mod notify;
@@ -34,6 +35,7 @@ pub use fallback::{
 };
 pub use finish::{FinishFacts, FinishPlan, plan_finish};
 pub use fleet::{FleetAction, FleetEvent, FleetMode, FleetState, Run, RunStep, StopWait};
+pub use gate::{GATE_ENV_VAR, GATE_NOTE, with_gate_note};
 pub use manual_tests::{ManualTestEntry, ManualTestList, ManualTestOp};
 pub use naming::{chat_title, issue_branch_name, title_from_chat, worktree_path};
 pub use notify::send_desktop_notification;

@@ -53,7 +53,7 @@ fn drops_excess_replies_without_blocking_when_writer_is_stalled() {
     // First send spawns the worker and blocks inside `write`.
     assert!(dispatcher.send(b"1".to_vec()));
     assert_eq!(
-        started_rx.recv_timeout(Duration::from_secs(2)),
+        started_rx.recv_timeout(Duration::from_secs(30)),
         Ok(()),
         "reply thread never started writing"
     );
@@ -69,7 +69,7 @@ fn drops_excess_replies_without_blocking_when_writer_is_stalled() {
     let _ = release_tx.send(());
     drop(dispatcher);
 
-    let deadline = Instant::now() + Duration::from_secs(2);
+    let deadline = Instant::now() + Duration::from_secs(30);
     while Instant::now() < deadline {
         if let Ok(guard) = written.lock()
             && *guard == b"123"
@@ -98,7 +98,7 @@ fn stops_gracefully_after_session_writer_drops() {
     assert!(active_dispatcher.send(b"\x1b[0n".to_vec()));
     drop(live);
 
-    let deadline = Instant::now() + Duration::from_secs(2);
+    let deadline = Instant::now() + Duration::from_secs(30);
     while Instant::now() < deadline {
         if !active_dispatcher.send(b"\x1b[0n".to_vec()) && active_dispatcher.disabled {
             return;

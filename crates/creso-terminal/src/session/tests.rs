@@ -2,6 +2,11 @@ use std::time::{Duration, Instant};
 
 use super::*;
 
+/// Longest wait for a shell or command in these tests. They return as soon as the output
+/// arrives; the margin only matters on a heavily loaded machine (parallel builds and tests),
+/// where a login shell can take many seconds to start.
+const LOAD_TOLERANT_WAIT: Duration = Duration::from_secs(30);
+
 #[test]
 fn resolve_shell_returns_non_empty_path() {
     assert_ne!(resolve_shell().trim(), "");
@@ -31,7 +36,7 @@ fn live_pty_session_smoke_test() -> Result<(), Box<dyn std::error::Error>> {
 
     session.write_str("printf 'CRESO_PTY_OK\\n'\r")?;
 
-    let deadline = Instant::now() + Duration::from_secs(3);
+    let deadline = Instant::now() + LOAD_TOLERANT_WAIT;
     let mut saw_marker = false;
     while Instant::now() < deadline {
         let snap = session.snapshot();
@@ -86,7 +91,7 @@ fn snapshot_text(session: &TerminalSession) -> String {
 }
 
 fn wait_until_ended(session: &TerminalSession) -> bool {
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + LOAD_TOLERANT_WAIT;
     while Instant::now() < deadline {
         if !session.is_alive() {
             return true;
@@ -241,7 +246,7 @@ fn screen_text(session: &TerminalSession) -> String {
 }
 
 fn wait_until(mut done: impl FnMut() -> bool) -> bool {
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + LOAD_TOLERANT_WAIT;
     while Instant::now() < deadline {
         if done() {
             return true;
@@ -444,7 +449,7 @@ fn shell_sees_extra_environment_variables() -> Result<(), Box<dyn std::error::Er
         Err(err) => return Err(Box::new(err)),
     };
     session.write_str("printf 'probe=%s\\n' \"$CRESO_ENV_PROBE\"\r")?;
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + LOAD_TOLERANT_WAIT;
     while Instant::now() < deadline && !snapshot_text(&session).contains("probe=staging-42") {
         thread::sleep(Duration::from_millis(25));
     }

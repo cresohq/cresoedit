@@ -238,6 +238,18 @@ impl PilotView {
                 cx,
             ))
             .child(row(
+                "Checks one at a time",
+                "Runs on this computer build and test one after another, so parallel issues do not overload it.",
+                Switch::new("pilot-checks-gate")
+                    .small()
+                    .checked(form.draft.checks_one_at_a_time)
+                    .on_change(cx.listener(|view, on: &bool, _, cx| {
+                        let on = *on;
+                        view.edit_draft(|f| f.draft.checks_one_at_a_time = on, cx);
+                    })),
+                cx,
+            ))
+            .child(row(
                 "Retry interval",
                 "How often to try again when no provider is available.",
                 Self::retry_stepper(form.draft.retry_minutes, cx),

@@ -9,6 +9,7 @@ use creso_agents::ProviderId;
 use creso_pilot::{
     ChatStart, DEFAULT_WORKFLOW, NewChat, PilotSettings, StartFacts, TurnFacts, TurnVerdict,
     conflict_prompt, expand_prompt, judge_turn, limit_resume_prompt, plan_chat_start,
+    with_gate_note,
 };
 use gpui_kit::{App, Context};
 
@@ -98,7 +99,7 @@ impl PilotProject {
                 expand_prompt(self.workflow.as_deref().unwrap_or(DEFAULT_WORKFLOW), ctx)
             })
             .unwrap_or_default();
-        new.prompt(&workflow)
+        with_gate_note(new.prompt(&workflow), settings.checks_one_at_a_time)
     }
 
     /// Continues the chat a usage limit interrupted at provider entry `index`. Returns `true`
@@ -133,7 +134,7 @@ impl PilotProject {
             provider,
             index,
             prompt,
-            env: settings.run_env_for_slot(&self.project.to_string_lossy(), slot),
+            env: self.run_env(settings, slot),
         };
         self.send_resume(resume, cx)
     }

@@ -216,8 +216,12 @@ impl PilotProject {
             chat_title: title,
         };
         let store = self.store.clone();
+        let gate_on = settings.checks_one_at_a_time;
         let task = cx.background_executor().spawn(async move {
             // The workflow file may have been edited since the last issue.
+            if gate_on {
+                install_gate_script();
+            }
             (ops::prepare_issue(&input), store.load_workflow())
         });
         cx.spawn(async move |this, cx| {
@@ -270,6 +274,13 @@ impl PilotProject {
         Some(config_with_thinking(preferred, Some(&thinking), &known))
     }
 
+    /// Environment of a run in `slot`, with the checks gate while it is on. The gate script
+    /// stays on disk between sessions and is refreshed whenever an issue is prepared.
+    pub(super) fn run_env(&self, settings: &PilotSettings, slot: u8) -> Vec<(String, String)> {
+        let script = creso_pilot::gate::script_path(&creso_core::paths::pilot_dir());
+        settings.run_env_with_gate(&self.project.to_string_lossy(), slot, &script)
+    }
+
     /// Calls `f` with the prompt placeholders of the run of `issue`.
     pub(super) fn with_prompt_context<R>(
         &self,
@@ -310,5 +321,14 @@ impl PilotProject {
             let _ = this.update(cx, |pilot, cx| pilot.dispatch(event, cx));
         })
         .detach();
+    }
+}
+
+/// Writes the checks gate script for this binary (blocking; logged when it fails).
+fn install_gate_script() {
+    let installed = std::env::current_exe()
+        .and_then(|exe| creso_pilot::gate::install_script(&creso_core::paths::pilot_dir(), &exe));
+    if let Err(err) = installed {
+        tracing::warn!(%err, "Creso Pilot could not write the checks gate script");
     }
 }

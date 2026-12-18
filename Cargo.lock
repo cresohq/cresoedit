@@ -1944,6 +1944,7 @@ dependencies = [
  "anyhow",
  "creso-agents",
  "creso-core",
+ "creso-pilot",
  "creso-ssh",
  "creso-ui",
  "tempfile",

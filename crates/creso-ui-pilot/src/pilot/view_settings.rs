@@ -54,6 +54,9 @@ fn merge_form(mut live: PilotSettings, old: &PilotSettings, draft: PilotSettings
     if draft.max_parallel != old.max_parallel {
         live.max_parallel = draft.max_parallel;
     }
+    if draft.checks_one_at_a_time != old.checks_one_at_a_time {
+        live.checks_one_at_a_time = draft.checks_one_at_a_time;
+    }
     if draft.notifications != old.notifications {
         live.notifications = draft.notifications;
     }

@@ -151,7 +151,7 @@ impl PilotProject {
             provider,
             index,
             prompt,
-            env: settings.run_env_for_slot(&self.project.to_string_lossy(), slot),
+            env: self.run_env(settings, slot),
         };
         self.send_resume(resume, cx)
     }

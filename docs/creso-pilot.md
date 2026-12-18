@@ -113,6 +113,7 @@ A small indicator in the sidebar shows while the Pilot runs or is paused, with t
 - **Finishing one at a time.** Runs work side by side, but only one run at a time merges or pushes its result. The others wait for their turn ("Waiting to finish"), so two runs never push to the base branch at once.
 - **Conflicts.** A run whose merge conflicts with work another run merged first resolves it in its own chat (see [How an issue is worked on](#how-an-issue-is-worked-on)). If its provider fails or hits a usage limit meanwhile, the next provider continues the conflict resolution. Once resolved, it merges before runs that are still waiting.
 - **Build folders.** Each run gets `CRESO_PILOT_SLOT` (its slot number) and `{slot}` in environment variables. Tools that lock a shared build folder, such as Cargo, need one folder per slot, or parallel runs wait for each other's builds. The **Rust** template does this for you; see [Templates](#templates).
+- **Checks one at a time** (on by default). Parallel runs that build and test at the same time overload the computer, and tests with time limits then fail for no reason. Each run gets `CRESO_PILOT_GATE`, the path of a small script, and its first prompt tells the agent to run builds and checks through it: `"$CRESO_PILOT_GATE" ./scripts/check.sh`. The script waits until no other run on this computer is checking (in any project), then runs the command with its normal output and exit code; while it waits it prints which slot is checking. The lock is released when the command ends, also when it crashes or is killed. Agents keep working side by side; only their checks take turns. Turn it off in the settings if your checks are light.
 - **Usage.** Parallel runs use a provider's usage limit faster. A limit that one run hits counts for every run of the project until it resets.
 
 ### Providers and fallback
@@ -140,6 +141,7 @@ All settings are per project. Open them from the Pilot view; **Settings → Agen
 |---|---|---|
 | Providers | none | Order, agent, account, model, thinking level (default: "Default thinking"), and priority. Play is disabled until there is one. |
 | Parallel issues | 1 | How many issues run at the same time (1–4). |
+| Checks one at a time | on | Runs build and test through `CRESO_PILOT_GATE`, one at a time per computer; see [Several issues at once](#several-issues-at-once). |
 | Pickup label | `agent:ready` | Issues with this label are worked on. Pick it from the repository's labels (with their open-issue counts) or type a new name. The label chip in the queue header opens the same picker. |
 | Base branch | repository default | Worktrees start from it; PRs and merges target it. |
 | When an issue is done | Open a PR | Or: merge into the base branch. |
@@ -220,7 +222,7 @@ Nothing is written into your repository. Per project, CresoEdit keeps a folder u
 | `github.json` | Remembered merge method of the PR view. |
 | `worktrees/`, `pr-worktrees/` | Temporary worktrees of running issues and of "Fix and merge" chats. |
 
-Your own templates are shared by all projects, in `templates.json` directly in the `pilot/` folder.
+Your own templates are shared by all projects, in `templates.json` directly in the `pilot/` folder. So are the checks gate script (`creso-pilot-gate`) and its lock file (`checks.lock`).
 
 ### Remote Companion
 

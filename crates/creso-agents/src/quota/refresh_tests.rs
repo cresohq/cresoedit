@@ -15,6 +15,10 @@ use crate::{
     AccountProfile, AgentEvent, ApprovalMode, ProviderId, SessionLaunchSpec, UsageSnapshot,
 };
 
+/// A probe that waits for the mock's background helper (`sleep 60`) counts as hung after this.
+/// Far below the helper's lifetime and far above a normal probe, also on a loaded machine.
+const HUNG_AFTER: Duration = Duration::from_secs(20);
+
 struct HelperPidsGuard {
     pid_file: PathBuf,
 }
@@ -92,7 +96,7 @@ if [ -f "$STATE_FILE" ]; then
 fi
 calls=$((calls + 1))
 printf '%s' "$calls" > "$STATE_FILE"
-sleep 15 &
+sleep 60 &
 printf '%s\n' "$!" >> "$PID_FILE"
 if [ "$calls" -eq 1 ]; then
     rem="0.75"
@@ -130,7 +134,7 @@ exit 0
     let first = probe_provider_quota_in(&cache, &spec, true, t0)
         .ok_or("expected first quota probe to succeed")?;
     assert!(
-        first_start.elapsed() < Duration::from_secs(2),
+        first_start.elapsed() < HUNG_AFTER,
         "first refresh hung on inherited stdout helper: {:?}",
         first_start.elapsed()
     );
@@ -149,10 +153,13 @@ exit 0
     );
 
     let second_start = Instant::now();
-    let second = probe_provider_quota_in(&cache, &spec, true, t0 + Duration::from_secs(5))
-        .ok_or("expected second quota probe to succeed")?;
+    // Past the forced-refresh interval counted from when the first probe really finished, which
+    // can be seconds after `t0` on a loaded machine.
+    let second =
+        probe_provider_quota_in(&cache, &spec, true, Instant::now() + Duration::from_secs(5))
+            .ok_or("expected second quota probe to succeed")?;
     assert!(
-        second_start.elapsed() < Duration::from_secs(2),
+        second_start.elapsed() < HUNG_AFTER,
         "second refresh hung on inherited stdout helper: {:?}",
         second_start.elapsed()
     );
@@ -191,7 +198,7 @@ if [ -f "$STATE_FILE" ]; then
 fi
 calls=$((calls + 1))
 printf '%s' "$calls" > "$STATE_FILE"
-sleep 15 &
+sleep 60 &
 printf '%s\n' "$!" >> "$PID_FILE"
 if [ "$calls" -eq 1 ]; then
     printf 'not-valid-json\n'
@@ -238,15 +245,15 @@ exit 0
 
     let first_start = Instant::now();
     refresher.refresh(local_id, &launch_spec, &usage, &event_tx, true);
-    let first_usage = wait_for_usage_event(&event_rx, local_id, Duration::from_secs(3))
+    let first_usage = wait_for_usage_event(&event_rx, local_id, HUNG_AFTER)
         .ok_or("expected first forced refresh to finish promptly")?;
     assert_eq!(first_usage.quota_windows.len(), 0);
     assert!(
-        wait_until_idle(&refresher, Duration::from_secs(1)),
+        wait_until_idle(&refresher, HUNG_AFTER),
         "per-session in_flight flag stayed stuck after first refresh"
     );
     assert!(
-        first_start.elapsed() < Duration::from_secs(3),
+        first_start.elapsed() < HUNG_AFTER,
         "first refresh took {:?}",
         first_start.elapsed()
     );
@@ -255,14 +262,14 @@ exit 0
 
     let second_start = Instant::now();
     refresher.refresh(local_id, &launch_spec, &usage, &event_tx, true);
-    let second_usage = wait_for_usage_event(&event_rx, local_id, Duration::from_secs(3))
+    let second_usage = wait_for_usage_event(&event_rx, local_id, HUNG_AFTER)
         .ok_or("expected second forced refresh to emit updated quota")?;
     assert!(
-        wait_until_idle(&refresher, Duration::from_secs(1)),
+        wait_until_idle(&refresher, HUNG_AFTER),
         "per-session in_flight flag stayed stuck after second refresh"
     );
     assert!(
-        second_start.elapsed() < Duration::from_secs(3),
+        second_start.elapsed() < HUNG_AFTER,
         "second refresh took {:?}",
         second_start.elapsed()
     );

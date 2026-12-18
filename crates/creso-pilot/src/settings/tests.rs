@@ -246,3 +246,38 @@ fn thinking_precedence_is_issue_then_entry_then_workspace() {
         Some(level("effort", "max"))
     );
 }
+
+#[test]
+fn gate_variable_follows_the_setting() {
+    let script = std::path::Path::new("/state/pilot/creso-pilot-gate");
+    let gate = |settings: &PilotSettings| {
+        settings
+            .run_env_with_gate("/p", 2, script)
+            .into_iter()
+            .find(|(key, _)| key == crate::GATE_ENV_VAR)
+            .map(|(_, value)| value)
+    };
+    let on = PilotSettings::default();
+    assert!(on.checks_one_at_a_time);
+    assert_eq!(gate(&on).as_deref(), Some("/state/pilot/creso-pilot-gate"));
+    let off = PilotSettings {
+        checks_one_at_a_time: false,
+        ..PilotSettings::default()
+    };
+    assert_eq!(gate(&off), None);
+    let own = PilotSettings {
+        env: vec![EnvVar {
+            key: String::from("CRESO_PILOT_GATE"),
+            value: String::from("/mine"),
+        }],
+        ..PilotSettings::default()
+    };
+    assert_eq!(gate(&own).as_deref(), Some("/mine"));
+}
+
+#[test]
+fn settings_without_the_gate_field_turn_it_on() -> Result<(), serde_json::Error> {
+    let settings: PilotSettings = serde_json::from_str(r#"{"max_parallel": 4}"#)?;
+    assert!(settings.checks_one_at_a_time);
+    Ok(())
+}

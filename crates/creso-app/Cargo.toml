@@ -20,6 +20,7 @@ profiler = ["creso-ui/profiler"]
 anyhow.workspace = true
 creso-agents.workspace = true
 creso-core.workspace = true
+creso-pilot.workspace = true
 creso-ssh.workspace = true
 creso-ui.workspace = true
 tracing-appender.workspace = true

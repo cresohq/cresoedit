@@ -80,7 +80,7 @@ impl PilotProject {
             prompt,
             title: chat_title(issue, &run.issue.title),
             full_auto: true,
-            env: settings.run_env_for_slot(&self.project.to_string_lossy(), run.slot),
+            env: self.run_env(&settings, run.slot),
         };
         match automation::required(cx).and_then(|host| host.start_chat(chat, cx)) {
             Ok(chat_id) => self.agent_started(issue, chat_id, entry.provider, index, cx),
@@ -230,10 +230,13 @@ impl PilotProject {
         let settings = self.settings.clone().unwrap_or_default();
         let prompt = self.with_prompt_context(issue, &settings, conflict_prompt);
         let index = self.fleet.run(issue).map_or(0, |run| run.provider);
+        let Some(slot) = self.runs.get(&issue).map(|run| run.slot) else {
+            return;
+        };
+        let env = self.run_env(&settings, slot);
         let Some(run) = self.runs.get_mut(&issue) else {
             return;
         };
-        let env = settings.run_env_for_slot(&self.project.to_string_lossy(), run.slot);
         let sent = match (prompt, run.chat_id.clone(), run.provider) {
             (Some(prompt), Some(chat_id), Some(provider)) => automation::required(cx)
                 .and_then(|host| {

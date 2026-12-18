@@ -105,6 +105,10 @@ fn main() -> Result<ExitCode> {
     if let Some(code) = creso_agents::creso_mcp::run_cli_if_requested() {
         return Ok(ExitCode::from(code));
     }
+    // Started by a Creso Pilot run as its checks gate: run the command once no other run checks.
+    if let Some(code) = creso_pilot::gate::run_cli_if_requested() {
+        return Ok(ExitCode::from(code));
+    }
     // Install the panic hook first so a failure during setup still leaves a crash report.
     install_panic_hook();
     // Read once: the log level comes from it, and the UI starts with it.
