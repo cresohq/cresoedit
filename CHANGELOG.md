@@ -27,6 +27,7 @@ announcement start with these bullets.
 
 ### Fixes
 
+- The "Waiting for wake-up" banner in an agent chat now has a **Stop** button next to the wake-up time, also in the Remote Companion. It cancels the agent's scheduled wake-up: the banner goes away, the chat is idle again and its agent process is no longer kept running for the wake-up, and the agent learns with your next message that its wake-up was cancelled.
 - Deleting a file or folder in the Explorer no longer drops unsaved edits in open tabs under it. A dialog now lists those files and offers **Save & Delete** (Undo then brings the edits back), **Discard & Delete**, or **Cancel**, also when delete confirmations are turned off. A tab you keep typing in while the delete runs stays open with its unsaved text instead of closing.
 - **Save As** on an open image (PNG, JPEG, and other raster formats), video, or PDF shown without an extension now saves an exact copy of the file under the chosen name. Before, it did nothing, and in older versions it could replace the image with an empty file. Choosing the original file itself leaves it unchanged, and an image tab can never write its empty text over a file anymore.
 - The Git panel's overflow menu only offers a force push when **Allow Force Push** is checked in its settings section (off by default, `git.allow_force_push`). The item now names what it runs: **Push (Force with Lease)**, or **Push (Force)** when `git.use_force_push_with_lease` is off, and a plain force push asks for confirmation first.

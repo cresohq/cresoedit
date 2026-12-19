@@ -70,10 +70,21 @@ impl AgentPanelView {
                     ),
             );
         if let Some(wakeup) = wakeup {
+            let local_id = session.state.local_id;
+            let cancel = Button::new("agent-wakeup-cancel")
+                .xsmall()
+                .ghost()
+                .icon(Icon::new(LucideIcon::Square).xsmall())
+                .tooltip("Cancel wake-up")
+                .accessibility_label("Cancel wake-up")
+                .on_click(self.workspace_listener(move |this, _, _, cx| {
+                    let cwd = this.bound_agent_cwd(cx);
+                    AgentRegistry::cancel_wakeup(&cwd, local_id, cx);
+                }));
             strip = strip.child(background_row(
                 LucideIcon::Clock,
                 wakeup_label(wakeup, &TimeZone::system()),
-                None::<Button>,
+                Some(cancel),
                 cx,
             ));
         }

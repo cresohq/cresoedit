@@ -5,6 +5,21 @@
 const renderKeys = new WeakMap();
 // `${chatId}\n${taskId}` of stop requests sent and not yet answered by the task ending.
 const stopping = new Set();
+// `wakeupKey(...)` of cancel requests sent and not yet answered by the wake-up going away.
+const cancelling = new Set();
+
+/** Pending-request key of a chat's wake-up: a new wake-up gets a new key. */
+export function wakeupKey(chatId, wakeup) {
+  return `${chatId}\n${wakeup.at_secs}`;
+}
+
+/** Drops the keys of `chatId` whose item (task ID, or wake-up key part) is no longer in `live`. */
+export function prunePending(keys, chatId, live) {
+  for (const key of keys) {
+    const [keyChat, keyItem] = key.split("\n");
+    if (keyChat === chatId && !live.includes(keyItem)) keys.delete(key);
+  }
+}
 
 function el(tag, className = "", text = "") {
   const node = document.createElement(tag);
@@ -72,18 +87,22 @@ function row(iconName, label) {
 /**
  * Fills the strip above the composer; empty when the agent has no background work.
  * `actions.stop(taskId)` sends the stop request and resolves to whether it went out;
+ * `actions.cancelWakeup()` does the same for the pending wake-up;
  * `actions.refresh()` fills the strip again from the chat's current detail.
  */
 export function fillBackgroundSlot(container, detail, actions) {
   const chatId = detail.summary?.chat_id || "";
   const tasks = detail.background_tasks || [];
   const wakeup = detail.summary?.background_wakeup || null;
-  for (const key of stopping) {
-    const [keyChat, keyTask] = key.split("\n");
-    if (keyChat === chatId && !tasks.some((task) => task.id === keyTask)) stopping.delete(key);
-  }
+  prunePending(
+    stopping,
+    chatId,
+    tasks.map((task) => task.id),
+  );
+  prunePending(cancelling, chatId, wakeup ? [String(wakeup.at_secs)] : []);
   const pending = tasks.filter((task) => stopping.has(`${chatId}\n${task.id}`)).map((t) => t.id);
-  const renderKey = JSON.stringify([chatId, tasks, wakeup, pending]);
+  const wakeupCancelling = wakeup ? cancelling.has(wakeupKey(chatId, wakeup)) : false;
+  const renderKey = JSON.stringify([chatId, tasks, wakeup, pending, wakeupCancelling]);
   if (renderKeys.get(container) === renderKey) return;
   renderKeys.set(container, renderKey);
 
@@ -98,7 +117,28 @@ export function fillBackgroundSlot(container, detail, actions) {
     el("span", "", headerLabel(tasks.length)),
   );
   strip.append(header);
-  if (wakeup) strip.append(row("clock", wakeupLabel(wakeup)));
+  if (wakeup) {
+    const line = row("clock", wakeupLabel(wakeup));
+    const key = wakeupKey(chatId, wakeup);
+    const cancel = el(
+      "button",
+      "btn btn-sm btn-secondary queue-action",
+      wakeupCancelling ? "Stopping…" : "Stop",
+    );
+    cancel.type = "button";
+    cancel.disabled = wakeupCancelling;
+    cancel.setAttribute("aria-label", "Cancel wake-up");
+    cancel.addEventListener("click", async () => {
+      cancelling.add(key);
+      actions.refresh();
+      if (!(await actions.cancelWakeup())) {
+        cancelling.delete(key);
+        actions.refresh();
+      }
+    });
+    line.append(cancel);
+    strip.append(line);
+  }
 
   for (const task of tasks) {
     const line = row("terminal", task.label || task.name || task.description || "Background task");

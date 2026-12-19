@@ -1,12 +1,14 @@
 //! GPUI-independent agent session state and transitions.
 
 mod api_key_choice;
+mod cli_task;
 mod dormant_choice;
 pub mod handoff_files;
 mod queue;
 mod session_switch;
 mod steering;
 
+pub use cli_task::CliTaskProgress;
 pub use dormant_choice::DormantChoice;
 pub use steering::SteeredTurn;
 
@@ -315,7 +317,7 @@ impl AgentSessionState {
             full_auto: false,
             automatic_prompt: None,
             run_env: Vec::new(),
-            background: BackgroundWork::default(),
+            background: BackgroundWork::restored(stored.cancelled_wakeup_secs),
             autonomous_notice: None,
             opened_at_ms: stored.opened_at_ms,
             mcp: crate::host::SessionMcp::default(),
@@ -466,6 +468,7 @@ impl AgentSessionState {
             usage: self.usage.clone(),
             archived,
             needs_history_handoff: self.needs_history_handoff,
+            cancelled_wakeup_secs: self.background.cancelled_note_secs(),
             queue: StoredPromptQueue {
                 // A steer the agent has not answered yet is saved as queued, so it is never lost.
                 prompts: self
@@ -688,16 +691,6 @@ pub(super) fn format_elapsed(dur: Duration) -> String {
     } else {
         format!("{secs}s")
     }
-}
-
-/// Live progress and log lines for an in-app CLI install, update, or login task.
-#[derive(Debug, Clone, Default)]
-pub struct CliTaskProgress {
-    pub running: bool,
-    pub action_label: String,
-    pub logs: Vec<String>,
-    pub last_result: Option<(bool, String)>,
-    pub login_profile_id: Option<String>,
 }
 
 #[cfg(test)]

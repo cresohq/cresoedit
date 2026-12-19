@@ -120,9 +120,10 @@ impl AgentRegistry {
             let update = match &effect {
                 Effect::TurnCompleted { .. } => DesktopUpdateBatch::turn_ended(),
                 Effect::None if edited_files_changed => DesktopUpdateBatch::edited_files(),
-                Effect::None | Effect::TurnStarted | Effect::BackgroundChanged => {
-                    DesktopUpdateBatch::stream()
-                }
+                Effect::None
+                | Effect::TurnStarted
+                | Effect::StopCancelledWakeup
+                | Effect::BackgroundChanged => DesktopUpdateBatch::stream(),
                 _ => DesktopUpdateBatch::session(),
             };
             Self::apply_agent_effect(&canonical_cwd, local_id, effect, cx);
@@ -202,6 +203,11 @@ impl AgentRegistry {
             Effect::TurnStarted => {
                 Self::clear_usage_limit_continue(canonical_cwd, local_id, cx);
                 Self::handle_autonomous_turn_started(canonical_cwd, local_id, cx);
+            }
+            Effect::StopCancelledWakeup => {
+                Self::clear_usage_limit_continue(canonical_cwd, local_id, cx);
+                Self::handle_autonomous_turn_started(canonical_cwd, local_id, cx);
+                Self::stop_cancelled_wakeup_turn(local_id, cx);
             }
             Effect::BackgroundChanged => {
                 Self::handle_background_changed(canonical_cwd, local_id, cx);

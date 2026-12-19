@@ -177,6 +177,56 @@ impl AgentRegistry {
         }
     }
 
+    /// Cancels the pending wake-up of `local_id` (the Stop button next to it). The wake-up no
+    /// longer keeps the CLI process alive: a chat with no other background work is parked right
+    /// away, which ends the CLI's timer, and the agent hears about it with the next prompt.
+    pub fn cancel_wakeup(cwd: &Path, local_id: LocalSessionId, cx: &mut App) {
+        if !cx.has_global::<Self>() {
+            return;
+        }
+        let canonical_cwd = normalize_workspace_path(cwd);
+        let cancelled = cx.update_global::<Self, _>(|reg, _| {
+            reg.workspaces
+                .get_mut(&canonical_cwd)
+                .and_then(|rt| rt.session_mut(local_id))
+                .is_some_and(|s| s.background.cancel_wakeup(SystemTime::now()))
+        });
+        if !cancelled {
+            return;
+        }
+        Self::handle_background_changed(&canonical_cwd, local_id, cx);
+        Self::park_session_if_auto_parkable(local_id, cx);
+        Self::notify_workspace_windows(&canonical_cwd, cx);
+    }
+
+    /// Cancel request from the Remote Companion, like the desktop Stop button next to the
+    /// wake-up.
+    pub(super) fn cancel_remote_wakeup(cwd: &Path, chat_id: &str, cx: &mut App) {
+        let local_id = cx.try_global::<Self>().and_then(|registry| {
+            registry
+                .workspaces
+                .get(&normalize_workspace_path(cwd))?
+                .session_by_chat_id(chat_id)
+                .map(|session| session.local_id)
+        });
+        if let Some(local_id) = local_id {
+            Self::cancel_wakeup(cwd, local_id, cx);
+        } else {
+            warn!(chat_id, "Remote wake-up cancel for a chat that is gone");
+        }
+    }
+
+    /// The agent started the turn of a wake-up the user cancelled (its CLI kept running for
+    /// other background work): stop that turn.
+    pub(super) fn stop_cancelled_wakeup_turn(local_id: LocalSessionId, cx: &App) {
+        let Some(registry) = cx.try_global::<Self>() else {
+            return;
+        };
+        if let Err(err) = registry.hub.cancel_turn(local_id) {
+            warn!(local_id, error = %err, "Could not stop the turn of a cancelled wake-up");
+        }
+    }
+
     /// Registers a terminal tab that follows background task `task_id` of `local_id`.
     ///
     /// The receiver gets the task's final state, or closes when the agent CLI is gone. `None`

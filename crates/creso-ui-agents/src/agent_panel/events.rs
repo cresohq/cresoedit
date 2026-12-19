@@ -32,6 +32,8 @@ pub enum Effect {
     AccountUpdated,
     /// The agent started a turn on its own.
     TurnStarted,
+    /// The agent started the turn of a wake-up the user cancelled: stop it.
+    StopCancelledWakeup,
     /// Background tasks or the scheduled wake-up changed.
     BackgroundChanged,
     TurnCompleted {
