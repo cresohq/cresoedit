@@ -39,6 +39,8 @@ const KEYSTROKE_ROUNDS: usize = 5;
 const SPARSE_BYTES: u64 = 8 << 30;
 const HEX_PAGE: u32 = 64;
 const HEX_PAGES: u64 = 100;
+/// Measured opens of the sparse file; `hex_open` is the fastest.
+const HEX_OPENS: usize = 3;
 
 fn program(binary: &str) -> Result<SessionProgram, Box<dyn Error>> {
     let dir = std::env::var_os("CRESO_PERF_BIN")
@@ -232,10 +234,18 @@ fn tables_throughput() -> Result<BTreeMap<&'static str, Duration>, Box<dyn Error
 }
 
 /// Opens a sparse 8 GiB file, jumps to its end and scrolls 100 pages.
+///
+/// The session starts on a small file first, outside the measurement: starting it writes a new
+/// executable and runs it for the first time, which the operating system may scan (macOS does)
+/// for a time that depends on the machine's load, not on the extension. Like the other
+/// throughput entries, `hex_open` measures the protocol and the extension's own work, as the best
+/// of `HEX_OPENS` opens.
 fn hex_throughput() -> Result<BTreeMap<&'static str, Duration>, Box<dyn Error>> {
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("sparse.bin");
     std::fs::File::create(&path)?.set_len(SPARSE_BYTES)?;
+    let warm = dir.path().join("warm.bin");
+    std::fs::write(&warm, [0_u8])?;
     let registry = Arc::new(SessionRegistry::default());
     let editors = ExtensionEditors::new(
         3,
@@ -244,15 +254,20 @@ fn hex_throughput() -> Result<BTreeMap<&'static str, Duration>, Box<dyn Error>> 
         &[contribution("hex", false, true, "bin")],
         registry,
     );
+    // Keeps the session running while the measured documents open and close.
+    let _session = editors.open("hex", &warm.to_string_lossy())?;
     let mut times = BTreeMap::new();
     let mut opened: Option<(OpenDocument, creso_extensions::editors::Layout)> = None;
-    times.insert(
-        "hex_open",
-        timed(|| {
+    let mut opens = Vec::with_capacity(HEX_OPENS);
+    for _ in 0..HEX_OPENS {
+        // Closes the previous document first, so each open is the only one in flight.
+        opened = None;
+        opens.push(timed(|| {
             opened = Some(editors.open("hex", &path.to_string_lossy())?);
             Ok(())
-        })?,
-    );
+        })?);
+    }
+    times.insert("hex_open", opens.into_iter().min().ok_or("not opened")?);
     let (doc, layout) = opened.ok_or("not opened")?;
     let page = u64::from(HEX_PAGE);
     if layout.rows < page * (HEX_PAGES + 1) {

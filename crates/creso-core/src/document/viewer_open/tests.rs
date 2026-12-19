@@ -16,7 +16,8 @@ fn large_binary_is_rejected_from_its_prefix_but_split_unicode_is_read() -> TestR
         Document::from_file(DocumentId::new(1), path.clone()),
         Err(crate::CoreError::Decode(crate::DecodeError::Binary))
     ));
-    let mut bytes = vec![0; crate::encoding::SAMPLE_BYTES - 1];
+    // Control characters look binary, but stay valid UTF-8 text when the split character ends.
+    let mut bytes = vec![0x01; crate::encoding::SAMPLE_BYTES - 1];
     bytes.extend_from_slice("é".as_bytes());
     bytes.resize(2 * 1024 * 1024, b'a');
     std::fs::write(&path, &bytes)?;
@@ -24,6 +25,36 @@ fn large_binary_is_rejected_from_its_prefix_but_split_unicode_is_read() -> TestR
         super::read_local(&path, crate::OpenEncoding::Detect)?,
         bytes
     );
+    Ok(())
+}
+
+#[test]
+fn zero_filled_files_are_rejected_from_their_prefix_on_open_and_restore() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("big.bin");
+    // Sparse: the file system stores no data, so the test stays small.
+    std::fs::File::create(&path)?.set_len(16 * 1024 * 1024)?;
+    for encoding in [
+        crate::OpenEncoding::Detect,
+        crate::OpenEncoding::Prefer(crate::TextEncoding::Utf8),
+        crate::OpenEncoding::Prefer(crate::TextEncoding::Windows1252),
+    ] {
+        // Refused from the sample, before the rest of the file is read.
+        assert!(matches!(
+            super::read_local(&path, encoding),
+            Err(crate::CoreError::Decode(crate::DecodeError::Binary))
+        ));
+    }
+    // An explicit encoding is the user's choice and still reads the whole file.
+    let exact = crate::OpenEncoding::Exact(crate::TextEncoding::Utf8);
+    assert_eq!(super::read_local(&path, exact)?.len(), 16 * 1024 * 1024);
+    // A small zero-filled file is read in full and refused by detection.
+    let small = dir.path().join("small.bin");
+    std::fs::File::create(&small)?.set_len(64 * 1024)?;
+    assert!(matches!(
+        Document::from_file(DocumentId::new(2), small),
+        Err(crate::CoreError::Decode(crate::DecodeError::Binary))
+    ));
     Ok(())
 }
 

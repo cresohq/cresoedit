@@ -106,6 +106,53 @@ fn utf16_without_byte_order_mark_is_detected_when_obvious() {
 }
 
 #[test]
+fn mostly_null_utf8_is_binary_but_marked_or_sparse_nulls_stay_text() {
+    // Zero-filled and sparse files are valid UTF-8, but never text.
+    assert_eq!(detect(&[0; 4096]), Err(DecodeError::Binary));
+    assert_eq!(detect(b"head\0\0\0\0\0\0"), Err(DecodeError::Binary));
+    // A text header longer than the sample does not hide the zeros after it.
+    let mut header = "ÿ".repeat(super::SAMPLE_BYTES).into_bytes();
+    header.resize(header.len() * 4, 0);
+    assert_eq!(detect(&header), Err(DecodeError::Binary));
+    assert_eq!(
+        TextEncoding::decode_preferring(vec![0; 64], TextEncoding::Utf8),
+        Err(DecodeError::Binary)
+    );
+    // A byte order mark or an explicit encoding still decides.
+    let mut marked = b"\xEF\xBB\xBF".to_vec();
+    marked.extend([0; 8]);
+    assert_eq!(
+        detect(&marked),
+        Ok(decoded("\0\0\0\0\0\0\0\0", TextEncoding::Utf8Bom))
+    );
+    assert_eq!(
+        TextEncoding::decode_exact(vec![0; 4], TextEncoding::Utf8),
+        Ok(decoded("\0\0\0\0", TextEncoding::Utf8))
+    );
+    // Isolated null bytes in text are no reason to refuse it.
+    let mut text = "line\n".repeat(400).into_bytes();
+    text.extend(b"\0end\0");
+    assert!(detect(&text).is_ok_and(|text| text.encoding == TextEncoding::Utf8));
+}
+
+#[test]
+fn binary_prefix_spots_zero_filled_samples_only() {
+    let sample = |fill: u8| vec![fill; super::SAMPLE_BYTES];
+    assert!(super::binary_prefix(&sample(0)));
+    assert!(!super::binary_prefix(&sample(b'a')));
+    assert!(!super::binary_prefix(&[0; 100]));
+    let mut marked = b"\xEF\xBB\xBF".to_vec();
+    marked.resize(super::SAMPLE_BYTES, 0);
+    assert!(!super::binary_prefix(&marked));
+    let utf16: Vec<u8> = utf16("abcd", true)
+        .into_iter()
+        .cycle()
+        .take(super::SAMPLE_BYTES)
+        .collect();
+    assert!(!super::binary_prefix(&utf16));
+}
+
+#[test]
 fn other_text_is_windows_1252() {
     assert_eq!(
         detect(b"caf\xE9 \x80 \x93x\x94"),
@@ -351,6 +398,29 @@ proptest! {
         let decoded = TextEncoding::detect_and_decode(text.clone().into_bytes())
             .map_err(|err| TestCaseError::fail(err.to_string()))?;
         prop_assert_eq!(decoded, DecodedText { text, encoding: TextEncoding::Utf8 });
+    }
+
+    #[test]
+    fn a_binary_prefix_stays_binary_whatever_follows(
+        fill in prop::sample::select(vec![0_u8, b'a', 0x01, 0xC3, 0xFF]),
+        pokes in proptest::collection::vec((0..super::SAMPLE_BYTES, any::<u8>()), 0..64),
+        rest in proptest::collection::vec(any::<u8>(), 0..64),
+    ) {
+        let mut bytes = vec![fill; super::SAMPLE_BYTES];
+        for (index, byte) in pokes {
+            if let Some(slot) = bytes.get_mut(index) {
+                *slot = byte;
+            }
+        }
+        prop_assume!(super::binary_prefix(&bytes));
+        bytes.extend(rest);
+        prop_assert_eq!(detect(&bytes), Err(DecodeError::Binary));
+        for preferred in [TextEncoding::Utf8, TextEncoding::Utf16Le, TextEncoding::Windows1252] {
+            prop_assert_eq!(
+                TextEncoding::decode_preferring(bytes.clone(), preferred),
+                Err(DecodeError::Binary)
+            );
+        }
     }
 
     #[test]

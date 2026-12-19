@@ -39,6 +39,7 @@ announcement start with these bullets.
 ### Fixes
 
 - The install confirmation for the Copilot CLI is now titled "Install GitHub Copilot?" instead of "Install Copilot?".
+- Opening or restoring a zero-filled or sparse binary file (for example one made with `truncate -s 16M big.bin`) no longer fills up memory and freezes the editor. Files that are mostly null bytes now count as binary and open in the Hex Editor, or show the usual note for files CresoEdit cannot open, instead of loading as text. Large files that start with zeros are recognized from their first few kilobytes. Text with an occasional null byte, UTF-16, and an encoding picked in the status bar still open as text.
 - The dependency notices in the Linux packages (`Third-Party-Notices/Cargo.txt`) no longer call themselves macOS notices.
 - The expanded chat tab strip in the agent dock no longer puts one tab alone in the first row and the rest below at some panel widths: the active tab is now exactly as wide as the others, so switching chats never re-wraps the tabs or shifts them sideways.
 - `cresoedit --help` (`-h`) and `cresoedit --version` (`-V`) now print the usage or the version and exit instead of starting the editor. An unknown option prints a short error with a hint to `--help` and exits without opening a window; files and folders still open as before.
