@@ -560,6 +560,7 @@ impl AgentSessionState {
             checkpoint: None,
             plan: None,
             is_streaming: streaming,
+            created_at_secs: Some(now_epoch_ms() / 1000).filter(|secs| *secs > 0),
         })))
     }
 

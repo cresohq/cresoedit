@@ -1,5 +1,5 @@
 use super::section::SettingsSection;
-use super::{agent_picker, handoff_files, routines};
+use super::{agent_picker, handoff_files, message_times, routines};
 use crate::actions::shortcut_text;
 use crate::pilot::PilotHub;
 use crate::workspace::CresoWorkspace;
@@ -43,6 +43,9 @@ impl CresoWorkspace {
             &["time", "12 hour", "24 hour", "am pm", "archive", "date"],
             |label| self.render_clock_format_setting_row(label, cx),
         );
+        section.row(message_times::LABEL, message_times::KEYWORDS, |label| {
+            message_times::render_message_times_setting_row(self, label, cx)
+        });
         section.row(
             "File menu on @",
             &[

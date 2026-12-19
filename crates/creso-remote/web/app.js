@@ -31,6 +31,7 @@ import { renderPilotTab } from "/pilot.js";
 import { renderRoutinesTab } from "/routines.js";
 import { runRestore } from "/restore.js";
 import { buildThemePicker } from "/theme_picker.js";
+import { MESSAGE_TIMES_KEY, formatMessageTime, messageTimesEnabled } from "/message_time.js";
 import { attachPlanToolbar } from "/schedule.js";
 import { appendContextChips, attachImagePicker, imagesPayload, sendBlockedReason } from "/images.js";
 
@@ -67,6 +68,7 @@ const state = {
   themeList: null, // every desktop theme, fetched when Choose is opened
   themeListLoading: false,
   alertsEnabled: localStorage.getItem("creso_remote_alerts") === "1",
+  messageTimes: messageTimesEnabled(localStorage.getItem(MESSAGE_TIMES_KEY)),
   resyncSeq: 0, // bumped per reconnect resync; older resyncs drop their results
   openChatRevision: 0, // bumped per live update of the open chat
 };
@@ -874,6 +876,24 @@ function openAppMenuSheet() {
   alertRow.append(alertToggle);
   sheet.append(alertRow);
 
+  // Message times row
+  const timesRow = el("div", "menu-row");
+  timesRow.append(el("span", "", "Message Times"));
+  const timesToggle = el(
+    "button",
+    `btn btn-sm ${state.messageTimes ? "btn-primary" : "btn-secondary"}`,
+    state.messageTimes ? "On" : "Off",
+  );
+  timesToggle.addEventListener("click", () => {
+    state.messageTimes = !state.messageTimes;
+    localStorage.setItem(MESSAGE_TIMES_KEY, state.messageTimes ? "1" : "0");
+    const timeline = document.getElementById("chat-timeline");
+    if (timeline && state.openChat?.detail) fillChatTimeline(timeline, state.openChat.detail);
+    openAppMenuSheet();
+  });
+  timesRow.append(timesToggle);
+  sheet.append(timesRow);
+
   // Disconnect with in-app confirmation sheet (no browser popup)
   const disconnectBtn = el("button", "btn btn-danger", "Disconnect This Device…");
   disconnectBtn.addEventListener("click", () => {
@@ -1347,9 +1367,10 @@ function fillChatTimeline(container, detail) {
     const wrap = el("article", `msg msg-${role}`);
 
     if (role === "user" || role === "assistant") {
-      wrap.append(
-        el("div", "msg-role-label", role === "user" ? "You" : providerLabel),
-      );
+      const label = el("div", "msg-role-label", role === "user" ? "You" : providerLabel);
+      const time = state.messageTimes ? formatMessageTime(msg.created_at_secs) : "";
+      if (time) label.append(el("span", "msg-time", time));
+      wrap.append(label);
     }
 
     appendContextChips(wrap, msg.context_chips);

@@ -435,6 +435,19 @@ fn handoff_changed_files_defaults_on_and_round_trips_off() -> Result<(), Box<dyn
 }
 
 #[test]
+fn agent_message_times_default_on_and_round_trip_off() -> Result<(), Box<dyn Error>> {
+    let missing: AppConfig = toml::from_str("")?;
+    assert!(missing.agent_message_times);
+    let cfg = AppConfig {
+        agent_message_times: false,
+        ..AppConfig::default()
+    };
+    let loaded: AppConfig = toml::from_str(&cfg.render_toml()?)?;
+    assert!(!loaded.agent_message_times);
+    Ok(())
+}
+
+#[test]
 fn agent_delegation_stays_local_and_survives_a_reload() -> Result<(), Box<dyn Error>> {
     let mut cfg = AppConfig::default();
     cfg.agent_delegation.enabled = true;
