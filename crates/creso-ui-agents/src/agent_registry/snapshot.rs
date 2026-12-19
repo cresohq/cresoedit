@@ -8,9 +8,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::SystemTime;
 
+use creso_agents::claude_mode::with_permission_option;
 use creso_agents::{
-    ALL_PROVIDERS, AgentProfilesConfig, AgentRunState, ArchivedChat, BackgroundWork, CliStatus,
-    PendingUsageLimitContinue, ProviderId, WorkspaceChatStore, resolve_binary,
+    ALL_PROVIDERS, AgentProfilesConfig, AgentRunState, ApprovalMode, ArchivedChat, BackgroundWork,
+    CliStatus, PendingUsageLimitContinue, ProviderId, WorkspaceChatStore, resolve_binary,
 };
 use creso_remote::{
     ArchivedChatSnapshot, BackgroundTaskDto, BackgroundWakeupDto, ChatDetailDto, ChatSummaryDto,
@@ -42,6 +43,7 @@ pub fn build_workspace_snapshot(
     let mut approval_count = 0_usize;
     let mut error_count = 0_usize;
 
+    let mut workspace_approval = None;
     for (idx, session) in runtime.visible_sessions(profiles).enumerate() {
         match session.run_state {
             AgentRunState::Connecting | AgentRunState::Working => {
@@ -63,9 +65,10 @@ pub fn build_workspace_snapshot(
             .iter()
             .find(|stored| stored.id == session.chat_id)
             .map_or(0, |stored| stored.updated_at_secs);
+        let approval = shown_approval_mode(session, &mut workspace_approval, &root_path, profiles);
         indexed_active.push((
             idx,
-            session_to_chat_detail(&workspace_id, session, persisted_ts),
+            session_to_chat_detail(&workspace_id, session, persisted_ts, approval),
         ));
     }
 
@@ -179,9 +182,29 @@ pub fn hash_workspace_remote_state(
     }
 
     hash_git_remote_state(live_git, runtime.git_cache.as_ref(), hasher);
+    let mut workspace_approval = None;
     for session in runtime.visible_sessions(profiles) {
         hash_session_remote_state(session, hasher);
+        shown_approval_mode(
+            session,
+            &mut workspace_approval,
+            &runtime.root_path,
+            profiles,
+        )
+        .hash(hasher);
     }
+}
+
+/// The approval mode a chat's single permission control shows: only Claude chats show it in the
+/// Companion. The workspace's mode is looked up once, on the first such chat, into `cached`.
+fn shown_approval_mode(
+    session: &AgentSessionState,
+    cached: &mut Option<ApprovalMode>,
+    root_path: &Path,
+    profiles: &AgentProfilesConfig,
+) -> Option<ApprovalMode> {
+    (session.provider == ProviderId::Claude && !session.full_auto)
+        .then(|| *cached.get_or_insert_with(|| profiles.approval_mode_for_workspace(root_path)))
 }
 
 fn hash_git_remote_state(
@@ -433,6 +456,7 @@ fn session_to_chat_detail(
     workspace_id: &str,
     st: &AgentSessionState,
     updated_at_secs: u64,
+    approval: Option<ApprovalMode>,
 ) -> ChatDetailDto {
     let background_tasks = BackgroundTaskDto::from_work(&st.background);
     let summary = ChatSummaryDto {
@@ -462,7 +486,12 @@ fn session_to_chat_detail(
         summary,
         messages: st.messages.clone(),
         models: st.models.clone(),
-        config_options: st.config_options.clone(),
+        config_options: with_permission_option(
+            st.provider,
+            &st.config_options,
+            approval.unwrap_or_default(),
+            st.full_auto,
+        ),
         pending_permission: st.pending_permission.clone(),
         pending_plan: st.pending_plan.clone(),
         queued_prompts: st.prompt_queue.iter().map(|q| q.text.clone()).collect(),
@@ -539,3 +568,6 @@ mod steering_tests;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod permission_tests;

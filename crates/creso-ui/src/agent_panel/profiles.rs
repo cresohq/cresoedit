@@ -40,6 +40,7 @@ impl CresoWorkspace {
                 .profiles
                 .set_approval_mode_for_workspace(&workspace_cwd, mode);
         });
+        AgentRegistry::push_approval_mode(&workspace_cwd, mode, cx);
         self.persist_agent_profiles_async(cx);
         self.set_info(format!("Agent approval mode: {}", mode.display_name()));
 
@@ -62,6 +63,34 @@ impl CresoWorkspace {
                     self.respond_agent_permission(local_id, req.request_id, opt_id, cx);
                 }
             }
+        }
+        cx.notify();
+    }
+
+    /// An approval mode picked in a chat's dropdown; a Claude chat in plan mode also leaves it.
+    pub(crate) fn choose_agent_approval_mode(
+        &mut self,
+        local_id: LocalSessionId,
+        mode: ApprovalMode,
+        leave_plan: bool,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.set_agent_approval_mode(mode, cx);
+        if leave_plan {
+            self.set_claude_plan_mode(local_id, false, cx);
+        }
+    }
+
+    /// Turns plan mode of the Claude chat `local_id` on or off.
+    pub(crate) fn set_claude_plan_mode(
+        &mut self,
+        local_id: LocalSessionId,
+        plan: bool,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let cwd = self.bound_agent_cwd(cx);
+        if let Err(err) = AgentRegistry::set_claude_plan_mode(&cwd, local_id, plan, cx) {
+            self.report_error(crate::user_error::ErrorDomain::Agent, &err);
         }
         cx.notify();
     }

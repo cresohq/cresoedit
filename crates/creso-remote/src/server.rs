@@ -23,6 +23,7 @@ use axum::http::{HeaderMap, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, patch, post};
 use axum::{Json, Router};
+use creso_agents::claude_mode::{PERMISSION_OPTION_ID, permission_value_grants_approvals};
 use serde_json::json;
 use tokio::net::TcpListener;
 use tokio::sync::watch;
@@ -527,6 +528,13 @@ async fn handle_set_config_option(
 ) -> Response {
     if authenticate(&state.bridge, &headers).is_none() {
         return unauthorized_response();
+    }
+    // Auto and Full Auto answer permission prompts, so they follow the approvals setting.
+    if req.option_id == PERMISSION_OPTION_ID
+        && permission_value_grants_approvals(&req.value)
+        && let Some(resp) = approvals_denied(&state.bridge)
+    {
+        return resp;
     }
     dispatch_command(
         &state.bridge,

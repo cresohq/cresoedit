@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use creso_agents::claude_mode::PERMISSION_OPTION_ID;
 use creso_agents::{ConfigOption, LocalSessionId, ProviderId};
 use creso_pilot::{PilotThinking, ThinkingChoice};
 use creso_remote::{ModelOptionDto, ProviderModelsDto, ProviderModelsReply, ThinkingOptionDto};
@@ -28,6 +29,10 @@ impl AgentRegistry {
         value: String,
         cx: &mut App,
     ) {
+        if option_id == PERMISSION_OPTION_ID {
+            Self::handle_remote_permission(cwd, chat_id, &value, cx);
+            return;
+        }
         let Some(local_id) = Self::find_local_id_by_chat_id(cwd, chat_id, cx) else {
             return;
         };

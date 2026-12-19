@@ -1,4 +1,5 @@
-//! Remembering the model and thinking level picked in a chat for future new chats.
+//! Remembering the model and thinking level picked in a chat for future new chats; the approval
+//! mode reaching live chats lives in [`approval`].
 
 use std::path::Path;
 
@@ -7,6 +8,8 @@ use gpui_kit::{App, BorrowAppContext};
 
 use super::AgentRegistry;
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
+
+pub(super) mod approval;
 
 impl AgentRegistry {
     /// Persists a model (`kind.0`) or thinking level (`kind.1`) choice as the workspace's

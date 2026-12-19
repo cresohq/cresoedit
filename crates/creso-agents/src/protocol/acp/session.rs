@@ -1,10 +1,12 @@
+mod claude_mode;
 mod load;
+mod options;
 mod setup;
 mod tasks;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, mpsc};
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
 
 use async_channel::{Receiver, Sender};
 use serde_json::{Value, json};
@@ -16,12 +18,13 @@ use super::background::{
 };
 use super::mapping::{
     apply_acp_usage, cursor_create_plan_result, cursor_todos_event, extract_usage_payload,
-    map_permission_request, map_session_update, parse_acp_config_options, parse_cursor_create_plan,
-    parse_plan_todos, session_usage_update, todos_to_json,
+    map_permission_request, map_session_update, parse_cursor_create_plan, parse_plan_todos,
+    session_usage_update, todos_to_json,
 };
 use super::steering::{STEERING_METHOD, steering_outcome, steering_params};
 use super::subagents::{Route, SubagentRouter};
 use super::transport::spawn;
+use crate::claude_mode::ClaudeModeSync;
 use crate::credentials::turn_error;
 use crate::hub::{SessionCommand, SessionLaunchSpec, format_prompt_with_attachments};
 use crate::ollama::OllamaChat;
@@ -34,7 +37,9 @@ use crate::{
     UsageSnapshot,
 };
 
+use claude_mode::{change_approval_mode, resync_claude_mode};
 use load::{LoadReplay, STDERR_TAIL_LINES};
+use options::set_acp_config_option;
 use setup::{SetupFailure, initialize_acp_session};
 use tasks::{cancel_acp_turn, finish_task_stop, forward_async_task_event, stop_background_task};
 
@@ -42,6 +47,8 @@ struct AcpSession {
     remote_id: String,
     supports_images: bool,
     supports_steering: bool,
+    /// Claude Code's permission mode as set from the approval mode, for Claude chats.
+    claude_mode: Option<ClaudeModeSync>,
 }
 
 #[derive(Default)]
@@ -67,6 +74,8 @@ struct AcpEventLoopState {
     subagents: SubagentRouter,
     /// The chat runs on Ollama: its model picker keeps to the installed models.
     ollama: Option<OllamaChat>,
+    /// Claude Code's permission mode, for Claude chats.
+    claude_mode: Option<ClaudeModeSync>,
 }
 
 /// Runs a complete ACP session lifecycle on a dedicated background thread.
@@ -152,6 +161,7 @@ fn run_acp_event_loop(
         shell_tasks: ShellTaskTracker::for_provider(spec.provider),
         grok_tasks: GrokTaskTracker::for_provider(spec.provider),
         subagents: SubagentRouter::for_provider(spec.provider),
+        claude_mode: session.claude_mode.clone(),
         ..AcpEventLoopState::default()
     };
     state
@@ -176,6 +186,7 @@ fn run_acp_event_loop(
                     &mut state,
                     event_tx,
                 );
+                resync_claude_mode(local_id, &session.remote_id, rpc, &mut state, event_tx);
             }
             SessionInput::Rpc(IncomingRpc::ServerRequest { id, method, params }) => {
                 handle_acp_server_request(
@@ -283,11 +294,11 @@ fn handle_acp_command(
             None => report_requeued_steer(local_id, prompt_id, event_tx),
         },
         SessionCommand::SetConfigOption { option_id, value } => {
-            if let Some(chat) = state.ollama.as_mut().filter(|_| option_id == "model") {
-                chat.select(&value);
-            }
-            let target = (remote_session_id, state.ollama.as_ref());
-            apply_acp_config_option(local_id, target, rpc, &option_id, &value, event_tx);
+            let target = (local_id, remote_session_id);
+            set_acp_config_option(target, rpc, state, (&option_id, &value), event_tx);
+        }
+        SessionCommand::SetApprovalMode(mode) => {
+            change_approval_mode(local_id, remote_session_id, rpc, state, mode, event_tx);
         }
         // Answered above.
         SessionCommand::RespondPermission { .. }
@@ -462,59 +473,6 @@ fn report_acp_turn_error(
     });
 }
 
-fn apply_acp_config_option(
-    local_id: LocalSessionId,
-    (remote_session_id, ollama): (&str, Option<&OllamaChat>),
-    rpc: &JsonRpcProcess,
-    option_id: &str,
-    value: &str,
-    event_tx: &Sender<AgentEvent>,
-) {
-    let primary = rpc.call(
-        "session/set_config_option",
-        &json!({
-            "sessionId": remote_session_id,
-            "configId": option_id,
-            "value": value,
-        }),
-        Duration::from_secs(10),
-    );
-    let res = if option_id == "model" || option_id.contains("model") {
-        primary.or_else(|_| {
-            rpc.call(
-                "session/set_model",
-                &json!({
-                    "sessionId": remote_session_id,
-                    "modelId": value,
-                }),
-                Duration::from_secs(10),
-            )
-        })
-    } else {
-        primary
-    };
-    match res {
-        Ok(val) => {
-            let mut updated = parse_acp_config_options(&val);
-            if let Some(chat) = ollama {
-                chat.restrict_update(&mut updated);
-            }
-            if !updated.is_empty() {
-                let _ = event_tx.send_blocking(AgentEvent::ConfigOptionsUpdated {
-                    local_id,
-                    options: updated,
-                });
-            }
-        }
-        Err(err) => {
-            let _ = event_tx.send_blocking(AgentEvent::Error {
-                local_id,
-                message: format!("Failed to update option '{option_id}': {err}"),
-            });
-        }
-    }
-}
-
 fn handle_acp_notification(
     local_id: LocalSessionId,
     remote_session_id: &str,
@@ -570,6 +528,9 @@ fn handle_acp_notification(
                     // A subagent's text and thinking stay inside its block.
                     _ if parent.is_some() => return,
                     AgentEvent::ConfigOptionsUpdated { options, .. } => {
+                        if let Some(sync) = state.claude_mode.as_mut() {
+                            sync.observe(options);
+                        }
                         if let Some(chat) = &state.ollama {
                             chat.restrict_update(options);
                         }
