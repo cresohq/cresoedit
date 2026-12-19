@@ -264,6 +264,32 @@ jobs:
                 --fetch-sources --language="$PACKAGE" --version="$VERSION"
               ;;
           esac
+      # Loads the packages just built the way the app does, before anything is published.
+      - name: Test the packaged archives
+        if: inputs.submission == ''
+        env:
+          PACKAGE: ${{ inputs.package }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          case "$PACKAGE" in
+            color-picker)
+              shopt -s nullglob
+              archives=(dist/extensions/*.zip)
+              [ "${#archives[@]}" -eq 1 ] || { echo "expected one Color Picker archive" >&2; exit 1; }
+              CRESO_COLOR_PICKER_ZIP="$PWD/${archives[0]}" \
+                cargo test --locked -p creso-extensions --lib -- --ignored real_color_picker_package
+              ;;
+            image-editor|pdf-viewer|joplin|github-stars|tables|hex-editor) ;;
+            *)
+              rustup toolchain install --no-self-update
+              archives="$RUNNER_TEMP/addon-archives"
+              mkdir -p "$archives"
+              cp "dist/extensions/creso.language-$PACKAGE-$VERSION.zip" "$archives/$PACKAGE.zip"
+              CRESO_ADDON_DIR="$archives" \
+                cargo test --locked -p creso-ui --lib -- --ignored release_archives_ wasm_grammar_recovers
+              ;;
+          esac
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           # Several submissions of one push run in the same workflow run.

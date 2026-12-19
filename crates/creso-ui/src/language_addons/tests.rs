@@ -36,31 +36,43 @@ fn signed_catalog_downloads_language_extension() -> Result<(), Box<dyn std::erro
     Ok(())
 }
 
-#[test]
-#[ignore = "requires the generated release archives in CRESO_ADDON_DIR"]
-fn release_archives_lazy_startup_skips_wasm_compile() -> Result<(), Box<dyn std::error::Error>> {
+/// Registers every `<id>.zip` in `CRESO_ADDON_DIR` and returns the grammar keys it loaded.
+///
+/// The directory may hold all language archives (`scripts/package-language-addons.py` without
+/// `--language`, which also writes `catalog.json`; then every archive must be there) or only the
+/// one a release builds (`.github/workflows/extension-release.yml`).
+fn load_release_archives() -> Result<Vec<&'static str>, Box<dyn std::error::Error>> {
     let directory = env::var_os("CRESO_ADDON_DIR")
         .map(PathBuf::from)
         .ok_or_else(|| io::Error::other("Set CRESO_ADDON_DIR to the release output directory"))?;
+    let full_build = directory.join("catalog.json").is_file();
+    let mut keys = Vec::new();
     for spec in ADDONS {
         let version = load_package_lazy(spec, &directory)
             .map_err(|err| io::Error::other(format!("{}: {err}", spec.id)))?;
-        assert!(version.is_some(), "Missing {}.zip", spec.id);
+        if version.is_some() {
+            keys.extend_from_slice(spec.keys);
+        } else if full_build {
+            return Err(format!("Missing {}.zip", spec.id).into());
+        }
     }
+    if keys.is_empty() {
+        return Err(format!("no <id>.zip language archive in {}", directory.display()).into());
+    }
+    Ok(keys)
+}
+
+#[test]
+#[ignore = "requires the generated release archives in CRESO_ADDON_DIR"]
+fn release_archives_lazy_startup_skips_wasm_compile() -> Result<(), Box<dyn std::error::Error>> {
+    load_release_archives()?;
     Ok(())
 }
 
 #[test]
 #[ignore = "requires the generated release archives in CRESO_ADDON_DIR"]
 fn release_archives_load_and_highlight() -> Result<(), Box<dyn std::error::Error>> {
-    let directory = env::var_os("CRESO_ADDON_DIR")
-        .map(PathBuf::from)
-        .ok_or_else(|| io::Error::other("Set CRESO_ADDON_DIR to the release output directory"))?;
-    for spec in ADDONS {
-        let version = load_package_lazy(spec, &directory)
-            .map_err(|err| io::Error::other(format!("{}: {err}", spec.id)))?;
-        assert!(version.is_some(), "Missing {}.zip", spec.id);
-    }
+    let loaded = load_release_archives()?;
 
     for (key, source) in [
         ("c", "int main(void) { return 0; }\n"),
@@ -93,7 +105,10 @@ fn release_archives_load_and_highlight() -> Result<(), Box<dyn std::error::Error
             "cmake",
             "cmake_minimum_required(VERSION 3.20)\nproject(MyApp LANGUAGES C)\n",
         ),
-    ] {
+    ]
+    .into_iter()
+    .filter(|(key, _)| loaded.contains(key))
+    {
         let mut highlighter = SyntaxHighlighter::new(key);
         assert_eq!(highlighter.language().as_ref(), key);
         assert!(highlighter.update(None, &source.into(), None), "{key}");
@@ -111,24 +126,34 @@ fn release_archives_load_and_highlight() -> Result<(), Box<dyn std::error::Error
             "{key}"
         );
     }
+
+    // Every loaded grammar compiles and parses, also those without a sample above.
+    for key in loaded {
+        let mut highlighter = SyntaxHighlighter::new(key);
+        assert_eq!(highlighter.language().as_ref(), key);
+        assert!(highlighter.update(None, &"\n".into(), None), "{key}");
+        assert!(highlighter.tree().is_some(), "{key}");
+    }
     Ok(())
 }
 
 #[test]
 #[ignore = "requires the generated release archives in CRESO_ADDON_DIR"]
 fn wasm_grammar_recovers_after_timed_out_parse() -> Result<(), Box<dyn std::error::Error>> {
-    let directory = env::var_os("CRESO_ADDON_DIR")
-        .map(PathBuf::from)
-        .ok_or_else(|| io::Error::other("Set CRESO_ADDON_DIR to the release output directory"))?;
-    for id in ["xml", "html", "markdown"] {
-        let spec = ADDONS
-            .iter()
-            .find(|spec| spec.id == id)
-            .ok_or_else(|| io::Error::other(format!("missing {id} spec")))?;
-        let version = load_package_lazy(spec, &directory)?;
-        assert!(version.is_some(), "Missing {id}.zip");
+    let loaded = load_release_archives()?;
+    if loaded.contains(&"xml") {
+        xml_recovers_after_timed_out_parse()?;
     }
+    if loaded.contains(&"html") {
+        html_recovers_after_timed_out_parse();
+    }
+    if loaded.contains(&"markdown") {
+        markdown_recovers_after_timed_out_parse();
+    }
+    Ok(())
+}
 
+fn xml_recovers_after_timed_out_parse() -> Result<(), Box<dyn std::error::Error>> {
     let mut xml = String::from("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<xliff>\n");
     for index in 0..400 {
         let _ = writeln!(
@@ -164,7 +189,10 @@ fn wasm_grammar_recovers_after_timed_out_parse() -> Result<(), Box<dyn std::erro
         saw_xml_timeout,
         "expected XML parse to time out at least once"
     );
+    Ok(())
+}
 
+fn html_recovers_after_timed_out_parse() {
     let mut html = String::from("<div>\n");
     for index in 0..400 {
         let _ = writeln!(html, "  <section><p>Item {index}</p></section>");
@@ -173,7 +201,9 @@ fn wasm_grammar_recovers_after_timed_out_parse() -> Result<(), Box<dyn std::erro
     let mut highlighter = SyntaxHighlighter::new("html");
     assert!(!highlighter.update(None, &html.into(), Some(Duration::ZERO)));
     assert!(highlighter.update(None, &"<div>ok</div>".into(), None));
+}
 
+fn markdown_recovers_after_timed_out_parse() {
     let mut markdown = String::new();
     for index in 0..400 {
         let _ = writeln!(markdown, "# Heading {index}\n\n- item *a* and **b**\n");
@@ -181,5 +211,4 @@ fn wasm_grammar_recovers_after_timed_out_parse() -> Result<(), Box<dyn std::erro
     let mut highlighter = SyntaxHighlighter::new("markdown");
     assert!(!highlighter.update(None, &markdown.into(), Some(Duration::ZERO)));
     assert!(highlighter.update(None, &"# ok\n".into(), None));
-    Ok(())
 }
