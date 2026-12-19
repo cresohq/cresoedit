@@ -14,7 +14,7 @@ The first-run setup asks for your default coding agent (and installs missing age
 
 ## Opening projects and files
 
-- **Open a folder** with `⌘⇧O` (Open Project Folder) or from a terminal with `cresoedit .` or `cresoedit <file or folder>`. On macOS, install the command once with **CresoEdit → Install "cresoedit" Command…** or **Settings → Application → Terminal Command**. `cresoedit --help` lists the options.
+- **Open a folder** with `⌘⇧O` (Open Project Folder) or from a terminal with `cresoedit .` or `cresoedit <file or folder>`. On macOS, install the command once with **CresoEdit → Install "cresoedit" Command…** or **Settings → Application → Terminal Command**. `cresoedit --help` lists the options and `cresoedit --version` prints the version; if these bring up the app on macOS instead, install the command again once to update it.
 - **Open a file** with `⌘O`, from the Explorer, or with Quick Open.
 - **New window:** `⌘⇧N`. Each window shows one project. The **Projects** sidebar (`⌘⇧P`) lists recent projects.
 - **Remote folders:** **File → Connect to SSH Host…** (see the `ssh-projects` topic).
