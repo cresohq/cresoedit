@@ -5,9 +5,10 @@ use std::path::Path;
 use tempfile::tempdir;
 
 use super::detect::{
-    detect_linux_firewall_hint_in, firewalld_zone_xml_allows_tcp_port,
-    parse_ufw_default_input_accepts, parse_ufw_enabled, ufw_rules_allow_tcp_port,
+    detect_linux_firewall_hint_in, parse_ufw_default_input_accepts, parse_ufw_enabled,
+    ufw_rules_allow_tcp_port,
 };
+use super::firewalld_zone::zone_xml_allows_tcp_port as firewalld_zone_xml_allows_tcp_port;
 use super::{FirewallPortStatus, LinuxFirewallHint, LinuxFirewallKind};
 
 #[test]
@@ -79,6 +80,58 @@ fn firewalld_zone_xml_matches_tcp_port_and_range() {
 
     let udp_only = r#"<zone><port protocol="udp" port="4789"/></zone>"#;
     assert!(!firewalld_zone_xml_allows_tcp_port(udp_only, 4789));
+}
+
+#[test]
+fn firewalld_zone_xml_ignores_commented_out_ports() {
+    let commented = r#"<zone><!-- <port port="4789" protocol="tcp"/> --></zone>"#;
+    assert!(!firewalld_zone_xml_allows_tcp_port(commented, 4789));
+
+    let multiline = r#"<?xml version="1.0" encoding="utf-8"?>
+<zone>
+  <!--
+  <port port="4789" protocol="tcp"/>
+  -->
+  <port port="22" protocol="tcp"/>
+</zone>"#;
+    assert!(!firewalld_zone_xml_allows_tcp_port(multiline, 4789));
+    assert!(firewalld_zone_xml_allows_tcp_port(multiline, 22));
+
+    let active_after_comment = r#"<zone><!-- old --><port port="4789" protocol="tcp"/></zone>"#;
+    assert!(firewalld_zone_xml_allows_tcp_port(
+        active_after_comment,
+        4789
+    ));
+
+    let unterminated = r#"<zone><!-- <port port="4789" protocol="tcp"/></zone>"#;
+    assert!(!firewalld_zone_xml_allows_tcp_port(unterminated, 4789));
+
+    let cdata =
+        r#"<zone><description><![CDATA[<port port="4789" protocol="tcp"/>]]></description></zone>"#;
+    assert!(!firewalld_zone_xml_allows_tcp_port(cdata, 4789));
+}
+
+#[test]
+fn firewalld_zone_xml_only_counts_direct_zone_ports() {
+    let rich_rule = r#"<zone>
+  <rule family="ipv4">
+    <source address="192.168.1.5"/>
+    <port port="4789" protocol="tcp"/>
+    <accept/>
+  </rule>
+</zone>"#;
+    assert!(!firewalld_zone_xml_allows_tcp_port(rich_rule, 4789));
+
+    let after_rule = r#"<zone><rule><port port="1" protocol="tcp"/><accept/></rule><port protocol='tcp' port='4789'></port></zone>"#;
+    assert!(firewalld_zone_xml_allows_tcp_port(after_rule, 4789));
+    assert!(!firewalld_zone_xml_allows_tcp_port(after_rule, 1));
+
+    let outside_zone = r#"<port port="4789" protocol="tcp"/><zone></zone>"#;
+    assert!(!firewalld_zone_xml_allows_tcp_port(outside_zone, 4789));
+
+    let quoted_gt =
+        r#"<zone><short a="x>y">Public</short><port port="4789" protocol="tcp"/></zone>"#;
+    assert!(firewalld_zone_xml_allows_tcp_port(quoted_gt, 4789));
 }
 
 #[test]
@@ -186,6 +239,26 @@ fn detect_in_checks_firewalld_when_ufw_is_disabled() -> Result<(), Box<dyn Error
     );
     assert_eq!(
         hint,
+        Some(LinuxFirewallHint::firewalld(
+            4800,
+            FirewallPortStatus::ActiveUnverified
+        ))
+    );
+
+    fs::write(
+        zones_dir.join("home.xml"),
+        "<zone><!-- <port protocol=\"tcp\" port=\"4800\"/> --></zone>\n",
+    )?;
+    let commented = detect_linux_firewall_hint_in(
+        4800,
+        &ufw_conf,
+        &ufw_default,
+        &ufw_rules,
+        &firewalld_dir,
+        || true,
+    );
+    assert_eq!(
+        commented,
         Some(LinuxFirewallHint::firewalld(
             4800,
             FirewallPortStatus::ActiveUnverified

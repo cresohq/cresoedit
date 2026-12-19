@@ -21,6 +21,7 @@ announcement start with these bullets.
 
 ### Fixes
 
+- On Linux, Settings → Remote no longer hides the firewalld hint when the Remote Companion port appears in the zone file only inside an XML comment or a rich rule; only an active port entry of the zone counts as open.
 - On Linux, picking an app icon no longer replaces a `cresoedit.desktop` in `~/.local/share/applications` that CresoEdit cannot read (for example one with invalid characters, or a symlink to a missing file); that file and its target stay as they are.
 - Switches that are turned off now show their track and thumb in every theme, instead of almost disappearing into the background, for example **Use API key** on the Claude Code account rows in **Settings → Agents** or **Delete remote branch after merge** in the Creso Pilot settings.
 - **Copy** on a code block in the Remote Companion now copies the code on the phone also when the Companion is opened over plain `http://` (local Wi-Fi or a Tailscale IP) instead of showing **Failed**.
