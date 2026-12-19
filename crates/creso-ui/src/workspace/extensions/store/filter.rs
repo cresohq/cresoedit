@@ -11,17 +11,22 @@ pub(in crate::workspace::extensions) fn matches_query(query: &str, fields: &[&st
 
 pub(super) fn matches_type(query: &str, kind: &str, fields: &[&str]) -> bool {
     query.split_whitespace().all(|word| {
-        if let Some(filter) = word.strip_prefix("type:") {
-            filter == kind
-        } else if let Some(id) = word.strip_prefix("id:") {
-            fields
-                .iter()
-                .take(2)
-                .any(|field| field.eq_ignore_ascii_case(id))
-        } else {
-            matches_query(word, fields)
-        }
+        word.strip_prefix("type:").map_or_else(
+            || {
+                word.strip_prefix("id:")
+                    .map_or_else(|| matches_query(word, fields), |id| matches_id(id, fields))
+            },
+            |filter| filter == kind,
+        )
     })
+}
+
+/// Whether the name or ID (the first two fields) equals `id`, ignoring ASCII case.
+fn matches_id(id: &str, fields: &[&str]) -> bool {
+    fields
+        .iter()
+        .take(2)
+        .any(|field| field.eq_ignore_ascii_case(id))
 }
 
 #[cfg(test)]
