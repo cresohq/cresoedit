@@ -59,18 +59,7 @@ pub(crate) fn update_and_persist_config(origin_window: WindowId, config: AppConf
                 .collect()
         });
 
-    crate::remote_bridge::RemoteService::apply_config(&config.remote, cx);
-    crate::remote_bridge::RemoteService::set_planned_messages_enabled(
-        config.planned_messages_enabled,
-        cx,
-    );
-    crate::routines::RoutinesHub::apply_setting(config.routines_enabled, cx);
-    crate::creso_mcp::apply_setting(
-        config.cresoedit_mcp_server,
-        config.agent_delegation.is_active(),
-        config.agent_setup_changes,
-        cx,
-    );
+    apply_app_services(&config, cx);
 
     if siblings.is_empty() {
         return;
@@ -89,6 +78,22 @@ pub(crate) fn update_and_persist_config(origin_window: WindowId, config: AppConf
         }
     })
     .detach();
+}
+
+/// Applies the app-wide services of `config` (Remote Companion, routines, the MCP server).
+pub(super) fn apply_app_services(config: &AppConfig, cx: &mut App) {
+    crate::remote_bridge::RemoteService::apply_config(&config.remote, cx);
+    crate::remote_bridge::RemoteService::set_planned_messages_enabled(
+        config.planned_messages_enabled,
+        cx,
+    );
+    crate::routines::RoutinesHub::apply_setting(config.routines_enabled, cx);
+    crate::creso_mcp::apply_setting(
+        config.cresoedit_mcp_server,
+        config.agent_delegation.is_active(),
+        config.agent_setup_changes,
+        cx,
+    );
 }
 
 /// Reapplies the shortcut style and the customizable shortcuts of `config`, using the single

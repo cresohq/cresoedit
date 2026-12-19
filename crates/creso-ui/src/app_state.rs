@@ -3,6 +3,7 @@
 //! Coordinates open editor windows, shared `AppConfig` and `ProjectStore` persistence,
 //! macOS Dock menu / reopen behavior, and clean multi-window session restoration across `⌘Q`.
 
+mod config_sync;
 mod placement;
 mod quit;
 mod session;
@@ -96,6 +97,14 @@ where
 /// all previously open editor windows.
 pub(crate) fn bootstrap(metadata: AppMetadata, loaded: LoadedConfig, cx: &mut App) -> Task<bool> {
     let config = loaded.config;
+    // The unusable file found at launch was backed up, so the first save may replace it.
+    let replace_unreadable = matches!(
+        loaded.notice,
+        Some(creso_core::ConfigNotice::Reset {
+            backup: Some(_),
+            ..
+        })
+    );
     let project_store = ProjectStore::load_default_or_empty();
     let saved_session = AppSession::load_default_or_empty();
     let has_previous_session = !saved_session.windows.is_empty();
@@ -110,11 +119,7 @@ pub(crate) fn bootstrap(metadata: AppMetadata, loaded: LoadedConfig, cx: &mut Ap
     );
     crate::desktop_shortcuts::apply(&config);
 
-    let config_writer = spawn_coalesced_writer(cx, |cfg: AppConfig| {
-        if let Err(err) = cfg.save_default() {
-            warn!(?err, "Failed to save config.toml");
-        }
-    });
+    let config_writer = config_sync::start(&config, replace_unreadable, cx);
     let project_writer = spawn_coalesced_writer(cx, |store: ProjectStore| {
         if let Err(err) = store.save() {
             warn!(?err, "Failed to save projects.toml");
