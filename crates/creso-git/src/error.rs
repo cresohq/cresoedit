@@ -221,6 +221,11 @@ pub enum GitError {
     /// No commit exists to undo (empty / unborn repository).
     #[error("nothing to undo: repository has no commits yet")]
     NothingToUndo,
+    /// The last commit is the repository's first commit, so there is no parent to reset to.
+    #[error(
+        "cannot undo the first commit of the repository: it has no parent commit to go back to"
+    )]
+    CannotUndoRootCommit,
     /// Refused to soft-reset a commit that is already published upstream.
     #[error("cannot undo: last commit is already pushed to the remote")]
     CommitAlreadyPushed,
@@ -307,6 +312,7 @@ impl GitError {
             Self::NotARepository(_)
             | Self::InvalidBranchName(_)
             | Self::NothingToUndo
+            | Self::CannotUndoRootCommit
             | Self::CommitAlreadyPushed
             | Self::CommitAlreadyPushedAmend
             | Self::CannotDeleteCurrentBranch(_)

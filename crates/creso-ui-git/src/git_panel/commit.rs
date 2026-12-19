@@ -404,12 +404,21 @@ struct CommitActionFlags {
     can_publish: bool,
 }
 
+/// Whether "Commit (Amend)" and "Undo Last Commit" are enabled in the commit button dropdown.
 const fn commit_action_availability(summary: &RepoSummary, remote_running: bool) -> (bool, bool) {
     let can_amend = !(summary.detached
         || summary.in_merge
         || summary.in_rebase
-        || (summary.upstream.is_some() && summary.ahead == 0));
-    (can_amend, can_amend && !remote_running)
+        || summary.unborn
+        || summary.head_is_pushed());
+    (can_amend, can_undo_last_commit(summary, remote_running))
+}
+
+/// Whether "Undo Last Commit" is enabled. A pushed tip commit can be undone too (after a
+/// confirmation), so only a missing commit, a detached `HEAD`, a merge or rebase in progress, or
+/// a running Git operation disable it.
+pub(super) const fn can_undo_last_commit(summary: &RepoSummary, busy: bool) -> bool {
+    !(busy || summary.unborn || summary.detached || summary.in_merge || summary.in_rebase)
 }
 
 #[cfg(test)]

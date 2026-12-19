@@ -287,7 +287,8 @@ struct GitMenuFlags {
     has_upstream: bool,
     can_pull: bool,
     can_push: bool,
-    can_amend_or_undo: bool,
+    can_amend: bool,
+    can_undo: bool,
     has_stashes: bool,
 }
 
@@ -303,7 +304,8 @@ impl GitMenuFlags {
             has_upstream,
             can_pull: can_merge && has_upstream,
             can_push: !summary.detached && !summary.in_merge && !summary.in_rebase,
-            can_amend_or_undo: can_merge && !(has_upstream && summary.ahead == 0) && !busy,
+            can_amend: can_merge && !summary.unborn && !summary.head_is_pushed() && !busy,
+            can_undo: can_merge && super::commit::can_undo_last_commit(summary, busy),
             has_stashes,
         }
     }
@@ -559,7 +561,7 @@ fn append_commit_changes_menu(
     menu.separator()
         .item(
             PopupMenuItem::new("Commit (Amend)")
-                .disabled(!flags.can_amend_or_undo)
+                .disabled(!flags.can_amend)
                 .on_click({
                     let ws = workspace.clone();
                     let root = repo_root.to_path_buf();
@@ -570,7 +572,7 @@ fn append_commit_changes_menu(
         )
         .item(
             PopupMenuItem::new("Undo Last Commit")
-                .disabled(!flags.can_amend_or_undo)
+                .disabled(!flags.can_undo)
                 .on_click({
                     let ws = workspace.clone();
                     let root = repo_root.to_path_buf();

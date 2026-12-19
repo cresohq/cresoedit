@@ -608,4 +608,39 @@ impl CresoWorkspace {
         })
         .detach();
     }
+
+    /// Asks before undoing a commit that is already pushed, then undoes it locally.
+    pub(super) fn confirm_undo_pushed_commit(
+        &self,
+        repo_root: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if !self.has_git_repo(&repo_root) {
+            return;
+        }
+        let answer = crate::modals::ConfirmDialog::new("undo-pushed-commit", UNDO_PUSHED_TITLE)
+            .detail(UNDO_PUSHED_DETAIL)
+            .secondary("Cancel")
+            .danger("Undo Commit")
+            .open(window, cx);
+        cx.spawn_in(window, async move |this, cx| {
+            if answer.await != Some(1) {
+                return;
+            }
+            let _ = this.update_in(cx, |ws, window, cx| {
+                if ws.has_git_repo(&repo_root) {
+                    ws.git_undo_last_commit_async(repo_root, true, window, cx);
+                }
+            });
+        })
+        .detach();
+    }
 }
+
+const UNDO_PUSHED_TITLE: &str = "Undo a pushed commit?";
+
+const UNDO_PUSHED_DETAIL: &str = "The last commit is removed from this branch locally. \
+Its changes stay staged and its message goes back into the commit box.\n\n\
+The commit is still on the remote. After you commit again, pushing needs a force push \
+(Push menu → Force Push). Pulling first would bring the old commit back.";
