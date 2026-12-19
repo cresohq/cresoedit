@@ -95,16 +95,28 @@ fn dispatch_rejects_unknown_revoked_replaced_and_disabled_tokens() -> Result<(),
 
     let first = tokens.register(caller("claude-1", ToolAccess::INSPECT))?;
     let second = tokens.register(caller("claude-1", ToolAccess::INSPECT))?;
-    let replaced = dispatch_ipc_line(&request(&first, TOOL_LIST_ACTIVE_AGENTS)?, &tokens, &handler);
+    let replaced = dispatch_ipc_line(
+        &request(&first, TOOL_LIST_ACTIVE_AGENTS)?,
+        &tokens,
+        &handler,
+    );
     assert!(replaced.text().contains("Invalid or expired"));
 
     tokens.revoke_chat(Path::new("/repo"), "claude-1");
-    let revoked = dispatch_ipc_line(&request(&second, TOOL_LIST_ACTIVE_AGENTS)?, &tokens, &handler);
+    let revoked = dispatch_ipc_line(
+        &request(&second, TOOL_LIST_ACTIVE_AGENTS)?,
+        &tokens,
+        &handler,
+    );
     assert!(revoked.text().contains("Invalid or expired"));
 
     let third = tokens.register(caller("claude-2", ToolAccess::INSPECT))?;
     tokens.disable_and_clear();
-    let disabled = dispatch_ipc_line(&request(&third, TOOL_LIST_ACTIVE_AGENTS)?, &tokens, &handler);
+    let disabled = dispatch_ipc_line(
+        &request(&third, TOOL_LIST_ACTIVE_AGENTS)?,
+        &tokens,
+        &handler,
+    );
     assert!(disabled.text().contains("disabled"));
     Ok(())
 }
@@ -168,9 +180,18 @@ fn size_limit_counts_bytes() {
 #[test]
 fn bridge_waits_for_delegations_beyond_their_time_limit() {
     let margin = DELEGATE_TIMEOUT_MARGIN_SECS;
-    assert_eq!(delegate_wait(Some("120")), Duration::from_secs(120 + margin));
-    assert_eq!(delegate_wait(Some(" 30 ")), Duration::from_secs(30 + margin));
-    assert_eq!(delegate_wait(Some("x")), Duration::from_secs(15 * 60 + margin));
+    assert_eq!(
+        delegate_wait(Some("120")),
+        Duration::from_secs(120 + margin)
+    );
+    assert_eq!(
+        delegate_wait(Some(" 30 ")),
+        Duration::from_secs(30 + margin)
+    );
+    assert_eq!(
+        delegate_wait(Some("x")),
+        Duration::from_secs(15 * 60 + margin)
+    );
     assert_eq!(delegate_wait(None), Duration::from_secs(15 * 60 + margin));
 }
 
@@ -180,7 +201,9 @@ fn only_tool_call_requests_run_on_their_own_thread() {
         r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{}}"#
     ));
     assert!(!is_tool_call(r#"{"jsonrpc":"2.0","method":"tools/call"}"#));
-    assert!(!is_tool_call(r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#));
+    assert!(!is_tool_call(
+        r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#
+    ));
     assert!(!is_tool_call("{not json"));
 }
 

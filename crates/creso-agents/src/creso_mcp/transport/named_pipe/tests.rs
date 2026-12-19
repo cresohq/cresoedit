@@ -293,7 +293,10 @@ fn stop_ends_in_flight_calls_and_restart_issues_a_new_endpoint() -> TestResult {
 #[test]
 fn foreign_endpoints_never_receive_the_token() -> TestResult {
     let not_creso = call_socket(Path::new(r"\\.\pipe\other"), "tok", "x", &json!({}));
-    assert!(not_creso.text().contains("not a CresoEdit pipe"), "{not_creso:?}");
+    assert!(
+        not_creso.text().contains("not a CresoEdit pipe"),
+        "{not_creso:?}"
+    );
 
     // A pipe whose name claims another server process (a squatter in this test).
     let name = pipe_name(std::process::id().wrapping_add(1), 1, &random_nonce()?);
@@ -309,7 +312,11 @@ fn foreign_endpoints_never_receive_the_token() -> TestResult {
     let refused = call_socket(Path::new(&name), "secret-token", "x", &json!({}));
     assert!(refused.text().contains("token was not sent"), "{refused:?}");
     let bytes = received.join().map_err(|_| "listener panicked")??;
-    assert!(bytes.is_empty(), "the squatter received {} bytes", bytes.len());
+    assert!(
+        bytes.is_empty(),
+        "the squatter received {} bytes",
+        bytes.len()
+    );
     Ok(())
 }
 

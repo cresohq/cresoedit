@@ -37,7 +37,10 @@ pub(super) fn user_only_sddl(sid: &str) -> String {
 /// Reads the user SID from the output of `whoami /user /fo csv /nh`
 /// (`"machine\user","S-1-5-21-…"`).
 pub(super) fn parse_whoami_sid(output: &str) -> Option<String> {
-    let line = output.lines().map(str::trim).find(|line| !line.is_empty())?;
+    let line = output
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())?;
     let field = line.rsplit(',').next()?.trim().trim_matches('"');
     is_sid(field).then(|| field.to_owned())
 }

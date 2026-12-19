@@ -15,9 +15,9 @@ use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use interprocess::ConnectWaitMode;
+use interprocess::os::windows::named_pipe::PipeListenerOptions;
 use interprocess::os::windows::named_pipe::pipe_mode::Bytes;
 use interprocess::os::windows::named_pipe::tokio::{PipeListener, PipeStream};
-use interprocess::os::windows::named_pipe::PipeListenerOptions;
 use interprocess::os::windows::security_descriptor::SecurityDescriptor;
 use serde_json::Value;
 use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader};
@@ -29,7 +29,7 @@ use wait_timeout::ChildExt as _;
 use widestring::U16CString;
 
 use super::pipe_identity::{
-    pipe_name, pipe_server_pid, parse_whoami_sid, user_only_sddl, NONCE_HEX_LEN,
+    NONCE_HEX_LEN, parse_whoami_sid, pipe_name, pipe_server_pid, user_only_sddl,
 };
 use super::{
     BUSY_TEXT, INVALID_REQUEST_TEXT, MAX_CONCURRENT_IPC_CONNECTIONS, MAX_IPC_REQUEST_BYTES,
@@ -201,9 +201,8 @@ async fn handle_connection(stream: Pipe, tokens: Arc<TokenStore>, handler: ToolH
     .await;
     let outcome = match read {
         Ok(Ok(Some(line))) => {
-            let call = tokio::task::spawn_blocking(move || {
-                dispatch_ipc_line(&line, &tokens, &handler)
-            });
+            let call =
+                tokio::task::spawn_blocking(move || dispatch_ipc_line(&line, &tokens, &handler));
             call.await.unwrap_or_else(|err| {
                 warn!(%err, "CresoEdit MCP tool call ended abnormally");
                 ToolCallOutcome::Err(String::from("The CresoEdit MCP tool call failed."))
@@ -296,7 +295,9 @@ pub fn call_socket_waiting(
     {
         Ok(runtime) => runtime,
         Err(err) => {
-            return ToolCallOutcome::Err(format!("Could not start the CresoEdit MCP client: {err}"));
+            return ToolCallOutcome::Err(format!(
+                "Could not start the CresoEdit MCP client: {err}"
+            ));
         }
     };
     runtime.block_on(call_pipe(name, server_pid, &request, reply_timeout))
@@ -337,9 +338,7 @@ async fn call_pipe(
     match timeout(SOCKET_IO_TIMEOUT, write_all_flushed(&stream, request)).await {
         Ok(Ok(())) => {}
         Ok(Err(err)) => {
-            return ToolCallOutcome::Err(format!(
-                "Failed to write to CresoEdit MCP server: {err}"
-            ));
+            return ToolCallOutcome::Err(format!("Failed to write to CresoEdit MCP server: {err}"));
         }
         Err(_) => {
             return ToolCallOutcome::Err(String::from(
@@ -383,8 +382,8 @@ fn current_user_sid() -> io::Result<String> {
 
 /// Asks `%SystemRoot%\System32\whoami.exe` for the current user's SID (no `PATH` lookup).
 fn query_user_sid() -> io::Result<String> {
-    let system_root = std::env::var_os("SystemRoot")
-        .map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from);
+    let system_root =
+        std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from);
     let mut child = Command::new(system_root.join("System32").join("whoami.exe"))
         .args(["/user", "/fo", "csv", "/nh"])
         .stdin(Stdio::null())
