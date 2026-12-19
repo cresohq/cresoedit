@@ -255,7 +255,7 @@ brew install --cask cresohq/tap/cresoedit
 
 **Manual download**
 
-1. Download [`CresoEdit-v3.5.0-macOS-arm64.zip`](https://github.com/cresohq/cresoedit/releases/download/v3.5.0/CresoEdit-v3.5.0-macOS-arm64.zip) from the [latest release](https://github.com/cresohq/cresoedit/releases/latest).
+1. Download [`CresoEdit-v3.6.0-macOS-arm64.zip`](https://github.com/cresohq/cresoedit/releases/download/v3.6.0/CresoEdit-v3.6.0-macOS-arm64.zip) from the [latest release](https://github.com/cresohq/cresoedit/releases/latest).
 2. Unzip it and move `CresoEdit.app` to **Applications**.
 3. Open the app in Finder. Release builds are signed with an Apple Developer ID certificate and notarized by Apple.
 
@@ -275,11 +275,11 @@ CresoEdit runs natively on Linux under Wayland and X11, on x86_64 and aarch64. R
 
 | Package | Install |
 | --- | --- |
-| [`CresoEdit-3.5.0-x86_64.AppImage`](https://github.com/cresohq/cresoedit/releases/download/v3.5.0/CresoEdit-3.5.0-x86_64.AppImage) | `chmod +x CresoEdit-*.AppImage`, then run it |
-| [`cresoedit_3.5.0_amd64.deb`](https://github.com/cresohq/cresoedit/releases/download/v3.5.0/cresoedit_3.5.0_amd64.deb) | `sudo apt install ./cresoedit_*.deb` (Debian, Ubuntu, and relatives) |
-| [`cresoedit-3.5.0-linux-x86_64.tar.gz`](https://github.com/cresohq/cresoedit/releases/download/v3.5.0/cresoedit-3.5.0-linux-x86_64.tar.gz) | `tar -xzf cresoedit-*.tar.gz -C ~/.local --strip-components=1` puts `cresoedit` into `~/.local/bin` and adds it to the application menu |
+| [`CresoEdit-3.6.0-x86_64.AppImage`](https://github.com/cresohq/cresoedit/releases/download/v3.6.0/CresoEdit-3.6.0-x86_64.AppImage) | `chmod +x CresoEdit-*.AppImage`, then run it |
+| [`cresoedit_3.6.0_amd64.deb`](https://github.com/cresohq/cresoedit/releases/download/v3.6.0/cresoedit_3.6.0_amd64.deb) | `sudo apt install ./cresoedit_*.deb` (Debian, Ubuntu, and relatives) |
+| [`cresoedit-3.6.0-linux-x86_64.tar.gz`](https://github.com/cresohq/cresoedit/releases/download/v3.6.0/cresoedit-3.6.0-linux-x86_64.tar.gz) | `tar -xzf cresoedit-*.tar.gz -C ~/.local --strip-components=1` puts `cresoedit` into `~/.local/bin` and adds it to the application menu |
 
-On aarch64, download [`CresoEdit-3.5.0-aarch64.AppImage`](https://github.com/cresohq/cresoedit/releases/download/v3.5.0/CresoEdit-3.5.0-aarch64.AppImage), [`cresoedit_3.5.0_arm64.deb`](https://github.com/cresohq/cresoedit/releases/download/v3.5.0/cresoedit_3.5.0_arm64.deb), or [`cresoedit-3.5.0-linux-aarch64.tar.gz`](https://github.com/cresohq/cresoedit/releases/download/v3.5.0/cresoedit-3.5.0-linux-aarch64.tar.gz). The checksums are on the [release page](https://github.com/cresohq/cresoedit/releases/latest).
+On aarch64, download [`CresoEdit-3.6.0-aarch64.AppImage`](https://github.com/cresohq/cresoedit/releases/download/v3.6.0/CresoEdit-3.6.0-aarch64.AppImage), [`cresoedit_3.6.0_arm64.deb`](https://github.com/cresohq/cresoedit/releases/download/v3.6.0/cresoedit_3.6.0_arm64.deb), or [`cresoedit-3.6.0-linux-aarch64.tar.gz`](https://github.com/cresohq/cresoedit/releases/download/v3.6.0/cresoedit-3.6.0-linux-aarch64.tar.gz). The checksums are on the [release page](https://github.com/cresohq/cresoedit/releases/latest).
 
 The packages need glibc 2.39 or later (for example Ubuntu 24.04, Debian 13, Fedora 40, or a current Arch) and a graphics driver with Vulkan or OpenGL ES. Install `ffmpeg` from your distribution to play videos.
 
