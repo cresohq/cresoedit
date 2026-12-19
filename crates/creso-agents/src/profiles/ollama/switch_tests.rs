@@ -162,6 +162,7 @@ fn ollama_chat(provider: ProviderId, messages: Vec<Arc<ChatMessage>>) -> StoredC
         queue: StoredPromptQueue::default(),
         updated_at_secs: 0,
         opened_at_ms: 0,
+        delegation: crate::ChatDelegation::Off,
     }
 }
 

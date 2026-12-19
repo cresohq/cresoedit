@@ -6,6 +6,7 @@ mod background;
 mod changed_files;
 mod chip_preview_dialog;
 mod composer;
+mod delegation;
 mod dormant_options;
 mod formatting;
 mod markdown;
@@ -200,7 +201,8 @@ impl AgentPanelView {
                             session.state.mcp_changed,
                         )
                         .map(|label| div().text_xs().text_color(muted).child(label)),
-                    ),
+                    )
+                    .children(self.render_delegation_switch(session, cx)),
             )
             .child(self.render_session_account_control(session))
     }

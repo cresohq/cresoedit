@@ -15,6 +15,7 @@ mod limits;
 mod pending;
 mod prompts;
 mod registry;
+mod result_line;
 
 use std::collections::HashSet;
 use std::process::{Child, ExitStatus};

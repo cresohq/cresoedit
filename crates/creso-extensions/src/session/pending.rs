@@ -3,12 +3,11 @@
 use std::collections::{HashMap, VecDeque};
 use std::sync::mpsc::{self, Receiver, SyncSender};
 
-use serde_json::Value;
-
+use super::result_line::RawAnswer;
 use crate::ExtensionError;
 
-/// Answer delivered to one waiting caller.
-pub(super) type Outcome = Result<Value, ExtensionError>;
+/// Answer delivered to one waiting caller: the value as JSON text, parsed by the caller.
+pub(super) type Outcome = Result<RawAnswer, ExtensionError>;
 
 /// What happened to an answer.
 #[derive(Debug, PartialEq, Eq)]
@@ -103,6 +102,7 @@ impl Pending {
 
 #[cfg(test)]
 mod tests {
+    use super::super::result_line::null;
     use super::*;
 
     #[test]
@@ -112,23 +112,18 @@ mod tests {
         let (first, first_rx) = pending.begin()?;
         let (second, _second_rx) = pending.begin()?;
         assert!(matches!(pending.begin(), Err(ExtensionError::Busy)));
-        assert_eq!(
-            pending.complete(first, Ok(Value::from(1))),
-            Delivery::Delivered
-        );
-        assert!(matches!(first_rx.try_recv(), Ok(Ok(value)) if value == 1));
-        assert_eq!(pending.complete(first, Ok(Value::Null)), Delivery::Unknown);
+        let one = serde_json::value::to_raw_value(&1).map_err(ExtensionError::Request)?;
+        assert_eq!(pending.complete(first, Ok(one)), Delivery::Delivered);
+        assert!(matches!(first_rx.try_recv(), Ok(Ok(value)) if value.get() == "1"));
+        assert_eq!(pending.complete(first, Ok(null())), Delivery::Unknown);
         assert!(pending.abandon(second));
         assert!(!pending.abandon(second));
-        assert_eq!(pending.complete(second, Ok(Value::Null)), Delivery::Late);
-        assert_eq!(pending.complete(second, Ok(Value::Null)), Delivery::Unknown);
-        assert_eq!(
-            pending.complete(second + 1, Ok(Value::Null)),
-            Delivery::Unknown
-        );
+        assert_eq!(pending.complete(second, Ok(null())), Delivery::Late);
+        assert_eq!(pending.complete(second, Ok(null())), Delivery::Unknown);
+        assert_eq!(pending.complete(second + 1, Ok(null())), Delivery::Unknown);
         let (third, third_rx) = pending.begin()?;
         pending.unsend(third);
-        assert_eq!(pending.complete(third, Ok(Value::Null)), Delivery::Unknown);
+        assert_eq!(pending.complete(third, Ok(null())), Delivery::Unknown);
         assert!(third_rx.try_recv().is_err());
         Ok(())
     }
@@ -142,7 +137,7 @@ mod tests {
         pending.fail_all(|| ExtensionError::Stopped);
         assert!(matches!(rx.try_recv(), Ok(Err(ExtensionError::Stopped))));
         assert_eq!(pending.waiting(), 0);
-        assert_eq!(pending.complete(old, Ok(Value::Null)), Delivery::Unknown);
+        assert_eq!(pending.complete(old, Ok(null())), Delivery::Unknown);
         Ok(())
     }
 
@@ -154,7 +149,7 @@ mod tests {
         pending.abandon(first);
         pending.abandon(second);
         assert!(matches!(pending.begin(), Err(ExtensionError::Busy)));
-        assert_eq!(pending.complete(first, Ok(Value::Null)), Delivery::Late);
+        assert_eq!(pending.complete(first, Ok(null())), Delivery::Late);
         let (third, _) = pending.begin()?;
         assert!(third > second);
         Ok(())

@@ -5,6 +5,7 @@ mod agents;
 mod appearance;
 mod application;
 mod controls;
+mod delegation;
 mod editor;
 mod environments;
 mod extensions;
@@ -452,6 +453,7 @@ impl CresoWorkspace {
             }
             SettingsCategory::Agents => section::settings_page([
                 self.render_settings_agents(query, cx),
+                delegation::render_section(self, query, cx),
                 mcp_servers::render_section(self, settings, query, cx),
             ]),
             SettingsCategory::Skills => self.render_settings_skills(settings, query, cx),

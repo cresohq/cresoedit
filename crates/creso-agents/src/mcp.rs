@@ -27,6 +27,8 @@ pub struct McpServer {
     pub args: Vec<String>,
     /// Environment variables set for the server, in addition to the agent's own.
     pub env: Vec<(String, String)>,
+    /// How long one tool call may take, for agents that limit it per server (Codex).
+    pub tool_timeout_secs: Option<u64>,
 }
 
 impl fmt::Debug for McpServer {
@@ -41,6 +43,7 @@ impl fmt::Debug for McpServer {
             .field("command", &self.command)
             .field("args", &self.args)
             .field("env", &env)
+            .field("tool_timeout_secs", &self.tool_timeout_secs)
             .finish()
     }
 }
@@ -77,10 +80,12 @@ pub(crate) fn codex_mcp_config(servers: &[McpServer]) -> Map<String, Value> {
                 .iter()
                 .map(|(name, value)| (name.clone(), Value::String(value.clone())))
                 .collect();
-            (
-                format!("mcp_servers.{}", server.key),
-                json!({ "command": server.command, "args": server.args, "env": env }),
-            )
+            let mut entry = json!({ "command": server.command, "args": server.args, "env": env });
+            if let (Some(timeout), Some(object)) = (server.tool_timeout_secs, entry.as_object_mut())
+            {
+                object.insert(String::from("tool_timeout_sec"), json!(timeout));
+            }
+            (format!("mcp_servers.{}", server.key), entry)
         })
         .collect()
 }
@@ -138,6 +143,7 @@ mod tests {
             command: String::from("/cache/ext-1"),
             args: vec![String::from("mcp")],
             env: vec![(String::from("TOKEN"), String::from("s3cret"))],
+            tool_timeout_secs: None,
         }
     }
 
@@ -165,6 +171,16 @@ mod tests {
             )
         );
         assert!(codex_mcp_config(&[]).is_empty());
+        let slow = McpServer {
+            tool_timeout_secs: Some(960),
+            ..server()
+        };
+        assert_eq!(
+            codex_mcp_config(&[slow])
+                .get("mcp_servers.joplin_notes")
+                .and_then(|entry| entry.get("tool_timeout_sec")),
+            Some(&json!(960))
+        );
     }
 
     #[test]
