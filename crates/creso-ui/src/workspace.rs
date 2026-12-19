@@ -118,6 +118,9 @@ enum StatusLevel {
     /// A binary file (or a PDF) could not open as text and no extension editor takes it; links
     /// to the extension that would open it.
     BinaryHint(custom_editor::binary::HintExtension),
+    /// Format Document stopped because the language extension is missing; links to it in the
+    /// Extensions panel.
+    LanguageHint(creso_core::LanguageId),
 }
 
 /// Transient feedback banner rendered inside the bottom status bar.

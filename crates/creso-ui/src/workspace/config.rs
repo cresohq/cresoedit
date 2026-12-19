@@ -41,10 +41,38 @@ impl CresoWorkspace {
     }
 
     pub(crate) fn persist_config_async(&self, cx: &mut Context<'_, Self>) {
+        self.apply_config_services(cx);
+        app_state::update_and_persist_config(self.window_id, self.config.clone(), cx);
+    }
+
+    /// Hands this window's config to the agent panel, Local History, and extensions.
+    fn apply_config_services(&self, cx: &mut Context<'_, Self>) {
         self.sync_agent_panel_config(cx);
         crate::local_history::LocalHistory::apply_settings(&self.config.local_history, cx);
         super::extensions::settings_sync::apply(self, cx);
-        app_state::update_and_persist_config(self.window_id, self.config.clone(), cx);
+    }
+
+    /// Applies an edit that another program made to `config.toml` without writing the file
+    /// back. Settings this window has changed since `previous`, such as its own panel layout,
+    /// stay unless the file changed them too. `notice` names values of the file that could not be used.
+    pub(crate) fn apply_external_config(
+        &mut self,
+        previous: &AppConfig,
+        theirs: &AppConfig,
+        notice: Option<&creso_core::ConfigNotice>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let next = creso_core::merge_three_way(previous, &self.config, theirs);
+        if next != self.config {
+            self.apply_config_changes(next, window, cx);
+            self.apply_config_services(cx);
+            self.apply_window_ui_scale(window, cx);
+        }
+        if let Some(notice) = notice {
+            self.set_error(notice.message());
+            cx.notify();
+        }
     }
 
     /// Applies this workspace's UI zoom to its window only (see [`crate::ui_scale`]).
@@ -187,6 +215,17 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        self.apply_config_changes(next, window, cx);
+        self.persist_config_async(cx);
+    }
+
+    /// Replaces this window's config with `next` and updates everything that depends on it.
+    fn apply_config_changes(
+        &mut self,
+        next: AppConfig,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
         let explorer_ignore_changed =
             next.explorer_respect_gitignore != self.config.explorer_respect_gitignore;
         let color_exts_changed =
@@ -232,7 +271,6 @@ impl CresoWorkspace {
         if explorer_ignore_changed {
             self.refresh_explorer_ignore_rules(cx);
         }
-        self.persist_config_async(cx);
     }
 
     /// Starts or stops recording this window's project into Local History to match the setting.

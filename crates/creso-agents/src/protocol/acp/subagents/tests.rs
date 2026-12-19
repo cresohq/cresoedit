@@ -2,7 +2,9 @@ use serde_json::{Value, json};
 
 use super::*;
 use crate::protocol::acp::mapping::map_session_update;
-use crate::{AgentEvent, ProviderId, ToolCallEntry, group_tool_calls, subagent_status};
+use crate::{
+    AgentEvent, ProviderId, SubagentStatus, ToolCallEntry, group_tool_calls, subagent_status,
+};
 
 /// What the chat ends up with after replaying a fixture.
 struct Replay {
@@ -73,7 +75,7 @@ fn upsert(tools: &mut Vec<ToolCallInfo>, incoming: ToolCallInfo) {
 }
 
 /// The single subagent block: its launch and the IDs of its children.
-fn only_block(tools: &[ToolCallInfo]) -> (ToolCallInfo, Vec<String>, ToolCallStatus) {
+fn only_block(tools: &[ToolCallInfo]) -> (ToolCallInfo, Vec<String>, SubagentStatus) {
     let entries = group_tool_calls(tools);
     let blocks: Vec<_> = entries
         .iter()
@@ -93,7 +95,7 @@ fn only_block(tools: &[ToolCallInfo]) -> (ToolCallInfo, Vec<String>, ToolCallSta
         (
             launch_update("missing", ToolCallStatus::Failed, SubagentInfo::default()),
             Vec::new(),
-            ToolCallStatus::Failed,
+            SubagentStatus::Failed,
         )
     })
 }
@@ -108,7 +110,7 @@ fn claude_groups_by_parent_tool_use_id_and_takes_the_handback() {
     let (launch, children, status) = only_block(&out.tools);
     assert_eq!(launch.call_id, "toolu_launch");
     assert_eq!(children, ["toolu_bash"]);
-    assert_eq!(status, ToolCallStatus::Completed);
+    assert_eq!(status, SubagentStatus::Completed);
     let info = info(&launch);
     assert_eq!(info.label, "general-purpose");
     assert_eq!(info.task, "Count files in directory");
@@ -127,7 +129,7 @@ fn opencode_links_the_child_session() {
     let (launch, children, status) = only_block(&out.tools);
     assert_eq!(children, ["ses_child:call_a"]);
     // The launch answers at once; the block runs while its child does.
-    assert_eq!(status, ToolCallStatus::Running);
+    assert_eq!(status, SubagentStatus::Running);
     assert_eq!(info(&launch).label, "explore");
     assert_eq!(info(&launch).task, "Count files in cwd");
     assert_eq!(out.text, "I'll spawn a subagent.The subagent is running.");
@@ -184,7 +186,7 @@ fn cursor_task_is_a_block_without_children() {
     let out = replay(ProviderId::Cursor, &fixture("cursor"));
     let (launch, children, status) = only_block(&out.tools);
     assert_eq!(children, Vec::<String>::new());
-    assert_eq!(status, ToolCallStatus::Completed);
+    assert_eq!(status, SubagentStatus::Completed);
     assert_eq!(info(&launch).task, "Count directory files");
     assert_eq!(
         info(&launch).prompt.as_deref(),
@@ -198,7 +200,7 @@ fn grok_child_session_fills_the_block_and_never_reaches_the_reply() {
     let (launch, children, status) = only_block(&out.tools);
     assert_eq!(launch.call_id, "call-a590-0");
     assert_eq!(children, ["call-b368-0"]);
-    assert_eq!(status, ToolCallStatus::Completed);
+    assert_eq!(status, SubagentStatus::Completed);
     let info = info(&launch);
     assert_eq!(info.label, "general-purpose");
     assert_eq!(info.answer.as_deref(), Some("3"));

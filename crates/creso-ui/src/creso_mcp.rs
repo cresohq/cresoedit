@@ -1,4 +1,4 @@
-//! Built-in read-only CresoEdit MCP server service for GPUI.
+//! Built-in CresoEdit MCP server service for GPUI.
 //!
 //! Unused means free: while `config.cresoedit_mcp_server` is off, no global is created, no socket
 //! is bound, no listener thread or query task runs, and nothing is attached to sessions.
@@ -9,6 +9,7 @@
 //! trigger `cx.notify()` or filesystem I/O on the UI thread.
 
 mod delegation;
+pub(crate) mod setup;
 mod snapshots;
 pub(crate) use delegation::wanted as delegation_wanted;
 #[cfg(test)]
@@ -25,6 +26,7 @@ use creso_agents::creso_mcp::model::{
     filter_and_format_agents, format_diagnostics, format_editor_state,
 };
 use creso_agents::creso_mcp::protocol::ToolCallOutcome;
+use creso_agents::creso_mcp::setup::{TOOL_GET_SETTINGS, TOOL_OPEN_SETTINGS, TOOL_PROPOSE_CHANGES};
 use creso_agents::creso_mcp::transport::{McpSocketServer, SOCKET_IO_TIMEOUT, TokenStore};
 use creso_agents::creso_mcp::{
     CRESOEDIT_MCP_SERVER_KEY, TOOL_GET_DIAGNOSTICS, TOOL_GET_EDITOR_STATE, TOOL_LIST_ACTIVE_AGENTS,
@@ -51,6 +53,8 @@ enum McpQuery {
     },
     /// Delegation tools; answered by [`delegation::answer`].
     Delegation(delegation::DelegationQuery),
+    /// Settings tools; answered by [`setup::answer`].
+    Setup(Box<setup::SetupQuery>),
 }
 
 /// Active socket server, executable path, and query task while the setting is enabled.
@@ -85,10 +89,10 @@ impl RunningServer {
 pub(crate) struct CresoMcpService {
     /// The socket runs: the read-only tools or delegation are on.
     enabled: bool,
-    /// The read-only tools are on (Settings → MCP Servers → CresoEdit MCP server).
-    inspect: bool,
-    /// Delegation is on with at least one allowed target.
-    delegate: bool,
+    /// Tool groups new chats get: the read-only tools (Settings → MCP Servers → CresoEdit MCP
+    /// server), delegation (on with at least one allowed target), and proposing setup changes
+    /// (Settings → Agents).
+    groups: ToolAccess,
     generation: u64,
     running: Option<RunningServer>,
     /// Revision-cached snapshot of all chats so repeated calls do zero work when unchanged.
@@ -117,18 +121,24 @@ fn stop_server(cx: &mut App) {
     crate::extension_mcp::mark_changed_sessions(cx);
 }
 
-/// Reconciles the built-in MCP server with the read-only tools setting (`inspect`) and whether
-/// delegation is on (`delegate`). The socket runs while either is on.
+/// Reconciles the built-in MCP server with the read-only tools setting (`inspect`), whether
+/// delegation is on (`delegate`), and whether chats may propose setup changes (`propose`, only
+/// with the read-only tools). The socket runs while `inspect` or `delegate` is on.
 ///
 /// Unused means free: calling with both `false` before the service has ever started creates no
 /// global and spawns no tasks.
-pub(crate) fn apply_setting(inspect: bool, delegate: bool, cx: &mut App) {
+pub(crate) fn apply_setting(inspect: bool, delegate: bool, propose: bool, cx: &mut App) {
     let enabled = inspect || delegate;
+    let propose = inspect && propose;
+    let groups = ToolAccess {
+        inspect,
+        delegate,
+        propose,
+    };
     let groups_changed = cx.has_global::<CresoMcpService>()
         && cx.update_global::<CresoMcpService, _>(|svc, _| {
-            let changed = svc.inspect != inspect || svc.delegate != delegate;
-            svc.inspect = inspect;
-            svc.delegate = delegate;
+            let changed = svc.groups != groups;
+            svc.groups = groups;
             changed
         });
     let currently_enabled = cx
@@ -155,8 +165,7 @@ pub(crate) fn apply_setting(inspect: bool, delegate: bool, cx: &mut App) {
     } else {
         cx.set_global(CresoMcpService {
             enabled: true,
-            inspect,
-            delegate,
+            groups,
             generation: 1,
             running: None,
             agents_cache: None,
@@ -249,7 +258,7 @@ pub(crate) fn shutdown(cx: &mut App) -> Task<()> {
 #[must_use]
 pub(crate) fn is_active(cx: &App) -> bool {
     cx.try_global::<CresoMcpService>()
-        .is_some_and(|svc| svc.enabled && svc.inspect && svc.running.is_some())
+        .is_some_and(|svc| svc.enabled && svc.groups.inspect && svc.running.is_some())
 }
 
 /// Attaches the built-in `cresoedit` MCP server to `spec` for a local non-oneshot session, with
@@ -277,13 +286,15 @@ pub(crate) fn attach_builtin(
         return ToolAccess::default();
     };
     let access = ToolAccess {
-        inspect: svc.inspect,
-        delegate: svc.delegate
+        inspect: svc.groups.inspect,
+        delegate: svc.groups.delegate
             && crate::agent_registry::AgentRegistry::chat_delegation_enabled(
                 project_root,
                 chat_id,
                 cx,
             ),
+        // Unattended runs (Pilot, routines) have nobody watching for a dialog.
+        propose: svc.groups.propose && !spec.unattended,
     };
     if access.is_empty() {
         return access;
@@ -412,6 +423,9 @@ fn handle_tool_call_on_worker(
         TOOL_LIST_DELEGATION_TARGETS | TOOL_DELEGATE_TASK => {
             delegation::handle_on_worker(query_tx, caller, tool, arguments)
         }
+        TOOL_GET_SETTINGS | TOOL_OPEN_SETTINGS | TOOL_PROPOSE_CHANGES => {
+            setup::handle_on_worker(query_tx, caller, tool, arguments)
+        }
         _ => ToolCallOutcome::Err(format!("Unknown tool: {tool}")),
     }
 }
@@ -449,7 +463,7 @@ fn answer_query(query: McpQuery, cx: &mut App) {
     // the user has turned off since.
     let inspect = cx
         .try_global::<CresoMcpService>()
-        .is_some_and(|svc| svc.inspect);
+        .is_some_and(|svc| svc.groups.inspect);
     if !inspect && !matches!(query, McpQuery::Delegation(_)) {
         return;
     }
@@ -480,6 +494,7 @@ fn answer_query(query: McpQuery, cx: &mut App) {
             ));
         }
         McpQuery::Delegation(query) => delegation::answer(query, cx),
+        McpQuery::Setup(query) => setup::answer(*query, cx),
     }
 }
 

@@ -1,15 +1,18 @@
-//! Built-in read-only MCP server exposed by CresoEdit to its own agent chats.
+//! Built-in MCP server exposed by CresoEdit to its own agent chats.
 //!
 //! When enabled in Settings → MCP Servers, CresoEdit starts a user-only local socket listener and
 //! attaches `cresoedit --mcp` as the reserved `cresoedit` MCP server to new ACP and Codex
 //! sessions. Agents can call read-only tools to inspect other active agents in the same
-//! repository, the open editor state, and current diagnostics without blocking the UI thread,
-//! and look up CresoEdit's user documentation (`docs/user/`).
+//! repository, the open editor state, current diagnostics, and CresoEdit's settings without
+//! blocking the UI thread, and look up CresoEdit's user documentation (`docs/user/`). With
+//! Settings → Agents → "Allow agents to propose changes to CresoEdit" on, they can also propose
+//! setup changes ([`setup`]) that the user confirms in a dialog.
 
 pub mod delegation;
 pub mod docs;
 pub mod model;
 pub mod protocol;
+pub mod setup;
 pub mod transport;
 
 #[cfg(test)]
@@ -59,6 +62,8 @@ pub const ALL_BUILTIN_TOOLS: &[&str] = &[
     TOOL_GET_DIAGNOSTICS,
     TOOL_SEARCH_DOCS,
     TOOL_GET_DOC,
+    setup::TOOL_GET_SETTINGS,
+    setup::TOOL_OPEN_SETTINGS,
 ];
 
 /// Inactive chats (`idle` / `failed`) older than two hours are excluded from `list_active_agents`.
@@ -76,7 +81,8 @@ pub const MAX_DIAGNOSTICS: usize = 100;
 /// Maximum edited file paths returned per agent in `list_active_agents`.
 pub const MAX_EDITED_FILES_PER_AGENT: usize = 100;
 
-/// Tool groups one session may use: the read-only inspection tools, the delegation tools, or both.
+/// Tool groups one session may use: the read-only inspection tools, the delegation tools, and
+/// proposing setup changes.
 ///
 /// Carried by the session's token, which decides what a call may do; the bridge's environment
 /// copy only decides what `tools/list` shows.
@@ -87,6 +93,8 @@ pub struct ToolAccess {
     pub inspect: bool,
     /// Delegation tools (`list_delegation_targets`, `delegate_task`).
     pub delegate: bool,
+    /// `propose_changes` (never approved automatically).
+    pub propose: bool,
 }
 
 impl ToolAccess {
@@ -94,12 +102,13 @@ impl ToolAccess {
     pub const INSPECT: Self = Self {
         inspect: true,
         delegate: false,
+        propose: false,
     };
 
-    /// Whether neither group is allowed.
+    /// Whether no group is allowed.
     #[must_use]
     pub const fn is_empty(self) -> bool {
-        !self.inspect && !self.delegate
+        !self.inspect && !self.delegate && !self.propose
     }
 
     /// Whether `tool` belongs to an allowed group.
@@ -107,9 +116,11 @@ impl ToolAccess {
     pub fn allows(self, tool: &str) -> bool {
         (self.inspect && ALL_BUILTIN_TOOLS.contains(&tool))
             || (self.delegate && delegation::DELEGATION_TOOLS.contains(&tool))
+            || (self.propose && tool == setup::TOOL_PROPOSE_CHANGES)
     }
 
-    /// Value of [`MCP_TOOLS_ENV`]: `inspect`, `delegate`, or `inspect,delegate`.
+    /// Value of [`MCP_TOOLS_ENV`]: the allowed groups (`inspect`, `delegate`, `propose`)
+    /// separated by commas.
     #[must_use]
     pub fn to_env(self) -> String {
         let mut groups = Vec::new();
@@ -118,6 +129,9 @@ impl ToolAccess {
         }
         if self.delegate {
             groups.push("delegate");
+        }
+        if self.propose {
+            groups.push("propose");
         }
         groups.join(",")
     }
@@ -133,6 +147,7 @@ impl ToolAccess {
             match group {
                 "inspect" => access.inspect = true,
                 "delegate" => access.delegate = true,
+                "propose" => access.propose = true,
                 _ => {}
             }
         }
@@ -140,10 +155,25 @@ impl ToolAccess {
     }
 }
 
-/// Returns `true` when `name` is one of the tools of CresoEdit's built-in MCP server.
+/// Returns `true` when `name` is one of the automatically approved tools of CresoEdit's built-in
+/// MCP server. `propose_changes` is not: it goes through the normal permission flow.
 #[must_use]
 pub fn is_builtin_tool(name: &str) -> bool {
     ALL_BUILTIN_TOOLS.contains(&name) || delegation::DELEGATION_TOOLS.contains(&name)
+}
+
+/// Returns `true` when `raw_name` names `propose_changes` of the built-in server, bare or in a
+/// qualified form (see [`is_builtin_mcp_tool_name`]).
+#[must_use]
+pub fn is_propose_tool_name(raw_name: &str) -> bool {
+    let trimmed = raw_name.trim();
+    let suffix = trimmed
+        .strip_prefix("mcp__cresoedit__")
+        .or_else(|| trimmed.strip_prefix("cresoedit/"))
+        .or_else(|| trimmed.strip_prefix("cresoedit:"))
+        .or_else(|| trimmed.strip_prefix("cresoedit."))
+        .unwrap_or(trimmed);
+    suffix == setup::TOOL_PROPOSE_CHANGES
 }
 
 /// Returns `true` when `raw_name` identifies one of the built-in CresoEdit MCP tools in a
@@ -186,9 +216,12 @@ pub fn build_launch_server(
             delegate_timeout_secs.to_string(),
         ));
     }
-    let tool_timeout_secs = access
+    let delegate_wait = access
         .delegate
         .then(|| delegate_timeout_secs.saturating_add(DELEGATE_TIMEOUT_MARGIN_SECS));
+    // The user may take a while to decide on a proposal.
+    let propose_wait = access.propose.then_some(PROPOSAL_WAIT_SECS);
+    let tool_timeout_secs = delegate_wait.max(propose_wait);
     McpServer {
         key: String::from(CRESOEDIT_MCP_SERVER_KEY),
         command: executable.to_string_lossy().into_owned(),
@@ -197,6 +230,9 @@ pub fn build_launch_server(
         tool_timeout_secs,
     }
 }
+
+/// Longest a `propose_changes` call waits for the user's decision and the changes to apply.
+pub const PROPOSAL_WAIT_SECS: u64 = 30 * 60;
 
 /// Extra seconds a delegation call may wait beyond the run's time limit, so CresoEdit's own
 /// timeout always answers first with a structured result.

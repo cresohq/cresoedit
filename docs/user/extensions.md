@@ -4,7 +4,7 @@ Extensions add languages, editors, views, and tools to CresoEdit. Browse, instal
 
 ## Finding and installing
 
-- Open **Extensions** in the sidebar and search the online catalog. Filter with `type:language` for syntax highlighting or `type:extension` for other add-ons; for example `type:language .py` finds the Python language pack.
+- Open **Extensions** in the sidebar and search the online catalog. Filter with `type:language` for syntax highlighting or `type:extension` for other add-ons; for example `type:language .py` finds the Python language pack, and `id:` keeps only the entry with exactly that name or ID (`type:language id:c` shows C but not C++ or CSS).
 - Before installing, CresoEdit shows what an extension can do: which programs it starts, whether it uses the network, files besides the opened document, or stored secrets, and which commands, views, and editors it adds.
 - The catalog is signed. Community extensions join it through a reviewed pull request to `cresohq/cresoedit-addons`; CresoEdit's CI builds and signs them.
 - **Install from URL…** installs from a GitHub release (paste the release page or the link of one ZIP). **Install Trusted Native ZIP…** installs a package from your disk, for example one you built. Both ask before installing.
@@ -16,6 +16,8 @@ Native extensions run with your user's permissions. Only install extensions you 
 ## Language packs
 
 Tree-sitter language packs add syntax highlighting to open files as soon as you install them. **Settings → Editor → Manage language extensions** opens the Extensions sidebar filtered to language packs. Grammars load only when a file needs them.
+
+Formatting also needs the file's language pack. When it is missing, Format Document says "Install Rust from Extensions → Languages to format this file" (for a Rust file) with a **Show in Extensions** link that opens the Extensions sidebar at that language; Format on save saves without formatting and notes the same.
 
 ## Official extensions
 

@@ -1,10 +1,10 @@
-//! JSON-RPC 2.0 MCP protocol handler for CresoEdit's built-in read-only server.
+//! JSON-RPC 2.0 MCP protocol handler for CresoEdit's built-in server.
 
 use serde_json::{Value, json};
 
 use super::{
     CRESOEDIT_MCP_SERVER_KEY, TOOL_GET_DIAGNOSTICS, TOOL_GET_DOC, TOOL_GET_EDITOR_STATE,
-    TOOL_LIST_ACTIVE_AGENTS, TOOL_SEARCH_DOCS, ToolAccess, delegation, docs,
+    TOOL_LIST_ACTIVE_AGENTS, TOOL_SEARCH_DOCS, ToolAccess, delegation, docs, setup,
 };
 
 /// MCP protocol revision answered when the client omits `protocolVersion`.
@@ -23,7 +23,9 @@ pub const SERVER_INSTRUCTIONS: &str = concat!(
     "Call `search_docs` when the user asks how CresoEdit works or how to configure it ",
     "(settings, shortcuts, agents, Creso Pilot, routines, extensions, Git, Remote Companion, ",
     "SSH projects, speech input, updates), then `get_doc` to read the matching section, ",
-    "and answer from the documentation instead of guessing."
+    "and answer from the documentation instead of guessing. ",
+    "Call `get_settings` to read CresoEdit's current settings, and `open_settings` to show the ",
+    "user a Settings page."
 );
 
 /// Outcome of executing one MCP tool call.
@@ -63,6 +65,9 @@ pub fn tool_definitions_for(access: ToolAccess) -> Value {
     if access.delegate {
         tools.extend(delegation::tool_definitions());
     }
+    if access.propose {
+        tools.extend(setup::tool_definitions());
+    }
     Value::Array(tools)
 }
 
@@ -76,6 +81,9 @@ pub fn server_instructions(access: ToolAccess) -> String {
     if access.delegate {
         parts.push(delegation::DELEGATION_INSTRUCTIONS);
     }
+    if access.propose {
+        parts.push(setup::SETUP_INSTRUCTIONS);
+    }
     parts.join(" ")
 }
 
@@ -87,7 +95,11 @@ pub fn tool_definitions() -> Value {
         "idempotentHint": true,
         "openWorldHint": false,
     });
-    json!([
+    let sections: Vec<&str> = creso_core::agent_settings::SECTIONS
+        .iter()
+        .map(|section| section.id)
+        .collect();
+    let mut tools = json!([
         {
             "name": TOOL_LIST_ACTIVE_AGENTS,
             "description": "List active and recently active (last 2 hours) non-archived agent chats working in the same repository (including worktrees and Creso Pilot runs), with their status, branch, edited files, and last activity time. Call this before editing files in a shared repository or when you see unexpected changes or unrelated failures to avoid colliding with another agent.",
@@ -168,7 +180,11 @@ pub fn tool_definitions() -> Value {
             },
             "annotations": readonly,
         },
-    ])
+    ]);
+    if let Value::Array(list) = &mut tools {
+        list.extend(setup::readonly_tool_definitions(&sections, &readonly));
+    }
+    tools
 }
 
 /// Handles one JSON-RPC line from stdin for the read-only tools and returns the JSON-RPC reply,

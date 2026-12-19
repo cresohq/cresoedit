@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use creso_core::LanguageId;
 use creso_core::formatter::{FormatError, formatter_tool};
+use creso_core::language_addons::AddonSpec;
 
 /// Time limit for Format Document. The user asked for formatting and waits for it.
 const MANUAL_FORMAT_TIMEOUT: Duration = Duration::from_secs(15);
@@ -59,8 +60,8 @@ pub(crate) const fn merge_trigger(
 pub(crate) enum FormatProblem {
     /// The language has no formatter.
     Unsupported(&'static str),
-    /// The language addon is not installed.
-    AddonMissing(&'static str),
+    /// The language extension is not installed.
+    AddonMissing(LanguageId),
     /// Several extension formatters handle the language, and the user has not picked one.
     Choose(&'static str),
     /// The formatter tool could not format the buffer.
@@ -115,7 +116,10 @@ impl FormatProblem {
         match self {
             Self::Unsupported(language) => format!("no formatter for {language}"),
             Self::AddonMissing(language) => {
-                format!("install {language} from Settings → Languages")
+                format!(
+                    "install {} from Extensions → Languages",
+                    language.display_name()
+                )
             }
             Self::Choose(language) => {
                 format!("pick a {language} formatter in Settings → Editor → Formatters")
@@ -140,7 +144,7 @@ pub(crate) const fn check_formatter(
         return Err(FormatProblem::Unsupported(language.display_name()));
     };
     if !addon_installed {
-        return Err(FormatProblem::AddonMissing(language.display_name()));
+        return Err(FormatProblem::AddonMissing(language));
     }
     Ok(tool)
 }
@@ -163,6 +167,8 @@ pub(crate) enum FormatResult {
 pub(crate) enum FormatMessage {
     None,
     Info(String),
+    /// The language extension is missing: [`language_missing_message`] with a link to it.
+    LanguageMissing(LanguageId),
     /// Report the formatter error itself (Format Document only).
     Error,
 }
@@ -200,9 +206,9 @@ pub(crate) fn plan_outcome(
             FormatResult::BufferChanged => {
                 FormatMessage::Info("Formatting skipped because the document changed.".to_owned())
             }
-            FormatResult::Failed(FormatProblem::AddonMissing(language)) => FormatMessage::Info(
-                format!("Install {language} from Settings → Languages to format this file"),
-            ),
+            FormatResult::Failed(FormatProblem::AddonMissing(language)) => {
+                FormatMessage::LanguageMissing(language)
+            }
             FormatResult::Failed(FormatProblem::Choose(language)) => FormatMessage::Info(format!(
                 "Several extensions format {language}: pick one in Settings → Editor → Formatters"
             )),
@@ -216,6 +222,22 @@ pub(crate) fn plan_outcome(
         message,
         save: None,
     }
+}
+
+/// Format Document's hint when `language` has no extension installed.
+pub(crate) fn language_missing_message(language: LanguageId) -> String {
+    format!(
+        "Install {} from Extensions → Languages to format this file",
+        language.display_name()
+    )
+}
+
+/// Extensions search text that lists the language extension for `language`.
+pub(crate) fn language_extension_filter(language: LanguageId) -> String {
+    AddonSpec::for_language(language).map_or_else(
+        || "type:language".to_owned(),
+        |spec| format!("type:language id:{}", spec.id),
+    )
 }
 
 /// What a failed format does about a formatter that is not installed.

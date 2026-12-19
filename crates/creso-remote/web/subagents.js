@@ -37,8 +37,9 @@ export function subagentStatus(launch, children) {
     case "Completed":
       return "Completed";
     case "Failed":
-    case "Stopped":
       return "Failed";
+    case "Stopped":
+      return "Stopped";
     default:
       break;
   }

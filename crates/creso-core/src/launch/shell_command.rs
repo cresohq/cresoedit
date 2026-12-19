@@ -4,6 +4,10 @@
 //! the app as one URL ([`super::COMMAND_URL_PREFIX`]) through `open -b`, which finds the app by its
 //! bundle identifier: the script names no location, so it keeps working after the app is updated
 //! or moved. `open` starts the app when it is not running and returns at once.
+//!
+//! Options (`--help`, `--version`, unknown ones) go to the app's own binary instead, found the
+//! same way without launching the app, so the answer prints in the Terminal. The script names no
+//! version either, so an update leaves an installed command alone.
 
 use std::fs;
 use std::io::{self, Write};
@@ -43,9 +47,38 @@ pub enum ShellCommandError {
 pub fn script() -> String {
     format!(
         r#"#!/bin/sh
-# Opens files and folders in CresoEdit: cresoedit [file or folder]...
+# Opens files and folders in CresoEdit: cresoedit [options] [file or folder]...
 {MARKER}
 # It finds CresoEdit by its bundle identifier, so it keeps working after an update or a move.
+
+# Its binary, when the app at "$1" has one.
+binary() {{
+    [ -n "$1" ] && [ -x "$1/Contents/MacOS/cresoedit" ] && printf '%s' "$1/Contents/MacOS/cresoedit"
+}}
+# The app `open -b` would start, looked up without launching it; Spotlight if that fails.
+find_binary() {{
+    app=$(/usr/bin/osascript -l JavaScript -e "ObjC.import('AppKit'); \$.NSWorkspace.sharedWorkspace.URLForApplicationWithBundleIdentifier('{MACOS_BUNDLE_ID}').path.js" 2>/dev/null)
+    binary "${{app%/}}" && return
+    /usr/bin/mdfind "kMDItemCFBundleIdentifier == '{MACOS_BUNDLE_ID}'" 2>/dev/null | while IFS= read -r app; do
+        case "$app" in
+            */.Trash/*) ;;
+            *) binary "$app" && break ;;
+        esac
+    done
+}}
+# Options such as --help and --version are answered by the app's binary in this Terminal.
+for arg in "$@"; do
+    case "$arg" in
+        --) break ;;
+        -*)
+            bin=$(find_binary)
+            if [ -n "$bin" ]; then
+                exec "$bin" "$@"
+            fi
+            echo "cresoedit: CresoEdit.app was not found." >&2
+            exit 1 ;;
+    esac
+done
 encode() {{
     printf '%s' "$1" | od -An -v -tx1 | tr -d ' \n' | sed 's/../%&/g'
 }}

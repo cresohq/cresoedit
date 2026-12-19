@@ -1,6 +1,7 @@
 //! Native GPUI Settings modal opened from the macOS menu bar (`CresoEdit → Settings…`, `⌘,`).
 
 mod agent_picker;
+mod agent_setup;
 mod agents;
 mod appearance;
 mod application;
@@ -384,6 +385,7 @@ impl CresoWorkspace {
             SettingsCategory::Git => git::render_settings_git(self, query, cx),
             SettingsCategory::Agents => section::settings_page([
                 self.render_agent_preferences(query, cx),
+                agent_setup::render_section(self, query, cx),
                 delegation::render_section(self, query, cx),
             ]),
             SettingsCategory::McpServers => section::settings_page([

@@ -5,6 +5,7 @@
 //! and run results ([`run`]), and per-project storage (`routines.json` in the project's Pilot
 //! folder). The UI owns the one timer and starts the chats.
 
+pub mod agent_input;
 pub mod calendar;
 pub mod next_run;
 pub mod run;

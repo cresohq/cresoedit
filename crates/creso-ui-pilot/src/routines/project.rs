@@ -151,6 +151,21 @@ impl RoutineProject {
         }));
     }
 
+    /// The loaded routines, `None` while they load or could not be read.
+    pub fn loaded_routines(&self) -> Option<&[Routine]> {
+        self.routines.as_deref()
+    }
+
+    /// Adds or replaces a routine an agent proposed and the user applied. `false` while the
+    /// routines are not loaded (nothing is saved then).
+    pub fn apply_agent_routine(&mut self, routine: Routine, cx: &mut Context<'_, Self>) -> bool {
+        if self.routines.is_none() {
+            return false;
+        }
+        self.upsert(routine, cx);
+        true
+    }
+
     pub(crate) fn routine(&self, id: &str) -> Option<&Routine> {
         self.routines.as_ref()?.iter().find(|r| r.id == id)
     }

@@ -223,6 +223,24 @@ fn maps_mcp_elicitation_to_an_approval_prompt() {
     assert!(builtin.can_auto_approve_with_builtin_mcp(crate::ApprovalMode::Ask, None, true));
     assert!(builtin.can_auto_approve_with_builtin_mcp(crate::ApprovalMode::Auto, None, true));
 
+    for propose in [
+        serde_json::json!({
+            "serverName": "cresoedit",
+            "mode": "form",
+            "message": "Allow the cresoedit MCP server to run tool \"propose_changes\"?",
+        }),
+        serde_json::json!({
+            "serverName": "cresoedit",
+            "mode": "form",
+            "message": "Allow?",
+            "_meta": { "tool_name": "propose_changes" },
+        }),
+    ] {
+        let request = map_elicitation_request(String::from("10"), &propose);
+        assert!(!request.is_builtin_cresoedit_mcp(), "{propose}");
+        assert!(!request.can_auto_approve_with_builtin_mcp(crate::ApprovalMode::Auto, None, true));
+    }
+
     let url_elicitation = map_elicitation_request(
         String::from("9"),
         &serde_json::json!({
