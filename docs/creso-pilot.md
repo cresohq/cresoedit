@@ -78,6 +78,7 @@ Creso Pilot turns GitHub issues into pull requests (or merges) without you watch
 2. **Prepare.**
    - The issue gets the `agent:working` label instead of the pickup label.
    - The Pilot fetches the base branch and creates a worktree on a new branch `pilot/<number>-<title>`, outside your project folder.
+   - Work an earlier run left is never overwritten: when the issue's worktree still holds uncommitted changes or commits that are not on the base branch, or its local `pilot/<number>-…` branch has such commits, the Pilot continues on that work instead (see **Stop** below). A leftover worktree or branch without any work is replaced.
 3. **Work.** The first provider of the list runs as a normal agent chat in that worktree, in full-auto mode: commands, edits, and pushes need no approval. The workflow prompt tells it to:
    - read the project's rules,
    - implement the issue with tests and run the checks,
@@ -98,10 +99,12 @@ If the agent has a product question, it comments on the issue, sets `agent:block
 |---|---|
 | **Play** | Starts working through the queue. While waiting for a provider it reads **Retry now**. |
 | **Pause** | Finishes the running issues, then stops picking new ones. |
-| **Stop** | Stops every running issue: cancels its agent, gives the issue back to the queue (pickup label restored), and removes its worktree. An issue that is being prepared or finished shows **Stopping…** and waits for that step first. A finished PR is never undone. |
+| **Stop** | Stops every running issue: cancels its agent and gives the issue back to the queue (pickup label restored). An issue whose agent already worked (also one waiting for a usage limit to reset) keeps its worktree, branch, and chat, and the next **Play** continues there, also after CresoEdit was restarted. Only an issue whose agent never started has its worktree removed. An issue that is being prepared or finished shows **Stopping…** and waits for that step first. A finished PR is never undone. |
 | **Stop** on a run | Stops only that issue in the same way; the other runs continue and the free slot picks the next issue. The stopped issue stays in the queue marked "stopped · next Play" and is not picked again until the next Play after the Pilot was stopped or paused. If only stopped issues are left and nothing else runs, the Pilot stops as with an empty queue. |
 
 Stopping a Pilot chat by hand in the agent panel stops that issue like its **Stop** button; the other runs continue.
+
+A stopped issue is marked **retry** in the queue and taken first. On the next **Play**, the agent continues the stopped chat (or, while none was working, a chat that waited for a usage limit) when that chat's provider is the one picked; otherwise a new chat starts in the kept worktree and is told to keep the work there. Pausing while an issue waits for a provider keeps it the same way.
 
 A small indicator in the sidebar shows while the Pilot runs or is paused, with the number of running issues. Click it to open the Pilot view.
 
@@ -221,6 +224,7 @@ Nothing is written into your repository. Per project, CresoEdit keeps a folder u
 | `results.json` | The last 50 results. |
 | `results-archive.json` | Archived results (the newest 500). |
 | `github.json` | Remembered merge method of the PR view. |
+| `resume.json` | Stopped and retried issues that continue their earlier run on the next Play (chat and reason). |
 | `worktrees/`, `pr-worktrees/` | Temporary worktrees of running issues and of "Fix and merge" chats. |
 
 Your own templates are shared by all projects, in `templates.json` directly in the `pilot/` folder. So are the checks gate script (`creso-pilot-gate`) and its lock file (`checks.lock`).

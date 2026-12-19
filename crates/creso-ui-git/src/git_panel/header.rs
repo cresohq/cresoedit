@@ -2,6 +2,7 @@ use crate::git_panel::host::GitPanelAction;
 use crate::git_panel::host::GitPanelHost;
 use std::path::Path;
 
+use super::force_push::force_push_item;
 use super::model::GitRepoModel;
 use super::view::GitPanelCx;
 use super::{GitOperationStatus, GitRemoteOperation};
@@ -388,11 +389,6 @@ fn append_push_fetch_menu(
     git_cfg: &GitSettings,
 ) -> PopupMenu {
     let has_upstream = flags.has_upstream;
-    let force_mode = if git_cfg.use_force_push_with_lease {
-        ForcePushMode::ForceWithLeaseIfIncludes
-    } else {
-        ForcePushMode::Force
-    };
     let mut menu = menu.item(
         PopupMenuItem::new(if has_upstream {
             "Push"
@@ -416,9 +412,10 @@ fn append_push_fetch_menu(
         }),
     );
 
-    if has_upstream {
+    if let Some(force_push) = force_push_item(git_cfg, has_upstream) {
+        let force_mode = force_push.mode;
         menu = menu.item(
-            PopupMenuItem::new("Push (Force with Lease)")
+            PopupMenuItem::new(force_push.label)
                 .disabled(!flags.can_push)
                 .on_click({
                     let ws = workspace.clone();
@@ -644,6 +641,16 @@ fn append_git_settings_menu(
                     let ws = workspace.clone();
                     move |_, window, cx| {
                         ws.dispatch(GitPanelAction::ToggleConfirmSync, window, cx);
+                    }
+                }),
+        )
+        .item(
+            PopupMenuItem::new("Allow Force Push")
+                .checked(git_cfg.allow_force_push)
+                .on_click({
+                    let ws = workspace.clone();
+                    move |_, window, cx| {
+                        ws.dispatch(GitPanelAction::ToggleAllowForcePush, window, cx);
                     }
                 }),
         )

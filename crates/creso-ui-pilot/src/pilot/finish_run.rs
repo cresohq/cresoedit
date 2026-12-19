@@ -3,12 +3,13 @@
 //! The coordinator lets only one run finish at a time. A merge conflict records nothing and
 //! keeps the worktree: the agent gets one chance to resolve it ([`super::agent_run`]).
 
-use creso_pilot::{FleetEvent, IssueResult, ManualTestOp, ResultKind};
+use creso_pilot::{
+    FleetEvent, IssueResult, ManualTestOp, ResultKind, StoppedRun, stop_resume_point,
+};
 use gpui_kit::Context;
 
 use super::ops::{self, FinishOutcome};
 use super::project::{PilotProject, now_secs};
-use super::retry::RetryRequest;
 use crate::automation;
 
 impl PilotProject {
@@ -198,21 +199,19 @@ impl PilotProject {
                 needs: creso_pilot::other_platform(&run.issue, creso_pilot::Platform::current()),
             },
         );
-        // A run whose agent already worked continues on the next Play: same chat, worktree and
-        // branch kept (also an aborted retry).
-        let resume = match run.retry.clone() {
-            Some(mut retry) => {
-                retry.chat_id = run.chat_id.clone().or(retry.chat_id);
-                Some(retry)
-            }
-            None => run.chat_id.clone().map(|chat_id| RetryRequest {
-                chat_id: Some(chat_id),
-                reason: String::from("The run was stopped by the user."),
-            }),
-        };
+        // A run whose agent already worked (also one waiting for a usage limit to reset, or an
+        // aborted retry) continues on the next Play, also after a restart: same chat, worktree
+        // and branch kept.
+        let resume = stop_resume_point(&StoppedRun {
+            chat_id: run.chat_id.as_deref(),
+            limited_chats: &run.limited_chats,
+            interrupted: run.interrupted.is_some(),
+            resume: run.retry.as_ref(),
+        });
         let keep = resume.is_some() || run.prepare_error.is_some();
         if let Some(resume) = resume {
             self.retries.insert(issue, resume);
+            self.save_retries(cx);
         }
         let task = cx.background_executor().spawn(async move {
             ops::abort_issue(
