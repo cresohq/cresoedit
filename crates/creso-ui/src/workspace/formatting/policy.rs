@@ -236,7 +236,7 @@ pub(crate) fn language_missing_message(language: LanguageId) -> String {
 pub(crate) fn language_extension_filter(language: LanguageId) -> String {
     AddonSpec::for_language(language).map_or_else(
         || "type:language".to_owned(),
-        |spec| format!("type:language {}", spec.id),
+        |spec| format!("type:language id:{}", spec.id),
     )
 }
 

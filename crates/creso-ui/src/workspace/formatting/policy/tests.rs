@@ -58,11 +58,11 @@ fn missing_language_hint_points_to_the_extensions_languages_list() {
     assert!(!note.contains("Settings"), "{note}");
     assert_eq!(
         language_extension_filter(LanguageId::Rust),
-        "type:language rust"
+        "type:language id:rust"
     );
     assert_eq!(
         language_extension_filter(LanguageId::Tsx),
-        "type:language typescript"
+        "type:language id:typescript"
     );
     assert_eq!(
         language_extension_filter(LanguageId::PlainText),
