@@ -402,57 +402,6 @@ impl RemoteBridge {
             .and_then(|guard| guard.active_pairing().cloned())
     }
 
-    /// Lists all paired devices safe for UI display.
-    #[must_use]
-    pub fn list_devices(&self) -> Vec<PairedDeviceInfo> {
-        self.inner
-            .auth
-            .read()
-            .map_or_else(|_| Vec::new(), |guard| guard.list_devices())
-    }
-
-    /// Returns `true` when at least one mobile device is currently paired.
-    #[must_use]
-    pub fn has_paired_devices(&self) -> bool {
-        self.inner
-            .auth
-            .read()
-            .is_ok_and(|guard| !guard.list_devices().is_empty())
-    }
-
-    /// Revokes a single paired device by ID and closes its open WebSocket sessions.
-    pub fn revoke_device(&self, device_id: &str) -> bool {
-        let removed = self
-            .inner
-            .auth
-            .write()
-            .is_ok_and(|mut guard| guard.revoke_device(device_id));
-        if removed {
-            self.notify_revoked();
-        }
-        removed
-    }
-
-    /// Revokes all paired devices and closes every open WebSocket session.
-    pub fn revoke_all_devices(&self) {
-        let removed = self
-            .inner
-            .auth
-            .write()
-            .is_ok_and(|mut guard| guard.revoke_all());
-        if removed {
-            self.notify_revoked();
-        }
-    }
-
-    /// Wakes every open WebSocket session so it checks whether its device is still paired.
-    /// Called after the auth lock was released, so the sessions see the new device list.
-    fn notify_revoked(&self) {
-        self.inner
-            .revocations
-            .send_modify(|revision| *revision = revision.wrapping_add(1));
-    }
-
     /// Subscribes a WebSocket session to revoke notifications (see [`Self::is_device_paired`]).
     pub(crate) fn subscribe_revocations(&self) -> watch::Receiver<u64> {
         self.inner.revocations.subscribe()
@@ -692,6 +641,7 @@ fn build_notification_hint(
     None
 }
 
+mod devices;
 mod host_theme;
 mod routines;
 #[cfg(test)]

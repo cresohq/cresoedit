@@ -29,12 +29,6 @@ const ACTIVE_SYNC_INTERVAL: Duration = Duration::from_millis(200);
 /// Slower snapshot sync cadence while server is running with zero connected clients.
 const IDLE_SYNC_INTERVAL: Duration = Duration::from_secs(5);
 
-/// Retry interval when initial port bind hits `AddrInUse` during a quick app restart.
-const BIND_RETRY_DELAY: Duration = Duration::from_millis(500);
-
-/// Maximum number of automatic bind retries after an `AddrInUse` error.
-const MAX_BIND_RETRIES: usize = 3;
-
 /// Application-wide service coordinating the background `creso-remote` HTTP/WebSocket server.
 pub(crate) struct RemoteService {
     bridge: RemoteBridge,
@@ -225,27 +219,40 @@ impl RemoteService {
         Self::notify_all_windows(cx);
     }
 
-    fn handle_server_failed(
+    /// Notifies the windows of a standby or failed start and schedules the retry it asks for.
+    fn handle_server_waiting(
         generation: u64,
         config: RemoteServerConfig,
         attempt: usize,
-        addr_in_use: bool,
+        retry_after: Option<Duration>,
         cx: &mut App,
     ) {
-        let is_current = {
-            let svc = cx.global::<Self>();
-            svc.generation.load(Ordering::Acquire) == generation && svc.active_config.enabled
-        };
-        if !is_current {
+        if !Self::is_current(generation, cx) {
             return;
         }
-        if addr_in_use && attempt < MAX_BIND_RETRIES {
-            let retry = spawn_bind_retry(generation, config, attempt + 1, cx);
-            cx.update_global::<Self, _>(|svc, _| {
-                svc.retry_task = Some(retry);
-            });
-        }
+        let retry =
+            retry_after.map(|delay| spawn_bind_retry(generation, config, attempt, delay, cx));
+        cx.update_global::<Self, _>(|svc, _| {
+            svc.retry_task = retry;
+        });
         Self::notify_all_windows(cx);
+    }
+
+    /// The process serving the port released it: try to take it over right away.
+    fn handle_server_released(
+        generation: u64,
+        config: RemoteServerConfig,
+        attempt: usize,
+        cx: &App,
+    ) {
+        if Self::is_current(generation, cx) {
+            send_start(generation, config, attempt, cx);
+        }
+    }
+
+    fn is_current(generation: u64, cx: &App) -> bool {
+        let svc = cx.global::<Self>();
+        svc.generation.load(Ordering::Acquire) == generation && svc.active_config.enabled
     }
 
     /// Signals the background server to shut down asynchronously during app quit.
@@ -329,7 +336,8 @@ impl RemoteService {
 
     /// Revokes one paired device by ID.
     pub(crate) fn revoke_device(device_id: &str, cx: &mut App) {
-        if !cx.has_global::<Self>() {
+        // The serving process keeps its own device list; revoking here would not reach it.
+        if !cx.has_global::<Self>() || Self::status(cx) == RemoteServerStatus::Standby {
             return;
         }
         cx.global::<Self>().bridge.revoke_device(device_id);
@@ -338,7 +346,8 @@ impl RemoteService {
 
     /// Revokes all paired devices.
     pub(crate) fn revoke_all_devices(cx: &mut App) {
-        if !cx.has_global::<Self>() {
+        // The serving process keeps its own device list; revoking here would not reach it.
+        if !cx.has_global::<Self>() || Self::status(cx) == RemoteServerStatus::Standby {
             return;
         }
         cx.global::<Self>().bridge.revoke_all_devices();
@@ -410,17 +419,30 @@ fn spawn_lifecycle_event_loop(
                     ServerLifecycleEvent::Started { generation } => {
                         RemoteService::handle_server_started(generation, cx);
                     }
-                    ServerLifecycleEvent::Failed {
+                    ServerLifecycleEvent::Released {
                         generation,
                         config,
                         attempt,
-                        addr_in_use,
                     } => {
-                        RemoteService::handle_server_failed(
+                        RemoteService::handle_server_released(generation, config, attempt, cx);
+                    }
+                    ServerLifecycleEvent::Standby {
+                        generation,
+                        config,
+                        attempt,
+                        retry_after,
+                    }
+                    | ServerLifecycleEvent::Failed {
+                        generation,
+                        config,
+                        attempt,
+                        retry_after,
+                    } => {
+                        RemoteService::handle_server_waiting(
                             generation,
                             config,
-                            attempt,
-                            addr_in_use,
+                            attempt + 1,
+                            retry_after,
                             cx,
                         );
                     }
@@ -430,37 +452,43 @@ fn spawn_lifecycle_event_loop(
     })
 }
 
+/// Starts the server again after `delay` while `generation` is current and not running.
 fn spawn_bind_retry(
     generation: u64,
     server_cfg: RemoteServerConfig,
     next_attempt: usize,
+    delay: Duration,
     cx: &App,
 ) -> Task<()> {
     cx.spawn(async move |cx| {
-        cx.background_executor().timer(BIND_RETRY_DELAY).await;
+        cx.background_executor().timer(delay).await;
         cx.update(|cx| {
-            if !cx.has_global::<RemoteService>() {
-                return;
-            }
-            let tx = {
-                let svc = cx.global::<RemoteService>();
-                let still_current = svc.generation.load(Ordering::Acquire) == generation
-                    && svc.active_config.enabled
-                    && !svc.running;
-                if !still_current {
-                    return;
-                }
-                svc.lifecycle_tx.clone()
-            };
-            if let Some(tx) = tx {
-                let _ = tx.try_send(ServerLifecycleCmd::Start {
-                    generation,
-                    config: server_cfg,
-                    attempt: next_attempt,
-                });
+            if cx.has_global::<RemoteService>() {
+                send_start(generation, server_cfg, next_attempt, cx);
             }
         });
     })
+}
+
+/// Asks the lifecycle worker to start the server if `generation` is current and not running.
+fn send_start(generation: u64, config: RemoteServerConfig, attempt: usize, cx: &App) {
+    let tx = {
+        let svc = cx.global::<RemoteService>();
+        let still_current = svc.generation.load(Ordering::Acquire) == generation
+            && svc.active_config.enabled
+            && !svc.running;
+        if !still_current {
+            return;
+        }
+        svc.lifecycle_tx.clone()
+    };
+    if let Some(tx) = tx {
+        let _ = tx.try_send(ServerLifecycleCmd::Start {
+            generation,
+            config,
+            attempt,
+        });
+    }
 }
 
 fn spawn_sync_loop(cx: &App) -> Task<()> {

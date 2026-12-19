@@ -127,7 +127,11 @@ impl CresoWorkspace {
             &["devices", "revoke", "token", "security"],
         );
         paired.row("Paired devices", &["revoke", "disconnect"], |_| {
-            render_remote_devices_card(&devices, cx)
+            render_remote_devices_card(
+                &devices,
+                matches!(status, creso_remote::RemoteServerStatus::Standby),
+                cx,
+            )
         });
 
         settings_page([

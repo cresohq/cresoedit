@@ -84,6 +84,20 @@ impl Default for PersistedDeviceStore {
     }
 }
 
+fn read_devices(store_path: &Path) -> Vec<PairedDevice> {
+    fs::read_to_string(store_path)
+        .ok()
+        .and_then(|raw| parse_devices(&raw))
+        .unwrap_or_default()
+}
+
+fn parse_devices(raw: &str) -> Option<Vec<PairedDevice>> {
+    serde_json::from_str::<PersistedDeviceStore>(raw)
+        .ok()
+        .filter(|store| store.schema_version == DEVICE_STORE_SCHEMA_VERSION)
+        .map(|store| store.devices)
+}
+
 /// Active short-lived one-time pairing challenge.
 #[derive(Debug, Clone)]
 pub struct ActivePairing {
@@ -146,17 +160,29 @@ impl AuthManager {
     /// Loads paired devices from `store_path`, falling back to an empty registry if missing.
     #[must_use]
     pub fn load_or_empty(store_path: PathBuf) -> Self {
-        let devices = fs::read_to_string(&store_path)
-            .ok()
-            .and_then(|raw| serde_json::from_str::<PersistedDeviceStore>(&raw).ok())
-            .filter(|store| store.schema_version == DEVICE_STORE_SCHEMA_VERSION)
-            .map_or_default(|store| store.devices);
-
+        let devices = read_devices(&store_path);
         Self {
             store_path,
             devices,
             active_pairing: None,
             rate_limit: HashMap::new(),
+        }
+    }
+
+    /// Reloads the paired devices from disk, picking up devices another CresoEdit process
+    /// paired or revoked meanwhile. Keeps the active pairing challenge, and keeps the devices in
+    /// memory when the file exists but cannot be read or understood.
+    pub fn reload_devices(&mut self) {
+        match fs::read_to_string(&self.store_path) {
+            Ok(raw) => {
+                if let Some(devices) = parse_devices(&raw) {
+                    self.devices = devices;
+                } else {
+                    warn!("Paired remote devices unreadable; keeping the known devices");
+                }
+            }
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => self.devices.clear(),
+            Err(err) => warn!(?err, "Could not reload paired remote devices"),
         }
     }
 

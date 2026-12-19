@@ -10,6 +10,7 @@ mod auth;
 mod error;
 mod firewall;
 mod git_dto;
+mod handover;
 mod host_name;
 mod pilot;
 mod protocol;
@@ -28,6 +29,11 @@ pub use firewall::{
     FirewallPortStatus, LinuxFirewallHint, LinuxFirewallKind, detect_linux_firewall_hint,
 };
 pub use git_dto::{git_dirty_count, git_overview_from_summary};
+pub use handover::{
+    Claim, FOREIGN_PORT_RETRY_DELAY, HandoverPaths, MAX_QUICK_BIND_RETRIES, MAX_UNWATCHED_RETRIES,
+    QUICK_BIND_RETRY_DELAY, ServerLease, Standby, UNWATCHED_RETRY_DELAY, Waiter, bind_retry_delay,
+    claim, standby_retry_delay,
+};
 pub use pilot::{
     HINT_ISSUE_DONE, HINT_NO_PROVIDER, ManualTestDto, PilotControl, PilotCurrentDto,
     PilotQueueItemDto, PilotResultDto, PilotRunSource, PilotRunState, PilotSource, PilotStatusDto,

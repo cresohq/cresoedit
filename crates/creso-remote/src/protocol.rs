@@ -55,6 +55,8 @@ pub enum RemoteServerStatus {
         /// Number of currently active WebSocket clients.
         connected_clients: usize,
     },
+    /// Another CresoEdit process serves the configured port; this one takes over when it quits.
+    Standby,
     /// Server failed to start (e.g. port already bound by another process).
     Failed(String),
 }
