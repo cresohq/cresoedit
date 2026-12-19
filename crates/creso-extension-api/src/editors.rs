@@ -318,19 +318,19 @@ impl CellText {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Style {
     /// Bold text.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub bold: bool,
     /// Italic text.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub italic: bool,
     /// Underlined text.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub underline: bool,
     /// Text color.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<Tone>,
     /// Background color.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub background: Option<Tone>,
 }
 

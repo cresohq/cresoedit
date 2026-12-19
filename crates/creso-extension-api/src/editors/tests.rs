@@ -115,9 +115,15 @@ fn messages_keep_their_wire_format() -> Result<(), serde_json::Error> {
             ..Style::default()
         },
     };
+    // Only the set parts of a style go over the wire: grids send thousands of styled cells.
     assert_eq!(
-        serde_json::to_value(styled)?.pointer("/style/color"),
-        Some(&serde_json::json!("accent"))
+        serde_json::to_value(&styled)?,
+        json!({"text": "x", "style": {"color": "accent"}})
     );
+    let full: CellText = serde_json::from_value(json!({"text": "x", "style": {
+        "bold": false, "italic": false, "underline": false,
+        "color": "accent", "background": null
+    }}))?;
+    assert_eq!(full, styled);
     Ok(())
 }

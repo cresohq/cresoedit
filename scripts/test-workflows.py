@@ -325,5 +325,39 @@ class AppReleaseTests(unittest.TestCase):
                 self.assertIn("actions/attest-build-provenance@", job_block(text, job))
 
 
+class ArchiveTestTests(unittest.TestCase):
+    """First-party extension packages are loaded by the ignored archive tests before publishing."""
+
+    ROOT = WORKFLOWS.parent.parent
+    SOURCES = {
+        "CRESO_COLOR_PICKER_ZIP": ROOT / "crates/creso-extensions/src/addons/tests.rs",
+        "CRESO_ADDON_DIR": ROOT / "crates/creso-ui/src/language_addons/tests.rs",
+    }
+
+    def test_packages_are_tested_after_building_and_before_upload(self):
+        text = EXTENSION_RELEASE.read_text()
+        build = text.index("- name: Build or migrate extension packages")
+        check = text.index("- name: Test the packaged archives")
+        upload = text.index("uses: actions/upload-artifact@")
+        self.assertLess(build, check)
+        self.assertLess(check, upload)
+        self.assertIn("if: inputs.submission == ''", step_block(text, "Test the packaged archives"))
+
+    def test_every_archive_test_runs_and_the_filters_match(self):
+        lines = step_block(EXTENSION_RELEASE.read_text(), "Test the packaged archives").splitlines()
+        for variable, source in self.SOURCES.items():
+            with self.subTest(variable=variable):
+                # `VARIABLE=… \` sets the variable for the `cargo test` on the next line.
+                at = next(i for i, line in enumerate(lines) if f"{variable}=" in line)
+                command = lines[at + 1].strip()
+                self.assertTrue(command.startswith("cargo test --locked"), command)
+                filters = command.split(" -- --ignored ", 1)[1].split()
+                # libtest runs every test whose name contains one of the filters.
+                tests = re.findall(rf'#\[ignore = "[^"]*{variable}[^"]*"\]\s*fn (\w+)', source.read_text())
+                self.assertTrue(tests)
+                for test in tests:
+                    self.assertTrue(any(name in test for name in filters), f"{test} is not run")
+
+
 if __name__ == "__main__":
     unittest.main()

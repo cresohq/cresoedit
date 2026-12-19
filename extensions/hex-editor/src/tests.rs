@@ -366,3 +366,23 @@ fn drag_selects_across_rows_and_page_down_uses_viewport() -> Result {
     assert!(effect.message.is_some());
     Ok(())
 }
+
+#[test]
+fn pages_are_answered_as_compact_encoded_json() -> Result {
+    let dir = tempfile::tempdir()?;
+    let (_, doc) = file(dir.path(), &[0; 64])?;
+    let rows = creso_extension_api::editors::Rows {
+        rows: doc.rows(0, 4)?,
+    };
+    let creso_extension_api::session::Reply::Encoded(json) = crate::reply(&rows) else {
+        return Err("expected an encoded reply".into());
+    };
+    let read: creso_extension_api::editors::Rows = serde_json::from_str(json.get())?;
+    assert_eq!(read, rows);
+    // A dimmed zero byte carries only its color, not every style field.
+    assert!(
+        json.get()
+            .contains(r#"{"text":"00","style":{"color":"muted"}}"#)
+    );
+    Ok(())
+}
