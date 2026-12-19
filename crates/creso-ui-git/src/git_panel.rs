@@ -4,6 +4,7 @@ mod changes;
 mod commit;
 pub mod diff_header;
 pub mod diff_view;
+pub mod force_push;
 mod header;
 mod history;
 pub mod host;

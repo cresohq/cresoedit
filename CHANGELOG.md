@@ -21,6 +21,7 @@ announcement start with these bullets.
 
 ### Fixes
 
+- The Git panel's overflow menu only offers a force push when **Allow Force Push** is checked in its settings section (off by default, `git.allow_force_push`). The item now names what it runs: **Push (Force with Lease)**, or **Push (Force)** when `git.use_force_push_with_lease` is off, and a plain force push asks for confirmation first.
 - On Linux, Settings → Remote no longer hides the firewalld hint when the Remote Companion port appears in the zone file only inside an XML comment or a rich rule; only an active port entry of the zone counts as open.
 - Switching the keymap preset between Default and Emacs now updates the shortcut hints right away, for example the hint line in an empty editor and "Press … to show or hide the sidebar" in Settings, instead of still showing the keys of the previous preset.
 - On Linux with the macOS-style Super shortcuts, a cursor key such as **Alt+Left** (Move to Previous Word) that you removed and then reset in the keyboard shortcuts settings works again right away, instead of only after a restart.
