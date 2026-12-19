@@ -69,20 +69,33 @@ impl GitRepo {
     ///
     /// When `allow_if_pushed` is `false` and the tip commit is already on the upstream
     /// (`ahead == 0` with an upstream configured), returns [`GitError::CommitAlreadyPushed`].
+    /// With `allow_if_pushed`, the commit is only removed locally: it stays on the remote, and
+    /// the branch ends up one commit behind its upstream.
     ///
     /// # Errors
     ///
-    /// Returns [`GitError`] when undo is refused or `git reset` fails.
+    /// Returns [`GitError::NothingToUndo`] without commits, [`GitError::CannotUndoRootCommit`]
+    /// for the repository's first commit, or another [`GitError`] when undo is refused or
+    /// `git reset` fails.
     pub fn undo_last_commit(&self, allow_if_pushed: bool) -> Result<String, GitError> {
         let message = self.head_commit_message()?;
-        if !allow_if_pushed {
-            let summary = self.status()?;
-            if summary.upstream.is_some() && summary.ahead == 0 {
-                return Err(GitError::CommitAlreadyPushed);
-            }
+        if !allow_if_pushed && self.status()?.head_is_pushed() {
+            return Err(GitError::CommitAlreadyPushed);
+        }
+        if !self.head_has_parent()? {
+            return Err(GitError::CannotUndoRootCommit);
         }
         self.run_git(&["reset", "--soft", "HEAD~1"])?;
         Ok(message)
+    }
+
+    /// `true` when `HEAD` has a parent commit (it is not the repository's root commit).
+    fn head_has_parent(&self) -> Result<bool, GitError> {
+        match self.run_git(&["rev-parse", "--verify", "--quiet", "HEAD^"]) {
+            Ok(_) => Ok(true),
+            Err(GitError::CommandFailed { .. }) => Ok(false),
+            Err(other) => Err(other),
+        }
     }
 
     /// Reads the effective commit identity (`user.name` / `user.email`) for this repo.
@@ -184,11 +197,8 @@ impl GitRepo {
     ///
     /// Returns [`GitError`] when amend is refused or fails.
     pub fn amend(&self, message: Option<&str>, allow_if_pushed: bool) -> Result<String, GitError> {
-        if !allow_if_pushed {
-            let summary = self.status()?;
-            if summary.upstream.is_some() && summary.ahead == 0 {
-                return Err(GitError::CommitAlreadyPushedAmend);
-            }
+        if !allow_if_pushed && self.status()?.head_is_pushed() {
+            return Err(GitError::CommitAlreadyPushedAmend);
         }
         let stdout = match message.map(str::trim).filter(|m| !m.is_empty()) {
             Some(msg) => self.run_git(&["commit", "--amend", "-m", msg])?,
@@ -242,38 +252,4 @@ fn read_git_config(
 }
 
 #[cfg(test)]
-mod tests {
-    use std::error::Error;
-    use std::fs;
-
-    use tempfile::tempdir;
-
-    use super::global_identity_with_file;
-
-    #[test]
-    fn reads_global_identity_from_config_file() -> Result<(), Box<dyn Error>> {
-        let dir = tempdir()?;
-        let cfg = dir.path().join("gitconfig");
-        fs::write(
-            &cfg,
-            "[user]\n\tname = Ada Lovelace\n\temail = ada@example.com\n",
-        )?;
-        let identity = global_identity_with_file(Some(&cfg))?;
-        assert_eq!(identity.name, "Ada Lovelace");
-        assert_eq!(identity.email, "ada@example.com");
-        assert!(identity.is_complete());
-        Ok(())
-    }
-
-    #[test]
-    fn missing_keys_yield_empty_identity() -> Result<(), Box<dyn Error>> {
-        let dir = tempdir()?;
-        let cfg = dir.path().join("empty.gitconfig");
-        fs::write(&cfg, "")?;
-        let identity = global_identity_with_file(Some(&cfg))?;
-        assert_eq!(identity.name, "");
-        assert_eq!(identity.email, "");
-        assert!(!identity.is_complete());
-        Ok(())
-    }
-}
+mod tests;
