@@ -108,16 +108,17 @@ impl ProviderId {
             Self::Antigravity => "curl -fsSL https://antigravity.google/cli/install.sh | bash",
             Self::Codex => "curl -fsSL https://chatgpt.com/codex/install.sh | sh",
             Self::Cursor => "curl -fsS https://cursor.com/install | bash",
-            Self::Claude => {
-                "https://github.com/agentclientprotocol/claude-agent-acp/releases/latest"
-            }
+            // The in-app installer downloads this pinned release and checks its SHA-256.
+            Self::Claude => crate::cli_manager::claude_acp_release_page!(),
             Self::OpenCode => {
                 "bash -o pipefail -c 'curl -fsSL https://opencode.ai/v2/install | bash -s -- --no-modify-path'"
             }
             Self::Pi => {
                 r#"npm install -g --prefix "$HOME/.npm-global" @earendil-works/pi-coding-agent pi-acp"#
             }
-            Self::Copilot => "curl -fsSL https://gh.io/copilot-install | bash",
+            Self::Copilot => {
+                "curl -fsSL https://raw.githubusercontent.com/github/copilot-cli/refs/heads/main/install.sh | bash"
+            }
             Self::Qwen => {
                 "curl -fsSL https://qwen-code-assets.oss-cn-hangzhou.aliyuncs.com/installation/install-qwen-standalone.sh | bash"
             }

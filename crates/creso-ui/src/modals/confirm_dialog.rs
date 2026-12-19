@@ -52,6 +52,7 @@ pub(crate) struct ConfirmDialog {
     id: &'static str,
     title: SharedString,
     detail: Option<SharedString>,
+    code: Option<SharedString>,
     choices: Vec<Choice>,
 }
 
@@ -62,6 +63,7 @@ impl ConfirmDialog {
             id,
             title: title.into(),
             detail: None,
+            code: None,
             choices: Vec::new(),
         }
     }
@@ -70,6 +72,13 @@ impl ConfirmDialog {
     #[must_use]
     pub(crate) fn detail(mut self, detail: impl Into<SharedString>) -> Self {
         self.detail = Some(detail.into());
+        self
+    }
+
+    /// A verbatim block (a command, a URL) shown in the monospace font under the detail text.
+    #[must_use]
+    pub(crate) fn code(mut self, code: impl Into<SharedString>) -> Self {
+        self.code = Some(code.into());
         self
     }
 
@@ -147,6 +156,7 @@ impl ConfirmDialog {
                 })
                 .on_close(move |_, _, _| dismissed.dismiss())
                 .children(spec.detail.as_ref().map(|detail| render_detail(detail, cx)))
+                .children(spec.code.as_ref().map(|code| render_code(code, cx)))
                 .when_options(spec.has_options(), |dialog| {
                     dialog.child(render_options(&spec, &reply, window, cx))
                 })
@@ -214,6 +224,20 @@ fn render_detail(detail: &str, cx: &App) -> AnyElement {
                     .map(|line| div().child(SharedString::from(line.to_owned()))),
             )
         }))
+        .into_any_element()
+}
+
+fn render_code(code: &SharedString, cx: &App) -> AnyElement {
+    div()
+        .w_full()
+        .px_2()
+        .py_1p5()
+        .rounded(cx.theme().radius)
+        .bg(cx.theme().secondary)
+        .font_family(cx.theme().mono_font_family.clone())
+        .text_xs()
+        .text_color(cx.theme().foreground)
+        .child(code.clone())
         .into_any_element()
 }
 

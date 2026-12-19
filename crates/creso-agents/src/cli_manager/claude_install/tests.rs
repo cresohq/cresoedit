@@ -9,31 +9,82 @@ use std::process::Command;
 
 #[cfg(unix)]
 use super::install_from_archive;
-use super::release_asset_name;
+use super::release::{CLAUDE_ACP_RELEASE_PAGE, CLAUDE_ACP_VERSION, release_asset};
 
 #[test]
-fn maps_supported_targets_to_release_archives() {
+fn maps_supported_targets_to_pinned_release_archives() {
+    let name = |os, arch, musl| release_asset(os, arch, musl).map(|asset| asset.name);
     assert_eq!(
-        release_asset_name("macos", "aarch64", false),
+        name("macos", "aarch64", false),
         Some("claude-agent-acp-darwin-arm64.zip")
     );
     assert_eq!(
-        release_asset_name("macos", "x86_64", false),
+        name("macos", "x86_64", false),
         Some("claude-agent-acp-darwin-x64.zip")
     );
     assert_eq!(
-        release_asset_name("linux", "x86_64", false),
+        name("linux", "x86_64", false),
         Some("claude-agent-acp-linux-x64.tar.gz")
     );
     assert_eq!(
-        release_asset_name("linux", "x86_64", true),
+        name("linux", "x86_64", true),
         Some("claude-agent-acp-linux-x64-musl.tar.gz")
     );
     assert_eq!(
-        release_asset_name("linux", "aarch64", false),
+        name("linux", "aarch64", false),
         Some("claude-agent-acp-linux-arm64.tar.gz")
     );
-    assert_eq!(release_asset_name("freebsd", "x86_64", false), None);
+    assert_eq!(
+        name("linux", "aarch64", true),
+        Some("claude-agent-acp-linux-arm64-musl.tar.gz")
+    );
+    assert_eq!(name("freebsd", "x86_64", false), None);
+}
+
+#[test]
+fn every_pinned_asset_has_a_distinct_sha256_and_a_versioned_url() -> Result<(), String> {
+    let targets = [
+        ("macos", "aarch64", false),
+        ("macos", "x86_64", false),
+        ("linux", "x86_64", false),
+        ("linux", "x86_64", true),
+        ("linux", "aarch64", false),
+        ("linux", "aarch64", true),
+    ];
+    let mut hashes = std::collections::BTreeSet::new();
+    for (os, arch, musl) in targets {
+        let asset = release_asset(os, arch, musl)
+            .ok_or_else(|| format!("no pinned asset for {os}/{arch}"))?;
+        assert_eq!(asset.sha256.len(), 64, "{}", asset.name);
+        assert!(
+            asset
+                .sha256
+                .chars()
+                .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()),
+            "{}",
+            asset.name
+        );
+        assert!(
+            hashes.insert(asset.sha256),
+            "duplicate hash for {}",
+            asset.name
+        );
+        assert_eq!(
+            asset.url(),
+            format!(
+                "https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v{CLAUDE_ACP_VERSION}/{}",
+                asset.name
+            )
+        );
+        assert!(!asset.url().contains("latest"));
+    }
+    assert_eq!(
+        CLAUDE_ACP_RELEASE_PAGE,
+        format!(
+            "https://github.com/agentclientprotocol/claude-agent-acp/releases/tag/v{CLAUDE_ACP_VERSION}"
+        )
+    );
+    Ok(())
 }
 
 #[cfg(unix)]

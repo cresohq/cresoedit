@@ -8,8 +8,9 @@ use std::time::Duration;
 use serde::Deserialize;
 use tracing::debug;
 
+use super::claude_install::release::CLAUDE_ACP_VERSION;
 use super::run_probe_command;
-use crate::{CliStatus, ProviderId};
+use crate::{CliStatus, InstallMethod, ProviderId};
 
 /// Maximum time allowed for remote latest-version lookups.
 const UPDATE_CHECK_TIMEOUT: Duration = Duration::from_secs(8);
@@ -41,9 +42,15 @@ pub(super) fn enrich_update_availability(status: &mut CliStatus) {
         ProviderId::Cursor => probe_cursor_update(binary),
         ProviderId::Antigravity => probe_antigravity_update(status.version.as_deref()),
         ProviderId::Codex => probe_codex_update(status.version.as_deref()),
-        ProviderId::Claude => {
+        // The standalone installer only installs the pinned, hash-checked release, so only
+        // npm installs are compared with the registry.
+        ProviderId::Claude if status.install_method == Some(InstallMethod::Npm) => {
             probe_npm_adapter_update(CLAUDE_ACP_LATEST_URL, status.version.as_deref())
         }
+        ProviderId::Claude => Ok(finish_remote_update_check(
+            status.version.as_deref(),
+            String::from(CLAUDE_ACP_VERSION),
+        )),
         ProviderId::Pi => probe_npm_adapter_update(PI_ACP_LATEST_URL, status.version.as_deref()),
         ProviderId::Copilot => {
             probe_npm_adapter_update(COPILOT_LATEST_URL, status.version.as_deref())
@@ -319,5 +326,32 @@ mod tests {
         assert_eq!(about.latest_status.as_deref(), Some("update_available"));
         assert_eq!(about.latest_version.as_deref(), Some("2026.11.28-abcdef0"));
         Ok(())
+    }
+
+    #[test]
+    fn standalone_claude_compares_with_the_pinned_release_offline() {
+        use crate::{CliStatus, InstallMethod, ProviderId};
+
+        let status = |version: &str| CliStatus {
+            provider: ProviderId::Claude,
+            binary_path: Some(std::path::PathBuf::from("/nonexistent/claude-agent-acp")),
+            version: Some(version.to_owned()),
+            latest_version: None,
+            update_available: None,
+            install_method: Some(InstallMethod::Standalone),
+            healthy: true,
+            detail: None,
+        };
+        let mut old = status("0.1.0");
+        super::enrich_update_availability(&mut old);
+        assert_eq!(
+            old.latest_version.as_deref(),
+            Some(super::CLAUDE_ACP_VERSION)
+        );
+        assert_eq!(old.update_available, Some(true));
+
+        let mut pinned = status(super::CLAUDE_ACP_VERSION);
+        super::enrich_update_availability(&mut pinned);
+        assert_eq!(pinned.update_available, Some(false));
     }
 }
