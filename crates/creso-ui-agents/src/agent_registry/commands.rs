@@ -372,6 +372,7 @@ impl AgentRegistry {
             } else {
                 prompt.to_owned()
             };
+            let wire_prompt = s.background.prompt_with_cancelled_note(wire_prompt);
             if let Some(target) = &s.target {
                 target.map_attachments(&canonical_cwd, &mut wire_attachments);
             }
@@ -383,6 +384,7 @@ impl AgentRegistry {
             }
             let cleared_usage_limit = s.usage_limit_continue.take().is_some();
             s.needs_history_handoff = false;
+            s.background.forget_cancelled_note();
             s.push_message(
                 ChatMessageRole::User,
                 prompt.to_owned(),

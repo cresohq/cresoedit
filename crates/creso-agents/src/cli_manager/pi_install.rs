@@ -15,6 +15,7 @@ use async_channel::Sender;
 use serde::Deserialize;
 
 use super::claude_install::publish::{StagedInstall, publish_staged_install, set_executable};
+use super::download_verify::{verify_file_or_delete, verify_sri_sha512};
 use super::{detect_cli_after_task, is_executable_file};
 use crate::{CliTaskEvent, ProviderId};
 
@@ -105,6 +106,9 @@ struct PackageVersion {
 #[derive(Deserialize)]
 struct PackageDist {
     tarball: String,
+    /// Subresource Integrity string of the tarball (`sha512-…`).
+    #[serde(default)]
+    integrity: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -303,6 +307,10 @@ fn run_standalone_install(tx: &Sender<CliTaskEvent>) -> Result<(), String> {
         emit_log(tx, format!("Downloading {name}@{version}…"));
         let tgz_path = staging.path().join(format!("pkg-{}.tgz", visited.len()));
         download_tarball(&dl_agent, &pkg.dist.tarball, &tgz_path)?;
+        verify_file_or_delete(&tgz_path, |file| {
+            verify_sri_sha512(file, pkg.dist.integrity.as_deref())
+        })
+        .map_err(|err| format!("{name}@{version}: {err}"))?;
         let dest = if name == "pi-acp" {
             app_dir.clone()
         } else {

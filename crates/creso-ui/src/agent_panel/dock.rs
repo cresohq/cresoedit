@@ -20,6 +20,7 @@ use gpui_kit::{
 
 use crate::agent_panel::AgentSessionState;
 use crate::agent_panel::tab_strip::ChatTabStripView;
+use crate::agent_panel::tab_strip::tab_box::TabBox;
 use crate::agent_registry::SharedCliState;
 use crate::split_view::{DraggedEditorTab, DraggedSidebarFiles};
 use crate::window_chrome::{has_traffic_lights, left_panel_drag_strip};
@@ -301,6 +302,8 @@ impl AgentPanelView {
             self.state.config.tooltip_title_chars,
         );
         let (bg, border) = super::fullscreen_rail::row_colors(is_active, selected, theme);
+        // Same outer width in both states, so switching chats never re-wraps the strip.
+        let tab_box = TabBox::new(is_active);
 
         div()
             .id((tab_id, local_id))
@@ -309,13 +312,13 @@ impl AgentPanelView {
             .gap_1p5()
             .when(full_width, |tab| tab.min_w_0().max_w_full().w_full())
             .when(!full_width, Styled::flex_shrink_0)
-            .pl_1p5()
-            .pr_0p5()
             .py_0p5()
             .rounded_sm()
             .border_1()
-            .when(is_active, Styled::border_l_4)
-            .when(!is_active, Styled::pl_2p5)
+            .border_l(px(tab_box.border_left))
+            .border_r(px(tab_box.border_right))
+            .pl(px(tab_box.padding_left))
+            .pr(px(tab_box.padding_right))
             .border_color(border)
             .bg(bg)
             // Slightly under text_xs (0.75rem); still scales with UI zoom.
@@ -415,7 +418,7 @@ impl AgentPanelView {
                         if installed {
                             this.spawn_agent_session(provider, window, cx);
                         } else {
-                            this.install_agent_cli(provider, cx);
+                            this.install_agent_cli(provider, window, cx);
                         }
                     }))
                     .child(
@@ -558,8 +561,8 @@ impl AgentPanelView {
                         Button::new(("onboard-install-btn", provider as usize))
                             .xsmall()
                             .label(if running { "Installing…" } else { "Install" })
-                            .on_click(self.workspace_listener(move |this, _, _, cx| {
-                                this.install_agent_cli(provider, cx);
+                            .on_click(self.workspace_listener(move |this, _, window, cx| {
+                                this.install_agent_cli(provider, window, cx);
                             })),
                     ),
             )
@@ -567,7 +570,7 @@ impl AgentPanelView {
                 div()
                     .text_xs()
                     .text_color(muted)
-                    .child(provider.install_shell_command()),
+                    .child(creso_agents::install_preview(provider).command),
             );
 
         if let Some(t) = task

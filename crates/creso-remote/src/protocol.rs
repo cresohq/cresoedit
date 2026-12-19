@@ -575,6 +575,13 @@ pub enum RemoteCommand {
         /// Agent-assigned task ID.
         task_id: String,
     },
+    /// Cancel the wake-up the chat's agent scheduled for itself.
+    CancelWakeup {
+        /// Target workspace ID.
+        workspace_id: String,
+        /// Target chat ID.
+        chat_id: String,
+    },
     /// Cancel a pending automatic `continue` scheduled after a usage limit reset.
     CancelUsageLimitContinue {
         /// Target workspace ID.

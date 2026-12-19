@@ -32,6 +32,7 @@ fn sample_chat(id: &str, title: &str, cwd: &Path, archived: bool) -> StoredChat 
         usage: UsageSnapshot::default(),
         archived,
         needs_history_handoff: false,
+        cancelled_wakeup_secs: None,
         queue: StoredPromptQueue::default(),
         updated_at_secs: 0,
         opened_at_ms: 0,

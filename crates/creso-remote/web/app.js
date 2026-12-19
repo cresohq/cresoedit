@@ -2100,7 +2100,7 @@ function refreshQueueSlot(chat) {
   if (slot) fillQueueSlot(slot, chat.detail);
 }
 
-/** Stop and refresh actions of the background strip for the open chat. */
+/** Stop, cancel, and refresh actions of the background strip for the open chat. */
 function backgroundActions() {
   const chat = state.openChat;
   const refresh = () => {
@@ -2116,7 +2116,16 @@ function backgroundActions() {
       return false;
     }
   };
-  const actions = { refresh, stop };
+  const cancelWakeup = async () => {
+    try {
+      await api.cancelWakeup(chat.workspaceId, chat.chatId);
+      return true;
+    } catch (err) {
+      showToast(err.message, "error");
+      return false;
+    }
+  };
+  const actions = { refresh, stop, cancelWakeup };
   return actions;
 }
 
