@@ -1,6 +1,5 @@
 //! Live native PTY terminal session backed by `portable-pty` and a background reader thread.
 
-use std::ffi::OsStr;
 use std::fmt;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -12,19 +11,17 @@ use std::time::Duration;
 use portable_pty::{Child, ChildKiller, CommandBuilder, MasterPty, PtySize, native_pty_system};
 use tracing::{debug, warn};
 
-use crate::command::{CommandSpec, TerminalExit, is_login_shell, shell_command_args};
+use crate::command::TerminalExit;
 use crate::emulator::{MIN_COLS, MIN_ROWS, TerminalEmulator};
 use crate::error::TerminalError;
 use crate::paste::encode_paste;
-use crate::remote::{self, RemoteRun};
 use crate::search::TerminalText;
 use crate::snapshot::TerminalSnapshot;
 
+mod launch;
 mod replies;
 use replies::{ReplyDispatcher, WeakWriter};
 
-/// Default number of scrollback lines retained by a live terminal session.
-const DEFAULT_SCROLLBACK_LEN: usize = 5_000;
 /// Chunk size for background PTY reads.
 const READ_BUFFER_SIZE: usize = 4_096;
 /// How often the exit watcher polls a running command for its exit status.
@@ -69,110 +66,13 @@ impl fmt::Debug for TerminalSession {
 }
 
 impl TerminalSession {
-    /// Spawns a new interactive shell inside a native PTY.
-    ///
-    /// `rows` and `cols` are clamped to at least `2x10`. If `cwd` is `Some(dir)` and `dir`
-    /// exists as a directory, the shell starts in that directory.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`TerminalError::PtyOpen`] if the OS PTY cannot be opened or cloned, or
-    /// [`TerminalError::SpawnShell`] if the shell process or reader thread fails to start.
-    pub fn spawn(cwd: Option<&Path>, rows: u16, cols: u16) -> Result<Self, TerminalError> {
-        Self::spawn_with_env(cwd, rows, cols, &[])
-    }
-
-    /// Like [`Self::spawn`], with extra environment variables for the shell (for example the
-    /// project's active environment). They override inherited variables of the same name.
-    ///
-    /// # Errors
-    ///
-    /// Same as [`Self::spawn`].
-    pub fn spawn_with_env(
-        cwd: Option<&Path>,
-        rows: u16,
-        cols: u16,
-        env: &[(String, String)],
-    ) -> Result<Self, TerminalError> {
-        if let Some(cmd) = remote::command_for(cwd, RemoteRun::Shell, env)? {
-            return Self::spawn_remote(cmd, cwd, rows, cols, false);
-        }
-        let shell = resolve_shell();
-        let mut cmd = CommandBuilder::new(&shell);
-        if cfg!(unix) && is_login_shell(&shell) {
-            cmd.arg("-l");
-        }
-        for (key, value) in env {
-            cmd.env(key, value);
-        }
-        Self::spawn_with(cmd, cwd, rows, cols, false)
-    }
-
-    /// Runs one command line through the user's shell inside a native PTY.
-    ///
-    /// The session ends when the command exits; [`Self::exit_status`] then reports how it
-    /// ended and a dimmed `[Task exited with code N]` line is appended to the output.
-    ///
-    /// # Errors
-    ///
-    /// Same as [`Self::spawn`].
-    pub fn spawn_command(
-        cwd: Option<&Path>,
-        rows: u16,
-        cols: u16,
-        spec: &CommandSpec,
-    ) -> Result<Self, TerminalError> {
-        if let Some(cmd) = remote::command_for(cwd, RemoteRun::Command(&spec.command), &spec.env)? {
-            return Self::spawn_remote(cmd, cwd, rows, cols, true);
-        }
-        let shell = resolve_shell();
-        let mut cmd = CommandBuilder::new(&shell);
-        cmd.args(shell_command_args(&shell, &spec.command));
-        for (key, value) in &spec.env {
-            cmd.env(key, value);
-        }
-        Self::spawn_with(cmd, cwd, rows, cols, true)
-    }
-
-    /// Runs `program` with `args` directly (not through the user's shell) inside a native PTY.
-    ///
-    /// Meant for helper programs such as a `tail` that follows a file. Unlike
-    /// [`Self::spawn_command`], no exit line is appended: the session simply ends when the
-    /// program closes the terminal. `program` is looked up on `PATH`.
-    ///
-    /// # Errors
-    ///
-    /// Same as [`Self::spawn`].
-    pub fn spawn_program<S: AsRef<OsStr>>(
-        program: &str,
-        args: &[S],
-        rows: u16,
-        cols: u16,
-    ) -> Result<Self, TerminalError> {
-        let mut cmd = CommandBuilder::new(program);
-        cmd.args(args);
-        Self::spawn_with(cmd, None, rows, cols, false)
-    }
-
-    /// Starts an `ssh` terminal for a remote folder and remembers that folder as its cwd.
-    fn spawn_remote(
-        cmd: CommandBuilder,
-        cwd: Option<&Path>,
-        rows: u16,
-        cols: u16,
-        report_exit: bool,
-    ) -> Result<Self, TerminalError> {
-        let mut session = Self::spawn_with(cmd, None, rows, cols, report_exit)?;
-        session.cwd = cwd.map(Path::to_path_buf);
-        Ok(session)
-    }
-
     fn spawn_with(
         mut cmd: CommandBuilder,
         cwd: Option<&Path>,
         rows: u16,
         cols: u16,
         report_exit: bool,
+        scrollback: usize,
     ) -> Result<Self, TerminalError> {
         let rows = rows.max(MIN_ROWS);
         let cols = cols.max(MIN_COLS);
@@ -226,7 +126,7 @@ impl TerminalSession {
         let emulator = Arc::new(Mutex::new(TerminalEmulator::new(
             rows,
             cols,
-            DEFAULT_SCROLLBACK_LEN,
+            scrollback.min(creso_core::config::TerminalSettings::MAX_SCROLLBACK),
         )));
         let alive = Arc::new(AtomicBool::new(true));
         let revision = Arc::new(AtomicU64::new(1));

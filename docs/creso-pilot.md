@@ -11,12 +11,12 @@ Both are free when you do not use them. Nothing runs until you open the view, an
 
 Everything goes through the [GitHub CLI](https://cli.github.com) (`gh`). CresoEdit has no GitHub API client of its own.
 
-- **Settings → Agents → GitHub** shows whether `gh` is installed and signed in.
+- **Settings → Git & GitHub** shows whether `gh` is installed and signed in.
 - **Install…** runs `brew install gh` in the built-in terminal. Without Homebrew it opens the download page.
 - **Sign in…** runs `gh auth login` in the built-in terminal. Follow the prompts there, then press **Check**.
 - The project must be a Git clone of a GitHub repository with `origin` pointing at GitHub.
 
-For the Pilot and for agent reviews you also need at least one agent CLI (Codex, Claude Code, Cursor, …). Install it under **Settings → Agents**.
+For the Pilot and for agent reviews you also need at least one agent CLI (Codex, Claude Code, Cursor, …). Install it under **Settings → Providers**.
 
 ## Pull requests
 
@@ -40,7 +40,7 @@ Error messages have a **Copy** button.
 
 **Review with agent ▾** opens a normal agent chat named "Review PR #N". Codex runs its built-in `/review`; other agents get a review prompt that tells them to read the PR with `gh pr view` / `gh pr diff` and not to change anything.
 
-When the agent's turn ends, its findings are posted to the pull request as one review comment. The comment starts with "🤖 Agent review" and names the agent, so nobody mistakes it for a person's review. Turn this off under **Settings → Agents → GitHub → Post agent reviews to GitHub**; the findings then stay in the chat.
+When the agent's turn ends, its findings are posted to the pull request as one review comment. The comment starts with "🤖 Agent review" and names the agent, so nobody mistakes it for a person's review. Turn this off under **Settings → Git & GitHub → Post agent reviews to GitHub**; the findings then stay in the chat.
 
 Clicking **Review with agent** again for the same PR and agent reuses that chat. If the review is still running, the chat is only shown. Otherwise the agent reviews the PR again, for example after new commits, and posts again.
 
@@ -122,7 +122,7 @@ A small indicator in the sidebar shows while the Pilot runs or is paused, with t
 ### Providers and fallback
 
 Each entry in the provider list has an account, a model, a thinking level, and a **priority**:
-- **Account:** "Active account" follows the account selected for the provider under Settings → Agents; or pick a fixed profile.
+- **Account:** "Active account" follows the account selected for the provider under Settings → Providers; or pick a fixed profile.
 - **Model:** the menu lists what the provider's CLI reports, fetched automatically when the settings open.
 - **Thinking:** the thinking levels (reasoning effort) the provider's CLI reports for that model. "Default thinking" keeps the level you last used in this project's chats with that provider.
 
@@ -138,7 +138,7 @@ Each entry in the provider list has an account, a model, a thinking level, and a
 
 ### Settings
 
-All settings are per project. Open them from the Pilot view; **Settings → Agents → GitHub → Creso Pilot** also has the notification switch and the full-auto confirmation.
+All settings are per project. Open them from the Pilot view; **Settings → Git & GitHub → Creso Pilot** also has the notification switch and the full-auto confirmation.
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -255,11 +255,11 @@ Settings can only be changed on the desktop. While a Companion client is connect
 
 | Problem | What to do |
 |---|---|
-| "GitHub CLI (gh) is not installed / not signed in" | Settings → Agents → GitHub → Install… / Sign in…, then Check. |
+| "GitHub CLI (gh) is not installed / not signed in" | Settings → Git & GitHub → Install… / Sign in…, then Check. |
 | Play is disabled | Add a provider in the Pilot settings; make sure `gh` is signed in. |
 | The queue is empty | Check the pickup label, that the issues are open, and that `Depends on #N` issues are closed. |
 | An issue shows "Needs Linux" / "Needs macOS" | It carries a `platform:` label for the other system. Run the Pilot on that system, or remove the label if the issue does not need it. |
 | An issue keeps failing | Read the Pilot's comment on the issue and the run's chat, fix the issue text, and put the pickup label back. |
 | "Waiting for a provider" | All providers failed or hit their limits. Fix the sign-in or wait; **Retry now** tries immediately. |
-| The model menu says "Could not load models" | The provider's CLI did not answer; check it under Settings → Agents. You can still use "Default model". |
+| The model menu says "Could not load models" | The provider's CLI did not answer; check it under Settings → Providers. You can still use "Default model". |
 | A merge fails | Use **Fix and merge with agent**, or **Copy** the error and resolve it yourself. |

@@ -20,7 +20,7 @@ impl CresoWorkspace {
         query: &str,
         cx: &Context<'_, Self>,
     ) -> Option<Div> {
-        let mut section = SettingsSection::new("Preferences", query, &[]);
+        let mut section = SettingsSection::new("Chat", query, &["preferences"]);
         section.row(
             "Chat input font size",
             &["agent input font size", "composer"],
@@ -50,6 +50,9 @@ impl CresoWorkspace {
             ],
             |label| self.render_agent_file_mentions_setting_row(label, cx),
         );
+        let muted = cx.theme().muted_foreground;
+        let chat = section.finish(muted);
+        let mut section = SettingsSection::new("Automation", query, &["preferences"]);
         section.row(
             "Planned messages",
             &["schedule", "send later", "clock", "planned"],
@@ -83,19 +86,8 @@ impl CresoWorkspace {
             ],
             |label| routines::render_routines_setting_row(self, label, cx),
         );
-        section.row(
-            "Let agents see the editor and other agents (CresoEdit MCP server)",
-            &[
-                "mcp",
-                "cresoedit",
-                "server",
-                "active agents",
-                "editor state",
-                "diagnostics",
-                "parallel",
-            ],
-            |label| self.render_cresoedit_mcp_server_setting_row(label, cx),
-        );
+        let automation = section.finish(muted);
+        let mut section = SettingsSection::new("Models and agents", query, &["preferences"]);
         section.row(
             "Commit message agent",
             &["git commit", "generate commit message"],
@@ -111,7 +103,7 @@ impl CresoWorkspace {
             &["edit with agent", "selection", "inline", "fast model"],
             |label| self.render_inline_edit_model_setting_row(label, cx),
         );
-        section.finish(cx.theme().muted_foreground)
+        super::section::settings_page([chat, automation, section.finish(muted)])
     }
 
     fn render_planned_messages_setting_row(
@@ -462,6 +454,17 @@ impl CresoWorkspace {
             "Planned messages: Off"
         });
         cx.notify();
+    }
+
+    pub(crate) fn render_builtin_mcp(&self, query: &str, cx: &Context<'_, Self>) -> Option<Div> {
+        let mut section =
+            SettingsSection::new("Built-in server", query, &["model context protocol"]);
+        section.row(
+            "Let agents see the editor and other agents (CresoEdit MCP server)",
+            &["active agents", "editor state", "diagnostics", "parallel"],
+            |label| self.render_cresoedit_mcp_server_setting_row(label, cx),
+        );
+        section.finish(cx.theme().muted_foreground)
     }
 
     fn render_cresoedit_mcp_server_setting_row(

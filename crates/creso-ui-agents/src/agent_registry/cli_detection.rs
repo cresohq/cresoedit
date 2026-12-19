@@ -13,9 +13,9 @@ use creso_agents::{ALL_PROVIDERS, AgentProfilesConfig, ProviderId};
 /// Providers a detection request covers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum DetectionScope {
-    /// Providers enabled in Settings → Agents (agent panel, chats, Pilot, Remote Companion).
+    /// Providers enabled in Settings → Providers (agent panel, chats, Pilot, Remote Companion).
     Enabled,
-    /// Every provider, including disabled ones (Settings → Agents shows them all).
+    /// Every provider, including disabled ones (Settings → Providers shows them all).
     All,
 }
 

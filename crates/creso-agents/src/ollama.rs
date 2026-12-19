@@ -41,7 +41,7 @@ pub fn ollama_profile_id(provider: ProviderId) -> String {
     format!("{}:ollama", provider.as_str())
 }
 
-/// The Ollama setting in Settings → Agents (stored in `agents.json`).
+/// The Ollama setting in Settings → Providers (stored in `agents.json`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct OllamaSettings {

@@ -1,5 +1,5 @@
-//! Settings → Agents: the stored Claude Code API key (Set / Replace / Remove key) and the "Use API key" switch
-//! on each Claude Code account. The form is created when the Agents page (or a search showing it)
+//! Settings → Providers: the stored Claude Code API key (Set / Replace / Remove key) and the "Use API key" switch
+//! on each Claude Code account. The form is created when the Claude Code card (or a search showing it)
 //! opens and lives until Settings closes; the key is read and written off the UI thread and
 //! never shown.
 
@@ -23,7 +23,7 @@ use super::account_login::agent_settings_mut;
 use crate::modals::ActiveModal;
 use crate::workspace::CresoWorkspace;
 
-/// The provider whose API key the Agents page manages.
+/// The provider whose API key the Claude Code card manages.
 const PROVIDER: ProviderId = ProviderId::Claude;
 
 pub(crate) struct ApiKeyForm {
@@ -36,7 +36,7 @@ pub(crate) struct ApiKeyForm {
     _enter: Subscription,
 }
 
-/// Creates the form when Settings → Agents opens and reads whether a key is stored.
+/// Creates the form when the Claude Code card opens and reads whether a key is stored.
 pub(crate) fn open_settings_page(
     ws: &mut CresoWorkspace,
     window: &mut Window,
@@ -166,7 +166,7 @@ fn run_in_background(
     .detach();
 }
 
-/// The API key row of the Claude Code card while the Agents page is open.
+/// The API key row of the Claude Code card while the Claude Code card is open.
 pub(super) fn render_api_key_block(
     ws: &CresoWorkspace,
     provider: ProviderId,

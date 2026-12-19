@@ -15,6 +15,7 @@ mod capture_row;
 mod conflicts;
 mod edit;
 mod extension_rows;
+mod lookup;
 mod preset_row;
 mod recording;
 mod row;
@@ -22,6 +23,8 @@ mod search_capture;
 mod style_row;
 use conflicts::effective_shortcut_conflicts;
 use creso_core::{KeymapPreset, ShortcutStyle};
+pub(crate) use lookup::ShortcutLookup;
+pub(super) use lookup::lookup_controls;
 pub(crate) use recording::ShortcutRecording;
 use recording::{KeySlot, RecordOutcome, RecordingIntercept, ShortcutId, intercept_recording};
 use search_capture::{is_text_field_command, shortcut_matches};
@@ -73,6 +76,15 @@ impl CresoWorkspace {
         cx.intercept_keystrokes(move |event, window, cx| {
             let _ = workspace.update(cx, |this, cx| {
                 if this.capture_settings_shortcut_recording(event, window, cx) {
+                    return;
+                }
+                if let Some(ActiveModal::Settings(settings)) = &mut this.modal.active
+                    && settings.shortcut_lookup.active()
+                    && settings.focus_handle.is_rendered(window)
+                    && settings.shortcut_lookup.intercept(&event.keystroke, cx)
+                {
+                    cx.stop_propagation();
+                    cx.notify();
                     return;
                 }
                 this.capture_settings_shortcut_query(event, window, cx);
@@ -168,30 +180,60 @@ impl CresoWorkspace {
         } else {
             query
         };
-        let theme = cx.theme();
-        let muted = theme.muted_foreground;
-        let has_overrides = !self.config.keybindings.is_empty();
-        let style = KeyStyle::current();
-        let conflicts = effective_shortcut_conflicts(&self.config.keybindings, style);
+        let muted = cx.theme().muted_foreground;
+        let lookup = &settings.shortcut_lookup;
+        if matches!(lookup, ShortcutLookup::Listening) {
+            return Some(
+                div()
+                    .text_sm()
+                    .text_color(muted)
+                    .child("Press a key combination to find its actions. Esc cancels the search."),
+            );
+        }
+        let (list, any_match) = self.shortcut_list(settings, query, cx);
+        if lookup.active() {
+            return Some(lookup.results(list, any_match, cx));
+        }
 
-        let mut top_bar = div()
-            .flex()
-            .flex_row()
-            .items_center()
-            .gap_2()
-            .flex_shrink_0();
+        let style_row = self.render_shortcut_style_row(query, cx);
+        let preset_row = self.render_keymap_preset_row(query, cx);
+        if !any_match {
+            return (style_row.is_some() || preset_row.is_some())
+                .then(|| setting_rows(style_row, preset_row));
+        }
 
-        if has_overrides {
-            top_bar = top_bar.child(Self::render_step_button(
+        let hint = if settings.recording_shortcut.is_some() {
+            "Recording: press keys · Backspace or Delete removes a clicked key · Esc to cancel"
+        } else {
+            "Click a key to record it again, × to remove it, or + to add another key."
+        };
+
+        let mut root = setting_rows(style_row, preset_row);
+        if !self.config.keybindings.is_empty() {
+            root = root.child(div().flex().child(Self::render_step_button(
                 "settings-shortcuts-reset-all",
                 "Reset all",
                 cx,
                 |this, _, cx| edit::reset_all(this, cx),
-            ));
+            )));
         }
+        Some(
+            root.child(div().text_xs().text_color(muted).child(hint))
+                .child(list),
+        )
+    }
 
+    fn shortcut_list(
+        &self,
+        settings: &SettingsModalState,
+        query: &str,
+        cx: &Context<'_, Self>,
+    ) -> (Div, bool) {
+        let muted = cx.theme().muted_foreground;
+        let lookup = &settings.shortcut_lookup;
+        let style = KeyStyle::current();
+        let conflicts = effective_shortcut_conflicts(&self.config.keybindings, style);
         let mut list = div().flex().flex_col().gap_3();
-
         let mut any_match = false;
         for &category in SHORTCUT_CATEGORIES {
             let label = if category == "Sidebar Explorer" {
@@ -204,6 +246,10 @@ impl CresoWorkspace {
                 .enumerate()
                 .filter(|(_, spec)| spec.category == category && spec.is_available(&self.config))
                 .filter(|(_, spec)| {
+                    if lookup.active() {
+                        return lookup
+                            .matches(&effective_keys(spec, &self.config.keybindings), style);
+                    }
                     query.is_empty()
                         || shortcut_matches(
                             spec,
@@ -243,29 +289,7 @@ impl CresoWorkspace {
         }
         let extension_sections = extension_rows::extension_sections(self, query, settings, cx);
         any_match |= !extension_sections.is_empty();
-        list = list.children(extension_sections);
-
-        let style_row = self.render_shortcut_style_row(query, cx);
-        let preset_row = self.render_keymap_preset_row(query, cx);
-        if !any_match {
-            return (style_row.is_some() || preset_row.is_some())
-                .then(|| setting_rows(style_row, preset_row));
-        }
-
-        let hint = if settings.recording_shortcut.is_some() {
-            "Recording: press keys · Backspace or Delete removes a clicked key · Esc to cancel"
-        } else {
-            "Click a key to record it again, × to remove it, or + to add another key."
-        };
-
-        let mut root = setting_rows(style_row, preset_row);
-        if has_overrides {
-            root = root.child(top_bar);
-        }
-        Some(
-            root.child(div().text_xs().text_color(muted).child(hint))
-                .child(list),
-        )
+        (list.children(extension_sections), any_match)
     }
 
     /// The choice between Ctrl shortcuts and the macOS layout on the Super key (with the Mac

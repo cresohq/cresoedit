@@ -25,6 +25,7 @@ impl CresoWorkspace {
         window: &Window,
         cx: &mut Context<'_, Self>,
     ) {
+        self.saves.cancel_pending(doc_id);
         if self.markdown_previews.contains_key(&doc_id) {
             return;
         }
@@ -251,6 +252,7 @@ impl CresoWorkspace {
         let path_for_io = target_path.clone();
         let config_path = AppConfig::default_config_path();
         let expected_stamp = expected_disk_stamp(doc, &target_path, &config_path);
+        self.saves.cancel_pending(doc_id);
         self.saves.running.insert(doc_id);
 
         cx.spawn_in(window, async move |this, cx| {
@@ -426,7 +428,9 @@ impl CresoWorkspace {
 
         self.saves.resave_needed.remove(&doc_id);
         let has_newer_edits = self.tabs.document(doc_id).is_some_and(Document::is_dirty);
-        if has_newer_edits && self.config.autosave && !close_after {
+        // A later edit with its own deadline or focus trigger must keep waiting for it.
+        if has_newer_edits && self.config.autosave && !close_after && !self.saves.is_pending(doc_id)
+        {
             self.save_document(doc_id, false, window, cx);
             self.note_unsaved_change(doc_id, cx);
             return;

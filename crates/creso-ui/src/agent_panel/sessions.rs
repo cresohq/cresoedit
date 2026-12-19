@@ -172,10 +172,11 @@ impl CresoWorkspace {
         }
         if self.resolve_provider_binary(provider, cx).is_none() {
             self.set_error(format!(
-                "{} CLI is not installed yet — install it in Settings → Agents.",
+                "{} CLI is not installed yet — install it in Settings → Providers.",
                 provider.display_name()
             ));
-            self.open_agent_settings(window, cx);
+            self.open_provider_settings(window, cx);
+            self.expand_provider(provider, window, cx);
             return;
         }
 
@@ -532,7 +533,7 @@ impl CresoWorkspace {
             Err(err) => {
                 self.set_error(err.clone());
                 if err.contains("CLI is not installed") {
-                    self.open_agent_settings(window, cx);
+                    self.open_provider_settings(window, cx);
                 }
             }
         }

@@ -1,5 +1,28 @@
 //! File extension lists in the configuration (soft wrap, color picker).
 
+impl super::AppConfig {
+    /// Parses a comma-, semicolon-, or whitespace-separated list of file extensions into a
+    /// normalized, deduplicated list without leading dots.
+    pub fn parse_extension_list(raw: &str) -> Vec<String> {
+        let tokens: Vec<String> = raw
+            .split(|ch: char| ch == ',' || ch == ';' || ch.is_whitespace())
+            .map(ToOwned::to_owned)
+            .collect();
+        normalize_extension_list(&tokens)
+    }
+
+    /// Formats `soft_wrap_extensions` as a clean comma-separated string for settings display.
+    pub fn format_soft_wrap_extensions(&self) -> String {
+        self.soft_wrap_extensions.join(", ")
+    }
+
+    /// Formats `color_picker_extensions` as a clean comma-separated string for settings display.
+    #[must_use]
+    pub fn format_color_picker_extensions(&self) -> String {
+        self.color_picker_extensions.join(", ")
+    }
+}
+
 /// Default file extensions that keep soft wrap enabled when global soft wrap is off.
 pub(super) fn default_soft_wrap_extensions() -> Vec<String> {
     vec![String::from("md"), String::from("txt")]

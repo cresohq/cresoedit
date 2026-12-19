@@ -548,8 +548,8 @@ impl CresoWorkspace {
             return;
         };
         let Some(provider) = self.default_chat_provider(cx) else {
-            self.set_error("Install an agent CLI in Settings → Agents to ask an agent.");
-            self.open_agent_settings(window, cx);
+            self.set_error("Install an agent CLI in Settings → Providers to ask an agent.");
+            self.open_provider_settings(window, cx);
             return;
         };
         let previous = self.active_agent_session_id(cx);

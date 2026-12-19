@@ -1,4 +1,4 @@
-//! Pure parts of the user's own MCP servers (Settings → Agents): which project gets which
+//! Pure parts of the user's own MCP servers (Settings → MCP Servers): which project gets which
 //! server, and how they join the extension servers.
 
 use std::collections::HashSet;

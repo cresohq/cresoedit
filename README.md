@@ -90,7 +90,7 @@ Everything goes through the GitHub CLI (`gh`), and nothing runs while the views 
 
 ### Supported agents
 
-Install, update, enable, or disable every CLI under **Settings → Agents**. CresoEdit checks the CLIs the first time you use an agent feature and every four hours after that (nothing runs at startup if you don't use agents), and **Update All** applies them at once.
+Install, update, enable, or disable every CLI under **Settings → Providers**. Expand a provider to manage accounts and see its installation details. CresoEdit checks the CLIs the first time you use an agent feature and every four hours after that (nothing runs at startup if you don't use agents), and **Update All** applies them at once.
 
 | Provider | CLI | Multiple accounts | Notes |
 | --- | --- | :---: | --- |
@@ -100,9 +100,9 @@ Install, update, enable, or disable every CLI under **Settings → Agents**. Cre
 | Claude Code | `claude-agent-acp` | ✓ | CresoEdit downloads a standalone adapter for supported macOS and Linux systems. Only the manual `npm` fallback needs Node.js and `npm` |
 | OpenCode | `opencode acp` | | Free models work without an account; run `opencode auth login` for other providers |
 | Pi | `pi-acp` + `pi` | | CresoEdit downloads the adapter directly from the npm registry without the `npm` CLI. Running it requires Node.js 22.19+, `pi`, and a configured [model](https://docs.pi.dev/latest/models). Pi controls tool permissions |
-| GitHub Copilot | `copilot --acp` | ✓ | Needs a Copilot plan (Free included); sign in from **Settings → Agents** |
+| GitHub Copilot | `copilot --acp` | ✓ | Needs a Copilot plan (Free included); sign in from **Settings → Providers** |
 | Qwen Code | `qwen --acp` | ✓ | Run `qwen` in a terminal and use `/auth` to sign in or connect a model provider |
-| xAI Grok Build | `grok agent stdio` | ✓ | Needs SuperGrok, X Premium+, or an `XAI_API_KEY`; sign in from **Settings → Agents** |
+| xAI Grok Build | `grok agent stdio` | ✓ | Needs SuperGrok, X Premium+, or an `XAI_API_KEY`; sign in from **Settings → Providers** |
 
 Available models, permissions, and account features depend on the provider.
 

@@ -37,9 +37,9 @@ pub(super) fn add_rows(
                 ws.render_setting_row(
                     label,
                     "Let installed extensions check open files and offer problems, hover text, quick fixes, completions, formatting, and color swatches",
-                    CresoWorkspace::render_pill_choice(
+                    CresoWorkspace::render_switch(
                         "settings-extension-language-tools",
-                        if enabled { "On" } else { "Off" },
+                        label,
                         enabled,
                         cx,
                         |this, _, cx| crate::language_tools::toggle_setting(this, cx),
@@ -67,9 +67,9 @@ pub(super) fn add_rows(
             ws.render_setting_row(
                 label,
                 "Let extension language tools add gutter icons, highlights, underlines, and inline hints to the editor",
-                CresoWorkspace::render_pill_choice(
+                CresoWorkspace::render_switch(
                     "settings-extension-decorations",
-                    if enabled { "On" } else { "Off" },
+                    label,
                     enabled,
                     cx,
                     |this, _, cx| crate::language_tools::decorations::toggle_setting(this, cx),

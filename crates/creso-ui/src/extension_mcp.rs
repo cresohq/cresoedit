@@ -1,5 +1,5 @@
 //! MCP servers that extensions offer to agent chats (`[[mcp_servers]]`), together with the
-//! user's own servers from Settings → Agents ([`user`]).
+//! user's own servers from Settings → MCP Servers ([`user`]).
 //!
 //! The servers the user turned on under Settings → Extensions are prepared off the UI thread
 //! (the extension's executable extracted, secrets read) into the [`ExtensionMcpServers`] global.

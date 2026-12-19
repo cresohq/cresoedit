@@ -244,7 +244,7 @@ impl AgentPanelView {
                     .icon(Icon::new(LucideIcon::Settings2).xsmall())
                     .tooltip("CLIs, Updates & Accounts")
                     .on_click(self.workspace_listener(|this, _, window, cx| {
-                        this.open_agent_settings(window, cx);
+                        this.open_provider_settings(window, cx);
                     })),
             )
             .child(
@@ -463,7 +463,7 @@ impl AgentPanelView {
                 .py_3()
                 .text_xs()
                 .text_color(muted)
-                .child("Enable a provider in Settings → Agents to start a chat.");
+                .child("Enable a provider in Settings → Providers to start a chat.");
         }
 
         let mut card = div()
@@ -503,9 +503,9 @@ impl AgentPanelView {
             Button::new("onboard-open-settings-btn")
                 .xsmall()
                 .ghost()
-                .label("Open Settings → Agents")
+                .label("Open Settings → Providers")
                 .on_click(self.workspace_listener(|this, _, window, cx| {
-                    this.open_agent_settings(window, cx);
+                    this.open_provider_settings(window, cx);
                 })),
         )
     }

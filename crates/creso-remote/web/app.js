@@ -2512,7 +2512,7 @@ async function openNewChatSheet(workspaceId) {
       el(
         "div",
         "empty-state",
-        "No installed and enabled agent CLIs found. Check Settings → Agents in CresoEdit.",
+        "No installed and enabled agent CLIs found. Check Settings → Providers in CresoEdit.",
       ),
     );
     showSheet(sheet);

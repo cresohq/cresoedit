@@ -166,7 +166,7 @@ impl AgentPanelView {
             .icon(Icon::new(LucideIcon::Settings2).xsmall())
             .label("CLIs & Accounts")
             .on_click(self.workspace_listener(|this, _, window, cx| {
-                this.open_agent_settings(window, cx);
+                this.open_provider_settings(window, cx);
             }));
 
         let mut bar = div()
@@ -381,10 +381,18 @@ impl CresoWorkspace {
         self.persist_config_async(cx);
     }
 
-    /// Opens `Settings → Agents` directly so users can install/update CLIs or manage accounts.
-    pub(crate) fn open_agent_settings(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+    /// Opens `Settings → Providers` directly so users can install/update CLIs or manage accounts.
+    pub(crate) fn open_provider_settings(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
         self.open_settings_modal(window, cx);
-        self.set_settings_category(crate::settings_modal::SettingsCategory::Agents, window, cx);
+        self.set_settings_category(
+            crate::settings_modal::SettingsCategory::Providers,
+            window,
+            cx,
+        );
     }
 
     /// Opens or focuses the rendered Markdown preview for an agent plan.

@@ -1,4 +1,4 @@
-//! Settings → Agents → MCP servers: the user's own MCP servers for new agent chats.
+//! Settings → MCP Servers: the user's own MCP servers for new agent chats.
 //!
 //! The list reads the config only. Saving writes the config and, off the UI thread, the secret
 //! values ([`creso_core::user_mcp::UserMcpSecrets`]); new chats then get the servers through
@@ -273,7 +273,7 @@ fn apply_secret_plan(plan: &SecretPlan) -> std::io::Result<()> {
     Ok(())
 }
 
-/// The MCP servers section of Settings → Agents.
+/// The MCP servers section of Settings → MCP Servers.
 pub(super) fn render_section(
     ws: &CresoWorkspace,
     settings: &SettingsModalState,

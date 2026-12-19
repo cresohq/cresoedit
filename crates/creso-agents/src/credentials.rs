@@ -90,7 +90,7 @@ impl CredentialStore {
                     AgentError::Io(std::io::Error::new(
                         std::io::ErrorKind::InvalidData,
                         format!(
-                            "the stored {} API key is unreadable; set it again in Settings → Agents",
+                            "the stored {} API key is unreadable; set it again in Settings → Providers",
                             provider.display_name()
                         ),
                     ))

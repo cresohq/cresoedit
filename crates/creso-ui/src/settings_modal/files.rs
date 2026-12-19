@@ -5,7 +5,7 @@ use crate::local_history::{
 };
 use crate::modals::ActiveModal;
 use crate::workspace::CresoWorkspace;
-use creso_core::FileDisplay;
+use creso_core::{AutosaveTiming, FileDisplay};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::Input;
 use gpui_kit::component::{ActiveTheme, Disableable as _, Sizable as _};
@@ -24,14 +24,25 @@ impl CresoWorkspace {
             let enabled = self.config.autosave;
             self.render_setting_row(
                 label,
-                "Save changes to existing files immediately",
-                Self::render_pill_choice(
-                    "settings-autosave",
-                    if enabled { "On" } else { "Off" },
-                    enabled,
-                    cx,
-                    |this, _, cx| this.toggle_autosave(cx),
-                ),
+                "Save changes to existing files and extension documents automatically",
+                Self::render_switch("settings-autosave", label, enabled, cx, |this, _, cx| {
+                    this.toggle_autosave(cx);
+                }),
+                cx,
+            )
+        });
+        actions.row("Autosave timing", &["autosave_timing", "delay", "after 1 s", "focus loss", "immediate"], |label| {
+            let choice = |id, title, mode| Self::render_pill_choice(
+                id, title, self.config.autosave_timing == mode, cx,
+                move |ws, window, cx| ws.set_autosave_timing(mode, window, cx),
+            );
+            self.render_setting_row(
+                label,
+                "When autosave is on, save each edit, wait for a pause, or save when the editor loses focus",
+                div().flex().gap_1()
+                    .child(choice("autosave-immediate", "Immediate", AutosaveTiming::Immediate))
+                    .child(choice("autosave-delay", "After 1 s", AutosaveTiming::AfterDelay))
+                    .child(choice("autosave-focus", "On focus loss", AutosaveTiming::FocusLoss)),
                 cx,
             )
         });
@@ -42,9 +53,9 @@ impl CresoWorkspace {
                 crate::actions::shortcut_text(
                     "Ask before deleting files in the Explorer ({key:secondary-z} can undo)",
                 ),
-                Self::render_pill_choice(
+                Self::render_switch(
                     "settings-confirm-delete",
-                    if confirm { "On" } else { "Off" },
+                    label,
                     confirm,
                     cx,
                     |this, _, cx| this.toggle_confirm_delete(cx),
@@ -132,9 +143,9 @@ impl CresoWorkspace {
             self.render_setting_row(
                 label,
                 "Record every file change so you can restore earlier versions and undo the changes of an agent message",
-                Self::render_pill_choice(
+                Self::render_switch(
                     "settings-local-history",
-                    if settings.enabled { "On" } else { "Off" },
+                    label,
                     settings.enabled,
                     cx,
                     move |this, _, cx| local_history::set_enabled(this, !settings.enabled, cx),

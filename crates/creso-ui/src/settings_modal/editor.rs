@@ -43,9 +43,9 @@ impl CresoWorkspace {
             self.render_setting_row(
                 label,
                 "Start playing a video as soon as its tab opens",
-                Self::render_pill_choice(
+                Self::render_switch(
                     "settings-autoplay-videos",
-                    if enabled { "On" } else { "Off" },
+                    label,
                     enabled,
                     cx,
                     |this, _, cx| this.toggle_autoplay_videos(cx),
@@ -60,9 +60,9 @@ impl CresoWorkspace {
             self.render_setting_row(
                 label,
                 "Keep edits in memory if a supported extension stops. Applies to newly opened tabs.",
-                Self::render_pill_choice(
+                Self::render_switch(
                     "settings-extension-editor-recovery",
-                    if enabled { "On" } else { "Off" },
+                    label,
                     enabled,
                     cx,
                     |this, _, cx| this.toggle_extension_editor_recovery(cx),
@@ -85,17 +85,15 @@ impl CresoWorkspace {
         settings: &SettingsModalState,
         cx: &Context<'_, Self>,
     ) {
-        text.row("Tab size", &["indentation", "spaces"], |label| {
-            self.render_editor_tab_size_row(label, cx)
-        });
+        self.add_indentation_rows(text, cx);
         text.row("EditorConfig", EDITORCONFIG_KEYWORDS, |label| {
             let enabled = self.config.editorconfig;
             self.render_setting_row(
                 label,
                 shortcut_text(EDITORCONFIG_HINT),
-                Self::render_pill_choice(
+                Self::render_switch(
                     "settings-editorconfig",
-                    if enabled { "On" } else { "Off" },
+                    label,
                     enabled,
                     cx,
                     Self::toggle_editorconfig,
@@ -108,9 +106,9 @@ impl CresoWorkspace {
             self.render_setting_row(
                 label,
                 shortcut_text("Wrap long lines to fit the editor ({toggle_soft_wrap})"),
-                Self::render_pill_choice(
+                Self::render_switch(
                     "settings-soft-wrap",
-                    if soft_wrap { "On" } else { "Off" },
+                    label,
                     soft_wrap,
                     cx,
                     Self::toggle_soft_wrap,
@@ -128,9 +126,9 @@ impl CresoWorkspace {
                 self.render_setting_row(
                     label,
                     "Format the document with its formatter when you save it (not on autosave)",
-                    Self::render_pill_choice(
+                    Self::render_switch(
                         "settings-format-on-save",
-                        if enabled { "On" } else { "Off" },
+                        label,
                         enabled,
                         cx,
                         |this, _, cx| this.toggle_format_on_save(cx),
@@ -190,9 +188,9 @@ impl CresoWorkspace {
                 self.render_setting_row(
                     label,
                     "Draw faint markers for spaces and tabs",
-                    Self::render_pill_choice(
+                    Self::render_switch(
                         "settings-show-whitespace",
-                        if show { "On" } else { "Off" },
+                        label,
                         show,
                         cx,
                         Self::toggle_show_whitespace,
@@ -209,9 +207,9 @@ impl CresoWorkspace {
                 self.render_setting_row(
                     label,
                     "Show a vertical line per indentation level in code editors",
-                    Self::render_pill_choice(
+                    Self::render_switch(
                         "settings-indent-guides",
-                        if enabled { "On" } else { "Off" },
+                        label,
                         enabled,
                         cx,
                         Self::toggle_indent_guides,
@@ -231,9 +229,9 @@ impl CresoWorkspace {
                 self.render_setting_row(
                     label,
                     "Keep the first line of the enclosing function or class at the top while scrolling",
-                    Self::render_pill_choice(
+                    Self::render_switch(
                         "settings-sticky-scroll",
-                        if enabled { "On" } else { "Off" },
+                        label,
                         enabled,
                         cx,
                         Self::toggle_sticky_scroll,
@@ -291,9 +289,9 @@ impl CresoWorkspace {
                 self.render_setting_row(
                     label,
                     "Color matching ( ), [ ] and { } in code by nesting depth, using the theme's colors",
-                    Self::render_pill_choice(
+                    Self::render_switch(
                         "settings-bracket-pair-colors",
-                        if enabled { "On" } else { "Off" },
+                        label,
                         enabled,
                         cx,
                         |this, _, cx| this.toggle_bracket_pair_colors(cx),
@@ -310,9 +308,9 @@ impl CresoWorkspace {
                 self.render_setting_row(
                     label,
                     "Typing a quote or an opening bracket with text selected wraps the selection instead of replacing it",
-                    Self::render_pill_choice(
+                    Self::render_switch(
                         "settings-surround-selection",
-                        if enabled { "On" } else { "Off" },
+                        label,
                         enabled,
                         cx,
                         Self::toggle_surround_selection,
@@ -329,9 +327,9 @@ impl CresoWorkspace {
                 self.render_setting_row(
                     label,
                     "Offer user and project snippets in the completion menu (Snippets: Configure Snippets)",
-                    Self::render_pill_choice(
+                    Self::render_switch(
                         "settings-snippets",
-                        if enabled { "On" } else { "Off" },
+                        label,
                         enabled,
                         cx,
                         Self::toggle_snippets,
@@ -375,25 +373,6 @@ impl CresoWorkspace {
         self.add_code_toggle_rows(text, cx);
         super::language_tools::add_rows(self, text, cx);
         super::language_tools::add_formatter_rows(self, text, cx);
-        text.row(
-            "Git inline blame",
-            &["git", "blame", "author", "history", "commit"],
-            |label| {
-                let inline_blame = self.config.git.inline_blame;
-                self.render_setting_row(
-                    label,
-                    "Show author, relative date, and commit summary at the end of the active line",
-                    Self::render_pill_choice(
-                        "settings-git-inline-blame",
-                        if inline_blame { "On" } else { "Off" },
-                        inline_blame,
-                        cx,
-                        Self::toggle_inline_blame,
-                    ),
-                    cx,
-                )
-            },
-        );
     }
 
     /// Symbol navigation and the project symbols in the completion menu, which depend on it.
@@ -415,9 +394,9 @@ impl CresoWorkspace {
                 self.render_setting_row(
                     label,
                     shortcut_text(SYMBOL_NAVIGATION_HINT),
-                    Self::render_pill_choice(
+                    Self::render_switch(
                         "settings-symbol-navigation",
-                        if enabled { "On" } else { "Off" },
+                        label,
                         enabled,
                         cx,
                         Self::toggle_symbol_navigation,
@@ -448,9 +427,9 @@ impl CresoWorkspace {
                     } else {
                         "Needs Symbol search & Go to Definition, which is off"
                     },
-                    Self::render_pill_choice(
+                    Self::render_switch(
                         "settings-symbol-completions",
-                        if enabled { "On" } else { "Off" },
+                        label,
                         enabled,
                         cx,
                         Self::toggle_symbol_completions,
@@ -469,9 +448,9 @@ impl CresoWorkspace {
                     shortcut_text(
                         "Offer the Outline tab with the active file's symbols in the sidebar ({toggle_outline_panel})",
                     ),
-                    Self::render_pill_choice(
+                    Self::render_switch(
                         "settings-outline-sidebar",
-                        if enabled { "On" } else { "Off" },
+                        label,
                         enabled,
                         cx,
                         move |this, _, cx| this.set_outline_sidebar(!enabled, cx),
@@ -517,11 +496,44 @@ impl CresoWorkspace {
         )
     }
 
+    fn add_indentation_rows(&self, text: &mut SettingsSection<'_>, cx: &Context<'_, Self>) {
+        text.row(
+            "Indentation",
+            &["indent_with_tabs", "tabs", "spaces", "hard tabs"],
+            |label| {
+                let choice = |id, title, tabs| {
+                    Self::render_pill_choice(
+                        id,
+                        title,
+                        self.config.indent_with_tabs == tabs,
+                        cx,
+                        move |this, _, cx| this.set_indent_with_tabs(tabs, cx),
+                    )
+                };
+                self.render_setting_row(
+                    label,
+                    "Use spaces or tabs unless .editorconfig sets the indentation style",
+                    div()
+                        .flex()
+                        .gap_1()
+                        .child(choice("settings-indent-spaces", "Spaces", false))
+                        .child(choice("settings-indent-tabs", "Tabs", true)),
+                    cx,
+                )
+            },
+        );
+        text.row(
+            "Tab size",
+            &["indentation", "spaces", "tab_size"],
+            |label| self.render_editor_tab_size_row(label, cx),
+        );
+    }
+
     fn render_editor_tab_size_row(&self, label: &'static str, cx: &Context<'_, Self>) -> Div {
         let tab_size = self.config.tab_size;
         self.render_setting_row(
             label,
-            "Spaces per indentation level",
+            "Columns per indentation level",
             div()
                 .flex()
                 .flex_row()
@@ -557,13 +569,9 @@ impl CresoWorkspace {
             self.render_setting_row(
                 label,
                 "Reuse a preview tab when browsing. Editing the file keeps its tab open.",
-                Self::render_pill_choice(
+                Self::render_switch(
                     "settings-preview-tabs",
-                    if self.config.preview_tabs {
-                        "On"
-                    } else {
-                        "Off"
-                    },
+                    label,
                     self.config.preview_tabs,
                     cx,
                     |this, _, cx| this.toggle_preview_tabs(cx),
@@ -575,13 +583,9 @@ impl CresoWorkspace {
             self.render_setting_row(
                 label,
                 "Show file icons on open editor tabs",
-                Self::render_pill_choice(
+                Self::render_switch(
                     "settings-tab-icons",
-                    if self.config.show_tab_icons {
-                        "On"
-                    } else {
-                        "Off"
-                    },
+                    label,
                     self.config.show_tab_icons,
                     cx,
                     |this, _, cx| this.toggle_tab_icons(cx),
@@ -593,13 +597,9 @@ impl CresoWorkspace {
             self.render_setting_row(
                 label,
                 "Show × close button on open editor tabs",
-                Self::render_pill_choice(
+                Self::render_switch(
                     "settings-tab-close-btn",
-                    if self.config.show_tab_close_button {
-                        "On"
-                    } else {
-                        "Off"
-                    },
+                    label,
                     self.config.show_tab_close_button,
                     cx,
                     |this, _, cx| this.toggle_tab_close_button(cx),
@@ -611,13 +611,9 @@ impl CresoWorkspace {
             self.render_setting_row(
                 label,
                 "Show + button in the editor tab bar",
-                Self::render_pill_choice(
+                Self::render_switch(
                     "settings-tab-bar-plus",
-                    if self.config.show_tab_bar_new_button {
-                        "On"
-                    } else {
-                        "Off"
-                    },
+                    label,
                     self.config.show_tab_bar_new_button,
                     cx,
                     |this, _, cx| this.toggle_tab_bar_new_button(cx),
@@ -638,13 +634,9 @@ impl CresoWorkspace {
                 self.render_setting_row(
                     label,
                     "Show a scaled-down overview of the file at the right edge of each editor",
-                    Self::render_pill_choice(
-                        "settings-minimap",
-                        if enabled { "On" } else { "Off" },
-                        enabled,
-                        cx,
-                        |this, _, cx| this.toggle_minimap(cx),
-                    ),
+                    Self::render_switch("settings-minimap", label, enabled, cx, |this, _, cx| {
+                        this.toggle_minimap(cx);
+                    }),
                     cx,
                 )
             },

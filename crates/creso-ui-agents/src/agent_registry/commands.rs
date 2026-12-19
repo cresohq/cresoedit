@@ -74,13 +74,13 @@ impl AgentRegistry {
         let profiles = cx.global::<SharedAgentProfiles>().config.clone();
         if !profiles.is_provider_enabled(provider) {
             return Err(format!(
-                "{} is disabled — enable it in Settings → Agents.",
+                "{} is disabled — enable it in Settings → Providers.",
                 provider.display_name()
             ));
         }
         let Some(binary) = SharedCliState::resolve_binary(provider, &profiles, cx) else {
             return Err(format!(
-                "{} CLI is not installed yet — install it in Settings → Agents.",
+                "{} CLI is not installed yet — install it in Settings → Providers.",
                 provider.display_name()
             ));
         };
@@ -274,7 +274,7 @@ impl AgentRegistry {
                 &canonical_cwd,
                 local_id,
                 format!(
-                    "{} CLI is not installed yet — install it in Settings → Agents.",
+                    "{} CLI is not installed yet — install it in Settings → Providers.",
                     provider.display_name()
                 ),
                 cx,

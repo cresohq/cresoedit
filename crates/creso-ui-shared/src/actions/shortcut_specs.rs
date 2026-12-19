@@ -469,7 +469,7 @@ pub const SHORTCUT_SPECS: &[ShortcutSpec] = &[
     ShortcutSpec {
         id: "toggle_autosave",
         category: "Editor",
-        label: "Toggle Instant Autosave",
+        label: "Toggle Autosave",
         default_keys: &[],
         contexts: CTX_GLOBAL,
         build_action: || Box::new(ToggleAutosave),

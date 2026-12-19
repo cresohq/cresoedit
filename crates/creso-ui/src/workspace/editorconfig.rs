@@ -8,10 +8,11 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use creso_core::{DocumentId, LineEnding};
+use creso_core::{AppConfig, DocumentId, LineEnding};
 use creso_projects::ChangedPaths;
 use creso_projects::editorconfig::{
-    EditorConfigCache, EditorConfigProperties, Indentation, SaveTransforms, is_editorconfig_path,
+    EditorConfigCache, EditorConfigProperties, IndentStyle, Indentation, SaveTransforms,
+    is_editorconfig_path,
 };
 use gpui_kit::component::input::TabSize;
 
@@ -42,10 +43,11 @@ impl EditorConfigState {
     }
 
     /// Tab settings for the editor of `doc_id`.
-    pub(crate) fn tab_size(&self, enabled: bool, doc_id: DocumentId, global: usize) -> TabSize {
+    pub(crate) fn tab_size(&self, doc_id: DocumentId, config: &AppConfig) -> TabSize {
         to_tab_size(effective_indentation(
-            self.properties(enabled, doc_id),
-            global,
+            self.properties(config.editorconfig, doc_id),
+            config.tab_size,
+            config.indent_with_tabs,
         ))
     }
 
@@ -159,16 +161,21 @@ impl EditorConfigState {
     }
 }
 
-/// Indentation for a document: its `.editorconfig` values over the global tab size.
+/// Apply a default tab style before resolving widths so `tab_width` wins for hard tabs.
 pub(crate) fn effective_indentation(
     resolved: Option<&EditorConfigProperties>,
     global_tab_size: usize,
+    indent_with_tabs: bool,
 ) -> Indentation {
     let global = global_tab_size.clamp(1, 16);
-    resolved.and_then(|props| props.indentation(global)).map_or(
+    let mut props = resolved.cloned().unwrap_or_default();
+    if indent_with_tabs {
+        props.indent_style.get_or_insert(IndentStyle::Tab);
+    }
+    props.indentation(global).map_or(
         Indentation {
             size: global,
-            hard_tabs: false,
+            hard_tabs: indent_with_tabs,
         },
         |indent| Indentation {
             size: indent.size.clamp(1, 16),

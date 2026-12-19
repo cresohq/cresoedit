@@ -53,6 +53,8 @@ impl CresoWorkspace {
         TerminalLayoutProps {
             ui_scale: self.config.ui_scale,
             terminal_height: self.config.terminal_height,
+            terminal: self.config.terminal,
+            shell: self.config.terminal_shell.clone(),
             sidebar_visible: self.config.sidebar_visible,
             sidebar_width: self.config.sidebar_width,
             show_agent_dock: self.config.agent_dock_visible && !self.agent_fullscreen_open,

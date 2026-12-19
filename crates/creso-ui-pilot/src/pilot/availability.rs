@@ -1,4 +1,4 @@
-//! Which of a run's providers can start: enabled in Settings → Agents and installed.
+//! Which of a run's providers can start: enabled in Settings → Providers and installed.
 
 use creso_pilot::{ProviderAvailability, ProviderBlock};
 use gpui_kit::{App, Context};

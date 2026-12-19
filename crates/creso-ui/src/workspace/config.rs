@@ -25,9 +25,14 @@ impl CresoWorkspace {
         cx.notify();
     }
 
-    fn replace_config(&mut self, next: AppConfig, cx: &mut App) {
+    fn replace_config(&mut self, next: AppConfig, window: &Window, cx: &mut Context<'_, Self>) {
         let changed = self.config.extension_editor_recovery != next.extension_editor_recovery;
+        let autosave_changed = self.config.autosave != next.autosave
+            || self.config.autosave_timing != next.autosave_timing;
         self.config = next;
+        if autosave_changed {
+            self.reschedule_autosaves(window, cx);
+        }
         super::extensions::settings_sync::apply(self, cx);
         if changed {
             // Existing tabs retain their original mode and any confirmed edits.
@@ -136,7 +141,7 @@ impl CresoWorkspace {
         let editorconfig_changed = next.editorconfig != self.config.editorconfig;
         let blame_was_enabled = self.config.git.inline_blame;
         next.preserve_window_layout(&self.config);
-        self.replace_config(next, cx);
+        self.replace_config(next, window, cx);
         self.sync_inline_blame_setting(blame_was_enabled, window, cx);
         crate::language_tools::rebuild(self, cx);
         self.apply_outline_sidebar_setting();
@@ -192,7 +197,7 @@ impl CresoWorkspace {
         let editorconfig_changed = next.editorconfig != self.config.editorconfig;
         let blame_was_enabled = self.config.git.inline_blame;
         let auto_check_changed = next.auto_check_updates != self.config.auto_check_updates;
-        self.replace_config(next, cx);
+        self.replace_config(next, window, cx);
         self.sync_inline_blame_setting(blame_was_enabled, window, cx);
         crate::language_tools::rebuild(self, cx);
         self.apply_outline_sidebar_setting();
@@ -388,17 +393,24 @@ impl CresoWorkspace {
 /// `.editorconfig` glue: resolve properties off the UI thread and apply the indentation to open
 /// editors. Save rules live in `documents/save.rs`.
 impl CresoWorkspace {
-    /// Tab settings for the editor of `doc_id`: its `.editorconfig` over the global tab size.
+    /// Tab settings for the editor of `doc_id`: its `.editorconfig` over the global defaults.
     pub(in crate::workspace) fn editor_tab_size(&self, doc_id: DocumentId) -> TabSize {
-        let enabled = self.config.editorconfig;
-        (self.explorer.editorconfig).tab_size(enabled, doc_id, self.config.tab_size)
+        self.explorer.editorconfig.tab_size(doc_id, &self.config)
+    }
+
+    pub(crate) fn set_indent_with_tabs(&mut self, tabs: bool, cx: &mut Context<'_, Self>) {
+        if self.config.indent_with_tabs != tabs {
+            self.config.indent_with_tabs = tabs;
+            self.sync_all_editor_indentation(cx);
+            self.persist_config_async(cx);
+            cx.notify();
+        }
     }
 
     /// Re-applies indentation to every open editor whose effective value changed.
     pub(crate) fn sync_all_editor_indentation(&mut self, cx: &mut Context<'_, Self>) {
         for (&doc_id, slot) in &self.editors {
-            let enabled = self.config.editorconfig;
-            let tab = (self.explorer.editorconfig).tab_size(enabled, doc_id, self.config.tab_size);
+            let tab = self.editor_tab_size(doc_id);
             if self.explorer.editorconfig.mark_applied(doc_id, tab) {
                 slot.state
                     .update(cx, |editor, cx| editor.set_tab_size(tab, cx));

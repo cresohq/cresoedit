@@ -11,12 +11,18 @@ mod environments;
 mod extensions;
 mod files;
 mod font;
+mod git;
 mod handoff_files;
 mod icons;
 mod keybindings;
+pub(crate) use keybindings::ShortcutLookup;
 mod language_tools;
 mod languages;
 mod mcp_servers;
+mod modified;
+mod navigation;
+mod terminal;
+use navigation::SETTINGS_CATEGORIES;
 mod ollama;
 pub(crate) use ollama::render_section as render_ollama_section;
 mod profiles;
@@ -61,6 +67,10 @@ pub(crate) enum SettingsCategory {
     Profiles,
     Tasks,
     Environments,
+    Git,
+    Terminal,
+    Providers,
+    McpServers,
     Agents,
     Skills,
     Remote,
@@ -80,13 +90,18 @@ pub(crate) struct SettingsModalState {
     pub(crate) remote_port_input: Entity<InputState>,
     pub(crate) remote_public_url_input: Entity<InputState>,
     pub(crate) account_code_form: Option<crate::agent_panel::AccountCodeForm>,
-    /// Settings → Agents API key form, created when that page opens.
+    /// Settings → Providers API key form, created on expanding Claude Code.
     pub(crate) api_key_form: Option<crate::agent_panel::ApiKeyForm>,
-    /// Settings → Agents Ollama host field and model status, created when that page opens.
+    /// Settings → Providers Ollama host field and model status, created when that page opens.
     pub(crate) ollama_form: Option<ollama::OllamaForm>,
     pub(crate) skills: SkillSettings,
-    /// Settings → Agents → MCP servers editor.
+    /// Settings → MCP Servers editor.
     pub(crate) mcp_servers: McpServerSettings,
+    pub(crate) expanded_providers: std::collections::HashSet<creso_agents::ProviderId>,
+    pub(crate) shortcut_lookup: ShortcutLookup,
+    pub(crate) search_scope: Option<SettingsCategory>,
+    pub(crate) show_icon_choices: bool,
+    pub(crate) show_modified: bool,
     pub(crate) recording_shortcut: Option<keybindings::ShortcutRecording>,
     /// Disk space of Local History, measured while its section is shown.
     pub(crate) local_history_usage: crate::local_history::LocalHistoryUsage,
@@ -102,50 +117,6 @@ pub(crate) struct SettingsModalState {
     pub(crate) profiles: Option<Entity<crate::workspace_profiles::ProfileEditor>>,
     pub(crate) _subscriptions: Vec<Subscription>,
 }
-
-const SETTINGS_CATEGORIES: &[(SettingsCategory, &str, &str)] = &[
-    (SettingsCategory::Editor, "Editor", "settings-nav-editor"),
-    (
-        SettingsCategory::Appearance,
-        "Appearance",
-        "settings-nav-appearance",
-    ),
-    (
-        SettingsCategory::Files,
-        "Files & Folders",
-        "settings-nav-files",
-    ),
-    (
-        SettingsCategory::Shortcuts,
-        "Keyboard Shortcuts",
-        "settings-nav-shortcuts",
-    ),
-    (
-        SettingsCategory::Profiles,
-        "Workspace Profiles",
-        "settings-nav-profiles",
-    ),
-    (SettingsCategory::Tasks, "Tasks", "settings-nav-tasks"),
-    (
-        SettingsCategory::Environments,
-        "Environments",
-        "settings-nav-environments",
-    ),
-    (SettingsCategory::Agents, "Agents", "settings-nav-agents"),
-    (SettingsCategory::Skills, "Skills", "settings-nav-skills"),
-    (SettingsCategory::Remote, "Remote", "settings-nav-remote"),
-    (SettingsCategory::Speech, "Speech", "settings-nav-speech"),
-    (
-        SettingsCategory::Extensions,
-        "Extensions",
-        "settings-nav-extensions",
-    ),
-    (
-        SettingsCategory::Application,
-        "Application",
-        "settings-nav-application",
-    ),
-];
 
 /// Prepares what the page of `category` needs once it opens (editors, lazy reads).
 pub(crate) fn page_opened(
@@ -167,9 +138,8 @@ pub(crate) fn page_opened(
             refresh_remote_firewall(ws, false, cx);
             refresh_saved_project_folders(ws, true, cx);
         }
-        SettingsCategory::Agents => {
+        SettingsCategory::Providers => {
             crate::agent_registry::SharedCliState::ensure_all_detected(cx);
-            crate::agent_panel::open_api_key_settings(ws, window, cx);
             ollama::open_settings_page(ws, window, cx);
         }
         SettingsCategory::Extensions => {
@@ -192,28 +162,47 @@ pub(crate) fn search_subscription(
             if !matches!(event, InputEvent::Change) {
                 return;
             }
-            let query = input.read(cx).value();
-            if !query.trim().is_empty()
-                && crate::local_history::local_history_section_visible(&query)
-            {
-                crate::local_history::measure_usage(ws, cx);
+            if let Some(crate::modals::ActiveModal::Settings(state)) = &mut ws.modal.active {
+                state.search_scope = None;
+                if state.show_modified {
+                    cx.notify();
+                    return;
+                }
             }
-            if !query.trim().is_empty() && remote_firewall_section_visible(&query) {
-                refresh_remote_firewall(ws, false, cx);
-            }
-            if !query.trim().is_empty() && saved_projects_section_visible(&query) {
-                refresh_saved_project_folders(ws, false, cx);
-            }
-            if crate::agent_panel::agent_provider_cards_visible(&query) {
-                crate::agent_registry::SharedCliState::ensure_all_detected(cx);
-                crate::agent_panel::open_api_key_settings(ws, window, cx);
-            }
-            if ollama::section_visible(&query) {
-                ollama::open_settings_page(ws, window, cx);
-            }
+            prepare_search(ws, input, window, cx);
             cx.notify();
         },
     )
+}
+
+fn prepare_search(
+    ws: &mut CresoWorkspace,
+    input: &Entity<InputState>,
+    window: &mut gpui_kit::Window,
+    cx: &mut Context<'_, CresoWorkspace>,
+) {
+    let query = input.read(cx).value();
+    if query.trim().is_empty() {
+        return;
+    }
+    if crate::local_history::local_history_section_visible(&query) {
+        crate::local_history::measure_usage(ws, cx);
+    }
+    if remote_firewall_section_visible(&query) {
+        refresh_remote_firewall(ws, false, cx);
+    }
+    if saved_projects_section_visible(&query) {
+        refresh_saved_project_folders(ws, false, cx);
+    }
+    if crate::agent_panel::agent_provider_cards_visible(&query) {
+        crate::agent_registry::SharedCliState::ensure_all_detected(cx);
+    }
+    if crate::agent_panel::claude_settings_visible(&query) {
+        crate::agent_panel::open_api_key_settings(ws, window, cx);
+    }
+    if ollama::section_visible(&query) {
+        ollama::open_settings_page(ws, window, cx);
+    }
 }
 
 type SettingsPage = (SettingsCategory, &'static str, &'static str, Div);
@@ -226,12 +215,18 @@ impl CresoWorkspace {
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
         let theme = cx.theme();
-        let query = settings.search_input.read(cx).value().trim().to_lowercase();
+        let query = if settings.shortcut_lookup.active() {
+            String::new()
+        } else {
+            settings.search_input.read(cx).value().trim().to_lowercase()
+        };
         let searching = !query.is_empty();
 
-        let pages: Vec<SettingsPage> = SETTINGS_CATEGORIES
+        let mut pages: Vec<SettingsPage> = SETTINGS_CATEGORIES
             .iter()
-            .filter(|(category, _, _)| searching || *category == settings.category)
+            .filter(|(category, _, _)| {
+                !settings.show_modified && (searching || *category == settings.category)
+            })
             .filter_map(|&(category, label, id)| {
                 let query = if settings_query_matches(&query, &[label]) {
                     ""
@@ -242,11 +237,20 @@ impl CresoWorkspace {
                     .map(|page| (category, label, id, page))
             })
             .collect();
-        let nav = Self::render_settings_category_nav(settings, searching, &pages, cx);
-        let content = Self::render_settings_content(pages, searching, cx);
+        let nav = navigation::render_settings_category_nav(settings, searching, &pages, cx);
+        if searching && let Some(scope) = settings.search_scope {
+            pages.retain(|(category, ..)| *category == scope);
+        }
+        let content = if settings.show_modified {
+            modified::render_modified_settings(self, &query, cx)
+        } else {
+            Self::render_settings_content(pages, searching, cx)
+        };
         let scroll_id = (
             "settings-modal-scroll",
-            if searching {
+            if settings.show_modified {
+                SETTINGS_CATEGORIES.len() + 1
+            } else if searching && settings.search_scope.is_none() {
                 SETTINGS_CATEGORIES.len()
             } else {
                 settings.category as usize
@@ -258,10 +262,10 @@ impl CresoWorkspace {
             .track_focus(&settings.focus_handle)
             .flex()
             .flex_col()
-            .w(rems(52.0))
+            .w(rems(60.0))
             .max_w(relative(0.94))
-            .h(rems(34.0))
-            .max_h(relative(0.88))
+            .h(rems(46.0))
+            .max_h(relative(0.92))
             .bg(theme.popover)
             .text_color(theme.popover_foreground)
             .border_1()
@@ -319,13 +323,22 @@ impl CresoWorkspace {
                     .text_color(body_text)
                     .child("Settings"),
             )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w(px(0.0))
-                    .max_w(rems(22.0))
-                    .child(Input::new(&settings.search_input)),
+            .when(!settings.shortcut_lookup.active(), |header| {
+                header.child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .max_w(rems(26.0))
+                        .child(Input::new(&settings.search_input)),
+                )
+            })
+            .when(
+                settings.category == SettingsCategory::Shortcuts && !settings.show_modified,
+                |header| header.child(keybindings::lookup_controls(settings, cx)),
             )
+            .when(!settings.shortcut_lookup.active(), |header| {
+                header.child(modified::filter_button(settings, cx))
+            })
             .child(
                 div()
                     .id("settings-close-x")
@@ -344,94 +357,6 @@ impl CresoWorkspace {
             )
     }
 
-    fn render_settings_category_nav(
-        settings: &SettingsModalState,
-        searching: bool,
-        pages: &[SettingsPage],
-        cx: &Context<'_, Self>,
-    ) -> impl IntoElement + use<> {
-        let categories = SETTINGS_CATEGORIES.iter().filter(|(category, _, _)| {
-            !searching || pages.iter().any(|(matched, ..)| matched == category)
-        });
-        div()
-            .id("settings-category-nav")
-            .flex()
-            .flex_col()
-            .w(rems(10.5))
-            .flex_shrink_0()
-            .gap_0p5()
-            .pr_2()
-            .border_r_1()
-            .border_color(cx.theme().border)
-            .overflow_y_scroll()
-            .children(categories.map(|&(category, label, id)| {
-                Self::render_category_nav_item(
-                    category,
-                    label,
-                    id,
-                    !searching && settings.category == category,
-                    searching,
-                    cx,
-                )
-            }))
-    }
-
-    fn render_category_nav_item(
-        category: SettingsCategory,
-        label: &'static str,
-        id: &'static str,
-        active: bool,
-        match_hint: bool,
-        cx: &Context<'_, Self>,
-    ) -> impl IntoElement {
-        let theme = cx.theme();
-        let active_surface = theme.primary;
-        let active_text = theme.primary_foreground;
-        let idle_text = theme.popover_foreground;
-        let hover_surface = theme.secondary_hover;
-        div()
-            .id(id)
-            .px_2p5()
-            .py_1p5()
-            .rounded_md()
-            .cursor_pointer()
-            .text_xs()
-            .bg(if active {
-                active_surface
-            } else {
-                theme.popover
-            })
-            .text_color(if active {
-                active_text
-            } else if match_hint {
-                theme.primary
-            } else {
-                idle_text
-            })
-            .hover(move |s| {
-                if active {
-                    s.bg(active_surface)
-                } else {
-                    s.bg(hover_surface).text_color(idle_text)
-                }
-            })
-            .on_click(cx.listener(move |this, _, window, cx| {
-                this.set_settings_category(category, window, cx);
-            }))
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .justify_between()
-                    .gap_1()
-                    .child(label)
-                    .when(match_hint && !active, |row| {
-                        row.child(div().w(px(5.0)).h(px(5.0)).rounded_full().bg(theme.primary))
-                    }),
-            )
-    }
-
     fn render_settings_page(
         &self,
         category: SettingsCategory,
@@ -441,7 +366,9 @@ impl CresoWorkspace {
     ) -> Option<Div> {
         match category {
             SettingsCategory::Editor => self.render_settings_editor_section(settings, query, cx),
-            SettingsCategory::Appearance => self.render_settings_appearance_page(query, cx),
+            SettingsCategory::Appearance => {
+                self.render_settings_appearance_page(settings, query, cx)
+            }
             SettingsCategory::Files => self.render_settings_files(settings, query, cx),
             SettingsCategory::Shortcuts => self.render_settings_shortcuts_tab(settings, query, cx),
             SettingsCategory::Profiles => {
@@ -451,9 +378,15 @@ impl CresoWorkspace {
             SettingsCategory::Environments => {
                 environments::render_settings_environments(self, settings, query, cx)
             }
+            SettingsCategory::Providers => self.render_settings_providers(query, cx),
+            SettingsCategory::Terminal => terminal::render_settings_terminal(self, query, cx),
+            SettingsCategory::Git => git::render_settings_git(self, query, cx),
             SettingsCategory::Agents => section::settings_page([
-                self.render_settings_agents(query, cx),
+                self.render_agent_preferences(query, cx),
                 delegation::render_section(self, query, cx),
+            ]),
+            SettingsCategory::McpServers => section::settings_page([
+                self.render_builtin_mcp(query, cx),
                 mcp_servers::render_section(self, settings, query, cx),
             ]),
             SettingsCategory::Skills => self.render_settings_skills(settings, query, cx),

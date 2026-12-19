@@ -1,6 +1,6 @@
 //! Built-in read-only MCP server exposed by CresoEdit to its own agent chats.
 //!
-//! When enabled in Settings → Agents, CresoEdit starts a user-only local socket listener and
+//! When enabled in Settings → MCP Servers, CresoEdit starts a user-only local socket listener and
 //! attaches `cresoedit --mcp` as the reserved `cresoedit` MCP server to new ACP and Codex
 //! sessions. Agents can call read-only tools to inspect other active agents in the same
 //! repository, the open editor state, and current diagnostics without blocking the UI thread.

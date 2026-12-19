@@ -160,7 +160,7 @@ fn session_open_error(provider: ProviderId, init_res: &Value, err: &AgentError) 
         message.push_str(
             provider
                 .terminal_login_hint()
-                .unwrap_or("Try signing in via Settings → Agents"),
+                .unwrap_or("Try signing in via Settings → Providers"),
         );
         message.push(')');
     }

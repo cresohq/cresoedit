@@ -280,7 +280,7 @@ fn initialize_codex_session(
         Ok(val) => val,
         Err(err) => {
             let message = format!(
-                "Failed to open Codex thread: {err} (Ensure you are signed in under Settings → Agents)"
+                "Failed to open Codex thread: {err} (Ensure you are signed in under Settings → Providers)"
             );
             return report_setup_error(local_id, rpc, message, event_tx);
         }

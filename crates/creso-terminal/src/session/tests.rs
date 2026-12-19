@@ -1,6 +1,8 @@
+use std::ffi::OsStr;
 use std::time::{Duration, Instant};
 
 use super::*;
+use crate::CommandSpec;
 
 /// Longest wait for a shell or command in these tests. They return as soon as the output
 /// arrives; the margin only matters on a heavily loaded machine (parallel builds and tests),
@@ -300,6 +302,27 @@ fn follow_file(file: &Path) -> Result<(), Box<dyn std::error::Error>> {
 
 #[cfg(unix)]
 #[test]
+fn selected_shell_and_history_limit_apply_to_the_new_session()
+-> Result<(), Box<dyn std::error::Error>> {
+    let session = match TerminalSession::spawn_shell(None, 4, 80, &[], "/bin/sh", 2) {
+        Ok(session) => session,
+        Err(TerminalError::PtyOpen(reason)) => {
+            debug!(%reason, "skipping shell settings test in restricted sandbox");
+            return Ok(());
+        }
+        Err(err) => return Err(Box::new(err)),
+    };
+    session.write_str("printf '%s\\n' a b c d e f g h; printf 'shell=%s\\n' \"$0\"\r")?;
+    assert!(wait_until(
+        || screen_text(&session).contains("shell=/bin/sh")
+    ));
+    assert_eq!(session.snapshot().scrollback_len, 2);
+    session.terminate();
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
 fn paste_wraps_text_while_the_program_has_bracketed_paste_on()
 -> Result<(), Box<dyn std::error::Error>> {
     let script = "printf '\\033[?2004h'; exec cat -v";
@@ -412,7 +435,7 @@ fn pty_session_strips_appimage_vars_from_child_env() -> Result<(), Box<dyn std::
     }
     cmd.env("CRESO_KEEP", "preserved");
 
-    let session = match TerminalSession::spawn_with(cmd, None, 24, 80, true) {
+    let session = match TerminalSession::spawn_with(cmd, None, 24, 80, true, 5_000) {
         Ok(session) => session,
         Err(TerminalError::PtyOpen(reason) | TerminalError::SpawnShell(reason)) => {
             debug!(%reason, "skipping AppImage env PTY test in restricted sandbox");

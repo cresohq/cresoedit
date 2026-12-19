@@ -58,6 +58,8 @@ pub struct TerminalHost {
 pub struct TerminalLayoutProps {
     pub ui_scale: f32,
     pub terminal_height: f32,
+    pub terminal: creso_core::config::TerminalSettings,
+    pub shell: String,
     pub sidebar_visible: bool,
     pub sidebar_width: f32,
     pub show_agent_dock: bool,
@@ -71,6 +73,8 @@ impl Default for TerminalLayoutProps {
         Self {
             ui_scale: 1.0,
             terminal_height: 240.0,
+            terminal: creso_core::config::TerminalSettings::default(),
+            shell: String::new(),
             sidebar_visible: true,
             sidebar_width: 240.0,
             show_agent_dock: false,
@@ -345,7 +349,14 @@ impl TerminalView {
             .project_root
             .as_deref()
             .map_or_else(Vec::new, |root| (self.host.shell_environment)(cx, root));
-        let spawned = match TerminalSession::spawn_with_env(cwd.as_deref(), rows, cols, &env) {
+        let spawned = match TerminalSession::spawn_shell(
+            cwd.as_deref(),
+            rows,
+            cols,
+            &env,
+            &self.layout.shell,
+            self.layout.terminal.scrollback,
+        ) {
             Ok(session) => {
                 let id = self.push_tab(String::from("Terminal"), session, None, (rows, cols));
                 self.activate_new_session(id, window, cx);
@@ -472,15 +483,16 @@ impl TerminalView {
     }
 
     fn grid_metrics(&self) -> TerminalGridMetrics {
-        let metrics = TerminalGridMetrics::from_ui_scale(self.layout.ui_scale)
-            .with_scale_factor(self.scale_factor);
+        let metrics =
+            TerminalGridMetrics::from_font(self.layout.terminal.font_size, self.layout.ui_scale)
+                .with_scale_factor(self.scale_factor);
         self.measured_char_w
             .map_or(metrics, |char_w| metrics.with_char_w(char_w))
     }
 
     fn refresh_char_width(&mut self, window: &Window, cx: &App) {
         let family = &cx.theme().mono_font_family;
-        let font_px = TerminalGridMetrics::from_ui_scale(self.layout.ui_scale).font_px;
+        let font_px = self.grid_metrics().font_px;
         if self
             .measured_font
             .as_ref()

@@ -163,8 +163,8 @@ pub(super) struct TerminalGridMetrics {
 }
 
 impl TerminalGridMetrics {
-    pub(super) fn from_ui_scale(ui_scale: f32) -> Self {
-        let font = (12.5 * ui_scale).max(9.0);
+    pub(super) fn from_font(font_size: f32, ui_scale: f32) -> Self {
+        let font = (font_size * ui_scale).max(9.0);
         let line = (font * 1.42).max(12.0);
         let char_w = (font * HEURISTIC_CHAR_W_RATIO).max(5.0);
         Self {

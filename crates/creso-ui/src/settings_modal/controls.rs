@@ -45,6 +45,23 @@ impl CresoWorkspace {
             })
     }
 
+    pub(super) fn render_switch<F>(
+        id: &'static str,
+        label: &'static str,
+        active: bool,
+        cx: &Context<'_, Self>,
+        toggle: F,
+    ) -> impl IntoElement
+    where
+        F: Fn(&mut Self, &mut Window, &mut Context<'_, Self>) + 'static,
+    {
+        gpui_kit::component::switch::Switch::new(id)
+            .small()
+            .checked(active)
+            .accessibility_label(String::from(label))
+            .on_change(cx.listener(move |ws, _, window, cx| toggle(ws, window, cx)))
+    }
+
     pub(super) fn directory_button(
         folder: &'static str,
         label: &'static str,

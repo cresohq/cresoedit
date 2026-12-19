@@ -29,7 +29,7 @@ pub fn fetch_ollama_models(host: &str) -> Result<Vec<ModelInfo>, AgentError> {
     let url = format!("{host}/api/tags");
     let unreachable = || {
         AgentError::Ollama(format!(
-            "Ollama is not reachable at {host}. Start it (for example with `ollama serve`) or check the host in Settings → Agents."
+            "Ollama is not reachable at {host}. Start it (for example with `ollama serve`) or check the host in Settings → Providers."
         ))
     };
     let response = agent
@@ -52,7 +52,7 @@ pub fn fetch_ollama_models(host: &str) -> Result<Vec<ModelInfo>, AgentError> {
         .map_err(|_| unreachable())?;
     let value: Value = serde_json::from_str(&body).map_err(|_| {
         AgentError::Ollama(format!(
-            "The server at {host} did not answer like Ollama. Check the host in Settings → Agents."
+            "The server at {host} did not answer like Ollama. Check the host in Settings → Providers."
         ))
     })?;
     Ok(parse_ollama_tags(&value))

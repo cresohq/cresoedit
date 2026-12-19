@@ -1,60 +1,48 @@
-//! `Settings → Agents` tab: CLI status detection, 1-click install & update, live logs,
+//! `Settings → Providers` tab: CLI status detection, 1-click install & update, live logs,
 //! browser sign-in, and account profiles for providers with isolated configuration.
 
 use creso_agents::{ALL_PROVIDERS, AccountProfile, CliStatus, ProviderId};
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::{Sizable, input::Input, switch::Switch};
 use gpui_kit::{
-    App, Context, Div, Hsla, InteractiveElement, ParentElement, StatefulInteractiveElement, Styled,
-    div, px,
+    Context, Div, InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div, px,
 };
 
-use crate::agent_panel::{CliTaskProgress, provider_icon};
+use crate::agent_panel::{CliTaskProgress, account_login, api_key};
 use crate::agent_registry::SharedCliState;
 use crate::settings_modal::section::{SettingsSection, settings_page};
 use crate::workspace::CresoWorkspace;
 
 mod account_hint;
+mod card;
 mod search;
 mod status_badge;
 
-pub(crate) use search::agent_provider_cards_visible;
-use search::{CODEX_NETWORK_LABEL, PROVIDERS_KEYWORDS, provider_card_matches};
+use search::{PROVIDERS_KEYWORDS, provider_card_matches};
+pub(crate) use search::{agent_provider_cards_visible, claude_settings_visible};
 pub(crate) use status_badge::DETECTING_LABEL;
-use status_badge::{cli_command_preview, format_cli_status_badge, install_button_label};
-
-/// Status line and dot color of a provider card.
-fn provider_card_status(
-    provider: ProviderId,
-    status: Option<&CliStatus>,
-    task: Option<&CliTaskProgress>,
-    cx: &App,
-) -> (String, Hsla) {
-    let theme = cx.theme();
-    let running = task.is_some_and(|t| t.running);
-    // Opening this page starts detection; until it reports, the status is unknown.
-    let pending = !running
-        && cx
-            .try_global::<SharedCliState>()
-            .is_none_or(|cli| cli.is_pending(provider));
-    if pending {
-        return (String::from(DETECTING_LABEL), theme.muted_foreground);
-    }
-    let color = if running {
-        theme.primary
-    } else if status.is_some_and(CliStatus::is_installed)
-        && !status.is_some_and(|s| s.needs_update() && s.can_update_in_app())
-    {
-        theme.success
-    } else {
-        theme.warning
-    };
-    (format_cli_status_badge(status, task, running), color)
-}
+use status_badge::install_button_label;
 
 impl CresoWorkspace {
-    /// Renders the `Settings → Agents` management section.
-    pub(crate) fn render_settings_agents(
+    /// A link from a chat and a disclosure click both open the same provider details.
+    pub(in crate::agent_panel) fn expand_provider(
+        &mut self,
+        provider: ProviderId,
+        window: &mut gpui_kit::Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(settings) = account_login::agent_settings_mut(self) else {
+            return;
+        };
+        settings.expanded_providers.insert(provider);
+        if provider == ProviderId::Claude {
+            api_key::open_settings_page(self, window, cx);
+        }
+        cx.notify();
+    }
+
+    /// Renders the `Settings → Providers` management section.
+    pub(crate) fn render_settings_providers(
         &self,
         query: &str,
         cx: &Context<'_, Self>,
@@ -66,15 +54,18 @@ impl CresoWorkspace {
         }
         for provider in ALL_PROVIDERS {
             if provider_card_matches(provider_query, provider) {
-                providers.child(self.render_provider_settings_card(provider, cx));
+                providers.child(card::render_provider_settings_card(
+                    self,
+                    provider,
+                    !provider_query.is_empty(),
+                    cx,
+                ));
             }
         }
 
         settings_page([
             providers.finish(cx.theme().muted_foreground),
-            self.render_agent_preferences(query, cx),
             crate::settings_modal::render_ollama_section(self, query, cx),
-            self.render_github_settings(query, cx),
         ])
     }
 
@@ -98,7 +89,7 @@ impl CresoWorkspace {
                 "{updates_pending} CLI update(s) available. Install, update, and manage accounts."
             )
         } else {
-            String::from("Install, update, and manage accounts for your coding agents.")
+            String::from("Expand a provider to manage accounts and view installation details.")
         };
 
         div()
@@ -116,7 +107,7 @@ impl CresoWorkspace {
                             .text_xs()
                             .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                             .text_color(fg)
-                            .child("Agent setup"),
+                            .child("Agent CLIs"),
                     )
                     .child(div().text_xs().text_color(muted).child(subtitle)),
             )
@@ -159,106 +150,6 @@ impl CresoWorkspace {
                             .child(update_all_label),
                     ),
             )
-    }
-
-    fn render_provider_settings_card(&self, provider: ProviderId, cx: &Context<'_, Self>) -> Div {
-        let theme = cx.theme();
-        let fg = theme.foreground;
-        let muted = theme.muted_foreground;
-        let status = cx
-            .try_global::<SharedCliState>()
-            .and_then(|cli| cli.cli_statuses.get(&provider));
-        let installed = status.is_some_and(CliStatus::is_installed);
-        let needs_in_app_update = status.is_some_and(|s| s.needs_update() && s.can_update_in_app());
-        let can_sign_in = installed
-            || (provider == ProviderId::Claude
-                && cx
-                    .try_global::<SharedCliState>()
-                    .is_some_and(|cli| cli.claude_cli_path.is_some()));
-        let task = cx
-            .try_global::<SharedCliState>()
-            .and_then(|cli| cli.cli_tasks.get(&provider));
-        let running = task.is_some_and(|t| t.running);
-        let (status_badge, dot_color) = provider_card_status(provider, status, task, cx);
-        let cmd_preview = cli_command_preview(provider, status);
-
-        let mut card = div()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .p_3()
-            .rounded_md()
-            .bg(theme.secondary.opacity(0.45))
-            .border_1()
-            .border_color(if needs_in_app_update {
-                theme.warning
-            } else {
-                theme.border
-            })
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .justify_between()
-                    .gap_2()
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap_0p5()
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_row()
-                                    .items_center()
-                                    .gap_1p5()
-                                    .child(provider_icon(provider))
-                                    .child(div().w(px(7.0)).h(px(7.0)).rounded_full().bg(dot_color))
-                                    .child(
-                                        div()
-                                            .text_xs()
-                                            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                                            .text_color(fg)
-                                            .child(provider.display_name()),
-                                    )
-                                    .child(
-                                        div()
-                                            .text_xs()
-                                            .text_color(muted)
-                                            .child(provider.protocol_label()),
-                                    ),
-                            )
-                            .child(div().text_xs().text_color(muted).child(status_badge)),
-                    )
-                    .child(self.render_provider_cli_actions(provider, status, running, cx)),
-            )
-            .child(div().text_xs().text_color(muted).child(cmd_preview));
-
-        if let Some(bin) = status.and_then(|s| s.binary_path.as_ref()) {
-            card = card.child(
-                div()
-                    .text_xs()
-                    .text_color(muted)
-                    .child(format!("Binary: {}", bin.display())),
-            );
-        }
-
-        if provider == ProviderId::Codex {
-            card = card.child(self.render_codex_network_setting_row(CODEX_NETWORK_LABEL, cx));
-        }
-        card = card.children(super::api_key::render_api_key_block(self, provider, cx));
-        card = card.child(self.render_provider_accounts_block(provider, can_sign_in, cx));
-
-        if let Some(t) = task
-            && (!t.logs.is_empty() || t.last_result.is_some())
-        {
-            card = card.child(Self::render_provider_task_log(provider, t, cx));
-        }
-
-        card.children(super::account_login::render_account_code_form(
-            self, provider, cx,
-        ))
     }
 
     fn render_provider_cli_actions(

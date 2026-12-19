@@ -29,8 +29,8 @@ pub(super) fn send(
         update(ws, doc_id, cx, |inline, cx| {
             inline.back_to_prompt(
                 Some(Note::error(
-                    "No agent available: install one in Settings → Agents, or pick an Inline \
-                     edit agent there.",
+                    "No agent available: install one in Settings → Providers, or pick an Inline \
+                     edit agent in Settings → Agents.",
                 )),
                 cx,
             );

@@ -8,7 +8,7 @@ use crate::ProviderId;
 #[derive(Debug, Error)]
 pub enum AgentError {
     /// Required provider CLI binary could not be located.
-    #[error("{0} CLI is not installed — install it from Settings → Agents")]
+    #[error("{0} CLI is not installed — install it from Settings → Providers")]
     NotInstalled(ProviderId),
     /// Provider requires user authentication before creating sessions.
     #[error("{0} requires sign-in: {1}")]
@@ -36,12 +36,12 @@ pub enum AgentError {
     InvalidProfile(String),
     /// An account set to use an API key, but none is stored.
     #[error(
-        "No {0} API key is stored. Set one in Settings → Agents, or turn off “Use API key” for this account."
+        "No {0} API key is stored. Set one in Settings → Providers, or turn off “Use API key” for this account."
     )]
     MissingApiKey(ProviderId),
     /// The provider refused the stored API key (invalid, revoked, or out of credit).
     #[error(
-        "The {0} API key was rejected: it is invalid, revoked, or out of credit. Set a new key in Settings → Agents."
+        "The {0} API key was rejected: it is invalid, revoked, or out of credit. Set a new key in Settings → Providers."
     )]
     RejectedApiKey(ProviderId),
     /// An API key that is empty, too long, or spans several lines.
