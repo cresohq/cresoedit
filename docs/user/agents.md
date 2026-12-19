@@ -61,7 +61,7 @@ Permission and plan requests appear in the chat; you can also answer them from y
 
 ## Background work and wake-ups
 
-When Claude schedules a wake-up or starts background work, its chat keeps running and shows when it wakes up or what still runs. **Stop** next to the wake-up time cancels it. Switching projects does not end that work.
+When Claude schedules a wake-up or starts background work, its chat keeps running and shows when it wakes up or what still runs. The wake-up time is the one Claude names for its wake-up, shown in your local time. **Stop** next to the wake-up time cancels it. Switching projects does not end that work.
 
 ## Subagents and delegation
 

@@ -263,6 +263,55 @@ fn wakeup_delay_falls_back_to_the_clamped_request() {
 }
 
 #[test]
+fn wakeup_from_a_delay_just_short_of_a_full_minute_is_rounded_up() {
+    // 16:24:00 UTC is 59_040 s after the epoch; the call completes 0.4 s after 16:13:00.
+    let now = epoch(58_380) + Duration::from_millis(400);
+    let at = |text: &str| match wakeup_change(Some(&json!({ "delaySeconds": 660 })), text, now) {
+        Some(WakeupChange::Scheduled(wakeup)) => Some(wakeup.at),
+        _ => None,
+    };
+    // `now + 659 s` is 16:23:59.4: without a clock time, it rounds up to the whole second.
+    assert_eq!(at("Wakes later (in 659s)."), Some(epoch(59_040)));
+    // The requested delay is rounded up the same way.
+    assert_eq!(at("scheduled"), Some(epoch(59_041)));
+}
+
+#[test]
+fn wakeup_takes_the_seconds_of_the_clock_time_in_the_result() {
+    let text = "Next wakeup scheduled for 16:24:00 (in 659s). The harness re-invokes you.";
+    let at = |now: SystemTime| match wakeup_change(None, text, now) {
+        Some(WakeupChange::Scheduled(wakeup)) => Some(wakeup.at),
+        _ => None,
+    };
+    // Completed right away, a fraction later, or a second later: always 16:24:00 (59_040).
+    assert_eq!(at(epoch(58_381)), Some(epoch(59_040)));
+    assert_eq!(
+        at(epoch(58_380) + Duration::from_millis(100)),
+        Some(epoch(59_040))
+    );
+    assert_eq!(
+        at(epoch(58_380) + Duration::from_millis(900)),
+        Some(epoch(59_040))
+    );
+    assert_eq!(
+        at(epoch(58_382) + Duration::from_millis(500)),
+        Some(epoch(59_040))
+    );
+    // A clock time far off the delay does not move the wake-up.
+    assert_eq!(at(epoch(58_400)), Some(epoch(59_059)));
+
+    assert_eq!(clock_seconds_from_result(text), Some(0));
+    assert_eq!(
+        clock_seconds_from_result("scheduled for 09:05:37"),
+        Some(37)
+    );
+    assert_eq!(clock_seconds_from_result("scheduled for 9:05:37"), None);
+    assert_eq!(clock_seconds_from_result("scheduled for 09:05:61"), None);
+    assert_eq!(clock_seconds_from_result("scheduled for 09:05"), None);
+    assert_eq!(clock_seconds_from_result("(in 75s)"), None);
+}
+
+#[test]
 fn claude_sessions_append_the_wakeup_fallback_instruction() {
     let new = acp_session_params(ProviderId::Claude, "/repo", None, false, &[]);
     assert_eq!(
