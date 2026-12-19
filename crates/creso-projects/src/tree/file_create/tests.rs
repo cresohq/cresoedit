@@ -1,5 +1,6 @@
 use std::error::Error;
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs::symlink;
 
 use tempfile::tempdir;
@@ -51,6 +52,10 @@ fn rejects_invalid_paths_before_creating_directories() -> Result<(), Box<dyn Err
     for name in [
         "",
         "/absolute.txt",
+        #[cfg(windows)]
+        r"..\outside",
+        #[cfg(windows)]
+        "file:stream",
         "../outside.txt",
         "first/../file.txt",
         "first/.",
@@ -66,6 +71,7 @@ fn rejects_invalid_paths_before_creating_directories() -> Result<(), Box<dyn Err
     Ok(())
 }
 
+#[cfg(unix)]
 #[test]
 fn refuses_symlinks_in_the_path_and_at_the_destination() -> Result<(), Box<dyn Error>> {
     let temp = tempdir()?;

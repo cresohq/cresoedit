@@ -5,7 +5,10 @@ use std::path::{Path, PathBuf};
 
 use creso_core::search_path::enriched_dirs_from;
 
-use super::{FOREIGN_GROK_DETAIL, foreign_path_detail, foreign_version_detail, search_dirs};
+use super::{
+    FOREIGN_GROK_DETAIL, executable_name, executable_name_for, foreign_path_detail,
+    foreign_version_detail, search_dirs,
+};
 use crate::ProviderId;
 
 fn touch(path: &Path) -> std::io::Result<()> {
@@ -55,8 +58,9 @@ fn search_skips_foreign_binaries_and_keeps_looking() -> std::io::Result<()> {
     let temp = tempfile::tempdir()?;
     let community_dir = temp.path().join("node_modules/@vibe-kit/grok-cli/bin");
     let official_dir = temp.path().join(".local/bin");
-    touch(&community_dir.join("grok"))?;
-    touch(&official_dir.join("grok"))?;
+    let grok = executable_name("grok");
+    touch(&community_dir.join(grok.as_ref()))?;
+    touch(&official_dir.join(grok.as_ref()))?;
     let exists = |path: &Path| path.is_file();
 
     let search = search_dirs(
@@ -64,7 +68,7 @@ fn search_skips_foreign_binaries_and_keeps_looking() -> std::io::Result<()> {
         [community_dir.clone(), official_dir.clone()],
         exists,
     );
-    assert_eq!(search.path, Some(official_dir.join("grok")));
+    assert_eq!(search.path, Some(official_dir.join(grok.as_ref())));
     assert_eq!(search.skipped, Some(FOREIGN_GROK_DETAIL));
 
     let only_community = search_dirs(ProviderId::Grok, [community_dir], exists);
@@ -78,17 +82,18 @@ fn cursor_search_ignores_the_agent_link_from_grok_build() -> std::io::Result<()>
     let temp = tempfile::tempdir()?;
     let grok_bin = temp.path().join(".grok/bin");
     let cursor_bin = temp.path().join(".local/bin");
-    touch(&grok_bin.join("agent"))?;
+    touch(&grok_bin.join(executable_name("agent").as_ref()))?;
     let exists = |path: &Path| path.is_file();
 
     let search = search_dirs(ProviderId::Cursor, [grok_bin.clone()], exists);
     assert_eq!(search.path, None);
     assert!(search.skipped.is_some());
 
-    touch(&cursor_bin.join("cursor-agent"))?;
+    let cursor_agent = executable_name("cursor-agent");
+    touch(&cursor_bin.join(cursor_agent.as_ref()))?;
     let dirs: [PathBuf; 2] = [grok_bin, cursor_bin.clone()];
     let search = search_dirs(ProviderId::Cursor, dirs, exists);
-    assert_eq!(search.path, Some(cursor_bin.join("cursor-agent")));
+    assert_eq!(search.path, Some(cursor_bin.join(cursor_agent.as_ref())));
     Ok(())
 }
 
@@ -103,6 +108,7 @@ fn the_cli_on_the_users_path_wins_over_an_install_folder_copy() -> Result<(), Bo
     let Some(name) = ProviderId::Codex.binary_names().first() else {
         return Err("Codex has no binary name".into());
     };
+    let name = if cfg!(windows) { "codex.exe" } else { *name };
     touch(&user_shims.join(name))?;
     touch(&install_dir.join(name))?;
 
@@ -113,5 +119,32 @@ fn the_cli_on_the_users_path_wins_over_an_install_folder_copy() -> Result<(), Bo
 
     let search = search_dirs(ProviderId::Codex, &dirs, |path: &Path| path.is_file());
     assert_eq!(search.path, Some(user_shims.join(name)));
+    Ok(())
+}
+
+#[test]
+fn windows_looks_only_for_exe_files() -> std::io::Result<()> {
+    assert_eq!(
+        executable_name_for("claude-agent-acp", false),
+        "claude-agent-acp"
+    );
+    assert_eq!(
+        executable_name_for("claude-agent-acp", true),
+        "claude-agent-acp.exe"
+    );
+
+    // npm puts a shell script without extension next to its `.cmd` shim; neither can be started.
+    let temp = tempfile::tempdir()?;
+    let npm = temp.path().join("npm");
+    let standalone = temp.path().join("claude-agent-acp");
+    touch(&npm.join("claude-agent-acp"))?;
+    touch(&npm.join("claude-agent-acp.cmd"))?;
+    let exe = executable_name("claude-agent-acp");
+    touch(&standalone.join(exe.as_ref()))?;
+    let search = search_dirs(ProviderId::Claude, [&npm, &standalone], |path: &Path| {
+        path.is_file()
+    });
+    let expected = if cfg!(windows) { &standalone } else { &npm };
+    assert_eq!(search.path, Some(expected.join(exe.as_ref())));
     Ok(())
 }

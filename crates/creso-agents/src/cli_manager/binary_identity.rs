@@ -3,6 +3,7 @@
 //! Two clashes exist: the community `superagent-ai/grok-cli` also installs `grok`, and the
 //! Grok Build installer links an `agent` executable into `~/.grok/bin`, the name Cursor uses.
 
+use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 
 use crate::ProviderId;
@@ -34,8 +35,16 @@ pub(super) fn search_dirs(
 ) -> BinarySearch {
     let mut search = BinarySearch::default();
     for dir in dirs {
+        #[cfg(windows)]
+        if provider == ProviderId::Codex {
+            if let Some(path) = super::windows_codex::in_dir(dir.as_ref(), &is_executable) {
+                search.path = Some(path);
+                break;
+            }
+            continue;
+        }
         for name in provider.binary_names() {
-            let candidate = dir.as_ref().join(name);
+            let candidate = dir.as_ref().join(executable_name(name).as_ref());
             if !is_executable(&candidate) {
                 continue;
             }
@@ -53,12 +62,36 @@ pub(super) fn search_dirs(
     search
 }
 
+/// The file name of the executable `name` on this platform.
+pub(super) fn executable_name(name: &str) -> Cow<'_, str> {
+    executable_name_for(name, cfg!(windows))
+}
+
+/// Windows starts only `.exe` files directly: the extensionless file next to an npm shim is a
+/// shell script, and `.cmd`/`.ps1` shims need a shell that would interpret their arguments.
+fn executable_name_for(name: &str, windows: bool) -> Cow<'_, str> {
+    if windows {
+        Cow::Owned(format!("{name}.exe"))
+    } else {
+        Cow::Borrowed(name)
+    }
+}
+
 /// Returns why the binary at `resolved` (symlinks followed) belongs to a different tool.
 pub(super) fn foreign_path_detail(provider: ProviderId, resolved: &Path) -> Option<&'static str> {
-    let text = resolved.to_string_lossy().to_ascii_lowercase();
     match provider {
-        ProviderId::Grok => has_community_grok_marker(&text).then_some(FOREIGN_GROK_DETAIL),
-        _ => text.contains("/.grok/").then_some(GROK_BUILD_LINK_DETAIL),
+        ProviderId::Grok => {
+            has_community_grok_marker(&resolved.to_string_lossy().to_ascii_lowercase())
+                .then_some(FOREIGN_GROK_DETAIL)
+        }
+        _ => resolved
+            .ancestors()
+            .skip(1)
+            .any(|dir| {
+                dir.file_name()
+                    .is_some_and(|name| name.eq_ignore_ascii_case(".grok"))
+            })
+            .then_some(GROK_BUILD_LINK_DETAIL),
     }
 }
 

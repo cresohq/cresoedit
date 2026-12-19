@@ -109,6 +109,8 @@ mod tests {
         assert!(script.contains("fish) exec \"$s\" -l -c 'exec $argv' \"$@\""));
     }
 
+    /// The script runs under a POSIX shell on the SSH host, which Windows does not have locally.
+    #[cfg(unix)]
     #[test]
     fn launch_script_runs_the_program_in_the_folder() -> Result<(), Box<dyn std::error::Error>> {
         let dir = tempfile::tempdir()?;

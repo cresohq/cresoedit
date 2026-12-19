@@ -172,7 +172,7 @@ pub(crate) fn check_now(cx: &mut App) {
 /// Follows the "Check for updates automatically" setting. On Linux the daily check only exists
 /// while the setting is on; macOS reads the setting on every probe.
 pub(crate) fn set_auto_check(enabled: bool, cx: &mut App) {
-    if cfg!(target_os = "macos") || !cx.has_global::<UpdateState>() {
+    if cfg!(any(windows, target_os = "macos")) || !cx.has_global::<UpdateState>() {
         return;
     }
     let running = cx.global::<UpdateState>().daily_check.is_some();
@@ -316,6 +316,9 @@ enum Probe {
 
 /// Looks for an update with the platform's backend. Background only.
 fn probe(kind: CheckKind) -> Result<Probe, UpdateError> {
+    if cfg!(windows) {
+        return Err(creso_update::UpdateError::NoPackage.into());
+    }
     if cfg!(target_os = "macos") {
         let available = run_sparkle(SparkleMode::Probe)?;
         Ok(if available {

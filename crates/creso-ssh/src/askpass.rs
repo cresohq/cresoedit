@@ -8,13 +8,21 @@
 //! written to disk or logged.
 
 use std::ffi::OsString;
-use std::io::{self, Read, Write};
+#[cfg(unix)]
+use std::io::Read;
+use std::io::{self, Write};
+#[cfg(unix)]
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
+#[cfg(unix)]
+use std::sync::PoisonError;
+#[cfg(unix)]
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::sync::{Arc, Condvar, Mutex};
+#[cfg(unix)]
 use std::thread::{self, JoinHandle};
 
+#[cfg(unix)]
 use tracing::{debug, warn};
 
 /// Environment variable that carries the socket of the window that asks.
@@ -66,7 +74,9 @@ pub(crate) type Signal = Arc<(Mutex<bool>, Condvar)>;
 /// A socket that forwards the prompts of one connection attempt to a handler.
 pub struct AskpassServer {
     socket: PathBuf,
+    #[cfg(unix)]
     stop: Signal,
+    #[cfg(unix)]
     thread: Option<JoinHandle<()>>,
 }
 
@@ -100,6 +110,7 @@ impl AskpassServer {
         Self::start_inner(dir, host, handler, Some(abort))
     }
 
+    #[cfg(unix)]
     fn start_inner(
         dir: &Path,
         host: &str,
@@ -139,6 +150,11 @@ impl AskpassServer {
         })
     }
 
+    #[cfg(windows)]
+    fn start_inner(_: &Path, _: &str, _: AskpassHandler, _: Option<Signal>) -> io::Result<Self> {
+        Err(unsupported_prompt())
+    }
+
     /// Environment that makes `ssh` ask through this server.
     pub fn env(&self) -> Vec<(OsString, OsString)> {
         let program = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("cresoedit"));
@@ -161,6 +177,7 @@ impl AskpassServer {
     }
 }
 
+#[cfg(unix)]
 impl Drop for AskpassServer {
     fn drop(&mut self) {
         *self.stop.0.lock().unwrap_or_else(PoisonError::into_inner) = true;
@@ -175,6 +192,7 @@ impl Drop for AskpassServer {
 }
 
 /// Answers one prompt: reads it, asks the handler, writes `1\n<answer>` or `0\n`.
+#[cfg(unix)]
 fn serve(
     mut stream: UnixStream,
     host: &str,
@@ -211,6 +229,7 @@ fn serve(
 /// # Errors
 ///
 /// Returns an I/O error when the socket is unreachable.
+#[cfg(unix)]
 pub fn ask(socket: &Path, prompt: &str) -> io::Result<Option<String>> {
     let mut stream = UnixStream::connect(socket)?;
     stream.write_all(prompt.as_bytes())?;
@@ -218,6 +237,21 @@ pub fn ask(socket: &Path, prompt: &str) -> io::Result<Option<String>> {
     let mut reply = String::new();
     stream.read_to_string(&mut reply)?;
     Ok(reply.strip_prefix("1\n").map(ToOwned::to_owned))
+}
+
+#[cfg(windows)]
+fn unsupported_prompt() -> io::Error {
+    io::Error::new(
+        io::ErrorKind::Unsupported,
+        "Private SSH prompt sockets are unavailable on Windows",
+    )
+}
+
+/// # Errors
+/// Returns an unsupported error because the private prompt channel requires Unix sockets.
+#[cfg(windows)]
+pub fn ask(_: &Path, _: &str) -> io::Result<Option<String>> {
+    Err(unsupported_prompt())
 }
 
 /// Runs the askpass side when the process was started by `ssh` as `SSH_ASKPASS`.
@@ -244,7 +278,24 @@ pub fn run_client_from_env() -> Option<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use std::sync::Mutex;
+
+    #[cfg(windows)]
+    #[test]
+    fn rejects_prompt_transport() {
+        let path = Path::new("prompt");
+        assert_eq!(
+            ask(path, "Password").err().map(|e| e.kind()),
+            Some(io::ErrorKind::Unsupported)
+        );
+        assert_eq!(
+            AskpassServer::start(path, "devbox", Arc::new(|_| None))
+                .err()
+                .map(|e| e.kind()),
+            Some(io::ErrorKind::Unsupported)
+        );
+    }
 
     #[test]
     fn classifies_prompts() {
@@ -259,6 +310,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)]
     fn forwards_prompts_and_answers() -> io::Result<()> {
         let dir = tempfile::tempdir()?;
         let seen = Arc::new(Mutex::new(Vec::new()));
@@ -285,6 +337,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)]
     fn cancelled_secret_signals_abort_and_waits_for_shutdown() -> io::Result<()> {
         let dir = tempfile::tempdir()?;
         let abort = Arc::new((Mutex::new(false), Condvar::new()));

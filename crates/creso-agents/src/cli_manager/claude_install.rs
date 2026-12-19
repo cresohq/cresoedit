@@ -4,6 +4,7 @@
 //! without requiring `npm` or `Node.js` on the machine.
 
 use std::env;
+use std::ffi::{OsStr, OsString};
 use std::fs::{self, File};
 use std::io::{self, Read as _};
 use std::path::{Path, PathBuf};
@@ -28,14 +29,52 @@ pub const CLAUDE_CLI_DETECTED_DETAIL: &str =
 
 /// Searches the enriched PATH for the standalone `claude` CLI executable.
 pub fn find_standalone_claude_cli() -> Option<PathBuf> {
+    let name = super::binary_identity::executable_name("claude");
     creso_core::search_path::enriched_dirs()
         .iter()
-        .map(|dir| dir.join("claude"))
+        .map(|dir| dir.join(name.as_ref()))
         .find(|candidate| super::is_executable_file(candidate))
 }
 
+/// Whether `binary` is the Claude CLI itself (`claude`, or `claude.exe` on Windows) rather than
+/// the ACP adapter.
 pub(super) fn is_direct_claude_cli(binary: &Path) -> bool {
-    binary.file_name().is_some_and(|name| name == "claude")
+    binary.file_name().is_some_and(|name| {
+        name == "claude"
+            || (cfg!(windows)
+                && binary.file_stem().is_some_and(|stem| stem == "claude")
+                && binary
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("exe")))
+    })
+}
+
+/// File names of the adapter and its bundled Claude CLI in the release archive.
+const ARCHIVE_ENTRIES: (&str, &str) = if cfg!(windows) {
+    ("claude-agent-acp.exe", "claude.exe")
+} else {
+    ("claude-agent-acp", "claude")
+};
+
+/// Folder of the standalone install below `home` (`~/.local/share/claude-agent-acp`).
+fn standalone_install_dir(home: &Path) -> PathBuf {
+    home.join(".local").join("share").join("claude-agent-acp")
+}
+
+/// Extra folders searched for the adapter after the search path.
+///
+/// Windows has no symlinks without extra rights, and a copy of the adapter cannot find the
+/// bundled `claude.exe`, so the installer publishes no link there: the adapter is started from
+/// its install folder.
+pub(super) fn standalone_search_dirs() -> Vec<PathBuf> {
+    if cfg!(windows) {
+        dirs::home_dir()
+            .map(|home| standalone_install_dir(&home))
+            .into_iter()
+            .collect()
+    } else {
+        Vec::new()
+    }
 }
 
 /// Generous download timeout for the standalone archive (~200 MiB).
@@ -103,12 +142,19 @@ fn run_standalone_install(tx: &Sender<CliTaskEvent>) -> Result<(), String> {
     })?;
     let home = dirs::home_dir()
         .ok_or_else(|| String::from("Could not determine home directory for installation."))?;
-    let share_parent = home.join(".local").join("share");
-    let bin_dir = home.join(".local").join("bin");
+    let install_dir = standalone_install_dir(&home);
+    let share_parent = install_dir
+        .parent()
+        .ok_or_else(|| String::from("Invalid installation directory."))?
+        .to_owned();
     fs::create_dir_all(&share_parent)
         .map_err(|err| format!("Failed to create {}: {err}", share_parent.display()))?;
-    fs::create_dir_all(&bin_dir)
-        .map_err(|err| format!("Failed to create {}: {err}", bin_dir.display()))?;
+    let bin_dir = home.join(".local").join("bin");
+    let bin_dir = (!cfg!(windows)).then_some(bin_dir);
+    if let Some(bin_dir) = &bin_dir {
+        fs::create_dir_all(bin_dir)
+            .map_err(|err| format!("Failed to create {}: {err}", bin_dir.display()))?;
+    }
 
     let staging = tempfile::tempdir_in(&share_parent)
         .map_err(|err| format!("Failed to create staging directory: {err}"))?;
@@ -131,7 +177,7 @@ fn run_standalone_install(tx: &Sender<CliTaskEvent>) -> Result<(), String> {
         &archive_path,
         asset,
         &share_parent,
-        &bin_dir,
+        bin_dir.as_deref(),
         staging.path(),
     )?;
     emit_log(tx, format!("Installed {}", installed_bin.display()));
@@ -169,12 +215,12 @@ fn download_to_file(url: &str, dest: &Path) -> Result<(), String> {
 
 /// Extracts `archive_path`, verifies `claude-agent-acp` and its sibling `claude` executable,
 /// atomically installs them under `share_parent/claude-agent-acp`, and symlinks
-/// `bin_dir/claude-agent-acp`.
+/// `bin_dir/claude-agent-acp` (no link without a `bin_dir`).
 pub(super) fn install_from_archive(
     archive_path: &Path,
     asset_name: &str,
     share_parent: &Path,
-    bin_dir: &Path,
+    bin_dir: Option<&Path>,
     staging_root: &Path,
 ) -> Result<PathBuf, String> {
     let extracted_dir = staging_root.join("extracted");
@@ -182,11 +228,12 @@ pub(super) fn install_from_archive(
         .map_err(|err| format!("Failed to create extraction directory: {err}"))?;
     extract_archive(archive_path, asset_name, &extracted_dir)?;
 
-    let adapter_bin = extracted_dir.join("claude-agent-acp");
-    let bundled_claude = extracted_dir.join("claude");
+    let (adapter_name, claude_name) = ARCHIVE_ENTRIES;
+    let adapter_bin = extracted_dir.join(adapter_name);
+    let bundled_claude = extracted_dir.join(claude_name);
     if !adapter_bin.is_file() || !bundled_claude.is_file() {
-        return Err(String::from(
-            "Release archive did not contain both claude-agent-acp and claude executables.",
+        return Err(format!(
+            "Release archive did not contain both {adapter_name} and {claude_name}."
         ));
     }
     publish::set_executable(&adapter_bin)?;
@@ -195,7 +242,7 @@ pub(super) fn install_from_archive(
     publish::publish_staged_install(&publish::StagedInstall {
         name: "claude-agent-acp",
         staged_dir: &extracted_dir,
-        entry_rel: Path::new("claude-agent-acp"),
+        entry_rel: Path::new(adapter_name),
         share_parent,
         bin_dir,
         staging_root,
@@ -204,14 +251,15 @@ pub(super) fn install_from_archive(
 
 fn extract_archive(archive_path: &Path, asset_name: &str, dest_dir: &Path) -> Result<(), String> {
     let path_env = creso_core::search_path::enriched_path();
-    let archive_cmd = |program: &str| {
+    let archive_cmd = |program: &OsStr| {
         let mut cmd = Command::new(program);
         creso_core::child_env::sanitize(&mut cmd);
         cmd.env("PATH", &path_env).stdin(Stdio::null());
         cmd
     };
+    let tar = tar_program();
     let output = if asset_name.ends_with(".tar.gz") {
-        archive_cmd("tar")
+        archive_cmd(tar.as_os_str())
             .arg("-xzf")
             .arg(archive_path)
             .arg("-C")
@@ -222,15 +270,20 @@ fn extract_archive(archive_path: &Path, asset_name: &str, dest_dir: &Path) -> Re
         .extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case("zip"))
     {
-        match archive_cmd("unzip")
-            .arg("-oq")
-            .arg(archive_path)
-            .arg("-d")
-            .arg(dest_dir)
-            .output()
-        {
+        // Windows' own tar reads zip files; `unzip` there would come from Git or MSYS.
+        let unzip = if cfg!(windows) {
+            Err(io::Error::from(io::ErrorKind::NotFound))
+        } else {
+            archive_cmd(OsStr::new("unzip"))
+                .arg("-oq")
+                .arg(archive_path)
+                .arg("-d")
+                .arg(dest_dir)
+                .output()
+        };
+        match unzip {
             Ok(out) => out,
-            Err(_) => archive_cmd("tar")
+            Err(_) => archive_cmd(tar.as_os_str())
                 .arg("-xf")
                 .arg(archive_path)
                 .arg("-C")
@@ -252,6 +305,28 @@ fn extract_archive(archive_path: &Path, asset_name: &str, dest_dir: &Path) -> Re
     } else {
         format!("Archive extraction failed: {detail}")
     })
+}
+
+/// The `tar` that extracts downloaded archives.
+///
+/// On Windows this is the system's own `tar.exe` (bsdtar, which also reads zip files), by full
+/// path: a GNU tar from Git or MSYS earlier in `PATH` reads `C:\…` as a remote `host:path` and
+/// fails.
+pub(super) fn tar_program() -> PathBuf {
+    if cfg!(windows) {
+        windows_system_tar(env::var_os("SystemRoot"))
+    } else {
+        PathBuf::from("tar")
+    }
+}
+
+/// `System32\tar.exe` below `system_root` (`%SystemRoot%`), or below `C:\Windows` when unset.
+fn windows_system_tar(system_root: Option<OsString>) -> PathBuf {
+    system_root
+        .filter(|root| !root.is_empty())
+        .map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from)
+        .join("System32")
+        .join("tar.exe")
 }
 
 #[cfg(test)]

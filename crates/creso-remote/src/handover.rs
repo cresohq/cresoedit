@@ -24,9 +24,14 @@
 //! retries after [`UNWATCHED_RETRY_DELAY`] for a few times (see [`standby_retry_delay`]).
 
 use std::fs::{self, File, OpenOptions, TryLockError};
-use std::io::{self, Read};
+use std::io;
+#[cfg(unix)]
+use std::io::Read;
+#[cfg(unix)]
 use std::net::Shutdown;
+#[cfg(unix)]
 use std::os::unix::fs::DirBuilderExt;
+#[cfg(unix)]
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -85,8 +90,10 @@ pub const fn standby_retry_delay(attempt: usize) -> Duration {
 /// Files that coordinate the hand-over of one port.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HandoverPaths {
+    #[cfg(unix)]
     gate: PathBuf,
     lock: PathBuf,
+    #[cfg(unix)]
     socket: PathBuf,
 }
 
@@ -95,8 +102,10 @@ impl HandoverPaths {
     #[must_use]
     pub fn in_dir(dir: &Path, port: u16) -> Self {
         Self {
+            #[cfg(unix)]
             gate: dir.join(format!("server-{port}.gate")),
             lock: dir.join(format!("server-{port}.lock")),
+            #[cfg(unix)]
             socket: dir.join(format!("server-{port}.sock")),
         }
     }
@@ -123,6 +132,7 @@ pub enum Claim {
 
 /// A connection to the process serving a port, to wait on with [`Standby::spawn`].
 #[derive(Debug)]
+#[cfg(unix)]
 pub struct Waiter(UnixStream);
 
 /// Claims the port described by `paths`, or connects to the process that serves it.
@@ -132,6 +142,7 @@ pub struct Waiter(UnixStream);
 /// # Errors
 ///
 /// Returns an error when the lock directory or files cannot be created or locked.
+#[cfg(unix)]
 pub fn claim(paths: &HandoverPaths) -> io::Result<Claim> {
     if let Some(dir) = paths.lock.parent() {
         fs::DirBuilder::new()
@@ -167,6 +178,28 @@ pub fn claim(paths: &HandoverPaths) -> io::Result<Claim> {
     Ok(claim)
 }
 
+/// A separate handle waiting for the current exclusive lease to end.
+#[cfg(windows)]
+#[derive(Debug)]
+pub struct Waiter(File);
+
+/// Claims the port using only the lock file in the application state directory.
+///
+/// # Errors
+/// Returns filesystem and lock errors.
+#[cfg(windows)]
+pub fn claim(paths: &HandoverPaths) -> io::Result<Claim> {
+    if let Some(dir) = paths.lock.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    let lock = open_lock_file(&paths.lock)?;
+    match lock.try_lock() {
+        Ok(()) => Ok(Claim::Acquired(ServerLease { lock })),
+        Err(TryLockError::WouldBlock) => Ok(Claim::HeldByOther(Some(Waiter(lock)))),
+        Err(TryLockError::Error(err)) => Err(err),
+    }
+}
+
 fn open_lock_file(path: &Path) -> io::Result<File> {
     OpenOptions::new()
         .create(true)
@@ -176,6 +209,7 @@ fn open_lock_file(path: &Path) -> io::Result<File> {
         .open(path)
 }
 
+#[cfg(unix)]
 fn lock_gate(path: &Path) -> io::Result<File> {
     let gate = open_lock_file(path)?;
     gate.lock()?;
@@ -185,23 +219,28 @@ fn lock_gate(path: &Path) -> io::Result<File> {
 /// Proof that this process serves a port. Dropping it wakes every standby process.
 #[derive(Debug)]
 pub struct ServerLease {
+    #[cfg(unix)]
     paths: HandoverPaths,
     lock: File,
+    #[cfg(unix)]
     listener: Option<UnixListener>,
 }
 
 impl Drop for ServerLease {
     fn drop(&mut self) {
         // Under the gate, so a process claiming the port meanwhile sees a consistent state.
+        #[cfg(unix)]
         let gate = lock_gate(&self.paths.gate)
             .inspect_err(|err| warn!(?err, "Remote Companion: could not lock the hand-over gate"))
             .ok();
+        #[cfg(unix)]
         if self.listener.take().is_some() {
             let _ = fs::remove_file(&self.paths.socket);
         }
         if let Err(err) = self.lock.unlock() {
             warn!(?err, "Remote Companion: could not release the server lock");
         }
+        #[cfg(unix)]
         drop(gate);
     }
 }
@@ -211,6 +250,7 @@ impl Drop for ServerLease {
 /// Dropping it ends the wait and joins the thread without calling the callback.
 #[derive(Debug)]
 pub struct Standby {
+    #[cfg(unix)]
     stream: UnixStream,
     cancelled: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
@@ -226,18 +266,39 @@ impl Standby {
     /// Returns an error when the stream cannot be cloned or the thread cannot be started.
     pub fn spawn(waiter: Waiter, on_release: impl FnOnce() + Send + 'static) -> io::Result<Self> {
         let Waiter(stream) = waiter;
+        #[cfg(unix)]
         let shutdown_end = stream.try_clone()?;
         let cancelled = Arc::new(AtomicBool::new(false));
         let cancel_seen = Arc::clone(&cancelled);
         let thread = thread::Builder::new()
             .name(String::from("creso-remote-standby"))
             .spawn(move || {
+                #[cfg(unix)]
                 wait_for_close(stream);
+                #[cfg(windows)]
+                loop {
+                    if cancel_seen.load(Ordering::Acquire) {
+                        return;
+                    }
+                    match stream.try_lock_shared() {
+                        Ok(()) => break,
+                        Err(TryLockError::WouldBlock) => {
+                            thread::park_timeout(UNWATCHED_RETRY_DELAY)
+                        }
+                        Err(TryLockError::Error(err)) => {
+                            warn!(?err, "Remote Companion: retrying claim after wait error");
+                            break;
+                        }
+                    }
+                }
+                #[cfg(windows)]
+                drop(stream);
                 if !cancel_seen.load(Ordering::Acquire) {
                     on_release();
                 }
             })?;
         Ok(Self {
+            #[cfg(unix)]
             stream: shutdown_end,
             cancelled,
             thread: Some(thread),
@@ -248,14 +309,18 @@ impl Standby {
 impl Drop for Standby {
     fn drop(&mut self) {
         self.cancelled.store(true, Ordering::Release);
+        #[cfg(unix)]
         let _ = self.stream.shutdown(Shutdown::Both);
         if let Some(thread) = self.thread.take() {
+            #[cfg(windows)]
+            thread.thread().unpark();
             let _ = thread.join();
         }
     }
 }
 
 /// Blocks until the other end of `stream` closes (or this end is shut down).
+#[cfg(unix)]
 fn wait_for_close(mut stream: UnixStream) {
     let mut buf = [0_u8; 64];
     loop {

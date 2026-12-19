@@ -130,7 +130,7 @@ impl Default for AgentProfilesConfig {
 impl AgentProfilesConfig {
     /// Returns the default platform config path (`~/Library/Application Support/cresoedit/agents.json` on macOS).
     pub fn default_path() -> PathBuf {
-        dirs::config_dir()
+        creso_core::paths::config_base()
             .unwrap_or_else(|| PathBuf::from("."))
             .join("cresoedit")
             .join(AGENTS_CONFIG_FILE)
@@ -138,7 +138,7 @@ impl AgentProfilesConfig {
 
     /// Returns the base directory where isolated per-profile CLI config folders are created.
     pub fn default_profiles_root() -> PathBuf {
-        dirs::config_dir()
+        creso_core::paths::config_base()
             .unwrap_or_else(|| PathBuf::from("."))
             .join("cresoedit")
             .join("agent-profiles")

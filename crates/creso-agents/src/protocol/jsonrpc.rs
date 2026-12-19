@@ -347,7 +347,7 @@ impl JsonRpcProcess {
     }
 
     /// Process ID of the child while it was neither reaped nor shut down.
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub(crate) fn pid(&self) -> Option<u32> {
         self.child.lock().ok()?.as_ref().map(Child::id)
     }
@@ -476,6 +476,8 @@ fn build_command(
     env_overrides: &[(String, String)],
 ) -> Command {
     let mut cmd = Command::new(binary);
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(&mut cmd, 0x0800_0000); // CREATE_NO_WINDOW
     creso_core::child_env::sanitize(&mut cmd);
     cmd.args(args)
         .current_dir(cwd)

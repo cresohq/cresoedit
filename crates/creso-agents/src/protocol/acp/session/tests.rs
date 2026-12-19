@@ -1,12 +1,20 @@
+#[cfg(unix)]
 use std::collections::BTreeMap;
+#[cfg(unix)]
 use std::path::{Path, PathBuf};
+#[cfg(unix)]
 use std::thread;
+#[cfg(unix)]
 use std::time::Instant;
 
 use super::*;
+#[cfg(unix)]
 use crate::{ApprovalMode, ProviderId};
 
+// Both run fake agents as `/bin/sh` scripts.
+#[cfg(unix)]
 mod grok_tasks;
+#[cfg(unix)]
 mod restore;
 
 #[cfg(unix)]
@@ -71,6 +79,7 @@ fn sends_text_before_embedded_usage() -> Result<(), Box<dyn std::error::Error>> 
 }
 
 /// Launch spec for a fake Claude agent run by `/bin/sh` in `cwd`.
+#[cfg(unix)]
 fn fake_agent_spec(cwd: &Path) -> SessionLaunchSpec {
     SessionLaunchSpec {
         provider: ProviderId::Claude,
@@ -94,6 +103,7 @@ fn fake_agent_spec(cwd: &Path) -> SessionLaunchSpec {
 }
 
 /// Collects session events until `done` matches one, failing after a few seconds.
+#[cfg(unix)]
 fn collect_until(
     events: &Receiver<AgentEvent>,
     done: impl Fn(&AgentEvent) -> bool,

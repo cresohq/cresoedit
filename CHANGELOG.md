@@ -10,6 +10,10 @@ announcement start with these bullets.
 
 ### Features
 
+- The experimental Windows debug build opens local projects in a native window. SSH connections are unavailable on Windows.
+- On Windows, the editor redraws after skipping the welcome screen and restoring a minimized window.
+- On Windows, **Install** for Claude Code downloads the Windows adapter, and Claude Code chats can read and edit project files. CresoEdit runs the adapter from `~/.local/share/claude-agent-acp` next to its bundled `claude.exe`.
+
 - Settings groups related pages and separates **Providers**, **Agents**, and **MCP Servers**. Expand a provider to manage accounts and updates. Find Git profiles under **Git & GitHub** and status bar items under **Appearance**.
 - Under **Keyboard Shortcuts**, choose **Record keys** and press a shortcut to see what uses it, including shortcuts like Copy and Paste. Press Esc to return without changing any bindings.
 - Filter settings by category without losing your search, or choose **Modified** to compare common preferences with their defaults and reset them individually.
@@ -38,6 +42,9 @@ announcement start with these bullets.
 
 ### Fixes
 
+- Confirming **Install** for an agent CLI no longer crashes CresoEdit.
+- On Windows, agent settings saved by two windows at once no longer fail with "Access is denied", and a window reading them at that moment no longer resets your agent profiles to the defaults.
+- On Windows, a chat's changed files show paths relative to the project with their line counts, also for files in subfolders, and open the right Git diff.
 - The dependency notices in the Linux packages (`Third-Party-Notices/Cargo.txt`) no longer call themselves macOS notices.
 - The expanded chat tab strip in the agent dock no longer puts one tab alone in the first row and the rest below at some panel widths: the active tab is now exactly as wide as the others, so switching chats never re-wraps the tabs or shifts them sideways.
 - `cresoedit --help` (`-h`) and `cresoedit --version` (`-V`) now print the usage or the version and exit instead of starting the editor. An unknown option prints a short error with a hint to `--help` and exits without opening a window; files and folders still open as before.

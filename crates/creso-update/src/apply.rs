@@ -1,8 +1,11 @@
 //! Downloads the package of an update and puts it in place.
 
 use std::ffi::OsString;
-use std::fs::{self, Permissions};
+use std::fs;
+#[cfg(unix)]
+use std::fs::Permissions;
 use std::io;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -55,6 +58,9 @@ pub fn apply_update(
     installation: &Installation,
     downloads: &Path,
 ) -> Result<Installed, UpdateError> {
+    if cfg!(windows) {
+        return Err(UpdateError::NoPackage);
+    }
     let package = update.package.as_ref().ok_or(UpdateError::NoPackage)?;
     match installation.kind {
         PackageKind::AppImage => {
@@ -139,6 +145,12 @@ fn reset_dir(dir: &Path) -> io::Result<()> {
 
 /// Makes the verified download `partial` the `AppImage` at `image`. The running app keeps the
 /// old file open until it exits.
+#[cfg(windows)]
+fn install_appimage(_: &Path, _: &Path) -> Result<(), UpdateError> {
+    Err(UpdateError::NoPackage)
+}
+
+#[cfg(unix)]
 fn install_appimage(partial: &Path, image: &Path) -> Result<(), UpdateError> {
     fs::set_permissions(partial, Permissions::from_mode(0o755))?;
     fs::rename(partial, image).map_err(|err| {

@@ -31,11 +31,24 @@ const REMOTE_DEVICES_FILE_NAME: &str = "remote-devices.json";
 /// Installed add-ons in [`app_data_dir`].
 const ADDONS_DIR_NAME: &str = "addons";
 
+/// Base directory for app configuration, with an isolated Windows debug profile override.
+#[must_use]
+pub fn config_base() -> Option<PathBuf> {
+    #[cfg(all(windows, debug_assertions))]
+    if let Some(base) = std::env::var_os("CRESO_DEBUG_PROFILE")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+    {
+        return Some(base);
+    }
+    dirs::config_dir()
+}
+
 /// Resolves the CresoEdit application support directory
 /// (`~/Library/Application Support/cresoedit` on macOS).
 #[must_use]
 pub fn app_support_dir() -> PathBuf {
-    dirs::config_dir()
+    config_base()
         .unwrap_or_else(|| PathBuf::from("."))
         .join(APP_DIR_NAME)
 }
@@ -231,6 +244,17 @@ mod tests {
         assert!(super::addons_dir().starts_with(app_data_dir()));
         assert_ne!(app_data_dir(), app_support_dir());
         assert_ne!(app_state_dir(), app_support_dir());
+    }
+
+    #[cfg(all(windows, debug_assertions))]
+    #[test]
+    fn debug_profile_is_shared_by_config_and_session() {
+        let base = std::env::var_os("CRESO_DEBUG_PROFILE")
+            .map(std::path::PathBuf::from)
+            .filter(|path| path.is_absolute())
+            .or_else(dirs::config_dir);
+        assert_eq!(super::config_base(), base);
+        assert!(super::session_path().starts_with(super::app_support_dir()));
     }
 
     #[cfg(not(target_os = "linux"))]

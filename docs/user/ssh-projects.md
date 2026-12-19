@@ -1,5 +1,7 @@
 # SSH projects
 
+The experimental Windows build recognizes SSH paths but cannot open SSH connections. It requires a private socket transport that is currently available only on Unix.
+
 CresoEdit can open a folder on another machine over SSH and work in it like in a local project. It uses your own `ssh`, SSH config, keys, and ssh-agent as they are.
 
 ## Connecting

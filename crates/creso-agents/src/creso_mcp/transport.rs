@@ -1,21 +1,31 @@
-//! Local Unix domain socket server, per-session token store, and stdio MCP bridge client.
+//! Local per-user IPC server, per-session token store, and stdio MCP bridge client.
+//!
+//! The endpoint is a Unix domain socket in a private folder on Unix ([`unix_socket`]) and a named
+//! pipe that only the current user may open on Windows ([`named_pipe`]). Both speak the same
+//! protocol: one JSON request line, one JSON reply line, one connection per tool call.
+
+#[cfg(windows)]
+mod named_pipe;
+#[cfg(any(windows, test))]
+mod pipe_identity;
+#[cfg(unix)]
+mod unix_socket;
 
 use std::collections::HashMap;
 use std::io::{self, BufRead as _, BufReader, Read as _, Write as _};
-#[cfg(unix)]
-use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _, PermissionsExt as _};
-#[cfg(unix)]
-use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, PoisonError, mpsc};
-use std::thread::{self, JoinHandle};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::thread;
 use std::time::Duration;
 
+#[cfg(windows)]
+pub use named_pipe::{McpSocketServer, call_socket, call_socket_waiting};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use subtle::ConstantTimeEq as _;
-use tracing::{debug, warn};
+use tracing::warn;
+#[cfg(unix)]
+pub use unix_socket::{McpSocketServer, call_socket, call_socket_waiting, private_socket_dir};
 
 use super::delegation::TOOL_DELEGATE_TASK;
 use super::docs;
@@ -39,18 +49,18 @@ const MAX_STDIO_LINE_BYTES: u64 = 1024 * 1024;
 const MAX_IPC_RESPONSE_BYTES: u64 = 4 * 1024 * 1024;
 
 /// Maximum concurrent IPC handler threads so one stalled client cannot block other agents.
-#[cfg(unix)]
 const MAX_CONCURRENT_IPC_CONNECTIONS: usize = 16;
 
-/// Bounded wait when stopping the accept thread in case the socket file was unlinked externally.
-#[cfg(unix)]
-const STOP_WAIT_TIMEOUT: Duration = Duration::from_millis(500);
+/// Reply when [`MAX_CONCURRENT_IPC_CONNECTIONS`] requests are already running.
+const BUSY_TEXT: &str = "Too many concurrent CresoEdit MCP requests.";
 
-/// Maximum safe Unix domain socket path length (macOS `sun_path` is 104 bytes incl. NUL).
-#[cfg(unix)]
-const MAX_SOCKET_DIR_LEN: usize = 72;
+/// Reply when a request could not be read (timeout, invalid UTF-8, or over the size limit).
+const INVALID_REQUEST_TEXT: &str = "Invalid or oversized request.";
 
-/// JSON line sent from `cresoedit --mcp` to the running CresoEdit socket listener.
+/// Reply of the bridge when no server listens at the configured endpoint.
+const NOT_RUNNING_TEXT: &str = "CresoEdit MCP server is disabled or CresoEdit is not running.";
+
+/// JSON line sent from `cresoedit --mcp` to the running CresoEdit listener.
 #[derive(Serialize, Deserialize)]
 struct IpcRequest {
     token: String,
@@ -58,7 +68,7 @@ struct IpcRequest {
     arguments: Value,
 }
 
-/// JSON line sent back by CresoEdit over the local socket.
+/// JSON line sent back by CresoEdit over the local endpoint.
 #[derive(Debug, Serialize, Deserialize)]
 struct IpcResponse {
     ok: bool,
@@ -187,188 +197,7 @@ pub fn generate_token() -> io::Result<String> {
 /// Callback invoked on the server worker thread for each authenticated tool call.
 pub type ToolHandler = Arc<dyn Fn(CallerIdentity, String, Value) -> ToolCallOutcome + Send + Sync>;
 
-/// Local Unix socket server accepting tool calls from `cresoedit --mcp` processes.
-#[cfg(unix)]
-pub struct McpSocketServer {
-    socket_path: PathBuf,
-    tokens: Arc<TokenStore>,
-    stopped: Arc<AtomicBool>,
-    done_rx: Option<mpsc::Receiver<()>>,
-    thread: Option<JoinHandle<()>>,
-}
-
-#[cfg(unix)]
-impl std::fmt::Debug for McpSocketServer {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("McpSocketServer")
-            .field("socket_path", &self.socket_path)
-            .finish_non_exhaustive()
-    }
-}
-
-#[cfg(unix)]
-impl McpSocketServer {
-    /// Starts listening in the default private runtime/temp directory.
-    ///
-    /// # Errors
-    ///
-    /// Returns an I/O error if the private socket directory or Unix socket cannot be created.
-    pub fn start_default(tokens: Arc<TokenStore>, handler: ToolHandler) -> io::Result<Self> {
-        let dir = private_socket_dir()?;
-        Self::start_in(&dir, tokens, handler)
-    }
-
-    /// Starts listening inside `dir`, binding a user-only socket (`0o600`).
-    ///
-    /// # Errors
-    ///
-    /// Returns an I/O error if binding the Unix socket or spawning the listener thread fails.
-    pub fn start_in(dir: &Path, tokens: Arc<TokenStore>, handler: ToolHandler) -> io::Result<Self> {
-        static NEXT_SEQ: AtomicU64 = AtomicU64::new(1);
-        let seq = NEXT_SEQ.fetch_add(1, Ordering::Relaxed);
-        let socket_path = dir.join(format!("mcp-{}-{seq}.sock", std::process::id()));
-        let _ = std::fs::remove_file(&socket_path);
-        let listener = UnixListener::bind(&socket_path)?;
-        std::fs::set_permissions(&socket_path, std::fs::Permissions::from_mode(0o600))?;
-
-        let stopped = Arc::new(AtomicBool::new(false));
-        let thread_stopped = Arc::clone(&stopped);
-        let thread_tokens = Arc::clone(&tokens);
-        let (done_tx, done_rx) = mpsc::sync_channel(1);
-        let thread = thread::Builder::new()
-            .name(String::from("creso-mcp-listener"))
-            .spawn(move || {
-                accept_loop(&listener, &thread_stopped, &thread_tokens, &handler);
-                let _ = done_tx.try_send(());
-            })?;
-
-        Ok(Self {
-            socket_path,
-            tokens,
-            stopped,
-            done_rx: Some(done_rx),
-            thread: Some(thread),
-        })
-    }
-
-    /// Path of the bound Unix domain socket.
-    #[must_use]
-    pub fn socket_path(&self) -> &Path {
-        &self.socket_path
-    }
-
-    /// Stops the listener, revokes all tokens, waits briefly for the accept thread (without
-    /// deadlocking if the socket file was unlinked externally), and removes the socket.
-    pub fn stop(&mut self) {
-        self.tokens.disable_and_clear();
-        if !self.stopped.swap(true, Ordering::SeqCst) {
-            // Wake the blocking `accept()` call cleanly.
-            let _ = UnixStream::connect(&self.socket_path);
-        }
-        let exited = self
-            .done_rx
-            .take()
-            .is_some_and(|rx| rx.recv_timeout(STOP_WAIT_TIMEOUT).is_ok());
-        if let Some(handle) = self.thread.take()
-            && exited
-        {
-            let _ = handle.join();
-        }
-        let _ = std::fs::remove_file(&self.socket_path);
-    }
-}
-
-#[cfg(unix)]
-impl Drop for McpSocketServer {
-    fn drop(&mut self) {
-        self.stop();
-    }
-}
-
-#[cfg(unix)]
-struct ActiveConnectionGuard(Arc<AtomicUsize>);
-
-#[cfg(unix)]
-impl Drop for ActiveConnectionGuard {
-    fn drop(&mut self) {
-        self.0.fetch_sub(1, Ordering::AcqRel);
-    }
-}
-
-#[cfg(unix)]
-fn accept_loop(
-    listener: &UnixListener,
-    stopped: &AtomicBool,
-    tokens: &Arc<TokenStore>,
-    handler: &ToolHandler,
-) {
-    let active = Arc::new(AtomicUsize::new(0));
-    for stream in listener.incoming() {
-        if stopped.load(Ordering::SeqCst) {
-            break;
-        }
-        match stream {
-            Ok(mut stream) => {
-                let prev = active.fetch_add(1, Ordering::AcqRel);
-                if prev >= MAX_CONCURRENT_IPC_CONNECTIONS {
-                    active.fetch_sub(1, Ordering::AcqRel);
-                    let busy = IpcResponse {
-                        ok: false,
-                        text: String::from("Too many concurrent CresoEdit MCP requests."),
-                    };
-                    if let Ok(encoded) = serde_json::to_string(&busy) {
-                        let _ = writeln!(stream, "{encoded}");
-                        let _ = stream.flush();
-                    }
-                    continue;
-                }
-                let guard = ActiveConnectionGuard(Arc::clone(&active));
-                let worker_tokens = Arc::clone(tokens);
-                let worker_handler = Arc::clone(handler);
-                if thread::Builder::new()
-                    .name(String::from("creso-mcp-conn"))
-                    .spawn(move || {
-                        let _guard = guard;
-                        handle_connection(stream, &worker_tokens, &worker_handler);
-                    })
-                    .is_err()
-                {
-                    warn!("Could not spawn CresoEdit MCP connection worker");
-                }
-            }
-            Err(err) => {
-                if !stopped.load(Ordering::SeqCst) {
-                    warn!(%err, "CresoEdit MCP socket accept failed");
-                }
-            }
-        }
-    }
-}
-
-#[cfg(unix)]
-fn handle_connection(mut stream: UnixStream, tokens: &TokenStore, handler: &ToolHandler) {
-    let _ = stream.set_read_timeout(Some(SOCKET_IO_TIMEOUT));
-    let _ = stream.set_write_timeout(Some(SOCKET_IO_TIMEOUT));
-
-    let outcome = match read_bounded_line(&stream, MAX_IPC_REQUEST_BYTES) {
-        Ok(Some(line)) => dispatch_ipc_line(&line, tokens, handler),
-        Ok(None) => return,
-        Err(err) => {
-            debug!(%err, "CresoEdit MCP socket read failed");
-            ToolCallOutcome::Err(String::from("Invalid or oversized request."))
-        }
-    };
-
-    let response = IpcResponse {
-        ok: !outcome.is_error(),
-        text: outcome.text().to_owned(),
-    };
-    if let Ok(encoded) = serde_json::to_string(&response) {
-        let _ = writeln!(stream, "{encoded}");
-        let _ = stream.flush();
-    }
-}
-
+/// Authenticates one request line and runs its tool when the caller's token allows it.
 fn dispatch_ipc_line(line: &str, tokens: &TokenStore, handler: &ToolHandler) -> ToolCallOutcome {
     let Ok(request) = serde_json::from_str::<IpcRequest>(line) else {
         return ToolCallOutcome::Err(String::from("Malformed IPC request."));
@@ -390,123 +219,43 @@ fn dispatch_ipc_line(line: &str, tokens: &TokenStore, handler: &ToolHandler) -> 
     }
 }
 
-fn read_bounded_line<R: io::Read>(reader: R, limit: u64) -> io::Result<Option<String>> {
-    let mut limited = BufReader::new(reader.take(limit.saturating_add(1)));
-    let mut line = String::new();
-    let bytes = limited.read_line(&mut line)?;
-    if bytes == 0 {
-        return Ok(None);
-    }
-    if u64::try_from(line.len()).unwrap_or(u64::MAX) > limit {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "IPC payload exceeds size limit",
-        ));
-    }
-    Ok(Some(line))
-}
-
-/// Creates or validates the user-only `0o700` socket directory in a short runtime/temp path so
-/// Unix socket paths stay well under macOS's 104-byte `sun_path` limit.
-///
-/// # Errors
-///
-/// Returns an I/O error if the folder cannot be created or belongs to another user.
-#[cfg(unix)]
-pub fn private_socket_dir() -> io::Result<PathBuf> {
-    let uid = rustix::process::getuid().as_raw();
-    let base = dirs::runtime_dir()
-        .filter(|dir| dir.as_os_str().len() <= MAX_SOCKET_DIR_LEN)
-        .unwrap_or_else(|| PathBuf::from("/tmp"));
-    let dir = base.join(format!("creso-mcp-{uid}"));
-    match std::fs::DirBuilder::new().mode(0o700).create(&dir) {
-        Ok(()) => {}
-        Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {}
-        Err(err) => return Err(err),
-    }
-    let meta = std::fs::symlink_metadata(&dir)?;
-    if !meta.is_dir() || meta.uid() != uid {
-        return Err(io::Error::new(
-            io::ErrorKind::PermissionDenied,
-            format!("{} is not a private folder of this user", dir.display()),
-        ));
-    }
-    if meta.permissions().mode() & 0o077 != 0 {
-        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))?;
-    }
-    Ok(dir)
-}
-
-/// Calls one tool on the running CresoEdit socket server.
-#[cfg(unix)]
-#[must_use]
-pub fn call_socket(
-    socket_path: &Path,
-    token: &str,
-    tool: &str,
-    arguments: &Value,
-) -> ToolCallOutcome {
-    call_socket_waiting(socket_path, token, tool, arguments, SOCKET_IO_TIMEOUT)
-}
-
-/// Calls one tool, waiting up to `reply_timeout` for its answer (long for delegated runs).
-#[cfg(unix)]
-#[must_use]
-pub fn call_socket_waiting(
-    socket_path: &Path,
-    token: &str,
-    tool: &str,
-    arguments: &Value,
-    reply_timeout: Duration,
-) -> ToolCallOutcome {
-    let mut stream = match UnixStream::connect(socket_path) {
-        Ok(stream) => stream,
-        Err(err)
-            if matches!(
-                err.kind(),
-                io::ErrorKind::NotFound
-                    | io::ErrorKind::ConnectionRefused
-                    | io::ErrorKind::TimedOut
-            ) =>
-        {
-            return ToolCallOutcome::Err(String::from(
-                "CresoEdit MCP server is disabled or CresoEdit is not running.",
-            ));
-        }
-        Err(err) => {
-            return ToolCallOutcome::Err(format!(
-                "Could not connect to CresoEdit MCP server: {err}"
-            ));
-        }
-    };
-    let _ = stream.set_read_timeout(Some(reply_timeout));
-    let _ = stream.set_write_timeout(Some(SOCKET_IO_TIMEOUT));
-
+/// Encodes the request line (with its trailing newline) the bridge sends for one tool call.
+fn encode_request(token: &str, tool: &str, arguments: &Value) -> Option<String> {
     let request = IpcRequest {
         token: token.to_owned(),
         tool: tool.to_owned(),
         arguments: arguments.clone(),
     };
-    let Ok(encoded) = serde_json::to_string(&request) else {
-        return ToolCallOutcome::Err(String::from("Failed to serialize MCP request."));
-    };
-    if let Err(err) = writeln!(stream, "{encoded}").and_then(|()| stream.flush()) {
-        return ToolCallOutcome::Err(format!("Failed to write to CresoEdit MCP server: {err}"));
-    }
+    serde_json::to_string(&request)
+        .ok()
+        .map(|encoded| encoded + "\n")
+}
 
-    match read_bounded_line(&stream, MAX_IPC_RESPONSE_BYTES) {
-        Ok(Some(line)) => match serde_json::from_str::<IpcResponse>(&line) {
-            Ok(resp) if resp.ok => ToolCallOutcome::Ok(resp.text),
-            Ok(resp) => ToolCallOutcome::Err(resp.text),
-            Err(_) => ToolCallOutcome::Err(String::from(
-                "CresoEdit MCP server returned an invalid response.",
-            )),
-        },
-        Ok(None) => ToolCallOutcome::Err(String::from(
-            "CresoEdit MCP server closed the connection without replying.",
+/// Encodes the reply line (with its trailing newline) the server sends for `outcome`.
+fn encode_response(outcome: &ToolCallOutcome) -> Option<String> {
+    let response = IpcResponse {
+        ok: !outcome.is_error(),
+        text: outcome.text().to_owned(),
+    };
+    serde_json::to_string(&response)
+        .ok()
+        .map(|encoded| encoded + "\n")
+}
+
+/// Decodes a reply line read by the bridge.
+fn decode_response(line: &str) -> ToolCallOutcome {
+    match serde_json::from_str::<IpcResponse>(line) {
+        Ok(resp) if resp.ok => ToolCallOutcome::Ok(resp.text),
+        Ok(resp) => ToolCallOutcome::Err(resp.text),
+        Err(_) => ToolCallOutcome::Err(String::from(
+            "CresoEdit MCP server returned an invalid response.",
         )),
-        Err(err) => ToolCallOutcome::Err(format!("Timed out or failed reading reply: {err}")),
     }
+}
+
+/// Whether a line read under a `limit + 1` byte cap exceeded `limit`.
+fn exceeds_limit(line: &str, limit: u64) -> bool {
+    u64::try_from(line.len()).unwrap_or(u64::MAX) > limit
 }
 
 /// Runs the stdio MCP JSON-RPC loop, forwarding `tools/call` to the running CresoEdit instance.
@@ -535,7 +284,7 @@ pub fn run_stdio_bridge() -> io::Result<()> {
         if bytes == 0 {
             break;
         }
-        if u64::try_from(line.len()).unwrap_or(u64::MAX) > MAX_STDIO_LINE_BYTES {
+        if exceeds_limit(&line, MAX_STDIO_LINE_BYTES) {
             let reply = serde_json::json!({
                 "jsonrpc": "2.0",
                 "id": Value::Null,
@@ -568,7 +317,7 @@ pub fn run_stdio_bridge() -> io::Result<()> {
     Ok(())
 }
 
-/// Socket, token, and tool groups of one `cresoedit --mcp` bridge process.
+/// Endpoint, token, and tool groups of one `cresoedit --mcp` bridge process.
 struct BridgeConfig {
     socket: Option<PathBuf>,
     token: Option<String>,
@@ -635,15 +384,8 @@ fn call_configured_socket(
             "CresoEdit MCP server is not configured (missing socket or session token).",
         ));
     };
-    #[cfg(unix)]
-    {
-        call_socket_waiting(socket, token, tool, arguments, wait)
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = (socket, token, tool, arguments, wait);
-        ToolCallOutcome::Err(String::from(
-            "CresoEdit MCP server local transport is not supported on this platform.",
-        ))
-    }
+    call_socket_waiting(socket, token, tool, arguments, wait)
 }
+
+#[cfg(test)]
+mod tests;

@@ -1,5 +1,6 @@
 use std::error::Error;
 use std::fs;
+#[cfg(unix)]
 use std::path::Path;
 
 use super::{ProbeDir, ensure_private_dir, probe_dir};

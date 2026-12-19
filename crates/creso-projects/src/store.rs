@@ -167,7 +167,7 @@ pub struct ProjectStore {
 impl ProjectStore {
     /// Resolves the default platform config path (`~/Library/Application Support/cresoedit/projects.toml` on macOS).
     pub fn default_store_path() -> PathBuf {
-        dirs::config_dir()
+        creso_core::paths::config_base()
             .unwrap_or_else(|| PathBuf::from("."))
             .join("cresoedit")
             .join(PROJECTS_FILE_NAME)

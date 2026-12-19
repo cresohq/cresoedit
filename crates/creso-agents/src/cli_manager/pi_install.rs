@@ -236,7 +236,7 @@ fn download_tarball(agent: &ureq::Agent, url: &str, dest: &Path) -> Result<(), S
 fn extract_npm_tarball(archive: &Path, dest: &Path) -> Result<(), String> {
     fs::create_dir_all(dest)
         .map_err(|err| format!("Failed to create {}: {err}", dest.display()))?;
-    let mut cmd = Command::new("tar");
+    let mut cmd = Command::new(super::claude_install::tar_program());
     creso_core::child_env::sanitize(&mut cmd);
     let output = cmd
         .arg("-xzf")
@@ -357,7 +357,7 @@ pub(super) fn install_staged_app(
         staged_dir: app_dir,
         entry_rel: &entry_rel,
         share_parent,
-        bin_dir,
+        bin_dir: Some(bin_dir),
         staging_root,
     })
 }

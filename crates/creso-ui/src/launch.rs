@@ -5,7 +5,7 @@
 //! and exits, so a file opened from the file manager shows up in the running window.
 //!
 //! macOS starts the app once by itself and hands it URLs: `file://` URLs from Finder, the Dock,
-//! and `open`, and the URL of the `cresoedit` command (see [`creso_core::launch::shell_command`]).
+//! and `open`, and the URL of the `cresoedit` command (see `creso_core::launch::shell_command`).
 //! Both go through the same plan.
 
 pub(crate) mod new_files;
@@ -15,6 +15,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use async_channel::{Receiver, Sender};
+#[cfg(unix)]
 use creso_core::launch::instance::{Claim, InstanceListener, claim};
 use creso_core::{
     FileKind, LaunchActivation, LaunchRequest, WindowSession, canonicalize_project_path,
@@ -29,6 +30,7 @@ use crate::workspace::CresoWorkspace;
 /// The launch of this process: its own request, and the ways later launches arrive.
 pub(crate) struct Launch {
     request: LaunchRequest,
+    #[cfg(unix)]
     listener: Option<InstanceListener>,
     /// Requests that arrive later: from the socket (Linux) or from the system (macOS).
     later: (Sender<LaunchRequest>, Receiver<LaunchRequest>),
@@ -36,12 +38,30 @@ pub(crate) struct Launch {
 
 impl Default for Launch {
     fn default() -> Self {
-        Self::new(LaunchRequest::default(), None)
+        Self::new(
+            LaunchRequest::default(),
+            #[cfg(unix)]
+            None,
+        )
     }
 }
 
 /// Reads the command line and makes this process the running instance. `None` when another
 /// instance took the request over: this process should exit.
+#[cfg(windows)]
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "same signature as the Unix version, which hands launches to a running instance"
+)]
+pub(crate) fn claim_instance() -> Option<Launch> {
+    let cwd = std::env::current_dir().unwrap_or_default();
+    Some(Launch::new(LaunchRequest::from_args(
+        std::env::args_os().skip(1),
+        &cwd,
+    )))
+}
+
+#[cfg(unix)]
 pub(crate) fn claim_instance() -> Option<Launch> {
     if !cfg!(target_os = "linux") {
         return Some(Launch::default());
@@ -66,6 +86,7 @@ pub(crate) fn claim_instance() -> Option<Launch> {
 
 /// The folder of the instance lock and socket. A development build has its own, so it starts
 /// next to an installed CresoEdit instead of handing its launch over to it.
+#[cfg(unix)]
 fn instance_dir() -> PathBuf {
     let dir = creso_core::runtime_dir();
     if cfg!(debug_assertions) {
@@ -76,9 +97,10 @@ fn instance_dir() -> PathBuf {
 }
 
 impl Launch {
-    fn new(request: LaunchRequest, listener: Option<InstanceListener>) -> Self {
+    fn new(request: LaunchRequest, #[cfg(unix)] listener: Option<InstanceListener>) -> Self {
         Self {
             request,
+            #[cfg(unix)]
             listener,
             later: async_channel::unbounded(),
         }
@@ -102,9 +124,13 @@ impl Launch {
     pub(crate) fn start(self, cx: &App) {
         let Self {
             request,
+            #[cfg(unix)]
             listener,
             later: (sender, requests),
         } = self;
+        #[cfg(windows)]
+        drop(sender);
+        #[cfg(unix)]
         if let Some(listener) = listener
             && let Err(err) = listener.serve(move |request| {
                 let _ = sender.send_blocking(request);

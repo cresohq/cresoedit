@@ -178,3 +178,49 @@ fn collects_deduplicated_workspace_relative_edited_files_in_order() {
         ]
     );
 }
+
+/// Regression (Windows): the project folder is stored canonical (`\\?\C:\…`) while agents report
+/// `C:/…` or `c:\…`, so "files changed" showed absolute paths and missed the Git line counts.
+#[cfg(windows)]
+#[test]
+fn windows_paths_are_relative_to_a_verbatim_project_folder() {
+    let m = message(
+        vec![tool(
+            "Edit",
+            "Edit",
+            ToolCallStatus::Completed,
+            &[
+                "C:/Users/dev/project/notes.txt",
+                r"c:\Users\dev\project\src\hello.txt",
+                r"C:\Users\dev\project\notes.txt",
+                r"D:\elsewhere\other.txt",
+            ],
+        )],
+        None,
+    );
+    let edited = collect_chat_edited_files([&m], Path::new(r"\\?\C:\Users\dev\project"));
+    assert_eq!(
+        edited,
+        vec![
+            PathBuf::from("notes.txt"),
+            PathBuf::from(r"src\hello.txt"),
+            PathBuf::from(r"D:\elsewhere\other.txt"),
+        ]
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_network_shares_match_their_verbatim_form() {
+    let m = message(
+        vec![tool(
+            "Edit",
+            "Edit",
+            ToolCallStatus::Completed,
+            &[r"\\server\share\repo\a.txt"],
+        )],
+        None,
+    );
+    let edited = collect_chat_edited_files([&m], Path::new(r"\\?\UNC\server\share\repo"));
+    assert_eq!(edited, vec![PathBuf::from("a.txt")]);
+}

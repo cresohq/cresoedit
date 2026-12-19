@@ -21,7 +21,7 @@ This page lists every setting with its key in `config.toml` and its default. Def
 | Key | Default | Meaning |
 |---|---|---|
 | `schema_version` | `1` | Format version of the file. Do not change it. |
-| `onboarding_completed` | `false` | Whether the first-run setup was finished or skipped. **Help → Run Setup Again** shows it again. |
+| `onboarding_completed` | `false` | Whether the first-run setup was finished or skipped. **Skip** takes you straight to the editor, including on Windows with the Microsoft Basic Display Adapter. **Help → Run Setup Again** shows it again. |
 
 ## Editor
 

@@ -8,6 +8,7 @@ use super::QuotaProbeSpec;
 use super::cache::{ProbeOutcome, QuotaReport};
 use super::http::{normalize_reset_value, run_stdout_with_timeout};
 use crate::UsageWindow;
+#[cfg(unix)]
 use creso_core::search_path::enriched_path;
 
 const AGY_USAGE_TIMEOUT: Duration = Duration::from_secs(15);

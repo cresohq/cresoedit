@@ -1,5 +1,6 @@
 use std::error::Error;
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::Command;
@@ -127,6 +128,7 @@ fn an_archive_without_the_program_leaves_the_installation_alone() -> TestResult 
 }
 
 #[test]
+#[cfg(unix)]
 fn the_appimage_is_replaced_in_place_and_stays_executable() -> TestResult {
     let dir = tempfile::tempdir()?;
     let image = dir.path().join("CresoEdit.AppImage");
@@ -199,6 +201,17 @@ fn a_distribution_package_is_never_replaced() -> TestResult {
         kind: PackageKind::System,
         target: payload.clone(),
     };
+    #[cfg(windows)]
+    for kind in [PackageKind::AppImage, PackageKind::Deb] {
+        let linux = Installation {
+            kind,
+            target: payload.clone(),
+        };
+        assert!(matches!(
+            apply_update(&update, &linux, dir.path()),
+            Err(UpdateError::NoPackage)
+        ));
+    }
     let result = apply_update(&update, &installation, &dir.path().join("downloads"));
     assert!(matches!(result, Err(UpdateError::NoPackage)));
     assert_eq!(fs::read_to_string(payload.join("cresoedit"))?, "old");

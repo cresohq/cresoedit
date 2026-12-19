@@ -26,28 +26,39 @@ pub fn resolve_binary(provider: ProviderId, custom_override: Option<&Path>) -> O
 
 /// Returns the user's explicit binary (custom path, then the provider's env variable).
 fn resolve_override(provider: ProviderId, custom_override: Option<&Path>) -> Option<PathBuf> {
-    if let Some(path) = custom_override
-        && is_executable_file(path)
-    {
-        return Some(path.to_path_buf());
+    custom_override
+        .and_then(|path| explicit_binary(provider, path))
+        .or_else(|| {
+            env::var_os(provider.env_override_var())
+                .as_deref()
+                .and_then(|path| explicit_binary(provider, Path::new(path)))
+        })
+}
+
+fn explicit_binary(provider: ProviderId, path: &Path) -> Option<PathBuf> {
+    #[cfg(windows)]
+    if provider == ProviderId::Codex {
+        return windows_codex::resolve(path, is_executable_file);
     }
-    env::var(provider.env_override_var())
-        .ok()
-        .map(PathBuf::from)
-        .filter(|candidate| is_executable_file(candidate))
+    #[cfg(not(windows))]
+    let _ = provider;
+    is_executable_file(path).then(|| path.to_owned())
 }
 
 fn search_enriched_path(provider: ProviderId) -> binary_identity::BinarySearch {
-    binary_identity::search_dirs(
-        provider,
-        creso_core::search_path::enriched_dirs().iter(),
-        is_executable_file,
-    )
+    let extra = match provider {
+        ProviderId::Claude => claude_install::standalone_search_dirs(),
+        _ => Vec::new(),
+    };
+    let dirs = creso_core::search_path::enriched_dirs();
+    binary_identity::search_dirs(provider, dirs.iter().chain(&extra), is_executable_file)
 }
 
 /// Probes a single provider CLI and returns its installation and version status.
 pub(crate) fn detect_cli(provider: ProviderId, custom_override: Option<&Path>) -> CliStatus {
-    let custom_matched = custom_override.is_some_and(is_executable_file);
+    let custom_matched = custom_override
+        .and_then(|path| explicit_binary(provider, path))
+        .is_some();
     if let Some(binary) = resolve_override(provider, custom_override) {
         return probe_detected_cli(provider, Some(binary), custom_matched);
     }
@@ -150,6 +161,8 @@ mod pi_install;
 mod probe;
 mod update_check;
 mod update_command;
+#[cfg(windows)]
+mod windows_codex;
 
 use claude_install::is_direct_claude_cli;
 use probe::{run_probe_command, run_probe_with_exit};
@@ -550,6 +563,8 @@ fn build_cli_command(
     env_overrides: &[(String, String)],
 ) -> Command {
     let mut cmd = Command::new(program);
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(&mut cmd, 0x0800_0000); // CREATE_NO_WINDOW
     creso_core::child_env::sanitize(&mut cmd);
     cmd.args(args)
         .env("PATH", creso_core::search_path::enriched_path())
@@ -567,21 +582,19 @@ fn build_cli_command(
 }
 
 fn is_executable_file(path: &Path) -> bool {
-    let Ok(meta) = std::fs::metadata(path) else {
-        return false;
-    };
-    if !meta.is_file() {
-        return false;
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        meta.permissions().mode() & 0o111 != 0
-    }
-    #[cfg(not(unix))]
-    {
-        true
-    }
+    std::fs::metadata(path).is_ok_and(|meta| meta.is_file() && has_execute_bit(&meta))
+}
+
+#[cfg(unix)]
+fn has_execute_bit(meta: &std::fs::Metadata) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    meta.permissions().mode() & 0o111 != 0
+}
+
+/// Windows has no execute bit: the file name decides what can run.
+#[cfg(not(unix))]
+const fn has_execute_bit(_meta: &std::fs::Metadata) -> bool {
+    true
 }
 
 fn shell_quote(raw: &str) -> String {

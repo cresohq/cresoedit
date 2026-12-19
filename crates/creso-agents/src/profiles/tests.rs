@@ -234,6 +234,72 @@ fn concurrent_saves_never_leave_a_mixed_file() -> Result<(), AgentError> {
     Ok(())
 }
 
+/// Regression (Windows): replacing `agents.json` while another writer or a reader has it open
+/// failed with "Access is denied", and a reader that hit it moved the file aside and fell back to
+/// defaults, so the next save dropped the user's profiles.
+#[test]
+fn concurrent_saves_and_loads_keep_the_users_settings() -> Result<(), AgentError> {
+    let temp = tempfile::tempdir()?;
+    let path = temp.path().join("agents.json");
+    let config_for = |provider| {
+        let mut config = AgentProfilesConfig {
+            default_provider: provider,
+            ..AgentProfilesConfig::default()
+        };
+        config
+            .custom_binaries
+            .insert(provider, PathBuf::from("x".repeat(4096)));
+        config
+    };
+    config_for(ProviderId::Codex).save_to(&path)?;
+
+    let writers = [ProviderId::Codex, ProviderId::Claude].map(|provider| {
+        let (path, config) = (path.clone(), config_for(provider));
+        std::thread::spawn(move || -> Result<(), AgentError> {
+            for _ in 0..40 {
+                config.save_to(&path)?;
+            }
+            Ok(())
+        })
+    });
+    let readers = [0, 1].map(|_| {
+        let path = path.clone();
+        std::thread::spawn(move || {
+            (0..80)
+                .map(|_| AgentProfilesConfig::load_from(&path))
+                .filter(|loaded| {
+                    !loaded
+                        .custom_binaries
+                        .contains_key(&loaded.default_provider)
+                })
+                .count()
+        })
+    });
+    for writer in writers {
+        writer
+            .join()
+            .map_err(|_| AgentError::Io(std::io::Error::other("writer panicked")))??;
+    }
+    for reader in readers {
+        let fell_back = reader
+            .join()
+            .map_err(|_| AgentError::Io(std::io::Error::other("reader panicked")))?;
+        assert_eq!(fell_back, 0, "a load fell back to defaults");
+    }
+
+    let saved = AgentProfilesConfig::load_from(&path);
+    assert!(saved.custom_binaries.contains_key(&saved.default_provider));
+    let names: Vec<_> = std::fs::read_dir(temp.path())?
+        .map(|entry| entry.map(|entry| entry.file_name()))
+        .collect::<Result<_, _>>()?;
+    assert_eq!(
+        names,
+        ["agents.json"],
+        "no recovery copies or temp files left"
+    );
+    Ok(())
+}
+
 #[test]
 fn preferred_models_persist_independently_per_provider() -> Result<(), AgentError> {
     let temp = tempfile::tempdir()?;

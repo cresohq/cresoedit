@@ -402,7 +402,7 @@ fn extracts_provider_commands_and_enforces_auto_policy() {
 
 #[test]
 fn extracts_provider_file_paths_for_safe_edits() {
-    let root = Path::new("/tmp/project");
+    let root = if cfg!(windows) { r"C:\tmp" } else { "/tmp" };
 
     // Claude (`file_path`, `MultiEdit` hunks, `notebook_path`), Antigravity (`TargetFile`),
     // Cursor (`target_file`), Copilot/OpenCode/Qwen/Gemini/Pi (`path`, `locations`, `content` diff).
@@ -411,7 +411,7 @@ fn extracts_provider_file_paths_for_safe_edits() {
             "toolCall": {
                 "title": "Edit main.rs",
                 "kind": "edit",
-                "rawInput": { "file_path": "/tmp/project/src/main.rs", "old_string": "a", "new_string": "b" }
+                "rawInput": { "file_path": format!("{root}/project/src/main.rs"), "old_string": "a", "new_string": "b" }
             }
         }),
         json!({
@@ -419,7 +419,7 @@ fn extracts_provider_file_paths_for_safe_edits() {
                 "title": "MultiEdit main.rs",
                 "kind": "edit",
                 "rawInput": {
-                    "file_path": "/tmp/project/src/main.rs",
+                    "file_path": format!("{root}/project/src/main.rs"),
                     "edits": [
                         { "old_string": "a", "new_string": "b" },
                         { "old_string": "c", "new_string": "d" }
@@ -431,14 +431,14 @@ fn extracts_provider_file_paths_for_safe_edits() {
             "toolCall": {
                 "title": "NotebookEdit",
                 "kind": "edit",
-                "rawInput": { "notebook_path": "/tmp/project/analysis.ipynb" }
+                "rawInput": { "notebook_path": format!("{root}/project/analysis.ipynb") }
             }
         }),
         json!({
             "toolCall": {
                 "title": "replace_file_content",
                 "kind": "edit",
-                "rawInput": { "TargetFile": "/tmp/project/src/lib.rs" }
+                "rawInput": { "TargetFile": format!("{root}/project/src/lib.rs") }
             }
         }),
         json!({
@@ -446,7 +446,7 @@ fn extracts_provider_file_paths_for_safe_edits() {
                 "title": "Edit target",
                 "kind": "edit",
                 "rawInput": { "target_file": "src/app.rs" },
-                "locations": [{ "path": "/tmp/project/src/app.rs", "line": 12 }]
+                "locations": [{ "path": format!("{root}/project/src/app.rs"), "line": 12 }]
             }
         }),
         json!({
@@ -455,8 +455,8 @@ fn extracts_provider_file_paths_for_safe_edits() {
                 "kind": "edit",
                 "rawInput": {},
                 "locations": [
-                    { "path": "/tmp/project/src/app.rs", "line": 10 },
-                    { "path": "/tmp/project/src/app.rs", "line": 42 }
+                    { "path": format!("{root}/project/src/app.rs"), "line": 10 },
+                    { "path": format!("{root}/project/src/app.rs"), "line": 42 }
                 ]
             }
         }),
@@ -464,7 +464,7 @@ fn extracts_provider_file_paths_for_safe_edits() {
             "toolCall": {
                 "title": "Edit via diff content",
                 "kind": "edit",
-                "content": [{ "type": "diff", "path": "/tmp/project/src/app.rs" }]
+                "content": [{ "type": "diff", "path": format!("{root}/project/src/app.rs") }]
             }
         }),
     ];
@@ -472,7 +472,7 @@ fn extracts_provider_file_paths_for_safe_edits() {
         let req = map_permission_request(String::from("2"), &params);
         assert!(req.file_path.is_some(), "expected file_path for {params}");
         assert!(
-            req.can_auto_approve(ApprovalMode::Auto, Some(root)),
+            req.can_auto_approve(ApprovalMode::Auto, Some(&Path::new(root).join("project"))),
             "expected approval for {params}"
         );
     }

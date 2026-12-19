@@ -97,21 +97,26 @@ pub fn apply_entry_op(op: RemoteEntryOp<'_>) -> io::Result<()> {
         | RemoteEntryOp::Copy { from: path, .. } => *path,
     };
     let (connection, remote) = registry::resolve(first)?;
-    let host = remote.host();
-    let same_host = |path| on_host(path, host);
+    let destination;
     let op = match op {
-        RemoteEntryOp::CreateFile(path) => EntryOp::CreateFile(same_host(path)?),
-        RemoteEntryOp::CreateDir(path) => EntryOp::CreateDir(same_host(path)?),
-        RemoteEntryOp::CreateDirAll(path) => EntryOp::CreateDirAll(same_host(path)?),
-        RemoteEntryOp::Remove(path) => EntryOp::Remove(same_host(path)?),
-        RemoteEntryOp::Rename { from, to } => EntryOp::Rename {
-            from: same_host(from)?,
-            to: same_host(to)?,
-        },
-        RemoteEntryOp::Copy { from, to } => EntryOp::Copy {
-            from: same_host(from)?,
-            to: same_host(to)?,
-        },
+        RemoteEntryOp::CreateFile(_) => EntryOp::CreateFile(remote.path()),
+        RemoteEntryOp::CreateDir(_) => EntryOp::CreateDir(remote.path()),
+        RemoteEntryOp::CreateDirAll(_) => EntryOp::CreateDirAll(remote.path()),
+        RemoteEntryOp::Remove(_) => EntryOp::Remove(remote.path()),
+        RemoteEntryOp::Rename { to, .. } => {
+            destination = on_host(to, remote.host())?;
+            EntryOp::Rename {
+                from: remote.path(),
+                to: destination.path(),
+            }
+        }
+        RemoteEntryOp::Copy { to, .. } => {
+            destination = on_host(to, remote.host())?;
+            EntryOp::Copy {
+                from: remote.path(),
+                to: destination.path(),
+            }
+        }
     };
     apply(connection.as_ref(), &op).map_err(|err| {
         if is_exists_error(&err) {
@@ -123,10 +128,9 @@ pub fn apply_entry_op(op: RemoteEntryOp<'_>) -> io::Result<()> {
 }
 
 /// The path on `host` of the remote `path`, or an error when it names another host.
-fn on_host<'p>(path: &'p Path, host: &str) -> io::Result<&'p str> {
+fn on_host<'p>(path: &'p Path, host: &str) -> io::Result<crate::path::RemotePath<'p>> {
     crate::path::RemotePath::parse(path)
         .filter(|other| other.host() == host)
-        .map(|other| other.path())
         .ok_or_else(|| {
             io::Error::new(
                 io::ErrorKind::InvalidInput,
@@ -173,4 +177,33 @@ pub enum RemoteEntryOp<'a> {
     },
     /// Delete an entry recursively.
     Remove(&'a Path),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[cfg(windows)]
+    #[test]
+    fn connection_stops_before_starting_ssh() {
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        let result = crate::Connection::connect("devbox", None, &cancel);
+        assert!(
+            matches!(result, Err(crate::SshError::Io(err)) if err.kind() == io::ErrorKind::Unsupported)
+        );
+    }
+
+    #[test]
+    fn rejects_other_hosts_and_local_destinations() {
+        assert!(on_host(Path::new("ssh://other/dest"), "devbox").is_err());
+        assert!(on_host(Path::new("dest"), "devbox").is_err());
+        let path = Path::new("ssh://devbox/src").join("main.rs");
+        assert_eq!(
+            on_host(&path, "devbox")
+                .as_ref()
+                .map(crate::path::RemotePath::path)
+                .ok(),
+            Some("/src/main.rs")
+        );
+        assert!(read(&path).is_err());
+    }
 }

@@ -61,17 +61,19 @@ impl CresoWorkspace {
             if answer.await != Some(1) {
                 return;
             }
-            let _ = this.update(cx, |ws, cx| ws.start_agent_cli_install(provider, cx));
+            // Start the installer outside a workspace update: it notifies every window's
+            // workspace, and updating this one while it is leased panics.
+            let started = cx
+                .update(|_, cx| SharedCliState::install_cli(provider, cx))
+                .unwrap_or(false);
+            if started {
+                let _ = this.update(cx, |ws, cx| {
+                    ws.set_info(format!("Installing {} CLI…", provider.display_name()));
+                    cx.notify();
+                });
+            }
         })
         .detach();
-    }
-
-    /// Runs the official standalone CLI installer for `provider` asynchronously.
-    fn start_agent_cli_install(&mut self, provider: ProviderId, cx: &mut Context<'_, Self>) {
-        if SharedCliState::install_cli(provider, cx) {
-            self.set_info(format!("Installing {} CLI…", provider.display_name()));
-            cx.notify();
-        }
     }
 
     /// Runs the CLI updater for `provider` asynchronously.

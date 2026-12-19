@@ -9,7 +9,7 @@ use crate::{CoreError, atomic_write};
 impl AppConfig {
     /// Returns the default platform path (`~/Library/Application Support/cresoedit/config.toml` on macOS).
     pub fn default_config_path() -> PathBuf {
-        dirs::config_dir()
+        crate::paths::config_base()
             .unwrap_or_else(|| PathBuf::from("."))
             .join("cresoedit")
             .join(CONFIG_FILE_NAME)

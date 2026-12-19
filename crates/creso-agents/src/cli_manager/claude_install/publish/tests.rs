@@ -42,7 +42,7 @@ fn preserves_recoverable_backup_outside_staging_when_rollback_fails() -> Result<
         staged_dir: &staged_v1,
         entry_rel: &entry_rel,
         share_parent: &share_parent,
-        bin_dir: &bin_dir,
+        bin_dir: Some(&bin_dir),
         staging_root: staging1.path(),
     })?;
     drop(staging1);
@@ -55,7 +55,7 @@ fn preserves_recoverable_backup_outside_staging_when_rollback_fails() -> Result<
             staged_dir: &staged_v2,
             entry_rel: &entry_rel,
             share_parent: &share_parent,
-            bin_dir: &bin_dir,
+            bin_dir: Some(&bin_dir),
             staging_root: staging2.path(),
         },
         |_, _| Err(io::Error::other("simulated link failure")),
@@ -125,7 +125,7 @@ fn fresh_install_rolls_back_directory_when_link_path_is_a_directory() -> Result<
         staged_dir: &staged_v1,
         entry_rel: &entry_rel,
         share_parent: &share_parent,
-        bin_dir: &bin_dir,
+        bin_dir: Some(&bin_dir),
         staging_root: staging.path(),
     });
     drop(staging);

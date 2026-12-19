@@ -310,9 +310,7 @@ pub(super) fn output_dir_for(local_id: crate::LocalSessionId) -> PathBuf {
 /// this user can read. The temp folder may be shared, so a folder or link someone else put
 /// there is never used.
 fn create_private_dir(base: &Path) -> std::io::Result<PathBuf> {
-    let mut builder = fs::DirBuilder::new();
-    #[cfg(unix)]
-    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    let builder = crate::model_probe::private_dir_builder();
     let mut last_err = None;
     for attempt in 0..MAX_DIR_ATTEMPTS {
         let mut name = base.as_os_str().to_owned();

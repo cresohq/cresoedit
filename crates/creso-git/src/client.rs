@@ -117,7 +117,7 @@ impl GitRepo {
     /// Overrides how long a network operation may go without output before it is stopped.
     ///
     /// Defaults to [`NETWORK_STALL_TIMEOUT`].
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     #[must_use]
     pub(crate) const fn with_stall_timeout(mut self, timeout: Duration) -> Self {
         self.stall_timeout = timeout;
@@ -138,10 +138,7 @@ impl GitRepo {
                 .canonicalize()
                 .unwrap_or_else(|_| absolute.to_path_buf())
         };
-        canonical
-            .strip_prefix(&self.root)
-            .ok()
-            .map(|rel| rel.to_string_lossy().into_owned())
+        canonical.strip_prefix(&self.root).ok().map(git_path)
     }
 
     /// Runs a Git command inside `self.root` with automatic backoff retries on transient lock errors.
@@ -250,6 +247,21 @@ impl GitRepo {
         }
         Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
     }
+}
+
+/// A repo-relative path as Git writes it: components joined with `/`.
+///
+/// On Windows `Path` also splits at `\`, which Git pathspecs and its output never use, so
+/// `src\lib.rs` becomes `src/lib.rs`. On Unix a backslash stays part of the file name.
+fn git_path(rel: &Path) -> String {
+    let mut out = String::new();
+    for component in rel.components() {
+        if !out.is_empty() {
+            out.push('/');
+        }
+        out.push_str(&component.as_os_str().to_string_lossy());
+    }
+    out
 }
 
 #[cfg(test)]

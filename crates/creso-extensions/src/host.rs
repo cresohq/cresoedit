@@ -147,7 +147,7 @@ impl ExtensionStore {
     /// # Errors
     /// Returns an error when the user's configuration directory cannot be located.
     pub fn for_user() -> Result<Self, ExtensionError> {
-        let config = dirs::config_dir()
+        let config = creso_core::paths::config_base()
             .ok_or(ExtensionError::NoConfigDirectory)?
             .join("cresoedit");
         Ok(Self::new(&config))

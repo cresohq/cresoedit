@@ -14,10 +14,13 @@ use std::path::{Path, PathBuf};
 pub const SCHEME: &str = "ssh:";
 
 /// A file or folder on an SSH host, borrowed from a path in the remote form.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(unix, derive(Copy))]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct RemotePath<'a> {
     host: &'a str,
     path: &'a str,
+    #[cfg(windows)]
+    normalized: Option<String>,
 }
 
 impl<'a> RemotePath<'a> {
@@ -29,18 +32,24 @@ impl<'a> RemotePath<'a> {
     /// Like [`Self::parse`], for a string.
     pub fn parse_str(text: &'a str) -> Option<Self> {
         let rest = text.strip_prefix(SCHEME)?;
-        let rest = rest.trim_start_matches('/');
+        let separator = |c| c == '/' || (cfg!(windows) && c == '\\');
+        let rest = rest.trim_start_matches(separator);
         if rest.len() + SCHEME.len() == text.len() {
             // `ssh:host` without a slash is a relative local name, not a remote path.
             return None;
         }
         let (host, path) = rest
-            .find('/')
+            .find(separator)
             .map_or((rest, "/"), |slash| rest.split_at(slash));
         if !is_valid_host(host) {
             return None;
         }
-        Some(Self { host, path })
+        Some(Self {
+            host,
+            path,
+            #[cfg(windows)]
+            normalized: path.contains('\\').then(|| path.replace('\\', "/")),
+        })
     }
 
     /// The SSH destination (`devbox`, `me@example.com`, an alias from `~/.ssh/config`).
@@ -49,7 +58,19 @@ impl<'a> RemotePath<'a> {
     }
 
     /// The absolute path on the host, always starting with `/`.
+    #[cfg(unix)]
     pub const fn path(&self) -> &'a str {
+        self.path
+    }
+
+    /// The absolute POSIX path, including any components joined on Windows.
+    #[cfg(windows)]
+    pub fn path(&self) -> &str {
+        self.normalized.as_deref().unwrap_or(self.path)
+    }
+
+    /// The borrowed host-relative part with the client's original separators.
+    pub const fn client_path(&self) -> &'a str {
         self.path
     }
 }
@@ -57,7 +78,7 @@ impl<'a> RemotePath<'a> {
 impl fmt::Display for RemotePath<'_> {
     /// Shows the remote file as `host:/path`, the form `scp` and `ssh` users know.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}:{}", self.host, self.path)
+        write!(f, "{}:{}", self.host, self.path())
     }
 }
 
@@ -115,12 +136,14 @@ mod tests {
         let path = encode("devbox", "/home/me/app/");
         assert_eq!(path, PathBuf::from("ssh://devbox/home/me/app"));
         let remote = RemotePath::parse(&path);
-        assert_eq!(remote.map(|r| r.host()), Some("devbox"));
-        assert_eq!(remote.map(|r| r.path()), Some("/home/me/app"));
+        assert_eq!(remote.as_ref().map(RemotePath::host), Some("devbox"));
+        assert_eq!(remote.as_ref().map(RemotePath::path), Some("/home/me/app"));
         assert_eq!(display(&path), "devbox:/home/me/app");
         assert_eq!(encode("h", "/"), PathBuf::from("ssh://h/"));
         assert_eq!(
-            RemotePath::parse(Path::new("ssh://h")).map(|r| r.path()),
+            RemotePath::parse(Path::new("ssh://h"))
+                .as_ref()
+                .map(RemotePath::path),
             Some("/")
         );
         assert_eq!(encode("h", "rel"), PathBuf::from("ssh://h/rel"));
@@ -151,7 +174,7 @@ mod tests {
             Some(Path::new("src/main.rs"))
         );
         assert_eq!(
-            RemotePath::parse(&file).map(|r| r.path()),
+            RemotePath::parse(&file).as_ref().map(RemotePath::path),
             Some("/srv/app/src/main.rs")
         );
         let parent = file.parent().map(Path::to_path_buf);
@@ -159,9 +182,20 @@ mod tests {
         // Component-wise normalization collapses `//`; the single-slash form still parses.
         let normalized: PathBuf = file.components().collect();
         assert_eq!(
-            RemotePath::parse(&normalized).map(|r| (r.host(), r.path())),
+            RemotePath::parse(&normalized)
+                .as_ref()
+                .map(|r| (r.host(), r.path())),
             Some(("me@example.com", "/srv/app/src/main.rs"))
         );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_join_cannot_turn_a_remote_root_into_a_local_path() {
+        let path = Path::new(r"ssh:\devbox\src").join("main.rs");
+        assert!(is_remote(&path));
+        assert_eq!(display(&path), "devbox:/src/main.rs");
+        assert!(!is_remote(Path::new(r"C:\src\main.rs")));
     }
 
     proptest! {
@@ -173,9 +207,9 @@ mod tests {
             let remote = format!("/{}", segments.join("/"));
             let path = encode(&host, &remote);
             let parsed = RemotePath::parse(&path);
-            prop_assert_eq!(parsed.map(|r| r.host()), Some(host.as_str()));
+            prop_assert_eq!(parsed.as_ref().map(RemotePath::host), Some(host.as_str()));
             let expected = if remote.len() > 1 { remote.trim_end_matches('/') } else { "/" };
-            prop_assert_eq!(parsed.map(|r| r.path()), Some(expected));
+            prop_assert_eq!(parsed.as_ref().map(RemotePath::path), Some(expected));
         }
     }
 }

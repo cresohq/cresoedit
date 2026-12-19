@@ -48,6 +48,18 @@ fn only_one_claim_wins_while_the_lease_is_held() -> TestResult {
 }
 
 #[test]
+#[cfg(windows)]
+fn released_lock_can_be_reclaimed_without_a_socket() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let paths = paths(&dir);
+    let lease = claim(&paths)?;
+    assert!(is_acquired(&lease));
+    drop(lease);
+    assert!(is_acquired(&claim(&paths)?));
+    Ok(())
+}
+
+#[test]
 fn ports_are_independent() -> TestResult {
     let dir = tempfile::tempdir()?;
     let root = dir.path().join("remote");
@@ -100,6 +112,7 @@ fn only_one_of_several_standbys_wins_the_takeover() -> TestResult {
 }
 
 #[test]
+#[cfg(unix)]
 fn a_holder_going_away_is_claimed_again_once_its_lock_is_released() -> TestResult {
     let dir = tempfile::tempdir()?;
     let paths = paths(&dir);
@@ -156,6 +169,7 @@ fn dropping_a_standby_ends_the_wait_without_the_callback() -> TestResult {
 }
 
 #[test]
+#[cfg(unix)]
 fn a_holder_without_socket_cannot_be_waited_on() -> TestResult {
     let dir = tempfile::tempdir()?;
     let paths = paths(&dir);
@@ -168,6 +182,7 @@ fn a_holder_without_socket_cannot_be_waited_on() -> TestResult {
 }
 
 #[test]
+#[cfg(unix)]
 fn a_stale_socket_from_a_crash_does_not_block_a_new_claim() -> TestResult {
     let dir = tempfile::tempdir()?;
     let paths = paths(&dir);

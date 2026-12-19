@@ -28,8 +28,13 @@ pub fn install_preview(provider: ProviderId) -> InstallPreview {
                 summary: format!(
                     "Downloads claude-agent-acp {CLAUDE_ACP_VERSION} from GitHub, checks it \
                      against the SHA-256 {}, and installs it into \
-                     ~/.local/share/claude-agent-acp, linked from ~/.local/bin.",
-                    asset.sha256
+                     ~/.local/share/claude-agent-acp{}.",
+                    asset.sha256,
+                    if cfg!(windows) {
+                        ""
+                    } else {
+                        ", linked from ~/.local/bin"
+                    }
                 ),
                 command: asset.url(),
             },
@@ -96,6 +101,8 @@ mod tests {
         if let Some(asset) = super::current_release_asset() {
             assert_eq!(preview.command, asset.url());
             assert!(preview.summary.contains(asset.sha256));
+            // Windows runs the adapter from its install folder, next to the bundled claude.exe.
+            assert_eq!(preview.summary.contains("~/.local/bin"), !cfg!(windows));
         }
     }
 

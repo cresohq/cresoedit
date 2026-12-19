@@ -65,6 +65,7 @@ const PROGRESS_LABELS: &[&str] = &[
 const POLL_INTERVAL: Duration = Duration::from_millis(50);
 
 /// How long `git` gets after `SIGTERM` to remove its lock files before the group is killed.
+#[cfg(unix)]
 const TERMINATE_GRACE: Duration = Duration::from_secs(2);
 
 /// Shared flag that stops a running network Git operation from another thread.

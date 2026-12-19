@@ -1,6 +1,7 @@
 //! Control sockets of the SSH master processes.
 
 use std::io;
+#[cfg(unix)]
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -18,6 +19,14 @@ pub(crate) fn ssh_command() -> Command {
     command
 }
 
+#[cfg(windows)]
+pub(crate) fn control_dir() -> io::Result<PathBuf> {
+    Err(io::Error::new(
+        io::ErrorKind::Unsupported,
+        "SSH projects require private Unix control sockets, unavailable on Windows",
+    ))
+}
+
 /// The private folder that holds control and prompt sockets.
 ///
 /// Socket paths are limited to about 100 bytes, so the folder sits in the short
@@ -27,6 +36,7 @@ pub(crate) fn ssh_command() -> Command {
 /// # Errors
 ///
 /// Returns an I/O error when the folder cannot be created or belongs to another user.
+#[cfg(unix)]
 pub(crate) fn control_dir() -> io::Result<PathBuf> {
     let base = dirs::runtime_dir().unwrap_or_else(|| PathBuf::from("/tmp"));
     let user = std::env::var("USER").unwrap_or_else(|_| "user".to_owned());
@@ -52,6 +62,7 @@ pub(crate) fn control_dir() -> io::Result<PathBuf> {
     Ok(dir)
 }
 
+#[cfg(unix)]
 fn sanitize(name: &str) -> String {
     name.chars()
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
@@ -95,7 +106,17 @@ pub(crate) fn check(control_path: &Path, host: &str) -> bool {
 mod tests {
     use super::*;
 
+    #[cfg(windows)]
     #[test]
+    fn rejects_unavailable_control_transport() {
+        assert_eq!(
+            control_dir().err().map(|e| e.kind()),
+            Some(io::ErrorKind::Unsupported)
+        );
+    }
+
+    #[test]
+    #[cfg(unix)]
     fn control_paths_are_short_and_distinct() -> io::Result<()> {
         let dir = control_dir()?;
         let a = control_path(&dir, "devbox", 0);
