@@ -255,3 +255,69 @@ fn rewrite_keeps_permissions_and_skips_symlinks() -> Result<(), Box<dyn Error>> 
     assert!(!fs::read_to_string(&managed)?.contains("legacy.png"));
     Ok(())
 }
+
+fn custom(image: &[u8]) -> LauncherIcon<'_> {
+    LauncherIcon::Custom {
+        id: "creso-mist",
+        image,
+    }
+}
+
+/// A user's folder with a package entry beside it; returns the user entry's path.
+fn with_package_entry(
+    dirs: &LauncherDirs,
+    root: &Path,
+) -> Result<std::path::PathBuf, Box<dyn Error>> {
+    let system_apps = root.join("usr/applications");
+    fs::create_dir_all(&system_apps)?;
+    fs::write(system_apps.join("cresoedit.desktop"), ENTRY)?;
+    let apps = dirs.data_home.join("applications");
+    fs::create_dir_all(&apps)?;
+    Ok(apps.join("cresoedit.desktop"))
+}
+
+#[test]
+fn unreadable_user_entry_is_not_overwritten() -> Result<(), Box<dyn Error>> {
+    let root = tempfile::tempdir()?;
+    let dirs = dirs(root.path());
+    let entry = with_package_entry(&dirs, root.path())?;
+    let malformed = b"[Desktop Entry]\nName=\xff\xfe\nIcon=mine\n";
+    fs::write(&entry, malformed)?;
+    let image = png()?;
+    assert_eq!(apply("cresoedit", custom(&image), &dirs)?, 0);
+    assert_eq!(fs::read(&entry)?, malformed);
+    assert_eq!(
+        fs::read_dir(entry.with_file_name(""))?.count(),
+        1,
+        "no temp file left"
+    );
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn dangling_symlink_and_its_target_stay_untouched() -> Result<(), Box<dyn Error>> {
+    let root = tempfile::tempdir()?;
+    let dirs = dirs(root.path());
+    let entry = with_package_entry(&dirs, root.path())?;
+    let target = root.path().join("dotfiles/cresoedit.desktop");
+    std::os::unix::fs::symlink(&target, &entry)?;
+    let image = png()?;
+    assert_eq!(apply("cresoedit", custom(&image), &dirs)?, 0);
+    assert_eq!(fs::read_link(&entry)?, target);
+    assert!(!target.exists(), "the symlink target is not created");
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn new_copy_is_world_readable() -> Result<(), Box<dyn Error>> {
+    use std::os::unix::fs::PermissionsExt;
+    let root = tempfile::tempdir()?;
+    let dirs = dirs(root.path());
+    let entry = with_package_entry(&dirs, root.path())?;
+    let image = png()?;
+    assert_eq!(apply("cresoedit", custom(&image), &dirs)?, 1);
+    assert_eq!(fs::metadata(&entry)?.permissions().mode() & 0o777, 0o644);
+    Ok(())
+}

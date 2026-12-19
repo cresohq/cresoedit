@@ -145,13 +145,37 @@ fn install(
     }
     if needs_copy && let Some(system) = system {
         fs::create_dir_all(&user_apps)?;
-        fs::write(
-            user_apps.join(format!("{app_id}.desktop")),
-            override_copy(&system, &icon, &dirs.icon_dir),
-        )?;
-        changed += 1;
+        let path = user_apps.join(format!("{app_id}.desktop"));
+        let copy = override_copy(&system, &icon, &dirs.icon_dir);
+        changed += usize::from(write_new_entry(&path, &copy)?);
     }
     Ok(changed)
+}
+
+/// Creates `path` with `text`, but never replaces anything already there. Discovery skips
+/// entries it cannot read (invalid UTF-8, no permission, a dangling symlink), so such a path
+/// may still exist: it and any symlink target stay untouched. `true` when written.
+fn write_new_entry(path: &Path, text: &str) -> io::Result<bool> {
+    let dir = path.parent().unwrap_or_else(|| Path::new("."));
+    let mut temp = tempfile::NamedTempFile::new_in(dir)?;
+    temp.write_all(text.as_bytes())?;
+    // Temporary files are private (0600); a desktop entry is normally world-readable.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        fs::set_permissions(temp.path(), fs::Permissions::from_mode(0o644))?;
+    }
+    match temp.persist_noclobber(path) {
+        Ok(_) => Ok(true),
+        Err(error) if error.error.kind() == io::ErrorKind::AlreadyExists => {
+            tracing::info!(
+                path = %path.display(),
+                "app icon: unreadable desktop entry in the way, left alone"
+            );
+            Ok(false)
+        }
+        Err(error) => Err(error.error),
+    }
 }
 
 /// Replaces an entry's text with `new` through a temporary file, keeping its permissions.
