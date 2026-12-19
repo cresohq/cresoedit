@@ -49,6 +49,7 @@ fn empty_summary() -> RepoSummary {
         conflicted: Vec::new(),
         in_merge: false,
         in_rebase: false,
+        unborn: false,
     }
 }
 

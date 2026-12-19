@@ -139,12 +139,12 @@ impl CresoWorkspace {
             return;
         }
         self.sync_editor_to_document(doc_id, cx);
-        // Images and videos have no text buffer: Save As would write an empty file. An extension
-        // editor saves its own content.
+        // Images and videos have no text buffer: Save As copies their file. An extension editor
+        // saves its own content.
         let Some(doc) = self
             .tabs
             .document(doc_id)
-            .filter(|doc| doc.is_custom() || !doc.is_viewer_only())
+            .filter(|doc| doc.is_custom() || !doc.is_viewer_only() || doc.path().is_some())
         else {
             return;
         };
@@ -174,6 +174,9 @@ impl CresoWorkspace {
             };
 
             let _ = this.update_in(cx, |ws, window, cx| {
+                if viewers::copy_viewer_file(ws, doc_id, target_path.clone(), cx) {
+                    return;
+                }
                 if viewers::save_viewer(ws, doc_id, Some(target_path.clone()), close_after, cx) {
                     return;
                 }

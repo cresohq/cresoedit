@@ -3,7 +3,8 @@
 //! `<app_support>/pilot/<folder>-<hash>/` holds `settings.json`, `workflow.md` (an edited
 //! workflow prompt), `manual-tests.md`, `results.json`, `results-archive.json` (archived
 //! results), `github.json` (PR view preferences), `routines.json` and `routine-worktrees/` (see
-//! [`crate::routine`]), and `worktrees/`.
+//! [`crate::routine`]), `resume.json` (runs that continue on the next Play, see [`crate::resume`]),
+//! and `worktrees/`.
 
 use std::fmt::Write as _;
 use std::fs;

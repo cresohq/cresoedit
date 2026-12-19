@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use creso_core::PostCommitCommand;
 use creso_git::{CommitOptions, ForcePushMode, GitCancelToken, GitRepo};
+use creso_ui_git::git_panel::force_push::force_push_needs_confirmation;
 use gpui_kit::{Context, Window};
 
 use super::CresoWorkspace;
@@ -202,12 +203,59 @@ impl CresoWorkspace {
             GitRemoteOperation::Pull { rebase } => {
                 self.trigger_git_pull(repo_root, rebase, window, cx);
             }
+            GitRemoteOperation::Push { force }
+                if force != ForcePushMode::None && !self.config.git.allow_force_push =>
+            {
+                self.set_error("Force push is turned off (Allow Force Push in the Git menu).");
+                cx.notify();
+            }
+            GitRemoteOperation::Push { force } if force_push_needs_confirmation(force) => {
+                self.confirm_plain_force_push(repo_root, operation, window, cx);
+            }
             GitRemoteOperation::Fetch { .. }
             | GitRemoteOperation::Push { .. }
             | GitRemoteOperation::Publish => {
                 self.run_git_remote_confirmed(repo_root, operation, window, cx);
             }
         }
+    }
+
+    /// Asks before a plain `git push --force`, which can overwrite commits on the remote that
+    /// were never fetched. Force-with-lease runs without asking.
+    fn confirm_plain_force_push(
+        &self,
+        repo_root: PathBuf,
+        operation: GitRemoteOperation,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let upstream = self
+            .git_summary_for_root(&repo_root)
+            .and_then(|summary| summary.upstream.as_ref())
+            .map_or_else(
+                || String::from("the upstream branch"),
+                |name| format!("\"{name}\""),
+            );
+        let answer = crate::modals::ConfirmDialog::new("git-force-push", "Force push?")
+            .detail(format!(
+                "This runs \"git push --force\" to {upstream} and replaces the remote branch \
+                 with your local one. Commits on the remote that you have not fetched are lost.\n\n\
+                 Set git.use_force_push_with_lease = true to force push with a lease instead."
+            ))
+            .secondary("Cancel")
+            .danger("Force Push")
+            .open(window, cx);
+        cx.spawn_in(window, async move |this, cx| {
+            if answer.await != Some(1) {
+                return;
+            }
+            let _ = this.update_in(cx, |ws, window, cx| {
+                if ws.has_git_repo(&repo_root) {
+                    ws.run_git_remote_confirmed(repo_root, operation, window, cx);
+                }
+            });
+        })
+        .detach();
     }
 
     /// Cancels the network operation running for `repo_root` (Cancel in the Git panel or on the
@@ -494,6 +542,9 @@ impl CresoWorkspace {
         });
     }
 
+    /// Undoes the last commit with a soft reset, keeping its changes staged and putting its
+    /// message back into the commit input. A commit that is already on the upstream asks first,
+    /// unless `allow_if_pushed` says the user already confirmed.
     pub(crate) fn git_undo_last_commit_async(
         &mut self,
         repo_root: PathBuf,
@@ -504,12 +555,9 @@ impl CresoWorkspace {
         if !allow_if_pushed
             && self
                 .git_summary_for_root(&repo_root)
-                .is_some_and(|s| s.upstream.is_some() && s.ahead == 0)
+                .is_some_and(creso_git::RepoSummary::head_is_pushed)
         {
-            self.set_error(
-                "Last commit is already pushed. Force undo is not enabled from the panel yet.",
-            );
-            cx.notify();
+            self.confirm_undo_pushed_commit(repo_root, window, cx);
             return;
         }
 
@@ -547,6 +595,11 @@ impl CresoWorkspace {
                                 Some(GitOperationStatus::Finished(
                                     "Undid last commit (changes kept staged)".to_owned(),
                                 ))
+                            }
+                            // The cached summary was stale: the commit is pushed after all.
+                            Err(creso_git::GitError::CommitAlreadyPushed) => {
+                                ws.confirm_undo_pushed_commit(root.clone(), window, cx);
+                                None
                             }
                             Err(err) => {
                                 ws.present_git_error_for_repo(&err, Some(root.clone()), cx);

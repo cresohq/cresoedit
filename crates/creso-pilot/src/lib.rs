@@ -19,6 +19,7 @@ pub mod priority;
 pub mod prompt;
 pub mod queue;
 pub mod restore;
+pub mod resume;
 pub mod retry;
 pub mod routine;
 pub mod settings;
@@ -49,6 +50,9 @@ pub use prompt::{
 };
 pub use queue::{Platform, QueueEntry, build_queue, other_platform, parse_dependencies};
 pub use restore::{IssueRestore, PilotWorktree, plan_issue_restore};
+pub use resume::{
+    RETAINED_REASON, ResumePoint, STOPPED_REASON, StoppedRun, holds_work, stop_resume_point,
+};
 pub use retry::retryable_failures;
 pub use settings::{
     AppliedTemplate, EnvVar, FinishMode, MAX_PARALLEL, MergedRemoteBranch, PilotProvider,

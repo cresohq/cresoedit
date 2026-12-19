@@ -4,9 +4,11 @@ use std::rc::Rc;
 
 use super::super::{ExplorerPrompt, ExplorerPromptKind, SidebarUndoOp};
 use super::batch::{delete_entries_batch, duplicate_entries_batch, import_entries_batch};
+use super::delete_guard::{DeleteBaseline, deleted_message, unsaved_under};
 use super::selection::drop_lands_in_dragged_entry;
 use super::{CresoWorkspace, inline_prompt_placement};
 use crate::actions::SidebarDuplicateSelected;
+use crate::workspace::unsaved::plan::LeaveReason;
 use creso_core::{Document, DocumentId, DropZone, OpenOutcome, PaneId};
 use creso_projects::{create_directory, create_file, move_entry_into_dir, rename_entry};
 use gpui_kit::component::input::{InputEvent, InputState};
@@ -542,15 +544,48 @@ impl CresoWorkspace {
         }
     }
 
+    /// Deletes the confirmed entries. Open tabs under them with unsaved edits are asked about
+    /// first (Save & Delete, Discard & Delete, Cancel), also when `confirm_delete` is off.
     pub(crate) fn confirm_delete_entries(&mut self, window: &Window, cx: &Context<'_, Self>) {
         if self.modal.pending_delete.is_empty() {
             return;
         }
         let targets = std::mem::take(&mut self.modal.pending_delete);
+        self.sync_editors_for_backup(cx);
+        let previews = &self.markdown_previews;
+        let unsaved = unsaved_under(&self.tabs, &targets, |id| previews.contains_key(&id));
+        if unsaved.is_empty() {
+            self.delete_entries_now(targets, window, cx);
+            return;
+        }
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(decision) = this.update_in(cx, |ws, window, cx| {
+                ws.confirm_leaving_unsaved(LeaveReason::Delete, unsaved, window, cx)
+            }) else {
+                return;
+            };
+            if decision.await {
+                let _ = this.update_in(cx, |ws, window, cx| {
+                    ws.delete_entries_now(targets, window, cx);
+                });
+            }
+        })
+        .detach();
+    }
+
+    /// Deletes `targets` on the background executor, then closes the tabs under them. Tabs edited
+    /// while the delete ran stay open with their unsaved text (their file is missing on disk).
+    fn delete_entries_now(
+        &mut self,
+        targets: Vec<PathBuf>,
+        window: &Window,
+        cx: &Context<'_, Self>,
+    ) {
         let Some(root) = self.explorer.tree.as_ref().map(|idx| idx.root_path.clone()) else {
             return;
         };
-
+        self.sync_editors_for_backup(cx);
+        let baseline = DeleteBaseline::capture(&self.tabs, &targets);
         let count = targets.len();
         cx.spawn_in(window, async move |this, cx| {
             let outcome = cx
@@ -560,14 +595,12 @@ impl CresoWorkspace {
 
             let _ = this.update_in(cx, |ws, window, cx| {
                 let any_deleted = !outcome.deleted_paths.is_empty();
+                let mut kept = 0;
                 if any_deleted {
-                    let mut close_ids = Vec::new();
-                    for path in &outcome.deleted_paths {
-                        close_ids.extend(ws.tabs.documents_under_path(path));
-                    }
-                    close_ids.sort_by_key(|id| id.raw());
-                    close_ids.dedup();
-                    for doc_id in close_ids {
+                    ws.sync_editors_for_backup(cx);
+                    let tabs = baseline.tabs_after_delete(&ws.tabs, &outcome.deleted_paths);
+                    kept = tabs.keep.len();
+                    for doc_id in tabs.close {
                         ws.force_close_tab(doc_id, window, cx);
                     }
                     if !outcome.snapshots.is_empty() {
@@ -583,17 +616,14 @@ impl CresoWorkspace {
                 if let Some(err) = outcome.error {
                     ws.set_error(format!("Delete failed: {err}"));
                 } else {
-                    ws.set_info(if count == 1 {
-                        String::from("Item deleted")
-                    } else {
-                        format!("Deleted {count} items")
-                    });
+                    ws.set_info(deleted_message(count, kept));
                 }
                 cx.notify();
             });
         })
         .detach();
     }
+
     pub(in crate::workspace) fn on_sidebar_duplicate(
         &mut self,
         _: &SidebarDuplicateSelected,

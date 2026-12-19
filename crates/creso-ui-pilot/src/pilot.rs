@@ -15,6 +15,7 @@ mod label_choices;
 mod label_picker;
 mod manual_test_text;
 mod ops;
+mod prepare;
 pub(crate) mod project;
 pub mod remote;
 mod restore;

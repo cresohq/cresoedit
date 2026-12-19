@@ -7,9 +7,12 @@
 //! first), a new chat starts with the workflow and the failure reason
 //! ([`creso_pilot::retry_prompt`]).
 
+use std::collections::BTreeMap;
+
 use creso_agents::ProviderId;
 use creso_pilot::{
-    IssueResult, PilotSettings, chat_title, resume_prompt, retryable_failures, worktree_path,
+    IssueResult, PilotSettings, ResumePoint, chat_title, resume_prompt, retryable_failures,
+    worktree_path,
 };
 use gpui_kit::Context;
 
@@ -18,14 +21,9 @@ use super::ops;
 use super::project::PilotProject;
 use crate::automation;
 
-/// A failed issue queued again.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct RetryRequest {
-    /// Chat of the failed run, continued when its provider is the first available one.
-    pub(crate) chat_id: Option<String>,
-    /// Why the run failed (told to the agent).
-    pub(crate) reason: String,
-}
+/// An issue that continues an earlier run when the Pilot takes it next: a failed issue queued
+/// again, or a stopped run. Saved in `resume.json`, so it survives a restart.
+pub(crate) type RetryRequest = ResumePoint;
 
 impl PilotProject {
     /// Failed issues that can be retried now: newest result failed, and not running, queued,
@@ -75,6 +73,7 @@ impl PilotProject {
         }
         let numbers: Vec<u64> = requests.iter().map(|(issue, _)| *issue).collect();
         self.retries.extend(requests);
+        self.save_retries(cx);
         let pickup = self
             .settings
             .as_ref()
@@ -92,10 +91,14 @@ impl PilotProject {
         cx.spawn(async move |this, cx| {
             let failed = task.await;
             let _ = this.update(cx, |pilot, cx| {
+                let dropped = !failed.is_empty();
                 for (issue, err) in failed {
                     tracing::warn!(%err, issue, "Creso Pilot could not queue an issue again");
                     pilot.retries.remove(&issue);
                     pilot.error = Some(err);
+                }
+                if dropped {
+                    pilot.save_retries(cx);
                 }
                 pilot.refresh_queue(cx);
                 pilot.changed(cx);
@@ -103,6 +106,32 @@ impl PilotProject {
         })
         .detach();
         self.changed(cx);
+    }
+
+    /// Saves `retries` in the background (coalesced: the newest map lands last).
+    pub(super) fn save_retries(&mut self, cx: &Context<'_, Self>) {
+        if let Some(points) = self.retries_saves.enqueue(self.retries.clone()) {
+            self.start_retries_save(points, cx);
+        }
+    }
+
+    fn start_retries_save(&mut self, points: BTreeMap<u64, RetryRequest>, cx: &Context<'_, Self>) {
+        let store = self.store.clone();
+        let task = cx
+            .background_executor()
+            .spawn(async move { store.save_resume_points(&points) });
+        self.retries_save = Some(cx.spawn(async move |this, cx| {
+            let saved = task.await;
+            let _ = this.update(cx, |pilot, cx| {
+                if let Err(err) = saved {
+                    tracing::warn!(%err, "Could not save the Pilot resume points");
+                }
+                match pilot.retries_saves.finish() {
+                    Some(next) => pilot.start_retries_save(next, cx),
+                    None => pilot.retries_save = None,
+                }
+            });
+        }));
     }
 
     /// Continues the failed run's chat when this is the first start of a retry and the chat's

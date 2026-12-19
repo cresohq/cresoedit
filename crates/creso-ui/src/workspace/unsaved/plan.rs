@@ -39,6 +39,18 @@ pub(crate) enum LeaveReason {
     Quit,
     /// The window opens another project.
     SwitchProject,
+    /// The Explorer deletes the files or a folder that holds them.
+    Delete,
+}
+
+/// Labels of the Save and Discard buttons of the dialog asking before `reason`.
+pub(crate) const fn save_decision_buttons(reason: LeaveReason) -> (&'static str, &'static str) {
+    match reason {
+        LeaveReason::Delete => ("Save & Delete", "Discard & Delete"),
+        LeaveReason::CloseWindow | LeaveReason::Quit | LeaveReason::SwitchProject => {
+            ("Save", "Discard")
+        }
+    }
 }
 
 /// How many file names the Save or Discard dialog lists before it counts the rest.
@@ -50,6 +62,7 @@ pub(crate) fn save_decision_text(reason: LeaveReason, names: &[String]) -> (Stri
         LeaveReason::CloseWindow => "closing the window",
         LeaveReason::Quit => "quitting",
         LeaveReason::SwitchProject => "switching projects",
+        LeaveReason::Delete => "deleting",
     };
     let title = format!("Save changes before {action}?");
     let intro = match names {
@@ -69,10 +82,16 @@ pub(crate) fn save_decision_text(reason: LeaveReason, names: &[String]) -> (Stri
             lines.push(format!("and {rest} more"));
         }
     }
-    let detail = format!(
-        "{}\n\nThey cannot be restored later: if you discard them, they are lost.",
-        lines.join("\n")
-    );
+    let outro = match reason {
+        LeaveReason::Delete => {
+            "Save writes them before the delete, so Undo brings them back. \
+             If you discard them, they are lost."
+        }
+        LeaveReason::CloseWindow | LeaveReason::Quit | LeaveReason::SwitchProject => {
+            "They cannot be restored later: if you discard them, they are lost."
+        }
+    };
+    let detail = format!("{}\n\n{outro}", lines.join("\n"));
     (title, detail)
 }
 

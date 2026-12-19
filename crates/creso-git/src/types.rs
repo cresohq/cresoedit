@@ -109,6 +109,10 @@ impl BranchInfo {
 
 /// Complete repository status snapshot for a project.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent Git status flags (detached, merge, rebase, unborn) read from the repository"
+)]
 pub struct RepoSummary {
     /// Canonical root directory of the Git repository.
     pub repo_root: PathBuf,
@@ -134,6 +138,8 @@ pub struct RepoSummary {
     pub in_merge: bool,
     /// `true` while a rebase is in progress.
     pub in_rebase: bool,
+    /// `true` when the current branch has no commit yet (unborn `HEAD`).
+    pub unborn: bool,
 }
 
 /// One entry from `git stash list`.
@@ -276,6 +282,12 @@ impl Default for StashOptions {
 }
 
 impl RepoSummary {
+    /// `true` when the tip commit is already on the upstream: an upstream is configured and the
+    /// branch has no commits ahead of it.
+    pub const fn head_is_pushed(&self) -> bool {
+        self.upstream.is_some() && self.ahead == 0
+    }
+
     /// Total number of changed entries across all categories.
     pub const fn total_changes(&self) -> usize {
         self.staged.len() + self.unstaged.len() + self.untracked.len() + self.conflicted.len()

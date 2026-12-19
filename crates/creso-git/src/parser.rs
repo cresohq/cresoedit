@@ -54,6 +54,7 @@ fn parse_branch(line: &str) -> Option<BranchInfo> {
 pub fn parse_porcelain_v2_z(repo_root: PathBuf, raw: &[u8]) -> RepoSummary {
     let mut branch = String::from("HEAD");
     let mut detached = false;
+    let mut unborn = false;
     let mut upstream = None;
     let mut ahead = 0u32;
     let mut behind = 0u32;
@@ -76,6 +77,7 @@ pub fn parse_porcelain_v2_z(repo_root: PathBuf, raw: &[u8]) -> RepoSummary {
                 rest.clone_into(&mut branch);
             }
         } else if let Some(rest) = record.strip_prefix("# branch.oid ") {
+            unborn = rest == "(initial)";
             if detached && branch == "HEAD" {
                 branch = rest.chars().take(7).collect();
             }
@@ -129,6 +131,7 @@ pub fn parse_porcelain_v2_z(repo_root: PathBuf, raw: &[u8]) -> RepoSummary {
         conflicted,
         in_merge: false,
         in_rebase: false,
+        unborn,
     }
 }
 

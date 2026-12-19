@@ -79,6 +79,9 @@ fn worktree_lifecycle_keeps_the_main_checkout_untouched() -> Result<(), Box<dyn 
     assert_eq!(git(&main, &["rev-parse", "pilot/1-test"])?, tip);
 
     assert_eq!(worktree.commits_ahead_of("origin/main")?, 1);
+    assert_eq!(repo.commits_ahead("pilot/1-test", "origin/main")?, 1);
+    assert_eq!(repo.commits_ahead("origin/main", "pilot/1-test")?, 0);
+    assert!(repo.commits_ahead("pilot/missing", "origin/main").is_err());
     worktree.push_head_to("origin", "main")?;
     assert_eq!(
         git(&remote, &["log", "-1", "--format=%s", "main"])?,
