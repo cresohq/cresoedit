@@ -4,8 +4,8 @@ use std::sync::{Arc, mpsc};
 use creso_agents::creso_mcp::delegation::{DelegationOutcome, DelegationStatus, ResolvedTarget};
 use creso_agents::{
     ChatMessage, ChatMessageRole, McpCall, PermissionOption, PermissionOptionKind,
-    PermissionRequest, ProviderId, SubagentState, ToolCallEntry, ToolCallInfo, ToolCallStatus,
-    group_tool_calls, place_in_launch_message, subagent_status,
+    PermissionRequest, ProviderId, SubagentState, SubagentStatus, ToolCallEntry, ToolCallInfo,
+    ToolCallStatus, group_tool_calls, place_in_launch_message, subagent_status,
 };
 
 use super::{
@@ -189,7 +189,7 @@ fn subagent_calls_nest_into_the_block() -> Result<(), String> {
         children.first().map(|(_, call)| call.status),
         Some(ToolCallStatus::Completed)
     );
-    assert_eq!(subagent_status(launch, children), ToolCallStatus::Running);
+    assert_eq!(subagent_status(launch, children), SubagentStatus::Running);
     Ok(())
 }
 

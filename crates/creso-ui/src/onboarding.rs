@@ -57,6 +57,8 @@ pub(crate) struct OnboardingState {
     pub(crate) install_command: bool,
     /// Enable the built-in read-only CresoEdit MCP server when the wizard is finished.
     pub(crate) enable_cresoedit_mcp: bool,
+    /// Let agents propose changes to CresoEdit when the wizard is finished (needs the server).
+    pub(crate) enable_agent_setup: bool,
     /// Whether the wizard was opened manually by an existing user (**Help → Run Setup Again**).
     pub(crate) is_rerun: bool,
     /// Display name of the already-open project folder when re-running setup.
@@ -68,7 +70,7 @@ pub(crate) struct OnboardingState {
 impl OnboardingState {
     fn new(
         install_command: bool,
-        enable_cresoedit_mcp: bool,
+        (enable_cresoedit_mcp, enable_agent_setup): (bool, bool),
         is_rerun: bool,
         open_project_name: Option<String>,
         window: &mut Window,
@@ -84,6 +86,7 @@ impl OnboardingState {
             focus_handle,
             install_command,
             enable_cresoedit_mcp,
+            enable_agent_setup,
             is_rerun,
             open_project_name,
             git_identity: git_identity::GitIdentityStepState::new(window, cx),
@@ -115,7 +118,7 @@ impl CresoWorkspace {
         exit::shows_on_start(completed).then(|| {
             ActiveModal::Onboarding(Box::new(OnboardingState::new(
                 cfg!(target_os = "macos"),
-                true,
+                (true, false),
                 false,
                 None,
                 window,
@@ -145,7 +148,7 @@ impl CresoWorkspace {
         );
         self.modal.active = Some(ActiveModal::Onboarding(Box::new(OnboardingState::new(
             prefill.install_shell_command,
-            prefill.enable_cresoedit_mcp,
+            (prefill.enable_cresoedit_mcp, prefill.enable_agent_setup),
             prefill.is_rerun,
             prefill.open_project_name,
             window,
@@ -240,21 +243,31 @@ impl CresoWorkspace {
         if !request.ends_onboarding() {
             return;
         }
-        let (was_open, install_command, enable_cresoedit_mcp, selected_extensions) =
-            match &self.modal.active {
-                Some(ActiveModal::Onboarding(state)) => (
-                    true,
-                    state.install_command,
-                    state.enable_cresoedit_mcp,
-                    state.extensions.selected.clone(),
-                ),
-                _ => (false, false, false, std::collections::BTreeSet::new()),
-            };
+        let (
+            was_open,
+            install_command,
+            (enable_cresoedit_mcp, enable_agent_setup),
+            selected_extensions,
+        ) = match &self.modal.active {
+            Some(ActiveModal::Onboarding(state)) => (
+                true,
+                state.install_command,
+                (state.enable_cresoedit_mcp, state.enable_agent_setup),
+                state.extensions.selected.clone(),
+            ),
+            _ => (
+                false,
+                false,
+                (false, false),
+                std::collections::BTreeSet::new(),
+            ),
+        };
         if exit::installs_command(request, install_command) {
             crate::shell_command::install(cx);
         }
         if was_open && exit::applies_cresoedit_mcp(request) {
             self.config.cresoedit_mcp_server = enable_cresoedit_mcp;
+            self.config.agent_setup_changes = enable_cresoedit_mcp && enable_agent_setup;
         }
         let releases_to_install =
             if exit::installs_extensions(request, !selected_extensions.is_empty()) {
@@ -359,10 +372,13 @@ impl CresoWorkspace {
             OnboardingStep::Theme => self
                 .render_onboarding_theme(&state.theme_scroll, cx)
                 .into_any_element(),
-            OnboardingStep::Agents => {
-                agents::render_step(self, &state.agents_scroll, state.enable_cresoedit_mcp, cx)
-                    .into_any_element()
-            }
+            OnboardingStep::Agents => agents::render_step(
+                self,
+                &state.agents_scroll,
+                (state.enable_cresoedit_mcp, state.enable_agent_setup),
+                cx,
+            )
+            .into_any_element(),
             OnboardingStep::GitIdentity => {
                 git_identity::render_step(self, &state.git_identity, cx).into_any_element()
             }
@@ -373,7 +389,8 @@ impl CresoWorkspace {
                 .render_onboarding_project(state.open_project_name.as_deref(), cx)
                 .into_any_element(),
             OnboardingStep::GoodToKnow => {
-                good_to_know::render_step(state.install_command, cx).into_any_element()
+                good_to_know::render_step(state.install_command, state.enable_cresoedit_mcp, cx)
+                    .into_any_element()
             }
         };
 

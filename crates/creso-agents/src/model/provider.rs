@@ -71,6 +71,15 @@ impl ProviderId {
         }
     }
 
+    /// Full product name for places that introduce the CLI, such as the install confirmation.
+    /// Falls back to [`Self::display_name`] when the short name already is the product name.
+    pub const fn product_name(self) -> &'static str {
+        match self {
+            Self::Copilot => "GitHub Copilot",
+            _ => self.display_name(),
+        }
+    }
+
     /// Candidate binary executable names searched on `PATH` and standard install folders.
     pub const fn binary_names(self) -> &'static [&'static str] {
         match self {
@@ -351,5 +360,17 @@ mod tests {
         assert!(ProviderId::Copilot.terminal_login_hint().is_none());
         assert!(ProviderId::Grok.terminal_login_hint().is_none());
         assert_eq!(ProviderId::parse("qwen-code"), Some(ProviderId::Qwen));
+    }
+
+    #[test]
+    fn product_names_spell_out_copilot_only() {
+        assert_eq!(ProviderId::Copilot.product_name(), "GitHub Copilot");
+        assert_eq!(ProviderId::Copilot.display_name(), "Copilot");
+        for provider in ALL_PROVIDERS {
+            if provider != ProviderId::Copilot {
+                assert_eq!(provider.product_name(), provider.display_name());
+            }
+        }
+        assert_eq!(ProviderId::Claude.product_name(), "Claude Code");
     }
 }

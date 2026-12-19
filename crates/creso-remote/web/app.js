@@ -8,6 +8,7 @@ import {
   pickProfile,
   pickProvider,
   pickThinking,
+  reportsOptions,
   saveChoice,
   thinkingLevels,
 } from "/chat_choice.js";
@@ -2437,7 +2438,7 @@ function openOptionsSheet(workspaceId, chatId, detail) {
 
   // A chat that has not connected yet reports nothing (or only a level picked here before):
   // offer the host's known lists instead. A connected chat without levels has none to offer.
-  const reported = options.some((opt) => !isThoughtOption(opt)) || detail.models?.length > 0;
+  const reported = reportsOptions(options, detail.models);
   const dormant = !reported && ["idle", "error"].includes(detail.summary.run_state);
   const needThinking = !hasThinking && dormant;
   if (!hasModel || needThinking) {

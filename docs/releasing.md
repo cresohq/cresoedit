@@ -22,6 +22,8 @@ See [macOS Developer ID Signing & Notarization](macos-signing.md) for certificat
 
 The runner keeps the Sparkle tools in `~/Library/Caches/cresoedit-release/sparkle`, outside its checkout, so the Keychain keeps trusting them. The first release after the tools are built shows a Keychain prompt for `generate_keys` and `generate_appcast` on the Mac: choose **Always Allow**. Until someone answers it, the macOS job waits (it stops after 150 minutes). The runner's LaunchAgent only runs while the maintainer is logged in, with an unlocked Keychain.
 
+The LaunchAgent (`~/Library/LaunchAgents/actions.runner.cresohq-cresoedit.cresoedit-mac.plist`) must not contain `SessionCreate`: with it, the runner gets its own security session in which the login Keychain is locked, and the notary check fails with `keychainLocked` although `./scripts/macos-signing.sh check` passes in a terminal. The runner's `svc.sh install` adds the key, so remove it after reinstalling the service (`/usr/libexec/PlistBuddy -c "Delete :SessionCreate" <plist>`) and reload the agent with `launchctl bootout` and `launchctl bootstrap gui/$(id -u) <plist>`.
+
 ## New update channel
 
 For initial setup of a new update channel, generate the key and register its public half:

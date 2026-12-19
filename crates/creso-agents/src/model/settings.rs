@@ -134,7 +134,7 @@ impl ConfigOption {
 }
 
 /// Policy controlling whether tool permission requests prompt the user, auto-decide, or auto-approve.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ApprovalMode {
     /// Prompt the user inline before executing tools and commands.

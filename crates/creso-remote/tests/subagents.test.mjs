@@ -28,9 +28,15 @@ test("calls made inside a subagent nest under their launch", () => {
 
 test("status follows the provider's state, else running children", () => {
   assert.equal(subagentStatus(launch("s", "Running", { state: "Completed" }), []), "Completed");
-  assert.equal(subagentStatus(launch("s", "Completed", { state: "Stopped" }), []), "Failed");
+  assert.equal(subagentStatus(launch("s", "Completed", { state: "Stopped" }), []), "Stopped");
   assert.equal(subagentStatus(launch("s", "Completed"), [child("c", "s", "Running")]), "Running");
   assert.equal(subagentStatus(launch("s", "Completed"), [child("c", "s")]), "Completed");
+});
+
+test("a stopped subagent shows stopped, a failed one failed", () => {
+  assert.equal(subagentStatus(launch("s", "Failed", { state: "Stopped" }), []), "Stopped");
+  assert.equal(subagentStatus(launch("s", "Failed", { state: "Failed" }), []), "Failed");
+  assert.equal(subagentStatus(launch("s", "Failed"), []), "Failed");
 });
 
 test("heading names the agent, the task, and the call count like the desktop", () => {

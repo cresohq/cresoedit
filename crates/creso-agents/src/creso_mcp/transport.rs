@@ -31,16 +31,17 @@ use super::delegation::TOOL_DELEGATE_TASK;
 use super::docs;
 use super::model::CallerIdentity;
 use super::protocol::{ToolCallOutcome, handle_jsonrpc_line_for};
+use super::setup::TOOL_PROPOSE_CHANGES;
 use super::{
     DELEGATE_TIMEOUT_MARGIN_SECS, MCP_DELEGATE_TIMEOUT_ENV, MCP_SOCKET_ENV, MCP_TOKEN_ENV,
-    MCP_TOOLS_ENV, ToolAccess,
+    MCP_TOOLS_ENV, PROPOSAL_WAIT_SECS, ToolAccess,
 };
 
 /// Per-connection socket I/O timeout so a hung peer never stalls a bridge or worker thread.
 pub const SOCKET_IO_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// Maximum incoming IPC request size in bytes (64 KiB).
-const MAX_IPC_REQUEST_BYTES: u64 = 64 * 1024;
+/// Maximum incoming IPC request size in bytes (512 KiB, room for a full proposal of changes).
+const MAX_IPC_REQUEST_BYTES: u64 = 512 * 1024;
 
 /// Maximum incoming MCP stdio JSON-RPC line size in bytes (1 MiB).
 const MAX_STDIO_LINE_BYTES: u64 = 1024 * 1024;
@@ -333,10 +334,10 @@ impl BridgeConfig {
             if let Some(outcome) = docs::call_tool(tool, arguments) {
                 return outcome;
             }
-            let wait = if tool == TOOL_DELEGATE_TASK {
-                self.delegate_wait
-            } else {
-                SOCKET_IO_TIMEOUT
+            let wait = match tool {
+                TOOL_DELEGATE_TASK => self.delegate_wait,
+                TOOL_PROPOSE_CHANGES => Duration::from_secs(PROPOSAL_WAIT_SECS),
+                _ => SOCKET_IO_TIMEOUT,
             };
             call_configured_socket(
                 self.socket.as_deref(),

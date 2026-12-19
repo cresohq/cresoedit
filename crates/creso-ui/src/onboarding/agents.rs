@@ -101,7 +101,7 @@ pub(super) fn enter_step(ws: &mut CresoWorkspace, cx: &mut Context<'_, CresoWork
 pub(super) fn render_step(
     ws: &CresoWorkspace,
     scroll: &ScrollHandle,
-    enable_cresoedit_mcp: bool,
+    (enable_cresoedit_mcp, enable_agent_setup): (bool, bool),
     cx: &Context<'_, CresoWorkspace>,
 ) -> Div {
     let theme = cx.theme();
@@ -163,11 +163,21 @@ pub(super) fn render_step(
                 ),
         )
         .child(list)
-        .child(render_cresoedit_mcp_opt_in(enable_cresoedit_mcp, cx))
+        .child(render_cresoedit_mcp_opt_in(enable_cresoedit_mcp, enable_agent_setup, cx))
         .child(render_compact_shortcuts(cx))
 }
 
-fn render_cresoedit_mcp_opt_in(enabled: bool, cx: &Context<'_, CresoWorkspace>) -> Div {
+fn render_cresoedit_mcp_opt_in(
+    enabled: bool,
+    agent_setup: bool,
+    cx: &Context<'_, CresoWorkspace>,
+) -> Div {
+    let hint = |text: &'static str| {
+        div()
+            .text_xs()
+            .text_color(cx.theme().muted_foreground)
+            .child(text)
+    };
     div()
         .flex()
         .flex_col()
@@ -186,16 +196,27 @@ fn render_cresoedit_mcp_opt_in(enabled: bool, cx: &Context<'_, CresoWorkspace>) 
                     cx.notify();
                 })),
         )
+        .child(hint(
+            "Read-only context so parallel agents see your open file, diagnostics, and which \
+             files other agents are editing — keeping them from getting in each other's way. \
+             Agents can also answer questions about how CresoEdit works.",
+        ))
         .child(
-            div()
-                .text_xs()
-                .text_color(cx.theme().muted_foreground)
-                .child(
-                    "Read-only context so parallel agents see your open file, diagnostics, and \
-                     which files other agents are editing — keeping them from getting in each \
-                     other's way.",
-                ),
+            Checkbox::new("onboarding-agent-setup-changes")
+                .label("Let agents propose changes to CresoEdit (you confirm each one)")
+                .checked(enabled && agent_setup)
+                .disabled(!enabled)
+                .on_click(cx.listener(|workspace, checked: &bool, _, cx| {
+                    if let Some(ActiveModal::Onboarding(state)) = &mut workspace.modal.active {
+                        state.enable_agent_setup = *checked;
+                    }
+                    cx.notify();
+                })),
         )
+        .child(hint(
+            "Ask a chat to set up settings, shortcuts, extensions, or routines; nothing changes \
+             until you apply it.",
+        ))
 }
 
 fn render_provider_row(

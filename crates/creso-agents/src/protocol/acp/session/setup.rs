@@ -14,6 +14,7 @@ use super::super::mapping::{
 use super::super::steering::supports_steering;
 use super::super::transport::initialize;
 use super::AcpSession;
+use super::claude_mode::start_claude_mode;
 use super::load::{LoadContext, LoadEnd, LoadReplay, load_exit_message, wait_for_load};
 use crate::cli_manager::probe_cursor_models;
 use crate::hub::SessionLaunchSpec;
@@ -106,6 +107,8 @@ pub(super) fn initialize_acp_session(
         &mut config_options,
         &spec.initial_config,
     );
+    let (claude_mode, mode_error) =
+        start_claude_mode(spec, &remote_session_id, rpc, &mut config_options);
     let supports_images = init_res
         .pointer("/agentCapabilities/promptCapabilities/image")
         .and_then(Value::as_bool)
@@ -127,6 +130,9 @@ pub(super) fn initialize_acp_session(
         supports_steering,
         resume_failed: failed_acp_resume(spec, loaded),
     });
+    if let Some(message) = mode_error {
+        let _ = event_tx.send_blocking(AgentEvent::Error { local_id, message });
+    }
     if let Some(title) = replay.title.as_deref().or_else(|| acp_title(&session_val)) {
         let _ = event_tx.send_blocking(acp_title_event(local_id, &remote_session_id, title));
     }
@@ -144,6 +150,7 @@ pub(super) fn initialize_acp_session(
         remote_id: remote_session_id,
         supports_images,
         supports_steering,
+        claude_mode,
     };
     Ok((session, replay))
 }

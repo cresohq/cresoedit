@@ -168,6 +168,19 @@ fn server_auth_pairing_and_commands_work_end_to_end() -> Result<(), Box<dyn std:
                     .await?
                     .starts_with("HTTP/1.1 403")
             );
+
+            // Raising a Claude chat's permissions answers prompts too; lowering them does not.
+            let option_req = |value: &str| {
+                let body = format!(r#"{{"option_id":"creso_permission","value":"{value}"}}"#);
+                format!(
+                    "POST /api/v1/workspaces/ws-1/chats/chat-1/config HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+            };
+            let raise = http_request(addr, &option_req("full_auto")).await?;
+            assert!(raise.starts_with("HTTP/1.1 403"), "{raise}");
+            let lower = http_request(addr, &option_req("ask")).await?;
+            assert!(lower.starts_with("HTTP/1.1 202"), "{lower}");
             Ok::<(), Box<dyn std::error::Error>>(())
         })?;
 

@@ -90,3 +90,16 @@ export function isThoughtOption(opt) {
 export function isModelOption(opt) {
   return opt.id === "model" || opt.category === "model";
 }
+
+/** The host's single permission control of Claude chats, not an option the agent reported. */
+export function isPermissionOption(opt) {
+  return opt.id === "creso_permission";
+}
+
+/** Whether a chat reported its own options: more than thinking levels and the permission control. */
+export function reportsOptions(options, models) {
+  return (
+    options.some((opt) => !isThoughtOption(opt) && !isPermissionOption(opt)) ||
+    (models?.length ?? 0) > 0
+  );
+}

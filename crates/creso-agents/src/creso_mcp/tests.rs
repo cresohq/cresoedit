@@ -69,7 +69,7 @@ fn initialize_includes_instructions_and_tools_have_readonly_annotations() {
         .as_ref()
         .and_then(|v| v.pointer("/result/tools"))
         .and_then(Value::as_array);
-    assert_eq!(tools.map(Vec::len), Some(5));
+    assert_eq!(tools.map(Vec::len), Some(7));
     if let Some(tools) = tools {
         let names: Vec<&str> = tools
             .iter()
@@ -83,6 +83,8 @@ fn initialize_includes_instructions_and_tools_have_readonly_annotations() {
                 TOOL_GET_DIAGNOSTICS,
                 TOOL_SEARCH_DOCS,
                 TOOL_GET_DOC,
+                super::setup::TOOL_GET_SETTINGS,
+                super::setup::TOOL_OPEN_SETTINGS,
             ]
         );
         for tool in tools {

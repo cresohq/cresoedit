@@ -25,7 +25,7 @@ CresoEdit runs the agent CLIs you already use (Claude Code, Codex, and others) i
 | OpenCode | `opencode acp` | no |
 | Pi | `pi-acp` + `pi` | no |
 
-- Expand a provider to sign in, add accounts (isolated profiles), update it, and see where it is installed. **Update All** updates every CLI. **Install** first shows what will run and asks you to confirm.
+- Expand a provider to sign in, add accounts (isolated profiles), update it, and see where it is installed. **Update All** updates every CLI. **Install** first shows what will run and asks you to confirm (for example "Install GitHub Copilot?").
 - On Windows, CresoEdit finds agent CLIs only as `.exe` files. **Install** for Claude Code puts the adapter and its bundled `claude.exe` in `~/.local/share/claude-agent-acp` and runs it from there.
 - CresoEdit checks the CLIs the first time you use an agent feature and every four hours after that; nothing runs at startup if you do not use agents.
 - Claude Code can run on an Anthropic API key stored in **Settings → Providers**. The key is kept in a private credential file, never in `config.toml`, and is not sent to SSH hosts. A chat can switch between the account sign-in and the key from the account menu at the top of the chat.
@@ -40,7 +40,7 @@ CresoEdit runs the agent CLIs you already use (Claude Code, Codex, and others) i
 - **Planned messages:** the clock in the message box sends a message at a time you pick, for example after a usage limit resets. Planned messages are sent while CresoEdit runs, even with the project's window closed, and survive a restart (`planned_messages_enabled`).
 - **Continue after usage limit:** a chat that hit its usage limit sends `continue` on its own when the limit resets (`continue_after_usage_limit`).
 - **Dictation:** the microphone in the message box (see the `speech-input` topic).
-- The chat header also switches the model, thinking level (reasoning effort), and mode the provider offers.
+- The chat header also switches the model, thinking level (reasoning effort), and mode the provider offers (for Claude Code, its mode is set by the approval menu; see Approvals).
 
 ## Approvals
 
@@ -52,7 +52,13 @@ Each chat has an approval mode:
 | **Auto** | Allows safe workspace actions and asks for risky ones. |
 | **Full Auto** | Runs everything without asking. Creso Pilot and routine runs always use it. |
 
-Permission and plan requests appear in the chat; you can also answer them from your phone with the Remote Companion.
+The approval mode applies to every chat of the project and is remembered per project.
+
+**Claude Code chats** have only this one permission control; Claude's own mode menu is hidden. Claude Code's mode follows the approval mode: **Ask** runs Claude in its Manual mode, so it asks before file edits and commands; **Auto** runs Claude's own Auto mode, which decides on its own and still asks CresoEdit for anything risky; **Full Auto** runs Claude with Bypass permissions. When Claude does not offer Auto or Bypass permissions (for example Auto with a model that does not support it), it runs in Manual mode and CresoEdit answers its permission requests by the approval mode. Delegated Claude subagents follow the same approval mode.
+
+**Plan** in the same menu switches a Claude chat to plan mode: Claude plans before it changes files, and the button shows **Plan**. Choose **Plan** again or an approval mode to leave it. When Claude leaves plan mode after you approve its plan, or switches its mode on its own (for example after **allow all edits** in a permission prompt), CresoEdit puts it back into the mode the approval mode names, so a chat never runs with more permissions than its approval menu shows.
+
+Permission and plan requests appear in the chat; you can also answer them from your phone with the Remote Companion. In the Companion, a Claude chat's options sheet shows the same control as **Permissions** (Ask, Auto, Full Auto, Plan); raising it above the project's approval mode from the phone needs **Allow remote approvals** (Settings → Remote).
 
 ## Reviewing what an agent changed
 
@@ -62,7 +68,7 @@ Permission and plan requests appear in the chat; you can also answer them from y
 
 ## Background work and wake-ups
 
-When Claude schedules a wake-up or starts background work, its chat keeps running and shows when it wakes up or what still runs. **Stop** next to the wake-up time cancels it. Switching projects does not end that work.
+When Claude schedules a wake-up or starts background work, its chat keeps running and shows when it wakes up or what still runs. The wake-up time is the one Claude names for its wake-up, shown in your local time. **Stop** next to the wake-up time cancels it. Switching projects does not end that work.
 
 ## Subagents and delegation
 
@@ -71,7 +77,9 @@ Agents can start their own subagents; each shows as a card in the chat with its 
 1. Turn on **Let chats delegate to other agents** and add the allowed agents. Set **Parallel subagents** (default 2, at most 4) and the **Time limit** (default 15 minutes).
 2. In a chat, click **Delegation off** in the header to switch it on.
 
-Delegated runs work in the same folder with the chat's approval mode, ask for permission in the chat, cannot delegate further, and stop when the chat's turn stops. Everything is off by default.
+Delegated runs work in the same folder with the chat's approval mode, ask for permission in the chat, cannot delegate further, and stop when the chat's turn stops. Stop a single delegated run with the ■ button on its card. Everything is off by default.
+
+A subagent card's status reads **Queued**, **Running**, **Done**, **Failed** (an error or the time limit), or **Stopped** (stopped with its ■ button, with the chat's Stop button, or by its provider). The Remote Companion shows the same status.
 
 ## MCP servers
 
@@ -79,6 +87,16 @@ Delegated runs work in the same folder with the chat's approval mode, ask for pe
 - **Your own servers:** **Settings → MCP Servers → Add server** with a name, a command (like `npx @modelcontextprotocol/server-postgres`), arguments, environment variables, and secret variables (stored outside `config.toml`), for all projects or one project. New chats get the enabled servers.
 - **Extensions** can add MCP servers too; turn each one on under **Settings → Extensions**.
 - MCP tool calls show in the chat as "Server · tool" with their arguments and result.
+
+## Setting up CresoEdit from a chat
+
+Agents can answer questions about CresoEdit and, if you allow it, set it up for you. Both need CresoEdit's own MCP server (on by default under **Settings → MCP Servers**). Empty chats suggest a question to start with.
+
+- **Reading:** `get_settings` returns the current settings by section (editor, appearance, font, files, languages, agents, git, terminal, speech, application, keybindings, skills, extensions, agent_profiles, tasks, routines, pilot, snippets) or by dotted key, such as `terminal.font_size`. `open_settings` opens the Settings page the agent names. Both are approved automatically.
+- **Proposing:** turn on **Allow agents to propose changes to CresoEdit** under **Settings → Agents → Setup changes** (off by default). New chats then get `propose_changes`. It is never approved automatically like the read-only tools; Creso Pilot and routine runs do not get it.
+- **What an agent can propose:** settings, the keymap preset and single keyboard shortcuts, installing, removing, enabling, or disabling extensions from the official catalog and their settings, user snippets, chat skills, agent accounts (new account and name only), project tasks, routines, and Creso Pilot settings (except switching to **Merge into the base branch**).
+- **The dialog:** CresoEdit checks every change first. If one is invalid, nothing is shown and the agent gets the error for each change. Otherwise one dialog shows which chat asks and lists every change with its current and new value. Task commands and routine prompts are shown in full, native extensions and routines carry a warning, and every change is checked by default. Uncheck what you do not want, then choose **Apply selected**, or **Reject**. Closing the dialog rejects everything. The agent learns for each change whether it was applied, rejected, or failed. A chat can have only one proposal open at a time. A proposal left open for about 30 minutes expires and nothing is applied.
+- **Never changeable by an agent:** Remote Companion, Git profiles and commit identity, approval and permission modes, your own MCP servers, environments and environment variables (also those of tasks), secrets and tokens, updates, the terminal shell, local formatters, the built-in MCP server setting, and this setting itself. These settings are also left out of what `get_settings` returns.
 
 ## Other agent features
 

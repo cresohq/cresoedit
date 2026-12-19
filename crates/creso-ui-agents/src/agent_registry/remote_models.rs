@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use creso_agents::claude_mode::{MODE_OPTION_ID, PERMISSION_OPTION_ID};
 use creso_agents::{ConfigOption, LocalSessionId, ProviderId};
 use creso_pilot::{PilotThinking, ThinkingChoice};
 use creso_remote::{ModelOptionDto, ProviderModelsDto, ProviderModelsReply, ThinkingOptionDto};
@@ -28,13 +29,33 @@ impl AgentRegistry {
         value: String,
         cx: &mut App,
     ) {
+        if option_id == PERMISSION_OPTION_ID {
+            Self::handle_remote_permission(cwd, chat_id, &value, cx);
+            return;
+        }
         let Some(local_id) = Self::find_local_id_by_chat_id(cwd, chat_id, cx) else {
             return;
         };
+        if option_id == MODE_OPTION_ID && Self::is_claude_chat(cwd, local_id, cx) {
+            // Its permissions change only through the permission control, gated by the server.
+            warn!(
+                chat_id,
+                "Ignored a raw mode change for a Claude chat from the Companion"
+            );
+            return;
+        }
         if !Self::choose_option_while_dormant(cwd, local_id, &option_id, &value, cx) {
             let live_id = Self::ensure_session_connected(cwd, local_id, cx);
             let _ = Self::set_config_option(cwd, live_id, option_id, value, cx);
         }
+    }
+
+    fn is_claude_chat(cwd: &Path, local_id: LocalSessionId, cx: &App) -> bool {
+        cx.global::<Self>()
+            .workspaces
+            .get(&normalize_workspace_path(cwd))
+            .and_then(|rt| rt.session(local_id))
+            .is_some_and(|s| s.provider == ProviderId::Claude)
     }
 
     /// Starts a chat the Companion asked for and selects it in open windows.

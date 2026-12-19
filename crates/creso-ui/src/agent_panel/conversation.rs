@@ -1,6 +1,7 @@
 //! Conversation UI shared by the Agent Dock and fullscreen view.
 
 use crate::agent_panel::AgentPanelView;
+mod approval_control;
 mod attachments;
 mod background;
 mod changed_files;
@@ -8,6 +9,7 @@ mod chip_preview_dialog;
 mod composer;
 mod delegation;
 mod dormant_options;
+mod example_prompts;
 mod formatting;
 mod markdown;
 mod messages;
@@ -123,6 +125,9 @@ impl AgentPanelView {
             root = root.child(changed_files);
         }
 
+        if let Some(examples) = self.render_example_prompts(session) {
+            root = root.child(examples);
+        }
         root = root.child(self.render_session_composer(session, cx));
 
         if let Some(footer) = self.render_usage_footer(session, compact, cx) {

@@ -13,7 +13,7 @@ mod shells;
 
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde_json::{Value, json};
 
@@ -337,7 +337,8 @@ impl WakeupTracker {
 /// The wake-up a completed `ScheduleWakeup` call set, or its cancellation (`stop: true`).
 ///
 /// The delay comes from the result (`… (in 1244s) …`) when it says so, otherwise from the
-/// requested `delaySeconds`, clamped like Claude Code does.
+/// requested `delaySeconds`, clamped like Claude Code does. See [`wakeup_instant`] for how the
+/// time is rounded so it never shows a minute early.
 pub(super) fn wakeup_change(
     input: Option<&Value>,
     result_text: &str,
@@ -352,7 +353,10 @@ pub(super) fn wakeup_change(
     }
     let reason = wakeup_reason(input).to_owned();
     if let Some(secs) = delay_from_result(result_text) {
-        let at = now.checked_add(Duration::from_secs(secs))?;
+        let at = wakeup_instant(
+            now.checked_add(Duration::from_secs(secs))?,
+            clock_seconds_from_result(result_text),
+        );
         return Some(WakeupChange::Scheduled(ScheduledWakeup { at, reason }));
     }
     let delay = input?.get("delaySeconds").and_then(|delay| {
@@ -360,9 +364,63 @@ pub(super) fn wakeup_change(
             .as_u64()
             .or_else(|| delay.as_f64().filter(|d| *d >= 0.0).map(f64_secs))
     })?;
-    Some(WakeupChange::Scheduled(ScheduledWakeup::after(
-        now, delay, reason,
-    )))
+    let mut wakeup = ScheduledWakeup::after(now, delay, reason);
+    wakeup.at = wakeup_instant(wakeup.at, None);
+    Some(WakeupChange::Scheduled(wakeup))
+}
+
+/// Seconds the result's clock time may lie away from `now + (in Ns)`.
+///
+/// Claude Code rounds `(in Ns)` down to whole seconds, and the call completes a moment after
+/// it computed the delay.
+const CLOCK_SNAP_SECS: u64 = 2;
+
+/// The whole second the agent wakes up at, from the estimate `now + delay`.
+///
+/// The estimate is rounded up to a whole second, as `(in Ns)` drops the fraction: without that,
+/// a wake-up at `16:24:00` lands at `16:23:59.x` and shows a minute early. When the result names
+/// the clock time (`scheduled for 16:24:00`), the instant within [`CLOCK_SNAP_SECS`] whose
+/// seconds match it wins. Its seconds do not depend on the time zone (zone offsets are whole
+/// minutes), so this needs no time zone of the machine the agent runs on. A time this cannot
+/// represent stays as estimated.
+fn wakeup_instant(estimate: SystemTime, clock_seconds: Option<u64>) -> SystemTime {
+    whole_wakeup_second(estimate, clock_seconds).unwrap_or(estimate)
+}
+
+fn whole_wakeup_second(estimate: SystemTime, clock_seconds: Option<u64>) -> Option<SystemTime> {
+    let since_epoch = estimate.duration_since(UNIX_EPOCH).ok()?;
+    let mut secs = since_epoch.as_secs();
+    if since_epoch.subsec_nanos() > 0 {
+        secs = secs.checked_add(1)?;
+    }
+    if let Some(clock) = clock_seconds {
+        let nearest = (0..=CLOCK_SNAP_SECS)
+            .flat_map(|offset| [secs.checked_add(offset), secs.checked_sub(offset)])
+            .flatten()
+            .find(|candidate| candidate % 60 == clock);
+        if let Some(matched) = nearest {
+            secs = matched;
+        }
+    }
+    UNIX_EPOCH.checked_add(Duration::from_secs(secs))
+}
+
+/// Reads the seconds of the clock time in `scheduled for 21:36:00` from the result.
+fn clock_seconds_from_result(text: &str) -> Option<u64> {
+    const PREFIX: &str = "scheduled for ";
+    let start = text.find(PREFIX)? + PREFIX.len();
+    let clock = text.get(start..start + "HH:MM:SS".len())?;
+    let mut parts = clock.split(':');
+    let mut field = |max: u64| {
+        parts
+            .next()
+            .filter(|part| part.len() == 2 && part.bytes().all(|b| b.is_ascii_digit()))
+            .and_then(|part| part.parse::<u64>().ok())
+            .filter(|value| *value <= max)
+    };
+    field(23)?;
+    field(59)?;
+    field(59)
 }
 
 #[expect(

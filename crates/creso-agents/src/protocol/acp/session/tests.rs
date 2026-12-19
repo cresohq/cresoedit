@@ -5,13 +5,15 @@ use std::path::{Path, PathBuf};
 #[cfg(unix)]
 use std::thread;
 #[cfg(unix)]
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use super::*;
 #[cfg(unix)]
 use crate::{ApprovalMode, ProviderId};
 
-// Both run fake agents as `/bin/sh` scripts.
+// These tests run fake agents as /bin/sh scripts.
+#[cfg(unix)]
+mod claude_mode;
 #[cfg(unix)]
 mod grok_tasks;
 #[cfg(unix)]
@@ -142,6 +144,7 @@ IFS= read -r next"#;
         remote_id: String::from("s1"),
         supports_images: false,
         supports_steering: false,
+        claude_mode: None,
     };
     let (cmd_tx, cmd_rx) = async_channel::unbounded();
     let (event_tx, events) = async_channel::unbounded();
@@ -218,6 +221,7 @@ IFS= read -r next"#;
         remote_id: String::from("s1"),
         supports_images: false,
         supports_steering: false,
+        claude_mode: None,
     };
     let (cmd_tx, cmd_rx) = async_channel::unbounded();
     let (event_tx, events) = async_channel::unbounded();
@@ -305,6 +309,7 @@ IFS= read -r next"#;
         remote_id: String::from("s1"),
         supports_images: false,
         supports_steering: true,
+        claude_mode: None,
     };
     let (cmd_tx, cmd_rx) = async_channel::unbounded();
     let (event_tx, events) = async_channel::unbounded();

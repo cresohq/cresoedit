@@ -530,4 +530,22 @@ mod tests {
             assert!(!req.can_auto_approve_with_builtin_mcp(ApprovalMode::Ask, None, true));
         }
     }
+
+    #[test]
+    fn propose_changes_is_never_auto_approved() {
+        for call in [
+            json!({ "toolCall": { "kind": "other", "_meta": { "claudeCode": { "toolName": "mcp__cresoedit__propose_changes" } } } }),
+            json!({ "toolCall": { "kind": "other", "name": "mcp__cresoedit__propose_changes" } }),
+            json!({ "toolCall": { "kind": "other", "server": "cresoedit", "tool": "propose_changes" } }),
+        ] {
+            let req = map_permission_request(String::from("p"), &call);
+            assert!(!req.is_builtin_cresoedit_mcp(), "{call}");
+            assert!(!req.can_auto_approve_with_builtin_mcp(ApprovalMode::Ask, None, true));
+        }
+        let read = map_permission_request(
+            String::from("r"),
+            &json!({ "toolCall": { "kind": "other", "server": "cresoedit", "tool": "get_settings" } }),
+        );
+        assert!(read.can_auto_approve_with_builtin_mcp(ApprovalMode::Ask, None, true));
+    }
 }

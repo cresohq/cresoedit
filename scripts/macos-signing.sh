@@ -198,8 +198,16 @@ check_notary_profile() {
         signing_fail "xcrun is required (install Xcode Command Line Tools)."
         return 1
     }
-    if ! xcrun notarytool history --keychain-profile "$profile" >/dev/null 2>&1; then
+    local output
+    if ! output="$(xcrun notarytool history --keychain-profile "$profile" 2>&1)"; then
+        if grep -q "keychainLocked" <<< "$output"; then
+            signing_fail "The Keychain holding notary profile '${profile}' is locked for this process.
+notarytool: $(head -n 1 <<< "$output")
+On the release runner, its LaunchAgent must not set SessionCreate (see docs/releasing.md)."
+            return 1
+        fi
         signing_fail "Notarization Keychain profile '${profile}' is missing or invalid.
+notarytool: $(head -n 1 <<< "$output")
 Store your credentials with:
   xcrun notarytool store-credentials \"${profile}\" \\
     --apple-id \"you@example.com\" --team-id \"YOUR_TEAM_ID\" --password \"app-specific-password\"

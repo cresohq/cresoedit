@@ -323,6 +323,20 @@ impl PilotProject {
         }));
     }
 
+    /// Replaces the loaded settings with ones an agent proposed and the user applied. `false`
+    /// while the settings are not loaded (nothing is saved then).
+    pub fn apply_agent_settings(
+        &mut self,
+        settings: PilotSettings,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        if self.settings.is_none() {
+            return false;
+        }
+        self.save_settings(settings, cx);
+        true
+    }
+
     /// Edits settings in place and saves them.
     pub fn update_settings(
         &mut self,

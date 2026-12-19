@@ -92,7 +92,7 @@ The same `./scripts/perf-check.sh` run ends with `crates/creso-extensions/tests/
 | `keystroke_median`, `keystroke_p95` | Cell edits in a CSV `text_buffer` editor: commit the edit, receive the transaction, apply it to the host text and sync the change back. After 30 warmup edits, 5 rounds of 300; the lowest median and the lowest 95th percentile of the whole round trip across the rounds (a scheduler hiccup on a busy machine slows a few consecutive edits and so only one round, while a slower code path shows in every round) |
 | `text_transaction_4mib` | A paste over a block that returns a transaction of more than 4 MiB |
 | `columns_256_page` | One page of 64 rows with 256 columns |
-| `hex_open`, `hex_jump_to_end`, `hex_scroll_100_pages` | Open a sparse 8 GiB file in the Hex Editor, go to its last byte, then read 100 pages of 64 rows |
+| `hex_open`, `hex_jump_to_end`, `hex_scroll_100_pages` | Open a sparse 8 GiB file in the Hex Editor (best of three opens on a running session: starting the process is left out, since its time depends on the operating system and the load), go to its last byte, then read 100 pages of 64 rows |
 
 Absolute times differ between machines, so `crates/creso-ui/perf-budgets.json` stores ratios. Latencies are divided by the median round trip to an extension that does no work (the protocol floor), throughput times by the time of a fixed in-process JSON workload (4 MiB serialized and parsed). Both references are measured in the same run. A budget is the ratio of the run that recorded it times three, which leaves room for CI noise; a measurement above its budget, a measurement without a budget, and a budget that was not measured fail the check. The report lists the times and ratios of every run (`--nocapture`).
 

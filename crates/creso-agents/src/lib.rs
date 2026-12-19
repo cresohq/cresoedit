@@ -4,6 +4,7 @@
 
 pub mod chat_search;
 pub mod chat_store;
+pub mod claude_mode;
 pub mod cli_manager;
 pub mod credentials;
 pub mod creso_mcp;
@@ -55,13 +56,13 @@ pub use model::{
     InstallMethod, McpCall, ModelInfo, PendingUsageLimitContinue, PermissionOption,
     PermissionOptionKind, PermissionRequest, PlanDecision, PlanPhase, PlanTodo, PlanTodoStatus,
     PromptQueue, ProviderId, QueuedPrompt, ResetTimeSource, ScheduledPrompt, ScheduledPromptQueue,
-    ScheduledWakeup, SplitToolCalls, SubagentBlock, SubagentInfo, SubagentState, ToolCallEntry,
-    ToolCallInfo, ToolCallStatus, USAGE_LIMIT_CONTINUE_PROMPT, USAGE_LIMIT_MAX_WAIT_SECS,
-    USAGE_LIMIT_MIN_WAIT_SECS, USAGE_LIMIT_RESET_MARGIN_SECS, UsageLimitDecision,
-    UsageLimitTurnInput, UsageSnapshot, UsageWindow, WAKEUP_GRACE, WakeupChange, active_subagents,
-    collect_chat_edited_files, decide_usage_limit_continue, extract_usage_limit_notice,
-    group_tool_calls, is_usage_limit_error, parse_reset_time_from_text, place_in_launch_message,
-    resolve_reset_time, split_tool_calls, subagent_status,
+    ScheduledWakeup, SplitToolCalls, SubagentBlock, SubagentInfo, SubagentState, SubagentStatus,
+    ToolCallEntry, ToolCallInfo, ToolCallStatus, USAGE_LIMIT_CONTINUE_PROMPT,
+    USAGE_LIMIT_MAX_WAIT_SECS, USAGE_LIMIT_MIN_WAIT_SECS, USAGE_LIMIT_RESET_MARGIN_SECS,
+    UsageLimitDecision, UsageLimitTurnInput, UsageSnapshot, UsageWindow, WAKEUP_GRACE,
+    WakeupChange, active_subagents, collect_chat_edited_files, decide_usage_limit_continue,
+    extract_usage_limit_notice, group_tool_calls, is_usage_limit_error, parse_reset_time_from_text,
+    place_in_launch_message, resolve_reset_time, split_tool_calls, subagent_status,
 };
 pub use model_probe::{ProbedModels, probe_models};
 pub use ollama::{
