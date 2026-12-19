@@ -8,6 +8,10 @@ use creso_core::{AppConfig, ShortcutStyle};
 
 /// Initial wizard values derived from existing configuration and installed extensions.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent starting values of the wizard's checkboxes"
+)]
 pub(crate) struct OnboardingPrefill {
     /// Current shortcut style (Linux).
     pub(crate) shortcut_style: ShortcutStyle,
@@ -25,6 +29,8 @@ pub(crate) struct OnboardingPrefill {
     pub(crate) install_shell_command: bool,
     /// Whether the built-in read-only CresoEdit MCP server checkbox starts checked.
     pub(crate) enable_cresoedit_mcp: bool,
+    /// Whether "Let agents propose changes to CresoEdit" starts checked (off on a first run).
+    pub(crate) enable_agent_setup: bool,
     /// Whether the wizard was opened manually by an existing user (**Help → Run Setup Again**).
     pub(crate) is_rerun: bool,
 }
@@ -59,6 +65,8 @@ impl OnboardingPrefill {
             install_shell_command: is_macos && !is_rerun,
             // Preselected on for a fresh first run; preserve the existing choice on re-run.
             enable_cresoedit_mcp: !is_rerun || config.cresoedit_mcp_server,
+            // Off by default; a re-run keeps the existing choice.
+            enable_agent_setup: is_rerun && config.agent_setup_changes,
             is_rerun,
         }
     }
@@ -92,6 +100,7 @@ mod tests {
             OnboardingPrefill::from_state(&config, &agents, BTreeSet::new(), None, false, true);
         assert!(mac.install_shell_command);
         assert!(mac.enable_cresoedit_mcp);
+        assert!(!mac.enable_agent_setup);
         assert!(!mac.is_rerun);
 
         let linux =
@@ -107,6 +116,7 @@ mod tests {
             shortcut_style: ShortcutStyle::Macos,
             theme_id: String::from("tokyo-night"),
             cresoedit_mcp_server: false,
+            agent_setup_changes: true,
             ..AppConfig::default()
         };
         config
@@ -130,6 +140,7 @@ mod tests {
         assert!(prefill.is_rerun);
         assert!(!prefill.install_shell_command);
         assert!(!prefill.enable_cresoedit_mcp);
+        assert!(prefill.enable_agent_setup);
         assert_eq!(prefill.shortcut_style, ShortcutStyle::Macos);
         assert_eq!(prefill.theme_id, "tokyo-night");
         assert_eq!(prefill.default_provider, ProviderId::Claude);

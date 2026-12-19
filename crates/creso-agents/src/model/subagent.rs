@@ -23,6 +23,35 @@ pub enum SubagentState {
     Stopped,
 }
 
+/// Status shown for a subagent block ([`subagent_status`]).
+///
+/// Like [`ToolCallStatus`], plus [`SubagentStatus::Stopped`], so a deliberate stop does not look
+/// like an error.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SubagentStatus {
+    /// The subagent waits to start.
+    Pending,
+    /// The subagent works.
+    Running,
+    /// The subagent finished its task.
+    Completed,
+    /// The subagent ended with an error or timed out.
+    Failed,
+    /// The subagent was stopped by the user or its provider.
+    Stopped,
+}
+
+impl From<ToolCallStatus> for SubagentStatus {
+    fn from(status: ToolCallStatus) -> Self {
+        match status {
+            ToolCallStatus::Pending => Self::Pending,
+            ToolCallStatus::Running => Self::Running,
+            ToolCallStatus::Completed => Self::Completed,
+            ToolCallStatus::Failed => Self::Failed,
+        }
+    }
+}
+
 /// What a launch tool call tells about its subagent.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SubagentInfo {
@@ -159,7 +188,7 @@ pub struct SubagentBlock<'a> {
 impl SubagentBlock<'_> {
     /// Status shown for the block; see [`subagent_status`].
     #[must_use]
-    pub fn status(&self) -> ToolCallStatus {
+    pub fn status(&self) -> SubagentStatus {
         subagent_status(self.launch, &self.children)
     }
 
@@ -168,7 +197,7 @@ impl SubagentBlock<'_> {
     pub fn is_active(&self) -> bool {
         matches!(
             self.status(),
-            ToolCallStatus::Running | ToolCallStatus::Pending
+            SubagentStatus::Running | SubagentStatus::Pending
         )
     }
 }
@@ -285,21 +314,23 @@ pub fn place_in_launch_message(
 
 /// Status shown for a subagent block.
 ///
-/// The provider's own state wins. Without one, a launch that already completed (some providers
-/// answer the launch at once and run the subagent afterwards) shows as running while any child
-/// still runs, and a launch still marked pending shows as running once the subagent made a call.
+/// The provider's own state wins, and a stopped subagent shows as stopped, not failed. Without
+/// one, a launch that already completed (some providers answer the launch at once and run the
+/// subagent afterwards) shows as running while any child still runs, and a launch still marked
+/// pending shows as running once the subagent made a call.
 #[must_use]
 pub fn subagent_status(
     launch: &ToolCallInfo,
     children: &[(usize, &ToolCallInfo)],
-) -> ToolCallStatus {
+) -> SubagentStatus {
     match launch.subagent.as_ref().and_then(|info| info.state) {
-        Some(SubagentState::Running) => ToolCallStatus::Running,
-        Some(SubagentState::Completed) => ToolCallStatus::Completed,
-        Some(SubagentState::Failed | SubagentState::Stopped) => ToolCallStatus::Failed,
+        Some(SubagentState::Running) => SubagentStatus::Running,
+        Some(SubagentState::Completed) => SubagentStatus::Completed,
+        Some(SubagentState::Failed) => SubagentStatus::Failed,
+        Some(SubagentState::Stopped) => SubagentStatus::Stopped,
         // Some providers never mark the launch as running; its calls show the subagent works.
         None if launch.status == ToolCallStatus::Pending && !children.is_empty() => {
-            ToolCallStatus::Running
+            SubagentStatus::Running
         }
         None if launch.status == ToolCallStatus::Completed
             && children.iter().any(|(_, child)| {
@@ -309,9 +340,9 @@ pub fn subagent_status(
                 )
             }) =>
         {
-            ToolCallStatus::Running
+            SubagentStatus::Running
         }
-        None => launch.status,
+        None => launch.status.into(),
     }
 }
 

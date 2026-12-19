@@ -9,8 +9,7 @@ use gpui_kit::component::{ActiveTheme, Icon, Sizable};
 use gpui_kit::{App, Div, FontWeight, ParentElement, Styled, div, px};
 
 use super::formatting::{active_subagents_heading, subagent_activity, subagent_heading};
-use super::subagents::{subagent_accent, subagent_status_badge};
-use super::tools::tool_status_style;
+use super::subagents::{subagent_accent, subagent_status_badge, subagent_status_style};
 use crate::agent_panel::AgentSessionRef;
 
 /// Renders the strip, or `None` when no subagent runs.
@@ -73,7 +72,7 @@ fn active_subagent_row(
         .flatten()
         .collect::<Vec<_>>()
         .join(" · ");
-    let (_, status, color) = tool_status_style(block.status(), cx);
+    let (status, color) = subagent_status_style(block.status(), cx);
     div()
         .flex()
         .flex_row()

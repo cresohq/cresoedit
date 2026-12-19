@@ -91,6 +91,7 @@ pub(super) fn apply_app_services(config: &AppConfig, cx: &mut App) {
     crate::creso_mcp::apply_setting(
         config.cresoedit_mcp_server,
         config.agent_delegation.is_active(),
+        config.agent_setup_changes,
         cx,
     );
 }

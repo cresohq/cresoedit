@@ -27,8 +27,9 @@ pub use scheduled::{ScheduledPrompt, ScheduledPromptQueue};
 pub use session::AgentRunState;
 pub use settings::{AccountProfile, ApprovalMode, ConfigOption, ConfigOptionChoice, ModelInfo};
 pub use subagent::{
-    ActiveSubagent, SplitToolCalls, SubagentBlock, SubagentInfo, SubagentState, ToolCallEntry,
-    active_subagents, group_tool_calls, place_in_launch_message, split_tool_calls, subagent_status,
+    ActiveSubagent, SplitToolCalls, SubagentBlock, SubagentInfo, SubagentState, SubagentStatus,
+    ToolCallEntry, active_subagents, group_tool_calls, place_in_launch_message, split_tool_calls,
+    subagent_status,
 };
 pub use tool_call::{
     McpCall, PermissionOption, PermissionOptionKind, PermissionRequest, ToolCallInfo,

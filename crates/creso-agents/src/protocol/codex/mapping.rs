@@ -145,8 +145,10 @@ pub(super) fn map_elicitation_request(request_id: String, params: &Value) -> Per
         .unwrap_or_default();
     let server = params.get("serverName").and_then(Value::as_str);
     let elicitation_mode = params.get("mode").and_then(Value::as_str);
+    // `propose_changes` changes CresoEdit's setup: it always asks like any other MCP tool.
     let is_builtin_tool_elicitation = server == Some(crate::creso_mcp::CRESOEDIT_MCP_SERVER_KEY)
-        && !matches!(elicitation_mode, Some("url"));
+        && !matches!(elicitation_mode, Some("url"))
+        && !names_propose_tool(params);
     let title = server.map_or_else(
         || String::from("Codex wants to call an MCP tool"),
         |name| format!("Codex wants to call an MCP tool of {name}"),
@@ -177,6 +179,26 @@ pub(super) fn map_elicitation_request(request_id: String, params: &Value) -> Per
             option("cancel", "Cancel", PermissionOptionKind::RejectOnce),
         ],
     }
+}
+
+/// Whether an elicitation asks about `propose_changes`: its tool name in `_meta`, or the tool
+/// named in the message Codex writes (`… run tool "propose_changes"?`).
+fn names_propose_tool(params: &Value) -> bool {
+    let meta_tool = [
+        "/_meta/tool_name",
+        "/_meta/toolName",
+        "/_meta/tool",
+        "/toolName",
+        "/tool",
+    ]
+    .iter()
+    .filter_map(|pointer| params.pointer(pointer).and_then(Value::as_str))
+    .any(crate::creso_mcp::is_propose_tool_name);
+    let message = params
+        .get("message")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    meta_tool || message.contains(crate::creso_mcp::setup::TOOL_PROPOSE_CHANGES)
 }
 
 /// Response to a pending Codex approval: elicitations answer `action`, the others `decision`.

@@ -102,11 +102,39 @@ fn status_prefers_the_reported_state() {
     if let Some(info) = done.subagent.as_mut() {
         info.state = Some(SubagentState::Completed);
     }
-    assert_eq!(subagent_status(&done, &[]), ToolCallStatus::Completed);
-    if let Some(info) = done.subagent.as_mut() {
+    assert_eq!(subagent_status(&done, &[]), SubagentStatus::Completed);
+}
+
+#[test]
+fn a_stopped_subagent_shows_stopped_and_a_failed_one_failed() {
+    // The launch call itself ends as failed either way; the reported state tells them apart.
+    let mut ended = launch("s", ToolCallStatus::Failed);
+    let cases = [
+        (SubagentState::Stopped, SubagentStatus::Stopped),
+        (SubagentState::Failed, SubagentStatus::Failed),
+        (SubagentState::Running, SubagentStatus::Running),
+    ];
+    for (state, shown) in cases {
+        if let Some(info) = ended.subagent.as_mut() {
+            info.state = Some(state);
+        }
+        assert_eq!(subagent_status(&ended, &[]), shown, "{state:?}");
+    }
+    // Without a reported state, a failed launch stays failed.
+    if let Some(info) = ended.subagent.as_mut() {
+        info.state = None;
+    }
+    assert_eq!(subagent_status(&ended, &[]), SubagentStatus::Failed);
+}
+
+#[test]
+fn a_stopped_subagent_is_not_active() {
+    let mut stopped = launch("s", ToolCallStatus::Running);
+    if let Some(info) = stopped.subagent.as_mut() {
         info.state = Some(SubagentState::Stopped);
     }
-    assert_eq!(subagent_status(&done, &[]), ToolCallStatus::Failed);
+    let messages = [message(1, vec![stopped])];
+    assert_eq!(active_subagents(&messages).len(), 0);
 }
 
 #[test]
@@ -116,11 +144,11 @@ fn completed_launch_with_running_children_shows_running() {
     let done = child("d", "s", ToolCallStatus::Completed);
     assert_eq!(
         subagent_status(&launched, &[(1, &running)]),
-        ToolCallStatus::Running
+        SubagentStatus::Running
     );
     assert_eq!(
         subagent_status(&launched, &[(1, &done)]),
-        ToolCallStatus::Completed
+        SubagentStatus::Completed
     );
 }
 
@@ -128,10 +156,10 @@ fn completed_launch_with_running_children_shows_running() {
 fn pending_launch_with_calls_shows_running() {
     let launched = launch("s", ToolCallStatus::Pending);
     let done = child("c", "s", ToolCallStatus::Completed);
-    assert_eq!(subagent_status(&launched, &[]), ToolCallStatus::Pending);
+    assert_eq!(subagent_status(&launched, &[]), SubagentStatus::Pending);
     assert_eq!(
         subagent_status(&launched, &[(1, &done)]),
-        ToolCallStatus::Running
+        SubagentStatus::Running
     );
 }
 

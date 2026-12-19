@@ -1,5 +1,5 @@
 //! Final "Good to know" wizard step: concise explanations of key CresoEdit capabilities with
-//! action buttons (Remote Companion, Creso Pilot, Local history, Settings), the GitHub star link,
+//! action buttons (Remote Companion, Creso Pilot, Local history, Ask your agent, Settings), the GitHub star link,
 //! and the macOS shell-command checkbox.
 
 use gpui_kit::component::button::Button;
@@ -12,6 +12,7 @@ use gpui_kit::{
 use super::exit::CloseRequest;
 use super::{ONBOARDING_GITHUB_URL, terminal_command};
 use crate::actions::shortcut_text;
+use crate::modals::ActiveModal;
 use crate::settings_modal::SettingsCategory;
 use crate::workspace::CresoWorkspace;
 
@@ -22,6 +23,8 @@ pub(crate) enum GoodToKnowAction {
     OpenCresoPilot,
     OpenLocalHistorySettings,
     OpenSettings,
+    /// Opens the agent dock, or turns the built-in MCP server on when it is off.
+    AskAgent,
 }
 
 /// One actionable callout on the "Good to know" step.
@@ -59,6 +62,13 @@ pub(crate) const GOOD_TO_KNOW_ITEMS: &[GoodToKnowItem] = &[
         action: GoodToKnowAction::OpenLocalHistorySettings,
     },
     GoodToKnowItem {
+        id: "onboarding-gtk-ask-agent",
+        title: "Ask your agent",
+        detail: "Ask an agent chat how anything in CresoEdit works, or to set it up for you (settings, shortcuts, extensions, routines). Every change needs your confirmation.",
+        action_label: "Open agent chat…",
+        action: GoodToKnowAction::AskAgent,
+    },
+    GoodToKnowItem {
         id: "onboarding-gtk-settings",
         title: "Settings",
         detail: "Configure themes, keybindings, Git profiles, agents, extensions, and Remote Companion ({open_settings}).",
@@ -67,9 +77,21 @@ pub(crate) const GOOD_TO_KNOW_ITEMS: &[GoodToKnowItem] = &[
     },
 ];
 
+/// The button label of `item`: "Ask your agent" turns agent help on while the MCP server is off.
+pub(crate) const fn action_label(item: &GoodToKnowItem, mcp_on: bool) -> &'static str {
+    match item.action {
+        GoodToKnowAction::AskAgent if !mcp_on => "Turn on agent help…",
+        _ => item.action_label,
+    }
+}
+
 /// Renders the "Good to know" step with actionable feature rows, GitHub star link, and the
-/// macOS shell-command checkbox.
-pub(super) fn render_step(install_command: bool, cx: &Context<'_, CresoWorkspace>) -> Div {
+/// macOS shell-command checkbox. `mcp_on`: the wizard's MCP server checkbox.
+pub(super) fn render_step(
+    install_command: bool,
+    mcp_on: bool,
+    cx: &Context<'_, CresoWorkspace>,
+) -> Div {
     let theme = cx.theme();
     let mut list = div().flex().flex_col().gap_2();
 
@@ -117,7 +139,7 @@ pub(super) fn render_step(install_command: bool, cx: &Context<'_, CresoWorkspace
                         .child(
                             Button::new(item.id)
                                 .xsmall()
-                                .label(item.action_label)
+                                .label(action_label(item, mcp_on))
                                 .on_click(cx.listener(move |this, _, window, cx| {
                                     run_action(this, action, window, cx);
                                 })),
@@ -177,8 +199,26 @@ fn run_action(
     window: &mut Window,
     cx: &mut Context<'_, CresoWorkspace>,
 ) {
+    let turn_on_help = if action == GoodToKnowAction::AskAgent
+        && let Some(ActiveModal::Onboarding(state)) = &mut ws.modal.active
+        && !state.enable_cresoedit_mcp
+    {
+        // Finishing the wizard applies the checkbox.
+        state.enable_cresoedit_mcp = true;
+        true
+    } else {
+        false
+    };
     ws.close_onboarding(CloseRequest::Finish, window, cx);
     match action {
+        GoodToKnowAction::AskAgent if turn_on_help => {
+            ws.set_info("Agent help is on: new chats can answer questions about CresoEdit");
+        }
+        GoodToKnowAction::AskAgent => {
+            if !ws.config.agent_dock_visible {
+                ws.toggle_agent_dock(window, cx);
+            }
+        }
         GoodToKnowAction::EnableRemoteCompanion => {
             ws.open_settings_modal(window, cx);
             ws.set_settings_category(SettingsCategory::Remote, window, cx);
@@ -198,7 +238,7 @@ fn run_action(
 
 #[cfg(test)]
 mod tests {
-    use super::{GOOD_TO_KNOW_ITEMS, GoodToKnowAction, ONBOARDING_GITHUB_URL};
+    use super::{GOOD_TO_KNOW_ITEMS, GoodToKnowAction, ONBOARDING_GITHUB_URL, action_label};
 
     #[test]
     fn covers_remote_pilot_local_history_settings_and_github() {
@@ -209,8 +249,20 @@ mod tests {
                 GoodToKnowAction::EnableRemoteCompanion,
                 GoodToKnowAction::OpenCresoPilot,
                 GoodToKnowAction::OpenLocalHistorySettings,
+                GoodToKnowAction::AskAgent,
                 GoodToKnowAction::OpenSettings,
             ]
+        );
+        let ask = GOOD_TO_KNOW_ITEMS
+            .iter()
+            .find(|item| item.action == GoodToKnowAction::AskAgent);
+        assert_eq!(
+            ask.map(|item| action_label(item, true)),
+            Some("Open agent chat…")
+        );
+        assert_eq!(
+            ask.map(|item| action_label(item, false)),
+            Some("Turn on agent help…")
         );
         let blob: String = GOOD_TO_KNOW_ITEMS
             .iter()
@@ -222,6 +274,7 @@ mod tests {
         assert!(blob.contains("Local history"));
         assert!(blob.contains("undo an entire agent turn"));
         assert!(blob.contains("Settings"));
+        assert!(blob.contains("Ask your agent"));
         assert!(ONBOARDING_GITHUB_URL.contains("cresohq/cresoedit"));
     }
 }

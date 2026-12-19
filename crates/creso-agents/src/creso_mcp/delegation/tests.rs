@@ -208,10 +208,12 @@ fn tool_access_controls_listing_and_calls() {
     let both = ToolAccess {
         inspect: true,
         delegate: true,
+        propose: false,
     };
     let delegate_only = ToolAccess {
         inspect: false,
         delegate: true,
+        propose: false,
     };
     let names = |access| {
         tool_definitions_for(access)
@@ -228,7 +230,7 @@ fn tool_access_controls_listing_and_calls() {
         names(delegate_only),
         vec!["list_delegation_targets", "delegate_task"]
     );
-    assert_eq!(names(both).len(), 7);
+    assert_eq!(names(both).len(), 9);
 
     assert!(!ToolAccess::INSPECT.allows("delegate_task"));
     assert!(delegate_only.allows("delegate_task"));

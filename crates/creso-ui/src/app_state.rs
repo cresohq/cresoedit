@@ -202,7 +202,8 @@ fn init_app_services(cx: &mut App) {
     crate::routines::RoutinesHub::apply_setting(routines, cx);
     let cresoedit_mcp = cx.global::<AppState>().config.cresoedit_mcp_server;
     let delegation = cx.global::<AppState>().config.agent_delegation.is_active();
-    crate::creso_mcp::apply_setting(cresoedit_mcp, delegation, cx);
+    let propose = cx.global::<AppState>().config.agent_setup_changes;
+    crate::creso_mcp::apply_setting(cresoedit_mcp, delegation, propose, cx);
     crate::updater::register(cx);
     crate::bug_report::register(cx);
     install_app_menus(cx);

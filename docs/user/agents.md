@@ -70,7 +70,9 @@ Agents can start their own subagents; each shows as a card in the chat with its 
 1. Turn on **Let chats delegate to other agents** and add the allowed agents. Set **Parallel subagents** (default 2, at most 4) and the **Time limit** (default 15 minutes).
 2. In a chat, click **Delegation off** in the header to switch it on.
 
-Delegated runs work in the same folder with the chat's approval mode, ask for permission in the chat, cannot delegate further, and stop when the chat's turn stops. Everything is off by default.
+Delegated runs work in the same folder with the chat's approval mode, ask for permission in the chat, cannot delegate further, and stop when the chat's turn stops. Stop a single delegated run with the ■ button on its card. Everything is off by default.
+
+A subagent card's status reads **Queued**, **Running**, **Done**, **Failed** (an error or the time limit), or **Stopped** (stopped with its ■ button, with the chat's Stop button, or by its provider). The Remote Companion shows the same status.
 
 ## MCP servers
 
@@ -78,6 +80,16 @@ Delegated runs work in the same folder with the chat's approval mode, ask for pe
 - **Your own servers:** **Settings → MCP Servers → Add server** with a name, a command (like `npx @modelcontextprotocol/server-postgres`), arguments, environment variables, and secret variables (stored outside `config.toml`), for all projects or one project. New chats get the enabled servers.
 - **Extensions** can add MCP servers too; turn each one on under **Settings → Extensions**.
 - MCP tool calls show in the chat as "Server · tool" with their arguments and result.
+
+## Setting up CresoEdit from a chat
+
+Agents can answer questions about CresoEdit and, if you allow it, set it up for you. Both need CresoEdit's own MCP server (on by default under **Settings → MCP Servers**). Empty chats suggest a question to start with.
+
+- **Reading:** `get_settings` returns the current settings by section (editor, appearance, font, files, languages, agents, git, terminal, speech, application, keybindings, skills, extensions, agent_profiles, tasks, routines, pilot, snippets) or by dotted key, such as `terminal.font_size`. `open_settings` opens the Settings page the agent names. Both are approved automatically.
+- **Proposing:** turn on **Allow agents to propose changes to CresoEdit** under **Settings → Agents → Setup changes** (off by default). New chats then get `propose_changes`. It is never approved automatically like the read-only tools; Creso Pilot and routine runs do not get it.
+- **What an agent can propose:** settings, the keymap preset and single keyboard shortcuts, installing, removing, enabling, or disabling extensions from the official catalog and their settings, user snippets, chat skills, agent accounts (new account and name only), project tasks, routines, and Creso Pilot settings (except switching to **Merge into the base branch**).
+- **The dialog:** CresoEdit checks every change first. If one is invalid, nothing is shown and the agent gets the error for each change. Otherwise one dialog shows which chat asks and lists every change with its current and new value. Task commands and routine prompts are shown in full, native extensions and routines carry a warning, and every change is checked by default. Uncheck what you do not want, then choose **Apply selected**, or **Reject**. Closing the dialog rejects everything. The agent learns for each change whether it was applied, rejected, or failed. A chat can have only one proposal open at a time. A proposal left open for about 30 minutes expires and nothing is applied.
+- **Never changeable by an agent:** Remote Companion, Git profiles and commit identity, approval and permission modes, your own MCP servers, environments and environment variables (also those of tasks), secrets and tokens, updates, the terminal shell, local formatters, the built-in MCP server setting, and this setting itself. These settings are also left out of what `get_settings` returns.
 
 ## Other agent features
 

@@ -62,25 +62,44 @@ fn swatch_before_anchor(
     swatch_in_viewport(viewport, Bounds::new(origin, size(side, side)))
 }
 
-pub(super) fn place_swatch(
-    editor: &EditorState,
-    text: &Rope,
+/// Whether a whitespace slot cell lies on one visual row.
+///
+/// When soft wrap breaks at the slot, `range_to_bounds` spans from the end of
+/// one visual row to the start of the next: the cell is taller than a line and
+/// its end sits left of its start. Such a cell is no usable chip slot.
+fn is_single_row_cell(cell: Bounds<Pixels>, line_height: Pixels) -> bool {
+    cell.size.width > px(0.0) && cell.size.height <= line_height + px(0.5)
+}
+
+/// Chooses the swatch from the literal's anchor and its optional slot cell.
+fn swatch_from_geometry(
     viewport: Bounds<Pixels>,
-    color_start: usize,
+    anchor: Bounds<Pixels>,
+    slot_cell: Option<Bounds<Pixels>>,
 ) -> Option<Bounds<Pixels>> {
-    if let Some(slot) = swatch_slot_byte(text, color_start) {
-        let cell = editor.range_to_bounds(&(slot..slot + 1))?;
+    let line_height = anchor.size.height;
+    if let Some(cell) = slot_cell.filter(|cell| is_single_row_cell(*cell, line_height)) {
         return swatch_in_cell(viewport, cell);
     }
-    let start = swatch_visual_start(text, color_start);
-    let anchor = editor.range_to_bounds(&(start..start))?;
-    let line_height = anchor.size.height;
     swatch_before_anchor(
         viewport,
         anchor,
         line_height,
         line_height * SWATCH_LINE_RATIO,
     )
+}
+
+pub(super) fn place_swatch(
+    editor: &EditorState,
+    text: &Rope,
+    viewport: Bounds<Pixels>,
+    color_start: usize,
+) -> Option<Bounds<Pixels>> {
+    let start = swatch_visual_start(text, color_start);
+    let anchor = editor.range_to_bounds(&(start..start))?;
+    let slot_cell = swatch_slot_byte(text, color_start)
+        .and_then(|slot| editor.range_to_bounds(&(slot..slot + 1)));
+    swatch_from_geometry(viewport, anchor, slot_cell)
 }
 
 pub(super) fn byte_channels(color: Hsla) -> [u8; 4] {
@@ -94,81 +113,4 @@ pub(super) fn byte_channels(color: Hsla) -> [u8; 4] {
 }
 
 #[cfg(test)]
-mod tests {
-    use gpui_kit::component::input::Rope;
-    use gpui_kit::{Bounds, Hsla, hsla, point, px, size};
-
-    use super::{
-        byte_channels, swatch_before_anchor, swatch_in_cell, swatch_slot_byte, swatch_visual_start,
-    };
-
-    fn hash_offset(text: &Rope) -> Option<usize> {
-        text.bytes()
-            .enumerate()
-            .find_map(|(ix, byte)| (byte == b'#').then_some(ix))
-    }
-
-    #[test]
-    fn picker_channels_round_and_saturate_alpha() {
-        let color = hsla(0.0, 1.0, 0.5, 0.5);
-        assert_eq!(byte_channels(color), [255, 0, 0, 128]);
-        for (alpha, expected) in [(-1.0, 0), (2.0, 255), (f32::NAN, 0)] {
-            assert_eq!(
-                byte_channels(Hsla { a: alpha, ..color }),
-                [255, 0, 0, expected]
-            );
-        }
-    }
-
-    #[test]
-    fn fallback_overlay_stays_inside_the_viewport() {
-        let viewport = Bounds::new(point(px(100.), px(200.)), size(px(300.), px(100.)));
-        let anchor = |x, y| Bounds::new(point(px(x), px(y)), size(px(0.), px(20.)));
-        // 150 - side(10) - gap(2) = 138
-        let swatch = swatch_before_anchor(viewport, anchor(150., 220.), px(20.), px(10.));
-        assert_eq!(
-            swatch,
-            Some(Bounds::new(
-                point(px(138.), px(225.)),
-                size(px(10.), px(10.))
-            ))
-        );
-        assert!(swatch_before_anchor(viewport, anchor(108., 220.), px(20.), px(10.)).is_none());
-        assert!(swatch_before_anchor(viewport, anchor(150., 192.), px(20.), px(10.)).is_none());
-        assert!(swatch_before_anchor(viewport, anchor(150., 292.), px(20.), px(10.)).is_none());
-    }
-
-    #[test]
-    fn prefers_whitespace_slot_before_quoted_or_bare_colors() -> Result<(), &'static str> {
-        let quoted = Rope::from(r##"color: "#8494ad""##);
-        let hash = hash_offset(&quoted).ok_or("quoted hash")?;
-        assert_eq!(swatch_visual_start(&quoted, hash), hash - 1);
-        assert_eq!(swatch_slot_byte(&quoted, hash), Some(hash - 2));
-        assert_eq!(quoted.get_byte(hash - 2), Some(b' '));
-
-        let bare = Rope::from("color: #8494ad;");
-        let bare_hash = hash_offset(&bare).ok_or("bare hash")?;
-        assert_eq!(swatch_visual_start(&bare, bare_hash), bare_hash);
-        assert_eq!(swatch_slot_byte(&bare, bare_hash), Some(bare_hash - 1));
-
-        let tight = Rope::from(r##"x:"#fff""##);
-        let tight_hash = hash_offset(&tight).ok_or("tight hash")?;
-        assert_eq!(swatch_visual_start(&tight, tight_hash), tight_hash - 1);
-        assert_eq!(swatch_slot_byte(&tight, tight_hash), None);
-        Ok(())
-    }
-
-    #[test]
-    fn cell_swatch_is_right_aligned_and_larger() {
-        let viewport = Bounds::new(point(px(0.), px(0.)), size(px(400.), px(200.)));
-        let cell = Bounds::new(point(px(100.), px(40.)), size(px(10.), px(20.)));
-        // side = 20 * 0.75 = 15; x = 100 + 10 - 15 - 2 = 93; y = 40 + 2.5
-        assert_eq!(
-            swatch_in_cell(viewport, cell),
-            Some(Bounds::new(
-                point(px(93.), px(42.5)),
-                size(px(15.), px(15.))
-            ))
-        );
-    }
-}
+mod tests;

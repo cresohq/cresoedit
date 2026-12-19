@@ -6,7 +6,7 @@
 use std::collections::{BTreeSet, VecDeque};
 use std::sync::Arc;
 
-use creso_extensions::addons::{Release, StoreCatalog};
+use creso_extensions::addons::{InstalledAddon, Release, StoreCatalog};
 use gpui_kit::{Context, Window};
 
 use super::Change;
@@ -35,6 +35,11 @@ pub(crate) fn installed_addon_ids(ws: &CresoWorkspace) -> BTreeSet<String> {
         .iter()
         .map(|addon| addon.manifest.id.clone())
         .collect()
+}
+
+/// Extensions currently installed (empty until the inventory loaded).
+pub(crate) fn installed_addons(ws: &CresoWorkspace) -> &[InstalledAddon] {
+    ws.extensions.addons.installed()
 }
 
 /// Starts fetching the signed extension catalog if it has not been checked yet.
