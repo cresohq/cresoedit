@@ -502,6 +502,7 @@ fn session_to_chat_detail(
         can_steer: st.can_steer(),
         background_tasks,
         supports_images: st.supports_images,
+        approval_mode: approval,
         usage: st.usage.clone(),
     }
 }

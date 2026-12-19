@@ -120,13 +120,61 @@ fn sync_reapplies_the_approval_after_every_plan() {
 }
 
 #[test]
-fn sync_keeps_modes_the_user_allowed_in_a_prompt() {
+fn sync_reapplies_modes_claude_switched_to_on_its_own() {
     let mut sync = ClaudeModeSync::new(ApprovalMode::Ask);
     sync.observe(&[mode("default", &ALL_MODES)]);
     assert_eq!(sync.next_request(), None);
-    // "Yes, allow all edits this session" in a permission prompt.
+    // "Allow all edits" in a prompt, or a mode another client set: never more than Ask.
     sync.observe(&[mode("acceptEdits", &ALL_MODES)]);
+    assert_eq!(sync.next_request(), Some("default"));
+    sync.observe_answer(&[mode("default", &ALL_MODES)]);
+    sync.observe_mode("bypassPermissions");
+    assert_eq!(sync.next_request(), Some("default"));
+}
+
+#[test]
+fn sync_gives_up_on_a_refused_mode_until_the_next_turn() {
+    let mut sync = ClaudeModeSync::new(ApprovalMode::Ask);
+    sync.observe(&[mode("auto", &ALL_MODES)]);
+    for _ in 0..3 {
+        assert_eq!(sync.next_request(), Some("default"));
+        // Claude answers with the mode and then reports auto again.
+        sync.observe_answer(&[mode("default", &ALL_MODES)]);
+        sync.observe(&[mode("auto", &ALL_MODES)]);
+    }
     assert_eq!(sync.next_request(), None);
+    assert_eq!(sync.take_stuck(), Some((String::from("auto"), "default")));
+    assert_eq!(sync.take_stuck(), None, "reported once");
+    sync.new_turn();
+    sync.observe(&[mode("acceptEdits", &ALL_MODES)]);
+    assert_eq!(sync.next_request(), Some("default"));
+}
+
+#[test]
+fn sync_retries_a_mode_that_failed() {
+    let mut sync = ClaudeModeSync::new(ApprovalMode::Ask);
+    sync.observe(&[mode("bypassPermissions", &ALL_MODES)]);
+    assert_eq!(sync.next_request(), Some("default"));
+    sync.retry();
+    assert_eq!(sync.next_request(), Some("default"));
+}
+
+#[test]
+fn sync_follows_current_mode_updates_out_of_plan() {
+    let mut sync = ClaudeModeSync::new(ApprovalMode::Auto);
+    sync.observe(&[mode("plan", &ALL_MODES)]);
+    assert_eq!(sync.next_request(), None);
+    sync.observe_mode("acceptEdits");
+    assert_eq!(sync.next_request(), Some("auto"));
+}
+
+#[test]
+fn current_mode_updates_are_read() {
+    let update =
+        serde_json::json!({"sessionUpdate": "current_mode_update", "currentModeId": "default"});
+    assert_eq!(super::current_mode_update(&update), Some("default"));
+    let other = serde_json::json!({"sessionUpdate": "config_option_update", "currentModeId": "x"});
+    assert_eq!(super::current_mode_update(&other), None);
 }
 
 #[test]
@@ -185,4 +233,9 @@ fn permission_values_parse() {
     assert!(!permission_value_grants_approvals("ask"));
     assert!(!permission_value_grants_approvals("plan"));
     assert!(!permission_value_grants_approvals("nonsense"));
+    let full = PermissionChoice::Approval(ApprovalMode::AutoApprove);
+    assert!(full.raises_above(ApprovalMode::Auto));
+    assert!(!full.raises_above(ApprovalMode::AutoApprove));
+    assert!(!PermissionChoice::Approval(ApprovalMode::Ask).raises_above(ApprovalMode::Ask));
+    assert!(!PermissionChoice::Plan.raises_above(ApprovalMode::Ask));
 }

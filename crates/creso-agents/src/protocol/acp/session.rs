@@ -37,7 +37,7 @@ use crate::{
     UsageSnapshot,
 };
 
-use claude_mode::{change_approval_mode, resync_claude_mode};
+use claude_mode::{change_approval_mode, observe_current_mode, resync_claude_mode};
 use load::{LoadReplay, STDERR_TAIL_LINES};
 use options::set_acp_config_option;
 use setup::{SetupFailure, initialize_acp_session};
@@ -270,6 +270,9 @@ fn handle_acp_command(
             prompt,
             attachments,
         } => {
+            if let Some(sync) = state.claude_mode.as_mut() {
+                sync.new_turn();
+            }
             let sent = acp_prompt_content(&prompt, &attachments, session.supports_images).and_then(
                 |content| {
                     rpc.send_ordered(
@@ -519,6 +522,9 @@ fn handle_acp_notification(
                     return;
                 }
             };
+            if parent.is_none() {
+                observe_current_mode(update, state);
+            }
             if let Some(mut event) = map_session_update(local_id, remote_session_id, params) {
                 match &mut event {
                     AgentEvent::ToolCallUpdated { tool_call, .. } => {

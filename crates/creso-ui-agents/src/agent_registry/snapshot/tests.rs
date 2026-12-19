@@ -41,6 +41,7 @@ fn dummy_chat(id: &str, updated_at_secs: u64) -> ChatDetailDto {
         can_steer: false,
         background_tasks: Vec::new(),
         supports_images: None,
+        approval_mode: None,
         usage: UsageSnapshot::default(),
     }
 }

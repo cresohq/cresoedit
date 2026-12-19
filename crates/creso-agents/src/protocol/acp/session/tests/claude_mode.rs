@@ -48,6 +48,37 @@ IFS= read -r rest"#;
     Ok(())
 }
 
+#[cfg(unix)]
+#[test]
+fn a_mode_claude_refuses_on_connect_is_reported_and_retried()
+-> Result<(), Box<dyn std::error::Error>> {
+    let script = r#"IFS= read -r init || exit 1
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1}}'
+IFS= read -r new || exit 1
+printf '%s\n' '{"jsonrpc":"2.0","id":2,"result":{"sessionId":"s","configOptions":[{"id":"mode","category":"mode","currentValue":"bypassPermissions","options":[{"value":"default"},{"value":"bypassPermissions"}]}]}}'
+IFS= read -r set || exit 1
+printf '%s\n' '{"jsonrpc":"2.0","id":3,"error":{"code":-32603,"message":"busy"}}'
+IFS= read -r rest"#;
+    let dir = tempfile::tempdir()?;
+    let (rpc, _incoming) =
+        JsonRpcProcess::spawn(Path::new("/bin/sh"), &["-c", script], dir.path(), &[])?;
+    let spec = fake_agent_spec(dir.path());
+    let (_tx, inputs) = std::sync::mpsc::channel();
+    let (events, received) = async_channel::unbounded();
+    let result = initialize_acp_session(7, &spec, &rpc, (&inputs, None), &events);
+    rpc.shutdown();
+    let (mut session, _) = result.map_err(|_| "session did not open")?;
+    assert!(matches!(received.try_recv()?, AgentEvent::Connected { .. }));
+    assert!(matches!(
+        received.try_recv()?,
+        AgentEvent::Error { message, .. } if message.contains("'default'")
+    ));
+    // The next report or command tries again.
+    let sync = session.claude_mode.as_mut().ok_or("no mode sync")?;
+    assert_eq!(sync.next_request(), Some("default"));
+    Ok(())
+}
+
 fn claude_mode(current: &str) -> ConfigOption {
     ConfigOption {
         id: String::from("mode"),

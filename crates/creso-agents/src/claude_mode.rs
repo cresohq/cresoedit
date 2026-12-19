@@ -66,17 +66,24 @@ pub fn claude_mode_for(approval: ApprovalMode, choices: &[ConfigOptionChoice]) -
     }
 }
 
+/// How often the sync sets the mode before it gives up until the next turn, approval change, or
+/// plan exit (a Claude that keeps refusing a mode must not be asked in a loop).
+const MAX_ATTEMPTS: u8 = 3;
+
 /// Keeps a Claude session's permission mode in line with CresoEdit's approval mode.
 ///
-/// The mode is set once per trigger: when the session connects, when the approval mode changes,
-/// and when Claude leaves plan mode. Plan mode itself is the user's choice and is kept. Other
-/// changes Claude makes on its own (for example "allow all edits" in a permission prompt the user
-/// answered) are kept too, and a mode Claude refuses is never retried in a loop.
+/// The mode is set when the session connects, when the approval mode changes, when Claude leaves
+/// plan mode, and whenever Claude reports another mode than the one the approval mode names (for
+/// example after "allow all edits" in a permission prompt, or a mode set by another client): the
+/// chat never runs more permissively than its approval control shows. Plan mode is the user's
+/// choice and is kept. A mode Claude refuses is asked for at most [`MAX_ATTEMPTS`] times per turn.
 #[derive(Debug, Clone)]
 pub(crate) struct ClaudeModeSync {
     approval: ApprovalMode,
     mode: Option<ConfigOption>,
     pending: bool,
+    attempts: u8,
+    stuck_reported: bool,
 }
 
 impl ClaudeModeSync {
@@ -86,6 +93,8 @@ impl ClaudeModeSync {
             approval,
             mode: None,
             pending: true,
+            attempts: 0,
+            stuck_reported: false,
         }
     }
 
@@ -93,24 +102,65 @@ impl ClaudeModeSync {
     pub(crate) const fn set_approval(&mut self, approval: ApprovalMode) {
         self.approval = approval;
         self.pending = true;
+        self.attempts = 0;
+        self.stuck_reported = false;
     }
 
-    /// Records the options Claude reported.
+    /// A new turn starts: a mode Claude refused before may be asked for again.
+    pub(crate) const fn new_turn(&mut self) {
+        self.attempts = 0;
+        self.stuck_reported = false;
+    }
+
+    /// Records the options Claude reported on its own or in answer to the user.
     pub(crate) fn observe(&mut self, options: &[ConfigOption]) {
-        let Some(option) = claude_mode_option(options) else {
+        if let Some(option) = claude_mode_option(options) {
+            let previous = self.mode.replace(option.clone());
+            let previous = previous.map(|opt| opt.current_value);
+            self.note_change(previous.as_deref(), &option.current_value);
+        }
+    }
+
+    /// Records a mode Claude reported without its option list (`current_mode_update`).
+    pub(crate) fn observe_mode(&mut self, value: &str) {
+        let Some(option) = self.mode.as_mut() else {
             return;
         };
-        let left_plan = self.mode.as_ref().is_some_and(is_plan_active) && !is_plan_active(option);
-        if left_plan {
-            self.pending = true;
+        let previous = std::mem::replace(&mut option.current_value, value.to_owned());
+        self.note_change(Some(&previous), value);
+    }
+
+    /// Records Claude's answer to a mode this sync asked for; it starts no new request.
+    pub(crate) fn observe_answer(&mut self, options: &[ConfigOption]) {
+        if let Some(option) = claude_mode_option(options) {
+            self.mode = Some(option.clone());
         }
-        self.mode = Some(option.clone());
     }
 
     /// Records that Claude switched to `value` when its answer listed no options.
     pub(crate) fn applied(&mut self, value: &str) {
         if let Some(option) = self.mode.as_mut() {
             value.clone_into(&mut option.current_value);
+        }
+    }
+
+    /// The mode could not be set: try again on the next report from Claude or command.
+    pub(crate) const fn retry(&mut self) {
+        self.pending = true;
+    }
+
+    /// Claude reported `value` after `previous`.
+    fn note_change(&mut self, previous: Option<&str>, value: &str) {
+        if previous == Some(value) {
+            return;
+        }
+        if previous == Some(PLAN_MODE) {
+            // Leaving plan mode starts over.
+            self.attempts = 0;
+            self.stuck_reported = false;
+        }
+        if value != PLAN_MODE {
+            self.pending = true;
         }
     }
 
@@ -126,8 +176,42 @@ impl ClaudeModeSync {
         }
         self.pending = false;
         let target = claude_mode_for(self.approval, &option.choices);
-        (option.current_value != target).then_some(target)
+        if option.current_value == target || self.attempts >= MAX_ATTEMPTS {
+            return None;
+        }
+        self.attempts = self.attempts.saturating_add(1);
+        Some(target)
     }
+
+    /// Once per turn: the mode Claude keeps although the approval mode names another, after the
+    /// sync gave up asking.
+    pub(crate) fn take_stuck(&mut self) -> Option<(String, &'static str)> {
+        let option = self.mode.as_ref()?;
+        let target = claude_mode_for(self.approval, &option.choices);
+        let stuck = self.attempts >= MAX_ATTEMPTS
+            && !self.stuck_reported
+            && !is_plan_active(option)
+            && option.current_value != target;
+        if !stuck {
+            return None;
+        }
+        self.stuck_reported = true;
+        Some((option.current_value.clone(), target))
+    }
+}
+
+/// The mode a `current_mode_update` session update names.
+pub(crate) fn current_mode_update(update: &serde_json::Value) -> Option<&str> {
+    (update
+        .get("sessionUpdate")
+        .and_then(serde_json::Value::as_str)
+        == Some("current_mode_update"))
+    .then(|| {
+        update
+            .get("currentModeId")
+            .and_then(serde_json::Value::as_str)
+    })
+    .flatten()
 }
 
 /// What the user picked in the single permission control.
@@ -148,6 +232,21 @@ impl PermissionChoice {
             FULL_AUTO_VALUE => Some(Self::Approval(ApprovalMode::AutoApprove)),
             PLAN_MODE => Some(Self::Plan),
             _ => None,
+        }
+    }
+
+    /// Whether choosing this lets the agent act more on its own than `current` does.
+    pub const fn raises_above(self, current: ApprovalMode) -> bool {
+        const fn rank(mode: ApprovalMode) -> u8 {
+            match mode {
+                ApprovalMode::Ask => 0,
+                ApprovalMode::Auto => 1,
+                ApprovalMode::AutoApprove => 2,
+            }
+        }
+        match self {
+            Self::Approval(mode) => rank(mode) > rank(current),
+            Self::Plan => false,
         }
     }
 

@@ -55,9 +55,9 @@ The approval mode applies to every chat of the project and is remembered per pro
 
 **Claude Code chats** have only this one permission control; Claude's own mode menu is hidden. Claude Code's mode follows the approval mode: **Ask** runs Claude in its Manual mode, so it asks before file edits and commands; **Auto** runs Claude's own Auto mode, which decides on its own and still asks CresoEdit for anything risky; **Full Auto** runs Claude with Bypass permissions. When Claude does not offer Auto or Bypass permissions (for example Auto with a model that does not support it), it runs in Manual mode and CresoEdit answers its permission requests by the approval mode. Delegated Claude subagents follow the same approval mode.
 
-**Plan** in the same menu switches a Claude chat to plan mode: Claude plans before it changes files, and the button shows **Plan**. Choose **Plan** again or an approval mode to leave it. When Claude leaves plan mode after you approve its plan, it returns to the mode the approval mode names, whichever option the plan prompt offered.
+**Plan** in the same menu switches a Claude chat to plan mode: Claude plans before it changes files, and the button shows **Plan**. Choose **Plan** again or an approval mode to leave it. When Claude leaves plan mode after you approve its plan, or switches its mode on its own (for example after **allow all edits** in a permission prompt), CresoEdit puts it back into the mode the approval mode names, so a chat never runs with more permissions than its approval menu shows.
 
-Permission and plan requests appear in the chat; you can also answer them from your phone with the Remote Companion. In the Companion, a Claude chat's options sheet shows the same control as **Permissions** (Ask, Auto, Full Auto, Plan); switching to Auto or Full Auto from the phone needs **Allow remote approvals** (Settings → Remote).
+Permission and plan requests appear in the chat; you can also answer them from your phone with the Remote Companion. In the Companion, a Claude chat's options sheet shows the same control as **Permissions** (Ask, Auto, Full Auto, Plan); raising it above the project's approval mode from the phone needs **Allow remote approvals** (Settings → Remote).
 
 ## Reviewing what an agent changed
 

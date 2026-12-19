@@ -3,56 +3,76 @@
 use std::time::Duration;
 
 use async_channel::Sender;
-use serde_json::json;
+use serde_json::{Value, json};
 use tracing::warn;
 
 use super::super::mapping::parse_acp_config_options;
 use super::AcpEventLoopState;
-use crate::claude_mode::{ClaudeModeSync, MODE_OPTION_ID};
+use crate::claude_mode::{ClaudeModeSync, MODE_OPTION_ID, current_mode_update};
 use crate::hub::SessionLaunchSpec;
 use crate::protocol::jsonrpc::JsonRpcProcess;
 use crate::{AgentError, AgentEvent, ApprovalMode, ConfigOption, LocalSessionId, ProviderId};
 
 const SET_MODE_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// The mode sync of a chat whose permission mode CresoEdit drives: a Claude Code chat that is not
-/// a one-shot text turn.
-pub(super) fn claude_mode_sync(spec: &SessionLaunchSpec) -> Option<ClaudeModeSync> {
-    (spec.provider == ProviderId::Claude && !spec.oneshot_text)
-        .then(|| ClaudeModeSync::new(spec.approval_mode))
+/// The mode sync of a chat whose permission mode CresoEdit drives (a Claude Code chat that is
+/// not a one-shot text turn), with the mode already set, and the error to show once the chat is
+/// connected when it could not be set.
+pub(super) fn start_claude_mode(
+    spec: &SessionLaunchSpec,
+    remote_session_id: &str,
+    rpc: &JsonRpcProcess,
+    options: &mut Vec<ConfigOption>,
+) -> (Option<ClaudeModeSync>, Option<String>) {
+    let mut sync = (spec.provider == ProviderId::Claude && !spec.oneshot_text)
+        .then(|| ClaudeModeSync::new(spec.approval_mode));
+    let error = apply_initial_claude_mode(remote_session_id, rpc, options, sync.as_mut());
+    (sync, error)
 }
 
 /// Sets the mode while the session opens, before the chat shows as connected, and updates
-/// `options` with Claude's answer.
-pub(super) fn apply_initial_claude_mode(
+/// `options` with Claude's answer. Returns the error to show once the chat is connected when the
+/// mode could not be set; the sync then tries again on Claude's next report or the next command.
+fn apply_initial_claude_mode(
     remote_session_id: &str,
     rpc: &JsonRpcProcess,
     options: &mut Vec<ConfigOption>,
     sync: Option<&mut ClaudeModeSync>,
-) {
-    let Some(sync) = sync else {
-        return;
-    };
+) -> Option<String> {
+    let sync = sync?;
     sync.observe(options);
-    let Some(value) = sync.next_request() else {
-        return;
-    };
+    let value = sync.next_request()?;
     match set_mode(rpc, remote_session_id, value) {
         Ok(updated) if updated.is_empty() => {
             if let Some(opt) = options.iter_mut().find(|opt| opt.id == MODE_OPTION_ID) {
                 value.clone_into(&mut opt.current_value);
             }
             sync.applied(value);
+            None
         }
         Ok(updated) => {
-            sync.observe(&updated);
+            sync.observe_answer(&updated);
             *options = updated;
+            None
         }
-        Err(err) => warn!(
-            mode = value,
-            error = %err,
-            "Claude Code permission mode could not be set on connect"
-        ),
+        Err(err) => {
+            warn!(mode = value, error = %err, "Claude Code permission mode not set on connect");
+            sync.retry();
+            Some(mode_error(value, &err))
+        }
+    }
+}
+
+fn mode_error(value: &str, err: &AgentError) -> String {
+    format!("Could not switch Claude Code to its '{value}' mode: {err}")
+}
+
+/// Records a mode Claude reported in a `current_mode_update` of the main session.
+pub(super) fn observe_current_mode(update: &Value, state: &mut AcpEventLoopState) {
+    if let Some(sync) = state.claude_mode.as_mut()
+        && let Some(mode) = current_mode_update(update)
+    {
+        sync.observe_mode(mode);
     }
 }
 
@@ -84,12 +104,20 @@ pub(super) fn resync_claude_mode(
         return;
     };
     let Some(value) = sync.next_request() else {
+        if let Some((current, target)) = sync.take_stuck() {
+            let _ = event_tx.send_blocking(AgentEvent::Error {
+                local_id,
+                message: format!(
+                    "Claude Code stays in its '{current}' mode instead of '{target}', which the approval mode names"
+                ),
+            });
+        }
         return;
     };
     match set_mode(rpc, remote_session_id, value) {
         Ok(updated) if updated.is_empty() => sync.applied(value),
         Ok(mut updated) => {
-            sync.observe(&updated);
+            sync.observe_answer(&updated);
             if let Some(chat) = &state.ollama {
                 chat.restrict_update(&mut updated);
             }
@@ -99,9 +127,10 @@ pub(super) fn resync_claude_mode(
             });
         }
         Err(err) => {
+            sync.retry();
             let _ = event_tx.send_blocking(AgentEvent::Error {
                 local_id,
-                message: format!("Could not switch Claude Code to its '{value}' mode: {err}"),
+                message: mode_error(value, &err),
             });
         }
     }

@@ -23,7 +23,8 @@ use axum::http::{HeaderMap, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, patch, post};
 use axum::{Json, Router};
-use creso_agents::claude_mode::{PERMISSION_OPTION_ID, permission_value_grants_approvals};
+use creso_agents::ProviderId;
+use creso_agents::claude_mode::{MODE_OPTION_ID, PERMISSION_OPTION_ID, PermissionChoice};
 use serde_json::json;
 use tokio::net::TcpListener;
 use tokio::sync::watch;
@@ -32,7 +33,7 @@ use tracing::{info, warn};
 use crate::RemoteError;
 use crate::assets::serve_asset;
 use crate::protocol::{
-    API_VERSION, MeResponse, PROMPT_BODY_LIMIT, RemoteCommand, RemoteServerStatus,
+    API_VERSION, ChatDetailDto, MeResponse, PROMPT_BODY_LIMIT, RemoteCommand, RemoteServerStatus,
     RespondPermissionRequest, RespondPlanRequest, SetConfigOptionRequest,
 };
 use crate::qr::{detect_lan_ipv4, resolve_access_url};
@@ -529,11 +530,8 @@ async fn handle_set_config_option(
     if authenticate(&state.bridge, &headers).is_none() {
         return unauthorized_response();
     }
-    // Auto and Full Auto answer permission prompts, so they follow the approvals setting.
-    if req.option_id == PERMISSION_OPTION_ID
-        && permission_value_grants_approvals(&req.value)
-        && let Some(resp) = approvals_denied(&state.bridge)
-    {
+    let detail = state.bridge.active_chat_detail(&workspace_id, &chat_id);
+    if let Some(resp) = permission_change_denied(&state.bridge, detail.as_ref(), &req) {
         return resp;
     }
     dispatch_command(
@@ -627,6 +625,34 @@ pub(super) fn shutting_down_response() -> Response {
         .into_response()
 }
 
+/// A Claude chat's permissions change only through its permission control, and raising them
+/// above the workspace's approval mode answers permission prompts, so it follows the approvals
+/// setting like an approval does.
+fn permission_change_denied(
+    bridge: &RemoteBridge,
+    detail: Option<&ChatDetailDto>,
+    req: &SetConfigOptionRequest,
+) -> Option<Response> {
+    let claude = detail.is_some_and(|d| d.summary.provider == ProviderId::Claude);
+    if claude && req.option_id == MODE_OPTION_ID {
+        return Some(forbidden_response(
+            "Change a Claude chat's permissions with its Permissions control",
+        ));
+    }
+    if req.option_id != PERMISSION_OPTION_ID {
+        return None;
+    }
+    let current = detail.and_then(|d| d.approval_mode);
+    let raises = PermissionChoice::parse(&req.value).is_some_and(|choice| {
+        choice.grants_approvals() && current.is_none_or(|mode| choice.raises_above(mode))
+    });
+    if raises {
+        approvals_denied(bridge)
+    } else {
+        None
+    }
+}
+
 /// The one check for "Allow approvals from remote devices": every route that answers a
 /// permission or plan prompt, or would reject a pending plan, asks here first. Returns the
 /// `403` to send when the setting is off.
@@ -666,3 +692,6 @@ mod tests;
 
 #[cfg(test)]
 mod ws_tests;
+
+#[cfg(test)]
+mod permission_tests;

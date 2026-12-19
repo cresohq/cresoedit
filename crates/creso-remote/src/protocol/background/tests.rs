@@ -61,6 +61,7 @@ fn chat(
         can_steer: false,
         background_tasks,
         supports_images: None,
+        approval_mode: None,
         usage: UsageSnapshot::default(),
     }
 }
