@@ -91,10 +91,11 @@ impl FakeMac {
 
     /// `osascript` prints `app`, or fails without one.
     fn launch_services(&self, app: Option<&str>) -> std::io::Result<()> {
-        match app {
-            Some(app) => self.stub("osascript", &format!(r"printf '%s\n' {}", sh_quote(app))),
-            None => self.stub("osascript", "echo 'execution error' >&2; exit 1"),
-        }
+        let body = app.map_or_else(
+            || "echo 'execution error' >&2; exit 1".to_owned(),
+            |app| format!(r"printf '%s\n' {}", sh_quote(app)),
+        );
+        self.stub("osascript", &body)
     }
 
     /// `mdfind` prints `apps`, one per line.
