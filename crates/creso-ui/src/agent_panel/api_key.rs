@@ -1,20 +1,24 @@
-//! Settings → Agents: the stored Claude Code API key (Set / Clear) and the "Use API key" switch
+//! Settings → Agents: the stored Claude Code API key (Set / Replace / Remove key) and the "Use API key" switch
 //! on each Claude Code account. The form is created when the Agents page (or a search showing it)
 //! opens and lives until Settings closes; the key is read and written off the UI thread and
 //! never shown.
 
 use creso_agents::{AccountProfile, AgentError, ApiKey, CredentialStore, ProviderId};
+use gpui_kit::assets::IconName;
 use gpui_kit::component::{
-    ActiveTheme as _, Sizable as _,
-    button::Button,
+    ActiveTheme as _, Disableable as _, Icon, Sizable as _,
+    button::{Button, ButtonVariants as _},
     input::{Input, InputEvent, InputState},
     switch::Switch,
 };
 use gpui_kit::{
     AppContext as _, Context, Div, Entity, ParentElement as _, Styled as _, Subscription, Window,
-    div, px,
+    div, prelude::FluentBuilder as _, px,
 };
 
+mod key_state;
+
+use self::key_state::{KeyState, KeyTone, REMOVE_DETAIL};
 use super::account_login::agent_settings_mut;
 use crate::modals::ActiveModal;
 use crate::workspace::CresoWorkspace;
@@ -24,35 +28,12 @@ const PROVIDER: ProviderId = ProviderId::Claude;
 
 pub(crate) struct ApiKeyForm {
     input: Entity<InputState>,
+    /// What the last read or write found.
     state: KeyState,
+    /// A read, store, or delete is running; Set/Replace and Remove wait for it.
+    busy: bool,
     error: Option<String>,
     _enter: Subscription,
-}
-
-/// What the form knows about the stored key.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum KeyState {
-    /// Being read, stored, or deleted; Set and Clear wait for it.
-    Busy,
-    Stored,
-    Missing,
-    /// The last read or write failed: the file may hold a broken key, so it can be cleared.
-    Unknown,
-}
-
-impl KeyState {
-    pub(super) const fn label(self) -> &'static str {
-        match self {
-            Self::Busy => "Checking…",
-            Self::Stored => "API key stored",
-            Self::Missing => "No API key stored",
-            Self::Unknown => "Stored API key unreadable",
-        }
-    }
-
-    pub(super) const fn can_clear(self) -> bool {
-        matches!(self, Self::Stored | Self::Unknown)
-    }
 }
 
 /// Creates the form when Settings → Agents opens and reads whether a key is stored.
@@ -66,7 +47,7 @@ pub(crate) fn open_settings_page(
     }
     let input = cx.new(|cx| {
         InputState::new(window, cx)
-            .placeholder("Paste a new API key (sk-ant-…)")
+            .placeholder(KeyState::Missing.placeholder())
             .masked(true)
     });
     let enter = cx.subscribe_in(&input, window, |ws, _, event, window, cx| {
@@ -77,12 +58,13 @@ pub(crate) fn open_settings_page(
     if let Some(settings) = agent_settings_mut(ws) {
         settings.api_key_form = Some(ApiKeyForm {
             input,
-            state: KeyState::Busy,
+            state: KeyState::Missing,
+            busy: true,
             error: None,
             _enter: enter,
         });
     }
-    run_in_background(cx, |store| store.is_set(PROVIDER));
+    run_in_background(window, cx, |store| store.is_set(PROVIDER));
 }
 
 fn form_mut(ws: &mut CresoWorkspace) -> Option<&mut ApiKeyForm> {
@@ -90,7 +72,7 @@ fn form_mut(ws: &mut CresoWorkspace) -> Option<&mut ApiKeyForm> {
 }
 
 fn set_api_key(ws: &mut CresoWorkspace, window: &mut Window, cx: &mut Context<'_, CresoWorkspace>) {
-    let Some(form) = form_mut(ws).filter(|form| form.state != KeyState::Busy) else {
+    let Some(form) = form_mut(ws).filter(|form| !form.busy) else {
         return;
     };
     let key = match ApiKey::new(&form.input.read(cx).value()) {
@@ -103,28 +85,53 @@ fn set_api_key(ws: &mut CresoWorkspace, window: &mut Window, cx: &mut Context<'_
     };
     form.input
         .update(cx, |input, cx| input.set_value("", window, cx));
-    form.state = KeyState::Busy;
+    form.busy = true;
     form.error = None;
     cx.notify();
-    run_in_background(cx, move |store| store.store(PROVIDER, &key).map(|()| true));
+    run_in_background(window, cx, move |store| {
+        store.store(PROVIDER, &key).map(|()| true)
+    });
 }
 
-fn clear_api_key(ws: &mut CresoWorkspace, cx: &mut Context<'_, CresoWorkspace>) {
-    let Some(form) = form_mut(ws).filter(|form| form.state.can_clear()) else {
+/// Asks for confirmation, then deletes the stored key.
+fn remove_api_key(
+    ws: &mut CresoWorkspace,
+    window: &mut Window,
+    cx: &mut Context<'_, CresoWorkspace>,
+) {
+    if !form_mut(ws).is_some_and(|form| !form.busy && form.state.can_remove()) {
         return;
-    };
-    form.state = KeyState::Busy;
-    form.error = None;
-    cx.notify();
-    run_in_background(cx, |store| store.clear(PROVIDER).map(|()| false));
+    }
+    let answer = crate::modals::ConfirmDialog::new("remove-claude-api-key", "Remove the API key?")
+        .detail(REMOVE_DETAIL)
+        .secondary("Cancel")
+        .danger("Remove key")
+        .open(window, cx);
+    cx.spawn_in(window, async move |this, cx| {
+        if answer.await != Some(1) {
+            return;
+        }
+        let _ = this.update_in(cx, |ws, window, cx| {
+            let Some(form) = form_mut(ws).filter(|form| !form.busy && form.state.can_remove())
+            else {
+                return;
+            };
+            form.busy = true;
+            form.error = None;
+            cx.notify();
+            run_in_background(window, cx, |store| store.clear(PROVIDER).map(|()| false));
+        });
+    })
+    .detach();
 }
 
 /// Runs `job` on the credential store off the UI thread and shows whether a key is stored after.
 fn run_in_background(
+    window: &Window,
     cx: &Context<'_, CresoWorkspace>,
     job: impl FnOnce(&CredentialStore) -> Result<bool, AgentError> + Send + 'static,
 ) {
-    cx.spawn(async move |this, cx| {
+    cx.spawn_in(window, async move |this, cx| {
         let result = cx
             .background_executor()
             .spawn(async move {
@@ -134,20 +141,25 @@ fn run_in_background(
                 job(&store)
             })
             .await;
-        let _ = this.update(cx, |ws, cx| {
+        let _ = this.update_in(cx, |ws, window, cx| {
             super::api_key_choice::record_settings_result(&result, cx);
             let Some(form) = form_mut(ws) else {
                 return;
             };
-            match result {
-                Ok(true) => form.state = KeyState::Stored,
-                Ok(false) => form.state = KeyState::Missing,
+            form.busy = false;
+            form.state = match result {
+                Ok(true) => KeyState::Stored,
+                Ok(false) => KeyState::Missing,
                 Err(err) => {
                     tracing::warn!(%err, "could not change the Claude Code API key");
                     form.error = Some(String::from("The API key could not be saved or read"));
-                    form.state = KeyState::Unknown;
+                    KeyState::Unknown
                 }
-            }
+            };
+            let placeholder = form.state.placeholder();
+            form.input.update(cx, |input, cx| {
+                input.set_placeholder(placeholder, window, cx);
+            });
             cx.notify();
         });
     })
@@ -169,6 +181,7 @@ pub(super) fn render_api_key_block(
     let form = settings.api_key_form.as_ref()?;
     let theme = cx.theme();
     let muted = theme.muted_foreground;
+    let (busy, state) = (form.busy, form.state);
     Some(
         div()
             .flex()
@@ -179,19 +192,12 @@ pub(super) fn render_api_key_block(
             .border_color(theme.border)
             .child(
                 div()
-                    .flex()
-                    .flex_row()
-                    .justify_between()
-                    .gap_2()
-                    .child(
-                        div()
-                            .text_xs()
-                            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                            .text_color(theme.foreground)
-                            .child("API key"),
-                    )
-                    .child(div().text_xs().text_color(muted).child(form.state.label())),
+                    .text_xs()
+                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                    .text_color(theme.foreground)
+                    .child("API key"),
             )
+            .child(render_status(state, busy, cx))
             .child(div().text_xs().text_color(muted).child(
                 "Run chats on an Anthropic API key instead of a subscription sign-in: turn on \
                  “Use API key” for an account below. The key is stored in CresoEdit's private \
@@ -213,14 +219,20 @@ pub(super) fn render_api_key_block(
                     .child(
                         Button::new("claude-api-key-set")
                             .small()
-                            .label("Set")
+                            .label(state.confirm_label())
+                            .disabled(busy)
                             .on_click(cx.listener(|ws, _, window, cx| set_api_key(ws, window, cx))),
                     )
-                    .children(form.state.can_clear().then(|| {
-                        Button::new("claude-api-key-clear")
+                    .children(state.can_remove().then(|| {
+                        Button::new("claude-api-key-remove")
                             .small()
-                            .label("Clear")
-                            .on_click(cx.listener(|ws, _, _, cx| clear_api_key(ws, cx)))
+                            .danger()
+                            .outline()
+                            .label("Remove key")
+                            .disabled(busy)
+                            .on_click(
+                                cx.listener(|ws, _, window, cx| remove_api_key(ws, window, cx)),
+                            )
                     })),
             )
             .children(
@@ -229,6 +241,31 @@ pub(super) fn render_api_key_block(
                     .map(|error| div().text_xs().text_color(theme.danger).child(error)),
             ),
     )
+}
+
+/// The status line under the heading: a fixed-height row, so "Checking…" does not move the
+/// rows below it.
+fn render_status(state: KeyState, busy: bool, cx: &Context<'_, CresoWorkspace>) -> Div {
+    let theme = cx.theme();
+    let tone = state.tone(busy);
+    let (icon, color) = match tone {
+        KeyTone::Saved => (Some(IconName::CircleCheck), theme.success),
+        KeyTone::Warning => (Some(IconName::TriangleAlert), theme.warning),
+        KeyTone::Neutral => (None, theme.muted_foreground),
+    };
+    div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap_1()
+        .h(px(18.0))
+        .text_xs()
+        .text_color(color)
+        .when(tone != KeyTone::Neutral, |row| {
+            row.font_weight(gpui_kit::FontWeight::MEDIUM)
+        })
+        .children(icon.map(|icon| Icon::new(icon).xsmall().text_color(color)))
+        .child(state.status(busy))
 }
 
 /// The "Use API key" switch on an account row of a provider with stored API keys.
@@ -259,19 +296,4 @@ pub(super) fn use_api_key_switch(
                 ws.set_profile_uses_api_key(&profile_id, *enabled, cx);
             })),
     )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::KeyState;
-
-    #[test]
-    fn a_broken_or_stored_key_can_be_cleared_but_not_while_busy() {
-        assert_eq!(KeyState::Stored.label(), "API key stored");
-        assert_eq!(KeyState::Missing.label(), "No API key stored");
-        assert!(KeyState::Stored.can_clear());
-        assert!(KeyState::Unknown.can_clear());
-        assert!(!KeyState::Missing.can_clear());
-        assert!(!KeyState::Busy.can_clear());
-    }
 }
