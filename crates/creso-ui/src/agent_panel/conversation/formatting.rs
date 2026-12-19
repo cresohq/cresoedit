@@ -1,6 +1,6 @@
 mod mcp;
 
-use creso_agents::{AgentPlan, ToolCallEntry, ToolCallInfo, ToolCallStatus, subagent_status};
+use creso_agents::{AgentPlan, SubagentBlock, ToolCallInfo, ToolCallStatus};
 
 pub(super) use self::mcp::{describe_mcp_call, mcp_arguments_display, shared_mcp_tool};
 
@@ -153,15 +153,9 @@ pub(super) fn tool_call_preview(description: &str) -> String {
     preview
 }
 
-/// Short status for a group of tools. Failures stay visible while the group is active.
-/// Each subagent block counts once, by the status it shows.
-pub(super) fn summarize_tool_entries(entries: &[ToolCallEntry<'_>]) -> (String, ToolCallStatus) {
-    summarize_statuses(entries.iter().map(|entry| match entry {
-        ToolCallEntry::Call { call, .. } => call.status,
-        ToolCallEntry::Subagent {
-            launch, children, ..
-        } => subagent_status(launch, children),
-    }))
+/// Short status for a group of plain tool calls. Failures stay visible while the group is active.
+pub(super) fn summarize_tool_calls(calls: &[(usize, &ToolCallInfo)]) -> (String, ToolCallStatus) {
+    summarize_statuses(calls.iter().map(|(_, call)| call.status))
 }
 
 fn summarize_statuses(statuses: impl Iterator<Item = ToolCallStatus>) -> (String, ToolCallStatus) {
@@ -207,6 +201,24 @@ fn generic_launch_title(text: &str) -> bool {
     ]
     .iter()
     .any(|generic| text.eq_ignore_ascii_case(generic))
+}
+
+/// What a subagent did last: the title of its latest call, when it made one.
+pub(super) fn subagent_activity(
+    block: &SubagentBlock<'_>,
+    mcp_servers: &[(String, String)],
+) -> Option<String> {
+    let (_, latest) = block.children.last()?;
+    Some(tool_call_preview(&describe_tool_call(latest, mcp_servers)))
+}
+
+/// Header of the strip above the composer: `Subagent running`, `3 subagents running`.
+pub(super) fn active_subagents_heading(count: usize) -> String {
+    if count == 1 {
+        String::from("Subagent running")
+    } else {
+        format!("{count} subagents running")
+    }
 }
 
 /// `1 tool call`, `3 tool calls`.

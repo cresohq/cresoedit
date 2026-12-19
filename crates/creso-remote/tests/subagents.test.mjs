@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { entryStatuses, groupToolCalls, subagentHeading, subagentStatus } from "../web/subagents.js";
+import {
+  groupToolCalls,
+  splitToolCalls,
+  subagentActivity,
+  subagentHeading,
+  subagentStatus,
+} from "../web/subagents.js";
 
 const call = (id, status = "Completed", extra = {}) => ({ call_id: id, name: "execute", summary: id, status, ...extra });
 const launch = (id, status, subagent = {}) => call(id, status, { summary: "Task", subagent: { label: "Explore", ...subagent } });
@@ -42,11 +48,25 @@ test("a nested subagent's calls stay in the outer block", () => {
   assert.deepEqual(entries[0].children.map((c) => c.call_id), ["s2", "c"]);
 });
 
-test("pending launch with calls runs, and the group counts blocks by shown status", () => {
+test("pending launch with calls runs", () => {
   assert.equal(subagentStatus(launch("s", "Pending"), [child("c", "s")]), "Running");
   assert.equal(subagentStatus(launch("s", "Pending"), []), "Pending");
-  const entries = groupToolCalls([call("a"), launch("s", "Completed", { state: "Stopped" })]);
-  assert.deepEqual(entryStatuses(entries), ["Completed", "Failed"]);
+});
+
+test("subagents split off from the plain tool calls", () => {
+  const { calls, subagents } = splitToolCalls(
+    groupToolCalls([call("a"), launch("s", "Running"), child("c", "s"), call("b"), child("orphan", "elsewhere")]),
+  );
+  assert.deepEqual(calls.map((c) => c.call_id), ["a", "b", "orphan"]);
+  assert.deepEqual(subagents.map((e) => `${e.launch.call_id}[${e.children.map((c) => c.call_id)}]`), ["s[c]"]);
+  assert.deepEqual(splitToolCalls(groupToolCalls([call("x")])).subagents, []);
+});
+
+test("activity names the subagent's latest call", () => {
+  assert.equal(subagentActivity([]), "");
+  assert.equal(subagentActivity([child("c1", "s"), { ...child("c2", "s"), name: "Grep", summary: "parser\nmore" }]), "Grep: parser");
+  assert.equal(subagentActivity([{ ...child("c", "s"), name: "Read", summary: "Read Cargo.toml" }]), "Read Cargo.toml");
+  assert.equal(subagentActivity([{ ...child("c", "s"), name: "Read", summary: "" }]), "Read");
 });
 
 test("generic launch titles are skipped while looking for the task", () => {

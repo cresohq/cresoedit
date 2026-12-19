@@ -145,6 +145,107 @@ pub fn group_tool_calls(calls: &[ToolCallInfo]) -> Vec<ToolCallEntry<'_>> {
     entries
 }
 
+/// A subagent launch with the calls made inside it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SubagentBlock<'a> {
+    /// Index of the launch into the message's tool calls.
+    pub index: usize,
+    /// The launch call.
+    pub launch: &'a ToolCallInfo,
+    /// The calls the subagent made, with their indices.
+    pub children: Vec<(usize, &'a ToolCallInfo)>,
+}
+
+impl SubagentBlock<'_> {
+    /// Status shown for the block; see [`subagent_status`].
+    #[must_use]
+    pub fn status(&self) -> ToolCallStatus {
+        subagent_status(self.launch, &self.children)
+    }
+
+    /// Whether the subagent still works or waits to start.
+    #[must_use]
+    pub fn is_active(&self) -> bool {
+        matches!(
+            self.status(),
+            ToolCallStatus::Running | ToolCallStatus::Pending
+        )
+    }
+}
+
+/// A message's tool list split for display: plain calls and subagent blocks.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SplitToolCalls<'a> {
+    /// Calls outside any subagent, in order, with their indices.
+    pub calls: Vec<(usize, &'a ToolCallInfo)>,
+    /// Subagent blocks in launch order.
+    pub subagents: Vec<SubagentBlock<'a>>,
+}
+
+/// Splits a message's tool calls into plain calls and subagent blocks ([`group_tool_calls`]).
+///
+/// Allocates nothing for subagents when the message launched none.
+#[must_use]
+pub fn split_tool_calls(calls: &[ToolCallInfo]) -> SplitToolCalls<'_> {
+    let mut split = SplitToolCalls {
+        calls: Vec::with_capacity(calls.len()),
+        subagents: Vec::new(),
+    };
+    for entry in group_tool_calls(calls) {
+        match entry {
+            ToolCallEntry::Call { index, call } => split.calls.push((index, call)),
+            ToolCallEntry::Subagent {
+                index,
+                launch,
+                children,
+            } => split.subagents.push(SubagentBlock {
+                index,
+                launch,
+                children,
+            }),
+        }
+    }
+    split
+}
+
+/// A subagent that still works, and the message that holds its launch.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ActiveSubagent<'a> {
+    /// ID of the message with the launch.
+    pub message_id: u64,
+    /// The subagent's block in that message.
+    pub block: SubagentBlock<'a>,
+}
+
+/// Subagents that run or wait to start, oldest first.
+///
+/// Messages without a subagent launch are skipped after one look at their calls, so chats
+/// without subagents allocate nothing.
+#[must_use]
+pub fn active_subagents(messages: &[Arc<ChatMessage>]) -> Vec<ActiveSubagent<'_>> {
+    let mut active = Vec::new();
+    for message in messages {
+        if !message
+            .tool_calls
+            .iter()
+            .any(|call| call.subagent.is_some())
+        {
+            continue;
+        }
+        active.extend(
+            split_tool_calls(&message.tool_calls)
+                .subagents
+                .into_iter()
+                .filter(SubagentBlock::is_active)
+                .map(|block| ActiveSubagent {
+                    message_id: message.id,
+                    block,
+                }),
+        );
+    }
+    active
+}
+
 /// Puts an update that belongs to a subagent into the message that holds its launch.
 ///
 /// A subagent can keep working after the turn that launched it (background subagents, or a

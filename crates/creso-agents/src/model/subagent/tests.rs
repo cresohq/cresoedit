@@ -256,3 +256,75 @@ fn late_subagent_updates_go_to_the_launch_message() {
         Some(orphan)
     );
 }
+
+#[test]
+fn split_keeps_plain_calls_apart_from_subagents() {
+    let calls = vec![
+        call("a", ToolCallStatus::Completed),
+        launch("s1", ToolCallStatus::Running),
+        child("c1", "s1", ToolCallStatus::Completed),
+        call("b", ToolCallStatus::Running),
+        launch("s2", ToolCallStatus::Completed),
+        child("orphan", "elsewhere", ToolCallStatus::Completed),
+    ];
+    let split = split_tool_calls(&calls);
+    let plain: Vec<(usize, &str)> = split
+        .calls
+        .iter()
+        .map(|(index, call)| (*index, call.call_id.as_str()))
+        .collect();
+    assert_eq!(plain, [(0, "a"), (3, "b"), (5, "orphan")]);
+    let blocks: Vec<(usize, &str, usize)> = split
+        .subagents
+        .iter()
+        .map(|block| {
+            (
+                block.index,
+                block.launch.call_id.as_str(),
+                block.children.len(),
+            )
+        })
+        .collect();
+    assert_eq!(blocks, [(1, "s1", 1), (4, "s2", 0)]);
+}
+
+#[test]
+fn split_without_subagents_keeps_every_call() {
+    let calls = vec![
+        call("a", ToolCallStatus::Completed),
+        call("b", ToolCallStatus::Failed),
+    ];
+    let split = split_tool_calls(&calls);
+    assert_eq!(split.calls.len(), 2);
+    assert_eq!(split.subagents.len(), 0);
+    assert_eq!(split_tool_calls(&[]), SplitToolCalls::default());
+}
+
+#[test]
+fn active_subagents_lists_running_and_waiting_ones_across_messages() {
+    let messages = vec![
+        message(1, vec![call("plain", ToolCallStatus::Running)]),
+        message(
+            2,
+            vec![
+                launch("done", ToolCallStatus::Completed),
+                launch("bg", ToolCallStatus::Completed),
+                child("bg-call", "bg", ToolCallStatus::Running),
+            ],
+        ),
+        message(
+            3,
+            vec![
+                launch("queued", ToolCallStatus::Pending),
+                launch("failed", ToolCallStatus::Failed),
+                launch("live", ToolCallStatus::Running),
+            ],
+        ),
+    ];
+    let active: Vec<(u64, &str)> = active_subagents(&messages)
+        .iter()
+        .map(|active| (active.message_id, active.block.launch.call_id.as_str()))
+        .collect();
+    assert_eq!(active, [(2, "bg"), (3, "queued"), (3, "live")]);
+    assert_eq!(active_subagents(messages.get(..1).unwrap_or(&[])).len(), 0);
+}

@@ -47,11 +47,6 @@ export function subagentStatus(launch, children) {
   return launch.status === "Completed" && childRuns ? "Running" : launch.status;
 }
 
-/** Status of each top-level entry: a call's own, a subagent block's shown one. */
-export function entryStatuses(entries) {
-  return entries.map((e) => (e.launch ? subagentStatus(e.launch, e.children) : e.call.status));
-}
-
 /** Tool names that are no task description of their own. */
 const GENERIC_LAUNCH_TITLES = new Set(["task", "agent", "subagent", "spawn_subagent", "run invoke_subagent"]);
 
@@ -67,4 +62,28 @@ export function subagentHeading(launch, children) {
   const count = children.length === 1 ? "1 tool call" : `${children.length} tool calls`;
   const detail = children.length > 0 ? [task, count].filter(Boolean).join(" · ") : task;
   return { title, detail };
+}
+
+/**
+ * Splits grouped entries into plain calls and subagent blocks, like `split_tool_calls` in
+ * `creso-agents`: subagents render as their own cards, never inside the "N tool calls" group.
+ */
+export function splitToolCalls(entries) {
+  const calls = [];
+  const subagents = [];
+  for (const entry of entries) {
+    if (entry.launch) subagents.push(entry);
+    else calls.push(entry.call);
+  }
+  return { calls, subagents };
+}
+
+/** What a subagent did last: its latest call's name and summary, or "" before its first call. */
+export function subagentActivity(children) {
+  const latest = children[children.length - 1];
+  if (!latest) return "";
+  const name = (latest.name || "").trim();
+  const summary = (latest.summary || "").split("\n")[0].trim();
+  if (!summary || summary.toLowerCase() === name.toLowerCase()) return name;
+  return !name || summary.startsWith(name) ? summary : `${name}: ${summary}`;
 }
