@@ -2,8 +2,8 @@
 //! switches.
 
 use super::super::{
-    LeaveReason, SaveProgress, TabContent, needs_backup, needs_save_decision, save_decision_text,
-    save_progress,
+    LeaveReason, SaveProgress, TabContent, needs_backup, needs_save_decision,
+    save_decision_buttons, save_decision_text, save_progress,
 };
 
 #[test]
@@ -43,6 +43,22 @@ fn the_dialog_names_the_action_and_the_files() {
 
     let (title, _) = save_decision_text(LeaveReason::CloseWindow, &["a.pdf".into()]);
     assert_eq!(title, "Save changes before closing the window?");
+    assert_eq!(
+        save_decision_buttons(LeaveReason::Quit),
+        ("Save", "Discard")
+    );
+}
+
+/// Regression test for #350: deleting files with unsaved edits asks first, with its own buttons.
+#[test]
+fn the_delete_dialog_offers_save_and_discard_and_delete() {
+    let (title, detail) = save_decision_text(LeaveReason::Delete, &["lib.rs".into()]);
+    assert_eq!(title, "Save changes before deleting?");
+    assert!(detail.contains("Undo brings them back"));
+    assert_eq!(
+        save_decision_buttons(LeaveReason::Delete),
+        ("Save & Delete", "Discard & Delete")
+    );
 }
 
 #[test]

@@ -13,6 +13,7 @@ mod batch;
 mod chrome;
 mod context_menu;
 mod crud;
+mod delete_guard;
 mod selection;
 mod undo;
 mod view;

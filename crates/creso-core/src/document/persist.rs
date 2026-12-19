@@ -14,7 +14,7 @@ use crate::encoding::{TextEncoder, TextEncoding, UnrepresentableChar};
 ///
 /// Allows capturing open tab contents on the UI thread without copying strings, then materializing
 /// or streaming them on a background executor thread (identifier completion scanning, saving).
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct DocumentTextSnapshot(pub(super) Rope);
 
 impl DocumentTextSnapshot {

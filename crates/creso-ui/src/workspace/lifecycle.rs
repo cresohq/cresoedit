@@ -16,7 +16,8 @@ use super::custom_editor::workspace as custom;
 use super::focus_fallback::{self, FocusTarget};
 use super::launch_files::PendingRestore;
 use super::unsaved::plan::{
-    LeaveReason, SaveProgress, needs_save_decision, save_decision_text, save_progress,
+    LeaveReason, SaveProgress, needs_save_decision, save_decision_buttons, save_decision_text,
+    save_progress,
 };
 use super::{CresoWorkspace, StatusLevel, StatusNotice};
 use crate::actions::CloseWindow;
@@ -411,11 +412,12 @@ impl CresoWorkspace {
             .map(Document::display_name)
             .collect();
         let (title, detail) = save_decision_text(reason, &names);
+        let (save, discard) = save_decision_buttons(reason);
         let answer = ConfirmDialog::new("save-before-leaving", title)
             .detail(detail)
             .secondary("Cancel")
-            .danger("Discard")
-            .primary("Save")
+            .danger(discard)
+            .primary(save)
             .open(window, cx);
         cx.spawn_in(window, async move |this, cx| {
             let proceed = match answer.await {

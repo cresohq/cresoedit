@@ -23,6 +23,7 @@ announcement start with these bullets.
 
 ### Fixes
 
+- Deleting a file or folder in the Explorer no longer drops unsaved edits in open tabs under it. A dialog now lists those files and offers **Save & Delete** (Undo then brings the edits back), **Discard & Delete**, or **Cancel**, also when delete confirmations are turned off. A tab you keep typing in while the delete runs stays open with its unsaved text instead of closing.
 - On Linux, Settings → Remote no longer hides the firewalld hint when the Remote Companion port appears in the zone file only inside an XML comment or a rich rule; only an active port entry of the zone counts as open.
 - Switching the keymap preset between Default and Emacs now updates the shortcut hints right away, for example the hint line in an empty editor and "Press … to show or hide the sidebar" in Settings, instead of still showing the keys of the previous preset.
 - On Linux with the macOS-style Super shortcuts, a cursor key such as **Alt+Left** (Move to Previous Word) that you removed and then reset in the keyboard shortcuts settings works again right away, instead of only after a restart.
