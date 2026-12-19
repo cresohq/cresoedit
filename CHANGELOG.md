@@ -28,6 +28,7 @@ announcement start with these bullets.
 
 ### Fixes
 
+- `cresoedit --help` (`-h`) and `cresoedit --version` (`-V`) now print the usage or the version and exit instead of starting the editor. An unknown option prints a short error with a hint to `--help` and exits without opening a window; files and folders still open as before.
 - Deleting a file or folder in the Explorer no longer drops unsaved edits in open tabs under it. A dialog now lists those files and offers **Save & Delete** (Undo then brings the edits back), **Discard & Delete**, or **Cancel**, also when delete confirmations are turned off. A tab you keep typing in while the delete runs stays open with its unsaved text instead of closing.
 - **Save As** on an open image (PNG, JPEG, and other raster formats), video, or PDF shown without an extension now saves an exact copy of the file under the chosen name. Before, it did nothing, and in older versions it could replace the image with an empty file. Choosing the original file itself leaves it unchanged, and an image tab can never write its empty text over a file anymore.
 - The Git panel's overflow menu only offers a force push when **Allow Force Push** is checked in its settings section (off by default, `git.allow_force_push`). The item now names what it runs: **Push (Force with Lease)**, or **Push (Force)** when `git.use_force_push_with_lease` is off, and a plain force push asks for confirmation first.
