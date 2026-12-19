@@ -128,6 +128,7 @@ mod tests {
             conflicted: Vec::new(),
             in_merge: false,
             in_rebase: false,
+            unborn: false,
         }
     }
 

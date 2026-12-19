@@ -494,6 +494,9 @@ impl CresoWorkspace {
         });
     }
 
+    /// Undoes the last commit with a soft reset, keeping its changes staged and putting its
+    /// message back into the commit input. A commit that is already on the upstream asks first,
+    /// unless `allow_if_pushed` says the user already confirmed.
     pub(crate) fn git_undo_last_commit_async(
         &mut self,
         repo_root: PathBuf,
@@ -504,12 +507,9 @@ impl CresoWorkspace {
         if !allow_if_pushed
             && self
                 .git_summary_for_root(&repo_root)
-                .is_some_and(|s| s.upstream.is_some() && s.ahead == 0)
+                .is_some_and(creso_git::RepoSummary::head_is_pushed)
         {
-            self.set_error(
-                "Last commit is already pushed. Force undo is not enabled from the panel yet.",
-            );
-            cx.notify();
+            self.confirm_undo_pushed_commit(repo_root, window, cx);
             return;
         }
 
@@ -547,6 +547,11 @@ impl CresoWorkspace {
                                 Some(GitOperationStatus::Finished(
                                     "Undid last commit (changes kept staged)".to_owned(),
                                 ))
+                            }
+                            // The cached summary was stale: the commit is pushed after all.
+                            Err(creso_git::GitError::CommitAlreadyPushed) => {
+                                ws.confirm_undo_pushed_commit(root.clone(), window, cx);
+                                None
                             }
                             Err(err) => {
                                 ws.present_git_error_for_repo(&err, Some(root.clone()), cx);

@@ -213,3 +213,18 @@ fn parses_staged_rename_with_spaces_and_keeps_copy_distinct() {
         ["b c.txt", "a.txt", "copy of a.txt"]
     );
 }
+
+#[test]
+fn marks_unborn_head_from_initial_branch_oid() {
+    let unborn = parse_porcelain_v2_z(
+        PathBuf::from("/repo"),
+        b"# branch.oid (initial)\0# branch.head main\0",
+    );
+    assert!(unborn.unborn);
+    assert_eq!(unborn.branch, "main");
+    let born = parse_porcelain_v2_z(
+        PathBuf::from("/repo"),
+        b"# branch.oid abcdef1234567\0# branch.head main\0",
+    );
+    assert!(!born.unborn);
+}

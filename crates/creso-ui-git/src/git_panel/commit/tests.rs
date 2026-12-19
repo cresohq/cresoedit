@@ -17,6 +17,7 @@ fn empty_summary() -> RepoSummary {
         conflicted: Vec::new(),
         in_merge: false,
         in_rebase: false,
+        unborn: false,
     }
 }
 
@@ -34,7 +35,7 @@ fn permits_amend_and_undo_for_local_commits() {
 }
 
 #[test]
-fn disables_amend_and_undo_during_special_states_or_at_upstream() {
+fn disables_amend_and_undo_during_special_states_or_without_commits() {
     for summary in [
         RepoSummary {
             detached: true,
@@ -49,12 +50,28 @@ fn disables_amend_and_undo_during_special_states_or_at_upstream() {
             ..empty_summary()
         },
         RepoSummary {
-            upstream: Some(String::from("origin/main")),
+            unborn: true,
             ..empty_summary()
         },
     ] {
         assert_eq!(commit_action_availability(&summary, false), (false, false));
     }
+}
+
+#[test]
+fn allows_undo_but_not_amend_for_a_pushed_commit() {
+    let pushed = RepoSummary {
+        upstream: Some(String::from("origin/main")),
+        ..empty_summary()
+    };
+    assert!(pushed.head_is_pushed());
+    assert_eq!(commit_action_availability(&pushed, false), (false, true));
+    assert_eq!(commit_action_availability(&pushed, true), (false, false));
+    let behind = RepoSummary {
+        behind: 2,
+        ..pushed
+    };
+    assert_eq!(commit_action_availability(&behind, false), (false, true));
 }
 
 #[test]
