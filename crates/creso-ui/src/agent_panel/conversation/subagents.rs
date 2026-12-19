@@ -4,7 +4,8 @@ use super::formatting::{subagent_heading, tool_call_count};
 use super::tools::{tool_disclosure_icon, tool_status_style};
 use crate::agent_panel::AgentPanelView;
 use crate::agent_panel::AgentSessionRef;
-use creso_agents::{ToolCallInfo, subagent_status};
+use creso_agents::LocalSessionId;
+use creso_agents::{ToolCallInfo, ToolCallStatus, subagent_status};
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::{
     ActiveTheme, Icon, Sizable,
@@ -31,7 +32,13 @@ impl AgentPanelView {
         let key = (msg_id, index);
         let expanded = session.ui.expanded_tool_calls.contains(&key);
         let (title, task) = subagent_heading(launch);
-        let (_, status, color) = tool_status_style(subagent_status(launch, children), cx);
+        let block_status = subagent_status(launch, children);
+        let (_, status, color) = tool_status_style(block_status, cx);
+        // A subagent CresoEdit started on another agent for a delegated subtask.
+        let delegated = launch
+            .subagent
+            .as_ref()
+            .is_some_and(|info| info.agent.is_some());
         let count = (!children.is_empty()).then(|| tool_call_count(children.len()));
         let accessibility = [Some(title.clone()), task.clone(), count.clone()]
             .into_iter()
@@ -55,6 +62,7 @@ impl AgentPanelView {
                     .text_color(theme.foreground)
                     .child(title),
             )
+            .children(delegated.then(|| delegated_badge(cx)))
             .child(
                 div()
                     .flex_1()
@@ -72,33 +80,54 @@ impl AgentPanelView {
             .child(div().flex_shrink_0().text_color(color).child(status))
             .child(tool_disclosure_icon(expanded, theme.muted_foreground));
 
+        let disclosure = Button::new("subagent-disclosure")
+            .small()
+            .ghost()
+            .w_full()
+            .aria_expanded(expanded)
+            .accessibility_label(accessibility)
+            .on_click(self.workspace_listener(move |this, _, _, cx| {
+                this.update_agent_ui(local_id, cx, |ui| {
+                    ui.timeline.hold_position();
+                    if !ui.expanded_tool_calls.remove(&key) {
+                        ui.expanded_tool_calls.insert(key);
+                    }
+                });
+                cx.notify();
+            }))
+            .child(header);
+        let stop = (delegated && block_status == ToolCallStatus::Running)
+            .then(|| self.subagent_stop_button(local_id, launch.call_id.clone()));
         let block = div()
             .id(("subagent", index))
             .flex()
             .flex_col()
             .min_w_0()
             .child(
-                Button::new("subagent-disclosure")
-                    .small()
-                    .ghost()
-                    .w_full()
-                    .aria_expanded(expanded)
-                    .accessibility_label(accessibility)
-                    .on_click(self.workspace_listener(move |this, _, _, cx| {
-                        this.update_agent_ui(local_id, cx, |ui| {
-                            ui.timeline.hold_position();
-                            if !ui.expanded_tool_calls.remove(&key) {
-                                ui.expanded_tool_calls.insert(key);
-                            }
-                        });
-                        cx.notify();
-                    }))
-                    .child(header),
+                div()
+                    .flex()
+                    .items_center()
+                    .min_w_0()
+                    .child(div().flex_1().min_w_0().child(disclosure))
+                    .children(stop),
             );
         if !expanded {
             return block;
         }
         block.child(self.render_subagent_details(session, msg_id, launch, children, cx))
+    }
+
+    /// Stops the delegated subagent whose block is `call_id`.
+    fn subagent_stop_button(&self, local_id: LocalSessionId, call_id: String) -> Button {
+        Button::new("subagent-stop")
+            .xsmall()
+            .ghost()
+            .icon(Icon::new(LucideIcon::Square).xsmall())
+            .tooltip("Stop this subagent")
+            .accessibility_label("Stop this subagent")
+            .on_click(self.workspace_listener(move |this, _, _, cx| {
+                this.stop_delegated_subagent(local_id, &call_id, cx);
+            }))
     }
 
     fn render_subagent_details(
@@ -145,4 +174,16 @@ impl AgentPanelView {
         }
         details
     }
+}
+
+/// Marks a subagent CresoEdit started on another agent for a delegated subtask.
+fn delegated_badge(cx: &App) -> Div {
+    let theme = cx.theme();
+    div()
+        .flex_shrink_0()
+        .px_1()
+        .rounded_sm()
+        .bg(theme.secondary)
+        .text_color(theme.secondary_foreground)
+        .child("Delegated")
 }

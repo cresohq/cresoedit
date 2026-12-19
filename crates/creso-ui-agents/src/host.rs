@@ -26,6 +26,8 @@ pub struct SessionMcp {
     pub fingerprint: u64,
     /// Whether CresoEdit's built-in MCP server was attached.
     pub builtin_attached: bool,
+    /// Whether the chat wanted the delegation tools when its CLI started.
+    pub delegate_wanted: bool,
 }
 
 /// How a registry action interacts with a window's queued-prompt editor.

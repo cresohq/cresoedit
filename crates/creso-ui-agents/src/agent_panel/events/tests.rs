@@ -621,3 +621,49 @@ fn errors_survive_turn_completion_and_exit_cancels_pending_plan() {
         Some(PlanDecision::Cancelled)
     );
 }
+
+#[test]
+fn delegated_subagents_follow_the_parents_approval_mode() {
+    let request = || PermissionRequest {
+        request_id: "request".into(),
+        title: "Run command".into(),
+        detail: String::new(),
+        tool_name: None,
+        command: Some(String::from("cargo test")),
+        file_path: None,
+        crosses_sandbox_boundary: false,
+        mcp_server: None,
+        options: vec![
+            perm_option("once", PermissionOptionKind::AllowOnce),
+            perm_option("no", PermissionOptionKind::RejectOnce),
+        ],
+    };
+    let request_event = |request| AgentEvent::PermissionRequested {
+        local_id: SESSION_ID,
+        request,
+    };
+    let mut child = session();
+    child.ephemeral = true;
+    child.delegation.child = Some(crate::agent_registry::delegation::model::ChildLink {
+        run_id: 1,
+        parent_chat_id: String::from("parent"),
+        launch_call_id: String::from("call"),
+        agent: String::from("Cursor"),
+    });
+    // Ask stays Ask: the prompt waits for the user instead of being approved or refused.
+    assert!(matches!(
+        apply(&mut child, request_event(request())),
+        Effect::WaitForApproval
+    ));
+    assert!(child.pending_permission.is_some());
+    // Auto-approve in the parent chat approves for the subagent too.
+    child.pending_permission = None;
+    let effect = reduce_agent_event(
+        Some(&mut child),
+        request_event(request()),
+        ApprovalMode::AutoApprove,
+        None,
+        Instant::now(),
+    );
+    assert!(matches!(effect, Effect::Approve { option_id, .. } if option_id == "once"));
+}

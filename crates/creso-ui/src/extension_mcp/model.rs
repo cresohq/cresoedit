@@ -112,6 +112,7 @@ pub(crate) fn launches(servers: &[PreparedServer], project: &str) -> Vec<Attache
                     command: launch.command,
                     args: launch.args,
                     env: launch.env,
+                    tool_timeout_secs: None,
                 },
             }
         })

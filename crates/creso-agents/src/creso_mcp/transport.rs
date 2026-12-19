@@ -17,9 +17,13 @@ use serde_json::Value;
 use subtle::ConstantTimeEq as _;
 use tracing::{debug, warn};
 
+use super::delegation::TOOL_DELEGATE_TASK;
 use super::model::CallerIdentity;
-use super::protocol::{ToolCallOutcome, handle_jsonrpc_line};
-use super::{MCP_SOCKET_ENV, MCP_TOKEN_ENV};
+use super::protocol::{ToolCallOutcome, handle_jsonrpc_line_for};
+use super::{
+    DELEGATE_TIMEOUT_MARGIN_SECS, MCP_DELEGATE_TIMEOUT_ENV, MCP_SOCKET_ENV, MCP_TOKEN_ENV,
+    MCP_TOOLS_ENV, ToolAccess,
+};
 
 /// Per-connection socket I/O timeout so a hung peer never stalls a bridge or worker thread.
 pub const SOCKET_IO_TIMEOUT: Duration = Duration::from_secs(5);
@@ -369,7 +373,13 @@ fn dispatch_ipc_line(line: &str, tokens: &TokenStore, handler: &ToolHandler) -> 
         return ToolCallOutcome::Err(String::from("Malformed IPC request."));
     };
     match tokens.verify(&request.token) {
-        TokenCheck::Valid(caller) => handler(caller, request.tool, request.arguments),
+        TokenCheck::Valid(caller) if caller.access.allows(&request.tool) => {
+            handler(caller, request.tool, request.arguments)
+        }
+        TokenCheck::Valid(_) => ToolCallOutcome::Err(format!(
+            "The tool `{}` is not available in this chat.",
+            request.tool
+        )),
         TokenCheck::Disabled => ToolCallOutcome::Err(String::from(
             "CresoEdit MCP server is disabled in Settings → Agents.",
         )),
@@ -435,6 +445,19 @@ pub fn call_socket(
     tool: &str,
     arguments: &Value,
 ) -> ToolCallOutcome {
+    call_socket_waiting(socket_path, token, tool, arguments, SOCKET_IO_TIMEOUT)
+}
+
+/// Calls one tool, waiting up to `reply_timeout` for its answer (long for delegated runs).
+#[cfg(unix)]
+#[must_use]
+pub fn call_socket_waiting(
+    socket_path: &Path,
+    token: &str,
+    tool: &str,
+    arguments: &Value,
+    reply_timeout: Duration,
+) -> ToolCallOutcome {
     let mut stream = match UnixStream::connect(socket_path) {
         Ok(stream) => stream,
         Err(err)
@@ -455,7 +478,7 @@ pub fn call_socket(
             ));
         }
     };
-    let _ = stream.set_read_timeout(Some(SOCKET_IO_TIMEOUT));
+    let _ = stream.set_read_timeout(Some(reply_timeout));
     let _ = stream.set_write_timeout(Some(SOCKET_IO_TIMEOUT));
 
     let request = IpcRequest {
@@ -487,17 +510,22 @@ pub fn call_socket(
 
 /// Runs the stdio MCP JSON-RPC loop, forwarding `tools/call` to the running CresoEdit instance.
 ///
+/// Each `tools/call` runs on its own thread, so a long delegated run never holds up other calls
+/// (including parallel delegations) of the same agent.
+///
 /// # Errors
 ///
 /// Returns an I/O error if reading stdin or writing stdout fails.
 pub fn run_stdio_bridge() -> io::Result<()> {
-    let socket = std::env::var_os(MCP_SOCKET_ENV).map(PathBuf::from);
-    let token = std::env::var(MCP_TOKEN_ENV).ok();
-    let version = env!("CARGO_PKG_VERSION");
+    let config = Arc::new(BridgeConfig {
+        socket: std::env::var_os(MCP_SOCKET_ENV).map(PathBuf::from),
+        token: std::env::var(MCP_TOKEN_ENV).ok(),
+        access: ToolAccess::from_env(std::env::var(MCP_TOOLS_ENV).ok().as_deref()),
+        delegate_wait: delegate_wait(std::env::var(MCP_DELEGATE_TIMEOUT_ENV).ok().as_deref()),
+    });
 
     let stdin = io::stdin();
     let mut reader = BufReader::new(stdin.lock());
-    let mut stdout = io::stdout().lock();
     loop {
         let mut line = String::new();
         let bytes = (&mut reader)
@@ -512,22 +540,82 @@ pub fn run_stdio_bridge() -> io::Result<()> {
                 "id": Value::Null,
                 "error": { "code": -32600, "message": "Request line exceeds size limit" },
             });
-            writeln!(stdout, "{reply}")?;
-            stdout.flush()?;
+            write_reply(&reply)?;
             // Drain the remainder of the oversized line until newline or EOF.
             let mut discard = Vec::new();
             let _ = reader.read_until(b'\n', &mut discard);
             continue;
         }
-        let reply = handle_jsonrpc_line(&line, version, &mut |tool, arguments| {
-            call_configured_socket(socket.as_deref(), token.as_deref(), tool, arguments)
-        });
-        if let Some(reply) = reply {
-            writeln!(stdout, "{reply}")?;
-            stdout.flush()?;
+        if is_tool_call(&line) {
+            let config = Arc::clone(&config);
+            let spawned = thread::Builder::new()
+                .name(String::from("creso-mcp-call"))
+                .spawn(move || {
+                    if let Some(reply) = config.handle(&line) {
+                        let _ = write_reply(&reply);
+                    }
+                });
+            if let Err(err) = spawned {
+                warn!(%err, "Could not start a CresoEdit MCP call thread");
+            }
+            continue;
+        }
+        if let Some(reply) = config.handle(&line) {
+            write_reply(&reply)?;
         }
     }
     Ok(())
+}
+
+/// Socket, token, and tool groups of one `cresoedit --mcp` bridge process.
+struct BridgeConfig {
+    socket: Option<PathBuf>,
+    token: Option<String>,
+    access: ToolAccess,
+    delegate_wait: Duration,
+}
+
+impl BridgeConfig {
+    fn handle(&self, line: &str) -> Option<Value> {
+        let version = env!("CARGO_PKG_VERSION");
+        handle_jsonrpc_line_for(line, version, self.access, &mut |tool, arguments| {
+            let wait = if tool == TOOL_DELEGATE_TASK {
+                self.delegate_wait
+            } else {
+                SOCKET_IO_TIMEOUT
+            };
+            call_configured_socket(
+                self.socket.as_deref(),
+                self.token.as_deref(),
+                tool,
+                arguments,
+                wait,
+            )
+        })
+    }
+}
+
+/// How long the bridge waits for a delegated run: its time limit plus a margin, so CresoEdit's
+/// own timeout answers first.
+fn delegate_wait(timeout_secs: Option<&str>) -> Duration {
+    let secs = timeout_secs
+        .and_then(|value| value.trim().parse::<u64>().ok())
+        .unwrap_or(15 * 60);
+    Duration::from_secs(secs.saturating_add(DELEGATE_TIMEOUT_MARGIN_SECS))
+}
+
+/// Whether a JSON-RPC line is a `tools/call` request (cheap check before parsing it fully).
+fn is_tool_call(line: &str) -> bool {
+    serde_json::from_str::<Value>(line).is_ok_and(|message| {
+        message.get("id").is_some()
+            && message.get("method").and_then(Value::as_str) == Some("tools/call")
+    })
+}
+
+fn write_reply(reply: &Value) -> io::Result<()> {
+    let mut stdout = io::stdout().lock();
+    writeln!(stdout, "{reply}")?;
+    stdout.flush()
 }
 
 fn call_configured_socket(
@@ -535,6 +623,7 @@ fn call_configured_socket(
     token: Option<&str>,
     tool: &str,
     arguments: &Value,
+    wait: Duration,
 ) -> ToolCallOutcome {
     let (Some(socket), Some(token)) = (socket, token) else {
         return ToolCallOutcome::Err(String::from(
@@ -543,11 +632,11 @@ fn call_configured_socket(
     };
     #[cfg(unix)]
     {
-        call_socket(socket, token, tool, arguments)
+        call_socket_waiting(socket, token, tool, arguments, wait)
     }
     #[cfg(not(unix))]
     {
-        let _ = (socket, token, tool, arguments);
+        let _ = (socket, token, tool, arguments, wait);
         ToolCallOutcome::Err(String::from(
             "CresoEdit MCP server local transport is not supported on this platform.",
         ))

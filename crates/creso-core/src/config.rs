@@ -339,6 +339,8 @@ pub struct AppConfig {
     /// MCP servers the user added under Settings → Agents.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub user_mcp_servers: Vec<crate::user_mcp::UserMcpServer>,
+    /// Delegation of subtasks to other agents (Settings → Agents → Delegation).
+    pub agent_delegation: crate::agent_delegation::AgentDelegationSettings,
     /// Older key for hidden GitHub Stars badges; read once and moved into
     /// `extension_status_hidden` by [`Self::migrate_legacy_values`].
     #[serde(default, skip_serializing)]
@@ -440,6 +442,7 @@ impl Default for AppConfig {
             extension_status_hidden: BTreeMap::new(),
             extension_settings: ExtensionSettings::default(),
             user_mcp_servers: Vec::new(),
+            agent_delegation: crate::agent_delegation::AgentDelegationSettings::default(),
             github_stars_hidden: BTreeSet::new(),
         }
     }
@@ -498,6 +501,7 @@ impl AppConfig {
         self.todo_markers = todo_markers::normalize(&self.todo_markers);
         self.remote.sanitize();
         self.local_history.clamp_values();
+        self.agent_delegation.sanitize();
     }
 
     /// Returns whether soft wrap should be enabled for a document with the given `path` and

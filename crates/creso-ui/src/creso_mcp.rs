@@ -8,7 +8,9 @@
 //! when an agent actually invokes a tool. Agent snapshots are revision-cached (`Arc`) and never
 //! trigger `cx.notify()` or filesystem I/O on the UI thread.
 
+mod delegation;
 mod snapshots;
+pub(crate) use delegation::wanted as delegation_wanted;
 #[cfg(test)]
 mod tests;
 
@@ -17,6 +19,7 @@ use std::sync::{Arc, mpsc};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use creso_agents::SessionLaunchSpec;
+use creso_agents::creso_mcp::delegation::{TOOL_DELEGATE_TASK, TOOL_LIST_DELEGATION_TARGETS};
 use creso_agents::creso_mcp::model::{
     AgentSnapshotEntry, CallerIdentity, DiagnosticsSnapshot, EditorSnapshot,
     filter_and_format_agents, format_diagnostics, format_editor_state,
@@ -25,7 +28,7 @@ use creso_agents::creso_mcp::protocol::ToolCallOutcome;
 use creso_agents::creso_mcp::transport::{McpSocketServer, SOCKET_IO_TIMEOUT, TokenStore};
 use creso_agents::creso_mcp::{
     CRESOEDIT_MCP_SERVER_KEY, TOOL_GET_DIAGNOSTICS, TOOL_GET_EDITOR_STATE, TOOL_LIST_ACTIVE_AGENTS,
-    build_launch_server,
+    ToolAccess, build_launch_server,
 };
 use gpui_kit::{App, BorrowAppContext as _, Global, Task};
 use serde_json::Value;
@@ -46,6 +49,8 @@ enum McpQuery {
         canonical_cwd: PathBuf,
         reply: mpsc::SyncSender<DiagnosticsSnapshot>,
     },
+    /// Delegation tools; answered by [`delegation::answer`].
+    Delegation(delegation::DelegationQuery),
 }
 
 /// Active socket server, executable path, and query task while the setting is enabled.
@@ -76,9 +81,14 @@ impl RunningServer {
     }
 }
 
-/// Process-wide service for CresoEdit's built-in read-only MCP server.
+/// Process-wide service for CresoEdit's built-in MCP server.
 pub(crate) struct CresoMcpService {
+    /// The socket runs: the read-only tools or delegation are on.
     enabled: bool,
+    /// The read-only tools are on (Settings → Agents → CresoEdit MCP server).
+    inspect: bool,
+    /// Delegation is on with at least one allowed target.
+    delegate: bool,
     generation: u64,
     running: Option<RunningServer>,
     /// Revision-cached snapshot of all chats so repeated calls do zero work when unchanged.
@@ -87,35 +97,52 @@ pub(crate) struct CresoMcpService {
 
 impl Global for CresoMcpService {}
 
-/// Reconciles the built-in MCP server with `enabled`.
+/// Stops the running socket server; sessions get the server removed on their next start.
+fn stop_server(cx: &mut App) {
+    let stopped = cx.update_global::<CresoMcpService, _>(|svc, _| {
+        svc.enabled = false;
+        svc.generation = svc.generation.wrapping_add(1);
+        svc.agents_cache = None;
+        svc.running.take()
+    });
+    if let Some(running) = stopped {
+        let mut server = running.into_background_stopper();
+        cx.background_executor()
+            .spawn(async move {
+                server.stop();
+            })
+            .detach();
+        info!("Stopped CresoEdit MCP server");
+    }
+    crate::extension_mcp::mark_changed_sessions(cx);
+}
+
+/// Reconciles the built-in MCP server with the read-only tools setting (`inspect`) and whether
+/// delegation is on (`delegate`). The socket runs while either is on.
 ///
-/// Unused means free: calling with `false` before the service has ever started creates no global
-/// and spawns no tasks.
-pub(crate) fn apply_setting(enabled: bool, cx: &mut App) {
+/// Unused means free: calling with both `false` before the service has ever started creates no
+/// global and spawns no tasks.
+pub(crate) fn apply_setting(inspect: bool, delegate: bool, cx: &mut App) {
+    let enabled = inspect || delegate;
+    let groups_changed = cx.has_global::<CresoMcpService>()
+        && cx.update_global::<CresoMcpService, _>(|svc, _| {
+            let changed = svc.inspect != inspect || svc.delegate != delegate;
+            svc.inspect = inspect;
+            svc.delegate = delegate;
+            changed
+        });
     let currently_enabled = cx
         .try_global::<CresoMcpService>()
         .is_some_and(|svc| svc.enabled);
     if enabled == currently_enabled {
+        if groups_changed {
+            crate::extension_mcp::mark_changed_sessions(cx);
+        }
         return;
     }
 
     if !enabled {
-        let stopped = cx.update_global::<CresoMcpService, _>(|svc, _| {
-            svc.enabled = false;
-            svc.generation = svc.generation.wrapping_add(1);
-            svc.agents_cache = None;
-            svc.running.take()
-        });
-        if let Some(running) = stopped {
-            let mut server = running.into_background_stopper();
-            cx.background_executor()
-                .spawn(async move {
-                    server.stop();
-                })
-                .detach();
-            info!("Stopped CresoEdit MCP server");
-        }
-        crate::extension_mcp::mark_changed_sessions(cx);
+        stop_server(cx);
         return;
     }
 
@@ -128,6 +155,8 @@ pub(crate) fn apply_setting(enabled: bool, cx: &mut App) {
     } else {
         cx.set_global(CresoMcpService {
             enabled: true,
+            inspect,
+            delegate,
             generation: 1,
             running: None,
             agents_cache: None,
@@ -216,44 +245,58 @@ pub(crate) fn shutdown(cx: &mut App) -> Task<()> {
     })
 }
 
-/// Returns `true` when the built-in server is running and ready to attach to local sessions.
+/// Returns `true` when the read-only tools are running and ready to attach to local sessions.
 #[must_use]
 pub(crate) fn is_active(cx: &App) -> bool {
     cx.try_global::<CresoMcpService>()
-        .is_some_and(|svc| svc.enabled && svc.running.is_some())
+        .is_some_and(|svc| svc.enabled && svc.inspect && svc.running.is_some())
 }
 
-/// Attaches the built-in `cresoedit` MCP server to `spec` for a local non-oneshot session.
+/// Attaches the built-in `cresoedit` MCP server to `spec` for a local non-oneshot session, with
+/// the read-only tools when they are on and the delegation tools when the chat turned
+/// delegation on.
 ///
-/// Returns `true` when the server was attached. Reads memory only (no filesystem I/O).
+/// Returns the tool groups attached (empty when none). Reads memory only (no filesystem I/O).
 pub(crate) fn attach_builtin(
     spec: &mut SessionLaunchSpec,
     project_root: &Path,
     run_cwd: &Path,
     chat_id: &str,
     cx: &App,
-) -> bool {
+) -> ToolAccess {
     if spec.oneshot_text
         || creso_ssh::RemotePath::parse(project_root).is_some()
         || creso_ssh::RemotePath::parse(run_cwd).is_some()
     {
-        return false;
+        return ToolAccess::default();
     }
-    let Some(running) = cx
-        .try_global::<CresoMcpService>()
-        .filter(|svc| svc.enabled)
-        .and_then(|svc| svc.running.as_ref())
-    else {
-        return false;
+    let Some(svc) = cx.try_global::<CresoMcpService>().filter(|svc| svc.enabled) else {
+        return ToolAccess::default();
     };
+    let Some(running) = svc.running.as_ref() else {
+        return ToolAccess::default();
+    };
+    let access = ToolAccess {
+        inspect: svc.inspect,
+        delegate: svc.delegate
+            && crate::agent_registry::AgentRegistry::chat_delegation_enabled(
+                project_root,
+                chat_id,
+                cx,
+            ),
+    };
+    if access.is_empty() {
+        return access;
+    }
     let caller = CallerIdentity {
         chat_id: chat_id.to_owned(),
         project_root: project_root.to_path_buf(),
         cwd: run_cwd.to_path_buf(),
+        access,
     };
     let Ok(token) = running.tokens.register(caller) else {
         warn!("Could not generate per-session token for CresoEdit MCP server");
-        return false;
+        return ToolAccess::default();
     };
     spec.mcp_servers
         .retain(|server| server.key != CRESOEDIT_MCP_SERVER_KEY);
@@ -261,8 +304,10 @@ pub(crate) fn attach_builtin(
         &running.executable,
         &running.socket_path,
         &token,
+        access,
+        delegation::timeout_secs(),
     ));
-    true
+    access
 }
 
 /// Revokes any tokens issued for `chat_id` in `project_root` (no filesystem I/O).
@@ -299,10 +344,12 @@ fn handle_tool_call_on_worker(
                     "CresoEdit MCP server is disabled or shutting down.",
                 ));
             }
-            let Ok(agents) = reply_rx.recv_timeout(SOCKET_IO_TIMEOUT) else {
-                return ToolCallOutcome::Err(String::from(
-                    "Timed out collecting active agents from CresoEdit.",
-                ));
+            let agents = match await_inspect(
+                &reply_rx,
+                "Timed out collecting active agents from CresoEdit.",
+            ) {
+                Ok(agents) => agents,
+                Err(outcome) => return outcome,
             };
             let payload = filter_and_format_agents(&agents, caller, now_epoch_secs());
             encode_json_outcome(&payload)
@@ -323,10 +370,12 @@ fn handle_tool_call_on_worker(
                     "CresoEdit MCP server is disabled or shutting down.",
                 ));
             }
-            let Ok(snapshot) = reply_rx.recv_timeout(SOCKET_IO_TIMEOUT) else {
-                return ToolCallOutcome::Err(String::from(
-                    "Timed out collecting editor state from CresoEdit.",
-                ));
+            let snapshot = match await_inspect(
+                &reply_rx,
+                "Timed out collecting editor state from CresoEdit.",
+            ) {
+                Ok(snapshot) => snapshot,
+                Err(outcome) => return outcome,
             };
             encode_json_outcome(&format_editor_state(&snapshot))
         }
@@ -346,16 +395,34 @@ fn handle_tool_call_on_worker(
                     "CresoEdit MCP server is disabled or shutting down.",
                 ));
             }
-            let Ok(snapshot) = reply_rx.recv_timeout(SOCKET_IO_TIMEOUT) else {
-                return ToolCallOutcome::Err(String::from(
-                    "Timed out collecting diagnostics from CresoEdit.",
-                ));
+            let snapshot = match await_inspect(
+                &reply_rx,
+                "Timed out collecting diagnostics from CresoEdit.",
+            ) {
+                Ok(snapshot) => snapshot,
+                Err(outcome) => return outcome,
             };
             let file_filter = arguments.get("file").and_then(Value::as_str);
             encode_json_outcome(&format_diagnostics(&snapshot, file_filter, &caller.cwd))
         }
+        TOOL_LIST_DELEGATION_TARGETS | TOOL_DELEGATE_TASK => {
+            delegation::handle_on_worker(query_tx, caller, tool, arguments)
+        }
         _ => ToolCallOutcome::Err(format!("Unknown tool: {tool}")),
     }
+}
+
+/// Waits for the UI thread's answer to a read-only tool call. The UI thread drops the reply
+/// channel when the read-only tools were turned off after the chat started.
+fn await_inspect<T>(reply_rx: &mpsc::Receiver<T>, timed_out: &str) -> Result<T, ToolCallOutcome> {
+    reply_rx.recv_timeout(SOCKET_IO_TIMEOUT).map_err(|error| {
+        ToolCallOutcome::Err(match error {
+            mpsc::RecvTimeoutError::Disconnected => {
+                String::from("CresoEdit's read-only tools are turned off in Settings.")
+            }
+            mpsc::RecvTimeoutError::Timeout => timed_out.to_owned(),
+        })
+    })
 }
 
 fn encode_json_outcome(payload: &Value) -> ToolCallOutcome {
@@ -374,6 +441,14 @@ fn spawn_query_task(query_rx: async_channel::Receiver<McpQuery>, cx: &App) -> Ta
 }
 
 fn answer_query(query: McpQuery, cx: &mut App) {
+    // Chats started earlier keep their tokens: dropping the reply refuses a read-only tool
+    // the user has turned off since.
+    let inspect = cx
+        .try_global::<CresoMcpService>()
+        .is_some_and(|svc| svc.inspect);
+    if !inspect && !matches!(query, McpQuery::Delegation(_)) {
+        return;
+    }
     match query {
         McpQuery::ListActiveAgents { reply } => {
             let _ = reply.try_send(snapshots::cached_agents_snapshot(cx));
@@ -400,6 +475,7 @@ fn answer_query(query: McpQuery, cx: &mut App) {
                 cx,
             ));
         }
+        McpQuery::Delegation(query) => delegation::answer(query, cx),
     }
 }
 

@@ -485,6 +485,8 @@ impl AgentRegistry {
             .filter(|session| session.full_auto)
             .map(|session| session.local_id);
         let Some(local_id) = local_id else { return };
+        // Its CLI closes: the subagents it waits on would answer nobody.
+        Self::cancel_delegations_of_session(cwd, local_id, cx);
         cx.update_global::<Self, _>(|reg, cx| {
             let Some(session) = reg
                 .workspaces

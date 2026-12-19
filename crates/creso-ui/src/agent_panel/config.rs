@@ -21,6 +21,20 @@ pub(super) struct AgentPanelConfig {
     pub(super) tooltip_title_chars: usize,
     pub(super) chat_tabs: ChatTabsLayout,
     pub(super) undo_changes: UndoChanges,
+    pub(super) delegation: DelegationSwitch,
+}
+
+/// Whether chats show their delegation switch (delegation is on with allowed targets).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum DelegationSwitch {
+    Shown,
+    Hidden,
+}
+
+impl DelegationSwitch {
+    pub(super) const fn is_shown(self) -> bool {
+        matches!(self, Self::Shown)
+    }
 }
 
 /// Whether **Undo changes** on an agent message can work.
@@ -106,6 +120,11 @@ impl From<&AppConfig> for AgentPanelConfig {
             } else {
                 UndoChanges::HistoryOff
             },
+            delegation: if config.agent_delegation.is_active() {
+                DelegationSwitch::Shown
+            } else {
+                DelegationSwitch::Hidden
+            },
         }
     }
 }
@@ -141,5 +160,14 @@ mod tests {
             AgentPanelConfig::from(&config).undo_changes,
             UndoChanges::HistoryOff
         );
+        assert!(!AgentPanelConfig::from(&config).delegation.is_shown());
+        config.agent_delegation.enabled = true;
+        assert!(!AgentPanelConfig::from(&config).delegation.is_shown());
+        config
+            .agent_delegation
+            .add_target(creso_core::agent_delegation::DelegationTarget::new(
+                "cursor", None,
+            ));
+        assert!(AgentPanelConfig::from(&config).delegation.is_shown());
     }
 }

@@ -5,6 +5,7 @@
 //! sessions. Agents can call read-only tools to inspect other active agents in the same
 //! repository, the open editor state, and current diagnostics without blocking the UI thread.
 
+pub mod delegation;
 pub mod model;
 pub mod protocol;
 pub mod transport;
@@ -24,6 +25,12 @@ pub const MCP_SOCKET_ENV: &str = "CRESO_MCP_SOCKET";
 
 /// Environment variable carrying the per-session bearer token to `cresoedit --mcp`.
 pub const MCP_TOKEN_ENV: &str = "CRESO_MCP_TOKEN";
+
+/// Environment variable naming the tool groups a session may use (`inspect`, `delegate`).
+pub const MCP_TOOLS_ENV: &str = "CRESO_MCP_TOOLS";
+
+/// Environment variable carrying the delegation time limit in seconds to `cresoedit --mcp`.
+pub const MCP_DELEGATE_TIMEOUT_ENV: &str = "CRESO_MCP_DELEGATE_TIMEOUT";
 
 /// Command-line flag that switches the `cresoedit` binary into stdio MCP bridge mode.
 pub const MCP_CLI_ARG: &str = "--mcp";
@@ -59,10 +66,73 @@ pub const MAX_DIAGNOSTICS: usize = 100;
 /// Maximum edited file paths returned per agent in `list_active_agents`.
 pub const MAX_EDITED_FILES_PER_AGENT: usize = 100;
 
-/// Returns `true` when `name` is one of the built-in read-only CresoEdit MCP tools.
+/// Tool groups one session may use: the read-only inspection tools, the delegation tools, or both.
+///
+/// Carried by the session's token, which decides what a call may do; the bridge's environment
+/// copy only decides what `tools/list` shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ToolAccess {
+    /// Read-only tools (`list_active_agents`, `get_editor_state`, `get_diagnostics`).
+    pub inspect: bool,
+    /// Delegation tools (`list_delegation_targets`, `delegate_task`).
+    pub delegate: bool,
+}
+
+impl ToolAccess {
+    /// Only the read-only tools.
+    pub const INSPECT: Self = Self {
+        inspect: true,
+        delegate: false,
+    };
+
+    /// Whether neither group is allowed.
+    #[must_use]
+    pub const fn is_empty(self) -> bool {
+        !self.inspect && !self.delegate
+    }
+
+    /// Whether `tool` belongs to an allowed group.
+    #[must_use]
+    pub fn allows(self, tool: &str) -> bool {
+        (self.inspect && ALL_BUILTIN_TOOLS.contains(&tool))
+            || (self.delegate && delegation::DELEGATION_TOOLS.contains(&tool))
+    }
+
+    /// Value of [`MCP_TOOLS_ENV`]: `inspect`, `delegate`, or `inspect,delegate`.
+    #[must_use]
+    pub fn to_env(self) -> String {
+        let mut groups = Vec::new();
+        if self.inspect {
+            groups.push("inspect");
+        }
+        if self.delegate {
+            groups.push("delegate");
+        }
+        groups.join(",")
+    }
+
+    /// Reads [`MCP_TOOLS_ENV`]; a missing value means the read-only tools (older launches).
+    #[must_use]
+    pub fn from_env(value: Option<&str>) -> Self {
+        let Some(value) = value else {
+            return Self::INSPECT;
+        };
+        let mut access = Self::default();
+        for group in value.split(',').map(str::trim) {
+            match group {
+                "inspect" => access.inspect = true,
+                "delegate" => access.delegate = true,
+                _ => {}
+            }
+        }
+        access
+    }
+}
+
+/// Returns `true` when `name` is one of the tools of CresoEdit's built-in MCP server.
 #[must_use]
 pub fn is_builtin_tool(name: &str) -> bool {
-    ALL_BUILTIN_TOOLS.contains(&name)
+    ALL_BUILTIN_TOOLS.contains(&name) || delegation::DELEGATION_TOOLS.contains(&name)
 }
 
 /// Returns `true` when `raw_name` identifies one of the built-in CresoEdit MCP tools in a
@@ -80,21 +150,46 @@ pub fn is_builtin_mcp_tool_name(raw_name: &str) -> bool {
 }
 
 /// Builds the [`McpServer`] launch specification handed to an agent session.
+///
+/// With delegation, `delegate_timeout_secs` is the time limit of one delegated run: the bridge
+/// waits that long for its result, and agents with per-tool timeouts get it as theirs.
 #[must_use]
-pub fn build_launch_server(executable: &Path, socket: &Path, token: &str) -> McpServer {
+pub fn build_launch_server(
+    executable: &Path,
+    socket: &Path,
+    token: &str,
+    access: ToolAccess,
+    delegate_timeout_secs: u64,
+) -> McpServer {
+    let mut env = vec![
+        (
+            String::from(MCP_SOCKET_ENV),
+            socket.to_string_lossy().into_owned(),
+        ),
+        (String::from(MCP_TOKEN_ENV), token.to_owned()),
+        (String::from(MCP_TOOLS_ENV), access.to_env()),
+    ];
+    if access.delegate {
+        env.push((
+            String::from(MCP_DELEGATE_TIMEOUT_ENV),
+            delegate_timeout_secs.to_string(),
+        ));
+    }
+    let tool_timeout_secs = access
+        .delegate
+        .then(|| delegate_timeout_secs.saturating_add(DELEGATE_TIMEOUT_MARGIN_SECS));
     McpServer {
         key: String::from(CRESOEDIT_MCP_SERVER_KEY),
         command: executable.to_string_lossy().into_owned(),
         args: vec![String::from(MCP_CLI_ARG)],
-        env: vec![
-            (
-                String::from(MCP_SOCKET_ENV),
-                socket.to_string_lossy().into_owned(),
-            ),
-            (String::from(MCP_TOKEN_ENV), token.to_owned()),
-        ],
+        env,
+        tool_timeout_secs,
     }
 }
+
+/// Extra seconds a delegation call may wait beyond the run's time limit, so CresoEdit's own
+/// timeout always answers first with a structured result.
+pub const DELEGATE_TIMEOUT_MARGIN_SECS: u64 = 60;
 
 /// Runs the stdio MCP bridge when the process was started with `--mcp` as its first argument.
 ///

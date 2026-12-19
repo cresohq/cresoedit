@@ -310,6 +310,7 @@ fn sessions_pass_mcp_servers_except_oneshot_ones() {
         command: String::from("/bin/notes"),
         args: vec![String::from("mcp")],
         env: vec![(String::from("TOKEN"), String::from("t"))],
+        tool_timeout_secs: None,
     };
     let servers = [server];
     for session_id in [None, Some("abc")] {

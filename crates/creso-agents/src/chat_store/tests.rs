@@ -35,6 +35,7 @@ fn sample_chat(id: &str, title: &str, cwd: &Path, archived: bool) -> StoredChat 
         queue: StoredPromptQueue::default(),
         updated_at_secs: 0,
         opened_at_ms: 0,
+        delegation: crate::ChatDelegation::Off,
     }
 }
 
@@ -561,6 +562,7 @@ fn the_open_time_survives_a_reload_and_defaults_to_zero() -> Result<(), Box<dyn 
     let mut store = WorkspaceChatStore::load_from(&store_dir, &project);
     store.upsert(StoredChat {
         opened_at_ms: 1_700_000_000_123,
+        delegation: crate::ChatDelegation::Off,
         ..sample_chat("agy-1", "Opened", &project, false)
     });
     store.save_to(&store_dir, &project)?;
@@ -611,5 +613,18 @@ fn archived_chats_load_only_their_search_text() -> Result<(), Box<dyn std::error
     let reloaded = WorkspaceChatStore::load_from(&store_dir, &project);
     let entry = reloaded.archived_chat("agy-1").ok_or("missing archive")?;
     assert_eq!(entry.load_search_text_from(&store_dir, &project)?, expected);
+    Ok(())
+}
+
+#[test]
+fn delegation_switch_is_saved_only_when_on() -> Result<(), Box<dyn std::error::Error>> {
+    let mut chat = sample_chat("c1", "Chat", Path::new("/repo"), false);
+    let off = serde_json::to_value(&chat)?;
+    assert!(off.get("delegation").is_none());
+    let loaded: StoredChat = serde_json::from_value(off)?;
+    assert!(!loaded.delegation.is_on());
+    chat.delegation = crate::ChatDelegation::On;
+    let loaded: StoredChat = serde_json::from_value(serde_json::to_value(&chat)?)?;
+    assert!(loaded.delegation.is_on());
     Ok(())
 }
