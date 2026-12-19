@@ -2196,11 +2196,9 @@
                 {
                   "type": "null"
                 }
-              ],
-              "default": null
+              ]
             },
             "bold": {
-              "default": false,
               "type": "boolean"
             },
             "color": {
@@ -2211,15 +2209,12 @@
                 {
                   "type": "null"
                 }
-              ],
-              "default": null
+              ]
             },
             "italic": {
-              "default": false,
               "type": "boolean"
             },
             "underline": {
-              "default": false,
               "type": "boolean"
             }
           },

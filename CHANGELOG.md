@@ -21,6 +21,10 @@ announcement start with these bullets.
 - **Undo Last Commit** in the Git panel now also works after the commit was pushed, like in VS Code and Cursor. A dialog warns first that the commit stays on the remote and that pushing again then needs a force push (Push menu → Force Push); after you confirm, the commit is removed locally, its changes are staged again, and its message is back in the commit box. Undoing the repository's first commit shows a clear message instead of a raw Git error.
 - **Settings → Agents** now shows clearly whether a Claude Code API key is stored: a green check with "API key saved", a neutral "No API key", or a warning when the saved key can't be read. With a key saved, the input says that pasting a new key replaces it and the button reads **Replace**; **Clear** is now **Remove key** and asks first, noting that chats set to "Use API key" fall back to the account login.
 
+### Performance
+
+- Scrolling in the Hex Editor is much faster: a screen of rows now loads about ten times faster, also in files of many gigabytes. Extensions that answer with `Reply::encode` get the same speedup for large answers.
+
 ### Fixes
 
 - Deleting a file or folder in the Explorer no longer drops unsaved edits in open tabs under it. A dialog now lists those files and offers **Save & Delete** (Undo then brings the edits back), **Discard & Delete**, or **Cancel**, also when delete confirmations are turned off. A tab you keep typing in while the delete runs stays open with its unsaved text instead of closing.

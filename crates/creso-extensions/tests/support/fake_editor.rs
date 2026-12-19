@@ -174,7 +174,8 @@ impl Service for Editors {
                             .collect(),
                     })
                     .collect();
-                reply(&Rows { rows })
+                // Encoded directly, like the Hex Editor, so both reply kinds stay covered.
+                Reply::encode(&Rows { rows })
             }
             method::INPUT => {
                 let (Some(document), Ok(params)) = (

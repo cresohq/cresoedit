@@ -69,6 +69,15 @@ impl SessionProtocol {
         }
     }
 
+    /// Whether result values arrive in the current shape, so the reader can hand them to the
+    /// caller as JSON text without reading them as a message first. An adapter that rewrites
+    /// result values returns `false`.
+    pub(crate) const fn raw_results(self) -> bool {
+        match self {
+            Self::Current => true,
+        }
+    }
+
     /// `message` read from this version's wire shape, as a current message.
     pub(crate) const fn extension(self, message: ExtensionMessage) -> ExtensionMessage {
         match self {

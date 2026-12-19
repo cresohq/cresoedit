@@ -13,8 +13,9 @@ use creso_extension_api::session::{
 };
 
 use super::limits::{self, Limits, Verdict};
-use super::pending::{Delivery, Pending};
+use super::pending::{Delivery, Outcome, Pending};
 use super::prompts::{self, Progress, Prompt};
+use super::result_line::{self, RawAnswer};
 use super::{Session, SessionConfig, SessionEnd, Shared, State, reap};
 use crate::ExtensionError;
 use crate::addons::extension::compat::session::{self, SessionProtocol};
@@ -203,6 +204,15 @@ fn read_loop(stdout: ChildStdout, shared: &Shared, handshake: SyncSender<Handsha
             Ok(Some(Line::TooLong)) => break SessionEnd::Violation(limits::REPLY_TOO_LARGE),
             Ok(None) | Err(_) => break SessionEnd::Exited(shared.exit_status()),
         };
+        if handshake.is_none()
+            && protocol.raw_results()
+            && let Some((id, value)) = result_line::parse(&line)
+        {
+            match deliver_result(shared, id, value, line.len(), &mut limits) {
+                Ok(()) => continue,
+                Err(reason) => break SessionEnd::Violation(reason),
+            }
+        }
         let Ok(message) = serde_json::from_slice::<ExtensionMessage>(&line) else {
             break SessionEnd::Violation("invalid message");
         };
@@ -237,14 +247,10 @@ fn deliver(
 ) -> Result<(), &'static str> {
     let (id, outcome) = match message {
         ExtensionMessage::Ready { .. } => return Err("unexpected ready"),
-        ExtensionMessage::Result { id, .. } if size > limits::MAX_REPLY => {
-            if let Some(text) = limits.oversized_reply(Instant::now()) {
-                shared.record(&text);
-            }
-            let refused = "The extension's reply is larger than the limit".into();
-            (id, Err(ExtensionError::Provider(refused)))
+        ExtensionMessage::Result { id, value } => {
+            let value = result_line::encode(&value).map_err(|_| "invalid message")?;
+            return deliver_result(shared, id, value, size, limits);
         }
-        ExtensionMessage::Result { id, value } => (id, Ok(value)),
         ExtensionMessage::Error { id, message } => {
             if message.len() > MAX_MESSAGE {
                 return Err("invalid error message");
@@ -312,6 +318,28 @@ fn deliver(
             return Ok(());
         }
     };
+    complete(shared, id, outcome)
+}
+
+/// Hands a successful answer of `size` bytes on the wire to its caller.
+fn deliver_result(
+    shared: &Shared,
+    id: u64,
+    value: RawAnswer,
+    size: usize,
+    limits: &mut Limits,
+) -> Result<(), &'static str> {
+    if size > limits::MAX_REPLY {
+        if let Some(text) = limits.oversized_reply(Instant::now()) {
+            shared.record(&text);
+        }
+        let refused = "The extension's reply is larger than the limit".into();
+        return complete(shared, id, Err(ExtensionError::Provider(refused)));
+    }
+    complete(shared, id, Ok(value))
+}
+
+fn complete(shared: &Shared, id: u64, outcome: Outcome) -> Result<(), &'static str> {
     let delivery = shared.state().pending.complete(id, outcome);
     match delivery {
         Delivery::Delivered | Delivery::Late => {
