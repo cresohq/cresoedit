@@ -6,7 +6,7 @@
   "throughput": {
     "columns_256_page": 3.11,
     "hex_jump_to_end": 0.21,
-    "hex_open": 0.5,
+    "hex_open": 0.05,
     "hex_scroll_100_pages": 17.45,
     "text_transaction_4mib": 4.08
   }
