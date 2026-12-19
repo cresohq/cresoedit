@@ -4,7 +4,7 @@ use gpui_kit::{KeyBinding, KeyContext, Keymap, Keystroke, NoAction};
 
 use super::{
     binding_contexts, bindings_behind, customizable_bindings, is_emacs_shell_key, is_shell_key,
-    keys_to_bind, overridden_default_keys, prebound_changes, shell_keys,
+    keys_to_bind, overridden_default_keys, prebound_changes, shell_keys, styled_bindings,
 };
 use crate::actions::style::KeyStyle;
 use crate::actions::{
@@ -364,6 +364,49 @@ fn a_ctrl_letter_bound_in_the_terminal_stays_there() -> Result<(), Box<dyn std::
         bound
             .first()
             .is_some_and(|binding| binding.action().partial_eq(&FindInTerminal))
+    );
+    Ok(())
+}
+
+#[test]
+fn a_style_key_removed_and_reset_moves_again_without_a_restart()
+-> Result<(), Box<dyn std::error::Error>> {
+    use creso_core::KeymapPreset;
+    use gpui_kit::base::input::MoveToPreviousWord;
+
+    let style = KeyStyle::LinuxSuper;
+    let input = ["Workspace", EDITOR_CONTEXT];
+    let moves_by_word = |bindings: &[KeyBinding]| {
+        bound_in(&Keymap::new(bindings.to_vec()), "alt-left", &input).map(|bound| {
+            bound
+                .last()
+                .is_some_and(|binding| binding.action().partial_eq(&MoveToPreviousWord))
+        })
+    };
+    let cx = gpui_kit::TestAppContext::single();
+    // As at a start: the style's bindings (Alt+Left among them), then the shortcuts.
+    let mut keymap = cx.update(|cx| styled_bindings(style, KeymapPreset::Default, cx));
+    let (bindings, bound) = cx.update(|cx| customizable_bindings(&BTreeMap::new(), &[], style, cx));
+    keymap.extend(bindings);
+    assert!(moves_by_word(&keymap)?, "Alt+Left moves by word at a start");
+
+    let mut removed = BTreeMap::new();
+    removed.insert(
+        String::from("move_word_left"),
+        vec![String::from("ctrl-left")],
+    );
+    let (bindings, bound) = cx.update(|cx| customizable_bindings(&removed, &bound, style, cx));
+    keymap.extend(bindings);
+    assert!(
+        bound_in(&Keymap::new(keymap.clone()), "alt-left", &input)?.is_empty(),
+        "a removed Alt+Left does nothing"
+    );
+
+    let (bindings, _) = cx.update(|cx| customizable_bindings(&BTreeMap::new(), &bound, style, cx));
+    keymap.extend(bindings);
+    assert!(
+        moves_by_word(&keymap)?,
+        "a reset Alt+Left moves by word again"
     );
     Ok(())
 }
