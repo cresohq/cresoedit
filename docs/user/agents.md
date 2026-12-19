@@ -25,7 +25,7 @@ CresoEdit runs the agent CLIs you already use (Claude Code, Codex, and others) i
 | OpenCode | `opencode acp` | no |
 | Pi | `pi-acp` + `pi` | no |
 
-- Expand a provider to sign in, add accounts (isolated profiles), update it, and see where it is installed. **Update All** updates every CLI. **Install** first shows what will run and asks you to confirm.
+- Expand a provider to sign in, add accounts (isolated profiles), update it, and see where it is installed. **Update All** updates every CLI. **Install** first shows what will run and asks you to confirm (for example "Install GitHub Copilot?").
 - CresoEdit checks the CLIs the first time you use an agent feature and every four hours after that; nothing runs at startup if you do not use agents.
 - Claude Code can run on an Anthropic API key stored in **Settings → Providers**. The key is kept in a private credential file, never in `config.toml`, and is not sent to SSH hosts. A chat can switch between the account sign-in and the key from the account menu at the top of the chat.
 - **Local models** under **Settings → Providers** sets up Ollama.

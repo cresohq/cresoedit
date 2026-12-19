@@ -50,7 +50,7 @@ impl CresoWorkspace {
         let preview = install_preview(provider);
         let answer = crate::modals::ConfirmDialog::new(
             "install-agent-cli",
-            format!("Install {}?", provider.display_name()),
+            format!("Install {}?", provider.product_name()),
         )
         .detail(preview.summary)
         .code(preview.command)
