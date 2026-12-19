@@ -23,12 +23,13 @@ pub(crate) use self::install_modal::{
 };
 use self::policy::{
     FormatMessage, FormatProblem, FormatResult, InstallPrompt, asks_about_local_tool,
-    check_formatter, install_prompt, merge_trigger, plan_outcome,
+    check_formatter, install_prompt, language_extension_filter, language_missing_message,
+    merge_trigger, plan_outcome,
 };
 pub(super) use self::policy::{FormatTrigger, SaveFormatNotes, SaveNote, saved_message};
 pub(crate) use self::trust_modal::{LocalFormatterPrompt, render_local_formatter_card};
 use self::trust_modal::{LocalToolRequest, open_local_formatter_prompt};
-use super::CresoWorkspace;
+use super::{CresoWorkspace, StatusLevel, StatusNotice};
 use crate::actions::FormatDocument;
 use crate::language_tools::{
     self,
@@ -429,6 +430,7 @@ impl CresoWorkspace {
         match outcome.message {
             FormatMessage::None => {}
             FormatMessage::Info(message) => self.set_format_info(message),
+            FormatMessage::LanguageMissing(language) => self.set_language_hint(language),
             // The install modal says that the tool is missing; the trust modal asks about it.
             FormatMessage::Error if prompt_tool.is_some() || trust_request.is_some() => {}
             FormatMessage::Error => {
@@ -462,6 +464,22 @@ impl CresoWorkspace {
             open_local_formatter_prompt(self, doc_id, trigger, request, window, cx);
         }
         cx.notify();
+    }
+
+    /// Format Document's hint for a missing language extension, with a link to it. Like
+    /// [`Self::set_format_info`], it does not replace a held notice.
+    fn set_language_hint(&mut self, language: LanguageId) {
+        if super::status_bar::hold::is_held(
+            self.status.notice_held_until,
+            std::time::Instant::now(),
+        ) {
+            return;
+        }
+        self.status.notice = Some(StatusNotice {
+            level: StatusLevel::LanguageHint(language),
+            message: language_missing_message(language),
+        });
+        self.status.notice_held_until = None;
     }
 
     fn save_after_format(
@@ -511,4 +529,16 @@ pub(in crate::workspace) fn replace_preserving_selection(
     let start = editor.text().position_to_offset(&start);
     let end = editor.text().position_to_offset(&end);
     editor.set_selected_range_with_direction(start..end, reversed, cx);
+}
+
+/// Opens the Extensions panel at the language extension the missing-language hint names.
+pub(crate) fn show_language_extension(
+    ws: &mut CresoWorkspace,
+    language: LanguageId,
+    window: &mut Window,
+    cx: &mut Context<'_, CresoWorkspace>,
+) {
+    ws.status.notice_held_until = None;
+    ws.status.notice = None;
+    ws.open_filtered_extensions(&language_extension_filter(language), window, cx);
 }

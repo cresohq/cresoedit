@@ -17,6 +17,8 @@ Native extensions run with your user's permissions. Only install extensions you 
 
 Tree-sitter language packs add syntax highlighting to open files as soon as you install them. **Settings → Editor → Manage language extensions** opens the Extensions sidebar filtered to language packs. Grammars load only when a file needs them.
 
+Formatting also needs the file's language pack. When it is missing, Format Document says "Install Rust from Extensions → Languages to format this file" (for a Rust file) with a **Show in Extensions** link that opens the Extensions sidebar at that language; Format on save saves without formatting and notes the same.
+
 ## Official extensions
 
 | Extension | What it does |

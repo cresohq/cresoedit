@@ -556,7 +556,9 @@ impl StatusBarView {
     fn render_notice(&self, notice: &StatusNotice, cx: &Context<'_, Self>) -> Div {
         let theme = cx.theme();
         let color = match notice.level {
-            StatusLevel::Info | StatusLevel::BinaryHint(_) => theme.muted_foreground,
+            StatusLevel::Info | StatusLevel::BinaryHint(_) | StatusLevel::LanguageHint(_) => {
+                theme.muted_foreground
+            }
             StatusLevel::Error | StatusLevel::Crash | StatusLevel::Config => theme.danger,
         };
         let full = SharedString::from(notice.message.clone());
@@ -620,6 +622,15 @@ impl StatusBarView {
                         }),
                     ),
                 ),
+            StatusLevel::LanguageHint(language) => row.child(
+                Self::notice_link("show-language-extension", "Show in Extensions", cx).on_click(
+                    self.listener(move |ws, _, window, cx| {
+                        crate::workspace::formatting::show_language_extension(
+                            ws, language, window, cx,
+                        );
+                    }),
+                ),
+            ),
             StatusLevel::Info | StatusLevel::Error => row,
         }
     }

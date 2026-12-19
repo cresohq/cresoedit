@@ -5,8 +5,9 @@ use creso_core::formatter::{FormatError, ProjectCode};
 
 use super::{
     FormatMessage, FormatProblem, FormatResult, FormatTrigger, InstallPrompt, SaveFormatNotes,
-    SaveNote, ToolProblem, asks_about_local_tool, check_formatter, install_prompt, merge_trigger,
-    plan_outcome, saved_message,
+    SaveNote, ToolProblem, asks_about_local_tool, check_formatter, install_prompt,
+    language_extension_filter, language_missing_message, merge_trigger, plan_outcome,
+    saved_message,
 };
 
 const SAVE: FormatTrigger = FormatTrigger::Save { close_after: false };
@@ -37,12 +38,42 @@ fn checks_formatter_support_before_the_addon() {
     assert_eq!(check_formatter(LanguageId::Rust, true), Ok("rustfmt"));
     assert_eq!(
         check_formatter(LanguageId::Rust, false),
-        Err(FormatProblem::AddonMissing("Rust"))
+        Err(FormatProblem::AddonMissing(LanguageId::Rust))
     );
     assert_eq!(
         check_formatter(LanguageId::Sql, false),
         Err(FormatProblem::Unsupported("SQL"))
     );
+}
+
+#[test]
+fn missing_language_hint_points_to_the_extensions_languages_list() {
+    assert_eq!(
+        language_missing_message(LanguageId::Rust),
+        "Install Rust from Extensions → Languages to format this file"
+    );
+    // Format Document and the format-on-save note name the same place.
+    let note = FormatProblem::AddonMissing(LanguageId::Rust).save_note();
+    assert!(note.contains("Extensions → Languages"), "{note}");
+    assert!(!note.contains("Settings"), "{note}");
+    assert_eq!(
+        language_extension_filter(LanguageId::Rust),
+        "type:language rust"
+    );
+    assert_eq!(
+        language_extension_filter(LanguageId::Tsx),
+        "type:language typescript"
+    );
+    assert_eq!(
+        language_extension_filter(LanguageId::PlainText),
+        "type:language"
+    );
+    let inactive = plan_outcome(
+        FormatTrigger::Manual,
+        FormatResult::Failed(FormatProblem::AddonMissing(LanguageId::Rust)),
+        false,
+    );
+    assert_eq!(inactive.message, FormatMessage::None);
 }
 
 #[test]
@@ -79,8 +110,8 @@ fn save_notes_are_short() {
     let notes = [
         (FormatProblem::Unsupported("SQL"), "no formatter for SQL"),
         (
-            FormatProblem::AddonMissing("Rust"),
-            "install Rust from Settings → Languages",
+            FormatProblem::AddonMissing(LanguageId::Rust),
+            "install Rust from Extensions → Languages",
         ),
         (MISSING_RUSTFMT, "rustfmt not found"),
         (
@@ -147,8 +178,11 @@ fn format_document_reports_only_on_the_active_document() {
         info("Formatting skipped because the document changed.")
     );
     assert_eq!(
-        manual(FormatResult::Failed(FormatProblem::AddonMissing("Rust"))).message,
-        info("Install Rust from Settings → Languages to format this file")
+        manual(FormatResult::Failed(FormatProblem::AddonMissing(
+            LanguageId::Rust
+        )))
+        .message,
+        FormatMessage::LanguageMissing(LanguageId::Rust)
     );
     assert_eq!(
         manual(FormatResult::Failed(MISSING_RUSTFMT)).message,
@@ -199,7 +233,9 @@ fn notes_once_per_tool_until_formatting_succeeds() {
         "shown again after a success"
     );
 
-    notes.record(FormatResult::Failed(FormatProblem::AddonMissing("Rust")));
+    notes.record(FormatResult::Failed(FormatProblem::AddonMissing(
+        LanguageId::Rust,
+    )));
     notes.record(FormatResult::Edit("rustfmt"));
     assert_eq!(
         notes.take_pending(),
@@ -261,7 +297,7 @@ fn only_a_missing_tool_opens_the_install_modal() {
         FormatResult::Edit("rustfmt"),
         FormatResult::AlreadyFormatted("rustfmt"),
         FormatResult::BufferChanged,
-        FormatResult::Failed(FormatProblem::AddonMissing("Rust")),
+        FormatResult::Failed(FormatProblem::AddonMissing(LanguageId::Rust)),
         FormatResult::Failed(FormatProblem::Unsupported("SQL")),
     ] {
         assert_eq!(install_prompt(SAVE, result, true, &[]), InstallPrompt::None);
