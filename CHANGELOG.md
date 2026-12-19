@@ -22,6 +22,7 @@ announcement start with these bullets.
 
 ### Fixes
 
+- On Linux, Settings → Remote no longer hides the firewalld hint when the Remote Companion port appears in the zone file only inside an XML comment or a rich rule; only an active port entry of the zone counts as open.
 - Switching the keymap preset between Default and Emacs now updates the shortcut hints right away, for example the hint line in an empty editor and "Press … to show or hide the sidebar" in Settings, instead of still showing the keys of the previous preset.
 - On Linux with the macOS-style Super shortcuts, a cursor key such as **Alt+Left** (Move to Previous Word) that you removed and then reset in the keyboard shortcuts settings works again right away, instead of only after a restart.
 - On Linux, picking an app icon no longer replaces a `cresoedit.desktop` in `~/.local/share/applications` that CresoEdit cannot read (for example one with invalid characters, or a symlink to a missing file); that file and its target stay as they are.

@@ -119,6 +119,9 @@ fn is_firewalld_service_active() -> bool {
 }
 
 #[cfg(any(target_os = "linux", test))]
+mod firewalld_zone;
+
+#[cfg(any(target_os = "linux", test))]
 mod detect {
     use std::fs;
     use std::path::Path;
@@ -196,7 +199,7 @@ mod detect {
             .join("zones")
             .join(format!("{default_zone}.xml"));
         if let Ok(xml) = fs::read_to_string(&zone_xml_path)
-            && firewalld_zone_xml_allows_tcp_port(&xml, port)
+            && super::firewalld_zone::zone_xml_allows_tcp_port(&xml, port)
         {
             return None;
         }
@@ -380,7 +383,7 @@ mod detect {
         addr == "127.0.0.1" || addr == "127.0.0.0" || addr == "::1"
     }
 
-    fn port_spec_matches(spec: &str, port: u16, range_sep: char) -> bool {
+    pub(super) fn port_spec_matches(spec: &str, port: u16, range_sep: char) -> bool {
         for item in spec.split(',') {
             let trimmed = item.trim();
             if let Some((start_s, end_s)) = trimmed.split_once(range_sep) {
@@ -398,46 +401,6 @@ mod detect {
             }
         }
         false
-    }
-
-    /// Checks whether a `firewalld` zone XML file explicitly allows TCP traffic on `port`.
-    pub(super) fn firewalld_zone_xml_allows_tcp_port(xml: &str, port: u16) -> bool {
-        let mut rest = xml;
-        while let Some(start) = rest.find("<port") {
-            let after_tag = rest.get(start.saturating_add(5)..).unwrap_or_default();
-            // Ensure `<port` is followed by whitespace (not `<ports>` etc.).
-            if !after_tag.starts_with(char::is_whitespace) {
-                rest = after_tag;
-                continue;
-            }
-            let Some(end) = after_tag.find('>') else {
-                break;
-            };
-            let attrs = after_tag.get(..end).unwrap_or_default();
-            let proto = extract_xml_attr(attrs, "protocol");
-            let port_attr = extract_xml_attr(attrs, "port");
-            if proto.is_some_and(|p| p.eq_ignore_ascii_case("tcp"))
-                && port_attr.is_some_and(|spec| port_spec_matches(spec, port, '-'))
-            {
-                return true;
-            }
-            rest = after_tag.get(end.saturating_add(1)..).unwrap_or_default();
-        }
-        false
-    }
-
-    fn extract_xml_attr<'a>(attrs: &'a str, name: &str) -> Option<&'a str> {
-        for quote in ['"', '\''] {
-            let needle = format!("{name}={quote}");
-            if let Some(pos) = attrs.find(&needle) {
-                let value_start = pos.saturating_add(needle.len());
-                let tail = attrs.get(value_start..)?;
-                if let Some(end) = tail.find(quote) {
-                    return tail.get(..end);
-                }
-            }
-        }
-        None
     }
 }
 
