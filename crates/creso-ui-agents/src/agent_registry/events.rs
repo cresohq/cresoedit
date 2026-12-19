@@ -82,6 +82,7 @@ impl AgentRegistry {
                 event,
                 AgentEvent::UsageUpdated { .. } | AgentEvent::AccountUpdated { .. }
             );
+            let child_change = super::delegation::child_change(&event, cx);
             let (effect, history, synced_cwds) = cx.update_global::<Self, _>(|reg, _| {
                 let mut session = reg
                     .workspaces
@@ -127,6 +128,9 @@ impl AgentRegistry {
                 _ => DesktopUpdateBatch::session(),
             };
             Self::apply_agent_effect(&canonical_cwd, local_id, effect, cx);
+            if let Some(change) = child_change {
+                Self::mirror_child_change(&canonical_cwd, local_id, &change, cx);
+            }
             queue_desktop_update(&mut pending_notifications, canonical_cwd, update);
             for synced_cwd in synced_cwds {
                 queue_desktop_update(
@@ -239,6 +243,7 @@ impl AgentRegistry {
                     false,
                     cx,
                 );
+                Self::cancel_delegations_of_session(canonical_cwd, local_id, cx);
                 Self::deliver_ephemeral_error(
                     canonical_cwd,
                     local_id,
@@ -256,7 +261,11 @@ impl AgentRegistry {
         message: String,
         cx: &mut App,
     ) {
-        Self::maybe_arm_usage_limit_continue_on_error(canonical_cwd, local_id, &message, cx);
+        // A failed turn waits on no subagent; a failed subagent ends its run below.
+        if !Self::is_delegated_child(canonical_cwd, local_id, cx) {
+            Self::cancel_delegations_of_session(canonical_cwd, local_id, cx);
+            Self::maybe_arm_usage_limit_continue_on_error(canonical_cwd, local_id, &message, cx);
+        }
         Self::fire_turn_watcher(canonical_cwd, local_id, Some(message.clone()), false, cx);
         Self::deliver_ephemeral_error(
             canonical_cwd,
@@ -317,11 +326,18 @@ impl AgentRegistry {
         outcome: TurnOutcome,
         cx: &mut App,
     ) {
+        let cancelled = crate::agent_panel::is_cancel_reason(stop_reason);
+        if Self::finish_delegated_turn(canonical_cwd, local_id, cancelled, cx) {
+            return;
+        }
+        if outcome != TurnOutcome::WaitingForPlan {
+            // A delegated run answers a tool call of this turn; nothing is left to answer.
+            Self::cancel_delegations_of_session(canonical_cwd, local_id, cx);
+        }
         Self::finish_ephemeral_if_needed(canonical_cwd, local_id, outcome, cx);
         cx.update_global::<Self, _>(|reg, cx| {
             reg.persist_live_session_inner(canonical_cwd, local_id, cx);
         });
-        let cancelled = crate::agent_panel::is_cancel_reason(stop_reason);
         let waiting_usage_limit = if outcome == TurnOutcome::Finished && !cancelled {
             Self::maybe_arm_usage_limit_continue_on_completed(canonical_cwd, local_id, cx)
                 || Self::has_usage_limit_continue(canonical_cwd, local_id, cx)
@@ -406,6 +422,13 @@ impl AgentRegistry {
         failure: EphemeralFailure,
         cx: &mut App,
     ) {
+        let error = match &failure {
+            EphemeralFailure::Error(message) => message.clone(),
+            EphemeralFailure::Exited => String::from("The subagent's CLI exited."),
+        };
+        if Self::fail_delegated_session(canonical_cwd, local_id, error, cx) {
+            return;
+        }
         let owner_window_id = cx
             .global::<Self>()
             .workspaces

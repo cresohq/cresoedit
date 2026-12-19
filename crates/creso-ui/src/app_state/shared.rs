@@ -65,7 +65,11 @@ pub(crate) fn update_and_persist_config(origin_window: WindowId, config: AppConf
         cx,
     );
     crate::routines::RoutinesHub::apply_setting(config.routines_enabled, cx);
-    crate::creso_mcp::apply_setting(config.cresoedit_mcp_server, cx);
+    crate::creso_mcp::apply_setting(
+        config.cresoedit_mcp_server,
+        config.agent_delegation.is_active(),
+        cx,
+    );
 
     if siblings.is_empty() {
         return;

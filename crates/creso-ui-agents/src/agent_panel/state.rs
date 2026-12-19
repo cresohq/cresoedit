@@ -118,6 +118,8 @@ pub struct AgentSessionState {
     pub mcp: crate::host::SessionMcp,
     /// The enabled MCP servers changed since this session started.
     pub mcp_changed: bool,
+    /// Delegation to other agents: this chat's own switch, or the run a hidden session does.
+    pub delegation: crate::agent_registry::delegation::SessionDelegation,
 }
 
 impl std::fmt::Debug for AgentSessionState {
@@ -141,47 +143,6 @@ impl AgentSessionState {
 }
 
 impl AgentSessionState {
-    /// Prompt set to dispatch when the background CLI connection is ready.
-    pub fn connecting_prompt(&self) -> Option<&QueuedPrompt> {
-        if self.run_state != AgentRunState::Connecting || !self.hub_connected {
-            return None;
-        }
-        self.next_queued_prompt()
-    }
-
-    /// Queues a prompt typed while the agent is busy and clears the composer attachments.
-    /// Returns `true` when this is the first prompt waiting for the connection.
-    pub fn queue_user_prompt(
-        &mut self,
-        prompt: String,
-        attachments: Vec<ContextAttachment>,
-        run_state: AgentRunState,
-    ) -> bool {
-        let first_while_connecting =
-            run_state == AgentRunState::Connecting && self.prompt_queue.is_empty();
-        self.attachments.clear();
-        self.prompt_queue.enqueue(prompt, attachments);
-        tracing::info!(
-            chat_id = %self.chat_id,
-            queued = self.prompt_queue.len(),
-            "Queued agent prompt"
-        );
-        first_while_connecting
-    }
-
-    /// Whether this chat has anything worth writing to the chat store.
-    pub fn has_persistable_content(&self) -> bool {
-        !self.messages.is_empty()
-            || !self.prompt_queue.is_empty()
-            || !self.scheduled_prompts.is_empty()
-    }
-
-    pub fn next_queued_prompt(&self) -> Option<&QueuedPrompt> {
-        self.prompt_queue
-            .iter()
-            .find(|item| self.send_now.is_none_or(|id| id == item.id))
-    }
-
     pub fn new(
         local_id: LocalSessionId,
         chat_id: String,
@@ -249,6 +210,7 @@ impl AgentSessionState {
             opened_at_ms: now_epoch_ms(),
             mcp: crate::host::SessionMcp::default(),
             mcp_changed: false,
+            delegation: crate::agent_registry::delegation::SessionDelegation::default(),
         }
     }
 
@@ -290,7 +252,9 @@ impl AgentSessionState {
             config_options: Vec::new(),
             commands: None,
             usage: stored.usage,
-            messages: stored.messages,
+            messages: crate::agent_registry::delegation::model::settle_interrupted_runs(
+                stored.messages,
+            ),
             next_message_id: next_id,
             pending_permission: None,
             pending_plan: None,
@@ -322,6 +286,9 @@ impl AgentSessionState {
             opened_at_ms: stored.opened_at_ms,
             mcp: crate::host::SessionMcp::default(),
             mcp_changed: false,
+            delegation: crate::agent_registry::delegation::SessionDelegation::enabled(
+                stored.delegation.is_on(),
+            ),
         }
     }
 
@@ -484,6 +451,7 @@ impl AgentSessionState {
             },
             updated_at_secs: 0,
             opened_at_ms: self.opened_at_ms,
+            delegation: self.delegation.enabled.into(),
         }
     }
 
@@ -595,7 +563,7 @@ impl AgentSessionState {
         })))
     }
 
-    pub(super) fn ensure_streaming_assistant(&mut self) -> Option<&mut ChatMessage> {
+    pub(crate) fn ensure_streaming_assistant(&mut self) -> Option<&mut ChatMessage> {
         let needs_new = self
             .messages
             .last()

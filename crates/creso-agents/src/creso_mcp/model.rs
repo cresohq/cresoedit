@@ -85,6 +85,8 @@ pub struct CallerIdentity {
     pub project_root: PathBuf,
     /// Actual working directory of the calling session (may be a worktree).
     pub cwd: PathBuf,
+    /// Tool groups the session may call.
+    pub access: super::ToolAccess,
 }
 
 /// Repository identity and current branch resolved from `.git` metadata without spawning `git`.

@@ -415,3 +415,23 @@ fn handoff_changed_files_defaults_on_and_round_trips_off() -> Result<(), Box<dyn
     assert!(!loaded.handoff_changed_files);
     Ok(())
 }
+
+#[test]
+fn agent_delegation_stays_local_and_survives_a_reload() -> Result<(), Box<dyn Error>> {
+    let mut cfg = AppConfig::default();
+    cfg.agent_delegation.enabled = true;
+    let mut target = crate::agent_delegation::DelegationTarget::new("cursor", Some("work"));
+    target.roles = vec![String::from("review")];
+    cfg.agent_delegation.add_target(target);
+
+    let rendered = cfg.render_toml()?;
+    let dont_at = rendered
+        .find(DONT_SHARE_BANNER)
+        .ok_or("missing don't-share banner")?;
+    assert!(rendered[dont_at..].contains("agent_delegation"));
+    assert!(!cfg.render_shareable_toml()?.contains("agent_delegation"));
+
+    let loaded = save_and_reload(&cfg)?;
+    assert_eq!(loaded.agent_delegation, cfg.agent_delegation);
+    Ok(())
+}

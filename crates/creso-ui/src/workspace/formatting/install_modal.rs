@@ -51,6 +51,10 @@ pub(super) fn open_formatter_install(
         window,
         move |ws, _, event: &FormatterInstallEvent, window, cx| match event {
             FormatterInstallEvent::Cancel => ws.dismiss_modal(window, cx),
+            FormatterInstallEvent::InstallCancelled => {
+                ws.dismiss_modal(window, cx);
+                ws.set_info(format!("Cancelled the {tool} install"));
+            }
             FormatterInstallEvent::Installed => {
                 ws.dismiss_modal(window, cx);
                 ws.set_info(format!("Installed {tool}"));
@@ -73,6 +77,19 @@ pub(super) fn open_formatter_install(
         window,
         cx,
     );
+}
+
+/// Escape or a click outside during an install: stops the install first (the modal closes once
+/// the installer exited). `false` when no install runs and the modal may close now.
+pub(crate) fn cancel_formatter_install(ws: &CresoWorkspace, cx: &mut WorkspaceCx<'_>) -> bool {
+    let Some(ActiveModal::FormatterInstall { prompt, .. }) = &ws.modal.active else {
+        return false;
+    };
+    if !prompt.read(cx).is_installing() {
+        return false;
+    }
+    prompt.update(cx, FormatterInstall::cancel);
+    true
 }
 
 /// Stores "Don't show again" of the missing-formatter modal that is closing now (dismissed or

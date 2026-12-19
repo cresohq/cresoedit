@@ -41,6 +41,10 @@ pub struct SubagentInfo {
     /// State reported by the provider. `None` when only the launch call's status is known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub state: Option<SubagentState>,
+    /// The agent CresoEdit started for a delegated subtask (`Codex · Work · gpt-5`); `None` for
+    /// a provider's own subagents.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
 }
 
 impl SubagentInfo {
@@ -60,6 +64,9 @@ impl SubagentInfo {
         }
         if incoming.state.is_some() {
             self.state = incoming.state;
+        }
+        if incoming.agent.is_some() {
+            self.agent = incoming.agent;
         }
     }
 

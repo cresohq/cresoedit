@@ -13,6 +13,7 @@ mod chat_start;
 pub mod cli_cache;
 mod cli_detection;
 pub mod commands;
+pub mod delegation;
 pub mod desktop;
 mod ephemeral;
 pub mod events;
@@ -59,9 +60,8 @@ pub use snapshot::{build_workspace_snapshot, hash_workspace_remote_state};
 pub use turn_activity::TurnActivity;
 pub use unattended::{TurnEnd, UnattendedChat};
 
-/// Maximum number of queued agent events processed in a single UI-thread turn before yielding
-/// back to the native event loop so scrolling, dragging, and typing remain responsive under heavy
-/// multi-window streaming bursts.
+/// Most queued agent events handled per UI-thread turn before yielding to the event loop, so
+/// scrolling, dragging, and typing stay responsive under heavy multi-window streaming bursts.
 const AGENT_EVENT_BATCH_LIMIT: usize = 64;
 
 /// Brief yield pause inserted between consecutive full event batches so input events and display

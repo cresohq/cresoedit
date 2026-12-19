@@ -31,6 +31,7 @@ pub use chat_store::{
     ArchivedChat, ChatStorePersistSnapshot, MAX_CHAT_TITLE_CHARS, SearchMessage, StoredChat,
     StoredPromptQueue, WorkspaceChatStore, clamp_chat_title,
 };
+pub use creso_mcp::delegation::ChatDelegation;
 
 pub use chat_search::{ChatMatch, ChatSearchQuery, Snippet, search_chat};
 pub use cli_manager::{

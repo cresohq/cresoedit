@@ -89,7 +89,7 @@ The same `./scripts/perf-check.sh` run ends with `crates/creso-extensions/tests/
 
 | Measurement | What it does |
 | --- | --- |
-| `keystroke_median`, `keystroke_p95` | 300 cell edits in a CSV `text_buffer` editor: commit the edit, receive the transaction, apply it to the host text and sync the change back. The median and the 95th percentile of the whole round trip |
+| `keystroke_median`, `keystroke_p95` | Cell edits in a CSV `text_buffer` editor: commit the edit, receive the transaction, apply it to the host text and sync the change back. After 30 warmup edits, 5 rounds of 300; the lowest median and the lowest 95th percentile of the whole round trip across the rounds (a scheduler hiccup on a busy machine slows a few consecutive edits and so only one round, while a slower code path shows in every round) |
 | `text_transaction_4mib` | A paste over a block that returns a transaction of more than 4 MiB |
 | `columns_256_page` | One page of 64 rows with 256 columns |
 | `hex_open`, `hex_jump_to_end`, `hex_scroll_100_pages` | Open a sparse 8 GiB file in the Hex Editor, go to its last byte, then read 100 pages of 64 rows |

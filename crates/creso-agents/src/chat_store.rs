@@ -1,11 +1,8 @@
 //! Workspace-scoped active chat persistence and a metadata-only archive index.
 //!
-//! Active chats and archived chats are stored in separate files so live streaming checkpoints and
-//! active chat updates only clone, serialize, and write the handful of active chats without
-//! rewriting megabytes of unchanged archived conversations.
-//!
-//! Existing split and combined archives are migrated to independently readable transcripts.
-//! Chats of providers this build does not know are kept on disk unchanged (see `foreign`).
+//! Active and archived chats live in separate files, so live checkpoints only write the few
+//! active chats. Older archives are migrated to readable transcripts; chats of providers this
+//! build does not know are kept on disk unchanged (see `foreign`).
 
 mod archive;
 mod foreign;
@@ -119,6 +116,9 @@ pub struct StoredChat {
     /// 0 for chats saved before this was recorded.
     #[serde(default)]
     pub opened_at_ms: u64,
+    /// Whether the user let this chat's agent delegate subtasks to other agents.
+    #[serde(default, skip_serializing_if = "crate::ChatDelegation::is_off")]
+    pub delegation: crate::ChatDelegation,
 }
 
 impl StoredChat {

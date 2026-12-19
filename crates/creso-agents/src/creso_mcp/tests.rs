@@ -151,6 +151,7 @@ fn token_store_verifies_revokes_disables_and_redacts() -> Result<(), Box<dyn Err
         chat_id: String::from("claude-1"),
         project_root: PathBuf::from("/repo"),
         cwd: PathBuf::from("/repo"),
+        access: super::ToolAccess::INSPECT,
     };
     let token = store.register(caller.clone())?;
     assert_eq!(token.len(), 64);
@@ -170,6 +171,8 @@ fn token_store_verifies_revokes_disables_and_redacts() -> Result<(), Box<dyn Err
         Path::new("/Applications/CresoEdit.app/Contents/MacOS/cresoedit"),
         Path::new("/tmp/creso-mcp/mcp.sock"),
         &token,
+        super::ToolAccess::INSPECT,
+        900,
     );
     let debug = format!("{server:?}");
     assert!(!debug.contains(&token));
@@ -193,6 +196,7 @@ fn token_store_verifies_revokes_disables_and_redacts() -> Result<(), Box<dyn Err
         chat_id: String::from("claude-2"),
         project_root: PathBuf::from("/repo"),
         cwd: PathBuf::from("/repo"),
+        access: super::ToolAccess::INSPECT,
     })?;
     store.disable_and_clear();
     assert_eq!(store.verify(&token2), TokenCheck::Disabled);
@@ -208,6 +212,7 @@ fn unix_socket_server_round_trips_and_handles_stop_cleanly() -> Result<(), Box<d
         chat_id: String::from("codex-1"),
         project_root: PathBuf::from("/repo"),
         cwd: PathBuf::from("/repo"),
+        access: super::ToolAccess::INSPECT,
     };
     let token = tokens.register(caller)?;
 
@@ -227,6 +232,11 @@ fn unix_socket_server_round_trips_and_handles_stop_cleanly() -> Result<(), Box<d
     let rejected = call_socket(&socket, "stale-token", TOOL_LIST_ACTIVE_AGENTS, &json!({}));
     assert!(rejected.is_error());
     assert!(rejected.text().contains("token"));
+
+    // A token without the delegation grant cannot start a delegated run.
+    let refused = call_socket(&socket, &token, "delegate_task", &json!({ "task": "x" }));
+    assert!(refused.is_error());
+    assert!(refused.text().contains("not available"));
 
     server.stop();
     let after_stop = call_socket(&socket, &token, TOOL_LIST_ACTIVE_AGENTS, &json!({}));
@@ -400,6 +410,7 @@ fn filters_repo_archived_ephemeral_and_two_hour_inactivity() -> Result<(), Box<d
         chat_id: String::from("self-1"),
         project_root: main_repo.clone(),
         cwd: main_repo,
+        access: super::ToolAccess::INSPECT,
     };
     let output = filter_and_format_agents(&agents, &caller, now);
     let ids: Vec<&str> = output
@@ -567,6 +578,7 @@ fn caps_diagnostics_and_edited_files_safely() {
         chat_id: String::from("c-1"),
         project_root: PathBuf::from("/nonexistent-repo"),
         cwd: PathBuf::from("/nonexistent-repo"),
+        access: super::ToolAccess::INSPECT,
     };
     let res = filter_and_format_agents(&[big_agent], &caller, 1_765_880_000);
     assert_eq!(

@@ -74,6 +74,35 @@ impl CresoWorkspace {
         }
         cx.notify();
     }
+
+    /// Turns delegation to other agents on or off for one chat.
+    pub(crate) fn set_agent_chat_delegation(
+        &mut self,
+        local_id: LocalSessionId,
+        enabled: bool,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let cwd = self.bound_agent_cwd(cx);
+        AgentRegistry::set_chat_delegation(&cwd, local_id, enabled, cx);
+        self.set_info(if enabled {
+            "Delegation: On for this chat (applies from the next message)"
+        } else {
+            "Delegation: Off for this chat"
+        });
+        cx.notify();
+    }
+
+    /// Stops the delegated subagent shown by block `launch_call_id`.
+    pub(crate) fn stop_delegated_subagent(
+        &self,
+        local_id: LocalSessionId,
+        launch_call_id: &str,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let cwd = self.bound_agent_cwd(cx);
+        AgentRegistry::stop_delegation(&cwd, local_id, launch_call_id, cx);
+        cx.notify();
+    }
 }
 
 #[cfg(test)]
