@@ -29,3 +29,7 @@ appcast.xml
 
 # Lockfiles produced when testing patched vendor crates on their own
 vendor/*/Cargo.lock
+
+# Python bytecode caches (scripts run by check.sh)
+__pycache__/
+*.pyc
