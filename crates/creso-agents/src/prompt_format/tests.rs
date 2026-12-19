@@ -327,7 +327,7 @@ fn history_handoff_keeps_inline_attachments_in_the_current_prompt() {
         inline_range: Some((start, start + "TOKEN".len())),
     }];
 
-    let combined = format_history_handoff([&previous], prompt, &mut attachments);
+    let combined = format_history_handoff([&previous], prompt, &[], &mut attachments);
     let formatted = format_prompt_with_attachments(&combined, &attachments);
     assert!(formatted.contains("### User\nPrevious request"));
     assert!(formatted.ends_with("### User\nÄndere `src/main.rs` bitte"));

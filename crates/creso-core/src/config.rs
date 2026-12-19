@@ -230,6 +230,8 @@ pub struct AppConfig {
     pub planned_messages_enabled: bool,
     /// Whether ordinary agent chats automatically send `continue` after a usage limit resets.
     pub continue_after_usage_limit: bool,
+    /// Whether a chat handed to a new agent session lists the files it already changed.
+    pub handoff_changed_files: bool,
     /// Whether Routines (prompts an agent runs on a schedule) are on.
     pub routines_enabled: bool,
     /// Whether CresoEdit exposes its built-in read-only MCP server to started agent chats.
@@ -395,6 +397,7 @@ impl Default for AppConfig {
             agent_input_font_size: DEFAULT_FONT_SIZE,
             planned_messages_enabled: true,
             continue_after_usage_limit: true,
+            handoff_changed_files: true,
             routines_enabled: true,
             cresoedit_mcp_server: true,
             agent_file_mentions: true,

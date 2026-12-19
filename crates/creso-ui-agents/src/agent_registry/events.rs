@@ -16,6 +16,7 @@ use super::desktop::DesktopUpdateBatch;
 use super::ephemeral::{EphemeralFailure, EphemeralResult};
 use super::queue_policy::{QueueAction, queue_action};
 use super::turn_activity::{TurnActivity, edit_claim};
+use crate::agent_panel::state::handoff_files::HandoffFiles;
 use crate::agent_panel::{Effect, TurnOutcome, event_session_id, reduce_agent_event};
 use crate::host::{AgentHost, QueueEdit};
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
@@ -557,7 +558,11 @@ impl AgentRegistry {
         let next_item = cx.update_global::<Self, _>(|reg, _| {
             let rt = reg.workspaces.get_mut(canonical_cwd)?;
             let s = rt.session_mut(local_id)?;
-            if s.run_state.is_busy() || !s.hub_connected || s.rewinding {
+            if s.run_state.is_busy()
+                || !s.hub_connected
+                || s.rewinding
+                || s.handoff_files == HandoffFiles::Collecting
+            {
                 return None;
             }
             let Some(item) = s.next_queued_prompt().cloned() else {
@@ -575,6 +580,9 @@ impl AgentRegistry {
             return;
         }
 
+        if Self::start_handoff_files(canonical_cwd, local_id, &item.attachments, cx) {
+            return;
+        }
         Self::with_session_mut(canonical_cwd, local_id, false, cx, |s| s.send_now = None);
         if Self::dispatch_prompt_now(canonical_cwd, local_id, &item.text, &item.attachments, cx) {
             cx.update_global::<Self, _>(|reg, cx| {

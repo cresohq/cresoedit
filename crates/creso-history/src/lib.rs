@@ -12,6 +12,7 @@
 mod attribution;
 mod baseline;
 mod blobs;
+mod chat_changes;
 mod compact;
 mod error;
 mod fsutil;
@@ -23,6 +24,7 @@ mod revert;
 mod store;
 mod timeline;
 
+pub use chat_changes::ChatFileChange;
 pub use error::HistoryError;
 pub use model::{Owner, TimelineEntry, TurnRef, VersionSource};
 pub use patch::unified_patch;

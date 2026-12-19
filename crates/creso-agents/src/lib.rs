@@ -71,7 +71,7 @@ pub use oneshot::{
     CODEX_FAST_MODEL, oneshot_low_effort_config, oneshot_model_choice, pick_fast_oneshot_model,
 };
 pub use profiles::{AgentProfilesConfig, ChatProfile, ChatStartOptions, WorkspaceAgentPrefs};
-pub use prompt_format::format_history_handoff;
+pub use prompt_format::{HANDOFF_CHANGED_FILES_LIMIT, HandoffFileChange, format_history_handoff};
 pub use quota::QuotaProbeSpec;
 pub use rewind::{CodexCheckpoint, RewindConflict, RewindPlan, RewindResult};
 pub use workspace_trust::{is_workspace_trust_error, trust_workspace};

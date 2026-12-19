@@ -10,6 +10,7 @@ mod environments;
 mod extensions;
 mod files;
 mod font;
+mod handoff_files;
 mod icons;
 mod keybindings;
 mod language_tools;

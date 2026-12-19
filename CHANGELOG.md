@@ -14,6 +14,7 @@ announcement start with these bullets.
 - Add your own MCP servers for agent chats under Settings → Agents → MCP servers: a name, a command (like `npx @modelcontextprotocol/server-postgres`), arguments, and environment variables, for all projects or just one. Secret variables are stored outside `config.toml` and never shown in logs or chats. New chats get the enabled servers together with those from extensions; a server named like an extension's server replaces it.
 - Right-clicking a changed file in the Git panel now offers **Copy Path**, **Copy Relative Path**, and **Reveal in Finder** (**Show in File Manager** on Linux), like the Explorer; with several files selected, the copy items copy one path per line. Editor tabs get **Reveal in Finder** next to their copy items.
 - Creso Pilot deletes the issue branch on the remote after merging it into the base branch, so merged `pilot/…` branches no longer pile up. Turn it off with **Delete remote branch after merge** in the Pilot settings.
+- When a chat continues in a new agent session (after switching the provider or account, or when the agent could not resume the earlier conversation), the new agent now also learns which files the chat already changed, with lines added and removed and the turn that changed them, so it builds on that work instead of redoing or undoing it. The list comes from Local History; changes no agent claimed show as "unknown source". Turn it off with **Tell the new agent which files were already changed** in Settings → Agents.
 
 ### Fixes
 

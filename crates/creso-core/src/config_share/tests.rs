@@ -40,6 +40,7 @@ fn render_toml_keeps_share_block_before_dont_share() -> Result<(), Box<dyn Error
     let local = &rendered[dont_at..];
     assert!(share.contains("creso-abyssal"));
     assert!(share.contains("routines_enabled = true"));
+    assert!(share.contains("handoff_changed_files = true"));
     assert!(share.contains("extension_editor_recovery = true"));
     assert!(share.contains("git = {") || share.contains("git={"));
     assert!(share.contains("status_bar = {") || share.contains("status_bar={"));
@@ -69,6 +70,7 @@ fn render_toml_keeps_share_block_before_dont_share() -> Result<(), Box<dyn Error
     assert_eq!(loaded.git, cfg.git);
     assert_eq!(loaded.status_bar, cfg.status_bar);
     assert!(loaded.routines_enabled);
+    assert!(loaded.handoff_changed_files);
     assert!(loaded.onboarding_completed);
     Ok(())
 }
@@ -399,4 +401,17 @@ fn is_empty_collection(value: &toml::Value) -> bool {
         toml::Value::Table(table) => table.is_empty(),
         _ => false,
     }
+}
+
+#[test]
+fn handoff_changed_files_defaults_on_and_round_trips_off() -> Result<(), Box<dyn Error>> {
+    let missing: AppConfig = toml::from_str("")?;
+    assert!(missing.handoff_changed_files);
+    let cfg = AppConfig {
+        handoff_changed_files: false,
+        ..AppConfig::default()
+    };
+    let loaded: AppConfig = toml::from_str(&cfg.render_toml()?)?;
+    assert!(!loaded.handoff_changed_files);
+    Ok(())
 }
