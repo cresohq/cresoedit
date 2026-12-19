@@ -6,6 +6,10 @@ bullets on what users will notice most, above the detailed entries (after an
 optional note from the maintainer). The GitHub release notes and the release
 announcement start with these bullets.
 
+## Unreleased
+
+- Creso Pilot's default workflow now asks you to test only what the agent couldn't verify itself.
+
 ## 3.6.0
 
 ### Note from the maintainer

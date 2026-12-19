@@ -55,8 +55,7 @@ pub enum ManualTestOp {
     },
 }
 
-const HEADER: &str =
-    "# Manual tests\n\nWritten by Creso Pilot after each issue. Tick `[x]` once tested.\n";
+const HEADER: &str = "# Manual tests\n\nChecks that still need a person. Tick `[x]` once tested.\n";
 
 impl ManualTestList {
     /// Parses the Markdown file.
