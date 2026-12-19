@@ -103,6 +103,10 @@ pub struct StoredChat {
     /// CLI session was recreated under a different provider or account.
     #[serde(default)]
     pub needs_history_handoff: bool,
+    /// When the wake-up was due (UNIX seconds) that the user cancelled and the agent was not
+    /// told about yet; its next prompt says so.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cancelled_wakeup_secs: Option<u64>,
     /// Prompts still waiting in this chat's send queue.
     #[serde(default, skip_serializing_if = "StoredPromptQueue::is_empty")]
     pub queue: StoredPromptQueue,
