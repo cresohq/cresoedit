@@ -24,13 +24,20 @@ pub(crate) const SAMPLE_BYTES: usize = 8 * 1024;
 
 /// True only if no suffix can turn this sample into text under automatic detection.
 /// A split UTF-8 sequence or UTF-16 surrogate pair needs the rest of the file.
+/// Holds for [`OpenEncoding::Detect`] and [`OpenEncoding::Prefer`] alike.
 pub(crate) fn binary_prefix(bytes: &[u8]) -> bool {
-    bytes.len() == SAMPLE_BYTES
-        && !bytes.starts_with(UTF16_LE_BOM)
-        && !bytes.starts_with(UTF16_BE_BOM)
-        && std::str::from_utf8(bytes).is_err_and(|error| error.error_len().is_some())
-        && guess_utf16(bytes).is_none()
-        && looks_binary(bytes)
+    if bytes.len() != SAMPLE_BYTES
+        || bytes.starts_with(UTF16_LE_BOM)
+        || bytes.starts_with(UTF16_BE_BOM)
+        || guess_utf16(bytes).is_some()
+    {
+        return false;
+    }
+    match std::str::from_utf8(bytes) {
+        Err(error) if error.error_len().is_some() => looks_binary(bytes),
+        // Valid so far: any rest keeps it binary, as UTF-8 or (null bytes) as Windows-1252.
+        _ => !bytes.starts_with(UTF8_BOM) && mostly_nul(bytes),
+    }
 }
 
 /// The encoding a text file is read and written in.
@@ -151,8 +158,9 @@ impl TextEncoding {
     /// Detects the encoding of a file's bytes and decodes them.
     ///
     /// A byte order mark decides; otherwise valid UTF-8 is UTF-8 (unless it is clearly UTF-16
-    /// with ASCII text, which is valid UTF-8 too); otherwise UTF-16 when the bytes clearly look
-    /// like it; otherwise the file is Windows-1252 unless it looks binary.
+    /// with ASCII text, which is valid UTF-8 too, or mostly null bytes like a zero-filled or
+    /// sparse binary); otherwise UTF-16 when the bytes clearly look like it; otherwise the file
+    /// is Windows-1252 unless it looks binary.
     ///
     /// # Errors
     ///
@@ -172,6 +180,11 @@ impl TextEncoding {
                     && let Some(decoded) = decode_guessed_utf16(text.as_bytes())
                 {
                     return Ok(decoded);
+                }
+                // The sample alone decides for a large file's prefix ([`binary_prefix`]); the
+                // whole file catches a text header followed by zeros.
+                if mostly_nul(sample) || mostly_nul(text.as_bytes()) {
+                    return Err(DecodeError::Binary);
                 }
                 Ok(DecodedText::new(text, Self::Utf8))
             }
@@ -559,6 +572,15 @@ fn decode_single_byte(
         return Err(DecodeError::Binary);
     }
     Ok(DecodedText::new(code_page.decode(bytes), encoding))
+}
+
+/// Null bytes are valid UTF-8, but text that is not UTF-16 has at most a few. More than a quarter
+/// of the bytes marks a zero-filled or sparse binary file.
+fn mostly_nul(bytes: &[u8]) -> bool {
+    let nuls = bytes
+        .iter()
+        .fold(0_usize, |count, &byte| count + usize::from(byte == 0));
+    nuls.saturating_mul(4) > bytes.len()
 }
 
 /// Binary data has null bytes, or many control characters that text does not use.

@@ -12,7 +12,8 @@ pub(super) fn read_local(path: &Path, encoding: OpenEncoding) -> Result<Vec<u8>,
     let mut file = std::fs::File::open(path)?;
     let size = file.metadata()?.len();
     let mut bytes = Vec::new();
-    if size > 1024 * 1024 && matches!(encoding, OpenEncoding::Detect) {
+    // An exact encoding is the user's explicit choice: it reads the whole file either way.
+    if size > 1024 * 1024 && !matches!(encoding, OpenEncoding::Exact(_)) {
         file.by_ref()
             .take(crate::encoding::SAMPLE_BYTES as u64)
             .read_to_end(&mut bytes)?;

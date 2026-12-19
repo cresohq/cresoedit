@@ -24,7 +24,7 @@ Tree-sitter language packs add syntax highlighting to open files as soon as you 
 | **Color Picker** | Ships with CresoEdit: edit color literals in your code (`⌘⇧C` on a color). Limit it to some file types with `color_picker_extensions`. |
 | **PDF Viewer** | Opens PDFs in a tab: zoom, search, copy text, highlight, and rotate, delete, or reorder pages. |
 | **Creso Tables** | CSV and TSV files in an editable grid with sorting, filters, and search, and Excel workbooks (`.xlsx`, `.xlsm`) with sheets, formatting, and formulas. |
-| **Hex Editor** | Binary files with offsets, hex bytes, and text side by side; overwrite or insert bytes, search, and jump to an offset. Huge files open at once. |
+| **Hex Editor** | Binary files with offsets, hex bytes, and text side by side; overwrite or insert bytes, search, and jump to an offset. Huge files open at once. Files that are mostly null bytes, such as zero-filled or sparse images, count as binary and open here instead of as text. |
 | **Image Editor** | Crop, rotate, flip, annotate, resize, and compress images. |
 | **GitHub Stars** | The star count of the project's GitHub repository in the status bar (through `gh`). |
 | **Joplin** | Connects to the Web Clipper service of Joplin Desktop. |
