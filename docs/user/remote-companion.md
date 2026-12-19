@@ -5,7 +5,7 @@ The Remote Companion lets you follow and answer your agent chats from your phone
 ## What you can do from the phone
 
 - See every open project with live working and approval badges, and switch between them.
-- Follow chats live (replies, thinking, tool calls, plans), send messages, attach or paste images, and cancel a turn.
+- Follow chats live (replies, thinking, tool calls, plans), send messages, attach or paste images, and cancel a turn. Messages show when they were sent; the **Message Times** switch in the app's menu hides them.
 - Approve or reject tool permissions and plans (turn off with **Allow remote approvals**).
 - Start new chats (provider, account, model), switch model, reasoning effort, or mode, and archive or restore chats.
 - Plan a message for later with **Plan for later** above the keyboard.

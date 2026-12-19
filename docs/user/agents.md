@@ -86,3 +86,4 @@ Delegated runs work in the same folder with the chat's approval mode, ask for pe
 - **Pull request reviews** and **Fix and merge with agent** (see the `git-and-github` topic).
 - **Creso Pilot** turns GitHub issues into pull requests (see the `creso-pilot` topic); **Routines** run prompts on a schedule (see the `routines-and-tasks` topic).
 - **Archive** finished chats; archived chats can be searched and restored.
+- **Message times** next to each message's author: only the time for today, otherwise **Yesterday** or the date. Turn them off under **Settings → Agents → Chat → Message times** (`agent_message_times`). Messages saved before this feature have no time.

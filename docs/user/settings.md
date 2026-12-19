@@ -212,6 +212,7 @@ These are set in the Git panel's **More Actions** (`···`) menu.
 | `agent_input_font_size` | `14.0` | **Chat input font size** of the message box, 10–28. |
 | `agent_tooltip_title_chars` | `64` | **Chat tooltip length**: characters of a chat title in tab tooltips, 16–256. |
 | `agent_chat_tabs_compact` | `false` | **Chat tabs**: one row that scrolls sideways (`true`) instead of wrapping onto several lines. |
+| `agent_message_times` | `true` | **Message times**: chat messages show when they were sent next to the author (only the time for today, otherwise **Yesterday** or the date), using the clock format below. |
 | `clock_format` | `"system"` | **Clock format** of times of day: `"system"`, `"twelve_hour"`, or `"twenty_four_hour"`. |
 | `agent_file_mentions` | `true` | **File menu on @**: typing `@` in the message box opens a menu of project files and folders. |
 
