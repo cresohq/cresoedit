@@ -116,6 +116,7 @@ impl CresoWorkspace {
             if window.is_window_active() {
                 this.sync_window_session(window, cx);
             } else {
+                this.autosave_on_deactivation(window, cx);
                 this.save_window_session(window, cx);
             }
         });

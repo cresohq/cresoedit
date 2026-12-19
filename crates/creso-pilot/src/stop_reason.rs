@@ -78,7 +78,7 @@ pub struct OtherPlatformIssue {
 /// Why a provider could not be started.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProviderBlock {
-    /// Turned off in Settings → Agents.
+    /// Turned off in Settings → Providers.
     Disabled,
     /// The CLI is not installed.
     NotInstalled,
@@ -90,7 +90,7 @@ impl ProviderBlock {
     /// Short label, e.g. "CLI not installed".
     pub const fn label(self) -> &'static str {
         match self {
-            Self::Disabled => "turned off in Settings → Agents",
+            Self::Disabled => "turned off in Settings → Providers",
             Self::NotInstalled => "CLI not installed",
             Self::Failed(kind) => kind.label(),
         }

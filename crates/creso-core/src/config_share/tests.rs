@@ -7,9 +7,25 @@ use super::{DONT_SHARE_BANNER, SHARE_BANNER};
 use crate::{AppConfig, GitProfile, SCHEMA_VERSION};
 
 #[test]
+fn autosave_timing_is_independent_of_the_switch() -> Result<(), Box<dyn Error>> {
+    use crate::AutosaveTiming;
+    let mut config: AppConfig = toml::from_str("autosave = false")?;
+    assert_eq!(config.autosave_timing, AutosaveTiming::Immediate);
+    for mode in [AutosaveTiming::AfterDelay, AutosaveTiming::FocusLoss] {
+        config.autosave_timing = mode;
+        let loaded: AppConfig = toml::from_str(&config.render_shareable_toml()?)?;
+        assert_eq!(loaded.autosave_timing, mode);
+        assert!(!loaded.autosave);
+    }
+    Ok(())
+}
+
+#[test]
 fn render_toml_keeps_share_block_before_dont_share() -> Result<(), Box<dyn Error>> {
+    assert!(!AppConfig::default().indent_with_tabs);
     assert!(!AppConfig::default().extension_editor_recovery);
     let mut cfg = AppConfig {
+        indent_with_tabs: true,
         extension_editor_recovery: true,
         theme_id: "creso-abyssal".into(),
         font_size: 12.0,
@@ -42,6 +58,7 @@ fn render_toml_keeps_share_block_before_dont_share() -> Result<(), Box<dyn Error
     assert!(share.contains("routines_enabled = true"));
     assert!(share.contains("handoff_changed_files = true"));
     assert!(share.contains("extension_editor_recovery = true"));
+    assert!(share.contains("indent_with_tabs = true"));
     assert!(share.contains("git = {") || share.contains("git={"));
     assert!(share.contains("status_bar = {") || share.contains("status_bar={"));
     assert!(share.contains("jira"));
@@ -61,6 +78,7 @@ fn render_toml_keeps_share_block_before_dont_share() -> Result<(), Box<dyn Error
     assert_eq!(loaded.schema_version, SCHEMA_VERSION);
     assert_eq!(loaded.theme_id, cfg.theme_id);
     assert!(loaded.extension_editor_recovery);
+    assert!(loaded.indent_with_tabs);
     assert!((loaded.font_size - cfg.font_size).abs() < f32::EPSILON);
     assert!((loaded.sidebar_width - cfg.sidebar_width).abs() < f32::EPSILON);
     assert!((loaded.ui_scale - cfg.ui_scale).abs() < f32::EPSILON);
@@ -413,6 +431,19 @@ fn handoff_changed_files_defaults_on_and_round_trips_off() -> Result<(), Box<dyn
     };
     let loaded: AppConfig = toml::from_str(&cfg.render_toml()?)?;
     assert!(!loaded.handoff_changed_files);
+    Ok(())
+}
+
+#[test]
+fn agent_message_times_default_on_and_round_trip_off() -> Result<(), Box<dyn Error>> {
+    let missing: AppConfig = toml::from_str("")?;
+    assert!(missing.agent_message_times);
+    let cfg = AppConfig {
+        agent_message_times: false,
+        ..AppConfig::default()
+    };
+    let loaded: AppConfig = toml::from_str(&cfg.render_toml()?)?;
+    assert!(!loaded.agent_message_times);
     Ok(())
 }
 

@@ -216,6 +216,10 @@ impl CresoWorkspace {
             state,
             window,
             move |this, editor_state, event: &InputEvent, window, cx| {
+                if matches!(event, InputEvent::Blur) {
+                    this.autosave_on_blur(doc_id, window, cx);
+                    return;
+                }
                 if !matches!(event, InputEvent::Change) {
                     return;
                 }

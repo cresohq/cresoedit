@@ -25,7 +25,11 @@ pub(super) fn extension_sections(
     let mut sections: Vec<(String, Div)> = Vec::new();
     for (offset, shortcut) in shortcuts.iter().enumerate() {
         let keys = shortcut.effective_keys(&ws.config.keybindings);
-        if !query.is_empty()
+        if settings.shortcut_lookup.active() {
+            if !settings.shortcut_lookup.matches(&keys, style) {
+                continue;
+            }
+        } else if !query.is_empty()
             && !entry_matches(
                 &[
                     &shortcut.label,

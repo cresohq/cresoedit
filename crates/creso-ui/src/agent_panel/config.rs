@@ -8,6 +8,8 @@ pub(super) struct AgentPanelConfig {
     /// Whether the Routines entry shows in the fullscreen rail.
     pub(super) routines: RoutinesEntry,
     pub(super) file_mentions: FileMentions,
+    /// Whether message headers show the time each message was sent.
+    pub(super) message_times: MessageTimes,
     pub(super) speech_model: String,
     /// The dictation engine in use on this platform, not the stored choice.
     pub(super) speech_engine: SpeechEngine,
@@ -43,6 +45,19 @@ pub(super) enum UndoChanges {
     Available,
     /// Local History is turned off, so nothing is recorded to undo.
     HistoryOff,
+}
+
+/// Whether message headers show when each message was sent (the Message times setting).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum MessageTimes {
+    Shown,
+    Hidden,
+}
+
+impl MessageTimes {
+    pub(super) const fn is_shown(self) -> bool {
+        matches!(self, Self::Shown)
+    }
 }
 
 /// Whether the fullscreen rail lists Routines (the Routines setting).
@@ -103,6 +118,11 @@ impl From<&AppConfig> for AgentPanelConfig {
             } else {
                 FileMentions::PlainText
             },
+            message_times: if config.agent_message_times {
+                MessageTimes::Shown
+            } else {
+                MessageTimes::Hidden
+            },
             speech_model: config.speech_model.clone(),
             speech_engine: config.dictation_engine(),
             input_font_size: config.agent_input_font_size * config.ui_scale,
@@ -155,6 +175,9 @@ mod tests {
         assert!(!AgentPanelConfig::from(&config).routines.is_shown());
         config.agent_file_mentions = false;
         assert!(!AgentPanelConfig::from(&config).file_mentions.opens_menu());
+        assert!(AgentPanelConfig::from(&config).message_times.is_shown());
+        config.agent_message_times = false;
+        assert!(!AgentPanelConfig::from(&config).message_times.is_shown());
         config.local_history.enabled = false;
         assert_eq!(
             AgentPanelConfig::from(&config).undo_changes,

@@ -247,7 +247,7 @@ impl CresoWorkspace {
         }
         if !self.agent_state(cx).profiles.is_provider_enabled(provider) {
             self.set_error(format!(
-                "{} is disabled — enable it in Settings → Agents.",
+                "{} is disabled — enable it in Settings → Providers.",
                 provider.display_name()
             ));
             cx.notify();
@@ -276,7 +276,7 @@ impl CresoWorkspace {
 
         let Some(binary) = self.resolve_provider_binary(provider, cx) else {
             self.set_error(format!(
-                "{} CLI is not installed yet — install it in Settings → Agents.",
+                "{} CLI is not installed yet — install it in Settings → Providers.",
                 provider.display_name()
             ));
             cx.notify();
@@ -372,7 +372,7 @@ impl CresoWorkspace {
                 }
                 Ok(false) => {
                     super::api_key_choice::StoredApiKeyStatus::record(false, cx);
-                    ws.set_error("No API key is stored. Set one in Settings → Agents.");
+                    ws.set_error("No API key is stored. Set one in Settings → Providers.");
                     cx.notify();
                 }
                 Err(err) => {

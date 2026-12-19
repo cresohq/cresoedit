@@ -106,7 +106,7 @@ impl AgentRegistry {
         let profiles = cx.global::<SharedAgentProfiles>().config.clone();
         if !profiles.is_provider_enabled(provider) {
             return Err(format!(
-                "{} is disabled in Settings → Agents.",
+                "{} is disabled in Settings → Providers.",
                 provider.display_name()
             ));
         }
@@ -259,7 +259,7 @@ impl AgentRegistry {
             .is_some_and(|p| p.config.is_provider_enabled(provider));
         if !enabled {
             return Err(format!(
-                "{} is disabled in Settings → Agents.",
+                "{} is disabled in Settings → Providers.",
                 provider.display_name()
             ));
         }

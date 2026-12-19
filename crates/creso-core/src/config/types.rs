@@ -2,6 +2,19 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+/// When to write edits to existing documents while autosave is enabled.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AutosaveTiming {
+    /// Save immediately after edits.
+    #[default]
+    Immediate,
+    /// Wait until editing has paused for one second.
+    AfterDelay,
+    /// Save when the editor or its window loses focus.
+    FocusLoss,
+}
+
 /// Side of the main workspace where the sidebar panel is docked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]

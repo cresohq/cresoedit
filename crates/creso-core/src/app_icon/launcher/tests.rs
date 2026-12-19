@@ -1,4 +1,6 @@
-use super::{LauncherDirs, LauncherIcon, ORIGINAL_ICON_KEY, OVERRIDE_KEY, apply, set_icon};
+use super::{
+    LauncherDirs, LauncherIcon, LauncherRequests, ORIGINAL_ICON_KEY, OVERRIDE_KEY, apply, set_icon,
+};
 use std::error::Error;
 use std::fs;
 use std::path::Path;
@@ -319,5 +321,40 @@ fn new_copy_is_world_readable() -> Result<(), Box<dyn Error>> {
     let image = png()?;
     assert_eq!(apply("cresoedit", custom(&image), &dirs)?, 1);
     assert_eq!(fs::metadata(&entry)?.permissions().mode() & 0o777, 0o644);
+    Ok(())
+}
+
+#[test]
+fn older_request_that_runs_last_does_not_win() -> Result<(), Box<dyn Error>> {
+    let root = tempfile::tempdir()?;
+    let dirs = dirs(root.path());
+    let apps = dirs.data_home.join("applications");
+    fs::create_dir_all(&apps)?;
+    let entry = apps.join("cresoedit.desktop");
+    fs::write(&entry, ENTRY)?;
+    let image = png()?;
+    let forest = LauncherIcon::Custom {
+        id: "creso-forest",
+        image: &image,
+    };
+    let legacy = LauncherIcon::Custom {
+        id: "legacy",
+        image: &image,
+    };
+
+    let requests = LauncherRequests::new();
+    let older = requests.next();
+    let newer = requests.next();
+    assert!(!requests.is_latest(older));
+    assert!(requests.is_latest(newer));
+    // The newer pick finishes first, then the older worker resumes.
+    assert_eq!(requests.apply(newer, "cresoedit", forest, &dirs)?, Some(1));
+    assert_eq!(requests.apply(older, "cresoedit", legacy, &dirs)?, None);
+
+    let forest_png = dirs.icon_dir.join("creso-forest.png");
+    assert!(forest_png.is_file(), "the newer icon stays saved");
+    assert!(!dirs.icon_dir.join("legacy.png").exists());
+    let text = fs::read_to_string(&entry)?;
+    assert!(text.contains(&format!("Icon={}\n", forest_png.display())));
     Ok(())
 }

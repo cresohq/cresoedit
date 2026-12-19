@@ -13,7 +13,8 @@
 use std::fs;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, MutexGuard};
 
 /// Key that keeps the desktop entry's own `Icon=` value while CresoEdit's icon is shown.
 pub const ORIGINAL_ICON_KEY: &str = "X-CresoEdit-Original-Icon";
@@ -79,17 +80,77 @@ pub enum LauncherIcon<'a> {
     },
 }
 
+/// Serializes every write to the launcher entries.
+static RUNNING: Mutex<()> = Mutex::new(());
+
+fn lock_running() -> io::Result<MutexGuard<'static, ()>> {
+    RUNNING
+        .lock()
+        .map_err(|_| io::Error::other("launcher icon lock poisoned"))
+}
+
 /// Points the desktop entries of `app_id` at `icon`. Returns how many entries changed.
 ///
-/// Calls run one at a time, so quickly repeated picks cannot interleave their writes.
+/// Calls run one at a time, so quickly repeated picks cannot interleave their writes. To make
+/// sure the newest of several picks wins, number them with [`LauncherRequests`] instead.
 ///
 /// # Errors
 /// Fails when the image cannot be decoded or a file cannot be read or written.
 pub fn apply(app_id: &str, icon: LauncherIcon<'_>, dirs: &LauncherDirs) -> io::Result<usize> {
-    static RUNNING: Mutex<()> = Mutex::new(());
-    let _running = RUNNING
-        .lock()
-        .map_err(|_| io::Error::other("launcher icon lock poisoned"))?;
+    let _running = lock_running()?;
+    install_icon(app_id, icon, dirs)
+}
+
+/// Numbers launcher icon requests so the newest one wins, however late an older one runs.
+///
+/// The request number is checked while holding the write lock, so an older request that
+/// resumes after a newer one finished cannot write its icon over the newer one.
+#[derive(Debug, Default)]
+pub struct LauncherRequests {
+    latest: AtomicU64,
+}
+
+impl LauncherRequests {
+    /// No request made yet.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            latest: AtomicU64::new(0),
+        }
+    }
+
+    /// Starts a new request; every request made before it is now outdated.
+    pub fn next(&self) -> u64 {
+        self.latest.fetch_add(1, Ordering::SeqCst).wrapping_add(1)
+    }
+
+    /// Whether `request` is the newest one.
+    #[must_use]
+    pub fn is_latest(&self, request: u64) -> bool {
+        self.latest.load(Ordering::SeqCst) == request
+    }
+
+    /// Like [`apply`], but only while `request` is the newest one: `Ok(None)` when a newer
+    /// request was made, without touching any file.
+    ///
+    /// # Errors
+    /// Fails when the image cannot be decoded or a file cannot be read or written.
+    pub fn apply(
+        &self,
+        request: u64,
+        app_id: &str,
+        icon: LauncherIcon<'_>,
+        dirs: &LauncherDirs,
+    ) -> io::Result<Option<usize>> {
+        let _running = lock_running()?;
+        if !self.is_latest(request) {
+            return Ok(None);
+        }
+        install_icon(app_id, icon, dirs).map(Some)
+    }
+}
+
+fn install_icon(app_id: &str, icon: LauncherIcon<'_>, dirs: &LauncherDirs) -> io::Result<usize> {
     match icon {
         LauncherIcon::Default { id, image } => install(app_id, id, image, dirs, true),
         LauncherIcon::Custom { id, image } => install(app_id, id, image, dirs, false),

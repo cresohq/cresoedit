@@ -158,7 +158,7 @@ pub(super) fn render_step(
                         .text_sm()
                         .text_color(theme.muted_foreground)
                         .child(shortcut_text(
-                            "Select the agents you want to use; only these are enabled. You can change this anytime in Settings → Agents, where you also log in. Chat beside code ({toggle_agent_dock}) or fullscreen ({toggle_agent_fullscreen}).",
+                            "Select the agents you want to use; only these are enabled. You can change this anytime in Settings → Providers, where you also log in. Chat beside code ({toggle_agent_dock}) or fullscreen ({toggle_agent_fullscreen}).",
                         )),
                 ),
         )

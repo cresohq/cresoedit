@@ -208,6 +208,7 @@ fn message(id: u64, calls: Vec<ToolCallInfo>) -> Arc<ChatMessage> {
         checkpoint: None,
         plan: None,
         is_streaming: false,
+        created_at_secs: None,
     })
 }
 

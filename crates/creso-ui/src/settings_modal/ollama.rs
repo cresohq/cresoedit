@@ -1,5 +1,5 @@
-//! Settings → Agents: local Ollama models (on/off and host). While on, Codex, `OpenCode`, and
-//! Claude Code get an "Ollama" account. The form is created when the Agents page (or a search
+//! Settings → Providers: local Ollama models (on/off and host). While on, Codex, `OpenCode`, and
+//! Claude Code get an "Ollama" account. The form is created when the Providers page (or a search
 //! showing it) opens; the installed models are listed off the UI thread only while the page shows
 //! and the setting is on, and never polled.
 
@@ -75,11 +75,11 @@ impl ModelsStatus {
 pub(super) fn section_visible(query: &str) -> bool {
     let query = query.trim().to_lowercase();
     !query.is_empty()
-        && (settings_query_matches(&query, &["Agents", "Local models", "Ollama host"])
+        && (settings_query_matches(&query, &["Providers", "Local models", "Ollama host"])
             || settings_query_matches(&query, KEYWORDS))
 }
 
-/// Creates the form when Settings → Agents opens, and lists the models when the setting is on.
+/// Creates the form when Settings → Providers opens, and lists the models when the setting is on.
 pub(crate) fn open_settings_page(
     ws: &mut CresoWorkspace,
     window: &mut Window,
@@ -109,7 +109,7 @@ pub(crate) fn open_settings_page(
     refresh_models(ws, cx);
 }
 
-/// Renders the "Local models" section of Settings → Agents.
+/// Renders the "Local models" section of Settings → Providers.
 pub(crate) fn render_section(
     ws: &CresoWorkspace,
     query: &str,
@@ -260,7 +260,8 @@ mod tests {
     fn searches_for_the_section_open_its_form() {
         assert!(section_visible("Ollama"));
         assert!(section_visible("local mod"));
-        assert!(section_visible("agents"));
+        assert!(section_visible("providers"));
+        assert!(!section_visible("agents"));
         assert!(!section_visible(""));
         assert!(!section_visible("font size"));
     }

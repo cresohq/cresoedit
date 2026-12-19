@@ -199,7 +199,7 @@ impl AgentRegistry {
             return Err(Box::new(DelegationOutcome::failed(
                 &target,
                 format!(
-                    "{} CLI is not installed — install it in Settings → Agents.",
+                    "{} CLI is not installed — install it in Settings → Providers.",
                     target.provider.display_name()
                 ),
             )));

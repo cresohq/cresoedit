@@ -7,17 +7,31 @@ use creso_core::{
 };
 use creso_terminal::TerminalCellPos;
 
+fn default_metrics(scale: f32) -> TerminalGridMetrics {
+    TerminalGridMetrics::from_font(
+        creso_core::config::TerminalSettings::default().font_size,
+        scale,
+    )
+}
+
+#[test]
+fn terminal_font_changes_the_grid_and_respects_zoom() {
+    let larger = TerminalGridMetrics::from_font(20.0, 1.25);
+    assert!((larger.font_px - 25.0).abs() < f32::EPSILON);
+    assert_eq!(
+        larger.grid_size(800.0, 400.0),
+        default_metrics(2.0).grid_size(800.0, 400.0)
+    );
+}
+
 #[test]
 fn bounds_grid_dimensions_and_respects_interface_scale() {
-    let metrics = TerminalGridMetrics::from_ui_scale(1.0);
+    let metrics = default_metrics(1.0);
     assert_eq!(metrics.grid_size(0.0, 0.0), (1, 20));
     // (800 - 1px slack) / 7.75 char_w → 103 cols; (400 - 1px) / 17.75 → 22 rows.
     assert_eq!(metrics.grid_size(800.0, 400.0), (22, 103));
     assert_eq!(metrics.grid_size(10_000.0, 10_000.0), (80, 240));
-    assert_eq!(
-        TerminalGridMetrics::from_ui_scale(2.0).grid_size(800.0, 400.0),
-        (11, 51)
-    );
+    assert_eq!(default_metrics(2.0).grid_size(800.0, 400.0), (11, 51));
 }
 
 #[test]
@@ -72,9 +86,19 @@ fn canvas_width_subtracts_sidebar_agent_dock_and_padding() {
 }
 
 #[test]
+fn largest_terminal_font_still_fits_two_pty_rows_at_minimum_panel_height() {
+    let size = creso_core::config::TerminalSettings::MAX_FONT_SIZE;
+    for scale in [MIN_UI_SCALE, 1.0, 1.5, 2.0] {
+        let metrics = TerminalGridMetrics::from_font(size, scale);
+        let canvas_h = MIN_TERMINAL_HEIGHT.mul_add(scale, -terminal_panel_chrome_height(scale));
+        assert!(metrics.grid_size(800.0, canvas_h).0 >= 2);
+    }
+}
+
+#[test]
 fn row_count_fits_inside_minimum_panel_canvas() {
     for scale in [MIN_UI_SCALE, 1.0, 1.5, 2.0] {
-        let metrics = TerminalGridMetrics::from_ui_scale(scale);
+        let metrics = default_metrics(scale);
         let panel_h = MIN_TERMINAL_HEIGHT * scale;
         let canvas_h = (panel_h - terminal_panel_chrome_height(scale)).max(0.0);
         let (rows, _) = metrics.grid_size(800.0, canvas_h);
@@ -88,7 +112,7 @@ fn row_count_fits_inside_minimum_panel_canvas() {
 
 #[test]
 fn maps_pointer_to_a_cell_and_clamps_dragging_outside() {
-    let metrics = TerminalGridMetrics::from_ui_scale(1.0);
+    let metrics = default_metrics(1.0);
     assert_eq!(
         metrics.cell_at(20.0, 20.0, 4, 10),
         TerminalCellPos::new(1, 2)
@@ -110,7 +134,7 @@ fn maps_pointer_to_a_cell_and_clamps_dragging_outside() {
 #[test]
 fn measured_char_width_drives_hit_testing_and_column_count() {
     // Wider cells than the 0.62 heuristic → fewer columns and earlier hit columns.
-    let measured = TerminalGridMetrics::from_ui_scale(1.0).with_char_w(10.0);
+    let measured = default_metrics(1.0).with_char_w(10.0);
     // (800 - 1px slack) / 10 → 79 columns.
     assert_eq!(measured.grid_size(800.0, 400.0), (22, 79));
     assert_eq!(
@@ -123,7 +147,7 @@ fn measured_char_width_drives_hit_testing_and_column_count() {
     );
 
     // Invalid measurements keep the heuristic width.
-    let heuristic = TerminalGridMetrics::from_ui_scale(1.0);
+    let heuristic = default_metrics(1.0);
     assert_eq!(heuristic.with_char_w(f32::NAN).char_w, heuristic.char_w);
     assert_eq!(heuristic.with_char_w(0.0).char_w, heuristic.char_w);
     assert_eq!(heuristic.with_char_w(-4.0).char_w, heuristic.char_w);
@@ -150,7 +174,7 @@ fn rounds_and_limits_scroll_distance() {
 
 /// Metrics at the default font (Menlo-like 7.53 px advance) on a Retina display.
 fn retina_metrics() -> TerminalGridMetrics {
-    TerminalGridMetrics::from_ui_scale(1.0)
+    default_metrics(1.0)
         .with_char_w(7.53)
         .with_scale_factor(2.0)
 }
@@ -158,7 +182,7 @@ fn retina_metrics() -> TerminalGridMetrics {
 #[test]
 fn cell_edges_are_whole_device_pixels_and_never_drift() {
     for scale in [1.0_f32, 1.5, 2.0] {
-        let metrics = TerminalGridMetrics::from_ui_scale(1.25)
+        let metrics = default_metrics(1.25)
             .with_char_w(9.41)
             .with_scale_factor(scale);
         let mut x = metrics.col_edge(0);

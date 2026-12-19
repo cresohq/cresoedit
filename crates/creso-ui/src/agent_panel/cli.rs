@@ -154,7 +154,8 @@ impl CresoWorkspace {
             }
             Ok(Some(AccountLogin::Code(sender))) => {
                 if agent_settings_mut(self).is_none() {
-                    self.open_agent_settings(window, cx);
+                    self.open_provider_settings(window, cx);
+                    self.expand_provider(provider, window, cx);
                 }
                 let form = AccountCodeForm::new(sender, window, cx);
                 if let Some(settings) = agent_settings_mut(self) {

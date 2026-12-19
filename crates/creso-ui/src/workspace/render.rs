@@ -223,7 +223,7 @@ impl CresoWorkspace {
             )
     }
 
-    pub(super) fn open_status_bar_context_menu(
+    pub(crate) fn open_status_bar_context_menu(
         &self,
         position: Point<Pixels>,
         window: &mut Window,

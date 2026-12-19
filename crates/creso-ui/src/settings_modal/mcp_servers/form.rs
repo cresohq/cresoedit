@@ -1,4 +1,4 @@
-//! Pure parts of the MCP server editor in Settings → Agents: turning the text fields into a
+//! Pure parts of the MCP server editor in Settings → MCP Servers: turning the text fields into a
 //! server, and which secrets a save stores, keeps, or deletes.
 
 #[cfg(test)]

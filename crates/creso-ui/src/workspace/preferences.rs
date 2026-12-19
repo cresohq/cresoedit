@@ -9,7 +9,7 @@ use crate::app_state;
 use crate::icon_pack_registry::{BUILTIN, IconPackRegistry};
 use crate::language_addons::LanguageAddons;
 use crate::modals::ActiveModal;
-use crate::settings_modal::{SettingsCategory, SettingsModalState, SkillSettings};
+use crate::settings_modal::{SettingsCategory, SettingsModalState, ShortcutLookup, SkillSettings};
 use crate::theme::pack_directory;
 use creso_core::{
     AppConfig, Document, DocumentId, ImageToolbarPosition, LanguageId, language_addons::AddonSpec,
@@ -234,6 +234,11 @@ impl CresoWorkspace {
             skills: SkillSettings::default(),
             mcp_servers: crate::settings_modal::McpServerSettings::default(),
             recording_shortcut: None,
+            shortcut_lookup: ShortcutLookup::default(),
+            expanded_providers: std::collections::HashSet::new(),
+            search_scope: None,
+            show_icon_choices: false,
+            show_modified: false,
             local_history_usage: crate::local_history::LocalHistoryUsage::default(),
             remote_firewall: crate::settings_modal::RemoteFirewallState::default(),
             remote_saved_folders: crate::settings_modal::SavedProjectFolders::default(),
@@ -254,6 +259,9 @@ impl CresoWorkspace {
         let search = if let Some(ActiveModal::Settings(state)) = &mut self.modal.active {
             state.category = category;
             state.recording_shortcut = None;
+            state.shortcut_lookup = ShortcutLookup::default();
+            state.search_scope = None;
+            state.show_modified = false;
             Some(state.search_input.clone())
         } else {
             None

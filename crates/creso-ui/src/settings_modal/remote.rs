@@ -86,9 +86,9 @@ impl CresoWorkspace {
                 self.render_setting_row(
                     label,
                     "Serve the mobile web companion for active chats, approvals, models, archive, and Git status. Uses zero resources when off.",
-                    Self::render_pill_choice(
+                    Self::render_switch(
                         "settings-remote-enabled",
-                        if enabled { "On" } else { "Off" },
+                        label,
                         enabled,
                         cx,
                         Self::toggle_remote_enabled,
@@ -195,9 +195,9 @@ impl CresoWorkspace {
                 self.render_setting_row(
                     label,
                     "Allow paired phones to approve or reject agent tool permissions and plans.",
-                    Self::render_pill_choice(
+                    Self::render_switch(
                         "settings-remote-allow-approvals",
-                        if allow { "On" } else { "Off" },
+                        label,
                         allow,
                         cx,
                         Self::toggle_remote_allow_approvals,

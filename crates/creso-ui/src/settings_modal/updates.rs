@@ -35,9 +35,9 @@ impl CresoWorkspace {
                     } else {
                         "Look for a new release once a day, in the background"
                     },
-                    Self::render_pill_choice(
+                    Self::render_switch(
                         "settings-auto-check-updates",
-                        if auto { "On" } else { "Off" },
+                        label,
                         auto,
                         cx,
                         |this, _, cx| this.toggle_auto_check_updates(cx),

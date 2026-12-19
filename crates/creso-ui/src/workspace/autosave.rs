@@ -1,11 +1,12 @@
 //! Keeping edits safe: autosave eligibility and Workspace hooks for disk-backed and extension
 //! documents, and the backups of unsaved tabs (see [`super::unsaved`]).
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
+use std::time::Duration;
 
-use creso_core::{BufferBackup, Document, DocumentId, SlotId};
-use gpui_kit::{App, Context, Window};
+use creso_core::{AutosaveTiming, BufferBackup, Document, DocumentId, SlotId};
+use gpui_kit::{App, Context, Focusable as _, Task, Window};
 
 use crate::actions::ToggleAutosave;
 use crate::unsaved_backups::UnsavedBackups;
@@ -18,8 +19,10 @@ use super::unsaved::BACKUP_DELAY;
 use super::unsaved::plan::{TabContent, backup_due, needs_backup, plan_backup};
 
 /// Documents whose save is still writing to disk, and those edited meanwhile.
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub(super) struct SaveState {
+    /// Dropping a task cancels its delay. No task means this edit awaits focus loss.
+    pending: HashMap<DocumentId, Option<Task<()>>>,
     /// Documents with a save writing to disk.
     pub(super) running: HashSet<DocumentId>,
     /// Documents edited while their save ran: Instant autosave saves them again afterwards.
@@ -29,11 +32,30 @@ pub(super) struct SaveState {
 }
 
 impl SaveState {
+    pub(super) fn cancel_pending(&mut self, doc_id: DocumentId) {
+        self.pending.remove(&doc_id);
+    }
+
+    pub(super) fn is_pending(&self, doc_id: DocumentId) -> bool {
+        self.pending.contains_key(&doc_id)
+    }
+
     /// Forgets `doc_id` (its tab closed or was unloaded).
     pub(super) fn forget(&mut self, doc_id: DocumentId) {
+        self.cancel_pending(doc_id);
         self.running.remove(&doc_id);
         self.resave_needed.remove(&doc_id);
         self.read_only.forget(doc_id);
+    }
+}
+
+/// An edit can reach the workspace after the editor has already lost focus. Waiting for
+/// another blur would strand the edit. The other modes never need to inspect focus.
+fn trigger(timing: AutosaveTiming, focused: impl FnOnce() -> bool) -> AutosaveTiming {
+    if timing == AutosaveTiming::FocusLoss && !focused() {
+        AutosaveTiming::Immediate
+    } else {
+        timing
     }
 }
 
@@ -51,10 +73,12 @@ impl CresoWorkspace {
     /// Suppressed for disk-backed and extension documents while instant autosave is enabled so
     /// the dot does not flicker on every keystroke while the background save is in flight.
     pub(crate) fn show_dirty_indicator(&self, doc: &Document) -> bool {
-        doc.is_dirty() && !self.autosave_covers(doc)
+        doc.is_dirty()
+            && (self.config.autosave_timing != AutosaveTiming::Immediate
+                || !self.autosave_covers(doc))
     }
 
-    /// Whether Instant autosave saves `doc` by itself. Extension editor tabs are saved only with
+    /// Whether autosave saves `doc` by itself. Extension editor tabs are saved only with
     /// ⌘S or Save As…, and so is a tab whose read-only file the user chose not to overwrite.
     pub(super) fn autosave_covers(&self, doc: &Document) -> bool {
         self.config.autosave
@@ -84,8 +108,7 @@ impl CresoWorkspace {
         format!("{}{dot}", doc.display_name())
     }
 
-    /// After an edit: saves the buffer with Instant autosave, or schedules its backup when
-    /// nothing is about to save it.
+    /// Waiting for an autosave still counts as unsaved for the backup writer.
     pub(super) fn autosave_or_back_up(
         &mut self,
         doc_id: DocumentId,
@@ -102,19 +125,44 @@ impl CresoWorkspace {
         window: &Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if !self.config.autosave {
-            return;
-        }
-        let Some(doc) = self.tabs.document(doc_id) else {
-            return;
-        };
-        // Disk files and extension docs (e.g. Joplin) follow Instant autosave; untitled needs Save As.
-        if !doc.is_dirty() || !self.autosave_covers(doc) {
+        if !self.config.autosave || !self.autosave_due(doc_id) {
+            self.saves.cancel_pending(doc_id);
             return;
         }
 
-        // Instant autosave: persist immediately on every edit, coalescing concurrent writes
-        // through `saves` so no keystrokes are ever dropped or raced.
+        let timing = trigger(self.config.autosave_timing, || {
+            window.is_window_active()
+                && self
+                    .editors
+                    .get(&doc_id)
+                    .is_some_and(|slot| slot.state.read(cx).focus_handle(cx).is_focused(window))
+        });
+        match timing {
+            AutosaveTiming::AfterDelay => {
+                let task = cx.spawn_in(window, async move |this, cx| {
+                    cx.background_executor().timer(Duration::from_secs(1)).await;
+                    let _ = this.update_in(cx, |ws, window, cx| {
+                        ws.flush_pending_autosave(doc_id, window, cx);
+                    });
+                });
+                self.saves.pending.insert(doc_id, Some(task));
+            }
+            AutosaveTiming::FocusLoss => {
+                self.saves.pending.insert(doc_id, None);
+            }
+            AutosaveTiming::Immediate => {
+                self.autosave_now(doc_id, window, cx);
+            }
+        }
+    }
+
+    fn autosave_due(&self, doc_id: DocumentId) -> bool {
+        self.tabs
+            .document(doc_id)
+            .is_some_and(|doc| doc.is_dirty() && self.autosave_covers(doc))
+    }
+
+    fn autosave_now(&mut self, doc_id: DocumentId, window: &Window, cx: &mut Context<'_, Self>) {
         if self.saves.running.contains(&doc_id) {
             self.saves.resave_needed.insert(doc_id);
         } else {
@@ -122,11 +170,66 @@ impl CresoWorkspace {
         }
     }
 
+    fn flush_pending_autosave(
+        &mut self,
+        doc_id: DocumentId,
+        window: &Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.saves.pending.remove(&doc_id).is_some() && self.autosave_due(doc_id) {
+            self.autosave_now(doc_id, window, cx);
+        }
+    }
+
+    pub(super) fn autosave_on_blur(
+        &mut self,
+        doc_id: DocumentId,
+        window: &Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.config.autosave_timing == AutosaveTiming::FocusLoss {
+            self.flush_pending_autosave(doc_id, window, cx);
+        }
+    }
+
+    pub(super) fn autosave_on_deactivation(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
+        if self.config.autosave_timing == AutosaveTiming::FocusLoss {
+            for id in std::mem::take(&mut self.saves.pending).into_keys() {
+                if self.autosave_due(id) {
+                    self.autosave_now(id, window, cx);
+                }
+            }
+        }
+    }
+
+    pub(super) fn reschedule_autosaves(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
+        for id in std::mem::take(&mut self.saves.pending).into_keys() {
+            self.schedule_autosave(id, window, cx);
+        }
+    }
+
+    pub(crate) fn set_autosave_timing(
+        &mut self,
+        timing: AutosaveTiming,
+        window: &Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.config.autosave_timing != timing {
+            self.config.autosave_timing = timing;
+            self.reschedule_autosaves(window, cx);
+            self.persist_config_async(cx);
+            cx.notify();
+        }
+    }
+
     pub(crate) fn toggle_autosave(&mut self, cx: &mut Context<'_, Self>) {
         self.config.autosave = !self.config.autosave;
+        if !self.config.autosave {
+            self.saves.pending.clear();
+        }
         self.persist_config_async(cx);
         self.set_info(if self.config.autosave {
-            "Autosave: Immediate"
+            "Autosave: On"
         } else {
             "Autosave: Off"
         });
@@ -346,10 +449,42 @@ impl CresoWorkspace {
 mod tests {
     use std::path::PathBuf;
 
-    use creso_core::{Document, DocumentId, LineEnding};
+    use creso_core::{AutosaveTiming, Document, DocumentId, LineEnding};
 
     use super::document_is_autosaveable;
     use crate::workspace::unsaved::plan::{TabContent, backup_due, needs_backup};
+
+    #[test]
+    fn focus_loss_waits_only_for_a_focused_editor() {
+        use AutosaveTiming::{AfterDelay, FocusLoss, Immediate};
+        assert_eq!(super::trigger(FocusLoss, || false), Immediate);
+        assert_eq!(super::trigger(FocusLoss, || true), FocusLoss);
+        for timing in [Immediate, AfterDelay] {
+            let mut checked = false;
+            assert_eq!(
+                super::trigger(timing, || {
+                    checked = true;
+                    true
+                }),
+                timing
+            );
+            assert!(!checked);
+        }
+    }
+
+    #[test]
+    fn pending_autosaves_are_removed_per_document_on_close_or_explicit_save() {
+        let mut saves = super::SaveState::default();
+        let first = DocumentId::new(1);
+        let second = DocumentId::new(2);
+        saves.pending.insert(first, None);
+        saves.pending.insert(second, None);
+        saves.forget(first);
+        assert!(!saves.is_pending(first));
+        assert!(saves.is_pending(second));
+        saves.cancel_pending(second);
+        assert!(!saves.is_pending(second));
+    }
 
     #[test]
     fn autosave_covers_paths_and_extension_documents() {

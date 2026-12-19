@@ -102,7 +102,7 @@ impl TerminalView {
         });
         if let Some((id, restart)) = existing {
             if restart {
-                match spawn_follower(&followed.output_file, grid) {
+                match spawn_follower(&followed.output_file, grid, self.layout.terminal.scrollback) {
                     Ok(session) => {
                         if let Some(tab) = self.tabs.iter_mut().find(|tab| tab.id == id) {
                             tab.session = Arc::new(session);
@@ -118,7 +118,7 @@ impl TerminalView {
             self.select_tab(id, window, cx);
             return;
         }
-        match spawn_follower(&followed.output_file, grid) {
+        match spawn_follower(&followed.output_file, grid, self.layout.terminal.scrollback) {
             Ok(session) => {
                 let id = self.push_tab(followed.name.clone(), session, None, grid);
                 let watch = Self::watch_task_end(id, ended, cx);
@@ -201,6 +201,13 @@ impl TerminalView {
 fn spawn_follower(
     output_file: &std::path::Path,
     grid: (u16, u16),
+    scrollback: usize,
 ) -> Result<TerminalSession, TerminalError> {
-    TerminalSession::spawn_program(FOLLOW_PROGRAM, &follow_args(output_file), grid.0, grid.1)
+    TerminalSession::spawn_program_with_history(
+        FOLLOW_PROGRAM,
+        &follow_args(output_file),
+        grid.0,
+        grid.1,
+        scrollback,
+    )
 }

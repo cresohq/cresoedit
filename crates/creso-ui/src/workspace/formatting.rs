@@ -102,6 +102,7 @@ impl CresoWorkspace {
         {
             return;
         }
+        self.saves.cancel_pending(doc_id);
         self.saves.read_only.retry(doc_id);
         let formats = self.config.format_on_save
             && self.editors.contains_key(&doc_id)

@@ -639,6 +639,14 @@ button {
   align-self: flex-end;
 }
 
+.msg-time {
+  margin-left: 6px;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  opacity: 0.8;
+}
+
 .msg-actions {
   display: flex;
   gap: 8px;

@@ -584,7 +584,7 @@ impl CresoWorkspace {
         let name = doc.display_name();
         if close_after && !dirty {
             self.force_close_tab(doc_id, window, cx);
-        } else if resave && dirty {
+        } else if resave && dirty && (close_after || !self.saves.is_pending(doc_id)) {
             self.save_extension_document(doc_id, close_after, window, cx);
         } else {
             self.set_info(format!("Saved: {name}"));

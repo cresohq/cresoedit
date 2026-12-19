@@ -155,7 +155,7 @@ fn render_target(
     let problem = match provider {
         None => Some("Unknown agent"),
         Some(provider) if !profiles.is_provider_enabled(provider) => {
-            Some("Agent turned off in Settings → Agents")
+            Some("Agent turned off in Settings → Providers")
         }
         Some(_) if target.profile.is_some() && profile.is_none() => {
             Some("Profile removed; this agent is not used")

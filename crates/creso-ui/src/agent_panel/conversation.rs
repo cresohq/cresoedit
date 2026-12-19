@@ -272,7 +272,8 @@ impl AgentPanelView {
                         .item(PopupMenuItem::new("Manage Accounts…").on_click(
                             move |_, window, cx| {
                                 let _ = ws.update(cx, |this, cx| {
-                                    this.open_agent_settings(window, cx);
+                                    this.open_provider_settings(window, cx);
+                                    this.expand_provider(provider, window, cx);
                                 });
                             },
                         ))
@@ -283,8 +284,9 @@ impl AgentPanelView {
                 .xsmall()
                 .ghost()
                 .label("Provider Setup…")
-                .on_click(self.workspace_listener(|this, _, window, cx| {
-                    this.open_agent_settings(window, cx);
+                .on_click(self.workspace_listener(move |this, _, window, cx| {
+                    this.open_provider_settings(window, cx);
+                    this.expand_provider(provider, window, cx);
                 }))
                 .into_any_element()
         } else {
@@ -472,7 +474,8 @@ impl AgentPanelView {
                             })
                             .on_click(self.workspace_listener(move |this, _, window, cx| {
                                 if terminal_login || provider.supports_isolated_profiles() {
-                                    this.open_agent_settings(window, cx);
+                                    this.open_provider_settings(window, cx);
+                                    this.expand_provider(provider, window, cx);
                                 } else {
                                     this.trigger_agent_account_login(
                                         provider,

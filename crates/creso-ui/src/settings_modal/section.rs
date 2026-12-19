@@ -1,10 +1,11 @@
 use gpui_kit::{Div, Hsla, IntoElement, ParentElement, Styled, div};
 
 pub(crate) fn settings_query_matches(query: &str, labels: &[&str]) -> bool {
-    query.is_empty()
-        || labels
+    query.split_whitespace().all(|word| {
+        labels
             .iter()
-            .any(|label| label.to_lowercase().contains(query))
+            .any(|label| label.to_lowercase().contains(word))
+    })
 }
 
 pub(crate) struct SettingsSection<'a> {
@@ -40,6 +41,7 @@ impl<'a> SettingsSection<'a> {
     ) {
         if settings_query_matches(self.query, &[label])
             || settings_query_matches(self.query, keywords)
+            || super::modified::search_label(self.query) == Some(label)
         {
             self.child(render(label));
         }
@@ -59,7 +61,13 @@ impl<'a> SettingsSection<'a> {
                 .flex()
                 .flex_col()
                 .gap_2()
-                .child(div().text_xs().text_color(muted).child(self.title))
+                .child(
+                    div()
+                        .text_sm()
+                        .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                        .text_color(muted)
+                        .child(self.title),
+                )
                 .child(rows)
         })
     }
@@ -77,6 +85,8 @@ mod tests {
 
     #[test]
     fn search_matches_displayed_labels_and_keywords() {
+        assert!(settings_query_matches("width side", &["Sidebar width"]));
+        assert!(settings_query_matches("size font", &["Editor font size"]));
         assert!(settings_query_matches("width", &["Sidebar width"]));
         assert!(settings_query_matches("claude code", &["Claude Code"]));
         assert!(settings_query_matches(

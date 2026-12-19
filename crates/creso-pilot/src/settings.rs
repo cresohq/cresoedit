@@ -161,7 +161,7 @@ impl EnvVar {
 /// Why a provider cannot be added to the Pilot's list, if it cannot.
 pub const fn provider_block_reason(enabled: bool, installed: bool) -> Option<&'static str> {
     if !enabled {
-        Some("Disabled in Settings → Agents")
+        Some("Disabled in Settings → Providers")
     } else if !installed {
         Some("CLI not installed")
     } else {

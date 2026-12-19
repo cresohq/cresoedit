@@ -21,6 +21,7 @@ mod keybindings;
 mod persistence;
 mod prompts;
 mod recovery;
+mod terminal;
 mod todo_markers;
 mod types;
 
@@ -28,11 +29,12 @@ pub use extension_settings::{ExtensionSettings, ExtensionValues};
 pub use keybindings::KeyOverrides;
 pub(crate) use keybindings::split_for_saving as split_keybindings_for_saving;
 pub use recovery::{ConfigNotice, LoadedConfig};
+pub use terminal::TerminalSettings;
 pub use todo_markers::DEFAULT_TODO_MARKERS;
 
 pub use types::{
-    ClockFormat, FileDisplay, FindMode, GitProfile, ImageToolbarPosition, KeymapPreset, LogLevel,
-    ShortcutStyle, SidebarPosition, SpeechEngine, StatusBarItems,
+    AutosaveTiming, ClockFormat, FileDisplay, FindMode, GitProfile, ImageToolbarPosition,
+    KeymapPreset, LogLevel, ShortcutStyle, SidebarPosition, SpeechEngine, StatusBarItems,
 };
 
 use crate::{
@@ -132,8 +134,10 @@ pub struct AppConfig {
     pub app_icon: AppIconChoice,
     /// Editor monospace font size in logical pixels.
     pub font_size: f32,
-    /// Number of spaces per indentation level.
+    /// Number of columns per indentation level.
     pub tab_size: usize,
+    /// Insert tab characters unless a file's `.editorconfig` specifies a different style.
+    pub indent_with_tabs: bool,
     /// Whether long lines wrap inside the editor viewport.
     pub soft_wrap: bool,
     /// Lowercase file extensions (without leading dot) that always enable soft wrap even when
@@ -202,6 +206,8 @@ pub struct AppConfig {
     pub find_mode: FindMode,
     /// Whether saved files automatically persist on edit.
     pub autosave: bool,
+    /// When to save edits while autosave is on.
+    pub autosave_timing: AutosaveTiming,
     /// Whether explicit saves (⌘S, Save & Close) run the document formatter first.
     pub format_on_save: bool,
     /// Formatter tools whose "not installed" prompt was turned off for Format on save
@@ -238,6 +244,8 @@ pub struct AppConfig {
     pub cresoedit_mcp_server: bool,
     /// Whether typing `@` in the agent composer opens a menu of project files and folders.
     pub agent_file_mentions: bool,
+    /// Whether agent chat messages show the time they were sent next to the author.
+    pub agent_message_times: bool,
     /// Whether a PR review by an agent posts its findings to the pull request through `gh`.
     pub github_post_agent_reviews: bool,
     /// Characters of a chat title shown in agent chat tab tooltips before cutting with `…`.
@@ -255,6 +263,10 @@ pub struct AppConfig {
     pub ui_scale: f32,
     /// Integrated terminal panel height in logical pixels.
     pub terminal_height: f32,
+    /// Integrated terminal font size and scrollback.
+    pub terminal: TerminalSettings,
+    /// Local interactive shell executable. An empty path uses the system default.
+    pub terminal_shell: String,
     /// Whether file icons are shown on open editor tabs.
     pub show_tab_icons: bool,
     /// Whether the `×` close button is shown on open editor tabs.
@@ -336,7 +348,7 @@ pub struct AppConfig {
     pub extension_status_hidden: BTreeMap<String, BTreeSet<String>>,
     /// Extension settings changed under Settings → Extensions (global and per project).
     pub extension_settings: ExtensionSettings,
-    /// MCP servers the user added under Settings → Agents.
+    /// MCP servers the user added under Settings → MCP Servers.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub user_mcp_servers: Vec<crate::user_mcp::UserMcpServer>,
     /// Delegation of subtasks to other agents (Settings → Agents → Delegation).
@@ -348,6 +360,10 @@ pub struct AppConfig {
 }
 
 impl Default for AppConfig {
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one line per config field; a struct literal cannot be split up"
+    )]
     fn default() -> Self {
         Self {
             schema_version: SCHEMA_VERSION,
@@ -360,6 +376,7 @@ impl Default for AppConfig {
             app_icon: AppIconChoice::default(),
             font_size: DEFAULT_FONT_SIZE,
             tab_size: 4,
+            indent_with_tabs: false,
             soft_wrap: false,
             soft_wrap_extensions: default_soft_wrap_extensions(),
             show_whitespace: false,
@@ -387,6 +404,7 @@ impl Default for AppConfig {
             keymap_preset: KeymapPreset::default(),
             find_mode: FindMode::default(),
             autosave: true,
+            autosave_timing: AutosaveTiming::default(),
             format_on_save: false,
             formatter_prompts_dismissed: Vec::new(),
             formatters: BTreeMap::new(),
@@ -403,6 +421,7 @@ impl Default for AppConfig {
             routines_enabled: true,
             cresoedit_mcp_server: true,
             agent_file_mentions: true,
+            agent_message_times: true,
             github_post_agent_reviews: true,
             agent_tooltip_title_chars: DEFAULT_AGENT_TOOLTIP_TITLE_CHARS,
             clock_format: ClockFormat::System,
@@ -411,6 +430,8 @@ impl Default for AppConfig {
             agent_chat_tabs_compact: false,
             ui_scale: DEFAULT_UI_SCALE,
             terminal_height: DEFAULT_TERMINAL_HEIGHT,
+            terminal: TerminalSettings::default(),
+            terminal_shell: String::new(),
             show_tab_icons: true,
             show_tab_close_button: true,
             show_tab_bar_new_button: false,
@@ -473,29 +494,18 @@ impl AppConfig {
             crate::sticky_scroll::MIN_STICKY_SCROLL_LINES,
             crate::sticky_scroll::MAX_STICKY_SCROLL_LINES,
         );
-        self.sidebar_width = if self.sidebar_width.is_finite() {
-            self.sidebar_width
-                .clamp(MIN_SIDEBAR_WIDTH, MAX_SIDEBAR_WIDTH)
-        } else {
-            DEFAULT_SIDEBAR_WIDTH
-        };
-        self.agent_dock_width = if self.agent_dock_width.is_finite() {
-            self.agent_dock_width
-                .clamp(MIN_AGENT_DOCK_WIDTH, MAX_AGENT_DOCK_WIDTH)
-        } else {
-            DEFAULT_AGENT_DOCK_WIDTH
-        };
+        self.set_sidebar_width(self.sidebar_width);
+        self.set_agent_dock_width(self.agent_dock_width);
         self.ui_scale = if self.ui_scale.is_finite() {
             self.ui_scale.clamp(MIN_UI_SCALE, MAX_UI_SCALE)
         } else {
             DEFAULT_UI_SCALE
         };
-        self.terminal_height = if self.terminal_height.is_finite() {
-            self.terminal_height
-                .clamp(MIN_TERMINAL_HEIGHT, MAX_TERMINAL_HEIGHT)
-        } else {
-            DEFAULT_TERMINAL_HEIGHT
-        };
+        self.set_terminal_height(self.terminal_height);
+        self.terminal.clamp_values();
+        if !Path::new(&self.terminal_shell).is_absolute() {
+            self.terminal_shell.clear();
+        }
         self.soft_wrap_extensions = normalize_extension_list(&self.soft_wrap_extensions);
         self.color_picker_extensions = normalize_extension_list(&self.color_picker_extensions);
         self.todo_markers = todo_markers::normalize(&self.todo_markers);
@@ -549,27 +559,6 @@ impl AppConfig {
         self.color_picker_extensions
             .iter()
             .any(|configured| normalize_single_extension(configured) == ext)
-    }
-
-    /// Parses a comma-, semicolon-, or whitespace-separated list of file extensions into a
-    /// normalized, deduplicated list without leading dots.
-    pub fn parse_extension_list(raw: &str) -> Vec<String> {
-        let tokens: Vec<String> = raw
-            .split(|ch: char| ch == ',' || ch == ';' || ch.is_whitespace())
-            .map(ToOwned::to_owned)
-            .collect();
-        normalize_extension_list(&tokens)
-    }
-
-    /// Formats `soft_wrap_extensions` as a clean comma-separated string for settings display.
-    pub fn format_soft_wrap_extensions(&self) -> String {
-        self.soft_wrap_extensions.join(", ")
-    }
-
-    /// Formats `color_picker_extensions` as a clean comma-separated string for settings display.
-    #[must_use]
-    pub fn format_color_picker_extensions(&self) -> String {
-        self.color_picker_extensions.join(", ")
     }
 
     /// Adjusts `font_size` by `delta` while respecting safe min/max bounds.

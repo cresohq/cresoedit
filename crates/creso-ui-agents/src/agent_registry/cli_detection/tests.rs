@@ -77,7 +77,7 @@ fn disabled_providers_are_only_wanted_for_settings() {
     assert_eq!(
         detection.ensure(all),
         Some(set(&[ProviderId::Copilot, ProviderId::Cursor])),
-        "opening Settings → Agents probes only the providers still missing"
+        "opening Settings → Providers probes only the providers still missing"
     );
 }
 

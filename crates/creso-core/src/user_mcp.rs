@@ -1,4 +1,4 @@
-//! MCP servers the user adds under Settings → Agents (`[[user_mcp_servers]]` in `config.toml`).
+//! MCP servers the user adds under Settings → MCP Servers (`[[user_mcp_servers]]` in `config.toml`).
 //!
 //! Each server is a stdio program the agent CLI starts: a command, arguments, and environment
 //! variables. A variable marked as secret keeps only its name in the config; its value lives in

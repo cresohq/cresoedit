@@ -12,6 +12,7 @@ use gpui_kit::{
 impl CresoWorkspace {
     pub(super) fn render_settings_appearance_page(
         &self,
+        settings: &super::SettingsModalState,
         query: &str,
         cx: &Context<'_, Self>,
     ) -> Option<Div> {
@@ -20,7 +21,7 @@ impl CresoWorkspace {
             self.render_color_scheme_row(label, cx)
         });
         theme.row("App icon", &["logo", "dock icon"], |label| {
-            self.render_app_icon_row(label, cx)
+            self.render_app_icon_row(label, settings.show_icon_choices, cx)
         });
         theme.row("Open themes folder", &["theme directory"], |label| {
             Self::directory_button("themes", label, cx)
@@ -29,10 +30,36 @@ impl CresoWorkspace {
             self.render_scale_setting_row(label, cx)
         });
 
+        let mut status = SettingsSection::new("Status bar", query, &["status_bar"]);
+        status.row(
+            "Visible items",
+            &[
+                "git branch",
+                "git profile",
+                "encoding",
+                "cursor position",
+                "status bar",
+                "line ending",
+            ],
+            |label| {
+                self.render_setting_row(
+                    label,
+                    "Choose what appears in the status bar at the bottom of the window",
+                    Button::new("settings-status-items")
+                        .small()
+                        .label("Customize…")
+                        .on_click(cx.listener(|ws, event: &gpui_kit::ClickEvent, window, cx| {
+                            ws.open_status_bar_context_menu(event.position(), window, cx);
+                        })),
+                    cx,
+                )
+            },
+        );
         settings_page([
             theme.finish(cx.theme().muted_foreground),
             self.render_settings_icons(query, cx),
             self.render_settings_sidebar_section(query, cx),
+            status.finish(cx.theme().muted_foreground),
         ])
     }
 
@@ -99,10 +126,58 @@ impl CresoWorkspace {
         )
     }
 
-    fn render_app_icon_row(&self, label: &'static str, cx: &Context<'_, Self>) -> Div {
+    fn render_app_icon_row(
+        &self,
+        label: &'static str,
+        expanded: bool,
+        cx: &Context<'_, Self>,
+    ) -> Div {
+        let name = match &self.config.app_icon {
+            AppIconChoice::FollowTheme => "Match theme".to_owned(),
+            AppIconChoice::Fixed(id) if id == LEGACY_ICON_ID => "Legacy".to_owned(),
+            AppIconChoice::Fixed(id) => crate::app_state::themes(cx)
+                .get(id)
+                .map_or_else(|| id.clone(), |theme| theme.config.name.to_string()),
+        };
+        let row = self.render_setting_row(
+            label,
+            "Use a fixed icon or match the current theme",
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .children(self.app_icon_image(rems(1.75)))
+                .child(div().text_xs().child(name))
+                .child(
+                    Button::new("settings-change-app-icon")
+                        .small()
+                        .label(if expanded { "Hide icons" } else { "Change…" })
+                        .on_click(cx.listener(|ws, _, _, cx| {
+                            if let Some(crate::modals::ActiveModal::Settings(state)) =
+                                &mut ws.modal.active
+                            {
+                                state.show_icon_choices = !state.show_icon_choices;
+                                cx.notify();
+                            }
+                        })),
+                ),
+            cx,
+        );
+        if !expanded {
+            return row;
+        }
+        div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(row)
+            .child(self.app_icon_grid(cx))
+    }
+
+    fn app_icon_grid(&self, cx: &Context<'_, Self>) -> Div {
         let choice = &self.config.app_icon;
         let follow = crate::app_icons::resolve(&AppIconChoice::FollowTheme, self.active_theme_id());
-        let mut tiles = div().flex().flex_wrap().gap_2().max_w(rems(26.0));
+        let mut tiles = div().flex().flex_wrap().gap_2();
         tiles = tiles.child(Self::render_app_icon_tile(
             follow,
             "Match theme".into(),
@@ -129,12 +204,7 @@ impl CresoWorkspace {
                 cx,
             ));
         }
-        self.render_setting_row(
-            label,
-            "One icon for every theme, or the icon of the active theme. Shown on the welcome screen, in the Dock (macOS), and in the launcher and taskbar (Linux)",
-            tiles,
-            cx,
-        )
+        tiles
     }
 
     fn render_app_icon_tile(
@@ -156,7 +226,7 @@ impl CresoWorkspace {
             .id(ElementId::Name(
                 format!("settings-app-icon-{}", pick.as_str()).into(),
             ))
-            .w(rems(4.5))
+            .w(rems(6.5))
             .flex()
             .flex_col()
             .items_center()

@@ -56,7 +56,7 @@ pub use completion::{
     MIN_INVOKED_PREFIX_CHARS, identifier_prefix, is_word_char, iter_words, suggest_buffer_words,
 };
 pub use config::{
-    AppConfig, ClockFormat, ConfigNotice, DEFAULT_AGENT_DOCK_WIDTH,
+    AppConfig, AutosaveTiming, ClockFormat, ConfigNotice, DEFAULT_AGENT_DOCK_WIDTH,
     DEFAULT_AGENT_TOOLTIP_TITLE_CHARS, DEFAULT_FONT_SIZE, DEFAULT_MINIMAP_WIDTH,
     DEFAULT_SIDEBAR_WIDTH, DEFAULT_TERMINAL_HEIGHT, DEFAULT_UI_SCALE, FileDisplay, FindMode,
     GitProfile, ImageToolbarPosition, KeyOverrides, KeymapPreset, LoadedConfig, LogLevel,

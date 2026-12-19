@@ -60,9 +60,9 @@ impl CresoWorkspace {
         self.render_setting_row(
             label,
             "Slide dragged Explorer files from their rows into the stack under the cursor",
-            Self::render_pill_choice(
+            Self::render_switch(
                 "settings-explorer-animate-drags",
-                if animate { "On" } else { "Off" },
+                label,
                 animate,
                 cx,
                 |this, _, cx| {
@@ -80,9 +80,9 @@ impl CresoWorkspace {
         self.render_setting_row(
             label,
             crate::actions::shortcut_text("Press {toggle_sidebar} to show or hide the sidebar"),
-            Self::render_pill_choice(
+            Self::render_switch(
                 "settings-sidebar-visible",
-                if visible { "On" } else { "Off" },
+                label,
                 visible,
                 cx,
                 Self::toggle_sidebar,

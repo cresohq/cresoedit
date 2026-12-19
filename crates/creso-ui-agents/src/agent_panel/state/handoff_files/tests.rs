@@ -14,6 +14,7 @@ fn message(id: u64, role: ChatMessageRole, text: &str) -> ChatMessage {
         checkpoint: None,
         plan: None,
         is_streaming: false,
+        created_at_secs: None,
     }
 }
 

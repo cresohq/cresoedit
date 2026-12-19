@@ -27,6 +27,7 @@ fn message(tool_calls: Vec<ToolCallInfo>, checkpoint: Option<CodexCheckpoint>) -
         checkpoint,
         plan: None,
         is_streaming: false,
+        created_at_secs: None,
     }
 }
 

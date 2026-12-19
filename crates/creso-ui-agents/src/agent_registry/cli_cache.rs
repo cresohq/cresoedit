@@ -5,7 +5,7 @@
 //!
 //! App start probes nothing. The first agent feature that needs statuses calls
 //! [`SharedCliState::ensure_detected`] (agent panel, chats, Pilot, routines, Remote Companion), and
-//! Settings → Agents calls [`SharedCliState::ensure_all_detected`] to include disabled providers.
+//! Settings → Providers calls [`SharedCliState::ensure_all_detected`] to include disabled providers.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -116,7 +116,7 @@ impl SharedCliState {
         Self::ensure_scope(DetectionScope::Enabled, cx);
     }
 
-    /// Like [`Self::ensure_detected`], including disabled providers (Settings → Agents).
+    /// Like [`Self::ensure_detected`], including disabled providers (Settings → Providers).
     pub fn ensure_all_detected(cx: &mut App) {
         Self::ensure_scope(DetectionScope::All, cx);
     }
@@ -182,7 +182,7 @@ impl SharedCliState {
 
     /// Enabled providers that are installed, updatable in-app, and have a newer version available.
     ///
-    /// Providers disabled in Settings → Agents never prompt for updates.
+    /// Providers disabled in Settings → Providers never prompt for updates.
     #[must_use]
     pub fn outdated_updatable_clis(&self, profiles: &AgentProfilesConfig) -> Vec<ProviderId> {
         outdated_enabled_clis(&self.cli_statuses, profiles)
@@ -205,7 +205,7 @@ impl SharedCliState {
         )
     }
 
-    /// Probes every provider CLI and its account hints again (Settings → Agents "Re-check").
+    /// Probes every provider CLI and its account hints again (Settings → Providers "Re-check").
     pub fn recheck_all(probe_cwd: Option<PathBuf>, cx: &mut App) {
         Self::refresh(ALL_PROVIDERS, probe_cwd, cx);
     }

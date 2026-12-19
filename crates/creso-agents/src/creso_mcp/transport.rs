@@ -381,7 +381,7 @@ fn dispatch_ipc_line(line: &str, tokens: &TokenStore, handler: &ToolHandler) -> 
             request.tool
         )),
         TokenCheck::Disabled => ToolCallOutcome::Err(String::from(
-            "CresoEdit MCP server is disabled in Settings → Agents.",
+            "CresoEdit MCP server is disabled in Settings → MCP Servers.",
         )),
         TokenCheck::Invalid => ToolCallOutcome::Err(String::from(
             "Invalid or expired CresoEdit MCP session token.",

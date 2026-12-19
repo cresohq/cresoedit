@@ -1,7 +1,7 @@
 //! Choosing between the account's sign-in and the stored API key for one Claude chat, from the
 //! chat's account menu. Whether a key is stored is cached in [`StoredApiKeyStatus`]: the menu
 //! reads the cache and never the credential store, which is only read off the UI thread when
-//! Settings → Agents opens, the key is set or cleared, or a chat picks the key while it is unknown.
+//! the Claude Code card opens, the key is set or cleared, or a chat picks the key while it is unknown.
 
 use creso_agents::{AccountProfile, AgentError, LocalSessionId};
 use creso_ssh::RemotePath;

@@ -2,7 +2,9 @@ use super::attachments::{inline_token_icons, render_attachment_chip, render_inli
 use super::chip_preview_dialog::{
     ChipSource, chip_index, open_chip_preview_from, token_click_listener,
 };
-use super::formatting::{USER_MESSAGE_COLLAPSE_MAX_HEIGHT_PX, user_message_is_collapsible};
+use super::formatting::{
+    USER_MESSAGE_COLLAPSE_MAX_HEIGHT_PX, message_time, user_message_is_collapsible,
+};
 use super::markdown::linkify_markdown_urls;
 use super::timeline::MarkdownPart;
 use super::user_markdown::{UserBodyDisplay, user_body_display};
@@ -200,7 +202,7 @@ impl AgentPanelView {
         let (header_chips, body_blocks) =
             layout_message_with_inline_attachments(&prompt.text, &prompt.attachments);
         let mut card = Self::user_message_card(cx)
-            .child(Self::message_header("You", true, actions, cx))
+            .child(Self::message_header("You", None, true, actions, cx))
             .children(self.render_message_header_chips(
                 header_chips,
                 &ChipOwner::prompt(local_id, id, &prompt.attachments),
@@ -499,7 +501,11 @@ impl AgentPanelView {
         }
         header_right = self.append_message_text_actions(header_right, session, msg, copied);
 
-        Self::message_header(role_label, is_user, header_right, cx)
+        let time = msg
+            .created_at_secs
+            .filter(|_| self.state.config.message_times.is_shown())
+            .map(|secs| message_time(secs, self.state.config.twelve_hour_clock));
+        Self::message_header(role_label, time, is_user, header_right, cx)
     }
 
     /// Undoes the file changes of this prompt's agent turn (all providers, via local history).
@@ -532,25 +538,32 @@ impl AgentPanelView {
             }))
     }
 
-    fn message_header(role_label: &'static str, is_user: bool, header_right: Div, cx: &App) -> Div {
+    fn message_header(
+        role_label: &'static str,
+        time: Option<String>,
+        is_user: bool,
+        header_right: Div,
+        cx: &App,
+    ) -> Div {
         let theme = cx.theme();
-        div()
-            .flex()
-            .flex_row()
-            .items_center()
-            .justify_between()
-            .child(
-                div()
-                    .text_xs()
-                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                    .text_color(if is_user {
-                        theme.primary
-                    } else {
-                        theme.foreground
-                    })
-                    .child(role_label),
-            )
-            .child(header_right)
+        let label = div()
+            .text_xs()
+            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+            .text_color(if is_user {
+                theme.primary
+            } else {
+                theme.foreground
+            })
+            .child(role_label);
+        let time = time.map(|time| {
+            div()
+                .text_xs()
+                .text_color(theme.muted_foreground)
+                .child(time)
+        });
+        let left = div().flex().items_baseline().gap_1p5().child(label);
+        let header = div().flex().flex_row().items_center().justify_between();
+        header.child(left.children(time)).child(header_right)
     }
 
     fn append_message_text_actions(

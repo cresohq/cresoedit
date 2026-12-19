@@ -1,4 +1,4 @@
-//! The user's own MCP servers (Settings → Agents), prepared off the UI thread (secrets read,
+//! The user's own MCP servers (Settings → MCP Servers), prepared off the UI thread (secrets read,
 //! project folders resolved) into the [`UserMcpServers`] global, next to the extension servers.
 //!
 //! Unused means free: without an enabled user server, nothing is prepared and no global is

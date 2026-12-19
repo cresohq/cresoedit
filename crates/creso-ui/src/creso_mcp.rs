@@ -85,7 +85,7 @@ impl RunningServer {
 pub(crate) struct CresoMcpService {
     /// The socket runs: the read-only tools or delegation are on.
     enabled: bool,
-    /// The read-only tools are on (Settings → Agents → CresoEdit MCP server).
+    /// The read-only tools are on (Settings → MCP Servers → CresoEdit MCP server).
     inspect: bool,
     /// Delegation is on with at least one allowed target.
     delegate: bool,

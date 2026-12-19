@@ -1,4 +1,4 @@
-//! Settings search matching for the provider cards of `Settings → Agents`.
+//! Settings search matching for the provider cards of `Settings → Providers`.
 
 use creso_agents::{ALL_PROVIDERS, ProviderId};
 
@@ -6,22 +6,23 @@ use crate::settings_modal::section::{SettingsSection, settings_query_matches};
 
 pub(super) const CODEX_NETWORK_LABEL: &str = "Codex network access";
 const CODEX_NETWORK_KEYWORDS: &[&str] = &["network", "sandbox", "github", "git push", "crates.io"];
-pub(super) const PROVIDERS_KEYWORDS: &[&str] = &[
-    "agent CLI",
+pub(super) const PROVIDERS_KEYWORDS: &[&str] =
+    &["agent CLI", "install CLI", "update CLI", "AI CLI"];
+const ACCOUNT_KEYWORDS: &[&str] = &[
     "accounts",
-    "install CLI",
-    "update CLI",
-    "AI CLI Agents",
+    "login",
+    "sign in",
+    "sign-in",
+    "binary",
+    "update command",
 ];
+const CLAUDE_KEYWORDS: &[&str] = &["api key", "api_key", "anthropic", "claude api key"];
 
 /// Whether the settings search `query` shows at least one provider card (with its CLI status).
 pub(crate) fn agent_provider_cards_visible(query: &str) -> bool {
     let query = query.trim().to_lowercase();
     if query.is_empty() {
         return false;
-    }
-    if settings_query_matches(&query, &["Agents"]) {
-        return true;
     }
     let section = SettingsSection::new("Providers", &query, PROVIDERS_KEYWORDS);
     let provider_query = section.query();
@@ -30,9 +31,18 @@ pub(crate) fn agent_provider_cards_visible(query: &str) -> bool {
         .any(|provider| provider_card_matches(provider_query, provider))
 }
 
+/// Only read the credential store for searches that reveal the Claude Code details.
+pub(crate) fn claude_settings_visible(query: &str) -> bool {
+    let query = query.trim().to_lowercase();
+    let section = SettingsSection::new("Providers", &query, PROVIDERS_KEYWORDS);
+    !section.query().is_empty() && provider_card_matches(section.query(), ProviderId::Claude)
+}
+
 /// Whether the Providers section's `query` matches `provider`'s card.
 pub(super) fn provider_card_matches(query: &str, provider: ProviderId) -> bool {
     settings_query_matches(query, &[provider.display_name(), provider.as_str()])
+        || settings_query_matches(query, ACCOUNT_KEYWORDS)
+        || (provider == ProviderId::Claude && settings_query_matches(query, CLAUDE_KEYWORDS))
         || (provider == ProviderId::Codex
             && (settings_query_matches(query, &[CODEX_NETWORK_LABEL])
                 || settings_query_matches(query, CODEX_NETWORK_KEYWORDS)))
@@ -42,16 +52,29 @@ pub(super) fn provider_card_matches(query: &str, provider: ProviderId) -> bool {
 mod tests {
     use creso_agents::ProviderId;
 
-    use super::{agent_provider_cards_visible, provider_card_matches};
+    use super::{agent_provider_cards_visible, claude_settings_visible, provider_card_matches};
 
     #[test]
     fn provider_cards_show_for_matching_searches_only() {
-        assert!(agent_provider_cards_visible("agents"));
+        assert!(agent_provider_cards_visible("providers"));
+        assert!(!agent_provider_cards_visible("agents"));
         assert!(agent_provider_cards_visible("  Cursor "));
         assert!(agent_provider_cards_visible("install cli"));
         assert!(agent_provider_cards_visible("sandbox"));
         assert!(!agent_provider_cards_visible(""));
         assert!(!agent_provider_cards_visible("font size"));
+    }
+
+    #[test]
+    fn claude_form_is_only_needed_for_matching_details() {
+        for query in ["Claude", " API key ", "anthropic", "accounts", "sign in"] {
+            assert!(agent_provider_cards_visible(query));
+            assert!(claude_settings_visible(query));
+        }
+        for query in ["", "agents", "providers", "agent cli", "sandbox", "codex"] {
+            assert!(!claude_settings_visible(query));
+        }
+        assert!(!provider_card_matches("api key", ProviderId::Codex));
     }
 
     #[test]

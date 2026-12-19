@@ -28,6 +28,7 @@ fn sample_chat(id: &str, title: &str, cwd: &Path, archived: bool) -> StoredChat 
             checkpoint: None,
             plan: None,
             is_streaming: false,
+            created_at_secs: None,
         })],
         usage: UsageSnapshot::default(),
         archived,
