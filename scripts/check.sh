@@ -46,6 +46,12 @@ audit_sources() {
         audit_failed=1
     fi
 
+    # The macOS bundle and every Linux package render the same notices template.
+    if grep -niE '\b(macos|linux|windows)\b' licenses/dependencies.hbs >&2; then
+        echo "ERROR: licenses/dependencies.hbs names a platform, but every package uses it." >&2
+        audit_failed=1
+    fi
+
     # UI-thread blocking debt (crates/creso-ui/clippy.toml `disallowed-methods`): existing
     # exceptions carry this reason and may only shrink. Lower the limit after every fix.
     local legacy_ui_io_limit=11 legacy_ui_io

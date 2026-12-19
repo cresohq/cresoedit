@@ -21,6 +21,7 @@ announcement start with these bullets.
 
 ### Fixes
 
+- The dependency notices in the Linux packages (`Third-Party-Notices/Cargo.txt`) no longer call themselves macOS notices.
 - On Linux with the macOS-style Super shortcuts, a cursor key such as **Alt+Left** (Move to Previous Word) that you removed and then reset in the keyboard shortcuts settings works again right away, instead of only after a restart.
 - On Linux, picking an app icon no longer replaces a `cresoedit.desktop` in `~/.local/share/applications` that CresoEdit cannot read (for example one with invalid characters, or a symlink to a missing file); that file and its target stay as they are.
 - Switches that are turned off now show their track and thumb in every theme, instead of almost disappearing into the background, for example **Use API key** on the Claude Code account rows in **Settings → Agents** or **Delete remote branch after merge** in the Creso Pilot settings.
