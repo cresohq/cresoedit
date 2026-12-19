@@ -200,8 +200,9 @@ impl ChatTabStripView {
 }
 
 impl Render for ChatTabStripView {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         render_span!("ChatTabStripView");
+        let rem = window.rem_size();
         let Some(panel) = self.panel.upgrade() else {
             return div().into_any_element();
         };
@@ -235,7 +236,7 @@ impl Render for ChatTabStripView {
 
         let tabs = sessions
             .iter()
-            .map(|session| this.render_agent_session_tab(session, false, false, cx));
+            .map(|session| this.render_agent_session_tab(session, false, false, rem, cx));
         let row = self.render_row(compact, tabs);
 
         let background = cx.theme().sidebar;

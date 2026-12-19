@@ -83,6 +83,7 @@ impl AgentPanelView {
     pub(crate) fn render_agent_fullscreen_view(
         &self,
         reserve_traffic_lights: bool,
+        rem: gpui_kit::Pixels,
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
         let theme = cx.theme();
@@ -95,7 +96,7 @@ impl AgentPanelView {
             .size_full()
             .bg(theme.background)
             .child(self.render_fullscreen_topbar(reserve_traffic_lights, cx))
-            .child(self.render_fullscreen_body(self.render_fullscreen_stage(cx), cx))
+            .child(self.render_fullscreen_body(self.render_fullscreen_stage(cx), rem, cx))
     }
 
     fn render_fullscreen_topbar(

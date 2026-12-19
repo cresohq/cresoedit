@@ -348,7 +348,7 @@ impl AgentPanelView {
 }
 
 impl Render for AgentPanelView {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         render_span!("AgentPanelView");
         match self.layout {
             Some(AgentPanelLayout::Dock { window_fullscreen }) => self
@@ -357,7 +357,7 @@ impl Render for AgentPanelView {
             Some(AgentPanelLayout::Fullscreen {
                 reserve_traffic_lights,
             }) => self
-                .render_agent_fullscreen_view(reserve_traffic_lights, cx)
+                .render_agent_fullscreen_view(reserve_traffic_lights, window.rem_size(), cx)
                 .into_any_element(),
             None => gpui_kit::div().into_any_element(),
         }

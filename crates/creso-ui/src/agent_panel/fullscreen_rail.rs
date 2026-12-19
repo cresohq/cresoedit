@@ -105,7 +105,12 @@ pub(super) fn row_colors(is_active: bool, selected: bool, theme: &Theme) -> (Hsl
 
 impl AgentPanelView {
     /// Lays out the rail beside `stage`, or the stage alone with a hover edge when collapsed.
-    pub(super) fn render_fullscreen_body(&self, stage: Div, cx: &Context<'_, Self>) -> Div {
+    pub(super) fn render_fullscreen_body(
+        &self,
+        stage: Div,
+        rem: gpui_kit::Pixels,
+        cx: &Context<'_, Self>,
+    ) -> Div {
         let body = div()
             .relative()
             .flex()
@@ -115,7 +120,9 @@ impl AgentPanelView {
             .w_full();
 
         if !self.state.config.rail_collapsed {
-            return body.child(self.render_fullscreen_rail(cx)).child(stage);
+            return body
+                .child(self.render_fullscreen_rail(rem, cx))
+                .child(stage);
         }
 
         let peek = self.rail_peek;
@@ -139,7 +146,9 @@ impl AgentPanelView {
                     }
                 })),
         )
-        .when(peek, |body| body.child(self.render_rail_peek_overlay(cx)))
+        .when(peek, |body| {
+            body.child(self.render_rail_peek_overlay(rem, cx))
+        })
     }
 
     /// Topbar button that pins or collapses the chat sidebar.
@@ -175,7 +184,11 @@ impl AgentPanelView {
 
     /// Floating copy of the rail. Its transparent margin covers the hover edge, so the
     /// overlay opens under the pointer and closes once the pointer leaves it.
-    fn render_rail_peek_overlay(&self, cx: &Context<'_, Self>) -> AnyElement {
+    fn render_rail_peek_overlay(
+        &self,
+        rem: gpui_kit::Pixels,
+        cx: &Context<'_, Self>,
+    ) -> AnyElement {
         let theme = cx.theme();
         div()
             .id("ai-full-rail-peek")
@@ -192,7 +205,7 @@ impl AgentPanelView {
                 }
             }))
             .child(
-                self.render_fullscreen_rail(cx)
+                self.render_fullscreen_rail(rem, cx)
                     .rounded_lg()
                     .border_1()
                     .border_color(theme.border)
@@ -216,7 +229,7 @@ impl AgentPanelView {
             .collect()
     }
 
-    fn render_fullscreen_rail(&self, cx: &Context<'_, Self>) -> Div {
+    fn render_fullscreen_rail(&self, rem: gpui_kit::Pixels, cx: &Context<'_, Self>) -> Div {
         let theme = cx.theme();
         let muted = theme.muted_foreground;
         let visible = self.rail_sessions(cx);
@@ -253,8 +266,8 @@ impl AgentPanelView {
             let marks = selection.shows_marks(visible.iter().map(|s| s.chat_id.as_str()));
             for state in &visible {
                 let selected = marks && selection.contains(&state.chat_id);
-                active_rows =
-                    active_rows.child(self.render_agent_session_tab(state, true, selected, cx));
+                active_rows = active_rows
+                    .child(self.render_agent_session_tab(state, true, selected, rem, cx));
             }
         }
         let active_list = div()

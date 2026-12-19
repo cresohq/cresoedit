@@ -282,6 +282,7 @@ impl AgentPanelView {
         session: &AgentSessionState,
         full_width: bool,
         selected: bool,
+        rem: gpui_kit::Pixels,
         cx: &App,
     ) -> impl IntoElement {
         let theme = cx.theme();
@@ -303,7 +304,7 @@ impl AgentPanelView {
         );
         let (bg, border) = super::fullscreen_rail::row_colors(is_active, selected, theme);
         // Same outer width in both states, so switching chats never re-wraps the strip.
-        let tab_box = TabBox::new(is_active);
+        let tab_box = TabBox::new(is_active, f32::from(rem));
 
         div()
             .id((tab_id, local_id))
