@@ -42,7 +42,7 @@ exclude = [
 ]
 
 [workspace.package]
-version = "3.5.0"
+version = "3.6.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
 # CresoEdit is an application: MSRV == pinned toolchain in rust-toolchain.toml.
