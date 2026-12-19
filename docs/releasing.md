@@ -47,7 +47,7 @@ someone bumped its version on purpose (for example to ship an SDK bug fix). Addi
 changes that keep every protocol version do not force a rebuild of the first-party extensions.
 The **App Release** workflow refuses to create a draft while the release commit lists any
 extension, and so do `./scripts/build-macos-release.sh`, the **Linux Packages** workflow for a
-release tag, and the **Sparkle Update Feed** workflow before it publishes the feed.
+release tag, and the **Published Release** workflow before it publishes the feed.
 
 The publishing workflow records each first-party version and build commit in
 `extensions/released.toml`. For initial setup, sync the [caller workflow](../extensions/download-repo/.github/workflows/publish-extension.yml)
@@ -100,7 +100,7 @@ The tag push starts the **App Release** workflow (`.github/workflows/app-release
 
 GitHub attests every package and the ZIP (`gh attestation verify <file> --repo cresohq/cresoedit`), and the files are uploaded by GitHub Actions, not by a person. If a job fails, fix the cause and start the workflow again for the same tag: **Actions → App Release → Run workflow** with `release_tag`, or `gh workflow run app-release.yml --ref main -f release_tag=v1.2.0`. It reuses the draft and replaces its files. A rerun takes the workflow files from `main` but builds the tag's code and scripts, so a fix in the app or its build scripts needs a new patch version and tag.
 
-Once the run is green, open the draft, check that it lists 14 files (the macOS ZIP, `appcast.xml`, and six Linux packages with their `.sha256` files), and click **Publish release**. GitHub then runs **Sparkle Update Feed**, which copies the signed appcast to the public `sparkle-feed` branch so installed copies can find the update.
+Once the run is green, open the draft, check that it lists 14 files (the macOS ZIP, `appcast.xml`, and six Linux packages with their `.sha256` files), and click **Publish release**. GitHub then runs **Published Release**, which does the rest (see [After publishing](#after-publishing)).
 
 To test a signed macOS build on your Mac without a draft, run `./scripts/build-macos-release.sh` (`--unsigned` for an ad-hoc build, `--out <dir>` for the output folder; by default a new folder under `dist/release/`).
 
@@ -130,13 +130,36 @@ A release published without Linux packages still works: Linux users get an "Upda
 
 To build locally instead, install `cargo-about` (see above), ImageMagick, and the [Linux build packages](../README.md#build-from-source), then run `./scripts/package-linux.sh`. The packages land in `dist/linux/` (`--out <dir>` for another folder; agents use one under `target/`, see AGENTS.md §6.1) and need the glibc of the build machine or a newer one. `--formats` limits the build to some of `appimage`, `deb`, and `tar.gz`. The script downloads `appimagetool` and the AppImage runtime once into `target/linux-packaging/tools/` and checks them against pinned SHA-256 sums.
 
+## After publishing
+
+Publishing a stable release starts the **Published Release** workflow (`.github/workflows/release.yml`). Once the extension check passes, its jobs run on their own, and each skips what is already done, so a rerun is safe:
+
+| Job | What it does |
+| --- | --- |
+| `publish-feed` | Copies the signed appcast to the `sparkle-feed` branch, so installed copies find the update. |
+| `rebuild-website` | Starts the website build (see [Update the website](#update-the-website)). |
+| `readme-links` | Points the README download links at the new version and commits to `main` ([Update the README download links](#update-the-readme-download-links)). |
+| `homebrew-cask` | Sets `version` and `sha256` of the [CresoEdit cask](https://github.com/cresohq/homebrew-tap/blob/main/Casks/cresoedit.rb) and pushes to the tap ([Update the Homebrew cask](#update-the-homebrew-cask)). |
+| `announce` | Posts `CresoEdit vX.Y.Z` in [Announcements](https://github.com/cresohq/cresoedit/discussions/categories/announcements) ([Announce the release](#announce-the-release)). |
+
+Check that the run is green. A failed job can be rerun from the Actions tab, or its step done by hand as described below. The text these jobs write comes from `scripts/release-followups.py`, tested by `scripts/test-release-followups.py`.
+
 ## Update the README download links
 
-Once the stable release is public, point the download links in the README's [macOS](../README.md#macos) and [Linux](../README.md#linux) install sections at the new version: replace the old version in each link's text and URL (`releases/download/vX.Y.Z/…`), for the macOS ZIP and the six Linux packages. The links name the version because releases carry no unversioned copies.
+The `readme-links` job points the download links in the README's [macOS](../README.md#macos) and [Linux](../README.md#linux) install sections at the new version: the macOS ZIP and the six Linux packages, each named with its version, because releases carry no unversioned copies. It never moves the links back to an older version and fails when a link is missing or the links name different versions. By hand: `python3 -I scripts/release-followups.py readme X.Y.Z`, then commit.
 
 ## Update the Homebrew cask
 
-Once the stable release is public, update `version` and `sha256` in the [CresoEdit cask](https://github.com/cresohq/homebrew-tap/blob/main/Casks/cresoedit.rb). Compute the checksum from the published `CresoEdit-vX.Y.Z-macOS-arm64.zip` with `shasum -a 256`. Publish the cask update, refresh the tap with `brew update`, and verify it with `brew audit --cask --strict cresohq/tap/cresoedit`.
+The `homebrew-cask` job downloads the published `CresoEdit-vX.Y.Z-macOS-arm64.zip`, computes its SHA-256, sets `version` and `sha256` in the cask, and pushes to `cresohq/homebrew-tap`. It writes with the `HOMEBREW_TAP_DEPLOY_KEY` secret, the private half of a deploy key with write access to the tap only. Without the secret, the job prints a warning and does nothing. To set it up:
+
+```bash
+ssh-keygen -t ed25519 -N '' -C 'cresoedit release workflow' -f /tmp/tap-key
+gh repo deploy-key add /tmp/tap-key.pub -R cresohq/homebrew-tap --allow-write --title 'cresoedit Published Release workflow'
+gh secret set HOMEBREW_TAP_DEPLOY_KEY -R cresohq/cresoedit < /tmp/tap-key
+rm /tmp/tap-key /tmp/tap-key.pub
+```
+
+By hand: compute the checksum with `shasum -a 256`, run `python3 -I scripts/release-followups.py cask X.Y.Z <sha256> <tap>/Casks/cresoedit.rb`, and push. To check the result, refresh the tap with `brew update` and run `brew audit --cask --strict cresohq/tap/cresoedit`.
 
 ## Update the AUR package
 
@@ -152,11 +175,11 @@ The script takes the checksums from the release's `cresoedit-X.Y.Z-linux-<arch>.
 
 ## Announce the release
 
-Once the stable release is public and its macOS ZIP is available, check [Announcements](https://github.com/cresohq/cresoedit/discussions/categories/announcements) for a post for that version. If there is none, publish one titled `CresoEdit vX.Y.Z`. Summarize the main user-facing changes with the version's **Highlights** bullets from the changelog, link to the version's GitHub release for downloads and full notes, and invite feedback in the discussion. Include `brew install --cask cresohq/tap/cresoedit` once the tap serves that version.
+The `announce` job posts `CresoEdit vX.Y.Z` in [Announcements](https://github.com/cresohq/cresoedit/discussions/categories/announcements) unless a discussion with that title exists. The post lists the release's **Highlights** bullets, links to the GitHub release for downloads and full notes, shows `brew install --cask cresohq/tap/cresoedit`, and invites feedback. Edit the post afterwards if a release needs more words. By hand: `python3 -I scripts/release-followups.py announcement X.Y.Z <notes.md>` prints the text.
 
 ## Update the website
 
-The website ([edit.creso.dev](https://edit.creso.dev), repository [`cresohq/website`](https://github.com/cresohq/website)) takes the version, downloads, checksums, changelog, screenshots, docs, and themes from the release and this repository. Publishing a stable release starts its build right away: the **Sparkle Update Feed** workflow sends an `app-release` event to the website repository with the `WEBSITE_DISPATCH_TOKEN` secret (a fine-grained token for `cresohq/website` with **Contents: Read and write**). Without that secret the job only prints a warning. The website also checks for a new, complete release every 20 minutes and rebuilds every night, but GitHub starts scheduled workflows late or skips them, so do not rely on them. If the download page does not show the new version a few minutes after publishing, start the build with `gh workflow run deploy.yml -R cresohq/website`. Once the run succeeds, open the download page and check that it shows the new version. If the run fails (for example because a package or checksum is missing), the previous version stays online; fix the cause and run it again.
+The website ([edit.creso.dev](https://edit.creso.dev), repository [`cresohq/website`](https://github.com/cresohq/website)) takes the version, downloads, checksums, changelog, screenshots, docs, and themes from the release and this repository. Publishing a stable release starts its build right away: the **Published Release** workflow sends an `app-release` event to the website repository with the `WEBSITE_DISPATCH_TOKEN` secret (a fine-grained token for `cresohq/website` with **Contents: Read and write**). Without that secret the job only prints a warning. The website also checks for a new, complete release every 20 minutes and rebuilds every night, but GitHub starts scheduled workflows late or skips them, so do not rely on them. If the download page does not show the new version a few minutes after publishing, start the build with `gh workflow run deploy.yml -R cresohq/website`. Once the run succeeds, open the download page and check that it shows the new version. If the run fails (for example because a package or checksum is missing), the previous version stays online; fix the cause and run it again.
 
 The website's own copy and blog do not update themselves. After every stable release, end your report with a short **Website** recommendation for the maintainer:
 

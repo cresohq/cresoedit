@@ -265,7 +265,26 @@ class ReleaseGateTests(unittest.TestCase):
                 self.assertIn('git archive "refs/tags/$RELEASE_TAG" extensions', check)
                 self.assertIn("needs: extensions-released", job_block(text, job))
         release = (WORKFLOWS / "release.yml").read_text()
-        self.assertIn("needs: extensions-released", job_block(release, "rebuild-website"))
+        for job in ("rebuild-website", "readme-links", "homebrew-cask", "announce"):
+            with self.subTest(job=job):
+                self.assertIn("needs: extensions-released", job_block(release, job))
+
+    def test_follow_ups_get_only_the_access_they_need(self):
+        top, jobs = permissions((WORKFLOWS / "release.yml").read_text())
+        self.assertEqual(top, {"contents": "read"})
+        writers = {job: perms for job, perms in jobs.items() if grants_write(perms)}
+        self.assertEqual(
+            writers,
+            {
+                "publish-feed": {"contents": "write"},
+                "readme-links": {"contents": "write"},
+                "announce": {"discussions": "write"},
+            },
+        )
+        # The tap is written with its own deploy key, never with this repository's token.
+        cask = job_block((WORKFLOWS / "release.yml").read_text(), "homebrew-cask")
+        self.assertIn("ssh-key: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}", cask)
+        self.assertNotIn("permissions:", cask)
 
 
 class AppReleaseTests(unittest.TestCase):

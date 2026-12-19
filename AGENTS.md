@@ -154,9 +154,8 @@ An authorized stable app release follows [docs/releasing.md](docs/releasing.md) 
 4. Tag and push the release commit.
 5. The tag push starts the **App Release** workflow: it creates the draft and attaches the attested Linux packages and the signed macOS ZIP (built on `creso-mac`). Wait until it is green.
 6. Publish the draft.
-7. [README download links](docs/releasing.md#update-the-readme-download-links), [Homebrew cask](docs/releasing.md#update-the-homebrew-cask), and [AUR](docs/releasing.md#update-the-aur-package).
-8. [Announcement](docs/releasing.md#announce-the-release) in GitHub Discussions, reusing the Highlights bullets.
-9. [Website](docs/releasing.md#update-the-website): end the report with the blog post and copy recommendation.
+7. [After publishing](docs/releasing.md#after-publishing): the **Published Release** workflow publishes the Sparkle feed, rebuilds the website, updates the README download links and the Homebrew cask, and posts the announcement. Check that it is green; do failed steps by hand. Update the [AUR package](docs/releasing.md#update-the-aur-package) by hand.
+8. [Website](docs/releasing.md#update-the-website): end the report with the blog post and copy recommendation.
 
 ## 7. Autonomous issue work
 These rules apply whenever an agent implements a GitHub issue: unattended (for example a Creso Pilot run) or because the user asked in a chat ("work on #12", `/work-issue 12`). In a chat, ask product questions directly instead of labeling the issue `agent:blocked`, and follow the user when they ask for something different (for example committing straight to `main`). Interactive work that is not tied to an issue keeps the Git rules below.
