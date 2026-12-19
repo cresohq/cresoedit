@@ -14,6 +14,7 @@ use self::optimistic::{
     optimistically_unstage_paths,
 };
 use super::CresoWorkspace;
+use super::git_ops::GitMutationKind;
 use crate::actions::{
     GitDiscardSelected, GitOpenSelected, GitOursSelected, GitStageSelected, GitTheirsSelected,
     GitUnstageSelected,
@@ -128,6 +129,20 @@ pub(crate) fn resolve_git_row_action_targets(
     targets
 }
 
+/// Absolute paths of the selected Git Changes entries for Copy Path / Copy Relative Path.
+///
+/// Each key's path is the current (post-rename) path shown in the list, joined onto
+/// `repo_root`. Sorted by path; a file selected in two buckets (staged and unstaged) appears once.
+pub(super) fn git_key_absolute_paths<'a>(
+    repo_root: &Path,
+    keys: impl IntoIterator<Item = &'a GitChangeKey>,
+) -> Vec<PathBuf> {
+    let mut paths: Vec<&str> = keys.into_iter().map(|key| key.path.as_str()).collect();
+    paths.sort_unstable();
+    paths.dedup();
+    paths.into_iter().map(|path| repo_root.join(path)).collect()
+}
+
 /// Resolves the staged display paths and literal Git restore paths for a staged row action (`−`).
 ///
 /// For every targeted staged rename, includes both the destination path and `original_path` in
@@ -235,6 +250,14 @@ impl CresoWorkspace {
             }
             self.set_git_selection_anchor_for_root(repo_root, Some(key.clone()));
         }
+        let copy_targets = self
+            .git_selected_for_root(repo_root)
+            .filter(|selected| !selected.is_empty())
+            .map_or_else(
+                || git_key_absolute_paths(repo_root, [key]),
+                |selected| git_key_absolute_paths(repo_root, selected),
+            );
+        self.set_path_menu_targets(copy_targets, Some(repo_root.join(&key.path)));
         cx.notify();
 
         let (buckets, count): (HashSet<ChangeBucket>, usize) =
@@ -284,7 +307,7 @@ impl CresoWorkspace {
             menu = menu.menu("Open", Box::new(GitOpenSelected));
         }
 
-        menu.show(position, window, cx);
+        super::path_clipboard::add_path_items(menu.separator()).show(position, window, cx);
     }
 
     fn context_menu_repo_root(&self) -> Option<PathBuf> {
@@ -382,15 +405,9 @@ impl CresoWorkspace {
         self.run_git_mutation(
             repo_root,
             msg,
-            true,
-            false,
+            GitMutationKind::Index,
             rollback,
-            move |repo| {
-                for path in &paths {
-                    repo.stage_file(path)?;
-                }
-                Ok(())
-            },
+            move |repo| repo.stage_files(&paths),
             window,
             cx,
         );
@@ -433,10 +450,9 @@ impl CresoWorkspace {
         self.run_git_mutation(
             repo_root,
             msg,
-            true,
-            false,
+            GitMutationKind::Index,
             rollback,
-            move |repo| repo.unstage_paths(&restore_paths),
+            move |repo| repo.unstage_files(&restore_paths),
             window,
             cx,
         );

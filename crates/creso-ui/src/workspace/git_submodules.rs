@@ -2,13 +2,11 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use creso_core::{GitProfile, ROOT_REPO_KEY, WorkspaceGitPanelState};
-use creso_git::{BranchInfo, GitErrorCode, GitRepo, RepoSummary};
+use creso_git::{BranchInfo, GitRepo, RepoSummary};
 use gpui_kit::component::input::TextareaState;
 use gpui_kit::{App, Context, Entity, Window};
-use tracing::{debug, warn};
 
 use super::CresoWorkspace;
 use super::git_selection::ordered_git_keys;
@@ -22,11 +20,10 @@ use crate::git_panel::{
 };
 
 /// Discovers initialized submodules under `root_repo` on a background thread and collects their
-/// status, branches, identity, history, and stashes (optionally fetching tracked remotes).
+/// status, branches, identity, history, and stashes.
 pub(super) fn collect_submodule_snapshots(
     root_repo: &GitRepo,
     root_summary: Option<&RepoSummary>,
-    fetch_remotes: bool,
     profiles: &[GitProfile],
     bindings: &BTreeMap<String, String>,
 ) -> Vec<SubmoduleRefreshSnapshot> {
@@ -45,32 +42,7 @@ pub(super) fn collect_submodule_snapshots(
             }
         }
 
-        let initial_status = sub_repo.status();
-        let summary = if fetch_remotes
-            && initial_status
-                .as_ref()
-                .is_ok_and(|summary| summary.upstream.is_some())
-        {
-            if let Err(err) = sub_repo.fetch_background(Duration::from_secs(15)) {
-                if err.code() == GitErrorCode::CaseInsensitiveRefConflict {
-                    debug!(
-                        submodule = %info.rel_path,
-                        ?err,
-                        "Automatic submodule git fetch hit case-conflicting remote refs"
-                    );
-                } else {
-                    warn!(
-                        submodule = %info.rel_path,
-                        ?err,
-                        "Automatic submodule git fetch failed"
-                    );
-                }
-            }
-            sub_repo.status()
-        } else {
-            initial_status
-        };
-
+        let summary = sub_repo.status();
         let Ok(summary) = summary else {
             continue;
         };

@@ -5,8 +5,9 @@ use std::path::Path;
 
 use creso_agents::{CwdRestore, LocalSessionId, SessionLaunchSpec};
 use creso_core::AppConfig;
+use creso_history::ChatFileChange;
 use creso_remote::PilotControl;
-use gpui_kit::{App, Global};
+use gpui_kit::{App, Global, Task};
 
 use crate::agent_registry::desktop::DesktopUpdateBatch;
 use crate::agent_registry::{EphemeralResult, TurnActivity};
@@ -45,6 +46,8 @@ pub struct AgentHost {
     pub pilot_control: fn(&Path, PilotControl, &mut App),
     pub sync_remote_workspaces: fn(bool, &mut App),
     pub record_turn_activity: fn(TurnActivity, &Path, &mut App),
+    /// Files the turns of a chat changed, read from the local history in the background.
+    pub chat_file_changes: fn(&Path, &str, &mut App) -> Task<Vec<ChatFileChange>>,
     pub notify_desktop_agents_batch: fn(&Path, DesktopUpdateBatch, &mut App),
     pub tick_desktop_clocks: fn(&mut App),
     /// Runs once a project's chat store has loaded, for the windows attached to it: fixes

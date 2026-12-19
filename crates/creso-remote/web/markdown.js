@@ -3,6 +3,8 @@
  * Never uses innerHTML with untrusted content; builds real DOM nodes to prevent XSS.
  */
 
+import { copyText } from "./clipboard.js";
+
 const FENCE_START = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 const HEADING = /^(#{1,4})\s+(.+)$/;
 const THEMATIC_BREAK = /^\s*(?:(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,})$/;
@@ -259,13 +261,13 @@ function buildCodeBlock(lang, code) {
   copyBtn.type = "button";
   copyBtn.textContent = "Copy";
   copyBtn.addEventListener("click", async () => {
-    try {
-      await navigator.clipboard.writeText(code);
+    // No `await` before `copyText`: its fallback needs the tap's user gesture.
+    if (await copyText(code)) {
       copyBtn.textContent = "Copied";
       setTimeout(() => {
         copyBtn.textContent = "Copy";
       }, 1400);
-    } catch {
+    } else {
       copyBtn.textContent = "Failed";
     }
   });

@@ -2,6 +2,8 @@
 // removable previews per chat, and image thumbnails in the timeline. Large photos are scaled
 // down and re-encoded on the phone before upload. Nothing here runs until an image is picked.
 
+import { openImageViewer } from "./image_viewer.js";
+
 /** Limits matching the host (`crates/creso-remote/src/protocol/prompt.rs`). */
 export const IMAGE_LIMITS = Object.freeze({
   maxImages: 6,
@@ -100,6 +102,13 @@ export function chipThumbnails(chips) {
     }));
 }
 
+/** Index of the tapped thumbnail `target` among `count`, or `null` when it is not one. */
+export function thumbnailIndex(target, count) {
+  if (!target?.classList?.contains("msg-image")) return null;
+  const index = Number(target.dataset?.index);
+  return Number.isInteger(index) && index >= 0 && index < count ? index : null;
+}
+
 /** Decodes a picked file, scaling and re-encoding it when needed. Browser only. */
 export async function prepareImage(file, limits = IMAGE_LIMITS) {
   const bitmap = await createImageBitmap(file).catch(() => null);
@@ -154,15 +163,28 @@ export function appendContextChips(wrap, chips) {
   const thumbs = chipThumbnails(chips);
   if (thumbs.length === 0) return;
   const row = el("div", "msg-images");
-  for (const thumb of thumbs) {
+  for (const [index, thumb] of thumbs.entries()) {
     const img = document.createElement("img");
     img.className = "msg-image";
     img.alt = thumb.label;
     img.loading = "lazy";
     img.decoding = "async";
     img.src = thumb.src;
+    img.tabIndex = 0;
+    img.setAttribute("role", "button");
+    img.dataset.index = String(index);
     row.append(img);
   }
+  const open = (event) => {
+    const index = thumbnailIndex(event.target, thumbs.length);
+    if (index == null) return;
+    event.preventDefault();
+    openImageViewer(thumbs, index, event.target);
+  };
+  row.addEventListener("click", open);
+  row.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === " ") open(event);
+  });
   wrap.append(row);
 }
 

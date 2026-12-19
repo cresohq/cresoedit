@@ -2,6 +2,7 @@
 
 mod api_key_choice;
 mod dormant_choice;
+pub mod handoff_files;
 mod queue;
 mod session_switch;
 mod steering;
@@ -97,6 +98,8 @@ pub struct AgentSessionState {
     pub rewinding: bool,
     /// Next outbound prompt should seed the new CLI session with the local transcript.
     pub needs_history_handoff: bool,
+    /// The files the chat changed, collected in the background for the next history handoff.
+    pub handoff_files: handoff_files::HandoffFiles,
     /// Unattended chat (Creso Pilot): approvals are granted and plans accepted automatically.
     pub full_auto: bool,
     /// The run's opening prompt, removable by id if stopped before connection.
@@ -235,6 +238,7 @@ impl AgentSessionState {
             owner_window_id: None,
             rewinding: false,
             needs_history_handoff: false,
+            handoff_files: handoff_files::HandoffFiles::NotCollected,
             full_auto: false,
             automatic_prompt: None,
             run_env: Vec::new(),
@@ -307,6 +311,7 @@ impl AgentSessionState {
             owner_window_id: None,
             rewinding: false,
             needs_history_handoff: stored.needs_history_handoff,
+            handoff_files: handoff_files::HandoffFiles::NotCollected,
             full_auto: false,
             automatic_prompt: None,
             run_env: Vec::new(),

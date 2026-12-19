@@ -8,8 +8,9 @@ use std::path::Path;
 use std::time::Instant;
 
 use creso_agents::{
-    AgentRunState, ApprovalMode, ChatMessageRole, ChatProfile, ContextAttachment, LocalSessionId,
-    PlanDecision, ProviderId, SessionLaunchSpec, clamp_chat_title, format_history_handoff,
+    AgentRunState, ApprovalMode, ChatMessageRole, ChatProfile, ContextAttachment,
+    HandoffFileChange, LocalSessionId, PlanDecision, ProviderId, SessionLaunchSpec,
+    clamp_chat_title, format_history_handoff,
 };
 use gpui_kit::{App, BorrowAppContext};
 use tracing::info;
@@ -23,6 +24,8 @@ use crate::agent_panel::AgentSessionState;
 use crate::host::agent_launch_env;
 use crate::model_catalog::ModelCatalog;
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
+
+mod handoff_files;
 
 /// Synthetic follow-up after the user accepts a Cursor plan.
 pub(super) const PLAN_CONTINUE_PROMPT: &str = "The plan was approved. Continue executing it now toward completing the user's original request.";
@@ -325,12 +328,13 @@ impl AgentRegistry {
         )
     }
 
-    /// Dispatches a prompt immediately on a connected live session.
-    pub fn dispatch_prompt_now(
+    /// Dispatches a prompt immediately, telling a handoff which files the chat changed.
+    fn dispatch_prompt_with_files(
         cwd: &Path,
         local_id: LocalSessionId,
         prompt: &str,
         attachments: &[ContextAttachment],
+        changed_files: &[HandoffFileChange],
         cx: &mut App,
     ) -> bool {
         if !cx.has_global::<Self>() {
@@ -360,6 +364,7 @@ impl AgentRegistry {
                 format_history_handoff(
                     s.messages.iter().map(AsRef::as_ref),
                     prompt,
+                    changed_files,
                     &mut wire_attachments,
                 )
             } else {

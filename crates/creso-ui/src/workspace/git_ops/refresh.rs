@@ -1,95 +1,25 @@
-//! Change-gated background Git status and remote fetch refresh routines.
+//! Git operation queue dispatch and change-gated refreshes: full, status-only (after stage /
+//! unstage), and automatic network fetches that run outside the operation slot.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::PathBuf;
 
-use creso_git::{BranchInfo, CommitNode, GitIdentity, RepoSummary, StashEntry};
+use creso_git::{BranchInfo, CommitNode, GitIdentity, GitRepo, RepoSummary, StashEntry};
 use gpui_kit::{Context, Window};
 
-use super::{
-    GIT_BACKGROUND_FETCH_TIMEOUT, GIT_BACKGROUND_FULL_FETCH_TIMEOUT, GitRemoteFetchScope,
+use super::remote_fetch::{
+    GIT_BACKGROUND_FETCH_TIMEOUT, GIT_BACKGROUND_FULL_FETCH_TIMEOUT, fetch_submodule_remote,
     log_automatic_fetch_failure,
 };
-use crate::git_panel::GitChangeKey;
+use super::{GitQueuedJob, GitRemoteFetchScope};
 use crate::git_panel::submodules::SubmoduleRefreshSnapshot;
+use crate::git_panel::{GitChangeKey, GitOperationStatus};
 use crate::workspace::CresoWorkspace;
+use crate::workspace::git_queue::{GitRefreshScope, GitUserJobKind, QueueDispatch};
 use crate::workspace::git_selection::ordered_git_keys;
 use crate::workspace::git_submodules::collect_submodule_snapshots;
 
 impl CresoWorkspace {
-    pub(crate) fn refresh_git_with_remote_async(
-        &mut self,
-        scope: GitRemoteFetchScope,
-        window: &Window,
-        cx: &Context<'_, Self>,
-    ) {
-        let Some(repo) = self.git.repo.clone() else {
-            return;
-        };
-        if !self.git.queue.try_start_background() {
-            return;
-        }
-        let queue_gen = self.git.queue.generation();
-
-        let root = repo.root().to_path_buf();
-        let root_has_upstream = self
-            .git
-            .summary
-            .as_ref()
-            .is_some_and(|summary| summary.upstream.is_some());
-        cx.spawn_in(window, async move |this, cx| {
-            let result = cx
-                .background_executor()
-                .spawn(async move {
-                    let fetch = match scope {
-                        GitRemoteFetchScope::All => {
-                            repo.fetch_all_background(GIT_BACKGROUND_FULL_FETCH_TIMEOUT)
-                        }
-                        GitRemoteFetchScope::Upstream if root_has_upstream => {
-                            repo.fetch_background(GIT_BACKGROUND_FETCH_TIMEOUT)
-                        }
-                        GitRemoteFetchScope::Upstream => Ok(()),
-                    };
-                    let summary = repo.status();
-                    let branches = repo.branches().unwrap_or_default();
-                    let identity = repo.identity().ok();
-                    let history = repo.log_graph(80).unwrap_or_default();
-                    let stashes = repo.stash_list().unwrap_or_default();
-                    let submodules = collect_submodule_snapshots(
-                        &repo,
-                        summary.as_ref().ok(),
-                        true,
-                        &[],
-                        &BTreeMap::new(),
-                    );
-                    (
-                        fetch, summary, branches, identity, history, stashes, submodules,
-                    )
-                })
-                .await;
-
-            let _ = this.update_in(cx, |ws, window, cx| {
-                if ws.git.repo.as_ref().is_some_and(|repo| repo.root() == root) {
-                    if let Err(err) = &result.0 {
-                        log_automatic_fetch_failure(err);
-                    }
-                    ws.apply_git_refresh_result(
-                        result.1.ok(),
-                        result.2,
-                        result.3,
-                        result.4,
-                        result.5,
-                        result.6,
-                        window,
-                        cx,
-                    );
-                }
-                ws.finish_git_queue_step(queue_gen, window, cx);
-            });
-        })
-        .detach();
-    }
-
     /// Full remote refresh for the branch picker (root or submodule).
     pub(crate) fn refresh_repo_remotes_for_branch_picker_async(
         &mut self,
@@ -119,6 +49,7 @@ impl CresoWorkspace {
         }
         let queue_gen = self.git.queue.generation();
 
+        let epoch = self.git.queue.snapshot_epoch();
         let has_upstream = self
             .git_summary_for_root(&repo_root)
             .is_some_and(|summary| summary.upstream.is_some());
@@ -142,10 +73,16 @@ impl CresoWorkspace {
                 .await;
 
             let _ = this.update_in(cx, |ws, window, cx| {
-                if ws.has_git_repo(&repo_root) {
-                    if let Err(err) = &result.0 {
-                        log_automatic_fetch_failure(err);
-                    }
+                if let Err(err) = &result.0
+                    && ws.has_git_repo(&repo_root)
+                {
+                    log_automatic_fetch_failure(err);
+                }
+                if ws.has_git_repo(&repo_root) && !ws.git.queue.is_snapshot_current(epoch) {
+                    // A stage or unstage clicked meanwhile must not be rolled back by this
+                    // snapshot; reload everything once the queued actions are done instead.
+                    ws.request_git_refresh(GitRefreshScope::Full, window, cx);
+                } else if ws.has_git_repo(&repo_root) {
                     let mut changed = false;
                     if let Ok(summary) = result.1
                         && ws.git_summary_for_root(&repo_root) != Some(&summary)
@@ -184,20 +121,49 @@ impl CresoWorkspace {
     }
 
     pub(crate) fn refresh_git_async(&mut self, window: &Window, cx: &Context<'_, Self>) {
+        self.request_git_refresh(GitRefreshScope::Full, window, cx);
+    }
+
+    /// Runs `scope` now when the queue is idle, or coalesces it into the follow-up refresh.
+    pub(crate) fn request_git_refresh(
+        &mut self,
+        scope: GitRefreshScope,
+        window: &Window,
+        cx: &Context<'_, Self>,
+    ) {
         if self.git.repo.is_none() {
             return;
         }
-        if !self.git.queue.request_refresh() {
-            return;
+        if let Some(scope) = self.git.queue.request_refresh(scope) {
+            self.spawn_git_refresh(scope, window, cx);
         }
-        self.spawn_git_status_refresh(window, cx);
+    }
+
+    /// Starts a refresh that already holds the queue slot.
+    pub(super) fn spawn_git_refresh(
+        &self,
+        scope: GitRefreshScope,
+        window: &Window,
+        cx: &Context<'_, Self>,
+    ) {
+        match scope {
+            GitRefreshScope::Full => self.spawn_git_status_refresh(window, cx),
+            GitRefreshScope::Status(roots) => self.spawn_git_status_only_refresh(roots, window, cx),
+        }
     }
 
     pub(super) fn spawn_git_status_refresh(&self, window: &Window, cx: &Context<'_, Self>) {
+        let queue_gen = self.git.queue.generation();
         let Some(repo) = self.git.repo.clone() else {
+            cx.spawn_in(window, async move |this, cx| {
+                let _ = this.update_in(cx, |ws, window, cx| {
+                    ws.finish_git_queue_step(queue_gen, window, cx);
+                });
+            })
+            .detach();
             return;
         };
-        let queue_gen = self.git.queue.generation();
+        let epoch = self.git.queue.snapshot_epoch();
 
         let root = repo.root().to_path_buf();
         cx.spawn_in(window, async move |this, cx| {
@@ -212,7 +178,6 @@ impl CresoWorkspace {
                     let submodules = collect_submodule_snapshots(
                         &repo,
                         summary.as_ref().ok(),
-                        false,
                         &[],
                         &BTreeMap::new(),
                     );
@@ -221,7 +186,13 @@ impl CresoWorkspace {
                 .await;
 
             let _ = this.update_in(cx, |ws, window, cx| {
-                if ws.git.repo.as_ref().is_some_and(|repo| repo.root() == root) {
+                // Dropped when a user action started meanwhile: it predates that action's
+                // optimistic update, and the action queues its own refresh.
+                let same_repo = ws.git.repo.as_ref().is_some_and(|repo| repo.root() == root);
+                if same_repo && !ws.git.queue.is_snapshot_current(epoch) {
+                    // Reload branches, history and stashes after the queued actions instead.
+                    ws.request_git_refresh(GitRefreshScope::Full, window, cx);
+                } else if same_repo {
                     ws.apply_git_refresh_result(
                         result.0.ok(),
                         result.1,
@@ -297,5 +268,204 @@ impl CresoWorkspace {
         if summary_changed || meta_changed || sub_changed {
             cx.notify();
         }
+    }
+
+    /// Enqueues a user-initiated Git action so it never races with background auto-fetch or
+    /// another Git command.
+    pub(in crate::workspace) fn enqueue_git_user_job(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+        job: impl FnOnce(&mut Self, &mut Window, &mut Context<'_, Self>) + 'static,
+    ) {
+        self.enqueue_git_job(GitUserJobKind::Exclusive, window, cx, job);
+    }
+
+    pub(super) fn enqueue_git_job(
+        &mut self,
+        kind: GitUserJobKind,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+        job: impl FnOnce(&mut Self, &mut Window, &mut Context<'_, Self>) + 'static,
+    ) {
+        match self.git.queue.enqueue_user(kind, Box::new(job)) {
+            QueueDispatch::Idle => {
+                if !self
+                    .git
+                    .operation_status
+                    .as_ref()
+                    .is_some_and(GitOperationStatus::is_busy)
+                {
+                    self.git.operation_status =
+                        Some(GitOperationStatus::Queued("Waiting for Git…"));
+                    cx.notify();
+                }
+            }
+            dispatch => self.run_git_dispatch(dispatch, window, cx),
+        }
+    }
+
+    fn run_git_dispatch(
+        &mut self,
+        dispatch: QueueDispatch<GitQueuedJob>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        match dispatch {
+            QueueDispatch::RunUser(job) => {
+                self.clear_queued_git_statuses();
+                job(self, window, cx);
+            }
+            QueueDispatch::RunRefresh(scope) => {
+                self.clear_queued_git_statuses();
+                self.spawn_git_refresh(scope, window, cx);
+            }
+            QueueDispatch::Idle => {}
+        }
+    }
+
+    /// Marks the currently active Git queue step complete and dispatches the next queued job
+    /// (or coalesced status refresh). Ignores completions from before a project switch.
+    pub(in crate::workspace) fn finish_git_queue_step(
+        &mut self,
+        generation: u64,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if generation != self.git.queue.generation() {
+            return;
+        }
+        self.git.remote_cancel = None;
+        let dispatch = self.git.queue.finish_active(generation);
+        self.run_git_dispatch(dispatch, window, cx);
+    }
+
+    /// Ends a background network fetch and dispatches what waited for it.
+    pub(super) fn finish_git_remote_fetch(
+        &mut self,
+        generation: u64,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let dispatch = self.git.queue.finish_remote_fetch(generation);
+        self.run_git_dispatch(dispatch, window, cx);
+    }
+
+    /// Reloads only the status of `roots` (root repository or submodules). Holds the queue slot.
+    pub(super) fn spawn_git_status_only_refresh(
+        &self,
+        roots: BTreeSet<PathBuf>,
+        window: &Window,
+        cx: &Context<'_, Self>,
+    ) {
+        let queue_gen = self.git.queue.generation();
+        let epoch = self.git.queue.snapshot_epoch();
+        let repos: Vec<_> = roots
+            .iter()
+            .cloned()
+            .filter_map(|root| self.git_repo_for_root(&root).map(|repo| (root, repo)))
+            .collect();
+        cx.spawn_in(window, async move |this, cx| {
+            let results = cx
+                .background_executor()
+                .spawn(async move {
+                    repos
+                        .into_iter()
+                        .filter_map(|(root, repo)| {
+                            repo.status().ok().map(|summary| (root, summary))
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .await;
+
+            let _ = this.update_in(cx, |ws, window, cx| {
+                // Dropped when another stage / unstage started meanwhile, so its optimistic rows
+                // do not jump back; re-requested so it runs after the queued actions.
+                if ws.git.queue.is_snapshot_current(epoch) {
+                    let mut changed = false;
+                    for (root, summary) in results {
+                        if ws.git_summary_for_root(&root) == Some(&summary) {
+                            continue;
+                        }
+                        changed = true;
+                        let valid: HashSet<GitChangeKey> =
+                            ordered_git_keys(&summary).into_iter().collect();
+                        if let Some(selected) = ws.git_selected_mut_for_root(&root) {
+                            selected.retain(|key| valid.contains(key));
+                        }
+                        ws.set_git_summary_for_root(&root, summary);
+                    }
+                    if changed {
+                        ws.bump_chat_changed_files_stats(window, cx);
+                        cx.notify();
+                    }
+                } else {
+                    ws.request_git_refresh(GitRefreshScope::Status(roots), window, cx);
+                }
+                ws.finish_git_queue_step(queue_gen, window, cx);
+            });
+        })
+        .detach();
+    }
+
+    /// Fetches remotes in the background without holding the operation slot, so stage and
+    /// unstage never wait for a slow remote; a full refresh follows once the fetch ends.
+    pub(crate) fn refresh_git_with_remote_async(
+        &mut self,
+        scope: GitRemoteFetchScope,
+        window: &Window,
+        cx: &Context<'_, Self>,
+    ) {
+        let Some(repo) = self.git.repo.clone() else {
+            return;
+        };
+        if !self.git.queue.try_start_remote_fetch() {
+            return;
+        }
+        let queue_gen = self.git.queue.generation();
+
+        let root = repo.root().to_path_buf();
+        let root_has_upstream = self
+            .git
+            .summary
+            .as_ref()
+            .is_some_and(|summary| summary.upstream.is_some());
+        let submodules: Vec<(String, GitRepo)> = self
+            .git
+            .submodules
+            .iter()
+            .filter(|sub| sub.summary.upstream.is_some())
+            .map(|sub| (sub.rel_path.clone(), sub.repo.clone()))
+            .collect();
+        cx.spawn_in(window, async move |this, cx| {
+            let fetch = cx
+                .background_executor()
+                .spawn(async move {
+                    let fetch = match scope {
+                        GitRemoteFetchScope::All => {
+                            repo.fetch_all_background(GIT_BACKGROUND_FULL_FETCH_TIMEOUT)
+                        }
+                        GitRemoteFetchScope::Upstream if root_has_upstream => {
+                            repo.fetch_background(GIT_BACKGROUND_FETCH_TIMEOUT)
+                        }
+                        GitRemoteFetchScope::Upstream => Ok(()),
+                    };
+                    for (rel_path, sub_repo) in &submodules {
+                        fetch_submodule_remote(rel_path, sub_repo);
+                    }
+                    fetch
+                })
+                .await;
+
+            let _ = this.update_in(cx, |ws, window, cx| {
+                if let Err(err) = &fetch
+                    && ws.git.repo.as_ref().is_some_and(|repo| repo.root() == root)
+                {
+                    log_automatic_fetch_failure(err);
+                }
+                ws.finish_git_remote_fetch(queue_gen, window, cx);
+            });
+        })
+        .detach();
     }
 }

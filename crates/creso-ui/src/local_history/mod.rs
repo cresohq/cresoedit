@@ -23,7 +23,7 @@ use creso_projects::ChangeFeed;
 use gpui_kit::{App, AsyncApp, Global, Task};
 use tracing::warn;
 
-pub(crate) use agent_turns::record_turn_activity;
+pub(crate) use agent_turns::{chat_file_changes, record_turn_activity};
 pub(crate) use file_history::LocalHistoryModal;
 pub(crate) use format::turn_edited_files;
 pub(crate) use settings::{

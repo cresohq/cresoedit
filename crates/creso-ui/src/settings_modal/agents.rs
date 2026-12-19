@@ -1,5 +1,5 @@
 use super::section::SettingsSection;
-use super::{agent_picker, routines};
+use super::{agent_picker, handoff_files, routines};
 use crate::actions::shortcut_text;
 use crate::pilot::PilotHub;
 use crate::workspace::CresoWorkspace;
@@ -68,6 +68,9 @@ impl CresoWorkspace {
             ],
             |label| self.render_continue_after_usage_limit_setting_row(label, cx),
         );
+        section.row(handoff_files::LABEL, handoff_files::KEYWORDS, |label| {
+            handoff_files::render_handoff_files_setting_row(self, label, cx)
+        });
         section.row(
             "Routines",
             &[

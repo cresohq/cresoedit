@@ -308,3 +308,133 @@ fn apply_hunk_handles_tab_in_filename_without_touching_prefix_file() -> Result<(
     assert_eq!(git(root, &["show", ":tab"])?, prefix_baseline.as_bytes());
     Ok(())
 }
+
+fn batch_repo() -> Result<(tempfile::TempDir, GitRepo), Box<dyn Error>> {
+    let temp = tempdir()?;
+    git(temp.path(), &["init", "-b", "main"])?;
+    git(temp.path(), &["config", "user.name", "Creso Test"])?;
+    git(temp.path(), &["config", "user.email", "test@cresoedit.dev"])?;
+    git(temp.path(), &["config", "commit.gpgsign", "false"])?;
+    let repo = GitRepo::discover(temp.path())?;
+    Ok((temp, repo))
+}
+
+fn staged_names(repo: &GitRepo) -> Result<Vec<String>, Box<dyn Error>> {
+    let out = git(repo.root(), &["diff", "--cached", "--name-only", "-z"])?;
+    let mut names: Vec<String> = lossy(&out)
+        .split('\0')
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
+        .collect();
+    names.sort();
+    Ok(names)
+}
+
+#[test]
+fn pathspec_chunks_split_on_count_and_bytes() {
+    use super::pathspec_chunks;
+    let paths = ["a", "b", "c", "d", "e"];
+    let by_count = pathspec_chunks(&paths, 2, usize::MAX);
+    assert_eq!(by_count.iter().map(Vec::len).collect::<Vec<_>>(), [2, 2, 1]);
+    assert_eq!(
+        by_count.first().and_then(|c| c.first()).map(String::as_str),
+        Some(":(literal)a")
+    );
+    // Each pathspec is ":(literal)x" (11 bytes) plus one separator byte.
+    assert_eq!(
+        pathspec_chunks(&paths, 100, 24)
+            .iter()
+            .map(Vec::len)
+            .collect::<Vec<_>>(),
+        [2, 2, 1]
+    );
+    // A single path longer than the byte budget still gets its own chunk.
+    assert_eq!(pathspec_chunks(&paths, 100, 1).len(), 5);
+    assert_eq!(pathspec_chunks(&paths, 5, usize::MAX).len(), 1);
+    assert_eq!(pathspec_chunks::<&str>(&[], 2, 10).len(), 0);
+}
+
+#[test]
+fn stage_and_unstage_files_batch_literal_paths() -> Result<(), Box<dyn Error>> {
+    let (_temp, repo) = batch_repo()?;
+    fs::write(repo.root().join("base.txt"), "base\n")?;
+    repo.stage_file("base.txt")?;
+    commit(&repo, "base")?;
+
+    let names = [
+        "plain.txt",
+        "with space.txt",
+        "star*.txt",
+        "q?.txt",
+        "[set].txt",
+        ":colon.txt",
+    ];
+    for name in names {
+        fs::write(repo.root().join(name), name)?;
+    }
+    // A decoy that a glob pathspec would match but a literal one must not.
+    fs::write(repo.root().join("starX.txt"), "decoy")?;
+
+    repo.stage_files(&names)?;
+    let mut expected: Vec<String> = names.iter().map(|n| (*n).to_owned()).collect();
+    expected.sort();
+    assert_eq!(staged_names(&repo)?, expected);
+
+    repo.unstage_files(&["star*.txt", "with space.txt"])?;
+    let mut remaining: Vec<String> = names
+        .iter()
+        .filter(|n| !matches!(**n, "star*.txt" | "with space.txt"))
+        .map(|n| (*n).to_owned())
+        .collect();
+    remaining.sort();
+    assert_eq!(staged_names(&repo)?, remaining);
+
+    repo.unstage_files(&remaining)?;
+    assert_eq!(staged_names(&repo)?.len(), 0);
+    assert!(repo.stage_files::<&str>(&[]).is_ok());
+    assert!(repo.unstage_files::<&str>(&[]).is_ok());
+    Ok(())
+}
+
+#[test]
+fn stage_and_unstage_files_cross_the_chunk_boundary() -> Result<(), Box<dyn Error>> {
+    let (_temp, repo) = batch_repo()?;
+    fs::write(repo.root().join("base.txt"), "base\n")?;
+    repo.stage_file("base.txt")?;
+    commit(&repo, "base")?;
+
+    let count = super::MAX_PATHSPECS_PER_CALL + 3;
+    let names: Vec<String> = (0..count).map(|i| format!("f{i:04}.txt")).collect();
+    for name in &names {
+        fs::write(repo.root().join(name), name)?;
+    }
+    repo.stage_files(&names)?;
+    assert_eq!(staged_names(&repo)?.len(), count);
+
+    repo.unstage_files(&names)?;
+    assert_eq!(staged_names(&repo)?.len(), 0);
+    Ok(())
+}
+
+#[test]
+fn unstage_files_in_unborn_repo_falls_back_to_rm_cached() -> Result<(), Box<dyn Error>> {
+    let (_temp, repo) = batch_repo()?;
+    let names = ["one.txt", "two words.txt", "three*.txt"];
+    for name in names {
+        fs::write(repo.root().join(name), name)?;
+    }
+    repo.stage_files(&names)?;
+    let listed = lossy(&git(repo.root(), &["ls-files", "--cached"])?);
+    assert_eq!(listed.lines().count(), 3);
+
+    repo.unstage_files(&["one.txt", "three*.txt"])?;
+    let listed = lossy(&git(repo.root(), &["ls-files", "--cached"])?);
+    assert_eq!(listed.lines().collect::<Vec<_>>(), ["two words.txt"]);
+    for name in names {
+        assert!(
+            repo.root().join(name).is_file(),
+            "{name} stays in the worktree"
+        );
+    }
+    Ok(())
+}

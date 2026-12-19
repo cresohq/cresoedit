@@ -5,6 +5,10 @@ use std::path::Path;
 
 use crate::{ChatMessage, ChatMessageRole, ContextAttachment};
 
+mod changed_files;
+
+pub use changed_files::{HANDOFF_CHANGED_FILES_LIMIT, HandoffFileChange};
+
 /// Soft cap (UTF-8 bytes) for prior conversation text injected after an account switch.
 pub const ACCOUNT_SWITCH_HANDOFF_BUDGET: usize = 48_000;
 
@@ -248,22 +252,28 @@ pub fn format_account_switch_handoff<'a>(
     format_handoff(
         messages,
         user_prompt,
+        &[],
         "The chat account was switched. The CLI session is new and has no prior context. \
          Below is the conversation so far from the previous account. Continue from it and \
          follow the user's latest message at the end.\n\n",
     )
 }
 
-/// Seeds a fresh agent session with recent conversation text. Attachment positions are updated
-/// to refer to the current user prompt inside the combined text.
+/// Seeds a fresh agent session with recent conversation text.
+///
+/// When `changed_files` is not empty, the files the earlier conversation already changed are
+/// listed before the new prompt. Attachment positions are updated to refer to the current user
+/// prompt inside the combined text.
 pub fn format_history_handoff<'a>(
     messages: impl IntoIterator<Item = &'a ChatMessage>,
     user_prompt: &str,
+    changed_files: &[HandoffFileChange],
     attachments: &mut [ContextAttachment],
 ) -> String {
     let prompt = format_handoff(
         messages,
         user_prompt,
+        changed_files,
         "Below is an excerpt of the prior conversation for context. Continue from it and \
          follow the user's latest message at the end.\n\n",
     );
@@ -280,6 +290,7 @@ pub fn format_history_handoff<'a>(
 fn format_handoff<'a>(
     messages: impl IntoIterator<Item = &'a ChatMessage>,
     user_prompt: &str,
+    changed_files: &[HandoffFileChange],
     introduction: &str,
 ) -> String {
     let turns = collect_handoff_turns(messages);
@@ -299,6 +310,9 @@ fn format_handoff<'a>(
         let _ = write!(out, "### {role}\n{text}\n\n");
     }
     out.push_str("--- end prior conversation ---\n\n");
+    if let Some(section) = changed_files::format_changed_files_section(changed_files) {
+        out.push_str(&section);
+    }
     out.push_str("### User\n");
     out.push_str(user_prompt);
     out

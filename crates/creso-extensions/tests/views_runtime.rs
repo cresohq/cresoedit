@@ -150,9 +150,12 @@ fn panels_page_their_rows_and_report_events() -> TestResult {
     assert!(views.panel_rows("count", 0, 10, "").is_err());
     let activation = views.panel_event("panel", PanelEvent::Select { row: "3".into() })?;
     assert!(activation.refresh);
+    // Compare parsed JSON: the key order of the echoed event depends on whether
+    // serde_json's `preserve_order` feature is unified into the build.
+    let message = activation.message.ok_or("expected an event message")?;
     assert_eq!(
-        activation.message.as_deref(),
-        Some(r#"{"type":"select","row":"3"}"#)
+        serde_json::from_str::<serde_json::Value>(&message)?,
+        serde_json::json!({"type": "select", "row": "3"})
     );
     Ok(())
 }

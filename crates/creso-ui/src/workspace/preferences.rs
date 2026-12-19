@@ -2,8 +2,8 @@ use super::CresoWorkspace;
 use super::session::RestoredTabs;
 
 use crate::actions::{
-    CopyAbsolutePath, CopyRelativePath, ImageToolbarBottom, ImageToolbarTop, ShowLocalHistory,
-    TogglePreviewTabs, ToggleTabCloseButton, ToggleTabIcons,
+    ImageToolbarBottom, ImageToolbarTop, ShowLocalHistory, TogglePreviewTabs, ToggleTabCloseButton,
+    ToggleTabIcons,
 };
 use crate::app_state;
 use crate::icon_pack_registry::{BUILTIN, IconPackRegistry};
@@ -157,6 +157,8 @@ impl CresoWorkspace {
 
     pub(crate) fn open_settings_modal(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.cancel_theme_preview(window, cx);
+        // Settings → Speech lists which Whisper models are on disk.
+        drop(crate::speech_models::SpeechModels::ensure_probed(cx));
         let initial_exts = self.config.format_soft_wrap_extensions();
         let wrap_extensions_input = cx.new(|cx| {
             InputState::new(window, cx)
@@ -458,14 +460,15 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        self.set_path_copy_targets(path.map_or_else(Vec::new, |p| vec![p.to_path_buf()]));
+        self.set_path_menu_targets(
+            path.map_or_else(Vec::new, |p| vec![p.to_path_buf()]),
+            path.map(Path::to_path_buf),
+        );
         let mut menu = NativeMenu::new();
         if path.is_some() {
             let (history_label, history_off) =
                 crate::local_history::menu_entry(self.config.local_history.enabled);
-            menu = menu
-                .menu("Copy Path", Box::new(CopyAbsolutePath))
-                .menu("Copy Relative Path", Box::new(CopyRelativePath))
+            menu = super::path_clipboard::add_path_items(menu)
                 .separator()
                 .menu_with_disabled(history_label, history_off, Box::new(ShowLocalHistory));
             if let Some(path) = path {

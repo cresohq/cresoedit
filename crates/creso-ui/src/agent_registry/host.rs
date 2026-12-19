@@ -28,6 +28,7 @@ pub(crate) fn install(cx: &mut App) {
         pilot_control: crate::pilot::remote::handle_control,
         sync_remote_workspaces: crate::remote_bridge::sync_all_workspaces_if_needed,
         record_turn_activity: crate::local_history::record_turn_activity,
+        chat_file_changes: crate::local_history::chat_file_changes,
         notify_desktop_agents_batch: desktop::notify_desktop_agents_batch,
         tick_desktop_clocks: desktop::tick_desktop_clocks,
         reconcile_window_selections: desktop::reconcile_window_selections,
