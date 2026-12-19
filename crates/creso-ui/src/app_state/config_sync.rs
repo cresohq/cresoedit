@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use creso_core::{AppConfig, ConfigChange, ConfigFileSync, ConfigNotice, DiskCheck};
+use creso_core::{AppConfig, ConfigChange, ConfigFileSync, ConfigNotice, DiskCheck, WriteOutcome};
 use creso_ui_shared::coalesced_writer::CoalescedWriter;
 use gpui_kit::{AnyWindowHandle, App, AsyncApp, BorrowAppContext, WeakEntity};
 use notify::{EventKind, RecursiveMode, Watcher as _};
@@ -28,6 +28,8 @@ enum SyncEvent {
     FileEvent,
     /// A save merged an external edit, so the saved settings differ from the app's.
     Merged(Box<ConfigChange>),
+    /// A save found a file that cannot be read and left it alone.
+    NotApplied(ConfigNotice),
 }
 
 type SharedSync = Arc<Mutex<ConfigFileSync>>;
@@ -38,21 +40,32 @@ fn lock(sync: &SharedSync) -> MutexGuard<'_, ConfigFileSync> {
 
 /// Starts the `config.toml` writer and the watch for external edits. `initial` is the config
 /// read at launch.
-pub(super) fn start(initial: &AppConfig, cx: &App) -> CoalescedWriter<AppConfig> {
+pub(super) fn start(
+    initial: &AppConfig,
+    replace_unreadable: bool,
+    cx: &App,
+) -> CoalescedWriter<AppConfig> {
     let path = AppConfig::default_config_path();
-    let sync: SharedSync = Arc::new(Mutex::new(ConfigFileSync::new(path.clone(), initial)));
+    let sync: SharedSync = Arc::new(Mutex::new(ConfigFileSync::new(
+        path.clone(),
+        initial,
+        replace_unreadable,
+    )));
     let (tx, rx) = async_channel::unbounded();
     let writer_sync = Arc::clone(&sync);
     let writer_tx = tx.clone();
     let writer = super::spawn_coalesced_writer(cx, move |config: AppConfig| {
         let written = lock(&writer_sync).write(&config);
-        match written {
-            Ok(Some(change)) => {
-                let _ = writer_tx.try_send(SyncEvent::Merged(Box::new(change)));
+        let event = match written {
+            Ok(WriteOutcome::Merged(change)) => SyncEvent::Merged(change),
+            Ok(WriteOutcome::HeldBack(Some(notice))) => SyncEvent::NotApplied(notice),
+            Ok(WriteOutcome::Saved | WriteOutcome::HeldBack(None)) => return,
+            Err(err) => {
+                warn!(?err, "Failed to save config.toml");
+                return;
             }
-            Ok(None) => {}
-            Err(err) => warn!(?err, "Failed to save config.toml"),
-        }
+        };
+        let _ = writer_tx.try_send(event);
     });
     cx.spawn(async move |cx| watch(path, sync, tx, rx, cx).await)
         .detach();
@@ -112,6 +125,10 @@ fn handle(event: SyncEvent, cx: &AsyncApp) -> bool {
         SyncEvent::FileEvent => true,
         SyncEvent::Merged(change) => {
             cx.update(|cx| apply_config_change(*change, cx));
+            false
+        }
+        SyncEvent::NotApplied(notice) => {
+            cx.update(|cx| show_notice(&notice, cx));
             false
         }
     }

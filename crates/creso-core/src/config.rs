@@ -27,7 +27,7 @@ mod todo_markers;
 mod types;
 
 pub use extension_settings::{ExtensionSettings, ExtensionValues};
-pub use file_sync::{ConfigChange, ConfigFileSync, DiskCheck, merge_three_way};
+pub use file_sync::{ConfigChange, ConfigFileSync, DiskCheck, WriteOutcome, merge_three_way};
 pub use keybindings::KeyOverrides;
 pub(crate) use keybindings::split_for_saving as split_keybindings_for_saving;
 pub use recovery::{ConfigNotice, LoadedConfig};

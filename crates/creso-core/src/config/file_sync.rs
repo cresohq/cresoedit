@@ -33,6 +33,19 @@ pub enum DiskCheck {
     NotApplied(ConfigNotice),
 }
 
+/// What [`ConfigFileSync::write`] did.
+#[derive(Debug, Clone, PartialEq)]
+pub enum WriteOutcome {
+    /// The settings were saved as given.
+    Saved,
+    /// The settings were saved merged with an external edit, or the edit had values that
+    /// could not be used: apply the change (with its notice).
+    Merged(Box<ConfigChange>),
+    /// Another program left a file that cannot be read, so nothing was written: the user's text
+    /// wins. The notice is set the first time this file is seen.
+    HeldBack(Option<ConfigNotice>),
+}
+
 /// The settings CresoEdit last wrote or read at `path`, for telling its own writes apart from
 /// other programs' edits.
 #[derive(Debug, Clone)]
@@ -44,40 +57,57 @@ pub struct ConfigFileSync {
     known_stamp: Option<DiskStamp>,
     /// The stamp last looked at, so one unusable file is reported once.
     checked_stamp: Option<DiskStamp>,
+    /// The unreadable file found at launch was backed up and may be replaced; cleared once
+    /// the file changes again.
+    replace_unreadable: bool,
 }
 
 impl ConfigFileSync {
-    /// Starts from `loaded`, the settings read from `path` at launch.
+    /// Starts from `loaded`, the settings read from `path` at launch. `replace_unreadable` is set
+    /// when the file at launch could not be used and was backed up ([`ConfigNotice::Reset`]), so
+    /// the first save may replace it.
     #[must_use]
-    pub fn new(path: PathBuf, loaded: &AppConfig) -> Self {
+    pub fn new(path: PathBuf, loaded: &AppConfig, replace_unreadable: bool) -> Self {
         Self {
             path,
             known: loaded.normalized(),
             known_stamp: None,
             checked_stamp: None,
+            replace_unreadable,
         }
     }
 
     /// Saves `ours` (blocking I/O). When another program changed the file since CresoEdit last
     /// read or wrote it, its changes are merged in: a setting the app did not change takes the
-    /// file's value. Returns the change to apply when the saved settings differ from `ours`.
+    /// file's value. A file that another program left unreadable is not overwritten; once it is
+    /// fixed, [`Self::check_disk`] reports it and the app saves its merged settings again.
     ///
     /// # Errors
     ///
     /// Returns [`CoreError`] if saving fails; the file is then left as it was.
-    pub fn write(&mut self, ours: &AppConfig) -> Result<Option<ConfigChange>, CoreError> {
+    pub fn write(&mut self, ours: &AppConfig) -> Result<WriteOutcome, CoreError> {
         let ours = ours.normalized();
         let stamp = DiskStamp::read(&self.path);
+        let mut notice = None;
         let next = if stamp.is_some() && stamp != self.known_stamp {
             match AppConfig::load_checked(&self.path) {
-                Ok(theirs) => merge_three_way(&self.known, &ours, &theirs.config.normalized()),
-                Err(err) => {
-                    warn!(
-                        ?err,
-                        "config.toml changed on disk and cannot be read; replacing it"
-                    );
-                    ours.clone()
+                Ok(theirs) => {
+                    if stamp != self.checked_stamp {
+                        notice = theirs.notice;
+                    }
+                    merge_three_way(&self.known, &ours, &theirs.config.normalized())
                 }
+                Err(err) if !self.replace_unreadable => {
+                    warn!(?err, "config.toml cannot be read; leaving it as it is");
+                    let first = stamp != self.checked_stamp;
+                    self.checked_stamp = stamp;
+                    return Ok(WriteOutcome::HeldBack(first.then(|| {
+                        ConfigNotice::NotApplied {
+                            reason: ConfigNotice::reason(&err),
+                        }
+                    })));
+                }
+                Err(_) => ours.clone(),
             }
         } else {
             ours.clone()
@@ -86,14 +116,18 @@ impl ConfigFileSync {
         let stamp = DiskStamp::read(&self.path);
         self.known_stamp = stamp;
         self.checked_stamp = stamp;
+        self.replace_unreadable = false;
         self.known = next.clone();
-        Ok((next != ours).then(|| ConfigChange {
+        if next == ours && notice.is_none() {
+            return Ok(WriteOutcome::Saved);
+        }
+        Ok(WriteOutcome::Merged(Box::new(ConfigChange {
             previous: ours,
             loaded: LoadedConfig {
                 config: next,
-                notice: None,
+                notice,
             },
-        }))
+        })))
     }
 
     /// Reads the file after a change event (blocking I/O) and reports another program's edit.
@@ -104,6 +138,7 @@ impl ConfigFileSync {
             return DiskCheck::Unchanged;
         }
         self.checked_stamp = stamp;
+        self.replace_unreadable = false;
         match AppConfig::reload(&self.path) {
             Ok(loaded) => {
                 self.known_stamp = stamp;

@@ -64,7 +64,7 @@ pub use config::{
     MAX_MINIMAP_WIDTH, MAX_SIDEBAR_WIDTH, MAX_TERMINAL_HEIGHT, MAX_UI_SCALE, MIN_AGENT_DOCK_WIDTH,
     MIN_AGENT_TOOLTIP_TITLE_CHARS, MIN_FONT_SIZE, MIN_MINIMAP_WIDTH, MIN_SIDEBAR_WIDTH,
     MIN_TERMINAL_HEIGHT, MIN_UI_SCALE, SCHEMA_VERSION, ShortcutStyle, SidebarPosition,
-    SpeechEngine, StatusBarItems, UI_SCALE_STEP, merge_three_way,
+    SpeechEngine, StatusBarItems, UI_SCALE_STEP, WriteOutcome, merge_three_way,
 };
 pub use document::{
     ATOMIC_SAVE_TEMP_MARKER, DiskStamp, Document, DocumentId, DocumentTextSnapshot, FileCopy,
