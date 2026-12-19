@@ -189,10 +189,7 @@ fn parse_acp_tool_call(update: &Value) -> ToolCallInfo {
     // Updates carry only the fields that changed. A missing status maps to `Pending`, which
     // `ToolCallInfo::merge_update` treats as "keep the known status", so a title-only update
     // neither starts a call that waits for permission nor reopens a finished one.
-    let missing_status = if matches!(
-        acp_update_kind(update),
-        "tool_call_update" | "toolCallUpdate"
-    ) {
+    let missing_status = if is_update(update) {
         "pending"
     } else {
         "in_progress"
@@ -208,11 +205,18 @@ fn parse_acp_tool_call(update: &Value) -> ToolCallInfo {
         _ => ToolCallStatus::Running,
     };
 
-    let mcp = acp_mcp_call(update, raw_name, raw_title);
-    let output = update
+    let mut mcp = acp_mcp_call(update, raw_name, raw_title);
+    let mut output = update
         .get("rawOutput")
         .or_else(|| update.get("raw_output"))
         .map(mcp_call::result_preview);
+    // An MCP call named in this update shows its result right away. Without the name, the
+    // result waits in the call until a merge finds the known MCP call.
+    if output.is_none()
+        && let Some(call) = mcp.as_mut().filter(|call| call.is_identified())
+    {
+        output = call.result.take();
+    }
 
     ToolCallInfo {
         call_id,
@@ -241,17 +245,76 @@ fn acp_mcp_call(
     let meta_name = update
         .pointer("/_meta/claudeCode/toolName")
         .and_then(Value::as_str);
-    let mut call = [meta_name, raw_name, raw_title]
-        .into_iter()
-        .flatten()
-        .find_map(McpCall::from_tool_name)
-        .filter(|call| call.server != CLAUDE_ACP_BUILTIN_SERVER)?;
-    call.arguments = update
+    let arguments = update
         .get("rawInput")
         .or_else(|| update.get("raw_input"))
         .and_then(mcp_call::arguments_text);
-    Some(call)
+    let result = content_text(update);
+    let named = [meta_name, raw_name, raw_title]
+        .into_iter()
+        .flatten()
+        .find_map(McpCall::from_tool_name);
+    match named {
+        Some(call) if call.server == CLAUDE_ACP_BUILTIN_SERVER => None,
+        Some(call) => Some(McpCall {
+            arguments,
+            result,
+            ..call
+        }),
+        // Claude's adapter sends the arguments and the result of a call in later updates that
+        // do not repeat its name. They complete the call only if it is known as an MCP call.
+        None if is_update(update) && (arguments.is_some() || result.is_some()) => Some(McpCall {
+            arguments,
+            result,
+            ..McpCall::default()
+        }),
+        None => None,
+    }
 }
+
+/// Whether the update changes a call announced before (`tool_call_update`).
+fn is_update(update: &Value) -> bool {
+    matches!(
+        acp_update_kind(update),
+        "tool_call_update" | "toolCallUpdate"
+    )
+}
+
+/// Text of the `content` blocks of a tool call update (`{"type": "content", "content": {"type":
+/// "text", ...}}`), where Claude's adapter puts a tool's result.
+fn content_text(update: &Value) -> Option<String> {
+    let mut text = String::new();
+    let blocks = update
+        .get("content")
+        .and_then(Value::as_array)?
+        .iter()
+        .filter_map(|item| item.pointer("/content/text").and_then(Value::as_str));
+    for block in blocks {
+        if !text.is_empty() {
+            text.push('\n');
+        }
+        // Only the start is shown: a long result (a read file) is never copied whole.
+        text.push_str(&truncate_preview(block, MAX_RESULT_CHARS));
+        if text.chars().count() > MAX_RESULT_CHARS {
+            break;
+        }
+    }
+    let text = strip_code_fence(&text);
+    (!text.is_empty()).then(|| truncate_preview(text, MAX_RESULT_CHARS))
+}
+
+/// The text inside a code fence that wraps all of it (Claude's adapter fences error messages).
+fn strip_code_fence(text: &str) -> &str {
+    let trimmed = text.trim();
+    trimmed
+        .strip_prefix("```")
+        .and_then(|rest| rest.strip_suffix("```"))
+        .and_then(|inner| inner.split_once('\n'))
+        .map_or(trimmed, |(_, body)| body.trim())
+}
+
+/// Longest result text kept from content blocks, like other tool output previews.
+const MAX_RESULT_CHARS: usize = 600;
 
 fn extract_acp_touched_files(update: &Value) -> (Vec<PathBuf>, bool) {
     let mut touched_files = Vec::new();

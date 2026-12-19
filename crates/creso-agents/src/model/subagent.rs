@@ -170,7 +170,7 @@ pub fn place_in_launch_message(
         .find(|call| call.call_id == incoming.call_id)
     {
         Some(known) => known.merge_update(incoming),
-        None => calls.push(incoming),
+        None => calls.push(incoming.into_new_call()),
     }
     None
 }

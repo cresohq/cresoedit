@@ -168,6 +168,7 @@ impl ThemeCatalog {
         let base_rem = crate::ui_scale::rem_for_scale(creso_core::DEFAULT_UI_SCALE);
         Theme::update(cx, |theme| {
             theme.apply_config(scheme_config);
+            show_unchecked_switch_track(theme, scheme_config);
             theme.mono_font_family = family.into();
             theme.font_size = base_rem;
         });
@@ -241,6 +242,18 @@ impl ThemeCatalog {
         }
         schemes
     }
+}
+
+/// Gives switches a visible track while off. Without a `switch.background` in the theme, the
+/// track falls back to `secondary.active`, which is close to the background, and the thumb has
+/// the background color, so an unchecked switch almost disappeared.
+fn show_unchecked_switch_track(theme: &mut Theme, config: &ThemeConfig) {
+    if config.colors.switch.is_some() {
+        return;
+    }
+    let track = theme.muted_foreground.opacity(0.5);
+    theme.switch = track;
+    theme.tokens.switch = track.into();
 }
 
 #[derive(serde::Deserialize)]

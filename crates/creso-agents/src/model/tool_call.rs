@@ -49,11 +49,23 @@ pub struct ToolCallInfo {
 }
 
 impl ToolCallInfo {
+    /// The call as first shown when no earlier update of it is known: arguments or a result
+    /// without the MCP server's name do not make it an MCP call.
+    #[must_use]
+    pub fn into_new_call(mut self) -> Self {
+        self.mcp = self.mcp.filter(McpCall::is_identified);
+        if let Some(mcp) = self.mcp.as_mut() {
+            mcp.result = None;
+        }
+        self
+    }
+
     /// Applies a later update of the same call. Partial updates can omit the tool name, title,
     /// output, and subagent details, so only the fields they carry replace the known ones. A
     /// call never goes back to [`ToolCallStatus::Pending`]: an update with that status (such as
     /// one that only adds a subagent's answer) keeps the known status.
-    pub fn merge_update(&mut self, incoming: Self) {
+    pub fn merge_update(&mut self, mut incoming: Self) {
+        let mcp_result = incoming.mcp.as_mut().and_then(|mcp| mcp.result.take());
         if incoming.status != ToolCallStatus::Pending {
             self.status = incoming.status;
         }
@@ -81,8 +93,15 @@ impl ToolCallInfo {
         }
         match (&mut self.mcp, incoming.mcp) {
             (Some(known), Some(update)) => known.merge(update),
-            (known @ None, update @ Some(_)) => *known = update,
-            (_, None) => {}
+            // Arguments or a result without a name belong to an MCP call only when the call is
+            // already known as one.
+            (known @ None, Some(update)) if update.is_identified() => *known = Some(update),
+            _ => {}
+        }
+        // The result text fills in only where no other update set the output, so an output
+        // from `rawOutput` is never replaced by a later update's content.
+        if self.mcp.is_some() && self.output.is_none() {
+            self.output = mcp_result;
         }
     }
 }

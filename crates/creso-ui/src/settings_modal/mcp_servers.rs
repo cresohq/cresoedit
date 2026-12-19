@@ -305,7 +305,7 @@ pub(super) fn render_section(
         .justify_between()
         .gap_3()
         .child(
-            div().text_xs().text_color(muted).child(
+            div().flex_1().min_w(px(0.0)).text_xs().text_color(muted).child(
                 "Stdio MCP servers new agent chats get, like `npx @modelcontextprotocol/server-postgres`. A server with the name of an extension's server replaces it.",
             ),
         )

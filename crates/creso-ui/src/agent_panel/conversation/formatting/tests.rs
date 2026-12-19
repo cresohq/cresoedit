@@ -270,6 +270,7 @@ fn mcp_call(server: &str, tool: &str, status: ToolCallStatus) -> ToolCallInfo {
             server: server.to_owned(),
             tool: tool.to_owned(),
             arguments: Some(String::from(r#"{"repo":"a/b"}"#)),
+            result: None,
         }),
         ..ToolCallInfo::default()
     }

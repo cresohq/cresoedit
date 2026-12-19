@@ -413,7 +413,7 @@ fn apply_tool_call(session: &mut AgentSessionState, incoming: ToolCallInfo) {
     {
         merge_tool_call(existing, incoming);
     } else {
-        message.tool_calls.push(incoming);
+        message.tool_calls.push(incoming.into_new_call());
     }
 }
 

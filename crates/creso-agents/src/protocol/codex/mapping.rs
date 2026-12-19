@@ -534,6 +534,7 @@ fn codex_mcp_call(item: &Value) -> McpCall {
         server: text("server"),
         tool: text("tool"),
         arguments: item.get("arguments").and_then(mcp_call::arguments_text),
+        result: None,
     }
 }
 

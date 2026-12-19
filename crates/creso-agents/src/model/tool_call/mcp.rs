@@ -13,6 +13,11 @@ pub struct McpCall {
     /// when the call is expanded.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub arguments: Option<String>,
+    /// Result text of an update that does not name the tool: Claude's adapter sends the
+    /// arguments and the result of a known call without its name. Merging moves it to the
+    /// call's output, so it is never stored here.
+    #[serde(skip)]
+    pub result: Option<String>,
 }
 
 impl McpCall {
@@ -36,7 +41,15 @@ impl McpCall {
             server: server.to_owned(),
             tool: tool.to_owned(),
             arguments: None,
+            result: None,
         })
+    }
+
+    /// Whether the call names its server or tool. An update that only carries arguments or a
+    /// result names neither, and only completes a call already known as an MCP call.
+    #[must_use]
+    pub const fn is_identified(&self) -> bool {
+        !self.server.is_empty() || !self.tool.is_empty()
     }
 
     /// Applies a later update of the same call, keeping known arguments when it has none.
@@ -62,6 +75,7 @@ mod tests {
             server: server.to_owned(),
             tool: tool.to_owned(),
             arguments: None,
+            result: None,
         }
     }
 
@@ -104,5 +118,12 @@ mod tests {
         known.merge(call("github", "list_issues"));
         assert_eq!(known.server, "github");
         assert_eq!(known.arguments.as_deref(), Some("{\"a\":1}"));
+    }
+
+    #[test]
+    fn one_name_is_enough_to_identify_a_call() {
+        assert!(call("github", "").is_identified());
+        assert!(call("", "list_issues").is_identified());
+        assert!(!call("", "").is_identified());
     }
 }

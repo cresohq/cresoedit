@@ -96,3 +96,147 @@ fn claude_adapter_builtin_tools_are_not_mcp_calls() {
     }));
     assert_eq!(call.mcp, None);
 }
+
+/// The updates Claude's adapter sends for an MCP call: the name first, then the arguments and
+/// the result in updates that do not repeat it.
+#[test]
+fn claude_adapter_updates_without_the_name_complete_the_mcp_call() -> Result<(), &'static str> {
+    let mut call = parse_acp_tool_call(&json!({
+        "sessionUpdate": "tool_call",
+        "toolCallId": "toolu_6",
+        "name": "mcp__everything__echo",
+        "title": "everything: echo",
+        "kind": "other",
+        "status": "pending",
+        "content": [],
+        "_meta": { "claudeCode": { "toolName": "mcp__everything__echo" } }
+    }))
+    .into_new_call();
+    call.merge_update(parse_acp_tool_call(&json!({
+        "sessionUpdate": "tool_call_update",
+        "toolCallId": "toolu_6",
+        "rawInput": { "message": "probe42" }
+    })));
+    call.merge_update(parse_acp_tool_call(&json!({
+        "sessionUpdate": "tool_call_update",
+        "toolCallId": "toolu_6",
+        "status": "completed",
+        "content": [{ "type": "content", "content": { "type": "text", "text": "Echo: probe42" } }]
+    })));
+    let mcp = call.mcp.as_ref().ok_or("missing MCP call")?;
+    assert_eq!(
+        (mcp.server.as_str(), mcp.tool.as_str()),
+        ("everything", "echo")
+    );
+    assert_eq!(mcp.arguments.as_deref(), Some(r#"{"message":"probe42"}"#));
+    assert_eq!(mcp.result, None);
+    assert_eq!(call.status, ToolCallStatus::Completed);
+    assert_eq!(call.output.as_deref(), Some("Echo: probe42"));
+    Ok(())
+}
+
+#[test]
+fn updates_without_the_name_leave_builtin_tools_alone() {
+    let mut call = parse_acp_tool_call(&json!({
+        "sessionUpdate": "tool_call",
+        "toolCallId": "toolu_7",
+        "title": "Read src/main.rs",
+        "kind": "read",
+        "_meta": { "claudeCode": { "toolName": "Read" } }
+    }))
+    .into_new_call();
+    call.merge_update(parse_acp_tool_call(&json!({
+        "sessionUpdate": "tool_call_update",
+        "toolCallId": "toolu_7",
+        "rawInput": { "file_path": "/tmp/src/main.rs" },
+        "status": "completed",
+        "content": [{ "type": "content", "content": { "type": "text", "text": "fn main() {}" } }]
+    })));
+    assert_eq!(call.mcp, None);
+    assert_eq!(
+        call.output, None,
+        "built-in tools keep their output as before"
+    );
+}
+
+#[test]
+fn an_unknown_call_is_not_an_mcp_call_without_its_name() {
+    let call = parse_acp_tool_call(&json!({
+        "sessionUpdate": "tool_call_update",
+        "toolCallId": "toolu_8",
+        "rawInput": { "message": "hi" }
+    }))
+    .into_new_call();
+    assert_eq!(call.mcp, None);
+}
+
+#[test]
+fn long_results_are_cut() {
+    let long = "x".repeat(5000);
+    let mut call = parse_acp_tool_call(&json!({
+        "sessionUpdate": "tool_call",
+        "toolCallId": "toolu_9",
+        "_meta": { "claudeCode": { "toolName": "mcp__fs__read" } }
+    }))
+    .into_new_call();
+    call.merge_update(parse_acp_tool_call(&json!({
+        "sessionUpdate": "tool_call_update",
+        "toolCallId": "toolu_9",
+        "content": [
+            { "type": "content", "content": { "type": "text", "text": long } },
+            { "type": "content", "content": { "type": "text", "text": "more" } }
+        ]
+    })));
+    let output = call.output.unwrap_or_default();
+    assert!(output.ends_with('…'));
+    assert!(output.chars().count() <= 601);
+}
+
+#[test]
+fn fenced_errors_show_without_the_fence() {
+    let mut call = parse_acp_tool_call(&json!({
+        "sessionUpdate": "tool_call",
+        "toolCallId": "toolu_10",
+        "_meta": { "claudeCode": { "toolName": "mcp__everything__get-sum" } }
+    }))
+    .into_new_call();
+    call.merge_update(parse_acp_tool_call(&json!({
+        "sessionUpdate": "tool_call_update",
+        "toolCallId": "toolu_10",
+        "status": "failed",
+        "content": [{ "type": "content", "content": {
+            "type": "text",
+            "text": "```\nMCP error -32602: Invalid input\n```"
+        } }]
+    })));
+    assert_eq!(call.status, ToolCallStatus::Failed);
+    assert_eq!(
+        call.output.as_deref(),
+        Some("MCP error -32602: Invalid input")
+    );
+}
+
+#[test]
+fn content_without_the_name_keeps_an_output_from_raw_output() {
+    let mut call = parse_acp_tool_call(&json!({
+        "sessionUpdate": "tool_call",
+        "toolCallId": "toolu_8",
+        "name": "mcp__everything__echo",
+        "status": "pending",
+        "_meta": { "claudeCode": { "toolName": "mcp__everything__echo" } }
+    }))
+    .into_new_call();
+    call.merge_update(parse_acp_tool_call(&json!({
+        "sessionUpdate": "tool_call_update",
+        "toolCallId": "toolu_8",
+        "rawOutput": "full result"
+    })));
+    call.merge_update(parse_acp_tool_call(&json!({
+        "sessionUpdate": "tool_call_update",
+        "toolCallId": "toolu_8",
+        "status": "completed",
+        "content": [{ "type": "content", "content": { "type": "text", "text": "done" } }]
+    })));
+    assert!(call.mcp.is_some());
+    assert_eq!(call.output.as_deref(), Some("full result"));
+}

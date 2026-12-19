@@ -21,7 +21,7 @@ announcement start with these bullets.
 
 ### Fixes
 
-- The **Use API key** switch on the Claude Code account rows in **Settings → Agents** now shows its track and thumb while it is off, in light and dark themes, instead of only its label.
+- Switches that are turned off now show their track and thumb in every theme, instead of almost disappearing into the background, for example **Use API key** on the Claude Code account rows in **Settings → Agents** or **Delete remote branch after merge** in the Creso Pilot settings.
 - **Copy** on a code block in the Remote Companion now copies the code on the phone also when the Companion is opened over plain `http://` (local Wi-Fi or a Tailscale IP) instead of showing **Failed**.
 - The Git panel's **More Actions** (`···`) menu opens at the top again, with Sync and Pull in view, instead of jumping down to an enabled setting such as Inline Git Blame.
 - Clicking Commit in the Git panel now disables the button and shows a spinner right away, also while the commit waits for another Git job ("Waiting to commit…"). Clicking again or using another commit action for the same repository no longer queues a second commit, and Commit & Push or Commit & Sync runs the push or sync only once. A failed commit keeps your message so you can try again.

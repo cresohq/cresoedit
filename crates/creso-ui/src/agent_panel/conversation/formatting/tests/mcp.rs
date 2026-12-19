@@ -32,6 +32,7 @@ fn describe_names_server_and_tool() {
         server: server.to_owned(),
         tool: tool.to_owned(),
         arguments: None,
+        result: None,
     };
     assert_eq!(
         describe_mcp_call(&call("github", "list_issues"), &[]),
@@ -69,6 +70,7 @@ fn group_names_the_tool_only_when_all_calls_share_it() {
             server: String::from("github"),
             tool: tool.to_owned(),
             arguments: None,
+            result: None,
         }),
         ..ToolCallInfo::default()
     };
