@@ -15,6 +15,7 @@ use crate::image_size::{PixelSize, read_pixel_size};
 use crate::{CoreError, FileKind, LanguageId};
 
 mod atomic;
+mod copy;
 mod disk_stamp;
 mod persist;
 
@@ -22,6 +23,7 @@ pub use atomic::{
     ATOMIC_SAVE_TEMP_MARKER, ReadOnlyPolicy, atomic_create_with, atomic_write, atomic_write_with,
     atomic_write_with_policy,
 };
+pub use copy::{FileCopy, copy_file_contents};
 pub use disk_stamp::{DiskStamp, ensure_unchanged_on_disk};
 pub use persist::DocumentTextSnapshot;
 pub use viewer_open::ReloadSpec;
@@ -537,14 +539,20 @@ impl Document {
     /// Returns an O(1) structurally shared snapshot of the rope for off-thread consumers.
     #[must_use]
     pub fn text_snapshot(&self) -> DocumentTextSnapshot {
-        DocumentTextSnapshot(self.rope.clone())
+        DocumentTextSnapshot {
+            rope: self.rope.clone(),
+            placeholder: !self.has_text,
+        }
     }
 
     /// Returns an O(1) snapshot of the last saved (or loaded) text, the revision the unsaved
     /// edits started from.
     #[must_use]
     pub fn saved_snapshot(&self) -> DocumentTextSnapshot {
-        DocumentTextSnapshot(self.saved.clone())
+        DocumentTextSnapshot {
+            rope: self.saved.clone(),
+            placeholder: !self.has_text,
+        }
     }
 
     /// Returns the total byte length of the normalized text currently stored in the rope.
@@ -613,7 +621,7 @@ impl Document {
             u64::try_from(snapshot.encoded_len(line_ending, encoding)).unwrap_or(self.byte_size);
         self.encoding = encoding;
         self.saved_encoding = encoding;
-        self.saved = snapshot.0;
+        self.saved = snapshot.rope;
         self.saved_line_ending = line_ending;
         self.refresh_dirty();
     }
