@@ -18,6 +18,7 @@ announcement start with these bullets.
 - In the Remote Companion, tapping an image in a chat opens it full screen on a dark background: pinch to zoom, swipe or use the arrows to go through the other images of the same message, and close it with the ✕ button, a tap on the background, or Escape. The chat stays where it was.
 - Creso Pilot deletes the issue branch on the remote after merging it into the base branch, so merged `pilot/…` branches no longer pile up. Turn it off with **Delete remote branch after merge** in the Pilot settings.
 - When a chat continues in a new agent session (after switching the provider or account, or when the agent could not resume the earlier conversation), the new agent now also learns which files the chat already changed, with lines added and removed and the turn that changed them, so it builds on that work instead of redoing or undoing it. The list comes from Local History; changes no agent claimed show as "unknown source". Turn it off with **Tell the new agent which files were already changed** in Settings → Agents.
+- **Settings → Agents** now shows clearly whether a Claude Code API key is stored: a green check with "API key saved", a neutral "No API key", or a warning when the saved key can't be read. With a key saved, the input says that pasting a new key replaces it and the button reads **Replace**; **Clear** is now **Remove key** and asks first, noting that chats set to "Use API key" fall back to the account login.
 
 ### Fixes
 
