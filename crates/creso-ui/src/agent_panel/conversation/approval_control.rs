@@ -1,0 +1,159 @@
+//! The composer's approval dropdown (Ask / Auto / Full Auto). For Claude Code chats it is the only
+//! permission control: Claude's own mode dropdown is hidden, its mode follows the approval mode
+//! (see [`creso_agents::claude_mode`]), and plan mode is a separate item in this menu.
+
+use creso_agents::claude_mode::{claude_mode_option, is_plan_active, offers_plan};
+use creso_agents::{ApprovalMode, LocalSessionId, ProviderId};
+use gpui_kit::component::{
+    Sizable,
+    button::{Button, ButtonVariants},
+    menu::{DropdownMenu, PopupMenuItem},
+};
+use gpui_kit::{AnyElement, IntoElement, WeakEntity};
+
+use crate::agent_panel::{AgentPanelView, AgentSessionRef};
+use crate::workspace::CresoWorkspace;
+
+const PLAN_TOOLTIP: &str = "Plan: Claude plans before it changes files";
+
+/// Plan mode of a Claude chat, as its own mode reports it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct PlanState {
+    offered: bool,
+    active: bool,
+}
+
+/// Label and tooltip of the dropdown button: plan mode wins while it is on.
+fn approval_button_text(current: ApprovalMode, plan_active: bool) -> (String, &'static str) {
+    if plan_active {
+        (String::from("Plan ▾"), PLAN_TOOLTIP)
+    } else {
+        (
+            format!("{} ▾", current.display_name()),
+            current.description(),
+        )
+    }
+}
+
+/// Fixed approval chip of an unattended chat (Creso Pilot, routines): it approves every action
+/// whatever the workspace's approval mode is, so it offers no menu.
+fn full_auto_chip(local_id: u64) -> Button {
+    Button::new(("agent-approval-mode", local_id))
+        .xsmall()
+        .ghost()
+        .label(ApprovalMode::AutoApprove.display_name())
+        .tooltip("This chat was started by Creso Pilot or a routine and approves every action.")
+}
+
+fn approval_item(
+    label: &'static str,
+    mode: ApprovalMode,
+    current: ApprovalMode,
+    plan_active: bool,
+    (workspace, local_id): (WeakEntity<CresoWorkspace>, LocalSessionId),
+) -> PopupMenuItem {
+    PopupMenuItem::new(label)
+        .checked(current == mode)
+        .on_click(move |_, _, cx| {
+            let _ = workspace.update(cx, |this, cx| {
+                this.choose_agent_approval_mode(local_id, mode, plan_active, cx);
+            });
+        })
+}
+
+impl AgentPanelView {
+    pub(super) fn render_approval_control(&self, session: AgentSessionRef<'_>) -> AnyElement {
+        let state = session.state;
+        let local_id = state.local_id;
+        if state.full_auto {
+            return full_auto_chip(local_id).into_any_element();
+        }
+        let current = self
+            .state
+            .attached_cwd
+            .as_deref()
+            .map_or_else(ApprovalMode::default, |cwd| {
+                self.state.profiles.approval_mode_for_workspace(cwd)
+            });
+        let plan = (state.provider == ProviderId::Claude)
+            .then(|| claude_mode_option(&state.config_options))
+            .flatten()
+            .map_or(
+                PlanState {
+                    offered: false,
+                    active: false,
+                },
+                |mode| PlanState {
+                    offered: offers_plan(mode),
+                    active: is_plan_active(mode),
+                },
+            );
+        let (label, tooltip) = approval_button_text(current, plan.active);
+        let workspace = self.workspace.clone();
+        Button::new(("agent-approval-mode", local_id))
+            .xsmall()
+            .ghost()
+            .label(label)
+            .tooltip(tooltip)
+            .dropdown_menu(move |menu, _, _| {
+                let target = (workspace.clone(), local_id);
+                let menu = menu
+                    .item(approval_item(
+                        "Ask — confirm every action",
+                        ApprovalMode::Ask,
+                        current,
+                        plan.active,
+                        target.clone(),
+                    ))
+                    .item(approval_item(
+                        "Auto — auto-decide safe vs. risky",
+                        ApprovalMode::Auto,
+                        current,
+                        plan.active,
+                        target.clone(),
+                    ))
+                    .item(approval_item(
+                        "Full Auto — approve everything",
+                        ApprovalMode::AutoApprove,
+                        current,
+                        plan.active,
+                        target,
+                    ));
+                if !plan.offered {
+                    return menu;
+                }
+                let ws = workspace.clone();
+                menu.separator().item(
+                    PopupMenuItem::new("Plan — plan before changing files")
+                        .checked(plan.active)
+                        .on_click(move |_, _, cx| {
+                            let _ = ws.update(cx, |this, cx| {
+                                this.set_claude_plan_mode(local_id, !plan.active, cx);
+                            });
+                        }),
+                )
+            })
+            .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{PLAN_TOOLTIP, approval_button_text};
+    use creso_agents::ApprovalMode;
+
+    #[test]
+    fn button_names_plan_while_it_is_on() {
+        assert_eq!(
+            approval_button_text(ApprovalMode::AutoApprove, false),
+            (
+                String::from("Full Auto ▾"),
+                ApprovalMode::AutoApprove.description()
+            )
+        );
+        assert_eq!(
+            approval_button_text(ApprovalMode::Ask, true),
+            (String::from("Plan ▾"), PLAN_TOOLTIP)
+        );
+    }
+}

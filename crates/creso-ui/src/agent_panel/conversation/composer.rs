@@ -7,7 +7,8 @@ use crate::agent_panel::file_picker::with_file_menu;
 use crate::agent_panel::{AgentPanelView, surface::AgentPanelEvent};
 use crate::speech_models::{SpeechModelState, SpeechModels};
 use crate::workspace::CresoWorkspace;
-use creso_agents::{AgentRunState, ApprovalMode, ConfigOption, LocalSessionId};
+use creso_agents::claude_mode::is_claude_mode_option;
+use creso_agents::{AgentRunState, ConfigOption, LocalSessionId};
 use creso_core::SpeechEngine;
 use creso_speech::SPEECH_MODELS;
 use gpui_kit::assets::IconName as LucideIcon;
@@ -25,16 +26,6 @@ use gpui_kit::{
 
 /// Options with more choices than this threshold open the searchable & scrollable overlay picker.
 const SEARCHABLE_PICKER_THRESHOLD: usize = 6;
-
-/// Fixed approval chip of an unattended chat (Creso Pilot, routines): it approves every action
-/// whatever the workspace's approval mode is, so it offers no menu.
-fn full_auto_chip(local_id: u64) -> Button {
-    Button::new(("agent-approval-mode", local_id))
-        .xsmall()
-        .ghost()
-        .label(ApprovalMode::AutoApprove.display_name())
-        .tooltip("This chat was started by Creso Pilot or a routine and approves every action.")
-}
 
 impl AgentPanelView {
     pub(super) fn render_session_composer(
@@ -148,15 +139,16 @@ impl AgentPanelView {
         let config_options = fallback_options
             .as_deref()
             .unwrap_or(&session.state.config_options);
+        let provider = session.state.provider;
         for (opt_idx, opt) in config_options.iter().enumerate() {
-            controls = controls.child(self.render_config_option_control(local_id, opt_idx, opt));
+            // Claude's own mode follows the approval dropdown, which also offers plan mode.
+            if !is_claude_mode_option(provider, opt) {
+                controls =
+                    controls.child(self.render_config_option_control(local_id, opt_idx, opt));
+            }
         }
-        if session.state.provider.supports_tool_approval() {
-            controls = if session.state.full_auto {
-                controls.child(full_auto_chip(local_id))
-            } else {
-                controls.child(self.render_approval_mode_dropdown(local_id))
-            };
+        if provider.supports_tool_approval() {
+            controls = controls.child(self.render_approval_control(session));
         }
         controls
     }
@@ -455,54 +447,6 @@ impl AgentPanelView {
 
     fn render_dictation_language_menu(&self) -> impl IntoElement {
         dictation_language_menu(self.workspace.clone(), self.state.speech_locale, true)
-    }
-
-    fn render_approval_mode_dropdown(&self, local_id: u64) -> impl IntoElement {
-        let current = self
-            .state
-            .attached_cwd
-            .as_deref()
-            .map_or_else(ApprovalMode::default, |cwd| {
-                self.state.profiles.approval_mode_for_workspace(cwd)
-            });
-        let workspace = self.workspace.clone();
-        Button::new(("agent-approval-mode", local_id))
-            .xsmall()
-            .ghost()
-            .label(format!("{} ▾", current.display_name()))
-            .tooltip(current.description())
-            .dropdown_menu(move |menu, _, _| {
-                let ws_ask = workspace.clone();
-                let ws_smart = workspace.clone();
-                let ws_full = workspace.clone();
-                menu.item(
-                    PopupMenuItem::new("Ask — confirm every action")
-                        .checked(current == ApprovalMode::Ask)
-                        .on_click(move |_, _, cx| {
-                            let _ = ws_ask.update(cx, |this, cx| {
-                                this.set_agent_approval_mode(ApprovalMode::Ask, cx);
-                            });
-                        }),
-                )
-                .item(
-                    PopupMenuItem::new("Auto — auto-decide safe vs. risky")
-                        .checked(current == ApprovalMode::Auto)
-                        .on_click(move |_, _, cx| {
-                            let _ = ws_smart.update(cx, |this, cx| {
-                                this.set_agent_approval_mode(ApprovalMode::Auto, cx);
-                            });
-                        }),
-                )
-                .item(
-                    PopupMenuItem::new("Full Auto — approve everything")
-                        .checked(current == ApprovalMode::AutoApprove)
-                        .on_click(move |_, _, cx| {
-                            let _ = ws_full.update(cx, |this, cx| {
-                                this.set_agent_approval_mode(ApprovalMode::AutoApprove, cx);
-                            });
-                        }),
-                )
-            })
     }
 
     fn render_context_chips_row(

@@ -13,7 +13,7 @@ fn fingerprint(session: &AgentSessionState) -> u64 {
 }
 
 fn steering_flags(session: &AgentSessionState) -> (bool, bool) {
-    let detail = session_to_chat_detail("workspace", session, 0);
+    let detail = session_to_chat_detail("workspace", session, 0, None);
     (detail.offers_steering, detail.can_steer)
 }
 

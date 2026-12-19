@@ -521,7 +521,7 @@ fn handle_codex_command(
                 }
             }
         }
-        SessionCommand::RespondPlan { .. } => {}
+        SessionCommand::RespondPlan { .. } | SessionCommand::SetApprovalMode(_) => {}
         SessionCommand::StopBackgroundTask { task_id } => {
             let (thread_id, open) = (&state.thread_id, &mut state.terminals);
             terminals::stop(local_id, rpc, thread_id, &task_id, open, event_tx);

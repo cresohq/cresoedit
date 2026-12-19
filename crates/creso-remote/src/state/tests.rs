@@ -105,6 +105,7 @@ fn chat_details_equal_short_circuits_shared_arcs_and_detects_changes() {
         can_steer: false,
         background_tasks: Vec::new(),
         supports_images: None,
+        approval_mode: None,
         usage: UsageSnapshot::default(),
     };
     let identical = base.clone();
@@ -187,6 +188,7 @@ fn notification_chat(run_state: crate::protocol::RemoteRunState) -> crate::proto
         can_steer: false,
         background_tasks: Vec::new(),
         supports_images: None,
+        approval_mode: None,
         usage: UsageSnapshot::default(),
     }
 }

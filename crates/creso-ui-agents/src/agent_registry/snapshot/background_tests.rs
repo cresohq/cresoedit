@@ -85,7 +85,7 @@ fn background_work_changes_the_fingerprint_only_when_it_changes() {
 #[test]
 fn remote_chat_reports_background_work_like_the_desktop() {
     let mut session = session();
-    let detail = session_to_chat_detail("workspace", &session, 0);
+    let detail = session_to_chat_detail("workspace", &session, 0, None);
     assert_eq!(detail.background_tasks, []);
     assert_eq!(detail.summary.background_task_count, 0);
     assert_eq!(detail.summary.background_wakeup, None);
@@ -100,7 +100,7 @@ fn remote_chat_reports_background_work_like_the_desktop() {
             at,
             reason: String::from("check CI"),
         }));
-    let detail = session_to_chat_detail("workspace", &session, 0);
+    let detail = session_to_chat_detail("workspace", &session, 0, None);
     assert_eq!(detail.summary.background_task_count, 1);
     assert_eq!(
         detail.summary.background_wakeup,

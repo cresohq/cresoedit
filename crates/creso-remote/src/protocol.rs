@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use creso_agents::{
-    AgentPlan, AgentRunState, AttachedImage, ChatMessage, ConfigOption, ModelInfo,
+    AgentPlan, AgentRunState, ApprovalMode, AttachedImage, ChatMessage, ConfigOption, ModelInfo,
     PermissionRequest, ProviderId, UsageSnapshot,
 };
 use creso_pilot::PilotThinking;
@@ -254,6 +254,10 @@ pub struct ChatDetailDto {
     /// Whether the chat's agent accepts images (`None` until the agent reports it).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supports_images: Option<bool>,
+    /// The workspace's approval mode behind a Claude chat's permission control (`None` for other
+    /// chats and Full Auto chats).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approval_mode: Option<ApprovalMode>,
     /// Token/quota usage snapshot.
     pub usage: UsageSnapshot,
 }

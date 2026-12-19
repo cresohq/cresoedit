@@ -1,11 +1,12 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::thread;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use super::*;
 use crate::{ApprovalMode, ProviderId};
 
+mod claude_mode;
 mod grok_tasks;
 mod restore;
 
@@ -132,6 +133,7 @@ IFS= read -r next"#;
         remote_id: String::from("s1"),
         supports_images: false,
         supports_steering: false,
+        claude_mode: None,
     };
     let (cmd_tx, cmd_rx) = async_channel::unbounded();
     let (event_tx, events) = async_channel::unbounded();
@@ -208,6 +210,7 @@ IFS= read -r next"#;
         remote_id: String::from("s1"),
         supports_images: false,
         supports_steering: false,
+        claude_mode: None,
     };
     let (cmd_tx, cmd_rx) = async_channel::unbounded();
     let (event_tx, events) = async_channel::unbounded();
@@ -295,6 +298,7 @@ IFS= read -r next"#;
         remote_id: String::from("s1"),
         supports_images: false,
         supports_steering: true,
+        claude_mode: None,
     };
     let (cmd_tx, cmd_rx) = async_channel::unbounded();
     let (event_tx, events) = async_channel::unbounded();

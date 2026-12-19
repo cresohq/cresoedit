@@ -28,6 +28,7 @@ IFS= read -r next"#;
         remote_id: String::from("s1"),
         supports_images: false,
         supports_steering: false,
+        claude_mode: None,
     };
     let (cmd_tx, cmd_rx) = async_channel::unbounded();
     let (event_tx, events) = async_channel::unbounded();

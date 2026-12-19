@@ -39,6 +39,7 @@ announcement start with these bullets.
 
 ### Fixes
 
+- Claude Code chats show one permission control instead of two dropdowns that both said "Auto". CresoEdit's approval menu now sets Claude's own mode: **Ask** makes Claude ask before edits and commands (before, Claude's own Auto mode could approve them silently), **Auto** uses Claude's Auto mode, and **Full Auto** bypasses permissions. **Plan** is a separate item in the same menu. Delegated Claude subagents and the Remote Companion's options sheet follow the same setting; raising it from the phone needs **Allow remote approvals** (Settings → Remote). Claude is put back into the named mode whenever it switches on its own, so a chat never runs with more permissions than the menu shows.
 - Edits to `config.toml` made with another program while CresoEdit runs now take effect in every window within about a second, and CresoEdit no longer writes the old values back when you change a setting or quit.
 - Format Document on a file whose language extension is not installed now says to install it from **Extensions → Languages** (instead of a Settings → Languages page that does not exist), with a **Show in Extensions** link that opens the Extensions panel at that language. The format-on-save note uses the same wording.
 - The install confirmation for the Copilot CLI is now titled "Install GitHub Copilot?" instead of "Install Copilot?".

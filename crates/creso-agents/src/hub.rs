@@ -67,6 +67,9 @@ pub enum SessionCommand {
     },
     /// Updates whether Codex `workspace-write` turns allow outbound network.
     SetCodexNetworkAccess(bool),
+    /// Updates the chat's approval mode; Claude Code switches its own permission mode to match
+    /// (see [`crate::claude_mode`]). Other agents ignore it.
+    SetApprovalMode(ApprovalMode),
     /// Cancels the currently streaming turn.
     CancelTurn,
     /// Stops one background task without cancelling the current turn.
@@ -304,6 +307,20 @@ impl AgentHub {
                 .cmd_tx
                 .send_blocking(SessionCommand::SetCodexNetworkAccess(enabled));
         }
+    }
+
+    /// Tells a live session that its approval mode changed (see
+    /// [`SessionCommand::SetApprovalMode`]).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AgentError::UnknownSession`] or [`AgentError::ProcessExited`].
+    pub fn set_approval_mode(
+        &self,
+        local_id: LocalSessionId,
+        mode: ApprovalMode,
+    ) -> Result<(), AgentError> {
+        self.send_command(local_id, SessionCommand::SetApprovalMode(mode))
     }
 
     /// Requests cancellation of an in-flight turn.

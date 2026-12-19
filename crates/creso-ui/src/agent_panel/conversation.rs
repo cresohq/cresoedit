@@ -1,6 +1,7 @@
 //! Conversation UI shared by the Agent Dock and fullscreen view.
 
 use crate::agent_panel::AgentPanelView;
+mod approval_control;
 mod attachments;
 mod background;
 mod changed_files;

@@ -4,6 +4,7 @@
 
 pub mod chat_search;
 pub mod chat_store;
+pub mod claude_mode;
 pub mod cli_manager;
 pub mod credentials;
 pub mod creso_mcp;
