@@ -1,8 +1,8 @@
 //! Shortcut labels inside UI text (`"Hide Agent Dock (⌘L)"`), built from the shortcut catalog.
 //!
 //! Views call [`shortcut_text`] with a template while rendering. The finished string is cached
-//! until the bindings or the style change, so a render only pays a map lookup, and the text
-//! follows the user's own shortcuts.
+//! until the bindings, the style, or the keymap preset change, so a render only pays a map
+//! lookup, and the text follows the user's own shortcuts.
 //!
 //! Template placeholders:
 //! - `{quick_open}`: the label of the first key of the shortcut with that catalog id. When it is
@@ -13,17 +13,47 @@
 use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
 
-use creso_core::KeyOverrides;
+use creso_core::{KeyOverrides, KeymapPreset};
 use gpui_kit::SharedString;
 
+use super::key_list::effective_keys_with;
 use super::style::{self, KeyStyle};
-use super::{SHORTCUT_SPECS, effective_keys_in};
+use super::{SHORTCUT_SPECS, preset};
 
 #[derive(Default)]
 struct Labels {
     overrides: KeyOverrides,
-    style: Option<KeyStyle>,
+    /// The style and preset the cached `texts` were rendered for.
+    rendered_for: Option<(KeyStyle, KeymapPreset)>,
     texts: HashMap<&'static str, SharedString>,
+}
+
+impl Labels {
+    /// `template` rendered for `style` and `keymap_preset`, from the cache when the texts were
+    /// rendered for both. A change of either drops every cached text.
+    fn text(
+        &mut self,
+        template: &'static str,
+        style: KeyStyle,
+        keymap_preset: KeymapPreset,
+    ) -> SharedString {
+        let key = (style, keymap_preset);
+        if self.rendered_for != Some(key) {
+            self.rendered_for = Some(key);
+            self.texts.clear();
+        }
+        if let Some(text) = self.texts.get(template) {
+            return text.clone();
+        }
+        let text = SharedString::from(render_template(
+            template,
+            style,
+            keymap_preset,
+            &self.overrides,
+        ));
+        self.texts.insert(template, text.clone());
+        text
+    }
 }
 
 /// Process-wide instead of a GPUI global, so reading it while rendering records no dependency.
@@ -46,32 +76,35 @@ pub(super) fn set_overrides(overrides: &KeyOverrides) -> bool {
 /// `template` with its placeholders replaced by the current shortcut labels.
 pub fn shortcut_text(template: &'static str) -> SharedString {
     let style = KeyStyle::current();
+    let keymap_preset = preset::current();
     let mut labels = LABELS.lock().unwrap_or_else(PoisonError::into_inner);
-    let labels = labels.get_or_insert_default();
-    if labels.style != Some(style) {
-        labels.style = Some(style);
-        labels.texts.clear();
-    }
-    if let Some(text) = labels.texts.get(template) {
-        return text.clone();
-    }
-    let text = SharedString::from(render_template(template, style, &labels.overrides));
-    labels.texts.insert(template, text.clone());
-    text
+    labels
+        .get_or_insert_default()
+        .text(template, style, keymap_preset)
 }
 
-/// The label of the first key of the shortcut `id` under `style`, or `None` when it is unbound
-/// or unknown.
-fn spec_label(id: &str, style: KeyStyle, overrides: &KeyOverrides) -> Option<String> {
+/// The label of the first key of the shortcut `id` under `style` and `keymap_preset`, or `None`
+/// when it is unbound or unknown.
+fn spec_label(
+    id: &str,
+    style: KeyStyle,
+    keymap_preset: KeymapPreset,
+    overrides: &KeyOverrides,
+) -> Option<String> {
     let spec = SHORTCUT_SPECS.iter().find(|spec| spec.id == id)?;
-    let binding = effective_keys_in(spec, overrides, style)
+    let binding = effective_keys_with(spec, overrides, style, keymap_preset)
         .into_iter()
         .next()?;
     Some(style::format_binding(&binding, style))
 }
 
 /// Expands the placeholders of `template` (see the module docs).
-pub(super) fn render_template(template: &str, style: KeyStyle, overrides: &KeyOverrides) -> String {
+pub(super) fn render_template(
+    template: &str,
+    style: KeyStyle,
+    keymap_preset: KeymapPreset,
+    overrides: &KeyOverrides,
+) -> String {
     let mut out = String::with_capacity(template.len() + 16);
     let mut rest = template;
     while let Some(open) = rest.find('{') {
@@ -86,7 +119,7 @@ pub(super) fn render_template(template: &str, style: KeyStyle, overrides: &KeyOv
             out.push_str(style::click_modifier_label());
         } else if let Some(binding) = name.strip_prefix("key:") {
             out.push_str(&style::format_binding(binding, style));
-        } else if let Some(label) = spec_label(name, style, overrides) {
+        } else if let Some(label) = spec_label(name, style, keymap_preset, overrides) {
             out.push_str(&label);
         } else if out.ends_with(" (") && rest.starts_with(')') {
             // "Toggle Sidebar ({toggle_sidebar})" without a shortcut is just "Toggle Sidebar".
