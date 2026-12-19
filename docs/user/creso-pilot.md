@@ -71,7 +71,7 @@ All Pilot settings are per project; open them from the Pilot view.
 
 The Pilot view lists the running issues, the queue, and the last results (merged, PR open, blocked, failed) with links. **Archive all** hides the results you have seen.
 
-With the built-in workflow, the agent summarizes completed checks in the chat. **Manual tests** lists only checks that still need you, such as trying a device the agent couldn't access. If the agent verified everything, it skips the entry. Tick off or remove entries, or use **Open file** to edit `manual-tests.md`.
+With the built-in workflow, the agent chooses checks for each issue, clicks through the app when useful, and summarizes completed checks in the chat. No type of change automatically adds a **Manual tests** entry. The agent adds one only when a remaining check needs you and explains why. Tick off or remove entries, or use **Open file** to edit `manual-tests.md`.
 
 If you use a custom `workflow.md`, omit the entire `<!-- manual-test -->` … `<!-- /manual-test -->` block when no checks remain.
 

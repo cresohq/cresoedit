@@ -8,7 +8,7 @@ announcement start with these bullets.
 
 ## Unreleased
 
-- Creso Pilot's default workflow now asks you to test only what the agent couldn't verify itself.
+- Creso Pilot's default workflow now chooses checks per issue and asks you to step in only when a check needs a person.
 
 ## 3.6.0
 

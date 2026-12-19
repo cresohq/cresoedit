@@ -5,7 +5,9 @@ use crate::FinishMode;
 // Keep the built-in workflow and every continuation on the same reporting rules.
 macro_rules! report_template {
     () => {
-        r"Verify the change yourself wherever possible. Summarize what you verified and how before the report. Never ask the user to repeat a verified check.
+        r"Choose checks for this issue based on what changed and what could go wrong. Perform them yourself, including clicking through the app when useful. Summarize what you verified and how before the report. Never ask the user to repeat a verified check.
+
+Decide case by case whether any remaining uncertainty needs a person. No category of change automatically requires user testing. If an agent could do the check with the available tools, do it now.
 
 End your final message with these two lines, choosing one value per line:
 
