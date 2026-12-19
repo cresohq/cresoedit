@@ -22,6 +22,7 @@ announcement start with these bullets.
 
 ### Fixes
 
+- Creso Pilot no longer loses work when you stop an issue: an issue whose agent already worked, also one waiting for a usage limit to reset, keeps its worktree, branch, and chat, and the next Play continues there, also after restarting CresoEdit. Before starting an issue, the Pilot checks for uncommitted changes or unpushed commits an earlier run left and continues on them instead of starting over.
 - On Linux, Settings → Remote no longer hides the firewalld hint when the Remote Companion port appears in the zone file only inside an XML comment or a rich rule; only an active port entry of the zone counts as open.
 - Switching the keymap preset between Default and Emacs now updates the shortcut hints right away, for example the hint line in an empty editor and "Press … to show or hide the sidebar" in Settings, instead of still showing the keys of the previous preset.
 - On Linux with the macOS-style Super shortcuts, a cursor key such as **Alt+Left** (Move to Previous Word) that you removed and then reset in the keyboard shortcuts settings works again right away, instead of only after a restart.

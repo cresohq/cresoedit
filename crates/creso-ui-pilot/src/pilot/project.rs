@@ -104,8 +104,13 @@ pub struct PilotProject {
     pub(super) archive_save: Option<Task<()>>,
     /// Issues finished since the app started (new results for the Companion's alerts).
     pub(crate) finished_count: u64,
-    /// Failed issues queued again, taken before the rest of the queue.
+    /// Issues that continue an earlier run (failed issues queued again, stopped runs), taken
+    /// before the rest of the queue. Saved in `resume.json` on every change.
     pub(crate) retries: BTreeMap<u64, RetryRequest>,
+    /// Coalesces saves of `retries`, so the newest map lands last.
+    pub(super) retries_saves: CoalescedSave<BTreeMap<u64, RetryRequest>>,
+    /// Active background save of `resume.json`.
+    pub(super) retries_save: Option<Task<()>>,
     /// Set through [`Self::set_manual_tests`], which keeps `manual_test_texts` in step.
     pub(crate) manual_tests: ManualTestList,
     /// Display text of `manual_tests`, built once per load and reused on every render.
@@ -181,6 +186,8 @@ impl PilotProject {
             archive_save: None,
             finished_count: 0,
             retries: BTreeMap::new(),
+            retries_saves: CoalescedSave::new(),
+            retries_save: None,
             manual_tests: ManualTestList::default(),
             manual_test_texts: Vec::new(),
             manual_test_ops: VecDeque::new(),
@@ -219,10 +226,11 @@ impl PilotProject {
                 store.load_results(),
                 store.load_manual_tests(),
                 store.load_workflow(),
+                store.load_resume_points(),
             )
         });
         cx.spawn(async move |this, cx| {
-            let (settings, results, tests, workflow) = task.await;
+            let (settings, results, tests, workflow, resume) = task.await;
             let _ = this.update(cx, |pilot, cx| {
                 pilot.loading = false;
                 match settings {
@@ -235,6 +243,15 @@ impl PilotProject {
                 pilot.results = results.unwrap_or_default();
                 pilot.set_manual_tests(tests.unwrap_or_default());
                 pilot.workflow = workflow.ok().flatten();
+                // Runs stopped before a restart continue on the next Play.
+                match resume {
+                    Ok(points) => {
+                        for (issue, point) in points {
+                            pilot.retries.entry(issue).or_insert(point);
+                        }
+                    }
+                    Err(err) => tracing::warn!(%err, "Could not read the Pilot resume points"),
+                }
                 // The Pilot view is open and waited for the settings: show the queue now.
                 // Without a ready `gh` the load records why, so the reason is shown.
                 if std::mem::take(&mut pilot.queue_on_load) && pilot.is_idle() {
