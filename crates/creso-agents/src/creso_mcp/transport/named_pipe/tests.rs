@@ -1,23 +1,27 @@
 //! Real named pipe round trips: authentication, limits, timeouts, disconnects, and shutdown.
 
 use std::error::Error;
-use std::fs::{File, OpenOptions};
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, PoisonError, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use interprocess::os::windows::named_pipe::PipeListenerOptions;
+use interprocess::ConnectWaitMode;
 use interprocess::os::windows::named_pipe::pipe_mode::Bytes;
+use interprocess::os::windows::named_pipe::{DuplexPipeStream, PipeListenerOptions};
 use serde_json::json;
 
 use super::super::pipe_identity::pipe_name;
-use super::super::{BUSY_TEXT, BridgeConfig, INVALID_REQUEST_TEXT, MAX_CONCURRENT_IPC_CONNECTIONS};
+use super::super::{
+    BUSY_TEXT, BridgeConfig, INVALID_REQUEST_TEXT, MAX_CONCURRENT_IPC_CONNECTIONS,
+    MAX_IPC_REQUEST_BYTES, SOCKET_IO_TIMEOUT, decode_response, encode_request,
+};
 use super::{McpSocketServer, call_socket, call_socket_waiting, current_user_sid, random_nonce};
 use crate::creso_mcp::delegation::TOOL_DELEGATE_TASK;
 use crate::creso_mcp::model::CallerIdentity;
 use crate::creso_mcp::protocol::ToolCallOutcome;
+use crate::creso_mcp::setup::{TOOL_GET_SETTINGS, TOOL_OPEN_SETTINGS, TOOL_PROPOSE_CHANGES};
 use crate::creso_mcp::transport::{TokenStore, ToolHandler};
 use crate::creso_mcp::{TOOL_GET_EDITOR_STATE, TOOL_LIST_ACTIVE_AGENTS, ToolAccess};
 
@@ -84,15 +88,48 @@ fn start(handler: ToolHandler) -> Result<(McpSocketServer, String), Box<dyn Erro
     Ok((server, token))
 }
 
-/// Opens the pipe as a plain file (a client without the bridge's checks).
-fn open_raw(path: &Path) -> std::io::Result<File> {
-    OpenOptions::new().read(true).write(true).open(path)
+/// Longest any blocking step of a test may take, so a regression fails instead of hanging.
+const DEADLINE: Duration = Duration::from_secs(15);
+
+type RawPipe = DuplexPipeStream<Bytes>;
+
+/// Runs a blocking step on a helper thread and fails the test when it outlives [`DEADLINE`].
+fn bounded<T: Send + 'static>(
+    what: &str,
+    step: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, Box<dyn Error>> {
+    let (tx, rx) = mpsc::channel();
+    thread::spawn(move || {
+        let _ = tx.send(step());
+    });
+    rx.recv_timeout(DEADLINE)
+        .map_err(|_| format!("{what} did not finish within {DEADLINE:?}").into())
 }
 
-fn read_reply(file: File) -> Result<ToolCallOutcome, Box<dyn Error>> {
-    let mut line = String::new();
-    BufReader::new(file).read_line(&mut line)?;
-    Ok(super::super::decode_response(&line))
+/// Connects without the bridge's checks, waiting for a free pipe instance like the bridge does.
+fn open_raw(path: &Path) -> Result<RawPipe, Box<dyn Error>> {
+    let path = path.to_path_buf();
+    Ok(bounded("raw connect", move || {
+        RawPipe::connect_by_path_with_wait_mode(
+            path.as_path(),
+            ConnectWaitMode::Timeout(SOCKET_IO_TIMEOUT),
+        )
+    })??)
+}
+
+/// Sends `bytes` on a new raw connection and reads the reply line.
+fn raw_exchange(path: &Path, bytes: &[u8]) -> Result<ToolCallOutcome, Box<dyn Error>> {
+    let mut pipe = open_raw(path)?;
+    pipe.write_all(bytes)?;
+    read_reply(pipe)
+}
+
+fn read_reply(pipe: RawPipe) -> Result<ToolCallOutcome, Box<dyn Error>> {
+    let line = bounded("reading the reply", move || {
+        let mut line = String::new();
+        BufReader::new(pipe).read_line(&mut line).map(|_| line)
+    })??;
+    Ok(decode_response(&line))
 }
 
 #[test]
@@ -140,23 +177,20 @@ fn malformed_and_oversized_requests_get_an_error_reply() -> TestResult {
     let (mut server, _token) = start(echo())?;
     let path = server.socket_path().to_path_buf();
 
-    let mut garbage = open_raw(&path)?;
-    garbage.write_all(b"{\"token\": 42}\n")?;
+    let started = Instant::now();
     assert_eq!(
-        read_reply(garbage)?,
+        raw_exchange(&path, b"{\"token\": 42}\n")?,
         ToolCallOutcome::Err(String::from("Malformed IPC request."))
     );
-
-    let mut oversized = open_raw(&path)?;
-    oversized.write_all(&vec![b'a'; 70 * 1024])?;
+    // Just over the limit without a newline; the rest fits in the pipe's buffer, so the write
+    // completes and the reply comes without waiting for a timeout.
+    let over_limit = usize::try_from(MAX_IPC_REQUEST_BYTES)? + 100;
     assert_eq!(
-        read_reply(oversized)?,
+        raw_exchange(&path, &vec![b'a'; over_limit])?,
         ToolCallOutcome::Err(String::from(INVALID_REQUEST_TEXT))
     );
-
-    let mut invalid_utf8 = open_raw(&path)?;
-    invalid_utf8.write_all(b"\xff\xfe\n")?;
-    assert!(read_reply(invalid_utf8)?.is_error());
+    assert!(raw_exchange(&path, b"\xff\xfe\n")?.is_error());
+    assert!(started.elapsed() < Duration::from_secs(3));
     server.stop();
     Ok(())
 }
@@ -171,8 +205,7 @@ fn disconnects_and_silent_clients_do_not_block_other_calls() -> TestResult {
     drop(open_raw(&path)?);
     // Sends a request and leaves before the reply.
     let mut leaver = open_raw(&path)?;
-    let request = super::super::encode_request(&token, TOOL_LIST_ACTIVE_AGENTS, &json!({}))
-        .ok_or("encode")?;
+    let request = encode_request(&token, TOOL_LIST_ACTIVE_AGENTS, &json!({})).ok_or("encode")?;
     leaver.write_all(request.as_bytes())?;
     gate.wait_entered(1)?;
     drop(leaver);
@@ -258,20 +291,22 @@ fn stop_ends_in_flight_calls_and_restart_issues_a_new_endpoint() -> TestResult {
     let path = server.socket_path().to_path_buf();
 
     let (path_in, token_in) = (path.clone(), token.clone());
-    let in_flight = thread::spawn(move || {
-        call_socket_waiting(
+    let (ended_tx, ended_rx) = mpsc::channel();
+    thread::spawn(move || {
+        let _ = ended_tx.send(call_socket_waiting(
             &path_in,
             &token_in,
             TOOL_LIST_ACTIVE_AGENTS,
             &json!({}),
-            Duration::from_secs(30),
-        )
+            Duration::from_secs(60),
+        ));
     });
     gate.wait_entered(1)?;
     let stopping = Instant::now();
     server.stop();
     assert!(stopping.elapsed() < Duration::from_secs(2));
-    let ended = in_flight.join().map_err(|_| "client thread panicked")?;
+    // The client learns at once that the connection closed, not after its 60 s reply timeout.
+    let ended = ended_rx.recv_timeout(Duration::from_secs(3))?;
     assert!(ended.is_error(), "{ended:?}");
     gate.open();
 
@@ -303,15 +338,18 @@ fn foreign_endpoints_never_receive_the_token() -> TestResult {
     let listener = PipeListenerOptions::new()
         .path(name.as_str())
         .create_duplex::<Bytes>()?;
-    let received = thread::spawn(move || -> std::io::Result<Vec<u8>> {
-        let mut stream = listener.accept()?;
-        let mut bytes = Vec::new();
-        let _ = stream.read_to_end(&mut bytes);
-        Ok(bytes)
+    let (received_tx, received_rx) = mpsc::channel();
+    thread::spawn(move || {
+        let received = listener.accept().map(|mut stream| {
+            let mut bytes = Vec::new();
+            let _ = stream.read_to_end(&mut bytes);
+            bytes
+        });
+        let _ = received_tx.send(received);
     });
     let refused = call_socket(Path::new(&name), "secret-token", "x", &json!({}));
     assert!(refused.text().contains("token was not sent"), "{refused:?}");
-    let bytes = received.join().map_err(|_| "listener panicked")??;
+    let bytes = received_rx.recv_timeout(DEADLINE)??;
     assert!(
         bytes.is_empty(),
         "the squatter received {} bytes",
@@ -337,10 +375,94 @@ fn the_stdio_bridge_forwards_tool_calls_to_the_pipe() -> TestResult {
     })
     .to_string();
     let reply = bridge.handle(&line).ok_or("no reply")?;
-    assert_eq!(reply["result"]["isError"], false, "{reply}");
     assert_eq!(
-        reply["result"]["content"][0]["text"],
-        format!("claude-1:{TOOL_LIST_ACTIVE_AGENTS}")
+        reply.pointer("/result/isError"),
+        Some(&json!(false)),
+        "{reply}"
+    );
+    assert_eq!(
+        reply.pointer("/result/content/0/text"),
+        Some(&json!(format!("claude-1:{TOOL_LIST_ACTIVE_AGENTS}")))
+    );
+    server.stop();
+    Ok(())
+}
+
+#[test]
+fn setup_tools_follow_the_tokens_tool_groups() -> TestResult {
+    let tokens = Arc::new(TokenStore::new(true));
+    let inspect = tokens.register(caller("claude-1"))?;
+    let proposer = tokens.register(CallerIdentity {
+        access: ToolAccess {
+            inspect: false,
+            delegate: false,
+            propose: true,
+        },
+        ..caller("codex-1")
+    })?;
+    let mut server = McpSocketServer::start_default(Arc::clone(&tokens), echo())?;
+    let path = server.socket_path().to_path_buf();
+
+    for tool in [TOOL_GET_SETTINGS, TOOL_OPEN_SETTINGS] {
+        let outcome = call_socket(&path, &inspect, tool, &json!({}));
+        assert_eq!(outcome, ToolCallOutcome::Ok(format!("claude-1:{tool}")));
+        let refused = call_socket(&path, &proposer, tool, &json!({}));
+        assert!(refused.text().contains("not available"), "{refused:?}");
+    }
+    let refused = call_socket(&path, &inspect, TOOL_PROPOSE_CHANGES, &json!({}));
+    assert!(refused.text().contains("not available"), "{refused:?}");
+    let allowed = call_socket(&path, &proposer, TOOL_PROPOSE_CHANGES, &json!({}));
+    assert_eq!(
+        allowed,
+        ToolCallOutcome::Ok(format!("codex-1:{TOOL_PROPOSE_CHANGES}"))
+    );
+    server.stop();
+    Ok(())
+}
+
+#[test]
+fn a_proposal_may_outlast_the_io_timeout_while_the_user_decides() -> TestResult {
+    let tokens = Arc::new(TokenStore::new(true));
+    let token = tokens.register(CallerIdentity {
+        access: ToolAccess {
+            inspect: false,
+            delegate: false,
+            propose: true,
+        },
+        ..caller("claude-1")
+    })?;
+    let decide_after = SOCKET_IO_TIMEOUT + Duration::from_secs(1);
+    let handler: ToolHandler = Arc::new(move |_, _, _| {
+        thread::sleep(decide_after);
+        ToolCallOutcome::Ok(String::from("approved"))
+    });
+    let mut server = McpSocketServer::start_default(tokens, handler)?;
+    let bridge = BridgeConfig {
+        socket: Some(server.socket_path().to_path_buf()),
+        token: Some(token),
+        access: ToolAccess {
+            inspect: false,
+            delegate: false,
+            propose: true,
+        },
+        delegate_wait: Duration::from_secs(1),
+    };
+    let line = json!({
+        "jsonrpc": "2.0",
+        "id": 9,
+        "method": "tools/call",
+        "params": { "name": TOOL_PROPOSE_CHANGES, "arguments": { "changes": [] } },
+    })
+    .to_string();
+    let reply = bounded("the proposal", move || bridge.handle(&line))?.ok_or("no reply")?;
+    assert_eq!(
+        reply.pointer("/result/isError"),
+        Some(&json!(false)),
+        "{reply}"
+    );
+    assert_eq!(
+        reply.pointer("/result/content/0/text"),
+        Some(&json!("approved"))
     );
     server.stop();
     Ok(())

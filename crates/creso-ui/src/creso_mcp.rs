@@ -3,9 +3,9 @@
 //! Unused means free: while `config.cresoedit_mcp_server` is off, no global is created, no socket
 //! is bound, no listener thread or query task runs, and nothing is attached to sessions.
 //!
-//! When enabled, a background Unix socket listener handles authentication and tool formatting off
-//! the UI thread, requesting in-memory snapshots from a single demand-driven foreground task only
-//! when an agent actually invokes a tool. Agent snapshots are revision-cached (`Arc`) and never
+//! When enabled, a background local listener (Unix socket or Windows named pipe) handles
+//! authentication and tool formatting off the UI thread, requesting in-memory snapshots from a
+//! single demand-driven foreground task only when an agent actually invokes a tool. Agent snapshots are revision-cached (`Arc`) and never
 //! trigger `cx.notify()` or filesystem I/O on the UI thread.
 
 mod delegation;

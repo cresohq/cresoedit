@@ -12,6 +12,7 @@ announcement start with these bullets.
 
 - The experimental Windows debug build opens local projects in a native window. SSH connections are unavailable on Windows.
 - On Windows, the editor redraws after skipping the welcome screen and restoring a minimized window.
+- On Windows, CresoEdit's own MCP server works: chats can see other agents in the repository, the open editor and its diagnostics, look up this documentation, delegate tasks, and propose setup changes. Only your own Windows user on this computer can connect to it.
 - On Windows, **Install** for Claude Code downloads the Windows adapter, and Claude Code chats can read and edit project files. CresoEdit runs the adapter from `~/.local/share/claude-agent-acp` next to its bundled `claude.exe`.
 
 ### Fixes

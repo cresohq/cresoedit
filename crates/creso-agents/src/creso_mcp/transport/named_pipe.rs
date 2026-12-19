@@ -23,6 +23,7 @@ use serde_json::Value;
 use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader};
 use tokio::runtime::Runtime;
 use tokio::sync::{Semaphore, oneshot};
+use tokio::task::JoinSet;
 use tokio::time::timeout;
 use tracing::{debug, error, warn};
 use wait_timeout::ChildExt as _;
@@ -40,6 +41,12 @@ use crate::creso_mcp::protocol::ToolCallOutcome;
 
 /// Bounded wait for the listener thread when stopping.
 const STOP_WAIT_TIMEOUT: Duration = Duration::from_millis(500);
+
+/// Bounded time to close open connections when stopping (within [`STOP_WAIT_TIMEOUT`]).
+const STOP_DRAIN_TIMEOUT: Duration = Duration::from_millis(300);
+
+/// Driver time after dropping pipes so their cancelled I/O completes and the handles close.
+const CANCEL_SETTLE_TIME: Duration = Duration::from_millis(20);
 
 /// Accept errors in a row after which the listener gives up instead of spinning.
 const MAX_CONSECUTIVE_ACCEPT_ERRORS: u32 = 32;
@@ -101,7 +108,7 @@ impl McpSocketServer {
             .name(String::from("creso-mcp-listener"))
             .spawn(move || {
                 serve(&runtime, listener, shutdown_rx, thread_tokens, handler);
-                // In-flight connections close with the runtime; running handlers finish alone.
+                // Connections are closed by `serve`; running handlers finish on their own.
                 runtime.shutdown_background();
                 let _ = done_tx.try_send(());
             })?;
@@ -155,11 +162,14 @@ fn serve(
 ) {
     runtime.block_on(async move {
         let slots = Arc::new(Semaphore::new(MAX_CONCURRENT_IPC_CONNECTIONS));
+        let mut connections = JoinSet::new();
         let mut failures = 0_u32;
         loop {
             let accepted = tokio::select! {
                 biased;
                 _ = &mut shutdown => break,
+                // Reap finished connections so the set only holds running ones.
+                Some(_) = connections.join_next(), if !connections.is_empty() => continue,
                 accepted = listener.accept() => accepted,
             };
             let stream = match accepted {
@@ -180,17 +190,36 @@ fn serve(
             if let Ok(permit) = Arc::clone(&slots).try_acquire_owned() {
                 let tokens = Arc::clone(&tokens);
                 let handler = Arc::clone(&handler);
-                tokio::spawn(async move {
+                connections.spawn(async move {
                     let _permit = permit;
                     handle_connection(stream, tokens, handler).await;
                 });
             } else {
-                tokio::spawn(async move {
+                connections.spawn(async move {
                     write_outcome(&stream, &ToolCallOutcome::Err(String::from(BUSY_TEXT))).await;
                 });
             }
         }
+        drop(listener);
+        close_connections(connections).await;
     });
+}
+
+/// Aborts every open connection and keeps the I/O driver running until their pipe handles are
+/// closed. A Tokio pipe only closes its handle once the driver has seen its pending I/O cancelled:
+/// dropping the tasks after the runtime stopped would leave clients waiting for a reply until
+/// their own timeout. Bounded by [`STOP_DRAIN_TIMEOUT`].
+async fn close_connections(mut connections: JoinSet<()>) {
+    connections.abort_all();
+    let drained = timeout(STOP_DRAIN_TIMEOUT, async {
+        while connections.join_next().await.is_some() {}
+        // One more driver turn delivers the cancellations of the dropped pipes.
+        tokio::time::sleep(CANCEL_SETTLE_TIME).await;
+    })
+    .await;
+    if drained.is_err() {
+        warn!("CresoEdit MCP pipe connections did not close in time");
+    }
 }
 
 async fn handle_connection(stream: Pipe, tokens: Arc<TokenStore>, handler: ToolHandler) {
