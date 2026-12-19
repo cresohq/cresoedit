@@ -257,7 +257,9 @@ fn prebound_changes(overrides: &KeyOverrides, style: KeyStyle) -> (Vec<String>, 
 }
 
 /// Bindings that put [`prebound_changes`] in effect: a [`NoAction`] on every removed component
-/// key, and the component's own bindings again on a key that was removed before and is back.
+/// key, and the bindings a start puts on a key that was removed before and is back: the
+/// component's own, then the style's (the macOS keys of [`KeyStyle::LinuxSuper`], such as
+/// `Alt+Left`, are bound by the style, not the component).
 fn prebound_bindings(overrides: &KeyOverrides, style: KeyStyle, cx: &App) -> Vec<KeyBinding> {
     let (off, on) = prebound_changes(overrides, style);
     let mut bindings = Vec::new();
@@ -280,13 +282,15 @@ fn prebound_bindings(overrides: &KeyOverrides, style: KeyStyle, cx: &App) -> Vec
             .iter()
             .filter_map(|key| load_binding(key, Box::new(NoAction), None, cx))
             .collect();
-        let keymap = cx.key_bindings();
-        let keymap = keymap.borrow();
-        let base = BASE_BINDING_COUNT.load(Ordering::Relaxed);
-        bindings.extend(bindings_behind(
-            keymap.bindings().take(base),
-            &probes.iter().collect::<Vec<_>>(),
-        ));
+        let probes: Vec<&KeyBinding> = probes.iter().collect();
+        {
+            let keymap = cx.key_bindings();
+            let keymap = keymap.borrow();
+            let base = BASE_BINDING_COUNT.load(Ordering::Relaxed);
+            bindings.extend(bindings_behind(keymap.bindings().take(base), &probes));
+        }
+        let styled = styled_bindings(style, preset::current(), cx);
+        bindings.extend(bindings_behind(styled.iter(), &probes));
     }
     bindings
 }
