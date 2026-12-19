@@ -70,7 +70,9 @@ Agents can start their own subagents; each shows as a card in the chat with its 
 1. Turn on **Let chats delegate to other agents** and add the allowed agents. Set **Parallel subagents** (default 2, at most 4) and the **Time limit** (default 15 minutes).
 2. In a chat, click **Delegation off** in the header to switch it on.
 
-Delegated runs work in the same folder with the chat's approval mode, ask for permission in the chat, cannot delegate further, and stop when the chat's turn stops. Everything is off by default.
+Delegated runs work in the same folder with the chat's approval mode, ask for permission in the chat, cannot delegate further, and stop when the chat's turn stops. Stop a single delegated run with the ■ button on its card. Everything is off by default.
+
+A subagent card's status reads **Queued**, **Running**, **Done**, **Failed** (an error or the time limit), or **Stopped** (stopped with its ■ button, with the chat's Stop button, or by its provider). The Remote Companion shows the same status.
 
 ## MCP servers
 

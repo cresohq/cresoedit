@@ -1,7 +1,7 @@
 use serde_json::{Value, json};
 
 use super::*;
-use crate::{ToolCallEntry, group_tool_calls, subagent_status};
+use crate::{SubagentStatus, ToolCallEntry, group_tool_calls, subagent_status};
 
 struct Replay {
     tools: Vec<ToolCallInfo>,
@@ -82,7 +82,7 @@ fn child_thread_fills_the_block_and_does_not_end_the_turn() -> Result<(), String
     assert_eq!(launch.call_id, "call_spawn");
     let ids: Vec<&str> = children.iter().map(|(_, c)| c.call_id.as_str()).collect();
     assert_eq!(ids, ["exec-child"]);
-    assert_eq!(subagent_status(launch, children), ToolCallStatus::Completed);
+    assert_eq!(subagent_status(launch, children), SubagentStatus::Completed);
     let info = launch.subagent.clone().unwrap_or_default();
     assert_eq!(info.label, "count_files");
     assert_eq!(info.answer.as_deref(), Some("3"));

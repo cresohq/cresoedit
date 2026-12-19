@@ -6,7 +6,7 @@ use super::formatting::{subagent_activity, subagent_heading, tool_call_count};
 use super::tools::{tool_disclosure_icon, tool_status_style};
 use crate::agent_panel::AgentPanelView;
 use crate::agent_panel::AgentSessionRef;
-use creso_agents::{LocalSessionId, SubagentBlock, ToolCallInfo, ToolCallStatus};
+use creso_agents::{LocalSessionId, SubagentBlock, SubagentStatus, ToolCallInfo, ToolCallStatus};
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::{
     ActiveTheme, Icon, Sizable,
@@ -21,7 +21,20 @@ pub(super) fn subagent_accent(cx: &App) -> Hsla {
     cx.theme().magenta
 }
 
-/// Small rounded status label: `Running`, `Done`, `Failed`.
+/// Label and color of a subagent's status badge. A stopped subagent is neutral, not an error.
+pub(super) fn subagent_status_style(status: SubagentStatus, cx: &App) -> (&'static str, Hsla) {
+    let tool_status = match status {
+        SubagentStatus::Stopped => return ("Stopped", cx.theme().muted_foreground),
+        SubagentStatus::Pending => ToolCallStatus::Pending,
+        SubagentStatus::Running => ToolCallStatus::Running,
+        SubagentStatus::Completed => ToolCallStatus::Completed,
+        SubagentStatus::Failed => ToolCallStatus::Failed,
+    };
+    let (_, label, color) = tool_status_style(tool_status, cx);
+    (label, color)
+}
+
+/// Small rounded status label: `Running`, `Done`, `Failed`, `Stopped`.
 pub(super) fn subagent_status_badge(status: &'static str, color: Hsla) -> Div {
     div()
         .flex_shrink_0()
@@ -50,7 +63,7 @@ impl AgentPanelView {
         let expanded = session.ui.expanded_tool_calls.contains(&key);
         let (title, task) = subagent_heading(block.launch);
         let block_status = block.status();
-        let (_, status, color) = tool_status_style(block_status, cx);
+        let (status, color) = subagent_status_style(block_status, cx);
         // A subagent CresoEdit started on another agent for a delegated subtask.
         let delegated = block
             .launch
@@ -126,7 +139,7 @@ impl AgentPanelView {
                 cx.notify();
             }))
             .child(content);
-        let stop = (delegated && block_status == ToolCallStatus::Running)
+        let stop = (delegated && block_status == SubagentStatus::Running)
             .then(|| self.subagent_stop_button(local_id, block.launch.call_id.clone()));
         let card = card.child(
             div()
