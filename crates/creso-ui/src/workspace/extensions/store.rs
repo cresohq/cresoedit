@@ -519,7 +519,7 @@ impl CresoWorkspace {
     /// Shows the Extensions view with `filter` in its search field.
     pub(crate) fn open_filtered_extensions(
         &mut self,
-        filter: &'static str,
+        filter: &str,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {

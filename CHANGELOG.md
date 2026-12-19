@@ -40,6 +40,7 @@ announcement start with these bullets.
 ### Fixes
 
 - Edits to `config.toml` made with another program while CresoEdit runs now take effect in every window within about a second, and CresoEdit no longer writes the old values back when you change a setting or quit.
+- Format Document on a file whose language extension is not installed now says to install it from **Extensions → Languages** (instead of a Settings → Languages page that does not exist), with a **Show in Extensions** link that opens the Extensions panel at that language. The format-on-save note uses the same wording.
 - The install confirmation for the Copilot CLI is now titled "Install GitHub Copilot?" instead of "Install Copilot?".
 - Opening or restoring a zero-filled or sparse binary file (for example one made with `truncate -s 16M big.bin`) no longer fills up memory and freezes the editor. Files that are mostly null bytes now count as binary and open in the Hex Editor, or show the usual note for files CresoEdit cannot open, instead of loading as text. Large files that start with zeros are recognized from their first few kilobytes. Text with an occasional null byte, UTF-16, and an encoding picked in the status bar still open as text.
 - The "Wakes up at" time of a Claude chat now matches the time Claude names for its wake-up, instead of sometimes showing one minute earlier.
