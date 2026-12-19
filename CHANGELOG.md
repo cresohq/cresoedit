@@ -33,6 +33,7 @@ announcement start with these bullets.
 - The Remote Companion no longer reports "Agent finished turn" while the agent still has background tasks running or a wake-up pending.
 - Staging and unstaging in the Git panel no longer waits several seconds behind an automatic fetch, and staged rows no longer jump back to Changes and return a moment later. Staging or unstaging many files at once now takes a single Git call.
 - The language label and Copy button of code blocks in agent chats and Creso Pilot no longer cover the end of the first code line, at every interface zoom.
+- Every release download is now built and uploaded by GitHub Actions with a build attestation, so you can check where a file came from with `gh attestation verify <file> --repo cresohq/cresoedit`. Releases also list each download only once, with its version in the name: links to `…/releases/latest/download/CresoEdit-x86_64.AppImage` and the other names without a version no longer work for new releases.
 
 ## 3.5.0
 

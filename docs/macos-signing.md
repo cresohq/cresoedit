@@ -71,7 +71,7 @@ Verify your entitlements, Developer ID certificate, and notarization profile bef
 ./scripts/macos-signing.sh check
 ```
 
-(Equivalently: `./scripts/prepare-macos-release.sh --check-signing`.)
+(Equivalently: `./scripts/build-macos-release.sh --check-signing`.)
 
 If you have multiple `Developer ID Application` certificates in your Keychain, set `CRESO_CODESIGN_IDENTITY` to the desired SHA-1 hash or full identity name:
 
@@ -89,14 +89,10 @@ export CRESO_NOTARY_PROFILE="your-profile-name"
 
 ### Full release flow
 
-```bash
-./scripts/prepare-macos-release.sh
-```
-
-Or build & notarize locally without creating a GitHub release draft:
+Pushing a release tag starts the **App Release** workflow, which runs the release script on the `creso-mac` runner and uploads the result to the GitHub draft (see [Releasing](releasing.md#release)). To test a signed release build on your Mac without a draft:
 
 ```bash
-./scripts/prepare-macos-release.sh --local-only
+./scripts/build-macos-release.sh
 ```
 
 The release script runs these steps automatically:

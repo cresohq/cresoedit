@@ -150,11 +150,11 @@ A full debug or release `target/` is multi‑GB. Duplicate target trees (extra `
 An authorized stable app release follows [docs/releasing.md](docs/releasing.md) in this order:
 1. [Extension list empty](docs/releasing.md#publish-extensions-before-each-app-release): `python3 -I scripts/extensions-to-release.py` lists nothing (the release script and workflows refuse otherwise).
 2. [Branch cleanup](docs/releasing.md#clean-up-merged-branches): `python3 -I scripts/prune-merged-branches.py`, then `--delete`.
-3. [Changelog](docs/releasing.md#build-a-release-locally): move **Unreleased** under the new version and open it with `### Highlights` (3–5 bullets).
+3. [Changelog](docs/releasing.md#release): move **Unreleased** under the new version and open it with `### Highlights` (3–5 bullets).
 4. Tag and push the release commit.
-5. Build and create the draft (`./scripts/prepare-macos-release.sh`); the Linux packages are attached to it.
+5. The tag push starts the **App Release** workflow: it creates the draft and attaches the attested Linux packages and the signed macOS ZIP (built on `creso-mac`). Wait until it is green.
 6. Publish the draft.
-7. [Homebrew cask](docs/releasing.md#update-the-homebrew-cask) and [AUR](docs/releasing.md#update-the-aur-package).
+7. [README download links](docs/releasing.md#update-the-readme-download-links), [Homebrew cask](docs/releasing.md#update-the-homebrew-cask), and [AUR](docs/releasing.md#update-the-aur-package).
 8. [Announcement](docs/releasing.md#announce-the-release) in GitHub Discussions, reusing the Highlights bullets.
 9. [Website](docs/releasing.md#update-the-website): end the report with the blog post and copy recommendation.
 

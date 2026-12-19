@@ -23,6 +23,7 @@ SUBMISSION_CHECK = WORKFLOWS / "extension-submission-check.yml"
 # Workflows mirrored into the download repository (extensions/download-repo/README.md).
 DOWNLOAD_REPO = WORKFLOWS.parent.parent / "extensions" / "download-repo" / ".github" / "workflows"
 LINUX_PACKAGES = WORKFLOWS / "linux-packages.yml"
+APP_RELEASE = WORKFLOWS / "app-release.yml"
 READ_ONLY = {"read", "none"}
 
 
@@ -252,7 +253,11 @@ class ReleaseGateTests(unittest.TestCase):
     """A release tag builds no packages and publishes no feed while extensions are unpublished."""
 
     def test_release_jobs_wait_for_the_extension_check(self):
-        for path, job in ((LINUX_PACKAGES, "package"), (WORKFLOWS / "release.yml", "publish-feed")):
+        for path, job in (
+            (LINUX_PACKAGES, "package"),
+            (WORKFLOWS / "release.yml", "publish-feed"),
+            (APP_RELEASE, "draft"),
+        ):
             with self.subTest(workflow=path.name):
                 text = path.read_text()
                 check = job_block(text, "extensions-released")
@@ -261,6 +266,44 @@ class ReleaseGateTests(unittest.TestCase):
                 self.assertIn("needs: extensions-released", job_block(text, job))
         release = (WORKFLOWS / "release.yml").read_text()
         self.assertIn("needs: extensions-released", job_block(release, "rebuild-website"))
+
+
+class AppReleaseTests(unittest.TestCase):
+    """The release build signs on the maintainer's Mac, so only tags and dispatches may start it."""
+
+    def test_only_tags_and_dispatches_start_a_release(self):
+        text = APP_RELEASE.read_text()
+        trigger = text.split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
+        self.assertIn("tags: ['v[0-9]+.[0-9]+.[0-9]+']", trigger)
+        self.assertIn("workflow_dispatch:", trigger)
+        for event in ("pull_request", "branches", "workflow_run", "issue_comment"):
+            self.assertNotIn(event, trigger)
+
+    def test_only_the_draft_and_upload_jobs_can_write(self):
+        top, jobs = permissions(APP_RELEASE.read_text())
+        self.assertEqual(top, {"contents": "read"})
+        writers = sorted(job for job, perms in jobs.items() if grants_write(perms))
+        self.assertEqual(writers, ["draft", "linux-upload", "macos"])
+        self.assertEqual(jobs["draft"], {"contents": "write"})
+        attest = {"contents": "write", "id-token": "write", "attestations": "write"}
+        self.assertEqual(jobs["linux-upload"], attest)
+        self.assertEqual(jobs["macos"], attest)
+
+    def test_the_macos_release_builds_on_the_creso_runner(self):
+        text = APP_RELEASE.read_text()
+        macos = job_block(text, "macos")
+        self.assertIn("runs-on: [self-hosted, macOS, ARM64, creso-mac]", macos)
+        self.assertIn("needs: draft", macos)
+        self.assertIn("persist-credentials: false", macos)
+        self.assertIn("if: ${{ github.repository == 'cresohq/cresoedit' }}", job_block(text, "extensions-released"))
+
+    def test_every_package_is_attested(self):
+        text = APP_RELEASE.read_text()
+        self.assertIn("uses: ./.github/workflows/linux-packages.yml", job_block(text, "linux"))
+        self.assertIn("workflow_call:", LINUX_PACKAGES.read_text())
+        for job in ("linux-upload", "macos"):
+            with self.subTest(job=job):
+                self.assertIn("actions/attest-build-provenance@", job_block(text, job))
 
 
 if __name__ == "__main__":

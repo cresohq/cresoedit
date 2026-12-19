@@ -243,7 +243,7 @@ fi
 plutil -lint "${CONTENTS_DIR}/Info.plist"
 
 # Local dev builds default to ad-hoc signing (`-`). Set CRESO_CODESIGN_IDENTITY
-# (or run scripts/prepare-macos-release.sh) for Developer ID + Hardened Runtime.
+# (or run scripts/build-macos-release.sh) for Developer ID + Hardened Runtime.
 sign_app_bundle "${BUNDLE_DIR}" "${CODESIGN_IDENTITY}" "${ENTITLEMENTS_PLIST}"
 
 echo "==> Done! Launch with:"

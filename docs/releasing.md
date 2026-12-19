@@ -16,9 +16,11 @@ The bundle is written to `dist/CresoEdit.app`. Its dependency notices and asset 
 
 ## Prerequisites for signed releases
 
-Build releases on an Apple Silicon Mac with Xcode, a **Developer ID Application** certificate, an Apple `notarytool` Keychain profile, and an authenticated `gh`. The build reads the repository’s `SPARKLE_PUBLIC_KEY` and `CRESO_ADDON_PUBLIC_KEY` variables, signs and notarizes `CresoEdit.app` (including Sparkle and the bundled Color Picker binary), and signs the Sparkle appcast with the key in the macOS Keychain under the `cresohq` account.
+The **App Release** workflow builds the macOS release on the `creso-mac` runner: the maintainer's Apple Silicon Mac with Xcode, `cargo-about`, a **Developer ID Application** certificate, an Apple `notarytool` Keychain profile, and the Sparkle key in the Keychain under the `cresohq` account. The build reads the repository’s `SPARKLE_PUBLIC_KEY` and `CRESO_ADDON_PUBLIC_KEY` variables, signs and notarizes `CresoEdit.app` (including Sparkle and the bundled Color Picker binary), and signs the Sparkle appcast with the Keychain key.
 
 See [macOS Developer ID Signing & Notarization](macos-signing.md) for certificate and `notarytool` setup (`./scripts/macos-signing.sh check`). If the Sparkle key is on another Mac, import the original key so installed versions can verify the update.
+
+The runner keeps the Sparkle tools in `~/Library/Caches/cresoedit-release/sparkle`, outside its checkout, so the Keychain keeps trusting them. The first release after the tools are built shows a Keychain prompt for `generate_keys` and `generate_appcast` on the Mac: choose **Always Allow**. Until someone answers it, the macOS job waits (it stops after 150 minutes). The runner's LaunchAgent only runs while the maintainer is logged in, with an unlocked Keychain.
 
 ## New update channel
 
@@ -43,9 +45,9 @@ An extension needs a new version (and so a publish) only when files in its own
 `session::VERSION`, or `protocol::VERSION` in `crates/creso-extension-api` went up, or when
 someone bumped its version on purpose (for example to ship an SDK bug fix). Additive SDK
 changes that keep every protocol version do not force a rebuild of the first-party extensions.
-`./scripts/prepare-macos-release.sh` refuses to build while the release commit lists any
-extension, and so do the **Linux Packages** workflow for a release tag and the **Sparkle Update
-Feed** workflow before it publishes the feed.
+The **App Release** workflow refuses to create a draft while the release commit lists any
+extension, and so do `./scripts/build-macos-release.sh`, the **Linux Packages** workflow for a
+release tag, and the **Sparkle Update Feed** workflow before it publishes the feed.
 
 The publishing workflow records each first-party version and build commit in
 `extensions/released.toml`. For initial setup, sync the [caller workflow](../extensions/download-repo/.github/workflows/publish-extension.yml)
@@ -62,7 +64,8 @@ approval set to `all_external_contributors` in the public add-ons repository, an
 workflow changes in fork PRs before approving their runs. The approval policy also applies
 to returning external contributors, and review must catch any jobs requesting a self-hosted runner.
 
-The main repository's macOS CI lint job uses the same labels on pushes to `main`.
+The main repository's macOS CI lint job uses the same labels on pushes to `main`, and the
+**App Release** workflow builds the signed macOS release there for a pushed tag or a dispatch.
 Its separate LaunchAgent runs from `~/actions-runner-cresoedit`. macOS pull-request
 checks run on GitHub-hosted `macos-15`. Keep fork-run approval set to
 `all_external_contributors` in `cresohq/cresoedit` as well.
@@ -78,9 +81,9 @@ python3 -I scripts/prune-merged-branches.py --delete
 
 It covers the remote branches on `origin` and your local branches. It keeps `main`, `sparkle-feed`, branches with an open pull request, branches of issues labeled `agent:working`, and branches checked out in a worktree. Without `--delete` it only lists them.
 
-## Build a release locally
+## Release
 
-Commit the workspace version bump, lockfile, and versioned changelog entry on `main`. Rename **Unreleased** to the version and open it with a `### Highlights` section: 3–5 short bullets on what users will notice most, above the detailed entries (an optional `### Note from the maintainer` may come first). The GitHub release notes are this section, and the release script refuses a version without Highlights. In the same commit, move the SDK tag of the extension template to the new version (`tag` in `crates/creso-extension-api/template/Cargo.toml`, `CRESOEDIT_REF` in its release workflow, and the tag in its README and in `docs/extension-api.md`; `scripts/check-extension-template.py` fails when they differ), and remove the **After vX.Y.Z** marks in `docs/extension-api.md` for features the release contains. Run the checks, then tag and push the release commit:
+Commit the workspace version bump, lockfile, and versioned changelog entry on `main`. Rename **Unreleased** to the version and open it with a `### Highlights` section: 3–5 short bullets on what users will notice most, above the detailed entries (an optional `### Note from the maintainer` may come first). The GitHub release notes are this section, and the release workflow refuses a version without Highlights (`scripts/release-notes.sh`). In the same commit, move the SDK tag of the extension template to the new version (`tag` in `crates/creso-extension-api/template/Cargo.toml`, `CRESOEDIT_REF` in its release workflow, and the tag in its README and in `docs/extension-api.md`; `scripts/check-extension-template.py` fails when they differ), and remove the **After vX.Y.Z** marks in `docs/extension-api.md` for features the release contains. Run the checks, then tag and push the release commit:
 
 ```bash
 tag=v1.2.0
@@ -89,21 +92,17 @@ git tag -a "$tag" -m "CresoEdit $tag" &&
 git push --atomic origin main "refs/tags/$tag"
 ```
 
-Build and sign the release on your Mac, then create the GitHub draft:
+The tag push starts the **App Release** workflow (`.github/workflows/app-release.yml`):
 
-```bash
-./scripts/prepare-macos-release.sh
-```
+1. It checks that every extension is published, that the tag matches the workspace version, and that the changelog section has Highlights, then creates the draft `CresoEdit vX.Y.Z` with those notes (or updates the notes of an existing draft).
+2. The **Linux Packages** workflow builds the six Linux packages on GitHub; the workflow checks them against their `.sha256` files and uploads both.
+3. At the same time the `creso-mac` runner builds, signs, notarizes, and staples the app with `./scripts/build-macos-release.sh` and uploads `CresoEdit-vX.Y.Z-macOS-arm64.zip` and the signed `appcast.xml`.
 
-The script selects the matching tag, verifies that GitHub has the same commit, and reuses the shared Cargo target directory and cached Sparkle tools. For an earlier tagged commit, it builds from a temporary snapshot and keeps your current branch checked out.
+GitHub attests every package and the ZIP (`gh attestation verify <file> --repo cresohq/cresoedit`), and the files are uploaded by GitHub Actions, not by a person. If a job fails, fix the cause and start the workflow again for the same tag: **Actions → App Release → Run workflow** with `release_tag`, or `gh workflow run app-release.yml --ref main -f release_tag=v1.2.0`. It reuses the draft and replaces its files.
 
-The script saves the ZIP, signed appcast, and release notes under `dist/release/`, uploads them to a draft together with the Linux packages (see [Linux packages](#linux-packages)), and prints its URL. Use `--local-only` to prepare files without creating a draft, or use an existing output directory to skip the build:
+Once the run is green, open the draft, check that it lists 14 files (the macOS ZIP, `appcast.xml`, and six Linux packages with their `.sha256` files), and click **Publish release**. GitHub then runs **Sparkle Update Feed**, which copies the signed appcast to the public `sparkle-feed` branch so installed copies can find the update.
 
-```bash
-./scripts/prepare-macos-release.sh --draft-only dist/release/v1.2.0.ABC123
-```
-
-Open the printed URL, review the draft, and click **Publish release**. GitHub then runs **Sparkle Update Feed**, which copies the signed appcast to the public `sparkle-feed` branch so installed copies can find the update.
+To test a signed macOS build on your Mac without a draft, run `./scripts/build-macos-release.sh` (`--unsigned` for an ad-hoc build, `--out <dir>` for the output folder; by default a new folder under `dist/release/`).
 
 ## Linux packages
 
@@ -117,29 +116,12 @@ Open the printed URL, review the draft, and click **Publish release**. GitHub th
 
 The in-app updater on Linux finds an update by these names in the latest GitHub release and refuses a package without its `.sha256` file, so a release needs both. The names and the layout (`lib/cresoedit/` with the binary and the `package-kind` marker, `bin/cresoedit`, `share/`) are shared with `crates/creso-update`; change them together. The packages are not signed: the checksum guards the download, and GitHub's HTTPS guards the checksum.
 
-Each draft also gets the same files under **stable names** (and matching `.sha256` files for Linux), so posts and the website can link to `…/releases/latest/download/<name>` without embedding a version:
+Releases carry only these versioned names. Releases up to 3.5.0 also had copies without the version (`CresoEdit-x86_64.AppImage`, `CresoEdit-macOS-arm64.zip`, …); from 3.6.0 on, `…/releases/latest/download/<name>` links do not work, so link to a version (see [Update the README download links](#update-the-readme-download-links)) or to the release page.
 
-| Package | Stable name |
-| --- | --- |
-| macOS ZIP | `CresoEdit-macOS-arm64.zip` |
-| AppImage | `CresoEdit-x86_64.AppImage`, `CresoEdit-aarch64.AppImage` |
-| Debian package | `cresoedit_amd64.deb`, `cresoedit_arm64.deb` |
-| Archive | `cresoedit-linux-x86_64.tar.gz`, `cresoedit-linux-aarch64.tar.gz` |
-
-Do not replace the versioned names with these aliases: Sparkle and the Linux updater keep using the versioned assets.
-
-They are built by the **Linux Packages** workflow, which builds on Ubuntu 24.04 (`ubuntu-24.04` and `ubuntu-24.04-arm`, glibc 2.39). It runs from `main` and checks out the tag given as `release_tag`, so a fixed workflow also builds an existing tag. The workflow itself publishes nothing.
-
-`./scripts/prepare-macos-release.sh` takes care of it: right after it checks the pushed tag, it starts the workflow for that tag (or reuses a run for the same commit that succeeded or is still running), so GitHub builds the Linux packages while the Mac builds and notarizes. After it creates the draft, it waits for the run, checks that all six packages and their `.sha256` files are there, attaches them together with the stable-name aliases above (and `CresoEdit-macOS-arm64.zip` for the macOS archive), and finishes. If the run fails, fix it and rerun with `--draft-only <release dir>`; it attaches to the existing draft. `--skip-linux` leaves the Linux packages out. Publish only after the draft lists them, or Linux installs see a release without packages.
-
-To run the workflow by hand:
+They are built by the **Linux Packages** workflow, which builds on Ubuntu 24.04 (`ubuntu-24.04` and `ubuntu-24.04-arm`, glibc 2.39) and publishes nothing itself. The **App Release** workflow calls it for a release tag and uploads the packages to the draft (see [Release](#release)). To test a build by hand, run it from `main`; it checks out the tag given as `release_tag` (or builds `main` without one) and keeps the packages as workflow artifacts:
 
 ```bash
-tag=v1.2.0
-gh workflow run linux-packages.yml --ref main -f "release_tag=$tag"
-gh run watch "$(gh run list --workflow linux-packages.yml --limit 1 --json databaseId --jq '.[0].databaseId')"
-gh run download --name cresoedit-linux-x86_64 --name cresoedit-linux-aarch64 --dir dist/linux-release
-gh release upload "$tag" dist/linux-release/*/*
+gh workflow run linux-packages.yml --ref main -f release_tag=v1.2.0
 ```
 
 Every package carries the license under `share/doc/cresoedit/`: `copyright`, the GPL text as `LICENSE.txt`, and `Third-Party-Notices/` with the same notices as the macOS bundle. The AppImage and the archive add the licenses of the keyboard libraries they bring along (`packaging/linux/licenses/`), and the AppImage adds the license of its runtime. When you raise `APPIMAGE_RUNTIME_VERSION` in the script, update the three checksums below it.
@@ -147,6 +129,10 @@ Every package carries the license under `share/doc/cresoedit/`: `copyright`, the
 A release published without Linux packages still works: Linux users get an "Update available" notice that opens the release page.
 
 To build locally instead, install `cargo-about` (see above), ImageMagick, and the [Linux build packages](../README.md#build-from-source), then run `./scripts/package-linux.sh`. The packages land in `dist/linux/` (`--out <dir>` for another folder; agents use one under `target/`, see AGENTS.md §6.1) and need the glibc of the build machine or a newer one. `--formats` limits the build to some of `appimage`, `deb`, and `tar.gz`. The script downloads `appimagetool` and the AppImage runtime once into `target/linux-packaging/tools/` and checks them against pinned SHA-256 sums.
+
+## Update the README download links
+
+Once the stable release is public, point the download links in the README's [macOS](../README.md#macos) and [Linux](../README.md#linux) install sections at the new version: replace the old version in each link's text and URL (`releases/download/vX.Y.Z/…`), for the macOS ZIP and the six Linux packages. The links name the version because releases carry no unversioned copies.
 
 ## Update the Homebrew cask
 
@@ -162,7 +148,7 @@ The template is [`packaging/aur/PKGBUILD`](../packaging/aur/PKGBUILD). It holds 
 python3 -I scripts/aur-pkgbuild.py X.Y.Z dist/linux-release --out <aur-clone>/PKGBUILD
 ```
 
-The script takes the checksums from the release's `cresoedit-X.Y.Z-linux-<arch>.tar.gz.sha256` files below the given folder (the one `gh run download` filled in [Linux packages](#linux-packages)) and fails if one is missing. `pkgrel` stays `1`; raise it by hand for a packaging-only fix of the same version. In the clone, build and install it once with `makepkg -si`, then run `makepkg --printsrcinfo > .SRCINFO`, commit `PKGBUILD` and `.SRCINFO`, and push. Change the packaging itself in the template, never only in the clone. The package writes `system` into the `package-kind` marker, so CresoEdit announces updates there but leaves installing them to pacman.
+The script takes the checksums from the release's `cresoedit-X.Y.Z-linux-<arch>.tar.gz.sha256` files below the given folder (download them with `gh release download vX.Y.Z --pattern 'cresoedit-*-linux-*.tar.gz.sha256' --dir dist/linux-release`) and fails if one is missing. `pkgrel` stays `1`; raise it by hand for a packaging-only fix of the same version. In the clone, build and install it once with `makepkg -si`, then run `makepkg --printsrcinfo > .SRCINFO`, commit `PKGBUILD` and `.SRCINFO`, and push. Change the packaging itself in the template, never only in the clone. The package writes `system` into the `package-kind` marker, so CresoEdit announces updates there but leaves installing them to pacman.
 
 ## Announce the release
 

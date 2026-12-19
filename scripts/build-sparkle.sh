@@ -2,7 +2,9 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-OUTPUT_DIR="${ROOT_DIR}/target/sparkle"
+# CRESO_SPARKLE_DIR keeps the tools in a fixed place (the release runner): the Keychain remembers
+# which generate_keys and generate_appcast binaries may read the Sparkle key.
+OUTPUT_DIR="${CRESO_SPARKLE_DIR:-${ROOT_DIR}/target/sparkle}"
 SPARKLE_VERSION="2.10.1"
 SPARKLE_COMMIT="ab7d71291238df6e0492143b120c9b696a35f603"
 SOURCE_DIR="${OUTPUT_DIR}/source-${SPARKLE_VERSION}"

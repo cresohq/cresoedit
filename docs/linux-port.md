@@ -66,7 +66,7 @@ Verified on EndeavourOS (Arch) with KDE Plasma 6, in nested KWin sessions under 
 | Package-manager notice (`system` marker) | Verified with the debug build | A build reporting an older version next to a `system` marker shows the notice on the automatic and the manual check and downloads nothing. Installing with `makepkg -si` from `packaging/aur/PKGBUILD` (filled by `scripts/aur-pkgbuild.py`) is still to try. |
 | Speech settings, model downloads | Verified | A Whisper modeldownloads into `$XDG_DATA_HOME/cresoedit`. |
 | Dictation | Not verified | Needs a microphone. Uses ALSA's default device, which PipeWire (`pipewire-alsa`) and PulseAudio provide. |
-| Linux Packages workflow | Verified | Built the x86_64 and aarch64 packages of 2.2.0 and 2.3.0; `scripts/prepare-macos-release.sh` starts it and attaches the packages to the release (`docs/releasing.md`). |
+| Linux Packages workflow | Verified | Built the x86_64 and aarch64 packages of 2.2.0 and 2.3.0; the App Release workflow calls it for a release tag and attaches the attested packages to the draft (`docs/releasing.md`). |
 | Running the aarch64 packages, installing the `.deb` | Not run | |
 | Pasting into the agent composer | Not verified | Uses the same clipboard path as the Explorer. |
 | IME, fractional scaling, multi-monitor, GNOME, tiling window managers | Not verified | |
