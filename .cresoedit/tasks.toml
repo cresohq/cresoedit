@@ -33,7 +33,21 @@ fi
 
 [[task]]
 name = "open mac"
-command = "open dist/CresoEdit.app"
+command = '''
+# Quits the running dist/CresoEdit.app (SIGTERM: unsaved tabs are backed up),
+# waits until it is gone, then opens the new build. The restart forks into its
+# own session (setsid), because this task's terminal dies together with the app.
+app="$PWD/dist/CresoEdit.app"
+bin="$app/Contents/MacOS/cresoedit"
+perl -MPOSIX -e 'exit if fork; POSIX::setsid(); exit if fork; exec @ARGV' \
+  /bin/sh -c '
+    trap "" HUP
+    pkill -TERM -f "^$2$" || true
+    i=0
+    while pgrep -f "^$2$" >/dev/null && [ "$i" -lt 150 ]; do sleep 0.1; i=$((i + 1)); done
+    open "$1"
+  ' _ "$app" "$bin" </dev/null >/dev/null 2>&1
+'''
 
 [[task]]
 name = "build mac"

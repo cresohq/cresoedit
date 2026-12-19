@@ -22,6 +22,7 @@ announcement start with these bullets.
 ### Fixes
 
 - On Linux with the macOS-style Super shortcuts, a cursor key such as **Alt+Left** (Move to Previous Word) that you removed and then reset in the keyboard shortcuts settings works again right away, instead of only after a restart.
+- On Linux, picking an app icon no longer replaces a `cresoedit.desktop` in `~/.local/share/applications` that CresoEdit cannot read (for example one with invalid characters, or a symlink to a missing file); that file and its target stay as they are.
 - Switches that are turned off now show their track and thumb in every theme, instead of almost disappearing into the background, for example **Use API key** on the Claude Code account rows in **Settings → Agents** or **Delete remote branch after merge** in the Creso Pilot settings.
 - **Copy** on a code block in the Remote Companion now copies the code on the phone also when the Companion is opened over plain `http://` (local Wi-Fi or a Tailscale IP) instead of showing **Failed**.
 - The Git panel's **More Actions** (`···`) menu opens at the top again, with Sync and Pull in view, instead of jumping down to an enabled setting such as Inline Git Blame.
