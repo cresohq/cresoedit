@@ -65,21 +65,21 @@ fn forget() {
 mod linux {
     use super::AppIconAsset;
     use creso_core::app_icon::is_bundled;
-    use creso_core::app_icon::launcher::{self, LauncherDirs, LauncherIcon};
+    use creso_core::app_icon::launcher::{LauncherDirs, LauncherIcon, LauncherRequests};
     use gpui_kit::App;
-    use std::sync::atomic::{AtomicU64, Ordering};
 
-    /// Newest request; an older one that has not started yet is dropped.
-    static LATEST: AtomicU64 = AtomicU64::new(0);
+    /// Numbers the requests; an older one that runs after a newer one is dropped.
+    static REQUESTS: LauncherRequests = LauncherRequests::new();
 
     /// Points the desktop entry at the icon off the UI thread.
     pub(super) fn show(icon: &AppIconAsset, cx: &App) {
         let id = icon.id.clone();
         let path = icon.path.clone();
-        let request = LATEST.fetch_add(1, Ordering::SeqCst) + 1;
+        let request = REQUESTS.next();
         cx.background_executor()
             .spawn(async move {
-                if LATEST.load(Ordering::SeqCst) != request {
+                // Cheap early skip; `REQUESTS.apply` checks again under its write lock.
+                if !REQUESTS.is_latest(request) {
                     return;
                 }
                 let Some(dirs) = LauncherDirs::from_env() else {
@@ -100,15 +100,18 @@ mod linux {
                         image: &image,
                     }
                 };
-                match launcher::apply(crate::window_chrome::LINUX_APP_ID, icon, &dirs) {
-                    Ok(0) => {}
-                    Ok(changed) => {
+                match REQUESTS.apply(request, crate::window_chrome::LINUX_APP_ID, icon, &dirs) {
+                    Ok(None | Some(0)) => {}
+                    Ok(Some(changed)) => {
                         tracing::info!(icon = %id, changed, "app icon: launcher entry updated");
                     }
                     Err(error) => {
                         tracing::warn!(icon = %id, %error, "app icon: launcher entry not updated");
-                        // Try again on the next theme change or start.
-                        super::forget();
+                        // Try again on the next theme change or start, unless a newer pick
+                        // already replaced this one.
+                        if REQUESTS.is_latest(request) {
+                            super::forget();
+                        }
                     }
                 }
             })
