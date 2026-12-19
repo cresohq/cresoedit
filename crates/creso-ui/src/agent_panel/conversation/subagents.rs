@@ -1,45 +1,63 @@
-//! A subagent block in the chat: the launch, and inside it the calls the subagent made.
+//! A subagent card in the chat: the launch, and inside it the calls the subagent made.
+//!
+//! Cards stand apart from the message's `N tool calls` group, so subagents stay visible.
 
-use super::formatting::{subagent_heading, tool_call_count};
+use super::formatting::{subagent_activity, subagent_heading, tool_call_count};
 use super::tools::{tool_disclosure_icon, tool_status_style};
 use crate::agent_panel::AgentPanelView;
 use crate::agent_panel::AgentSessionRef;
-use creso_agents::LocalSessionId;
-use creso_agents::{ToolCallInfo, ToolCallStatus, subagent_status};
+use creso_agents::{LocalSessionId, SubagentBlock, ToolCallInfo, ToolCallStatus};
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::{
     ActiveTheme, Icon, Sizable,
     button::{Button, ButtonVariants},
 };
 use gpui_kit::{
-    App, Div, FontWeight, InteractiveElement, ParentElement, Stateful, Styled, div, px,
+    App, Div, FontWeight, Hsla, InteractiveElement, ParentElement, Stateful, Styled, div, px,
 };
 
+/// Accent of subagent cards and the running-subagents strip, apart from tool and status colors.
+pub(super) fn subagent_accent(cx: &App) -> Hsla {
+    cx.theme().magenta
+}
+
+/// Small rounded status label: `Running`, `Done`, `Failed`.
+pub(super) fn subagent_status_badge(status: &'static str, color: Hsla) -> Div {
+    div()
+        .flex_shrink_0()
+        .px_1p5()
+        .rounded_sm()
+        .bg(color.opacity(0.14))
+        .text_color(color)
+        .child(status)
+}
+
 impl AgentPanelView {
-    /// Collapsed: one row with the agent, its task, how many calls it made, and its status.
+    /// Collapsed: the agent, its task, how many calls it made, its status, and its latest call.
     /// Expanded: the prompt, the subagent's calls, and its answer.
     pub(super) fn render_subagent_block(
         &self,
         session: AgentSessionRef<'_>,
         msg_id: u64,
-        index: usize,
-        launch: &ToolCallInfo,
-        children: &[(usize, &ToolCallInfo)],
+        block: &SubagentBlock<'_>,
         cx: &App,
     ) -> Stateful<Div> {
         let theme = cx.theme();
+        let accent = subagent_accent(cx);
         let local_id = session.state.local_id;
+        let index = block.index;
         let key = (msg_id, index);
         let expanded = session.ui.expanded_tool_calls.contains(&key);
-        let (title, task) = subagent_heading(launch);
-        let block_status = subagent_status(launch, children);
+        let (title, task) = subagent_heading(block.launch);
+        let block_status = block.status();
         let (_, status, color) = tool_status_style(block_status, cx);
         // A subagent CresoEdit started on another agent for a delegated subtask.
-        let delegated = launch
+        let delegated = block
+            .launch
             .subagent
             .as_ref()
             .is_some_and(|info| info.agent.is_some());
-        let count = (!children.is_empty()).then(|| tool_call_count(children.len()));
+        let count = (!block.children.is_empty()).then(|| tool_call_count(block.children.len()));
         let accessibility = [Some(title.clone()), task.clone(), count.clone()]
             .into_iter()
             .flatten()
@@ -54,15 +72,8 @@ impl AgentPanelView {
             .items_center()
             .gap_2()
             .text_xs()
-            .child(Icon::new(LucideIcon::Bot).xsmall().text_color(color))
-            .child(
-                div()
-                    .flex_shrink_0()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(theme.foreground)
-                    .child(title),
-            )
-            .children(delegated.then(|| delegated_badge(cx)))
+            .child(Icon::new(LucideIcon::Bot).small().text_color(accent))
+            .child(subagent_title(title, delegated, cx))
             .child(
                 div()
                     .flex_1()
@@ -77,13 +88,32 @@ impl AgentPanelView {
                     .text_color(theme.muted_foreground)
                     .child(count)
             }))
-            .child(div().flex_shrink_0().text_color(color).child(status))
+            .child(subagent_status_badge(status, color))
             .child(tool_disclosure_icon(expanded, theme.muted_foreground));
 
+        let mut content = div().flex().flex_col().w_full().min_w_0().child(header);
+        if !expanded
+            && let Some(activity) = subagent_activity(block, &session.state.mcp.server_labels)
+        {
+            content = content.child(subagent_activity_line(activity, cx));
+        }
+
+        let card = div()
+            .id(("subagent", index))
+            .flex()
+            .flex_col()
+            .min_w_0()
+            .rounded_md()
+            .border_1()
+            .border_color(accent.opacity(0.55))
+            .bg(accent.opacity(0.06))
+            .p_0p5();
         let disclosure = Button::new("subagent-disclosure")
             .small()
             .ghost()
             .w_full()
+            .h_auto()
+            .py_1()
             .aria_expanded(expanded)
             .accessibility_label(accessibility)
             .on_click(self.workspace_listener(move |this, _, _, cx| {
@@ -95,26 +125,21 @@ impl AgentPanelView {
                 });
                 cx.notify();
             }))
-            .child(header);
+            .child(content);
         let stop = (delegated && block_status == ToolCallStatus::Running)
-            .then(|| self.subagent_stop_button(local_id, launch.call_id.clone()));
-        let block = div()
-            .id(("subagent", index))
-            .flex()
-            .flex_col()
-            .min_w_0()
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .min_w_0()
-                    .child(div().flex_1().min_w_0().child(disclosure))
-                    .children(stop),
-            );
+            .then(|| self.subagent_stop_button(local_id, block.launch.call_id.clone()));
+        let card = card.child(
+            div()
+                .flex()
+                .items_center()
+                .min_w_0()
+                .child(div().flex_1().min_w_0().child(disclosure))
+                .children(stop),
+        );
         if !expanded {
-            return block;
+            return card;
         }
-        block.child(self.render_subagent_details(session, msg_id, launch, children, cx))
+        card.child(self.render_subagent_details(session, msg_id, block.launch, &block.children, cx))
     }
 
     /// Stops the delegated subagent whose block is `call_id`.
@@ -174,6 +199,34 @@ impl AgentPanelView {
         }
         details
     }
+}
+
+/// `Subagent · Explore`, with the Delegated badge for a subagent on another agent.
+fn subagent_title(title: String, delegated: bool, cx: &App) -> Div {
+    div()
+        .flex()
+        .flex_shrink_0()
+        .items_center()
+        .gap_2()
+        .child(
+            div()
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(cx.theme().foreground)
+                .child(title),
+        )
+        .children(delegated.then(|| delegated_badge(cx)))
+}
+
+/// Second line of a collapsed card: what the subagent did last.
+fn subagent_activity_line(activity: String, cx: &App) -> Div {
+    div()
+        .w_full()
+        .min_w_0()
+        .pl_6()
+        .truncate()
+        .text_xs()
+        .text_color(cx.theme().muted_foreground)
+        .child(activity)
 }
 
 /// Marks a subagent CresoEdit started on another agent for a delegated subtask.

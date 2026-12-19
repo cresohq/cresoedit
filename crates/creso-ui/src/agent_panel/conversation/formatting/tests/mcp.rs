@@ -83,5 +83,5 @@ fn group_names_the_tool_only_when_all_calls_share_it() {
     assert!(shared_mcp_tool(&mixed).is_none());
     let with_builtin = [call("get_issue"), ToolCallInfo::default()];
     assert!(shared_mcp_tool(&with_builtin).is_none());
-    assert!(shared_mcp_tool(&[]).is_none());
+    assert!(shared_mcp_tool(&Vec::<ToolCallInfo>::new()).is_none());
 }

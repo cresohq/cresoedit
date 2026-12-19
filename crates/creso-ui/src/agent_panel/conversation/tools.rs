@@ -1,11 +1,11 @@
 use super::formatting::{
     describe_mcp_call, describe_tool_call, mcp_arguments_display, shared_mcp_tool,
-    summarize_tool_entries, tool_call_count, tool_call_detail, tool_call_output_label,
+    summarize_tool_calls, tool_call_count, tool_call_detail, tool_call_output_label,
     tool_call_preview,
 };
 use crate::agent_panel::AgentPanelView;
 use crate::agent_panel::AgentSessionRef;
-use creso_agents::{ChatMessage, ToolCallEntry, ToolCallInfo, ToolCallStatus, group_tool_calls};
+use creso_agents::{ToolCallInfo, ToolCallStatus};
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::{
     ActiveTheme, Icon, Sizable,
@@ -17,18 +17,19 @@ use gpui_kit::{
 };
 
 impl AgentPanelView {
+    /// The message's plain tool calls (subagents render as their own cards). More than two
+    /// collapse behind one `N tool calls` row.
     pub(super) fn render_tool_calls_group(
         &self,
         session: AgentSessionRef<'_>,
-        msg: &ChatMessage,
+        msg_id: u64,
+        calls: &[(usize, &ToolCallInfo)],
         cx: &App,
     ) -> Stateful<Div> {
         let theme = cx.theme();
         let local_id = session.state.local_id;
-        let msg_id = msg.id;
         let expanded = session.ui.expanded_tools.contains(&msg_id);
-        let entries = group_tool_calls(&msg.tool_calls);
-        let grouped = entries.len() > 2;
+        let grouped = calls.len() > 2;
         let mut group = div()
             .id(("tool-calls", msg_id))
             .flex()
@@ -41,10 +42,10 @@ impl AgentPanelView {
             .p_0p5();
 
         if grouped {
-            let (summary, status) = summarize_tool_entries(&entries);
+            let (summary, status) = summarize_tool_calls(calls);
             let (_, _, color) = tool_status_style(status, cx);
-            let count = tool_call_count(msg.tool_calls.len());
-            let label = match shared_mcp_tool(&msg.tool_calls) {
+            let count = tool_call_count(calls.len());
+            let label = match shared_mcp_tool(calls.iter().map(|(_, call)| *call)) {
                 Some(mcp) => format!(
                     "{count} · {}",
                     describe_mcp_call(mcp, &session.state.mcp.server_labels)
@@ -101,17 +102,8 @@ impl AgentPanelView {
                 .border_t_1()
                 .border_color(theme.border);
         }
-        for entry in entries {
-            rows = rows.child(match entry {
-                ToolCallEntry::Call { index, call } => {
-                    self.render_tool_call_row(session, msg_id, index, call, cx)
-                }
-                ToolCallEntry::Subagent {
-                    index,
-                    launch,
-                    children,
-                } => self.render_subagent_block(session, msg_id, index, launch, &children, cx),
-            });
+        for &(index, call) in calls {
+            rows = rows.child(self.render_tool_call_row(session, msg_id, index, call, cx));
         }
         group.child(rows)
     }

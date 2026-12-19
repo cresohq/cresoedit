@@ -1,14 +1,14 @@
 use std::path::PathBuf;
 
 use super::{
-    USER_MESSAGE_COLLAPSE_MAX_CHARS, USER_MESSAGE_COLLAPSE_MAX_LINES, chat_profile_chip_label,
-    describe_tool_call, format_queue_preview, plan_step_count, subagent_heading,
-    summarize_tool_entries, tool_call_count, tool_call_detail, tool_call_output_label,
-    tool_call_preview, truncate_plan_overview, user_message_is_collapsible,
+    USER_MESSAGE_COLLAPSE_MAX_CHARS, USER_MESSAGE_COLLAPSE_MAX_LINES, active_subagents_heading,
+    chat_profile_chip_label, describe_tool_call, format_queue_preview, plan_step_count,
+    subagent_activity, subagent_heading, summarize_tool_calls, tool_call_count, tool_call_detail,
+    tool_call_output_label, tool_call_preview, truncate_plan_overview, user_message_is_collapsible,
 };
 use creso_agents::{
     AgentPlan, McpCall, PlanDecision, PlanPhase, PlanTodo, PlanTodoStatus, SubagentInfo,
-    ToolCallInfo, ToolCallStatus, group_tool_calls,
+    ToolCallInfo, ToolCallStatus, split_tool_calls,
 };
 
 mod mcp;
@@ -122,12 +122,12 @@ fn tool_group_status_keeps_failures_visible_during_live_progress() {
         call(ToolCallStatus::Pending),
     ];
     assert_eq!(
-        summarize_tool_entries(&group_tool_calls(&calls)),
+        summarize_tool_calls(&split_tool_calls(&calls).calls),
         (String::from("2 active"), ToolCallStatus::Running),
     );
     calls.push(call(ToolCallStatus::Failed));
     assert_eq!(
-        summarize_tool_entries(&group_tool_calls(&calls)),
+        summarize_tool_calls(&split_tool_calls(&calls).calls),
         (String::from("1 failed · 2 active"), ToolCallStatus::Failed),
     );
     for call in &mut calls {
@@ -139,12 +139,12 @@ fn tool_group_status_keeps_failures_visible_during_live_progress() {
         }
     }
     assert_eq!(
-        summarize_tool_entries(&group_tool_calls(&calls)),
+        summarize_tool_calls(&split_tool_calls(&calls).calls),
         (String::from("1 failed"), ToolCallStatus::Failed),
     );
     calls.pop();
     assert_eq!(
-        summarize_tool_entries(&group_tool_calls(&calls)),
+        summarize_tool_calls(&split_tool_calls(&calls).calls),
         (String::from("Done"), ToolCallStatus::Completed),
     );
 }
@@ -300,4 +300,71 @@ fn mcp_output_is_labeled_result_or_error() {
     assert_eq!(tool_call_output_label(&done), "Result");
     assert_eq!(tool_call_output_label(&failed), "Error");
     assert_eq!(tool_call_output_label(&plain), "Output");
+}
+
+#[test]
+fn tool_group_summary_leaves_out_subagents_and_their_calls() {
+    let plain = |id: &str, status| ToolCallInfo {
+        call_id: id.to_owned(),
+        status,
+        ..ToolCallInfo::default()
+    };
+    let calls = vec![
+        plain("a", ToolCallStatus::Completed),
+        ToolCallInfo {
+            subagent: Some(SubagentInfo::default()),
+            ..plain("s", ToolCallStatus::Running)
+        },
+        ToolCallInfo {
+            parent_call_id: Some(String::from("s")),
+            ..plain("c", ToolCallStatus::Failed)
+        },
+        plain("b", ToolCallStatus::Completed),
+    ];
+    let split = split_tool_calls(&calls);
+    assert_eq!(split.calls.len(), 2);
+    assert_eq!(
+        summarize_tool_calls(&split.calls),
+        (String::from("Done"), ToolCallStatus::Completed),
+    );
+}
+
+#[test]
+fn subagent_activity_shows_the_latest_call() {
+    let calls = vec![
+        launch("Task", "Explore", "Find the parser"),
+        ToolCallInfo {
+            call_id: String::from("c1"),
+            name: String::from("Read"),
+            summary: String::from("Read Cargo.toml"),
+            parent_call_id: Some(String::from("launch")),
+            ..ToolCallInfo::default()
+        },
+        ToolCallInfo {
+            call_id: String::from("c2"),
+            name: String::from("Grep"),
+            summary: String::from("parser\nsecond line"),
+            parent_call_id: Some(String::from("launch")),
+            ..ToolCallInfo::default()
+        },
+    ];
+    let split = split_tool_calls(&calls);
+    let block = split.subagents.first();
+    assert_eq!(
+        block.and_then(|block| subagent_activity(block, &[])),
+        Some(String::from("Grep: parser…"))
+    );
+    let idle = split_tool_calls(calls.get(..1).unwrap_or(&[]));
+    assert_eq!(
+        idle.subagents
+            .first()
+            .and_then(|block| subagent_activity(block, &[])),
+        None
+    );
+}
+
+#[test]
+fn active_subagents_heading_counts_them() {
+    assert_eq!(active_subagents_heading(1), "Subagent running");
+    assert_eq!(active_subagents_heading(3), "3 subagents running");
 }

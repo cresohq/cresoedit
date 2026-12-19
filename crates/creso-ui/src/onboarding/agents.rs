@@ -259,8 +259,8 @@ fn render_provider_row(
                                         "Install"
                                     })
                                     .disabled(installing)
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.install_agent_cli(provider, cx);
+                                    .on_click(cx.listener(move |this, _, window, cx| {
+                                        this.install_agent_cli(provider, window, cx);
                                     })),
                             ),
                     )

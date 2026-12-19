@@ -1,5 +1,6 @@
 //! Binary entrypoint for CresoEdit.
 
+mod cli;
 mod logging;
 #[cfg(debug_assertions)]
 mod render_counts;
@@ -96,6 +97,25 @@ fn install_panic_hook() {
     }));
 }
 
+/// Prints help or version, or rejects an unknown option. `None` when the editor should start.
+fn run_cli_command() -> Option<ExitCode> {
+    let (text, code) = match cli::parse(std::env::args_os().skip(1)) {
+        cli::Command::Run => return None,
+        cli::Command::Help => (cli::help_text(), 0),
+        cli::Command::Version => (cli::version_text(), 0),
+        cli::Command::Unknown(option) => {
+            let _ = io::stderr().write_all(cli::unknown_option_text(&option).as_bytes());
+            return Some(ExitCode::from(2));
+        }
+    };
+    let mut stdout = io::stdout().lock();
+    let written = stdout
+        .write_all(text.as_bytes())
+        .and_then(|()| stdout.flush());
+    // A closed pipe (`cresoedit --help | head -1`) is not worth an error message.
+    Some(ExitCode::from(if written.is_ok() { code } else { 1 }))
+}
+
 fn main() -> Result<ExitCode> {
     // Started by `ssh` as its askpass program: forward the prompt to the window and exit.
     if let Some(code) = creso_ssh::askpass::run_client_from_env() {
@@ -108,6 +128,10 @@ fn main() -> Result<ExitCode> {
     // Started by a Creso Pilot run as its checks gate: run the command once no other run checks.
     if let Some(code) = creso_pilot::gate::run_cli_if_requested() {
         return Ok(ExitCode::from(code));
+    }
+    // `--help`, `--version`, and unknown options answer before any config, logging, or window.
+    if let Some(code) = run_cli_command() {
+        return Ok(code);
     }
     // Install the panic hook first so a failure during setup still leaves a crash report.
     install_panic_hook();

@@ -35,9 +35,9 @@ pub use creso_mcp::delegation::ChatDelegation;
 
 pub use chat_search::{ChatMatch, ChatSearchQuery, Snippet, search_chat};
 pub use cli_manager::{
-    AccountLogin, CLAUDE_CLI_DETECTED_DETAIL, PI_CLI_DETECTED_DETAIL, detect_clis,
-    find_standalone_claude_cli, find_standalone_pi_cli, probe_account_hint, resolve_binary,
-    spawn_account_login, spawn_install_cli, spawn_update_cli, update_shell_command,
+    AccountLogin, CLAUDE_CLI_DETECTED_DETAIL, InstallPreview, PI_CLI_DETECTED_DETAIL, detect_clis,
+    find_standalone_claude_cli, find_standalone_pi_cli, install_preview, probe_account_hint,
+    resolve_binary, spawn_account_login, spawn_install_cli, spawn_update_cli, update_shell_command,
 };
 pub use credentials::{API_KEY_ACCOUNT_LABEL, ApiKey, CredentialStore};
 pub use error::AgentError;
@@ -49,19 +49,19 @@ pub use hub::{
 pub use image_attachment::{AttachedImage, MAX_CLIPBOARD_IMAGE_BYTES};
 pub use mcp::McpServer;
 pub use model::{
-    ALL_PROVIDERS, AccountProfile, AgentCommand, AgentPlan, AgentRunState, ApprovalMode,
-    AutonomousTurnCause, BackgroundTask, BackgroundTaskState, BackgroundWork, ChatMessage,
-    ChatMessageRole, CliStatus, ConfigOption, ConfigOptionChoice, ContextAttachment, InstallMethod,
-    McpCall, ModelInfo, PendingUsageLimitContinue, PermissionOption, PermissionOptionKind,
-    PermissionRequest, PlanDecision, PlanPhase, PlanTodo, PlanTodoStatus, PromptQueue, ProviderId,
-    QueuedPrompt, ResetTimeSource, ScheduledPrompt, ScheduledPromptQueue, ScheduledWakeup,
-    SubagentInfo, SubagentState, ToolCallEntry, ToolCallInfo, ToolCallStatus,
-    USAGE_LIMIT_CONTINUE_PROMPT, USAGE_LIMIT_MAX_WAIT_SECS, USAGE_LIMIT_MIN_WAIT_SECS,
-    USAGE_LIMIT_RESET_MARGIN_SECS, UsageLimitDecision, UsageLimitTurnInput, UsageSnapshot,
-    UsageWindow, WAKEUP_GRACE, WakeupChange, collect_chat_edited_files,
-    decide_usage_limit_continue, extract_usage_limit_notice, group_tool_calls,
-    is_usage_limit_error, parse_reset_time_from_text, place_in_launch_message, resolve_reset_time,
-    subagent_status,
+    ALL_PROVIDERS, AccountProfile, ActiveSubagent, AgentCommand, AgentPlan, AgentRunState,
+    ApprovalMode, AutonomousTurnCause, BackgroundTask, BackgroundTaskState, BackgroundWork,
+    ChatMessage, ChatMessageRole, CliStatus, ConfigOption, ConfigOptionChoice, ContextAttachment,
+    InstallMethod, McpCall, ModelInfo, PendingUsageLimitContinue, PermissionOption,
+    PermissionOptionKind, PermissionRequest, PlanDecision, PlanPhase, PlanTodo, PlanTodoStatus,
+    PromptQueue, ProviderId, QueuedPrompt, ResetTimeSource, ScheduledPrompt, ScheduledPromptQueue,
+    ScheduledWakeup, SplitToolCalls, SubagentBlock, SubagentInfo, SubagentState, ToolCallEntry,
+    ToolCallInfo, ToolCallStatus, USAGE_LIMIT_CONTINUE_PROMPT, USAGE_LIMIT_MAX_WAIT_SECS,
+    USAGE_LIMIT_MIN_WAIT_SECS, USAGE_LIMIT_RESET_MARGIN_SECS, UsageLimitDecision,
+    UsageLimitTurnInput, UsageSnapshot, UsageWindow, WAKEUP_GRACE, WakeupChange, active_subagents,
+    collect_chat_edited_files, decide_usage_limit_continue, extract_usage_limit_notice,
+    group_tool_calls, is_usage_limit_error, parse_reset_time_from_text, place_in_launch_message,
+    resolve_reset_time, split_tool_calls, subagent_status,
 };
 pub use model_probe::{ProbedModels, probe_models};
 pub use ollama::{

@@ -17,10 +17,10 @@ use super::detect_cli_after_task;
 use crate::{CliTaskEvent, ProviderId};
 
 pub(super) mod publish;
+pub(super) mod release;
 
-/// Base URL for the latest GitHub Release assets of `claude-agent-acp`.
-const CLAUDE_ACP_RELEASE_DOWNLOAD_BASE: &str =
-    "https://github.com/agentclientprotocol/claude-agent-acp/releases/latest/download";
+use super::download_verify::{verify_file_or_delete, verify_sha256};
+use release::{CLAUDE_ACP_VERSION, current_release_asset};
 
 /// Detail shown when the standalone `claude` CLI is installed but the ACP adapter is missing.
 pub const CLAUDE_CLI_DETECTED_DETAIL: &str =
@@ -43,20 +43,6 @@ const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(300);
 
 /// Hard upper bound on downloaded archive size (512 MiB).
 const MAX_ARCHIVE_BYTES: u64 = 512 * 1024 * 1024;
-
-/// Returns the standalone release archive filename for the given target tuple.
-#[must_use]
-pub(super) fn release_asset_name(os: &str, arch: &str, is_musl: bool) -> Option<&'static str> {
-    match (os, arch, is_musl) {
-        ("macos", "aarch64", _) => Some("claude-agent-acp-darwin-arm64.zip"),
-        ("macos", "x86_64", _) => Some("claude-agent-acp-darwin-x64.zip"),
-        ("linux", "x86_64", false) => Some("claude-agent-acp-linux-x64.tar.gz"),
-        ("linux", "x86_64", true) => Some("claude-agent-acp-linux-x64-musl.tar.gz"),
-        ("linux", "aarch64", false) => Some("claude-agent-acp-linux-arm64.tar.gz"),
-        ("linux", "aarch64", true) => Some("claude-agent-acp-linux-arm64-musl.tar.gz"),
-        _ => None,
-    }
-}
 
 /// Spawns a background thread that downloads and installs the standalone `claude-agent-acp`
 /// release into `~/.local/share/claude-agent-acp/` and symlinks `~/.local/bin/claude-agent-acp`.
@@ -108,12 +94,7 @@ fn emit_log(tx: &Sender<CliTaskEvent>, line: impl Into<String>) {
 }
 
 fn run_standalone_install(tx: &Sender<CliTaskEvent>) -> Result<(), String> {
-    let asset = release_asset_name(
-        env::consts::OS,
-        env::consts::ARCH,
-        cfg!(target_env = "musl"),
-    )
-    .ok_or_else(|| {
+    let release = current_release_asset().ok_or_else(|| {
         format!(
             "No standalone claude-agent-acp release for {}/{}; install via npm instead.",
             env::consts::OS,
@@ -131,11 +112,19 @@ fn run_standalone_install(tx: &Sender<CliTaskEvent>) -> Result<(), String> {
 
     let staging = tempfile::tempdir_in(&share_parent)
         .map_err(|err| format!("Failed to create staging directory: {err}"))?;
+    let asset = release.name;
     let archive_path = staging.path().join(asset);
-    let url = format!("{CLAUDE_ACP_RELEASE_DOWNLOAD_BASE}/{asset}");
+    let url = release.url();
 
-    emit_log(tx, format!("Downloading {url}"));
+    emit_log(
+        tx,
+        format!("Downloading claude-agent-acp {CLAUDE_ACP_VERSION} from {url}"),
+    );
     download_to_file(&url, &archive_path)?;
+    emit_log(tx, format!("Verifying SHA-256 {}…", release.sha256));
+    verify_file_or_delete(&archive_path, |file| {
+        verify_sha256(file, Some(release.sha256))
+    })?;
 
     emit_log(tx, format!("Extracting {asset}…"));
     let installed_bin = install_from_archive(

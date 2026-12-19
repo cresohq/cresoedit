@@ -72,8 +72,8 @@ impl LaunchRequest {
     ///
     /// Every argument is a file or folder: an absolute path, a path relative to `cwd`, or a local
     /// `file://` URI. `.` and `..` are resolved by name, without following links. Arguments that
-    /// start with `-` are options and are skipped (none exist yet); after `--` everything is a
-    /// path.
+    /// start with `-` are options and are skipped (the binary reads them before the launch); after
+    /// `--` everything is a path.
     #[must_use]
     pub fn from_args(args: impl IntoIterator<Item = OsString>, cwd: &Path) -> Self {
         let mut paths: Vec<PathBuf> = Vec::new();

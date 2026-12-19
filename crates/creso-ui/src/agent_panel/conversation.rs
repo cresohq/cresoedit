@@ -16,6 +16,7 @@ mod plans;
 mod providers;
 mod queue;
 mod scheduled;
+mod subagent_strip;
 mod subagents;
 mod timeline;
 mod tools;
@@ -111,6 +112,9 @@ impl AgentPanelView {
         if !session.state.scheduled_prompts.is_empty() && self.state.config.planned_messages_enabled
         {
             root = root.child(self.render_scheduled_prompt_strip(session, cx));
+        }
+        if let Some(subagents) = subagent_strip::render_active_subagents_strip(session, cx) {
+            root = root.child(subagents);
         }
         if let Some(background) = self.render_background_work_strip(session, cx) {
             root = root.child(background);

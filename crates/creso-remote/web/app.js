@@ -20,7 +20,13 @@ import {
   resolveAppearance,
 } from "/host_theme.js";
 import { renderMarkdown } from "/markdown.js";
-import { entryStatuses, groupToolCalls, subagentHeading, subagentStatus } from "/subagents.js";
+import {
+  groupToolCalls,
+  splitToolCalls,
+  subagentActivity,
+  subagentHeading,
+  subagentStatus,
+} from "/subagents.js";
 import { renderPilotTab } from "/pilot.js";
 import { renderRoutinesTab } from "/routines.js";
 import { runRestore } from "/restore.js";
@@ -1362,13 +1368,17 @@ function fillChatTimeline(container, detail) {
     }
 
     if (msg.tool_calls && msg.tool_calls.length > 0) {
-      const entries = groupToolCalls(msg.tool_calls);
-      if (entries.length > 2) {
-        wrap.append(buildToolCallGroup(msg.id, msg.tool_calls, entries));
+      // Subagents are their own cards; only plain calls collapse into "N tool calls".
+      const { calls, subagents } = splitToolCalls(groupToolCalls(msg.tool_calls));
+      if (calls.length > 2) {
+        wrap.append(buildToolCallGroup(msg.id, calls));
       } else {
-        for (const entry of entries) {
-          wrap.append(buildToolEntryElement(msg.id, entry));
+        for (const tc of calls) {
+          wrap.append(buildToolCallElement(msg.id, tc));
         }
+      }
+      for (const entry of subagents) {
+        wrap.append(buildSubagentElement(msg.id, entry.launch, entry.children));
       }
     }
 
@@ -1463,12 +1473,6 @@ function buildConnectingPrompt(item) {
   return message;
 }
 
-function buildToolEntryElement(msgId, entry) {
-  return entry.launch
-    ? buildSubagentElement(msgId, entry.launch, entry.children)
-    : buildToolCallElement(msgId, entry.call);
-}
-
 function toolStatusIcon(status) {
   return status === "Completed" ? "✓" : status === "Failed" ? "✕" : status === "Running" ? "⟳" : "…";
 }
@@ -1477,20 +1481,23 @@ function buildSubagentElement(msgId, launch, children) {
   const info = launch.subagent || {};
   const key = `${msgId}:subagent:${launch.call_id}`;
   const details = document.createElement("details");
-  details.className = "collapsible subagent";
+  details.className = "collapsible subagent-card";
   details.open = state.expandedDetails.has(key);
   details.addEventListener("toggle", () => trackDetailToggle(key, details.open));
 
   const { title, detail } = subagentHeading(launch, children);
 
+  const status = subagentStatus(launch, children);
   const sum = document.createElement("summary");
-  const left = el("div", "tool-summary-left");
-  left.append(
-    el("span", "", toolStatusIcon(subagentStatus(launch, children))),
+  const head = el("div", "subagent-head");
+  head.append(
     el("span", "tool-name", `🤖 ${title}`),
     el("span", "tool-desc", detail),
+    el("span", `subagent-status subagent-status-${status.toLowerCase()}`, subagentStatusLabel(status)),
   );
-  sum.append(left);
+  sum.append(head);
+  const activity = subagentActivity(children);
+  if (activity) sum.append(el("div", "subagent-activity", activity));
   details.append(sum);
 
   const body = el("div", "collapsible-body subagent-body");
@@ -1508,14 +1515,18 @@ function buildSubagentElement(msgId, launch, children) {
   return details;
 }
 
-function buildToolCallGroup(msgId, toolCalls, entries) {
+function subagentStatusLabel(status) {
+  return status === "Completed" ? "Done" : status === "Pending" ? "Queued" : status;
+}
+
+function buildToolCallGroup(msgId, toolCalls) {
   const key = `${msgId}:toolgroup`;
   const group = document.createElement("details");
   group.className = "tool-group";
   group.open = state.expandedDetails.has(key);
   group.addEventListener("toggle", () => trackDetailToggle(key, group.open));
 
-  const statuses = entryStatuses(entries);
+  const statuses = toolCalls.map((tc) => tc.status);
   const running = statuses.filter((s) => s === "Running" || s === "Pending").length;
   const failed = statuses.filter((s) => s === "Failed").length;
   const latest = toolCalls[toolCalls.length - 1];
@@ -1534,8 +1545,8 @@ function buildToolCallGroup(msgId, toolCalls, entries) {
   group.append(sum);
 
   const list = el("div", "tool-group-list");
-  for (const entry of entries) {
-    list.append(buildToolEntryElement(msgId, entry));
+  for (const tc of toolCalls) {
+    list.append(buildToolCallElement(msgId, tc));
   }
   group.append(list);
   return group;
