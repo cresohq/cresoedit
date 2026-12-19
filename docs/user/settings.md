@@ -10,7 +10,7 @@ This page lists every setting with its key in `config.toml` and its default. Def
 
 ## The config file
 
-`config.toml` lives in `~/Library/Application Support/cresoedit/` on macOS and in `~/.config/cresoedit/` on Linux. It is read when CresoEdit starts, so edit it by hand while CresoEdit is closed: a running CresoEdit writes its own settings over the file the next time you change a setting.
+`config.toml` lives in `~/Library/Application Support/cresoedit/` on macOS and in `~/.config/cresoedit/` on Linux. You can edit it by hand or with another program (an editor, a script, dotfile sync) while CresoEdit runs: within about a second every window uses the new values, the same way as after saving the file in CresoEdit's own editor. A setting you change in CresoEdit afterwards, or quitting, keeps the outside edit. When an outside edit leaves the file unusable (not valid TOML), the current settings stay and CresoEdit tells you; the next valid save of the file applies.
 
 - An invalid value falls back to its default and keeps every other setting. A file that is not valid TOML, or has an unsupported `schema_version`, is backed up next to it and replaced with the defaults. CresoEdit tells you in both cases.
 - The file is written in two blocks: settings that are safe to share come first, then identities, paths, and window layout under `# don't share`.

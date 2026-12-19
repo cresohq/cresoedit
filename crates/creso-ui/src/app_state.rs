@@ -3,6 +3,7 @@
 //! Coordinates open editor windows, shared `AppConfig` and `ProjectStore` persistence,
 //! macOS Dock menu / reopen behavior, and clean multi-window session restoration across `⌘Q`.
 
+mod config_sync;
 mod placement;
 mod quit;
 mod session;
@@ -110,11 +111,7 @@ pub(crate) fn bootstrap(metadata: AppMetadata, loaded: LoadedConfig, cx: &mut Ap
     );
     crate::desktop_shortcuts::apply(&config);
 
-    let config_writer = spawn_coalesced_writer(cx, |cfg: AppConfig| {
-        if let Err(err) = cfg.save_default() {
-            warn!(?err, "Failed to save config.toml");
-        }
-    });
+    let config_writer = config_sync::start(&config, cx);
     let project_writer = spawn_coalesced_writer(cx, |store: ProjectStore| {
         if let Err(err) = store.save() {
             warn!(?err, "Failed to save projects.toml");

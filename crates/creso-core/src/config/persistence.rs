@@ -127,12 +127,18 @@ impl AppConfig {
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
         }
+        let serialized = self.normalized().render_toml()?;
+        atomic_write(path, serialized.as_bytes())?;
+        Ok(())
+    }
+
+    /// A copy as [`Self::save_to`] writes it: current schema version, values clamped to range.
+    #[must_use]
+    pub fn normalized(&self) -> Self {
         let mut normalized = self.clone();
         normalized.schema_version = SCHEMA_VERSION;
         normalized.clamp_values();
-        let serialized = normalized.render_toml()?;
-        atomic_write(path, serialized.as_bytes())?;
-        Ok(())
+        normalized
     }
 
     /// Persists the configuration atomically to [`Self::default_config_path`].
