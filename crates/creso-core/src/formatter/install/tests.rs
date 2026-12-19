@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use super::{
-    InstallError, Installer, RunningInstall, find_program_in, install_output, install_spec,
-    run_install, run_installer,
+    InstallCancel, InstallError, Installer, RunningInstall, find_program_in, install_output,
+    install_spec, run_install, run_installer,
 };
 
 /// Every tool `formatter_command` can run.
@@ -130,13 +130,28 @@ fn a_failing_installer_reports_its_error_output() -> Result<(), Box<dyn Error>> 
         dir.path(),
         "echo working; echo 'Error: biome: no such formula' >&2; exit 1",
     )?;
-    let result = run_installer(spec, &installer, None, Duration::from_secs(10));
+    let result = run_installer(
+        spec,
+        &installer,
+        None,
+        Duration::from_secs(10),
+        &InstallCancel::new(),
+    );
     assert!(
         matches!(&result, Err(InstallError::Failed(output)) if output == "Error: biome: no such formula"),
         "{result:?}"
     );
     let installer = script(dir.path(), "exit 0")?;
-    assert!(run_installer(spec, &installer, None, Duration::from_secs(10)).is_ok());
+    assert!(
+        run_installer(
+            spec,
+            &installer,
+            None,
+            Duration::from_secs(10),
+            &InstallCancel::new()
+        )
+        .is_ok()
+    );
     Ok(())
 }
 
@@ -146,7 +161,13 @@ fn a_hanging_installer_times_out() -> Result<(), Box<dyn Error>> {
     let dir = tempfile::tempdir()?;
     let spec = install_spec("ruff").ok_or("ruff")?;
     let installer = script(dir.path(), "sleep 30")?;
-    let result = run_installer(spec, &installer, None, Duration::from_millis(200));
+    let result = run_installer(
+        spec,
+        &installer,
+        None,
+        Duration::from_millis(200),
+        &InstallCancel::new(),
+    );
     assert!(
         matches!(result, Err(InstallError::Timeout("Homebrew"))),
         "{result:?}"
@@ -166,6 +187,7 @@ fn installers_run_in_the_document_folder() -> Result<(), Box<dyn Error>> {
         &installer,
         Some(project.path()),
         Duration::from_secs(10),
+        &InstallCancel::new(),
     );
     let expected = project.path().canonicalize()?;
     let Err(InstallError::Failed(output)) = result else {
@@ -174,6 +196,9 @@ fn installers_run_in_the_document_folder() -> Result<(), Box<dyn Error>> {
     assert_eq!(Path::new(&output).canonicalize()?, expected);
     Ok(())
 }
+
+#[cfg(unix)]
+mod cancel;
 
 #[test]
 fn a_second_install_with_a_busy_installer_is_refused() -> Result<(), Box<dyn Error>> {
@@ -185,6 +210,7 @@ fn a_second_install_with_a_busy_installer_is_refused() -> Result<(), Box<dyn Err
         Path::new("/nonexistent/rustup"),
         None,
         Duration::from_secs(1),
+        &InstallCancel::new(),
     );
     assert!(
         matches!(result, Err(InstallError::Busy("rustup"))),

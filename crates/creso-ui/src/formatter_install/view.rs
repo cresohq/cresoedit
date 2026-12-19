@@ -8,7 +8,7 @@ use gpui_kit::{
     ParentElement, Render, StatefulInteractiveElement, Styled, Window, div, px,
 };
 
-use super::{FormatterInstall, FormatterInstallEvent, InstallPhase};
+use super::{FormatterInstall, InstallPhase};
 
 const CARD_WIDTH_PX: f32 = 480.0;
 const OUTPUT_MAX_HEIGHT_PX: f32 = 160.0;
@@ -81,6 +81,7 @@ impl FormatterInstall {
                 "Installing {} with {installer}. This can take a minute…",
                 spec.package
             ),
+            InstallPhase::Cancelling => format!("Stopping {installer}…"),
             InstallPhase::Failed(_) => "The install failed:".to_owned(),
             InstallPhase::Installed => format!("Installed {}.", spec.package),
         };
@@ -162,17 +163,23 @@ impl FormatterInstall {
                     })),
             );
         }
+        let cancelling = self.phase == InstallPhase::Cancelling;
         let mut buttons = div().flex().gap_2().child(
             Button::new("formatter-install-cancel")
                 .small()
                 .ghost()
-                .label("Cancel")
-                .on_click(cx.listener(|_, _, _, cx| cx.emit(FormatterInstallEvent::Cancel))),
+                .label(if cancelling {
+                    "Cancelling…"
+                } else {
+                    "Cancel"
+                })
+                .disabled(cancelling)
+                .on_click(cx.listener(|modal, _, _, cx| modal.cancel(cx))),
         );
         // The button shows while the installer is looked for and whenever it was found.
         if self.installer.is_some() || self.phase == InstallPhase::Checking {
             let label = match self.phase {
-                InstallPhase::Installing => "Installing…",
+                InstallPhase::Installing | InstallPhase::Cancelling => "Installing…",
                 InstallPhase::Failed(_) => "Try Again",
                 _ => "Install",
             };
@@ -181,7 +188,7 @@ impl FormatterInstall {
                     .small()
                     .primary()
                     .label(label)
-                    .loading(self.phase == InstallPhase::Installing)
+                    .loading(self.is_installing())
                     .disabled(!matches!(
                         self.phase,
                         InstallPhase::Ready | InstallPhase::Failed(_)

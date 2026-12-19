@@ -18,7 +18,9 @@ use creso_core::{Document, DocumentId, LanguageId, Rope, TextEdit, compute_minim
 use gpui_kit::component::input::{EditorState, RopeExt as _};
 use gpui_kit::{Context, Entity, Focusable as _, Window};
 
-pub(crate) use self::install_modal::{remember_formatter_install_choice, reset_formatter_prompts};
+pub(crate) use self::install_modal::{
+    cancel_formatter_install, remember_formatter_install_choice, reset_formatter_prompts,
+};
 use self::policy::{
     FormatMessage, FormatProblem, FormatResult, InstallPrompt, asks_about_local_tool,
     check_formatter, install_prompt, merge_trigger, plan_outcome,
