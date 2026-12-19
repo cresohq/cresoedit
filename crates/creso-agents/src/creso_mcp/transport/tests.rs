@@ -148,8 +148,8 @@ fn request_and_response_lines_round_trip() -> Result<(), Box<dyn Error>> {
     assert!(line.ends_with('\n'));
     assert_eq!(line.matches('\n').count(), 1, "one line per request");
     let parsed: Value = serde_json::from_str(&line)?;
-    assert_eq!(parsed["token"], "tok");
-    assert_eq!(parsed["arguments"]["path"], "a\nb");
+    assert_eq!(parsed.get("token"), Some(&json!("tok")));
+    assert_eq!(parsed.pointer("/arguments/path"), Some(&json!("a\nb")));
 
     for outcome in [
         ToolCallOutcome::Ok(String::from("line 1\nline 2")),
@@ -223,10 +223,11 @@ fn unconfigured_bridge_answers_tool_calls_with_an_error() -> Result<(), Box<dyn 
     })
     .to_string();
     let reply = bridge.handle(&line).ok_or("no reply")?;
-    assert_eq!(reply["id"], 7);
-    assert_eq!(reply["result"]["isError"], true);
-    let text = reply["result"]["content"][0]["text"]
-        .as_str()
+    assert_eq!(reply.get("id"), Some(&json!(7)));
+    assert_eq!(reply.pointer("/result/isError"), Some(&json!(true)));
+    let text = reply
+        .pointer("/result/content/0/text")
+        .and_then(Value::as_str)
         .ok_or("no text")?;
     assert!(text.contains("not configured"), "{text}");
     Ok(())

@@ -1,7 +1,7 @@
 //! Local per-user IPC server, per-session token store, and stdio MCP bridge client.
 //!
-//! The endpoint is a Unix domain socket in a private folder on Unix ([`unix_socket`]) and a named
-//! pipe that only the current user may open on Windows ([`named_pipe`]). Both speak the same
+//! The endpoint is a Unix domain socket in a private folder on Unix and a named
+//! pipe that only the current user may open on Windows. Both speak the same
 //! protocol: one JSON request line, one JSON reply line, one connection per tool call.
 
 #[cfg(windows)]
