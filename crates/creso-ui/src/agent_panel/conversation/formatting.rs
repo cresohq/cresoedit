@@ -18,6 +18,15 @@ pub(super) fn chat_profile_chip_label(profile_label: &str, account_hint: Option<
     }
 }
 
+/// When a message was sent, relative to the current local day (`14:32`, `Yesterday 09:05`).
+pub(super) fn message_time(secs: u64, twelve_hour: bool) -> String {
+    creso_ui_shared::clock_format::message_time_label(
+        secs,
+        &jiff::ZonedDateTime::now(),
+        twelve_hour,
+    )
+}
+
 pub(super) fn format_queue_preview(text: &str, attachment_count: usize) -> String {
     let single_line: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
     let mut chars = single_line.chars();

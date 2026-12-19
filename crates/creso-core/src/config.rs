@@ -244,6 +244,8 @@ pub struct AppConfig {
     pub cresoedit_mcp_server: bool,
     /// Whether typing `@` in the agent composer opens a menu of project files and folders.
     pub agent_file_mentions: bool,
+    /// Whether agent chat messages show the time they were sent next to the author.
+    pub agent_message_times: bool,
     /// Whether a PR review by an agent posts its findings to the pull request through `gh`.
     pub github_post_agent_reviews: bool,
     /// Characters of a chat title shown in agent chat tab tooltips before cutting with `…`.
@@ -358,6 +360,10 @@ pub struct AppConfig {
 }
 
 impl Default for AppConfig {
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one line per config field; a struct literal cannot be split up"
+    )]
     fn default() -> Self {
         Self {
             schema_version: SCHEMA_VERSION,
@@ -415,6 +421,7 @@ impl Default for AppConfig {
             routines_enabled: true,
             cresoedit_mcp_server: true,
             agent_file_mentions: true,
+            agent_message_times: true,
             github_post_agent_reviews: true,
             agent_tooltip_title_chars: DEFAULT_AGENT_TOOLTIP_TITLE_CHARS,
             clock_format: ClockFormat::System,

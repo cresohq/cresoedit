@@ -237,6 +237,10 @@ pub struct ChatMessage {
     pub plan: Option<AgentPlan>,
     /// Whether this message is still actively receiving streaming chunks.
     pub is_streaming: bool,
+    /// Unix time (seconds) when the message was added; `None` for chats saved before
+    /// messages carried a time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created_at_secs: Option<u64>,
 }
 
 #[cfg(test)]

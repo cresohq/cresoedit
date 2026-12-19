@@ -18,6 +18,7 @@ fn message(id: u64, role: ChatMessageRole, tools: Vec<ToolCallInfo>) -> Arc<Chat
         checkpoint: None,
         plan: None,
         is_streaming: false,
+        created_at_secs: None,
     })
 }
 

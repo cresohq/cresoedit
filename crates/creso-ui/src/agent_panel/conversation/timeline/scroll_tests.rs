@@ -95,6 +95,7 @@ fn assistant(id: u64, text: String) -> ChatMessage {
         checkpoint: None,
         plan: None,
         is_streaming: false,
+        created_at_secs: None,
     }
 }
 

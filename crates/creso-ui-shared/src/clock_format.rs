@@ -100,6 +100,23 @@ pub fn day_and_time_label(secs: u64, now: &jiff::ZonedDateTime, twelve_hour: boo
     }
 }
 
+/// Short label for when a chat message was sent: only the time of day for today
+/// (`14:32` / `2:32 PM`), otherwise [`day_and_time_label`] (`Yesterday 09:05`, `03 Dec 14:32`).
+pub fn message_time_label(secs: u64, now: &jiff::ZonedDateTime, twelve_hour: bool) -> String {
+    let Some(at) = i64::try_from(secs)
+        .ok()
+        .and_then(|secs| jiff::Timestamp::from_second(secs).ok())
+        .map(|ts| ts.to_zoned_datetime(now.time_zone().clone()))
+    else {
+        return String::new();
+    };
+    if at.date() == now.date() {
+        at.strftime(time_of_day_pattern(twelve_hour)).to_string()
+    } else {
+        day_and_time_label(secs, now, twelve_hour)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -124,6 +141,25 @@ mod tests {
         assert!(is_12_hour(ClockFormat::TwelveHour));
         assert!(!is_12_hour(ClockFormat::TwentyFourHour));
         assert_eq!(is_12_hour(ClockFormat::System), uses_12_hour_clock());
+    }
+
+    #[test]
+    fn message_time_shows_only_the_time_today() -> Result<(), jiff::Error> {
+        let now =
+            jiff::Timestamp::from_second(1_765_000_000)?.to_zoned_datetime(jiff::tz::TimeZone::UTC);
+        let now_secs = 1_765_000_000_u64;
+        assert_eq!(message_time_label(now_secs, &now, false), "05:46");
+        assert_eq!(message_time_label(now_secs, &now, true), "5:46 AM");
+        assert_eq!(
+            message_time_label(now_secs - 86_400, &now, false),
+            "Yesterday 05:46"
+        );
+        assert_eq!(
+            message_time_label(now_secs - 10 * 86_400, &now, false),
+            "26 Nov 05:46"
+        );
+        assert_eq!(message_time_label(u64::MAX, &now, false), "");
+        Ok(())
     }
 
     #[test]

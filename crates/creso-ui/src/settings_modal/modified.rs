@@ -123,6 +123,7 @@ preferences! {
     agent_chat_tabs_compact => "Chat tabs",
     clock_format => "Clock format",
     agent_file_mentions => "File menu on @",
+    agent_message_times => "Message times",
     planned_messages_enabled => "Planned messages",
     continue_after_usage_limit => "Continue after usage limit",
     handoff_changed_files => "Tell the new agent which files were already changed",

@@ -19,6 +19,7 @@ pub(crate) use keybindings::ShortcutLookup;
 mod language_tools;
 mod languages;
 mod mcp_servers;
+mod message_times;
 mod modified;
 mod navigation;
 mod terminal;
