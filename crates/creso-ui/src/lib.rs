@@ -17,6 +17,7 @@ macro_rules! render_span {
 mod actions;
 mod agent_panel;
 mod agent_registry;
+mod agent_setup;
 mod app_icons;
 mod app_state;
 mod assets;

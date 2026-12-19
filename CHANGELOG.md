@@ -10,6 +10,7 @@ announcement start with these bullets.
 
 ### Features
 
+- Ask an agent chat how something in CresoEdit works, or to set it up for you: "turn on a light theme", "install the Python extension", "add a snippet for tests", "create a routine that reviews yesterday's commits". With **Allow agents to propose changes to CresoEdit** turned on under **Settings → Agents** (off by default), the agent shows its changes in one dialog, with the current and new value of each. Only the changes you leave checked are applied. Remote access, Git identity, permissions, MCP servers, environment variables, secrets, and updates stay out of reach. Empty chats suggest a question to start with, and the setup wizard offers the new setting.
 - Settings groups related pages and separates **Providers**, **Agents**, and **MCP Servers**. Expand a provider to manage accounts and updates. Find Git profiles under **Git & GitHub** and status bar items under **Appearance**.
 - Under **Keyboard Shortcuts**, choose **Record keys** and press a shortcut to see what uses it, including shortcuts like Copy and Paste. Press Esc to return without changing any bindings.
 - Filter settings by category without losing your search, or choose **Modified** to compare common preferences with their defaults and reset them individually.

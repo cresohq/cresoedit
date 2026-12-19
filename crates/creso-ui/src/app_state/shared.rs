@@ -68,6 +68,7 @@ pub(crate) fn update_and_persist_config(origin_window: WindowId, config: AppConf
     crate::creso_mcp::apply_setting(
         config.cresoedit_mcp_server,
         config.agent_delegation.is_active(),
+        config.agent_setup_changes,
         cx,
     );
 

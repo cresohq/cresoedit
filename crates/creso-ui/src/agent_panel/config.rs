@@ -24,6 +24,21 @@ pub(super) struct AgentPanelConfig {
     pub(super) chat_tabs: ChatTabsLayout,
     pub(super) undo_changes: UndoChanges,
     pub(super) delegation: DelegationSwitch,
+    /// Whether empty chats suggest asking about CresoEdit (the built-in MCP server is on).
+    pub(super) agent_help: AgentHelp,
+}
+
+/// Whether empty chats show example questions about CresoEdit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum AgentHelp {
+    Shown,
+    Hidden,
+}
+
+impl AgentHelp {
+    pub(super) const fn is_shown(self) -> bool {
+        matches!(self, Self::Shown)
+    }
 }
 
 /// Whether chats show their delegation switch (delegation is on with allowed targets).
@@ -145,6 +160,11 @@ impl From<&AppConfig> for AgentPanelConfig {
             } else {
                 DelegationSwitch::Hidden
             },
+            agent_help: if config.cresoedit_mcp_server {
+                AgentHelp::Shown
+            } else {
+                AgentHelp::Hidden
+            },
         }
     }
 }
@@ -192,5 +212,8 @@ mod tests {
                 "cursor", None,
             ));
         assert!(AgentPanelConfig::from(&config).delegation.is_shown());
+        assert!(AgentPanelConfig::from(&config).agent_help.is_shown());
+        config.cresoedit_mcp_server = false;
+        assert!(!AgentPanelConfig::from(&config).agent_help.is_shown());
     }
 }

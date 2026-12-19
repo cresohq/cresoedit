@@ -1,3 +1,4 @@
+pub(crate) mod agent;
 pub(crate) mod batch;
 mod commands;
 pub(crate) use commands::StatusCommand;

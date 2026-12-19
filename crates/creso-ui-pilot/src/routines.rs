@@ -109,7 +109,7 @@ impl RoutinesHub {
     }
 
     /// The project's runner if it exists.
-    pub(crate) fn get(project: &Path, cx: &App) -> Option<Entity<RoutineProject>> {
+    pub fn get(project: &Path, cx: &App) -> Option<Entity<RoutineProject>> {
         cx.try_global::<Self>()?
             .projects
             .get(&canonicalize_project_path(project))
