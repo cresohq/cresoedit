@@ -415,7 +415,7 @@ impl AgentPanelView {
                         if installed {
                             this.spawn_agent_session(provider, window, cx);
                         } else {
-                            this.install_agent_cli(provider, cx);
+                            this.install_agent_cli(provider, window, cx);
                         }
                     }))
                     .child(
@@ -558,8 +558,8 @@ impl AgentPanelView {
                         Button::new(("onboard-install-btn", provider as usize))
                             .xsmall()
                             .label(if running { "Installing…" } else { "Install" })
-                            .on_click(self.workspace_listener(move |this, _, _, cx| {
-                                this.install_agent_cli(provider, cx);
+                            .on_click(self.workspace_listener(move |this, _, window, cx| {
+                                this.install_agent_cli(provider, window, cx);
                             })),
                     ),
             )
@@ -567,7 +567,7 @@ impl AgentPanelView {
                 div()
                     .text_xs()
                     .text_color(muted)
-                    .child(provider.install_shell_command()),
+                    .child(creso_agents::install_preview(provider).command),
             );
 
         if let Some(t) = task

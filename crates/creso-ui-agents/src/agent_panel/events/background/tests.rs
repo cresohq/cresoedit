@@ -233,3 +233,76 @@ fn content_without_a_turn_is_shown_but_does_not_leave_the_chat_working() {
     assert_eq!(last, Some(("> Task stopped by user".into(), false)));
     assert!(session.can_auto_park_after_turn());
 }
+
+#[test]
+fn user_cancel_of_a_pending_wakeup_leaves_the_chat_idle_and_parkable() {
+    let mut session = connected_session();
+    apply(&mut session, wakeup_in(1_200));
+    assert!(session.has_background_work());
+    assert!(!session.can_auto_park_after_turn());
+
+    assert!(session.background.cancel_wakeup(SystemTime::now()));
+    assert_eq!(session.run_state, AgentRunState::Idle);
+    assert!(!session.has_background_work());
+    assert!(session.background.wakeup(SystemTime::now()).is_none());
+    assert!(session.can_auto_park_after_turn());
+    assert_eq!(session.activity_label(), "Ready");
+
+    // Parking keeps the note for the agent's next prompt.
+    session.mark_parked();
+    assert!(session.background.cancelled_note().is_some());
+}
+
+#[test]
+fn cancelled_wakeup_that_fires_anyway_is_stopped() {
+    let mut session = connected_session();
+    apply(&mut session, shell_task(BackgroundTaskState::Running));
+    apply(&mut session, wakeup_in(1));
+    assert!(session.background.cancel_wakeup(SystemTime::now()));
+    // The running task keeps the CLI, and so its timer.
+    assert!(!session.can_park_subprocess());
+
+    assert!(matches!(
+        apply(&mut session, autonomous(AutonomousTurnCause::Unknown)),
+        Effect::StopCancelledWakeup
+    ));
+    // Its more precise cause does not stop the turn a second time.
+    assert!(matches!(
+        apply(
+            &mut session,
+            autonomous(AutonomousTurnCause::ScheduledWakeup)
+        ),
+        Effect::BackgroundChanged
+    ));
+}
+
+#[test]
+fn cancelled_wakeup_firing_during_a_user_prompt_does_not_stop_it() {
+    let mut session = connected_session();
+    apply(&mut session, shell_task(BackgroundTaskState::Running));
+    apply(&mut session, wakeup_in(1));
+    assert!(session.background.cancel_wakeup(SystemTime::now()));
+    session.run_state = AgentRunState::Working;
+
+    assert!(matches!(
+        apply(
+            &mut session,
+            autonomous(AutonomousTurnCause::ScheduledWakeup)
+        ),
+        Effect::TurnStarted
+    ));
+}
+
+#[test]
+fn cancel_note_is_saved_with_the_chat_until_told() {
+    let mut session = connected_session();
+    apply(&mut session, wakeup_in(600));
+    assert!(session.background.cancel_wakeup(SystemTime::now()));
+    let stored = session.to_stored_chat(false);
+    assert!(stored.cancelled_wakeup_secs.is_some());
+
+    let mut restored = AgentSessionState::from_stored(4, stored, false);
+    assert!(restored.background.cancelled_note().is_some());
+    restored.background.forget_cancelled_note();
+    assert_eq!(restored.to_stored_chat(false).cancelled_wakeup_secs, None);
+}
