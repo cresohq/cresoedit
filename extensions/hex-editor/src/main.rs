@@ -32,8 +32,10 @@ struct HexEditor {
     files: HashMap<Handle, HexDoc>,
 }
 
+/// Encodes the answer directly: a page of rows is thousands of cells, and building a JSON tree
+/// first would cost several times as much.
 fn reply(value: &impl Serialize) -> Reply {
-    serde_json::to_value(value).map_or_else(|error| Reply::Error(error.to_string()), Reply::Value)
+    Reply::encode(value)
 }
 
 fn params<T: serde::de::DeserializeOwned>(request: &Incoming) -> Result<T, Reply> {

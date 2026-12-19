@@ -1,11 +1,8 @@
 //! Workspace-scoped active chat persistence and a metadata-only archive index.
 //!
-//! Active chats and archived chats are stored in separate files so live streaming checkpoints and
-//! active chat updates only clone, serialize, and write the handful of active chats without
-//! rewriting megabytes of unchanged archived conversations.
-//!
-//! Existing split and combined archives are migrated to independently readable transcripts.
-//! Chats of providers this build does not know are kept on disk unchanged (see `foreign`).
+//! Active and archived chats live in separate files, so live checkpoints only write the few
+//! active chats. Older archives are migrated to readable transcripts; chats of providers this
+//! build does not know are kept on disk unchanged (see `foreign`).
 
 mod archive;
 mod foreign;
@@ -106,6 +103,10 @@ pub struct StoredChat {
     /// CLI session was recreated under a different provider or account.
     #[serde(default)]
     pub needs_history_handoff: bool,
+    /// When the wake-up was due (UNIX seconds) that the user cancelled and the agent was not
+    /// told about yet; its next prompt says so.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cancelled_wakeup_secs: Option<u64>,
     /// Prompts still waiting in this chat's send queue.
     #[serde(default, skip_serializing_if = "StoredPromptQueue::is_empty")]
     pub queue: StoredPromptQueue,
@@ -115,6 +116,9 @@ pub struct StoredChat {
     /// 0 for chats saved before this was recorded.
     #[serde(default)]
     pub opened_at_ms: u64,
+    /// Whether the user let this chat's agent delegate subtasks to other agents.
+    #[serde(default, skip_serializing_if = "crate::ChatDelegation::is_off")]
+    pub delegation: crate::ChatDelegation,
 }
 
 impl StoredChat {

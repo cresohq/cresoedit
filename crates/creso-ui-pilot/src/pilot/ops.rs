@@ -16,18 +16,18 @@ use creso_pilot::{
     BLOCKED_LABEL, FAILED_LABEL, FinishFacts, FinishMode, FinishPlan, IssueResult,
     MergedRemoteBranch, Platform, QueueEntry, QueueLoadFailure, ResultKind, WORKING_LABEL,
     build_queue, deletes_remote_branch, other_platform, parse_agent_report, parse_dependencies,
-    plan_finish, plan_issue_restore, remote_branch_already_gone,
+    plan_finish, remote_branch_already_gone,
 };
 
 use super::project::now_secs;
 
-const REMOTE: &str = "origin";
+pub(super) const REMOTE: &str = "origin";
 
 static GIT_LOCK: Mutex<()> = Mutex::new(());
 
 /// Serializes the ref-updating Git steps of all Pilot runs (fetch, worktree add/remove, merge,
 /// push). A panic in another holder does not block the others.
-fn git_lock() -> MutexGuard<'static, ()> {
+pub(super) fn git_lock() -> MutexGuard<'static, ()> {
     GIT_LOCK.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -87,75 +87,6 @@ fn base_fetch_error(base: &str, err: &str) -> String {
     } else {
         format!("Could not fetch the base branch {base}: {err}")
     }
-}
-
-/// Inputs of [`prepare_issue`].
-pub(super) struct Prepare {
-    pub(super) project: PathBuf,
-    pub(super) gh: GhCli,
-    pub(super) issue: u64,
-    pub(super) pickup: String,
-    pub(super) base: String,
-    pub(super) branch: String,
-    pub(super) worktree: PathBuf,
-    /// Retry of a failed run: keep its work (existing worktree, else the issue branch).
-    pub(super) retry: bool,
-    /// Chat title, names a new issue branch on retry.
-    pub(super) chat_title: String,
-}
-
-/// Labels the issue as in progress and creates its worktree from the latest base branch (on
-/// retry: from the work of the failed run). Returns the branch the worktree is on.
-#[expect(clippy::disallowed_methods, reason = "runs on the background executor")]
-pub(super) fn prepare_issue(input: &Prepare) -> Result<String, String> {
-    input
-        .gh
-        .edit_issue_labels(input.issue, &[WORKING_LABEL], &[input.pickup.as_str()])
-        .map_err(|err| err.to_string())?;
-    let repo = GitRepo::discover(&input.project).map_err(|err| err.to_string())?;
-    let _git = git_lock();
-    repo.fetch_branch(REMOTE, &input.base)
-        .map_err(|err| format!("Could not fetch {}: {err}", input.base))?;
-    if input.retry {
-        return prepare_retry(&repo, input);
-    }
-    if let Some(parent) = input.worktree.parent() {
-        fs::create_dir_all(parent).map_err(|err| err.to_string())?;
-    }
-    repo.prepare_worktree(
-        &input.worktree,
-        &input.branch,
-        &format!("{REMOTE}/{}", input.base),
-    )
-    .map_err(|err| format!("Could not create the worktree: {err}"))?;
-    Ok(input.branch.clone())
-}
-
-/// Reuses the issue's worktree when it is still there (the chat was continued by hand), else
-/// recreates it on the issue branch (local, then pushed, else new from the base branch).
-#[expect(clippy::disallowed_methods, reason = "runs on the background executor")]
-fn prepare_retry(repo: &GitRepo, input: &Prepare) -> Result<String, String> {
-    if input.worktree.join(".git").exists()
-        && let Some(branch) = GitRepo::discover(&input.worktree)
-            .and_then(|wt| wt.branches())
-            .ok()
-            .and_then(|branches| branches.into_iter().find(|b| b.is_current))
-    {
-        return Ok(branch.name);
-    }
-    let branches = repo.branches().map_err(|err| err.to_string())?;
-    let names: Vec<&str> = branches.iter().map(|b| b.name.as_str()).collect();
-    let plan = plan_issue_restore(input.issue, &input.chat_title, &names, REMOTE, &input.base);
-    if let Some(branch) = plan.fetch.as_deref().filter(|b| *b != input.base) {
-        repo.fetch_branch(REMOTE, branch)
-            .map_err(|err| format!("Could not fetch {branch}: {err}"))?;
-    }
-    if let Some(parent) = input.worktree.parent() {
-        fs::create_dir_all(parent).map_err(|err| err.to_string())?;
-    }
-    repo.prepare_worktree(&input.worktree, &plan.branch, &plan.start_point)
-        .map_err(|err| format!("Could not create the worktree: {err}"))?;
-    Ok(plan.branch)
 }
 
 /// Inputs of [`finish_issue`].
@@ -433,7 +364,7 @@ fn delete_remote_issue_branch(project: &Path, branch: &str) -> Result<(), String
 }
 
 #[expect(clippy::disallowed_methods, reason = "runs on the background executor")]
-fn remove_worktree_dir(repo: &GitRepo, worktree: &Path) {
+pub(super) fn remove_worktree_dir(repo: &GitRepo, worktree: &Path) {
     if let Err(err) = repo.remove_worktree(worktree) {
         tracing::debug!(%err, "Removing the Pilot worktree through git failed");
     }

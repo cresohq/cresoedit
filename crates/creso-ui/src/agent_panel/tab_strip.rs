@@ -16,6 +16,7 @@
 mod geometry;
 #[cfg(all(test, not(target_os = "linux")))]
 mod perf_support;
+pub(super) mod tab_box;
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;

@@ -136,3 +136,25 @@ fn update_preserves_previous_pi_install_when_link_staging_fails() -> Result<(), 
     assert_eq!(dir_entry_names(&share_parent)?, ["pi-acp"]);
     Ok(())
 }
+
+#[test]
+fn registry_metadata_carries_the_tarball_integrity() -> Result<(), Box<dyn Error>> {
+    let packument: super::Packument = serde_json::from_str(
+        r#"{
+            "dist-tags": {"latest": "1.0.0"},
+            "versions": {
+                "1.0.0": {"dist": {
+                    "tarball": "https://registry.npmjs.org/pi-acp/-/pi-acp-1.0.0.tgz",
+                    "integrity": "sha512-abc"
+                }},
+                "0.9.0": {"dist": {"tarball": "https://registry.npmjs.org/pi-acp/-/pi-acp-0.9.0.tgz"}}
+            }
+        }"#,
+    )?;
+    let (_, latest) =
+        super::pick_matching_version(&packument, "latest").ok_or("latest must resolve")?;
+    assert_eq!(latest.dist.integrity.as_deref(), Some("sha512-abc"));
+    let (_, old) = super::pick_matching_version(&packument, "0.9.0").ok_or("0.9.0 must resolve")?;
+    assert_eq!(old.dist.integrity, None);
+    Ok(())
+}

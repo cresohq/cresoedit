@@ -53,6 +53,7 @@ pub(crate) fn user_launches(servers: &[PreparedUserServer], project: &str) -> Ve
                     command: server.command.clone(),
                     args: server.args.clone(),
                     env,
+                    tool_timeout_secs: None,
                 },
             }
         })

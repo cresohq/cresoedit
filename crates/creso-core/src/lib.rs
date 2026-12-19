@@ -3,6 +3,7 @@
 //! This crate is intentionally free of any UI or rendering dependencies so all
 //! editor logic remains fast, modular, and exhaustively unit-testable.
 
+pub mod agent_delegation;
 pub mod app_icon;
 pub mod bracket_depth;
 pub mod bug_report;
@@ -66,9 +67,9 @@ pub use config::{
     SpeechEngine, StatusBarItems, UI_SCALE_STEP,
 };
 pub use document::{
-    ATOMIC_SAVE_TEMP_MARKER, DiskStamp, Document, DocumentId, DocumentTextSnapshot, LineEnding,
-    ReadOnlyPolicy, ReloadSpec, atomic_create_with, atomic_write, atomic_write_with,
-    atomic_write_with_policy, ensure_unchanged_on_disk, rope_contains_cr,
+    ATOMIC_SAVE_TEMP_MARKER, DiskStamp, Document, DocumentId, DocumentTextSnapshot, FileCopy,
+    LineEnding, ReadOnlyPolicy, ReloadSpec, atomic_create_with, atomic_write, atomic_write_with,
+    atomic_write_with_policy, copy_file_contents, ensure_unchanged_on_disk, rope_contains_cr,
 };
 pub use editor_session::{EditorSession, FileView, LayoutNode, SavedAxis};
 pub use encoding::{

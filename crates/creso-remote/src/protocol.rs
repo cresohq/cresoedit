@@ -55,6 +55,8 @@ pub enum RemoteServerStatus {
         /// Number of currently active WebSocket clients.
         connected_clients: usize,
     },
+    /// Another CresoEdit process serves the configured port; this one takes over when it quits.
+    Standby,
     /// Server failed to start (e.g. port already bound by another process).
     Failed(String),
 }
@@ -574,6 +576,13 @@ pub enum RemoteCommand {
         chat_id: String,
         /// Agent-assigned task ID.
         task_id: String,
+    },
+    /// Cancel the wake-up the chat's agent scheduled for itself.
+    CancelWakeup {
+        /// Target workspace ID.
+        workspace_id: String,
+        /// Target chat ID.
+        chat_id: String,
     },
     /// Cancel a pending automatic `continue` scheduled after a usage limit reset.
     CancelUsageLimitContinue {

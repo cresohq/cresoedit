@@ -6,10 +6,12 @@ use std::io::{self, BufRead, BufReader, Read, Write};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+use serde::Serialize;
 use serde_json::Value;
 
 pub use self::inbox::Notifier;
 use self::inbox::{Inbox, Input, READ_AHEAD, Step};
+use super::encoded::{Encoded, EncodedResult};
 use crate::dialog::{Answer, Dialog};
 use crate::settings::Settings;
 
@@ -40,10 +42,21 @@ pub struct Incoming {
 pub enum Reply {
     /// Success with a method-specific value.
     Value(Value),
+    /// Success with a value already encoded as JSON. The same answer as [`Reply::Value`] on
+    /// the wire, but much cheaper for large values; build it with [`Reply::encode`].
+    Encoded(Encoded),
     /// Failure shown to the user. Longer messages are shortened.
     Error(String),
     /// The work stopped because [`Context::is_cancelled`] returned `true`.
     Cancelled,
+}
+
+impl Reply {
+    /// Success with `value`, encoded without building a [`Value`] tree. An error reply when
+    /// `value` cannot be represented as JSON.
+    pub fn encode(value: &(impl Serialize + ?Sized)) -> Self {
+        Encoded::new(value).map_or_else(|error| Self::Error(error.to_string()), Self::Encoded)
+    }
 }
 
 /// Behavior of a session extension.
@@ -277,8 +290,7 @@ pub fn serve_io(
                     inbox.cancelled.remove(&id);
                     reply
                 };
-                let message = answer(id, reply);
-                if let Err(error) = write(&mut output, &message) {
+                if let Err(error) = write_answer(&mut output, id, reply) {
                     if error.kind() != io::ErrorKind::InvalidData {
                         return Err(error);
                     }
@@ -340,8 +352,12 @@ fn handshake(
     Ok(settings)
 }
 
-fn answer(id: u64, reply: Reply) -> ExtensionMessage {
-    match reply {
+fn write_answer(output: &mut impl Write, id: u64, reply: Reply) -> io::Result<()> {
+    let message = match reply {
+        Reply::Encoded(value) => {
+            let value = value.raw();
+            return write(output, &EncodedResult { id, value });
+        }
         Reply::Value(value) => ExtensionMessage::Result { id, value },
         Reply::Error(mut message) => {
             if message.trim().is_empty() {
@@ -357,7 +373,8 @@ fn answer(id: u64, reply: Reply) -> ExtensionMessage {
             ExtensionMessage::Error { id, message }
         }
         Reply::Cancelled => ExtensionMessage::Cancelled { id },
-    }
+    };
+    write(output, &message)
 }
 
 fn read_message(reader: &mut impl BufRead) -> io::Result<Option<HostMessage>> {
@@ -377,7 +394,7 @@ fn read_message(reader: &mut impl BufRead) -> io::Result<Option<HostMessage>> {
     Ok(Some(serde_json::from_slice(&line)?))
 }
 
-fn write(output: &mut (impl Write + ?Sized), message: &ExtensionMessage) -> io::Result<()> {
+fn write(output: &mut (impl Write + ?Sized), message: &impl Serialize) -> io::Result<()> {
     let mut line = serde_json::to_vec(message)?;
     if line.len() > MAX_LINE {
         return Err(invalid("extension message too large"));

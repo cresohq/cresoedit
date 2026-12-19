@@ -6,6 +6,7 @@ mod background;
 mod changed_files;
 mod chip_preview_dialog;
 mod composer;
+mod delegation;
 mod dormant_options;
 mod formatting;
 mod markdown;
@@ -15,6 +16,7 @@ mod plans;
 mod providers;
 mod queue;
 mod scheduled;
+mod subagent_strip;
 mod subagents;
 mod timeline;
 mod tools;
@@ -111,6 +113,9 @@ impl AgentPanelView {
         {
             root = root.child(self.render_scheduled_prompt_strip(session, cx));
         }
+        if let Some(subagents) = subagent_strip::render_active_subagents_strip(session, cx) {
+            root = root.child(subagents);
+        }
         if let Some(background) = self.render_background_work_strip(session, cx) {
             root = root.child(background);
         }
@@ -200,7 +205,8 @@ impl AgentPanelView {
                             session.state.mcp_changed,
                         )
                         .map(|label| div().text_xs().text_color(muted).child(label)),
-                    ),
+                    )
+                    .children(self.render_delegation_switch(session, cx)),
             )
             .child(self.render_session_account_control(session))
     }

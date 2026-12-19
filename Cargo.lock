@@ -2064,7 +2064,7 @@ dependencies = [
 
 [[package]]
 name = "creso-hex-editor"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "creso-core",
  "creso-extension-api",

@@ -70,7 +70,10 @@ pub(crate) fn attach(
 ) -> SessionMcp {
     let attached = project_attached(project, cx);
     spec.mcp_servers = attached.iter().map(|item| item.server.clone()).collect();
-    let builtin = crate::creso_mcp::attach_builtin(spec, project, run_cwd, chat_id, cx);
+    let access = crate::creso_mcp::attach_builtin(spec, project, run_cwd, chat_id, cx);
+    // The fingerprint follows the read-only tools only: a chat's own delegation switch is no
+    // server change to report.
+    let builtin = access.inspect;
     SessionMcp {
         // Keep the built-in CresoEdit server silent in the chat header; show only external servers.
         labels: attached.iter().map(|item| item.label.clone()).collect(),
@@ -79,7 +82,8 @@ pub(crate) fn attach(
             .map(|item| (item.server.key.clone(), item.label.clone()))
             .collect(),
         fingerprint: fingerprint_with_builtin(&attached, builtin),
-        builtin_attached: builtin,
+        builtin_attached: !access.is_empty(),
+        delegate_wanted: crate::creso_mcp::delegation_wanted(project, chat_id, cx),
     }
 }
 

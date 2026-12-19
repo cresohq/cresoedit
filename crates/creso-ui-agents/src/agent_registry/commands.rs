@@ -26,6 +26,7 @@ use crate::model_catalog::ModelCatalog;
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 
 mod handoff_files;
+mod turn_control;
 
 /// Synthetic follow-up after the user accepts a Cursor plan.
 pub(super) const PLAN_CONTINUE_PROMPT: &str = "The plan was approved. Continue executing it now toward completing the user's original request.";
@@ -247,6 +248,7 @@ impl AgentRegistry {
         SharedCliState::ensure_detected(cx);
 
         let canonical_cwd = normalize_workspace_path(cwd);
+        Self::close_if_delegation_changed(&canonical_cwd, local_id, cx);
         let profiles = cx.global::<SharedAgentProfiles>().config.clone();
         Self::leave_vanished_ollama_profile(&canonical_cwd, local_id, &profiles, cx);
         let Some(info) = Self::dormant_connect_info(&canonical_cwd, local_id, &profiles, cx) else {
@@ -370,6 +372,7 @@ impl AgentRegistry {
             } else {
                 prompt.to_owned()
             };
+            let wire_prompt = s.background.prompt_with_cancelled_note(wire_prompt);
             if let Some(target) = &s.target {
                 target.map_attachments(&canonical_cwd, &mut wire_attachments);
             }
@@ -381,6 +384,7 @@ impl AgentRegistry {
             }
             let cleared_usage_limit = s.usage_limit_continue.take().is_some();
             s.needs_history_handoff = false;
+            s.background.forget_cancelled_note();
             s.push_message(
                 ChatMessageRole::User,
                 prompt.to_owned(),
@@ -406,56 +410,6 @@ impl AgentRegistry {
         Self::pin_windows_timeline_to_bottom(&canonical_cwd, &chat_id, cx);
         Self::notify_workspace_windows(&canonical_cwd, cx);
         true
-    }
-
-    /// Cancels the active turn on `local_id`, or cancels a waiting usage-limit continue.
-    ///
-    /// # Errors
-    /// Returns an error if the agent hub cannot deliver the cancellation.
-    pub fn cancel_turn(
-        cwd: &Path,
-        local_id: LocalSessionId,
-        cx: &mut App,
-    ) -> Result<(), creso_agents::AgentError> {
-        if !cx.has_global::<Self>() {
-            return Ok(());
-        }
-        let canonical_cwd = normalize_workspace_path(cwd);
-        if Self::cancel_usage_limit_continue_if_idle(&canonical_cwd, local_id, cx) {
-            return Ok(());
-        }
-        let res = cx.global::<Self>().hub.cancel_turn(local_id);
-        Self::notify_workspace_windows(&canonical_cwd, cx);
-        res
-    }
-
-    /// Answers a pending permission prompt on `local_id`.
-    ///
-    /// # Errors
-    /// Returns an error if the agent hub cannot deliver the response.
-    pub fn respond_permission(
-        cwd: &Path,
-        local_id: LocalSessionId,
-        request_id: String,
-        option_id: String,
-        cx: &mut App,
-    ) -> Result<(), creso_agents::AgentError> {
-        if !cx.has_global::<Self>() {
-            return Ok(());
-        }
-        let canonical_cwd = normalize_workspace_path(cwd);
-        let res = cx.update_global::<Self, _>(|reg, _| {
-            if !reg.answer_archive_permission(local_id, &request_id)
-                && let Some(rt) = reg.workspaces.get_mut(&canonical_cwd)
-                && let Some(s) = rt.session_mut(local_id)
-            {
-                s.pending_permission = None;
-                s.run_state = AgentRunState::Working;
-            }
-            reg.hub.respond_permission(local_id, request_id, option_id)
-        });
-        Self::notify_workspace_windows(&canonical_cwd, cx);
-        res
     }
 
     /// Accepts or rejects a pending Cursor plan (`cursor/create_plan`).

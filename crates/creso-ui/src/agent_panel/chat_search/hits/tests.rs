@@ -74,9 +74,11 @@ fn archive(titles: &[&str]) -> Vec<ArchivedChat> {
             usage: creso_agents::UsageSnapshot::default(),
             archived: true,
             needs_history_handoff: false,
+            cancelled_wakeup_secs: None,
             queue: creso_agents::StoredPromptQueue::default(),
             updated_at_secs: 0,
             opened_at_ms: 0,
+            delegation: creso_agents::ChatDelegation::Off,
         });
     }
     store.archived_chats().to_vec()

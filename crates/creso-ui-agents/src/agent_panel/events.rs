@@ -32,6 +32,8 @@ pub enum Effect {
     AccountUpdated,
     /// The agent started a turn on its own.
     TurnStarted,
+    /// The agent started the turn of a wake-up the user cancelled: stop it.
+    StopCancelledWakeup,
     /// Background tasks or the scheduled wake-up changed.
     BackgroundChanged,
     TurnCompleted {
@@ -271,7 +273,11 @@ fn reduce_permission(
     mode: ApprovalMode,
     fallback_cwd: Option<&Path>,
 ) -> Effect {
-    if session.as_deref().is_some_and(|session| session.ephemeral) {
+    // A delegated subagent's prompts are shown in the chat that delegated to it.
+    if session
+        .as_deref()
+        .is_some_and(|session| session.ephemeral && session.delegation.child.is_none())
+    {
         // A hidden oneshot session (commit message, inline edit) answers from its prompt
         // alone, and nobody could see its approval prompt: refuse every tool.
         return match pick_reject_option(&request) {

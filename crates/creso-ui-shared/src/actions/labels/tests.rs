@@ -1,10 +1,12 @@
 use std::collections::BTreeMap;
 
-use super::render_template;
+use creso_core::KeymapPreset;
+
+use super::{Labels, render_template};
 use crate::actions::style::KeyStyle;
 
 fn render(template: &str, style: KeyStyle) -> String {
-    render_template(template, style, &BTreeMap::new())
+    render_template(template, style, KeymapPreset::Default, &BTreeMap::new())
 }
 
 #[test]
@@ -61,11 +63,16 @@ fn overrides_replace_the_default_label() {
     );
     let template = "Press {toggle_sidebar} to show or hide the sidebar";
     assert_eq!(
-        render_template(template, KeyStyle::Mac, &overrides),
+        render_template(template, KeyStyle::Mac, KeymapPreset::Default, &overrides),
         "Press ⌘⌥B to show or hide the sidebar"
     );
     assert_eq!(
-        render_template(template, KeyStyle::LinuxCtrl, &overrides),
+        render_template(
+            template,
+            KeyStyle::LinuxCtrl,
+            KeymapPreset::Default,
+            &overrides
+        ),
         "Press Ctrl+Alt+B to show or hide the sidebar"
     );
 }
@@ -78,6 +85,7 @@ fn unbound_shortcuts_leave_no_empty_parentheses() {
         render_template(
             "Hide Agent Dock ({toggle_agent_dock})",
             KeyStyle::Mac,
+            KeymapPreset::Default,
             &overrides
         ),
         "Hide Agent Dock"
@@ -86,6 +94,7 @@ fn unbound_shortcuts_leave_no_empty_parentheses() {
         render_template(
             "Dock: {toggle_agent_dock} or {toggle_agent_fullscreen}.",
             KeyStyle::Mac,
+            KeymapPreset::Default,
             &overrides
         ),
         "Dock: Unbound or ⌘I."
@@ -99,4 +108,50 @@ fn text_without_placeholders_is_unchanged() {
     for text in ["", "Plain text", "Unclosed {brace stays", "a } b"] {
         assert_eq!(render(text, KeyStyle::LinuxCtrl), text);
     }
+}
+
+#[test]
+fn the_preset_picks_the_default_label() {
+    let template = "Press {toggle_sidebar} to show or hide the sidebar";
+    let overrides = BTreeMap::new();
+    assert_eq!(
+        render_template(
+            template,
+            KeyStyle::LinuxCtrl,
+            KeymapPreset::Default,
+            &overrides
+        ),
+        "Press Ctrl+B to show or hide the sidebar"
+    );
+    assert_eq!(
+        render_template(
+            template,
+            KeyStyle::LinuxCtrl,
+            KeymapPreset::Emacs,
+            &overrides
+        ),
+        "Press Ctrl+X D to show or hide the sidebar"
+    );
+}
+
+/// Regression for #358: with the same template, overrides, and style, a change of the preset
+/// alone must not return the text cached for the other preset.
+#[test]
+fn cached_labels_follow_a_change_of_preset_in_both_directions() {
+    let template = "{toggle_sidebar} Sidebar";
+    let mut labels = Labels::default();
+    let style = KeyStyle::LinuxCtrl;
+    let default_text = labels.text(template, style, KeymapPreset::Default);
+    assert_eq!(default_text.as_ref(), "Ctrl+B Sidebar");
+    let emacs_text = labels.text(template, style, KeymapPreset::Emacs);
+    assert_eq!(emacs_text.as_ref(), "Ctrl+X D Sidebar");
+    assert_eq!(
+        labels.text(template, style, KeymapPreset::Default),
+        default_text
+    );
+    // Unchanged style and preset keep using the cache.
+    assert_eq!(
+        labels.text(template, style, KeymapPreset::Default),
+        default_text
+    );
 }

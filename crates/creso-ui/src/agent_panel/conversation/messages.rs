@@ -15,7 +15,9 @@ use crate::agent_panel::inline_attachments::{
 };
 use crate::selectable_markdown::{selectable_markdown_state_view, selectable_markdown_view};
 use crate::workspace::CresoWorkspace;
-use creso_agents::{ChatMessage, ChatMessageRole, ContextAttachment, PlanDecision, QueuedPrompt};
+use creso_agents::{
+    ChatMessage, ChatMessageRole, ContextAttachment, PlanDecision, QueuedPrompt, split_tool_calls,
+};
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::{
     ActiveTheme, Disableable, Icon, Sizable,
@@ -126,7 +128,13 @@ impl AgentPanelView {
         }
 
         if !msg.tool_calls.is_empty() {
-            card = card.child(self.render_tool_calls_group(session, msg, cx));
+            let split = split_tool_calls(&msg.tool_calls);
+            if !split.calls.is_empty() {
+                card = card.child(self.render_tool_calls_group(session, msg_id, &split.calls, cx));
+            }
+            for block in &split.subagents {
+                card = card.child(self.render_subagent_block(session, msg_id, block, cx));
+            }
         }
 
         if let Some(plan) = &msg.plan

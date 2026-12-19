@@ -99,3 +99,14 @@ fn an_unrepresentable_character_stops_the_save_and_keeps_the_file() -> Result<()
     assert_eq!(fs::read(&path)?, b"\xFF\xFEc\0a\0f\0\xE9\0\r\0\n\0");
     Ok(())
 }
+
+#[test]
+fn snapshots_compare_by_text() {
+    let one = DocumentTextSnapshot::from_normalized("fn main() {}\n");
+    assert_eq!(one, one.clone());
+    assert_eq!(one, DocumentTextSnapshot::from_normalized("fn main() {}\n"));
+    assert_ne!(
+        one,
+        DocumentTextSnapshot::from_normalized("fn main() { }\n")
+    );
+}

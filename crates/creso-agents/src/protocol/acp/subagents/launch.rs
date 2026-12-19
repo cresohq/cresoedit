@@ -64,6 +64,7 @@ pub(super) fn launch_info(update: &Value) -> SubagentInfo {
         prompt,
         answer,
         state: None,
+        agent: None,
     }
 }
 

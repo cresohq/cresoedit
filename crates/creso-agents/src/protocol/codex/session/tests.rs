@@ -139,6 +139,7 @@ fn threads_add_mcp_servers_except_oneshot_ones() {
         command: String::from("/bin/notes"),
         args: Vec::new(),
         env: vec![(String::from("TOKEN"), String::from("t"))],
+        tool_timeout_secs: None,
     }];
     let thread = codex_thread_start_params(&cwd, false, false, &servers);
     assert_eq!(

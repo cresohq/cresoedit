@@ -332,6 +332,9 @@ impl CresoWorkspace {
         ) {
             return;
         }
+        if super::formatting::cancel_formatter_install(self, cx) {
+            return;
+        }
         self.cancel_theme_preview(window, cx);
         super::formatting::remember_formatter_install_choice(self, cx);
         let was_inline_rename = self

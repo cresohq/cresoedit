@@ -26,6 +26,7 @@
 //!
 //! Use [`serve()`] from the extension's `main` to handle this exchange.
 
+mod encoded;
 mod serve;
 #[cfg(test)]
 mod tests;
@@ -35,6 +36,7 @@ use serde_json::Value;
 
 use crate::settings::Settings;
 
+pub use encoded::Encoded;
 pub use serve::{Context, Incoming, Notifier, Reply, Service, serve, serve_io};
 
 /// Session protocol version. The host and the extension must agree exactly.

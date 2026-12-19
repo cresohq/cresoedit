@@ -119,8 +119,17 @@ impl GitRepo {
     ///
     /// Returns [`GitError`] if `git rev-list` fails.
     pub fn commits_ahead_of(&self, upstream: &str) -> Result<u64, GitError> {
-        let range = format!("{upstream}..HEAD");
-        let out = self.run_git(&["rev-list", "--count", range.as_str()])?;
+        self.commits_ahead("HEAD", upstream)
+    }
+
+    /// Number of commits on `rev` (a branch or commit) that are not on `upstream`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`GitError`] if `git rev-list` fails (for example when `rev` does not exist).
+    pub fn commits_ahead(&self, rev: &str, upstream: &str) -> Result<u64, GitError> {
+        let range = format!("{upstream}..{rev}");
+        let out = self.run_git(&["rev-list", "--count", range.as_str(), "--"])?;
         Ok(String::from_utf8_lossy(&out).trim().parse().unwrap_or(0))
     }
 

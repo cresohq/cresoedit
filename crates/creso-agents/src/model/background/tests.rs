@@ -179,3 +179,125 @@ fn label_names_type_and_command() {
     assert_eq!(labelled("workflow", "deploy").label(), "Workflow · deploy");
     assert_eq!(labelled("subagent", "review").label(), "Subagent · review");
 }
+
+#[test]
+fn user_cancel_ends_the_wakeup_and_tells_the_agent_once() {
+    let mut work = BackgroundWork::default();
+    let now = epoch(1_000);
+    assert!(!work.cancel_wakeup(now));
+    work.apply_wakeup(WakeupChange::Scheduled(ScheduledWakeup::after(
+        now,
+        600,
+        String::from("check CI"),
+    )));
+
+    assert!(work.cancel_wakeup(now));
+    assert!(work.wakeup(now).is_none());
+    assert!(!work.keeps_alive(now));
+    assert!(work.is_empty());
+    assert!(!work.cancel_wakeup(now));
+
+    // Parking the CLI keeps the note: the saved conversation still counts on the wake-up.
+    work.clear();
+    assert_eq!(work.cancelled_note(), Some(WAKEUP_CANCELLED_NOTE));
+    assert_eq!(
+        work.prompt_with_cancelled_note(String::from("go on")),
+        format!("{WAKEUP_CANCELLED_NOTE}\n\ngo on")
+    );
+    work.forget_cancelled_note();
+    assert_eq!(work.cancelled_note(), None);
+    assert_eq!(
+        work.prompt_with_cancelled_note(String::from("go on")),
+        "go on"
+    );
+}
+
+#[test]
+fn an_expired_wakeup_cannot_be_cancelled() {
+    let mut work = BackgroundWork::default();
+    work.apply_wakeup(WakeupChange::Scheduled(ScheduledWakeup::after(
+        epoch(0),
+        60,
+        String::new(),
+    )));
+    let late = epoch(60) + WAKEUP_GRACE;
+    assert!(!work.cancel_wakeup(late));
+    assert_eq!(work.cancelled_note(), None);
+}
+
+#[test]
+fn cancelled_wakeup_that_fires_anyway_is_reported_once() {
+    let mut work = BackgroundWork::default();
+    work.apply_task(task("t1", BackgroundTaskState::Running));
+    work.apply_wakeup(WakeupChange::Scheduled(ScheduledWakeup::after(
+        epoch(0),
+        600,
+        String::new(),
+    )));
+    assert!(work.cancel_wakeup(epoch(10)));
+    // The task still keeps the CLI alive, so its timer can still fire.
+    assert!(work.keeps_alive(epoch(10)));
+
+    let finished = AutonomousTurnCause::TaskFinished(String::from("done"));
+    assert!(!work.cancelled_wakeup_fired(&finished, epoch(600)));
+    assert!(!work.cancelled_wakeup_fired(&AutonomousTurnCause::ScheduledWakeup, epoch(100)));
+    assert!(work.cancelled_wakeup_fired(&AutonomousTurnCause::ScheduledWakeup, epoch(600)));
+    // The same turn naming its cause again, or a later one, is not stopped twice.
+    assert!(!work.cancelled_wakeup_fired(&AutonomousTurnCause::ScheduledWakeup, epoch(601)));
+    assert!(!work.cancelled_wakeup_fired(&AutonomousTurnCause::Unknown, epoch(900)));
+    // The agent still hears about it with the next prompt.
+    assert!(work.cancelled_note().is_some());
+}
+
+#[test]
+fn agent_decision_about_its_wakeup_drops_the_cancel_note() {
+    let mut work = BackgroundWork::default();
+    work.apply_wakeup(WakeupChange::Scheduled(ScheduledWakeup::after(
+        epoch(0),
+        600,
+        String::new(),
+    )));
+    assert!(work.cancel_wakeup(epoch(0)));
+    work.apply_wakeup(WakeupChange::Scheduled(ScheduledWakeup::after(
+        epoch(5),
+        300,
+        String::new(),
+    )));
+    assert_eq!(work.cancelled_note(), None);
+    assert!(!work.cancelled_wakeup_fired(&AutonomousTurnCause::ScheduledWakeup, epoch(600)));
+    assert!(work.wakeup(epoch(5)).is_some());
+}
+
+#[test]
+fn telling_the_agent_keeps_stopping_a_wakeup_its_cli_can_still_fire() {
+    let mut work = BackgroundWork::default();
+    work.apply_task(task("t1", BackgroundTaskState::Running));
+    work.apply_wakeup(WakeupChange::Scheduled(ScheduledWakeup::after(
+        epoch(0),
+        600,
+        String::new(),
+    )));
+    assert!(work.cancel_wakeup(epoch(10)));
+    work.forget_cancelled_note();
+    assert_eq!(work.cancelled_note(), None);
+    assert!(work.cancelled_wakeup_fired(&AutonomousTurnCause::ScheduledWakeup, epoch(600)));
+    assert_eq!(
+        work,
+        BackgroundWork {
+            tasks: work.tasks.clone(),
+            wakeup: None,
+            cancelled: None,
+        }
+    );
+}
+
+#[test]
+fn a_restored_note_is_told_but_stops_nothing() {
+    assert_eq!(BackgroundWork::restored(None), BackgroundWork::default());
+    let mut work = BackgroundWork::restored(Some(600));
+    assert_eq!(work.cancelled_note_secs(), Some(600));
+    assert!(work.cancelled_note().is_some());
+    assert!(!work.cancelled_wakeup_fired(&AutonomousTurnCause::ScheduledWakeup, epoch(600)));
+    work.forget_cancelled_note();
+    assert_eq!(work, BackgroundWork::default());
+}

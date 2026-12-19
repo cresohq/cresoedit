@@ -103,6 +103,18 @@ Then set **Network access** to **Localhost Only** and **Public URL** to `https:/
 
 ---
 
+## Several open CresoEdit windows
+
+When more than one CresoEdit process (two editor instances, or the editor and the standalone CLI) has the Remote Companion on for the same port, exactly one of them serves it. The others show **Served by another CresoEdit window** in **Settings → Remote** and stand by; pair and revoke devices in the window that serves.
+
+When the serving process quits, crashes, or turns Remote off, one of the waiting processes takes the port over within about a second. Paired devices are shared, so the phone keeps working: the web app reconnects on its own.
+
+How it works: the serving process holds an OS lock file per port (`server-<port>.lock` in the `remote` folder next to `remote-devices.json`, `~/.local/state/cresoedit/remote` on Linux) and a small local socket next to it. Only processes that share the same paired devices hand the port over to each other. Waiting processes block on that socket in one background thread, with no polling and no timers; the OS wakes them when the serving process goes away. Turning Remote off in a waiting process ends its wait at once.
+
+If a program that is not CresoEdit uses the port, Settings → Remote shows the port-in-use error as before. While Remote stays on, CresoEdit tries the port again every 5 minutes, so it comes online once the port is free; **Retry** tries at once.
+
+---
+
 ## API: which channel carries what
 
 The web app talks to CresoEdit over two channels under `/api/v1`. Each command exists on exactly one of them.

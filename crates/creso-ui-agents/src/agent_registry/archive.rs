@@ -102,6 +102,8 @@ impl AgentRegistry {
             }
             titles
         });
+        // Subagents of a closed chat have nobody left to answer.
+        Self::cancel_orphaned_delegations(&canonical_cwd, cx);
         Self::reschedule_usage_limit_timer(cx);
         Self::evict_if_unused(&canonical_cwd, cx);
         Self::notify_archive_changed(&canonical_cwd, cx);

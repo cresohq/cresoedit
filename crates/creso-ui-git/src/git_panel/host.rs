@@ -59,6 +59,7 @@ pub enum GitPanelAction<'a> {
     ToggleRebaseWhenSync,
     ToggleEnableSmartCommit,
     ToggleConfirmSync,
+    ToggleAllowForcePush,
     CancelDiscard(&'a Path),
     ShowSection(&'a Path, GitPanelSection),
 }

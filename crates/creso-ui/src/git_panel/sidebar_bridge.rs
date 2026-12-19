@@ -11,10 +11,10 @@ use creso_ui_git::git_panel::host::GitPanelAction::{
     OpenCreateBranchFromPicker, OpenGitChangesContextMenu, OpenGitFileInEditor, OpenMergePicker,
     RefreshGit, ReorderGitRepoSection, RequestDiscardRow, RevealFolderInExplorer, RunGitRemote,
     ShowSection, StageAll, StagePaths, StashApply, StashPop, StashPush, StashPushOptions,
-    ToggleAutoStash, ToggleConfirmSync, ToggleEnableSmartCommit, ToggleGitRepoCollapsed,
-    ToggleGitStashesCollapsed, ToggleGitSubmodulesCollapsed, ToggleInlineBlame,
-    ToggleRebaseWhenSync, ToggleStageRow, TriggerGitPull, TriggerGitSync, UndoLastCommit,
-    UnstageAll,
+    ToggleAllowForcePush, ToggleAutoStash, ToggleConfirmSync, ToggleEnableSmartCommit,
+    ToggleGitRepoCollapsed, ToggleGitStashesCollapsed, ToggleGitSubmodulesCollapsed,
+    ToggleInlineBlame, ToggleRebaseWhenSync, ToggleStageRow, TriggerGitPull, TriggerGitSync,
+    UndoLastCommit, UnstageAll,
 };
 use creso_ui_git::git_panel::host::{GitPanelAction, GitPanelHost};
 
@@ -104,6 +104,7 @@ fn dispatch_action(
         ToggleRebaseWhenSync => toggle_setting(ws, cx, |git| &mut git.rebase_when_sync),
         ToggleEnableSmartCommit => toggle_setting(ws, cx, |git| &mut git.enable_smart_commit),
         ToggleConfirmSync => toggle_setting(ws, cx, |git| &mut git.confirm_sync),
+        ToggleAllowForcePush => toggle_setting(ws, cx, |git| &mut git.allow_force_push),
         CancelDiscard(root) => {
             ws.set_pending_discard_for_root(root, None);
             cx.notify();

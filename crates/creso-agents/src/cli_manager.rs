@@ -143,6 +143,8 @@ mod binary_identity;
 mod claude_install;
 #[cfg(test)]
 mod detection_tests;
+mod download_verify;
+mod install_preview;
 mod login_input;
 mod pi_install;
 mod probe;
@@ -153,7 +155,10 @@ use claude_install::is_direct_claude_cli;
 use probe::{run_probe_command, run_probe_with_exit};
 use update_check::enrich_update_availability;
 
+pub use claude_install::release::{CLAUDE_ACP_RELEASE_PAGE, CLAUDE_ACP_VERSION};
+pub(crate) use claude_install::release::{claude_acp_release_page, claude_acp_version};
 pub use claude_install::{CLAUDE_CLI_DETECTED_DETAIL, find_standalone_claude_cli};
+pub use install_preview::{InstallPreview, install_preview};
 pub use login_input::AccountLogin;
 pub use pi_install::{PI_CLI_DETECTED_DETAIL, find_standalone_pi_cli};
 pub(crate) use update_command::infer_install_method;

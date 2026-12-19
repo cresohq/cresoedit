@@ -87,12 +87,12 @@ pub(in crate::agent_panel::conversation) fn mcp_arguments_display(arguments: &st
 }
 
 /// The tool every call of a group goes to, when they all call the same MCP tool.
-pub(in crate::agent_panel::conversation) fn shared_mcp_tool(
-    calls: &[ToolCallInfo],
-) -> Option<&McpCall> {
-    let first = calls.first()?.mcp.as_ref()?;
+pub(in crate::agent_panel::conversation) fn shared_mcp_tool<'a>(
+    calls: impl IntoIterator<Item = &'a ToolCallInfo>,
+) -> Option<&'a McpCall> {
+    let mut calls = calls.into_iter();
+    let first = calls.next()?.mcp.as_ref()?;
     calls
-        .iter()
         .all(|call| {
             call.mcp
                 .as_ref()

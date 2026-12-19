@@ -12,12 +12,18 @@ use crate::agent_panel::state::AgentSessionState;
 /// The agent started a turn on its own: show why and put the chat in the working state.
 ///
 /// Sent again with a more precise cause while the turn runs; that only updates the notice.
+/// A turn of a wake-up the user cancelled is stopped ([`Effect::StopCancelledWakeup`]), unless
+/// a prompt of the user's still runs.
 pub(super) fn apply_autonomous_turn(
     session: &mut AgentSessionState,
     cause: &AutonomousTurnCause,
     now: Instant,
 ) -> Effect {
-    session.background.turn_started(cause, SystemTime::now());
+    let wall_now = SystemTime::now();
+    session.background.turn_started(cause, wall_now);
+    // Stopping now would cancel a prompt of the user's that still runs.
+    let user_turn = session.autonomous_notice.is_none() && session.run_state.is_busy();
+    let stop = !user_turn && session.background.cancelled_wakeup_fired(cause, wall_now);
     let notice = cause.notice();
     if let Some(id) = session.autonomous_notice {
         if let Some(message) = session.messages.iter_mut().rfind(|m| m.id == id)
@@ -25,7 +31,11 @@ pub(super) fn apply_autonomous_turn(
         {
             Arc::make_mut(message).text = notice;
         }
-        return Effect::BackgroundChanged;
+        return if stop {
+            Effect::StopCancelledWakeup
+        } else {
+            Effect::BackgroundChanged
+        };
     }
     // Close a message an earlier turn left open, so this turn streams into its own reply.
     if let Some(last) = session.messages.last_mut().filter(|last| last.is_streaming) {
@@ -40,7 +50,11 @@ pub(super) fn apply_autonomous_turn(
     session.turn_started_at = Some(now);
     session.last_turn_duration = None;
     session.last_error = None;
-    Effect::TurnStarted
+    if stop {
+        Effect::StopCancelledWakeup
+    } else {
+        Effect::TurnStarted
+    }
 }
 
 /// Content arrived with no turn open, for example the agent's note that a background task the

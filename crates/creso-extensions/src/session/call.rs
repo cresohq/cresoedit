@@ -5,7 +5,9 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
 use creso_extension_api::session::HostMessage;
+use serde::de::DeserializeOwned;
 use serde_json::Value;
+use serde_json::value::RawValue;
 
 use super::pending::Outcome;
 use super::{Prompt, Shared, prompts};
@@ -42,7 +44,20 @@ impl PendingCall {
     /// [`ExtensionError::Timeout`] after the deadline (the extension is told to cancel),
     /// [`ExtensionError::Provider`] for an error answer, [`ExtensionError::Cancelled`] when the
     /// extension cancelled, and the session's end reason when it stopped.
-    pub fn wait(mut self) -> Result<Value, ExtensionError> {
+    pub fn wait(self) -> Result<Value, ExtensionError> {
+        self.wait_as()
+    }
+
+    /// Like [`Self::wait`], but parses the answer straight into `T`, which is much cheaper for
+    /// large answers than going through a [`Value`].
+    ///
+    /// # Errors
+    /// See [`Self::wait`], and an invalid answer when it does not match `T`.
+    pub fn wait_as<T: DeserializeOwned>(self) -> Result<T, ExtensionError> {
+        parse(&self.wait_raw()?)
+    }
+
+    fn wait_raw(mut self) -> Outcome {
         let remaining = self.deadline.saturating_duration_since(Instant::now());
         match self.answer.recv_timeout(remaining) {
             Ok(outcome) => {
@@ -67,11 +82,15 @@ impl PendingCall {
     ///
     /// # Errors
     /// See [`Self::wait`]; [`ExtensionError::Cancelled`] when `keep_waiting` gave up.
-    pub fn wait_while(mut self, keep_waiting: impl Fn() -> bool) -> Result<Value, ExtensionError> {
+    pub fn wait_while(self, keep_waiting: impl Fn() -> bool) -> Result<Value, ExtensionError> {
+        parse(&self.wait_raw_while(keep_waiting)?)
+    }
+
+    fn wait_raw_while(mut self, keep_waiting: impl Fn() -> bool) -> Outcome {
         loop {
             let remaining = self.deadline.saturating_duration_since(Instant::now());
             if remaining.is_zero() {
-                return self.wait();
+                return self.wait_raw();
             }
             match self.answer.recv_timeout(remaining.min(POLL_INTERVAL)) {
                 Ok(outcome) => {
@@ -93,6 +112,10 @@ impl PendingCall {
 
     /// Stops waiting and tells the extension to cancel the request.
     pub fn cancel(self) {}
+}
+
+fn parse<T: DeserializeOwned>(answer: &RawValue) -> Result<T, ExtensionError> {
+    serde_json::from_str(answer.get()).map_err(ExtensionError::Protocol)
 }
 
 impl Drop for PendingCall {

@@ -192,11 +192,29 @@ impl AutonomousTurnCause {
     }
 }
 
+/// Told to the agent with the next prompt after the user cancelled its wake-up.
+const WAKEUP_CANCELLED_NOTE: &str = "(Note from CresoEdit: the user cancelled the wake-up you scheduled with ScheduleWakeup. It will not fire, so do not wait for it.)";
+
+/// A wake-up the user cancelled while the agent still counts on it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct CancelledWakeup {
+    /// When it was due.
+    at: SystemTime,
+    /// Its turn started anyway (the CLI kept running for other work) and was stopped, or no
+    /// CLI that could still fire it is left.
+    fired: bool,
+    /// The agent got the note (a prompt went out after the cancel).
+    noted: bool,
+}
+
 /// Pending work of one live chat. Decides whether its CLI process may be parked.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct BackgroundWork {
     tasks: Vec<BackgroundTask>,
     wakeup: Option<ScheduledWakeup>,
+    /// Kept until the agent is told (next prompt) and the CLI can no longer fire it, or until
+    /// the agent sets or cancels a wake-up itself.
+    cancelled: Option<CancelledWakeup>,
 }
 
 impl BackgroundWork {
@@ -248,7 +266,11 @@ impl BackgroundWork {
     }
 
     /// Applies a scheduled or cancelled wake-up. Returns `true` when anything changed.
+    ///
+    /// The agent decided about its wake-up itself, so a cancellation by the user no longer
+    /// needs telling.
     pub fn apply_wakeup(&mut self, change: WakeupChange) -> bool {
+        self.cancelled = None;
         let next = match change {
             WakeupChange::Scheduled(wakeup) => Some(wakeup),
             WakeupChange::Cancelled => None,
@@ -261,34 +283,139 @@ impl BackgroundWork {
     /// The agent started a turn on its own. A fired wake-up (one that is due) is no longer
     /// pending. Returns `true` when anything changed.
     pub fn turn_started(&mut self, cause: &AutonomousTurnCause, now: SystemTime) -> bool {
-        let due_within = |window: Duration| {
-            self.wakeup.as_ref().is_some_and(|wakeup| {
-                now.checked_add(window)
-                    .is_none_or(|limit| limit > wakeup.at)
-            })
-        };
-        let fired = match cause {
-            // A wake-up the agent sets in this turn is at least the minimum delay away, so it
-            // stays pending even when the cause arrives after it.
-            AutonomousTurnCause::ScheduledWakeup => {
-                due_within(Duration::from_secs(WAKEUP_DELAY_RANGE.0))
-            }
-            // An older CLI does not name the cause: a due wake-up is the likely one.
-            AutonomousTurnCause::Unknown => due_within(WAKEUP_EARLY_TOLERANCE),
-            AutonomousTurnCause::ScheduledTask | AutonomousTurnCause::TaskFinished(_) => false,
-        };
+        let fired = self
+            .wakeup
+            .as_ref()
+            .is_some_and(|wakeup| fired_by(wakeup.at, cause, now));
         if fired {
             self.wakeup = None;
         }
         fired
     }
 
+    /// The user cancelled the pending wake-up: it no longer keeps the CLI process alive, and the
+    /// agent is told with the next prompt ([`Self::prompt_with_cancelled_note`]). Returns `false` when
+    /// no wake-up was pending at `now`.
+    pub fn cancel_wakeup(&mut self, now: SystemTime) -> bool {
+        let Some(wakeup) = self.wakeup.take_if(|wakeup| wakeup.is_pending(now)) else {
+            return false;
+        };
+        self.cancelled = Some(CancelledWakeup {
+            at: wakeup.at,
+            fired: false,
+            noted: false,
+        });
+        true
+    }
+
+    /// Whether a turn the agent started is the wake-up the user cancelled. The CLI still fires it
+    /// when it kept running for other background work, so the caller stops that turn. Answers
+    /// `true` once per cancelled wake-up.
+    pub fn cancelled_wakeup_fired(&mut self, cause: &AutonomousTurnCause, now: SystemTime) -> bool {
+        let Some(cancelled) = self.cancelled.as_mut().filter(|cancelled| !cancelled.fired) else {
+            return false;
+        };
+        cancelled.fired = fired_by(cancelled.at, cause, now);
+        let fired = cancelled.fired;
+        self.drop_settled_cancel();
+        fired
+    }
+
+    /// The note that tells the agent its wake-up was cancelled, while it still has to hear it.
+    #[must_use]
+    pub const fn cancelled_note(&self) -> Option<&'static str> {
+        match self.cancelled {
+            Some(CancelledWakeup { noted: false, .. }) => Some(WAKEUP_CANCELLED_NOTE),
+            _ => None,
+        }
+    }
+
+    /// `prompt` with the [`Self::cancelled_note`] in front, when there is one.
+    #[must_use]
+    pub fn prompt_with_cancelled_note(&self, prompt: String) -> String {
+        match self.cancelled_note() {
+            Some(note) => format!("{note}\n\n{prompt}"),
+            None => prompt,
+        }
+    }
+
+    /// The agent got the note (its prompt went out). A CLI that still runs can still fire the
+    /// wake-up, so the record that stops its turn stays.
+    pub fn forget_cancelled_note(&mut self) {
+        if let Some(cancelled) = self.cancelled.as_mut() {
+            cancelled.noted = true;
+        }
+        self.drop_settled_cancel();
+    }
+
+    /// Work of a chat loaded from disk: no CLI runs for it, but a wake-up the user cancelled
+    /// (due at `cancelled_secs`, saved with the chat) is still told to the agent.
+    #[must_use]
+    pub fn restored(cancelled_secs: Option<u64>) -> Self {
+        Self {
+            cancelled: cancelled_secs.map(|secs| CancelledWakeup {
+                at: SystemTime::UNIX_EPOCH
+                    .checked_add(Duration::from_secs(secs))
+                    .unwrap_or(SystemTime::UNIX_EPOCH),
+                fired: true,
+                noted: false,
+            }),
+            ..Self::default()
+        }
+    }
+
+    /// When the cancelled wake-up was due (UNIX seconds), while the agent still has to hear
+    /// about it. Saved with the chat.
+    #[must_use]
+    pub fn cancelled_note_secs(&self) -> Option<u64> {
+        self.cancelled
+            .filter(|cancelled| !cancelled.noted)
+            .map(|cancelled| {
+                cancelled
+                    .at
+                    .duration_since(SystemTime::UNIX_EPOCH)
+                    .map_or(0, |since| since.as_secs())
+            })
+    }
+
+    /// Forgets the cancel record once the agent was told and nothing can fire it any more.
+    fn drop_settled_cancel(&mut self) {
+        if self
+            .cancelled
+            .is_some_and(|cancelled| cancelled.fired && cancelled.noted)
+        {
+            self.cancelled = None;
+        }
+    }
+
     /// Forgets all work, e.g. after the CLI process ended. Returns `true` when anything changed.
+    ///
+    /// A wake-up the user cancelled is still told to the agent: its saved conversation still
+    /// counts on it. No CLI is left to fire it.
     pub fn clear(&mut self) -> bool {
+        if let Some(cancelled) = self.cancelled.as_mut() {
+            cancelled.fired = true;
+        }
+        self.drop_settled_cancel();
         let changed = !self.is_empty();
         self.tasks.clear();
         self.wakeup = None;
         changed
+    }
+}
+
+/// Whether a turn with `cause` that starts at `now` is the wake-up due at `at`.
+fn fired_by(at: SystemTime, cause: &AutonomousTurnCause, now: SystemTime) -> bool {
+    let due_within = |window: Duration| now.checked_add(window).is_none_or(|limit| limit > at);
+    match cause {
+        // A wake-up the agent sets in this turn is at least the minimum delay away, so it
+        // stays pending even when the cause arrives after it.
+        AutonomousTurnCause::ScheduledWakeup => {
+            due_within(Duration::from_secs(WAKEUP_DELAY_RANGE.0))
+        }
+        // An older CLI does not name the cause: a due wake-up is the likely one.
+        AutonomousTurnCause::Unknown => due_within(WAKEUP_EARLY_TOLERANCE),
+        AutonomousTurnCause::ScheduledTask | AutonomousTurnCause::TaskFinished(_) => false,
     }
 }
 

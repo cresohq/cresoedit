@@ -11,7 +11,24 @@ Thanks for helping. Bug reports, focused fixes, and new language packs or extens
 
 ## Set up
 
-Install Xcode Command Line Tools, CMake, and `rustup`. The workspace pins its Rust toolchain in `rust-toolchain.toml`, so `rustup` picks the right version automatically.
+The workspace pins its Rust toolchain in `rust-toolchain.toml`, so `rustup` picks the right version automatically.
+
+**macOS:** install Xcode Command Line Tools, CMake, and `rustup`.
+
+**Linux:** install `rustup`, a C/C++ toolchain, Clang, CMake, and the development packages for ALSA, Wayland, X11 (xcb, xkbcommon), fontconfig, and FreeType. At run time CresoEdit also needs a Vulkan or OpenGL ES driver.
+
+```bash
+# Debian / Ubuntu
+sudo apt install build-essential clang cmake pkg-config \
+  libasound2-dev libfontconfig1-dev libfreetype-dev \
+  libwayland-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev
+
+# Arch
+sudo pacman -S --needed base-devel rustup clang cmake pkgconf alsa-lib wayland libxkbcommon \
+  libxkbcommon-x11 libxcb fontconfig freetype2 vulkan-icd-loader vulkan-headers
+```
+
+Then, on either system:
 
 ```bash
 git clone https://github.com/cresohq/cresoedit.git
@@ -26,17 +43,27 @@ cargo install --locked cargo-deny --version 0.22.2
 | --- | --- |
 | `creso-core` | Editor and domain logic without UI dependencies |
 | `creso-projects` | Projects, file-tree index, Quick Open search, file watcher |
-| `creso-git` | Git status, diffs, branches, stage/commit/push/pull, gutter markers |
+| `creso-git` | Git status, diffs, branches, stage/commit/push/pull, worktrees, gutter markers |
+| `creso-github` | GitHub through the `gh` CLI: pull requests, issues, Actions runs |
+| `creso-history` | Local file history |
+| `creso-pilot` | Creso Pilot and Routines without UI: queue, provider fallback, run state, storage |
 | `creso-terminal` | PTY sessions and VT100 emulation |
 | `creso-agents` | Agent hub, ACP/Codex protocols, chats, profiles, CLI manager |
 | `creso-extensions`, `creso-extension-api` | Extensions, signed catalog, editor API |
 | `creso-speech` | Whisper dictation |
 | `creso-remote` | Remote Companion server and embedded web app |
-| `creso-history` | Local file history |
-| `creso-ui` | Native GPU UI on GPUI (`gpui-kit`) |
+| `creso-media` | Video playback through the system `ffmpeg`/`ffprobe` |
+| `creso-ssh` | Remote projects over SSH |
+| `creso-update` | In-app updates for the Linux packages |
+| `creso-workbook` | Excel workbooks for the Tables extension |
+| `creso-ui` | Native GPU UI on GPUI (`gpui-kit`), window and workspace |
+| `creso-ui-shared` | Shared UI actions, presentation helpers, and UI state |
+| `creso-ui-agents`, `creso-ui-extensions`, `creso-ui-git`, `creso-ui-pilot`, `creso-ui-terminal` | Agent sessions, extension views, Git and GitHub views, Pilot and Routines, and the terminal panel |
 | `creso-app` | Thin binary entrypoint |
 
-Only `creso-ui` may depend on GPUI. Keep logic in library crates or in small, GPUI-free modules inside `creso-ui` so it can be unit-tested.
+The first-party extensions in `extensions/` are workspace members too; see the [extension guide](extensions/README.md).
+
+Only `creso-ui` and the `creso-ui-*` crates may depend on GPUI. Keep logic in library crates or in small, GPUI-free modules inside the UI crates so it can be unit-tested.
 
 ## Ground rules
 

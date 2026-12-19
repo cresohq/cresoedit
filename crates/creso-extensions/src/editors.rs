@@ -293,8 +293,7 @@ impl OpenDocument {
             handle: Some(self.handle.handle()),
             ..CallOptions::within(deadline)
         };
-        let answer = self.session.request(method, params, options)?;
-        Ok(serde_json::from_value(answer)?)
+        self.session.call(method, params, options)?.wait_as()
     }
 
     /// Rows `start..start + count` (fewer at the end). Blocking.

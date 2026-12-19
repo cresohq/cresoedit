@@ -3,10 +3,14 @@
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
-use creso_remote::{RemoteBridge, RemoteServerConfig, RemoteServerHandle, RemoteServerStatus};
+use creso_remote::{
+    Claim, HandoverPaths, RemoteBridge, RemoteServerConfig, RemoteServerHandle, RemoteServerStatus,
+    ServerLease, Standby, Waiter, bind_retry_delay, standby_retry_delay,
+};
 use gpui_kit::App;
-use tracing::warn;
+use tracing::{info, warn};
 
 /// Commands sent from the UI thread to the background remote-server lifecycle worker.
 pub(super) enum ServerLifecycleCmd {
@@ -26,13 +30,45 @@ pub(super) enum ServerLifecycleCmd {
 pub(super) enum ServerLifecycleEvent {
     /// A server for `generation` bound its socket and is ready for workspace sync and commands.
     Started { generation: u64 },
-    /// Starting the server for `generation` failed.
+    /// Another CresoEdit process serves the port; this one stands by for `generation`.
+    ///
+    /// `retry_after` is set when the serving process cannot be waited on, so the start is
+    /// retried on a timer instead.
+    Standby {
+        generation: u64,
+        config: RemoteServerConfig,
+        attempt: usize,
+        retry_after: Option<Duration>,
+    },
+    /// The process that served the port released it; start again to try to take it over.
+    /// Keeps `attempt`, so processes that hand a port in use around keep backing off.
+    Released {
+        generation: u64,
+        config: RemoteServerConfig,
+        attempt: usize,
+    },
+    /// Starting the server for `generation` failed; retry after `retry_after` if set.
     Failed {
         generation: u64,
         config: RemoteServerConfig,
         attempt: usize,
-        addr_in_use: bool,
+        retry_after: Option<Duration>,
     },
+}
+
+/// The server this process runs, with the lease that tells other processes the port is taken.
+struct Serving {
+    handle: RemoteServerHandle,
+    /// `None` when the hand-over files could not be used; the server then runs without them.
+    lease: Option<ServerLease>,
+}
+
+impl Serving {
+    /// Stops the server before releasing the lease, so a standby process finds the port free.
+    fn stop(self) {
+        self.handle.stop();
+        drop(self.lease);
+    }
 }
 
 /// Coalesced batch of queued [`ServerLifecycleCmd`]s waiting to execute after the current server
@@ -79,7 +115,8 @@ pub(super) fn spawn_lifecycle_worker(
 
     cx.background_executor()
         .spawn(async move {
-            let mut current: Option<RemoteServerHandle> = None;
+            let mut current: Option<Serving> = None;
+            let mut standby: Option<Standby> = None;
 
             while let Ok(first) = cmd_rx.recv().await {
                 let mut batch = LifecycleBatch::default();
@@ -88,8 +125,9 @@ pub(super) fn spawn_lifecycle_worker(
                     batch.ingest(next);
                 }
 
-                if let Some(handle) = current.take() {
-                    handle.stop();
+                drop(standby.take());
+                if let Some(serving) = current.take() {
+                    serving.stop();
                     let stale_cmds = bridge.command_receiver();
                     while stale_cmds.try_recv().is_ok() {}
                 }
@@ -105,38 +143,144 @@ pub(super) fn spawn_lifecycle_worker(
                     continue;
                 }
 
-                match RemoteServerHandle::start(&config, bridge.clone()) {
-                    Ok(handle) => {
-                        if latest_generation.load(Ordering::Acquire) != generation {
-                            handle.stop();
-                            continue;
-                        }
-                        current = Some(handle);
-                        let _ = event_tx.try_send(ServerLifecycleEvent::Started { generation });
-                    }
-                    Err(err) => {
-                        if latest_generation.load(Ordering::Acquire) != generation {
-                            continue;
-                        }
-                        warn!(?err, "Could not start remote companion server");
-                        bridge.set_server_status(RemoteServerStatus::Failed(err.to_string()));
-                        let _ = event_tx.try_send(ServerLifecycleEvent::Failed {
-                            generation,
-                            config,
-                            attempt,
-                            addr_in_use: is_addr_in_use(&err),
-                        });
-                    }
+                let start = StartRequest {
+                    generation,
+                    config,
+                    attempt,
+                };
+                match start_or_stand_by(start, &bridge, &latest_generation, &event_tx) {
+                    StartOutcome::Serving(serving) => current = Some(serving),
+                    StartOutcome::Standby(waiting) => standby = waiting,
+                    StartOutcome::Nothing => {}
                 }
             }
 
-            if let Some(handle) = current.take() {
-                handle.stop();
+            drop(standby.take());
+            if let Some(serving) = current.take() {
+                serving.stop();
             }
         })
         .detach();
 
     (cmd_tx, event_rx)
+}
+
+/// One start request taken from a [`LifecycleBatch`].
+struct StartRequest {
+    generation: u64,
+    config: RemoteServerConfig,
+    attempt: usize,
+}
+
+/// What [`start_or_stand_by`] left running.
+enum StartOutcome {
+    Serving(Serving),
+    /// Standing by; `None` when the serving process cannot be waited on.
+    Standby(Option<Standby>),
+    Nothing,
+}
+
+/// Claims the port and starts the server, or stands by while another CresoEdit process serves
+/// it. Reports the result to the UI through `event_tx`.
+fn start_or_stand_by(
+    start: StartRequest,
+    bridge: &RemoteBridge,
+    latest_generation: &AtomicU64,
+    event_tx: &async_channel::Sender<ServerLifecycleEvent>,
+) -> StartOutcome {
+    let StartRequest {
+        generation,
+        config,
+        attempt,
+    } = start;
+    let lease = match creso_remote::claim(&HandoverPaths::for_port(config.port)) {
+        Ok(Claim::Acquired(lease)) => Some(lease),
+        Ok(Claim::HeldByOther(waiter)) => {
+            let request = StartRequest {
+                generation,
+                config,
+                attempt,
+            };
+            return stand_by(request, waiter, bridge, event_tx);
+        }
+        Err(err) => {
+            warn!(
+                ?err,
+                "Remote Companion hand-over unavailable; starting without it"
+            );
+            None
+        }
+    };
+
+    // Another process may have paired or revoked devices while it served the port.
+    bridge.reload_devices();
+    match RemoteServerHandle::start(&config, bridge.clone()) {
+        Ok(handle) => {
+            let serving = Serving { handle, lease };
+            if latest_generation.load(Ordering::Acquire) != generation {
+                serving.stop();
+                return StartOutcome::Nothing;
+            }
+            let _ = event_tx.try_send(ServerLifecycleEvent::Started { generation });
+            StartOutcome::Serving(serving)
+        }
+        Err(err) => {
+            drop(lease);
+            if latest_generation.load(Ordering::Acquire) != generation {
+                return StartOutcome::Nothing;
+            }
+            warn!(?err, "Could not start remote companion server");
+            bridge.set_server_status(RemoteServerStatus::Failed(err.to_string()));
+            let _ = event_tx.try_send(ServerLifecycleEvent::Failed {
+                generation,
+                config,
+                attempt,
+                retry_after: bind_retry_delay(attempt, is_addr_in_use(&err)),
+            });
+            StartOutcome::Nothing
+        }
+    }
+}
+
+fn stand_by(
+    request: StartRequest,
+    waiter: Option<Waiter>,
+    bridge: &RemoteBridge,
+    event_tx: &async_channel::Sender<ServerLifecycleEvent>,
+) -> StartOutcome {
+    let StartRequest {
+        generation,
+        config,
+        attempt,
+    } = request;
+    bridge.reload_devices();
+    bridge.set_server_status(RemoteServerStatus::Standby);
+    let released_tx = event_tx.clone();
+    let released_config = config.clone();
+    let waiting = waiter.and_then(|waiter| {
+        Standby::spawn(waiter, move || {
+            let _ = released_tx.try_send(ServerLifecycleEvent::Released {
+                generation,
+                config: released_config,
+                attempt,
+            });
+        })
+        .inspect_err(|err| warn!(?err, "Could not wait for the Remote Companion hand-over"))
+        .ok()
+    });
+    info!(
+        port = config.port,
+        waiting = waiting.is_some(),
+        "Remote Companion served by another CresoEdit process; standing by"
+    );
+    let retry_after = waiting.is_none().then(|| standby_retry_delay(attempt));
+    let _ = event_tx.try_send(ServerLifecycleEvent::Standby {
+        generation,
+        config,
+        attempt,
+        retry_after,
+    });
+    StartOutcome::Standby(waiting)
 }
 
 fn is_addr_in_use(err: &creso_remote::RemoteError) -> bool {

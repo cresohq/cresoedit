@@ -16,6 +16,16 @@ pub(super) fn render_remote_pairing_card(
     cx: &Context<'_, CresoWorkspace>,
 ) -> Div {
     let theme = cx.theme();
+    if matches!(status, RemoteServerStatus::Standby) {
+        return div()
+            .px_2p5()
+            .py_2()
+            .rounded_md()
+            .bg(theme.sidebar)
+            .text_xs()
+            .text_color(theme.muted_foreground)
+            .child("Pair new devices in the CresoEdit window that serves the Remote Companion.");
+    }
     if !matches!(status, RemoteServerStatus::Running { .. }) {
         return div()
             .px_2p5()

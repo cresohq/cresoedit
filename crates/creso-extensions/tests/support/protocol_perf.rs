@@ -30,6 +30,20 @@ pub(crate) fn percentile(samples: &mut [Duration], percent: usize) -> Duration {
         .unwrap_or_default()
 }
 
+/// The lowest `percent`th percentile of several rounds of samples.
+///
+/// Scheduler and frequency hiccups on a busy machine come in bursts of consecutive samples, so
+/// one burst inflates the tail of the round it falls into. A slower code path raises every round,
+/// and the best round still shows it.
+pub(crate) fn best_percentile(rounds: &mut [Vec<Duration>], percent: usize) -> Duration {
+    rounds
+        .iter_mut()
+        .filter(|round| !round.is_empty())
+        .map(|round| percentile(round, percent))
+        .min()
+        .unwrap_or_default()
+}
+
 /// Median time to serialize and parse a 4 MiB JSON string, a fixed workload that scales with
 /// the machine's speed and does not involve the extensions.
 pub(crate) fn json_reference() -> Duration {
@@ -153,5 +167,39 @@ impl Report {
             }
         }
         failures
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ms(values: &[u64]) -> Vec<Duration> {
+        values.iter().copied().map(Duration::from_millis).collect()
+    }
+
+    #[test]
+    fn percentile_uses_the_nearest_rank() {
+        let mut samples = ms(&[5, 1, 4, 2, 3]);
+        assert_eq!(percentile(&mut samples, 50), Duration::from_millis(3));
+        assert_eq!(percentile(&mut samples, 95), Duration::from_millis(5));
+        assert_eq!(percentile(&mut [], 95), Duration::ZERO);
+    }
+
+    #[test]
+    fn a_burst_in_one_round_does_not_set_the_tail() {
+        let mut steady: Vec<u64> = vec![1; 20];
+        let mut burst = steady.clone();
+        burst.iter_mut().take(4).for_each(|sample| *sample = 50);
+        steady.push(2);
+        let mut rounds = vec![ms(&burst), ms(&steady), Vec::new()];
+        assert_eq!(best_percentile(&mut rounds, 95), Duration::from_millis(1));
+    }
+
+    #[test]
+    fn a_slower_path_shows_in_every_round() {
+        let mut rounds = vec![ms(&[9; 20]), ms(&[10; 20])];
+        assert_eq!(best_percentile(&mut rounds, 95), Duration::from_millis(9));
+        assert_eq!(best_percentile(&mut [], 95), Duration::ZERO);
     }
 }

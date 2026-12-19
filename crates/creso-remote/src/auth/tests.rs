@@ -102,3 +102,44 @@ fn rate_limit_entries_are_dropped_after_the_window() -> Result<(), Box<dyn std::
     );
     Ok(())
 }
+
+#[test]
+fn reload_devices_picks_up_devices_paired_by_another_process()
+-> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
+    let store = dir.path().join("remote-devices.json");
+    let mut standby = AuthManager::load_or_empty(store.clone());
+    let mut server = AuthManager::load_or_empty(store);
+    let code = server.start_pairing()?.code;
+    let ip = IpAddr::V4(Ipv4Addr::LOCALHOST);
+    let (_, token) = server
+        .redeem_pairing(ip, &code, Some("Phone"))
+        .map_err(|err| format!("{err:?}"))?;
+
+    assert!(standby.verify_token(&token).is_none());
+    standby.reload_devices();
+    assert!(standby.verify_token(&token).is_some());
+    assert_eq!(standby.list_devices().len(), 1);
+    Ok(())
+}
+
+#[test]
+fn reload_devices_keeps_known_devices_when_the_file_is_unreadable()
+-> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
+    let store = dir.path().join("remote-devices.json");
+    let mut mgr = AuthManager::load_or_empty(store.clone());
+    let code = mgr.start_pairing()?.code;
+    let (device, token) = mgr
+        .redeem_pairing(IpAddr::V4(Ipv4Addr::LOCALHOST), &code, Some("Phone"))
+        .map_err(|err| format!("{err:?}"))?;
+
+    std::fs::write(&store, br#"{"schema_version": 99, "devices": []}"#)?;
+    mgr.reload_devices();
+    assert!(mgr.verify_token(&token).is_some());
+
+    std::fs::remove_file(&store)?;
+    mgr.reload_devices();
+    assert!(!mgr.has_device(&device.id));
+    Ok(())
+}

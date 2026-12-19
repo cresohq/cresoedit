@@ -358,8 +358,8 @@ impl CresoWorkspace {
                     .text_xs()
                     .text_color(theme.primary_foreground)
                     .cursor_pointer()
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.install_agent_cli(provider, cx);
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.install_agent_cli(provider, window, cx);
                     }))
                     .child(install_label),
             )

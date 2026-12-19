@@ -14,46 +14,54 @@ use crate::encoding::{TextEncoder, TextEncoding, UnrepresentableChar};
 ///
 /// Allows capturing open tab contents on the UI thread without copying strings, then materializing
 /// or streaming them on a background executor thread (identifier completion scanning, saving).
-#[derive(Debug, Clone, Default)]
-pub struct DocumentTextSnapshot(pub(super) Rope);
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DocumentTextSnapshot {
+    pub(super) rope: Rope,
+    /// The empty stand-in rope of a document a viewer shows without text (raster image, video):
+    /// never file contents, so [`Self::save_to`] refuses to write it.
+    pub(super) placeholder: bool,
+}
 
 impl DocumentTextSnapshot {
     /// Builds a snapshot from `\n`-normalized text.
     #[cfg(test)]
     #[must_use]
     pub(crate) fn from_normalized(text: &str) -> Self {
-        Self(Rope::from_str(text))
+        Self {
+            rope: Rope::from_str(text),
+            placeholder: false,
+        }
     }
 
     /// Materializes the snapshot into a contiguous UTF-8 string (intended for background threads).
     #[must_use]
     pub fn into_string(self) -> String {
-        self.0.to_string()
+        self.rope.to_string()
     }
 
     /// Returns the normalized byte length of the snapshot.
     #[must_use]
     pub fn len(&self) -> usize {
-        self.0.len()
+        self.rope.len()
     }
 
     /// Returns `true` when the snapshot holds no text.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.0.len() == 0
+        self.rope.len() == 0
     }
 
     /// Returns the number of `\n` line feeds in the snapshot in O(1).
     #[must_use]
     pub fn line_feed_count(&self) -> usize {
-        self.0.len_lines(ropey::LineType::LF).saturating_sub(1)
+        self.rope.len_lines(ropey::LineType::LF).saturating_sub(1)
     }
 
     /// Returns a stable 64-bit FNV-1a hash of the text, the same in every build and on every
     /// platform. O(n): call it on a background thread.
     #[must_use]
     pub fn fingerprint(&self) -> u64 {
-        self.0.chunks().fold(FNV_OFFSET_BASIS, |hash, chunk| {
+        self.rope.chunks().fold(FNV_OFFSET_BASIS, |hash, chunk| {
             fnv1a(hash, chunk.as_bytes())
         })
     }
@@ -70,13 +78,13 @@ impl DocumentTextSnapshot {
         let body = if encoding.is_utf8() {
             self.len().saturating_add(added_crs)
         } else {
-            let units = self.0.len_chars().saturating_add(added_crs);
+            let units = self.rope.len_chars().saturating_add(added_crs);
             if encoding.is_single_byte() {
                 units
             } else {
                 // A four-byte UTF-8 sequence (lead byte 0xF0..) is a surrogate pair in UTF-16.
                 let astral = self
-                    .0
+                    .rope
                     .chunks()
                     .map(|chunk| chunk.bytes().filter(|byte| *byte >= 0xF0).count())
                     .sum::<usize>();
@@ -101,7 +109,7 @@ impl DocumentTextSnapshot {
     ) -> std::io::Result<()> {
         writer.write_all(encoding.bom())?;
         if encoding.is_utf8() {
-            for chunk in self.0.chunks() {
+            for chunk in self.rope.chunks() {
                 match line_ending {
                     LineEnding::Lf => writer.write_all(chunk.as_bytes())?,
                     LineEnding::Crlf => write_crlf_chunk(chunk, writer)?,
@@ -111,7 +119,7 @@ impl DocumentTextSnapshot {
         }
         let mut encoder = TextEncoder::new(encoding);
         let mut buffer = Vec::new();
-        for chunk in self.0.chunks() {
+        for chunk in self.rope.chunks() {
             match line_ending {
                 LineEnding::Lf => encoder.write(chunk, &mut buffer, writer)?,
                 LineEnding::Crlf => {
@@ -137,7 +145,9 @@ impl DocumentTextSnapshot {
     /// Returns [`CoreError::Unrepresentable`] naming the first character `encoding` cannot
     /// represent, [`CoreError::ReadOnly`] if the file is not writable and `read_only` refuses
     /// it, [`CoreError::DanglingSymlink`] if `path` is a symlink to a missing file, or
-    /// [`CoreError::Io`] if writing the temporary file, syncing, or renaming fails.
+    /// [`CoreError::Io`] if writing the temporary file, syncing, or renaming fails, or (with
+    /// kind [`std::io::ErrorKind::InvalidInput`], nothing written) if the snapshot is the
+    /// placeholder of a document without text, such as a raster image.
     pub fn save_to(
         &self,
         path: &Path,
@@ -145,6 +155,12 @@ impl DocumentTextSnapshot {
         encoding: TextEncoding,
         read_only: ReadOnlyPolicy,
     ) -> Result<(), CoreError> {
+        if self.placeholder {
+            return Err(CoreError::Io(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "this file has no text to save; it would be replaced with an empty file",
+            )));
+        }
         if creso_ssh::is_remote(path) {
             return self.save_remote(path, line_ending, encoding);
         }

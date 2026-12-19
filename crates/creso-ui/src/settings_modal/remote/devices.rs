@@ -1,4 +1,7 @@
 //! Paired Remote Companion devices: list with last activity and revocation.
+//!
+//! While another CresoEdit process serves the Companion, the list is read-only: that process
+//! holds the device list in memory, so a revoke has to happen there.
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -11,6 +14,7 @@ use crate::workspace::CresoWorkspace;
 
 pub(super) fn render_remote_devices_card(
     devices: &[PairedDeviceInfo],
+    served_elsewhere: bool,
     cx: &Context<'_, CresoWorkspace>,
 ) -> Div {
     let theme = cx.theme();
@@ -34,48 +38,57 @@ pub(super) fn render_remote_devices_card(
         let btn_id = format!("settings-remote-revoke-{}", device.id);
         let meta_line =
             format_device_activity(device.created_at_secs, device.last_seen_at_secs, now_secs);
-        container = container.child(
-            div()
-                .flex()
-                .flex_row()
-                .items_center()
-                .justify_between()
-                .gap_2()
-                .px_2p5()
-                .py_1p5()
-                .rounded_md()
-                .bg(theme.sidebar)
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .min_w(px(0.0))
-                        .child(
-                            div()
-                                .text_xs()
-                                .text_color(theme.foreground)
-                                .child(device.label.clone()),
-                        )
-                        .child(
-                            div()
-                                .text_xs()
-                                .text_color(theme.muted_foreground)
-                                .child(meta_line),
-                        ),
-                )
-                .child(
-                    Button::new(btn_id)
-                        .small()
-                        .label("Revoke")
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            RemoteService::revoke_device(&id_for_btn, cx);
-                            this.set_info("Revoked remote device.");
-                            cx.notify();
-                        })),
-                ),
-        );
+        let mut row = div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .justify_between()
+            .gap_2()
+            .px_2p5()
+            .py_1p5()
+            .rounded_md()
+            .bg(theme.sidebar)
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .min_w(px(0.0))
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(theme.foreground)
+                            .child(device.label.clone()),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(theme.muted_foreground)
+                            .child(meta_line),
+                    ),
+            );
+        if !served_elsewhere {
+            row = row.child(
+                Button::new(btn_id)
+                    .small()
+                    .label("Revoke")
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        RemoteService::revoke_device(&id_for_btn, cx);
+                        this.set_info("Revoked remote device.");
+                        cx.notify();
+                    })),
+            );
+        }
+        container = container.child(row);
     }
 
+    if served_elsewhere {
+        return container.child(
+            div()
+                .text_xs()
+                .text_color(theme.muted_foreground)
+                .child("Revoke devices in the CresoEdit window that serves the Remote Companion."),
+        );
+    }
     if devices.len() > 1 {
         container = container.child(
             div().flex().justify_end().pt_0p5().child(

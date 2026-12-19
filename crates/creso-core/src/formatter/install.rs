@@ -11,7 +11,11 @@ use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use thiserror::Error;
-use wait_timeout::ChildExt as _;
+
+mod process;
+
+use process::Ended;
+pub use process::InstallCancel;
 
 /// Lines of installer output kept for the error message (the end, where the error is).
 const OUTPUT_MAX_LINES: usize = 12;
@@ -176,6 +180,9 @@ pub enum InstallError {
     /// The installer did not finish within the time limit.
     #[error("{0} did not finish in time")]
     Timeout(&'static str),
+    /// The install was cancelled; the installer and its helpers were stopped.
+    #[error("The install was cancelled")]
+    Cancelled,
     /// The installer exited unsuccessfully; carries the end of its output.
     #[error("{0}")]
     Failed(String),
@@ -203,19 +210,23 @@ fn find_program_in(name: &str, dirs: &[PathBuf]) -> Option<PathBuf> {
 /// document's folder, so rustup adds rustfmt to the project's pinned toolchain) and checks that
 /// the tool is found afterwards.
 ///
+/// [`InstallCancel::cancel`] on `cancel` stops the installer (with the processes it started)
+/// and returns once it has exited, so the next install does not find the installer busy.
+///
 /// # Errors
 ///
-/// Returns an error when the installer is busy, fails, times out, or cannot run, or the tool is
-/// still missing.
+/// Returns an error when the installer is busy, fails, times out, cannot run, or is cancelled,
+/// or the tool is still missing.
 pub fn run_install(
     spec: &InstallSpec,
     installer: &Path,
     directory: Option<&Path>,
     timeout: Duration,
+    cancel: &InstallCancel,
 ) -> Result<(), InstallError> {
     let _running = RunningInstall::start(spec.installer)
         .ok_or_else(|| InstallError::Busy(spec.installer.display_name()))?;
-    run_installer(spec, installer, directory, timeout)?;
+    run_installer(spec, installer, directory, timeout, cancel)?;
     // The install may have created a folder the cached search path skipped.
     crate::search_path::invalidate();
     find_program(spec.tool)
@@ -228,7 +239,11 @@ fn run_installer(
     installer: &Path,
     directory: Option<&Path>,
     timeout: Duration,
+    cancel: &InstallCancel,
 ) -> Result<(), InstallError> {
+    if cancel.is_cancelled() {
+        return Err(InstallError::Cancelled);
+    }
     let mut stdout = tempfile::tempfile()?;
     let mut stderr = tempfile::tempfile()?;
     let mut command = Command::new(installer);
@@ -243,14 +258,15 @@ fn run_installer(
         .env("HOMEBREW_NO_ENV_HINTS", "1")
         .env("NONINTERACTIVE", "1");
     crate::search_path::apply(&mut command);
+    process::own_group(&mut command);
     if let Some(directory) = directory.filter(|directory| directory.is_dir()) {
         command.current_dir(directory);
     }
     let mut child = command.spawn()?;
-    let Some(status) = child.wait_timeout(timeout)? else {
-        let _ = child.kill();
-        child.wait()?;
-        return Err(InstallError::Timeout(spec.installer.display_name()));
+    let status = match process::wait(&mut child, timeout, cancel)? {
+        Ended::Exited(status) => status,
+        Ended::TimedOut => return Err(InstallError::Timeout(spec.installer.display_name())),
+        Ended::Cancelled => return Err(InstallError::Cancelled),
     };
     if status.success() {
         return Ok(());

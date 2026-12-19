@@ -6,14 +6,16 @@ use std::collections::BTreeMap;
 
 use creso_pilot::{
     FleetAction, FleetEvent, PilotProvider, PilotSettings, PromptContext, ProviderAvailability,
-    QueueEntry, QueueLoadFailure, StopReason, chat_title, config_with_thinking, issue_branch_name,
-    queue_stop_reason, send_desktop_notification, worktree_path,
+    QueueEntry, QueueLoadFailure, RETAINED_REASON, StopReason, chat_title, config_with_thinking,
+    issue_branch_name, queue_stop_reason, send_desktop_notification, worktree_path,
 };
 use gpui_kit::{App, Context};
 
 use super::ModelCatalog;
 use super::ops;
+use super::prepare;
 use super::project::{CurrentRun, PilotProject, now_secs};
+use super::retry::RetryRequest;
 use crate::automation;
 
 impl PilotProject {
@@ -204,16 +206,22 @@ impl PilotProject {
             retry: retry.clone(),
         };
         self.runs.insert(number, run);
-        let input = ops::Prepare {
-            project: self.project.clone(),
+        // Taken: saved again only when this run is stopped.
+        if retry.is_some() {
+            self.save_retries(cx);
+        }
+        let input = prepare::Prepare {
             gh,
-            issue: number,
             pickup: settings.pickup_label().to_owned(),
-            base,
-            branch,
-            worktree,
-            retry: retry.is_some(),
-            chat_title: title,
+            checkout: prepare::Checkout {
+                project: self.project.clone(),
+                issue: number,
+                base,
+                branch,
+                worktree,
+                retry: retry.is_some(),
+                chat_title: title,
+            },
         };
         let store = self.store.clone();
         let gate_on = settings.checks_one_at_a_time;
@@ -222,7 +230,7 @@ impl PilotProject {
             if gate_on {
                 install_gate_script();
             }
-            (ops::prepare_issue(&input), store.load_workflow())
+            (prepare::prepare_issue(&input), store.load_workflow())
         });
         cx.spawn(async move |this, cx| {
             let (result, workflow) = task.await;
@@ -231,9 +239,16 @@ impl PilotProject {
                     pilot.workflow = workflow;
                 }
                 match result {
-                    Ok(branch) => {
+                    Ok(prepared) => {
                         if let Some(run) = pilot.runs.get_mut(&number) {
-                            run.branch = branch;
+                            run.branch = prepared.branch;
+                            // Work an earlier run left: the agent is told to continue it.
+                            if prepared.continues && run.retry.is_none() {
+                                run.retry = Some(RetryRequest {
+                                    chat_id: None,
+                                    reason: String::from(RETAINED_REASON),
+                                });
+                            }
                         }
                         pilot.dispatch(FleetEvent::Prepared(number), cx);
                     }

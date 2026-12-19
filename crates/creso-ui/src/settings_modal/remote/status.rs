@@ -1,4 +1,5 @@
-//! Remote Companion server status banner (stopped, running with URL, or failed with retry).
+//! Remote Companion server status banner (stopped, running with URL, standing by while another
+//! CresoEdit serves the port, or failed with retry).
 
 use creso_remote::RemoteServerStatus;
 use gpui_kit::component::{ActiveTheme, Sizable, button::Button};
@@ -35,6 +36,28 @@ pub(super) fn render_remote_status_banner(
                     .text_color(theme.muted_foreground)
                     .child("Server stopped — no open ports or background threads."),
             ),
+        RemoteServerStatus::Standby => {
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap_2()
+                .px_2p5()
+                .py_1p5()
+                .rounded_md()
+                .bg(theme.sidebar)
+                .child(
+                    div()
+                        .w(px(8.0))
+                        .h(px(8.0))
+                        .rounded_full()
+                        .flex_shrink_0()
+                        .bg(rgb(0x0022_c55e)),
+                )
+                .child(div().text_xs().text_color(theme.foreground).child(
+                    "Served by another CresoEdit window — this one takes over when it quits.",
+                ))
+        }
         RemoteServerStatus::Running {
             bound_addr,
             access_url,

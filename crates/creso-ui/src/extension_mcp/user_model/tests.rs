@@ -42,6 +42,7 @@ fn extension(key: &str) -> Attached {
             command: String::from("/cache/ext-1"),
             args: Vec::new(),
             env: Vec::new(),
+            tool_timeout_secs: None,
         },
     }
 }

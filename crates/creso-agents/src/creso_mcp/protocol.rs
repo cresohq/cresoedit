@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 
 use super::{
     CRESOEDIT_MCP_SERVER_KEY, TOOL_GET_DIAGNOSTICS, TOOL_GET_EDITOR_STATE, TOOL_LIST_ACTIVE_AGENTS,
-    is_builtin_tool,
+    ToolAccess, delegation,
 };
 
 /// MCP protocol revision answered when the client omits `protocolVersion`.
@@ -47,7 +47,35 @@ impl ToolCallOutcome {
     }
 }
 
-/// Tool descriptors returned by `tools/list`, including read-only MCP annotations.
+/// Tool descriptors returned by `tools/list` for the groups in `access`.
+#[must_use]
+pub fn tool_definitions_for(access: ToolAccess) -> Value {
+    let mut tools = Vec::new();
+    if access.inspect
+        && let Value::Array(inspect) = tool_definitions()
+    {
+        tools.extend(inspect);
+    }
+    if access.delegate {
+        tools.extend(delegation::tool_definitions());
+    }
+    Value::Array(tools)
+}
+
+/// `initialize` instructions for the groups in `access`.
+#[must_use]
+pub fn server_instructions(access: ToolAccess) -> String {
+    let mut parts = Vec::new();
+    if access.inspect {
+        parts.push(SERVER_INSTRUCTIONS);
+    }
+    if access.delegate {
+        parts.push(delegation::DELEGATION_INSTRUCTIONS);
+    }
+    parts.join(" ")
+}
+
+/// Read-only tool descriptors returned by `tools/list`, including read-only MCP annotations.
 #[must_use]
 pub fn tool_definitions() -> Value {
     let readonly = json!({
@@ -94,11 +122,21 @@ pub fn tool_definitions() -> Value {
     ])
 }
 
-/// Handles one JSON-RPC line from stdin and returns the JSON-RPC reply, or `None` for blank
-/// lines and notifications.
+/// Handles one JSON-RPC line from stdin for the read-only tools and returns the JSON-RPC reply,
+/// or `None` for blank lines and notifications.
 pub fn handle_jsonrpc_line(
     line: &str,
     version: &str,
+    call_tool: &mut impl FnMut(&str, &Value) -> ToolCallOutcome,
+) -> Option<Value> {
+    handle_jsonrpc_line_for(line, version, ToolAccess::INSPECT, call_tool)
+}
+
+/// Handles one JSON-RPC line offering the tool groups in `access`.
+pub fn handle_jsonrpc_line_for(
+    line: &str,
+    version: &str,
+    access: ToolAccess,
     call_tool: &mut impl FnMut(&str, &Value) -> ToolCallOutcome,
 ) -> Option<Value> {
     if line.trim().is_empty() {
@@ -122,15 +160,15 @@ pub fn handle_jsonrpc_line(
                 "name": CRESOEDIT_MCP_SERVER_KEY,
                 "version": version,
             },
-            "instructions": SERVER_INSTRUCTIONS,
+            "instructions": server_instructions(access),
         }),
         "ping" => json!({}),
-        "tools/list" => json!({ "tools": tool_definitions() }),
+        "tools/list" => json!({ "tools": tool_definitions_for(access) }),
         "tools/call" => {
             let Some(tool) = params.get("name").and_then(Value::as_str) else {
                 return Some(jsonrpc_error(id, -32602, "Missing tool name"));
             };
-            if !is_builtin_tool(tool) {
+            if !access.allows(tool) {
                 return Some(jsonrpc_error(id, -32602, "Unknown tool"));
             }
             let arguments = params
