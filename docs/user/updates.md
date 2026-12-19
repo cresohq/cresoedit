@@ -1,0 +1,32 @@
+# Updates
+
+CresoEdit checks for new releases on its own and installs them when you agree. Turn automatic checks off under **Settings → Application → Updates → Check for updates automatically** (`auto_check_updates`, on by default).
+
+## macOS
+
+- Updates use Sparkle with signed update packages from the CresoEdit release feed on GitHub.
+- With automatic checks on, CresoEdit checks shortly after launch, then every hour while it is open.
+- Check by hand with **CresoEdit → Check for Updates…** or **Check Now** under **Settings → Application → Updates**.
+
+## Linux
+
+- With automatic checks on, CresoEdit looks for a new GitHub release at most once a day, in the background.
+- Check by hand with **Check for Updates…** in the window menu or **Check Now** in Settings.
+- **AppImage and `.tar.gz` installs** download the update, verify its checksum, replace themselves, and offer a restart (**Restart to finish the update**).
+- **`.deb` installs** download the new package for your system's installer; install it with `sudo apt install ./cresoedit_*.deb`.
+
+## Update status
+
+**Settings → Application → Updates** shows the **Current version** and the **Update status**: up to date, checking, update available, downloading, or downloaded.
+
+## Release notes
+
+Every release lists its changes in the changelog (`CHANGELOG.md` in the repository and the GitHub release page).
+
+## Agent CLIs
+
+Agent CLIs are updated separately under **Settings → Providers** (per provider, or **Update All**). CresoEdit checks their versions the first time you use an agent feature and every four hours after that.
+
+## Extensions
+
+Installed extensions and language packs are updated from the **Extensions** sidebar (see the `extensions` topic).

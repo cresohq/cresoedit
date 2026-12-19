@@ -1,0 +1,61 @@
+# Remote Companion
+
+The Remote Companion lets you follow and answer your agent chats from your phone or another browser. CresoEdit serves a small web app from your own computer; it is off by default and opens no port until you turn it on.
+
+## What you can do from the phone
+
+- See every open project with live working and approval badges, and switch between them.
+- Follow chats live (replies, thinking, tool calls, plans), send messages, attach or paste images, and cancel a turn.
+- Approve or reject tool permissions and plans (turn off with **Allow remote approvals**).
+- Start new chats (provider, account, model), switch model, reasoning effort, or mode, and archive or restore chats.
+- Plan a message for later with **Plan for later** above the keyboard.
+- See the Git branch, ahead/behind counts, and uncommitted files of each project.
+- Start, pause, and stop Creso Pilot in its **Pilot** tab, and see the queue, results, and manual tests.
+- See each project's **Routines** with their next run and last result.
+
+On a phone the app has a bottom navigation; in a desktop browser it shows the chat list and the chat side by side.
+
+## Turning it on
+
+1. Open **Settings → Remote**.
+2. Turn on **Enable Remote Companion**.
+3. Keep **Network access** on **Local Network (LAN)** and leave **Public URL** empty to use it on your Wi-Fi.
+
+## Pairing a device
+
+1. In **Settings → Remote**, click **Pair Device** (under **Pair a Phone or Browser**).
+2. Scan the QR code with your phone on the same network, or open `http://<your-computer's-LAN-IP>:4789` and enter the one-time code.
+
+Pairing codes expire after two minutes and work once. Each device gets its own token; CresoEdit stores only its hash. **Paired devices** lists the devices: revoke one or all at any time, and a revoked device is disconnected at once. **Disconnect This Device** on the phone does the same.
+
+## Network options
+
+| Setting | Key | Default | Meaning |
+|---|---|---|---|
+| **Network access** | `remote.bind_mode` | Local Network (LAN) | **Local Network (LAN)** listens on all interfaces for devices on your network; **Localhost Only (Reverse Proxy)** listens only on `127.0.0.1`, for use behind a reverse proxy or tunnel. |
+| **Server port** | `remote.port` | 4789 | TCP port of the web app. |
+| **Public URL (optional)** | `remote.public_url` | empty | The `https://` address the QR code points to behind a reverse proxy, for example `https://creso.example.com`. |
+| **Allow remote approvals** | `remote.allow_approvals` | on | Paired devices may answer permission and plan requests. |
+
+**Always-Available Projects** (`remote.pinned_projects`): **Add Folder…** or **Add Saved Project** pins a project so paired devices reach it while CresoEdit runs, even with its window closed. Projects with an open window are always reachable. A project with planned messages or running agent work also stays reachable until that work is done.
+
+## Using it away from home
+
+- **Tailscale:** run `tailscale serve --bg http://127.0.0.1:4789`, set **Network access** to **Localhost Only**, and **Public URL** to `https://<your-computer>.<your-tailnet>.ts.net`.
+- **nginx or another HTTPS reverse proxy:** forward to `http://127.0.0.1:4789` with WebSocket upgrade headers (`Upgrade`, `Connection "upgrade"`) and long read timeouts, then set **Public URL**.
+- Over HTTPS, Safari on iOS and Chrome on Android offer **Add to Home Screen** to install the Companion as an app.
+
+## Linux firewall
+
+Many Linux distributions block incoming connections. If the QR code opens a page that hangs, allow the port: `sudo ufw allow 4789/tcp`, or `sudo firewall-cmd --add-port=4789/tcp --permanent && sudo firewall-cmd --reload`. In LAN mode, **Settings → Remote** detects an active `ufw` or `firewalld` and shows the command to copy with a **Recheck** button.
+
+## Several CresoEdit windows
+
+When several CresoEdit processes have the Companion on for the same port, one of them serves it and the others show **Served by another CresoEdit window** in **Settings → Remote**; pair and revoke devices in the one that serves. When it quits, another takes over within about a second and the phone reconnects on its own. When a program other than CresoEdit holds the port, CresoEdit tries again every 5 minutes; **Retry** tries at once.
+
+## Security
+
+- Off by default; nothing listens while it is off.
+- Device tokens are random, sent in an `HttpOnly` cookie, and stored only as a hash (`remote-devices.json`, readable only by you).
+- Requests that change something must come from the Companion itself or the configured **Public URL**, so other web pages on your computer cannot use the session.
+- Settings, extensions, and Creso Pilot settings can only be changed on the desktop.

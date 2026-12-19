@@ -18,6 +18,7 @@ use subtle::ConstantTimeEq as _;
 use tracing::{debug, warn};
 
 use super::delegation::TOOL_DELEGATE_TASK;
+use super::docs;
 use super::model::CallerIdentity;
 use super::protocol::{ToolCallOutcome, handle_jsonrpc_line_for};
 use super::{
@@ -579,6 +580,10 @@ impl BridgeConfig {
     fn handle(&self, line: &str) -> Option<Value> {
         let version = env!("CARGO_PKG_VERSION");
         handle_jsonrpc_line_for(line, version, self.access, &mut |tool, arguments| {
+            // The documentation is embedded in this binary: no need to ask CresoEdit.
+            if let Some(outcome) = docs::call_tool(tool, arguments) {
+                return outcome;
+            }
             let wait = if tool == TOOL_DELEGATE_TASK {
                 self.delegate_wait
             } else {

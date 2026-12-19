@@ -81,6 +81,10 @@ python3 -I scripts/prune-merged-branches.py --delete
 
 It covers the remote branches on `origin` and your local branches. It keeps `main`, `sparkle-feed`, branches with an open pull request, branches of issues labeled `agent:working`, and branches checked out in a worktree. Without `--delete` it only lists them.
 
+## Check the user documentation
+
+Read every entry under **Unreleased** in the changelog and check that `docs/user/` describes it: new and changed settings, shortcuts, and features are documented, and removed ones are gone. Agents answer user questions from these files (through the `search_docs` and `get_doc` tools of the built-in MCP server), so a gap here becomes a wrong answer. Fix gaps in a commit before the release commit.
+
 ## Release
 
 Commit the workspace version bump, lockfile, and versioned changelog entry on `main`. Rename **Unreleased** to the version and open it with a `### Highlights` section: 3–5 short bullets on what users will notice most, above the detailed entries (an optional `### Note from the maintainer` may come first). The GitHub release notes are this section, and the release workflow refuses a version without Highlights (`scripts/release-notes.sh`). In the same commit, move the SDK tag of the extension template to the new version (`tag` in `crates/creso-extension-api/template/Cargo.toml`, `CRESOEDIT_REF` in its release workflow, and the tag in its README and in `docs/extension-api.md`; `scripts/check-extension-template.py` fails when they differ), and remove the **After vX.Y.Z** marks in `docs/extension-api.md` for features the release contains. Run the checks, then tag and push the release commit:

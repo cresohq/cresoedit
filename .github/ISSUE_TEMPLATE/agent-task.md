@@ -17,6 +17,7 @@ assignees: ''
 ## Acceptance criteria
 
 - [ ] 
+- [ ] User docs in `docs/user/` updated for every user-visible change (AGENTS.md §5)
 
 ## Settings
 

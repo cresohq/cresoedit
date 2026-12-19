@@ -678,4 +678,6 @@ impl AppConfig {
 }
 
 #[cfg(test)]
+mod settings_docs;
+#[cfg(test)]
 mod tests;

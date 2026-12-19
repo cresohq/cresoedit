@@ -1,0 +1,300 @@
+# Settings
+
+Open Settings with `⌘,` (`Ctrl+,` on Linux), the gear in the status bar, or `>Settings` in Quick Open. The left column groups the pages into **General** (Editor, Appearance, Files & Folders, Keyboard Shortcuts), **Workspace** (Workspace Profiles, Git & GitHub, Terminal, Tasks, Environments), **AI** (Providers, Agents, MCP Servers, Skills, Speech), and **System** (Extensions, Remote, Application).
+
+- **Search** at the top filters every page at once. Click a page in the left column to see only its results; **All results** goes back.
+- **Modified** lists the common preferences you changed, next to their defaults, with a reset button for each.
+- Changes apply at once and are saved to `config.toml`. Every open window picks them up; window layout (sidebar, agent dock, terminal height, zoom) stays per window.
+
+This page lists every setting with its key in `config.toml` and its default. Defaults are written the way they appear in the file.
+
+## The config file
+
+`config.toml` lives in `~/Library/Application Support/cresoedit/` on macOS and in `~/.config/cresoedit/` on Linux. It is read when CresoEdit starts, so edit it by hand while CresoEdit is closed: a running CresoEdit writes its own settings over the file the next time you change a setting.
+
+- An invalid value falls back to its default and keeps every other setting. A file that is not valid TOML, or has an unsupported `schema_version`, is backed up next to it and replaced with the defaults. CresoEdit tells you in both cases.
+- The file is written in two blocks: settings that are safe to share come first, then identities, paths, and window layout under `# don't share`.
+- **Settings → Application → Config** has **Copy shareable** (only the first block, for sharing your setup) and **Copy all**.
+- Nested settings are tables, for example `git = { inline_blame = true }` or a `[git]` section. Their keys are written here as `git.inline_blame`.
+- Secrets (API keys, secret environment variables of MCP servers and extensions) are never stored in `config.toml`.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `schema_version` | `1` | Format version of the file. Do not change it. |
+| `onboarding_completed` | `false` | Whether the first-run setup was finished or skipped. **Help → Run Setup Again** shows it again. |
+
+## Editor
+
+**Settings → Editor**: text, tabs, previews, and extension editors.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `editor_font_family` | `"Geist Mono"` | **Editor font**: any installed monospace font. |
+| `font_size` | `14.0` | **Editor font size** in pixels, 10–28. `⌘+`/`⌘-` zoom the whole window instead (see `ui_scale`). |
+| `tab_size` | `4` | **Tab size**: columns per indentation level, 1–16. |
+| `indent_with_tabs` | `false` | **Indentation**: tabs (`true`) or spaces (`false`) for files without a project rule. A file's `.editorconfig` wins. |
+| `editorconfig` | `true` | **EditorConfig**: a project's `.editorconfig` sets indentation per file and the line endings, final newline, and trailing whitespace on save. |
+| `soft_wrap` | `false` | **Soft wrap**: wrap long lines in every file. Toggle with `⌥Z` (`Alt+Z`). |
+| `soft_wrap_extensions` | `["md", "txt"]` | **Always wrap file extensions**: files with these extensions wrap even with `soft_wrap` off. |
+| `format_on_save` | `false` | **Format on save**: explicit saves (`⌘S`, Save & Close) run the formatter first. Autosave never formats. |
+| `formatter_prompts_dismissed` | `[]` | **Missing formatter prompts**: formatters whose "not installed" prompt you turned off with "Don't show again"; saves skip them silently. |
+| `formatters` | none | **Formatters**: the formatter picked per language, `"builtin"` or `"<extension>/<tool>"`, for example `formatters = { rust = "builtin" }`. Languages without an entry use the default. |
+| `local_formatters` | none | Per project folder: whether the project's own formatter (for example `node_modules/.bin/prettier`) may run. Asked the first time. |
+| `show_whitespace` | `false` | **Show whitespace**: faint markers for spaces and tabs. |
+| `indent_guides` | `true` | **Indent guides**: a vertical line per indentation level. |
+| `sticky_scroll` | `false` | **Sticky scroll**: the first lines of the scopes around the top line stay pinned while scrolling. |
+| `sticky_scroll_max_lines` | `5` | **Sticky scroll max lines**: most pinned lines, 1–10. |
+| `bracket_pair_colors` | `false` | **Bracket pair colors**: color brackets by nesting depth. |
+| `surround_selection` | `true` | **Surround selection with quotes and brackets**: typing a quote or opening bracket with text selected wraps the selection instead of replacing it. |
+| `snippets` | `true` | **Snippets in completion**: offer user and project snippets in the completion menu. |
+| `color_picker_extensions` | `[]` | **Color picker file extensions**: only files with these extensions show inline color previews and the color picker. Empty means every file. |
+| `symbol_navigation` | `true` | **Symbol search & Go to Definition**: index project symbols for Quick Open `@` and `#`, hover previews, and Go to Definition (`⌘`-click or `F12`). |
+| `symbol_completions` | `true` | **Project symbols in completions**: also offer functions, classes, types, and constants from the project. Needs `symbol_navigation`. |
+| `outline_sidebar` | `true` | **Outline in sidebar**: offer the Outline tab with the active file's symbols. |
+| `minimap` | `true` | **Minimap**: a small overview of the file at the right edge. |
+| `minimap_width` | `80.0` | **Minimap width** in pixels, 40–200. |
+| `extension_language_tools` | `true` | **Extension language tools**: extensions may check open files and show problems, hover text, and quick fixes. |
+| `extension_decorations` | `true` | **Extension decorations**: language tools may draw gutter icons, highlights, and inline hints. |
+| `extension_decorations_hidden` | none | Decoration sets (`extension/set`) you turned off one by one. |
+| `find_mode` | `"find_and_replace"` | Whether Find in File (`⌘F`) opens with the replace field (`"find_and_replace"`) or without it (`"find_only"`). Remembered from the last use. |
+
+### Tabs
+
+| Key | Default | Meaning |
+|---|---|---|
+| `preview_tabs` | `true` | **Preview tabs**: opening a file while browsing reuses one preview tab until you edit the file or double-click its tab. Off: every open file gets its own tab. |
+| `show_tab_icons` | `true` | **Tab icons**: file icons on editor tabs. |
+| `show_tab_close_button` | `true` | **Tab close button**: the `×` on editor tabs. |
+| `show_tab_bar_new_button` | `false` | **New tab button**: a `+` button in the tab bar. |
+
+### Previews and extension editors
+
+| Key | Default | Meaning |
+|---|---|---|
+| `image_toolbar_position` | `"top"` | **Preview toolbar position** of image and SVG previews: `"top"` or `"bottom"`. |
+| `autoplay_videos` | `false` | **Autoplay videos**: a video tab starts playing as soon as it is shown. Video needs `ffmpeg` installed. |
+| `extension_editor_recovery` | `false` | **Recover unsaved edits**: keep edits in extension editor tabs (Hex Editor, Creso Tables, Image Editor) in memory in case the extension stops. Applies to newly opened tabs. |
+
+Language packs are managed under **Editor → Manage language extensions**, which opens the Extensions sidebar filtered to `type:language`.
+
+## Appearance
+
+**Settings → Appearance**: theme, zoom, icons, sidebar, and status bar.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `theme_id` | `"creso-one-dark"` | **Color scheme**: the active theme. Preview themes with `⌘⇧K` (`Ctrl+Shift+K`). Your own theme JSON files go in **Open themes folder**. |
+| `last_dark_theme` | `"creso-one-dark"` | Dark theme that Toggle Light / Dark Theme (`⌘⇧T`) switches to. |
+| `last_light_theme` | `"creso-daylight"` | Light theme that Toggle Light / Dark Theme switches to. |
+| `app_icon` | `"creso-sand"` | **App icon** in the Dock (macOS) and inside the app: a theme id for that theme's icon, `"legacy"` for the old `</>` icon, or `"theme"` to follow the active theme. |
+| `ui_scale` | `1.0` | **Interface zoom** of the window, 0.7–2.0 in steps of 0.1. `⌘+`, `⌘-`, and `⌘0` change it. Kept per window. |
+| `icon_pack` | `"vscode-icons-mac"` | **Icon pack** for files and folders. Extra packs go in **Open icon packs folder**. |
+| `folder_icon_style` | `"uniform"` | **Folder icons**: `"uniform"` (one folder icon) or `"semantic"` (icons by folder name, like `src` or `tests`). |
+| `sidebar_visible` | `false` | **Show sidebar**. Toggle with `⌘B` (`Ctrl+B`). Kept per window. |
+| `sidebar_position` | `"right"` | **Sidebar position**: `"left"` or `"right"`. The agent dock always sits on the other side. Kept per window. |
+| `sidebar_width` | `276.0` | **Sidebar width** in pixels, 180–560. Drag the sidebar edge to change it. Kept per window. |
+| `explorer_animate_drags` | `true` | **Animate file drags**: dragged Explorer entries slide into the card stack under the cursor. |
+
+### Status bar items
+
+**Visible items** under **Status bar** turns each item on or off. Right-click the status bar for the same list.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `status_bar.git_branch` | `true` | Git branch and change count. |
+| `status_bar.git_identity` | `true` | Commit identity (Git profile) of the repository. |
+| `status_bar.environment` | `true` | Active project environment (only when the project has environments). |
+| `status_bar.file_path` | `true` | Path of the active file or the project name. |
+| `status_bar.status_message` | `true` | Short status messages. |
+| `status_bar.cursor_position` | `false` | `Ln X, Col Y`. |
+| `status_bar.zoom_level` | `false` | Window zoom in percent. |
+| `status_bar.encoding` | `false` | Text encoding of the file (`UTF-8`). Click it to reopen with another encoding. |
+| `status_bar.line_ending` | `false` | `LF` / `CRLF`; click to switch. |
+| `status_bar.language` | `false` | Syntax language; click to pick another. |
+| `status_bar.autosave` | `false` | `Auto: On` / `Off` toggle. |
+| `status_bar.soft_wrap` | `false` | `Wrap: On` / `Off` toggle. |
+| `status_bar.file_display` | `false` | `Labels: Path` / `Name` toggle for file lists. |
+| `status_bar.theme` | `false` | Theme picker. |
+| `status_bar.settings` | `true` | Settings button. |
+
+## Files & Folders
+
+| Key | Default | Meaning |
+|---|---|---|
+| `autosave` | `true` | **Autosave**: save edits to files that already exist on disk. New, unsaved files still need Save. |
+| `autosave_timing` | `"immediate"` | **Autosave timing**: `"immediate"` (right after each edit), `"after_delay"` (after a one-second pause), or `"focus_loss"` (when the editor or window loses focus). |
+| `confirm_delete` | `true` | **Confirm file deletion**: deleting in the Explorer asks first. Files with unsaved edits always ask. |
+| `file_display` | `"path"` | **File labels in Git and Search**: `"path"` (relative path) or `"name"` (file name only). |
+| `todo_markers` | `["TODO", "FIXME", "HACK"]` | **Markers**: words that `!` in Quick Open finds in comments, Markdown, and text files (case-sensitive). |
+| `explorer_respect_gitignore` | `true` | The Explorer and Quick Open hide files matched by `.gitignore`. Toggle it with the eye button in the Explorer header. |
+
+### Local History
+
+| Key | Default | Meaning |
+|---|---|---|
+| `local_history.enabled` | `true` | **Local History**: record every file change so you can restore earlier versions and undo the changes of an agent message. |
+| `local_history.keep_days` | `14` | **Keep for**: versions older than this many days are deleted (1, 2, 3, 7, 14, 30, 60, 90, 180, or 365). |
+| `local_history.max_size_mb` | `512` | **Maximum size per project** in MB: beyond it the oldest versions are deleted (64 MB to 16 GB). |
+
+The section also shows the space used and has **Clear for this project** and **Clear all**. See the `local-history` topic.
+
+## Keyboard Shortcuts
+
+**Settings → Keyboard Shortcuts** lists every action with its keys. Click a key to change it, add more keys to an action, remove one, or reset the action. **Record keys** shows what a key combination does today. See the `keyboard-shortcuts` topic for every default.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `keymap_preset` | `"default"` | **Keymap preset**: `"default"` or `"emacs"` (adds Emacs keys like `C-f`, `M-f`, `C-x C-s`, `M-x`). Your own changes apply on top of either. |
+| `shortcut_style` | `"linux"` | Linux only, **Shortcut style**: `"linux"` (shortcuts on Ctrl) or `"macos"` (the macOS layout with Super in place of Cmd). macOS ignores it. |
+| `capture_desktop_shortcuts` | `false` | Linux only, with the macOS style on Wayland: **Capture desktop shortcuts** asks the compositor to send its own Super shortcuts to a focused CresoEdit window. |
+| `keybindings` | none | Your changed shortcuts: action id → key, for example `keybindings = { quick_open = "cmd-k", zoom_in = "" }`. `""` unbinds the action; actions without an entry keep their default. `cmd` stands for the main modifier (Ctrl or Super on Linux). |
+| `extra_keybindings` | none | Further keys of actions with more than one, for example `extra_keybindings = { quick_open = ["cmd-p"] }`. |
+
+## Workspace Profiles
+
+**Settings → Workspace Profiles** saves the current layout (sidebar and agent dock, terminal panel, theme, editor font and size, shortcuts and keymap, and the agents for commit messages and Edit with Agent) as a named profile. Switch profiles there or with `>Workspace Profile: Use …` in Quick Open; a project window remembers its profile. Profiles are stored in their own file, not in `config.toml`.
+
+## Git & GitHub
+
+| Key | Default | Meaning |
+|---|---|---|
+| `git_profiles` | `[]` | **Git profiles**: saved commit identities (`id`, `label`, `name`, `email`). **Manage…** adds and edits them. |
+| `git_profile_bindings` | none | Which profile each repository uses (repository folder → profile id). The status bar chip switches it. |
+| `git.inline_blame` | `true` | **Git inline blame**: author, date, and commit summary at the end of the cursor line. |
+| `github_post_agent_reviews` | `true` | **Post agent reviews to GitHub**: a pull request review by an agent posts its findings to the pull request. Off: they stay in the chat. |
+
+The section also shows whether the GitHub CLI (`gh`) is installed and signed in, and has the Creso Pilot notification switch.
+
+### Git panel options
+
+These are set in the Git panel's **More Actions** (`···`) menu.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `git.rebase_when_sync` | `false` | Sync pulls with `--rebase`. |
+| `git.auto_stash` | `false` | Stash local changes before pull or sync (`--autostash`). |
+| `git.fetch_on_pull` | `false` | Fetch all remotes before pull or sync. |
+| `git.prune_on_fetch` | `false` | Prune deleted remote branches on a manual fetch (`--prune`). |
+| `git.pull_tags` | `false` | Fetch tags when pulling (`--tags`). |
+| `git.follow_tags_when_sync` | `false` | Push annotated tags when syncing (`--follow-tags`). |
+| `git.confirm_sync` | `true` | Ask before syncing with the upstream branch. |
+| `git.enable_smart_commit` | `false` | Smart Commit: commit all changes when nothing is staged. |
+| `git.suggest_smart_commit` | `true` | Offer to stage all changes when you commit with nothing staged. |
+| `git.post_commit_command` | `"none"` | After a commit: `"none"`, `"push"`, or `"sync"`. |
+| `git.ignore_rebase_warning` | `false` | Do not warn when the branch looks rebased before pull or sync. |
+| `git.allow_force_push` | `false` | **Allow Force Push**: show the force push item in the menu. |
+| `git.use_force_push_with_lease` | `true` | Force push with `--force-with-lease` instead of `--force`. |
+| `git.enable_status_bar_sync` | `true` | Show the Sync / Publish button next to the branch in the status bar. |
+
+## Terminal
+
+| Key | Default | Meaning |
+|---|---|---|
+| `terminal_shell` | `""` | **Shell**: absolute path of the shell new terminals start. Empty uses the system default shell. |
+| `terminal.font_size` | `12.5` | **Terminal font size** in pixels, before the window zoom (up to 23). |
+| `terminal.scrollback` | `5000` | **Scrollback**: history lines per terminal (up to 50000). |
+| `terminal_height` | `260.0` | Height of the terminal panel in pixels, 120–600. Drag the panel edge to change it. Kept per window. |
+
+## Tasks and Environments
+
+**Settings → Tasks** lists the project's saved commands and opens or copies the path of the tasks file (`.cresoedit/tasks.toml` in the project). **Settings → Environments** creates and edits named sets of environment variables per project. Neither is stored in `config.toml`; see the `routines-and-tasks` topic.
+
+## Providers
+
+**Settings → Providers** lists the agent CLIs (Codex, Claude Code, Cursor, OpenCode, Pi, GitHub Copilot, Qwen Code, Antigravity, Grok). Install, update, turn on or off, and expand a provider to manage its accounts, sign in, and see where it is installed. Claude Code can store an Anthropic API key here. **Local models** sets up Ollama. Provider state is kept outside `config.toml`.
+
+## Agents
+
+### Chat
+
+| Key | Default | Meaning |
+|---|---|---|
+| `agent_input_font_size` | `14.0` | **Chat input font size** of the message box, 10–28. |
+| `agent_tooltip_title_chars` | `64` | **Chat tooltip length**: characters of a chat title in tab tooltips, 16–256. |
+| `agent_chat_tabs_compact` | `false` | **Chat tabs**: one row that scrolls sideways (`true`) instead of wrapping onto several lines. |
+| `clock_format` | `"system"` | **Clock format** of times of day: `"system"`, `"twelve_hour"`, or `"twenty_four_hour"`. |
+| `agent_file_mentions` | `true` | **File menu on @**: typing `@` in the message box opens a menu of project files and folders. |
+
+### Automation
+
+| Key | Default | Meaning |
+|---|---|---|
+| `planned_messages_enabled` | `true` | **Planned messages**: the clock in the message box schedules a message for later. |
+| `continue_after_usage_limit` | `true` | **Continue after usage limit**: a chat sends `continue` on its own when the provider's usage limit resets. |
+| `handoff_changed_files` | `true` | **Tell the new agent which files were already changed** when a chat continues in a new agent session. |
+| `routines_enabled` | `true` | **Routines**: prompts an agent runs on a schedule. Off stops running routines too. |
+
+### Models and agents
+
+| Key | Default | Meaning |
+|---|---|---|
+| `commit_message_agent` | `""` | **Commit message agent**: provider id (`claude`, `codex`, …) that writes commit messages. Empty picks one: the only installed one, else the default agent. |
+| `inline_edit_agent` | `""` | **Inline edit agent** for Edit with Agent (`⌘⇧I`). Empty picks one like above. |
+| `inline_edit_model` | `""` | **Inline edit model**, used only with an inline edit agent set. Empty uses the provider's small fast model. |
+
+### Delegation
+
+| Key | Default | Meaning |
+|---|---|---|
+| `agent_delegation.enabled` | `false` | **Let chats delegate to other agents**. A chat still has to turn on **Delegation** in its header. |
+| `agent_delegation.targets` | `[]` | **Allowed agents**: `provider`, optional `profile` and `model`, and `roles` (`fast`, `review`, or your own tags). |
+| `agent_delegation.max_parallel` | `2` | **Parallel subagents** across all chats, 1–4. |
+| `agent_delegation.timeout_minutes` | `15` | **Time limit** of one subtask in minutes (2, 5, 10, 15, 20, 30, 45, or 60). |
+
+### Agent layout
+
+| Key | Default | Meaning |
+|---|---|---|
+| `agent_dock_visible` | `false` | Whether the agent dock is open (`⌘L`). Kept per window. |
+| `agent_dock_width` | `320.0` | Agent dock width in pixels, 260–780. Kept per window. |
+| `agent_fullscreen_split` | `false` | The full-window AI workspace (`⌘I`) shows two chats side by side. |
+| `agent_rail_collapsed` | `false` | The AI workspace's chat list collapses into an edge that opens on hover. Kept per window. |
+
+## MCP Servers
+
+| Key | Default | Meaning |
+|---|---|---|
+| `cresoedit_mcp_server` | `true` | **Let agents see the editor and other agents (CresoEdit MCP server)**: new chats get CresoEdit's read-only tools (other agents in the repository, the open editor, diagnostics, and this documentation). |
+| `user_mcp_servers` | none | **MCP servers** you added: `key` (name), `command`, `args`, `env` (with `secret = true` for values stored outside the file), `enabled`, and an optional `project` folder. New chats get the enabled ones. |
+
+## Skills
+
+| Key | Default | Meaning |
+|---|---|---|
+| `prompt_skills` | none | Your saved prompt skills: name → text. Type `/` in the message box to insert one. Manage them under **Settings → Skills**. |
+
+## Speech
+
+| Key | Default | Meaning |
+|---|---|---|
+| `speech_engine` | `"system"` | **Dictation engine**: `"system"` (macOS dictation with live text) or `"local"` (a Whisper model on your computer). Linux always uses Local Whisper. |
+| `speech_model` | `"base-q5_1"` | Whisper model: `"tiny-q5_1"`, `"base-q5_1"`, or `"small-q5_1"`. Download it under **Whisper models**. |
+| `speech_locale` | none | **Dictation language**, for example `"en-US"` or `"de-DE"`. Not set: the system language. |
+
+## Extensions
+
+| Key | Default | Meaning |
+|---|---|---|
+| `extension_settings` | none | Settings of installed extensions, globally and per project, changed under **Settings → Extensions**. Secret values are stored in a private file instead. |
+| `extension_status_hidden` | none | Per project folder: extension status bar items you hid (right-click the status bar). |
+
+## Remote
+
+| Key | Default | Meaning |
+|---|---|---|
+| `remote.enabled` | `false` | **Enable Remote Companion**. Off opens no port. |
+| `remote.bind_mode` | `"lan"` | **Network access**: `"lan"` (all interfaces, for phones on your Wi-Fi) or `"localhost"` (only `127.0.0.1`, behind a reverse proxy). |
+| `remote.port` | `4789` | **Server port** (1024 or higher). |
+| `remote.public_url` | `""` | **Public URL (optional)**: the `http(s)://` address pairing QR codes point to behind a reverse proxy or Tailscale Serve. |
+| `remote.allow_approvals` | `true` | **Allow remote approvals**: paired devices may approve or reject tool permissions and plans. |
+| `remote.pinned_projects` | `[]` | **Always-Available Projects**: project folders the Companion can reach while CresoEdit runs, even with their window closed. |
+| `remote_helper_declined` | none | SSH hosts where you answered **Not Now** to installing the remote watch helper. |
+
+## Application
+
+| Key | Default | Meaning |
+|---|---|---|
+| `auto_check_updates` | `true` | **Check for updates automatically**: hourly while open on macOS, at most once a day on Linux. |
+| `log_level` | `"info"` | **Log level**: `"error"`, `"warn"`, `"info"`, `"debug"`, or `"trace"`. Applies at the next start; `CRESO_LOG` or `RUST_LOG` override it. |
+
+The page also has **Report a Bug…**, **Terminal Command** (installs the `cresoedit` command on macOS), and the **Config** copy buttons.

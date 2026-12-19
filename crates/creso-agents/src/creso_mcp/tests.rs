@@ -17,7 +17,8 @@ use super::transport::{McpSocketServer, TokenCheck, TokenStore, call_socket};
 use super::{
     CRESOEDIT_MCP_SERVER_KEY, INACTIVE_AGENT_MAX_AGE_SECS, MAX_DIAGNOSTICS,
     MAX_EDITED_FILES_PER_AGENT, MAX_OPEN_TABS, MAX_SELECTION_BYTES, TOOL_GET_DIAGNOSTICS,
-    TOOL_GET_EDITOR_STATE, TOOL_LIST_ACTIVE_AGENTS, build_launch_server, is_builtin_mcp_tool_name,
+    TOOL_GET_DOC, TOOL_GET_EDITOR_STATE, TOOL_LIST_ACTIVE_AGENTS, TOOL_SEARCH_DOCS,
+    build_launch_server, is_builtin_mcp_tool_name,
 };
 use crate::mcp::redact_message;
 
@@ -44,6 +45,8 @@ fn initialize_includes_instructions_and_tools_have_readonly_annotations() {
     assert!(instructions.contains(TOOL_LIST_ACTIVE_AGENTS));
     assert!(instructions.contains(TOOL_GET_EDITOR_STATE));
     assert!(instructions.contains(TOOL_GET_DIAGNOSTICS));
+    assert!(instructions.contains(TOOL_SEARCH_DOCS));
+    assert!(instructions.contains(TOOL_GET_DOC));
 
     assert_eq!(
         handle_jsonrpc_line(
@@ -63,7 +66,7 @@ fn initialize_includes_instructions_and_tools_have_readonly_annotations() {
         .as_ref()
         .and_then(|v| v.pointer("/result/tools"))
         .and_then(Value::as_array);
-    assert_eq!(tools.map(Vec::len), Some(3));
+    assert_eq!(tools.map(Vec::len), Some(5));
     if let Some(tools) = tools {
         let names: Vec<&str> = tools
             .iter()
@@ -75,6 +78,8 @@ fn initialize_includes_instructions_and_tools_have_readonly_annotations() {
                 TOOL_LIST_ACTIVE_AGENTS,
                 TOOL_GET_EDITOR_STATE,
                 TOOL_GET_DIAGNOSTICS,
+                TOOL_SEARCH_DOCS,
+                TOOL_GET_DOC,
             ]
         );
         for tool in tools {

@@ -3,9 +3,11 @@
 //! When enabled in Settings → MCP Servers, CresoEdit starts a user-only local socket listener and
 //! attaches `cresoedit --mcp` as the reserved `cresoedit` MCP server to new ACP and Codex
 //! sessions. Agents can call read-only tools to inspect other active agents in the same
-//! repository, the open editor state, and current diagnostics without blocking the UI thread.
+//! repository, the open editor state, and current diagnostics without blocking the UI thread,
+//! and look up CresoEdit's user documentation (`docs/user/`).
 
 pub mod delegation;
+pub mod docs;
 pub mod model;
 pub mod protocol;
 pub mod transport;
@@ -44,11 +46,19 @@ pub const TOOL_GET_EDITOR_STATE: &str = "get_editor_state";
 /// Read-only tool returning current diagnostics for one file or all open files.
 pub const TOOL_GET_DIAGNOSTICS: &str = "get_diagnostics";
 
-/// Every tool exposed by CresoEdit's built-in MCP server.
+/// Read-only tool searching CresoEdit's user documentation.
+pub const TOOL_SEARCH_DOCS: &str = "search_docs";
+
+/// Read-only tool returning one topic or section of CresoEdit's user documentation.
+pub const TOOL_GET_DOC: &str = "get_doc";
+
+/// Every read-only tool exposed by CresoEdit's built-in MCP server.
 pub const ALL_BUILTIN_TOOLS: &[&str] = &[
     TOOL_LIST_ACTIVE_AGENTS,
     TOOL_GET_EDITOR_STATE,
     TOOL_GET_DIAGNOSTICS,
+    TOOL_SEARCH_DOCS,
+    TOOL_GET_DOC,
 ];
 
 /// Inactive chats (`idle` / `failed`) older than two hours are excluded from `list_active_agents`.
@@ -72,7 +82,8 @@ pub const MAX_EDITED_FILES_PER_AGENT: usize = 100;
 /// copy only decides what `tools/list` shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct ToolAccess {
-    /// Read-only tools (`list_active_agents`, `get_editor_state`, `get_diagnostics`).
+    /// Read-only tools (`list_active_agents`, `get_editor_state`, `get_diagnostics`,
+    /// `search_docs`, `get_doc`).
     pub inspect: bool,
     /// Delegation tools (`list_delegation_targets`, `delegate_task`).
     pub delegate: bool,

@@ -480,14 +480,14 @@ impl CresoWorkspace {
                 "Let agents see the editor and other agents (CresoEdit MCP server)",
             ))
             .tooltip(
-                "Expose a read-only local MCP server so agent chats can inspect the active file, diagnostics, and other active agents in the same repository.",
+                "Expose a read-only local MCP server so agent chats can inspect the active file, diagnostics, and other active agents in the same repository, and look up CresoEdit's documentation.",
             )
             .on_change(cx.listener(|this, enabled, _, cx| {
                 this.set_cresoedit_mcp_server(*enabled, cx);
             }));
         self.render_setting_row(
             label,
-            "Read-only local MCP server showing active agents, editor state, and diagnostics to new chats (on by default)",
+            "Read-only local MCP server showing active agents, editor state, diagnostics, and CresoEdit's documentation to new chats (on by default)",
             switch,
             cx,
         )

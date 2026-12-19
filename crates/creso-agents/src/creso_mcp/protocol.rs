@@ -3,8 +3,8 @@
 use serde_json::{Value, json};
 
 use super::{
-    CRESOEDIT_MCP_SERVER_KEY, TOOL_GET_DIAGNOSTICS, TOOL_GET_EDITOR_STATE, TOOL_LIST_ACTIVE_AGENTS,
-    ToolAccess, delegation,
+    CRESOEDIT_MCP_SERVER_KEY, TOOL_GET_DIAGNOSTICS, TOOL_GET_DOC, TOOL_GET_EDITOR_STATE,
+    TOOL_LIST_ACTIVE_AGENTS, TOOL_SEARCH_DOCS, ToolAccess, delegation, docs,
 };
 
 /// MCP protocol revision answered when the client omits `protocolVersion`.
@@ -19,7 +19,11 @@ pub const SERVER_INSTRUCTIONS: &str = concat!(
     "or unrelated build/test failures, call `list_active_agents` to check whether another ",
     "agent is currently working on those files. ",
     "Call `get_editor_state` when the user refers to the open file, cursor, selection, or open tabs. ",
-    "Call `get_diagnostics` to inspect current editor errors and warnings for a file or open files."
+    "Call `get_diagnostics` to inspect current editor errors and warnings for a file or open files. ",
+    "Call `search_docs` when the user asks how CresoEdit works or how to configure it ",
+    "(settings, shortcuts, agents, Creso Pilot, routines, extensions, Git, Remote Companion, ",
+    "SSH projects, speech input, updates), then `get_doc` to read the matching section, ",
+    "and answer from the documentation instead of guessing."
 );
 
 /// Outcome of executing one MCP tool call.
@@ -115,6 +119,51 @@ pub fn tool_definitions() -> Value {
                         "description": "Optional project-relative or absolute path to filter diagnostics to one file.",
                     }
                 },
+                "additionalProperties": false,
+            },
+            "annotations": readonly,
+        },
+        {
+            "name": TOOL_SEARCH_DOCS,
+            "description": "Search CresoEdit's user documentation (settings with their config.toml keys and defaults, keyboard shortcuts, agent chats, Creso Pilot, routines and tasks, extensions, Git and GitHub, Local History, Remote Companion, SSH projects, speech input, updates). Returns the best matching sections with topic, heading, and a short excerpt; read one with get_doc.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "query": {
+                        "type": "string",
+                        "description": "Words to look for, for example `autosave delay` or `emacs keymap`.",
+                    },
+                    "limit": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": docs::MAX_SEARCH_RESULTS,
+                        "description": "Most results to return (default 8).",
+                    }
+                },
+                "required": ["query"],
+                "additionalProperties": false,
+            },
+            "annotations": readonly,
+        },
+        {
+            "name": TOOL_GET_DOC,
+            "description": format!(
+                "Read a topic of CresoEdit's user documentation as Markdown, or one section of it by heading (size-capped). Topics: {}.",
+                docs::topic_ids().join(", ")
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "topic": {
+                        "type": "string",
+                        "description": "Topic id, as returned by search_docs.",
+                    },
+                    "heading": {
+                        "type": "string",
+                        "description": "Optional section heading of the topic, as returned by search_docs. Without it the whole topic is returned.",
+                    }
+                },
+                "required": ["topic"],
                 "additionalProperties": false,
             },
             "annotations": readonly,

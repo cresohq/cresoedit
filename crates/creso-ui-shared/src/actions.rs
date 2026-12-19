@@ -23,6 +23,8 @@ mod keymap;
 mod labels;
 mod navigation;
 mod preset;
+#[cfg(test)]
+mod shortcut_docs;
 mod shortcut_specs;
 mod style;
 pub mod video_view;

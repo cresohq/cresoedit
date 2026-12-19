@@ -228,7 +228,7 @@ fn tool_access_controls_listing_and_calls() {
         names(delegate_only),
         vec!["list_delegation_targets", "delegate_task"]
     );
-    assert_eq!(names(both).len(), 5);
+    assert_eq!(names(both).len(), 7);
 
     assert!(!ToolAccess::INSPECT.allows("delegate_task"));
     assert!(delegate_only.allows("delegate_task"));

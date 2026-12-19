@@ -333,6 +333,10 @@ fn handle_tool_call_on_worker(
     tool: &str,
     arguments: &Value,
 ) -> ToolCallOutcome {
+    // The bridge answers the documentation tools itself; this covers direct socket callers.
+    if let Some(outcome) = creso_agents::creso_mcp::docs::call_tool(tool, arguments) {
+        return outcome;
+    }
     match tool {
         TOOL_LIST_ACTIVE_AGENTS => {
             let (reply_tx, reply_rx) = mpsc::sync_channel(1);

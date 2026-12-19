@@ -110,6 +110,14 @@ A task is complete only when:
    agent-only docs unless they affect users. Match the existing tone (what the
    user notices, not implementation detail). Do not invent a version heading —
    release notes move out of `Unreleased` when a version is cut.
+4. **User documentation:** User-visible behavior changes (new or changed
+   settings, shortcuts, or features, and removed features) update the user docs
+   in [`docs/user/`](docs/user/README.md) in the same change. Agents in
+   CresoEdit chats answer from these files through the built-in MCP server
+   (`search_docs`, `get_doc`). Tests fail when a `config.toml` key has no row in
+   `docs/user/settings.md` or the shortcut tables in
+   `docs/user/keyboard-shortcuts.md` are stale (regenerate them with
+   `CRESO_UPDATE_DOCS=1 cargo test -p creso-ui-shared shortcut_docs`).
 
 **Quick checks while working:** `./scripts/check.sh --changed` runs the source checks plus Clippy, rustdoc, and tests only for the packages your change touches and every package that depends on them (`scripts/check-scope.py`), and the render-count, JavaScript, and `cargo-deny` checks only when they are affected. Use it during implementation and after review fixes. It ends with `QUICK CHECKS PASSED (not a merge gate …)`: the full `./scripts/check.sh` still has to pass once on the final state.
 
@@ -150,12 +158,13 @@ A full debug or release `target/` is multi‑GB. Duplicate target trees (extra `
 An authorized stable app release follows [docs/releasing.md](docs/releasing.md) in this order:
 1. [Extension list empty](docs/releasing.md#publish-extensions-before-each-app-release): `python3 -I scripts/extensions-to-release.py` lists nothing (the release script and workflows refuse otherwise).
 2. [Branch cleanup](docs/releasing.md#clean-up-merged-branches): `python3 -I scripts/prune-merged-branches.py`, then `--delete`.
-3. [Changelog](docs/releasing.md#release): move **Unreleased** under the new version and open it with `### Highlights` (3–5 bullets).
-4. Tag and push the release commit.
-5. The tag push starts the **App Release** workflow: it creates the draft and attaches the attested Linux packages and the signed macOS ZIP (built on `creso-mac`). Wait until it is green.
-6. Publish the draft.
-7. [After publishing](docs/releasing.md#after-publishing): the **Published Release** workflow publishes the Sparkle feed, rebuilds the website, updates the README download links and the Homebrew cask, and posts the announcement. Check that it is green; do failed steps by hand. Update the [AUR package](docs/releasing.md#update-the-aur-package) by hand.
-8. [Website](docs/releasing.md#update-the-website): end the report with the blog post and copy recommendation.
+3. [User docs](docs/releasing.md#check-the-user-documentation): every **Unreleased** changelog entry is reflected in `docs/user/`.
+4. [Changelog](docs/releasing.md#release): move **Unreleased** under the new version and open it with `### Highlights` (3–5 bullets).
+5. Tag and push the release commit.
+6. The tag push starts the **App Release** workflow: it creates the draft and attaches the attested Linux packages and the signed macOS ZIP (built on `creso-mac`). Wait until it is green.
+7. Publish the draft.
+8. [After publishing](docs/releasing.md#after-publishing): the **Published Release** workflow publishes the Sparkle feed, rebuilds the website, updates the README download links and the Homebrew cask, and posts the announcement. Check that it is green; do failed steps by hand. Update the [AUR package](docs/releasing.md#update-the-aur-package) by hand.
+9. [Website](docs/releasing.md#update-the-website): end the report with the blog post and copy recommendation.
 
 ## 7. Autonomous issue work
 These rules apply whenever an agent implements a GitHub issue: unattended (for example a Creso Pilot run) or because the user asked in a chat ("work on #12", `/work-issue 12`). In a chat, ask product questions directly instead of labeling the issue `agent:blocked`, and follow the user when they ask for something different (for example committing straight to `main`). Interactive work that is not tied to an issue keeps the Git rules below.
@@ -178,7 +187,7 @@ Creso Pilot runs unattended work: it starts one agent per `agent:ready` issue an
 ### 7.2 Workflow per issue
 1. Replace `agent:ready` with `agent:working`. Create a branch `agent/<issue-number>-<short-slug>` from the latest `origin/main` in a git worktree, with `CARGO_TARGET_DIR` pointing at the main checkout's `target/` (§6.2).
 2. Post a short plan as an issue comment: files and modules, approach, settings, expected performance impact.
-3. Implement it with tests (§4) and a changelog entry (§5). Stay inside the issue's scope; open a new issue (without `agent:ready`) for anything else you find. Check your work with `./scripts/check.sh --changed` (§5) until it passes.
+3. Implement it with tests (§4), a changelog entry, and the matching `docs/user/` update (§5). Stay inside the issue's scope; open a new issue (without `agent:ready`) for anything else you find. Check your work with `./scripts/check.sh --changed` (§5) until it passes.
 4. Review your own diff against `origin/main` with a fresh reviewer (the `code-review` skill or a separate review agent). Fix every confirmed finding and run `./scripts/check.sh --changed` again.
 5. Commit, then run the full `./scripts/check.sh` **once** until it ends with `CHECKS PASSED.` (fix failures, commit, and rerun). Do not run the full check before the review: it would only have to run again. A branch made from `main` has no "other agent's" failures: if `main` itself is red, comment on the issue, label it `agent:blocked`, and stop.
 6. Open a PR titled like a commit and starting with `Closes #<issue>`. The body covers: what changed, new settings and their defaults, performance numbers (§3.3), risk, and the manual test section (§7.3).

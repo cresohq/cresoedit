@@ -75,6 +75,7 @@ The complete rules are in [AGENTS.md](AGENTS.md). In short:
 - **Small files.** Source files stay under 800 lines. Large test suites go in a sibling `tests.rs`.
 - **Tests.** New or changed logic ships with unit tests (and property tests for data-structure-heavy code).
 - **Changelog.** User-visible changes get a short bullet under **Unreleased** in [CHANGELOG.md](CHANGELOG.md).
+- **User docs.** New or changed settings, shortcuts, and features update the user documentation in [docs/user/](docs/user/README.md).
 
 ## Before you open a pull request
 
