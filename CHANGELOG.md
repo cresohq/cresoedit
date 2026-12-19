@@ -8,6 +8,18 @@ announcement start with these bullets.
 
 ## Unreleased
 
+### Note from the maintainer
+
+I'm working on the Windows version right now and hope to ship the first Windows build tomorrow. I'm also looking for contributors: if you'd like to help with Windows, Linux, or anything else, pick an issue or say hi on [GitHub](https://github.com/cresohq/cresoedit/issues).
+
+### Highlights
+
+- Agent chats can explain how CresoEdit works and set it up for you, showing every proposed settings change for your approval first (off by default).
+- Agent chats can hand subtasks to other agents, such as a review to Codex, and each subagent shows as its own card with its status and steps.
+- Add your own MCP servers for agent chats, and MCP tool calls now show which server and tool they called.
+- Settings are reorganized and easier to search: filter by category, compare changes with the defaults, and press a shortcut to see what uses it.
+- Undo Last Commit works after pushing, Creso Pilot keeps an issue's work when you stop it, and Claude chats get one clear permission control.
+
 ### Agents
 
 - Ask an agent chat how something in CresoEdit works, or to set it up for you: "turn on a light theme", "install the Python extension", "add a snippet for tests", "create a routine that reviews yesterday's commits". With **Allow agents to propose changes to CresoEdit** turned on under **Settings → Agents** (off by default), the agent shows its changes in one dialog, with the current and new value of each. Only the changes you leave checked are applied. Remote access, Git identity, permissions, MCP servers, environment variables, secrets, and updates stay out of reach. Empty chats suggest a question to start with, and the setup wizard offers the new setting.
