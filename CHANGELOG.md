@@ -8,9 +8,17 @@ announcement start with these bullets.
 
 ## Unreleased
 
+### Highlights
+
+- **Codex writes the code. Claude reviews it. One chat.** With delegation on, either agent can ask the other for a read-only review. You see the request, checks and verdict in the original conversation. Thanks @triadwoozie for suggesting cross-provider delegation (#407).
+- Run subtasks in the background and ask follow-up questions on the same subagent card.
+- Switch providers from your phone without losing the conversation.
+
+### Changes
+
 - Opening a submenu of the main menu (File, Edit, View, …) no longer crashes CresoEdit on X11 systems whose graphics driver cannot show it in a window of its own; the submenu then opens inside the CresoEdit window. Thanks @ianabrown for reporting (#589).
 - The **What's Changed** dialog after an update now links mentioned GitHub users (`@name`) and issue or pull request numbers (`#123`), as the GitHub release page does.
-- Chats with delegation on now actually use CresoEdit's subagents instead of their CLI's own subagent tool. For a review, CresoEdit picks a ready agent from another provider than the chat's. It skips accounts that are in their usage limit, and after a usage limit mid-run it retries the task once on the next ready agent. When no agent is ready, the subagent card shows **Skipped** with the reason and the chat's agent does the work itself. If no agents are set up, the chat's delegation switch says so.
+- With delegation on, chats use CresoEdit's subagents. For a review, CresoEdit prefers a ready reviewer from another provider. It skips accounts at their usage limit and retries once with another available agent if a limit interrupts the review. If nobody is available, the card shows **Skipped** with the reason and the main agent takes over.
 - CresoEdit now tells you on start when newer versions of your installed extensions are available, with a corner toast that offers **Update all**, **Show**, and **Later** (Later hides it until other updates appear). The Extensions sidebar shows **Update all (N)** whenever the catalog has updates. Turn the start check off under **Settings → Extensions → Check extensions for updates automatically**.
 - The AppImage now carries update information and ships a `.zsync` file with every release, so AppImage managers such as AppManager, Gear Lever, and AppImageUpdate recognize CresoEdit and update it with a small download of only the changed parts. Thanks @xmha97 for reporting (#583).
 - Switch an existing chat to another provider or account from the Remote Companion, including the sign-in / API key choice for Claude Code. The chat keeps its messages, and switching an account is now refused on the desktop too while a turn runs or an approval is pending.
