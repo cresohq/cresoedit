@@ -110,6 +110,11 @@ A task is complete only when:
    agent-only docs unless they affect users. Match the existing tone (what the
    user notices, not implementation detail). Do not invent a version heading —
    release notes move out of `Unreleased` when a version is cut.
+   **Credit outside reporters:** when the change comes from an issue or PR
+   opened by someone other than the maintainer (`bwfront`) or a bot, end the
+   bullet with `Thanks @<login> for reporting (#<issue>).` (for a PR:
+   `Thanks @<login> for the contribution (#<pr>).`). Check the author with
+   `gh issue view <n> --json author`.
 4. **User documentation:** User-visible behavior changes (new or changed
    settings, shortcuts, or features, and removed features) update the user docs
    in [`docs/user/`](docs/user/README.md) in the same change. Agents in
