@@ -45,7 +45,7 @@ Each provider entry has an account, a model, a thinking level, and a **priority*
 
 - Providers with the same priority share the work; a higher number is only used when every lower one hit its usage limit or is unavailable.
 - If a provider fails (usage limit, not signed in, crash), the next one continues **the same issue** in the same worktree.
-- When no provider is available, the Pilot waits for the retry interval (5 minutes by default), or until a reported usage limit resets.
+- When no provider is available, the Pilot waits for the retry interval (5 minutes by default), or until a reported usage limit resets. It retries right away when you redeem a usage-limit reset for the account it waits on (**Settings → Providers → OpenAI Codex**, **Reset limit**), or when Codex lifts the limit early (checked about every 15 minutes while a run waits on a Codex account).
 - In the queue, **Default order ▾** next to an issue picks another provider or model for that issue, and **Default thinking ▾** its thinking level.
 
 ## Settings

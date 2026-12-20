@@ -15,11 +15,14 @@ use crate::workspace::CresoWorkspace;
 
 mod account_hint;
 mod card;
+mod reset_credits;
 mod search;
 mod status_badge;
 
 use search::{PROVIDERS_KEYWORDS, provider_card_matches};
-pub(crate) use search::{agent_provider_cards_visible, claude_settings_visible};
+pub(crate) use search::{
+    agent_provider_cards_visible, claude_settings_visible, codex_accounts_visible,
+};
 pub(crate) use status_badge::DETECTING_LABEL;
 use status_badge::install_button_label;
 
@@ -35,6 +38,9 @@ impl CresoWorkspace {
             return;
         };
         settings.expanded_providers.insert(provider);
+        if provider == ProviderId::Codex {
+            creso_ui_agents::reset_credits::ResetCreditStore::refresh_stale(cx);
+        }
         if provider == ProviderId::Claude {
             api_key::open_settings_page(self, window, cx);
         }
@@ -469,7 +475,8 @@ impl CresoWorkspace {
                                 profile.label.clone()
                             }),
                     )
-                    .child(div().text_xs().text_color(muted).child(hint)),
+                    .child(div().text_xs().text_color(muted).child(hint))
+                    .children(reset_credits::credits_lines(provider, profile, cx)),
             )
             .child(Self::render_isolated_profile_actions(
                 provider, idx, profile, is_active, installed, cx,
@@ -497,7 +504,8 @@ impl CresoWorkspace {
             .flex_row()
             .items_center()
             .gap_1()
-            .children(super::api_key::use_api_key_switch(idx, profile, cx));
+            .children(super::api_key::use_api_key_switch(idx, profile, cx))
+            .children(reset_credits::reset_button(provider, idx, profile, cx));
         if !is_active {
             row_actions = row_actions.child(
                 div()

@@ -3,6 +3,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use num_traits::{AsPrimitive, ToPrimitive};
 use serde::{Deserialize, Serialize};
 
+use super::ResetCredits;
+
 /// Rolling account rate-limit or quota window (e.g. Codex 5h burst / 7d weekly quota).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UsageWindow {
@@ -199,6 +201,10 @@ pub struct UsageSnapshot {
     pub plan_label: Option<String>,
     /// Account-level rolling quota windows (Codex RPC, Antigravity CLI, Claude/Cursor/Copilot/Grok/OpenCode APIs).
     pub quota_windows: Vec<UsageWindow>,
+    /// Usage-limit reset credits of the account (Codex), when the last full read reported them.
+    /// Not saved with the chat: they change on the backend.
+    #[serde(skip)]
+    pub reset_credits: Option<ResetCredits>,
 }
 
 impl UsageSnapshot {

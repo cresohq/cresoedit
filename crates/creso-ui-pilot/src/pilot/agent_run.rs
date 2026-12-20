@@ -176,6 +176,8 @@ impl PilotProject {
         let Some(run) = self.runs.get_mut(&issue) else {
             return;
         };
+        // The quota windows showed the limit (not only the error text).
+        let in_windows = end.limited_until.is_some();
         let TurnVerdict::Failed {
             kind,
             message,
@@ -214,7 +216,11 @@ impl PilotProject {
         {
             let now = now_secs();
             let until = limited_until.unwrap_or_else(|| now.saturating_add(retry_secs));
-            self.limits.mark_limited(entry, until, now);
+            if in_windows {
+                self.limits.mark_limited_in_windows(entry, until, now);
+            } else {
+                self.limits.mark_limited(entry, until, now);
+            }
         }
         run.entry = None;
         if let Some(provider) = run.provider {

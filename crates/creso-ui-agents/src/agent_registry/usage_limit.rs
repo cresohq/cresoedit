@@ -4,6 +4,9 @@
 //! zero wakeups when no chat is waiting). Sleep chunks are capped at one minute so wall-clock
 //! jumps across system suspend/resume still trigger promptly without per-second polling.
 
+pub mod account_reset;
+pub mod early_reset;
+
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
@@ -196,6 +199,7 @@ impl AgentRegistry {
             reg.usage_limit_timer_task = None;
             cleared
         });
+        Self::rearm_early_reset_watch(cx);
         if cleared.is_empty() {
             return;
         }
@@ -218,6 +222,7 @@ impl AgentRegistry {
     }
 
     fn reschedule_usage_limit_timer_with_floor(min_delay: Duration, cx: &mut App) {
+        Self::rearm_early_reset_watch(cx);
         let Some(earliest) = cx
             .try_global::<Self>()
             .and_then(|reg| earliest_usage_limit_send_at(reg.workspaces.values()))

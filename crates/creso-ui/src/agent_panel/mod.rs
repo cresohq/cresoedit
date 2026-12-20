@@ -73,7 +73,9 @@ use input::CapturedEditorCopy;
 pub(crate) use option_picker::ActiveOptionPicker;
 pub(crate) use provider_icon::provider_icon;
 pub(crate) use schedule::ScheduleTimePicker;
-pub(crate) use settings_view::{agent_provider_cards_visible, claude_settings_visible};
+pub(crate) use settings_view::{
+    agent_provider_cards_visible, claude_settings_visible, codex_accounts_visible,
+};
 pub(crate) use state::{AgentSessionState, CliTaskProgress};
 pub(crate) use surface::{AgentPanelLayout, AgentPanelView, AgentStatusBadge};
 pub(crate) use view::{AgentSessionRef, SessionViewUi};

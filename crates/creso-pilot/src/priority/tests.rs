@@ -1,7 +1,7 @@
 use creso_agents::ProviderId;
 use proptest::prelude::*;
 
-use super::{ProviderPick, SharedLimits, active_runs, pick_provider};
+use super::{ProviderPick, SharedLimits, active_runs, pick_provider, release_account};
 use crate::fallback::ProviderAvailability as A;
 use crate::settings::PilotProvider;
 
@@ -167,4 +167,79 @@ fn counts_the_runs_of_each_entry_ignoring_priority() {
     assert_eq!(active_runs(&providers, &running), vec![2, 0]);
     assert_eq!(active_runs(&providers, []), vec![0, 0]);
     assert_eq!(active_runs(&[], &running), Vec::<usize>::new());
+}
+
+fn on_profile(provider: ProviderId, profile_id: Option<&str>) -> PilotProvider {
+    PilotProvider {
+        profile_id: profile_id.map(str::to_owned),
+        ..PilotProvider::new(provider)
+    }
+}
+
+#[test]
+fn a_lifted_limit_frees_only_that_account() {
+    let work = on_profile(ProviderId::Codex, Some("work"));
+    let active = on_profile(ProviderId::Codex, None);
+    let claude = on_profile(ProviderId::Claude, Some("work"));
+    let mut limits = SharedLimits::default();
+    for entry in [&work, &active, &claude] {
+        limits.mark_limited(entry, 500, 100);
+    }
+    assert!(
+        [&work, &active, &claude]
+            .iter()
+            .all(|e| limits.is_limited(e, 100))
+    );
+
+    // "work" is not the active profile: only the entry naming it is freed.
+    assert!(limits.clear_account(ProviderId::Codex, "work", Some("default"), false));
+    assert!(!limits.is_limited(&work, 100));
+    assert!(limits.is_limited(&active, 100) && limits.is_limited(&claude, 100));
+    assert!(!limits.clear_account(ProviderId::Codex, "work", Some("default"), false));
+    // The active profile frees entries without a profile.
+    assert!(limits.clear_account(ProviderId::Codex, "default", Some("default"), false));
+    assert!(!limits.is_limited(&active, 100) && limits.is_limited(&claude, 100));
+
+    let providers = [work, active, claude];
+    let mut availability = [
+        A::LimitedUntil(500),
+        A::LimitedUntil(500),
+        A::LimitedUntil(500),
+    ];
+    assert!(release_account(
+        &providers,
+        &mut availability,
+        ProviderId::Codex,
+        "work",
+        Some("work"),
+    ));
+    assert_eq!(
+        availability,
+        [A::Available, A::Available, A::LimitedUntil(500)]
+    );
+    let mut other = [A::Unavailable, A::Available, A::LimitedUntil(500)];
+    assert!(!release_account(
+        &providers,
+        &mut other,
+        ProviderId::Codex,
+        "personal",
+        Some("default"),
+    ));
+    assert_eq!(other, [A::Unavailable, A::Available, A::LimitedUntil(500)]);
+}
+
+#[test]
+fn an_early_lift_drops_only_limits_the_quota_windows_showed() {
+    let work = on_profile(ProviderId::Codex, Some("work"));
+    let mut limits = SharedLimits::default();
+    limits.mark_limited(&work, 500, 100);
+    assert!(!limits.is_limited_in_windows(&work, 100));
+    // Known only from an error message: a read without a full window says nothing.
+    assert!(!limits.clear_account(ProviderId::Codex, "work", None, true));
+    assert!(limits.is_limited(&work, 100));
+    limits.mark_limited_in_windows(&work, 400, 120);
+    assert!(limits.is_limited_in_windows(&work, 100));
+    assert_eq!(limits.limited_until(&work, 100), Some(500));
+    assert!(limits.clear_account(ProviderId::Codex, "work", None, true));
+    assert!(!limits.is_limited(&work, 100));
 }

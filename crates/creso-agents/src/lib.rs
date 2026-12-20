@@ -55,14 +55,15 @@ pub use model::{
     ChatMessage, ChatMessageRole, CliStatus, ConfigOption, ConfigOptionChoice, ContextAttachment,
     InstallMethod, McpCall, ModelInfo, PendingUsageLimitContinue, PermissionOption,
     PermissionOptionKind, PermissionRequest, PlanDecision, PlanPhase, PlanTodo, PlanTodoStatus,
-    PromptQueue, ProviderId, QueuedPrompt, ResetTimeSource, ScheduledPrompt, ScheduledPromptQueue,
-    ScheduledWakeup, SplitToolCalls, SubagentBlock, SubagentInfo, SubagentState, SubagentStatus,
-    ToolCallEntry, ToolCallInfo, ToolCallStatus, USAGE_LIMIT_CONTINUE_PROMPT,
-    USAGE_LIMIT_MAX_WAIT_SECS, USAGE_LIMIT_MIN_WAIT_SECS, USAGE_LIMIT_RESET_MARGIN_SECS, UsageCost,
-    UsageLimitDecision, UsageLimitTurnInput, UsageSnapshot, UsageWindow, WAKEUP_GRACE,
-    WakeupChange, active_subagents, collect_chat_edited_files, decide_usage_limit_continue,
-    extract_usage_limit_notice, group_tool_calls, is_usage_limit_error, parse_reset_time_from_text,
-    place_in_launch_message, resolve_reset_time, split_tool_calls, subagent_status,
+    PromptQueue, ProviderId, QueuedPrompt, ResetCredit, ResetCreditStatus, ResetCredits,
+    ResetOutcome, ResetTimeSource, ScheduledPrompt, ScheduledPromptQueue, ScheduledWakeup,
+    SplitToolCalls, SubagentBlock, SubagentInfo, SubagentState, SubagentStatus, ToolCallEntry,
+    ToolCallInfo, ToolCallStatus, USAGE_LIMIT_CONTINUE_PROMPT, USAGE_LIMIT_MAX_WAIT_SECS,
+    USAGE_LIMIT_MIN_WAIT_SECS, USAGE_LIMIT_RESET_MARGIN_SECS, UsageCost, UsageLimitDecision,
+    UsageLimitTurnInput, UsageSnapshot, UsageWindow, WAKEUP_GRACE, WakeupChange, active_subagents,
+    collect_chat_edited_files, decide_usage_limit_continue, extract_usage_limit_notice,
+    group_tool_calls, is_usage_limit_error, parse_reset_time_from_text, place_in_launch_message,
+    resolve_reset_time, split_tool_calls, subagent_status,
 };
 pub use model_probe::{ProbedModels, probe_models};
 pub use ollama::{
@@ -74,6 +75,7 @@ pub use oneshot::{
 };
 pub use profiles::{AgentProfilesConfig, ChatProfile, ChatStartOptions, WorkspaceAgentPrefs};
 pub use prompt_format::{HANDOFF_CHANGED_FILES_LIMIT, HandoffFileChange, format_history_handoff};
+pub use protocol::codex::{new_idempotency_key, read_codex_rate_limits, redeem_codex_reset_credit};
 pub use quota::QuotaProbeSpec;
 pub use rewind::{CodexCheckpoint, RewindConflict, RewindPlan, RewindResult};
 pub use workspace_trust::{is_workspace_trust_error, trust_workspace};

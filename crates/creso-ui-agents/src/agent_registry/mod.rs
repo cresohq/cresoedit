@@ -37,7 +37,7 @@ pub mod snapshot;
 pub mod targets;
 mod turn_activity;
 pub mod unattended;
-mod usage_limit;
+pub mod usage_limit;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};

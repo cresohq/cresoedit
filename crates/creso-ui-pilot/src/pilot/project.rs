@@ -393,6 +393,7 @@ impl PilotProject {
         for action in actions {
             self.run_action(action, cx);
         }
+        self.publish_limit_waits(cx);
         self.changed(cx);
     }
 

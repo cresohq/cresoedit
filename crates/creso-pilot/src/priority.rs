@@ -82,6 +82,38 @@ impl LimitKey {
     }
 }
 
+impl LimitKey {
+    /// `true` when this is `provider`'s account `profile_id`. A key without a profile means the
+    /// provider's active profile, `active`.
+    pub fn is_account(&self, provider: ProviderId, profile_id: &str, active: Option<&str>) -> bool {
+        self.provider == provider && self.profile_id.as_deref().or(active) == Some(profile_id)
+    }
+}
+
+/// Marks entries on `provider`'s account `profile_id` available again after its limit lifted.
+///
+/// `availability` is parallel to `providers`; `active` as in [`LimitKey::is_account`]. Returns
+/// whether any entry is on that account.
+pub fn release_account(
+    providers: &[PilotProvider],
+    availability: &mut [ProviderAvailability],
+    provider: ProviderId,
+    profile_id: &str,
+    active: Option<&str>,
+) -> bool {
+    let mut on_account = false;
+    for (entry, state) in providers.iter().zip(availability.iter_mut()) {
+        if !LimitKey::of(entry).is_account(provider, profile_id, active) {
+            continue;
+        }
+        on_account = true;
+        if matches!(state, ProviderAvailability::LimitedUntil(_)) {
+            *state = ProviderAvailability::Available;
+        }
+    }
+    on_account
+}
+
 /// One recorded usage limit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Limit {
@@ -89,6 +121,9 @@ struct Limit {
     until: u64,
     /// Unix time the limit was last seen.
     marked_at: u64,
+    /// The account's quota windows showed the limit, so a read without a full window means it
+    /// was lifted early.
+    in_windows: bool,
 }
 
 /// Usage limits seen by any run of a project, so no other slot starts a limited account.
@@ -101,12 +136,31 @@ impl SharedLimits {
     /// Records at `now` that `entry`'s account is limited until the Unix time `until` (use now
     /// plus the retry interval when the reset time is unknown). A later known reset wins.
     pub fn mark_limited(&mut self, entry: &PilotProvider, until: u64, now: u64) {
+        self.mark(entry, until, now, false);
+    }
+
+    /// Like [`Self::mark_limited`], for a limit the account's quota windows showed (the turn
+    /// reported when its full window resets).
+    pub fn mark_limited_in_windows(&mut self, entry: &PilotProvider, until: u64, now: u64) {
+        self.mark(entry, until, now, true);
+    }
+
+    fn mark(&mut self, entry: &PilotProvider, until: u64, now: u64, in_windows: bool) {
         let limit = self.until.entry(LimitKey::of(entry)).or_insert(Limit {
             until,
             marked_at: now,
+            in_windows,
         });
         limit.until = limit.until.max(until);
         limit.marked_at = limit.marked_at.max(now);
+        limit.in_windows |= in_windows;
+    }
+
+    /// `true` while `entry`'s account is limited at `now` by a limit its quota windows showed.
+    pub fn is_limited_in_windows(&self, entry: &PilotProvider, now: u64) -> bool {
+        self.until
+            .get(&LimitKey::of(entry))
+            .is_some_and(|limit| limit.in_windows && limit.until > now)
     }
 
     /// When `entry`'s account is limited at `now`, the Unix time its limit resets.
@@ -136,6 +190,23 @@ impl SharedLimits {
             return true;
         }
         false
+    }
+
+    /// Forgets the limit of `provider`'s account `profile_id`, lifted before its reset time
+    /// (`active` as in [`LimitKey::is_account`]). With `only_in_windows` (a read showed no full
+    /// window) only limits the quota windows showed are dropped. `true` when one was dropped.
+    pub fn clear_account(
+        &mut self,
+        provider: ProviderId,
+        profile_id: &str,
+        active: Option<&str>,
+        only_in_windows: bool,
+    ) -> bool {
+        let before = self.until.len();
+        self.until.retain(|key, limit| {
+            !key.is_account(provider, profile_id, active) || (only_in_windows && !limit.in_windows)
+        });
+        self.until.len() != before
     }
 
     /// Drops limits that have reset by `now`; `true` when one was dropped.
