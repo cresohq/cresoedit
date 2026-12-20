@@ -13,6 +13,7 @@ import {
   thinkingLevels,
 } from "/chat_choice.js";
 import { autoScrollAfterScroll, jumpButtonHidden, pinToBottom } from "/chat_scroll.js";
+import { fillSwitchSlot } from "/chat_switch.js";
 import {
   THEME_MODE_KEY,
   THEME_VARIABLES,
@@ -1200,6 +1201,12 @@ function renderChatInto(container, showBackButton) {
   topBar.append(left, actions);
   container.append(topBar);
 
+  // Provider and account controls (empty for archived chats and older hosts)
+  const switchSlot = el("div");
+  switchSlot.id = "chat-switch-slot";
+  fillSwitchSlot(switchSlot, detail, switchUi(workspaceId, chatId));
+  container.append(switchSlot);
+
   // Messages Container with Scroll Tracking + Jump-to-Bottom Button
   const timelineWrap = el("div", "chat-timeline-wrap");
   const timeline = el("div", "chat-messages");
@@ -1282,6 +1289,18 @@ function renderChatInto(container, showBackButton) {
   }
 }
 
+/** What the provider and account controls of the open chat need from the app. */
+function switchUi(workspaceId, chatId) {
+  return {
+    el,
+    showSheet,
+    closeSheet,
+    showToast,
+    switchAccount: (body) => api.switchChatAccount(workspaceId, chatId, body),
+    switchProvider: (provider) => api.switchChatProvider(workspaceId, chatId, provider),
+  };
+}
+
 function renderChatTimelineOnly() {
   const { workspaceId, chatId, detail } = state.openChat;
   const timeline = document.getElementById("chat-timeline");
@@ -1304,6 +1323,9 @@ function renderChatTimelineOnly() {
   if (backgroundSlot && !detail.summary.archived) {
     fillBackgroundSlot(backgroundSlot, detail, backgroundActions());
   }
+
+  const switchSlot = document.getElementById("chat-switch-slot");
+  if (switchSlot) fillSwitchSlot(switchSlot, detail, switchUi(workspaceId, chatId));
 
   const scheduledSlot = document.getElementById("chat-scheduled-slot");
   if (scheduledSlot) fillScheduledSlot(scheduledSlot, detail);

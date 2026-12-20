@@ -225,7 +225,10 @@ impl AgentPanelView {
             session.state.account_label.as_deref(),
         );
         // Whether the chat runs on the stored key, when its account can.
-        let api_key_mode = self.chat_api_key_mode(session);
+        let api_key_mode = creso_ui_agents::agent_panel::account_menu::chat_api_key_mode(
+            session.state,
+            &self.state.profiles,
+        );
         if let Some(uses_api_key) = api_key_mode {
             account_text.push_str(super::api_key_choice::chip_mode_suffix(uses_api_key));
         }
@@ -304,21 +307,6 @@ impl AgentPanelView {
                 }))
                 .into_any_element()
         }
-    }
-
-    /// Whether `session` runs on the stored API key, or `None` when its account cannot.
-    fn chat_api_key_mode(&self, session: AgentSessionRef<'_>) -> Option<bool> {
-        let state = session.state;
-        let profile = state
-            .profile_id
-            .as_deref()
-            .and_then(|id| self.state.profiles.profile_by_id(id))?;
-        let cwd = state
-            .target
-            .as_ref()
-            .and_then(|target| target.location().ok())
-            .unwrap_or(&state.cwd);
-        super::api_key_choice::offers_api_key(profile, cwd).then(|| state.uses_api_key(profile))
     }
 
     /// Compact, unobtrusive 1-line limits & token footer rendered directly beneath the composer.

@@ -243,3 +243,19 @@ fn a_chat_keeps_an_ollama_profile_that_exists() {
     assert!(!chat.leave_vanished_ollama_profile(&profiles));
     assert_eq!(chat.selected_model.as_deref(), Some("old-model"));
 }
+
+#[test]
+fn accounts_switch_at_the_same_moments_as_providers_even_in_ephemeral_chats() {
+    let mut chat = session(ProviderId::Claude);
+    chat.run_state = AgentRunState::Error;
+    assert!(chat.can_switch_account());
+    chat.rewinding = true;
+    assert!(!chat.can_switch_account());
+    chat.rewinding = false;
+    chat.run_state = AgentRunState::Connecting;
+    assert!(!chat.can_switch_account());
+    chat.run_state = AgentRunState::Idle;
+    chat.ephemeral = true;
+    assert!(chat.can_switch_account());
+    assert!(!chat.can_switch_provider());
+}

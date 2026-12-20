@@ -161,6 +161,18 @@ export const api = {
       { method: "POST", body: { option_id: optionId, value } },
     );
   },
+  switchChatAccount(workspaceId, chatId, body) {
+    return requestJson(
+      `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/chats/${encodeURIComponent(chatId)}/account`,
+      { method: "POST", body },
+    );
+  },
+  switchChatProvider(workspaceId, chatId, provider) {
+    return requestJson(
+      `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/chats/${encodeURIComponent(chatId)}/provider`,
+      { method: "POST", body: { provider } },
+    );
+  },
   restoreChat(workspaceId, chatId) {
     return requestJson(
       `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/chats/${encodeURIComponent(chatId)}/restore`,

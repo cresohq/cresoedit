@@ -21,6 +21,9 @@ use creso_remote::{
 
 use super::runtime::WorkspaceAgentRuntime;
 use crate::agent_panel::AgentSessionState;
+pub use switch_options::{SwitchContext, chat_switch_options};
+
+mod switch_options;
 
 /// Builds a complete remote-serializable snapshot for a single workspace runtime.
 ///
@@ -30,10 +33,10 @@ use crate::agent_panel::AgentSessionState;
 #[must_use]
 pub fn build_workspace_snapshot(
     runtime: &mut WorkspaceAgentRuntime,
-    profiles: &AgentProfilesConfig,
-    cli_statuses: &BTreeMap<ProviderId, CliStatus>,
+    context: SwitchContext<'_>,
     live_git: Option<&creso_git::RepoSummary>,
 ) -> WorkspaceSnapshot {
+    let (profiles, cli_statuses) = (context.profiles, context.cli_statuses);
     let workspace_id = runtime.workspace_id.clone();
     let root_path = runtime.root_path.clone();
     let name = workspace_display_name(&root_path);
@@ -68,7 +71,10 @@ pub fn build_workspace_snapshot(
         let approval = shown_approval_mode(session, &mut workspace_approval, &root_path, profiles);
         indexed_active.push((
             idx,
-            session_to_chat_detail(&workspace_id, session, persisted_ts, approval),
+            ChatDetailDto {
+                switch: Some(chat_switch_options(session, context)),
+                ..session_to_chat_detail(&workspace_id, session, persisted_ts, approval)
+            },
         ));
     }
 
@@ -150,11 +156,12 @@ fn cached_archived_chat_dtos(
 /// ticks skip rebuilding and cloning snapshots whenever nothing changed.
 pub fn hash_workspace_remote_state(
     runtime: &WorkspaceAgentRuntime,
-    profiles: &AgentProfilesConfig,
-    cli_statuses: &BTreeMap<ProviderId, CliStatus>,
+    context: SwitchContext<'_>,
     live_git: Option<&creso_git::RepoSummary>,
     hasher: &mut DefaultHasher,
 ) {
+    let (profiles, cli_statuses) = (context.profiles, context.cli_statuses);
+    context.hash(hasher);
     runtime.workspace_id.hash(hasher);
     runtime.is_window_open().hash(hasher);
     runtime.pinned_for_remote.hash(hasher);
@@ -185,6 +192,7 @@ pub fn hash_workspace_remote_state(
     let mut workspace_approval = None;
     for session in runtime.visible_sessions(profiles) {
         hash_session_remote_state(session, hasher);
+        switch_options::hash_session_switch_state(session, hasher);
         shown_approval_mode(
             session,
             &mut workspace_approval,
@@ -503,6 +511,7 @@ fn session_to_chat_detail(
         background_tasks,
         supports_images: st.supports_images,
         approval_mode: approval,
+        switch: None,
         usage: st.usage.clone(),
     }
 }

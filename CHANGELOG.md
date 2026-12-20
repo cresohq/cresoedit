@@ -8,6 +8,7 @@ announcement start with these bullets.
 
 ## Unreleased
 
+- Switch an existing chat to another provider or account from the Remote Companion, including the sign-in / API key choice for Claude Code. The chat keeps its messages, and switching an account is now refused on the desktop too while a turn runs or an approval is pending.
 - Creso Pilot's default workflow now chooses checks per issue and asks you to step in only when a check needs a person.
 - See how many free usage-limit resets each Codex account has under **Settings → Providers** and redeem one with **Reset limit**. Chats and Creso Pilot runs waiting on that account continue right away, also when Codex lifts a limit early.
 - Run delegated subagents in the background, ask follow-up questions on the same card, and assign read-only reviews or searches. Manage agents and custom roles under **Settings → AI → Delegation**.

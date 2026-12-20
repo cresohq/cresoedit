@@ -5,18 +5,7 @@ use creso_agents::{AgentPlan, SubagentBlock, ToolCallInfo, ToolCallStatus};
 pub(super) use self::mcp::{describe_mcp_call, mcp_arguments_display, shared_mcp_tool};
 
 /// Label for the agent-chat account chip: prefer a set profile name over the email hint.
-pub(super) fn chat_profile_chip_label(profile_label: &str, account_hint: Option<&str>) -> String {
-    let label = profile_label.trim();
-    if label.is_empty() {
-        account_hint
-            .map(str::trim)
-            .filter(|hint| !hint.is_empty())
-            .unwrap_or("Account")
-            .to_owned()
-    } else {
-        label.to_owned()
-    }
-}
+pub(super) use creso_ui_agents::agent_panel::account_menu::profile_chip_label as chat_profile_chip_label;
 
 /// When a message was sent, relative to the current local day (`14:32`, `Yesterday 09:05`).
 pub(super) fn message_time(secs: u64, twelve_hour: bool) -> String {

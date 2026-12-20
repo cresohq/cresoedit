@@ -2,6 +2,7 @@
 
 mod background;
 mod chat_detail;
+mod chat_switch;
 mod new_chat;
 mod origin;
 mod prompt;
@@ -40,7 +41,7 @@ use crate::qr::{detect_lan_ipv4, resolve_access_url};
 use crate::state::RemoteBridge;
 use crate::ws::run_ws_session;
 use background::{handle_cancel_wakeup, handle_stop_background_task};
-use chat_detail::{handle_chat_detail, handle_restore_chat};
+use chat_detail::{handle_archive_chat, handle_chat_detail, handle_restore_chat};
 use new_chat::{handle_create_chat, handle_provider_models};
 use origin::{normalize_origin, origin_allowed, require_same_origin};
 use prompt::handle_send_prompt;
@@ -404,6 +405,7 @@ fn build_router(state: AppRouterState) -> Router {
             "/api/v1/workspaces/{workspace_id}/routines",
             get(routines::handle_routines),
         )
+        .merge(chat_switch::routes())
         .route("/api/v1/ws", get(handle_ws))
         .fallback(handle_static)
         .layer(axum::middleware::from_fn_with_state(
@@ -545,23 +547,6 @@ async fn handle_set_config_option(
     )
 }
 
-async fn handle_archive_chat(
-    State(state): State<Arc<AppRouterState>>,
-    headers: HeaderMap,
-    Path((workspace_id, chat_id)): Path<(String, String)>,
-) -> Response {
-    if authenticate(&state.bridge, &headers).is_none() {
-        return unauthorized_response();
-    }
-    dispatch_command(
-        &state.bridge,
-        RemoteCommand::ArchiveChat {
-            workspace_id,
-            chat_id,
-        },
-    )
-}
-
 async fn handle_workspace_git(
     State(state): State<Arc<AppRouterState>>,
     headers: HeaderMap,
@@ -668,6 +653,9 @@ fn forbidden_response(msg: &str) -> Response {
 fn not_found_response(msg: &str) -> Response {
     (StatusCode::NOT_FOUND, Json(json!({ "error": msg }))).into_response()
 }
+
+#[cfg(test)]
+mod chat_switch_tests;
 
 #[cfg(test)]
 mod origin_rest_tests;

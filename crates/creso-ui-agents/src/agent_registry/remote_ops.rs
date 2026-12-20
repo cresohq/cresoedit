@@ -40,6 +40,10 @@ impl AgentRegistry {
                 RemoteCommand::SendPrompt {
                     reply: Some(reply), ..
                 } => reply.respond(Err(SendPromptError::Missing)),
+                RemoteCommand::SwitchChatAccount { reply, .. }
+                | RemoteCommand::SwitchChatProvider { reply, .. } => {
+                    reply.respond(Err(String::from("Workspace not found.")));
+                }
                 _ => warn!(workspace_id = %ws_id, "Remote command targeted unknown workspace"),
             }
             return;
@@ -108,6 +112,10 @@ impl AgentRegistry {
                 value,
                 ..
             } => Self::handle_remote_set_option(cwd, &chat_id, option_id, value, cx),
+            cmd @ (RemoteCommand::SwitchChatAccount { .. }
+            | RemoteCommand::SwitchChatProvider { .. }) => {
+                Self::dispatch_remote_switch(cwd, cmd, cx);
+            }
             RemoteCommand::CreateChat {
                 provider,
                 profile_id,
@@ -444,6 +452,8 @@ fn remote_command_workspace_id(cmd: &RemoteCommand) -> &str {
         | RemoteCommand::RespondPermission { workspace_id, .. }
         | RemoteCommand::RespondPlan { workspace_id, .. }
         | RemoteCommand::SetConfigOption { workspace_id, .. }
+        | RemoteCommand::SwitchChatAccount { workspace_id, .. }
+        | RemoteCommand::SwitchChatProvider { workspace_id, .. }
         | RemoteCommand::CreateChat { workspace_id, .. }
         | RemoteCommand::ListProviderModels { workspace_id, .. }
         | RemoteCommand::RestoreArchivedChat { workspace_id, .. }

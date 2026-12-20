@@ -41,6 +41,7 @@ fn chat(provider: ProviderId, approval_mode: Option<ApprovalMode>) -> ChatDetail
         background_tasks: Vec::new(),
         supports_images: None,
         approval_mode,
+        switch: None,
         usage: UsageSnapshot::default(),
     }
 }

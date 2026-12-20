@@ -87,8 +87,12 @@ impl AgentSessionState {
 
     /// Only switch between turns, once outstanding requests to the old provider are resolved.
     pub const fn can_switch_provider(&self) -> bool {
-        !self.ephemeral
-            && !self.rewinding
+        !self.ephemeral && self.can_switch_account()
+    }
+
+    /// Only change the account between turns, with nothing pending and no rewind running.
+    pub const fn can_switch_account(&self) -> bool {
+        !self.rewinding
             && !self.run_state.is_busy()
             && self.pending_permission.is_none()
             && self.pending_plan.is_none()

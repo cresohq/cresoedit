@@ -8,6 +8,7 @@ The Remote Companion lets you follow and answer your agent chats from your phone
 - Follow chats live (replies, thinking, tool calls, plans), send messages, attach or paste images, and cancel a turn. Messages show when they were sent; the **Message Times** switch in the app's menu hides them.
 - Approve or reject tool permissions and plans (turn off with **Allow remote approvals**).
 - Start new chats (provider, account, model), switch model, reasoning effort, or mode, and archive or restore chats.
+- Switch an existing chat to another provider or account with the two controls below the chat title, for example when an account hit its usage limit. The chat keeps its messages; after a provider switch your next message includes recent chat history. Claude Code chats can also switch between the account sign-in and the stored API key there. Like on the desktop, switching waits until the current turn finishes and no approval is pending; the phone says why when it cannot switch yet.
 - Plan a message for later with **Plan for later** above the keyboard.
 - See the Git branch, ahead/behind counts, and uncommitted files of each project.
 - Start, pause, and stop Creso Pilot in its **Pilot** tab, and see the queue, results, and manual tests.

@@ -62,6 +62,7 @@ fn chat(
         background_tasks,
         supports_images: None,
         approval_mode: None,
+        switch: None,
         usage: UsageSnapshot::default(),
     }
 }

@@ -106,6 +106,7 @@ fn chat_details_equal_short_circuits_shared_arcs_and_detects_changes() {
         background_tasks: Vec::new(),
         supports_images: None,
         approval_mode: None,
+        switch: None,
         usage: UsageSnapshot::default(),
     };
     let identical = base.clone();
@@ -148,6 +149,15 @@ fn chat_details_equal_short_circuits_shared_arcs_and_detects_changes() {
         ..base.clone()
     };
     assert!(!super::chat_details_equal(&base, &background));
+
+    let switched = ChatDetailDto {
+        switch: Some(crate::ChatSwitchOptionsDto {
+            can_switch: true,
+            ..crate::ChatSwitchOptionsDto::default()
+        }),
+        ..base.clone()
+    };
+    assert!(!super::chat_details_equal(&base, &switched));
 }
 
 fn notification_chat(run_state: crate::protocol::RemoteRunState) -> crate::protocol::ChatDetailDto {
@@ -189,6 +199,7 @@ fn notification_chat(run_state: crate::protocol::RemoteRunState) -> crate::proto
         background_tasks: Vec::new(),
         supports_images: None,
         approval_mode: None,
+        switch: None,
         usage: UsageSnapshot::default(),
     }
 }

@@ -1,30 +1,18 @@
 //! Account profiles and agent policy settings.
 
-use std::{collections::BTreeMap, path::PathBuf};
+use std::path::PathBuf;
 
 use creso_agents::{
-    AccountProfile, AgentProfilesConfig, ApprovalMode, LocalSessionId, PermissionRequest,
-    ProviderId, SessionLaunchSpec,
+    AgentProfilesConfig, ApprovalMode, LocalSessionId, PermissionRequest, ProviderId,
 };
 use gpui_kit::{BorrowAppContext, Context, Window};
-use tracing::info;
 
 use super::events::pick_auto_approve_option;
 use crate::agent_registry::AgentRegistry;
+use crate::agent_registry::account_switch::AccountSwitchOutcome;
 use crate::{
     app_state::SharedAgentProfiles, git_panel::AiCommitGenState, workspace::CresoWorkspace,
 };
-
-/// Validated inputs for reconnecting an existing chat under a different account profile.
-struct SessionAccountSwitchPrep {
-    provider: ProviderId,
-    profile: AccountProfile,
-    binary: PathBuf,
-    cwd: PathBuf,
-    initial_model: Option<String>,
-    initial_config: BTreeMap<String, String>,
-    was_connected: bool,
-}
 
 impl CresoWorkspace {
     /// Sets the tool approval mode for the active workspace (`Ask`, `Auto`, or `AutoApprove`)
@@ -186,150 +174,23 @@ impl CresoWorkspace {
         profile_id: &str,
         cx: &mut Context<'_, Self>,
     ) {
-        if self
-            .agent_session(local_id, cx)
-            .is_some_and(|session| session.rewinding)
-        {
-            return;
-        }
-        let Some(prep) = self.prepare_session_account_switch(local_id, profile_id, cx) else {
-            return;
-        };
-
-        let label = prep.profile.label.clone();
-        let provider = prep.provider;
-        let profile = prep.profile;
         let cwd = self.bound_agent_cwd(cx);
-        let approval_mode = self
-            .agent_state(cx)
-            .profiles
-            .approval_mode_for_workspace(&prep.cwd);
-        let spec = SessionLaunchSpec {
-            provider,
-            binary: prep.binary,
-            profile: Some(profile.clone()),
-            cwd: prep.cwd,
-            // Remote IDs belong to the previous account's CLI home — never resume across accounts.
-            resume_remote_id: None,
-            initial_model: prep.initial_model,
-            initial_config: prep.initial_config,
-            approval_mode,
-            codex_network_access: self.agent_state(cx).profiles.codex_network_access,
-            oneshot_text: false,
-            access: creso_agents::SessionAccess::Interactive,
-            extra_env: Vec::new(),
-            restore_cwd: None,
-            mcp_servers: Vec::new(),
-        };
-
-        match AgentRegistry::switch_session_account(
-            &cwd,
-            local_id,
-            &profile,
-            spec,
-            prep.was_connected,
-            cx,
-        ) {
-            Ok(live_id) => {
+        match AgentRegistry::switch_chat_account(&cwd, local_id, profile_id, cx) {
+            Ok(AccountSwitchOutcome::Switched { live_id, label }) => {
                 self.remap_session_id_refs(local_id, live_id);
                 self.set_info(format!(
                     "Switched this chat to “{label}” — conversation kept; prior context will be sent with your next message."
                 ));
-                info!(
-                    old_id = local_id,
-                    new_id = live_id,
-                    provider = %provider,
-                    profile = %profile_id,
-                    "Switched agent session account in place"
-                );
             }
-            Err(err) => {
-                self.set_error(format!("Failed to switch account: {err}"));
+            Ok(AccountSwitchOutcome::Unchanged { label }) => {
+                let provider = self
+                    .agent_session(local_id, cx)
+                    .map_or("agent", |session| session.provider.display_name());
+                self.set_info(format!("Active {provider} account set to “{label}”."));
             }
+            Err(err) => self.set_error(err),
         }
         cx.notify();
-    }
-
-    fn prepare_session_account_switch(
-        &mut self,
-        local_id: LocalSessionId,
-        profile_id: &str,
-        cx: &mut Context<'_, Self>,
-    ) -> Option<SessionAccountSwitchPrep> {
-        let (provider, same_profile, cwd, initial_model, initial_config, was_connected) =
-            self.agent_session(local_id, cx).map(|session| {
-                (
-                    session.provider,
-                    session.profile_id.as_deref() == Some(profile_id),
-                    session.cwd.clone(),
-                    session.selected_model.clone(),
-                    session.thought_config_overrides(),
-                    session.hub_connected,
-                )
-            })?;
-        if !self.agent_state(cx).profiles.has_profile_choice(provider) {
-            return None;
-        }
-        if same_profile {
-            self.select_agent_profile(provider, profile_id, cx);
-            return None;
-        }
-        if !self.agent_state(cx).profiles.is_provider_enabled(provider) {
-            self.set_error(format!(
-                "{} is disabled — enable it in Settings → Providers.",
-                provider.display_name()
-            ));
-            cx.notify();
-            return None;
-        }
-
-        let profile = self
-            .agent_state(cx)
-            .profiles
-            .profile_by_id(profile_id)
-            .cloned();
-        let Some(profile) = profile else {
-            self.set_error(format!("Account profile “{profile_id}” was not found."));
-            cx.notify();
-            return None;
-        };
-        if profile.provider != provider {
-            self.set_error(format!(
-                "Account “{}” does not belong to {}.",
-                profile.label,
-                provider.display_name()
-            ));
-            cx.notify();
-            return None;
-        }
-
-        let Some(binary) = self.resolve_provider_binary(provider, cx) else {
-            self.set_error(format!(
-                "{} CLI is not installed yet — install it in Settings → Providers.",
-                provider.display_name()
-            ));
-            cx.notify();
-            return None;
-        };
-
-        if let Err(err) = self.update_agent_state(cx, |agents| {
-            agents.profiles.set_active_profile(provider, profile_id)
-        }) {
-            self.report_error(crate::user_error::ErrorDomain::Agent, &err);
-            cx.notify();
-            return None;
-        }
-        self.persist_agent_profiles_async(cx);
-
-        Some(SessionAccountSwitchPrep {
-            provider,
-            profile,
-            binary,
-            cwd,
-            initial_model,
-            initial_config,
-            was_connected,
-        })
     }
 
     pub(super) fn remap_session_id_refs(&mut self, old_id: LocalSessionId, new_id: LocalSessionId) {
@@ -377,51 +238,26 @@ impl CresoWorkspace {
         use_api_key: bool,
         cx: &mut Context<'_, Self>,
     ) {
+        let cwd = self.bound_agent_cwd(cx);
         if !use_api_key || super::api_key_choice::StoredApiKeyStatus::get(cx) == Some(true) {
-            self.apply_chat_api_key(local_id, use_api_key, cx);
+            let result = AgentRegistry::choose_session_api_key(&cwd, local_id, use_api_key, cx);
+            self.report_chat_api_key(use_api_key, result, cx);
             return;
         }
-        cx.spawn(async move |this, cx| {
-            let stored = cx
-                .background_executor()
-                .spawn(async move {
-                    creso_agents::CredentialStore::for_user()
-                        .ok_or_else(|| {
-                            creso_agents::AgentError::Unsupported(String::from(
-                                "no configuration folder",
-                            ))
-                        })?
-                        .is_set(ProviderId::Claude)
-                })
-                .await;
-            let _ = this.update(cx, |ws, cx| match stored {
-                Ok(true) => {
-                    super::api_key_choice::StoredApiKeyStatus::record(true, cx);
-                    ws.apply_chat_api_key(local_id, true, cx);
-                }
-                Ok(false) => {
-                    super::api_key_choice::StoredApiKeyStatus::record(false, cx);
-                    ws.set_error("No API key is stored. Set one in Settings → Providers.");
-                    cx.notify();
-                }
-                Err(err) => {
-                    tracing::warn!(%err, "could not check the stored Claude Code API key");
-                    ws.set_error("The stored API key could not be read.");
-                    cx.notify();
-                }
-            });
-        })
-        .detach();
+        // The store is read off the UI thread; the answer arrives after this update ended.
+        let this = cx.weak_entity();
+        AgentRegistry::choose_chat_api_key(&cwd, local_id, use_api_key, cx, move |result, cx| {
+            let _ = this.update(cx, |ws, cx| ws.report_chat_api_key(use_api_key, result, cx));
+        });
     }
 
-    fn apply_chat_api_key(
+    fn report_chat_api_key(
         &mut self,
-        local_id: LocalSessionId,
         use_api_key: bool,
+        result: Result<bool, String>,
         cx: &mut Context<'_, Self>,
     ) {
-        let cwd = self.bound_agent_cwd(cx);
-        match AgentRegistry::choose_session_api_key(&cwd, local_id, use_api_key, cx) {
+        match result {
             Ok(true) => self.set_info(if use_api_key {
                 "This chat now uses the stored API key, starting with your next message."
             } else {
