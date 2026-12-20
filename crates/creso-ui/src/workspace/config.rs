@@ -25,6 +25,12 @@ impl CresoWorkspace {
         cx.notify();
     }
 
+    pub(crate) fn toggle_auto_check_extension_updates(&mut self, cx: &mut Context<'_, Self>) {
+        self.config.auto_check_extension_updates = !self.config.auto_check_extension_updates;
+        self.persist_config_async(cx);
+        cx.notify();
+    }
+
     fn replace_config(&mut self, next: AppConfig, window: &Window, cx: &mut Context<'_, Self>) {
         let changed = self.config.extension_editor_recovery != next.extension_editor_recovery;
         let autosave_changed = self.config.autosave != next.autosave

@@ -12,6 +12,8 @@ mod manage;
 mod recovery;
 mod remove;
 mod trust;
+mod update_all;
+pub(in crate::workspace) mod update_ui;
 mod updates;
 
 use std::collections::HashSet;
@@ -56,6 +58,7 @@ pub(super) struct Addons {
     generation: u64,
     catalog: Option<Arc<StoreCatalog>>,
     deferred: Option<String>,
+    updates: update_all::UpdateNotice,
     checked_catalog: bool,
     checking_catalog: bool,
     change: Change,
@@ -112,6 +115,7 @@ impl Addons {
             generation: 0,
             catalog: None,
             deferred: None,
+            updates: update_all::UpdateNotice::default(),
             checked_catalog: false,
             checking_catalog: false,
             change: Change::Idle,
@@ -226,6 +230,7 @@ impl CresoWorkspace {
         };
         state.local_error = None;
         state.notice = None;
+        let check_updates = self.config.auto_check_extension_updates && recovery::announcing(cx);
         cx.notify();
         cx.spawn_in(window, async move |this, cx| {
             let result = cx
@@ -235,7 +240,8 @@ impl CresoWorkspace {
                     operation(&store)?;
                     let inventory = store.inventory()?;
                     let deferred = recovery::read_deferred(&inventory);
-                    Ok::<_, AddonError>((inventory, deferred))
+                    let dismissed = check_updates.then(update_all::read_dismissed).flatten();
+                    Ok::<_, AddonError>((inventory, (deferred, dismissed)))
                 })
                 .await;
             let _ = this.update_in(cx, |ws, window, cx| {
@@ -244,8 +250,8 @@ impl CresoWorkspace {
                 state.change = Change::Idle;
                 let loaded = result.is_ok();
                 let change_error = match result {
-                    Ok((inventory, deferred)) => {
-                        state.deferred = deferred;
+                    Ok((inventory, (deferred, dismissed))) => {
+                        (state.deferred, state.updates.dismissed) = (deferred, dismissed);
                         if announce {
                             state.seen_revision = super::broadcast::announce(cx);
                         }

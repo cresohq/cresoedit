@@ -40,14 +40,11 @@ pub use types::{
 };
 
 use crate::{
-    LanguageId,
     app_icon::AppIconChoice,
     icon_pack::FolderIconStyle,
     theme::{DARK_DEFAULT, LIGHT_DEFAULT},
 };
-use extension_lists::{
-    default_soft_wrap_extensions, normalize_extension_list, normalize_single_extension,
-};
+use extension_lists::{default_soft_wrap_extensions, normalize_extension_list};
 
 /// Default configuration filename inside the CresoEdit config directory.
 const CONFIG_FILE_NAME: &str = "config.toml";
@@ -317,6 +314,8 @@ pub struct AppConfig {
     /// Whether CresoEdit checks for app updates in the background (release builds: shortly after
     /// launch on macOS, at most once a day on Linux).
     pub auto_check_updates: bool,
+    /// Whether each start compares installed catalog extensions with the signed catalog.
+    pub auto_check_extension_updates: bool,
     /// Preferred agent provider id for AI commit messages (`claude`, `codex`, …).
     ///
     /// Empty means auto-pick: the only installed+enabled provider, else the Agents default.
@@ -460,6 +459,7 @@ impl Default for AppConfig {
             local_history: crate::LocalHistorySettings::default(),
             file_display: FileDisplay::Path,
             auto_check_updates: true,
+            auto_check_extension_updates: true,
             commit_message_agent: String::new(),
             inline_edit_agent: String::new(),
             inline_edit_model: String::new(),
@@ -522,53 +522,6 @@ impl AppConfig {
         self.remote.sanitize();
         self.local_history.clamp_values();
         self.agent_delegation.sanitize();
-    }
-
-    /// Returns whether soft wrap should be enabled for a document with the given `path` and
-    /// `language`, accounting for both the global `soft_wrap` toggle and per-extension exceptions.
-    pub fn effective_soft_wrap(&self, path: Option<&Path>, language: LanguageId) -> bool {
-        if self.soft_wrap {
-            return true;
-        }
-        if let Some(ext) = path
-            .and_then(Path::extension)
-            .and_then(|os| os.to_str())
-            .map(str::to_ascii_lowercase)
-            && self
-                .soft_wrap_extensions
-                .iter()
-                .any(|configured| normalize_single_extension(configured) == ext)
-        {
-            return true;
-        }
-        if path.is_none() && language == LanguageId::Markdown {
-            return self.soft_wrap_extensions.iter().any(|configured| {
-                let norm = normalize_single_extension(configured);
-                norm == "md" || norm == "markdown"
-            });
-        }
-        false
-    }
-
-    /// Returns whether inline color previews and the color picker are allowed for `path`.
-    ///
-    /// When `color_picker_extensions` is empty, all files are allowed. Otherwise only files whose
-    /// extension matches one of the configured entries are enabled.
-    #[must_use]
-    pub fn color_picker_enabled_for_path(&self, path: Option<&Path>) -> bool {
-        if self.color_picker_extensions.is_empty() {
-            return true;
-        }
-        let Some(ext) = path
-            .and_then(Path::extension)
-            .and_then(|os| os.to_str())
-            .map(str::to_ascii_lowercase)
-        else {
-            return false;
-        };
-        self.color_picker_extensions
-            .iter()
-            .any(|configured| normalize_single_extension(configured) == ext)
     }
 
     /// Adjusts `font_size` by `delta` while respecting safe min/max bounds.

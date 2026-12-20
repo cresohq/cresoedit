@@ -6,17 +6,22 @@ use gpui_kit::{
 use super::CresoWorkspace;
 
 impl CresoWorkspace {
-    /// Stacks app / CLI update toasts in the bottom-right corner.
+    /// Stacks app / CLI / extension update toasts in the bottom-right corner.
     pub(super) fn render_corner_toasts(&self, cx: &Context<'_, Self>) -> Option<impl IntoElement> {
         let app_toast = crate::updater::render_toast_card(cx);
         let cli_toast = self.render_cli_update_toast(cx);
+        let updates_toast = super::extensions::render_extension_update_toast(self, cx);
         let extension_toast = self
             .extensions
             .dialogs
             .toast
             .as_ref()
             .map(|(toast, _)| toast.clone());
-        if app_toast.is_none() && cli_toast.is_none() && extension_toast.is_none() {
+        if app_toast.is_none()
+            && cli_toast.is_none()
+            && updates_toast.is_none()
+            && extension_toast.is_none()
+        {
             return None;
         }
 
@@ -38,6 +43,9 @@ impl CresoWorkspace {
             stack = stack.child(toast);
         }
         if let Some(toast) = cli_toast {
+            stack = stack.child(toast);
+        }
+        if let Some(toast) = updates_toast {
             stack = stack.child(toast);
         }
         if let Some(toast) = extension_toast {
