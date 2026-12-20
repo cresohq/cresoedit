@@ -247,6 +247,7 @@ impl AgentRegistry {
             request: Some(request.clone()),
             tried: vec![target.id.clone()],
             note,
+            retryable: true,
         };
         let spec = Self::delegation_spec(&canonical, &parent, &target, &request, cx)?;
         let agent = target.label();
@@ -430,9 +431,9 @@ impl AgentRegistry {
         })
     }
 
-    fn record_run(mut entry: RunEntry, timeout: Duration, reply: history::Reply, cx: &mut App) {
-        let run_id = entry.run_id;
-        let timer = cx.spawn(async move |cx| {
+    /// Ends run `run_id` as timed out after `timeout`.
+    fn run_timer(run_id: u64, timeout: Duration, cx: &App) -> gpui_kit::Task<()> {
+        cx.spawn(async move |cx| {
             cx.background_executor().timer(timeout).await;
             cx.update(|cx| {
                 Self::finish_delegation(
@@ -445,7 +446,12 @@ impl AgentRegistry {
                     cx,
                 );
             });
-        });
+        })
+    }
+
+    fn record_run(mut entry: RunEntry, timeout: Duration, reply: history::Reply, cx: &mut App) {
+        let run_id = entry.run_id;
+        let timer = Self::run_timer(run_id, timeout, cx);
         let canonical = entry.project.clone();
         cx.update_global::<Self, _>(|reg, _| {
             if let Some(parent) = reg.workspaces.get_mut(&canonical).and_then(|rt| {

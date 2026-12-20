@@ -1,7 +1,7 @@
 use creso_core::agent_delegation::{AgentDelegationSettings, DelegationRole};
 
 use super::{
-    DelegationNote, delegation_guidance, delegation_reminder, prompt_with_note,
+    DelegationNote, delegation_guidance, delegation_reminder, prompt_with_note, strip_note,
     system_prompt_channel,
 };
 use crate::ProviderId;
@@ -101,6 +101,9 @@ fn note_goes_in_front_of_the_prompt_but_never_into_a_slash_command() {
         Some("<cresoedit-context>\nDelegation is on.\n</cresoedit-context>\n\nFix the bug")
     );
     assert!(prompt_with_note("/compact", &note).is_none());
+    let wire = prompt_with_note("Fix the bug", &note).unwrap_or_default();
+    assert_eq!(strip_note(&wire), "Fix the bug");
+    assert_eq!(strip_note("Plain prompt"), "Plain prompt");
     assert!(prompt_with_note("  /review now", &note).is_none());
     assert!(system_prompt_channel(ProviderId::Claude));
     assert!(system_prompt_channel(ProviderId::Codex));

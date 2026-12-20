@@ -84,7 +84,11 @@ pub(crate) fn attach(
         fingerprint: fingerprint_with_builtin(&attached, builtin),
         builtin_attached: !access.is_empty(),
         delegate_wanted: crate::creso_mcp::delegation_wanted(project, chat_id, cx),
-        delegation_guidance: false,
+        delegation_tools: if access.delegate {
+            creso_ui_agents::host::DelegationTools::Attached
+        } else {
+            creso_ui_agents::host::DelegationTools::Missing
+        },
     }
 }
 

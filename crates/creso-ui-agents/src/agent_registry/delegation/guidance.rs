@@ -91,7 +91,7 @@ impl AgentRegistry {
         let problems = Self::target_problems(cx);
         chat_note(
             &session.delegation,
-            session.mcp.delegate_wanted,
+            session.mcp.delegation_tools.attached(),
             &targets,
             &settings,
             |target| problems.of(target),

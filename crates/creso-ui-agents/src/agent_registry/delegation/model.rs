@@ -64,6 +64,9 @@ pub struct RunFallback {
     pub tried: Vec<String>,
     /// How CresoEdit picked the agent, reported with the result.
     pub note: Option<String>,
+    /// A first run of a `delegate_task` call: a usage limit retries it or ends it as skipped.
+    /// Follow-ups keep their failure.
+    pub retryable: bool,
 }
 
 /// What ties a hidden subagent session to the chat that delegated to it.

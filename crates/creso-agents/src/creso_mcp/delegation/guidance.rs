@@ -129,6 +129,19 @@ pub fn delegation_reminder(
     Some(text)
 }
 
+const NOTE_OPEN: &str = "<cresoedit-context>\n";
+const NOTE_CLOSE: &str = "\n</cresoedit-context>\n\n";
+
+/// `prompt` without a leading note from [`prompt_with_note`] (what the user wrote, for example
+/// to name the chat).
+#[must_use]
+pub fn strip_note(prompt: &str) -> &str {
+    prompt
+        .strip_prefix(NOTE_OPEN)
+        .and_then(|rest| rest.split_once(NOTE_CLOSE))
+        .map_or(prompt, |(_, user)| user)
+}
+
 /// The prompt sent to the CLI with `note` in front, or `None` for a slash command, whose
 /// arguments the note would change (the note then waits for the next message).
 #[must_use]
@@ -136,10 +149,7 @@ pub fn prompt_with_note(prompt: &str, note: &DelegationNote) -> Option<String> {
     if prompt.trim_start().starts_with('/') {
         return None;
     }
-    Some(format!(
-        "<cresoedit-context>\n{}\n</cresoedit-context>\n\n{prompt}",
-        note.text()
-    ))
+    Some(format!("{NOTE_OPEN}{}{NOTE_CLOSE}{prompt}", note.text()))
 }
 
 #[cfg(test)]

@@ -17,7 +17,7 @@ mod select;
 mod tools;
 
 pub use guidance::{
-    DelegationNote, delegation_guidance, delegation_reminder, prompt_with_note,
+    DelegationNote, delegation_guidance, delegation_reminder, prompt_with_note, strip_note,
     system_prompt_channel,
 };
 pub use limits::{AccountLimits, LimitAccount, LimitEnd, UNKNOWN_RESET_SECS, limit_problem};

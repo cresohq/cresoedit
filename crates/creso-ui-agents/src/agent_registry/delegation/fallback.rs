@@ -87,9 +87,13 @@ impl AgentRegistry {
         error: Option<String>,
         cx: &mut App,
     ) -> AfterFailure {
+        let retryable = cx
+            .try_global::<Delegations>()
+            .and_then(|d| d.book.runs.iter().find(|run| run.run_id == run_id))
+            .is_some_and(|run| run.fallback.retryable);
         let limited = status == DelegationStatus::Failed
             && error.as_deref().is_some_and(is_usage_limit_error);
-        if !limited {
+        if !limited || !retryable {
             return AfterFailure::End(status, error);
         }
         match Self::retry_on_next_target(run_id, cx) {
@@ -131,6 +135,7 @@ impl AgentRegistry {
         else {
             return Err(skip());
         };
+        let timeout = std::time::Duration::from_secs(settings.timeout_secs());
         let parent = Self::delegating_parent(&canonical, &chat_id, cx).map_err(|_| skip())?;
         let targets = Self::delegation_targets(&settings, cx);
         let known = |target: &ResolvedTarget| problems.of(target);
@@ -164,7 +169,7 @@ impl AgentRegistry {
         info!(run_id, child, agent = %next.label(), "Retrying delegated task after a usage limit");
         tried.push(next.id.clone());
         let agent = next.label();
-        cx.update_global::<Delegations, _>(|d, _| {
+        cx.update_global::<Delegations, _>(|d, cx| {
             if let Some(run) = d.book.runs.iter_mut().find(|run| run.run_id == run_id) {
                 run.child = child;
                 run.target = next;
@@ -175,8 +180,12 @@ impl AgentRegistry {
                     request: None,
                     tried,
                     note: Some(note.clone()),
+                    retryable: true,
                 };
             }
+            // The retried target gets the full time limit.
+            let timer = Self::run_timer(run_id, timeout, cx);
+            d.timers.insert(run_id, timer);
         });
         cx.update_global::<Self, _>(|reg, _| {
             if let Some(parent) = reg.workspaces.get_mut(&canonical).and_then(|runtime| {
@@ -186,6 +195,7 @@ impl AgentRegistry {
                     .find(|s| !s.ephemeral && s.chat_id == chat_id)
             }) {
                 model::retarget_launch(&mut parent.messages, &launch_call_id, &agent, &note);
+                super::routing::clear_routed_permission(parent, old_child);
             }
         });
         Self::discard_ephemeral_session(old_child, cx);
