@@ -69,6 +69,14 @@ impl WgpuRenderer {
         let context = context_ref
             .as_ref()
             .ok_or_else(|| anyhow::anyhow!("GPU context is not initialized"))?;
-        self.replace_surface(window, config, &context.instance)
+        // CresoEdit patch: the preferred present mode is kept only when the new surface
+        // supports it, as for a new renderer, and the configuration is checked (#589).
+        let window_handle = window
+            .window_handle()
+            .map_err(|e| anyhow::anyhow!("Failed to get window handle: {e}"))?;
+        let surface = create_surface(&context.instance, window_handle.as_raw())?;
+        context.check_compatible_with_surface(&surface)?;
+        let present_modes = surface.get_capabilities(&context.adapter).present_modes;
+        self.replace_with_surface(surface, config, Some(&present_modes))
     }
 }

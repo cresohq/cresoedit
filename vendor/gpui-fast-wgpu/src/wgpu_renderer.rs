@@ -558,7 +558,9 @@ impl WgpuRenderer {
         // Adapter selection configures the surface with this same configuration when it
         // creates the context, so only configure it here when that did not happen.
         if !surface_configured {
-            surface.configure(&context.device, &surface_config);
+            // CresoEdit patch: a configuration the driver rejects is an error here, not a
+            // renderer whose first frame panics on an unconfigured surface (#589).
+            configure_surface_checked(&surface, &context.device, &surface_config)?;
         }
 
         let surface_format = SurfaceFormats::of(&surface_config).view;
@@ -2200,7 +2202,21 @@ impl WgpuRenderer {
             .map_err(|e| anyhow::anyhow!("Failed to get window handle: {e}"))?;
 
         let surface = create_surface(instance, window_handle.as_raw())?;
+        self.replace_with_surface(surface, config, None)
+    }
 
+    /// CresoEdit patch: the body of [`Self::replace_surface`], for a surface already created.
+    /// With `present_modes` (the surface's), a preferred present mode it does not support
+    /// falls back to `Fifo`, as in [`Self::surface_configuration`]. The configuration is
+    /// checked: when the driver rejects it, the renderer is left without a surface and
+    /// the error is returned (#589).
+    #[cfg(not(target_family = "wasm"))]
+    pub(crate) fn replace_with_surface(
+        &mut self,
+        surface: wgpu::Surface<'static>,
+        config: WgpuSurfaceConfig,
+        present_modes: Option<&[wgpu::PresentMode]>,
+    ) -> anyhow::Result<()> {
         let width = (config.size.width.0 as u32).max(1);
         let height = (config.size.height.0 as u32).max(1);
 
@@ -2215,7 +2231,7 @@ impl WgpuRenderer {
         self.surface_config.height = height;
         self.surface_config.alpha_mode = alpha_mode;
         if let Some(mode) = config.preferred_present_mode {
-            self.surface_config.present_mode = mode;
+            self.surface_config.present_mode = supported_present_mode(mode, present_modes);
         }
 
         let mut core = match std::mem::replace(&mut self.state, RendererState::Released) {
@@ -2234,7 +2250,13 @@ impl WgpuRenderer {
         if alpha_mode_changed {
             core.rebuild_pipelines(SurfaceFormats::of(&self.surface_config).view, alpha_mode);
         }
-        surface.configure(&core.resources.device, &self.surface_config);
+        if let Err(error) =
+            configure_surface_checked(&surface, &core.resources.device, &self.surface_config)
+        {
+            drop(surface);
+            self.state = RendererState::Unconfigured { core };
+            return Err(error);
+        }
         self.state = RendererState::Ready { surface, core };
 
         Ok(())
@@ -2869,6 +2891,44 @@ pub(crate) trait FrameQueries {
 
 fn instance_range(range: Range<usize>) -> Range<u32> {
     range.start as u32..range.end as u32
+}
+
+/// CresoEdit patch: `preferred`, unless the surface's `present_modes` are known and
+/// lack it; then `Fifo`, which every surface supports.
+#[cfg(not(target_family = "wasm"))]
+fn supported_present_mode(
+    preferred: wgpu::PresentMode,
+    present_modes: Option<&[wgpu::PresentMode]>,
+) -> wgpu::PresentMode {
+    match present_modes {
+        Some(modes) if !modes.contains(&preferred) => wgpu::PresentMode::Fifo,
+        _ => preferred,
+    }
+}
+
+/// CresoEdit patch: configures `surface` and returns the validation or out-of-memory
+/// error wgpu reports for it. Unchecked, a rejected configuration leaves the surface
+/// unconfigured, and wgpu panics on the next `get_current_texture` (#589). Native wgpu
+/// resolves the error scopes at once; on the web they cannot be waited for, so errors go
+/// to the device's uncaptured-error handler as before.
+pub(crate) fn configure_surface_checked(
+    surface: &wgpu::Surface<'_>,
+    device: &wgpu::Device,
+    config: &wgpu::SurfaceConfiguration,
+) -> anyhow::Result<()> {
+    #[cfg(not(target_family = "wasm"))]
+    {
+        let validation = device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let out_of_memory = device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
+        surface.configure(device, config);
+        let out_of_memory_error = gpui::block_on(out_of_memory.pop());
+        if let Some(error) = gpui::block_on(validation.pop()).or(out_of_memory_error) {
+            anyhow::bail!("surface configuration failed: {error}");
+        }
+    }
+    #[cfg(target_family = "wasm")]
+    surface.configure(device, config);
+    Ok(())
 }
 
 #[cfg(not(target_family = "wasm"))]

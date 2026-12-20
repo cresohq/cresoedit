@@ -729,4 +729,28 @@ impl Window {
     pub fn simulate_popup_room(&mut self, room: Option<Bounds<Pixels>>) {
         test_host::set_room(self, room);
     }
+
+    /// CresoEdit patch: has the test platform's window fail to show the next
+    /// popup and lose its room for popups, as the X11 host does when a popup
+    /// window cannot get a renderer (#589).
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn simulate_popup_windows_failing(&mut self) {
+        test_host::fail_presents(self);
+    }
+
+    /// CresoEdit patch: how many popups the test platform's window shows
+    /// beyond itself.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn simulated_popups_shown(&mut self) -> usize {
+        test_host::shown_count(self)
+    }
+
+    /// CresoEdit patch: presents the frame last drawn, as the platform does
+    /// after a frame (popups first), and returns whether the window asked to
+    /// be drawn again.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn simulate_present(&mut self) -> bool {
+        crate::fast::composition::present(self);
+        self.invalidator.is_dirty()
+    }
 }

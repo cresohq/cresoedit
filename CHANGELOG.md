@@ -8,6 +8,7 @@ announcement start with these bullets.
 
 ## Unreleased
 
+- Opening a submenu of the main menu (File, Edit, View, …) no longer crashes CresoEdit on X11 systems whose graphics driver cannot show it in a window of its own; the submenu then opens inside the CresoEdit window. Thanks @ianabrown for reporting (#589).
 - The **What's Changed** dialog after an update now links mentioned GitHub users (`@name`) and issue or pull request numbers (`#123`), as the GitHub release page does.
 - Chats with delegation on now actually use CresoEdit's subagents instead of their CLI's own subagent tool. For a review, CresoEdit picks a ready agent from another provider than the chat's. It skips accounts that are in their usage limit, and after a usage limit mid-run it retries the task once on the next ready agent. When no agent is ready, the subagent card shows **Skipped** with the reason and the chat's agent does the work itself. If no agents are set up, the chat's delegation switch says so.
 - CresoEdit now tells you on start when newer versions of your installed extensions are available, with a corner toast that offers **Update all**, **Show**, and **Later** (Later hides it until other updates appear). The Extensions sidebar shows **Update all (N)** whenever the catalog has updates. Turn the start check off under **Settings → Extensions → Check extensions for updates automatically**.
