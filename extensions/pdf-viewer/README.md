@@ -29,14 +29,19 @@ signed executable.
   so `build.rs` passes its path to the crate, which embeds the file (`include_bytes!`) and loads
   it at startup from an anonymous in-memory file (`memfd_create`, falling back to a temporary
   file that is removed once loaded). Nothing is installed next to the executable.
+- **Windows:** the same release's `pdfium-win-x64.tgz` (`bin/pdfium.dll`), embedded the same
+  way. Windows cannot load a library from memory, so the extension writes it to
+  `%TEMP%\creso-pdfium-<hash>.dll` (named after its contents, reused by later starts), checks the
+  copy byte for byte, and keeps it open without write sharing until it is loaded.
 - **Pin and verification:** `build.rs` names each release URL and its SHA-256 (`MACOS`,
-  `LINUX_X86_64`, `LINUX_AARCH64`). It downloads the archive once with `curl`, refuses it if the
+  `LINUX_X86_64`, `LINUX_AARCH64`, `WINDOWS_X86_64`). It downloads the archive once with `curl`, refuses it if the
   checksum differs, and extracts only the library.
 - **Cache:** the verified library is kept in the Cargo target directory (`target/pdfium-7902/`,
-  `target/pdfium-7881-linux-x64/`, `target/pdfium-7881-linux-arm64/`), so later builds and
+  `target/pdfium-7881-linux-x64/`, `target/pdfium-7881-linux-arm64/`,
+  `target/pdfium-7881-win-x64/`), so later builds and
   `./scripts/check.sh` work offline and do not download again.
-- **Local build:** set `CRESO_PDFIUM_LIB_DIR` to a directory with your own `libpdfium.a` (macOS)
-  or `libpdfium.so` (Linux) to skip the download.
+- **Local build:** set `CRESO_PDFIUM_LIB_DIR` to a directory with your own `libpdfium.a` (macOS),
+  `libpdfium.so` (Linux), or `pdfium.dll` (Windows) to skip the download.
 - **API version:** `pdfium-render` is built with the `pdfium_7881` feature, the newest API it
   offers that is not newer than either pinned PDFium.
 

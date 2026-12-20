@@ -1,5 +1,6 @@
 //! Binds PDFium for this process: statically linked on macOS, embedded and loaded from memory on
-//! Linux (see `build.rs`).
+//! Linux, embedded and loaded from a verified copy in the temporary folder on Windows (see
+//! `build.rs`).
 
 use std::error::Error;
 
@@ -58,5 +59,26 @@ fn bind_from_temporary_file() -> Result<Pdfium, Box<dyn Error>> {
     file.write_all(LIBRARY)?;
     file.as_file().sync_all()?;
     let bindings = Pdfium::bind_to_library(file.path())?;
+    Ok(Pdfium::new(bindings))
+}
+
+#[cfg(any(windows, test))]
+mod library_copy;
+
+/// The pinned `pdfium.dll`, embedded so the package stays one executable.
+#[cfg(windows)]
+static LIBRARY: &[u8] = include_bytes!(env!("CRESO_PDFIUM_LIBRARY"));
+
+/// Loads the embedded PDFium from a copy in the temporary folder. Windows cannot map a library
+/// from memory, so the copy stays there (named after its contents) for later starts.
+///
+/// # Errors
+/// Fails when the copy cannot be written or loaded, or PDFium is already bound.
+#[cfg(windows)]
+pub(crate) fn bind() -> Result<Pdfium, Box<dyn Error>> {
+    let copy = library_copy::LibraryCopy::open(&std::env::temp_dir(), LIBRARY)?;
+    // The verified copy stays locked against writes until the loader has mapped it.
+    let bindings = Pdfium::bind_to_library(copy.path())?;
+    drop(copy);
     Ok(Pdfium::new(bindings))
 }

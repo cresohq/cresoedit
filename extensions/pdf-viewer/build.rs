@@ -6,11 +6,13 @@
 //!   `pdfium-linux-x64.tgz` / `pdfium-linux-arm64.tgz`) only ships a shared `libpdfium.so`. Its
 //!   path is passed to the crate as `CRESO_PDFIUM_LIBRARY`; the crate embeds the file and loads
 //!   it from memory at startup, so the package stays one executable.
+//! - **Windows:** the same project's `pdfium-win-x64.tgz` ships `bin/pdfium.dll`, embedded the
+//!   same way and loaded from a verified copy in the temporary folder.
 //!
 //! Each archive is downloaded once, checked against its pinned SHA-256, and cached next to the
 //! profile directories in the Cargo target directory, so later builds work offline. Set
-//! `CRESO_PDFIUM_LIB_DIR` to a directory that contains `libpdfium.a` (macOS) or `libpdfium.so`
-//! (Linux) to use a local build instead.
+//! `CRESO_PDFIUM_LIB_DIR` to a directory that contains `libpdfium.a` (macOS), `libpdfium.so`
+//! (Linux), or `pdfium.dll` (Windows) to use a local build instead.
 
 use std::env;
 use std::error::Error;
@@ -57,6 +59,14 @@ const LINUX_AARCH64: Pin = Pin {
     library: "libpdfium.so",
 };
 
+const WINDOWS_X86_64: Pin = Pin {
+    cache: "pdfium-7881-win-x64",
+    url: "https://github.com/bblanchon/pdfium-binaries/releases/download/chromium/7881/pdfium-win-x64.tgz",
+    sha256: "73cc0de638ac2095e7445bf56a38200a5b7c7ca0e9f4ba144598f2457377ac08",
+    member: "bin/pdfium.dll",
+    library: "pdfium.dll",
+};
+
 fn main() -> Result<(), Box<dyn Error>> {
     let mut out = io::stdout().lock();
     writeln!(out, "cargo:rerun-if-changed=build.rs")?;
@@ -69,6 +79,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         ("macos", _) => &MACOS,
         ("linux", "x86_64") => &LINUX_X86_64,
         ("linux", "aarch64") => &LINUX_AARCH64,
+        ("windows", "x86_64") => &WINDOWS_X86_64,
         // No pinned PDFium for this platform yet: the crate builds as a stub (see src/lib.rs), so
         // `cargo build --workspace` keeps working there.
         _ => return Ok(()),
@@ -78,7 +89,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         Some(directory) => PathBuf::from(directory),
         None => cached_library(pin)?,
     };
-    if os == "linux" {
+    if os == "linux" || os == "windows" {
         let library = directory.join(pin.library);
         writeln!(out, "cargo:rerun-if-changed={}", library.display())?;
         writeln!(
@@ -140,7 +151,7 @@ fn cached_library(pin: &Pin) -> Result<PathBuf, Box<dyn Error>> {
     }
     let staging = cache.join(format!("extract-{unique}"));
     fs::create_dir_all(&staging)?;
-    let status = Command::new("tar")
+    let status = tar_command()
         .arg("-xzf")
         .arg(&archive)
         .arg("-C")
@@ -156,6 +167,18 @@ fn cached_library(pin: &Pin) -> Result<PathBuf, Box<dyn Error>> {
     let _ = fs::remove_dir_all(&staging);
     fs::write(&marker, pin.sha256)?;
     Ok(cache)
+}
+
+/// `tar` for extracting: Windows' own `tar.exe` there, since a GNU `tar` from Git Bash or MSYS2
+/// earlier on `PATH` reads `C:\…` archive paths as a remote host.
+fn tar_command() -> Command {
+    // The build script runs on the host, so this checks the host, not the target.
+    if cfg!(windows)
+        && let Some(root) = env::var_os("SystemRoot")
+    {
+        return Command::new(PathBuf::from(root).join("System32").join("tar.exe"));
+    }
+    Command::new("tar")
 }
 
 /// The Cargo target directory (or its per-target subdirectory), derived from `OUT_DIR`.

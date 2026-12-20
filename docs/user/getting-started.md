@@ -6,7 +6,7 @@ CresoEdit is a native code editor for macOS (Apple Silicon, macOS 13 or later) a
 
 - **macOS:** `brew install --cask cresohq/tap/cresoedit`, or download the ZIP from the latest GitHub release and move `CresoEdit.app` to Applications.
 - **Linux:** download the AppImage, the `.deb`, or the `.tar.gz` from the latest GitHub release. The packages need glibc 2.39 or later and a Vulkan or OpenGL ES driver.
-- Optional tools: `git` for the Git panel, `gh` (GitHub CLI) for pull requests and Creso Pilot, `ffmpeg` for video playback, and the agent CLIs you want to use.
+- Optional tools: `git` for the Git panel, `gh` (GitHub CLI) for pull requests and Creso Pilot, `ffmpeg` for video playback (on Windows, `ffmpeg.exe` and `ffprobe.exe` on `PATH`), and the agent CLIs you want to use.
 
 ## First start
 

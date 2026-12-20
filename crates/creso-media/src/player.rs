@@ -58,12 +58,42 @@ pub struct Player {
     video_done: bool,
     shown_first: bool,
     error: Option<String>,
-    /// The sound's last progress and when it was seen (to notice a device that stops).
-    audio_mark: (Duration, Instant),
+    /// Notices a sound device that stops taking samples.
+    audio_watch: AudioWatch,
 }
 
 /// How long the sound may stand still during playback before the wall clock takes over.
 const AUDIO_STALL: Duration = Duration::from_secs(2);
+
+/// When the sound last moved during playback, to notice a device that stopped taking samples.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct AudioWatch {
+    played: Duration,
+    since: Instant,
+    running: bool,
+}
+
+impl AudioWatch {
+    pub(crate) const fn new(now: Instant) -> Self {
+        Self {
+            played: Duration::ZERO,
+            since: now,
+            running: false,
+        }
+    }
+
+    /// Whether the sound stood still for longer than [`AUDIO_STALL`] of running playback, given
+    /// how much it has `played` by `now`. Time paused or before the first frame never counts,
+    /// even when nobody asked in between.
+    pub(crate) fn stalled(&mut self, played: Duration, running: bool, now: Instant) -> bool {
+        if played != self.played || !running || !self.running {
+            self.played = played;
+            self.since = now;
+        }
+        self.running = running;
+        now.saturating_duration_since(self.since) > AUDIO_STALL
+    }
+}
 
 /// Frame rate the decoder produces for a file that states `fps`.
 pub(crate) fn output_fps(fps: Option<f64>) -> f64 {
@@ -117,7 +147,7 @@ impl Player {
             video_done: false,
             shown_first: false,
             error: None,
-            audio_mark: (Duration::ZERO, Instant::now()),
+            audio_watch: AudioWatch::new(Instant::now()),
         })
     }
 
@@ -175,10 +205,7 @@ impl Player {
             let played = audio.progress.played();
             let audio_position = self.start + played;
             let running = self.playing && self.shown_first;
-            if played != self.audio_mark.0 || !running {
-                self.audio_mark = (played, now);
-            }
-            let stalled = now.saturating_duration_since(self.audio_mark.1) > AUDIO_STALL;
+            let stalled = self.audio_watch.stalled(played, running, now);
             if !audio.progress.finished() && !stalled {
                 return audio_position;
             }
