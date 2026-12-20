@@ -8,7 +8,7 @@ publish = false
 # The extension SDK, straight from the CresoEdit repository: no checkout of the app is needed.
 # Move the tag forward to use a newer API (and `CRESOEDIT_REF` in the release workflow with it);
 # the protocol versions in it stay compatible within one major CresoEdit version.
-creso-extension-api = { git = "https://github.com/cresohq/cresoedit", tag = "v3.6.0" }
+creso-extension-api = { git = "https://github.com/cresohq/cresoedit", tag = "v3.7.0" }
 
 [profile.release]
 # Small packages: the release ZIP holds the whole executable.

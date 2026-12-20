@@ -6,13 +6,14 @@ bullets on what users will notice most, above the detailed entries (after an
 optional note from the maintainer). The GitHub release notes and the release
 announcement start with these bullets.
 
-## Unreleased
+## 3.7.0
 
 ### Highlights
 
 - **Codex writes the code. Claude reviews it. One chat.** With delegation on, either agent can ask the other for a read-only review. You see the request, checks and verdict in the original conversation. Thanks @triadwoozie for suggesting cross-provider delegation (#407).
 - Run subtasks in the background and ask follow-up questions on the same subagent card.
 - Switch providers from your phone without losing the conversation.
+- Thanks to @triadwoozie, @ianabrown, and @xmha97 for reports and suggestions!
 
 ### Changes
 
