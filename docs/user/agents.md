@@ -29,6 +29,7 @@ CresoEdit runs the agent CLIs you already use (Claude Code, Codex, and others) i
 - CresoEdit checks the CLIs the first time you use an agent feature and every four hours after that; nothing runs at startup if you do not use agents.
 - Claude Code can run on an Anthropic API key stored in **Settings → Providers**. The key is kept in a private credential file, never in `config.toml`, and is not sent to SSH hosts. A chat can switch between the account sign-in and the key from the account menu at the top of the chat.
 - **Local models** under **Settings → Providers** sets up Ollama.
+- **Usage-limit resets (Codex):** OpenAI sometimes gives Codex accounts free resets of their usage limit (for example as a gift or through referrals). Expand **OpenAI Codex** in **Settings → Providers**: an account with resets shows how many it has (for example "2 resets available") and when the first one expires. **Reset limit** asks you to confirm, then redeems one reset for that account only. Chats waiting on that account's limit continue right away, and so does a Creso Pilot run waiting for it. If the account has not hit a limit, nothing is used ("No limit to reset right now"). Resets are never redeemed automatically. Claude Code has no such option in CresoEdit: its free resets exist only on claude.ai and in Claude Desktop.
 - Switch the provider or account of a chat from its header and keep the same tab: the next message carries recent history, and the new agent also learns which files the chat already changed (`handoff_changed_files`).
 
 ## Writing messages
@@ -37,7 +38,7 @@ CresoEdit runs the agent CLIs you already use (Claude Code, Codex, and others) i
 - `@` opens a menu of project files and folders (`agent_file_mentions`). Paste or attach images.
 - `/` inserts a saved **skill** (reusable prompt text, managed under **Settings → Skills** or `>Skills` in Quick Open) or runs an agent command such as Claude Code's `/compact` or Codex `/review`.
 - **Planned messages:** the clock in the message box sends a message at a time you pick, for example after a usage limit resets. Planned messages are sent while CresoEdit runs, even with the project's window closed, and survive a restart (`planned_messages_enabled`).
-- **Continue after usage limit:** a chat that hit its usage limit sends `continue` on its own when the limit resets (`continue_after_usage_limit`).
+- **Continue after usage limit:** a chat that hit its usage limit sends `continue` on its own when the limit resets (`continue_after_usage_limit`). It also continues right away when you redeem a reset for its Codex account, or when Codex lifts the limit early: while a chat waits, CresoEdit checks the account's limits about every 15 minutes (nothing is checked while no chat waits).
 - **Dictation:** the microphone in the message box (see the `speech-input` topic).
 - The chat header also switches the model, thinking level (reasoning effort), and mode the provider offers (for Claude Code, its mode is set by the approval menu; see Approvals).
 

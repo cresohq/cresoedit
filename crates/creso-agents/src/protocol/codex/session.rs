@@ -428,8 +428,12 @@ fn refresh_codex_account(
         .ok()?;
     let account_label = parse_codex_account(&account, &mut usage.snapshot);
     match quota_notification {
-        // A notification names one bucket: merge it so other buckets keep their windows.
-        Some(update) => usage.rate_limits.apply_update(update),
+        // A notification names one bucket: merge it so other buckets keep their windows. It
+        // has no reset credits; resending the last read's would undo a newer read elsewhere.
+        Some(update) => {
+            usage.rate_limits.apply_update(update);
+            usage.snapshot.reset_credits = None;
+        }
         None => {
             if let Ok(limits) = rpc.call(
                 "account/rateLimits/read",
@@ -437,6 +441,7 @@ fn refresh_codex_account(
                 Duration::from_secs(6),
             ) {
                 usage.rate_limits.replace_all(&limits);
+                usage.snapshot.reset_credits = crate::ResetCredits::parse(&limits);
             }
         }
     }

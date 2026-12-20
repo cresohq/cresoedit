@@ -205,6 +205,9 @@ fn prepare_search(
     if crate::agent_panel::agent_provider_cards_visible(&query) {
         crate::agent_registry::SharedCliState::ensure_all_detected(cx);
     }
+    if crate::agent_panel::codex_accounts_visible(&query) {
+        creso_ui_agents::reset_credits::ResetCreditStore::refresh_stale(cx);
+    }
     if crate::agent_panel::claude_settings_visible(&query) {
         crate::agent_panel::open_api_key_settings(ws, window, cx);
     }

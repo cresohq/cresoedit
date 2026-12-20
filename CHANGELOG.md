@@ -9,6 +9,7 @@ announcement start with these bullets.
 ## Unreleased
 
 - Creso Pilot's default workflow now chooses checks per issue and asks you to step in only when a check needs a person.
+- See how many free usage-limit resets each Codex account has under **Settings → Providers** and redeem one with **Reset limit**. Chats and Creso Pilot runs waiting on that account continue right away, also when Codex lifts a limit early.
 - Run delegated subagents in the background, ask follow-up questions on the same card, and assign read-only reviews or searches. Manage agents and custom roles under **Settings → AI → Delegation**.
 - The setup wizard keeps **Back** and **Continue** inside its card on short windows; the step content scrolls instead.
 - Agent chats can read the extension developer guide through CresoEdit's built-in documentation tools, so they can build an extension in your own project without web access.
