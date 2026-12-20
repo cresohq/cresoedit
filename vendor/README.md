@@ -64,6 +64,7 @@ GPUI with the retained (`gpui-fast`) renderer. Files that differ from the publis
 | `src/fast/splice.rs`, `src/fast/layers/invalidate.rs` (`forget_states_read_only_in_gaps`, `offset_read_outside_gaps_changed`, `OffsetReads::forget_changed_unless`) | Two related splicing fixes: (1) A view drawn from the last frame around nested views that are built again no longer keeps a scroll/list state or offset read as it was before when only those nested views read it; it takes the fresh version from this frame's gaps so later frames do not rebuild the outer view (`SidebarView` 1 instead of 0 in scroll scenarios). (2) Upstream 0.1.23 (#257) rejected splicing on any ancestor whose `record.dependencies` contained *any* scroll-offset read (`read_an_offset`), which disabled splicing for `CresoWorkspace` whenever any editor or list was open. Instead, splicing checks `offset_read_changed` on `record.own_dependencies` before building gaps and verifies after gaps run that no offset read outside the gaps changed (aborting the splice or requesting a repair frame if one did). *Local only.* |
 | `src/window.rs`, `src/fast/dependencies.rs`, `src/fast/retained.rs` (`focus`, `blur`, `is_focused`, `contains_focused`, `focused`, `set_focus_handle`) | Moving or clearing focus no longer calls `window.refresh()`. Instead `is_focused` and `contains_focused` record a per-`FocusId` `StateVersion` (and `Window::focused` records `ambient::Focus`), and `Window::focus`/`Window::blur` bump only the old/new focus IDs and the focus-path difference, scheduling a normal retained redraw so unrelated cached views stay reused (#454). *Not proposed upstream.* |
 | `src/window.rs` (`Window::sync_mouse_position`) | Public method that re-reads the pointer position from the platform window. The macOS native menu (`vendor/gpui-component`) calls it when its AppKit tracking loop returns, because that loop takes the mouse moves and the window kept hit testing at the right-click position. Test: `vendor_patch_tests::native_menu_pointer`. *Not proposed upstream.* |
+| `src/fast/beyond_window/present.rs` (`present_popups`), `src/fast/beyond_window/test_host.rs`, `src/fast/beyond_window/mod.rs` (`simulate_popup_windows_failing`, `simulated_popups_shown`, `simulate_present`) | After showing a popup, `present_popups` asks the host for the room again: a host that could not show it (X11 when the driver rejects the popup window's surface, see `gpui-fast-linux`) has none any more, and the frame is drawn again at once with the popup inside the window instead of leaving it unshown (#589). The test platform's host can simulate that, and tests can present a frame. Test: `vendor_patch_tests::popup_fallback`. *Not proposed upstream.* |
 
 **Dropped in 0.1.23 (now upstream):** press-redraw patch in `src/elements/div.rs` (#246, now
 upstream in `src/fast/press.rs`).
@@ -74,7 +75,8 @@ here. Press handling is covered by `crates/creso-ui/src/vendor_patch_tests.rs` a
 state and splice offset-read patches by `crates/creso-ui/src/vendor_patch_tests/scroll_state.rs`
 and all typing/scroll scenarios, and the focus invalidation patch by
 `crates/creso-ui/src/vendor_patch_tests/focus_retained.rs` and the `editing_extension_grid` /
-`editing_an_xlsx_sheet` / `focus` scenarios:
+`editing_an_xlsx_sheet` / `focus` scenarios, and the popup fallback by
+`crates/creso-ui/src/vendor_patch_tests/popup_fallback.rs`:
 
 ```bash
 cargo test --locked -p creso-ui --lib vendor_patch_tests
@@ -134,6 +136,7 @@ The Linux platform layer of GPUI (Wayland and X11; library crate name `gpui_plat
 | `src/linux/wayland/window.rs` (`activate`), `src/linux/wayland/client.rs` (`consume_startup_activation_token`) | `activate` passes a pending external token to `xdg_activation_v1.activate` instead of requesting a new token; a new toplevel without a startup token of its own uses a pending one. |
 | `src/linux/x11/window.rs` (`activate`) | `_NET_ACTIVE_WINDOW` carries the time from a pending startup id instead of `CurrentTime`. |
 | `src/linux/wayland.rs`, `src/linux.rs`, `src/gpui_platform_linux.rs` | Module registration and the `external_activation` / `keyboard_shortcuts_inhibit` exports. |
+| `src/fast/popup_host/x11.rs` (`Host::no_popup_windows`) | When a popup window cannot get a renderer (the driver rejects its surface, see `gpui-fast-wgpu`), the window stops asking for popup windows: `popup_room` returns `None` from then on, so menus and submenus are drawn inside the window, as on X11 without a compositing manager. Upstream crashed instead (#589). Test: `vendor_patch_tests::popup_fallback` (through `gpui-fast`'s test host). *Not proposed upstream.* |
 | `src/linux/power.rs` | Disables the upstream `mod tests` (`#[cfg(any())]`) because upstream 0.1.23 was published without the `async-io` dev-dependency that `monitors_profiles_and_service_restarts` imports, which otherwise prevents `cargo test --locked -p gpui-fast-linux --lib` from compiling. |
 
 **Why (clipboard):** upstream reads only text and images from the clipboard. A file manager offers
@@ -179,6 +182,36 @@ exactly the version the new release asks for (`./scripts/check.sh` fails with "v
 is not used" otherwise). Copy the new release over `vendor/gpui-fast-linux` (without `Cargo.lock`,
 `.cargo-ok`, `.cargo_vcs_info.json`, `Cargo.toml.orig`), commit it unmodified, then re-apply the
 files above. Pin its `gpui-fast-*` requirements to the new exact version again.
+
+## `gpui-fast-wgpu` 0.1.23 (`longbridge/gpui-fast`, Apache-2.0)
+
+The wgpu renderer of GPUI (library crate name `gpui_renderer_wgpu`). Files that differ from the
+published crate:
+
+| File | Change |
+|---|---|
+| `Cargo.toml` (`gpui`) | `gpui-fast` is required as `=0.1.23` instead of `^0.1.23`, like the siblings (#261). |
+| `src/wgpu_renderer.rs` (`configure_surface_checked`, `new_internal`, `replace_surface`, `replace_with_surface`, `supported_present_mode`) | A renderer for a further surface (a second window, an X11 popup or overlay window, a Wayland popup) configures its surface inside a validation / out-of-memory error scope and returns the error when the driver rejects the configuration. Upstream configured it unchecked, as only the first window's surface is tested during adapter selection; wgpu then left the surface unconfigured and panicked in the first `get_current_texture` ("Surface is not configured for presentation"), which crashed CresoEdit on opening a submenu on some X11 drivers (#589). `replace_surface` leaves the renderer without a surface on that error. |
+| `src/fast/composition.rs` (`replace_surface_sharing_context`) | A renderer moved to a new surface keeps the preferred present mode (`Mailbox` for X11 popup windows) only when that surface supports it, else `Fifo`, as a new renderer does; upstream set it unconditionally, which the driver rejects where `Mailbox` is missing (#589). |
+
+**Why:** the X11 popup host (`vendor/gpui-fast-linux`) needs an error it can fall back on (menus
+inside the window) instead of a renderer that panics on its first frame.
+
+**Testing:** the crate's own suite needs files from its upstream repository
+(`gpui/src/fast/rounded_clip_fixtures.rs`) and does not build here. The fallback it enables is
+covered by `vendor_patch_tests::popup_fallback`. By hand, under X11 with a compositing manager (or
+XWayland): open the main menu and move through every submenu several times (each submenu is a
+popup window, and closed ones hand their renderer to the next); no errors in the log. To check the
+error path, make `configure_surface_checked` fail (for example with `width: 0`) in a throwaway
+build: submenus then open inside the window and the log says "popups stay in the window".
+
+**Upstream:** not proposed yet.
+
+**Upgrading:** the vendored copy must have exactly the version `gpui-fast-linux` asks for
+(`./scripts/check.sh` fails with "vendor/gpui-fast-wgpu is not used" otherwise). Copy the new
+release over `vendor/gpui-fast-wgpu` (without `Cargo.lock`, `.cargo-ok`, `.cargo_vcs_info.json`,
+`Cargo.toml.orig`), commit it unmodified, then re-apply the hunks marked `CresoEdit patch` and pin
+its `gpui-fast` requirement to the new exact version again.
 
 ## Upgrading `gpui-kit` / `gpui-base` (checklist)
 

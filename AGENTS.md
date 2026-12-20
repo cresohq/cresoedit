@@ -30,7 +30,7 @@ The extension API (`extension::VERSION`) and session protocol (`session::VERSION
 - `creso-ui`: Native GPU UI on `gpui-kit` (GPUI), including window and workspace integration.
 - `creso-ui-*`: Shared UI actions and helpers, extension views, terminal, Git and GitHub views, Pilot and routines, and agent session integration.
 - `creso-app`: Thin binary entrypoint (`cresoedit`).
-- `vendor/`: Patched upstream crates (currently `gpui-base`, `gpui-component`, `gpui-fast`, and `gpui-fast-linux`, via `[patch.crates-io]`). Read `vendor/README.md` before touching them or upgrading `gpui-kit`/`ropey`; keep changes minimal and listed there.
+- `vendor/`: Patched upstream crates (currently `gpui-base`, `gpui-component`, `gpui-fast`, `gpui-fast-linux`, and `gpui-fast-wgpu`, via `[patch.crates-io]`). Read `vendor/README.md` before touching them or upgrading `gpui-kit`/`ropey`; keep changes minimal and listed there.
 
 ## 1. Architecture
 - **100% native Rust + GPUI (`gpui-kit`)** — never introduce browser, WebView, Electron, or JS application logic.
