@@ -53,3 +53,5 @@ Extensions can give agent chats their own tools through MCP servers. Each one is
 ## Building your own
 
 Extensions are written in Rust (native) or as WebAssembly editor commands. The developer guide is `docs/extension-api.md` in the CresoEdit repository, with examples in `extensions/`.
+
+Agents in CresoEdit chats can read the developer guide through the built-in documentation tools (`search_docs` and `get_doc`), also in your own project without web access: ask one to build an extension and it looks up the manifest, SDK, views, editors, language tools, packaging, and publishing. Its links point to the matching files on GitHub.

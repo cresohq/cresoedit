@@ -4,7 +4,7 @@
 //! attaches `cresoedit --mcp` as the reserved `cresoedit` MCP server to new ACP and Codex
 //! sessions. Agents can call read-only tools to inspect other active agents in the same
 //! repository, the open editor state, current diagnostics, and CresoEdit's settings without
-//! blocking the UI thread, and look up CresoEdit's user documentation (`docs/user/`). With
+//! blocking the UI thread, and look up CresoEdit's user documentation (`docs/user/`) and extension developer guide. With
 //! Settings → Agents → "Allow agents to propose changes to CresoEdit" on, they can also propose
 //! setup changes ([`setup`]) that the user confirms in a dialog.
 
@@ -49,10 +49,10 @@ pub const TOOL_GET_EDITOR_STATE: &str = "get_editor_state";
 /// Read-only tool returning current diagnostics for one file or all open files.
 pub const TOOL_GET_DIAGNOSTICS: &str = "get_diagnostics";
 
-/// Read-only tool searching CresoEdit's user documentation.
+/// Read-only tool searching CresoEdit's user documentation and extension developer guide.
 pub const TOOL_SEARCH_DOCS: &str = "search_docs";
 
-/// Read-only tool returning one topic or section of CresoEdit's user documentation.
+/// Read-only tool returning one topic or section of CresoEdit's documentation.
 pub const TOOL_GET_DOC: &str = "get_doc";
 
 /// Every read-only tool exposed by CresoEdit's built-in MCP server.

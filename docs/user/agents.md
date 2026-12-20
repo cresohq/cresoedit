@@ -90,7 +90,7 @@ A subagent card's status reads **Queued**, **Running**, **Done**, **Failed** (an
 
 ## MCP servers
 
-- **CresoEdit's own server** (`cresoedit`, on by default under **Settings → MCP Servers**) gives new chats read-only tools: `list_active_agents` (other chats working in the same repository), `get_editor_state` (open file, cursor, selection, tabs), `get_diagnostics` (editor errors and warnings), and `search_docs` / `get_doc` (this documentation). These tools are approved automatically.
+- **CresoEdit's own server** (`cresoedit`, on by default under **Settings → MCP Servers**) gives new chats read-only tools: `list_active_agents` (other chats working in the same repository), `get_editor_state` (open file, cursor, selection, tabs), `get_diagnostics` (editor errors and warnings), and `search_docs` / `get_doc` (this documentation and the extension developer guide). These tools are approved automatically.
 - **Your own servers:** **Settings → MCP Servers → Add server** with a name, a command (like `npx @modelcontextprotocol/server-postgres`), arguments, environment variables, and secret variables (stored outside `config.toml`), for all projects or one project. New chats get the enabled servers.
 - **Extensions** can add MCP servers too; turn each one on under **Settings → Extensions**.
 - MCP tool calls show in the chat as "Server · tool" with their arguments and result.

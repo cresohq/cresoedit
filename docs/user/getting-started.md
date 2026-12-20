@@ -65,4 +65,4 @@ Crash reports stay in the logs folder. **Help → Report a Bug…** drafts a rep
 
 ## Getting help
 
-Agents in CresoEdit chats can look up this documentation with the built-in `cresoedit` MCP server (`search_docs` and `get_doc`) when **Settings → MCP Servers → Let agents see the editor and other agents** is on. Ask questions and report bugs on GitHub (`cresohq/cresoedit`, Discussions and Issues).
+Agents in CresoEdit chats can look up this documentation and the extension developer guide with the built-in `cresoedit` MCP server (`search_docs` and `get_doc`) when **Settings → MCP Servers → Let agents see the editor and other agents** is on. Ask questions and report bugs on GitHub (`cresohq/cresoedit`, Discussions and Issues).
