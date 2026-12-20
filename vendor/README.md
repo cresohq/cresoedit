@@ -205,7 +205,7 @@ popup window, and closed ones hand their renderer to the next); no errors in the
 error path, make `configure_surface_checked` fail (for example with `width: 0`) in a throwaway
 build: submenus then open inside the window and the log says "popups stay in the window".
 
-**Upstream:** not proposed yet.
+**Upstream:** the present-mode part is upstream since longbridge/gpui-fast#266 (`clamp_present_mode`); the checked configuration and the popup fallback (this crate, `gpui-fast-linux`, `gpui-fast`) are proposed in longbridge/gpui-fast#292. Once a release has both, delete `vendor/gpui-fast-wgpu` and the matching rows in the `gpui-fast` and `gpui-fast-linux` tables.
 
 **Upgrading:** the vendored copy must have exactly the version `gpui-fast-linux` asks for
 (`./scripts/check.sh` fails with "vendor/gpui-fast-wgpu is not used" otherwise). Copy the new
