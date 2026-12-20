@@ -164,7 +164,7 @@ An authorized stable app release follows [docs/releasing.md](docs/releasing.md) 
 1. [Extension list empty](docs/releasing.md#publish-extensions-before-each-app-release): `python3 -I scripts/extensions-to-release.py` lists nothing (the release script and workflows refuse otherwise).
 2. [Branch cleanup](docs/releasing.md#clean-up-merged-branches): `python3 -I scripts/prune-merged-branches.py`, then `--delete`.
 3. [User docs](docs/releasing.md#check-the-user-documentation): every **Unreleased** changelog entry is reflected in `docs/user/`.
-4. [Changelog](docs/releasing.md#release): move **Unreleased** under the new version and open it with `### Highlights` (3–5 bullets).
+4. [Changelog](docs/releasing.md#release): move **Unreleased** under the new version and open it with `### Highlights` (3–5 bullets, plus a closing bullet thanking every `@login` credited in the release's entries).
 5. Tag and push the release commit.
 6. The tag push starts the **App Release** workflow: it creates the draft and attaches the attested Linux packages and the signed macOS ZIP (built on `creso-mac`). Wait until it is green.
 7. Publish the draft.
