@@ -36,15 +36,17 @@ pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 /// through pipes. Use it for helpers whose output CresoEdit reads (`git`, `gh`, formatters), not
 /// for programs that should show a window. Their own children share the hidden console. A
 /// console build (development builds, tests, `bin\cresoedit.exe`) lets them share its own
-/// console, which starts them faster. Does nothing on other systems.
+/// console, which starts them faster.
+#[cfg(windows)]
 pub fn hide_console(command: &mut Command) {
-    #[cfg(windows)]
     if windows_subsystem::runs_without_console() {
         std::os::windows::process::CommandExt::creation_flags(command, CREATE_NO_WINDOW);
     }
-    #[cfg(not(windows))]
-    let _ = command;
 }
+
+/// Other platforms do not create a console window for child processes.
+#[cfg(not(windows))]
+pub const fn hide_console(_command: &mut Command) {}
 
 /// Removes `AppImage` runtime variables and launch tokens from `command`'s
 /// environment without mutating CresoEdit's own process environment.

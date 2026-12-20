@@ -25,16 +25,15 @@ thread_local! {
 
 /// Starts `command` without a console window of its own on Windows: the Windows package's app
 /// has no console, and `ssh` runs with `BatchMode=yes` there, so it never prompts on one.
+#[cfg(windows)]
 pub(crate) fn hide_console(command: &mut Command) {
-    #[cfg(windows)]
     std::os::windows::process::CommandExt::creation_flags(command, 0x0800_0000); // CREATE_NO_WINDOW
-    #[cfg(not(windows))]
-    let _ = command;
 }
 
 /// A new `ssh` command, reading the configuration from [`CONFIG_ENV`] when it is set.
 pub(crate) fn ssh_command() -> Command {
     let mut command = Command::new("ssh");
+    #[cfg(windows)]
     hide_console(&mut command);
     #[cfg(test)]
     if let Some(config) = TEST_CONFIG.with_borrow(Clone::clone) {
