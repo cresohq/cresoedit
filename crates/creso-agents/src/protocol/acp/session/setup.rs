@@ -158,6 +158,9 @@ pub(super) fn initialize_acp_session(
 /// Error shown when the agent could not open a session, with a sign-in hint when it needs one.
 fn session_open_error(provider: ProviderId, init_res: &Value, err: &AgentError) -> String {
     let mut message = format!("Failed to create ACP session: {err}");
+    if crate::is_workspace_trust_error(&message) {
+        return crate::workspace_trust::WORKSPACE_TRUST_HINT.to_owned();
+    }
     if init_res
         .get("authMethods")
         .and_then(Value::as_array)
@@ -454,4 +457,19 @@ fn resolve_initial_models_and_options(
         );
     }
     (models, config_options)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cursor_trust_refusals_do_not_suggest_signing_in() {
+        let error =
+            AgentError::Protocol(String::from("Workspace Trust Required: /p is not trusted."));
+        let init = json!({"authMethods": [{"id":"cursor"}]});
+        let message = session_open_error(ProviderId::Cursor, &init, &error);
+        assert!(message.contains("Run `agent`"));
+        assert!(!message.contains("signing in"));
+    }
 }

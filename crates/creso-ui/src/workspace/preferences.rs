@@ -233,6 +233,7 @@ impl CresoWorkspace {
             ollama_form: None,
             skills: SkillSettings::default(),
             mcp_servers: crate::settings_modal::McpServerSettings::default(),
+            role_editor: None,
             recording_shortcut: None,
             shortcut_lookup: ShortcutLookup::default(),
             expanded_providers: std::collections::HashSet::new(),

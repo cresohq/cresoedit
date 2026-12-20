@@ -1,8 +1,10 @@
 //! GPUI-free parts of delegated runs: which runs are going on, how a run shows up as a subagent
 //! block in the delegating chat, how its permission requests are routed, and what it returns.
 
+use super::history::{History, Reply};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, mpsc};
+use std::sync::Arc;
+use std::time::Instant;
 
 use crate::agent_panel::AgentSessionState;
 use creso_agents::creso_mcp::CRESOEDIT_MCP_SERVER_KEY;
@@ -28,6 +30,10 @@ const TASK_MATCH_CHARS: usize = 48;
 pub struct SessionDelegation {
     /// The user let this chat's agent delegate (the per-chat switch, saved with the chat).
     pub enabled: bool,
+    /// Keep a parent connected between turns while its children work.
+    pub active: usize,
+    /// Automatic notifications awaiting an idle turn.
+    pub wake: Option<String>,
     /// Set on the hidden session that runs a delegated subtask.
     pub child: Option<ChildLink>,
 }
@@ -38,6 +44,8 @@ impl SessionDelegation {
     pub const fn enabled(enabled: bool) -> Self {
         Self {
             enabled,
+            active: 0,
+            wake: None,
             child: None,
         }
     }
@@ -46,6 +54,8 @@ impl SessionDelegation {
 /// What ties a hidden subagent session to the chat that delegated to it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChildLink {
+    /// Reject permission requests before considering any auto-approval policy.
+    pub read_only: bool,
     /// Run id.
     pub run_id: u64,
     /// Chat that delegated.
@@ -72,14 +82,22 @@ pub struct RunEntry {
     /// The agent that runs.
     pub target: ResolvedTarget,
     /// Where the result goes (the waiting MCP call).
-    pub reply: Option<mpsc::SyncSender<DelegationOutcome>>,
+    pub(super) reply: Option<Reply>,
+    pub(super) started: Instant,
+    pub(super) read_only: bool,
+    pub(super) background: bool,
+    pub(super) role: Option<String>,
+    pub(super) first_message: usize,
+    pub(super) initial_tokens: u64,
+    pub(super) initial_cost: f64,
 }
 
 /// The delegated runs going on across all chats.
 #[derive(Debug, Default)]
 pub struct DelegationBook {
     next_id: u64,
-    runs: Vec<RunEntry>,
+    pub(super) runs: Vec<RunEntry>,
+    pub(super) history: History,
 }
 
 impl DelegationBook {
@@ -96,7 +114,11 @@ impl DelegationBook {
     }
 
     /// A fresh run id.
-    pub const fn next_run_id(&mut self) -> u64 {
+    pub fn next_run_id(&mut self) -> u64 {
+        if self.next_id == 0 {
+            // Avoid reusing ids persisted in an earlier chat after a restart.
+            self.next_id = crate::agent_registry::open_order::now_epoch_ms();
+        }
         self.next_id = self.next_id.wrapping_add(1);
         self.next_id
     }
@@ -160,6 +182,22 @@ impl DelegationBook {
             })
             .map(|run| run.run_id)
     }
+}
+
+/// A provider may refresh its account hint while a session is connected.
+pub(super) fn same_account(before: &ResolvedTarget, after: &ResolvedTarget) -> bool {
+    before.id == after.id
+        && before.provider == after.provider
+        && match (&before.profile, &after.profile) {
+            (None, None) => true,
+            (Some(a), Some(b)) => {
+                a.id == b.id
+                    && a.config_dir == b.config_dir
+                    && a.uses_api_key() == b.uses_api_key()
+                    && a.ollama == b.ollama
+            }
+            _ => false,
+        }
 }
 
 /// Subagent details of a delegated run's block.
@@ -291,6 +329,24 @@ pub fn is_routed_from(request: &PermissionRequest, child: LocalSessionId) -> boo
     parse_routed_permission(&request.request_id).is_some_and(|(from, _)| from == child)
 }
 
+pub(super) fn resume_launch(messages: &mut [Arc<ChatMessage>], id: &str, message: &str) {
+    if let Some(row) = messages
+        .iter_mut()
+        .rev()
+        .find(|m| m.tool_calls.iter().any(|c| c.call_id == id))
+        && let Some(info) = Arc::make_mut(row)
+            .tool_calls
+            .iter_mut()
+            .find(|c| c.call_id == id)
+            .and_then(|c| c.subagent.as_mut())
+    {
+        info.state = Some(SubagentState::Running);
+        let text = info.answer.get_or_insert_default();
+        text.push_str("\n\nFollow-up\n");
+        text.push_str(message);
+    }
+}
+
 /// Shows how a run ended on its block in the delegating chat.
 pub fn finish_launch(
     messages: &mut [Arc<ChatMessage>],
@@ -324,8 +380,13 @@ pub fn finish_launch(
         .filter(|text| !text.trim().is_empty());
     if let Some(info) = call.subagent.as_mut() {
         info.state = Some(state);
-        if answer.is_some() {
-            info.answer = answer;
+        if let Some(answer) = answer {
+            if let Some(previous) = &mut info.answer {
+                previous.push_str("\n\n");
+                previous.push_str(&answer);
+            } else {
+                info.answer = Some(answer);
+            }
         }
     }
     // CresoEdit's own launch has no agent call that would end it.
@@ -425,8 +486,9 @@ pub fn outcome(
         answer,
         changed_files,
         error,
+        details: creso_agents::creso_mcp::delegation::RunDetails::default(),
     }
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

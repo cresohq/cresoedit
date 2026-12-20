@@ -24,12 +24,53 @@ const MAX_ROLE_LEN: usize = 24;
 /// Longest model id.
 const MAX_MODEL_LEN: usize = 128;
 
-/// Role tags offered in Settings; any other lowercase tag also works.
-pub const SUGGESTED_ROLES: &[&str] = &["fast", "review"];
+/// The built-in role definitions, in display order. Never copied into the config.
+pub const BUILTIN_ROLES: &[(&str, &str, bool)] = &[
+    (
+        "fast",
+        "A quick, inexpensive model for small mechanical edits and lookups",
+        false,
+    ),
+    (
+        "review",
+        "A second opinion on a diff or plan, ideally from another provider",
+        true,
+    ),
+    ("explore", "Search the codebase to answer a question", true),
+    (
+        "implement",
+        "Make a focused, isolated code change with tests",
+        false,
+    ),
+    (
+        "docs",
+        "Write or update documentation and changelog text",
+        false,
+    ),
+];
+
+/// A custom role, or a built-in role resolved for display or delegation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DelegationRole {
+    /// Tag selected by the delegating agent.
+    pub name: String,
+    /// Short explanation shown to the user and agent.
+    pub description: String,
+    /// Whether this role requires a provider that can prevent edits.
+    #[serde(default)]
+    pub read_only: bool,
+}
+
+const fn default_enabled() -> bool {
+    true
+}
 
 /// One agent a chat may delegate to.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DelegationTarget {
+    /// Turn off without forgetting the model, profile or roles.
+    #[serde(default = "default_enabled")]
+    pub enabled: bool,
     /// Provider id (`claude`, `codex`, `cursor`, …).
     pub provider: String,
     /// Account profile id; `None` means the provider's active profile.
@@ -48,6 +89,7 @@ impl DelegationTarget {
     #[must_use]
     pub fn new(provider: &str, profile: Option<&str>) -> Self {
         Self {
+            enabled: true,
             provider: provider.to_owned(),
             profile: profile.map(str::to_owned),
             model: None,
@@ -122,6 +164,10 @@ pub struct AgentDelegationSettings {
     pub enabled: bool,
     /// Agents a chat may delegate to; nothing else is ever started.
     pub targets: Vec<DelegationTarget>,
+    /// Custom roles only. Unrecognized legacy tags keep working without a definition.
+    pub roles: Vec<DelegationRole>,
+    /// Notify the delegating chat of background results it did not wait for.
+    pub wake_on_finish: bool,
     /// Subagents that may run at the same time across all chats.
     pub max_parallel: u32,
     /// Minutes one delegated subtask may run before it is stopped.
@@ -133,6 +179,8 @@ impl Default for AgentDelegationSettings {
         Self {
             enabled: false,
             targets: Vec::new(),
+            roles: Vec::new(),
+            wake_on_finish: true,
             max_parallel: DEFAULT_MAX_PARALLEL,
             timeout_minutes: DEFAULT_TIMEOUT_MINUTES,
         }
@@ -148,8 +196,117 @@ impl AgentDelegationSettings {
 
     /// Whether chats can delegate: turned on with at least one allowed target.
     #[must_use]
-    pub const fn is_active(&self) -> bool {
-        self.enabled && !self.targets.is_empty()
+    pub fn is_active(&self) -> bool {
+        self.enabled && self.targets.iter().any(|target| target.enabled)
+    }
+
+    /// Look up a role, preserving unknown tags without inventing a description.
+    #[must_use]
+    pub fn role(&self, name: &str) -> DelegationRole {
+        if let Some(&(_, description, read_only)) =
+            BUILTIN_ROLES.iter().find(|&&(tag, _, _)| tag == name)
+        {
+            return DelegationRole {
+                name: name.to_owned(),
+                description: description.to_owned(),
+                read_only,
+            };
+        }
+        self.roles
+            .iter()
+            .find(|role| role.name == name)
+            .cloned()
+            .unwrap_or_else(|| DelegationRole {
+                name: name.to_owned(),
+                description: String::new(),
+                read_only: false,
+            })
+    }
+
+    /// Choices in display order, followed by any legacy tags this target still carries.
+    pub fn target_roles<'a>(
+        &'a self,
+        target: &'a DelegationTarget,
+    ) -> impl Iterator<Item = (&'a str, &'a str, bool)> {
+        let custom = self.roles.iter().map(|role| {
+            (
+                role.name.as_str(),
+                role.description.as_str(),
+                role.read_only,
+            )
+        });
+        let legacy = target
+            .roles
+            .iter()
+            .filter(|name| {
+                !BUILTIN_ROLES.iter().any(|&(tag, _, _)| tag == *name)
+                    && !self.roles.iter().any(|role| &role.name == *name)
+            })
+            .map(|name| (name.as_str(), "", false));
+        BUILTIN_ROLES.iter().copied().chain(custom).chain(legacy)
+    }
+
+    /// Create a custom role or edit an existing one and carry its assignments across a rename.
+    ///
+    /// # Errors
+    ///
+    /// Rejects invalid or duplicate names, built-in overrides and missing original roles.
+    pub fn save_role(
+        &mut self,
+        original: Option<&str>,
+        mut role: DelegationRole,
+    ) -> Result<(), &'static str> {
+        let name = role.name.trim().to_ascii_lowercase();
+        if normalize_role(&name).as_deref() != Some(name.as_str()) {
+            return Err(
+                "Use 1–24 letters (a–z), digits, hyphens or underscores for the role name.",
+            );
+        }
+        if BUILTIN_ROLES.iter().any(|&(tag, _, _)| tag == name)
+            || self
+                .roles
+                .iter()
+                .any(|known| known.name == name && Some(known.name.as_str()) != original)
+        {
+            return Err("A role with this name already exists.");
+        }
+        role.name.clone_from(&name);
+        role.description = role
+            .description
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        if let Some(original) = original {
+            let existing = self
+                .roles
+                .iter_mut()
+                .find(|r| r.name == original)
+                .ok_or("This role no longer exists.")?;
+            *existing = role;
+            if name != original {
+                for target in &mut self.targets {
+                    if let Some(index) = target.roles.iter().position(|tag| tag == original) {
+                        target.roles.remove(index);
+                        if !target.roles.contains(&name) {
+                            target.roles.insert(index, name.clone());
+                        }
+                    }
+                }
+            }
+        } else {
+            self.roles.push(role);
+        }
+        Ok(())
+    }
+
+    /// Remove a custom role from the list and from every target, even disabled ones.
+    pub fn remove_role(&mut self, name: &str) {
+        if let Some(index) = self.roles.iter().position(|role| role.name == name) {
+            self.roles.remove(index);
+            for target in &mut self.targets {
+                target.roles.retain(|tag| tag != name);
+            }
+        }
     }
 
     /// Time limit of one delegated subtask, in seconds.
@@ -175,6 +332,9 @@ impl AgentDelegationSettings {
     pub fn sanitize(&mut self) {
         self.max_parallel = self.max_parallel.clamp(1, MAX_PARALLEL_LIMIT);
         self.timeout_minutes = clamp_to_steps(self.timeout_minutes);
+        for role in std::mem::take(&mut self.roles) {
+            let _ = self.save_role(None, role);
+        }
         let mut targets: Vec<DelegationTarget> = Vec::new();
         for mut target in std::mem::take(&mut self.targets) {
             target.sanitize();

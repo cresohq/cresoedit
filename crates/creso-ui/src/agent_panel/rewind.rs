@@ -5,8 +5,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use creso_agents::{
-    ChatMessage, ChatMessageRole, ContextAttachment, LocalSessionId, RewindConflict, RewindPlan,
-    RewindResult,
+    ChatMessage, ContextAttachment, LocalSessionId, RewindConflict, RewindPlan, RewindResult,
 };
 use creso_core::{CoreError, Document, DocumentId};
 use gpui_kit::component::input::TextareaState;
@@ -152,7 +151,7 @@ impl CresoWorkspace {
                     .messages
                     .iter()
                     .skip(start)
-                    .filter(|msg| msg.role == ChatMessageRole::User)
+                    .filter(|msg| msg.is_turn_prompt())
                     .map(|msg| msg.checkpoint.clone())
                     .collect::<Option<Vec<_>>>();
                 Some((prompt, checkpoints))

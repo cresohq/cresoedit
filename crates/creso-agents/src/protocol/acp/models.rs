@@ -44,14 +44,36 @@ pub(crate) fn probe_acp_models(
     result
 }
 
-/// Asks a running ACP process for its models and thinking options.
-pub(super) fn probe_with(rpc: &JsonRpcProcess, cwd: &Path) -> Result<ProbedModels, AgentError> {
-    initialize(rpc, &json!({}), PROBE_TIMEOUT)?;
-    let session = rpc.call(
+/// Check whether a chat can open here without sending a prompt. In particular Cursor's
+/// `models` fast path does not check workspace trust, which is enforced at `session/new`.
+pub(crate) fn probe_acp_readiness(
+    provider: ProviderId,
+    binary: &Path,
+    profile: Option<&AccountProfile>,
+    cwd: &Path,
+) -> Result<(), AgentError> {
+    let (rpc, _rx) = spawn(provider, binary, cwd, profile, &[])?;
+    let result = open_probe(&rpc, cwd, Duration::from_secs(6));
+    rpc.shutdown();
+    result.map(|_| ())
+}
+
+fn open_probe(
+    rpc: &JsonRpcProcess,
+    cwd: &Path,
+    timeout: Duration,
+) -> Result<serde_json::Value, AgentError> {
+    initialize(rpc, &json!({}), timeout)?;
+    rpc.call(
         "session/new",
         &json!({ "cwd": crate::remote::protocol_cwd(cwd), "mcpServers": [] }),
-        PROBE_TIMEOUT,
-    )?;
+        timeout,
+    )
+}
+
+/// Asks a running ACP process for its models and thinking options.
+pub(super) fn probe_with(rpc: &JsonRpcProcess, cwd: &Path) -> Result<ProbedModels, AgentError> {
+    let session = open_probe(rpc, cwd, PROBE_TIMEOUT)?;
     let options = parse_acp_config_options(&session);
     // Match the chat's selector. Antigravity's availableModels also encodes thinking
     // levels in the IDs, but the pickers already offer thinking separately.

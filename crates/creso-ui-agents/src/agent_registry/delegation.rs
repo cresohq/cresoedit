@@ -7,17 +7,20 @@
 //!
 //! Unused means free: no global exists and nothing runs until the first delegation call.
 
+mod control;
+mod history;
 pub mod model;
 mod routing;
 
+use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc;
 use std::time::Duration;
+use std::time::Instant;
 
 use creso_agents::creso_mcp::delegation::{
-    DelegateRequest, DelegationOutcome, DelegationStatus, ResolvedTarget, resolve_targets,
-    select_target, subagent_prompt,
+    DelegateRequest, DelegationOutcome, DelegationRequest, DelegationStatus, ResolvedTarget,
+    resolve_targets, select_target, subagent_prompt,
 };
 use creso_agents::{ApprovalMode, LocalSessionId, SessionLaunchSpec};
 use creso_core::agent_delegation::AgentDelegationSettings;
@@ -37,6 +40,8 @@ use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 #[derive(Debug, Default)]
 pub struct Delegations {
     book: DelegationBook,
+    timers: BTreeMap<u64, gpui_kit::Task<()>>,
+    waits: BTreeMap<u64, gpui_kit::Task<()>>,
 }
 
 impl Global for Delegations {}
@@ -49,11 +54,11 @@ pub struct DelegationCall {
     /// Calling chat.
     pub chat_id: String,
     /// The checked call arguments.
-    pub request: DelegateRequest,
+    pub request: DelegationRequest,
     /// Current delegation settings.
     pub settings: AgentDelegationSettings,
     /// Receives the result once the run ends.
-    pub reply: mpsc::SyncSender<DelegationOutcome>,
+    pub reply: std::sync::mpsc::SyncSender<Result<Value, String>>,
 }
 
 /// What a new run needs from the delegating chat.
@@ -151,7 +156,7 @@ impl AgentRegistry {
     pub fn start_delegation(call: DelegationCall, cx: &mut App) {
         let reply = call.reply.clone();
         if let Err(outcome) = Self::try_start_delegation(call, cx) {
-            let _ = reply.try_send(*outcome);
+            let _ = reply.try_send(Ok(outcome.to_json()));
         }
     }
 
@@ -168,7 +173,7 @@ impl AgentRegistry {
         } = call;
         if !settings.is_active() {
             return Err(Box::new(DelegationOutcome::rejected(
-                "Delegation is turned off in Settings → Agents → Delegation.",
+                "Delegation is turned off in Settings → Delegation.",
             )));
         }
         if !cx.has_global::<Self>() || !cx.has_global::<SharedAgentProfiles>() {
@@ -178,6 +183,14 @@ impl AgentRegistry {
         }
         let canonical = normalize_workspace_path(&project);
         let parent = Self::delegating_parent(&canonical, &chat_id, cx)?;
+        let request = match request {
+            DelegationRequest::Start(request) => request,
+            control => {
+                Self::control_delegation(&canonical, &chat_id, control, &settings, reply, cx)
+                    .map_err(|error| Box::new(DelegationOutcome::rejected(error)))?;
+                return Ok(());
+            }
+        };
         let running = cx
             .try_global::<Delegations>()
             .map_or(0, |d| d.book.running());
@@ -194,10 +207,50 @@ impl AgentRegistry {
         let target = select_target(&targets, &request)
             .map_err(|error| Box::new(DelegationOutcome::rejected(error)))?
             .clone();
+        let spec = Self::delegation_spec(&canonical, &parent, &target, &request, cx)?;
+        let agent = target.label();
+        let timeout = Duration::from_secs(settings.timeout_secs());
+        let run_id = cx.default_global::<Delegations>().book.next_run_id();
+        let (child, launch_call_id) = Self::spawn_delegated_session(
+            &canonical, &chat_id, run_id, spec, &target, &request, parent, cx,
+        )
+        .map_err(|error| Box::new(DelegationOutcome::failed(&target, error)))?;
+        info!(run_id, child, agent = %agent, "Started delegated subagent");
+        Self::record_run(
+            RunEntry {
+                run_id,
+                child,
+                project: canonical,
+                parent_chat_id: chat_id,
+                launch_call_id,
+                target,
+                started: Instant::now(),
+                reply: None,
+                read_only: request.read_only,
+                role: request.role,
+                background: request.background,
+                first_message: 0,
+                initial_tokens: 0,
+                initial_cost: 0.0,
+            },
+            timeout,
+            reply,
+            cx,
+        );
+        Ok(())
+    }
+
+    fn delegation_spec(
+        canonical: &Path,
+        parent: &ParentInfo,
+        target: &ResolvedTarget,
+        request: &DelegateRequest,
+        cx: &App,
+    ) -> Result<SessionLaunchSpec, Box<DelegationOutcome>> {
         let profiles = cx.global::<SharedAgentProfiles>().config.clone();
         let Some(binary) = SharedCliState::resolve_binary(target.provider, &profiles, cx) else {
             return Err(Box::new(DelegationOutcome::failed(
-                &target,
+                target,
                 format!(
                     "{} CLI is not installed — install it in Settings → Providers.",
                     target.provider.display_name()
@@ -205,10 +258,12 @@ impl AgentRegistry {
             )));
         };
         // The subagent never gets broader rights than the chat that delegated to it.
-        let approval_mode = if parent.full_auto {
+        let approval_mode = if request.read_only {
+            ApprovalMode::Ask
+        } else if parent.full_auto {
             ApprovalMode::AutoApprove
         } else {
-            profiles.approval_mode_for_workspace(&canonical)
+            profiles.approval_mode_for_workspace(canonical)
         };
         let spec = SessionLaunchSpec {
             provider: target.provider,
@@ -219,37 +274,20 @@ impl AgentRegistry {
             initial_model: target.model.clone(),
             initial_config: BTreeMap::new(),
             approval_mode,
-            codex_network_access: parent.full_auto || profiles.codex_network_access,
+            codex_network_access: !request.read_only
+                && (parent.full_auto || profiles.codex_network_access),
             oneshot_text: false,
-            unattended: parent.full_auto,
-            extra_env: crate::host::agent_launch_env(cx, &canonical, &parent.run_env),
+            access: if request.read_only {
+                creso_agents::SessionAccess::ReadOnly
+            } else {
+                creso_agents::SessionAccess::for_chat(parent.full_auto)
+            },
+            extra_env: crate::host::agent_launch_env(cx, canonical, &parent.run_env),
             restore_cwd: None,
             // No MCP servers: a subagent cannot delegate further.
             mcp_servers: Vec::new(),
         };
-        let agent = target.label();
-        let timeout = Duration::from_secs(settings.timeout_secs());
-        let run_id = cx.default_global::<Delegations>().book.next_run_id();
-        let (child, launch_call_id) = Self::spawn_delegated_session(
-            &canonical, &chat_id, run_id, spec, &target, &request, parent, cx,
-        )
-        .map_err(|error| Box::new(DelegationOutcome::failed(&target, error)))?;
-        info!(run_id, child, agent = %agent, "Started delegated subagent");
-        Self::schedule_delegation_timeout(run_id, timeout, cx);
-        cx.update_global::<Delegations, _>(|delegations, _| {
-            delegations.book.insert(RunEntry {
-                run_id,
-                child,
-                project: canonical.clone(),
-                parent_chat_id: chat_id,
-                launch_call_id,
-                target,
-                reply: Some(reply),
-            });
-        });
-        Self::notify_workspace_windows(&canonical, cx);
-        Self::ensure_working_timer_running(cx);
-        Ok(())
+        Ok(spec)
     }
 
     fn delegating_parent(
@@ -326,9 +364,10 @@ impl AgentRegistry {
                 request.title.clone(),
             );
             state.ephemeral = true;
-            state.full_auto = parent.full_auto;
+            state.full_auto = parent.full_auto && !request.read_only;
             state.run_env = parent.run_env;
             state.delegation.child = Some(ChildLink {
+                read_only: request.read_only,
                 run_id,
                 parent_chat_id: chat_id.to_owned(),
                 launch_call_id: launch_call_id.clone(),
@@ -336,15 +375,16 @@ impl AgentRegistry {
             });
             state
                 .prompt_queue
-                .enqueue(subagent_prompt(&request.task), Vec::new());
+                .enqueue(subagent_prompt(request), Vec::new());
             runtime.sessions.push(state);
             reg.session_index.insert(local_id, canonical.to_path_buf());
             Ok((local_id, launch_call_id))
         })
     }
 
-    fn schedule_delegation_timeout(run_id: u64, timeout: Duration, cx: &App) {
-        cx.spawn(async move |cx| {
+    fn record_run(mut entry: RunEntry, timeout: Duration, reply: history::Reply, cx: &mut App) {
+        let run_id = entry.run_id;
+        let timer = cx.spawn(async move |cx| {
             cx.background_executor().timer(timeout).await;
             cx.update(|cx| {
                 Self::finish_delegation(
@@ -357,41 +397,106 @@ impl AgentRegistry {
                     cx,
                 );
             });
-        })
-        .detach();
+        });
+        let canonical = entry.project.clone();
+        cx.update_global::<Self, _>(|reg, _| {
+            if let Some(parent) = reg.workspaces.get_mut(&canonical).and_then(|rt| {
+                rt.sessions
+                    .iter_mut()
+                    .find(|s| !s.ephemeral && s.chat_id == entry.parent_chat_id)
+            }) {
+                parent.delegation.active += 1;
+            }
+        });
+        if entry.background {
+            let _ = reply.try_send(Ok(serde_json::json!({"run_id":run_id,"status":"running"})));
+        } else {
+            entry.reply = Some(reply);
+        }
+        let d = cx.default_global::<Delegations>();
+        d.timers.insert(run_id, timer);
+        d.book.insert(entry);
+        Self::notify_workspace_windows(&canonical, cx);
+        Self::ensure_working_timer_running(cx);
     }
 
-    /// Ends run `run_id`: shows the result on its block, answers the waiting call, and closes
-    /// the subagent's session and process. Does nothing when the run already ended.
+    /// Completes one turn. Only successful sessions remain available for follow-ups.
     pub fn finish_delegation(
         run_id: u64,
         status: DelegationStatus,
         error: Option<String>,
         cx: &mut App,
     ) {
-        let Some(entry) = cx
-            .try_global::<Delegations>()
-            .is_some()
-            .then(|| cx.update_global::<Delegations, _>(|d, _| d.book.take(run_id)))
-            .flatten()
-        else {
+        if !cx.has_global::<Delegations>() {
+            return;
+        }
+        let Some(entry) = cx.update_global::<Delegations, _>(|d, _| d.book.take(run_id)) else {
             return;
         };
-        let result = cx
-            .try_global::<Self>()
-            .and_then(|reg| reg.workspaces.get(&entry.project))
-            .and_then(|runtime| runtime.session(entry.child))
-            .map_or_else(Default::default, |child| {
-                model::child_result(&child.messages, &child.cwd)
-            });
-        let outcome = model::outcome(&entry.target, status, result, error);
-        info!(run_id, status = status.as_str(), "Delegated subagent ended");
-        Self::show_delegation_end(&entry, &outcome, cx);
-        Self::discard_ephemeral_session(entry.child, cx);
-        if let Some(reply) = entry.reply {
-            let _ = reply.try_send(outcome);
+        let child = Self::run_session(&entry, cx);
+        let retain = child.is_some_and(|s| {
+            s.hub_connected && !s.background.keeps_alive(std::time::SystemTime::now())
+        });
+        let messages = child
+            .and_then(|s| s.messages.get(entry.first_message..))
+            .unwrap_or_default();
+        let result = child.map_or_else(Default::default, |s| model::child_result(messages, &s.cwd));
+        let mut outcome = model::outcome(&entry.target, status, result, error);
+        outcome.details.run_id = run_id;
+        outcome.details.read_only = entry.read_only;
+        outcome.details.tool_calls = Self::run_titles(&entry, cx);
+        outcome.details.duration_seconds = entry.started.elapsed().as_secs();
+        if let Some(s) = child {
+            let tokens = s.usage.total_tokens().saturating_sub(entry.initial_tokens);
+            let cost = s.usage.cost.as_ref().map(|cost| serde_json::json!({"amount":(cost.amount-entry.initial_cost).max(0.0),"currency":cost.currency}));
+            if tokens > 0 || cost.is_some() {
+                outcome.details.usage = Some(serde_json::json!({"tokens":tokens,"cost":cost}));
+            }
         }
-        Self::notify_workspace_windows(&entry.project, cx);
+        info!(run_id, status = status.as_str(), "Delegated subagent ended");
+        let project = entry.project.clone();
+        let chat = entry.parent_chat_id.clone();
+        let child_id = entry.child;
+        let parent = cx
+            .try_global::<Self>()
+            .and_then(|reg| reg.workspaces.get(&project))
+            .and_then(|rt| rt.session_by_chat_id(&chat));
+        let enabled = parent.is_some_and(|s| s.delegation.enabled)
+            && crate::host::config(cx).is_some_and(|c| {
+                c.agent_delegation.is_active() && c.agent_delegation.wake_on_finish
+            });
+        Self::show_delegation_end(&entry, &outcome, cx);
+        let wake = cx.update_global::<Delegations, _>(|d, cx| {
+            d.timers.remove(&run_id);
+            d.book.overlap(&entry, &mut outcome);
+            let wake = d
+                .book
+                .complete(entry, outcome, enabled, &|r| Self::run_titles(r, cx));
+            d.waits.retain(|id, _| d.book.waiting(*id));
+            wake
+        });
+        Self::surface_waiting_child_permission(&project, &chat, cx);
+        if let Some(wake) = wake {
+            Self::queue_wake(&project, &chat, wake, cx);
+        }
+        if status == DelegationStatus::Completed {
+            if retain {
+                Self::retain_for_follow_up(run_id, cx);
+            } else {
+                Self::release_session(run_id, cx);
+            }
+        } else {
+            Self::discard_ephemeral_session(child_id, cx);
+        }
+        if let Some(local_id) = Self::find_local_id_by_chat_id(&project, &chat, cx) {
+            // Defer until any enclosing Stop or automation teardown has settled.
+            let cwd = project.clone();
+            cx.defer(move |cx| {
+                Self::fire_turn_watcher(&cwd, local_id, None, false, cx);
+                Self::park_session_if_auto_parkable(local_id, cx);
+            });
+        }
+        Self::notify_workspace_windows(&project, cx);
     }
 
     fn show_delegation_end(entry: &RunEntry, outcome: &DelegationOutcome, cx: &mut App) {
@@ -402,6 +507,9 @@ impl AgentRegistry {
             let Some(runtime) = reg.workspaces.get_mut(&entry.project) else {
                 return;
             };
+            if let Some(child) = runtime.session_mut(entry.child) {
+                child.pending_permission = None;
+            }
             let Some(parent) = runtime
                 .sessions
                 .iter_mut()
@@ -409,6 +517,7 @@ impl AgentRegistry {
             else {
                 return;
             };
+            parent.delegation.active = parent.delegation.active.saturating_sub(1);
             model::finish_launch(&mut parent.messages, &entry.launch_call_id, outcome);
             routing::clear_routed_permission(parent, entry.child);
             let parent_id = parent.local_id;

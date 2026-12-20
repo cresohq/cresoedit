@@ -91,7 +91,7 @@ pub struct ToolAccess {
     /// Read-only tools (`list_active_agents`, `get_editor_state`, `get_diagnostics`,
     /// `search_docs`, `get_doc`).
     pub inspect: bool,
-    /// Delegation tools (`list_delegation_targets`, `delegate_task`).
+    /// Delegation tools, including waiting, cancellation and follow-ups.
     pub delegate: bool,
     /// `propose_changes` (never approved automatically).
     pub propose: bool,

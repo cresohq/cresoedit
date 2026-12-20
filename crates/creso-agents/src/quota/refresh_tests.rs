@@ -229,7 +229,7 @@ exit 0
         approval_mode: ApprovalMode::Ask,
         codex_network_access: false,
         oneshot_text: false,
-        unattended: false,
+        access: crate::SessionAccess::Interactive,
         extra_env: vec![
             (String::from("STATE_FILE"), state_file.display().to_string()),
             (String::from("PID_FILE"), pid_file.display().to_string()),

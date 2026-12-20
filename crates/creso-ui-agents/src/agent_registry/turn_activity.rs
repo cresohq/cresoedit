@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 use std::time::SystemTime;
 
-use creso_agents::{AgentEvent, ChatMessageRole, ToolCallStatus};
+use creso_agents::{AgentEvent, ToolCallStatus};
 use creso_history::{HistoryStore, TurnRef};
 use tracing::warn;
 
@@ -49,7 +49,7 @@ impl TurnActivity {
             .messages
             .iter()
             .rev()
-            .find(|message| message.role == ChatMessageRole::User)?
+            .find(|message| message.is_turn_prompt())?
             .id;
         let at = SystemTime::now();
         let started = session

@@ -97,6 +97,28 @@ struct LiveSession {
     processes: ProcessOwner,
 }
 
+/// Access granted for the entire session, including follow-up prompts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionAccess {
+    /// Normal chat with the workspace approval policy.
+    Interactive,
+    /// Creso Pilot or routine with full access and no user interaction.
+    Unattended,
+    /// Delegated search or review. Never grant write access.
+    ReadOnly,
+}
+
+impl SessionAccess {
+    /// Access for a normal chat or a full-auto run.
+    pub const fn for_chat(full_auto: bool) -> Self {
+        if full_auto {
+            Self::Unattended
+        } else {
+            Self::Interactive
+        }
+    }
+}
+
 /// Parameters needed to launch a new or resumed parallel agent session.
 #[derive(Debug, Clone)]
 pub struct SessionLaunchSpec {
@@ -120,8 +142,8 @@ pub struct SessionLaunchSpec {
     pub codex_network_access: bool,
     /// Lightweight text-only turn (commit message): fast model, low effort, read-only Codex.
     pub oneshot_text: bool,
-    /// Unattended run (Creso Pilot): Codex runs with full access and never asks for approval.
-    pub unattended: bool,
+    /// Session-wide access restrictions take precedence over the chat approval policy.
+    pub access: SessionAccess,
     /// Extra environment variables for the agent process (e.g. a shared `CARGO_TARGET_DIR`).
     pub extra_env: Vec<(String, String)>,
     /// Recreates `cwd` when it was removed (e.g. a finished Creso Pilot worktree).
@@ -170,8 +192,15 @@ impl AgentHub {
     ///
     /// # Errors
     ///
-    /// Returns [`AgentError::Io`] if the worker thread cannot be spawned.
+    /// Returns [`AgentError::Io`] if the worker thread cannot be spawned or
+    /// [`AgentError::Unsupported`] if the requested access cannot be enforced.
     pub fn spawn_session(&mut self, spec: SessionLaunchSpec) -> Result<LocalSessionId, AgentError> {
+        if spec.access == SessionAccess::ReadOnly && !spec.provider.supports_read_only() {
+            return Err(AgentError::Unsupported(format!(
+                "{} cannot run read-only",
+                spec.provider
+            )));
+        }
         let local_id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let (cmd_tx, cmd_rx) = async_channel::unbounded();
         let event_tx = self.event_tx.clone();

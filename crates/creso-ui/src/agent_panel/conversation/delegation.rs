@@ -1,5 +1,5 @@
 //! The chat header's delegation switch: whether this chat's agent may hand subtasks to the
-//! agents allowed in Settings → Agents → Delegation.
+//! agents allowed in Settings → Delegation.
 
 use gpui_kit::component::{
     Sizable,
@@ -35,9 +35,9 @@ impl AgentPanelView {
                 "Delegation off"
             })
             .tooltip(if enabled {
-                "This chat's agent may hand subtasks to the agents allowed in Settings → Agents → Delegation. Click to turn it off."
+                "This chat's agent may hand subtasks to the agents allowed in Settings → Delegation. Click to turn it off."
             } else {
-                "Let this chat's agent hand subtasks to the agents allowed in Settings → Agents → Delegation (applies from the next message)."
+                "Let this chat's agent hand subtasks to the agents allowed in Settings → Delegation (applies from the next message)."
             })
             .on_click(self.workspace_listener(move |this, _, _, cx| {
                 this.set_agent_chat_delegation(local_id, !enabled, cx);

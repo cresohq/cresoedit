@@ -356,7 +356,7 @@ pub struct AppConfig {
     /// MCP servers the user added under Settings → MCP Servers.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub user_mcp_servers: Vec<crate::user_mcp::UserMcpServer>,
-    /// Delegation of subtasks to other agents (Settings → Agents → Delegation).
+    /// Delegation of subtasks to other agents (Settings → Delegation).
     pub agent_delegation: crate::agent_delegation::AgentDelegationSettings,
     /// Older key for hidden GitHub Stars badges; read once and moved into
     /// `extension_status_hidden` by [`Self::migrate_legacy_values`].

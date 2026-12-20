@@ -8,7 +8,10 @@ use tracing::warn;
 
 use super::super::mapping::parse_acp_config_options;
 use super::AcpEventLoopState;
-use crate::claude_mode::{ClaudeModeSync, MODE_OPTION_ID, current_mode_update};
+use crate::claude_mode::{
+    ClaudeModeSync, MODE_OPTION_ID, PLAN_MODE, claude_mode_option, current_mode_update,
+    is_plan_active,
+};
 use crate::hub::SessionLaunchSpec;
 use crate::protocol::jsonrpc::JsonRpcProcess;
 use crate::{AgentError, AgentEvent, ApprovalMode, ConfigOption, LocalSessionId, ProviderId};
@@ -24,10 +27,28 @@ pub(super) fn start_claude_mode(
     rpc: &JsonRpcProcess,
     options: &mut Vec<ConfigOption>,
 ) -> (Option<ClaudeModeSync>, Option<String>) {
-    let mut sync = (spec.provider == ProviderId::Claude && !spec.oneshot_text)
+    let mut sync = (spec.provider == ProviderId::Claude
+        && !spec.oneshot_text
+        && spec.access != crate::SessionAccess::ReadOnly)
         .then(|| ClaudeModeSync::new(spec.approval_mode));
     let error = apply_initial_claude_mode(remote_session_id, rpc, options, sync.as_mut());
     (sync, error)
+}
+
+/// A read-only session never syncs with workspace approval changes. Require confirmation
+/// of plan mode before each prompt, even on an already connected follow-up session.
+pub(super) fn require_plan_mode(
+    rpc: &JsonRpcProcess,
+    remote_session_id: &str,
+) -> Result<(), AgentError> {
+    let options = set_mode(rpc, remote_session_id, PLAN_MODE)?;
+    if claude_mode_option(&options).is_some_and(is_plan_active) {
+        Ok(())
+    } else {
+        Err(AgentError::Protocol(String::from(
+            "Claude Code did not confirm plan mode for this read-only task.",
+        )))
+    }
 }
 
 /// Sets the mode while the session opens, before the chat shows as connected, and updates

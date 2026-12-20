@@ -9,6 +9,7 @@ announcement start with these bullets.
 ## Unreleased
 
 - Creso Pilot's default workflow now chooses checks per issue and asks you to step in only when a check needs a person.
+- Run delegated subagents in the background, ask follow-up questions on the same card, and assign read-only reviews or searches. Manage agents and custom roles under **Settings → AI → Delegation**.
 
 ## 3.6.0
 

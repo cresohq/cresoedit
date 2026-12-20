@@ -41,6 +41,11 @@ pub const ALL_PROVIDERS: [ProviderId; 9] = [
 ];
 
 impl ProviderId {
+    /// Providers for which CresoEdit can enforce a read-only launch policy.
+    pub const fn supports_read_only(self) -> bool {
+        matches!(self, Self::Codex | Self::Claude)
+    }
+
     /// Stable lowercase identifier suitable for config keys and filenames.
     pub const fn as_str(self) -> &'static str {
         match self {

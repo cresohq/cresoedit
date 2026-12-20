@@ -216,7 +216,7 @@ impl CresoWorkspace {
             approval_mode,
             codex_network_access: self.agent_state(cx).profiles.codex_network_access,
             oneshot_text: false,
-            unattended: false,
+            access: creso_agents::SessionAccess::Interactive,
             extra_env: Vec::new(),
             restore_cwd: None,
             mcp_servers: Vec::new(),

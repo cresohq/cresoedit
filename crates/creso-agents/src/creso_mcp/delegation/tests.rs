@@ -16,6 +16,7 @@ fn target(
     roles: &[&str],
 ) -> DelegationTarget {
     DelegationTarget {
+        enabled: true,
         provider: provider.to_owned(),
         profile: profile.map(str::to_owned),
         model: model.map(str::to_owned),
@@ -109,6 +110,9 @@ fn request_parsing_checks_task_and_reads_options() {
             title: String::from("Review the diff"),
             target: None,
             role: Some(String::from("review")),
+            background: false,
+            read_only: false,
+            files: Vec::new(),
         })
     );
     let long_title = "t".repeat(200);
@@ -131,6 +135,9 @@ fn target_selection_by_id_role_or_default() {
         title: String::from("t"),
         target: target.map(str::to_owned),
         role: role.map(str::to_owned),
+        background: false,
+        read_only: false,
+        files: Vec::new(),
     };
     let pick =
         |target, role| select_target(&resolved, &request(target, role)).map(|t| t.id.clone());
@@ -159,9 +166,25 @@ fn outcome_json_carries_status_answer_files_and_error() -> Result<(), String> {
             .map(|i| format!("f{i}.rs"))
             .collect(),
         error: None,
+        details: super::RunDetails {
+            run_id: 7,
+            duration_seconds: 14,
+            tool_calls: vec![String::from("Read file"); MAX_CHANGED_FILES + 1],
+            usage: Some(json!({"tokens": 42, "cost": {"amount": 0.1, "currency": "USD"}})),
+            overlap: vec![String::from("f0.rs")],
+            read_only: true,
+        },
     };
     let value = done.to_json();
     assert!(!done.is_error());
+    assert_eq!(value.get("run_id"), Some(&json!(7)));
+    assert_eq!(value.get("duration_seconds"), Some(&json!(14)));
+    assert_eq!(value.get("more_tool_calls"), Some(&json!(1)));
+    assert_eq!(value.pointer("/tool_calls/0"), Some(&json!("Read file")));
+    assert_eq!(value.pointer("/usage/tokens"), Some(&json!(42)));
+    assert_eq!(value.pointer("/usage/cost/amount"), Some(&json!(0.1)));
+    assert_eq!(value.get("overlap"), Some(&json!(["f0.rs"])));
+    assert_eq!(value.get("read_only_violation"), Some(&json!(true)));
     assert_eq!(value.get("status"), Some(&json!("completed")));
     assert_eq!(value.get("answer"), Some(&json!("All good")));
     assert_eq!(value.get("more_changed_files"), Some(&json!(3)));
@@ -190,17 +213,23 @@ fn outcome_json_carries_status_answer_files_and_error() -> Result<(), String> {
         assert_eq!(outcome.to_json().get("status"), Some(&json!(wire)));
     }
 
-    let listing = targets_json(&resolved, &AgentDelegationSettings::default());
+    let listing = targets_json(&resolved, &AgentDelegationSettings::default(), |_| None);
     assert_eq!(listing.pointer("/targets/0/id"), Some(&json!("cursor")));
     assert_eq!(listing.get("max_parallel"), Some(&json!(2)));
     Ok(())
 }
 
 #[test]
-fn subagent_prompt_forbids_further_delegation() {
-    let prompt = subagent_prompt("Find the bug");
+fn subagent_prompt_forbids_further_delegation() -> Result<(), String> {
+    let request = DelegateRequest::parse(
+        &json!({"task": "Find the bug", "files": ["src/a.rs", "src/b.rs"], "read_only": true}),
+    )?;
+    let prompt = subagent_prompt(&request);
+    assert!(prompt.contains("read-only"));
+    assert!(prompt.contains("- src/a.rs\n- src/b.rs"));
     assert!(prompt.contains("cannot delegate"));
     assert!(prompt.ends_with("Find the bug"));
+    Ok(())
 }
 
 #[test]
@@ -226,11 +255,8 @@ fn tool_access_controls_listing_and_calls() {
             })
     };
     assert!(!names(ToolAccess::INSPECT).contains(&String::from("delegate_task")));
-    assert_eq!(
-        names(delegate_only),
-        vec!["list_delegation_targets", "delegate_task"]
-    );
-    assert_eq!(names(both).len(), 9);
+    assert_eq!(names(delegate_only), super::DELEGATION_TOOLS);
+    assert_eq!(names(both).len(), 7 + super::DELEGATION_TOOLS.len());
 
     assert!(!ToolAccess::INSPECT.allows("delegate_task"));
     assert!(delegate_only.allows("delegate_task"));
@@ -260,4 +286,181 @@ fn tool_access_controls_listing_and_calls() {
         .unwrap_or_default();
     assert!(instructions.contains("delegate_task"));
     assert!(!instructions.contains("list_active_agents"));
+}
+
+#[test]
+fn switched_off_agents_are_never_selected_and_roles_require_read_only() -> Result<(), String> {
+    let mut disabled = target("claude", None, None, &["docs"]);
+    disabled.enabled = false;
+    let settings = settings(vec![
+        disabled,
+        target("cursor", None, None, &["review", "legacy"]),
+        target("codex", None, None, &["review"]),
+    ]);
+    let targets = resolve_targets(&settings, &AgentProfilesConfig::default());
+    assert_eq!(targets.len(), 2);
+    for args in [
+        json!({"task": "x", "target": "claude"}),
+        json!({"task": "x", "role": "docs"}),
+    ] {
+        assert!(select_target(&targets, &DelegateRequest::parse(&args)?).is_err());
+    }
+    let mut request =
+        DelegateRequest::parse(&json!({"task": "x", "role": "Review", "read_only": false}))?;
+    request.apply_role(&settings);
+    assert!(request.read_only);
+    assert_eq!(select_target(&targets, &request)?.id, "codex");
+    request.target = Some("cursor".to_owned());
+    assert!(select_target(&targets, &request).is_err());
+    let list = targets_json(&targets, &settings, |t| {
+        (t.provider == ProviderId::Cursor).then(|| "trust".to_owned())
+    });
+    for (pointer, value) in [
+        ("/targets/0/ready", json!(false)),
+        ("/targets/0/problem", json!("trust")),
+        ("/targets/0/read_only", json!(false)),
+        ("/targets/0/role_definitions/0/read_only", json!(true)),
+        ("/targets/0/role_definitions/1/description", json!("")),
+        ("/targets/1/ready", json!(true)),
+        ("/targets/1/read_only", json!(true)),
+    ] {
+        assert_eq!(list.pointer(pointer), Some(&value));
+    }
+    assert!(list.pointer("/targets/1/problem").is_none());
+    Ok(())
+}
+
+#[test]
+fn trust_beats_generic_sign_in_hint_and_other_causes_are_preserved() {
+    let trust =
+        super::start_error("Workspace Trust Required (Try signing in via Settings → Providers)");
+    assert!(trust.contains("Run `agent`"));
+    assert!(!trust.contains("signing in"));
+    assert!(super::start_error("authentication required").contains("Sign in"));
+    assert!(super::start_error("CLI is not installed").contains("Install it"));
+    assert_eq!(super::start_error("Unknown model"), "Unknown model");
+}
+
+#[test]
+fn parse_controls_and_reject_malformed_arguments() -> Result<(), String> {
+    use super::{DelegationRequest, WaitMode};
+    let parse = DelegationRequest::parse;
+    assert_eq!(
+        parse("get_task_status", &json!({"run_id": 1}))?,
+        DelegationRequest::Status(1)
+    );
+    assert_eq!(
+        parse("cancel_task", &json!({"run_id": 2}))?,
+        DelegationRequest::Cancel(2)
+    );
+    assert_eq!(
+        parse(
+            "continue_task",
+            &json!({"run_id": 1, "message": " next ", "background": true})
+        )?,
+        DelegationRequest::Continue {
+            run_id: 1,
+            message: "next".to_owned(),
+            background: true
+        }
+    );
+    assert_eq!(
+        parse(
+            "wait_for_tasks",
+            &json!({"run_ids": [2,1,1], "mode": "any", "timeout_seconds": 0})
+        )?,
+        DelegationRequest::Wait {
+            run_ids: vec![1, 2],
+            mode: WaitMode::Any,
+            timeout_seconds: 0
+        }
+    );
+    for (name, args) in [
+        ("delegate_task", json!({"task":"x","read_only":"true"})),
+        ("delegate_task", json!({"task":"x","files":[7]})),
+        ("continue_task", json!({"run_id":1,"message":" "})),
+        ("wait_for_tasks", json!({"run_ids":[]})),
+        ("wait_for_tasks", json!({"run_ids":[1],"mode":"bad"})),
+        (
+            "wait_for_tasks",
+            json!({"run_ids":[1],"timeout_seconds":86400}),
+        ),
+        ("cancel_task", json!({"run_id":0})),
+    ] {
+        assert!(parse(name, &args).is_err());
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn readiness_probes_default_and_custom_codex_accounts() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
+    let cli = dir.path().join("codex");
+    crate::test_support::write_script(
+        &cli,
+        r#"#!/bin/sh
+IFS= read -r init || exit 1
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"result":{}}'
+IFS= read -r initialized || exit 1
+IFS= read -r request || exit 1
+case "$request" in
+    *account/read*) ;;
+    *) exit 1 ;;
+esac
+case "$CODEX_HOME" in
+    */custom-account) account='{"type":"apiKey"}' ;;
+    *) account=null ;;
+esac
+printf '{"jsonrpc":"2.0","id":2,"result":{"account":%s}}\n' "$account"
+IFS= read -r rest
+"#,
+    )?;
+    let mut resolved = resolve_targets(
+        &settings(vec![target("codex", None, None, &[])]),
+        &AgentProfilesConfig::default(),
+    );
+    let mut codex = resolved.pop().ok_or("missing Codex target")?;
+    let mut account = codex.profile.take().ok_or("missing profile")?;
+    assert!(
+        codex
+            .readiness_problem(Some(&cli), dir.path())
+            .is_some_and(|p| p.contains("Sign in"))
+    );
+    account.config_dir = Some(dir.path().join("custom-account"));
+    codex.profile = Some(account);
+    assert_eq!(codex.readiness_problem(Some(&cli), dir.path()), None);
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn readiness_probes_cursor_trust_before_delegating() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
+    let cli = dir.path().join("agent");
+    crate::test_support::write_script(
+        &cli,
+        r#"#!/bin/sh
+[ "$1" = acp ] || exit 1
+IFS= read -r init || exit 1
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1}}'
+IFS= read -r request || exit 1
+case "$request" in
+    *session/new*) ;;
+    *) exit 1 ;;
+esac
+printf '%s\n' '{"jsonrpc":"2.0","id":2,"error":{"code":-32600,"message":"Workspace Trust Required"}}'
+IFS= read -r rest
+"#,
+    )?;
+    let mut resolved = resolve_targets(
+        &settings(vec![target("cursor", None, None, &[])]),
+        &AgentProfilesConfig::default(),
+    );
+    let cursor = resolved.pop().ok_or("missing Cursor target")?;
+    assert_eq!(
+        cursor.readiness_problem(Some(&cli), dir.path()).as_deref(),
+        Some(crate::workspace_trust::WORKSPACE_TRUST_HINT)
+    );
+    Ok(())
 }

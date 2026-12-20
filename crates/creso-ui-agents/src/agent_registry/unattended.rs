@@ -142,7 +142,7 @@ impl AgentRegistry {
             approval_mode,
             codex_network_access: chat.full_auto || profiles.codex_network_access,
             oneshot_text: false,
-            unattended: chat.full_auto,
+            access: creso_agents::SessionAccess::for_chat(chat.full_auto),
             extra_env: crate::host::agent_launch_env(cx, &canonical_cwd, &chat.env),
             restore_cwd: None,
             mcp_servers: Vec::new(),
@@ -487,6 +487,7 @@ impl AgentRegistry {
         let Some(local_id) = local_id else { return };
         // Its CLI closes: the subagents it waits on would answer nobody.
         Self::cancel_delegations_of_session(cwd, local_id, cx);
+        Self::release_chat_children(cwd, chat_id, cx);
         cx.update_global::<Self, _>(|reg, cx| {
             let Some(session) = reg
                 .workspaces
@@ -533,7 +534,10 @@ fn turn_end_of(
         return None;
     }
     let failed = error.is_some() || session.run_state == AgentRunState::Error;
-    let waiting = session.run_state.is_busy() || session.background.keeps_alive(now);
+    let waiting = session.run_state.is_busy()
+        || session.background.keeps_alive(now)
+        || session.delegation.active > 0
+        || session.delegation.wake.is_some();
     if waiting && !failed && !cancelled {
         return None;
     }

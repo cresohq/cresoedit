@@ -36,7 +36,7 @@ pub use tool_call::{
     ToolCallStatus,
 };
 pub(crate) use usage::parse_reset_epoch_secs;
-pub use usage::{UsageSnapshot, UsageWindow};
+pub use usage::{UsageCost, UsageSnapshot, UsageWindow};
 pub use usage_limit::{
     PendingUsageLimitContinue, ResetTimeSource, USAGE_LIMIT_CONTINUE_PROMPT,
     USAGE_LIMIT_MAX_WAIT_SECS, USAGE_LIMIT_MIN_WAIT_SECS, USAGE_LIMIT_RESET_MARGIN_SECS,

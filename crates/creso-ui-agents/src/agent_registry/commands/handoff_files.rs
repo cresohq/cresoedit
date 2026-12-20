@@ -122,7 +122,15 @@ impl AgentRegistry {
             }
         })
         .unwrap_or_default();
-        Self::dispatch_prompt_with_files(&canonical_cwd, local_id, prompt, attachments, &files, cx)
+        Self::dispatch_prompt_with_files(
+            &canonical_cwd,
+            local_id,
+            prompt,
+            attachments,
+            &files,
+            creso_agents::ChatMessageRole::User,
+            cx,
+        )
     }
 
     /// Starts collecting the changed files of a handoff when the next prompt to `local_id`

@@ -44,8 +44,8 @@ pub use credentials::{API_KEY_ACCOUNT_LABEL, ApiKey, CredentialStore};
 pub use error::AgentError;
 pub use events::{AgentEvent, CliTaskEvent, LocalSessionId, SteerOutcome};
 pub use hub::{
-    ACCOUNT_SWITCH_HANDOFF_BUDGET, AgentHub, CwdRestore, SessionCommand, SessionLaunchSpec,
-    format_account_switch_handoff, format_prompt_with_attachments,
+    ACCOUNT_SWITCH_HANDOFF_BUDGET, AgentHub, CwdRestore, SessionAccess, SessionCommand,
+    SessionLaunchSpec, format_account_switch_handoff, format_prompt_with_attachments,
 };
 pub use image_attachment::{AttachedImage, MAX_CLIPBOARD_IMAGE_BYTES};
 pub use mcp::McpServer;
@@ -58,7 +58,7 @@ pub use model::{
     PromptQueue, ProviderId, QueuedPrompt, ResetTimeSource, ScheduledPrompt, ScheduledPromptQueue,
     ScheduledWakeup, SplitToolCalls, SubagentBlock, SubagentInfo, SubagentState, SubagentStatus,
     ToolCallEntry, ToolCallInfo, ToolCallStatus, USAGE_LIMIT_CONTINUE_PROMPT,
-    USAGE_LIMIT_MAX_WAIT_SECS, USAGE_LIMIT_MIN_WAIT_SECS, USAGE_LIMIT_RESET_MARGIN_SECS,
+    USAGE_LIMIT_MAX_WAIT_SECS, USAGE_LIMIT_MIN_WAIT_SECS, USAGE_LIMIT_RESET_MARGIN_SECS, UsageCost,
     UsageLimitDecision, UsageLimitTurnInput, UsageSnapshot, UsageWindow, WAKEUP_GRACE,
     WakeupChange, active_subagents, collect_chat_edited_files, decide_usage_limit_continue,
     extract_usage_limit_notice, group_tool_calls, is_usage_limit_error, parse_reset_time_from_text,

@@ -6,7 +6,7 @@ use crate::ProviderId;
 #[test]
 fn sandbox_policy_enables_network_for_workspace_write() {
     let cwd = PathBuf::from("/tmp/project");
-    let policy = codex_sandbox_policy(&cwd, true, false, false);
+    let policy = codex_sandbox_policy(&cwd, true, SessionAccess::Interactive);
     assert_eq!(
         policy.get("type").and_then(Value::as_str),
         Some("workspaceWrite")
@@ -24,7 +24,7 @@ fn sandbox_policy_enables_network_for_workspace_write() {
         Some("/tmp/project")
     );
 
-    let thread = codex_thread_start_params(&cwd, false, false, &[]);
+    let thread = codex_thread_start_params(&cwd, false, SessionAccess::Interactive, &[]);
     assert_eq!(
         thread.get("sandbox").and_then(Value::as_str),
         Some("workspace-write")
@@ -34,7 +34,7 @@ fn sandbox_policy_enables_network_for_workspace_write() {
         Some("on-request")
     );
 
-    let oneshot = codex_thread_start_params(&cwd, true, false, &[]);
+    let oneshot = codex_thread_start_params(&cwd, true, SessionAccess::Interactive, &[]);
     assert_eq!(
         oneshot.get("sandbox").and_then(Value::as_str),
         Some("read-only")
@@ -43,8 +43,37 @@ fn sandbox_policy_enables_network_for_workspace_write() {
         oneshot.get("approvalPolicy").and_then(Value::as_str),
         Some("never")
     );
+}
+
+#[test]
+fn read_only_delegation_keeps_search_tools_but_forbids_writes_on_every_turn() {
+    let cwd = PathBuf::from("/tmp/project");
+    let thread = codex_thread_start_params(&cwd, false, SessionAccess::ReadOnly, &[]);
+    assert_eq!(thread.get("sandbox"), Some(&json!("read-only")));
+    assert_eq!(thread.get("approvalPolicy"), Some(&json!("never")));
+    let config = policy::read_only_config(
+        &json!({"config": {"mcp_servers": {"notes": { "enabled": true }}}}),
+    );
     assert_eq!(
-        codex_sandbox_policy(&cwd, true, true, false)
+        config.pointer("/mcp_servers/notes/enabled"),
+        Some(&Value::Bool(false))
+    );
+    assert_eq!(
+        config.get("features.multi_agent"),
+        Some(&Value::Bool(false))
+    );
+    assert!(config.get("features.shell_tool").is_none());
+    let confirm = |sandbox| {
+        policy::confirmed_access(SessionAccess::ReadOnly, false, &json!({"sandbox":sandbox}))
+    };
+    assert_eq!(
+        confirm(json!({"type":"readOnly"})),
+        Ok(SessionAccess::ReadOnly)
+    );
+    assert!(confirm(json!({"type":"workspaceWrite"})).is_err());
+    assert!(confirm(Value::Null).is_err());
+    assert_eq!(
+        codex_sandbox_policy(&cwd, true, SessionAccess::ReadOnly)
             .get("type")
             .and_then(Value::as_str),
         Some("readOnly")
@@ -54,7 +83,7 @@ fn sandbox_policy_enables_network_for_workspace_write() {
 #[test]
 fn unattended_runs_with_full_access_and_never_asks() {
     let cwd = PathBuf::from("/tmp/worktree");
-    let thread = codex_thread_start_params(&cwd, false, true, &[]);
+    let thread = codex_thread_start_params(&cwd, false, SessionAccess::Unattended, &[]);
     assert_eq!(
         thread.get("sandbox").and_then(Value::as_str),
         Some("danger-full-access")
@@ -64,13 +93,16 @@ fn unattended_runs_with_full_access_and_never_asks() {
         Some("never")
     );
     assert_eq!(
-        codex_sandbox_policy(&cwd, false, false, true)
+        codex_sandbox_policy(&cwd, false, SessionAccess::Unattended)
             .get("type")
             .and_then(Value::as_str),
         Some("dangerFullAccess")
     );
-    assert_eq!(codex_approval_policy(false, true), "never");
-    assert_eq!(codex_approval_policy(false, false), "on-request");
+    assert_eq!(codex_approval_policy(SessionAccess::Unattended), "never");
+    assert_eq!(
+        codex_approval_policy(SessionAccess::Interactive),
+        "on-request"
+    );
 }
 
 #[test]
@@ -86,7 +118,7 @@ fn initial_effort_prefers_saved_reasoning_value() {
         approval_mode: crate::ApprovalMode::Ask,
         codex_network_access: true,
         oneshot_text: false,
-        unattended: false,
+        access: crate::SessionAccess::Interactive,
         extra_env: Vec::new(),
         restore_cwd: None,
         mcp_servers: Vec::new(),
@@ -124,7 +156,7 @@ fn config_read_params_accept_a_non_utf8_cwd() {
         params.get("cwd").and_then(Value::as_str),
         Some("/tmp/caf\u{fffd}")
     );
-    let thread = codex_thread_start_params(cwd, false, false, &[]);
+    let thread = codex_thread_start_params(cwd, false, SessionAccess::Interactive, &[]);
     assert_eq!(
         thread.get("cwd").and_then(Value::as_str),
         Some("/tmp/caf\u{fffd}")
@@ -141,18 +173,18 @@ fn threads_add_mcp_servers_except_oneshot_ones() {
         env: vec![(String::from("TOKEN"), String::from("t"))],
         tool_timeout_secs: None,
     }];
-    let thread = codex_thread_start_params(&cwd, false, false, &servers);
+    let thread = codex_thread_start_params(&cwd, false, SessionAccess::Interactive, &servers);
     assert_eq!(
         thread.pointer("/config/mcp_servers.notes/env/TOKEN"),
         Some(&json!("t"))
     );
     assert!(thread.get("config").is_some());
     assert!(
-        codex_thread_start_params(&cwd, false, false, &[])
+        codex_thread_start_params(&cwd, false, SessionAccess::Interactive, &[])
             .get("config")
             .is_none()
     );
-    let oneshot = codex_thread_start_params(&cwd, true, false, &servers);
+    let oneshot = codex_thread_start_params(&cwd, true, SessionAccess::Interactive, &servers);
     assert!(
         oneshot
             .get("config")

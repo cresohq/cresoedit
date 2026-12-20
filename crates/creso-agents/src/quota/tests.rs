@@ -311,7 +311,7 @@ for raw in sys.stdin:
         approval_mode: ApprovalMode::Ask,
         codex_network_access: false,
         oneshot_text: false,
-        unattended: false,
+        access: crate::SessionAccess::Interactive,
         extra_env: Vec::new(),
         restore_cwd: None,
         mcp_servers: Vec::new(),

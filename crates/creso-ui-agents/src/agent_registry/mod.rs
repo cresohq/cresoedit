@@ -622,11 +622,10 @@ impl AgentRegistry {
         }
         Self::schedule_wakeup_eviction_recheck(canonical_cwd, cx);
         cx.update_global::<Self, _>(|reg, cx| {
-            let should_evict = reg
-                .workspaces
-                .get(canonical_cwd)
-                .is_some_and(WorkspaceAgentRuntime::should_evict);
-            if !should_evict {
+            let Some(runtime) = reg.workspaces.get(canonical_cwd) else {
+                return;
+            };
+            if !runtime.should_evict() {
                 return;
             }
             let Some(mut rt) = reg.workspaces.remove(canonical_cwd) else {
@@ -640,6 +639,7 @@ impl AgentRegistry {
                 reg.persistence
                     .persist_async(canonical_cwd.to_path_buf(), snapshot, cx);
             }
+            Self::forget_delegations(canonical_cwd, cx);
             for s in &rt.sessions {
                 if s.hub_connected {
                     reg.close_hub_session(s.local_id);
