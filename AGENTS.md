@@ -198,6 +198,7 @@ Creso Pilot runs unattended work: it starts one agent per `agent:ready` issue an
 6. Open a PR titled like a commit and starting with `Closes #<issue>`. The body covers what changed, new settings and their defaults, performance numbers (§3.3), risk, what you verified, and any remaining manual checks (§7.3).
 7. Do not wait for CI. GitHub's macOS runners are often not assigned for a long time, so the local `./scripts/check.sh` on the final, fully committed branch is the merge gate. CI still runs on the PR for information: if a job has already failed when you look, fix it. Then merge (§7.3).
 8. Afterwards, remove the worktree and the local branch. The next issue starts from the new `origin/main`.
+9. **Thank outside reporters:** when the issue was opened by someone other than the maintainer (`bwfront`) or a bot, post a short, friendly English comment on the issue once the PR is merged: thank them by `@<login>`, say in one sentence what changed, link the PR, and say it ships with the next release. Skip it when the PR was handed over unmerged.
 
 Never push to `main` directly in autonomous mode, and never sign, release, or publish builds (§6.1). Test builds are fine and expected (§7.3).
 
