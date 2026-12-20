@@ -16,6 +16,8 @@ use crate::app_state::AppState;
 
 use super::{linux, sparkle::sparkle_paths};
 
+mod links;
+
 const CHANGELOG: &str = include_str!("../../../../CHANGELOG.md");
 
 pub(crate) fn show_release_notes_on_launch(has_previous_session: bool, cx: &App) {
@@ -55,10 +57,10 @@ fn is_packaged_build() -> bool {
 }
 
 fn open_release_notes(window: &mut Window, cx: &mut App) {
-    let notes = SharedString::from(
+    let notes = SharedString::from(links::link_github_refs(
         release_notes(CHANGELOG, APP_VERSION)
             .unwrap_or("Read the release notes using the GitHub button below."),
-    );
+    ));
     let version = SharedString::from(format!("CresoEdit {APP_VERSION}"));
     let release_url = SharedString::from(format!(
         "https://github.com/cresohq/cresoedit/releases/tag/v{APP_VERSION}"

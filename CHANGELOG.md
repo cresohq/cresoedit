@@ -8,6 +8,7 @@ announcement start with these bullets.
 
 ## Unreleased
 
+- The **What's Changed** dialog after an update now links mentioned GitHub users (`@name`) and issue or pull request numbers (`#123`), as the GitHub release page does.
 - CresoEdit now tells you on start when newer versions of your installed extensions are available, with a corner toast that offers **Update all**, **Show**, and **Later** (Later hides it until other updates appear). The Extensions sidebar shows **Update all (N)** whenever the catalog has updates. Turn the start check off under **Settings → Extensions → Check extensions for updates automatically**.
 - The AppImage now carries update information and ships a `.zsync` file with every release, so AppImage managers such as AppManager, Gear Lever, and AppImageUpdate recognize CresoEdit and update it with a small download of only the changed parts. Thanks @xmha97 for reporting (#583).
 - Switch an existing chat to another provider or account from the Remote Companion, including the sign-in / API key choice for Claude Code. The chat keeps its messages, and switching an account is now refused on the desktop too while a turn runs or an approval is pending.

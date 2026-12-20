@@ -24,6 +24,8 @@ CresoEdit checks for new releases on its own and installs them when you agree. T
 
 Every release lists its changes in the changelog (`CHANGELOG.md` in the repository and the GitHub release page).
 
+After an update, the first start of the installed app shows the new version's notes in a **What's Changed** dialog. Mentioned GitHub users (`@name`) and issue or pull request numbers (`#123`) are links you can click, as on the GitHub release page.
+
 ## Agent CLIs
 
 Agent CLIs are updated separately under **Settings → Providers** (per provider, or **Update All**). CresoEdit checks their versions the first time you use an agent feature and every four hours after that.
