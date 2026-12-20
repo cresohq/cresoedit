@@ -111,6 +111,15 @@ jobs:
             sha256sum --check "$name.sha256"
             printf '%s\n%s\n' "$PWD/$name" "$PWD/$name.sha256" >> "$RUNNER_TEMP/linux-files"
           done
+          # AppImageUpdate finds these through the update information inside each AppImage.
+          # Older tags build no .zsync files; the Linux Packages workflow checks newer ones.
+          if compgen -G "CresoEdit-$version-*.AppImage.zsync" >/dev/null; then
+            for arch in x86_64 aarch64; do
+              name="CresoEdit-$version-$arch.AppImage.zsync"
+              [ -s "$name" ] || { echo "::error::Missing $name"; exit 1; }
+              printf '%s\n' "$PWD/$name" >> "$RUNNER_TEMP/linux-files"
+            done
+          fi
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |

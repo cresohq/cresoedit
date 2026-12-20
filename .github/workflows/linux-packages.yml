@@ -106,6 +106,15 @@ jobs:
           '
           ./CresoEdit-*.AppImage --appimage-extract >/dev/null
           test "$(cat squashfs-root/usr/lib/cresoedit/package-kind)" = "appimage"
+          # AppImage managers and AppImageUpdate read the update information, the X-AppImage-*
+          # keys, and the .zsync file next to the image. Older tags have none of them.
+          if grep -q -- '--updateinformation' ../../scripts/package-linux.sh; then
+            desktop-file-validate squashfs-root/cresoedit.desktop
+            grep -qx "X-AppImage-Arch=${{ matrix.arch }}" squashfs-root/cresoedit.desktop
+            test "$(./CresoEdit-*.AppImage --appimage-updateinformation)" = \
+              "gh-releases-zsync|cresohq|cresoedit|latest|CresoEdit-*-${{ matrix.arch }}.AppImage.zsync"
+            test -s "$(echo ./CresoEdit-*.AppImage).zsync"
+          fi
           rm -rf squashfs-root
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
