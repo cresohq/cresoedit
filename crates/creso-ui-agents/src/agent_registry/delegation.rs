@@ -8,7 +8,10 @@
 //! Unused means free: no global exists and nothing runs until the first delegation call.
 
 mod control;
+mod fallback;
+pub mod guidance;
 mod history;
+pub mod knowledge;
 pub mod model;
 mod routing;
 
@@ -20,15 +23,16 @@ use std::time::Instant;
 
 use creso_agents::creso_mcp::delegation::{
     DelegateRequest, DelegationOutcome, DelegationRequest, DelegationStatus, ResolvedTarget,
-    resolve_targets, select_target, subagent_prompt,
+    SelectError, SelectionContext, resolve_targets, select_target, subagent_prompt,
 };
 use creso_agents::{ApprovalMode, LocalSessionId, SessionLaunchSpec};
 use creso_core::agent_delegation::AgentDelegationSettings;
 use gpui_kit::{App, BorrowAppContext, Global};
 use tracing::info;
 
+use self::fallback::AfterFailure;
 pub use self::model::SessionDelegation;
-use self::model::{ChildLink, DelegationBook, RunEntry};
+use self::model::{ChildLink, DelegationBook, RunEntry, RunFallback};
 pub use self::routing::ChildChange;
 use super::AgentRegistry;
 use super::cli_cache::SharedCliState;
@@ -63,6 +67,7 @@ pub struct DelegationCall {
 
 /// What a new run needs from the delegating chat.
 struct ParentInfo {
+    provider: creso_agents::ProviderId,
     cwd: PathBuf,
     full_auto: bool,
     run_env: Vec<(String, String)>,
@@ -102,6 +107,19 @@ impl AgentRegistry {
             .is_some_and(|session| session.delegation.enabled)
     }
 
+    /// The provider of chat `chat_id` of `project`, when it is open.
+    #[must_use]
+    pub fn chat_provider(
+        project: &Path,
+        chat_id: &str,
+        cx: &App,
+    ) -> Option<creso_agents::ProviderId> {
+        cx.try_global::<Self>()
+            .and_then(|reg| reg.workspaces.get(&normalize_workspace_path(project)))
+            .and_then(|runtime| runtime.session_by_chat_id(chat_id))
+            .map(|session| session.provider)
+    }
+
     /// Turns delegation on or off for one chat. An idle connected chat is parked so its next
     /// message reconnects with (or without) the delegation tools.
     pub fn set_chat_delegation(cwd: &Path, local_id: LocalSessionId, enabled: bool, cx: &mut App) {
@@ -119,6 +137,9 @@ impl AgentRegistry {
                 return;
             };
             session.delegation.enabled = enabled;
+            if !enabled {
+                session.delegation.guidance_sent = false;
+            }
             reg.persist_live_session_inner(&canonical, local_id, cx);
         });
         Self::notify_workspace_windows(&canonical, cx);
@@ -204,15 +225,36 @@ impl AgentRegistry {
             ))));
         }
         let targets = Self::delegation_targets(&settings, cx);
-        let target = select_target(&targets, &request)
-            .map_err(|error| Box::new(DelegationOutcome::rejected(error)))?
-            .clone();
+        let problems = Self::target_problems(cx);
+        let known = |target: &ResolvedTarget| problems.of(target);
+        let context = SelectionContext {
+            chat_provider: Some(parent.provider),
+            settings: &settings,
+            problem: &known,
+            tried: &[],
+        };
+        let (target, note) = match select_target(&targets, &request, &context) {
+            Ok(selection) => (selection.target.clone(), selection.note),
+            Err(SelectError::Rejected(error)) => {
+                return Err(Box::new(DelegationOutcome::rejected(error)));
+            }
+            Err(SelectError::Skipped(reason)) => {
+                Self::show_skipped_launch(&canonical, &chat_id, &request, &reason, cx);
+                return Err(Box::new(DelegationOutcome::skipped(reason)));
+            }
+        };
+        let fallback = RunFallback {
+            request: Some(request.clone()),
+            tried: vec![target.id.clone()],
+            note,
+            retryable: true,
+        };
         let spec = Self::delegation_spec(&canonical, &parent, &target, &request, cx)?;
         let agent = target.label();
         let timeout = Duration::from_secs(settings.timeout_secs());
         let run_id = cx.default_global::<Delegations>().book.next_run_id();
         let (child, launch_call_id) = Self::spawn_delegated_session(
-            &canonical, &chat_id, run_id, spec, &target, &request, parent, cx,
+            &canonical, &chat_id, run_id, spec, &target, &request, parent, None, cx,
         )
         .map_err(|error| Box::new(DelegationOutcome::failed(&target, error)))?;
         info!(run_id, child, agent = %agent, "Started delegated subagent");
@@ -232,6 +274,7 @@ impl AgentRegistry {
                 first_message: 0,
                 initial_tokens: 0,
                 initial_cost: 0.0,
+                fallback,
             },
             timeout,
             reply,
@@ -286,6 +329,7 @@ impl AgentRegistry {
             restore_cwd: None,
             // No MCP servers: a subagent cannot delegate further.
             mcp_servers: Vec::new(),
+            system_instructions: None,
         };
         Ok(spec)
     }
@@ -316,14 +360,15 @@ impl AgentRegistry {
             )));
         }
         Ok(ParentInfo {
+            provider: session.provider,
             cwd: session.cwd.clone(),
             full_auto: session.full_auto,
             run_env: session.run_env.clone(),
         })
     }
 
-    /// Starts the hidden session and adds the run's block to the delegating chat. Returns the
-    /// session id and the block's call id.
+    /// Starts the hidden session and adds the run's block to the delegating chat (or reuses
+    /// block `existing_launch` for a retry). Returns the session id and the block's call id.
     #[expect(
         clippy::too_many_arguments,
         reason = "one call site that passes the parts of a run it just checked"
@@ -336,6 +381,7 @@ impl AgentRegistry {
         target: &ResolvedTarget,
         request: &DelegateRequest,
         parent: ParentInfo,
+        existing_launch: Option<&str>,
         cx: &mut App,
     ) -> Result<(LocalSessionId, String), String> {
         let agent = target.label();
@@ -346,14 +392,17 @@ impl AgentRegistry {
             let runtime = reg.ensure_workspace_mut(canonical, false);
             let child_chat_id = runtime.alloc_chat_id(target.provider);
             let info = model::launch_info(&agent, &request.title, &request.task);
-            let launch_call_id = runtime
-                .sessions
-                .iter_mut()
-                .find(|s| !s.ephemeral && s.chat_id == chat_id)
-                .map_or_else(
-                    || format!("{}{run_id}", model::LAUNCH_PREFIX),
-                    |session| add_launch(session, run_id, info, &request.task),
-                );
+            let launch_call_id = match existing_launch {
+                Some(existing) => existing.to_owned(),
+                None => runtime
+                    .sessions
+                    .iter_mut()
+                    .find(|s| !s.ephemeral && s.chat_id == chat_id)
+                    .map_or_else(
+                        || format!("{}{run_id}", model::LAUNCH_PREFIX),
+                        |session| add_launch(session, run_id, info, &request.task),
+                    ),
+            };
             let mut state = AgentSessionState::new(
                 local_id,
                 child_chat_id,
@@ -382,9 +431,9 @@ impl AgentRegistry {
         })
     }
 
-    fn record_run(mut entry: RunEntry, timeout: Duration, reply: history::Reply, cx: &mut App) {
-        let run_id = entry.run_id;
-        let timer = cx.spawn(async move |cx| {
+    /// Ends run `run_id` as timed out after `timeout`.
+    fn run_timer(run_id: u64, timeout: Duration, cx: &App) -> gpui_kit::Task<()> {
+        cx.spawn(async move |cx| {
             cx.background_executor().timer(timeout).await;
             cx.update(|cx| {
                 Self::finish_delegation(
@@ -397,7 +446,12 @@ impl AgentRegistry {
                     cx,
                 );
             });
-        });
+        })
+    }
+
+    fn record_run(mut entry: RunEntry, timeout: Duration, reply: history::Reply, cx: &mut App) {
+        let run_id = entry.run_id;
+        let timer = Self::run_timer(run_id, timeout, cx);
         let canonical = entry.project.clone();
         cx.update_global::<Self, _>(|reg, _| {
             if let Some(parent) = reg.workspaces.get_mut(&canonical).and_then(|rt| {
@@ -430,6 +484,10 @@ impl AgentRegistry {
         if !cx.has_global::<Delegations>() {
             return;
         }
+        let (status, error) = match Self::after_failure(run_id, status, error, cx) {
+            AfterFailure::End(status, error) => (status, error),
+            AfterFailure::Retried => return,
+        };
         let Some(entry) = cx.update_global::<Delegations, _>(|d, _| d.book.take(run_id)) else {
             return;
         };
@@ -444,6 +502,7 @@ impl AgentRegistry {
         let mut outcome = model::outcome(&entry.target, status, result, error);
         outcome.details.run_id = run_id;
         outcome.details.read_only = entry.read_only;
+        outcome.details.note.clone_from(&entry.fallback.note);
         outcome.details.tool_calls = Self::run_titles(&entry, cx);
         outcome.details.duration_seconds = entry.started.elapsed().as_secs();
         if let Some(s) = child {

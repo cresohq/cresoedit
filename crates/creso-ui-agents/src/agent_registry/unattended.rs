@@ -146,6 +146,7 @@ impl AgentRegistry {
             extra_env: crate::host::agent_launch_env(cx, &canonical_cwd, &chat.env),
             restore_cwd: None,
             mcp_servers: Vec::new(),
+            system_instructions: None,
         };
         let chat_id = cx.update_global::<Self, _>(|reg, _| {
             reg.ensure_workspace_mut(&canonical_cwd, false)

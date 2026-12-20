@@ -10,10 +10,19 @@ use serde_json::{Value, json};
 
 use crate::{AccountProfile, AgentProfilesConfig, ProviderId};
 
+mod guidance;
+mod limits;
 mod readiness;
+mod select;
 mod tools;
 
+pub use guidance::{
+    DelegationNote, delegation_guidance, delegation_reminder, prompt_with_note, strip_note,
+    system_prompt_channel,
+};
+pub use limits::{AccountLimits, LimitAccount, LimitEnd, UNKNOWN_RESET_SECS, limit_problem};
 pub use readiness::{start_error, targets_json};
+pub use select::{SelectError, Selection, SelectionContext, select_target, skip_message};
 pub use tools::{
     DELEGATION_TOOLS, DelegateRequest, DelegationRequest, TOOL_DELEGATE_TASK,
     TOOL_LIST_DELEGATION_TARGETS, WaitMode, tool_definitions,
@@ -30,8 +39,10 @@ pub const MAX_CHANGED_FILES: usize = 200;
 
 /// Instructions added to the server's `initialize` answer when delegation is on for the chat.
 pub const DELEGATION_INSTRUCTIONS: &str = concat!(
+    "Use `delegate_task` for subagents instead of your own subagent or agent tool. ",
     "Use `list_delegation_targets` to check availability, then `delegate_task` with ",
-    "a self-contained task and a target id or role. Delegate independent parallel work in ",
+    "a self-contained task and a role (CresoEdit picks a ready agent, for `review` preferably ",
+    "from another provider) or a target id. Delegate independent parallel work in ",
     "the background, mechanical work to a `fast` agent, read-only searches to `explore`, ",
     "or a second opinion to a `review` agent from another provider. Do small tasks yourself ",
     "when they only take a few steps. Subagents share the project folder and cannot delegate ",
@@ -162,65 +173,6 @@ pub fn resolve_targets(
     resolved
 }
 
-/// Picks the target a request names, the first with its role, or the first allowed target.
-///
-/// # Errors
-///
-/// Returns a message for the agent when nothing is allowed or nothing matches.
-pub fn select_target<'a>(
-    targets: &'a [ResolvedTarget],
-    request: &DelegateRequest,
-) -> Result<&'a ResolvedTarget, String> {
-    if targets.is_empty() {
-        return Err(String::from(
-            "No delegation targets are available. The user allows them in Settings → Delegation.",
-        ));
-    }
-    let known = || {
-        targets
-            .iter()
-            .map(|target| target.id.as_str())
-            .collect::<Vec<_>>()
-            .join(", ")
-    };
-    let available = || {
-        targets
-            .iter()
-            .filter(|target| !request.read_only || target.provider.supports_read_only())
-    };
-    if let Some(id) = request.target.as_deref() {
-        return available()
-            .find(|target| {
-                target.id == id
-                    && request
-                        .role
-                        .as_ref()
-                        .is_none_or(|role| target.roles.contains(role))
-            })
-            .ok_or_else(|| {
-                format!(
-                    "Unknown or unsupported target for this task `{id}`. Allowed: {}.",
-                    known()
-                )
-            });
-    }
-    if let Some(role) = request.role.as_deref() {
-        return available()
-            .find(|target| target.roles.iter().any(|known| known == role))
-            .ok_or_else(|| {
-                format!(
-                    "No allowed target has the role `{role}`. Allowed: {}.",
-                    known()
-                )
-            });
-    }
-    available().next().ok_or_else(|| {
-        String::from(
-            "No delegation targets support this task. Check read_only in list_delegation_targets.",
-        )
-    })
-}
-
 /// The prompt a subagent receives, with optional paths and a read-only reminder.
 #[must_use]
 pub fn subagent_prompt(request: &DelegateRequest) -> String {
@@ -252,6 +204,9 @@ pub enum DelegationStatus {
     Cancelled,
     /// It ran longer than the time limit.
     TimedOut,
+    /// No allowed agent could run it now (for example every one is in its usage limit); the
+    /// delegating agent does the task itself.
+    Skipped,
 }
 
 impl DelegationStatus {
@@ -263,6 +218,7 @@ impl DelegationStatus {
             Self::Failed => "failed",
             Self::Cancelled => "cancelled",
             Self::TimedOut => "timed_out",
+            Self::Skipped => "skipped",
         }
     }
 }
@@ -282,6 +238,8 @@ pub struct RunDetails {
     pub overlap: Vec<String>,
     /// Whether writes were disallowed.
     pub read_only: bool,
+    /// How CresoEdit picked the agent, for example a retry after a usage limit.
+    pub note: Option<String>,
 }
 
 /// Structured result of one `delegate_task` call.
@@ -332,10 +290,23 @@ impl DelegationOutcome {
         }
     }
 
-    /// Whether the tool call should be reported as an error.
+    /// A call no allowed agent could run now; `reason` tells the agent to do the task itself.
+    #[must_use]
+    pub fn skipped(reason: impl Into<String>) -> Self {
+        Self {
+            status: DelegationStatus::Skipped,
+            ..Self::rejected(reason)
+        }
+    }
+
+    /// Whether the tool call should be reported as an error. A skipped task is no error: the
+    /// result tells the agent what to do instead.
     #[must_use]
     pub const fn is_error(&self) -> bool {
-        !matches!(self.status, DelegationStatus::Completed)
+        !matches!(
+            self.status,
+            DelegationStatus::Completed | DelegationStatus::Skipped
+        )
     }
 
     /// JSON returned to the delegating agent, with the answer and file list capped.
@@ -382,7 +353,15 @@ impl DelegationOutcome {
                 object.insert("read_only_violation".to_owned(), json!(true));
             }
             if let Some(error) = &self.error {
-                object.insert(String::from("error"), json!(error));
+                let key = if self.status == DelegationStatus::Skipped {
+                    "reason"
+                } else {
+                    "error"
+                };
+                object.insert(String::from(key), json!(error));
+            }
+            if let Some(note) = &self.details.note {
+                object.insert(String::from("note"), json!(note));
             }
         }
         value

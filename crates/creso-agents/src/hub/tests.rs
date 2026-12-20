@@ -259,6 +259,7 @@ fn spawn_mock_session(
         )],
         restore_cwd: None,
         mcp_servers: Vec::new(),
+        system_instructions: None,
     })
 }
 
@@ -484,6 +485,7 @@ fn new_providers_complete_acp_turns() -> Result<(), Box<dyn std::error::Error>> 
             )],
             restore_cwd: None,
             mcp_servers: Vec::new(),
+            system_instructions: None,
         })?;
 
         let (mut streamed, mut completed) = (false, false);
@@ -557,6 +559,7 @@ fn claude_resumes_with_profile_and_streams_acp_plan() -> Result<(), Box<dyn std:
         )],
         restore_cwd: None,
         mcp_servers: Vec::new(),
+        system_instructions: None,
     })?;
     let deadline = Instant::now() + Duration::from_secs(8);
     let mut plan_seen = false;

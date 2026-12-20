@@ -40,6 +40,8 @@ export function subagentStatus(launch, children) {
       return "Failed";
     case "Stopped":
       return "Stopped";
+    case "Skipped":
+      return "Skipped";
     default:
       break;
   }

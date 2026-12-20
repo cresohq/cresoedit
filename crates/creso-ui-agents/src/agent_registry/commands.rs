@@ -7,6 +7,7 @@
 use std::path::Path;
 use std::time::Instant;
 
+use creso_agents::creso_mcp::delegation::DelegationNote;
 use creso_agents::{
     AgentRunState, ApprovalMode, ChatMessageRole, ChatProfile, ContextAttachment,
     HandoffFileChange, LocalSessionId, PlanDecision, ProviderId, SessionLaunchSpec,
@@ -119,6 +120,7 @@ impl AgentRegistry {
             extra_env: agent_launch_env(cx, &canonical_cwd, &[]),
             restore_cwd: None,
             mcp_servers: Vec::new(),
+            system_instructions: None,
         };
         let (chat_id, target) = Self::resolve_chat_id(&canonical_cwd, provider, start.target, cx);
         let mcp =
@@ -317,6 +319,7 @@ impl AgentRegistry {
             extra_env: agent_launch_env(cx, &canonical_cwd, &extra_env),
             restore_cwd,
             mcp_servers: Vec::new(),
+            system_instructions: None,
         };
         let mcp = Self::attach_session_mcp(&mut spec, &canonical_cwd, &chat_id, targeted, cx);
 
@@ -344,6 +347,7 @@ impl AgentRegistry {
             return false;
         }
         let canonical_cwd = normalize_workspace_path(cwd);
+        let note = Self::delegation_note(&canonical_cwd, local_id, cx);
         let Some((chat_id, cleared_usage_limit)) = cx.update_global::<Self, _>(|reg, cx| {
             let s = reg
                 .workspaces
@@ -374,6 +378,11 @@ impl AgentRegistry {
                 prompt.to_owned()
             };
             let wire_prompt = s.background.prompt_with_cancelled_note(wire_prompt);
+            let noted = note.as_ref().and_then(|note| {
+                super::delegation::guidance::wire_with_note(prompt, &wire_prompt, note)
+                    .map(|wire| (wire, matches!(note, DelegationNote::Guidance(_))))
+            });
+            let (wire_prompt, guidance_sent) = noted.unwrap_or((wire_prompt, false));
             if let Some(target) = &s.target {
                 target.map_attachments(&canonical_cwd, &mut wire_attachments);
             }
@@ -383,6 +392,7 @@ impl AgentRegistry {
                 s.last_error = Some(err.to_string());
                 return None;
             }
+            s.delegation.guidance_sent |= guidance_sent;
             let cleared_usage_limit = s.usage_limit_continue.take().is_some();
             s.needs_history_handoff = false;
             s.background.forget_cancelled_note();

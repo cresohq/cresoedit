@@ -384,6 +384,10 @@ fn open_or_resume_codex_thread(
                     || REWIND_INSTRUCTIONS.to_owned(),
                     |configured| format!("{configured}\n\n{REWIND_INSTRUCTIONS}"),
                 );
+            let instructions = match spec.system_instructions.as_deref() {
+                Some(extra) if !extra.trim().is_empty() => format!("{instructions}\n\n{extra}"),
+                _ => instructions,
+            };
             params.insert(String::from("developerInstructions"), json!(instructions));
         }
     }

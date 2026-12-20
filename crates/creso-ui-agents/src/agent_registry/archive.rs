@@ -253,6 +253,7 @@ impl AgentRegistry {
             extra_env: Vec::new(),
             restore_cwd: crate::host::chat_cwd_restore(cwd, &stored.cwd, &stored.title, cx),
             mcp_servers: Vec::new(),
+            system_instructions: None,
         };
         let mcp = crate::host::attach(&mut spec, cwd, &stored.cwd, &stored.id, cx);
         let local_id = cx

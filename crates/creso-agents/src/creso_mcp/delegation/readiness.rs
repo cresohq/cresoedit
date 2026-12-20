@@ -84,12 +84,16 @@ impl ResolvedTarget {
     }
 }
 
-/// Format a listing with the probe results and current role definitions. Keep legacy role
-/// tags as strings, with the additional metadata in a separate array.
+/// Format a listing with the probe results (and known usage limits) and current role
+/// definitions.
+///
+/// Keep legacy role tags as strings, with the additional metadata in a separate array.
+/// `other_provider` marks targets whose provider differs from `chat_provider`.
 #[must_use]
 pub fn targets_json(
     targets: &[ResolvedTarget],
     settings: &AgentDelegationSettings,
+    chat_provider: Option<ProviderId>,
     problem: impl Fn(&ResolvedTarget) -> Option<String>,
 ) -> Value {
     let entries = targets.iter().map(|target| {
@@ -104,6 +108,7 @@ pub fn targets_json(
             "role_definitions": target.roles.iter().map(|role| settings.role(role)).collect::<Vec<_>>(),
             "read_only": target.provider.supports_read_only(),
             "ready": problem.is_none(),
+            "other_provider": chat_provider.is_some_and(|chat| chat != target.provider),
         });
         if let (Some(object), Some(problem)) = (entry.as_object_mut(), problem) {
             object.insert("problem".to_owned(), Value::String(problem));

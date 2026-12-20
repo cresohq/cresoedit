@@ -3,7 +3,7 @@ use serde_json::json;
 
 use super::{
     DelegateRequest, DelegationOutcome, DelegationStatus, MAX_CHANGED_FILES, MAX_TITLE_CHARS,
-    ResolvedTarget, resolve_targets, select_target, subagent_prompt, target_id, targets_json,
+    ResolvedTarget, SelectionContext, resolve_targets, subagent_prompt, target_id, targets_json,
 };
 use crate::creso_mcp::protocol::{handle_jsonrpc_line_for, tool_definitions_for};
 use crate::creso_mcp::{ToolAccess, is_builtin_mcp_tool_name};
@@ -22,6 +22,21 @@ fn target(
         model: model.map(str::to_owned),
         roles: roles.iter().map(|role| (*role).to_owned()).collect(),
     }
+}
+
+/// Picks with nothing limited and the chat's provider unknown.
+fn select_target<'a>(
+    targets: &'a [ResolvedTarget],
+    request: &DelegateRequest,
+) -> Result<&'a ResolvedTarget, super::SelectError> {
+    let settings = AgentDelegationSettings::default();
+    let context = SelectionContext {
+        chat_provider: None,
+        settings: &settings,
+        problem: &|_| None,
+        tried: &[],
+    };
+    super::select_target(targets, request, &context).map(|selection| selection.target)
 }
 
 fn settings(targets: Vec<DelegationTarget>) -> AgentDelegationSettings {
@@ -144,7 +159,9 @@ fn target_selection_by_id_role_or_default() {
     assert_eq!(pick(Some("codex"), None), Ok(String::from("codex")));
     assert_eq!(pick(None, Some("review")), Ok(String::from("codex")));
     assert_eq!(pick(None, None), Ok(String::from("cursor")));
-    assert!(pick(Some("claude"), None).is_err_and(|e| e.contains("cursor, codex")));
+    assert!(pick(Some("claude"), None).is_err_and(
+        |e| matches!(e, super::SelectError::Rejected(text) if text.contains("cursor, codex"))
+    ));
     assert!(pick(None, Some("docs")).is_err());
     assert!(select_target(&[], &request(None, None)).is_err());
 }
@@ -173,6 +190,7 @@ fn outcome_json_carries_status_answer_files_and_error() -> Result<(), String> {
             usage: Some(json!({"tokens": 42, "cost": {"amount": 0.1, "currency": "USD"}})),
             overlap: vec![String::from("f0.rs")],
             read_only: true,
+            note: Some(String::from("Retried")),
         },
     };
     let value = done.to_json();
@@ -213,7 +231,25 @@ fn outcome_json_carries_status_answer_files_and_error() -> Result<(), String> {
         assert_eq!(outcome.to_json().get("status"), Some(&json!(wire)));
     }
 
-    let listing = targets_json(&resolved, &AgentDelegationSettings::default(), |_| None);
+    let skipped = DelegationOutcome::skipped("No agent ready");
+    assert!(!skipped.is_error());
+    assert_eq!(skipped.to_json().get("status"), Some(&json!("skipped")));
+    assert_eq!(
+        skipped.to_json().get("reason"),
+        Some(&json!("No agent ready"))
+    );
+    assert!(skipped.to_json().get("error").is_none());
+
+    let listing = targets_json(
+        &resolved,
+        &AgentDelegationSettings::default(),
+        Some(ProviderId::Cursor),
+        |_| None,
+    );
+    assert_eq!(
+        listing.pointer("/targets/0/other_provider"),
+        Some(&json!(false))
+    );
     assert_eq!(listing.pointer("/targets/0/id"), Some(&json!("cursor")));
     assert_eq!(listing.get("max_parallel"), Some(&json!(2)));
     Ok(())
@@ -311,10 +347,13 @@ fn switched_off_agents_are_never_selected_and_roles_require_read_only() -> Resul
         DelegateRequest::parse(&json!({"task": "x", "role": "Review", "read_only": false}))?;
     request.apply_role(&settings);
     assert!(request.read_only);
-    assert_eq!(select_target(&targets, &request)?.id, "codex");
+    assert_eq!(
+        select_target(&targets, &request).map(|t| t.id.as_str()),
+        Ok("codex")
+    );
     request.target = Some("cursor".to_owned());
     assert!(select_target(&targets, &request).is_err());
-    let list = targets_json(&targets, &settings, |t| {
+    let list = targets_json(&targets, &settings, Some(ProviderId::Claude), |t| {
         (t.provider == ProviderId::Cursor).then(|| "trust".to_owned())
     });
     for (pointer, value) in [
@@ -325,6 +364,7 @@ fn switched_off_agents_are_never_selected_and_roles_require_read_only() -> Resul
         ("/targets/0/role_definitions/1/description", json!("")),
         ("/targets/1/ready", json!(true)),
         ("/targets/1/read_only", json!(true)),
+        ("/targets/1/other_provider", json!(true)),
     ] {
         assert_eq!(list.pointer(pointer), Some(&value));
     }

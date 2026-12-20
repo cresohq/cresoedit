@@ -236,6 +236,7 @@ exit 0
         ],
         restore_cwd: None,
         mcp_servers: Vec::new(),
+        system_instructions: None,
     };
 
     let local_id = 77_377;

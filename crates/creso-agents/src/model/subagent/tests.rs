@@ -111,6 +111,7 @@ fn a_stopped_subagent_shows_stopped_and_a_failed_one_failed() {
     let mut ended = launch("s", ToolCallStatus::Failed);
     let cases = [
         (SubagentState::Stopped, SubagentStatus::Stopped),
+        (SubagentState::Skipped, SubagentStatus::Skipped),
         (SubagentState::Failed, SubagentStatus::Failed),
         (SubagentState::Running, SubagentStatus::Running),
     ];

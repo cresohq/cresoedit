@@ -122,6 +122,7 @@ fn initial_effort_prefers_saved_reasoning_value() {
         extra_env: Vec::new(),
         restore_cwd: None,
         mcp_servers: Vec::new(),
+        system_instructions: None,
     };
     assert_eq!(resolve_codex_initial_effort(&spec), "medium");
     spec.initial_config

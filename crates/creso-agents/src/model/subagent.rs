@@ -21,6 +21,8 @@ pub enum SubagentState {
     Failed,
     /// The subagent was stopped or interrupted.
     Stopped,
+    /// No agent could run the task (CresoEdit delegation); the delegating agent did it itself.
+    Skipped,
 }
 
 /// Status shown for a subagent block ([`subagent_status`]).
@@ -39,6 +41,8 @@ pub enum SubagentStatus {
     Failed,
     /// The subagent was stopped by the user or its provider.
     Stopped,
+    /// No agent could run the task, so it never started.
+    Skipped,
 }
 
 impl From<ToolCallStatus> for SubagentStatus {
@@ -328,6 +332,7 @@ pub fn subagent_status(
         Some(SubagentState::Completed) => SubagentStatus::Completed,
         Some(SubagentState::Failed) => SubagentStatus::Failed,
         Some(SubagentState::Stopped) => SubagentStatus::Stopped,
+        Some(SubagentState::Skipped) => SubagentStatus::Skipped,
         // Some providers never mark the launch as running; its calls show the subagent works.
         None if launch.status == ToolCallStatus::Pending && !children.is_empty() => {
             SubagentStatus::Running

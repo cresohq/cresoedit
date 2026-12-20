@@ -784,6 +784,11 @@ button {
   background: var(--danger-soft);
 }
 
+.subagent-status-skipped {
+  color: var(--warn);
+  background: var(--warn-soft);
+}
+
 .subagent-activity {
   padding-left: 22px;
   font-size: 12px;

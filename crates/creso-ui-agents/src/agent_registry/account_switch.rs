@@ -149,6 +149,7 @@ impl AgentRegistry {
             extra_env: Vec::new(),
             restore_cwd: None,
             mcp_servers: Vec::new(),
+            system_instructions: None,
         };
         let live_id = Self::switch_session_account(
             &canonical,

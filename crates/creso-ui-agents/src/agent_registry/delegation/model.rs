@@ -9,7 +9,7 @@ use std::time::Instant;
 use crate::agent_panel::AgentSessionState;
 use creso_agents::creso_mcp::CRESOEDIT_MCP_SERVER_KEY;
 use creso_agents::creso_mcp::delegation::{
-    DelegationOutcome, DelegationStatus, ResolvedTarget, TOOL_DELEGATE_TASK,
+    DelegateRequest, DelegationOutcome, DelegationStatus, ResolvedTarget, TOOL_DELEGATE_TASK,
 };
 use creso_agents::{
     ChatMessage, ChatMessageRole, LocalSessionId, PermissionRequest, SubagentInfo, SubagentState,
@@ -36,6 +36,9 @@ pub struct SessionDelegation {
     pub wake: Option<String>,
     /// Set on the hidden session that runs a delegated subtask.
     pub child: Option<ChildLink>,
+    /// The agent already has the full delegation guidance (in its system prompt or an earlier
+    /// message); later messages only carry the short reminder.
+    pub guidance_sent: bool,
 }
 
 impl SessionDelegation {
@@ -47,8 +50,23 @@ impl SessionDelegation {
             active: 0,
             wake: None,
             child: None,
+            guidance_sent: false,
         }
     }
+}
+
+/// What a run may still try when its agent hits its usage limit.
+#[derive(Debug, Clone, Default)]
+pub struct RunFallback {
+    /// The task, while it may still be retried once on another target.
+    pub request: Option<DelegateRequest>,
+    /// Target ids the task already ran on.
+    pub tried: Vec<String>,
+    /// How CresoEdit picked the agent, reported with the result.
+    pub note: Option<String>,
+    /// A first run of a `delegate_task` call: a usage limit retries it or ends it as skipped.
+    /// Follow-ups keep their failure.
+    pub retryable: bool,
 }
 
 /// What ties a hidden subagent session to the chat that delegated to it.
@@ -90,6 +108,7 @@ pub struct RunEntry {
     pub(super) first_message: usize,
     pub(super) initial_tokens: u64,
     pub(super) initial_cost: f64,
+    pub(super) fallback: RunFallback,
 }
 
 /// The delegated runs going on across all chats.
@@ -372,6 +391,7 @@ pub fn finish_launch(
         DelegationStatus::Completed => SubagentState::Completed,
         DelegationStatus::Failed | DelegationStatus::TimedOut => SubagentState::Failed,
         DelegationStatus::Cancelled => SubagentState::Stopped,
+        DelegationStatus::Skipped => SubagentState::Skipped,
     };
     let answer = outcome
         .answer
@@ -408,6 +428,34 @@ pub fn finish_launch(
             )
     }) {
         child.status = ToolCallStatus::Failed;
+    }
+}
+
+/// Shows on block `launch_call_id` that its run moved to `agent`, with `note` saying why.
+pub fn retarget_launch(
+    messages: &mut [Arc<ChatMessage>],
+    launch_call_id: &str,
+    agent: &str,
+    note: &str,
+) {
+    let Some(message) = messages.iter_mut().rev().find(|message| {
+        message
+            .tool_calls
+            .iter()
+            .any(|call| call.call_id == launch_call_id)
+    }) else {
+        return;
+    };
+    if let Some(info) = Arc::make_mut(message)
+        .tool_calls
+        .iter_mut()
+        .find(|call| call.call_id == launch_call_id)
+        .and_then(|call| call.subagent.as_mut())
+    {
+        agent.clone_into(&mut info.label);
+        info.agent = Some(agent.to_owned());
+        info.state = Some(SubagentState::Running);
+        info.answer = Some(note.to_owned());
     }
 }
 
