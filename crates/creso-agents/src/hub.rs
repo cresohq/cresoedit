@@ -150,6 +150,9 @@ pub struct SessionLaunchSpec {
     pub restore_cwd: Option<CwdRestore>,
     /// MCP servers the agent starts for this session; ignored by oneshot sessions.
     pub mcp_servers: Vec<crate::McpServer>,
+    /// Extra system instructions (CresoEdit's delegation guidance): appended to Claude's system
+    /// prompt and Codex's developer instructions; other providers ignore it.
+    pub system_instructions: Option<String>,
 }
 
 /// Pure-Rust coordinator managing any number of concurrent agent subprocesses.

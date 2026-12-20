@@ -9,6 +9,7 @@ use creso_history::ChatFileChange;
 use creso_remote::PilotControl;
 use gpui_kit::{App, Global, Task};
 
+use crate::agent_registry::AgentRegistry;
 use crate::agent_registry::desktop::DesktopUpdateBatch;
 use crate::agent_registry::{EphemeralResult, TurnActivity};
 
@@ -28,6 +29,8 @@ pub struct SessionMcp {
     pub builtin_attached: bool,
     /// Whether the chat wanted the delegation tools when its CLI started.
     pub delegate_wanted: bool,
+    /// Whether the delegation guidance went into the session's system prompt.
+    pub delegation_guidance: bool,
 }
 
 /// How a registry action interacts with a window's queued-prompt editor.
@@ -80,9 +83,16 @@ pub(crate) fn attach(
     chat_id: &str,
     cx: &App,
 ) -> SessionMcp {
-    AgentHost::get(cx).map_or_else(SessionMcp::default, |host| {
+    let mut mcp = AgentHost::get(cx).map_or_else(SessionMcp::default, |host| {
         (host.attach_mcp)(spec, project, run_cwd, chat_id, cx)
-    })
+    });
+    if mcp.delegate_wanted
+        && let Some(guidance) = AgentRegistry::launch_guidance(spec.provider, cx)
+    {
+        spec.system_instructions = Some(guidance);
+        mcp.delegation_guidance = true;
+    }
+    mcp
 }
 
 pub(crate) fn revoke_chat(project: &Path, chat_id: &str, cx: &App) {

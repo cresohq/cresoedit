@@ -294,6 +294,7 @@ impl AgentSessionState {
 
     /// Records the MCP servers a new connection of this chat started with.
     pub fn set_mcp(&mut self, mcp: crate::host::SessionMcp) {
+        self.delegation.guidance_sent = mcp.delegation_guidance;
         self.mcp = mcp;
         self.mcp_changed = false;
     }

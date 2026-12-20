@@ -268,6 +268,7 @@ impl AgentRegistry {
         message: String,
         cx: &mut App,
     ) {
+        Self::note_session_usage_limit(canonical_cwd, local_id, Some(&message), cx);
         // A failed turn waits on no subagent; a failed subagent ends its run below.
         if !Self::is_delegated_child(canonical_cwd, local_id, cx) {
             Self::cancel_delegations_of_session(canonical_cwd, local_id, cx);
@@ -338,6 +339,9 @@ impl AgentRegistry {
         cx: &mut App,
     ) {
         let cancelled = crate::agent_panel::is_cancel_reason(stop_reason);
+        if !cancelled {
+            Self::note_session_usage_limit(canonical_cwd, local_id, None, cx);
+        }
         if Self::finish_delegated_turn(canonical_cwd, local_id, cancelled, cx) {
             return;
         }

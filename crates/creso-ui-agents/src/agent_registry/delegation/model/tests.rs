@@ -81,6 +81,7 @@ pub(in crate::agent_registry::delegation) fn entry(
         first_message: 0,
         initial_cost: 0.0,
         initial_tokens: 0,
+        fallback: super::RunFallback::default(),
     }
 }
 

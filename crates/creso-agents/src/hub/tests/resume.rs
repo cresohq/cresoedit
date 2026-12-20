@@ -29,6 +29,7 @@ fn connected_after_resume(
         )],
         restore_cwd: None,
         mcp_servers: Vec::new(),
+        system_instructions: None,
     })?;
     let deadline = Instant::now() + Duration::from_secs(8);
     while Instant::now() < deadline {

@@ -54,6 +54,7 @@ impl AgentRegistry {
 
     /// Lets what waits on `account` continue; see [`LimitLift`] for which chats.
     pub(super) fn lift_account_limit(account: &LimitResetAccount, lift: LimitLift, cx: &mut App) {
+        Self::clear_account_limit(account.provider, Some(&account.profile_id), cx);
         if cx.has_global::<Self>() {
             let profiles = cx
                 .try_global::<SharedAgentProfiles>()

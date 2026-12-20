@@ -331,6 +331,28 @@ fn claude_sessions_append_the_wakeup_fallback_instruction() {
 }
 
 #[test]
+fn delegation_guidance_is_appended_to_claudes_system_prompt_only() {
+    let mut claude = acp_session_params(ProviderId::Claude, "/repo", Some("abc"), false, &[]);
+    append_system_instructions(&mut claude, ProviderId::Claude, Some("Use delegate_task."));
+    assert_eq!(
+        claude.pointer("/_meta/systemPrompt/append"),
+        Some(&json!(format!(
+            "{WAKEUP_FALLBACK_INSTRUCTION}\n\nUse delegate_task."
+        )))
+    );
+    let mut cursor = acp_session_params(ProviderId::Cursor, "/repo", None, false, &[]);
+    let before = cursor.clone();
+    append_system_instructions(&mut cursor, ProviderId::Cursor, Some("Use delegate_task."));
+    assert_eq!(cursor, before);
+    let mut untouched = acp_session_params(ProviderId::Claude, "/repo", None, false, &[]);
+    append_system_instructions(&mut untouched, ProviderId::Claude, None);
+    assert_eq!(
+        untouched.pointer("/_meta/systemPrompt/append"),
+        Some(&json!(WAKEUP_FALLBACK_INSTRUCTION))
+    );
+}
+
+#[test]
 fn oneshot_claude_sessions_disable_the_built_in_tools() {
     let params = acp_session_params(ProviderId::Claude, "/repo", None, true, &[]);
     assert_eq!(

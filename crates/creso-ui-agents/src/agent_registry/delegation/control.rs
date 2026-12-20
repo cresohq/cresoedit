@@ -156,6 +156,7 @@ impl AgentRegistry {
             first_message: child.messages.len(),
             initial_tokens: child.usage.total_tokens(),
             initial_cost: child.usage.cost.as_ref().map_or(0.0, |c| c.amount),
+            fallback: super::model::RunFallback::default(),
         };
         let d = cx.default_global::<Delegations>();
         d.timers.remove(&id);

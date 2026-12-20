@@ -340,7 +340,9 @@ pub(super) fn queue_due_usage_limit_continue(
     true
 }
 
-fn last_non_empty_assistant_text(session: &AgentSessionState) -> Option<&str> {
+pub(in crate::agent_registry) fn last_non_empty_assistant_text(
+    session: &AgentSessionState,
+) -> Option<&str> {
     session
         .messages
         .iter()

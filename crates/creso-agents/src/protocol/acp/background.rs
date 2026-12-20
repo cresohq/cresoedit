@@ -96,6 +96,25 @@ pub(super) fn acp_session_params(
     params
 }
 
+/// Appends `instructions` (CresoEdit's delegation guidance) to a Claude session's system prompt
+/// in `params` from [`acp_session_params`]. Other providers have no such channel here.
+pub(super) fn append_system_instructions(
+    params: &mut Value,
+    provider: ProviderId,
+    instructions: Option<&str>,
+) {
+    let Some(instructions) = instructions.filter(|text| !text.trim().is_empty()) else {
+        return;
+    };
+    if provider != ProviderId::Claude {
+        return;
+    }
+    if let Some(append) = params.pointer_mut("/_meta/systemPrompt/append") {
+        let joined = format!("{}\n\n{instructions}", append.as_str().unwrap_or_default());
+        *append = Value::String(joined);
+    }
+}
+
 /// What an `async_task_*` update means for the chat.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum AsyncTaskEvent {

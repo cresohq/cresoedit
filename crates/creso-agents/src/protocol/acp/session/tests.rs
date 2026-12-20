@@ -120,6 +120,7 @@ fn fake_agent_spec(cwd: &Path) -> SessionLaunchSpec {
         )],
         restore_cwd: None,
         mcp_servers: Vec::new(),
+        system_instructions: None,
     }
 }
 

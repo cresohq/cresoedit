@@ -66,6 +66,7 @@ fn builtin_mcp_auto_approves_only_when_attached_and_prefers_allow_once() {
         fingerprint: 1,
         builtin_attached: true,
         delegate_wanted: false,
+        delegation_guidance: false,
     });
     assert!(matches!(
         reduce_agent_event(

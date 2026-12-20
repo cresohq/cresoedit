@@ -108,8 +108,15 @@ impl AgentRegistry {
             .workspaces
             .get(canonical)
             .and_then(|runtime| runtime.session(local_id))
-            .filter(|child| child.run_state == AgentRunState::Error)
-            .and_then(|child| child.last_error.clone());
+            .and_then(|child| {
+                if child.run_state == AgentRunState::Error {
+                    return child.last_error.clone();
+                }
+                // Some CLIs end the turn normally with a usage-limit notice as the answer.
+                crate::agent_registry::usage_limit::last_non_empty_assistant_text(child)
+                    .and_then(creso_agents::extract_usage_limit_notice)
+                    .map(str::to_owned)
+            });
         let (status, error) = match (cancelled, error) {
             (true, _) => (
                 DelegationStatus::Cancelled,

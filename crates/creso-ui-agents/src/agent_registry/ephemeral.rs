@@ -98,6 +98,7 @@ impl AgentRegistry {
             extra_env: Vec::new(),
             restore_cwd: None,
             mcp_servers: Vec::new(),
+            system_instructions: None,
         };
 
         let local_id = cx.update_global::<Self, Result<LocalSessionId, String>>(|reg, _| {

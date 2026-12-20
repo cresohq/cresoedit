@@ -41,16 +41,23 @@ impl AgentHelp {
     }
 }
 
-/// Whether chats show their delegation switch (delegation is on with allowed targets).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Whether chats show their delegation switch (delegation is turned on in Settings), with the
+/// settings it checks for allowed agents.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum DelegationSwitch {
-    Shown,
+    Shown(Box<creso_core::agent_delegation::AgentDelegationSettings>),
     Hidden,
 }
 
 impl DelegationSwitch {
-    pub(super) const fn is_shown(self) -> bool {
-        matches!(self, Self::Shown)
+    /// The delegation settings while the switch shows.
+    pub(super) fn settings(
+        &self,
+    ) -> Option<&creso_core::agent_delegation::AgentDelegationSettings> {
+        match self {
+            Self::Shown(settings) => Some(settings),
+            Self::Hidden => None,
+        }
     }
 }
 
@@ -155,8 +162,8 @@ impl From<&AppConfig> for AgentPanelConfig {
             } else {
                 UndoChanges::HistoryOff
             },
-            delegation: if config.agent_delegation.is_active() {
-                DelegationSwitch::Shown
+            delegation: if config.agent_delegation.enabled {
+                DelegationSwitch::Shown(Box::new(config.agent_delegation.clone()))
             } else {
                 DelegationSwitch::Hidden
             },
@@ -203,15 +210,31 @@ mod tests {
             AgentPanelConfig::from(&config).undo_changes,
             UndoChanges::HistoryOff
         );
-        assert!(!AgentPanelConfig::from(&config).delegation.is_shown());
+        assert!(
+            AgentPanelConfig::from(&config)
+                .delegation
+                .settings()
+                .is_none()
+        );
         config.agent_delegation.enabled = true;
-        assert!(!AgentPanelConfig::from(&config).delegation.is_shown());
+        // Shown without allowed agents too: it then says that none are set up.
+        assert!(
+            AgentPanelConfig::from(&config)
+                .delegation
+                .settings()
+                .is_some()
+        );
         config
             .agent_delegation
             .add_target(creso_core::agent_delegation::DelegationTarget::new(
                 "cursor", None,
             ));
-        assert!(AgentPanelConfig::from(&config).delegation.is_shown());
+        assert!(
+            AgentPanelConfig::from(&config)
+                .delegation
+                .settings()
+                .is_some()
+        );
         assert!(AgentPanelConfig::from(&config).agent_help.is_shown());
         config.cresoedit_mcp_server = false;
         assert!(!AgentPanelConfig::from(&config).agent_help.is_shown());
