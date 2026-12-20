@@ -230,7 +230,7 @@ impl CresoWorkspace {
         };
         state.local_error = None;
         state.notice = None;
-        let announce = self.config.auto_check_extension_updates && recovery::announcing(cx);
+        let check_updates = self.config.auto_check_extension_updates && recovery::announcing(cx);
         cx.notify();
         cx.spawn_in(window, async move |this, cx| {
             let result = cx
@@ -240,7 +240,7 @@ impl CresoWorkspace {
                     operation(&store)?;
                     let inventory = store.inventory()?;
                     let deferred = recovery::read_deferred(&inventory);
-                    let dismissed = announce.then(update_all::read_dismissed).flatten();
+                    let dismissed = check_updates.then(update_all::read_dismissed).flatten();
                     Ok::<_, AddonError>((inventory, (deferred, dismissed)))
                 })
                 .await;
