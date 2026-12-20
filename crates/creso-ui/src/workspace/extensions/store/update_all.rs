@@ -1,0 +1,173 @@
+//! Which installed extensions the catalog can update, and when the start toast announces them.
+//!
+//! The start toast lists only installed extensions that still run. Incompatible ones keep their
+//! own "needs an update" dialog (`recovery`), so one start never announces an extension twice.
+
+use creso_extensions::addons::{AddonManifest, Release};
+
+use super::{Addons, updates};
+
+/// File remembering the update set the user answered with **Later**.
+const DISMISSED_FILE: &str = "extension-updates-dismissed";
+
+/// Start-toast state of one window.
+#[derive(Default)]
+pub(super) struct UpdateNotice {
+    /// Key of the update set last dismissed with **Later** (read with the inventory).
+    pub(super) dismissed: Option<String>,
+    /// The open toast, with the releases it offers.
+    pub(super) toast: Option<UpdateToast>,
+}
+
+/// An open "extension updates available" toast.
+pub(super) struct UpdateToast {
+    pub(super) releases: Vec<Release>,
+    pub(super) key: String,
+}
+
+impl UpdateToast {
+    pub(super) fn title(&self) -> String {
+        title(self.releases.len())
+    }
+
+    pub(super) fn detail(&self) -> String {
+        let names: Vec<_> = self
+            .releases
+            .iter()
+            .map(|release| release.manifest.name.as_str())
+            .collect();
+        detail(&names)
+    }
+}
+
+impl Addons {
+    /// Installed extensions that come from the catalog (not a development folder or a GitHub
+    /// release, which keep **Check for Updates**).
+    fn catalog_installed(&self) -> impl Iterator<Item = &AddonManifest> {
+        self.installed()
+            .iter()
+            .filter(|addon| addon.development.is_none() && addon.source.is_none())
+            .map(|addon| &addon.manifest)
+    }
+
+    /// Releases that update an installed or incompatible extension, for **Update all**.
+    pub(super) fn available_updates(&self) -> Vec<&Release> {
+        let broken = self
+            .inventory
+            .iter()
+            .flat_map(|inventory| &inventory.incompatible);
+        outdated(
+            self.catalog_installed().chain(broken),
+            |id| self.release(id),
+            |release| &release.manifest,
+        )
+    }
+
+    /// Releases the start toast offers: installed extensions that still run.
+    pub(super) fn announced_updates(&self) -> Vec<&Release> {
+        outdated(
+            self.catalog_installed(),
+            |id| self.release(id),
+            |release| &release.manifest,
+        )
+    }
+
+    /// Drops toast entries that were installed meanwhile; closes the toast when none are left.
+    /// Returns whether the toast changed.
+    pub(super) fn prune_update_toast(&mut self) -> bool {
+        let Some(mut toast) = self.updates.toast.take() else {
+            return false;
+        };
+        let before = toast.releases.len();
+        toast.releases.retain(|release| {
+            let current = self.find(&release.manifest.id).map(|addon| &addon.manifest);
+            still_pending(current, &release.manifest)
+        });
+        let changed = toast.releases.len() != before;
+        if !toast.releases.is_empty() {
+            self.updates.toast = Some(toast);
+        }
+        changed
+    }
+}
+
+/// Items whose catalog manifest updates the matching extension in `installed`.
+fn outdated<'a, R>(
+    installed: impl IntoIterator<Item = &'a AddonManifest>,
+    release: impl Fn(&str) -> Option<&'a R>,
+    manifest: impl Fn(&'a R) -> &'a AddonManifest,
+) -> Vec<&'a R> {
+    installed
+        .into_iter()
+        .filter_map(|current| {
+            release(&current.id).filter(|item| updates::offer(Some(current), manifest(item)))
+        })
+        .collect()
+}
+
+/// Whether `offered` still updates the installed extension `current`.
+pub(super) fn still_pending(current: Option<&AddonManifest>, offered: &AddonManifest) -> bool {
+    current.is_some() && updates::offer(current, offered)
+}
+
+/// Whether the batch installer can skip `release`: that version or a newer one is installed.
+pub(super) fn is_current(installed: Option<&AddonManifest>, release: &AddonManifest) -> bool {
+    installed.is_some_and(|current| current.version >= release.version)
+}
+
+/// Identifies a set of offered versions, independent of their order.
+pub(super) fn key<'a>(offered: impl IntoIterator<Item = &'a AddonManifest>) -> String {
+    let mut lines: Vec<_> = offered
+        .into_iter()
+        .map(|manifest| format!("{}@{}", manifest.id, manifest.version))
+        .collect();
+    lines.sort_unstable();
+    lines.join("\n")
+}
+
+/// Whether the start toast shows: something to offer that was not dismissed with **Later**.
+pub(super) fn announce(key: &str, dismissed: Option<&str>, count: usize) -> bool {
+    count > 0 && dismissed != Some(key)
+}
+
+pub(super) fn title(count: usize) -> String {
+    if count == 1 {
+        "1 extension update available".to_owned()
+    } else {
+        format!("{count} extension updates available")
+    }
+}
+
+/// Names the updates; more than four end with "and N more".
+pub(super) fn detail(names: &[&str]) -> String {
+    const NAMED: usize = 4;
+    match names {
+        [] => String::new(),
+        [one] => (*one).to_owned(),
+        _ if names.len() > NAMED => {
+            let shown = names.get(..NAMED - 1).unwrap_or_default().join(", ");
+            format!("{shown} and {} more", names.len() - (NAMED - 1))
+        }
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+    }
+}
+
+fn dismissed_path() -> std::path::PathBuf {
+    creso_core::addons_dir().join(DISMISSED_FILE)
+}
+
+/// Reads the dismissed update set; `None` without a saved one.
+#[expect(clippy::disallowed_methods, reason = "runs on the background executor")]
+pub(super) fn read_dismissed() -> Option<String> {
+    std::fs::read_to_string(dismissed_path()).ok()
+}
+
+/// Saves `key` as the dismissed update set.
+pub(super) fn save_dismissed(key: &str) {
+    if let Err(error) = creso_core::atomic_write(&dismissed_path(), key.as_bytes()) {
+        tracing::warn!(%error, "Could not save the dismissed extension updates");
+    }
+}
+
+#[cfg(test)]
+mod tests;

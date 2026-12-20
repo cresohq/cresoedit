@@ -38,6 +38,7 @@ fn the_blocklist_covers_the_security_sensitive_areas() {
         "user_mcp_servers",
         "agent_delegation",
         "auto_check_updates",
+        "auto_check_extension_updates",
         "cresoedit_mcp_server",
         "agent_setup_changes",
         "agent_setup_mcp_servers",

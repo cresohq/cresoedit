@@ -286,6 +286,7 @@ Under **Roles**, choose **Add role** to define a name, a one-line description an
 |---|---|---|
 | `extension_settings` | none | Settings of installed extensions, globally and per project, changed under **Settings → Extensions**. Secret values are stored in a private file instead. |
 | `extension_status_hidden` | none | Per project folder: extension status bar items you hid (right-click the status bar). |
+| `auto_check_extension_updates` | `true` | **Check extensions for updates automatically** (Settings → Extensions → Updates): each start compares your catalog extensions with the online catalog once and shows a corner toast when newer versions are available. Off: no catalog request at start; **Update all** in the Extensions sidebar still works after you open it. |
 
 ## Remote
 

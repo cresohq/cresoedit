@@ -1,5 +1,5 @@
-//! One signed catalog request and one recovery prompt across startup windows.
-use super::{CresoWorkspace, trust, updates};
+//! One signed catalog request, one recovery prompt, and one update toast across startup windows.
+use super::{CresoWorkspace, trust, update_ui, updates};
 use creso_extensions::addons::{Inventory, Release, StoreCatalog};
 use futures_util::{FutureExt, future::Shared};
 use gpui_kit::component::{
@@ -17,8 +17,22 @@ type CatalogRequest = Shared<Task<Result<Arc<StoreCatalog>, String>>>;
 struct Recovery {
     fetch: Option<CatalogRequest>,
     shown: bool,
+    /// A window decided on the start toast for extension updates.
+    announced: bool,
 }
 impl Global for Recovery {}
+
+/// Whether no window has decided on this start's extension update toast yet.
+pub(super) fn announcing(cx: &gpui_kit::App) -> bool {
+    !cx.try_global::<Recovery>()
+        .is_some_and(|recovery| recovery.announced)
+}
+
+/// Claims the start toast for this window; `false` when another window already did.
+pub(super) fn claim_announcement(cx: &mut gpui_kit::App) -> bool {
+    let recovery = cx.default_global::<Recovery>();
+    !std::mem::replace(&mut recovery.announced, true)
+}
 
 fn path() -> std::path::PathBuf {
     creso_core::addons_dir().join("extension-updates-later")
@@ -87,22 +101,42 @@ pub(super) fn fetch_catalog(
     .detach();
 }
 
+/// After the inventory or catalog loaded: the "needs an update" dialog for incompatible
+/// extensions and, once per start with the setting on, the toast for the others.
 pub(super) fn check_extension_updates(
     ws: &mut CresoWorkspace,
     window: &mut Window,
     cx: &mut Context<'_, CresoWorkspace>,
 ) {
+    if ws.extensions.addons.prune_update_toast() {
+        cx.notify();
+    }
     let state = &ws.extensions.addons;
     let Some(inventory) = &state.inventory else {
         return;
     };
-    if inventory.incompatible.is_empty() {
+    let broken = !inventory.incompatible.is_empty();
+    let announce = ws.config.auto_check_extension_updates && announcing(cx);
+    if !broken && !announce {
         return;
     }
     if state.catalog.is_none() {
         ws.refresh_addon_catalog_if_needed(window, cx);
         return;
     }
+    if broken {
+        offer_recovery(ws, window, cx);
+    }
+    if announce && claim_announcement(cx) {
+        update_ui::announce(ws, cx);
+    }
+}
+
+fn offer_recovery(ws: &CresoWorkspace, window: &mut Window, cx: &mut Context<'_, CresoWorkspace>) {
+    let state = &ws.extensions.addons;
+    let Some(inventory) = &state.inventory else {
+        return;
+    };
     let key = updates::key(creso_core::APP_VERSION, &inventory.incompatible);
     let releases: Vec<_> = inventory
         .incompatible
@@ -151,7 +185,8 @@ pub(super) fn check_extension_updates(
     .detach();
 }
 
-fn confirm_updates(
+/// The combined trust dialog for `releases`, then the batch installer.
+pub(super) fn confirm_updates(
     ws: &CresoWorkspace,
     releases: Vec<Release>,
     window: &mut Window,
@@ -161,9 +196,10 @@ fn confirm_updates(
         .iter()
         .map(|release| {
             let manifest = &release.manifest;
+            let installed = trust::installed_manifest(ws, &manifest.id);
             let (title, details, _) = trust::trust_prompt(
                 manifest,
-                ws.extensions.addons.incompatible(&manifest.id),
+                installed.as_ref(),
                 trust::Origin::Catalog,
                 trust::TrustAction::Update,
             );

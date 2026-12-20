@@ -132,6 +132,7 @@ preferences! {
     continue_after_usage_limit => "Continue after usage limit",
     handoff_changed_files => "Tell the new agent which files were already changed",
     auto_check_updates => "Check for updates automatically",
+    auto_check_extension_updates => "Check extensions for updates automatically",
 }
 
 pub(super) fn search_label(query: &str) -> Option<&'static str> {
