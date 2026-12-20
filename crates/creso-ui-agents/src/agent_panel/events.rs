@@ -306,8 +306,7 @@ fn reduce_permission(
         };
     }
     if let Some(session) = session {
-        session.pending_permission = Some(request);
-        session.run_state = AgentRunState::WaitingForApproval;
+        session.ask_permission(request);
     }
     Effect::WaitForApproval
 }
@@ -431,7 +430,7 @@ fn finish_turn(session: &mut AgentSessionState, now: Instant) -> TurnOutcome {
     if let Some(last) = session.messages.last_mut().filter(|last| last.is_streaming) {
         Arc::make_mut(last).is_streaming = false;
     }
-    session.pending_permission = None;
+    session.clear_permissions();
     session.text_needs_break = false;
     session.autonomous_notice = None;
     session.steered_turn = None;
@@ -511,7 +510,7 @@ pub fn mark_exited(session: &mut AgentSessionState) {
             plan.decision = PlanDecision::Cancelled;
         }
     }
-    session.pending_permission = None;
+    session.clear_permissions();
     session.pending_plan = None;
     session.plan_handoff = PlanHandoff::None;
     session.turn_started_at = None;

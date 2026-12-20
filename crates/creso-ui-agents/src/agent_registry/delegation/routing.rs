@@ -264,12 +264,9 @@ impl AgentRegistry {
                 clear_routed_permission(parent, child);
             }
             if let Some(child_session) = runtime.session_mut(child)
-                && child_session
-                    .pending_permission
-                    .as_ref()
-                    .is_some_and(|request| request.request_id == original)
+                && child_session.settle_permission(&original)
+                && child_session.pending_permission.is_none()
             {
-                child_session.pending_permission = None;
                 child_session.run_state = AgentRunState::Working;
             }
             Some(parent_chat_id)
@@ -341,13 +338,16 @@ impl AgentRegistry {
 /// Removes a prompt `child` raised from the delegating chat, so it does not wait on a run that
 /// moved on or ended.
 pub(super) fn clear_routed_permission(parent: &mut AgentSessionState, child: LocalSessionId) {
-    if parent
+    let routed = parent
         .pending_permission
         .as_ref()
-        .is_some_and(|request| model::is_routed_from(request, child))
-    {
-        parent.pending_permission = None;
-        if parent.run_state == AgentRunState::WaitingForApproval {
+        .filter(|request| model::is_routed_from(request, child))
+        .map(|request| request.request_id.clone());
+    if let Some(request_id) = routed {
+        parent.settle_permission(&request_id);
+        if parent.pending_permission.is_none()
+            && parent.run_state == AgentRunState::WaitingForApproval
+        {
             parent.run_state = AgentRunState::Working;
         }
     }

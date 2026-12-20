@@ -1,4 +1,5 @@
 mod completion;
+mod permissions;
 
 use std::path::PathBuf;
 use std::time::Duration;

@@ -54,6 +54,8 @@ Each chat has an approval mode:
 
 The approval mode applies to every chat of the project and is remembered per project.
 
+When an agent requests several approvals at once, the chat shows one prompt at a time. Answer the current prompt to see the next one. CresoEdit automatically approves its built-in read-only tools, including `list_active_agents` and `get_editor_state`, even in **Ask** mode.
+
 **Claude Code chats** have only this one permission control; Claude's own mode menu is hidden. Claude Code's mode follows the approval mode: **Ask** runs Claude in its Manual mode, so it asks before file edits and commands; **Auto** runs Claude's own Auto mode, which decides on its own and still asks CresoEdit for anything risky; **Full Auto** runs Claude with Bypass permissions. When Claude does not offer Auto or Bypass permissions (for example Auto with a model that does not support it), it runs in Manual mode and CresoEdit answers its permission requests by the approval mode. Delegated Claude subagents follow the same approval mode.
 
 **Plan** in the same menu switches a Claude chat to plan mode: Claude plans before it changes files, and the button shows **Plan**. Choose **Plan** again or an approval mode to leave it. When Claude leaves plan mode after you approve its plan, or switches its mode on its own (for example after **allow all edits** in a permission prompt), CresoEdit puts it back into the mode the approval mode names, so a chat never runs with more permissions than its approval menu shows.

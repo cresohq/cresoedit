@@ -18,6 +18,7 @@ announcement start with these bullets.
 ### Fixes
 
 - Confirming **Install** for an agent CLI no longer crashes CresoEdit.
+- Claude Code chats no longer ask before CresoEdit's own read-only tools (such as `list_active_agents` or `get_editor_state`), and when an agent asks for several tools at once, each prompt is shown in turn instead of later ones hiding earlier ones, which left those tool calls stuck at "Queued".
 - On Windows, agent settings saved by two windows at once no longer fail with "Access is denied", and a window reading them at that moment no longer resets your agent profiles to the defaults.
 - On Windows, a chat's changed files show paths relative to the project with their line counts, also for files in subfolders, and open the right Git diff.
 

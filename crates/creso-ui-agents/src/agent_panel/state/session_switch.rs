@@ -53,7 +53,7 @@ impl AgentSessionState {
         self.steered_turn = None;
         self.models.clear();
         self.config_options.clear();
-        self.pending_permission = None;
+        self.clear_permissions();
         self.pending_plan = None;
         self.plan_handoff = PlanHandoff::None;
         self.last_error = None;

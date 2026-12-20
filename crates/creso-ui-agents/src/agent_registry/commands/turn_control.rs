@@ -62,8 +62,10 @@ impl AgentRegistry {
                 && let Some(rt) = reg.workspaces.get_mut(&canonical_cwd)
                 && let Some(s) = rt.session_mut(local_id)
             {
-                s.pending_permission = None;
-                s.run_state = AgentRunState::Working;
+                s.settle_permission(&request_id);
+                if s.pending_permission.is_none() {
+                    s.run_state = AgentRunState::Working;
+                }
             }
             reg.hub.respond_permission(local_id, request_id, option_id)
         });

@@ -97,15 +97,12 @@ pub fn step_restore(
 
 /// Clears the permission request `request_id` once the user answered it.
 pub fn answer_permission(session: &mut AgentSessionState, request_id: &str) -> bool {
-    if session
-        .pending_permission
-        .as_ref()
-        .is_none_or(|request| request.request_id != request_id)
-    {
+    if !session.settle_permission(request_id) {
         return false;
     }
-    session.pending_permission = None;
-    session.run_state = AgentRunState::Connecting;
+    if session.pending_permission.is_none() {
+        session.run_state = AgentRunState::Connecting;
+    }
     true
 }
 
