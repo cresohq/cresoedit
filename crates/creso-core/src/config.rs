@@ -247,6 +247,9 @@ pub struct AppConfig {
     /// Whether agent chats may propose CresoEdit settings and setup changes for the user to
     /// confirm (`propose_changes` of the built-in MCP server). Off by default.
     pub agent_setup_changes: bool,
+    /// Whether agent chats may also propose new MCP servers (`propose_changes` with an
+    /// `mcp_server` change). Needs `agent_setup_changes`. Off by default.
+    pub agent_setup_mcp_servers: bool,
     /// Whether typing `@` in the agent composer opens a menu of project files and folders.
     pub agent_file_mentions: bool,
     /// Whether agent chat messages show the time they were sent next to the author.
@@ -426,6 +429,7 @@ impl Default for AppConfig {
             routines_enabled: true,
             cresoedit_mcp_server: true,
             agent_setup_changes: false,
+            agent_setup_mcp_servers: false,
             agent_file_mentions: true,
             agent_message_times: true,
             github_post_agent_reviews: true,

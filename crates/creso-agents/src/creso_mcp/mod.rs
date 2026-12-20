@@ -87,6 +87,10 @@ pub const MAX_EDITED_FILES_PER_AGENT: usize = 100;
 /// Carried by the session's token, which decides what a call may do; the bridge's environment
 /// copy only decides what `tools/list` shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent tool groups, one flag each, as listed in MCP_TOOLS_ENV"
+)]
 pub struct ToolAccess {
     /// Read-only tools (`list_active_agents`, `get_editor_state`, `get_diagnostics`,
     /// `search_docs`, `get_doc`).
@@ -95,6 +99,8 @@ pub struct ToolAccess {
     pub delegate: bool,
     /// `propose_changes` (never approved automatically).
     pub propose: bool,
+    /// `propose_changes` may also add new MCP servers (only together with `propose`).
+    pub propose_mcp: bool,
 }
 
 impl ToolAccess {
@@ -103,6 +109,7 @@ impl ToolAccess {
         inspect: true,
         delegate: false,
         propose: false,
+        propose_mcp: false,
     };
 
     /// Whether no group is allowed.
@@ -119,8 +126,8 @@ impl ToolAccess {
             || (self.propose && tool == setup::TOOL_PROPOSE_CHANGES)
     }
 
-    /// Value of [`MCP_TOOLS_ENV`]: the allowed groups (`inspect`, `delegate`, `propose`)
-    /// separated by commas.
+    /// Value of [`MCP_TOOLS_ENV`]: the allowed groups (`inspect`, `delegate`, `propose`,
+    /// `propose_mcp`) separated by commas.
     #[must_use]
     pub fn to_env(self) -> String {
         let mut groups = Vec::new();
@@ -132,6 +139,9 @@ impl ToolAccess {
         }
         if self.propose {
             groups.push("propose");
+        }
+        if self.propose && self.propose_mcp {
+            groups.push("propose_mcp");
         }
         groups.join(",")
     }
@@ -148,9 +158,11 @@ impl ToolAccess {
                 "inspect" => access.inspect = true,
                 "delegate" => access.delegate = true,
                 "propose" => access.propose = true,
+                "propose_mcp" => access.propose_mcp = true,
                 _ => {}
             }
         }
+        access.propose_mcp &= access.propose;
         access
     }
 }

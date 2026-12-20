@@ -5,6 +5,7 @@
 //! [`items`].
 
 mod items;
+pub(crate) mod mcp_server;
 
 pub(crate) use items::describe_routine;
 
@@ -36,6 +37,27 @@ pub(crate) fn validate(
         ChangeRequest::Task { .. } => items::task(request, ctx),
         ChangeRequest::Routine { .. } => items::routine(request, ctx),
         ChangeRequest::Pilot { key, value } => items::pilot(key, value, ctx),
+        ChangeRequest::McpServer {
+            key,
+            command,
+            args,
+            env,
+            scope,
+        } => {
+            if let Some(refusal) = &ctx.mcp_refusal {
+                return Err(refusal.clone());
+            }
+            mcp_server::mcp_server(
+                &mcp_server::McpServerRequest {
+                    key,
+                    command,
+                    args,
+                    env,
+                    scope: *scope,
+                },
+                ctx,
+            )
+        }
     }
 }
 

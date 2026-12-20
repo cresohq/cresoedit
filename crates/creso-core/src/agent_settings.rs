@@ -139,6 +139,7 @@ pub const PROTECTED_KEYS: &[&str] = &[
     "auto_check_updates",
     "cresoedit_mcp_server",
     "agent_setup_changes",
+    "agent_setup_mcp_servers",
     "terminal_shell",
     "local_formatters",
 ];

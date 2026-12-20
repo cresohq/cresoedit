@@ -33,6 +33,11 @@ pub(crate) fn apply_config(config: &mut AppConfig, edit: &ConfigEdit) -> Result<
         ConfigEdit::ExtensionSetting { id, key, value } => {
             config.extension_settings.set_global(id, key, value.clone());
         }
+        ConfigEdit::McpServer(server) => {
+            creso_core::user_mcp::validate_save(&config.user_mcp_servers, None, server)
+                .map_err(|err| err.to_string())?;
+            config.user_mcp_servers.push(server.clone());
+        }
         ConfigEdit::Skill {
             name,
             text,

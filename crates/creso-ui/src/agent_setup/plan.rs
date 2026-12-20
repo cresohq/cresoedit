@@ -3,6 +3,7 @@
 use creso_agents::ProviderId;
 use creso_agents::creso_mcp::setup::ExtensionAction;
 use creso_core::KeymapPreset;
+use creso_core::user_mcp::UserMcpServer;
 use creso_pilot::routine::Routine;
 use creso_projects::ProjectTask;
 use serde_json::Value;
@@ -66,6 +67,8 @@ pub(crate) enum ConfigEdit {
         text: String,
         original: Option<(String, String)>,
     },
+    /// A new MCP server, as Settings → MCP Servers → Add server saves it.
+    McpServer(UserMcpServer),
 }
 
 /// A user snippet in `<snippets dir>/<language>.json`.

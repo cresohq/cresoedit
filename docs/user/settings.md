@@ -263,6 +263,7 @@ Under **Roles**, choose **Add role** to define a name, a one-line description an
 |---|---|---|
 | `cresoedit_mcp_server` | `true` | **Let agents see the editor and other agents (CresoEdit MCP server)**: new chats get CresoEdit's read-only tools (other agents in the repository, the open editor, diagnostics, and this documentation). |
 | `agent_setup_changes` | `false` | **Allow agents to propose changes to CresoEdit** (Settings → Agents → Setup changes): new chats can propose settings, shortcut, extension, snippet, skill, account, task, routine, and Pilot changes. Nothing changes until you apply them in a dialog. Needs `cresoedit_mcp_server`. |
+| `agent_setup_mcp_servers` | `false` | **Allow agents to propose MCP servers** (Settings → Agents → Setup changes): proposals from new chats can also add new command-based MCP servers. Each one shows its full command and starts unchecked in the dialog; agents never change existing servers or set secret values. Needs `agent_setup_changes`. Agents cannot change this setting. |
 | `user_mcp_servers` | none | **MCP servers** you added: `key` (name), `command`, `args`, `env` (with `secret = true` for values stored outside the file), `enabled`, and an optional `project` folder. New chats get the enabled ones. |
 
 ## Skills

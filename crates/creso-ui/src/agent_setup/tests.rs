@@ -33,7 +33,7 @@ fn task(name: &str, command: &str) -> ProjectTask {
     }
 }
 
-fn ctx() -> SetupContext {
+pub(super) fn ctx() -> SetupContext {
     let mut task_with_env = task("build", "cargo build");
     task_with_env
         .env
@@ -72,6 +72,8 @@ fn ctx() -> SetupContext {
             enabled: true,
             settings: Vec::new(),
         }],
+        extension_mcp_keys: vec![String::from("joplin_notes")],
+        mcp_refusal: None,
         profiles: AgentProfilesConfig::default(),
         live_pilot: None,
         live_routines: None,
@@ -239,10 +241,11 @@ fn unchecked_rows_are_rejected_and_checked_ones_report_their_result() -> TestRes
         .collect();
     assert_eq!(selected, vec![0, 2]);
     let results = BTreeMap::from([(0, Ok(())), (2, Err(String::from("busy")))]);
-    let statuses: Vec<ChangeStatus> = outcomes(&proposal.checked(), &results)
-        .iter()
-        .map(|outcome| outcome.status)
-        .collect();
+    let statuses: Vec<ChangeStatus> =
+        outcomes(&proposal.checked(), &proposal.applied_notes(), &results)
+            .iter()
+            .map(|outcome| outcome.status)
+            .collect();
     assert_eq!(
         statuses,
         vec![

@@ -88,12 +88,7 @@ pub(super) fn apply_app_services(config: &AppConfig, cx: &mut App) {
         cx,
     );
     crate::routines::RoutinesHub::apply_setting(config.routines_enabled, cx);
-    crate::creso_mcp::apply_setting(
-        config.cresoedit_mcp_server,
-        config.agent_delegation.is_active(),
-        config.agent_setup_changes,
-        cx,
-    );
+    crate::creso_mcp::apply_setting(crate::creso_mcp::groups_from_config(config), cx);
 }
 
 /// Reapplies the shortcut style and the customizable shortcuts of `config`, using the single

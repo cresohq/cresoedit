@@ -14,7 +14,7 @@ use gpui_kit::{
 };
 
 use super::context::{CatalogEntry, DiskState, InstalledEntry, SetupContext};
-use super::proposal::{Proposal, plan};
+use super::proposal::{Proposal, plan, set_aside_refused, with_refused};
 use super::read::read;
 use crate::app_state::AppState;
 use crate::creso_mcp::setup::{SetupQuery, chat_label};
@@ -123,8 +123,12 @@ fn start_proposal(
     }
     let target = find_target(caller, cx).ok_or_else(|| Err(no_window()))?;
     let ctx = context(&target, caller, disk, cx);
-    let changes = plan(requests, &ctx).map_err(Ok)?;
+    let (requests, refused) = set_aside_refused(requests, &ctx);
+    let changes = plan(&requests, &ctx).map_err(|outcomes| Ok(with_refused(&refused, outcomes)))?;
     if changes.is_empty() {
+        if !refused.is_empty() {
+            return Err(Ok(with_refused(&refused, Vec::new())));
+        }
         return Err(Err(String::from("The proposal has no changes.")));
     }
     if !PendingProposals::start(caller, cx) {
@@ -138,6 +142,7 @@ fn start_proposal(
         caller.clone(),
         ctx.project_root,
         proposal,
+        refused,
         reply,
         cx,
     );
@@ -255,6 +260,8 @@ fn context(target: &Target, caller: &CallerIdentity, disk: DiskState, cx: &App) 
         keystroke_ok,
         catalog: catalog(ws),
         installed: installed(ws),
+        extension_mcp_keys: extension_mcp_keys(ws),
+        mcp_refusal: mcp_refusal(caller, &config),
         profiles: ws.agent_state(cx).profiles.clone(),
         live_pilot: PilotHub::get(project, cx).and_then(|pilot| pilot.read(cx).settings().cloned()),
         live_routines: live_routines(project, cx),
@@ -299,6 +306,33 @@ fn catalog(ws: &CresoWorkspace) -> Option<Vec<CatalogEntry>> {
         }
     }
     Some(entries.into_values().collect())
+}
+
+/// Keys the installed extensions' MCP servers use in chats.
+fn extension_mcp_keys(ws: &CresoWorkspace) -> Vec<String> {
+    installed_addons(ws)
+        .iter()
+        .flat_map(|addon| {
+            addon.manifest.mcp_servers.iter().map(|server| {
+                creso_extensions::addons::mcp_servers::server_key(&addon.manifest.id, &server.id)
+            })
+        })
+        .collect()
+}
+
+/// Why `caller` may not propose MCP servers now, `None` when it may.
+fn mcp_refusal(caller: &CallerIdentity, config: &creso_core::AppConfig) -> Option<String> {
+    if !config.agent_setup_mcp_servers {
+        return Some(String::from(
+            "Proposing MCP servers is turned off in Settings → Agents → Setup changes (Allow agents to propose MCP servers). Ask the user to add the server in Settings → MCP Servers instead.",
+        ));
+    }
+    if !caller.access.propose_mcp {
+        return Some(String::from(
+            "This chat started before proposing MCP servers was turned on. It works in new chats.",
+        ));
+    }
+    None
 }
 
 fn installed(ws: &CresoWorkspace) -> Vec<InstalledEntry> {

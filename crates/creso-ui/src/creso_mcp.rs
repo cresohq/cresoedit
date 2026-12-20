@@ -121,20 +121,39 @@ fn stop_server(cx: &mut App) {
     crate::extension_mcp::mark_changed_sessions(cx);
 }
 
-/// Reconciles the built-in MCP server with the read-only tools setting (`inspect`), whether
-/// delegation is on (`delegate`), and whether chats may propose setup changes (`propose`, only
-/// with the read-only tools). The socket runs while `inspect` or `delegate` is on.
+/// The tool groups `config` turns on: the read-only tools, delegation, proposing setup
+/// changes, and proposing MCP servers.
+pub(crate) fn groups_from_config(config: &creso_core::AppConfig) -> ToolAccess {
+    ToolAccess {
+        inspect: config.cresoedit_mcp_server,
+        delegate: config.agent_delegation.is_active(),
+        propose: config.agent_setup_changes,
+        propose_mcp: config.agent_setup_mcp_servers,
+    }
+}
+
+/// `requested` with proposing only on top of the read-only tools, and proposing MCP servers
+/// only on top of proposing.
+const fn effective_groups(requested: ToolAccess) -> ToolAccess {
+    let propose = requested.inspect && requested.propose;
+    ToolAccess {
+        inspect: requested.inspect,
+        delegate: requested.delegate,
+        propose,
+        propose_mcp: propose && requested.propose_mcp,
+    }
+}
+
+/// Reconciles the built-in MCP server with the requested groups: the read-only tools setting
+/// (`inspect`), whether delegation is on (`delegate`), whether chats may propose setup changes
+/// (`propose`, only with the read-only tools), and whether those may add MCP servers
+/// (`propose_mcp`, only with `propose`). The socket runs while `inspect` or `delegate` is on.
 ///
 /// Unused means free: calling with both `false` before the service has ever started creates no
 /// global and spawns no tasks.
-pub(crate) fn apply_setting(inspect: bool, delegate: bool, propose: bool, cx: &mut App) {
-    let enabled = inspect || delegate;
-    let propose = inspect && propose;
-    let groups = ToolAccess {
-        inspect,
-        delegate,
-        propose,
-    };
+pub(crate) fn apply_setting(requested: ToolAccess, cx: &mut App) {
+    let groups = effective_groups(requested);
+    let enabled = groups.inspect || groups.delegate;
     let groups_changed = cx.has_global::<CresoMcpService>()
         && cx.update_global::<CresoMcpService, _>(|svc, _| {
             let changed = svc.groups != groups;
@@ -285,6 +304,8 @@ pub(crate) fn attach_builtin(
     let Some(running) = svc.running.as_ref() else {
         return ToolAccess::default();
     };
+    // Unattended runs (Pilot, routines) have nobody watching for a dialog.
+    let propose = svc.groups.propose && spec.access == creso_agents::SessionAccess::Interactive;
     let access = ToolAccess {
         inspect: svc.groups.inspect,
         delegate: svc.groups.delegate
@@ -293,8 +314,8 @@ pub(crate) fn attach_builtin(
                 chat_id,
                 cx,
             ),
-        // Unattended runs (Pilot, routines) have nobody watching for a dialog.
-        propose: svc.groups.propose && spec.access == creso_agents::SessionAccess::Interactive,
+        propose,
+        propose_mcp: propose && svc.groups.propose_mcp,
     };
     if access.is_empty() {
         return access;

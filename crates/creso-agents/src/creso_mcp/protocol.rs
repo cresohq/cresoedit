@@ -69,7 +69,7 @@ pub fn tool_definitions_for(access: ToolAccess) -> Value {
         tools.extend(delegation::tool_definitions());
     }
     if access.propose {
-        tools.extend(setup::tool_definitions());
+        tools.extend(setup::tool_definitions(access.propose_mcp));
     }
     Value::Array(tools)
 }
@@ -85,7 +85,7 @@ pub fn server_instructions(access: ToolAccess) -> String {
         parts.push(delegation::DELEGATION_INSTRUCTIONS);
     }
     if access.propose {
-        parts.push(setup::SETUP_INSTRUCTIONS);
+        parts.push(setup::setup_instructions(access.propose_mcp));
     }
     parts.join(" ")
 }

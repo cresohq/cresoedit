@@ -1,5 +1,5 @@
 //! Settings → Agents → Setup changes: whether agent chats may propose changes to CresoEdit's
-//! settings and setup for the user to confirm.
+//! settings and setup for the user to confirm, and whether those may add new MCP servers.
 
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{ActiveTheme as _, Sizable as _, switch::Switch};
@@ -10,6 +10,9 @@ use crate::workspace::CresoWorkspace;
 
 /// Label of the settings row.
 const LABEL: &str = "Allow agents to propose changes to CresoEdit";
+
+/// Label of the MCP servers row.
+const MCP_LABEL: &str = "Allow agents to propose MCP servers";
 
 const KEYWORDS: &[&str] = &[
     "setup",
@@ -32,6 +35,9 @@ pub(super) fn render_section(
 ) -> Option<Div> {
     let mut section = SettingsSection::new("Setup changes", query, KEYWORDS);
     section.row(LABEL, &[], |label| render_row(ws, label, cx));
+    section.row(MCP_LABEL, &["mcp server", "server"], |label| {
+        render_mcp_row(ws, label, cx)
+    });
     section.finish(cx.theme().muted_foreground)
 }
 
@@ -66,6 +72,42 @@ fn render_row(ws: &CresoWorkspace, label: &'static str, cx: &Context<'_, CresoWo
             .child(switch),
         cx,
     )
+}
+
+fn render_mcp_row(
+    ws: &CresoWorkspace,
+    label: &'static str,
+    cx: &Context<'_, CresoWorkspace>,
+) -> Div {
+    let switch = Switch::new("settings-agent-setup-mcp-servers")
+        .small()
+        .checked(ws.config.agent_setup_mcp_servers)
+        .accessibility_label(String::from(MCP_LABEL))
+        .tooltip(
+            "Proposals can add new MCP servers. Each one shows its full command and is \
+             unchecked in the dialog. Agents never change existing servers or set secrets.",
+        )
+        .on_change(cx.listener(|ws, enabled, _, cx| set_mcp_enabled(ws, *enabled, cx)));
+    let description = if ws.config.agent_setup_changes && ws.config.cresoedit_mcp_server {
+        "A new server runs as a program with your permissions in new chats (off by default)"
+    } else {
+        "Needs “Allow agents to propose changes to CresoEdit”, which is off"
+    };
+    ws.render_setting_row(label, description, switch, cx)
+}
+
+fn set_mcp_enabled(ws: &mut CresoWorkspace, enabled: bool, cx: &mut Context<'_, CresoWorkspace>) {
+    if ws.config.agent_setup_mcp_servers == enabled {
+        return;
+    }
+    ws.config.agent_setup_mcp_servers = enabled;
+    ws.persist_config_async(cx);
+    ws.set_info(if enabled {
+        "Agents proposing MCP servers: On (new chats)"
+    } else {
+        "Agents proposing MCP servers: Off"
+    });
+    cx.notify();
 }
 
 fn set_enabled(ws: &mut CresoWorkspace, enabled: bool, cx: &mut Context<'_, CresoWorkspace>) {
