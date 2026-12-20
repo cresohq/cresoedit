@@ -4,7 +4,7 @@
 
 [[task]]
 name = "cresobuild linux"
-command = "cresoedit-build"
+command = "cresoedit-build --pull"
 
 [[task]]
 name = "pull-plans"
