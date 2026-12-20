@@ -12,6 +12,15 @@ use gpui_kit::{
 use super::dialog::{Phase, SshConnectDialog};
 use super::target::suggestions;
 
+/// The form's introduction. Windows logs in with keys or ssh-agent only (no prompts).
+const FORM_INTRO: &str = if cfg!(windows) {
+    "Opens a folder on the host over SSH. Uses your SSH config, keys, and ssh-agent; \
+     the host must already be in known_hosts."
+} else {
+    "Opens a folder on the host over SSH. Uses your SSH config, keys, and ssh-agent; \
+     passwords are asked here and never saved."
+};
+
 const CARD_WIDTH_PX: f32 = 500.0;
 
 impl Render for SshConnectDialog {
@@ -60,10 +69,7 @@ impl SshConnectDialog {
         match &self.phase {
             Phase::Form { error } => {
                 let mut body = body
-                    .child(div().text_color(muted).child(
-                        "Opens a folder on the host over SSH. Uses your SSH config, keys, and \
-                         ssh-agent; passwords are asked here and never saved.",
-                    ))
+                    .child(div().text_color(muted).child(FORM_INTRO))
                     .child(label("Host"))
                     .child(Input::new(&self.host_input).small());
                 if let Some(list) = self.render_suggestions(cx) {

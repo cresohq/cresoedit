@@ -10,7 +10,9 @@ announcement start with these bullets.
 
 ### Features
 
-- The experimental Windows debug build opens local projects in a native window. SSH connections are unavailable on Windows.
+- The experimental Windows debug build opens local projects in a native window, and its welcome screen describes it as a Windows editor.
+- On Windows, SSH projects work with key or ssh-agent login for hosts already in `known_hosts`. Each operation logs in on its own because Windows OpenSSH cannot share one connection; password, passphrase, and host key prompts are not supported there yet.
+- On Windows, native extensions such as Hex Editor, Tables, and Image Editor install from their Windows ZIPs and run without opening console windows.
 - On Windows, the editor redraws after skipping the welcome screen and restoring a minimized window.
 - On Windows, CresoEdit's own MCP server works: chats can see other agents in the repository, the open editor and its diagnostics, look up this documentation, delegate tasks, and propose setup changes. Only your own Windows user on this computer can connect to it.
 - On Windows, **Install** for Claude Code downloads the Windows adapter, and Claude Code chats can read and edit project files. CresoEdit runs the adapter from `~/.local/share/claude-agent-acp` next to its bundled `claude.exe`.
@@ -27,6 +29,9 @@ announcement start with these bullets.
 - Confirming **Install** for an agent CLI no longer crashes CresoEdit.
 - Claude Code chats no longer ask before CresoEdit's own read-only tools (such as `list_active_agents` or `get_editor_state`), and when an agent asks for several tools at once, each prompt is shown in turn instead of later ones hiding earlier ones, which left those tool calls stuck at "Queued".
 - On Windows, agent settings saved by two windows at once no longer fail with "Access is denied", and a window reading them at that moment no longer resets your agent profiles to the defaults.
+- On Windows, closing or disabling a native extension also ends the helper processes it started.
+- On Windows, the status bar shows file paths as `C:\…` instead of `\\?\C:\…`.
+- The Remote Companion server answers a closing browser's WebSocket close instead of dropping the connection.
 - On Windows, a chat's changed files show paths relative to the project with their line counts, also for files in subfolders, and open the right Git diff.
 
 ## 3.6.0

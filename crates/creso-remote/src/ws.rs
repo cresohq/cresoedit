@@ -152,7 +152,13 @@ pub(crate) async fn run_ws_session(
                             break;
                         }
                     }
-                    Some(Ok(Message::Close(_)) | Err(_)) | None => break,
+                    Some(Ok(Message::Close(_))) => {
+                        // Reading the close frame queued the reply; send it, or the client
+                        // sees the connection drop without a closing handshake.
+                        let _ = tokio::time::timeout(CLOSE_HANDSHAKE_WAIT, ws_tx.flush()).await;
+                        break;
+                    }
+                    Some(Err(_)) | None => break,
                     Some(Ok(_)) => {}
                 }
             }

@@ -2,13 +2,18 @@
 //!
 //! Every extension process starts in its own process group (Unix). Ending it also ends the
 //! helpers it started (`gh`, `ssh`, …), so none of them keeps running after the extension, and
-//! none keeps a pipe of the extension open.
+//! none keeps a pipe of the extension open. Windows has no process groups: there the helpers are
+//! ended with the extension's process tree while the extension still runs.
 
 use std::io;
 use std::process::{Child, Command, ExitStatus};
 use std::time::Duration;
 #[cfg(unix)]
 use std::time::Instant;
+
+/// `CREATE_NO_WINDOW`: extension processes talk through pipes, so they get no console window.
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 /// Attempts after the first one. The delays double from 1 ms, so the wait is at most ~250 ms.
 const BUSY_RETRIES: u32 = 8;
@@ -27,6 +32,8 @@ pub(crate) fn spawn_retrying_busy(command: &mut Command) -> io::Result<Child> {
     creso_core::child_env::sanitize(command);
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(command, 0);
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(command, CREATE_NO_WINDOW);
     let mut delay = Duration::from_millis(1);
     for _ in 0..BUSY_RETRIES {
         match command.spawn() {
@@ -84,6 +91,8 @@ pub(crate) fn wait_exit(child: &mut Child, timeout: Duration) -> io::Result<Opti
 pub(crate) fn kill_group(child: &mut Child) {
     #[cfg(unix)]
     group::kill(child);
+    #[cfg(windows)]
+    tree::kill(child);
     let _ = child.kill();
 }
 
@@ -119,6 +128,47 @@ mod group {
         }
     }
 }
+
+#[cfg(windows)]
+mod tree {
+    use std::os::windows::process::CommandExt as _;
+    use std::path::{Path, PathBuf};
+    use std::process::{Child, Command, Stdio};
+
+    use super::CREATE_NO_WINDOW;
+
+    /// `taskkill.exe` of this Windows installation, never one found on `PATH`.
+    fn taskkill() -> Option<PathBuf> {
+        let root = std::env::var_os("SystemRoot")?;
+        Some(Path::new(&root).join("System32").join("taskkill.exe"))
+    }
+
+    /// Ends `child` and the processes it started (`taskkill /T`) while `child` still runs. The
+    /// open handle in `child` keeps its process id from being reused. Once `child` has exited,
+    /// Windows no longer finds its helpers through it, so nothing is done then.
+    pub(super) fn kill(child: &mut Child) {
+        if !matches!(child.try_wait(), Ok(None)) {
+            return;
+        }
+        let Some(taskkill) = taskkill() else {
+            return;
+        };
+        let ended = Command::new(taskkill)
+            .args(["/T", "/F", "/PID"])
+            .arg(child.id().to_string())
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .creation_flags(CREATE_NO_WINDOW)
+            .status();
+        if let Err(error) = ended {
+            tracing::debug!(%error, "could not end the extension's process tree");
+        }
+    }
+}
+
+#[cfg(all(test, windows))]
+mod windows_tests;
 
 #[cfg(all(test, unix))]
 mod tests {

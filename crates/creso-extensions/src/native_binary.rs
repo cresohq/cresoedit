@@ -59,7 +59,7 @@ fn default_directory() -> io::Result<PathBuf> {
     if let Some(directory) = DIRECTORY_OVERRIDE.get() {
         return Ok(directory.clone());
     }
-    Ok(dirs::cache_dir()
+    Ok(creso_core::paths::cache_base()
         .ok_or_else(|| {
             io::Error::new(
                 io::ErrorKind::NotFound,

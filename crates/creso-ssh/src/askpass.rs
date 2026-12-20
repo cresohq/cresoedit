@@ -101,6 +101,7 @@ impl AskpassServer {
     /// Starts a prompt server wired to `Connection::connect`: cancelling a secret prompt signals
     /// `abort` and holds the reply until the server drops (after `ssh` is killed), so OpenSSH
     /// cannot send extra failed password attempts before exiting.
+    #[cfg(unix)]
     pub(crate) fn start_for_connect(
         dir: &Path,
         host: &str,

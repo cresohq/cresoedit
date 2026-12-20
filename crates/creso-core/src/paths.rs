@@ -31,17 +31,33 @@ const REMOTE_DEVICES_FILE_NAME: &str = "remote-devices.json";
 /// Installed add-ons in [`app_data_dir`].
 const ADDONS_DIR_NAME: &str = "addons";
 
+/// The isolated profile of a Windows debug build (`CRESO_DEBUG_PROFILE`, absolute paths only).
+#[cfg(all(windows, debug_assertions))]
+fn debug_profile() -> Option<PathBuf> {
+    std::env::var_os("CRESO_DEBUG_PROFILE")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+}
+
 /// Base directory for app configuration, with an isolated Windows debug profile override.
 #[must_use]
 pub fn config_base() -> Option<PathBuf> {
     #[cfg(all(windows, debug_assertions))]
-    if let Some(base) = std::env::var_os("CRESO_DEBUG_PROFILE")
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-    {
+    if let Some(base) = debug_profile() {
         return Some(base);
     }
     dirs::config_dir()
+}
+
+/// Base directory for caches (extracted extension executables and the like). A Windows debug
+/// profile keeps them in its own `cache` folder.
+#[must_use]
+pub fn cache_base() -> Option<PathBuf> {
+    #[cfg(all(windows, debug_assertions))]
+    if let Some(base) = debug_profile() {
+        return Some(base.join("cache"));
+    }
+    dirs::cache_dir()
 }
 
 /// Resolves the CresoEdit application support directory
@@ -255,6 +271,8 @@ mod tests {
             .or_else(dirs::config_dir);
         assert_eq!(super::config_base(), base);
         assert!(super::session_path().starts_with(super::app_support_dir()));
+        let cache = super::debug_profile().map_or_else(dirs::cache_dir, |p| Some(p.join("cache")));
+        assert_eq!(super::cache_base(), cache);
     }
 
     #[cfg(not(target_os = "linux"))]

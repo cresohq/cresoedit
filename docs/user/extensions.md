@@ -31,6 +31,8 @@ Formatting also needs the file's language pack. When it is missing, Format Docum
 | **GitHub Stars** | The star count of the project's GitHub repository in the status bar (through `gh`). |
 | **Joplin** | Connects to the Web Clipper service of Joplin Desktop. |
 
+On the experimental Windows build, native extensions need a Windows package (`windows-x86_64`); the catalog marks extensions without one as **Not available on this platform**. Hex Editor, Creso Tables, and Image Editor can be built for Windows and installed with **Install Trusted Native ZIP…**. Color Picker and PDF Viewer do not work on Windows yet.
+
 ## Extension settings
 
 Extensions can declare settings, including secrets such as API tokens. Change them under **Settings → Extensions**, globally or as an override for the open project. Secrets are stored in a file only you can read and are never shown again. Values are saved in `config.toml` under `extension_settings` (see the `settings` topic).

@@ -182,15 +182,6 @@ pub enum RemoteEntryOp<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[cfg(windows)]
-    #[test]
-    fn connection_stops_before_starting_ssh() {
-        let cancel = std::sync::atomic::AtomicBool::new(false);
-        let result = crate::Connection::connect("devbox", None, &cancel);
-        assert!(
-            matches!(result, Err(crate::SshError::Io(err)) if err.kind() == io::ErrorKind::Unsupported)
-        );
-    }
 
     #[test]
     fn rejects_other_hosts_and_local_destinations() {

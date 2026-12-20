@@ -1,7 +1,5 @@
 # SSH projects
 
-The experimental Windows build recognizes SSH paths but cannot open SSH connections. It requires a private socket transport that is currently available only on Unix.
-
 CresoEdit can open a folder on another machine over SSH and work in it like in a local project. It uses your own `ssh`, SSH config, keys, and ssh-agent as they are.
 
 ## Connecting
@@ -11,6 +9,15 @@ CresoEdit can open a folder on another machine over SSH and work in it like in a
 3. Choose the folder to open.
 
 Passwords, key passphrases, and unknown host keys are asked in the window. Passwords are never saved.
+
+### On Windows
+
+OpenSSH for Windows cannot share one login between commands, so every file operation, search, Git command, and terminal logs in on its own. CresoEdit cannot ask for anything while it does that:
+
+- Sign in with a key that needs no passphrase, or load it into the **OpenSSH Authentication Agent** service (`ssh-add`).
+- Connect to the host once with `ssh` in a terminal so its host key is in `known_hosts`.
+
+Without that, connecting fails with a message that says which of the two is missing. Each operation takes a little longer than on macOS and Linux because it logs in again.
 
 ## What runs where
 
