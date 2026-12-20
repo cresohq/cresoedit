@@ -129,10 +129,12 @@ fn a_standby_that_lost_the_takeover_can_still_be_cancelled() -> TestResult {
     // The first standby wins before the second one acts on its wake-up.
     let winner = claim(&paths)?;
     assert!(is_acquired(&winner));
+    // Wait for the second wake-up before cancelling: a drop that comes first suppresses the
+    // callback, which is correct but would make this check racy.
+    second_woke.recv_timeout(WAKE_TIMEOUT)?;
     let started = Instant::now();
     drop((first, second));
     assert!(started.elapsed() < Duration::from_secs(1));
-    second_woke.recv_timeout(WAKE_TIMEOUT)?;
     Ok(())
 }
 
