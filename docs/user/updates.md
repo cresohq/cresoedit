@@ -13,6 +13,7 @@ CresoEdit checks for new releases on its own and installs them when you agree. T
 - With automatic checks on, CresoEdit looks for a new GitHub release at most once a day, in the background.
 - Check by hand with **Check for Updates…** in the window menu or **Check Now** in Settings.
 - **AppImage and `.tar.gz` installs** download the update, verify its checksum, replace themselves, and offer a restart (**Restart to finish the update**).
+- **AppImage managers** such as AppManager, Gear Lever, and AppImageUpdate recognize the CresoEdit AppImage and can update it themselves. They download only the parts that changed (from the `.zsync` file on each release). Updating from inside CresoEdit keeps working alongside them.
 - **`.deb` installs** download the new package for your system's installer; install it with `sudo apt install ./cresoedit_*.deb`.
 
 ## Update status
