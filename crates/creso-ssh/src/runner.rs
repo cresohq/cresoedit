@@ -137,7 +137,23 @@ fn collect(mut child: Child) -> Result<RunOutput, SshError> {
     })
 }
 
-/// Runs scripts in a local `/bin/sh`: the test fixture for remote file operations, and the
+pub(crate) fn local_shell() -> Command {
+    #[cfg(windows)]
+    {
+        // Git for Windows supplies the POSIX tools used by the local host fixture.
+        if let Some(root) = std::env::var_os("ProgramFiles") {
+            let shell = std::path::PathBuf::from(root).join("Git/bin/sh.exe");
+            if shell.is_file() {
+                return Command::new(shell);
+            }
+        }
+        Command::new("sh.exe")
+    }
+    #[cfg(not(windows))]
+    Command::new("/bin/sh")
+}
+
+/// Runs scripts in a local POSIX shell: the test fixture for remote file operations, and the
 /// reference for what a host must provide.
 #[derive(Debug, Clone, Default)]
 pub struct LocalShell;
@@ -148,7 +164,10 @@ impl Runner for LocalShell {
     }
 
     fn command(&self, script: &str) -> Result<Command, SshError> {
-        let mut command = Command::new("/bin/sh");
+        let mut command = local_shell();
+        // Keep POSIX script arguments literal when Git Bash calls a native Windows rg.
+        #[cfg(windows)]
+        command.env("MSYS2_ARG_CONV_EXCL", "/");
         command.arg("-c").arg(script);
         Ok(command)
     }

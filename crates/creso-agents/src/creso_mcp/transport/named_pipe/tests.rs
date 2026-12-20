@@ -349,7 +349,23 @@ fn foreign_endpoints_never_receive_the_token() -> TestResult {
     });
     let refused = call_socket(Path::new(&name), "secret-token", "x", &json!({}));
     assert!(refused.text().contains("token was not sent"), "{refused:?}");
-    let bytes = received_rx.recv_timeout(DEADLINE)??;
+    // When the client hung up before the squatter called `accept`, the listener drops that
+    // connection and waits for the next one; empty probe connections end that wait.
+    let started = Instant::now();
+    let bytes = loop {
+        match received_rx.recv_timeout(Duration::from_millis(100)) {
+            Ok(received) => break received?,
+            Err(mpsc::RecvTimeoutError::Timeout) if started.elapsed() < DEADLINE => {
+                drop(
+                    std::fs::OpenOptions::new()
+                        .read(true)
+                        .write(true)
+                        .open(&name),
+                );
+            }
+            Err(error) => return Err(error.into()),
+        }
+    };
     assert!(
         bytes.is_empty(),
         "the squatter received {} bytes",

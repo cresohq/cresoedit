@@ -28,6 +28,9 @@ use crate::editor_urls::{
 use crate::modals::{ActiveModal, modal_card};
 use crate::workspace::CresoWorkspace;
 
+mod file_uri;
+pub(crate) use file_uri::{file_uri_to_path, path_to_file_uri};
+
 /// Synthetic URI emitted when multiple equally ranked definitions require user disambiguation.
 pub(crate) const AMBIGUOUS_PICKER_URI: &str = "creso-symbol://pick";
 
@@ -352,57 +355,6 @@ fn lsp_range_for_bytes(text: &Rope, range: &Range<usize>) -> LspRange {
     )
 }
 
-/// Encodes an absolute filesystem path into a valid `file://` [`Uri`].
-pub(crate) fn path_to_file_uri(path: &Path) -> Option<Uri> {
-    let raw = path.to_str()?;
-    let mut encoded = String::with_capacity(raw.len() + 16);
-    encoded.push_str("file://");
-    if !raw.starts_with('/') {
-        encoded.push('/');
-    }
-    for byte in raw.bytes() {
-        let keep = byte.is_ascii_alphanumeric() || matches!(byte, b'/' | b'-' | b'_' | b'.' | b'~');
-        if keep {
-            encoded.push(char::from(byte));
-        } else {
-            use std::fmt::Write as _;
-            let _ = write!(&mut encoded, "%{byte:02X}");
-        }
-    }
-    Uri::from_str(&encoded).ok()
-}
-
-/// Decodes a `file://` URI string back into a local [`PathBuf`].
-pub(crate) fn file_uri_to_path(uri: &str) -> Option<PathBuf> {
-    let rest = uri.strip_prefix("file://")?;
-    let mut bytes = Vec::with_capacity(rest.len());
-    let raw = rest.as_bytes();
-    let mut idx = 0usize;
-    while idx < raw.len() {
-        let b = *raw.get(idx)?;
-        if b == b'%'
-            && let (Some(&hi), Some(&lo)) = (raw.get(idx + 1), raw.get(idx + 2))
-            && let (Some(h), Some(l)) = (hex_nibble(hi), hex_nibble(lo))
-        {
-            bytes.push((h << 4) | l);
-            idx += 3;
-            continue;
-        }
-        bytes.push(b);
-        idx += 1;
-    }
-    String::from_utf8(bytes).ok().map(PathBuf::from)
-}
-
-const fn hex_nibble(byte: u8) -> Option<u8> {
-    match byte {
-        b'0'..=b'9' => Some(byte - b'0'),
-        b'a'..=b'f' => Some(byte - b'a' + 10),
-        b'A'..=b'F' => Some(byte - b'A' + 10),
-        _ => None,
-    }
-}
-
 impl CresoWorkspace {
     /// Opens the definition disambiguation modal for previously resolved ambiguous targets.
     pub(crate) fn open_pending_definition_picker(
@@ -657,21 +609,11 @@ impl CresoWorkspace {
 
 #[cfg(test)]
 mod tests {
-    use std::error::Error;
     use std::path::PathBuf;
 
     use creso_projects::{DefinitionTarget, SymbolKind};
 
-    use super::{file_uri_to_path, is_ambiguous_definition, path_to_file_uri};
-
-    #[test]
-    fn file_uri_roundtrips_spaces_and_unicode() -> Result<(), Box<dyn Error>> {
-        let path = PathBuf::from("/Users/dev/My Project/Überblick/OrderService.php");
-        let uri = path_to_file_uri(&path).ok_or("failed to encode URI")?;
-        let decoded = file_uri_to_path(uri.as_str()).ok_or("failed to decode URI")?;
-        assert_eq!(decoded, path);
-        Ok(())
-    }
+    use super::is_ambiguous_definition;
 
     #[test]
     fn ambiguity_check_respects_score_gap() {

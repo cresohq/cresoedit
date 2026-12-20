@@ -84,11 +84,13 @@ impl Fixture {
         for extension in extensions {
             let dir = tempfile::tempdir_in(sandbox_home().canonicalize().unwrap()).unwrap();
             let (binary, manifest) = extension.parts();
+            let binary = format!("{binary}{}", std::env::consts::EXE_SUFFIX);
+            let fixture = format!("fixture{}", std::env::consts::EXE_SUFFIX);
             let path = PathBuf::from(std::env::var_os("CRESO_PERF_BIN").unwrap()).join(binary);
-            std::fs::copy(path, dir.path().join("fixture")).unwrap();
+            std::fs::copy(path, dir.path().join(&fixture)).unwrap();
             std::fs::write(
                 dir.path().join("extension.toml"),
-                format!("dev_binary = \"fixture\"\n{manifest}"),
+                format!("dev_binary = \"{fixture}\"\n{manifest}"),
             )
             .unwrap();
             AddonStore::for_user()

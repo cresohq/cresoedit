@@ -1,5 +1,6 @@
 use std::error::Error;
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::thread;
@@ -272,6 +273,7 @@ linux\tRun workspace tests\t2026-12-13T06:29:36.0128052Z ##[error]Process comple
 }
 
 /// Writes an executable fake `gh` that records its arguments in `args.txt`.
+#[cfg(unix)]
 fn fake_gh(dir: &Path, body: &str) -> Result<PathBuf, Box<dyn Error>> {
     let binary = dir.join("gh");
     let log = dir.join("args.txt");
@@ -286,11 +288,24 @@ fn fake_gh(dir: &Path, body: &str) -> Result<PathBuf, Box<dyn Error>> {
     Ok(binary)
 }
 
+#[cfg(windows)]
+fn fake_gh(dir: &Path, body: &str) -> Result<PathBuf, Box<dyn Error>> {
+    let binary = dir.join("gh.cmd");
+    fs::write(
+        &binary,
+        format!("@echo off\r\n>>\"%~dp0args.txt\" echo %*\r\n{body}\r\n"),
+    )?;
+    Ok(binary)
+}
+
 #[test]
 fn failed_rerun_reports_the_permission_error() -> Result<(), Box<dyn Error>> {
     let dir = tempfile::tempdir()?;
     let binary = fake_gh(
         dir.path(),
+        #[cfg(windows)]
+        "echo HTTP 403: Must have admin rights to Repository. >&2\r\nexit /b 1",
+        #[cfg(unix)]
         "echo 'HTTP 403: Must have admin rights to Repository.' >&2\nexit 1",
     )?;
     let gh = GhCli::new(binary, Some(dir.path().to_path_buf()));
@@ -309,6 +324,9 @@ fn reads_capped_job_logs() -> Result<(), Box<dyn Error>> {
     let dir = tempfile::tempdir()?;
     let binary = fake_gh(
         dir.path(),
+        #[cfg(windows)]
+        "for /l %%i in (0,1,29999) do echo job\tstep\t2026-12-13T10:00:00.0000000Z line %%i padding padding",
+        #[cfg(unix)]
         "i=0; while [ $i -lt 30000 ]; do printf 'job\\tstep\\t2026-12-13T10:00:00.0000000Z line %s padding padding\\n' $i; i=$((i+1)); done",
     )?;
     let gh = GhCli::new(binary, None);
@@ -322,7 +340,10 @@ fn reads_capped_job_logs() -> Result<(), Box<dyn Error>> {
 #[test]
 fn cancel_token_stops_a_running_command() -> Result<(), Box<dyn Error>> {
     let dir = tempfile::tempdir()?;
+    #[cfg(unix)]
     let binary = fake_gh(dir.path(), "exec sleep 30")?;
+    #[cfg(windows)]
+    let binary = fake_gh(dir.path(), ":wait\r\ngoto wait")?;
     let token = CancelToken::new();
     let gh = GhCli::new(binary, None).with_cancel(token.clone());
     let started = Instant::now();

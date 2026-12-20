@@ -176,6 +176,21 @@ fn recompressing_must_make_the_file_smaller() -> TestResult {
 }
 
 #[test]
+fn saving_in_place_replaces_a_file_that_is_still_open() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let source = sample(dir.path(), "photo.png")?;
+    // The host's recovery journal keeps the original open while the image is edited.
+    let journal = fs::File::open(&source)?;
+    let mut doc = ImageDoc::open(&source)?;
+    doc.apply(Op::Rotate { turn: Turn::Right })?;
+    doc.save(None)?;
+    let saved = raster::load(&source, RasterFormat::Png)?.image;
+    assert_eq!((saved.width(), saved.height()), (20, 40));
+    drop(journal);
+    Ok(())
+}
+
+#[test]
 fn reload_forgets_edits_and_keeps_the_tool_choice() -> TestResult {
     let dir = tempfile::tempdir()?;
     let mut doc = ImageDoc::open(&sample(dir.path(), "a.png")?)?;

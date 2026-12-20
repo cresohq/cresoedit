@@ -50,7 +50,12 @@ fn commands_are_absolute_paths_or_plain_names() {
         ..server("pg")
     };
     assert_eq!(with("npx").validate(), Ok(()));
-    assert_eq!(with("/Users/ada/My Tools/mcp").validate(), Ok(()));
+    let absolute = if cfg!(windows) {
+        r"C:\Users\ada\My Tools\mcp.exe"
+    } else {
+        "/Users/ada/My Tools/mcp"
+    };
+    assert_eq!(with(absolute).validate(), Ok(()));
     for command in ["", "bin/mcp", "npx -y", " npx", "a\nb"] {
         assert_eq!(
             with(command).validate(),

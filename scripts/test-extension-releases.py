@@ -38,7 +38,7 @@ class Releases(unittest.TestCase):
         return self.sdk.parent / f"{name}.rs"
 
     def command(self, *args, status=0):
-        result = subprocess.run([sys.executable, "-I", SCRIPT, *args], cwd=self.root,
+        result = subprocess.run([sys.executable, "-X", "utf8", "-I", SCRIPT, *args], cwd=self.root,
                                 text=True, capture_output=True)
         self.assertEqual(result.returncode, status, result.stderr)
         return result
@@ -46,6 +46,13 @@ class Releases(unittest.TestCase):
     def test_unchanged(self):
         self.command("--check")
         self.assertEqual(self.command().stdout, "")
+
+    def test_crlf_protocols(self):
+        for name in PROTOCOLS:
+            self.protocol(name).write_bytes(b"pub const VERSION: u32 = 1;\r\n")
+        self.command("--check")
+        self.protocol("session").write_bytes(b"pub const VERSION: u32 = 2;\r\n")
+        self.assertIn("sample: bump", self.command("--check", status=1).stderr)
 
     def test_source_and_bump(self):
         (self.manifest.parent / "new.rs").touch()
@@ -102,7 +109,8 @@ class Releases(unittest.TestCase):
 
     def test_require_published_needs_no_history(self):
         # A shallow checkout or source snapshot has no ledger commits to diff against.
-        shutil.rmtree(self.root / ".git")
+        # Keep Git's read-only objects under the temporary directory's cleanup.
+        (self.root / ".git").rename(self.root / "detached-history")
         (self.manifest.parent / "new.rs").touch()
         self.command("--require-published")
 

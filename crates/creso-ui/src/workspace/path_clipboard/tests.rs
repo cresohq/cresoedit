@@ -48,7 +48,7 @@ fn line_location_appends_the_one_based_line() {
     assert_eq!(with_line(&relative, 1), "src/main.rs:1");
     assert_eq!(with_line(&relative, 42), "src/main.rs:42");
     let absolute = absolute_text_with(&path, unresolved);
-    assert_eq!(with_line(&absolute, 1), "/Users/dev/project/src/main.rs:1");
+    assert_eq!(with_line(&absolute, 1), format!("{}:1", path.display()));
 }
 
 #[test]
@@ -58,10 +58,7 @@ fn line_location_keeps_spaces_and_non_ascii_names() {
     let relative = relative_text_with(&path, Some(root), unresolved);
     assert_eq!(with_line(&relative, 7), "docs/Größe 日本.md:7");
     let absolute = absolute_text_with(&path, unresolved);
-    assert_eq!(
-        with_line(&absolute, 7),
-        "/Users/dev/my project/docs/Größe 日本.md:7"
-    );
+    assert_eq!(with_line(&absolute, 7), format!("{}:7", path.display()));
 }
 
 #[test]
@@ -105,7 +102,7 @@ fn resolved_line_location_uses_real_files() -> Result<(), Box<dyn std::error::Er
 
     assert_eq!(
         resolve_line_location(&file, Some(&root), 1, true),
-        "src dir/ünï.rs:1"
+        format!("src dir{}ünï.rs:1", std::path::MAIN_SEPARATOR)
     );
     assert_eq!(
         resolve_line_location(&file, Some(&root), 12, false),

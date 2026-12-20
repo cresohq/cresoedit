@@ -54,7 +54,7 @@ impl From<&portable_pty::ExitStatus> for TerminalExit {
 }
 
 /// File name of `shell` without directories or a Windows `.exe` suffix, lowercased.
-fn shell_basename(shell: &str) -> String {
+pub(crate) fn shell_basename(shell: &str) -> String {
     let name = shell.rsplit(['/', '\\']).next().unwrap_or(shell);
     let lower = name.to_ascii_lowercase();
     lower

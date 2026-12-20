@@ -41,6 +41,29 @@ const fn revoked_close() -> Message {
     }))
 }
 
+/// Longest wait for the client to answer the revoke close frame.
+const CLOSE_HANDSHAKE_WAIT: Duration = Duration::from_millis(500);
+
+/// Sends the revoke close frame and reads until the client answers it. Dropping a socket with
+/// unread client data makes Windows reset the connection, and the client loses the close code.
+async fn close_revoked<T, R>(ws_tx: &mut T, ws_rx: &mut R)
+where
+    T: SinkExt<Message> + Unpin,
+    R: StreamExt<Item = Result<Message, axum::Error>> + Unpin,
+{
+    if ws_tx.send(revoked_close()).await.is_err() {
+        return;
+    }
+    let answered = async {
+        while let Some(Ok(message)) = ws_rx.next().await {
+            if matches!(message, Message::Close(_)) {
+                break;
+            }
+        }
+    };
+    let _ = tokio::time::timeout(CLOSE_HANDSHAKE_WAIT, answered).await;
+}
+
 /// Runs an authenticated bidirectional WebSocket session until close, error, server shutdown,
 /// or until the device is revoked.
 pub(crate) async fn run_ws_session(
@@ -59,7 +82,7 @@ pub(crate) async fn run_ws_session(
     // Subscribed before the check below, so a revoke during the handshake cannot be missed.
     let mut revoked_rx = bridge.subscribe_revocations();
     if !bridge.is_device_paired(&device.id) {
-        let _ = ws_tx.send(revoked_close()).await;
+        close_revoked(&mut ws_tx, &mut ws_rx).await;
         return;
     }
     let mut events_rx = bridge.subscribe_events();
@@ -90,7 +113,7 @@ pub(crate) async fn run_ws_session(
             changed = revoked_rx.changed() => {
                 if changed.is_err() || !bridge.is_device_paired(&device.id) {
                     debug!(device_id = %device.id, "Closing Remote WebSocket of a revoked device");
-                    let _ = ws_tx.send(revoked_close()).await;
+                    close_revoked(&mut ws_tx, &mut ws_rx).await;
                     break;
                 }
             }

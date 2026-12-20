@@ -308,17 +308,14 @@ fn needs_repair(error: &io::Error, program: &Path) -> bool {
     let Ok(metadata) = fs::metadata(program) else {
         return true;
     };
-    if !metadata.is_file() {
-        return true;
-    }
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt as _;
-        metadata.permissions().mode() & 0o100 == 0
+        !metadata.is_file() || metadata.permissions().mode() & 0o100 == 0
     }
     #[cfg(not(unix))]
     {
-        false
+        !metadata.is_file()
     }
 }
 
@@ -343,7 +340,9 @@ fn prepare_directory(directory: &Path) -> io::Result<()> {
     if let Some(parent) = directory.parent() {
         fs::create_dir_all(parent)?;
     }
-    let mut builder = fs::DirBuilder::new();
+    let builder = fs::DirBuilder::new();
+    #[cfg(unix)]
+    let mut builder = builder;
     #[cfg(unix)]
     {
         use std::os::unix::fs::DirBuilderExt as _;

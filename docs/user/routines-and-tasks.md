@@ -53,3 +53,9 @@ Environments switch named sets of environment variables per project, such as Sta
 ## Terminal
 
 The integrated terminal (`⌘Y`, `Ctrl+J` on Linux) has tabs, find (`⌘F`, `Ctrl+Shift+F` on Linux), and follows the theme. Choose the shell, font size, and scrollback under **Settings → Terminal** (see the `settings` topic). In SSH projects, terminals and tasks run on the remote host.
+
+### Windows terminals and tasks
+
+Press Ctrl+J for the terminal or Ctrl+Alt+R for the task picker. Under **Settings → Terminal → Shell**, choose the executable for Command Prompt (CMD) or PowerShell. The selection applies to new terminals and task launches. Leave it empty to keep the default (COMSPEC, otherwise cmd.exe; a SHELL variable set by Git Bash is ignored). Existing tabs keep their shell.
+
+Write task commands in the selected shell’s syntax. For example, use `echo %PORT%` in CMD or `Write-Output $env:PORT` in PowerShell. A task’s working directory is relative to the project root. For a network share, use PowerShell or a mapped drive. CMD cannot use a UNC working directory.

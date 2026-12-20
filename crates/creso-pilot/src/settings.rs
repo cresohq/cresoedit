@@ -321,6 +321,10 @@ impl PilotSettings {
     ) -> Vec<(String, String)> {
         let mut out = self.run_env_for_slot(project, slot);
         if self.checks_one_at_a_time && !out.iter().any(|(key, _)| key == crate::GATE_ENV_VAR) {
+            #[cfg(windows)]
+            if let Ok(exe) = std::env::current_exe() {
+                out.push(("CRESO_PILOT_EXE".into(), exe.to_string_lossy().into_owned()));
+            }
             out.push((
                 crate::GATE_ENV_VAR.to_owned(),
                 gate_script.to_string_lossy().into_owned(),
@@ -341,6 +345,12 @@ impl PilotSettings {
         reason = "`{project}` and `{slot}` are settings placeholders, not format arguments"
     )]
     pub fn run_env_for_slot(&self, project: &str, slot: u8) -> Vec<(String, String)> {
+        // Git and the project picker can return verbatim Windows paths. Template
+        // suffixes use forward slashes, which verbatim paths do not interpret.
+        #[cfg(windows)]
+        let project = dunce::simplified(std::path::Path::new(project))
+            .to_str()
+            .unwrap_or(project);
         let slot = slot.to_string();
         let mut out: Vec<(String, String)> = self
             .env

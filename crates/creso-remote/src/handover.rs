@@ -283,7 +283,7 @@ impl Standby {
                     match stream.try_lock_shared() {
                         Ok(()) => break,
                         Err(TryLockError::WouldBlock) => {
-                            thread::park_timeout(UNWATCHED_RETRY_DELAY)
+                            thread::park_timeout(UNWATCHED_RETRY_DELAY);
                         }
                         Err(TryLockError::Error(err)) => {
                             warn!(?err, "Remote Companion: retrying claim after wait error");

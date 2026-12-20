@@ -34,6 +34,7 @@ fn lossy(bytes: &[u8]) -> String {
 fn repository() -> Result<(TempDir, GitRepo), Box<dyn Error>> {
     let dir = tempdir()?;
     git(dir.path(), &["init", "-b", "main"])?;
+    git(dir.path(), &["config", "core.autocrlf", "false"])?;
     let repo = GitRepo::discover(dir.path())?;
     repo.set_local_identity("Creso Test", "test@cresoedit.dev")?;
     git(repo.root(), &["config", "commit.gpgsign", "false"])?;
@@ -133,25 +134,25 @@ fn sync_preserves_local_files_and_does_not_push_after_a_failed_merge() -> Result
 fn discard_uses_the_index_and_treats_paths_literally() -> Result<(), Box<dyn Error>> {
     let (_dir, repo) = repository()?;
     let root = repo.root();
-    for path in ["one*.txt", "one-other.txt"] {
+    for path in ["one[ab].txt", "onea.txt"] {
         fs::write(root.join(path), "base\n")?;
     }
     repo.stage_all()?;
     commit(&repo, "base")?;
-    fs::write(root.join("one*.txt"), "staged\n")?;
-    fs::write(root.join("one-other.txt"), "unrelated edit\n")?;
-    repo.stage_file("one*.txt")?;
+    fs::write(root.join("one[ab].txt"), "staged\n")?;
+    fs::write(root.join("onea.txt"), "unrelated edit\n")?;
+    repo.stage_file("one[ab].txt")?;
     assert_eq!(repo.status()?.staged.len(), 1);
-    fs::write(root.join("one*.txt"), "unstaged\n")?;
-    repo.discard_file("one*.txt", true)?;
-    assert_eq!(fs::read_to_string(root.join("one*.txt"))?, "unstaged\n");
-    repo.discard_file("one*.txt", false)?;
-    assert_eq!(fs::read_to_string(root.join("one*.txt"))?, "staged\n");
+    fs::write(root.join("one[ab].txt"), "unstaged\n")?;
+    repo.discard_file("one[ab].txt", true)?;
+    assert_eq!(fs::read_to_string(root.join("one[ab].txt"))?, "unstaged\n");
+    repo.discard_file("one[ab].txt", false)?;
+    assert_eq!(fs::read_to_string(root.join("one[ab].txt"))?, "staged\n");
     assert_eq!(
-        fs::read_to_string(root.join("one-other.txt"))?,
+        fs::read_to_string(root.join("onea.txt"))?,
         "unrelated edit\n"
     );
-    assert_eq!(git(root, &["show", ":one*.txt"])?, "staged");
+    assert_eq!(git(root, &["show", ":one[ab].txt"])?, "staged");
     assert!(repo.discard_file(".", true).is_err());
     assert!(repo.discard_file("../outside.txt", true).is_err());
     Ok(())
@@ -173,6 +174,9 @@ fn discarding_a_symlink_removes_only_the_link() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+#[cfg(windows)]
+const LITERAL_PATHS: [&str; 3] = ["[id].txt", "a[bc].txt", "[di].txt"];
+#[cfg(not(windows))]
 const LITERAL_PATHS: [&str; 3] = ["[id].txt", "a*.txt", ":(literal)i.txt"];
 const NEIGHBORS: [&str; 3] = ["i.txt", "d.txt", "ab.txt"];
 const FILE_COUNT: usize = LITERAL_PATHS.len() + NEIGHBORS.len();
@@ -267,19 +271,16 @@ fn conflict_side_checkout_treats_paths_literally() -> Result<(), Box<dyn Error>>
         .map(|path| fs::read(root.join(path)))
         .into_iter()
         .collect::<Result<Vec<_>, _>>()?;
-    repo.checkout_ours("[id].txt")?;
-    repo.checkout_theirs("a*.txt")?;
-    repo.checkout_theirs(":(literal)i.txt")?;
-
-    assert_eq!(
-        fs::read_to_string(root.join("[id].txt"))?,
-        "ours [id].txt\n"
-    );
-    assert_eq!(fs::read_to_string(root.join("a*.txt"))?, "theirs a*.txt\n");
-    assert_eq!(
-        fs::read_to_string(root.join(":(literal)i.txt"))?,
-        "theirs :(literal)i.txt\n"
-    );
+    let [ours, first, second] = LITERAL_PATHS;
+    repo.checkout_ours(ours)?;
+    repo.checkout_theirs(first)?;
+    repo.checkout_theirs(second)?;
+    for (path, side) in [(ours, "ours"), (first, "theirs"), (second, "theirs")] {
+        assert_eq!(
+            fs::read_to_string(root.join(path))?,
+            format!("{side} {path}\n")
+        );
+    }
     let conflicted = repo.status()?.conflicted;
     assert_eq!(conflicted.len(), NEIGHBORS.len());
     for (path, original) in NEIGHBORS.into_iter().zip(neighbor_contents) {
@@ -533,7 +534,7 @@ fn unstaging_multi_selection_handles_literal_renames_and_keeps_copies_distinct()
     repo.stage_all()?;
     commit(&repo, "base")?;
 
-    git(root, &["mv", "[old].txt", "new *.txt"])?;
+    git(root, &["mv", "[old].txt", "new [ab].txt"])?;
     fs::write(root.join("copy.txt"), "copy1\ncopy2\ncopy3\ncopy4\ncopy5\n")?;
     fs::write(
         root.join("src.txt"),
@@ -548,7 +549,7 @@ fn unstaging_multi_selection_handles_literal_renames_and_keeps_copies_distinct()
 
     let summary = repo.status()?;
     assert!(summary.staged.iter().any(|entry| {
-        entry.path == "new *.txt"
+        entry.path == "new [ab].txt"
             && entry.kind == FileChangeKind::Renamed
             && entry.original_path.as_deref() == Some("[old].txt")
     }));
@@ -559,10 +560,10 @@ fn unstaging_multi_selection_handles_literal_renames_and_keeps_copies_distinct()
     }));
 
     // Multi-select the copy, the rename, and `other.txt`; leave `src.txt` and `keep.txt` staged.
-    let restore_paths = summary.unstage_paths_for(&["copy.txt", "new *.txt", "other.txt"]);
+    let restore_paths = summary.unstage_paths_for(&["copy.txt", "new [ab].txt", "other.txt"]);
     assert_eq!(
         restore_paths,
-        ["copy.txt", "new *.txt", "[old].txt", "other.txt"]
+        ["copy.txt", "new [ab].txt", "[old].txt", "other.txt"]
     );
     repo.unstage_paths(&restore_paths)?;
 
@@ -573,7 +574,7 @@ fn unstaging_multi_selection_handles_literal_renames_and_keeps_copies_distinct()
         "neighbor must stay intact\n"
     );
     assert_eq!(
-        fs::read_to_string(root.join("new *.txt"))?,
+        fs::read_to_string(root.join("new [ab].txt"))?,
         "alpha\nbeta\ngamma\ndelta\n"
     );
     assert_eq!(
@@ -595,7 +596,7 @@ fn unstaging_multi_selection_handles_literal_renames_and_keeps_copies_distinct()
         after
             .untracked
             .iter()
-            .any(|entry| entry.path == "new *.txt" && entry.kind == FileChangeKind::Untracked)
+            .any(|entry| entry.path == "new [ab].txt" && entry.kind == FileChangeKind::Untracked)
     );
     assert!(
         after
@@ -612,13 +613,13 @@ fn unstage_paths_handles_unborn_repo_and_does_not_rm_cached_when_head_exists()
     let (_dir, repo) = repository()?;
     let root = repo.root();
     fs::write(root.join("a.txt"), "first\n")?;
-    fs::write(root.join("b*.txt"), "second\n")?;
+    fs::write(root.join("b[xy].txt"), "second\n")?;
     repo.stage_all()?;
 
-    repo.unstage_paths(&["a.txt", "b*.txt"])?;
+    repo.unstage_paths(&["a.txt", "b[xy].txt"])?;
     assert_eq!(repo.status()?.staged, []);
     assert_eq!(fs::read_to_string(root.join("a.txt"))?, "first\n");
-    assert_eq!(fs::read_to_string(root.join("b*.txt"))?, "second\n");
+    assert_eq!(fs::read_to_string(root.join("b[xy].txt"))?, "second\n");
 
     repo.stage_all()?;
     commit(&repo, "initial")?;

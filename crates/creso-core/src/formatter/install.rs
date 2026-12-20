@@ -258,6 +258,7 @@ fn run_installer(
         .env("HOMEBREW_NO_ENV_HINTS", "1")
         .env("NONINTERACTIVE", "1");
     crate::search_path::apply(&mut command);
+    #[cfg(unix)]
     process::own_group(&mut command);
     if let Some(directory) = directory.filter(|directory| directory.is_dir()) {
         command.current_dir(directory);

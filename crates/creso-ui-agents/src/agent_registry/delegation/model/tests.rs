@@ -344,7 +344,10 @@ fn child_result_reads_answer_and_changed_files() {
     ];
     let (answer, files) = child_result(&messages, Path::new("/repo"));
     assert_eq!(answer.as_deref(), Some("Fixed it."));
-    assert_eq!(files, vec![String::from("src/lib.rs")]);
+    assert_eq!(
+        files,
+        vec![format!("src{}lib.rs", std::path::MAIN_SEPARATOR)]
+    );
     assert_eq!(child_result(&[], Path::new("/repo")), (None, Vec::new()));
 }
 

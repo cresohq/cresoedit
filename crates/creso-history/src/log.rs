@@ -153,6 +153,7 @@ mod tests {
         file.write_all(b"{\"k\":\"version\",\"id\":")?;
         assert_eq!(load(&path)?, vec![version.clone(), end]);
 
+        drop(file); // Compaction closes the append handle before replacement.
         rewrite(&path, std::slice::from_ref(&version))?;
         assert_eq!(load(&path)?, vec![version]);
         Ok(())

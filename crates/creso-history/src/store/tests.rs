@@ -22,7 +22,7 @@ fn turn(chat: &str) -> TurnRef {
 }
 
 struct Project {
-    _root_dir: tempfile::TempDir,
+    root_dir: tempfile::TempDir,
     data_dir: tempfile::TempDir,
     root: PathBuf,
     store: HistoryStore,
@@ -35,7 +35,7 @@ impl Project {
         let root = root_dir.path().canonicalize()?;
         let store = HistoryStore::new(&root, data_dir.path(), HistoryLimits::default());
         Ok(Self {
-            _root_dir: root_dir,
+            root_dir,
             data_dir,
             root,
             store,
@@ -43,7 +43,8 @@ impl Project {
     }
 
     fn path(&self, key: &str) -> PathBuf {
-        self.root.join(key)
+        self.root
+            .join(key.replace('/', std::path::MAIN_SEPARATOR_STR))
     }
 
     /// Writes a file as `writer` would and reports it like the file watcher.
@@ -218,6 +219,7 @@ impl Project {
 fn git_projects_use_head_for_files_first_changed_by_an_agent() -> TestResult {
     let p = Project::new()?;
     git(&p.root, &["init", "-q"])?;
+    git(&p.root, &["config", "core.autocrlf", "false"])?;
     fs::write(p.path(".gitignore"), "*.log\n")?;
     fs::write(p.path("a.txt"), BASE)?;
     git(&p.root, &["add", "."])?;
@@ -247,7 +249,11 @@ fn undo_leaves_untracked_nested_repository_files_in_place() -> TestResult {
 
 #[test]
 fn ignored_nested_repository_contents_have_unknown_baselines() -> TestResult {
-    let key = "libs/dep/config\tfile.txt";
+    let key = if cfg!(windows) {
+        "libs/dep/config file.txt"
+    } else {
+        "libs/dep/config\tfile.txt"
+    };
     let p = project_with_nested_repo(key)?;
     fs::write(p.path(".git/info/exclude"), "libs/dep/\n")?;
     let baseline = GitBaseline::capture(&p.root).ok_or("missing Git baseline")?;
@@ -279,7 +285,11 @@ fn undo_leaves_files_in_submodules_hidden_from_status_in_place() -> TestResult {
     git(&source.root, &["commit", "-q", "-m", "init"])?;
 
     git(&p.root, &["init", "-q"])?;
-    let source_path = source.root.to_str().ok_or("invalid fixture path")?;
+    let source_path = source
+        .root_dir
+        .path()
+        .to_str()
+        .ok_or("invalid fixture path")?;
     git(
         &p.root,
         &[
@@ -454,9 +464,10 @@ fn limits_changed_while_closed_apply_on_the_next_load() -> TestResult {
         max_total_bytes: 0,
         ..HistoryLimits::default()
     };
+    drop(p.store);
     let reopened = HistoryStore::new(&p.root, p.data_dir.path(), HistoryLimits::default());
     assert!(reopened.apply_limits(tiny)?);
-    assert_eq!(reopened.timeline(&p.path("a.txt"), 10)?.len(), 0);
+    assert_eq!(reopened.timeline(&p.root.join("a.txt"), 10)?.len(), 0);
     Ok(())
 }
 

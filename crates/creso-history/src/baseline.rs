@@ -184,6 +184,7 @@ pub(crate) mod tests {
         let dir = tempfile::tempdir()?;
         let root = dir.path();
         git(root, &["init", "-q"])?;
+        git(root, &["config", "core.autocrlf", "false"])?;
         fs::create_dir(root.join("app"))?;
         fs::write(root.join(".gitignore"), "*.log\n")?;
         fs::write(root.join("app/clean.txt"), "clean\n")?;

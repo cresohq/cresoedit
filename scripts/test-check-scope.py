@@ -43,6 +43,18 @@ class ScopeTests(unittest.TestCase):
     def scope(self, *files):
         return check_scope.scope(list(files), METADATA)
 
+    def test_windows_cargo_paths_match_git_paths(self):
+        metadata = {
+            "workspace_root": r"C:\Pilot project",
+            "packages": [{
+                "name": "creso-pilot",
+                "manifest_path": r"C:\Pilot project\crates\creso-pilot\Cargo.toml",
+                "dependencies": [],
+            }],
+        }
+        result = check_scope.scope(["crates/creso-pilot/src/queue.rs"], metadata)
+        self.assertEqual(result["PACKAGES"], "creso-pilot")
+
     def test_leaf_change_checks_only_it_and_its_dependents(self):
         result = self.scope("crates/creso-ui/src/lib.rs")
         self.assertEqual(result["PACKAGES"], "creso-app creso-ui")

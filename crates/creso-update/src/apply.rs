@@ -146,7 +146,7 @@ fn reset_dir(dir: &Path) -> io::Result<()> {
 /// Makes the verified download `partial` the `AppImage` at `image`. The running app keeps the
 /// old file open until it exits.
 #[cfg(windows)]
-fn install_appimage(_: &Path, _: &Path) -> Result<(), UpdateError> {
+const fn install_appimage(_: &Path, _: &Path) -> Result<(), UpdateError> {
     Err(UpdateError::NoPackage)
 }
 

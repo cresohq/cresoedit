@@ -2,6 +2,12 @@
 
 CresoEdit has a Git panel for everyday Git work and, through the GitHub CLI (`gh`), views for pull requests and GitHub Actions. Git runs in the background with the `git` installed on your computer. Shortcuts are the macOS ones; on Linux use Ctrl in place of `⌘`.
 
+## Windows debug builds
+
+The GitHub Stars extension also looks for `git.exe` and `gh.exe` on PATH. Install Git for Windows and put `git.exe` on PATH. For GitHub views, put `gh.exe` on PATH or set `GH_BIN` to its full path. Restart CresoEdit after changing PATH. GitHub commands run without interactive prompts. If signed out, sign in with the GitHub CLI in a terminal.
+
+The Windows gutter ignores LF versus CRLF differences when comparing the editor with HEAD. This leaves your Git line-ending settings unchanged. For case-only renames, use `git mv -f Old.txt old.txt` after checking the destination. If another program locks a file, close it before retrying a discard.
+
 ## The Git panel
 
 Open it with `⌘⇧G` or the Git tab of the sidebar.

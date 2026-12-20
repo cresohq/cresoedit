@@ -2057,7 +2057,7 @@ dependencies = [
 
 [[package]]
 name = "creso-github-stars"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "creso-extension-api",
  "serde",
@@ -2103,7 +2103,7 @@ dependencies = [
 
 [[package]]
 name = "creso-image-editor"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "creso-extension-api",
  "creso-extensions",
@@ -2144,7 +2144,7 @@ dependencies = [
 
 [[package]]
 name = "creso-pdf-viewer"
-version = "2.0.3"
+version = "2.0.4"
 dependencies = [
  "creso-extension-api",
  "pdfium-render",
@@ -2162,6 +2162,7 @@ dependencies = [
  "creso-agents",
  "creso-core",
  "creso-github",
+ "dunce",
  "jiff 1.0.3",
  "proptest",
  "serde",
@@ -2270,8 +2271,10 @@ version = "3.6.0"
 dependencies = [
  "creso-core",
  "creso-ssh",
+ "dunce",
  "portable-pty",
  "proptest",
+ "tempfile",
  "thiserror 2.0.21",
  "tracing",
  "vt100",

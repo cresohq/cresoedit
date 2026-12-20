@@ -9,9 +9,9 @@ use super::{DiskText, check_protected, checked_path, read_text, relative_key, wr
 
 #[test]
 fn normalizes_keys_inside_the_project_only() {
-    let root = Path::new("/repo");
+    let root = Path::new(if cfg!(windows) { "C:/repo" } else { "/repo" });
     assert_eq!(
-        relative_key(&[root], Path::new("/repo/src/a.rs")).as_deref(),
+        relative_key(&[root], &root.join("src/a.rs")).as_deref(),
         Some("src/a.rs")
     );
     assert_eq!(
@@ -20,7 +20,7 @@ fn normalizes_keys_inside_the_project_only() {
     );
     assert_eq!(relative_key(&[root], Path::new("/other/a.rs")), None);
     assert_eq!(relative_key(&[root], Path::new("../a.rs")), None);
-    assert_eq!(relative_key(&[root], Path::new("/repo")), None);
+    assert_eq!(relative_key(&[root], root), None);
 }
 
 #[test]

@@ -55,8 +55,17 @@ fn same_entry(a: &Path, b: &Path) -> bool {
     }
 }
 
-#[cfg(not(unix))]
-fn same_entry(_a: &Path, _b: &Path) -> bool {
+#[cfg(windows)]
+fn same_entry(a: &Path, b: &Path) -> bool {
+    // Reject reparse points before comparing the resolved on-disk spelling.
+    use std::os::windows::fs::MetadataExt as _;
+    [a, b].iter().all(|path| {
+        fs::symlink_metadata(path).is_ok_and(|meta| meta.file_attributes() & 0x400 == 0)
+    }) && matches!((a.canonicalize(), b.canonicalize()), (Ok(old), Ok(new)) if old == new)
+}
+
+#[cfg(not(any(unix, windows)))]
+const fn same_entry(_a: &Path, _b: &Path) -> bool {
     false
 }
 

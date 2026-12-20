@@ -17,5 +17,9 @@ thiserror.workspace = true
 tracing.workspace = true
 vt100.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+dunce = "1"
+
 [dev-dependencies]
+tempfile.workspace = true
 proptest.workspace = true

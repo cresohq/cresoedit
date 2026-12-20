@@ -15,7 +15,7 @@ mod github_release;
 mod github_stars_tests;
 #[cfg(all(test, unix))]
 mod hex_tests;
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod image_editor_tests;
 #[cfg(all(test, unix))]
 mod joplin_tests;
@@ -28,7 +28,7 @@ mod pending;
 pub mod settings;
 #[cfg(all(test, unix))]
 mod tables_tests;
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests;
 mod themes;
 #[cfg(test)]

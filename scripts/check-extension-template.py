@@ -89,7 +89,7 @@ def build_template():
         sdk = ROOT / "crates" / "creso-extension-api"
         patched = re.sub(
             r'creso-extension-api\s*=\s*\{[^}]*\}',
-            f'creso-extension-api = {{ path = "{sdk}" }}',
+            lambda _: f'creso-extension-api = {{ path = "{sdk.as_posix()}" }}',
             text,
         )
         if patched == text:
@@ -98,12 +98,14 @@ def build_template():
         env = {**os.environ, "CARGO_TARGET_DIR": str(target)}
         project = scratch / "project"
         name = tomllib.loads(patched)["package"]["name"]
+        if os.name == "nt":
+            name += ".exe"
         build = subprocess.run(["cargo", "build"], cwd=project, env=env)
         if build.returncode != 0:
             return ["the template does not build against the SDK in this checkout"]
         pack = subprocess.run(
             [
-                sys.executable, "-I", str(ROOT / "scripts" / "package-addon.py"),
+                sys.executable, "-X", "utf8", "-I", str(ROOT / "scripts" / "package-addon.py"),
                 "extension.toml", str(scratch / "packages"),
                 "--native", str(target / "debug" / name),
             ],

@@ -1,4 +1,5 @@
 use std::error::Error;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
@@ -21,6 +22,14 @@ fn take_turn() -> std::sync::MutexGuard<'static, ()> {
 }
 
 /// Writes an executable shell script.
+#[cfg(windows)]
+fn script(dir: &Path, name: &str, body: &str) -> Result<PathBuf, Box<dyn Error>> {
+    let path = dir.join(format!("{name}.cmd"));
+    std::fs::write(&path, format!("@echo off\r\n{body}\r\n"))?;
+    Ok(path)
+}
+
+#[cfg(unix)]
 fn script(dir: &Path, name: &str, body: &str) -> Result<PathBuf, Box<dyn Error>> {
     let path = dir.join(name);
     std::fs::write(&path, format!("#!/bin/sh\n{body}\n"))?;
@@ -74,11 +83,14 @@ fn shows_the_count_of_the_projects_github_repository() -> Result<(), Box<dyn Err
     let git = script(
         dir.path(),
         "git",
-        "echo 'remote.origin.url git@github.com:cresohq/cresoedit.git'",
+        "echo remote.origin.url git@github.com:cresohq/cresoedit.git",
     )?;
     let gh = script(
         dir.path(),
         "gh",
+        #[cfg(windows)]
+        "if \"%1 %2 %3 %4\"==\"api --hostname github.com repos/cresohq/cresoedit\" echo 1234",
+        #[cfg(unix)]
         "[ \"$1 $2 $3 $4\" = \"api --hostname github.com repos/cresohq/cresoedit\" ] && echo 1234",
     )?;
     let (stars, refreshed) = started(Tools {
@@ -110,7 +122,7 @@ fn stays_hidden_outside_github_and_explains_a_missing_gh() -> Result<(), Box<dyn
     let gitlab = script(
         dir.path(),
         "git",
-        "echo 'remote.origin.url git@gitlab.com:o/r.git'",
+        "echo remote.origin.url git@gitlab.com:o/r.git",
     )?;
     let (stars, refreshed) = started(Tools {
         gh: None,
@@ -124,7 +136,7 @@ fn stays_hidden_outside_github_and_explains_a_missing_gh() -> Result<(), Box<dyn
     let github = script(
         dir.path(),
         "git2",
-        "echo 'remote.upstream.url https://github.com/o/r'",
+        "echo remote.upstream.url https://github.com/o/r",
     )?;
     let (stars, refreshed) = started(Tools {
         gh: None,
@@ -151,7 +163,7 @@ fn a_new_project_drops_the_old_badge_at_once() -> Result<(), Box<dyn Error>> {
     let git = script(
         dir.path(),
         "git",
-        "echo 'remote.origin.url https://github.com/o/r'",
+        "echo remote.origin.url https://github.com/o/r",
     )?;
     let gh = script(dir.path(), "gh", "echo 7")?;
     let (stars, refreshed) = started(Tools {

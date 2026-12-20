@@ -23,9 +23,16 @@ pub const GATE_CLI_ARG: &str = "--pilot-gate";
 /// for itself.
 const HELD_ENV_VAR: &str = "CRESO_PILOT_GATE_HELD";
 const LOCK_FILE_NAME: &str = "checks.lock";
+#[cfg(windows)]
+const SCRIPT_NAME: &str = "creso-pilot-gate.cmd";
+#[cfg(not(windows))]
 const SCRIPT_NAME: &str = "creso-pilot-gate";
 
 /// Note added to a run's first prompt while the gate is on.
+#[cfg(windows)]
+pub const GATE_NOTE: &str = r#"Shared computer: run project-wide checks through the checks gate. In PowerShell use `& $env:CRESO_PILOT_GATE cargo test --workspace`. In cmd use `"%CRESO_PILOT_GATE%" cargo test --workspace`. For shell scripts pass the shell explicitly, for example `& $env:CRESO_PILOT_GATE bash ./scripts/check.sh`. Wait for the gate even if another run takes many minutes. It forwards output and exit status."#;
+/// Note added to a run's first prompt while the gate is on.
+#[cfg(not(windows))]
 pub const GATE_NOTE: &str = r#"Shared computer: other Creso Pilot runs work on this machine at the same time. Run every command that builds or tests the whole project (the full checks, quick checks, test suites, release builds) through the checks gate: `"$CRESO_PILOT_GATE" <command>`, for example `"$CRESO_PILOT_GATE" ./scripts/check.sh`. It waits until no other run is checking, then runs the command with its normal output and exit code. Waiting can take many minutes: start it in the background if your shell tool has a time limit, and wait for it. Short commands (git, formatters, a single test) run directly."#;
 
 /// Why the gate could not run a command.
@@ -63,11 +70,23 @@ pub fn script_path(pilot_dir: &Path) -> PathBuf {
 }
 
 /// Quotes `text` for a POSIX shell.
+#[cfg(not(windows))]
 fn sh_quote(text: &str) -> String {
     format!("'{}'", text.replace('\'', r"'\''"))
 }
 
 /// The gate script: starts `exe` as the gate with `lock` and passes on every argument.
+#[cfg(windows)]
+pub fn script_text(_exe: &Path, _lock: &Path) -> String {
+    // Keep the batch file ASCII even when the executable and profile paths are
+    // Unicode. cmd expands the environment and script directory at invocation.
+    format!(
+        "@echo off\r\nsetlocal DisableDelayedExpansion\r\n\"%CRESO_PILOT_EXE%\" {GATE_CLI_ARG} \"%~dp0{LOCK_FILE_NAME}\" -- %*\r\nexit /b %errorlevel%\r\n"
+    )
+}
+
+/// Quotes the binary and lock paths for a POSIX shell.
+#[cfg(not(windows))]
 pub fn script_text(exe: &Path, lock: &Path) -> String {
     format!(
         "#!/bin/sh\n# Written by CresoEdit: runs a command once no other Creso Pilot run is checking.\nexec {} {GATE_CLI_ARG} {} -- \"$@\"\n",
@@ -96,7 +115,7 @@ pub fn install_script(pilot_dir: &Path, exe: &Path) -> io::Result<PathBuf> {
         file.as_file()
             .set_permissions(fs::Permissions::from_mode(0o755))?;
     }
-    file.persist(&path).map_err(|err| err.error)?;
+    creso_core::sharing::persist(file, &path)?;
     Ok(path)
 }
 

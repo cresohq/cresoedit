@@ -41,6 +41,7 @@ pub(crate) fn spawn_retrying_busy(command: &mut Command) -> io::Result<Child> {
 }
 
 /// Longest pause between two checks while waiting for an exit.
+#[cfg(unix)]
 const POLL_MAX: Duration = Duration::from_millis(8);
 
 /// Waits up to `timeout` for `child` to exit on its own. When it does, kills the helpers it

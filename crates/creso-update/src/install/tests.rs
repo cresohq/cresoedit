@@ -45,7 +45,11 @@ fn the_marker_next_to_the_binary_names_the_package() -> Result<(), Box<dyn Error
     let payload = dir.path().join("lib/cresoedit");
     fs::create_dir_all(&payload)?;
     let exe = payload.join("cresoedit");
-    let image = Path::new("/home/u/Apps/CresoEdit.AppImage");
+    let image = Path::new(if cfg!(windows) {
+        "C:/Apps/CresoEdit.AppImage"
+    } else {
+        "/home/u/Apps/CresoEdit.AppImage"
+    });
 
     // A plain build has no marker.
     assert_eq!(Installation::detect(&exe, Some(image)), None);

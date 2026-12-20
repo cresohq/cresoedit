@@ -17,6 +17,13 @@ announcement start with these bullets.
 
 ### Fixes
 
+- Creso Pilot recognizes Windows issues, checks one slot at a time on Windows, and retries settings saves when another run is replacing the file.
+- GitHub Stars can find Git and GitHub CLI executables on Windows.
+- On Windows, saving an edited image or PDF in place no longer fails with "Access is denied".
+- On Windows, Go to Definition jumps to its target instead of doing nothing.
+- On Windows, a phone whose Remote Companion pairing was revoked reliably shows the pairing screen instead of sometimes losing the connection without notice.
+- On Windows, terminals open in the project folder and tasks use the selected shell, including Command Prompt and PowerShell. Without a selection they use Command Prompt, also when CresoEdit was started from Git Bash.
+- On Windows, CresoEdit finds `gh.exe` on PATH and Git gutter marks ignore differences between LF and CRLF line endings.
 - Confirming **Install** for an agent CLI no longer crashes CresoEdit.
 - Claude Code chats no longer ask before CresoEdit's own read-only tools (such as `list_active_agents` or `get_editor_state`), and when an agent asks for several tools at once, each prompt is shown in turn instead of later ones hiding earlier ones, which left those tool calls stuck at "Queued".
 - On Windows, agent settings saved by two windows at once no longer fail with "Access is denied", and a window reading them at that moment no longer resets your agent profiles to the defaults.

@@ -35,6 +35,7 @@ fn rejects_missing_separator_or_command() {
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn script_quotes_paths_with_spaces_and_quotes() {
     let text = script_text(
@@ -66,6 +67,15 @@ fn install_writes_an_executable_script_once() -> Result<(), Box<dyn Error>> {
     install_script(&pilot, Path::new("/bin/cresoedit"))?;
     assert_eq!(fs::metadata(&path)?.modified()?, modified);
     install_script(&pilot, Path::new("/opt/cresoedit"))?;
+    #[cfg(windows)]
+    {
+        assert!(path.ends_with("creso-pilot-gate.cmd"));
+        assert!(
+            fs::read_to_string(&path)?
+                .contains(r#""%CRESO_PILOT_EXE%" --pilot-gate "%~dp0checks.lock" -- %*"#)
+        );
+    }
+    #[cfg(unix)]
     assert!(fs::read_to_string(&path)?.contains("'/opt/cresoedit'"));
     Ok(())
 }
@@ -76,16 +86,26 @@ fn gate_note_only_when_on() {
     assert_eq!(with_gate_note(String::new(), true), "");
     let on = with_gate_note(String::from("Do it."), true);
     assert!(on.starts_with("Do it.\n\n"));
+    #[cfg(windows)]
+    assert!(on.contains("& $env:CRESO_PILOT_GATE"));
+    #[cfg(unix)]
     assert!(on.contains("\"$CRESO_PILOT_GATE\""));
 }
 
-#[cfg(unix)]
+fn exit_command(code: &str) -> Vec<OsString> {
+    if cfg!(windows) {
+        args(&["cmd.exe", "/D", "/C", "exit", "/b", code])
+    } else {
+        args(&["sh", "-c", &format!("exit {code}")])
+    }
+}
+
 #[test]
 fn returns_the_command_exit_code() -> Result<(), Box<dyn Error>> {
     let dir = tempfile::tempdir()?;
     let lock = dir.path().join("checks.lock");
     let mut waited = false;
-    let code = run_gated(&lock, &args(&["sh", "-c", "exit 3"]), false, |_| {
+    let code = run_gated(&lock, &exit_command("3"), false, |_| {
         waited = true;
     })?;
     assert_eq!(code, 3);
@@ -95,7 +115,6 @@ fn returns_the_command_exit_code() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-#[cfg(unix)]
 #[test]
 fn waits_while_another_holder_has_the_lock() -> Result<(), Box<dyn Error>> {
     let dir = tempfile::tempdir()?;
@@ -105,17 +124,21 @@ fn waits_while_another_holder_has_the_lock() -> Result<(), Box<dyn Error>> {
         .create(true)
         .truncate(false)
         .open(&lock)?;
-    holder.lock()?;
     fs::write(&lock, "Pilot slot 2 (/work)")?;
+    holder.lock()?;
     let (tx, rx) = mpsc::channel();
     let gated = thread::spawn(move || {
-        run_gated(&lock, &args(&["true"]), false, |who| {
+        run_gated(&lock, &exit_command("0"), false, |who| {
             let _ = tx.send(who.to_owned());
         })
     });
     assert_eq!(
         rx.recv_timeout(Duration::from_secs(30))?,
-        "Pilot slot 2 (/work)"
+        if cfg!(windows) {
+            ""
+        } else {
+            "Pilot slot 2 (/work)"
+        }
     );
     assert!(!gated.is_finished());
     drop(holder);
@@ -124,14 +147,13 @@ fn waits_while_another_holder_has_the_lock() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-#[cfg(unix)]
 #[test]
 fn held_gate_runs_without_waiting() -> Result<(), Box<dyn Error>> {
     let dir = tempfile::tempdir()?;
     let lock = dir.path().join("checks.lock");
     let holder = File::create(&lock)?;
     holder.lock()?;
-    let code = run_gated(&lock, &args(&["true"]), true, |_| {})?;
+    let code = run_gated(&lock, &exit_command("0"), true, |_| {})?;
     assert_eq!(code, 0);
     Ok(())
 }

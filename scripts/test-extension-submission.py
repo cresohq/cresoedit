@@ -206,7 +206,28 @@ class SourceTests(Workspace):
     def test_symlinks_out_of_the_checkout_are_never_read(self):
         source_tree(self.source, license_name=None)
         secret = write(self.root / "secret.pem", "PRIVATE KEY")
-        os.symlink(secret, self.source / "LICENSE")
+        try:
+            os.symlink(secret, self.source / "LICENSE")
+        except OSError as error:
+            if os.name != "nt" or error.winerror != 1314:
+                raise
+            # A directory junction exercises the same real path resolution without
+            # requiring the Windows privilege for creating file symlinks.
+            import _winapi
+
+            outside = self.root / "outside"
+            write(outside / "LICENSE", secret.read_text())
+            write(outside / "extension.toml", secret.read_text())
+            link = self.source / "linked"
+            _winapi.CreateJunction(str(outside), str(link))
+            self.assertTrue((link / "LICENSE").samefile(outside / "LICENSE"))
+            with self.assertRaisesRegex(SubmissionError, "outside the repository"):
+                submissions["validate_source"](
+                    dict(self.submission(), license_file="linked/LICENSE"), self.source
+                )
+            with self.assertRaisesRegex(SubmissionError, "outside the repository"):
+                submissions["read_manifest"](dict(self.submission(), path="linked"), self.source)
+            return
         with self.assertRaisesRegex(SubmissionError, "outside the repository"):
             submissions["validate_source"](self.submission(), self.source)
         (self.source / "extension.toml").unlink()

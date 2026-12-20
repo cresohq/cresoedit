@@ -364,26 +364,29 @@ fn stage_and_unstage_files_batch_literal_paths() -> Result<(), Box<dyn Error>> {
     let names = [
         "plain.txt",
         "with space.txt",
+        #[cfg(not(windows))]
         "star*.txt",
+        #[cfg(not(windows))]
         "q?.txt",
         "[set].txt",
+        #[cfg(not(windows))]
         ":colon.txt",
     ];
     for name in names {
         fs::write(repo.root().join(name), name)?;
     }
     // A decoy that a glob pathspec would match but a literal one must not.
-    fs::write(repo.root().join("starX.txt"), "decoy")?;
+    fs::write(repo.root().join("s.txt"), "decoy")?;
 
     repo.stage_files(&names)?;
     let mut expected: Vec<String> = names.iter().map(|n| (*n).to_owned()).collect();
     expected.sort();
     assert_eq!(staged_names(&repo)?, expected);
 
-    repo.unstage_files(&["star*.txt", "with space.txt"])?;
+    repo.unstage_files(&["[set].txt", "with space.txt"])?;
     let mut remaining: Vec<String> = names
         .iter()
-        .filter(|n| !matches!(**n, "star*.txt" | "with space.txt"))
+        .filter(|n| !matches!(**n, "[set].txt" | "with space.txt"))
         .map(|n| (*n).to_owned())
         .collect();
     remaining.sort();
@@ -419,7 +422,7 @@ fn stage_and_unstage_files_cross_the_chunk_boundary() -> Result<(), Box<dyn Erro
 #[test]
 fn unstage_files_in_unborn_repo_falls_back_to_rm_cached() -> Result<(), Box<dyn Error>> {
     let (_temp, repo) = batch_repo()?;
-    let names = ["one.txt", "two words.txt", "three*.txt"];
+    let names = ["one.txt", "two words.txt", "three[1].txt"];
     for name in names {
         fs::write(repo.root().join(name), name)?;
     }
@@ -427,7 +430,7 @@ fn unstage_files_in_unborn_repo_falls_back_to_rm_cached() -> Result<(), Box<dyn 
     let listed = lossy(&git(repo.root(), &["ls-files", "--cached"])?);
     assert_eq!(listed.lines().count(), 3);
 
-    repo.unstage_files(&["one.txt", "three*.txt"])?;
+    repo.unstage_files(&["one.txt", "three[1].txt"])?;
     let listed = lossy(&git(repo.root(), &["ls-files", "--cached"])?);
     assert_eq!(listed.lines().collect::<Vec<_>>(), ["two words.txt"]);
     for name in names {

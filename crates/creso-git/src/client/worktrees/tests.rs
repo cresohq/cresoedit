@@ -42,6 +42,7 @@ fn worktree_lifecycle_keeps_the_main_checkout_untouched() -> Result<(), Box<dyn 
         &["clone", "--quiet", remote.to_str().ok_or("path")?, "main"],
     )?;
     identity(&main)?;
+    git(&main, &["config", "core.autocrlf", "false"])?;
     fs::write(main.join("a.txt"), "one\n")?;
     git(&main, &["add", "a.txt"])?;
     git(&main, &["commit", "-qm", "init"])?;

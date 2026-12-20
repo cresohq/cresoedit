@@ -1,11 +1,15 @@
+#[cfg(unix)]
+use super::run_installer;
 use std::error::Error;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+#[cfg(unix)]
+use std::path::PathBuf;
 use std::time::Duration;
 
 use super::{
     InstallCancel, InstallError, Installer, RunningInstall, find_program_in, install_output,
-    install_spec, run_install, run_installer,
+    install_spec, run_install,
 };
 
 /// Every tool `formatter_command` can run.

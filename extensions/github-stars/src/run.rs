@@ -45,8 +45,10 @@ impl Cancel {
 /// Finds `name` in the folders of `PATH`.
 pub(crate) fn find_program(name: &str) -> Option<PathBuf> {
     let path = std::env::var_os("PATH")?;
+    let binary = format!("{name}{}", std::env::consts::EXE_SUFFIX);
     std::env::split_paths(&path)
-        .map(|dir| dir.join(name))
+        .filter(|dir| dir.is_absolute())
+        .map(|dir| dir.join(&binary))
         .find(|candidate| candidate.is_file())
 }
 
@@ -132,18 +134,23 @@ mod tests {
 
     use super::{Cancel, RunError, run};
 
+    #[cfg(windows)]
+    const SHELL: (&str, &str, &str, &str) = (
+        "cmd.exe",
+        "/C",
+        "echo nope >&2 & exit /b 3",
+        "for /L %i in (1,1,100000000) do @rem",
+    );
+    #[cfg(unix)]
+    const SHELL: (&str, &str, &str, &str) = ("/bin/sh", "-c", "echo nope >&2; exit 3", "sleep 5");
+
     #[test]
     fn returns_output_and_errors() {
-        let sh = Path::new("/bin/sh");
+        let sh = Path::new(SHELL.0);
         let long = Duration::from_secs(10);
-        let ok = run(sh, &["-c", "echo 42"], long, &Cancel::default());
+        let ok = run(sh, &[SHELL.1, "echo 42"], long, &Cancel::default());
         assert_eq!(ok.as_deref().map(str::trim), Ok("42"));
-        let failed = run(
-            sh,
-            &["-c", "echo nope >&2; exit 3"],
-            long,
-            &Cancel::default(),
-        );
+        let failed = run(sh, &[SHELL.1, SHELL.2], long, &Cancel::default());
         assert_eq!(failed, Err(RunError::Failed("nope".into())));
         let missing = run(Path::new("/nonexistent/x"), &[], long, &Cancel::default());
         assert_eq!(missing, Err(RunError::Missing));
@@ -151,17 +158,17 @@ mod tests {
 
     #[test]
     fn stops_slow_and_cancelled_commands() {
-        let sh = Path::new("/bin/sh");
+        let sh = Path::new(SHELL.0);
         let slow = run(
             sh,
-            &["-c", "sleep 5"],
+            &[SHELL.1, SHELL.3],
             Duration::from_millis(100),
             &Cancel::default(),
         );
         assert_eq!(slow, Err(RunError::Timeout));
         let cancel = Cancel::default();
         cancel.cancel();
-        let stopped = run(sh, &["-c", "sleep 5"], Duration::from_secs(10), &cancel);
+        let stopped = run(sh, &[SHELL.1, SHELL.3], Duration::from_secs(10), &cancel);
         assert_eq!(stopped, Err(RunError::Cancelled));
     }
 }

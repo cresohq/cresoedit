@@ -3,7 +3,8 @@
 #
 # Boots the workspace in headless GPUI test windows, replays typing, cursor and scroll
 # scenarios, and compares the renders per view with crates/creso-ui/perf-baseline.json
-# (perf-baseline-linux.json on Linux, which also draws the window's own title bar).
+# (perf-baseline-linux.json on Linux and perf-baseline-windows.json on Windows, which also draw
+# the window's own title bar).
 #
 #   ./scripts/perf-check.sh            compare with the baseline
 #   ./scripts/perf-check.sh --update   record the current counts as the new baseline
@@ -25,6 +26,8 @@ if [ -d "${HOME}/.cargo/bin" ]; then
 fi
 cd "$(dirname "$0")/.."
 
+. ./scripts/windows-python.sh
+
 update=0
 case "${1:-}" in
     "") ;;
@@ -44,12 +47,13 @@ if [ "${update}" -eq 1 ]; then
 fi
 
 baseline="perf-baseline.json"
-if [ "$(uname -s)" = "Linux" ]; then
-    baseline="perf-baseline-linux.json"
-fi
+case "$(uname -s)" in
+    Linux) baseline="perf-baseline-linux.json" ;;
+    MINGW* | MSYS* | CYGWIN*) baseline="perf-baseline-windows.json" ;;
+esac
 
 echo "==> Checking render counts (${baseline})"
-export CRESO_PERF_BIN="$(cargo metadata --locked --format-version=1 --no-deps | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"]+"/debug")')"
+export CRESO_PERF_BIN="$(cargo metadata --locked --format-version=1 --no-deps | python3 -c 'import json,sys; sys.stdout.write(json.load(sys.stdin)["target_directory"]+"/debug")')"
 cargo build --locked -p creso-tables -p creso-hex-editor
 cargo build --locked -p creso-extension-api --example perf_status --example todo_lint --example data_browser
 # Build the test binaries with the workspace feature set and find creso-ui's library tests.
@@ -64,8 +68,11 @@ for line in sys.stdin:
     target = message.get("target") or {}
     if (message.get("reason") == "compiler-artifact" and message.get("executable")
             and target.get("name") == "creso_ui" and "lib" in target.get("kind", [])):
-        print(message["executable"])
+        sys.stdout.write(message["executable"])
 ')"
+if [[ "$OSTYPE" == msys* || "$OSTYPE" == cygwin* ]] && [ -n "${binary}" ]; then
+    binary="$(cygpath -u "$binary")"
+fi
 if [ -z "${binary}" ] || [ ! -x "${binary}" ]; then
     echo "ERROR: creso-ui test binary not found" >&2
     exit 1
@@ -98,7 +105,7 @@ run_shard() {
     mkdir -p "${sandbox}/run"
     chmod 700 "${sandbox}/run"
     # shellcheck disable=SC2086 # one argument per scenario name
-    HOME="${sandbox}" CRESO_PERF_SANDBOX="${sandbox}" CRESO_DISABLE_QUOTA_PROBE=1 \
+    HOME="${sandbox}" CRESO_DEBUG_PROFILE="${sandbox}" CRESO_PERF_SANDBOX="${sandbox}" CRESO_DISABLE_QUOTA_PROBE=1 \
         XDG_CONFIG_HOME="${sandbox}/.config" XDG_DATA_HOME="${sandbox}/.local/share" \
         XDG_STATE_HOME="${sandbox}/.local/state" XDG_CACHE_HOME="${sandbox}/.cache" \
         XDG_RUNTIME_DIR="${sandbox}/run" \
@@ -117,7 +124,8 @@ for (( shard = 0; shard < jobs; shard++ )); do
         cat "${work}/shard-${shard}.log" >&2
     fi
 done
-passed="$(cat "${work}"/shard-*.log | grep -c '^test .* ok$' || true)"
+# Log lines can land between a test's name and its `ok`, so count the summaries instead.
+passed="$(cat "${work}"/shard-*.log | tr -d '\r' | awk '/^test result:/ { for (i = 2; i <= NF; i++) if ($i == "passed;") n += $(i - 1) } END { print n + 0 }')"
 if [ "${failed}" -ne 0 ]; then
     echo "ERROR: render-count scenarios failed (see above)" >&2
     exit 1

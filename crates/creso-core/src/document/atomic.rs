@@ -35,6 +35,7 @@ enum WriteAccess {
     /// Permissions deny writing; replacing the file is still possible.
     ReadOnly,
     /// The file is locked (immutable flag): it cannot be changed or replaced.
+    #[cfg(unix)]
     Locked,
 }
 
@@ -257,6 +258,7 @@ impl<'a> SaveTarget<'a> {
             WriteAccess::Writable
         };
         match (access, policy) {
+            #[cfg(unix)]
             (WriteAccess::Locked, _) => {
                 return Err(CoreError::Locked {
                     path: path.to_path_buf(),
@@ -321,6 +323,17 @@ fn copy_into(mut temp: File, path: &Path) -> io::Result<()> {
 /// Flushes the directory entry changes of `dir` (a rename into it) to disk.
 #[cfg(not(unix))]
 fn sync_dir(dir: &Path) -> io::Result<()> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt as _;
+        const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+        OpenOptions::new()
+            .write(true)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+            .open(dir)?
+            .sync_all()
+    }
+    #[cfg(not(windows))]
     File::open(dir)?.sync_all()
 }
 

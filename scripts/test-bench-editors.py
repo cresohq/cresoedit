@@ -5,7 +5,7 @@ import json
 import runpy
 import tempfile
 import unittest
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from subprocess import CompletedProcess
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -52,7 +52,7 @@ class LaunchTests(unittest.TestCase):
 
 class AttachTests(unittest.TestCase):
     def setUp(self):
-        self.app = Path("/Applications/Visual Studio Code.app")
+        self.app = PurePosixPath("/Applications/Visual Studio Code.app")
         self.exe = self.app / "Contents/MacOS/Code"
         self.helper = self.app / "Contents/Frameworks/crashpad"
 

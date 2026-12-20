@@ -17,7 +17,7 @@ SCRIPT = Path(__file__).resolve().parent / "try-build.sh"
 
 def write_stub(folder, name, body):
     path = folder / name
-    path.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+    path.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8", newline="\n")
     path.chmod(0o755)
 
 
@@ -29,13 +29,20 @@ class TryBuildTests(unittest.TestCase):
             stubs.mkdir()
             calls = tmp / "calls"
             write_stub(stubs, "uname", f"echo {system}")
-            write_stub(stubs, "cargo", f'echo cargo "$@" >> "{calls}"\nexit 42')
+            write_stub(stubs, "cargo", f'echo cargo "$@" >> "{calls.as_posix()}"\nexit 42')
             write_stub(stubs, "cmake", "exit 0")
+            write_stub(stubs, "git", "echo fixture")
             env = dict(os.environ)
             env["PATH"] = f"{stubs}{os.pathsep}{env.get('PATH', '')}"
             env["CARGO_TARGET_DIR"] = str(tmp / "target")
             result = subprocess.run(
-                ["bash", str(SCRIPT), "--no-pull"],
+                [
+                    "bash", "-c",
+                    'cd "$1" || exit 98; export PATH="$PWD:$PATH"; '
+                    '[[ "$(command -v cargo)" == "$PWD/cargo" ]] || exit 99; '
+                    'exec bash "$2" --no-pull',
+                    "fixture", stubs.as_posix(), SCRIPT.as_posix(),
+                ],
                 env=env,
                 capture_output=True,
                 text=True,

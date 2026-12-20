@@ -6,7 +6,7 @@
 //! is left with `SIGKILL` after a short grace period.
 
 use std::io;
-use std::process::{Child, Command, ExitStatus};
+use std::process::{Child, ExitStatus};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -52,11 +52,9 @@ pub(super) enum Ended {
 }
 
 /// Lets the installer lead its own process group (Unix), so [`wait`] can stop its helpers too.
-pub(super) fn own_group(command: &mut Command) {
-    #[cfg(unix)]
+#[cfg(unix)]
+pub(super) fn own_group(command: &mut std::process::Command) {
     std::os::unix::process::CommandExt::process_group(command, 0);
-    #[cfg(not(unix))]
-    let _ = command;
 }
 
 /// Waits for `child` to exit, stopping it (and its process group) once `timeout` passed or

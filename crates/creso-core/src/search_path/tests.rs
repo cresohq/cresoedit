@@ -6,18 +6,31 @@ use std::path::{Path, PathBuf};
 use super::{HOME_BIN_DIRS, SYSTEM_BIN_DIRS, enriched_dirs_from};
 
 fn join(dirs: &[&str]) -> Result<OsString, Box<dyn Error>> {
-    Ok(env::join_paths(dirs)?)
+    Ok(env::join_paths(paths(dirs))?)
 }
 
 fn paths(dirs: &[&str]) -> Vec<PathBuf> {
-    dirs.iter().map(PathBuf::from).collect()
+    dirs.iter()
+        .map(|path| {
+            if cfg!(windows) && path.starts_with('/') {
+                PathBuf::from(format!("C:{path}"))
+            } else {
+                PathBuf::from(path)
+            }
+        })
+        .collect()
 }
 
 #[test]
 fn user_path_entries_stay_first_and_in_order() -> Result<(), Box<dyn Error>> {
     let existing = join(&["/nix/profile/bin", "/home/me/.mise/shims", "/usr/bin"])?;
-    let dirs = enriched_dirs_from(Some(&existing), Some(Path::new("/home/me")), |dir| {
-        dir == Path::new("/home/me/.local/bin") || dir == Path::new("/opt/homebrew/bin")
+    let home = if cfg!(windows) {
+        "C:/home/me"
+    } else {
+        "/home/me"
+    };
+    let dirs = enriched_dirs_from(Some(&existing), Some(Path::new(home)), |dir| {
+        dir == Path::new(home).join(".local/bin") || dir == Path::new("/opt/homebrew/bin")
     });
     assert_eq!(
         dirs,
@@ -26,23 +39,28 @@ fn user_path_entries_stay_first_and_in_order() -> Result<(), Box<dyn Error>> {
             "/home/me/.mise/shims",
             "/usr/bin",
             "/home/me/.local/bin",
-            "/opt/homebrew/bin",
         ])
+        .into_iter()
+        .chain([PathBuf::from("/opt/homebrew/bin")])
+        .collect::<Vec<_>>()
     );
     Ok(())
 }
 
 #[test]
 fn install_folders_already_on_path_keep_the_users_position() -> Result<(), Box<dyn Error>> {
-    let existing = join(&["/usr/bin", "/opt/homebrew/bin"])?;
-    let dirs = enriched_dirs_from(Some(&existing), None, |_| true);
-    assert_eq!(dirs.first(), Some(&PathBuf::from("/usr/bin")));
-    assert_eq!(dirs.get(1), Some(&PathBuf::from("/opt/homebrew/bin")));
-    let homebrew = dirs
-        .iter()
-        .filter(|dir| *dir == Path::new("/opt/homebrew/bin"))
-        .count();
-    assert_eq!(homebrew, 1);
+    let home = if cfg!(windows) {
+        "C:/home/me"
+    } else {
+        "/home/me"
+    };
+    let install = Path::new(home).join(".cargo/bin");
+    let existing = join(&["/usr/bin", "/home/me/.cargo/bin"])?;
+    let dirs = enriched_dirs_from(Some(&existing), Some(Path::new(home)), |_| true);
+    assert_eq!(dirs.first(), paths(&["/usr/bin"]).first());
+    assert_eq!(dirs.get(1), Some(&install));
+    let count = dirs.iter().filter(|dir| **dir == install).count();
+    assert_eq!(count, 1);
     Ok(())
 }
 
@@ -75,8 +93,13 @@ fn empty_relative_and_duplicate_entries_are_dropped() -> Result<(), Box<dyn Erro
 #[test]
 fn bare_finder_path_gains_the_install_folders() -> Result<(), Box<dyn Error>> {
     let existing = join(&["/usr/bin", "/bin", "/usr/sbin", "/sbin"])?;
-    let dirs = enriched_dirs_from(Some(&existing), Some(Path::new("/Users/me")), |dir| {
-        dir == Path::new("/opt/homebrew/bin") || dir == Path::new("/Users/me/.cargo/bin")
+    let home = if cfg!(windows) {
+        "C:/Users/me"
+    } else {
+        "/Users/me"
+    };
+    let dirs = enriched_dirs_from(Some(&existing), Some(Path::new(home)), |dir| {
+        dir == Path::new("/opt/homebrew/bin") || dir == Path::new(home).join(".cargo/bin")
     });
     assert_eq!(
         dirs,
@@ -86,8 +109,10 @@ fn bare_finder_path_gains_the_install_folders() -> Result<(), Box<dyn Error>> {
             "/usr/sbin",
             "/sbin",
             "/Users/me/.cargo/bin",
-            "/opt/homebrew/bin",
         ])
+        .into_iter()
+        .chain([PathBuf::from("/opt/homebrew/bin")])
+        .collect::<Vec<_>>()
     );
     Ok(())
 }

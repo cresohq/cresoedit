@@ -247,6 +247,23 @@ fn thinking_precedence_is_issue_then_entry_then_workspace() {
     );
 }
 
+#[cfg(windows)]
+#[test]
+fn slot_target_accepts_a_verbatim_project_path() {
+    let settings = PilotSettings {
+        env: vec![EnvVar {
+            key: "CARGO_TARGET_DIR".into(),
+            value: String::from("{project}/target/pilot-{slot}"),
+        }],
+        ..PilotSettings::default()
+    };
+    for number in [1, 2] {
+        let vars = settings.run_env_for_slot(r"\\?\C:\Pilot project", number);
+        let expected = format!(r"C:\Pilot project/target/pilot-{number}");
+        assert!(vars.contains(&("CARGO_TARGET_DIR".into(), expected)));
+    }
+}
+
 #[test]
 fn gate_variable_follows_the_setting() {
     let script = std::path::Path::new("/state/pilot/creso-pilot-gate");

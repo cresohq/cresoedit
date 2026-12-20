@@ -22,6 +22,7 @@ fn git(dir: &std::path::Path, args: &[&str]) -> Result<(), Box<dyn Error>> {
 fn reads_head_blobs_and_ignored_paths() -> Result<(), Box<dyn Error>> {
     let dir = tempfile::tempdir()?;
     git(dir.path(), &["init", "-q"])?;
+    git(dir.path(), &["config", "core.autocrlf", "false"])?;
     let repo = GitRepo::discover(dir.path())?;
     assert_eq!(repo.head_oid()?, None);
 

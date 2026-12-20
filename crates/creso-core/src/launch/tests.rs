@@ -74,19 +74,35 @@ fn finder_urls_become_paths() {
     );
 }
 
+fn command_paths(urls: &[&str], expected: &[&str]) {
+    let drive = if cfg!(windows) { "C:" } else { "" };
+    let urls: Vec<_> = urls
+        .iter()
+        .map(|url| {
+            url.replace("@DRIVE@", drive)
+                .replace("@URI_DRIVE@", if cfg!(windows) { "/C:" } else { "" })
+        })
+        .collect();
+    let expected: Vec<_> = expected
+        .iter()
+        .map(|path| PathBuf::from(format!("{drive}{path}")))
+        .collect();
+    assert_eq!(LaunchRequest::from_urls(&urls).paths, expected);
+}
+
 #[test]
 fn the_command_url_is_read_like_a_command_line() {
     // `cresoedit . "a b.txt" -n -- -x ../other ""` run in `/work/dir`.
-    let url = "cresoedit://open?cwd=%2f%77%6f%72%6b%2fdir&arg=%2e&arg=a%20b.txt&arg=-n\
+    let url = "cresoedit://open?cwd=@DRIVE@%2f%77%6f%72%6b%2fdir&arg=%2e&arg=a%20b.txt&arg=-n\
                &arg=--&arg=-x&arg=..%2Fother&arg=";
-    assert_eq!(
-        from_urls(&[url]),
-        paths(&[
+    command_paths(
+        &[url],
+        &[
             "/work/dir",
             "/work/dir/a b.txt",
             "/work/dir/-x",
-            "/work/other"
-        ])
+            "/work/other",
+        ],
     );
 }
 
@@ -98,24 +114,21 @@ fn the_command_url_without_arguments_asks_for_nothing() {
 #[test]
 fn a_command_url_needs_an_absolute_folder() {
     assert_eq!(from_urls(&["cresoedit://open?arg=a.txt"]), paths(&[]));
-    assert_eq!(
-        from_urls(&["cresoedit://open?cwd=work&arg=a.txt"]),
-        paths(&[])
-    );
-    assert_eq!(
-        from_urls(&["cresoedit://open?cwd=/w&arg=a.txt&unknown=1"]),
-        paths(&["/w/a.txt"])
+    command_paths(&["cresoedit://open?cwd=work&arg=a.txt"], &[]);
+    command_paths(
+        &["cresoedit://open?cwd=@DRIVE@/w&arg=a.txt&unknown=1"],
+        &["/w/a.txt"],
     );
 }
 
 #[test]
 fn urls_of_one_hand_over_open_each_path_once() {
-    assert_eq!(
-        from_urls(&[
-            "cresoedit://open?cwd=/w&arg=a.txt&arg=b.txt",
-            "file:///w/a.txt",
-        ]),
-        paths(&["/w/a.txt", "/w/b.txt"])
+    command_paths(
+        &[
+            "cresoedit://open?cwd=@DRIVE@/w&arg=a.txt&arg=b.txt",
+            "file://@URI_DRIVE@/w/a.txt",
+        ],
+        &["/w/a.txt", "/w/b.txt"],
     );
 }
 
