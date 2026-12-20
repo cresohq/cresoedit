@@ -157,3 +157,50 @@ fn empty_or_unusable_activation_tokens_count_as_missing() {
     assert!(LaunchActivation::from_env(|_| Some(OsString::from_vec(vec![0xff]))).is_empty());
     assert!(LaunchActivation::from_env(|_| Some(OsString::from("a\0b"))).is_empty());
 }
+
+#[cfg(windows)]
+#[test]
+fn windows_paths_with_spaces_and_unicode_become_absolute() {
+    let cwd = Path::new(r"C:\Users\Jörg Müller\Mein Projekt");
+    let parse =
+        |args: &[&str]| LaunchRequest::from_args(args.iter().map(OsString::from), cwd).paths;
+    assert_eq!(
+        parse(&[
+            r"notes with spaces.md",
+            r"..\Другой проект",
+            r"D:\日本語 フォルダ\main.rs",
+            r"\\server\share\Ordner mit Leerzeichen",
+            r"\\?\C:\very long\ß.txt",
+            "file:///C:/Users/J%C3%B6rg%20M%C3%BCller/a%20b.txt",
+            r".\emoji 🦀\read me.txt",
+        ]),
+        paths(&[
+            r"C:\Users\Jörg Müller\Mein Projekt\notes with spaces.md",
+            r"C:\Users\Jörg Müller\Другой проект",
+            r"D:\日本語 フォルダ\main.rs",
+            r"\\server\share\Ordner mit Leerzeichen",
+            r"\\?\C:\very long\ß.txt",
+            r"C:\Users\Jörg Müller\a b.txt",
+            r"C:\Users\Jörg Müller\Mein Projekt\emoji 🦀\read me.txt",
+        ])
+    );
+    for path in parse(&[
+        r"\top level\a b.txt",
+        r"c:sub dir\x.txt",
+        r"D:sub dir\x.txt",
+    ]) {
+        assert!(path.is_absolute(), "{}", path.display());
+    }
+    assert_eq!(
+        parse(&[
+            r"\top level\a b.txt",
+            r"c:sub dir\x.txt",
+            r"D:sub dir\x.txt"
+        ]),
+        paths(&[
+            r"C:\top level\a b.txt",
+            r"C:\Users\Jörg Müller\Mein Projekt\sub dir\x.txt",
+            r"D:\sub dir\x.txt",
+        ])
+    );
+}

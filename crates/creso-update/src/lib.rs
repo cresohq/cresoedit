@@ -11,6 +11,7 @@ mod download;
 mod install;
 mod release;
 mod schedule;
+mod verify;
 
 use std::path::PathBuf;
 

@@ -238,6 +238,7 @@ fn extract_npm_tarball(archive: &Path, dest: &Path) -> Result<(), String> {
         .map_err(|err| format!("Failed to create {}: {err}", dest.display()))?;
     let mut cmd = Command::new(super::claude_install::tar_program());
     creso_core::child_env::sanitize(&mut cmd);
+    creso_core::child_env::hide_console(&mut cmd);
     let output = cmd
         .arg("-xzf")
         .arg(archive)

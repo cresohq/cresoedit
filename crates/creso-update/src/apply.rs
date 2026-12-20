@@ -13,13 +13,10 @@ use std::process::Command;
 use tracing::{info, warn};
 
 use crate::UpdateError;
-use crate::checksum::digest_for;
-use crate::download;
 use crate::install::{Installation, PackageKind};
-use crate::release::{AvailableUpdate, Package};
+use crate::release::AvailableUpdate;
+use crate::verify::fetch_verified;
 
-/// Upper bound for a checksum file.
-const MAX_CHECKSUM_BYTES: u64 = 4 * 1024;
 /// Top folder of the `.tar.gz` package, and the path of the binary's folder below it.
 const ARCHIVE_ROOT: &str = "cresoedit";
 const PAYLOAD_IN_PREFIX: &str = "lib/cresoedit";
@@ -97,20 +94,6 @@ pub fn apply_update(
             Ok(Installed::Downloaded { package: file })
         }
     }
-}
-
-/// Downloads `package` to `dest`. `dest` only stays when it matches the release's checksum.
-fn fetch_verified(package: &Package, dest: &Path) -> Result<(), UpdateError> {
-    let agent = download::agent();
-    let checksums = download::fetch_text(&agent, &package.checksum_url, MAX_CHECKSUM_BYTES)?;
-    let expected = digest_for(&checksums, &package.asset.name)
-        .ok_or_else(|| UpdateError::Release(format!("no checksum for {}", package.asset.name)))?;
-    let actual = download::download(&agent, &package.asset, dest)?;
-    if actual != expected {
-        let _ = fs::remove_file(dest);
-        return Err(UpdateError::ChecksumMismatch);
-    }
-    Ok(())
 }
 
 /// A hidden path next to `path`: `.NAME<suffix>` in the same folder, so a rename stays on one

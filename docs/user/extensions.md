@@ -31,7 +31,7 @@ Formatting also needs the file's language pack. When it is missing, Format Docum
 | **GitHub Stars** | The star count of the project's GitHub repository in the status bar (through `gh`). |
 | **Joplin** | Connects to the Web Clipper service of Joplin Desktop. |
 
-On the experimental Windows build, native extensions need a Windows package (`windows-x86_64`); the catalog marks extensions without one as **Not available on this platform**. Color Picker, PDF Viewer, Hex Editor, Creso Tables, and Image Editor can be built for Windows and installed with **Install Trusted Native ZIP…**; Color Picker does not ship with the Windows build. The PDF Viewer keeps its copy of PDFium as `creso-pdfium-<hash>.dll` in your temporary folder and reuses it on later starts.
+On the experimental Windows build, native extensions need a Windows package (`windows-x86_64`); the catalog marks extensions without one as **Not available on this platform**. Color Picker, PDF Viewer, Hex Editor, Creso Tables, and Image Editor can be built for Windows and installed with **Install Trusted Native ZIP…**. The Windows package (`cresoedit-X.Y.Z-windows-x86_64.zip`) ships Color Picker in its `addons` folder; a development build does not. The PDF Viewer keeps its copy of PDFium as `creso-pdfium-<hash>.dll` in your temporary folder and reuses it on later starts.
 
 ## Extension settings
 

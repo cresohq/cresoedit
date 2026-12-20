@@ -28,6 +28,7 @@ pub(super) fn probe(spec: &QuotaProbeSpec) -> ProbeOutcome {
 
 fn run_agy_usage(spec: &QuotaProbeSpec) -> Option<String> {
     let mut cmd = Command::new(&spec.binary);
+    creso_core::child_env::hide_console(&mut cmd);
     cmd.args([
         "-p",
         "/usage",

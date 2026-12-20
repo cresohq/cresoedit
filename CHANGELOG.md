@@ -17,6 +17,9 @@ announcement start with these bullets.
 - On Windows, videos play through `ffmpeg` without console windows, and Local Whisper models download and transcribe, also from a user folder whose name has non-ASCII characters.
 - On Windows, the editor redraws after skipping the welcome screen and restoring a minimized window.
 - On Windows, CresoEdit's own MCP server works: chats can see other agents in the repository, the open editor and its diagnostics, look up this documentation, delegate tasks, and propose setup changes. Only your own Windows user on this computer can connect to it.
+- On Windows, a file or folder opened while CresoEdit runs (from a terminal or the Explorer) opens in the running app instead of starting a second one, also with spaces and non-ASCII characters in the path.
+- In the windowed Windows app, Git, GitHub CLI, SSH, formatter, and agent helper commands run without opening console windows.
+- A local Windows x64 package can be built: a ZIP to unpack anywhere, with the app icon and version shown in the Explorer, no console window, a console `bin\cresoedit.exe` for terminals, the bundled Color Picker, and the license notices. It needs no Visual C++ runtime and is not signed or published yet.
 - On Windows, **Install** for Claude Code downloads the Windows adapter, and Claude Code chats can read and edit project files. CresoEdit runs the adapter from `~/.local/share/claude-agent-acp` next to its bundled `claude.exe`.
 
 ### Fixes

@@ -15,6 +15,10 @@ CresoEdit checks for new releases on its own and installs them when you agree. T
 - **AppImage and `.tar.gz` installs** download the update, verify its checksum, replace themselves, and offer a restart (**Restart to finish the update**).
 - **`.deb` installs** download the new package for your system's installer; install it with `sudo apt install ./cresoedit_*.deb`.
 
+## Windows
+
+- CresoEdit on Windows does not check for or install updates yet. To update a local package, quit CresoEdit and replace the unpacked `CresoEdit` folder with the new one. Settings, history, and extensions stay in `%APPDATA%\cresoedit\`.
+
 ## Update status
 
 **Settings → Application → Updates** shows the **Current version** and the **Update status**: up to date, checking, update available, downloading, or downloaded.

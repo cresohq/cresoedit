@@ -157,3 +157,23 @@ fn held_gate_runs_without_waiting() -> Result<(), Box<dyn Error>> {
     assert_eq!(code, 0);
     Ok(())
 }
+
+#[test]
+fn the_gate_prefers_the_console_copy_of_the_windows_package() -> Result<(), Box<dyn Error>> {
+    let dir = tempfile::tempdir()?;
+    let app = dir.path().join("CresoEdit ü");
+    fs::create_dir_all(app.join("bin"))?;
+    let exe = app.join("cresoedit.exe");
+    fs::write(&exe, b"")?;
+    // Without the copy (a development build) the gate is the running binary.
+    assert_eq!(console_exe(&exe), exe);
+
+    fs::write(app.join("bin").join("cresoedit.exe"), b"")?;
+    let expected = if cfg!(windows) {
+        app.join("bin").join("cresoedit.exe")
+    } else {
+        exe.clone()
+    };
+    assert_eq!(console_exe(&exe), expected);
+    Ok(())
+}

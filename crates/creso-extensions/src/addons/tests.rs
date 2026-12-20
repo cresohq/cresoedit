@@ -1,11 +1,15 @@
 use std::io::{Cursor, Write as _};
+use std::path::{Path, PathBuf};
 
 use tempfile::tempdir;
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
 
 use super::package::Package;
-use super::{AddonError, AddonKind, AddonRuntime, AddonStore, BUNDLED_COLOR_PICKER, COLOR_PICKER};
+use super::{
+    AddonError, AddonKind, AddonRuntime, AddonStore, BUNDLED_COLOR_PICKER, COLOR_PICKER,
+    bundled_addons_dir,
+};
 
 /// Recreate the first native release for migrations from same-version prototypes.
 pub(super) fn first_release(manifest: &str) -> Result<String, AddonError> {
@@ -454,4 +458,38 @@ fn main() -> io::Result<()> {
         ));
     }
     std::fs::read(exe)
+}
+
+#[test]
+fn bundled_add_ons_are_found_next_to_the_installed_app() {
+    if cfg!(windows) {
+        let expected = Some(PathBuf::from(
+            r"C:\Users\Jörg Müller\Apps\CresoEdit 3\addons",
+        ));
+        for exe in [
+            r"C:\Users\Jörg Müller\Apps\CresoEdit 3\cresoedit.exe",
+            // The console copy, started from a terminal with `bin` on PATH.
+            r"C:\Users\Jörg Müller\Apps\CresoEdit 3\bin\cresoedit.exe",
+            r"C:\Users\Jörg Müller\Apps\CresoEdit 3\BIN\cresoedit.exe",
+        ] {
+            assert_eq!(bundled_addons_dir(Path::new(exe)), expected, "{exe}");
+        }
+    } else {
+        let exe = Path::new("/Applications/CresoEdit.app/Contents/MacOS/cresoedit");
+        assert_eq!(
+            bundled_addons_dir(exe),
+            Some(PathBuf::from(
+                "/Applications/CresoEdit.app/Contents/Resources/addons"
+            ))
+        );
+    }
+}
+
+#[test]
+fn the_windows_package_puts_the_color_picker_where_the_app_looks() {
+    let script = include_str!("../../../../scripts/package-windows.sh");
+    assert!(script.contains(&format!("COLOR_PICKER_ID=\"{COLOR_PICKER}\"")));
+    assert!(script.contains(r#""${APP_DIR}/addons/${COLOR_PICKER_ID}.zip""#));
+    // The app itself sits next to the add-ons folder, where `bundled_addons_dir` looks.
+    assert!(script.contains(r#""${CONSOLE_BINARY}" "${APP_DIR}/${BIN_NAME}.exe""#));
 }

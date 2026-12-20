@@ -1950,6 +1950,7 @@ dependencies = [
  "creso-pilot",
  "creso-ssh",
  "creso-ui",
+ "embed-resource",
  "tempfile",
  "tracing",
  "tracing-appender",
@@ -1973,7 +1974,9 @@ version = "3.6.0"
 dependencies = [
  "creso-ssh",
  "dirs 6.0.0",
+ "getrandom 0.4.3",
  "image",
+ "interprocess",
  "proptest",
  "ropey",
  "rustix",
@@ -1984,6 +1987,7 @@ dependencies = [
  "toml 0.8.23",
  "tracing",
  "wait-timeout",
+ "widestring",
  "xattr",
  "zip",
 ]

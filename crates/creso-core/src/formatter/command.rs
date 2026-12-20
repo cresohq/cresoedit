@@ -80,6 +80,7 @@ pub(super) fn formatter_command(
     };
     let mut command = Command::new(program(tool, local, local_tools)?);
     crate::child_env::sanitize(&mut command);
+    crate::child_env::hide_console(&mut command);
     match tool {
         "rustfmt" => {
             command.args(["--emit", "stdout", "--edition", &rust_edition(directory)]);

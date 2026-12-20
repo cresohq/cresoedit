@@ -11,6 +11,9 @@
 
 use std::process::Command;
 
+#[cfg(windows)]
+mod windows_subsystem;
+
 /// Environment variables exported by the `AppImage` runtime that must not leak
 /// into child processes.
 pub const APPIMAGE_VARS: [&str; 4] = ["ARGV0", "APPIMAGE", "APPDIR", "OWD"];
@@ -21,6 +24,27 @@ pub const APPIMAGE_VARS: [&str; 4] = ["ARGV0", "APPIMAGE", "APPDIR", "OWD"];
 /// integrated terminal, a browser) would present an old token and be kept
 /// behind by the window manager instead of coming to the front.
 pub const LAUNCH_TOKEN_VARS: [&str; 2] = ["XDG_ACTIVATION_TOKEN", "DESKTOP_STARTUP_ID"];
+
+/// `CREATE_NO_WINDOW` (Windows process creation flag).
+#[cfg(windows)]
+pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+/// Starts `command` without a console window of its own when CresoEdit itself has none.
+///
+/// The Windows package's `cresoedit.exe` has no console, so every console program it starts
+/// without this flag opens a visible console window, even when CresoEdit reads its output
+/// through pipes. Use it for helpers whose output CresoEdit reads (`git`, `gh`, formatters), not
+/// for programs that should show a window. Their own children share the hidden console. A
+/// console build (development builds, tests, `bin\cresoedit.exe`) lets them share its own
+/// console, which starts them faster. Does nothing on other systems.
+pub fn hide_console(command: &mut Command) {
+    #[cfg(windows)]
+    if windows_subsystem::runs_without_console() {
+        std::os::windows::process::CommandExt::creation_flags(command, CREATE_NO_WINDOW);
+    }
+    #[cfg(not(windows))]
+    let _ = command;
+}
 
 /// Removes `AppImage` runtime variables and launch tokens from `command`'s
 /// environment without mutating CresoEdit's own process environment.
@@ -44,7 +68,6 @@ pub fn sanitize_with(mut remove: impl FnMut(&str)) {
 #[cfg(test)]
 mod tests {
     use std::collections::HashMap;
-    #[cfg(unix)]
     use std::error::Error;
     use std::ffi::OsStr;
     use std::process::Command;
@@ -77,6 +100,23 @@ mod tests {
             envs.get(OsStr::new("CRESO_KEEP")),
             Some(&Some(OsStr::new("preserved")))
         );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_child_without_a_console_window_still_answers_through_pipes() -> Result<(), Box<dyn Error>>
+    {
+        let mut command = Command::new("cmd");
+        command.args(["/D", "/C", "echo", "hidden"]);
+        // What `hide_console` sets in the windowed app (the test binary has a console).
+        std::os::windows::process::CommandExt::creation_flags(
+            &mut command,
+            super::CREATE_NO_WINDOW,
+        );
+        let output = command.output()?;
+        assert!(output.status.success());
+        assert_eq!(String::from_utf8(output.stdout)?.trim(), "hidden");
+        Ok(())
     }
 
     #[cfg(unix)]

@@ -198,6 +198,23 @@ pub enum AddonError {
     Plugin(#[from] CommandError),
 }
 
+/// Folder of the add-ons shipped with the app at `executable`: `addons` next to `cresoedit.exe`
+/// in the Windows package (also for its console copy `bin\cresoedit.exe`), and
+/// `Contents/Resources/addons` in the macOS app bundle.
+fn bundled_addons_dir(executable: &Path) -> Option<PathBuf> {
+    let folder = executable.parent()?;
+    if !cfg!(windows) {
+        return Some(folder.parent()?.join("Resources").join("addons"));
+    }
+    let is_console_copy = folder
+        .file_name()
+        .is_some_and(|name| name.eq_ignore_ascii_case("bin"));
+    Some(match folder.parent() {
+        Some(package) if is_console_copy => package.join("addons"),
+        _ => folder.join("addons"),
+    })
+}
+
 /// Per-user manager for add-on archives and enablement state.
 #[derive(Debug)]
 pub struct AddonStore {
@@ -214,17 +231,7 @@ impl AddonStore {
         let directory = creso_core::paths::addons_dir();
         let bundle = std::env::var_os("CRESO_BUNDLED_ADDONS_DIR")
             .map(PathBuf::from)
-            .or_else(|| {
-                std::env::current_exe().ok().and_then(|executable| {
-                    Some(
-                        executable
-                            .parent()?
-                            .parent()?
-                            .join("Resources")
-                            .join("addons"),
-                    )
-                })
-            });
+            .or_else(|| bundled_addons_dir(&std::env::current_exe().ok()?));
         let bundled_color = bundle.map(|bundle| bundle.join(format!("{COLOR_PICKER}.zip")));
         Ok(Self {
             directory,

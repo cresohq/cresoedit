@@ -69,6 +69,7 @@ pub fn send_desktop_notification(title: &str, body: &str) {
     let (program, args) = notification_command(title, body);
     let mut command = Command::new(&program);
     creso_core::child_env::sanitize(&mut command);
+    creso_core::child_env::hide_console(&mut command);
     let result = command
         .args(&args)
         .stdin(Stdio::null())

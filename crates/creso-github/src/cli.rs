@@ -305,6 +305,7 @@ impl GhCli {
         debug!(cwd = ?self.cwd, ?args, "Executing gh");
         let mut command = Command::new(&self.binary);
         creso_core::child_env::sanitize(&mut command);
+        creso_core::child_env::hide_console(&mut command);
         if let Some(cwd) = &self.cwd {
             command.current_dir(cwd);
         }

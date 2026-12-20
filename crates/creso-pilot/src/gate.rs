@@ -69,6 +69,24 @@ pub fn script_path(pilot_dir: &Path) -> PathBuf {
     pilot_dir.join(SCRIPT_NAME)
 }
 
+/// The binary the gate runs as.
+///
+/// The Windows package ships `cresoedit.exe` without a console (so the Explorer opens no console
+/// window) and a console copy as `bin\cresoedit.exe`. The gate
+/// forwards a command's console output and starts console programs, so it uses the copy when
+/// there is one. Elsewhere, and in builds without the copy, it is `exe` itself.
+pub fn console_exe(exe: &Path) -> PathBuf {
+    if cfg!(windows)
+        && let (Some(folder), Some(name)) = (exe.parent(), exe.file_name())
+    {
+        let console = folder.join("bin").join(name);
+        if console.is_file() {
+            return console;
+        }
+    }
+    exe.to_path_buf()
+}
+
 /// Quotes `text` for a POSIX shell.
 #[cfg(not(windows))]
 fn sh_quote(text: &str) -> String {

@@ -144,10 +144,14 @@ pub(crate) fn local_shell() -> Command {
         if let Some(root) = std::env::var_os("ProgramFiles") {
             let shell = std::path::PathBuf::from(root).join("Git/bin/sh.exe");
             if shell.is_file() {
-                return Command::new(shell);
+                let mut command = Command::new(shell);
+                crate::control::hide_console(&mut command);
+                return command;
             }
         }
-        Command::new("sh.exe")
+        let mut command = Command::new("sh.exe");
+        crate::control::hide_console(&mut command);
+        command
     }
     #[cfg(not(windows))]
     Command::new("/bin/sh")

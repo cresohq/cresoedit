@@ -136,6 +136,19 @@ A release published without Linux packages still works: Linux users get an "Upda
 
 To build locally instead, install `cargo-about` (see above), ImageMagick, and the [Linux build packages](../README.md#build-from-source), then run `./scripts/package-linux.sh`. The packages land in `dist/linux/` (`--out <dir>` for another folder; agents use one under `target/`, see AGENTS.md §6.1) and need the glibc of the build machine or a newer one. `--formats` limits the build to some of `appimage`, `deb`, and `tar.gz`. The script downloads `appimagetool` and the AppImage runtime once into `target/linux-packaging/tools/` and checks them against pinned SHA-256 sums.
 
+## Windows package
+
+`scripts/package-windows.sh` builds a local Windows x64 package in Git Bash on Windows with the MSVC toolchain. It needs `cargo-about` (see above) and signs, uploads, and publishes nothing; releases do not carry it yet, and the in-app updater does not look for it. It writes `cresoedit-X.Y.Z-windows-x86_64.zip` and its `.sha256` file to `target/windows-packages/` (`--out <dir>` for another folder; never `dist/`, see AGENTS.md §6.1). The ZIP holds one `CresoEdit/` folder:
+
+| Path | Content |
+| --- | --- |
+| `cresoedit.exe` | The app for the Windows subsystem, so the Explorer and the Start menu open no console window. It is the console program with only the subsystem field of its header changed (like `editbin /SUBSYSTEM:WINDOWS`), so both are built once. |
+| `bin/cresoedit.exe` | The same program as a console program, for terminals (`--help`, `--version`) and the Creso Pilot checks gate, which uses it when it is there. |
+| `addons/creso.color-picker.zip` | The bundled Color Picker, found next to `cresoedit.exe`. |
+| `LICENSE.txt`, `Third-Party-Notices/` | The GPL text, the `cargo about` notices for `x86_64-pc-windows-msvc`, and the notices in `licenses/`, Codicons, and VS Code Icons. |
+
+Both programs carry the icon (`packaging/windows/cresoedit.ico`, made from the branding PNG with `scripts/make-windows-icon.ps1`) and version information from `crates/creso-app/build.rs`; GPUI adds the application manifest. Everything is built with the static C runtime (`+crt-static`), so a clean Windows needs no Visual C++ Redistributable. Before packing, the script checks the Whisper CPU flags (as on Linux), the version Windows shows for both programs, their subsystems, and with `scripts/check-windows-binary.py` that the programs load only DLLs that ship with Windows. Delete `target/windows-packaging/` and `target/windows-packages/` when you are done with a test build.
+
 ## After publishing
 
 Publishing a stable release starts the **Published Release** workflow (`.github/workflows/release.yml`). Once the extension check passes, its jobs run on their own, and each skips what is already done, so a rerun is safe:

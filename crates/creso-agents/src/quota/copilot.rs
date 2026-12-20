@@ -44,6 +44,7 @@ fn resolve_github_token(spec: &QuotaProbeSpec) -> Option<String> {
         }
     }
     let mut cmd = Command::new("gh");
+    creso_core::child_env::hide_console(&mut cmd);
     cmd.args(["auth", "token", "--hostname", "github.com"]);
     let path = enriched_path();
     if !path.is_empty() {

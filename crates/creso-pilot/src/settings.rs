@@ -323,6 +323,7 @@ impl PilotSettings {
         if self.checks_one_at_a_time && !out.iter().any(|(key, _)| key == crate::GATE_ENV_VAR) {
             #[cfg(windows)]
             if let Ok(exe) = std::env::current_exe() {
+                let exe = crate::gate::console_exe(&exe);
                 out.push(("CRESO_PILOT_EXE".into(), exe.to_string_lossy().into_owned()));
             }
             out.push((

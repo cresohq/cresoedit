@@ -254,6 +254,7 @@ fn extract_archive(archive_path: &Path, asset_name: &str, dest_dir: &Path) -> Re
     let archive_cmd = |program: &OsStr| {
         let mut cmd = Command::new(program);
         creso_core::child_env::sanitize(&mut cmd);
+        creso_core::child_env::hide_console(&mut cmd);
         cmd.env("PATH", &path_env).stdin(Stdio::null());
         cmd
     };

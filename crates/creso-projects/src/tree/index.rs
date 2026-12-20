@@ -141,6 +141,7 @@ fn sorted(mut files: Vec<ProjectFile>) -> Vec<ProjectFile> {
 fn git_tracked_relative_paths(root: &Path) -> Vec<String> {
     let mut command = Command::new("git");
     creso_core::child_env::sanitize(&mut command);
+    creso_core::child_env::hide_console(&mut command);
     creso_core::search_path::apply(&mut command);
     let output = match command
         .arg("-C")

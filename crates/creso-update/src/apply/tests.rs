@@ -6,6 +6,7 @@ use std::path::Path;
 use std::process::Command;
 
 use super::*;
+use crate::release::Package;
 
 type TestResult = Result<(), Box<dyn Error>>;
 

@@ -248,6 +248,7 @@ fn run_installer(
     let mut stderr = tempfile::tempfile()?;
     let mut command = Command::new(installer);
     crate::child_env::sanitize(&mut command);
+    crate::child_env::hide_console(&mut command);
     command
         .args(spec.args)
         .stdin(Stdio::null())

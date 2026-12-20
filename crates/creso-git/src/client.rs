@@ -49,6 +49,7 @@ fn literal_pathspec(rel_path: &str) -> String {
 fn new_git_command() -> Command {
     let mut command = Command::new("git");
     creso_core::child_env::sanitize(&mut command);
+    creso_core::child_env::hide_console(&mut command);
     creso_core::search_path::apply(&mut command);
     command
 }
