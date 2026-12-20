@@ -182,6 +182,7 @@ pub(super) fn category(section: &str) -> Option<SettingsCategory> {
             "providers" => SettingsCategory::Providers,
             "mcp_servers" | "mcp" => SettingsCategory::McpServers,
             "agents" | "pilot" | "routines" => SettingsCategory::Agents,
+            "delegation" => SettingsCategory::Delegation,
             "skills" => SettingsCategory::Skills,
             "remote" => SettingsCategory::Remote,
             "speech" => SettingsCategory::Speech,

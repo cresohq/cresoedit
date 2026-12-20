@@ -43,6 +43,21 @@ fn working_session() -> AgentSessionState {
     session
 }
 
+#[test]
+fn a_delegation_wake_owns_its_checkpoint() {
+    let mut session = working_session();
+    let id = session
+        .push_message(
+            ChatMessageRole::System,
+            format!("{}#2 completed", ChatMessage::DELEGATION_WAKE),
+            Vec::new(),
+            false,
+        )
+        .id;
+    session.push_message(ChatMessageRole::System, "Notice".into(), Vec::new(), false);
+    assert_eq!(session.turn_prompt_mut().map(|m| m.id), Some(id));
+}
+
 fn queued_ids(session: &AgentSessionState) -> Vec<u64> {
     session.prompt_queue.iter().map(|item| item.id).collect()
 }

@@ -8,7 +8,36 @@ use crate::{ApprovalMode, ProviderId};
 
 mod claude_mode;
 mod grok_tasks;
+mod read_only;
 mod restore;
+
+#[test]
+fn usage_updates_maintain_session_cost_and_context() -> Result<(), Box<dyn std::error::Error>> {
+    let mut state = AcpEventLoopState::default();
+    let (events, received) = async_channel::unbounded();
+    for (used, cost) in [
+        (42, json!({"amount": 0.125, "currency": "USD"})),
+        (47, Value::Null),
+    ] {
+        let params = json!({
+            "sessionId": "s1",
+            "update": {"sessionUpdate": "usage_update", "used": used, "size": 200_000, "cost": cost},
+        });
+        handle_acp_notification(7, "s1", "session/update", &params, &mut state, &events);
+        let AgentEvent::UsageUpdated { usage, .. } = received.try_recv()? else {
+            return Err("missing usage update".into());
+        };
+        assert_eq!(usage.total_tokens(), used);
+        assert_eq!(
+            usage.cost,
+            Some(crate::UsageCost {
+                amount: 0.125,
+                currency: String::from("USD")
+            })
+        );
+    }
+    Ok(())
+}
 
 #[cfg(unix)]
 #[test]
@@ -29,7 +58,7 @@ IFS= read -r rest"#;
     let spec = SessionLaunchSpec {
         provider: ProviderId::Antigravity,
         initial_model: Some(String::from("hydrogen-medium")),
-        unattended: true,
+        access: crate::SessionAccess::Unattended,
         ..fake_agent_spec(dir.path())
     };
     let (_tx, inputs) = std::sync::mpsc::channel();
@@ -84,7 +113,7 @@ fn fake_agent_spec(cwd: &Path) -> SessionLaunchSpec {
         approval_mode: ApprovalMode::Ask,
         codex_network_access: false,
         oneshot_text: false,
-        unattended: false,
+        access: crate::SessionAccess::Interactive,
         extra_env: vec![(
             String::from(crate::quota::DISABLE_QUOTA_PROBE_ENV),
             String::from("1"),

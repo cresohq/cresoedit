@@ -1,10 +1,8 @@
 //! Delegation tools of the `cresoedit` MCP server: an agent hands a focused subtask to a subagent
 //! on another allowed harness, provider, or profile.
 //!
-//! Everything here is pure: resolving the user's allowlist against the configured providers and
-//! profiles (never falling back to an unlisted account), parsing a `delegate_task` call, picking a
-//! target by id or role, and formatting the structured result. Running the subagent is the UI
-//! layer's job.
+//! Resolve only allowed accounts, validate requests and format results. The UI schedules
+//! readiness probes on the background executor and owns the subagent sessions.
 
 use creso_core::agent_delegation::AgentDelegationSettings;
 use serde::{Deserialize, Serialize};
@@ -12,14 +10,14 @@ use serde_json::{Value, json};
 
 use crate::{AccountProfile, AgentProfilesConfig, ProviderId};
 
-/// Tool listing the agents a chat may delegate to.
-pub const TOOL_LIST_DELEGATION_TARGETS: &str = "list_delegation_targets";
+mod readiness;
+mod tools;
 
-/// Tool running one subtask on an allowed agent and returning its result.
-pub const TOOL_DELEGATE_TASK: &str = "delegate_task";
-
-/// Every delegation tool.
-pub const DELEGATION_TOOLS: &[&str] = &[TOOL_LIST_DELEGATION_TARGETS, TOOL_DELEGATE_TASK];
+pub use readiness::{start_error, targets_json};
+pub use tools::{
+    DELEGATION_TOOLS, DelegateRequest, DelegationRequest, TOOL_DELEGATE_TASK,
+    TOOL_LIST_DELEGATION_TARGETS, WaitMode, tool_definitions,
+};
 
 /// Longest task text in UTF-8 bytes.
 pub const MAX_TASK_BYTES: usize = 64 * 1024;
@@ -32,12 +30,12 @@ pub const MAX_CHANGED_FILES: usize = 200;
 
 /// Instructions added to the server's `initialize` answer when delegation is on for the chat.
 pub const DELEGATION_INSTRUCTIONS: &str = concat!(
-    "This chat may delegate focused subtasks to other agents the user allowed. ",
-    "Call `list_delegation_targets` to see them with their role tags (for example `fast` or ",
-    "`review`), then `delegate_task` with a self-contained task and either a `target` id or a ",
-    "`role`. The subagent works in the same project folder with the same permissions as this ",
-    "chat and cannot delegate further. Delegate only work that saves time or tokens, such as ",
-    "reviews, searches, or small isolated edits, and check its result before relying on it."
+    "Use `list_delegation_targets` to check availability, then `delegate_task` with ",
+    "a self-contained task and a target id or role. Delegate independent parallel work in ",
+    "the background, mechanical work to a `fast` agent, read-only searches to `explore`, ",
+    "or a second opinion to a `review` agent from another provider. Do small tasks yourself ",
+    "when they only take a few steps. Subagents share the project folder and cannot delegate ",
+    "further. Give parallel editors disjoint files. Check each result before relying on it."
 );
 
 /// The prompt line that tells a subagent it runs for another agent.
@@ -135,7 +133,7 @@ pub fn resolve_targets(
     profiles: &AgentProfilesConfig,
 ) -> Vec<ResolvedTarget> {
     let mut resolved: Vec<ResolvedTarget> = Vec::new();
-    for target in &settings.targets {
+    for target in settings.targets.iter().filter(|target| target.enabled) {
         let Some(provider) = ProviderId::from_stored_key(&target.provider) else {
             continue;
         };
@@ -164,56 +162,6 @@ pub fn resolve_targets(
     resolved
 }
 
-/// One `delegate_task` call after checking its arguments.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DelegateRequest {
-    /// Full, self-contained task for the subagent.
-    pub task: String,
-    /// Short title shown on the subagent block.
-    pub title: String,
-    /// Target id from `list_delegation_targets`.
-    pub target: Option<String>,
-    /// Role tag to pick a target by.
-    pub role: Option<String>,
-}
-
-impl DelegateRequest {
-    /// Reads the arguments of a `delegate_task` call.
-    ///
-    /// # Errors
-    ///
-    /// Returns a message for the agent when the task is missing, empty, or too long.
-    pub fn parse(arguments: &Value) -> Result<Self, String> {
-        let task = arguments
-            .get("task")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|task| !task.is_empty())
-            .ok_or_else(|| String::from("`task` is required and must not be empty."))?;
-        if task.len() > MAX_TASK_BYTES {
-            return Err(format!(
-                "`task` is longer than {} KiB.",
-                MAX_TASK_BYTES / 1024
-            ));
-        }
-        let text = |key: &str| {
-            arguments
-                .get(key)
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|value| !value.is_empty())
-                .map(str::to_owned)
-        };
-        let title = text("title").unwrap_or_else(|| first_line(task));
-        Ok(Self {
-            task: task.to_owned(),
-            title: truncate_chars(&title, MAX_TITLE_CHARS),
-            target: text("target"),
-            role: text("role").map(|role| role.to_lowercase()),
-        })
-    }
-}
-
 /// Picks the target a request names, the first with its role, or the first allowed target.
 ///
 /// # Errors
@@ -225,7 +173,7 @@ pub fn select_target<'a>(
 ) -> Result<&'a ResolvedTarget, String> {
     if targets.is_empty() {
         return Err(String::from(
-            "No delegation targets are available. The user allows them in Settings → Agents → Delegation.",
+            "No delegation targets are available. The user allows them in Settings → Delegation.",
         ));
     }
     let known = || {
@@ -235,20 +183,29 @@ pub fn select_target<'a>(
             .collect::<Vec<_>>()
             .join(", ")
     };
-    if let Some(id) = request.target.as_deref() {
-        return targets
+    let available = || {
+        targets
             .iter()
-            .find(|target| target.id == id)
+            .filter(|target| !request.read_only || target.provider.supports_read_only())
+    };
+    if let Some(id) = request.target.as_deref() {
+        return available()
+            .find(|target| {
+                target.id == id
+                    && request
+                        .role
+                        .as_ref()
+                        .is_none_or(|role| target.roles.contains(role))
+            })
             .ok_or_else(|| {
                 format!(
-                    "Unknown or not allowed target `{id}`. Allowed: {}.",
+                    "Unknown or unsupported target for this task `{id}`. Allowed: {}.",
                     known()
                 )
             });
     }
     if let Some(role) = request.role.as_deref() {
-        return targets
-            .iter()
+        return available()
             .find(|target| target.roles.iter().any(|known| known == role))
             .ok_or_else(|| {
                 format!(
@@ -257,15 +214,30 @@ pub fn select_target<'a>(
                 )
             });
     }
-    targets
-        .first()
-        .ok_or_else(|| String::from("No delegation targets are available."))
+    available().next().ok_or_else(|| {
+        String::from(
+            "No delegation targets support this task. Check read_only in list_delegation_targets.",
+        )
+    })
 }
 
-/// The prompt a subagent receives for `task`.
+/// The prompt a subagent receives, with optional paths and a read-only reminder.
 #[must_use]
-pub fn subagent_prompt(task: &str) -> String {
-    format!("{SUBAGENT_PREAMBLE}\n\nTask:\n{task}")
+pub fn subagent_prompt(request: &DelegateRequest) -> String {
+    let mut prompt = SUBAGENT_PREAMBLE.to_owned();
+    if request.read_only {
+        prompt.push_str("\nThis is a read-only task. Do not edit files or write to the project.");
+    }
+    if !request.files.is_empty() {
+        prompt.push_str("\n\nLook at these paths first:");
+        for path in &request.files {
+            prompt.push_str("\n- ");
+            prompt.push_str(path);
+        }
+    }
+    prompt.push_str("\n\nTask:\n");
+    prompt.push_str(&request.task);
+    prompt
 }
 
 /// How a delegated run ended.
@@ -295,6 +267,23 @@ impl DelegationStatus {
     }
 }
 
+/// Metadata reported alongside a delegated result. A rejected request has no run id.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RunDetails {
+    /// Chat-scoped handle for subsequent calls.
+    pub run_id: u64,
+    /// Elapsed time in whole seconds.
+    pub duration_seconds: u64,
+    /// Tool call titles in order.
+    pub tool_calls: Vec<String>,
+    /// Usage and cost when reported by the provider.
+    pub usage: Option<Value>,
+    /// Files also edited by a concurrent subagent of this chat.
+    pub overlap: Vec<String>,
+    /// Whether writes were disallowed.
+    pub read_only: bool,
+}
+
 /// Structured result of one `delegate_task` call.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DelegationOutcome {
@@ -310,6 +299,8 @@ pub struct DelegationOutcome {
     pub changed_files: Vec<String>,
     /// Why the run failed, was cancelled, or timed out.
     pub error: Option<String>,
+    /// Per-run measurements and warnings.
+    pub details: RunDetails,
 }
 
 impl DelegationOutcome {
@@ -323,6 +314,7 @@ impl DelegationOutcome {
             answer: None,
             changed_files: Vec::new(),
             error: Some(error.into()),
+            details: RunDetails::default(),
         }
     }
 
@@ -336,6 +328,7 @@ impl DelegationOutcome {
             answer: None,
             changed_files: Vec::new(),
             error: Some(error.into()),
+            details: RunDetails::default(),
         }
     }
 
@@ -348,9 +341,6 @@ impl DelegationOutcome {
     /// JSON returned to the delegating agent, with the answer and file list capped.
     #[must_use]
     pub fn to_json(&self) -> Value {
-        let mut files: Vec<&str> = self.changed_files.iter().map(String::as_str).collect();
-        let more_files = files.len().saturating_sub(MAX_CHANGED_FILES);
-        files.truncate(MAX_CHANGED_FILES);
         let answer = self
             .answer
             .as_deref()
@@ -364,14 +354,32 @@ impl DelegationOutcome {
             "agent": self.agent,
             "target": self.target,
             "answer": answer,
-            "changed_files": files,
+            "duration_seconds": self.details.duration_seconds,
+            "read_only": self.details.read_only,
         });
         if let Some(object) = value.as_object_mut() {
             if answer_truncated {
                 object.insert(String::from("answer_truncated"), json!(true));
             }
-            if more_files > 0 {
-                object.insert(String::from("more_changed_files"), json!(more_files));
+            for (key, items) in [
+                ("changed_files", &self.changed_files),
+                ("tool_calls", &self.details.tool_calls),
+                ("overlap", &self.details.overlap),
+            ] {
+                let shown = items.iter().take(MAX_CHANGED_FILES).collect::<Vec<_>>();
+                object.insert(key.to_owned(), json!(shown));
+                if items.len() > shown.len() {
+                    object.insert(format!("more_{key}"), json!(items.len() - shown.len()));
+                }
+            }
+            if self.details.run_id != 0 {
+                object.insert("run_id".to_owned(), json!(self.details.run_id));
+            }
+            if let Some(usage) = &self.details.usage {
+                object.insert("usage".to_owned(), usage.clone());
+            }
+            if self.details.read_only && !self.changed_files.is_empty() {
+                object.insert("read_only_violation".to_owned(), json!(true));
             }
             if let Some(error) = &self.error {
                 object.insert(String::from("error"), json!(error));
@@ -379,80 +387,6 @@ impl DelegationOutcome {
         }
         value
     }
-}
-
-/// JSON answer of `list_delegation_targets`.
-#[must_use]
-pub fn targets_json(targets: &[ResolvedTarget], settings: &AgentDelegationSettings) -> Value {
-    json!({
-        "targets": targets
-            .iter()
-            .map(|target| json!({
-                "id": target.id,
-                "agent": target.label(),
-                "provider": target.provider.as_str(),
-                "profile": target.profile.as_ref().map(|profile| profile.label.clone()),
-                "model": target.model,
-                "roles": target.roles,
-            }))
-            .collect::<Vec<_>>(),
-        "max_parallel": settings.max_parallel,
-        "timeout_minutes": settings.timeout_minutes,
-    })
-}
-
-/// Tool descriptors of the delegation tools for `tools/list`.
-#[must_use]
-pub fn tool_definitions() -> Vec<Value> {
-    vec![
-        json!({
-            "name": TOOL_LIST_DELEGATION_TARGETS,
-            "description": "List the agents (provider, profile, model, role tags) this chat may delegate subtasks to, with the parallel limit and time limit.",
-            "inputSchema": {
-                "type": "object",
-                "properties": {},
-                "additionalProperties": false,
-            },
-            "annotations": {
-                "readOnlyHint": true,
-                "idempotentHint": true,
-                "openWorldHint": false,
-            },
-        }),
-        json!({
-            "name": TOOL_DELEGATE_TASK,
-            "description": "Run one focused, self-contained subtask on another allowed agent in the same project folder and wait for its result: status, final answer, changed files, and error details. The subagent has the same permissions as this chat and cannot delegate further.",
-            "inputSchema": {
-                "type": "object",
-                "properties": {
-                    "task": {
-                        "type": "string",
-                        "description": "Complete instructions for the subagent; it does not see this conversation.",
-                    },
-                    "title": {
-                        "type": "string",
-                        "description": "Short title shown to the user (at most 80 characters).",
-                    },
-                    "target": {
-                        "type": "string",
-                        "description": "Target id from list_delegation_targets.",
-                    },
-                    "role": {
-                        "type": "string",
-                        "description": "Role tag such as `fast` or `review`; used when no target is given.",
-                    },
-                },
-                "required": ["task"],
-                "additionalProperties": false,
-            },
-            "annotations": {
-                "readOnlyHint": false,
-                "destructiveHint": false,
-                "idempotentHint": false,
-                "openWorldHint": false,
-            },
-        }),
-    ]
 }
 
 fn first_line(text: &str) -> String {

@@ -84,7 +84,7 @@ impl AgentSessionState {
             let prompt_index = self
                 .messages
                 .iter()
-                .rposition(|message| message.role == ChatMessageRole::User);
+                .rposition(|message| message.is_turn_prompt());
             self.steered_turn = Some(SteeredTurn {
                 first_index: prompt_index.unwrap_or(0),
                 prompt_message_id: prompt_index
@@ -129,7 +129,7 @@ impl AgentSessionState {
     pub fn turn_prompt_mut(&mut self) -> Option<&mut ChatMessage> {
         let turn_prompt = self.steered_turn.and_then(|turn| turn.prompt_message_id);
         let message = self.messages.iter_mut().rfind(|message| {
-            turn_prompt.map_or(message.role == ChatMessageRole::User, |id| message.id == id)
+            turn_prompt.map_or_else(|| message.is_turn_prompt(), |id| message.id == id)
         })?;
         Some(Arc::make_mut(message))
     }

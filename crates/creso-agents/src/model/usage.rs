@@ -169,9 +169,21 @@ fn civil_days_from_unix_epoch(year: i64, month: u32, day: u32) -> Option<i64> {
     (days >= 0).then_some(days)
 }
 
+/// Cumulative cost reported in an ACP session usage update.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UsageCost {
+    /// Monetary amount in the provider's currency.
+    pub amount: f64,
+    /// Currency code reported by the provider.
+    pub currency: String,
+}
+
 /// Combined live token usage (per session) and optional account quota telemetry.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct UsageSnapshot {
+    /// Session cost, only when reported by the agent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cost: Option<UsageCost>,
     /// Cumulative input tokens consumed in this session.
     pub input_tokens: u64,
     /// Cumulative output tokens generated in this session.

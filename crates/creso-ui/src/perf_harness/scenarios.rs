@@ -18,6 +18,7 @@ mod chat_tabs;
 // Checks that editing restarts the delay and that cancellation protects unsaved work.
 mod autosave;
 mod config_notice;
+mod delegation;
 // Not recorded in `perf-baseline-linux.json` yet (see `chat_tabs` above).
 #[cfg(not(target_os = "linux"))]
 mod dock_resize;

@@ -233,15 +233,6 @@ These are set in the Git panel's **More Actions** (`···`) menu.
 | `inline_edit_agent` | `""` | **Inline edit agent** for Edit with Agent (`⌘⇧I`). Empty picks one like above. |
 | `inline_edit_model` | `""` | **Inline edit model**, used only with an inline edit agent set. Empty uses the provider's small fast model. |
 
-### Delegation
-
-| Key | Default | Meaning |
-|---|---|---|
-| `agent_delegation.enabled` | `false` | **Let chats delegate to other agents**. A chat still has to turn on **Delegation** in its header. |
-| `agent_delegation.targets` | `[]` | **Allowed agents**: `provider`, optional `profile` and `model`, and `roles` (`fast`, `review`, or your own tags). |
-| `agent_delegation.max_parallel` | `2` | **Parallel subagents** across all chats, 1–4. |
-| `agent_delegation.timeout_minutes` | `15` | **Time limit** of one subtask in minutes (2, 5, 10, 15, 20, 30, 45, or 60). |
-
 ### Agent layout
 
 | Key | Default | Meaning |
@@ -250,6 +241,21 @@ These are set in the Git panel's **More Actions** (`···`) menu.
 | `agent_dock_width` | `320.0` | Agent dock width in pixels, 260–780. Kept per window. |
 | `agent_fullscreen_split` | `false` | The full-window AI workspace (`⌘I`) shows two chats side by side. |
 | `agent_rail_collapsed` | `false` | The AI workspace's chat list collapses into an edge that opens on hover. Kept per window. |
+
+## Delegation
+
+Open **Settings → AI → Delegation**, just below **Agents**. Use **General** to enable delegation and set limits. Under **Agents**, add an account, choose a model and toggle up to eight roles per agent. A dimmed agent keeps its settings but cannot receive tasks.
+
+Under **Roles**, choose **Add role** to define a name, a one-line description and whether tasks must be read-only. Choose **Edit** to rename a role or remove it from all agents. Built-in roles are `fast`, `review`, `explore`, `implement` and `docs`. Both `review` and `explore` require read-only access. Older role tags without a definition still work and have no description. See [Subagents and delegation](agents.md#subagents-and-delegation).
+
+| Key | Default | Meaning |
+|---|---|---|
+| `agent_delegation.enabled` | `false` | **Let chats delegate to other agents**. Turn on **Delegation** in the header of each chat that should use it. |
+| `agent_delegation.max_parallel` | `2` | **Parallel subagents** across all chats, 1–4. |
+| `agent_delegation.timeout_minutes` | `15` | **Time limit** of one subtask or follow-up in minutes (2, 5, 10, 15, 20, 30, 45, or 60). |
+| `agent_delegation.wake_on_finish` | `true` | **Wake the chat when a background subagent finishes**. CresoEdit starts a turn when the last background task finishes or one fails. Tasks the agent is waiting for do not wake the chat. |
+| `agent_delegation.targets` | `[]` | **Allowed agents** with a `provider`, optional `profile` and `model`, and a list of `roles`. Set `agent_delegation.targets[].enabled` (default `true`) to `false` to turn a single agent off without removing it. |
+| `agent_delegation.roles` | `[]` | Custom roles only. Each has a `name` (1–24 lowercase letters a–z, digits, hyphens or underscores), `description` and `read_only` flag. |
 
 ## MCP Servers
 

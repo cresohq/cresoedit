@@ -1,6 +1,6 @@
 use super::{
-    AgentDelegationSettings, DEFAULT_TIMEOUT_MINUTES, DelegationTarget, MAX_PARALLEL_LIMIT,
-    normalize_role,
+    AgentDelegationSettings, DEFAULT_TIMEOUT_MINUTES, DelegationRole, DelegationTarget,
+    MAX_PARALLEL_LIMIT, normalize_role,
 };
 
 #[test]
@@ -24,8 +24,106 @@ fn active_needs_switch_and_a_target() {
     assert!(!settings.is_active());
     assert!(settings.add_target(DelegationTarget::new("cursor", None)));
     assert!(settings.is_active());
+    for target in &mut settings.targets {
+        target.enabled = false;
+    }
+    assert!(!settings.is_active());
+    assert!(settings.add_target(DelegationTarget::new("claude", None)));
+    assert!(settings.is_active());
     settings.enabled = false;
     assert!(!settings.is_active());
+}
+
+#[test]
+fn legacy_config_and_builtin_roles() -> Result<(), Box<dyn std::error::Error>> {
+    let settings: AgentDelegationSettings = toml::from_str(
+        r#"
+        enabled = true
+        [[targets]]
+        provider = "codex"
+        roles = ["audit"]
+    "#,
+    )?;
+    assert!(settings.is_active());
+    assert!(settings.wake_on_finish);
+    assert_eq!(settings.roles, Vec::<DelegationRole>::new());
+    assert_eq!(settings.role("audit").description, "");
+    assert!(!settings.role("audit").read_only);
+    let target = settings.targets.first().ok_or("missing target")?;
+    assert_eq!(
+        settings.target_roles(target).last(),
+        Some(("audit", "", false))
+    );
+    for name in ["review", "explore", "implement", "fast", "docs"] {
+        let role = settings.role(name);
+        assert_eq!(role.read_only, matches!(name, "review" | "explore"));
+        assert_ne!(role.description, "");
+    }
+    Ok(())
+}
+
+#[test]
+fn custom_roles_follow_renames_and_deletion_even_on_disabled_targets()
+-> Result<(), Box<dyn std::error::Error>> {
+    let mut settings: AgentDelegationSettings = toml::from_str(
+        r#"
+        wake_on_finish = false
+        [[roles]]
+        name = "Review"
+        description = "Ignored"
+        [[roles]]
+        name = "Audit"
+        description = "Inspect logs"
+        read_only = true
+        [[targets]]
+        provider = "codex"
+        roles = ["audit", "inspect", "review"]
+        [[targets]]
+        provider = "claude"
+        enabled = false
+        roles = ["audit"]
+    "#,
+    )?;
+    settings.sanitize();
+    assert!(!settings.wake_on_finish);
+    assert_eq!(settings.roles.len(), 1);
+    assert!(settings.role("review").read_only);
+    assert!(settings.role("audit").read_only);
+    let target = settings.targets.first().ok_or("missing target")?;
+    assert_eq!(
+        settings.target_roles(target).count(),
+        super::BUILTIN_ROLES.len() + 2
+    );
+    let role = DelegationRole {
+        name: "inspect".into(),
+        description: "Search\nlogs".into(),
+        read_only: false,
+    };
+    assert!(settings.save_role(Some("missing"), role.clone()).is_err());
+    settings.save_role(Some("audit"), role.clone())?;
+    assert!(settings.save_role(None, role).is_err());
+    assert_eq!(settings.role("inspect").description, "Search logs");
+    assert!(!settings.role("inspect").read_only);
+    for target in &settings.targets {
+        assert_eq!(
+            target.roles.iter().filter(|tag| *tag == "inspect").count(),
+            1
+        );
+    }
+    settings.remove_role("inspect");
+    settings.remove_role("review");
+    assert_eq!(settings.roles, Vec::<DelegationRole>::new());
+    assert_eq!(
+        settings.targets.first().map(|t| t.roles.join(",")),
+        Some("review".into())
+    );
+    assert!(
+        settings
+            .targets
+            .last()
+            .is_some_and(|t| !t.enabled && t.roles.is_empty())
+    );
+    Ok(())
 }
 
 #[test]
@@ -51,6 +149,7 @@ fn sanitize_clamps_limits_and_cleans_targets() {
         enabled: true,
         targets: vec![
             DelegationTarget {
+                enabled: true,
                 provider: String::from("Codex"),
                 profile: Some(String::from("  ")),
                 model: Some(String::from(" gpt-5 ")),
@@ -65,6 +164,7 @@ fn sanitize_clamps_limits_and_cleans_targets() {
         ],
         max_parallel: 99,
         timeout_minutes: 7,
+        ..AgentDelegationSettings::default()
     };
     settings.sanitize();
     assert_eq!(settings.max_parallel, MAX_PARALLEL_LIMIT);

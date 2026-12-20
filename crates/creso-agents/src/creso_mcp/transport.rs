@@ -17,7 +17,7 @@ use serde_json::Value;
 use subtle::ConstantTimeEq as _;
 use tracing::{debug, warn};
 
-use super::delegation::TOOL_DELEGATE_TASK;
+use super::delegation::DELEGATION_TOOLS;
 use super::docs;
 use super::model::CallerIdentity;
 use super::protocol::{ToolCallOutcome, handle_jsonrpc_line_for};
@@ -586,7 +586,7 @@ impl BridgeConfig {
                 return outcome;
             }
             let wait = match tool {
-                TOOL_DELEGATE_TASK => self.delegate_wait,
+                name if DELEGATION_TOOLS.contains(&name) => self.delegate_wait,
                 TOOL_PROPOSE_CHANGES => Duration::from_secs(PROPOSAL_WAIT_SECS),
                 _ => SOCKET_IO_TIMEOUT,
             };

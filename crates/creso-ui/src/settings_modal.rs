@@ -74,6 +74,7 @@ pub(crate) enum SettingsCategory {
     Providers,
     McpServers,
     Agents,
+    Delegation,
     Skills,
     Remote,
     Speech,
@@ -99,6 +100,8 @@ pub(crate) struct SettingsModalState {
     pub(crate) skills: SkillSettings,
     /// Settings → MCP Servers editor.
     pub(crate) mcp_servers: McpServerSettings,
+    /// Created only while editing a custom delegation role.
+    pub(crate) role_editor: Option<delegation::RoleEditor>,
     pub(crate) expanded_providers: std::collections::HashSet<creso_agents::ProviderId>,
     pub(crate) shortcut_lookup: ShortcutLookup,
     pub(crate) search_scope: Option<SettingsCategory>,
@@ -136,6 +139,9 @@ pub(crate) fn page_opened(
             crate::environments::open_settings_page(ws, window, cx);
         }
         SettingsCategory::Files => crate::local_history::measure_usage(ws, cx),
+        SettingsCategory::Delegation => {
+            crate::agent_registry::SharedCliState::ensure_detected(cx);
+        }
         SettingsCategory::Remote => {
             refresh_remote_firewall(ws, false, cx);
             refresh_saved_project_folders(ws, true, cx);
@@ -386,8 +392,8 @@ impl CresoWorkspace {
             SettingsCategory::Agents => section::settings_page([
                 self.render_agent_preferences(query, cx),
                 agent_setup::render_section(self, query, cx),
-                delegation::render_section(self, query, cx),
             ]),
+            SettingsCategory::Delegation => delegation::render_page(self, settings, query, cx),
             SettingsCategory::McpServers => section::settings_page([
                 self.render_builtin_mcp(query, cx),
                 mcp_servers::render_section(self, settings, query, cx),

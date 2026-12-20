@@ -243,5 +243,18 @@ pub struct ChatMessage {
     pub created_at_secs: Option<u64>,
 }
 
+impl ChatMessage {
+    /// Stable marker for an automatic prompt in the stored system timeline.
+    pub const DELEGATION_WAKE: &str = "CresoEdit · Background tasks: ";
+
+    /// System notifications that start an actual provider turn own their checkpoints too.
+    #[must_use]
+    pub fn is_turn_prompt(&self) -> bool {
+        self.role == ChatMessageRole::User
+            || (self.role == ChatMessageRole::System
+                && self.text.starts_with(Self::DELEGATION_WAKE))
+    }
+}
+
 #[cfg(test)]
 mod tests;

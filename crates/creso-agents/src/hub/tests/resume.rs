@@ -22,7 +22,7 @@ fn connected_after_resume(
         approval_mode: ApprovalMode::Ask,
         codex_network_access: true,
         oneshot_text: false,
-        unattended: false,
+        access: crate::SessionAccess::Interactive,
         extra_env: vec![(
             String::from(crate::quota::DISABLE_QUOTA_PROBE_ENV),
             String::from("1"),

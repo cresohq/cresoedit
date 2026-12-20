@@ -20,7 +20,7 @@ use std::sync::{Arc, mpsc};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use creso_agents::SessionLaunchSpec;
-use creso_agents::creso_mcp::delegation::{TOOL_DELEGATE_TASK, TOOL_LIST_DELEGATION_TARGETS};
+use creso_agents::creso_mcp::delegation::DELEGATION_TOOLS;
 use creso_agents::creso_mcp::model::{
     AgentSnapshotEntry, CallerIdentity, DiagnosticsSnapshot, EditorSnapshot,
     filter_and_format_agents, format_diagnostics, format_editor_state,
@@ -294,7 +294,7 @@ pub(crate) fn attach_builtin(
                 cx,
             ),
         // Unattended runs (Pilot, routines) have nobody watching for a dialog.
-        propose: svc.groups.propose && !spec.unattended,
+        propose: svc.groups.propose && spec.access == creso_agents::SessionAccess::Interactive,
     };
     if access.is_empty() {
         return access;
@@ -420,7 +420,7 @@ fn handle_tool_call_on_worker(
             let file_filter = arguments.get("file").and_then(Value::as_str);
             encode_json_outcome(&format_diagnostics(&snapshot, file_filter, &caller.cwd))
         }
-        TOOL_LIST_DELEGATION_TARGETS | TOOL_DELEGATE_TASK => {
+        name if DELEGATION_TOOLS.contains(&name) => {
             delegation::handle_on_worker(query_tx, caller, tool, arguments)
         }
         TOOL_GET_SETTINGS | TOOL_OPEN_SETTINGS | TOOL_PROPOSE_CHANGES => {

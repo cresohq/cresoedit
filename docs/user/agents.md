@@ -71,12 +71,20 @@ When Claude schedules a wake-up or starts background work, its chat keeps runnin
 
 ## Subagents and delegation
 
-Agents can start their own subagents; each shows as a card in the chat with its role, task, status, tool calls, and answer. With **Settings → Agents → Delegation** you can also allow a chat's agent to hand subtasks to *other* agents you choose (another provider, account, or model, tagged with roles like `fast` or `review`):
+Each subagent has a card in the chat with its role, task, status, tool calls and answer. To let a chat delegate to other providers, accounts or models, open **Settings → AI → Delegation**. Delegation starts off.
 
 1. Turn on **Let chats delegate to other agents** and add the allowed agents. Set **Parallel subagents** (default 2, at most 4) and the **Time limit** (default 15 minutes).
 2. In a chat, click **Delegation off** in the header to switch it on.
 
-Delegated runs work in the same folder with the chat's approval mode, ask for permission in the chat, cannot delegate further, and stop when the chat's turn stops. Stop a single delegated run with the ■ button on its card. Everything is off by default.
+Switch an agent off to keep its account, model and roles but exclude it from new tasks. When the chat asks for available agents, CresoEdit checks readiness and reports problems such as a missing CLI, a signed-out account or an untrusted folder. For Cursor, run `agent` once in the project folder to review its trust prompt.
+
+Use `fast` for small tasks, `implement` for a focused change with tests and `docs` for writing. The `review` and `explore` roles are read-only. You can also define your own roles with a description and a read-only switch. Deleting a role removes it from all agents. Read-only tasks require a compatible agent (Codex or Claude Code). CresoEdit uses the provider's restricted mode, refuses permission requests and flags any file changes reported despite the restriction.
+
+For example, ask the chat to “Search for callers in the background while you review the diff.” The agent can check progress, wait for any or all results, or stop individual runs. By default, when the last background task finishes or one fails, a message from CresoEdit starts a new turn. Tasks the chat is already waiting for skip that notification. Turn off **Wake the chat when a background subagent finishes** to avoid automatic turns.
+
+Ask a follow-up within ten minutes of a successful run to reuse that subagent’s context. The new answer appears below the previous one on the same card. Closing the chat ends these sessions. The time and parallel limits also apply to follow-ups.
+
+All subagents share the project folder. Give parallel editors separate files and check their results. The chat receives a warning if concurrent runs report edits to the same file. Writable agents follow the chat’s approval mode and ask for permission in the chat. Subagents cannot delegate further. Stop one with **■** on its card or stop the chat’s turn to cancel its active tasks.
 
 A subagent card's status reads **Queued**, **Running**, **Done**, **Failed** (an error or the time limit), or **Stopped** (stopped with its ■ button, with the chat's Stop button, or by its provider). The Remote Companion shows the same status.
 

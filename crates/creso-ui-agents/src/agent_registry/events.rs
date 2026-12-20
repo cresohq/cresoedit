@@ -27,6 +27,13 @@ use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 /// prompts a brief moment to complete while ensuring zero idle CLI processes remain in RAM.
 pub(super) const AUTO_PARK_AFTER_TURN_DELAY: Duration = Duration::from_secs(6);
 
+const fn affects_edited_files(event: &AgentEvent) -> bool {
+    matches!(
+        event,
+        AgentEvent::ToolCallUpdated { .. } | AgentEvent::CodexCheckpointRecorded { .. }
+    )
+}
+
 fn queue_desktop_update(
     pending: &mut BTreeMap<PathBuf, DesktopUpdateBatch>,
     cwd: PathBuf,
@@ -59,6 +66,9 @@ impl AgentRegistry {
             else {
                 continue;
             };
+            if Self::close_autonomous_child(&canonical_cwd, local_id, &event, cx) {
+                continue;
+            }
             let event = if cx
                 .global::<Self>()
                 .archive_connections
@@ -72,10 +82,7 @@ impl AgentRegistry {
             } else {
                 event
             };
-            let edited_files_changed = matches!(
-                event,
-                AgentEvent::ToolCallUpdated { .. } | AgentEvent::CodexCheckpointRecorded { .. }
-            );
+            let edited_files_changed = affects_edited_files(&event);
             let claim = edit_claim(&event);
             let commands_reported = matches!(event, AgentEvent::CommandsUpdated { .. });
             let quota_updated = matches!(
@@ -330,9 +337,10 @@ impl AgentRegistry {
         if Self::finish_delegated_turn(canonical_cwd, local_id, cancelled, cx) {
             return;
         }
-        if outcome != TurnOutcome::WaitingForPlan {
-            // A delegated run answers a tool call of this turn; nothing is left to answer.
+        if cancelled {
             Self::cancel_delegations_of_session(canonical_cwd, local_id, cx);
+        } else if outcome != TurnOutcome::WaitingForPlan {
+            Self::end_foreground_runs(canonical_cwd, local_id, cx);
         }
         Self::finish_ephemeral_if_needed(canonical_cwd, local_id, outcome, cx);
         cx.update_global::<Self, _>(|reg, cx| {
@@ -426,7 +434,7 @@ impl AgentRegistry {
             EphemeralFailure::Error(message) => message.clone(),
             EphemeralFailure::Exited => String::from("The subagent's CLI exited."),
         };
-        if Self::fail_delegated_session(canonical_cwd, local_id, error, cx) {
+        if Self::fail_delegated_session(canonical_cwd, local_id, &error, cx) {
             return;
         }
         let owner_window_id = cx
@@ -608,6 +616,7 @@ impl AgentRegistry {
         });
 
         let Some((chat_id, item)) = next_item else {
+            Self::dispatch_delegation_wake(canonical_cwd, local_id, cx);
             return;
         };
 

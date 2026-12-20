@@ -115,7 +115,7 @@ impl AgentRegistry {
             approval_mode,
             codex_network_access: profiles.codex_network_access,
             oneshot_text: false,
-            unattended: false,
+            access: creso_agents::SessionAccess::Interactive,
             extra_env: agent_launch_env(cx, &canonical_cwd, &[]),
             restore_cwd: None,
             mcp_servers: Vec::new(),
@@ -313,7 +313,7 @@ impl AgentRegistry {
             approval_mode,
             codex_network_access: full_auto || profiles.codex_network_access,
             oneshot_text: false,
-            unattended: full_auto,
+            access: creso_agents::SessionAccess::for_chat(full_auto),
             extra_env: agent_launch_env(cx, &canonical_cwd, &extra_env),
             restore_cwd,
             mcp_servers: Vec::new(),
@@ -331,12 +331,13 @@ impl AgentRegistry {
     }
 
     /// Dispatches a prompt immediately, telling a handoff which files the chat changed.
-    fn dispatch_prompt_with_files(
+    pub(super) fn dispatch_prompt_with_files(
         cwd: &Path,
         local_id: LocalSessionId,
         prompt: &str,
         attachments: &[ContextAttachment],
         changed_files: &[HandoffFileChange],
+        author: ChatMessageRole,
         cx: &mut App,
     ) -> bool {
         if !cx.has_global::<Self>() {
@@ -385,12 +386,7 @@ impl AgentRegistry {
             let cleared_usage_limit = s.usage_limit_continue.take().is_some();
             s.needs_history_handoff = false;
             s.background.forget_cancelled_note();
-            s.push_message(
-                ChatMessageRole::User,
-                prompt.to_owned(),
-                attachments.to_vec(),
-                false,
-            );
+            s.push_message(author, prompt.to_owned(), attachments.to_vec(), false);
             s.run_state = AgentRunState::Working;
             s.turn_started_at = Some(Instant::now());
             s.last_turn_duration = None;

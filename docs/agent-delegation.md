@@ -1,15 +1,15 @@
 # Delegating subtasks to other agents
 
 A chat's agent can hand a focused subtask to another agent the user allowed — another
-provider, account profile, or model — and wait for its result. The delegated run shows inline
+provider, account profile, or model — and wait for its result or keep working. The delegated run shows inline
 in the same chat as a subagent block. There is no separate chat or orchestration mode.
 
 ## Turning it on
 
-1. **Settings → Agents → Delegation**: turn on **Let chats delegate to other agents** and add
+1. In **Settings → AI → Delegation**, turn on **Let chats delegate to other agents** and add
    the allowed agents with **Add agent** (one entry per provider and account profile). For each
-   agent you can pick a model (or keep the provider's default) and the role tags `fast` and
-   `review`. **Parallel subagents** (default 2, at most 4, across all chats) and **Time limit**
+   agent you can pick a model and built-in or custom roles, or temporarily disable the agent.
+   **Parallel subagents** (default 2, at most 4, across all chats) and **Time limit**
    (default 15 minutes) guard against runaway cost.
 2. In a chat, click **Delegation off** in the header to switch it to **Delegation on**. The
    switch is saved with the chat and applies from the next connection: an idle chat reconnects
@@ -20,26 +20,36 @@ attached to the chat's agent and no process or timer runs.
 
 ## How it works
 
-CresoEdit's built-in MCP server (`cresoedit --mcp`) gets two more tools for chats with
+CresoEdit's built-in MCP server (`cresoedit --mcp`) gets six more tools for chats with
 delegation on. The per-session token decides which tools a call may use; the bridge's
 `CRESO_MCP_TOOLS` variable only decides what `tools/list` shows.
 
 - `list_delegation_targets` lists the allowed agents with their id, provider, profile, model,
-  and roles, plus the parallel and time limits.
+  role definitions, read-only support, readiness and any suggested fix, plus the parallel and time limits.
 - `delegate_task` takes `task` (complete instructions; the subagent does not see the chat),
   an optional `title`, and either a `target` id or a `role`. Without either, the first allowed
   agent runs. It returns JSON with `status` (`completed`, `failed`, `cancelled`, `timed_out`),
-  `agent`, `target`, `answer`, `changed_files`, and `error` when it did not complete.
+  `run_id`, `agent`, `target`, `answer`, `changed_files`, duration, tool titles, overlap warnings,
+  reported usage and any error. Optional `files` adds paths to the prompt. With `background: true`
+  the call returns a run id immediately.
+- `get_task_status(run_id)` checks progress and `cancel_task(run_id)` stops a run.
+- `wait_for_tasks(run_ids, mode, timeout_seconds)` waits for `any` or `all` and includes unfinished
+  runs on timeout. By default, unwatched background completions wake the chat in one turn
+  when the last finishes. Failures wake it early.
+- `continue_task(run_id, message)` reuses a successful session for up to ten minutes or until
+  the chat closes. Each follow-up has a fresh run id and supports `background`.
 
 A target whose provider is turned off or whose account profile was removed is never used, and
 CresoEdit never falls back to another account. The run starts the target's CLI only when the
-call arrives (`crates/creso-ui-agents/src/agent_registry/delegation.rs`) and closes it when the
-run ends.
+call arrives (`crates/creso-ui-agents/src/agent_registry/delegation.rs`). Listing agents also
+probes CLI readiness on demand.
 
 ## Rules for subagents
 
-- **Same folder, same rights:** the subagent works in the chat's working directory with the
-  chat's approval mode (Ask stays Ask, auto-approve stays auto-approve), never more.
+- All subagents work in the chat's folder. Keep concurrent edits in separate files.
+  Writable runs inherit the chat's approval mode. With `read_only: true` or a read-only
+  role such as `review` or `explore`, Codex uses a read-only sandbox and Claude uses plan mode.
+  CresoEdit denies permission requests and flags reported changes.
 - **Permission prompts** appear in the delegating chat, titled `Subagent <agent>: …`, and the
   answer goes to the subagent.
 - **No recursion:** a subagent gets no MCP servers, so it cannot delegate further.

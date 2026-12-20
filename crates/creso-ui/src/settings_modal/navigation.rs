@@ -50,6 +50,11 @@ pub(super) const SETTINGS_CATEGORIES: &[(SettingsCategory, &str, &str)] = &[
     ),
     (SettingsCategory::Agents, "Agents", "settings-nav-agents"),
     (
+        SettingsCategory::Delegation,
+        "Delegation",
+        "settings-nav-delegation",
+    ),
+    (
         SettingsCategory::McpServers,
         "MCP Servers",
         "settings-nav-mcpservers",
@@ -83,6 +88,7 @@ impl SettingsCategory {
             Self::Environments => ("Workspace", IconName::Settings2),
             Self::Providers => ("AI", IconName::Package),
             Self::Agents => ("AI", IconName::Bot),
+            Self::Delegation => ("AI", IconName::Workflow),
             Self::McpServers => ("AI", IconName::Plug),
             Self::Skills => ("AI", IconName::WandSparkles),
             Self::Speech => ("AI", IconName::Mic),

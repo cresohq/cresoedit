@@ -490,6 +490,9 @@ impl AgentSessionState {
     /// So do running background tasks and a pending wake-up: the CLI runs and times them.
     pub fn can_park_subprocess(&self) -> bool {
         self.hub_connected
+            && self.delegation.child.is_none()
+            && self.delegation.active == 0
+            && self.delegation.wake.is_none()
             && !self.run_state.is_busy()
             && !self.rewinding
             && !self.background.keeps_alive(SystemTime::now())
@@ -518,6 +521,8 @@ impl AgentSessionState {
     /// True when a user message in this Codex session has a valid checkpoint for rewinding.
     pub fn can_rewind(&self, message: &ChatMessage) -> bool {
         self.target.is_none()
+            && self.delegation.active == 0
+            && self.delegation.wake.is_none()
             && !self.is_read_only()
             && self.provider == ProviderId::Codex
             && message.role == ChatMessageRole::User
