@@ -3,8 +3,6 @@
 //! good to know.
 
 use gpui_kit::component::ActiveTheme;
-use gpui_kit::component::Sizable as _;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::{
     AnyElement, Context, Div, FocusHandle, InteractiveElement, IntoElement, ParentElement,
     ScrollHandle, Stateful, StatefulInteractiveElement, Styled, Window, div,
@@ -14,6 +12,7 @@ use gpui_kit::{
 mod agents;
 mod exit;
 mod extensions;
+mod footer;
 mod git_identity;
 mod good_to_know;
 mod prefill;
@@ -48,6 +47,8 @@ const WELCOME_TAGLINE: &str = if cfg!(target_os = "macos") {
 )]
 pub(crate) struct OnboardingState {
     pub(crate) step: OnboardingStep,
+    /// Scroll area of the step content between the fixed header and footer.
+    pub(crate) body_scroll: ScrollHandle,
     pub(crate) theme_scroll: ScrollHandle,
     pub(crate) agents_scroll: ScrollHandle,
     /// Whether the Agents step already narrowed the enabled agents to the initial selection.
@@ -80,6 +81,7 @@ impl OnboardingState {
         focus_handle.focus(window, cx);
         Self {
             step: OnboardingStep::Welcome,
+            body_scroll: ScrollHandle::new(),
             theme_scroll: ScrollHandle::new(),
             agents_scroll: ScrollHandle::new(),
             agents_initialized: false,
@@ -197,6 +199,7 @@ impl CresoWorkspace {
     ) {
         if let Some(ActiveModal::Onboarding(state)) = &mut self.modal.active {
             state.step = target;
+            state.body_scroll.set_offset(gpui_kit::Point::default());
             state.focus_handle.focus(window, cx);
         } else {
             return;
@@ -418,9 +421,19 @@ impl CresoWorkspace {
                 this.focus_onboarding_if_open(window, cx);
                 cx.stop_propagation();
             }))
-            .child(Self::render_onboarding_header(step, cx))
-            .child(body)
-            .child(self.render_onboarding_footer(state, cx))
+            .child(Self::render_onboarding_header(step, cx).flex_none())
+            .child(
+                // Only the step content scrolls on short windows; inner lists keep their own
+                // fixed max height and scroll inside this area.
+                div()
+                    .id("onboarding-body")
+                    .flex_shrink(1.)
+                    .min_h(px(0.))
+                    .overflow_y_scroll()
+                    .track_scroll(&state.body_scroll)
+                    .child(body),
+            )
+            .child(footer::render(self, state, cx))
             .into_any_element()
     }
 
@@ -635,63 +648,6 @@ impl CresoWorkspace {
                         Self::open_folder_dialog(window, cx);
                     }))
                     .child(button_label),
-            )
-    }
-
-    fn render_onboarding_footer(
-        &self,
-        state: &OnboardingState,
-        cx: &Context<'_, Self>,
-    ) -> impl IntoElement {
-        let theme = cx.theme();
-        let step = state.step;
-        let has_project = self.explorer.root_path().is_some() || state.open_project_name.is_some();
-        let primary_label = match step {
-            OnboardingStep::GoodToKnow => {
-                if state.is_rerun {
-                    "Done"
-                } else {
-                    "Get started"
-                }
-            }
-            OnboardingStep::Project if !has_project => "Skip for now",
-            _ => "Continue",
-        };
-        let has_back = step.previous().is_some();
-
-        div()
-            .flex()
-            .flex_row()
-            .items_center()
-            .justify_between()
-            .pt_2()
-            .border_t_1()
-            .border_color(theme.border)
-            .child(div().when(has_back, |slot| {
-                slot.child(
-                    Button::new("onboarding-back")
-                        .small()
-                        .ghost()
-                        .label("Back")
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.retreat_onboarding(window, cx);
-                        })),
-                )
-            }))
-            .child(
-                div()
-                    .id("onboarding-primary")
-                    .px_4()
-                    .py_2()
-                    .rounded_md()
-                    .cursor_pointer()
-                    .bg(theme.primary)
-                    .text_sm()
-                    .text_color(theme.primary_foreground)
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.advance_onboarding(window, cx);
-                    }))
-                    .child(primary_label),
             )
     }
 }
