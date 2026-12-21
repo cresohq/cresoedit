@@ -86,7 +86,7 @@ Everything goes through the GitHub CLI (`gh`), and nothing runs while the views 
 - **Agents come back on their own.** When Claude schedules a wake-up or starts background work, its chat keeps running and shows when it wakes up or what is still running. Creso Pilot waits for the answer instead of giving up.
 - **Routines run prompts on a schedule.** "Every weekday at 08:00" or every two weeks on Monday and Thursday: each run starts a new full-auto chat in the project or its own worktree, with its own agent, model, and thinking, and falls back to the Creso Pilot providers when a usage limit is hit. Create, pause, or run them by hand under **Routines** in the AI workspace.
 - **Out of usage? Schedule the next message.** Use the clock in the composer to pick a time. Planned messages send on their own while CresoEdit is running, even when the project's window is closed.
-- **Dictate a prompt offline.** Download a Whisper model in **Settings → Speech**.
+- **Dictate a prompt offline.** Download a Whisper model in **Settings → Speech**, up to **Large Turbo** for the best accuracy when you mix languages. Add names and terms under **Vocabulary** so Whisper spells them right. See [speech input](docs/user/speech-input.md).
 
 ### Supported agents
 
@@ -169,7 +169,7 @@ Available models, permissions, and account features depend on the provider.
 
 </details>
 
-**Create your own theme.** Start with the [Obsidian theme JSON](crates/creso-ui/themes/creso-obsidian.json), rename the theme, and customize the editor, interface, and terminal colors. Go to **Settings → Appearance → Open themes folder** and save your `.json` file there. CresoEdit watches that folder and picks up edits automatically. Use the theme picker to select your theme.
+**Create your own theme.** Go to **Settings → Appearance → Open themes folder** and save a `.json` file there, for example a copy of the [Obsidian theme JSON](crates/creso-ui/themes/creso-obsidian.json) with your own name and colors. A theme sets the interface, editor, syntax, and terminal colors, down to the status bar and editor tabs. CresoEdit watches that folder and picks up edits automatically. Use the theme picker to select your theme. The [theme guide](docs/user/themes.md) describes every field of the theme JSON and what CresoEdit uses for values you leave out.
 
 ## Extensions
 
