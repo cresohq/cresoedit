@@ -34,21 +34,24 @@ fi
 [[task]]
 name = "open mac"
 command = '''
-# Quits the running dist/CresoEdit.app (SIGTERM: unsaved tabs are backed up),
-# waits until it is gone, then opens the new build. The restart forks into its
+# Quits every running CresoEdit.app, including /Applications (SIGTERM: unsaved
+# tabs are backed up), waits until it is gone, then opens the new dist build.
+# Both bundles share one bundle ID, so `open` would otherwise only bring the
+# running /Applications copy to the front instead of starting the new build.
+# MCP helper processes (`cresoedit --mcp`) keep running. The restart forks into its
 # own session (setsid), because this task's terminal dies together with the app.
 app="$PWD/dist/CresoEdit.app"
-bin="$app/Contents/MacOS/cresoedit"
+pattern="^/.*/CresoEdit\.app/Contents/MacOS/cresoedit$"
 perl -MPOSIX -e 'exit if fork; POSIX::setsid(); exit if fork; exec @ARGV' \
   /bin/sh -c '
     trap "" HUP
-    pkill -TERM -f "^$2$" || true
+    pkill -TERM -f "$2" || true
     i=0
-    while pgrep -f "^$2$" >/dev/null && [ "$i" -lt 150 ]; do sleep 0.1; i=$((i + 1)); done
+    while pgrep -f "$2" >/dev/null && [ "$i" -lt 150 ]; do sleep 0.1; i=$((i + 1)); done
     open "$1"
-  ' _ "$app" "$bin" </dev/null >/dev/null 2>&1
+  ' _ "$app" "$pattern" </dev/null >/dev/null 2>&1
 '''
 
 [[task]]
 name = "build mac"
-command = "./scripts/bundle-macos.sh"
+command = "git pull --ff-only && ./scripts/bundle-macos.sh"
