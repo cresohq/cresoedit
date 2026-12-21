@@ -54,6 +54,7 @@ pub(super) async fn handle_chat_detail(
             summary: chat.summary,
             messages: stored.messages,
             usage: stored.usage,
+            usage_limits: Vec::new(),
             models: Vec::new(),
             config_options: Vec::new(),
             pending_permission: None,

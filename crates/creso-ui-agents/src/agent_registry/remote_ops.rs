@@ -13,12 +13,17 @@ use tracing::warn;
 use super::AgentRegistry;
 use super::chat_start::ChatStart;
 use super::runtime::normalize_workspace_path;
+use crate::account_usage::AccountUsageStore;
 use crate::host::AgentHost;
 
 impl AgentRegistry {
     /// Executes a command originating from a paired mobile Remote Companion client directly
     /// against the global registry without requiring an open desktop window.
     pub fn handle_remote_command(cmd: RemoteCommand, cx: &mut App) {
+        if let RemoteCommand::ReadAccountUsage { force, reply } = cmd {
+            AccountUsageStore::answer(force, reply, cx);
+            return;
+        }
         let ws_id = remote_command_workspace_id(&cmd).to_owned();
         let Some(cwd) = cx
             .try_global::<Self>()
@@ -149,6 +154,8 @@ impl AgentRegistry {
                     (host.pilot_control)(cwd, action, cx);
                 }
             }
+            // Answered in `handle_remote_command`: it needs no workspace.
+            RemoteCommand::ReadAccountUsage { .. } => {}
         }
     }
 
@@ -460,6 +467,7 @@ fn remote_command_workspace_id(cmd: &RemoteCommand) -> &str {
         | RemoteCommand::ArchiveChat { workspace_id, .. }
         | RemoteCommand::RefreshGit { workspace_id }
         | RemoteCommand::PilotControl { workspace_id, .. } => workspace_id,
+        RemoteCommand::ReadAccountUsage { .. } => "",
     }
 }
 

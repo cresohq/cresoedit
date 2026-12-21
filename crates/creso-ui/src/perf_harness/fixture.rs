@@ -9,7 +9,10 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use creso_core::{AppConfig, AppMetadata, AppSession, EditorSession, WindowSession};
-use gpui_kit::{AnyWindowHandle, Entity, TestAppContext};
+use gpui_kit::{
+    AnyWindowHandle, Entity, Pixels, Point, ScrollDelta, ScrollEvent, TestAppContext, TouchPhase,
+    point, px,
+};
 use tracing_subscriber::prelude::*;
 
 use super::baseline::{self, Deviation};
@@ -369,6 +372,20 @@ impl Harness {
                 .and_then(|id| workspace.editors.get(&id))
                 .map_or_else(String::new, |slot| slot.state.read(cx).text().to_string())
         })
+    }
+}
+
+/// A step of a trackpad swipe at `position` that scrolls down by `distance`, fingers still down.
+///
+/// After a plain wheel event GPUI holds hover still for 100 ms of real time, so a frame that a
+/// busy machine draws later renders the views under the pointer once more. A swipe holds hover
+/// until the fingers lift, which keeps the counts independent of the clock.
+pub(super) fn swipe(position: Point<Pixels>, distance: f32) -> ScrollEvent {
+    ScrollEvent {
+        position,
+        delta: ScrollDelta::Pixels(point(px(0.0), px(-distance))),
+        touch_phase: TouchPhase::Started,
+        ..ScrollEvent::default()
     }
 }
 

@@ -109,6 +109,7 @@ fn chat_details_equal_short_circuits_shared_arcs_and_detects_changes() {
         approval_mode: None,
         switch: None,
         usage: UsageSnapshot::default(),
+        usage_limits: Vec::new(),
     };
     let identical = base.clone();
     assert!(super::chat_details_equal(&base, &identical));
@@ -202,6 +203,7 @@ fn notification_chat(run_state: crate::protocol::RemoteRunState) -> crate::proto
         approval_mode: None,
         switch: None,
         usage: UsageSnapshot::default(),
+        usage_limits: Vec::new(),
     }
 }
 

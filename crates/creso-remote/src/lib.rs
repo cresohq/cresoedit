@@ -18,6 +18,7 @@ mod qr;
 mod routines;
 mod server;
 mod state;
+mod usage;
 mod ws;
 
 pub use auth::{
@@ -58,3 +59,6 @@ pub use qr::{QrMatrix, build_pairing_url, detect_lan_ipv4, resolve_access_url};
 pub use routines::{RoutineDto, RoutineRunDto, RoutinesResponse, routine_dto};
 pub use server::{RemoteServerConfig, RemoteServerHandle};
 pub use state::RemoteBridge;
+pub use usage::{
+    AccountUsageDto, AccountUsageReply, AccountUsageResponse, UsageLimitDto, UsageProblem,
+};

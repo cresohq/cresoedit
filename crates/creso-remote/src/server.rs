@@ -12,6 +12,7 @@ mod routines;
 mod schedule;
 mod session;
 mod themes;
+mod usage;
 mod usage_limit;
 
 use std::net::{IpAddr, SocketAddr};
@@ -409,7 +410,7 @@ fn build_router(state: AppRouterState) -> Router {
             "/api/v1/workspaces/{workspace_id}/routines",
             get(routines::handle_routines),
         )
-        .merge(chat_switch::routes())
+        .merge(chat_switch::routes().merge(usage::routes()))
         .route("/api/v1/ws", get(handle_ws))
         .fallback(handle_static)
         .layer(axum::middleware::from_fn_with_state(
@@ -435,6 +436,7 @@ async fn handle_me(State(state): State<Arc<AppRouterState>>, headers: HeaderMap)
         planned_messages: state.bridge.planned_messages_enabled(),
         host_name: state.bridge.host_name().to_owned(),
         host_theme: state.bridge.host_theme(),
+        account_usage: true,
     })
     .into_response()
 }

@@ -1,9 +1,13 @@
 use std::error::Error;
 use std::time::{Duration, Instant};
 
-use super::{run_probe_command, run_probe_with_exit, run_probe_with_timeout};
+use super::{run_probe_command, run_probe_with_timeout};
 use crate::cli_manager::probe_cursor_models;
 use crate::test_support::write_script;
+
+/// A probe that blocks on a full pipe fails with "Timed out" after this; long enough that a busy
+/// machine never reaches it.
+const BLOCKED_AFTER: Duration = Duration::from_secs(30);
 
 /// Prints 8000 model lines (about 220 KiB), far more than a pipe buffer holds.
 const BIG_MODEL_LIST: &str = "#!/bin/sh\n\
@@ -16,14 +20,8 @@ fn probe_with_more_output_than_the_pipe_holds_returns_all_of_it() -> Result<(), 
     let binary = temp.path().join("agent");
     write_script(&binary, BIG_MODEL_LIST)?;
 
-    let started = Instant::now();
-    let output = run_probe_command(&binary, &["models"], &[])?;
+    let output = run_probe_with_timeout(&binary, &["models"], &[], None, BLOCKED_AFTER)?;
 
-    assert!(
-        started.elapsed() < Duration::from_secs(3),
-        "probe took {:?}",
-        started.elapsed()
-    );
     assert!(output.len() > 200 * 1024, "only {} bytes", output.len());
     assert_eq!(output.lines().count(), 8001);
     assert_eq!(
@@ -59,14 +57,8 @@ fn failing_probe_with_a_long_stack_trace_reports_its_first_line() -> Result<(), 
          exit 3\n",
     )?;
 
-    let started = Instant::now();
-    let result = run_probe_with_exit(&binary, &["status"], &[], Some(1));
+    let result = run_probe_with_timeout(&binary, &["status"], &[], Some(1), BLOCKED_AFTER);
 
-    assert!(
-        started.elapsed() < Duration::from_secs(3),
-        "probe took {:?}",
-        started.elapsed()
-    );
     assert_eq!(result, Err(String::from("Error: not logged in")));
     Ok(())
 }

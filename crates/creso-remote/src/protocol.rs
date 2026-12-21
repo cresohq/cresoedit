@@ -22,6 +22,8 @@ use creso_agents::{
 use creso_pilot::PilotThinking;
 use serde::{Deserialize, Serialize};
 
+use crate::usage::{AccountUsageReply, UsageLimitDto};
+
 pub use archive::{ArchiveRestoreReply, ArchivedChatSnapshot};
 pub use background::{
     BackgroundTaskDto, BackgroundTaskStateDto, BackgroundWakeupDto, StopBackgroundTaskRequest,
@@ -270,6 +272,9 @@ pub struct ChatDetailDto {
     pub switch: Option<ChatSwitchOptionsDto>,
     /// Token/quota usage snapshot.
     pub usage: UsageSnapshot,
+    /// The account's limit windows from `usage`, ready to show.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub usage_limits: Vec<UsageLimitDto>,
 }
 
 /// Internal snapshot of one open workspace maintained by the desktop bridge.
@@ -674,6 +679,14 @@ pub enum RemoteCommand {
         workspace_id: String,
         /// What to do.
         action: crate::pilot::PilotControl,
+    },
+    /// Report the usage limits of every agent account and read stale ones (not tied to a
+    /// workspace).
+    ReadAccountUsage {
+        /// Read again although the known values are recent.
+        force: bool,
+        /// Pending HTTP response.
+        reply: AccountUsageReply,
     },
 }
 

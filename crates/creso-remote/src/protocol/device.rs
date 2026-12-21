@@ -22,6 +22,9 @@ pub struct MeResponse {
     /// Colors of the desktop's theme (absent until the desktop sent them, or on older hosts).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host_theme: Option<HostThemeDto>,
+    /// Whether the host serves `/api/v1/usage` (absent on older hosts).
+    #[serde(default)]
+    pub account_usage: bool,
 }
 
 /// Request payload for `POST /api/v1/pair`.

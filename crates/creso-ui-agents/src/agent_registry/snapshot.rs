@@ -16,10 +16,12 @@ use creso_agents::{
 use creso_remote::{
     ArchivedChatSnapshot, BackgroundTaskDto, BackgroundWakeupDto, ChatDetailDto, ChatSummaryDto,
     ProfileOptionDto, ProviderOptionDto, QueuedPromptDto, RemoteRunState, ScheduledPromptDto,
-    WorkspaceOverviewDto, WorkspaceSnapshot, git_dirty_count, git_overview_from_summary,
+    UsageLimitDto, WorkspaceOverviewDto, WorkspaceSnapshot, git_dirty_count,
+    git_overview_from_summary,
 };
 
 use super::runtime::WorkspaceAgentRuntime;
+use crate::account_usage::unix_now_secs;
 use crate::agent_panel::AgentSessionState;
 pub use switch_options::{SwitchContext, chat_switch_options};
 
@@ -360,6 +362,11 @@ fn hash_session_remote_state(session: &AgentSessionState, hasher: &mut DefaultHa
     }
     session.usage.input_tokens.hash(hasher);
     session.usage.output_tokens.hash(hasher);
+    for window in &session.usage.quota_windows {
+        window.label.hash(hasher);
+        window.used_percent.to_bits().hash(hasher);
+        window.reset_at.hash(hasher);
+    }
     session.usage.cached_input_tokens.hash(hasher);
     session.usage.context_used_tokens.hash(hasher);
     session.usage.context_window_tokens.hash(hasher);
@@ -513,6 +520,7 @@ fn session_to_chat_detail(
         approval_mode: approval,
         switch: None,
         usage: st.usage.clone(),
+        usage_limits: UsageLimitDto::from_windows(&st.usage.quota_windows, unix_now_secs()),
     }
 }
 
