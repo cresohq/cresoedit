@@ -137,7 +137,7 @@ pub struct AccountUsageStore {
 impl Global for AccountUsageStore {}
 
 impl AccountUsageStore {
-    /// Answers `reply` with [`Self::overview`], once it is known which CLIs are installed.
+    /// Answers `reply` with the accounts, once it is known which CLIs are installed.
     pub fn answer(force: bool, reply: AccountUsageReply, cx: &mut App) {
         let Some(detected) = SharedCliState::wait_for_detection(cx) else {
             reply.respond(Self::overview(force, cx));
