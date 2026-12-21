@@ -58,6 +58,11 @@ struct Session {
     capture: Option<Subscription>,
     recognition: Box<dyn RecognitionSession>,
     _stop_timeout: Option<Task<()>>,
+    // CresoEdit patch: the microphone keeps recording for `stop_tail` after
+    // `stop`; audio in that time still reaches the recognizer. The task is
+    // kept (not dropped from inside itself) and `in_tail` tells it is open.
+    tail: Option<Task<()>>,
+    in_tail: bool,
 }
 
 /// The state of a speech input: captures audio from an [`AudioInput`], feeds it
@@ -78,6 +83,8 @@ pub struct SpeechState {
     system_fallback: bool,
     system_recognizer: OnceCell<Option<Rc<dyn SpeechRecognizer>>>,
     stop_timeout: Duration,
+    // CresoEdit patch: see `Self::stop_tail`.
+    stop_tail: Duration,
     status: SpeechStatus,
     session: Option<Session>,
     next_session: usize,
@@ -98,6 +105,7 @@ impl SpeechState {
             system_fallback: true,
             system_recognizer: OnceCell::new(),
             stop_timeout: DEFAULT_STOP_TIMEOUT,
+            stop_tail: Duration::ZERO,
             status: SpeechStatus::Idle,
             session: None,
             next_session: 0,
@@ -134,6 +142,15 @@ impl SpeechState {
     /// before ending the session with the transcript so far, default 3 seconds.
     pub fn stop_timeout(mut self, timeout: Duration) -> Self {
         self.stop_timeout = timeout;
+        self
+    }
+
+    /// CresoEdit patch: keep capturing for `tail` after [`Self::stop`] before
+    /// the recognizer finishes, default none. A word still fading out when
+    /// the user stops is then not cut off. The status is already
+    /// [`SpeechStatus::Stopping`] during the tail.
+    pub fn stop_tail(mut self, tail: Duration) -> Self {
+        self.stop_tail = tail;
         self
     }
 
@@ -250,6 +267,8 @@ impl SpeechState {
             capture: Some(capture),
             recognition,
             _stop_timeout: None,
+            tail: None,
+            in_tail: false,
         });
         cx.emit(SpeechEvent::Started);
         cx.notify();
@@ -265,6 +284,34 @@ impl SpeechState {
             return;
         };
 
+        // CresoEdit patch: record the tail first, then finish.
+        if !self.stop_tail.is_zero() {
+            let id = session.id;
+            let tail = self.stop_tail;
+            session.in_tail = true;
+            session.tail = Some(cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(tail).await;
+                _ = this.update(cx, |this, cx| {
+                    if this.is_session(id) {
+                        this.finish_capture(cx);
+                    }
+                });
+            }));
+            self.status = SpeechStatus::Stopping;
+            cx.notify();
+            return;
+        }
+        self.status = SpeechStatus::Stopping;
+        self.finish_capture(cx);
+        cx.notify();
+    }
+
+    /// CresoEdit patch: split out of `stop` so the tail can end capture later.
+    fn finish_capture(&mut self, cx: &mut Context<Self>) {
+        let Some(session) = self.session.as_mut() else {
+            return;
+        };
+        session.in_tail = false;
         session.capture = None;
         session.recognition.finish(cx);
 
@@ -278,9 +325,6 @@ impl SpeechState {
                 }
             });
         }));
-
-        self.status = SpeechStatus::Stopping;
-        cx.notify();
     }
 
     /// End the session at once and discard its transcript.
@@ -328,7 +372,12 @@ impl SpeechState {
     }
 
     pub(super) fn on_audio(&mut self, samples: &[i16], cx: &mut Context<Self>) {
-        if !self.status.is_capturing() {
+        // CresoEdit patch: audio during the stop tail still counts.
+        let in_tail = self
+            .session
+            .as_ref()
+            .is_some_and(|session| session.in_tail);
+        if !self.status.is_capturing() && !in_tail {
             return;
         }
         if let Some(session) = self.session.as_mut() {

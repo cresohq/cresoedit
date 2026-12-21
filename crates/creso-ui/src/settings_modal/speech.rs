@@ -1,16 +1,45 @@
 use super::section::{SettingsSection, settings_page};
 use crate::speech_models::{SpeechModelState, SpeechModels};
 use crate::workspace::CresoWorkspace;
-use creso_core::SpeechEngine;
+use creso_core::{AppConfig, SpeechEngine};
 use creso_speech::SPEECH_MODELS;
 use gpui_kit::component::{
     ActiveTheme, Disableable, Sizable,
     button::Button,
+    input::{Input, InputEvent, InputState},
     menu::{DropdownMenu, PopupMenuItem},
 };
-use gpui_kit::{Context, Div, IntoElement, ParentElement, Styled, div, px};
+use gpui_kit::{
+    AppContext as _, Context, Div, Entity, IntoElement, ParentElement, Styled, Subscription,
+    Window, div, px, rems,
+};
 
 impl CresoWorkspace {
+    /// The comma-separated vocabulary field and the subscription that saves what is typed.
+    pub(crate) fn speech_vocabulary_input(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> (Entity<InputState>, Subscription) {
+        let initial = self.config.format_speech_vocabulary();
+        let input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder("Tauri, Hyprland, Pull Request")
+                .default_value(initial)
+        });
+        let subscription = cx.subscribe_in(
+            &input,
+            window,
+            |ws, state, event: &InputEvent, _window, cx| {
+                if matches!(event, InputEvent::Change | InputEvent::PressEnter { .. }) {
+                    let next = AppConfig::parse_speech_vocabulary(&state.read(cx).value());
+                    ws.set_speech_vocabulary(next, cx);
+                }
+            },
+        );
+        (input, subscription)
+    }
+
     fn model_action(
         spec: &'static creso_speech::SpeechModelSpec,
         status: &SpeechModelState,
@@ -78,6 +107,7 @@ impl CresoWorkspace {
 
     pub(super) fn render_settings_speech(
         &self,
+        settings: &super::SettingsModalState,
         query: &str,
         cx: &Context<'_, Self>,
     ) -> Option<Div> {
@@ -106,6 +136,23 @@ impl CresoWorkspace {
             dictation.child(div().text_xs().text_color(muted).child(
                 "Dictation uses a local Whisper model: it works offline and transcribes when you stop. Download a model to use it.",
             ));
+        }
+
+        if self.config.dictation_engine() == SpeechEngine::Local {
+            dictation.row(
+                "Vocabulary",
+                &["words", "terms", "names", "spelling", "whisper prompt"],
+                |label| {
+                    self.render_setting_row(
+                        label,
+                        "Names and technical terms Local Whisper should expect (comma-separated)",
+                        div()
+                            .w(rems(14.0))
+                            .child(Input::new(&settings.speech_vocabulary_input)),
+                        cx,
+                    )
+                },
+            );
         }
 
         let mut models = SettingsSection::new(

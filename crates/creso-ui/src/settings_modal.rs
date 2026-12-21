@@ -90,6 +90,7 @@ pub(crate) struct SettingsModalState {
     pub(crate) wrap_extensions_input: Entity<InputState>,
     pub(crate) color_picker_extensions_input: Entity<InputState>,
     pub(crate) todo_markers_input: Entity<InputState>,
+    pub(crate) speech_vocabulary_input: Entity<InputState>,
     pub(crate) remote_port_input: Entity<InputState>,
     pub(crate) remote_public_url_input: Entity<InputState>,
     pub(crate) account_code_form: Option<crate::agent_panel::AccountCodeForm>,
@@ -403,7 +404,7 @@ impl CresoWorkspace {
             ]),
             SettingsCategory::Skills => self.render_settings_skills(settings, query, cx),
             SettingsCategory::Remote => self.render_settings_remote(settings, query, cx),
-            SettingsCategory::Speech => self.render_settings_speech(query, cx),
+            SettingsCategory::Speech => self.render_settings_speech(settings, query, cx),
             SettingsCategory::Extensions => {
                 extensions::render_settings_extensions(self, settings, query, cx)
             }

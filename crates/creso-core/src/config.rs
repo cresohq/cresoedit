@@ -22,6 +22,7 @@ mod keybindings;
 mod persistence;
 mod prompts;
 mod recovery;
+mod speech_vocabulary;
 mod terminal;
 mod todo_markers;
 mod types;
@@ -291,10 +292,12 @@ pub struct AppConfig {
     pub status_bar: StatusBarItems,
     /// Dictation backend: OS recognizer or local Whisper.
     pub speech_engine: SpeechEngine,
-    /// Installed Whisper model id (`tiny-q5_1`, `base-q5_1`, `small-q5_1`).
+    /// Installed Whisper model id (`tiny-q5_1`, `base-q5_1`, `small-q5_1`, `large-v3-turbo-q5_0`).
     pub speech_model: String,
     /// Last dictation locale (`de-DE`, `en-US`); `None` uses the system language.
     pub speech_locale: Option<String>,
+    /// Names and terms Local Whisper should expect when dictating (`speech_vocabulary`).
+    pub speech_vocabulary: Vec<String>,
     /// Saved Git author profiles (name + email) selectable per repository.
     pub git_profiles: Vec<GitProfile>,
     /// Maps canonical repository roots to a [`GitProfile::id`].
@@ -452,6 +455,7 @@ impl Default for AppConfig {
             speech_engine: SpeechEngine::default(),
             speech_model: String::from("base-q5_1"),
             speech_locale: None,
+            speech_vocabulary: Vec::new(),
             git_profiles: Vec::new(),
             git_profile_bindings: BTreeMap::new(),
             git_panel_workspaces: BTreeMap::new(),
@@ -519,6 +523,7 @@ impl AppConfig {
         self.soft_wrap_extensions = normalize_extension_list(&self.soft_wrap_extensions);
         self.color_picker_extensions = normalize_extension_list(&self.color_picker_extensions);
         self.todo_markers = todo_markers::normalize(&self.todo_markers);
+        self.speech_vocabulary = speech_vocabulary::normalize(&self.speech_vocabulary);
         self.remote.sanitize();
         self.local_history.clamp_values();
         self.agent_delegation.sanitize();

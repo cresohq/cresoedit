@@ -55,6 +55,10 @@ impl CresoWorkspace {
     fn apply_config_services(&self, cx: &mut Context<'_, Self>) {
         self.sync_agent_panel_config(cx);
         crate::local_history::LocalHistory::apply_settings(&self.config.local_history, cx);
+        crate::whisper_recognizer::WhisperDictation::set_vocabulary(
+            &self.config.speech_vocabulary,
+            cx,
+        );
         super::extensions::settings_sync::apply(self, cx);
     }
 

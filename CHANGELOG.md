@@ -11,6 +11,11 @@ announcement start with these bullets.
 ### Changes
 
 - Scrolling past the end of the Git diff preview (or any other bouncing list) in one long trackpad gesture no longer stores that distance: scrolling back moves the view again right away instead of only after the same distance back.
+- Local Whisper dictation is more accurate: it decodes more carefully (beam search), expects common coding terms such as Cargo, Clippy, or Pull Request, and when it cannot tell two languages apart in a short take of German with English terms, it goes with the language you spoke last instead of translating your words. It no longer adds subtitle lines like "Untertitel im Auftrag des ZDF" or "Thanks for watching!".
+- Add your own names and terms for dictation under **Settings → Speech → Vocabulary**.
+- Dictation no longer cuts off the last word when you stop while still speaking, and the button says **Starting microphone…** until the microphone really hears you.
+- Stopping a dictation is faster: the Whisper model loads while you speak and stays loaded between dictations (it is freed after five minutes without dictation).
+- New **Large Turbo** Whisper model (about 550 MB): the most accurate choice, especially when you mix languages.
 - The Remote Companion no longer sends a message twice on a weak connection or when iPhone dictation writes the message back into the field after **Send**. A message whose answer got lost is retried and still arrives only once, and sending almost the same message to a chat again within two minutes first asks **Send again?**.
 
 ## 3.7.0

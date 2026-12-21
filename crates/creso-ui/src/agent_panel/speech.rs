@@ -10,7 +10,9 @@ use gpui_kit::{AppContext, Context, Entity, Subscription, Window};
 use super::inline_attachments::with_preserved_tokens;
 use super::{AgentPanelState, SpeechCancelMode};
 use crate::speech_models::{SpeechModelState, SpeechModels};
-use crate::whisper_recognizer::{WHISPER_STOP_TIMEOUT, WhisperRecognizer};
+use crate::whisper_recognizer::{
+    WHISPER_STOP_TAIL, WHISPER_STOP_TIMEOUT, WhisperDictation, WhisperRecognizer,
+};
 use crate::workspace::CresoWorkspace;
 
 impl AgentPanelState {
@@ -46,13 +48,13 @@ impl AgentPanelState {
                         .or_else(|| model_spec(creso_speech::DEFAULT_MODEL_ID))
                         .map_or_default(model_path);
                     // The dictation language menu pins Whisper to DE/EN; "System" auto-detects.
+                    let recognizer =
+                        WhisperRecognizer::new(path, SpeechLanguage::from_locale(locale), cx);
                     speech
                         .system_fallback(false)
                         .stop_timeout(WHISPER_STOP_TIMEOUT)
-                        .recognizer(WhisperRecognizer::new(
-                            path,
-                            SpeechLanguage::from_locale(locale),
-                        ))
+                        .stop_tail(WHISPER_STOP_TAIL)
+                        .recognizer(recognizer)
                 }
                 SpeechEngine::System => {
                     if let Some(locale) = locale {
@@ -148,6 +150,20 @@ impl CresoWorkspace {
             self.rebuild_agent_speech_state(window, cx);
         }
         cx.notify();
+    }
+
+    /// Saves the dictation vocabulary typed in Settings; the next take uses it.
+    pub(crate) fn set_speech_vocabulary(
+        &mut self,
+        vocabulary: Vec<String>,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.config.speech_vocabulary == vocabulary {
+            return;
+        }
+        WhisperDictation::set_vocabulary(&vocabulary, cx);
+        self.config.speech_vocabulary = vocabulary;
+        self.persist_config_async(cx);
     }
 
     /// Starts or stops Local Whisper dictation, or sends the user to Settings

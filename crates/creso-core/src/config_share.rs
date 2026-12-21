@@ -114,6 +114,7 @@ struct ShareableConfig<'a> {
     speech_model: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
     speech_locale: Option<&'a str>,
+    speech_vocabulary: &'a [String],
     git: &'a GitSettings,
     local_history: LocalHistorySettings,
     file_display: FileDisplay,
@@ -248,6 +249,7 @@ impl<'a> ShareableConfig<'a> {
             speech_engine: config.speech_engine,
             speech_model: config.speech_model.as_str(),
             speech_locale: config.speech_locale.as_deref(),
+            speech_vocabulary: &config.speech_vocabulary,
             git: &config.git,
             local_history: config.local_history,
             file_display: config.file_display,

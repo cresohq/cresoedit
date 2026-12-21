@@ -10,7 +10,8 @@
 //! checked item, `native_menu_pointer` the pointer that a
 //! native menu re-reads when it closes, and `popup_fallback` a menu that stays in the window when
 //! its popup window cannot be shown (#589). `overscroll_return` covers how far a list stretched
-//! past its end has to be pulled back before it scrolls again.
+//! past its end has to be pulled back before it scrolls again, and `speech_tail` the moment a
+//! dictation keeps recording after it is stopped.
 #![expect(
     clippy::panic,
     reason = "a test fails when its window or elements are missing"
@@ -25,6 +26,7 @@ mod native_menu_pointer;
 mod overscroll_return;
 mod popup_fallback;
 mod scroll_state;
+mod speech_tail;
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;

@@ -332,6 +332,9 @@ impl AgentPanelView {
         let available = self.speech_ui.available || (local_engine && !needs_model);
         let (icon, label) = if status == SpeechStatus::Stopping {
             (LucideIcon::RefreshCw, "Transcribing…")
+        } else if local_engine && status == SpeechStatus::Connecting {
+            // Local Whisper reports `Recording` once the microphone delivers audio.
+            (LucideIcon::Square, "Starting microphone…")
         } else if capturing {
             (
                 LucideIcon::Square,

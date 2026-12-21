@@ -136,6 +136,7 @@ impl AgentPanelState {
         });
 
         let speech_locale = speech::persisted_speech_locale(config.speech_locale.as_deref());
+        crate::whisper_recognizer::WhisperDictation::set_vocabulary(&config.speech_vocabulary, cx);
         let (speech_state, speech_sub) = Self::new_speech_state(
             config.dictation_engine(),
             &config.speech_model,
