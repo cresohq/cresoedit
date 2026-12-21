@@ -17,6 +17,7 @@ announcement start with these bullets.
 - Stopping a dictation is faster: the Whisper model loads while you speak and stays loaded between dictations (it is freed after five minutes without dictation).
 - New **Large Turbo** Whisper model (about 550 MB): the most accurate choice, especially when you mix languages.
 - The Remote Companion no longer sends a message twice on a weak connection or when iPhone dictation writes the message back into the field after **Send**. A message whose answer got lost is retried and still arrives only once, and sending almost the same message to a chat again within two minutes first asks **Send again?**.
+- The **Trust and update these extensions?** dialog no longer cuts off its text after the first extension or two: the list scrolls between the title and the buttons, ends on a whole line, and the dialog shrinks to fit when there is less to show.
 
 ## 3.7.0
 

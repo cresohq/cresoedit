@@ -6,10 +6,14 @@ use gpui_kit::component::{
     WindowExt as _,
     button::{Button, ButtonVariants as _},
     dialog::DialogFooter,
+    scroll::ScrollableElement as _,
 };
 use gpui_kit::{Context, Global, Task, Window};
-use gpui_kit::{ParentElement, SharedString, Styled, div};
+use gpui_kit::{ParentElement, Pixels, SharedString, Styled, div, px};
 use std::sync::Arc;
+
+/// Height of the trust dialog without its detail text (padding, title, footer), in rem.
+const TRUST_DIALOG_CHROME_REM: f32 = 7.;
 
 type CatalogRequest = Shared<Task<Result<Arc<StoreCatalog>, String>>>;
 
@@ -216,12 +220,22 @@ pub(super) fn confirm_updates(
         let releases = releases.clone();
         let viewport = window.viewport_size();
         let rem = window.rem_size();
+        let line_height = window.line_height();
+        let available = (rem * 32.).min(viewport.height * 0.8) - rem * TRUST_DIALOG_CHROME_REM;
+        // The dialog fits its content; the detail scrolls in whole lines, so its bottom edge
+        // never cuts a line in half.
         dialog
             .centered()
             .w((rem * 44.).min(viewport.width * 0.94))
-            .h((rem * 32.).min(viewport.height * 0.8))
             .title("Trust and update these extensions?")
-            .child(div().flex_none().child(detail.clone()))
+            .child(
+                div()
+                    .w_full()
+                    .max_h(whole_lines(available, line_height))
+                    .line_height(line_height)
+                    .overflow_y_scrollbar()
+                    .child(detail.clone()),
+            )
             .footer(
                 DialogFooter::new()
                     .child(
@@ -246,4 +260,38 @@ pub(super) fn confirm_updates(
                     ),
             )
     });
+}
+
+/// The tallest height up to `available` that holds whole lines of `line_height`, at least two.
+fn whole_lines(available: Pixels, line_height: Pixels) -> Pixels {
+    if line_height <= px(0.) {
+        return available.max(px(0.));
+    }
+    let lines = (available / line_height).floor().max(2.);
+    line_height * lines
+}
+
+#[cfg(test)]
+mod tests {
+    use super::whole_lines;
+    use gpui_kit::px;
+
+    #[test]
+    fn the_detail_height_is_a_whole_number_of_lines() {
+        assert_eq!(whole_lines(px(400.), px(26.)), px(390.));
+        assert_eq!(whole_lines(px(390.), px(26.)), px(390.));
+        assert_eq!(whole_lines(px(415.9), px(26.)), px(390.));
+    }
+
+    #[test]
+    fn a_short_window_still_shows_two_lines() {
+        assert_eq!(whole_lines(px(30.), px(26.)), px(52.));
+        assert_eq!(whole_lines(px(-80.), px(26.)), px(52.));
+    }
+
+    #[test]
+    fn a_missing_line_height_keeps_the_available_height() {
+        assert_eq!(whole_lines(px(300.), px(0.)), px(300.));
+        assert_eq!(whole_lines(px(-5.), px(0.)), px(0.));
+    }
 }
