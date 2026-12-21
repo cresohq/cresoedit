@@ -68,9 +68,9 @@ mod workspace_profiles;
 use std::time::Duration;
 
 use gpui_kit::component::input::{FoldRange, Position};
-use gpui_kit::{Modifiers, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, point, px};
+use gpui_kit::{TestAppContext, VisualTestContext, point, px};
 
-use super::fixture::{Harness, OpenFile, check};
+use super::fixture::{Harness, OpenFile, check, swipe};
 use crate::actions::{ToggleGitPanel, ToggleOutlinePanel, ToggleSplitEditor};
 use creso_extensions::editors::PageSize;
 
@@ -499,12 +499,7 @@ fn drag_effect(step: usize) -> creso_extensions::editors::Effect {
 fn scroll_editor(cx: &mut TestAppContext, window: gpui_kit::AnyWindowHandle) {
     let mut window_cx = VisualTestContext::from_window(window, cx);
     for _ in 0..STEPS {
-        window_cx.simulate_event(ScrollEvent {
-            position: point(px(500.0), px(300.0)),
-            delta: ScrollDelta::Pixels(point(px(0.0), px(-40.0))),
-            modifiers: Modifiers::default(),
-            ..ScrollEvent::default()
-        });
+        window_cx.simulate_event(swipe(point(px(500.0), px(300.0)), 40.0));
     }
 }
 

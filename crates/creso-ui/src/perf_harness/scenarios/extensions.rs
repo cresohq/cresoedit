@@ -88,11 +88,8 @@ fn grid(cx: &mut TestAppContext, edit: bool) {
                 cx.simulate_keystrokes(window, "enter");
                 wait(cx, "cell commit", || settled(cx, 0, step + 1));
             } else {
-                VisualTestContext::from_window(window, cx).simulate_event(ScrollEvent {
-                    position: point(px(500.0), px(300.0)),
-                    delta: ScrollDelta::Pixels(point(px(0.0), px(-1280.0))),
-                    ..ScrollEvent::default()
-                });
+                VisualTestContext::from_window(window, cx)
+                    .simulate_event(swipe(point(px(500.0), px(300.0)), 1280.0));
                 wait(cx, "grid page", || settled(cx, step * 64, 1));
             }
         }

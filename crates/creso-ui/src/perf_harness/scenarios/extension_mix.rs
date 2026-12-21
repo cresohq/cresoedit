@@ -24,11 +24,8 @@ fn settled(h: &Harness, cx: &TestAppContext, top: u64) -> bool {
 }
 
 fn scroll(window: AnyWindowHandle, cx: &TestAppContext) {
-    VisualTestContext::from_window(window, cx).simulate_event(ScrollEvent {
-        position: point(px(500.0), px(300.0)),
-        delta: ScrollDelta::Pixels(point(px(0.0), px(-1280.0))),
-        ..ScrollEvent::default()
-    });
+    VisualTestContext::from_window(window, cx)
+        .simulate_event(swipe(point(px(500.0), px(300.0)), 1280.0));
 }
 
 /// Scrolls a CSV grid page by page while a second extension refreshes its status item after
