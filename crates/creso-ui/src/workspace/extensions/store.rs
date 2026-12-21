@@ -274,7 +274,6 @@ impl CresoWorkspace {
                     if let Some(inventory) = &ws.extensions.addons.inventory {
                         crate::theme::sync_package_themes(inventory, cx);
                     }
-                    recovery::check_extension_updates(ws, window, cx);
                     // A failed reload keeps the old inventory: its shortcuts stay as they are.
                     super::command_menus::publish_shortcuts(ws, cx);
                 }
@@ -301,6 +300,9 @@ impl CresoWorkspace {
                 } else if ws.extensions.addons.batch.has_pending_work() {
                     batch::pump_next(ws, window, cx);
                 }
+                // After the batch step: a finished batch is checked on its final inventory (also
+                // when its last install failed), while a running one waits for its next load.
+                recovery::check_extension_updates(ws, window, cx);
                 cx.notify();
             });
         })

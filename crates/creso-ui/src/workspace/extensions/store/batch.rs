@@ -166,6 +166,9 @@ pub(super) fn enqueue(
         ws.extensions.addons.batch.queue.push_back(release);
         ws.extensions.addons.batch.total += 1;
     }
+    if ws.extensions.addons.batch.has_pending_work() {
+        super::recovery::track_batch(true, cx);
+    }
     pump_next(ws, window, cx);
 }
 
@@ -227,6 +230,7 @@ pub(super) fn pump_next(
 
 fn finish_batch(ws: &mut CresoWorkspace, cx: &mut Context<'_, CresoWorkspace>) {
     ws.extensions.addons.preparing = None;
+    super::recovery::track_batch(false, cx);
     match ws.extensions.addons.batch.take_summary() {
         BatchSummary::Nothing => return,
         BatchSummary::Installed(total) => {

@@ -20,6 +20,7 @@ announcement start with these bullets.
 - After switching a chat to another provider, earlier replies keep the name of the agent that wrote them (for example **Codex**) instead of all showing the new provider, on the desktop and in the Remote Companion.
 - The Remote Companion no longer sends a message twice on a weak connection or when iPhone dictation writes the message back into the field after **Send**. A message whose answer got lost is retried and still arrives only once, and sending almost the same message to a chat again within two minutes first asks **Send again?**.
 - The **Trust and update these extensions?** dialog no longer cuts off its text after the first extension or two: the list scrolls between the title and the buttons, ends on a whole line, and the dialog shrinks to fit when there is less to show.
+- After **Update all** for extensions that no longer ran, the "needs an update" dialog no longer opens for extensions that were just updated. It waits until every update is done and appears only for those that still do not run.
 
 ## 3.7.0
 

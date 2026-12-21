@@ -8,7 +8,7 @@ use gpui_kit::component::{
     dialog::DialogFooter,
     scroll::ScrollableElement as _,
 };
-use gpui_kit::{Context, Global, Task, Window};
+use gpui_kit::{Context, Global, Task, WeakEntity, Window};
 use gpui_kit::{ParentElement, Pixels, SharedString, Styled, div, px};
 use std::sync::Arc;
 
@@ -23,6 +23,8 @@ struct Recovery {
     shown: bool,
     /// A window decided on the start toast for extension updates.
     announced: bool,
+    /// Windows with an extension install batch still running.
+    batches: Vec<WeakEntity<CresoWorkspace>>,
 }
 impl Global for Recovery {}
 
@@ -36,6 +38,33 @@ pub(super) fn announcing(cx: &gpui_kit::App) -> bool {
 pub(super) fn claim_announcement(cx: &mut gpui_kit::App) -> bool {
     let recovery = cx.default_global::<Recovery>();
     !std::mem::replace(&mut recovery.announced, true)
+}
+
+/// Records whether `ws`'s install batch still runs, so no window decides on the "needs an
+/// update" dialog from an inventory the batch is still changing.
+pub(super) fn track_batch(running: bool, cx: &mut Context<'_, CresoWorkspace>) {
+    let this = cx.weak_entity();
+    let id = this.entity_id();
+    let recovery = cx.default_global::<Recovery>();
+    recovery
+        .batches
+        .retain(|batch| batch.entity_id() != id && batch.upgrade().is_some());
+    if running {
+        recovery.batches.push(this);
+    }
+}
+
+/// Whether an extension change or install batch still runs in this or another window.
+fn busy(ws: &CresoWorkspace, cx: &gpui_kit::App) -> bool {
+    let state = &ws.extensions.addons;
+    state.change != super::Change::Idle
+        || state.batch.has_pending_work()
+        || cx.try_global::<Recovery>().is_some_and(|recovery| {
+            recovery
+                .batches
+                .iter()
+                .any(|batch| batch.upgrade().is_some())
+        })
 }
 
 fn path() -> std::path::PathBuf {
@@ -153,10 +182,15 @@ fn offer_recovery(ws: &CresoWorkspace, window: &mut Window, cx: &mut Context<'_,
         })
         .collect();
     let names: Vec<_> = releases.iter().map(|r| r.manifest.name.as_str()).collect();
+    let busy = busy(ws, cx);
     let recovery = cx.default_global::<Recovery>();
-    let Some((title, detail)) =
-        updates::notice(&key, state.deferred.as_deref(), recovery.shown, &names)
-    else {
+    let Some((title, detail)) = updates::notice(
+        &key,
+        state.deferred.as_deref(),
+        recovery.shown,
+        busy,
+        &names,
+    ) else {
         return;
     };
     recovery.shown = true;
