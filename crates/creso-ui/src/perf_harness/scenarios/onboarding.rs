@@ -52,7 +52,7 @@ fn onboarding_wizard_walks_all_steps_lazily_and_reruns_safely(cx: &mut TestAppCo
     assert!(!cli_started_early);
 
     // Advance step-by-step through the entire wizard and render each step.
-    let expected: &[OnboardingStep] = if cfg!(target_os = "macos") {
+    let expected: &[OnboardingStep] = if cfg!(any(target_os = "macos", windows)) {
         &[
             OnboardingStep::Theme,
             OnboardingStep::Agents,
