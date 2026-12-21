@@ -45,6 +45,13 @@ fn copilot_qwen_and_grok_update_through_the_detected_method() {
         healthy: true,
         detail: None,
     };
+    // The installer, or why there is none for this platform.
+    let installer = |provider: ProviderId| {
+        provider
+            .install_command()
+            .map_or_else(|| install_unavailable(provider), ToOwned::to_owned)
+    };
+    let qwen_installer = installer(ProviderId::Qwen);
     for (provider, path, method, expected) in [
         (
             ProviderId::Copilot,
@@ -80,7 +87,7 @@ fn copilot_qwen_and_grok_update_through_the_detected_method() {
             ProviderId::Qwen,
             "/Users/test/.local/bin/qwen",
             InstallMethod::Standalone,
-            ProviderId::Qwen.install_shell_command(),
+            qwen_installer.as_str(),
         ),
         (
             ProviderId::Grok,
@@ -97,10 +104,7 @@ fn copilot_qwen_and_grok_update_through_the_detected_method() {
     let custom_qwen = status(ProviderId::Qwen, "/x/qwen", InstallMethod::Custom);
     assert!(!custom_qwen.can_update_in_app());
     for provider in [ProviderId::Copilot, ProviderId::Qwen, ProviderId::Grok] {
-        assert_eq!(
-            update_shell_command(provider, None),
-            provider.install_shell_command()
-        );
+        assert_eq!(update_shell_command(provider, None), installer(provider));
     }
 
     let system_agy = status(

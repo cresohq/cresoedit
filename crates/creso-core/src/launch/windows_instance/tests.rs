@@ -13,6 +13,13 @@ fn request(paths: &[&str]) -> LaunchRequest {
     }
 }
 
+/// The pipe of the instance [`claim`] made of this process, which may run as administrator (as on
+/// GitHub's runners).
+fn pipe_name(dir: &Path) -> io::Result<String> {
+    fs::read_to_string(instance_folder(dir, is_elevated()).join(PIPE_FILE))
+        .map(|name| name.trim().to_owned())
+}
+
 /// Files and folders with spaces and characters outside ASCII, as a launch from the Explorer
 /// hands them over.
 const PATHS: &[&str] = &[
@@ -137,8 +144,8 @@ fn a_client_that_never_sends_does_not_block_later_launches() -> TestResult {
         let _ = sender.send(request);
     })?;
 
-    let name = fs::read_to_string(dir.path().join(PIPE_FILE))?;
-    let _silent = Stream::connect_by_path(name.trim())?;
+    let name = pipe_name(dir.path())?;
+    let _silent = Stream::connect_by_path(name.as_str())?;
     let launch = request(&[r"C:\Users\Jörg Müller\after the silent one.txt"]);
     assert!(matches!(claim(dir.path(), &launch)?, Claim::Forwarded));
     assert_eq!(received.recv_timeout(IO_TIMEOUT)?, launch);
@@ -152,8 +159,8 @@ fn a_client_that_never_sends_is_dropped_after_the_timeout() -> TestResult {
         return Err("the first launch did not become the instance".into());
     };
     listener.serve(|_| {})?;
-    let name = fs::read_to_string(dir.path().join(PIPE_FILE))?;
-    let mut silent = Stream::connect_by_path(name.trim())?;
+    let name = pipe_name(dir.path())?;
+    let mut silent = Stream::connect_by_path(name.as_str())?;
     let (sender, closed) = mpsc::channel();
     thread::spawn(move || {
         let mut byte = [0_u8; 1];
@@ -172,8 +179,8 @@ fn a_forwarding_launch_lets_the_instance_come_to_the_front() -> TestResult {
         return Err("the first launch did not become the instance".into());
     };
     listener.serve(|_| {})?;
-    let name = fs::read_to_string(dir.path().join(PIPE_FILE))?;
-    let stream = Stream::connect_by_path(name.trim())?;
+    let name = pipe_name(dir.path())?;
+    let stream = Stream::connect_by_path(name.as_str())?;
     // The instance runs in this test process: that is the process allowed to come forward.
     assert_eq!(let_instance_come_forward(&stream), Some(std::process::id()));
     Ok(())

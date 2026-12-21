@@ -21,6 +21,13 @@ fn paths(dirs: &[&str]) -> Vec<PathBuf> {
         .collect()
 }
 
+/// Homebrew's folder where it is an install folder: everywhere but on Windows.
+fn homebrew() -> Option<PathBuf> {
+    SYSTEM_BIN_DIRS
+        .contains(&"/opt/homebrew/bin")
+        .then(|| PathBuf::from("/opt/homebrew/bin"))
+}
+
 #[test]
 fn user_path_entries_stay_first_and_in_order() -> Result<(), Box<dyn Error>> {
     let existing = join(&["/nix/profile/bin", "/home/me/.mise/shims", "/usr/bin"])?;
@@ -41,7 +48,7 @@ fn user_path_entries_stay_first_and_in_order() -> Result<(), Box<dyn Error>> {
             "/home/me/.local/bin",
         ])
         .into_iter()
-        .chain([PathBuf::from("/opt/homebrew/bin")])
+        .chain(homebrew())
         .collect::<Vec<_>>()
     );
     Ok(())
@@ -111,7 +118,7 @@ fn bare_finder_path_gains_the_install_folders() -> Result<(), Box<dyn Error>> {
             "/Users/me/.cargo/bin",
         ])
         .into_iter()
-        .chain([PathBuf::from("/opt/homebrew/bin")])
+        .chain(homebrew())
         .collect::<Vec<_>>()
     );
     Ok(())

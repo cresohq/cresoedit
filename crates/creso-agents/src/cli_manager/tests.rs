@@ -66,9 +66,15 @@ fn terminal_sign_in_names_the_profile_directory() {
     )];
     assert_eq!(
         terminal_login_message(ProviderId::Qwen, &env),
-        format!(
-            "{hint} For this account, start it with QWEN_HOME='/Users/test/profiles/qwen work' in front."
-        )
+        if cfg!(windows) {
+            format!(
+                "{hint} For this account, first run $env:QWEN_HOME = '/Users/test/profiles/qwen work' in that PowerShell window."
+            )
+        } else {
+            format!(
+                "{hint} For this account, start it with QWEN_HOME='/Users/test/profiles/qwen work' in front."
+            )
+        }
     );
 }
 
