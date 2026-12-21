@@ -55,6 +55,7 @@ fn dummy_chat(id: &str, updated_at_secs: u64) -> ChatDetailDto {
         approval_mode: None,
         switch: None,
         usage: UsageSnapshot::default(),
+        usage_limits: Vec::new(),
     }
 }
 

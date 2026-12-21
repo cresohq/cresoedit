@@ -12,6 +12,7 @@ The Remote Companion is **disabled by default** — when off, CresoEdit opens no
 - **Responsive Mobile & Desktop layouts:** App-style bottom navigation on phones, full two-pane split layout (project/chat sidebar + live chat pane) on desktop browsers.
 - **Model & runtime options:** Switch models, reasoning effort, or mode per chat.
 - **New chats & archive:** Start new agent chats (choosing provider, profile, and model), inspect archived chats, and restore them to active sessions.
+- **Usage limits:** A line above an open chat shows its account's limits and reset times; **Usage** lists every agent account that reports limits. Accounts are read only while that view is open.
 - **Lightweight Git overview:** View current branch, ahead/behind counts, and uncommitted files (conflicted, staged, unstaged, untracked) per project.
 - **Routines:** While **Routines** is on (Settings → Agents), a **Routines** tab lists each routine of the project with its schedule, next run, paused state, and last result, and opens the chat of its last run. Routines are created, edited, and run on the desktop.
 

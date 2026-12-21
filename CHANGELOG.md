@@ -9,6 +9,7 @@ announcement start with these bullets.
 ## Unreleased
 
 - Remote Companion: swipe a chat in the list to the left to archive it, like a mail on your phone. A short swipe shows the **Archive** button, a long one archives at once, and a tap on the message undoes it.
+- See your usage limits on the phone: an open chat in the Remote Companion shows how much of the account's limits is used and when they reset, and the new **Usage** button lists all your agent accounts with a **Refresh** button.
 
 ## 3.8.0
 

@@ -84,6 +84,7 @@ fn seed_chat(
         approval_mode: None,
         switch: None,
         usage: UsageSnapshot::default(),
+        usage_limits: Vec::new(),
     };
     bridge.sync_workspaces(BTreeMap::from([(
         String::from("ws-1"),

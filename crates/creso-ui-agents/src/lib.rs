@@ -7,6 +7,7 @@
     )
 )]
 
+pub mod account_usage;
 pub mod agent_panel;
 pub mod agent_registry;
 pub mod host;

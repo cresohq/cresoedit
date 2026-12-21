@@ -43,6 +43,7 @@ fn chat(provider: ProviderId, approval_mode: Option<ApprovalMode>) -> ChatDetail
         approval_mode,
         switch: None,
         usage: UsageSnapshot::default(),
+        usage_limits: Vec::new(),
     }
 }
 

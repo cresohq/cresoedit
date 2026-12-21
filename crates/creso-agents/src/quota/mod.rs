@@ -4,6 +4,7 @@
 //! account rate-limit windows, so this module probes each supported ACP provider out-of-band on a
 //! background thread with process-wide caching, concurrent deduplication, and HTTP 429 backoff.
 
+mod account;
 mod antigravity;
 mod cache;
 mod claude;
@@ -25,6 +26,7 @@ use tracing::debug;
 use crate::hub::SessionLaunchSpec;
 use crate::{AccountProfile, AgentEvent, LocalSessionId, ProviderId, UsageSnapshot};
 
+pub use account::{AccountQuota, cached_account_quota, read_account_quota};
 use cache::{CacheDecision, CacheKey, ProbeOutcome, QuotaCache, QuotaReport, global_cache};
 
 /// Environment variable that suppresses out-of-band quota probing (used by isolated mock tests).

@@ -76,6 +76,6 @@ pub use oneshot::{
 pub use profiles::{AgentProfilesConfig, ChatProfile, ChatStartOptions, WorkspaceAgentPrefs};
 pub use prompt_format::{HANDOFF_CHANGED_FILES_LIMIT, HandoffFileChange, format_history_handoff};
 pub use protocol::codex::{new_idempotency_key, read_codex_rate_limits, redeem_codex_reset_credit};
-pub use quota::QuotaProbeSpec;
+pub use quota::{AccountQuota, QuotaProbeSpec, cached_account_quota, read_account_quota};
 pub use rewind::{CodexCheckpoint, RewindConflict, RewindPlan, RewindResult};
 pub use workspace_trust::{is_workspace_trust_error, trust_workspace};

@@ -319,14 +319,15 @@ impl AgentRegistry {
                 .is_some_and(|profile| session.overrides_api_key(profile))
         {
             let provider = session.provider;
-            let credits = session.usage.reset_credits.clone();
+            let codex_usage =
+                (provider == creso_agents::ProviderId::Codex).then(|| session.usage.clone());
             let mut updated = shared.config.clone();
             updated.update_account_hint(provider, Some(&profile_id), account_label);
             cx.update_global::<SharedAgentProfiles, _>(|shared, _| {
                 shared.persist(updated);
             });
-            if let Some(credits) = credits.filter(|_| provider == creso_agents::ProviderId::Codex) {
-                crate::reset_credits::ResetCreditStore::record(&profile_id, &credits, cx);
+            if let Some(usage) = codex_usage {
+                crate::account_usage::AccountUsageStore::record_codex(&profile_id, usage, cx);
             }
         }
     }

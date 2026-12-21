@@ -25,6 +25,7 @@ const STATIC_ASSETS = [
   "/subagents.js",
   "/swipe_archive.js",
   "/theme_picker.js",
+  "/usage.js",
   "/manifest.json",
   "/icon-192.png",
   "/icon-512.png",
