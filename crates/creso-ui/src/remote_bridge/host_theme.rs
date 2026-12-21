@@ -78,6 +78,12 @@ fn text_on(background: Hsla) -> &'static str {
 }
 
 impl RemoteService {
+    pub(crate) fn sync_host_icon(path: &'static str, cx: &App) {
+        if let Some(svc) = cx.try_global::<Self>() {
+            svc.bridge.set_host_icon(path, crate::app_icons::bytes);
+        }
+    }
+
     /// Sends the theme that was just applied to the companion. Clients only hear about it when
     /// the colors changed.
     pub(crate) fn sync_host_theme(theme_id: &str, cx: &App) {

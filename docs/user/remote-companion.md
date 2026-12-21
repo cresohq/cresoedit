@@ -2,6 +2,8 @@
 
 The Remote Companion lets you follow and answer your agent chats from your phone or another browser. CresoEdit serves a small web app from your own computer; it is off by default and opens no port until you turn it on.
 
+The header uses the desktop app icon, including when it follows the desktop theme. Reload the Companion after changing the icon.
+
 ## What you can do from the phone
 
 - See every open project with live working and approval badges, and switch between them.

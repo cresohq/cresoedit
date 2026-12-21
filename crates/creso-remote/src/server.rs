@@ -582,7 +582,10 @@ async fn handle_ws(
     ws.on_upgrade(move |socket| run_ws_session(socket, bridge, device, shutdown))
 }
 
-async fn handle_static(uri: Uri) -> Response {
+async fn handle_static(State(state): State<Arc<AppRouterState>>, uri: Uri) -> Response {
+    if uri.path() == "/host-icon.webp" {
+        return crate::assets::host_icon_response(&state.bridge);
+    }
     serve_asset(uri.path())
 }
 

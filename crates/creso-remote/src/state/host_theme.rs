@@ -8,6 +8,18 @@ use super::RemoteBridge;
 use crate::protocol::{HostThemeDto, ServerEvent};
 
 impl RemoteBridge {
+    /// Resolve the selected WebP only when a browser requests it on the server thread.
+    pub fn set_host_icon(&self, path: &'static str, load: super::IconLoader) {
+        if let Ok(mut icon) = self.inner.host_icon.write() {
+            *icon = Some((path, load));
+        }
+    }
+
+    pub(crate) fn host_icon(&self) -> Option<Vec<u8>> {
+        let (path, load) = (*self.inner.host_icon.read().ok()?)?;
+        load(path).map(std::borrow::Cow::into_owned)
+    }
+
     /// Returns the desktop's theme colors, if the desktop sent them.
     #[must_use]
     pub fn host_theme(&self) -> Option<HostThemeDto> {

@@ -473,7 +473,7 @@ function fillDesktopSidebar(sidebar) {
   const topBar = el("header", "top-bar");
   const left = el("div", "top-bar-left");
   const brandIcon = document.createElement("img");
-  brandIcon.src = "/icon-192.png";
+  brandIcon.src = "/host-icon.webp";
   brandIcon.alt = "";
   brandIcon.className = "brand-icon-sm";
   left.append(
@@ -595,7 +595,7 @@ function fillDesktopMain(container) {
 
   const empty = el("div", "desktop-empty");
   const icon = document.createElement("img");
-  icon.src = "/icon-192.png";
+  icon.src = "/host-icon.webp";
   icon.alt = "CresoEdit";
   empty.append(
     icon,
@@ -634,7 +634,7 @@ function renderPairScreen() {
 
   const brand = el("div", "pair-brand");
   const logo = document.createElement("img");
-  logo.src = "/icon-192.png";
+  logo.src = "/host-icon.webp";
   logo.alt = "CresoEdit";
   const brandText = el("div");
   brandText.append(
@@ -730,7 +730,7 @@ function renderHomeScreen() {
   const topBar = el("header", "top-bar");
   const left = el("div", "top-bar-left");
   const brandIcon = document.createElement("img");
-  brandIcon.src = "/icon-192.png";
+  brandIcon.src = "/host-icon.webp";
   brandIcon.alt = "";
   brandIcon.className = "brand-icon-sm";
   left.append(
