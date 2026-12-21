@@ -3,7 +3,7 @@ use std::error::Error;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-use super::{HOME_BIN_DIRS, SYSTEM_BIN_DIRS, enriched_dirs_from};
+use super::{HOME_BIN_DIRS, OS_BIN_DIRS, SYSTEM_BIN_DIRS, enriched_dirs_from};
 
 fn join(dirs: &[&str]) -> Result<OsString, Box<dyn Error>> {
     Ok(env::join_paths(dirs)?)
@@ -24,9 +24,9 @@ fn user_path_entries_stay_first_and_in_order() -> Result<(), Box<dyn Error>> {
         paths(&[
             "/nix/profile/bin",
             "/home/me/.mise/shims",
-            "/usr/bin",
             "/home/me/.local/bin",
             "/opt/homebrew/bin",
+            "/usr/bin",
         ])
     );
     Ok(())
@@ -53,13 +53,14 @@ fn missing_install_folders_are_not_added() {
 }
 
 #[test]
-fn every_existing_install_folder_is_appended_in_order() {
+fn every_existing_install_folder_is_added_in_order() {
     let home = Path::new("/home/me");
     let dirs = enriched_dirs_from(None, Some(home), |_| true);
     let expected: Vec<PathBuf> = HOME_BIN_DIRS
         .map(|rel| home.join(rel))
         .into_iter()
         .chain(SYSTEM_BIN_DIRS.map(PathBuf::from))
+        .chain(OS_BIN_DIRS.map(PathBuf::from))
         .collect();
     assert_eq!(dirs, expected);
 }
@@ -73,7 +74,7 @@ fn empty_relative_and_duplicate_entries_are_dropped() -> Result<(), Box<dyn Erro
 }
 
 #[test]
-fn bare_finder_path_gains_the_install_folders() -> Result<(), Box<dyn Error>> {
+fn bare_finder_path_gains_the_install_folders_in_front() -> Result<(), Box<dyn Error>> {
     let existing = join(&["/usr/bin", "/bin", "/usr/sbin", "/sbin"])?;
     let dirs = enriched_dirs_from(Some(&existing), Some(Path::new("/Users/me")), |dir| {
         dir == Path::new("/opt/homebrew/bin") || dir == Path::new("/Users/me/.cargo/bin")
@@ -81,12 +82,12 @@ fn bare_finder_path_gains_the_install_folders() -> Result<(), Box<dyn Error>> {
     assert_eq!(
         dirs,
         paths(&[
+            "/Users/me/.cargo/bin",
+            "/opt/homebrew/bin",
             "/usr/bin",
             "/bin",
             "/usr/sbin",
             "/sbin",
-            "/Users/me/.cargo/bin",
-            "/opt/homebrew/bin",
         ])
     );
     Ok(())

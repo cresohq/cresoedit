@@ -5,11 +5,12 @@
 //! Git LFS, `gpg`, credential helpers, `gh`, formatters, and agent CLIs then fail with
 //! "command not found" although they work in a terminal.
 //!
-//! [`enriched_path`] keeps the entries of the process `PATH` first, in their order, and appends
-//! the common install folders that exist and are not already listed. A tool the user put first
-//! in `PATH` (nix profile, asdf/mise shims, a custom build) therefore still wins. Binaries are
-//! resolved in the same order, so a CLI the user's `PATH` selects wins over an older copy in an
-//! install folder.
+//! [`enriched_path`] keeps the entries of the process `PATH` in their order and adds the common
+//! install folders that exist and are not already listed, in front of the operating system's own
+//! folders ([`OS_BIN_DIRS`]) as in a terminal. Otherwise macOS' old `/usr/bin/python3` would hide
+//! the Homebrew one. A tool the user put first in `PATH` (nix profile, asdf/mise shims, a custom
+//! build) still wins. Binaries are resolved in the same order, so a CLI the user's `PATH` selects
+//! wins over an older copy in an install folder.
 //!
 //! The result is cached for a short time; call [`invalidate`] after installing a tool.
 
@@ -25,7 +26,7 @@ mod cache;
 /// The search path shared by every caller in the process.
 static CACHE: cache::Cache = cache::Cache::new();
 
-/// Install folders below the home directory, appended in this order.
+/// Install folders below the home directory, added in this order.
 pub const HOME_BIN_DIRS: [&str; 10] = [
     ".local/bin",
     "bin",
@@ -39,8 +40,8 @@ pub const HOME_BIN_DIRS: [&str; 10] = [
     ".grok/bin",
 ];
 
-/// System-wide install folders, appended in this order after [`HOME_BIN_DIRS`].
-pub const SYSTEM_BIN_DIRS: [&str; 13] = [
+/// System-wide install folders, added in this order after [`HOME_BIN_DIRS`].
+pub const SYSTEM_BIN_DIRS: [&str; 9] = [
     "/opt/homebrew/bin",
     "/opt/homebrew/sbin",
     "/usr/local/bin",
@@ -49,14 +50,13 @@ pub const SYSTEM_BIN_DIRS: [&str; 13] = [
     "/nix/var/nix/profiles/default/bin",
     "/run/current-system/sw/bin",
     "/usr/local/go/bin",
-    "/usr/bin",
-    "/bin",
-    "/usr/sbin",
-    "/sbin",
     "/snap/bin",
 ];
 
-/// Folders of the process `PATH` followed by the existing install folders it is missing.
+/// Folders of the operating system itself. Install folders go in front of them.
+pub const OS_BIN_DIRS: [&str; 4] = ["/usr/bin", "/bin", "/usr/sbin", "/sbin"];
+
+/// Folders of the process `PATH` with the existing install folders it is missing.
 ///
 /// Blocking (checks which install folders exist unless the result is cached): call it off the
 /// UI thread.
@@ -105,31 +105,46 @@ pub fn apply(command: &mut Command) {
 /// Pure core of [`enriched_dirs`].
 ///
 /// Keeps the absolute entries of `existing` in order (dropping empty, relative, and duplicate
-/// entries, which would resolve against the child's working directory), then appends every
-/// install folder for which `exists` returns `true` and that is not listed yet.
+/// entries, which would resolve against the child's working directory). Every install folder for
+/// which `exists` returns `true` and that is not listed yet goes in front of the first of the
+/// [`OS_BIN_DIRS`], or at the end when `existing` has none.
 pub fn enriched_dirs_from(
     existing: Option<&OsStr>,
     home: Option<&Path>,
     exists: impl Fn(&Path) -> bool,
 ) -> Vec<PathBuf> {
+    let is_os_dir = |dir: &Path| OS_BIN_DIRS.iter().any(|os_dir| dir == Path::new(os_dir));
+    let listed: Vec<PathBuf> = existing
+        .map(|existing| {
+            env::split_paths(existing)
+                .filter(|dir| dir.is_absolute())
+                .collect()
+        })
+        .unwrap_or_default();
+    let first_os_dir = listed
+        .iter()
+        .position(|dir| is_os_dir(dir))
+        .unwrap_or(listed.len());
+    let (before, from_os_dir) = listed.split_at(first_os_dir);
+    let missing = home
+        .into_iter()
+        .flat_map(|home| HOME_BIN_DIRS.map(|rel| home.join(rel)))
+        .chain(SYSTEM_BIN_DIRS.map(PathBuf::from))
+        .filter(|dir| !listed.contains(dir) && exists(dir));
+    let os_dirs = OS_BIN_DIRS.map(PathBuf::from).into_iter();
+
     let mut dirs_list: Vec<PathBuf> = Vec::new();
-    let mut push_unique = |dir: PathBuf| {
+    for dir in before
+        .iter()
+        .cloned()
+        .chain(missing)
+        .chain(from_os_dir.iter().cloned())
+        .chain(os_dirs.filter(|dir| exists(dir)))
+    {
         if !dirs_list.contains(&dir) {
             dirs_list.push(dir);
         }
-    };
-    if let Some(existing) = existing {
-        env::split_paths(existing)
-            .filter(|dir| dir.is_absolute())
-            .for_each(&mut push_unique);
     }
-    let home_dirs = home
-        .into_iter()
-        .flat_map(|home| HOME_BIN_DIRS.map(|rel| home.join(rel)));
-    home_dirs
-        .chain(SYSTEM_BIN_DIRS.map(PathBuf::from))
-        .filter(|dir| exists(dir))
-        .for_each(&mut push_unique);
     dirs_list
 }
 

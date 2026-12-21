@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# shellcheck source=scripts/modern-python.sh
+. "$(dirname "${BASH_SOURCE[0]}")/modern-python.sh"
 
 repo_dir="$(cd "$(dirname "$0")/.." && pwd)"
 output_dir="${1:-"$repo_dir/target/addons"}"

@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# shellcheck source=scripts/modern-python.sh
+. "$(dirname "${BASH_SOURCE[0]}")/modern-python.sh"
 
 # Ensure ~/.cargo/bin is on PATH when invoked from non-login shells.
 if [ -d "${HOME}/.cargo/bin" ]; then
@@ -169,6 +171,9 @@ lint_sources() {
 
     echo "==> Running anti-shortcut source audit"
     audit_sources
+
+    echo "==> Testing the Python lookup"
+    python3 -I scripts/test-modern-python.py
 
     echo "==> Testing the check scope script"
     python3 -I scripts/test-check-scope.py
