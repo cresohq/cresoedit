@@ -86,6 +86,22 @@ fn a_failed_codex_read_keeps_the_last_values_with_their_age() {
 }
 
 #[test]
+fn signing_out_drops_the_last_values() {
+    let now = Instant::now();
+    let mut reads = AccountReads::default();
+    let usage = UsageSnapshot {
+        quota_windows: windows(),
+        ..UsageSnapshot::default()
+    };
+    reads.finish(ReadResult::Codex(usage), now);
+    reads.finish(ReadResult::SignedOut, now);
+    let quota = reads.codex_quota(now);
+    let dto = account_dto(&profile(ProviderId::Codex, "a"), Some(&reads), quota, 1000);
+    assert!(dto.limits.is_empty());
+    assert_eq!(dto.problem, Some(UsageProblem::NotSignedIn));
+}
+
+#[test]
 fn accounts_without_values_say_why() {
     let account = profile(ProviderId::Codex, "a");
     let mut reads = AccountReads {

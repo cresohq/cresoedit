@@ -5,6 +5,7 @@ import {
   accountNote,
   ageText,
   currentLimit,
+  fillUsageLine,
   formatCountdown,
   groupAccounts,
   limitParts,
@@ -84,4 +85,33 @@ test("accounts are grouped by provider in the host's order", () => {
     ["Codex", 2],
     ["Claude Code", 1],
   ]);
+});
+
+test("the chat line keeps its button while a chat streams", (t) => {
+  t.mock.method(globalThis, "setInterval", () => 1);
+  globalThis.requestAnimationFrame = () => {};
+  t.after(() => delete globalThis.requestAnimationFrame);
+  let draws = 0;
+  const el = () => ({
+    children: [],
+    classList: { add() {}, remove() {} },
+    addEventListener() {},
+    append() {},
+    replaceChildren(...nodes) {
+      draws += 1;
+      this.children = nodes;
+    },
+  });
+  const slot = el();
+  const detail = (percent) => ({ usage_limits: [{ ...limit, used_percent: percent, resets_at: null }] });
+  fillUsageLine(slot, detail(40), { el });
+  const [button] = slot.children;
+  const drawn = draws;
+  fillUsageLine(slot, detail(40), { el });
+  assert.equal(draws, drawn, "an unchanged update redraws nothing");
+  fillUsageLine(slot, detail(50), { el });
+  assert.equal(slot.children[0], button);
+  assert.ok(draws > drawn);
+  fillUsageLine(slot, { usage_limits: [] }, { el });
+  assert.deepEqual(slot.children, []);
 });

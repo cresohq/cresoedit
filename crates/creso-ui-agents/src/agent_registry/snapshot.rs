@@ -362,6 +362,11 @@ fn hash_session_remote_state(session: &AgentSessionState, hasher: &mut DefaultHa
     }
     session.usage.input_tokens.hash(hasher);
     session.usage.output_tokens.hash(hasher);
+    for window in &session.usage.quota_windows {
+        window.label.hash(hasher);
+        window.used_percent.to_bits().hash(hasher);
+        window.reset_at.hash(hasher);
+    }
     session.usage.cached_input_tokens.hash(hasher);
     session.usage.context_used_tokens.hash(hasher);
     session.usage.context_window_tokens.hash(hasher);

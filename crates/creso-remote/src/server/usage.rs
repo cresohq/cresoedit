@@ -16,8 +16,9 @@ use super::{AppRouterState, authenticate, shutting_down_response, unauthorized_r
 use crate::protocol::RemoteCommand;
 use crate::usage::AccountUsageReply;
 
-/// How long a request waits for the desktop's answer (it does not wait for the providers).
-const ANSWER_TIMEOUT: Duration = Duration::from_secs(10);
+/// How long a request waits for the desktop's answer. It does not wait for the providers, only
+/// right after the start for the detection of the installed CLIs.
+const ANSWER_TIMEOUT: Duration = Duration::from_secs(30);
 
 pub(super) fn routes() -> Router<Arc<AppRouterState>> {
     Router::new()

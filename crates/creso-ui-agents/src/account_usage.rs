@@ -1,6 +1,6 @@
 //! Usage limits of every agent account for the Remote Companion's Usage view.
 //!
-//! Nothing runs until a phone opens the view: [`AccountUsageStore::overview`] answers at once with
+//! Nothing runs until a phone opens the view: [`AccountUsageStore::answer`] answers at once with
 //! the known values and reads stale accounts off the UI thread, a few at a time. ACP providers
 //! share the process-wide quota cache with the chats; Codex values are kept here, because its
 //! limits come from a short-lived app server per account or from a live chat.
@@ -13,7 +13,9 @@ use creso_agents::{
     ALL_PROVIDERS, AccountProfile, AccountQuota, AgentProfilesConfig, ProviderId, QuotaProbeSpec,
     UsageSnapshot, cached_account_quota, read_account_quota, read_codex_rate_limits,
 };
-use creso_remote::{AccountUsageDto, AccountUsageResponse, UsageLimitDto, UsageProblem};
+use creso_remote::{
+    AccountUsageDto, AccountUsageReply, AccountUsageResponse, UsageLimitDto, UsageProblem,
+};
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 use gpui_kit::{App, BorrowAppContext, Global};
 use tracing::debug;
@@ -54,6 +56,9 @@ impl AccountReads {
         self.loading = false;
         self.attempted_at = Some(now);
         self.signed_out = matches!(result, ReadResult::SignedOut);
+        if self.signed_out {
+            self.codex = None;
+        }
         if let ReadResult::Codex(mut usage) = result {
             // Only live chats report the plan; keep it.
             if usage.plan_label.is_none() {
@@ -132,9 +137,23 @@ pub struct AccountUsageStore {
 impl Global for AccountUsageStore {}
 
 impl AccountUsageStore {
+    /// Answers `reply` with [`Self::overview`], once it is known which CLIs are installed.
+    pub fn answer(force: bool, reply: AccountUsageReply, cx: &mut App) {
+        let Some(detected) = SharedCliState::wait_for_detection(cx) else {
+            reply.respond(Self::overview(force, cx));
+            return;
+        };
+        cx.spawn(async move |cx| {
+            // Closed when the detection ends.
+            let _ = detected.recv().await;
+            cx.update(|cx| reply.respond(Self::overview(force, cx)));
+        })
+        .detach();
+    }
+
     /// The accounts with their last known limits. Starts reading those whose values are missing
     /// or old (`force`: all but the ones read a moment ago) and marks them as refreshing.
-    pub fn overview(force: bool, cx: &mut App) -> AccountUsageResponse {
+    fn overview(force: bool, cx: &mut App) -> AccountUsageResponse {
         let profiles = cx
             .try_global::<SharedAgentProfiles>()
             .map_or_default(|shared| shared.config.clone());
@@ -198,9 +217,12 @@ impl AccountUsageStore {
     /// Settings, and its limits, so the Usage view does not start an app server for them (only
     /// once a phone has opened the view).
     pub fn record_codex(profile_id: &str, usage: UsageSnapshot, cx: &mut App) {
-        if let Some(credits) = &usage.reset_credits {
-            ResetCreditStore::record(profile_id, credits, cx);
-        }
+        // Only a full read of the limits carries credits; other account updates repeat windows
+        // of unknown age.
+        let Some(credits) = &usage.reset_credits else {
+            return;
+        };
+        ResetCreditStore::record(profile_id, credits, cx);
         if usage.quota_windows.is_empty() || !cx.has_global::<Self>() {
             return;
         }

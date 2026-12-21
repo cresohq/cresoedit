@@ -228,6 +228,16 @@ fn snapshot_shares_arc_messages_and_fingerprint_tracks_streaming_tail() {
     }
     let after = fp(&rt);
     assert_ne!(before, after);
+
+    // Limits read after the turn reach the phone on their own.
+    if let Some(session) = rt.sessions.first_mut() {
+        session.usage.quota_windows = vec![creso_agents::UsageWindow {
+            label: String::from("5h Window"),
+            used_percent: 91.0,
+            reset_at: None,
+        }];
+    }
+    assert_ne!(after, fp(&rt));
 }
 
 #[test]

@@ -88,43 +88,60 @@ export function groupAccounts(accounts) {
   return [...groups.values()];
 }
 
-const lines = new WeakMap(); // slot -> { detail, ui, timer }
+const lines = new WeakMap(); // slot -> { detail, ui, button, key, timer }
 
 /** Fills `slot` with the chat's limits; it stays empty for archived chats and without limits. */
 export function fillUsageLine(slot, detail, ui) {
-  const line = lines.get(slot) || { timer: null };
+  const line = lines.get(slot) || { button: null, key: "", timer: null };
   line.detail = detail;
   line.ui = ui;
   lines.set(slot, line);
   drawLine(slot, line);
 }
 
+/**
+ * Draws the line. The button stays the same element while a chat streams, and its content is
+ * replaced only when the text changes, so an update never swallows a tap or the focus.
+ */
 function drawLine(slot, line) {
   const { detail, ui } = line;
   const limits = detail.summary?.archived ? [] : detail.usage_limits || [];
   if (limits.length === 0) {
     clearInterval(line.timer);
     line.timer = null;
+    line.button = null;
+    line.key = "";
     slot.replaceChildren();
     return;
   }
   const now = nowSecs();
-  const button = ui.el("button", "usage-line");
-  button.type = "button";
-  button.title = "Usage Limits";
-  const current = limits.map((limit) => currentLimit(limit, now));
-  const tightest = tightestLimit(current);
-  for (const [index, limit] of current.entries()) {
+  const entries = limits.map((raw) => {
+    const limit = currentLimit(raw, now);
+    return { level: usageLevel(limit.used_percent), parts: limitParts(limit, now), limit };
+  });
+  const tightest = tightestLimit(entries.map((entry) => entry.limit));
+  const key = JSON.stringify([tightest, entries.map(({ level, parts }) => [level, parts])]);
+  if (key === line.key) return;
+  line.key = key;
+
+  if (!line.button) {
+    line.button = ui.el("button", "usage-line");
+    line.button.type = "button";
+    line.button.title = "Usage Limits";
+    line.button.addEventListener("click", () => openUsageSheet(line.ui));
+    slot.replaceChildren(line.button);
+  }
+  const { button } = line;
+  const items = entries.map(({ level, parts: [used, left] }, index) => {
     const main = index === tightest ? " tightest" : "";
-    const item = ui.el("span", `usage-line-item ${usageLevel(limit.used_percent)}${main}`);
-    const [used, left] = limitParts(limit, now);
+    const item = ui.el("span", `usage-line-item ${level}${main}`);
     const text = ui.el("span", "", used);
     if (left) text.append(ui.el("span", "usage-line-left", left));
     item.append(ui.el("span", "usage-dot"), text);
-    button.append(item);
-  }
-  button.addEventListener("click", () => openUsageSheet(ui));
-  slot.replaceChildren(button);
+    return item;
+  });
+  button.replaceChildren(...items);
+  button.classList.remove("compact");
   // Too long for this screen: keep every percentage and only the tightest limit's reset time.
   requestAnimationFrame(() => {
     if (button.scrollWidth > button.clientWidth) button.classList.add("compact");

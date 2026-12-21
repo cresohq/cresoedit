@@ -21,7 +21,7 @@ impl AgentRegistry {
     /// against the global registry without requiring an open desktop window.
     pub fn handle_remote_command(cmd: RemoteCommand, cx: &mut App) {
         if let RemoteCommand::ReadAccountUsage { force, reply } = cmd {
-            reply.respond(AccountUsageStore::overview(force, cx));
+            AccountUsageStore::answer(force, reply, cx);
             return;
         }
         let ws_id = remote_command_workspace_id(&cmd).to_owned();

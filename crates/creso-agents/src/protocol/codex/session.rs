@@ -438,15 +438,19 @@ fn refresh_codex_account(
             usage.rate_limits.apply_update(update);
             usage.snapshot.reset_credits = None;
         }
+        // Reset credits mark a fresh read: a failed one must not pass on the last read's.
         None => {
-            if let Ok(limits) = rpc.call(
+            let limits = rpc.call(
                 "account/rateLimits/read",
                 &json!({}),
                 Duration::from_secs(6),
-            ) {
-                usage.rate_limits.replace_all(&limits);
-                usage.snapshot.reset_credits = crate::ResetCredits::parse(&limits);
+            );
+            if let Ok(limits) = &limits {
+                usage.rate_limits.replace_all(limits);
             }
+            usage.snapshot.reset_credits = limits
+                .ok()
+                .and_then(|limits| crate::ResetCredits::parse(&limits));
         }
     }
     usage.snapshot.quota_windows = usage.rate_limits.windows();
