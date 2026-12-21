@@ -35,14 +35,13 @@ fn user_path_entries_stay_first_and_in_order() -> Result<(), Box<dyn Error>> {
 #[test]
 fn install_folders_already_on_path_keep_the_users_position() -> Result<(), Box<dyn Error>> {
     let existing = join(&["/usr/bin", "/opt/homebrew/bin"])?;
-    let dirs = enriched_dirs_from(Some(&existing), None, |_| true);
-    assert_eq!(dirs.first(), Some(&PathBuf::from("/usr/bin")));
-    assert_eq!(dirs.get(1), Some(&PathBuf::from("/opt/homebrew/bin")));
-    let homebrew = dirs
-        .iter()
-        .filter(|dir| *dir == Path::new("/opt/homebrew/bin"))
-        .count();
-    assert_eq!(homebrew, 1);
+    let dirs = enriched_dirs_from(Some(&existing), None, |dir| {
+        dir == Path::new("/opt/homebrew/bin") || dir == Path::new("/usr/local/bin")
+    });
+    assert_eq!(
+        dirs,
+        paths(&["/usr/local/bin", "/usr/bin", "/opt/homebrew/bin"])
+    );
     Ok(())
 }
 

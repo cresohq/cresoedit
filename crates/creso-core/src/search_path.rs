@@ -114,13 +114,11 @@ pub fn enriched_dirs_from(
     exists: impl Fn(&Path) -> bool,
 ) -> Vec<PathBuf> {
     let is_os_dir = |dir: &Path| OS_BIN_DIRS.iter().any(|os_dir| dir == Path::new(os_dir));
-    let listed: Vec<PathBuf> = existing
-        .map(|existing| {
-            env::split_paths(existing)
-                .filter(|dir| dir.is_absolute())
-                .collect()
-        })
-        .unwrap_or_default();
+    let listed: Vec<PathBuf> = existing.map_or_default(|existing| {
+        env::split_paths(existing)
+            .filter(|dir| dir.is_absolute())
+            .collect()
+    });
     let first_os_dir = listed
         .iter()
         .position(|dir| is_os_dir(dir))
