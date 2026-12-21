@@ -93,10 +93,17 @@ impl GitRepo {
 
     /// Removes a linked worktree (discarding its changes) and prunes stale entries.
     ///
+    /// Only Git deletes anything. When another program holds a file in the worktree (Windows),
+    /// Git stops half-way after it has already unregistered the worktree: the rest of the folder
+    /// stays where it is and an explicit error says so. A folder that is not (or no longer) a
+    /// worktree is never deleted.
+    ///
     /// # Errors
     ///
-    /// Returns [`GitError`] if Git refuses to remove the worktree.
+    /// Returns [`GitError`] if Git refuses to remove the worktree or leaves part of its folder.
     pub fn remove_worktree(&self, path: &Path) -> Result<(), GitError> {
+        // Read before Git runs, only to explain a half-finished removal.
+        let was_checkout = path.join(".git").is_file() && self.is_registered_worktree(path);
         let path_arg = path.to_string_lossy();
         let removed = self.run_git(&[
             "worktree",
@@ -107,10 +114,39 @@ impl GitRepo {
         ]);
         // A worktree whose folder is already gone is only cleaned up by `prune`.
         self.run_git(&["worktree", "prune"])?;
-        if removed.is_err() && path.exists() {
-            removed?;
+        if let Err(err) = removed
+            && path.exists()
+        {
+            if was_checkout && !path.join(".git").exists() {
+                return Err(GitError::custom(
+                    "worktree",
+                    format!(
+                        "Git removed the worktree {} only in part: a file in it is in use by \
+                         another program. The folder is no longer a worktree; delete what is \
+                         left by hand once the program has closed the file.",
+                        creso_ssh::path::plain(path)
+                    ),
+                    crate::GitErrorCode::Unknown,
+                ));
+            }
+            return Err(err);
         }
         Ok(())
+    }
+
+    /// Whether `path` is one of this repository's linked worktrees (`git worktree list`).
+    fn is_registered_worktree(&self, path: &Path) -> bool {
+        let Ok(wanted) = path.canonicalize() else {
+            return false;
+        };
+        let Ok(out) = self.run_git(&["worktree", "list", "--porcelain", "-z"]) else {
+            return false;
+        };
+        String::from_utf8_lossy(&out)
+            .split('\0')
+            .filter_map(|field| field.strip_prefix("worktree "))
+            .skip(1)
+            .any(|listed| Path::new(listed).canonicalize().is_ok_and(|p| p == wanted))
     }
 
     /// Number of commits on `HEAD` that are not on `upstream` (e.g. `origin/main`).

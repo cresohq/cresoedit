@@ -681,3 +681,5 @@ fn blame_head_file_returns_commit_metadata_and_handles_untracked_files()
 mod sync;
 #[cfg(windows)]
 mod windows;
+#[cfg(windows)]
+mod windows_workflows;

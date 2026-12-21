@@ -41,7 +41,7 @@ announcement start with these bullets.
 - The Remote Companion server answers a closing browser's WebSocket close instead of dropping the connection.
 - On Windows, a chat's changed files show paths relative to the project with their line counts, also for files in subfolders, and open the right Git diff.
 - On Windows, saving a read-only file after confirming the overwrite works instead of failing with "Access is denied", and the file stays read-only.
-- On Windows, when another program blocks file replacement, CresoEdit reports the lock and keeps unsaved changes in the tab. Save errors show paths as `C:\…` instead of `\\?\C:\…`.
+- On Windows, when another program blocks file replacement, CresoEdit reports the lock and keeps unsaved changes in the tab. A save that your permissions do not allow reports "Access is denied" instead of a lock. Save errors show paths as `C:\…` instead of `\\?\C:\…`.
 - On Windows, a shell that cannot start names its path and the system's reason instead of showing raw process details.
 
 ## 3.6.0

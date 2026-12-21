@@ -190,3 +190,40 @@ fn a_file_on_a_unc_path_is_saved() -> Result<(), Box<dyn Error>> {
     assert_eq!(temp_siblings(dir.path())?, Vec::<String>::new());
     Ok(())
 }
+
+/// Runs `icacls` with `args` and fails when it reports an error.
+fn icacls(args: &[&std::ffi::OsStr]) -> Result<(), Box<dyn Error>> {
+    let out = Command::new("icacls").args(args).output()?;
+    if !out.status.success() {
+        return Err(format!("icacls failed: {}", String::from_utf8_lossy(&out.stdout)).into());
+    }
+    Ok(())
+}
+
+#[test]
+fn a_save_denied_by_permissions_is_not_reported_as_locked() -> Result<(), Box<dyn Error>> {
+    let dir = tempdir()?;
+    let folder = dir.path().join("geschützt ü");
+    fs::create_dir(&folder)?;
+    let path = folder.join("datei.txt");
+    fs::write(&path, "original")?;
+    let whoami = Command::new("whoami").output()?;
+    let user = String::from_utf8(whoami.stdout)?.trim().to_owned();
+    let deny_child = format!("{user}:(DC)");
+    let deny_delete = format!("{user}:(D)");
+    // Neither the file nor its folder lets this user delete (or replace) the file.
+    icacls(&[folder.as_os_str(), "/deny".as_ref(), deny_child.as_ref()])?;
+    icacls(&[path.as_os_str(), "/deny".as_ref(), deny_delete.as_ref()])?;
+    let result = atomic_write(&path, b"changed");
+    let restored_file = icacls(&[path.as_os_str(), "/remove:d".as_ref(), user.as_ref()]);
+    let restored_folder = icacls(&[folder.as_os_str(), "/remove:d".as_ref(), user.as_ref()]);
+    restored_file?;
+    restored_folder?;
+    assert!(
+        matches!(&result, Err(CoreError::Io(err)) if err.kind() == std::io::ErrorKind::PermissionDenied),
+        "{result:?}"
+    );
+    assert_eq!(fs::read(&path)?, b"original");
+    assert_eq!(temp_siblings(&folder)?, Vec::<String>::new());
+    Ok(())
+}

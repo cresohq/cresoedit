@@ -112,21 +112,49 @@ pub fn atomic_write_with_policy(
 }
 
 /// Turns an I/O error of a save into a [`CoreError`]. On Windows a file another program holds
-/// open (without sharing delete or write access) refuses the rename or the in-place write: that
-/// is reported as [`CoreError::Locked`].
+/// open refuses the rename or the in-place write: that is reported as [`CoreError::Locked`].
+/// Windows reports such a file as "access denied" as often as with a sharing violation, so an
+/// access denial counts as a lock only when the file is really held; a denial by permissions
+/// stays [`CoreError::Io`] with [`ErrorKind::PermissionDenied`].
 fn save_error(err: io::Error, path: &Path) -> CoreError {
-    /// `ERROR_ACCESS_DENIED`, `ERROR_SHARING_VIOLATION`, and `ERROR_LOCK_VIOLATION`.
-    const IN_USE: [i32; 3] = [5, 32, 33];
-    if cfg!(windows)
-        && err
-            .raw_os_error()
-            .is_some_and(|code| IN_USE.contains(&code))
-    {
+    /// `ERROR_ACCESS_DENIED`.
+    const ACCESS_DENIED: i32 = 5;
+    /// `ERROR_SHARING_VIOLATION` and `ERROR_LOCK_VIOLATION`.
+    const IN_USE: [i32; 2] = [32, 33];
+    let locked = cfg!(windows)
+        && match err.raw_os_error() {
+            Some(code) if IN_USE.contains(&code) => true,
+            Some(ACCESS_DENIED) => held_by_another_program(path),
+            _ => false,
+        };
+    if locked {
         return CoreError::Locked {
             path: path.to_path_buf(),
         };
     }
     CoreError::Io(err)
+}
+
+/// Whether another program holds `path` open without letting others delete it. Asking for
+/// delete access (and sharing everything) fails with a sharing violation exactly then; it
+/// changes nothing on disk.
+#[cfg(windows)]
+fn held_by_another_program(path: &Path) -> bool {
+    use std::os::windows::fs::OpenOptionsExt as _;
+    const DELETE: u32 = 0x0001_0000;
+    const SHARE_ALL: u32 = 0x7;
+    const SHARING_VIOLATION: i32 = 32;
+    OpenOptions::new()
+        .access_mode(DELETE)
+        .share_mode(SHARE_ALL)
+        .open(path)
+        .is_err_and(|err| err.raw_os_error() == Some(SHARING_VIOLATION))
+}
+
+/// Never true outside Windows: Unix lets files that others hold open be replaced.
+#[cfg(not(windows))]
+const fn held_by_another_program(_path: &Path) -> bool {
+    false
 }
 
 /// The directory a save writes its temporary file to.

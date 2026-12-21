@@ -139,3 +139,82 @@ fn rejects_option_like_branch_names() -> Result<(), Box<dyn Error>> {
     assert!(repo.push_head_to("origin", "--force").is_err());
     Ok(())
 }
+
+/// A repository at `<temp>/main` with one commit.
+fn committed_repo(temp: &Path) -> Result<GitRepo, Box<dyn Error>> {
+    let main = temp.join("main");
+    fs::create_dir(&main)?;
+    git(&main, &["init", "-q", "-b", "main"])?;
+    identity(&main)?;
+    fs::write(main.join("a.txt"), "x\n")?;
+    git(&main, &["add", "."])?;
+    git(&main, &["commit", "-qm", "init"])?;
+    Ok(GitRepo::discover(&main)?)
+}
+
+/// Asserts that removing `folder` fails and leaves it with exactly the file `keep.txt`.
+fn assert_removal_refused(repo: &GitRepo, folder: &Path) -> Result<(), Box<dyn Error>> {
+    assert!(repo.remove_worktree(folder).is_err());
+    assert_eq!(fs::read_to_string(folder.join("keep.txt"))?, "mine");
+    Ok(())
+}
+
+#[test]
+fn a_folder_with_a_forged_marker_naming_this_repository_is_kept() -> Result<(), Box<dyn Error>> {
+    let temp = tempdir()?;
+    let repo = committed_repo(temp.path())?;
+    let other = temp.path().join("other");
+    fs::create_dir(&other)?;
+    fs::write(other.join("keep.txt"), "mine")?;
+    // A marker that matches this repository exactly must not make the folder deletable.
+    fs::write(
+        other.join(".creso-removed-worktree"),
+        repo.root().to_string_lossy().as_bytes(),
+    )?;
+    assert_removal_refused(&repo, &other)?;
+    assert!(other.join(".creso-removed-worktree").exists());
+    Ok(())
+}
+
+#[test]
+fn a_new_folder_at_a_former_worktree_path_is_kept() -> Result<(), Box<dyn Error>> {
+    let temp = tempdir()?;
+    let repo = committed_repo(temp.path())?;
+    let reused = temp.path().join("reused");
+    repo.add_worktree(&reused, "tmp", "main")?;
+    repo.remove_worktree(&reused)?;
+    assert!(!reused.exists());
+    fs::create_dir(&reused)?;
+    fs::write(reused.join("keep.txt"), "mine")?;
+    assert_removal_refused(&repo, &reused)?;
+    assert_eq!(worktree_count(repo.root())?, 1);
+    Ok(())
+}
+
+#[test]
+fn a_replaced_folder_behind_a_stale_registration_is_kept() -> Result<(), Box<dyn Error>> {
+    let temp = tempdir()?;
+    let repo = committed_repo(temp.path())?;
+    let replaced = temp.path().join("replaced");
+    repo.add_worktree(&replaced, "tmp", "main")?;
+    // Another tool swaps the checkout for its own folder; Git still lists the old worktree.
+    fs::remove_dir_all(&replaced)?;
+    fs::create_dir(&replaced)?;
+    fs::write(replaced.join("keep.txt"), "mine")?;
+    assert_removal_refused(&repo, &replaced)?;
+    Ok(())
+}
+
+#[test]
+fn new_files_in_a_worktree_are_removed_only_by_git_with_the_worktree() -> Result<(), Box<dyn Error>>
+{
+    let temp = tempdir()?;
+    let repo = committed_repo(temp.path())?;
+    let wt = temp.path().join("wt");
+    repo.add_worktree(&wt, "tmp", "main")?;
+    fs::write(wt.join("untracked.txt"), "new")?;
+    repo.remove_worktree(&wt)?;
+    assert!(!wt.exists());
+    assert_eq!(worktree_count(repo.root())?, 1);
+    Ok(())
+}
