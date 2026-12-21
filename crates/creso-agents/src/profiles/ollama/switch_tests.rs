@@ -138,6 +138,7 @@ fn message(role: ChatMessageRole, text: &str) -> Arc<ChatMessage> {
         plan: None,
         is_streaming: false,
         created_at_secs: None,
+        provider: None,
     })
 }
 

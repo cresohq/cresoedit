@@ -33,6 +33,7 @@ import { renderPilotTab } from "/pilot.js";
 import { renderRoutinesTab } from "/routines.js";
 import { runRestore } from "/restore.js";
 import { buildThemePicker } from "/theme_picker.js";
+import { messageAuthor } from "/message_author.js";
 import { MESSAGE_TIMES_KEY, formatMessageTime, messageTimesEnabled } from "/message_time.js";
 import { attachPlanToolbar } from "/schedule.js";
 import {
@@ -1391,14 +1392,14 @@ function fillChatTimeline(container, detail) {
     return;
   }
 
-  const providerLabel = detail.summary.provider_label || "Assistant";
+  const providerLabel = detail.summary.provider_label;
 
   for (const msg of messages) {
     const role = (msg.role || "System").toLowerCase();
     const wrap = el("article", `msg msg-${role}`);
 
     if (role === "user" || role === "assistant") {
-      const label = el("div", "msg-role-label", role === "user" ? "You" : providerLabel);
+      const label = el("div", "msg-role-label", messageAuthor(msg, providerLabel));
       const time = state.messageTimes ? formatMessageTime(msg.created_at_secs) : "";
       if (time) label.append(el("span", "msg-time", time));
       wrap.append(label);

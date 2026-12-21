@@ -193,6 +193,7 @@ fn init_app_services(cx: &mut App) {
     let initial_remote_config = cx.global::<AppState>().config.remote.clone();
     let planned_messages = cx.global::<AppState>().config.planned_messages_enabled;
     crate::agent_registry::SharedCliState::init(cx);
+    crate::agent_panel::CliUpdateLater::init(cx);
     crate::agent_registry::host::install(cx);
     crate::pilot::automation::install(cx);
     crate::agent_registry::AgentRegistry::init(&initial_remote_config.pinned_projects, cx);

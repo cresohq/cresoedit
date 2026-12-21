@@ -449,7 +449,9 @@ impl AgentPanelView {
 
         let role_label = match msg.role {
             ChatMessageRole::User => "You",
-            ChatMessageRole::Assistant => session.state.provider.display_name(),
+            ChatMessageRole::Assistant => {
+                msg.author_provider(session.state.provider).display_name()
+            }
             ChatMessageRole::System => "System",
         };
 

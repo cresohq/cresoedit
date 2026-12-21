@@ -28,7 +28,7 @@ After an update, the first start of the installed app shows the new version's no
 
 ## Agent CLIs
 
-Agent CLIs are updated separately under **Settings → Providers** (per provider, or **Update All**). CresoEdit checks their versions the first time you use an agent feature and every four hours after that.
+Agent CLIs are updated separately under **Settings → Providers** (per provider, or **Update All**). CresoEdit checks their versions the first time you use an agent feature and every four hours after that. When installed CLIs have newer versions, a toast in the bottom-right corner says "CLI update available" or "N CLI updates available". **Update** (or **Update All**) updates them. **Later** (or ×) hides the toast, also after a restart, until a CLI offers a newer version than the one you postponed or another CLI becomes outdated. **Settings → Providers** keeps showing the available updates.
 
 ## Extensions
 

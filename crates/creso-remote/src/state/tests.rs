@@ -71,6 +71,7 @@ fn chat_details_equal_short_circuits_shared_arcs_and_detects_changes() {
         plan: None,
         is_streaming: false,
         created_at_secs: None,
+        provider: None,
     });
     let base = ChatDetailDto {
         summary: ChatSummaryDto {
