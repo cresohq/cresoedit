@@ -11,7 +11,7 @@ pub(crate) use items::describe_routine;
 
 use creso_agents::creso_mcp::setup::{ChangeRequest, ExtensionAction};
 use creso_core::KeymapPreset;
-use creso_core::agent_settings::{change_setting, setting_value, values_match};
+use creso_core::agent_settings::{change_setting, setting_key, setting_value, values_match};
 use creso_extensions::addons::settings::SettingType;
 use serde_json::Value;
 
@@ -88,6 +88,8 @@ const fn row(
 }
 
 fn setting(key: &str, value: &Value, ctx: &SetupContext) -> Result<PlannedChange, String> {
+    // Agents often name a key with the section `get_settings` grouped it under.
+    let key = setting_key(key);
     change_setting(&ctx.config, key, value)?;
     if key == "theme_id"
         && let Some(theme) = value.as_str()

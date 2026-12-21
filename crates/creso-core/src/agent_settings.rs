@@ -7,6 +7,7 @@
 //! read and refused as changes. Window layout and other remembered state is not a setting.
 
 mod json_path;
+mod suggest;
 
 pub use json_path::{get_path, patch, set_path, values_match};
 
@@ -195,10 +196,37 @@ pub enum KeyAccess {
     Unknown,
 }
 
-/// How an agent may treat `key` (dotted keys are judged by their first part).
+/// `key` without a leading section id, as agents write keys they read with `get_settings`
+/// (`font.font_size` → `font_size`). Other keys come back unchanged.
+///
+/// The prefix is only dropped when the rest starts with a key of that section or a key agents
+/// cannot change this way (so it is refused with the right reason): `git` and `terminal` are
+/// also settings with nested values, and `terminal.font_size` stays the terminal's font size.
+/// Repeated prefixes are all dropped, so the result never changes when stripped again.
+#[must_use]
+pub fn setting_key(key: &str) -> &str {
+    let mut key = key;
+    while let Some(rest) = strip_section(key) {
+        key = rest;
+    }
+    key
+}
+
+/// `key` after its leading section id, when that is followed by a key [`setting_key`] accepts.
+fn strip_section(key: &str) -> Option<&str> {
+    let (first, rest) = key.split_once('.')?;
+    let section = SECTIONS.iter().find(|section| section.id == first)?;
+    let rest_top = rest.split('.').next().unwrap_or_default();
+    let refused_key = PROTECTED_KEYS.contains(&rest_top)
+        || OTHER_CHANGE_KEYS.iter().any(|(name, _)| *name == rest_top);
+    (section.keys.contains(&rest_top) || refused_key).then_some(rest)
+}
+
+/// How an agent may treat `key` (dotted keys are judged by their first part after
+/// [`setting_key`]).
 #[must_use]
 pub fn key_access(key: &str) -> KeyAccess {
-    let top = key.split('.').next().unwrap_or_default();
+    let top = setting_key(key).split('.').next().unwrap_or_default();
     if PROTECTED_KEYS.contains(&top) {
         return KeyAccess::Protected;
     }
@@ -221,15 +249,38 @@ pub fn refusal(key: &str) -> Option<String> {
             "`{key}` is protected: security-sensitive settings can only be changed by the user in Settings."
         )),
         KeyAccess::OtherChange(hint) => Some(format!("Change `{key}` with {hint}.")),
-        KeyAccess::Unknown => Some(format!(
-            "`{key}` is not a setting agents can change. Call get_settings to see the keys."
-        )),
+        KeyAccess::Unknown => Some(unknown_key(key)),
     }
+}
+
+/// The message for a key that is no setting, naming the closest setting keys (to the part
+/// after a section id, if the key starts with one).
+fn unknown_key(key: &str) -> String {
+    let unprefixed = key
+        .split_once('.')
+        .filter(|(first, _)| SECTIONS.iter().any(|section| section.id == *first))
+        .map_or(key, |(_, rest)| rest);
+    let top = unprefixed.split('.').next().unwrap_or_default();
+    let allowed = SECTIONS
+        .iter()
+        .flat_map(|section| section.keys.iter().copied());
+    let suggestions = suggest::closest(top, allowed);
+    let hint = match suggestions.as_slice() {
+        [] => String::new(),
+        names => {
+            let quoted: Vec<String> = names.iter().map(|name| format!("`{name}`")).collect();
+            format!(" Did you mean {}?", quoted.join(" or "))
+        }
+    };
+    format!(
+        "`{key}` is not a setting agents can change.{hint} Setting keys are the names inside a get_settings section (`font_size`, not `font.font_size`); call get_settings to see them."
+    )
 }
 
 /// Current value of setting `key`, or `None` when it is unknown or not readable by agents.
 #[must_use]
 pub fn setting_value(config: &AppConfig, key: &str) -> Option<Value> {
+    let key = setting_key(key);
     if key_access(key) != KeyAccess::Allowed {
         return None;
     }
@@ -273,8 +324,9 @@ pub fn read_settings(
     if !keys.is_empty() {
         let mut values = Map::new();
         for key in keys {
-            let value = if key_access(key) == KeyAccess::Allowed {
-                get_path(&tree, key).cloned().unwrap_or(Value::Null)
+            let bare = setting_key(key);
+            let value = if key_access(bare) == KeyAccess::Allowed {
+                get_path(&tree, bare).cloned().unwrap_or(Value::Null)
             } else {
                 Value::String(refusal(key).unwrap_or_default())
             };
@@ -291,6 +343,7 @@ fn unknown_section(id: &str) -> String {
 }
 
 /// `config` with setting `key` set to `value`, checked against the config types and ranges.
+/// A leading section id is dropped first ([`setting_key`]).
 ///
 /// # Errors
 ///
@@ -300,6 +353,7 @@ pub fn change_setting(config: &AppConfig, key: &str, value: &Value) -> Result<Ap
     if let Some(refused) = refusal(key) {
         return Err(refused);
     }
+    let key = setting_key(key);
     let mut next = patch(config, key, value, AppConfig::clamp_values)
         .map_err(|reason| format!("Invalid value for `{key}`: {reason}"))?;
     // Not part of the JSON form; keep what was loaded.
