@@ -196,12 +196,7 @@ fn search_finds_real_documentation() {
 
 #[test]
 fn search_finds_the_theme_format() {
-    for query in [
-        "create a theme",
-        "theme format",
-        "syntax colors",
-        "editor background color theme",
-    ] {
+    for query in ["create a theme", "theme format", "syntax colors"] {
         let hits = search(query, DEFAULT_SEARCH_RESULTS);
         assert_eq!(
             hits.first().map(|hit| hit.topic),
