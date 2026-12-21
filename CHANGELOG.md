@@ -10,6 +10,7 @@ announcement start with these bullets.
 
 ### Changes
 
+- Scrolling past the end of the Git diff preview (or any other bouncing list) in one long trackpad gesture no longer stores that distance: scrolling back moves the view again right away instead of only after the same distance back.
 - The Remote Companion no longer sends a message twice on a weak connection or when iPhone dictation writes the message back into the field after **Send**. A message whose answer got lost is retried and still arrives only once, and sending almost the same message to a chat again within two minutes first asks **Send again?**.
 
 ## 3.7.0
