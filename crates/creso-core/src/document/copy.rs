@@ -48,8 +48,8 @@ pub fn copy_file_contents(
     Ok(FileCopy::Copied)
 }
 
-/// Whether `target` names the file `source` (opened as `reader`): the same canonical path, or on
-/// Unix the same inode (a hard link, or a case variant on a case-insensitive volume). Writing
+/// Whether `target` names the file `source` (opened as `reader`): the same canonical path, or the
+/// same file on disk (a hard link, or a case variant on a case-insensitive volume). Writing
 /// such a target would truncate the file while it is being read.
 fn is_same_file(reader: &File, source_canonical: &Path, target: &Path) -> bool {
     let Ok(target_canonical) = target.canonicalize() else {
@@ -65,7 +65,16 @@ fn is_same_file(reader: &File, source_canonical: &Path, target: &Path) -> bool {
             return source.dev() == target.dev() && source.ino() == target.ino();
         }
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
+    {
+        use winapi_util::file::information;
+        let target = File::open(&target_canonical).and_then(|file| information(&file));
+        if let (Ok(source), Ok(target)) = (information(reader), target) {
+            return source.volume_serial_number() == target.volume_serial_number()
+                && source.file_index() == target.file_index();
+        }
+    }
+    #[cfg(not(any(unix, windows)))]
     let _ = reader;
     false
 }

@@ -423,16 +423,32 @@ fn read_only_again(saved: io::Result<()>, restored: io::Result<()>) -> io::Resul
 }
 
 /// Puts the temporary file in place of `path`: an existing file is replaced keeping its
-/// metadata, a new name is a rename.
+/// metadata, a new name is a rename. Where Windows cannot replace a file with its metadata (some
+/// network shares, WSL folders), the content is written into the existing file instead: not
+/// atomic, but its permissions and streams stay.
 #[cfg(windows)]
 fn replace_existing(temp_path: &Path, path: &Path, existing: bool) -> io::Result<()> {
     if !existing {
         return fs::rename(temp_path, path);
     }
     let dir = parent_dir(path);
-    windows::replace_keeping_metadata(temp_path, path, |attempt| {
+    let replaced = windows::replace_keeping_metadata(temp_path, path, |attempt| {
         dir.join(format!("{}-old", temp_file_name(attempt)))
-    })
+    });
+    match replaced {
+        Err(err) if err.kind() == ErrorKind::Unsupported => write_in_place(temp_path, path),
+        result => result,
+    }
+}
+
+/// Writes the temporary file's content into the existing file at `path` and removes it.
+#[cfg(windows)]
+fn write_in_place(temp_path: &Path, path: &Path) -> io::Result<()> {
+    copy_into(File::open(temp_path)?, path)?;
+    if let Err(err) = fs::remove_file(temp_path) {
+        tracing::warn!(path = %temp_path.display(), %err, "Could not remove a temporary save file");
+    }
+    Ok(())
 }
 
 /// Renames the temporary file into place.

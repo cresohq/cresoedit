@@ -110,7 +110,6 @@ fn raster_placeholder_text_is_never_written() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-#[cfg(unix)]
 #[test]
 fn save_as_onto_a_hard_link_of_the_original_keeps_the_file_intact() -> Result<(), Box<dyn Error>> {
     let dir = tempdir()?;

@@ -34,12 +34,11 @@ impl CresoWorkspace {
     /// Shows what installing `provider` will run or download, and starts the install when the
     /// user agrees.
     pub(crate) fn install_agent_cli(
-        &self,
+        &mut self,
         provider: ProviderId,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let _ = self;
         let running = cx
             .try_global::<SharedCliState>()
             .and_then(|cli| cli.cli_tasks.get(&provider))
@@ -47,7 +46,14 @@ impl CresoWorkspace {
         if running {
             return;
         }
-        let preview = install_preview(provider);
+        let preview = match install_preview(provider) {
+            Ok(preview) => preview,
+            Err(unavailable) => {
+                self.set_error(unavailable);
+                cx.notify();
+                return;
+            }
+        };
         let answer = crate::modals::ConfirmDialog::new(
             "install-agent-cli",
             format!("Install {}?", provider.product_name()),

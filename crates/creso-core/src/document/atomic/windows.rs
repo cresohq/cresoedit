@@ -17,10 +17,10 @@ use winsafe::co;
 const ACCESS_DENIED: i32 = 5;
 
 /// Errors of file systems without `ReplaceFile` support (some network shares and FAT drives):
-/// `ERROR_INVALID_FUNCTION`, `ERROR_NOT_SUPPORTED`, `ERROR_CALL_NOT_IMPLEMENTED`. A save there
-/// fails with [`cannot_keep_metadata`] instead of renaming, which would drop the file's own
-/// permissions and streams.
-const UNSUPPORTED: [u32; 3] = [1, 50, 120];
+/// `ERROR_INVALID_FUNCTION`, `ERROR_NOT_SUPPORTED`, `ERROR_INVALID_PARAMETER`,
+/// `ERROR_CALL_NOT_IMPLEMENTED`. They are reported as [`cannot_keep_metadata`], so the caller
+/// writes into the file instead of renaming, which would drop its permissions and streams.
+const UNSUPPORTED: [u32; 4] = [1, 50, 87, 120];
 
 /// How many backup names a save tries before it gives up.
 const BACKUP_ATTEMPTS: u32 = 16;
@@ -32,7 +32,8 @@ const BACKUP_ATTEMPTS: u32 = 16;
 ///
 /// On failure `path` keeps its old content under its own name and `temp` is left for the caller
 /// to remove. Where the file cannot be replaced with its metadata (a file system without
-/// `ReplaceFile`, a name that is not Unicode) nothing changes and the save fails.
+/// `ReplaceFile`, a name that is not Unicode) nothing changes and the caller has to write into the
+/// file itself.
 ///
 /// # Errors
 ///
@@ -80,7 +81,7 @@ fn error_for(code: u32) -> io::Error {
     io::Error::from_raw_os_error(i32::try_from(code).unwrap_or(i32::MAX))
 }
 
-/// A save that would lose the file's own permissions, streams, or creation time.
+/// A replacement that would lose the file's own permissions, streams, or creation time.
 fn cannot_keep_metadata() -> io::Error {
     io::Error::new(
         io::ErrorKind::Unsupported,

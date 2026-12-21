@@ -5,6 +5,7 @@ mod explorer;
 mod file_create;
 mod import;
 mod index;
+mod links;
 mod remote_ops;
 mod snapshot;
 
@@ -25,6 +26,8 @@ pub use snapshot::{
 };
 
 use crate::ProjectError;
+pub use links::LinkKind;
+use links::copy_symlink;
 
 /// One directory segment inside a compacted folder chain (e.g., `a` and `b` in `a/b`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -185,27 +188,6 @@ fn resolve_destination_entry(path: &Path, canonical_root: &Path) -> Result<PathB
     Ok(resolved)
 }
 
-fn create_symlink(target: &Path, link: &Path) -> io::Result<()> {
-    #[cfg(unix)]
-    {
-        std::os::unix::fs::symlink(target, link)
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = (target, link);
-        Err(io::Error::new(
-            io::ErrorKind::Unsupported,
-            "symlinks are not supported on this platform",
-        ))
-    }
-}
-
-fn copy_symlink(source: &Path, target: &Path) -> Result<(), ProjectError> {
-    let link_target = fs::read_link(source)?;
-    create_symlink(&link_target, target)?;
-    Ok(())
-}
-
 /// Creates a new directory inside `parent_dir`.
 ///
 /// # Errors
@@ -270,7 +252,7 @@ pub fn delete_entry(target: &Path, project_root: &Path) -> Result<(), ProjectErr
     if meta.is_dir() {
         fs::remove_dir_all(&resolved_target)?;
     } else {
-        fs::remove_file(&resolved_target)?;
+        links::remove_file_or_link(&resolved_target, &meta)?;
     }
     Ok(())
 }

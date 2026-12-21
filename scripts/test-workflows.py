@@ -9,6 +9,7 @@ for `permissions:` and the runner lists in the extension release workflow.
 import json
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -16,6 +17,8 @@ from pathlib import Path
 from textwrap import dedent
 
 
+# By full path: Windows looks in System32 before PATH and would start WSL's bash.exe there.
+BASH = shutil.which("bash") or "bash"
 WORKFLOWS = Path(__file__).resolve().parent.parent / ".github" / "workflows"
 EXTENSION_RELEASE = WORKFLOWS / "extension-release.yml"
 CI = WORKFLOWS / "ci.yml"
@@ -83,7 +86,7 @@ def extension_runners(package, submission, platforms, trusted_dispatch=True):
     with tempfile.TemporaryDirectory() as directory:
         output = Path(directory) / "output"
         subprocess.run(
-            ["bash", "-e", "-o", "pipefail"],
+            [BASH, "-e", "-o", "pipefail"],
             input=script,
             text=True,
             check=True,

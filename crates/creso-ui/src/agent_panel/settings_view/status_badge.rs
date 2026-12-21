@@ -2,7 +2,7 @@
 
 use creso_agents::{
     CLAUDE_CLI_DETECTED_DETAIL, CliStatus, InstallMethod, PI_CLI_DETECTED_DETAIL, ProviderId,
-    update_shell_command,
+    install_unavailable, update_shell_command,
 };
 
 use crate::agent_panel::CliTaskProgress;
@@ -72,6 +72,9 @@ pub(super) fn cli_command_preview(provider: ProviderId, status: Option<&CliStatu
             String::from("Update this installation outside CresoEdit.")
         };
     }
+    let Some(command) = provider.install_command() else {
+        return install_unavailable(provider);
+    };
     if provider == ProviderId::Claude {
         return String::from(
             "Installs standalone claude-agent-acp from GitHub Releases (no npm required).",
@@ -82,7 +85,7 @@ pub(super) fn cli_command_preview(provider: ProviderId, status: Option<&CliStatu
             "Installs standalone pi-acp adapter from the npm registry (no npm required).",
         );
     }
-    format!("Install cmd: {}", provider.install_shell_command())
+    format!("Install cmd: {command}")
 }
 
 /// Label of a provider card's install button.

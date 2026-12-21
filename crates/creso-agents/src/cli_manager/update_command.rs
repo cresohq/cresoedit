@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use super::shell_quote;
+use super::{TaskCommand, install_unavailable, shell_quote};
 use crate::{CliStatus, InstallMethod, ProviderId};
 
 /// Legacy npm install/update command used when `claude-agent-acp` was installed via npm.
@@ -47,60 +47,66 @@ pub(crate) fn infer_install_method(path: &Path, is_custom: bool) -> InstallMetho
     }
 }
 
-/// Returns the shell command that will be executed to update `provider` given its current status.
+/// Describes the command that will update `provider` given its current status, or why CresoEdit
+/// cannot update it on this platform.
 pub fn update_shell_command(provider: ProviderId, status: Option<&CliStatus>) -> String {
-    match provider {
-        ProviderId::Antigravity | ProviderId::Cursor | ProviderId::OpenCode | ProviderId::Grok => {
-            let subcommand = if provider == ProviderId::OpenCode {
-                "upgrade"
-            } else {
-                "update"
-            };
-            self_update_or_install(provider, status, subcommand)
-        }
-        ProviderId::Claude => match status.and_then(|s| s.install_method) {
-            Some(InstallMethod::Npm) => npm_adapter_update(CLAUDE_NPM_INSTALL_COMMAND, status),
-            _ => provider.install_shell_command().to_owned(),
-        },
-        ProviderId::Pi => npm_adapter_update(provider.install_shell_command(), status),
-        ProviderId::Copilot => match status.and_then(|s| s.install_method) {
-            Some(InstallMethod::Homebrew) => String::from("brew upgrade --cask copilot-cli"),
-            Some(InstallMethod::Npm) => String::from("npm install -g @github/copilot@latest"),
-            Some(
-                InstallMethod::Standalone | InstallMethod::SystemPackage | InstallMethod::Custom,
-            )
-            | None => self_update_or_install(provider, status, "update"),
-        },
-        ProviderId::Qwen => match status.and_then(|s| s.install_method) {
-            Some(InstallMethod::Homebrew) => String::from("brew upgrade qwen-code"),
-            Some(InstallMethod::Npm) => String::from("npm install -g @qwen-code/qwen-code@latest"),
-            // Qwen Code has no self-update: the standalone installer replaces the bundle.
-            Some(
-                InstallMethod::Standalone | InstallMethod::SystemPackage | InstallMethod::Custom,
-            )
-            | None => provider.install_shell_command().to_owned(),
-        },
-        ProviderId::Codex => match status.and_then(|s| s.install_method) {
-            Some(InstallMethod::Homebrew) => String::from("brew upgrade --cask codex"),
-            Some(InstallMethod::Npm) => String::from("npm update -g @openai/codex"),
-            Some(
-                InstallMethod::Standalone | InstallMethod::SystemPackage | InstallMethod::Custom,
-            )
-            | None => self_update_or_install(provider, status, "update"),
-        },
-    }
+    update_command(provider, status).map_or_else(
+        || install_unavailable(provider),
+        |command| command.display(),
+    )
 }
 
-/// Runs the CLI's own update subcommand, or the installer when no binary is known.
-fn self_update_or_install(
+/// The command that updates `provider` given its current status, or `None` when only its
+/// installer could and there is none for this platform.
+pub(super) fn update_command(
     provider: ProviderId,
     status: Option<&CliStatus>,
-    subcommand: &str,
-) -> String {
-    status.and_then(|s| s.binary_path.as_ref()).map_or_else(
-        || provider.install_shell_command().to_owned(),
-        |bin| format!("{} {subcommand}", shell_quote(&bin.display().to_string())),
-    )
+) -> Option<TaskCommand> {
+    let method = status.and_then(|s| s.install_method);
+    let package_manager = match (provider, method) {
+        (ProviderId::Claude, Some(InstallMethod::Npm)) => {
+            Some(npm_adapter_update(CLAUDE_NPM_INSTALL_COMMAND, status))
+        }
+        (ProviderId::Pi, _) => Some(npm_adapter_update(provider.install_shell_command(), status)),
+        (ProviderId::Copilot, Some(InstallMethod::Homebrew)) => {
+            Some(String::from("brew upgrade --cask copilot-cli"))
+        }
+        (ProviderId::Copilot, Some(InstallMethod::Npm)) => {
+            Some(String::from("npm install -g @github/copilot@latest"))
+        }
+        (ProviderId::Qwen, Some(InstallMethod::Homebrew)) => {
+            Some(String::from("brew upgrade qwen-code"))
+        }
+        (ProviderId::Qwen, Some(InstallMethod::Npm)) => {
+            Some(String::from("npm install -g @qwen-code/qwen-code@latest"))
+        }
+        (ProviderId::Codex, Some(InstallMethod::Homebrew)) => {
+            Some(String::from("brew upgrade --cask codex"))
+        }
+        (ProviderId::Codex, Some(InstallMethod::Npm)) => {
+            Some(String::from("npm update -g @openai/codex"))
+        }
+        _ => None,
+    };
+    if let Some(script) = package_manager {
+        return Some(TaskCommand::Shell(script));
+    }
+    let self_update: Option<&'static [&'static [&'static str]]> = match provider {
+        ProviderId::OpenCode => Some(&[&["upgrade"]]),
+        ProviderId::Antigravity
+        | ProviderId::Cursor
+        | ProviderId::Grok
+        | ProviderId::Copilot
+        | ProviderId::Codex => Some(&[&["update"]]),
+        // No self-update: the installer replaces the installation.
+        ProviderId::Claude | ProviderId::Pi | ProviderId::Qwen => None,
+    };
+    match (self_update, status.and_then(|s| s.binary_path.as_deref())) {
+        (Some(attempts), Some(binary)) => Some(TaskCommand::program(binary, attempts)),
+        _ => provider
+            .install_command()
+            .map(|script| TaskCommand::Shell(script.to_owned())),
+    }
 }
 
 fn npm_adapter_update(command: &str, status: Option<&CliStatus>) -> String {

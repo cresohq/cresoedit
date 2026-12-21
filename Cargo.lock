@@ -2335,6 +2335,7 @@ dependencies = [
  "creso-ui-shared",
  "creso-ui-terminal",
  "creso-update",
+ "dirs 6.0.0",
  "futures-util",
  "gpui-fast-linux",
  "gpui-kit",

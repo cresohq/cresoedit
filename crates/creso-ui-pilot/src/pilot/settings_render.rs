@@ -1,6 +1,8 @@
 //! Project settings share one draft across pages.
 
-use creso_pilot::{FinishMode, MAX_PARALLEL, MergedRemoteBranch, PLACEHOLDERS};
+use creso_pilot::{
+    DESKTOP_NOTIFICATIONS, FinishMode, MAX_PARALLEL, MergedRemoteBranch, PLACEHOLDERS,
+};
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::Textarea;
@@ -334,9 +336,14 @@ impl PilotView {
         section("Notifications and safety", cx)
             .child(row(
                 "Desktop notifications",
-                "When an issue ends, the queue is empty, or no provider is available.",
+                if DESKTOP_NOTIFICATIONS {
+                    "When an issue ends, the queue is empty, or no provider is available."
+                } else {
+                    "Not available on Windows yet."
+                },
                 Switch::new("pilot-notifications")
                     .small()
+                    .disabled(!DESKTOP_NOTIFICATIONS)
                     .checked(draft.notifications)
                     .on_change(cx.listener(|view, on: &bool, _, cx| {
                         let on = *on;

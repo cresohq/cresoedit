@@ -10,7 +10,6 @@ use std::time::Duration;
 use async_channel::Sender;
 use serde::Deserialize;
 
-use crate::lossy_lines::lossy_lines;
 use crate::{
     API_KEY_ACCOUNT_LABEL, AccountProfile, AgentError, AgentProfilesConfig, CliStatus,
     CliTaskEvent, InstallMethod, ModelInfo, ProviderId,
@@ -159,6 +158,8 @@ mod install_preview;
 mod login_input;
 mod pi_install;
 mod probe;
+mod task_command;
+mod task_runner;
 mod update_check;
 mod update_command;
 #[cfg(windows)]
@@ -166,12 +167,14 @@ mod windows_codex;
 
 use claude_install::is_direct_claude_cli;
 use probe::{run_probe_command, run_probe_with_exit};
+use task_command::TaskCommand;
+use task_runner::{spawn_command_or_explain, spawn_streaming_task};
 use update_check::enrich_update_availability;
 
 pub use claude_install::release::{CLAUDE_ACP_RELEASE_PAGE, CLAUDE_ACP_VERSION};
 pub(crate) use claude_install::release::{claude_acp_release_page, claude_acp_version};
 pub use claude_install::{CLAUDE_CLI_DETECTED_DETAIL, find_standalone_claude_cli};
-pub use install_preview::{InstallPreview, install_preview};
+pub use install_preview::{InstallPreview, install_preview, install_unavailable};
 pub use login_input::AccountLogin;
 pub use pi_install::{PI_CLI_DETECTED_DETAIL, find_standalone_pi_cli};
 pub(crate) use update_command::infer_install_method;
@@ -264,14 +267,14 @@ pub fn spawn_install_cli(
         pi_install::spawn_standalone_install(custom_override, ("Installed", "Install failed"), tx);
         return;
     }
-    let command = provider.install_shell_command().to_owned();
-    let _ = spawn_streaming_shell_task(
+    let command = provider
+        .install_command()
+        .map(|script| TaskCommand::Shell(script.to_owned()));
+    spawn_command_or_explain(
         provider,
         command,
-        Vec::new(),
         custom_override,
         ("Installed", "Install failed"),
-        None,
         tx,
     );
 }
@@ -295,14 +298,12 @@ pub fn spawn_update_cli(
         pi_install::spawn_standalone_install(custom_override, ("Updated", "Update failed"), tx);
         return;
     }
-    let command = update_shell_command(provider, current_status);
-    let _ = spawn_streaming_shell_task(
+    let command = update_command::update_command(provider, current_status);
+    spawn_command_or_explain(
         provider,
         command,
-        Vec::new(),
         custom_override,
         ("Updated", "Update failed"),
-        None,
         tx,
     );
 }
@@ -320,13 +321,12 @@ pub fn spawn_account_login(
     tx: Sender<CliTaskEvent>,
 ) -> Result<AccountLogin, AgentError> {
     let env_overrides = AgentProfilesConfig::env_overrides_for_profile(profile);
-    let quoted = shell_quote(&binary_path.display().to_string());
-    let command = match provider {
-        ProviderId::Antigravity => format!("exec {quoted} acp --login"),
-        ProviderId::Claude if is_direct_claude_cli(binary_path) => format!("{quoted} auth login"),
-        ProviderId::Claude => format!("{quoted} --cli auth login"),
-        ProviderId::Codex | ProviderId::Cursor | ProviderId::Copilot => format!("{quoted} login"),
-        ProviderId::Grok => format!("{quoted} login || {quoted} login --device-auth"),
+    let attempts: &'static [&'static [&'static str]] = match provider {
+        ProviderId::Antigravity => &[&["acp", "--login"]],
+        ProviderId::Claude if is_direct_claude_cli(binary_path) => &[&["auth", "login"]],
+        ProviderId::Claude => &[&["--cli", "auth", "login"]],
+        ProviderId::Codex | ProviderId::Cursor | ProviderId::Copilot => &[&["login"]],
+        ProviderId::Grok => &[&["login"], &["login", "--device-auth"]],
         ProviderId::OpenCode | ProviderId::Pi | ProviderId::Qwen => {
             return Err(AgentError::Unsupported(terminal_login_message(
                 provider,
@@ -340,9 +340,9 @@ pub fn spawn_account_login(
     } else {
         (AccountLogin::Browser, None)
     };
-    spawn_streaming_shell_task(
+    spawn_streaming_task(
         provider,
-        command,
+        TaskCommand::program(binary_path, attempts),
         env_overrides,
         custom_override,
         (
@@ -359,6 +359,10 @@ pub fn spawn_account_login(
 fn terminal_login_message(provider: ProviderId, env_overrides: &[(String, String)]) -> String {
     let hint = provider.terminal_login_hint().unwrap_or_default();
     match env_overrides.first() {
+        Some((var, dir)) if cfg!(windows) => format!(
+            "{hint} For this account, first run $env:{var} = '{}' in that PowerShell window.",
+            dir.replace('\'', "''")
+        ),
         Some((var, dir)) => format!(
             "{hint} For this account, start it with {var}={} in front.",
             shell_quote(dir)
@@ -449,111 +453,6 @@ pub(crate) fn probe_cursor_models(
         return Vec::new();
     };
     parse_models_table(&output)
-}
-
-fn spawn_streaming_shell_task(
-    provider: ProviderId,
-    shell_command: String,
-    env_overrides: Vec<(String, String)>,
-    custom_override: Option<PathBuf>,
-    labels: (&'static str, &'static str),
-    input: Option<async_channel::Receiver<String>>,
-    tx: Sender<CliTaskEvent>,
-) -> std::io::Result<()> {
-    thread::Builder::new()
-        .name(format!("creso-cli-{}", provider.as_str()))
-        .spawn(move || {
-            let (ok_prefix, err_prefix) = labels;
-            let _ = tx.send_blocking(CliTaskEvent::LogLine {
-                provider,
-                line: format!("$ {shell_command}"),
-            });
-
-            let mut cmd = build_cli_command(
-                Path::new("/bin/sh"),
-                &["-c", &shell_command],
-                input.is_some(),
-                &env_overrides,
-            );
-
-            let mut child = match cmd.spawn() {
-                Ok(child) => child,
-                Err(err) => {
-                    let status = detect_cli(provider, custom_override.as_deref());
-                    let _ = tx.send_blocking(CliTaskEvent::Finished {
-                        provider,
-                        success: false,
-                        status,
-                        message: format!("{err_prefix}: {err}"),
-                    });
-                    return;
-                }
-            };
-
-            let stdout_handle = child.stdout.take().map(|stdout| {
-                let tx_out = tx.clone();
-                thread::spawn(move || {
-                    for line in lossy_lines(stdout) {
-                        let _ = tx_out.send_blocking(CliTaskEvent::LogLine { provider, line });
-                    }
-                })
-            });
-            let stderr_handle = child.stderr.take().map(|stderr| {
-                let tx_err = tx.clone();
-                thread::spawn(move || {
-                    for line in lossy_lines(stderr) {
-                        let _ = tx_err.send_blocking(CliTaskEvent::LogLine { provider, line });
-                    }
-                })
-            });
-
-            let wait_result = match input.as_ref() {
-                Some(input) => login_input::wait_for_login(&mut child, input),
-                None => child.wait(),
-            };
-            if let Some(handle) = stdout_handle {
-                let _ = handle.join();
-            }
-            if let Some(handle) = stderr_handle {
-                let _ = handle.join();
-            }
-
-            let status = detect_cli_after_task(provider, custom_override.as_deref());
-            match wait_result {
-                Ok(exit) if exit.success() => {
-                    let ver = status
-                        .version
-                        .as_deref()
-                        .map_or_else(String::new, |v| format!(" ({v})"));
-                    let _ = tx.send_blocking(CliTaskEvent::Finished {
-                        provider,
-                        success: true,
-                        status,
-                        message: format!("{ok_prefix} {}{ver}", provider.display_name()),
-                    });
-                }
-                Ok(exit) => {
-                    let code = exit
-                        .code()
-                        .map_or_else(|| String::from("signal"), |c| format!("exit {c}"));
-                    let _ = tx.send_blocking(CliTaskEvent::Finished {
-                        provider,
-                        success: false,
-                        status,
-                        message: format!("{err_prefix} ({code})"),
-                    });
-                }
-                Err(err) => {
-                    let _ = tx.send_blocking(CliTaskEvent::Finished {
-                        provider,
-                        success: false,
-                        status,
-                        message: format!("{err_prefix}: {err}"),
-                    });
-                }
-            }
-        })
-        .map(|_| ())
 }
 
 fn build_cli_command(

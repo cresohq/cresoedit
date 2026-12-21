@@ -26,6 +26,7 @@ mod cache;
 static CACHE: cache::Cache = cache::Cache::new();
 
 /// Install folders below the home directory, appended in this order.
+#[cfg(not(windows))]
 pub const HOME_BIN_DIRS: [&str; 10] = [
     ".local/bin",
     "bin",
@@ -39,7 +40,33 @@ pub const HOME_BIN_DIRS: [&str; 10] = [
     ".grok/bin",
 ];
 
+/// Install folders below the home directory, appended in this order.
+///
+/// The agent CLI installers add theirs only to the `PATH` of programs started later, so
+/// CresoEdit finds a CLI it just installed here.
+#[cfg(windows)]
+pub const HOME_BIN_DIRS: [&str; 10] = [
+    ".local/bin",
+    "bin",
+    ".cargo/bin",
+    ".volta/bin",
+    ".bun/bin",
+    ".opencode/bin",
+    ".grok/bin",
+    "AppData/Local/agy/bin",
+    "AppData/Local/Programs/OpenAI/Codex/bin",
+    "AppData/Local/Microsoft/WinGet/Links",
+];
+
 /// System-wide install folders, appended in this order after [`HOME_BIN_DIRS`].
+///
+/// None on Windows: installers extend `PATH`, and the Unix folders would name folders on the
+/// current drive (`C:\usr\bin`) that any local user may create and fill with programs.
+#[cfg(windows)]
+pub const SYSTEM_BIN_DIRS: [&str; 0] = [];
+
+/// System-wide install folders, appended in this order after [`HOME_BIN_DIRS`].
+#[cfg(not(windows))]
 pub const SYSTEM_BIN_DIRS: [&str; 13] = [
     "/opt/homebrew/bin",
     "/opt/homebrew/sbin",

@@ -99,16 +99,14 @@ fn without_a_free_backup_name_nothing_changes() -> Result<(), Box<dyn Error>> {
 }
 
 #[test]
-fn file_systems_without_replace_file_refuse_instead_of_dropping_metadata() {
-    for code in [1, 50, 120] {
+fn file_systems_without_replace_file_are_told_apart_from_other_failures() {
+    for code in [1, 50, 87, 120] {
         assert_eq!(
             error_for(code).kind(),
             std::io::ErrorKind::Unsupported,
             "{code}"
         );
     }
-    // An invalid parameter is an error of its own, not a reason to rename.
-    assert_eq!(error_for(87).raw_os_error(), Some(87));
     // `ERROR_UNABLE_TO_REMOVE_REPLACED`: the old file is in use or protected.
     assert_eq!(error_for(1175).raw_os_error(), Some(5));
     // Sharing violations stay what they are, so a save still reports the file as locked.
@@ -116,7 +114,7 @@ fn file_systems_without_replace_file_refuse_instead_of_dropping_metadata() {
 }
 
 #[test]
-fn a_name_that_is_not_unicode_is_refused_and_kept() -> Result<(), Box<dyn Error>> {
+fn a_name_that_is_not_unicode_is_not_replaced_but_written_in_place() -> Result<(), Box<dyn Error>> {
     use std::ffi::OsString;
     use std::os::windows::ffi::OsStringExt as _;
     let dir = tempfile::tempdir()?;
@@ -132,6 +130,10 @@ fn a_name_that_is_not_unicode_is_refused_and_kept() -> Result<(), Box<dyn Error>
     assert_eq!(err.kind(), std::io::ErrorKind::Unsupported);
     assert_eq!(fs::read_to_string(&path)?, "old");
     assert!(!dir.path().join("taken-0").exists());
+
+    super::super::replace_existing(&temp, &path, true)?;
+    assert_eq!(fs::read_to_string(&path)?, "new");
+    assert_eq!(fs::read_dir(dir.path())?.count(), 1);
     Ok(())
 }
 

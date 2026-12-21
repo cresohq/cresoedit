@@ -10,7 +10,8 @@
 //! | [`KeyStyle::LinuxSuper`] | `super-s` | `Super+S` |
 //!
 //! macOS always uses [`KeyStyle::Mac`]. On Linux the user picks between the other two
-//! (`shortcut_style` in `config.toml`).
+//! (`shortcut_style` in `config.toml`). Windows always uses [`KeyStyle::LinuxCtrl`]: it keeps
+//! nearly every Windows key combination for itself.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -22,17 +23,20 @@ use gpui_kit::{Keystroke, Modifiers};
 pub enum KeyStyle {
     /// macOS: Cmd, shown as glyphs.
     Mac,
-    /// Linux with the usual Ctrl shortcuts.
+    /// Linux with the usual Ctrl shortcuts, and Windows.
     LinuxCtrl,
     /// Linux with the macOS layout: the Super key in the role of Cmd.
     LinuxSuper,
 }
 
 impl KeyStyle {
-    /// The style a config value stands for on this platform. macOS ignores the setting.
+    /// The style a config value stands for on this platform. macOS and Windows ignore the setting.
     pub const fn from_config(style: ShortcutStyle) -> Self {
         if cfg!(target_os = "macos") {
             return Self::Mac;
+        }
+        if cfg!(windows) {
+            return Self::LinuxCtrl;
         }
         match style {
             ShortcutStyle::Linux => Self::LinuxCtrl,

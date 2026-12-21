@@ -300,7 +300,7 @@ impl CresoWorkspace {
         cx: &Context<'_, Self>,
     ) -> Option<Div> {
         let current = self.config.shortcut_style;
-        let section = style_section(query, cfg!(target_os = "macos"), current);
+        let section = style_section(query, !cfg!(any(target_os = "macos", windows)), current);
         if section == StyleSection::Hidden {
             return None;
         }

@@ -140,6 +140,30 @@ impl ProviderId {
         }
     }
 
+    /// Official Windows PowerShell installer, for the vendors whose installer puts an `.exe` in
+    /// place. The others install `.cmd` or `.ps1` launchers, which CresoEdit does not start, or
+    /// have no Windows installer.
+    pub const fn windows_install_command(self) -> Option<&'static str> {
+        match self {
+            Self::Antigravity => Some("irm https://antigravity.google/cli/install.ps1 | iex"),
+            Self::Codex => Some("irm https://chatgpt.com/codex/install.ps1 | iex"),
+            Self::Grok => Some("irm https://x.ai/cli/install.ps1 | iex"),
+            // The in-app installer has a Windows release.
+            Self::Claude => Some(self.install_shell_command()),
+            Self::Cursor | Self::OpenCode | Self::Pi | Self::Copilot | Self::Qwen => None,
+        }
+    }
+
+    /// What the in-app installer runs or downloads on this platform, or `None` when CresoEdit
+    /// cannot install the CLI here.
+    pub const fn install_command(self) -> Option<&'static str> {
+        if cfg!(windows) {
+            self.windows_install_command()
+        } else {
+            Some(self.install_shell_command())
+        }
+    }
+
     /// Human-readable description of the underlying protocol used to drive this CLI.
     pub const fn protocol_label(self) -> &'static str {
         match self {

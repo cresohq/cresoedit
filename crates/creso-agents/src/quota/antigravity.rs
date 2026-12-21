@@ -35,7 +35,7 @@ fn run_agy_usage(spec: &QuotaProbeSpec) -> Option<String> {
         "--output-format",
         "json",
         "--log-file",
-        "/dev/null",
+        if cfg!(windows) { "NUL" } else { "/dev/null" },
     ]);
 
     // Suppress xdg-open/open so a signed-out agy binary never pops a browser window in the background.

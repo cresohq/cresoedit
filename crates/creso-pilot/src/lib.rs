@@ -42,7 +42,7 @@ pub use fleet::{FleetAction, FleetEvent, FleetMode, FleetState, Run, RunStep, St
 pub use gate::{GATE_ENV_VAR, GATE_NOTE, with_gate_note};
 pub use manual_tests::{ManualTestEntry, ManualTestList, ManualTestOp};
 pub use naming::{chat_title, issue_branch_name, title_from_chat, worktree_path};
-pub use notify::send_desktop_notification;
+pub use notify::{DESKTOP_NOTIFICATIONS, send_desktop_notification};
 pub use outcome::{AgentReport, ReportedResult, parse_agent_report};
 pub use priority::{
     LimitKey, ProviderPick, SharedLimits, active_runs, pick_provider, release_account,

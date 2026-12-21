@@ -6,12 +6,15 @@ starts and the operating system can be faked.
 """
 
 import os
+import shutil
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
 
+# By full path: Windows looks in System32 before PATH and would start WSL's bash.exe there.
+BASH = shutil.which("bash") or "bash"
 SCRIPT = Path(__file__).resolve().parent / "try-build.sh"
 
 
@@ -37,7 +40,7 @@ class TryBuildTests(unittest.TestCase):
             env["CARGO_TARGET_DIR"] = str(tmp / "target")
             result = subprocess.run(
                 [
-                    "bash", "-c",
+                    BASH, "-c",
                     'cd "$1" || exit 98; export PATH="$PWD:$PATH"; '
                     '[[ "$(command -v cargo)" == "$PWD/cargo" ]] || exit 99; '
                     'exec bash "$2" --no-pull',
@@ -53,7 +56,7 @@ class TryBuildTests(unittest.TestCase):
             return result, called
 
     def test_syntax_is_valid(self):
-        result = subprocess.run(["bash", "-n", str(SCRIPT)], capture_output=True, text=True, check=False)
+        result = subprocess.run([BASH, "-n", str(SCRIPT)], capture_output=True, text=True, check=False)
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_macos_stops_before_building(self):

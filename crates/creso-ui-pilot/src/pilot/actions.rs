@@ -5,9 +5,10 @@
 use std::collections::BTreeMap;
 
 use creso_pilot::{
-    FleetAction, FleetEvent, PilotProvider, PilotSettings, PromptContext, ProviderAvailability,
-    QueueEntry, QueueLoadFailure, RETAINED_REASON, StopReason, chat_title, config_with_thinking,
-    issue_branch_name, queue_stop_reason, send_desktop_notification, worktree_path,
+    DESKTOP_NOTIFICATIONS, FleetAction, FleetEvent, PilotProvider, PilotSettings, PromptContext,
+    ProviderAvailability, QueueEntry, QueueLoadFailure, RETAINED_REASON, StopReason, chat_title,
+    config_with_thinking, issue_branch_name, queue_stop_reason, send_desktop_notification,
+    worktree_path,
 };
 use gpui_kit::{App, Context};
 
@@ -322,7 +323,7 @@ impl PilotProject {
     }
 
     pub(super) fn notify(&self, body: String, cx: &App) {
-        if !self.settings.as_ref().is_some_and(|s| s.notifications) {
+        if !DESKTOP_NOTIFICATIONS || !self.settings.as_ref().is_some_and(|s| s.notifications) {
             return;
         }
         cx.background_executor()

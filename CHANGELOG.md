@@ -29,7 +29,7 @@ announcement start with these bullets.
 - Windows setup reads and writes per-user registry entries directly, removing a PowerShell command that Windows Defender blocked during installation tests.
 - On Windows, Creso Pilot no longer falls back to default settings when another window saves the same project's settings at the same time.
 - On Windows, uninstalling from **Installed apps** removes the uninstaller and the install folder too, after you close its window.
-- On Windows, saving a file keeps its own permissions, its creation date, and data such as the "downloaded from the internet" mark. A save that fails halfway, or that could not keep them, leaves the previous version in place.
+- On Windows, saving a file keeps its own permissions, its creation date, and data such as the "downloaded from the internet" mark. A save that fails halfway leaves the previous version in place. On drives where Windows cannot replace files (some network shares), the file is written in place instead.
 - On Windows, stopping an agent chat also ends the programs the agent started.
 - On Windows, a file opened from the Explorer or a terminal while CresoEdit runs brings its window to the front, and CresoEdit run as administrator no longer catches launches meant for your normal window.
 - SSH remembers passwords for hosts whose names contain words like "code" or "pin" and still never replays one-time codes.
@@ -56,6 +56,12 @@ announcement start with these bullets.
 - On Windows, saving a file that has other hard links, or restoring it from **Local History**, updates the file in place, so every link shows the new content instead of keeping the old one.
 - On Windows, saving a read-only file after confirming the overwrite works instead of failing with "Access is denied", and the file stays read-only.
 - On Windows, when another program blocks file replacement, CresoEdit reports the lock and keeps unsaved changes in the tab. A save that your permissions do not allow reports "Access is denied" instead of a lock. Save errors show paths as `C:\…` instead of `\\?\C:\…`.
+- On Windows, signing in to agent accounts and updating agent CLIs work without a Unix shell, and **Install** works for Codex, Antigravity, and Grok Build. For the other agent CLIs it says that they have to be installed outside CresoEdit.
+- On Windows, **Open in External Terminal** opens Windows Terminal, or PowerShell when it is not installed.
+- On Windows, deleting a link to a folder in the Explorer (such as the ones pnpm creates in `node_modules`) removes the link instead of failing, and links can be copied and restored with Undo.
+- On Windows, **Save As** onto another hard link of the same image or video no longer risks emptying the file.
+- On Windows, cancelling a formatter install also ends the programs the installer started.
+- On Windows, `~/` links in chats, short `~/…` project paths, and the saved GitHub Stars counts work without a `HOME` variable.
 - On Windows, a shell that cannot start names its path and the system's reason instead of showing raw process details.
 ## 3.8.0
 

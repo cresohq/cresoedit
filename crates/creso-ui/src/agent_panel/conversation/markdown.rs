@@ -208,20 +208,17 @@ fn looks_like_filesystem_path(path: &str) -> bool {
 
 fn expand_user_path(path: String) -> PathBuf {
     if path == "~" {
-        return dirs_home().unwrap_or_else(|| PathBuf::from(path));
+        return dirs::home_dir().unwrap_or_else(|| PathBuf::from(path));
     }
-    if let Some(rest) = path.strip_prefix("~/")
-        && let Some(home) = dirs_home()
+    let below_home = path
+        .strip_prefix("~/")
+        .or_else(|| cfg!(windows).then(|| path.strip_prefix(r"~\")).flatten());
+    if let Some(rest) = below_home
+        && let Some(home) = dirs::home_dir()
     {
         return home.join(rest);
     }
     PathBuf::from(path)
-}
-
-fn dirs_home() -> Option<PathBuf> {
-    std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .filter(|p| !p.as_os_str().is_empty())
 }
 
 #[cfg(test)]

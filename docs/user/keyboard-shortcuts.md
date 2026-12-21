@@ -4,7 +4,7 @@ Every shortcut can be changed under **Settings → Keyboard Shortcuts** (`⌘,` 
 
 ## How shortcuts work
 
-- **macOS** uses Cmd (`⌘`). On **Linux** you pick a **shortcut style** on first start and under **Settings → Keyboard Shortcuts**: the usual Linux shortcuts on Ctrl (the **Linux** column below), or the macOS layout with the Super key in place of `⌘` (the **macOS** column, with Super for `⌘`). The terminal then copies and pastes with `Ctrl+Shift+C` / `Ctrl+Shift+V`.
+- **macOS** uses Cmd (`⌘`). On **Linux** you pick a **shortcut style** on first start and under **Settings → Keyboard Shortcuts**: the usual Linux shortcuts on Ctrl (the **Linux** column below), or the macOS layout with the Super key in place of `⌘` (the **macOS** column, with Super for `⌘`). The terminal then copies and pastes with `Ctrl+Shift+C` / `Ctrl+Shift+V`. **Windows** always uses the Ctrl shortcuts of the **Linux** column.
 - **Change a shortcut:** click a key in **Settings → Keyboard Shortcuts** and press the new keys (Esc cancels). An action can have several keys: **+** adds another key and **×** removes one. Changed actions are marked **Custom** and can be reset to their defaults; **Reset all** resets every shortcut. Keys another action already uses are pointed out.
 - **Find what a key does:** **Record keys** at the top of the page, then press the keys: the list shows every action that uses them, also built-in ones like Copy and Paste. Esc returns without changing anything.
 - **Chords** are two keystrokes in a row, for example `⌘K ⌘0` (Fold All): press `⌘K`, release, then `⌘0`.

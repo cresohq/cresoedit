@@ -22,13 +22,17 @@ struct Entry {
     fetched: u64,
 }
 
-/// `$XDG_CACHE_HOME/creso-github-stars/counts.json`, or the platform's cache folder below
-/// `$HOME`.
+/// `$XDG_CACHE_HOME/creso-github-stars/counts.json`, the platform's cache folder below
+/// `$HOME`, or `%LOCALAPPDATA%` on Windows.
 pub(crate) fn default_path() -> Option<PathBuf> {
     let base = std::env::var_os("XDG_CACHE_HOME")
         .map(PathBuf::from)
         .filter(|path| path.is_absolute())
         .or_else(|| {
+            #[cfg(windows)]
+            if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+                return Some(PathBuf::from(local));
+            }
             let home = PathBuf::from(std::env::var_os("HOME")?);
             Some(if cfg!(target_os = "macos") {
                 home.join("Library/Caches")

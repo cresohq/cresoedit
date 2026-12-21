@@ -3,7 +3,8 @@
 //! On Unix the installer leads its own process group, so stopping it also stops the helpers it
 //! started (Homebrew runs `curl`, `git`, and Ruby children). A stop asks the group to end with
 //! `SIGTERM` (Homebrew and rustup clean up their locks and partial downloads), then kills what
-//! is left with `SIGKILL` after a short grace period.
+//! is left with `SIGKILL` after a short grace period. Windows has no such groups: a stop there
+//! ends the installer and everything it started at once.
 
 use std::io;
 use std::process::{Child, ExitStatus};
@@ -137,10 +138,13 @@ fn signal_group(child: &Child, signal: Signal) {
     let _ = kill_process_group(Pid::from_child(child), signal);
 }
 
-/// Without process groups only the installer itself can be stopped.
+/// Without process groups there is only the hard stop: of the installer with its helpers on
+/// Windows, of the installer alone elsewhere.
 #[cfg(not(unix))]
 fn signal_group(child: &mut Child, signal: Signal) {
     if matches!(signal, Signal::Kill) {
+        #[cfg(windows)]
+        crate::process_tree::end(child);
         let _ = child.kill();
     }
 }

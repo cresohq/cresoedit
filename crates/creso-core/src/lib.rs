@@ -32,6 +32,8 @@ pub mod launch;
 pub mod layout;
 pub mod paths;
 pub mod private_file;
+#[cfg(windows)]
+pub mod process_tree;
 pub mod prompt_skills;
 pub mod remote_settings;
 pub mod search_path;

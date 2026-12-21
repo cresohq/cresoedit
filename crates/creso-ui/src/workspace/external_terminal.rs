@@ -50,12 +50,18 @@ fn run_external_terminal_command(mut command: Command) -> Result<(), String> {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 mod linux;
+#[cfg(not(any(target_os = "macos", windows)))]
+use linux as platform;
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+use windows as platform;
 
 #[cfg(not(target_os = "macos"))]
 fn spawn_external_terminal(cwd: &Path) -> Result<(), String> {
-    linux::spawn_external_terminal(cwd).map(|program| {
+    platform::spawn_external_terminal(cwd).map(|program| {
         tracing::debug!(program, "opened external terminal");
     })
 }

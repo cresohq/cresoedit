@@ -69,7 +69,7 @@ All Pilot settings are per project. Open them from the Pilot view. On Windows, i
 | Template | detected | Environment variables for a kind of project (Rust, Node / TypeScript, Python, Go, Empty). The Rust template gives each slot its own Cargo build folder. Save your own with **Save as template…**. |
 | Environment variables | from the template | `KEY=value` per line; `{project}` is the project folder and `{slot}` the run's slot. `CRESO_PILOT_SLOT` is always set. |
 | Workflow prompt | built-in | **Edit in editor** opens `workflow.md`; **Reset to default** deletes it. |
-| Desktop notifications | on | Issue done, queue empty, no provider available. |
+| Desktop notifications | on | Issue done, queue empty, no provider available. Not available on Windows yet. |
 
 ## Results and manual tests
 

@@ -12,17 +12,33 @@ pub struct InstallPreview {
     pub command: String,
 }
 
-/// Describes what [`spawn_install_cli`](super::spawn_install_cli) will do for `provider`.
+/// Why CresoEdit has no install for `provider` on this platform, and what to do instead.
 #[must_use]
-pub fn install_preview(provider: ProviderId) -> InstallPreview {
-    match provider {
+pub fn install_unavailable(provider: ProviderId) -> String {
+    format!(
+        "CresoEdit cannot install or update {} on Windows. Install a version with an .exe \
+         yourself, then restart CresoEdit so that it is found on PATH.",
+        provider.display_name()
+    )
+}
+
+/// Describes what [`spawn_install_cli`](super::spawn_install_cli) will do for `provider`.
+///
+/// # Errors
+///
+/// Returns [`install_unavailable`] when CresoEdit cannot install `provider` on this platform.
+pub fn install_preview(provider: ProviderId) -> Result<InstallPreview, String> {
+    let command = provider
+        .install_command()
+        .ok_or_else(|| install_unavailable(provider))?;
+    Ok(match provider {
         ProviderId::Claude => current_release_asset().map_or_else(
             || InstallPreview {
                 summary: format!(
                     "claude-agent-acp {CLAUDE_ACP_VERSION} has no download for this platform. \
                      The install will stop without changing anything."
                 ),
-                command: provider.install_shell_command().to_owned(),
+                command: command.to_owned(),
             },
             |asset| InstallPreview {
                 summary: format!(
@@ -58,16 +74,16 @@ pub fn install_preview(provider: ProviderId) -> InstallPreview {
                 "Runs the official {} installer with this command:",
                 provider.display_name()
             ),
-            command: provider.install_shell_command().to_owned(),
+            command: command.to_owned(),
         },
-    }
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use crate::{ALL_PROVIDERS, ProviderId};
 
-    use super::install_preview;
+    use super::{InstallPreview, install_preview, install_unavailable};
 
     #[test]
     fn shell_installers_show_the_exact_command_that_runs() {
@@ -75,23 +91,31 @@ mod tests {
             if matches!(provider, ProviderId::Claude | ProviderId::Pi) {
                 continue;
             }
-            let preview = install_preview(provider);
-            assert_eq!(preview.command, provider.install_shell_command());
+            let expected = provider
+                .install_command()
+                .map(ToOwned::to_owned)
+                .ok_or_else(|| install_unavailable(provider));
+            assert_eq!(
+                install_preview(provider).map(|preview| preview.command),
+                expected
+            );
         }
     }
 
     #[test]
     fn no_installer_uses_a_short_link() {
         for provider in ALL_PROVIDERS {
-            let command = install_preview(provider).command;
+            let Ok(InstallPreview { command, .. }) = install_preview(provider) else {
+                continue;
+            };
             assert!(!command.contains("gh.io/"), "{command}");
             assert!(!command.contains("releases/latest"), "{command}");
         }
     }
 
     #[test]
-    fn claude_preview_names_the_pinned_download_and_its_hash() {
-        let preview = install_preview(ProviderId::Claude);
+    fn claude_preview_names_the_pinned_download_and_its_hash() -> Result<(), String> {
+        let preview = install_preview(ProviderId::Claude)?;
         assert!(
             preview
                 .command
@@ -104,12 +128,32 @@ mod tests {
             // Windows runs the adapter from its install folder, next to the bundled claude.exe.
             assert_eq!(preview.summary.contains("~/.local/bin"), !cfg!(windows));
         }
+        Ok(())
     }
 
     #[test]
-    fn pi_preview_mentions_the_integrity_check() {
-        let preview = install_preview(ProviderId::Pi);
+    fn only_vendors_with_a_windows_executable_install_there() {
+        let installable: Vec<_> = ALL_PROVIDERS
+            .into_iter()
+            .filter(|provider| provider.windows_install_command().is_some())
+            .collect();
+        for provider in [
+            ProviderId::Antigravity,
+            ProviderId::Codex,
+            ProviderId::Claude,
+            ProviderId::Grok,
+        ] {
+            assert!(installable.contains(&provider), "{provider}");
+        }
+        assert_eq!(installable.len(), 4);
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn pi_preview_mentions_the_integrity_check() -> Result<(), String> {
+        let preview = install_preview(ProviderId::Pi)?;
         assert!(preview.summary.contains("sha512"));
         assert!(preview.command.starts_with("https://registry.npmjs.org/"));
+        Ok(())
     }
 }

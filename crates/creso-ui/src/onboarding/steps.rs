@@ -15,6 +15,7 @@ pub(crate) enum OnboardingStep {
     GoodToKnow,
 }
 
+/// macOS and Windows, where the shortcut style is fixed.
 const MAC_STEPS: &[OnboardingStep] = &[
     OnboardingStep::Welcome,
     OnboardingStep::Theme,
@@ -38,7 +39,7 @@ const LINUX_STEPS: &[OnboardingStep] = &[
 
 /// The steps of this platform, in order.
 const fn steps() -> &'static [OnboardingStep] {
-    if cfg!(target_os = "macos") {
+    if cfg!(any(target_os = "macos", windows)) {
         MAC_STEPS
     } else {
         LINUX_STEPS
@@ -164,7 +165,7 @@ mod tests {
 
     #[test]
     fn this_platform_uses_its_own_list() {
-        let expected = if cfg!(target_os = "macos") {
+        let expected = if cfg!(any(target_os = "macos", windows)) {
             MAC_STEPS
         } else {
             LINUX_STEPS

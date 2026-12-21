@@ -312,14 +312,12 @@ fn duplicate_preserves_symlinks_as_links() -> Result<(), Box<dyn Error>> {
 
     let outside = temp.path().join("outside.txt");
     fs::write(&outside, "external")?;
-
     let dir_link = root.join("dir_link");
     symlink("real_dir", &dir_link)?;
     let outside_link = root.join("ext.txt");
     symlink(&outside, &outside_link)?;
     let dangling = root.join("broken.txt");
     symlink("does_not_exist.txt", &dangling)?;
-
     // Duplicating symlinks creates sibling symlinks with the same raw target.
     let dup_dir = duplicate_entry(&dir_link, &root)?;
     assert_eq!(
@@ -554,7 +552,7 @@ fn restore_snapshot_refuses_ancestor_symlink_escape() -> Result<(), Box<dyn Erro
 
     // Replacing the ancestor with a dangling symlink is also rejected without creating targets.
     fs::remove_file(root.join("sub"))?;
-    let missing = temp.path().join("nonexistent_dir");
+    let missing = temp.path().join("missing_dir");
     symlink(&missing, root.join("sub"))?;
     assert!(matches!(
         restore_snapshot(&file_snap, &root),
@@ -570,6 +568,7 @@ fn restore_snapshot_refuses_ancestor_symlink_escape() -> Result<(), Box<dyn Erro
             FsSnapshot::Symlink {
                 path: canonical_root.join("crafted/escape"),
                 target: outside.clone(),
+                kind: crate::LinkKind::File,
             },
             FsSnapshot::File {
                 path: canonical_root.join("crafted/escape/escaped.txt"),

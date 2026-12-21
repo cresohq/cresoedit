@@ -92,7 +92,7 @@ pub(crate) fn kill_group(child: &mut Child) {
     #[cfg(unix)]
     group::kill(child);
     #[cfg(windows)]
-    tree::kill(child);
+    creso_core::process_tree::end(child);
     let _ = child.kill();
 }
 
@@ -125,44 +125,6 @@ mod group {
     pub(super) fn kill(child: &Child) {
         if exited(child).is_some() {
             let _ = kill_process_group(Pid::from_child(child), Signal::KILL);
-        }
-    }
-}
-
-#[cfg(windows)]
-mod tree {
-    use std::os::windows::process::CommandExt as _;
-    use std::path::{Path, PathBuf};
-    use std::process::{Child, Command, Stdio};
-
-    use super::CREATE_NO_WINDOW;
-
-    /// `taskkill.exe` of this Windows installation, never one found on `PATH`.
-    fn taskkill() -> Option<PathBuf> {
-        let root = std::env::var_os("SystemRoot")?;
-        Some(Path::new(&root).join("System32").join("taskkill.exe"))
-    }
-
-    /// Ends `child` and the processes it started (`taskkill /T`) while `child` still runs. The
-    /// open handle in `child` keeps its process id from being reused. Once `child` has exited,
-    /// Windows no longer finds its helpers through it, so nothing is done then.
-    pub(super) fn kill(child: &mut Child) {
-        if !matches!(child.try_wait(), Ok(None)) {
-            return;
-        }
-        let Some(taskkill) = taskkill() else {
-            return;
-        };
-        let ended = Command::new(taskkill)
-            .args(["/T", "/F", "/PID"])
-            .arg(child.id().to_string())
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .creation_flags(CREATE_NO_WINDOW)
-            .status();
-        if let Err(error) = ended {
-            tracing::debug!(%error, "could not end the extension's process tree");
         }
     }
 }

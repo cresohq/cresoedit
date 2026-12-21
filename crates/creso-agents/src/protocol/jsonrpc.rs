@@ -509,7 +509,7 @@ fn kill_process_tree(child: &mut Child) {
         }
     }
     #[cfg(windows)]
-    windows_tree::end(child);
+    creso_core::process_tree::end(child);
     let _ = child.kill();
 }
 
@@ -577,8 +577,8 @@ fn fail_all_pending(pending: &PendingMap, exit_code: Option<i32>) {
     }
 }
 
-#[cfg(windows)]
-mod windows_tree;
+#[cfg(all(test, windows))]
+mod windows_tests;
 
 #[cfg(test)]
 mod tests;

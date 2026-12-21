@@ -4,7 +4,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use super::{
-    canonicalize_root, create_symlink, entry_exists, resolve_destination_entry, resolve_entry,
+    canonicalize_root, entry_exists,
+    links::{LinkKind, create_symlink},
+    resolve_destination_entry, resolve_entry,
 };
 use crate::ProjectError;
 use crate::error::SnapshotLimit;
@@ -31,6 +33,8 @@ pub enum FsSnapshot {
         path: PathBuf,
         /// Unresolved link target as stored on disk (`fs::read_link`).
         target: PathBuf,
+        /// Whether the link was created for a file or a folder.
+        kind: LinkKind,
     },
     /// Captured directory and its direct children.
     Dir {
@@ -197,6 +201,7 @@ fn snapshot_recursive(
         return Ok(Ok(FsSnapshot::Symlink {
             path: path.to_path_buf(),
             target,
+            kind: LinkKind::of(&meta),
         }));
     }
     if meta.is_file() {
@@ -262,6 +267,7 @@ enum ResolvedSnapshot<'a> {
     Symlink {
         path: PathBuf,
         target: &'a Path,
+        kind: LinkKind,
     },
     Dir {
         path: PathBuf,
@@ -291,9 +297,10 @@ fn resolve_snapshot_paths<'a>(
             bytes,
             permissions: permissions.as_ref(),
         }),
-        FsSnapshot::Symlink { target, .. } => Ok(ResolvedSnapshot::Symlink {
+        FsSnapshot::Symlink { target, kind, .. } => Ok(ResolvedSnapshot::Symlink {
             path: resolved_path,
             target,
+            kind: *kind,
         }),
         FsSnapshot::Dir {
             children,
@@ -361,11 +368,11 @@ fn restore_recursive(
                 fs::set_permissions(&path, (*permissions).clone())?;
             }
         }
-        ResolvedSnapshot::Symlink { target, .. } => {
+        ResolvedSnapshot::Symlink { target, kind, .. } => {
             if let Some(parent) = path.parent() {
                 fs::create_dir_all(parent)?;
             }
-            create_symlink(target, &path)?;
+            create_symlink(target, &path, *kind)?;
         }
         ResolvedSnapshot::Dir {
             children,
