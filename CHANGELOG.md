@@ -6,6 +6,10 @@ bullets on what users will notice most, above the detailed entries (after an
 optional note from the maintainer). The GitHub release notes and the release
 announcement start with these bullets.
 
+## Unreleased
+
+- Remote Companion: swipe a chat in the list to the left to archive it, like a mail on your phone. A short swipe shows the **Archive** button, a long one archives at once, and a tap on the message undoes it.
+
 ## 3.8.0
 
 ### Highlights

@@ -36,6 +36,7 @@ import { buildThemePicker } from "/theme_picker.js";
 import { messageAuthor } from "/message_author.js";
 import { MESSAGE_TIMES_KEY, formatMessageTime, messageTimesEnabled } from "/message_time.js";
 import { attachPlanToolbar } from "/schedule.js";
+import { archiveNeedsConfirm, deferWhileSwiping, swipeToArchive } from "/swipe_archive.js";
 import {
   isLikelyRepeat,
   isRefillOfSent,
@@ -418,6 +419,7 @@ function renderView() {
 
 function renderHomePreservingScroll() {
   if (!state.authed) return;
+  if (deferWhileSwiping(renderHomePreservingScroll)) return;
   if (isDesktopLayout()) {
     const sidebar = document.getElementById("desktop-sidebar");
     if (!sidebar) {
@@ -985,8 +987,72 @@ function renderChatList(container, chats, isArchive) {
       card.append(el("div", "error-banner", chat.last_error));
     }
     card.addEventListener("click", () => openChatView(chat.workspace_id, chat.chat_id));
-    container.append(card);
+    if (isArchive) {
+      container.append(card);
+      continue;
+    }
+    const confirmFirst = archiveNeedsConfirm(chat);
+    container.append(
+      swipeToArchive(card, {
+        key: `${chat.workspace_id}\n${chat.chat_id}`,
+        icon: svgIcon("archive"),
+        confirmFirst,
+        onArchive: () => (confirmFirst ? confirmArchiveFromList(chat) : archiveFromList(chat)),
+      }),
+    );
   }
+}
+
+function confirmArchiveFromList(chat) {
+  openConfirmSheet({
+    title: "Archive Chat?",
+    message:
+      "This chat still has work running or waiting. Archiving stops it and moves the conversation to this workspace's Archive.",
+    confirmLabel: "Archive",
+    onConfirm: () => archiveFromList(chat),
+  });
+}
+
+/** Archives a chat from the list: the card goes away at once and the toast offers to undo it. */
+async function archiveFromList(chat) {
+  const { workspace_id: workspaceId, chat_id: chatId } = chat;
+  const data = state.chatsByWs.get(workspaceId);
+  if (data) {
+    const active = data.active.filter((c) => c.chat_id !== chatId);
+    state.chatsByWs.set(workspaceId, { ...data, active });
+  }
+  renderHomePreservingScroll();
+  const reload = async () => {
+    await loadWorkspaceData(workspaceId);
+    renderHomePreservingScroll();
+  };
+  try {
+    await api.archiveChat(workspaceId, chatId);
+  } catch (err) {
+    showToast(err.message || "Could not archive the chat", "error");
+    await reload();
+    return;
+  }
+  const open = state.openChat;
+  if (open && open.workspaceId === workspaceId && open.chatId === chatId) {
+    state.openChat = null;
+    render();
+  }
+  // The host answers before it archives; show its real list in case it kept the chat.
+  setTimeout(reload, 1500);
+  // Chats without messages are closed, not archived.
+  if (chat.message_count === 0) {
+    showToast("Empty chat closed");
+    return;
+  }
+  showToast("Chat archived. Tap to undo.", "", async () => {
+    try {
+      await api.restoreChat(workspaceId, chatId);
+      await reload();
+    } catch (err) {
+      showToast(err.message || "Could not restore the chat", "error");
+    }
+  });
 }
 
 function renderGitTab(container, workspaceId) {
