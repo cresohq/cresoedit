@@ -82,6 +82,11 @@ impl LaunchRequest {
         let mut paths: Vec<PathBuf> = Vec::new();
         let mut options_ended = false;
         for arg in args {
+            let arg = if cfg!(windows) {
+                with_final_backslash(arg)
+            } else {
+                arg
+            };
             if arg.is_empty() {
                 continue;
             }
@@ -132,6 +137,17 @@ impl LaunchRequest {
             activation: LaunchActivation::default(),
         }
     }
+}
+
+/// Undoes how Windows splits a command line at `"C:\dir\"`: the backslash before the closing quote
+/// escapes it, so the argument arrives as `C:\dir"`. Explorer writes this for the root of a drive
+/// and shells when they complete a folder name. No Windows path contains a quote.
+fn with_final_backslash(arg: OsString) -> OsString {
+    let fixed = arg
+        .to_str()
+        .and_then(|text| text.strip_suffix('"'))
+        .map(|path| format!("{path}\\").into());
+    fixed.unwrap_or(arg)
 }
 
 /// The paths of a `cresoedit` command URL. Empty without an absolute `cwd`.

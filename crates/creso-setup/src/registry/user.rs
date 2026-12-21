@@ -48,7 +48,8 @@ fn decode(raw: &RegValue<'_>) -> io::Result<Value> {
             if !rest.is_empty() {
                 return Err(io::Error::other("incomplete UTF-16 registry string"));
             }
-            if words.last() == Some(&0) {
+            // Some installers store a `PATH` with more than one terminator.
+            while words.last() == Some(&0) {
                 words.pop();
             }
             let text = String::from_utf16(&words).map_err(io::Error::other)?;
@@ -133,6 +134,9 @@ mod tests {
         ] {
             assert_eq!(decode(&encode(&value))?, value);
         }
+        let mut twice_terminated = encode(&Value::Sz("C:\\Tools".into()));
+        twice_terminated.bytes.to_mut().extend([0, 0]);
+        assert_eq!(decode(&twice_terminated)?, Value::Sz("C:\\Tools".into()));
         let number = Value::Dword(42);
         let mut raw = encode(&number);
         raw.vtype = winreg::enums::REG_BINARY;

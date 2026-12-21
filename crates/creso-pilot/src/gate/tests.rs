@@ -115,6 +115,23 @@ fn returns_the_command_exit_code() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+#[cfg(windows)]
+#[test]
+fn starts_batch_files_without_their_extension() -> Result<(), Box<dyn Error>> {
+    let dir = tempfile::tempdir()?;
+    let tools = dir.path().join("my tools");
+    fs::create_dir_all(&tools)?;
+    fs::write(tools.join("build"), "#!/bin/sh\nexit 9\n")?;
+    fs::write(
+        tools.join("build.cmd"),
+        "@echo off\r\nif not \"%~1\"==\"a b\" exit /b 1\r\nexit /b 5\r\n",
+    )?;
+    let command = [tools.join("build").into_os_string(), OsString::from("a b")];
+    let code = run_gated(&dir.path().join("checks.lock"), &command, false, |_| {})?;
+    assert_eq!(code, 5);
+    Ok(())
+}
+
 #[test]
 fn waits_while_another_holder_has_the_lock() -> Result<(), Box<dyn Error>> {
     let dir = tempfile::tempdir()?;

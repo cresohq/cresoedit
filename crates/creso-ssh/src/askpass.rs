@@ -17,6 +17,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
+#[cfg(unix)]
+use std::time::Duration;
 
 use tracing::debug;
 #[cfg(unix)]
@@ -29,6 +31,11 @@ mod windows;
 
 /// Environment variable that carries the socket of the window that asks.
 pub const ASKPASS_SOCKET_ENV: &str = "CRESO_SSH_ASKPASS_SOCKET";
+
+/// How long a client may stay silent before it is dropped. The client is CresoEdit itself and
+/// sends its prompt right away; the wait for the user's answer has no limit.
+#[cfg(unix)]
+const PROMPT_WAIT: Duration = Duration::from_secs(5);
 
 /// What `ssh` asks for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -213,8 +220,8 @@ impl Drop for AskpassServer {
         let _ = UnixStream::connect(&self.socket);
         #[cfg(windows)]
         let wake = windows::wake(&self.socket);
-        // On Windows a client that never sends its prompt is dropped after a few seconds, so
-        // this wait has an end.
+        // A client that never sends its prompt is dropped after a few seconds, so this wait has
+        // an end.
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
@@ -234,6 +241,8 @@ fn serve(
     abort: Option<&(Mutex<bool>, Condvar)>,
     stop: &(Mutex<bool>, Condvar),
 ) {
+    // Fails on macOS when the client is already gone; the read then ends by itself.
+    let _ = stream.set_read_timeout(Some(PROMPT_WAIT));
     let mut prompt = String::new();
     if stream.read_to_string(&mut prompt).is_err() || prompt.is_empty() {
         return;

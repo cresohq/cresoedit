@@ -34,7 +34,6 @@ Platform code is chosen at compile time. Unix behavior does not change; Linux an
 - Agent CLIs are started only as `.exe` files. Cursor, Qwen Code, OpenCode, and Pi install `.cmd` or `.ps1` launchers on Windows, so CresoEdit offers no install for them. Copilot is not offered either, because `winget` is not on every Windows.
 - Creso Pilot shows no desktop notifications: Windows toasts need an app identity, which would also have to be set on the Start menu shortcut.
 - Copying links, or restoring deleted ones, needs Developer Mode or admin rights, as everywhere on Windows.
-- On macOS and Linux, the SSH prompt server still waits for a client that connects and never closes its side (unchanged from `main`).
 - The release GUI shares the real `%APPDATA%\cresoedit`, so it has not been cold-started in the VM. GUI checks used debug builds with disposable profiles.
 
 ## Verification
@@ -80,7 +79,7 @@ An independent review of the whole port against `main` found these. Each fix has
 | --- | --- | --- |
 | H1: uninstall with `--pause` (Installed apps) left `uninstall.exe` and the folder | Fixed: the delete-after-exit helper starts after the pause and retries for a minute | `an_uninstall_that_waits_for_enter_still_removes_itself`, `the_uninstaller_is_deleted_by_retrying_until_it_has_exited` |
 | M1: remembered SSH secrets matched words inside host names (`spinnaker`, `vscode`) | Fixed: whole words only, ignoring `user@host` and quoted parts | `crates/creso-ssh/src/askpass/remember.rs` tests |
-| M2: saves dropped the file's own access list, streams, and creation time | Fixed with `ReplaceFile` (flags 0, owned backup name, restore on failure, no rename fallback; a save that cannot keep the metadata is refused) | `a_save_keeps_the_files_own_access_list_streams_and_creation_time`, `a_confirmed_read_only_overwrite_keeps_metadata_and_the_attribute`, `a_backup_name_someone_else_uses_is_skipped_and_kept`, `a_failed_replacement_keeps_the_file_and_unrelated_backups`, `without_a_free_backup_name_nothing_changes`, `file_systems_without_replace_file_refuse_instead_of_dropping_metadata`, `a_name_that_is_not_unicode_is_refused_and_kept`, `a_read_only_attribute_that_cannot_be_set_again_is_reported`, hard-link and lock tests |
+| M2: saves dropped the file's own access list, streams, and creation time | Fixed with `ReplaceFile` (flags 0, owned backup name, restore on failure, no rename fallback; where the file cannot be replaced, it is written in place) | `a_save_keeps_the_files_own_access_list_streams_and_creation_time`, `a_confirmed_read_only_overwrite_keeps_metadata_and_the_attribute`, `a_backup_name_someone_else_uses_is_skipped_and_kept`, `a_failed_replacement_keeps_the_file_and_unrelated_backups`, `without_a_free_backup_name_nothing_changes`, `file_systems_without_replace_file_are_told_apart_from_other_failures`, `a_name_that_is_not_unicode_is_not_replaced_but_written_in_place`, `a_read_only_attribute_that_cannot_be_set_again_is_reported`, hard-link and lock tests |
 | M3: stopping an agent left the processes it started | Fixed: `taskkill /T /F` on the tree while the agent runs; a failed `taskkill` is logged | `ending_an_agent_ends_the_programs_it_started`, `a_tree_that_cannot_be_ended_is_reported` |
 | L1: a forwarded launch could not bring the window forward | Fixed: `AllowSetForegroundWindow` for the instance's process | `a_forwarding_launch_lets_the_instance_come_to_the_front` |
 | L2a: backslash in an SSH host rejected on Unix too | Not a regression: `main` already rejects it | — |
@@ -94,3 +93,17 @@ An independent review of the whole port against `main` found these. Each fix has
 | P4: Check for Updates reported a failure while Windows updates are off | Confirmed. Fixed: a neutral answer with the release page | `a_build_without_updates_answers_a_manual_check_without_an_error` |
 | P5: SSH prompt server drop could hang | The described path (wake not connecting) does not hang: the listener always keeps a free instance, or the waiting client is accepted and the stop flag seen. A silent client did hang it: the prompt read now gives up after 5 seconds, while the wait for the user's answer has no limit | `windows_a_client_that_never_sends_is_dropped_and_later_prompts_work`, `windows_waits_for_the_user_as_long_as_it_takes` |
 | P6: New File failed when the root and folder were spelled differently (`\\?\C:\` and `C:\`) | Confirmed. Fixed: falls back to resolved paths, a folder reached through a link stays outside | `a_root_spelled_differently_from_the_folder_still_works` |
+
+A second review, done on macOS before the merge into `main`, looked for Unix assumptions that were left. Fixed:
+
+| Finding | Result |
+| --- | --- |
+| Agent sign-in, CLI installs, and CLI updates ran through `/bin/sh` | Sign-in and updates start the CLI directly; installs use Windows PowerShell with the vendor's Windows installer, or say that the CLI has to be installed outside CresoEdit |
+| The program search path added Unix folders (`C:\usr\bin`), which any local user can create | Windows has its own list of install folders |
+| Saving failed on drives without `ReplaceFile` | The file is written in place |
+| Deleting, copying, or undoing the deletion of folder links and junctions (pnpm projects) failed | Links to files and folders are told apart |
+| **Open in External Terminal**, the Finder labels, and the shortcut style setting were Unix only | Windows Terminal, PowerShell, or Command Prompt opens; File Explorer label; the style setting is hidden |
+| `cresoedit "C:\my dir\"` arrived with a quote at the end | The quote is turned back into the backslash |
+| The Pilot checks gate could not start `npm` and other batch files by their short name | It looks them up like a Windows shell |
+| Setup refused a user `PATH` stored with an extra terminator | It is read like any other |
+| The SSH prompt server on macOS and Linux waited forever for a silent client when a project closed | The client is dropped after 5 seconds, as on Windows |

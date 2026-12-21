@@ -154,6 +154,30 @@ fn windows_asks_through_the_windowless_program() -> io::Result<()> {
     Ok(())
 }
 
+#[cfg(unix)]
+#[test]
+fn a_client_that_never_sends_is_dropped_and_later_prompts_work() -> io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let handler: AskpassHandler = Arc::new(|request: AskpassRequest| Some(request.prompt));
+    let server = AskpassServer::start(dir.path(), "devbox", handler)?;
+    let socket = channel(&server)?;
+    let mut silent = UnixStream::connect(&socket)?;
+    // The server gives up on the silent client: its read ends instead of waiting forever.
+    silent.set_read_timeout(Some(Duration::from_secs(20)))?;
+    let mut byte = [0_u8; 1];
+    assert_eq!(silent.read(&mut byte)?, 0);
+    // The next prompt is answered as usual, and closing does not wait.
+    assert_eq!(ask(&socket, "Password:")?, Some(String::from("Password:")));
+    let started = std::time::Instant::now();
+    drop(server);
+    assert!(
+        started.elapsed() < Duration::from_secs(5),
+        "{:?}",
+        started.elapsed()
+    );
+    Ok(())
+}
+
 #[cfg(windows)]
 #[test]
 fn windows_a_client_that_never_sends_is_dropped_and_later_prompts_work() -> io::Result<()> {

@@ -204,3 +204,17 @@ fn windows_paths_with_spaces_and_unicode_become_absolute() {
         ])
     );
 }
+
+#[test]
+fn a_quote_windows_left_at_the_end_becomes_the_backslash_again() {
+    for (arg, expected) in [
+        ("C:\"", r"C:\"),
+        ("C:\\my dir\"", r"C:\my dir\"),
+        (r"C:\my dir", r"C:\my dir"),
+        ("", ""),
+    ] {
+        assert_eq!(super::with_final_backslash(arg.into()), expected);
+    }
+    #[cfg(windows)]
+    assert_eq!(request(&["C:\""]), paths(&[r"C:\"]));
+}

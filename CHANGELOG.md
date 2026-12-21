@@ -58,10 +58,13 @@ announcement start with these bullets.
 - On Windows, when another program blocks file replacement, CresoEdit reports the lock and keeps unsaved changes in the tab. A save that your permissions do not allow reports "Access is denied" instead of a lock. Save errors show paths as `C:\…` instead of `\\?\C:\…`.
 - On Windows, signing in to agent accounts and updating agent CLIs work without a Unix shell, and **Install** works for Codex, Antigravity, and Grok Build. For the other agent CLIs it says that they have to be installed outside CresoEdit.
 - On Windows, **Open in External Terminal** opens Windows Terminal, or PowerShell when it is not installed.
+- On Windows, Creso Pilot's checks gate also starts tools by their short name when they are batch files, such as `npm` or `gradlew`.
+- Closing an SSH project no longer hangs on macOS and Linux when a password prompt helper connected but never asked.
 - On Windows, deleting a link to a folder in the Explorer (such as the ones pnpm creates in `node_modules`) removes the link instead of failing, and links can be copied and restored with Undo.
 - On Windows, **Save As** onto another hard link of the same image or video no longer risks emptying the file.
 - On Windows, cancelling a formatter install also ends the programs the installer started.
 - On Windows, `~/` links in chats, short `~/…` project paths, and the saved GitHub Stars counts work without a `HOME` variable.
+- On Windows, **Open with CresoEdit** in the root of a drive and `cresoedit "C:\my folder\"` open that folder.
 - On Windows, a shell that cannot start names its path and the system's reason instead of showing raw process details.
 ## 3.8.0
 

@@ -15,6 +15,9 @@ use std::time::Instant;
 
 use thiserror::Error;
 
+#[cfg(any(windows, test))]
+mod program;
+
 /// Variable every run gets with the path of the gate script.
 pub const GATE_ENV_VAR: &str = "CRESO_PILOT_GATE";
 /// First argument that starts the binary as the gate.
@@ -221,6 +224,10 @@ pub fn run_gated(
     } else {
         Some(acquire(lock, waiting)?)
     };
+    #[cfg(windows)]
+    let resolved = program::resolve(program, search_dirs());
+    #[cfg(windows)]
+    let program = resolved.as_deref().map_or(program, Path::as_os_str);
     let status = Command::new(program)
         .args(args)
         .env(HELD_ENV_VAR, "1")
@@ -230,6 +237,14 @@ pub fn run_gated(
             source,
         })?;
     Ok(exit_code(status))
+}
+
+/// Folders of the `PATH` the gate was started with.
+#[cfg(windows)]
+fn search_dirs() -> Vec<PathBuf> {
+    std::env::var_os("PATH")
+        .map(|path| std::env::split_paths(&path).collect())
+        .unwrap_or_default()
 }
 
 /// Opens and locks `path`, waiting while another process holds it. The lock lasts as long as
