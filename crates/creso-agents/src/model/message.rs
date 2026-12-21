@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use super::{AgentPlan, ToolCallInfo};
+use super::{AgentPlan, ProviderId, ToolCallInfo};
 
 /// User prompt queued while an agent session is busy and automatically dispatched next.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -241,6 +241,23 @@ pub struct ChatMessage {
     /// messages carried a time.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub created_at_secs: Option<u64>,
+    /// Provider that wrote this assistant reply; `None` for other roles and for chats saved
+    /// before replies remembered their provider (they show the chat's current provider).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "lenient_provider"
+    )]
+    pub provider: Option<ProviderId>,
+}
+
+/// Reads a stored provider id, dropping ids from newer builds instead of failing the chat.
+fn lenient_provider<'de, D>(deserializer: D) -> Result<Option<ProviderId>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let key = Option::<String>::deserialize(deserializer)?;
+    Ok(key.as_deref().and_then(ProviderId::from_stored_key))
 }
 
 impl ChatMessage {
@@ -253,6 +270,13 @@ impl ChatMessage {
         self.role == ChatMessageRole::User
             || (self.role == ChatMessageRole::System
                 && self.text.starts_with(Self::DELEGATION_WAKE))
+    }
+
+    /// Provider shown as this assistant reply's author: the one that wrote it, or
+    /// `chat_provider` for replies saved before messages remembered their provider.
+    #[must_use]
+    pub fn author_provider(&self, chat_provider: ProviderId) -> ProviderId {
+        self.provider.unwrap_or(chat_provider)
     }
 }
 

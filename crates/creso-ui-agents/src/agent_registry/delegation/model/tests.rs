@@ -42,6 +42,7 @@ fn message(
         plan: None,
         is_streaming: false,
         created_at_secs: None,
+        provider: None,
     })
 }
 

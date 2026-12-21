@@ -171,3 +171,32 @@ fn enqueue_front_places_new_prompt_ahead_of_existing_items() {
     let texts: Vec<&str> = queue.iter().map(|item| item.text.as_str()).collect();
     assert_eq!(texts, ["continue", "Follow up"]);
 }
+
+#[test]
+fn reply_author_round_trips_and_falls_back_for_older_chats() -> Result<(), serde_json::Error> {
+    let legacy = r#"{"id":1,"role":"Assistant","text":"Hi","thinking":"","tool_calls":[],"context_chips":[],"is_streaming":false}"#;
+    let message: ChatMessage = serde_json::from_str(legacy)?;
+    assert_eq!(message.provider, None);
+    assert_eq!(
+        message.author_provider(ProviderId::Claude),
+        ProviderId::Claude
+    );
+
+    let stamped = ChatMessage {
+        provider: Some(ProviderId::Codex),
+        ..message
+    };
+    let restored: ChatMessage = serde_json::from_str(&serde_json::to_string(&stamped)?)?;
+    assert_eq!(
+        restored.author_provider(ProviderId::Claude),
+        ProviderId::Codex
+    );
+
+    let newer = legacy.replace(
+        "\"is_streaming\"",
+        "\"provider\":\"future\",\"is_streaming\"",
+    );
+    let message: ChatMessage = serde_json::from_str(&newer)?;
+    assert_eq!(message.author_provider(ProviderId::Pi), ProviderId::Pi);
+    Ok(())
+}
