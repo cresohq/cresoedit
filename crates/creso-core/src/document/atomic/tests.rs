@@ -13,6 +13,8 @@ use crate::CoreError;
 
 #[cfg(unix)]
 mod unix;
+#[cfg(windows)]
+mod windows;
 
 /// Names of leftover `.creso-tmp-` siblings in `dir`.
 pub(in crate::document) fn temp_siblings(dir: &Path) -> Result<Vec<String>, Box<dyn Error>> {

@@ -181,20 +181,23 @@ pub enum CoreError {
     Io(#[from] std::io::Error),
     /// The file to save is not writable (permissions, ACL, or a locked file); nothing was
     /// written. Saving again with [`ReadOnlyPolicy::Overwrite`] replaces it anyway.
-    #[error("{} is read-only", path.display())]
+    #[error("{} is read-only", creso_ssh::path::plain(path))]
     ReadOnly {
         /// The file the save was aimed at.
         path: std::path::PathBuf,
     },
-    /// The file to save is locked against any change (locked in Finder, an immutable flag);
-    /// nothing was written.
-    #[error("{} is locked", path.display())]
+    /// The file to save is locked against any change (locked in Finder, an immutable flag, or
+    /// on Windows held open by another program); nothing was written.
+    #[error("{} is locked", creso_ssh::path::plain(path))]
     Locked {
         /// The file the save was aimed at.
         path: std::path::PathBuf,
     },
     /// A save went through a symlink whose target does not exist; nothing was written.
-    #[error("{} is a symlink to a file that does not exist", link.display())]
+    #[error(
+        "{} is a symlink to a file that does not exist",
+        creso_ssh::path::plain(link)
+    )]
     DanglingSymlink {
         /// The symlink the save was aimed at.
         link: std::path::PathBuf,
@@ -202,7 +205,7 @@ pub enum CoreError {
         source: std::io::Error,
     },
     /// The file changed on disk since the editor last read or wrote it; nothing was written.
-    #[error("{} changed on disk", path.display())]
+    #[error("{} changed on disk", creso_ssh::path::plain(path))]
     ChangedOnDisk {
         /// The file the save was aimed at.
         path: std::path::PathBuf,
@@ -260,6 +263,15 @@ mod tests {
             path: "a.txt".into(),
         };
         assert_eq!(locked.into_io_error().to_string(), "a.txt is locked");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn save_errors_show_windows_paths_without_the_verbatim_prefix() {
+        let locked = CoreError::Locked {
+            path: r"\\?\C:\Projekt Ü\a.txt".into(),
+        };
+        assert_eq!(locked.to_string(), r"C:\Projekt Ü\a.txt is locked");
     }
 
     #[test]

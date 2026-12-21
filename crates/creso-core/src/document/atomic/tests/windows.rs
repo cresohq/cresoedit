@@ -1,0 +1,192 @@
+//! Windows saves: read-only attributes, files other programs hold open, attributes, junctions.
+
+use std::error::Error;
+use std::fs::{self, OpenOptions};
+use std::os::windows::fs::{MetadataExt as _, OpenOptionsExt as _};
+use std::path::Path;
+use std::process::Command;
+
+use tempfile::tempdir;
+
+use super::super::{ReadOnlyPolicy, atomic_write, atomic_write_with_policy};
+use super::temp_siblings;
+use crate::CoreError;
+
+const FILE_SHARE_READ: u32 = 0x1;
+const FILE_SHARE_WRITE: u32 = 0x2;
+const FILE_SHARE_DELETE: u32 = 0x4;
+const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
+
+fn write_policy(path: &Path, bytes: &[u8], policy: ReadOnlyPolicy) -> Result<(), CoreError> {
+    atomic_write_with_policy(path, policy, |file| std::io::Write::write_all(file, bytes))
+}
+
+#[test]
+fn a_read_only_file_is_refused_and_then_replaced_when_confirmed() -> Result<(), Box<dyn Error>> {
+    let dir = tempdir()?;
+    let path = dir.path().join("nur lesen ü.txt");
+    fs::write(&path, "alt\r\n")?;
+    let mut perms = fs::metadata(&path)?.permissions();
+    perms.set_readonly(true);
+    fs::set_permissions(&path, perms)?;
+
+    let refused = write_policy(&path, b"neu\r\n", ReadOnlyPolicy::Refuse);
+    assert!(
+        matches!(refused, Err(CoreError::ReadOnly { .. })),
+        "{refused:?}"
+    );
+    assert_eq!(fs::read(&path)?, b"alt\r\n");
+
+    write_policy(&path, b"neu\r\n", ReadOnlyPolicy::Overwrite)?;
+    assert_eq!(fs::read(&path)?, b"neu\r\n");
+    assert!(fs::metadata(&path)?.permissions().readonly());
+    assert_eq!(temp_siblings(dir.path())?, Vec::<String>::new());
+    Ok(())
+}
+
+/// Saves `path` while another handle holds it open with `share`, and returns the result.
+fn save_while_held(path: &Path, share: u32) -> Result<Result<(), CoreError>, Box<dyn Error>> {
+    let holder = OpenOptions::new().read(true).share_mode(share).open(path)?;
+    let result = atomic_write(path, b"changed");
+    drop(holder);
+    Ok(result)
+}
+
+#[test]
+fn a_file_another_program_holds_open_is_reported_as_locked_and_kept() -> Result<(), Box<dyn Error>>
+{
+    let dir = tempdir()?;
+    let path = dir.path().join("in Benutzung ü.txt");
+    for share in [0, FILE_SHARE_READ, FILE_SHARE_READ | FILE_SHARE_WRITE] {
+        fs::write(&path, "original")?;
+        let result = save_while_held(&path, share)?;
+        assert!(
+            matches!(&result, Err(CoreError::Locked { path: locked }) if *locked == path),
+            "share {share:#x}: {result:?}"
+        );
+        assert_eq!(fs::read(&path)?, b"original");
+        assert_eq!(temp_siblings(dir.path())?, Vec::<String>::new());
+    }
+    Ok(())
+}
+
+#[test]
+fn a_held_read_only_file_keeps_its_attribute_when_the_overwrite_fails() -> Result<(), Box<dyn Error>>
+{
+    let dir = tempdir()?;
+    let path = dir.path().join("gesperrt.txt");
+    fs::write(&path, "original")?;
+    let mut perms = fs::metadata(&path)?.permissions();
+    perms.set_readonly(true);
+    fs::set_permissions(&path, perms)?;
+    let holder = OpenOptions::new()
+        .read(true)
+        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+        .open(&path)?;
+    let result = write_policy(&path, b"changed", ReadOnlyPolicy::Overwrite);
+    drop(holder);
+    assert!(
+        matches!(result, Err(CoreError::Locked { .. })),
+        "{result:?}"
+    );
+    assert_eq!(fs::read(&path)?, b"original");
+    assert!(fs::metadata(&path)?.permissions().readonly());
+    assert_eq!(temp_siblings(dir.path())?, Vec::<String>::new());
+    Ok(())
+}
+
+#[test]
+fn a_file_open_with_full_sharing_is_saved() -> Result<(), Box<dyn Error>> {
+    let dir = tempdir()?;
+    let path = dir.path().join("geteilt.txt");
+    fs::write(&path, "original")?;
+    let holder = OpenOptions::new()
+        .read(true)
+        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
+        .open(&path)?;
+    let result = atomic_write(&path, b"changed");
+    drop(holder);
+    result?;
+    assert_eq!(fs::read(&path)?, b"changed");
+    Ok(())
+}
+
+#[test]
+fn a_hidden_file_stays_hidden() -> Result<(), Box<dyn Error>> {
+    let dir = tempdir()?;
+    let path = dir.path().join("versteckt.txt");
+    OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .attributes(FILE_ATTRIBUTE_HIDDEN)
+        .open(&path)?;
+    atomic_write(&path, b"changed")?;
+    let attrs = fs::metadata(&path)?.file_attributes();
+    assert_eq!(
+        attrs & FILE_ATTRIBUTE_HIDDEN,
+        FILE_ATTRIBUTE_HIDDEN,
+        "attributes {attrs:#x}"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_file_inside_a_junction_is_saved_in_its_real_folder() -> Result<(), Box<dyn Error>> {
+    let dir = tempdir()?;
+    let real = dir.path().join("echter Ordner ü");
+    fs::create_dir(&real)?;
+    fs::write(real.join("a.txt"), "alt")?;
+    let junction = dir.path().join("Verknüpfung");
+    let made = Command::new("cmd")
+        .arg("/C")
+        .arg("mklink")
+        .arg("/J")
+        .arg(&junction)
+        .arg(&real)
+        .output()?;
+    assert!(made.status.success(), "{made:?}");
+    atomic_write(&junction.join("a.txt"), b"neu")?;
+    assert_eq!(fs::read(real.join("a.txt"))?, b"neu");
+    assert_eq!(temp_siblings(&real)?, Vec::<String>::new());
+    // The junction itself stays in place.
+    assert!(fs::symlink_metadata(&junction)?.file_type().is_symlink());
+    Ok(())
+}
+
+#[test]
+fn a_file_deeper_than_max_path_is_saved() -> Result<(), Box<dyn Error>> {
+    let dir = tempdir()?;
+    let mut deep = dir.path().to_path_buf();
+    while deep.as_os_str().len() < 300 {
+        deep.push("ein ziemlich langer Ordnername ü");
+    }
+    fs::create_dir_all(&deep)?;
+    let path = deep.join("datei.txt");
+    fs::write(&path, "alt\r\n")?;
+    atomic_write(&path, b"neu\r\n")?;
+    assert_eq!(fs::read(&path)?, b"neu\r\n");
+    assert_eq!(temp_siblings(&deep)?, Vec::<String>::new());
+    Ok(())
+}
+
+#[test]
+fn a_file_on_a_unc_path_is_saved() -> Result<(), Box<dyn Error>> {
+    let dir = tempdir()?;
+    let local = dir.path().join("unc ü.txt");
+    fs::write(&local, "alt")?;
+    let text = local.to_string_lossy();
+    let Some((drive, rest)) = text.split_once(":\\") else {
+        return Err("temp dir has no drive letter".into());
+    };
+    let unc = Path::new(r"\\localhost")
+        .join(format!("{drive}$"))
+        .join(rest);
+    if fs::metadata(&unc).is_err() {
+        // The administrative share is turned off on this machine: nothing to test.
+        return Ok(());
+    }
+    atomic_write(&unc, b"neu")?;
+    assert_eq!(fs::read(&local)?, b"neu");
+    assert_eq!(temp_siblings(dir.path())?, Vec::<String>::new());
+    Ok(())
+}

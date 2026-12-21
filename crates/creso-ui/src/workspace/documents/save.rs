@@ -480,7 +480,7 @@ impl CresoWorkspace {
             self.take_save_format_note(doc_id);
             return;
         }
-        let detail = path.display().to_string();
+        let detail = creso_ssh::path::plain(&path);
         let answer =
             crate::modals::ConfirmDialog::new("overwrite-read-only", super::read_only::QUESTION)
                 .detail(detail)

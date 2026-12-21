@@ -1,4 +1,5 @@
-use super::{GhStatus, detect_gh_at, gh_install_command, parse_auth_account};
+use super::{CancelToken, GhCli, GhStatus, detect_gh_at, gh_install_command, parse_auth_account};
+use crate::GhError;
 use std::fs;
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
@@ -131,5 +132,36 @@ exit 1
             version: Some("gh version 2".into())
         }
     );
+    Ok(())
+}
+
+#[test]
+fn cancelling_stops_a_command_that_hangs() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
+    #[cfg(windows)]
+    let binary = dir.path().join("gh hängt.cmd");
+    #[cfg(windows)]
+    fs::write(
+        &binary,
+        "@echo off\r\n\"%SystemRoot%\\System32\\PING.EXE\" -n 30 127.0.0.1 >nul\r\nexit /b 0\r\n",
+    )?;
+    #[cfg(unix)]
+    let binary = dir.path().join("gh hängt");
+    #[cfg(unix)]
+    {
+        fs::write(&binary, "#!/bin/sh\nsleep 30\n")?;
+        fs::set_permissions(&binary, fs::Permissions::from_mode(0o700))?;
+    }
+    let token = CancelToken::new();
+    let cli = GhCli::new(binary, Some(dir.path().to_path_buf())).with_cancel(token.clone());
+    let canceller = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        token.cancel();
+    });
+    let started = std::time::Instant::now();
+    let result = cli.run(&["pr", "list"]);
+    let _ = canceller.join();
+    assert!(matches!(result, Err(GhError::Cancelled(_))), "{result:?}");
+    assert!(started.elapsed() < std::time::Duration::from_secs(10));
     Ok(())
 }

@@ -106,9 +106,27 @@ pub fn atomic_write_with_policy(
     let result = fill_temp(temp, write).and_then(|temp| target.commit(temp, &temp_path));
     if let Err(err) = result {
         let _ = fs::remove_file(&temp_path);
-        return Err(CoreError::Io(err));
+        return Err(save_error(err, path));
     }
     Ok(())
+}
+
+/// Turns an I/O error of a save into a [`CoreError`]. On Windows a file another program holds
+/// open (without sharing delete or write access) refuses the rename or the in-place write: that
+/// is reported as [`CoreError::Locked`].
+fn save_error(err: io::Error, path: &Path) -> CoreError {
+    /// `ERROR_ACCESS_DENIED`, `ERROR_SHARING_VIOLATION`, and `ERROR_LOCK_VIOLATION`.
+    const IN_USE: [i32; 3] = [5, 32, 33];
+    if cfg!(windows)
+        && err
+            .raw_os_error()
+            .is_some_and(|code| IN_USE.contains(&code))
+    {
+        return CoreError::Locked {
+            path: path.to_path_buf(),
+        };
+    }
+    CoreError::Io(err)
 }
 
 /// The directory a save writes its temporary file to.
@@ -296,7 +314,7 @@ impl<'a> SaveTarget<'a> {
             Commit::Replace => {
                 temp.sync_all()?;
                 drop(temp);
-                fs::rename(temp_path, path)?;
+                replace(temp_path, path, self.existing.as_ref())?;
                 // Without this, the rename itself may be lost on power loss.
                 let _ = sync_dir(parent_dir(path));
             }
@@ -318,6 +336,36 @@ fn copy_into(mut temp: File, path: &Path) -> io::Result<()> {
     let len = io::copy(&mut temp, &mut target)?;
     target.set_len(len)?;
     target.sync_all()
+}
+
+/// Renames the temporary file over the target.
+#[cfg(unix)]
+fn replace(temp_path: &Path, path: &Path, _existing: Option<&Existing>) -> io::Result<()> {
+    fs::rename(temp_path, path)
+}
+
+/// Renames the temporary file over the target. Windows refuses to rename over a read-only file,
+/// so its read-only attribute is cleared first (the new file already carries it) and put back
+/// when the rename fails.
+#[cfg(not(unix))]
+fn replace(temp_path: &Path, path: &Path, existing: Option<&Existing>) -> io::Result<()> {
+    let old = existing
+        .map(|existing| existing.metadata.permissions())
+        .filter(fs::Permissions::readonly);
+    if let Some(old) = &old {
+        let mut writable = old.clone();
+        #[expect(
+            clippy::permissions_set_readonly_false,
+            reason = "built only on Windows, where this clears just the read-only attribute"
+        )]
+        writable.set_readonly(false);
+        fs::set_permissions(path, writable)?;
+    }
+    let result = fs::rename(temp_path, path);
+    if let (Err(_), Some(old)) = (&result, old) {
+        let _ = fs::set_permissions(path, old);
+    }
+    result
 }
 
 /// Flushes the directory entry changes of `dir` (a rename into it) to disk.

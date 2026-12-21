@@ -48,6 +48,7 @@ The first-run setup asks for your default coding agent (and installs missing age
 - Go to Definition with `⌘`-click or `F12`, Find References with `⇧F12`, Rename Symbol with `F2`. They work without a language server through the project symbol index; extensions can add language tools.
 - **Edit with Agent** (`⌘⇧I`) rewrites the selection (or the current line) as you describe and shows the proposal as a diff to accept or reject.
 - Autosave is on by default; see `autosave` in the `settings` topic.
+- On Windows, CresoEdit asks before overwriting a read-only file and preserves its read-only attribute. If another program blocks replacement, the status bar reports the file as locked and the tab keeps your changes. Try saving again after the other program releases the file.
 - Previews for Markdown, images, SVG, and PDF; videos play through the system `ffmpeg`. Large files (multi-megabyte logs, SQL dumps, minified bundles) open and scroll smoothly.
 
 ## Themes and look
