@@ -13,11 +13,11 @@ use crate::SetupError;
 #[derive(Debug, Default)]
 pub struct UserRegistry;
 
-fn root() -> RegKey {
+const fn root() -> RegKey {
     RegKey::predef(HKEY_CURRENT_USER)
 }
 
-fn failure(key: &str, err: io::Error) -> SetupError {
+fn failure(key: &str, err: &io::Error) -> SetupError {
     SetupError::Registry(format!(r"HKCU\{key}: {err}"))
 }
 
@@ -25,7 +25,7 @@ fn optional<T>(key: &str, result: io::Result<T>) -> Result<Option<T>, SetupError
     match result {
         Ok(value) => Ok(Some(value)),
         Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(err) => Err(failure(key, err)),
+        Err(err) => Err(failure(key, &err)),
     }
 }
 
@@ -43,13 +43,9 @@ fn encode(value: &Value) -> RegValue<'_> {
 fn decode(raw: &RegValue<'_>) -> io::Result<Value> {
     match raw.vtype {
         REG_SZ | REG_EXPAND_SZ => {
-            let mut chunks = raw.bytes.chunks_exact(2);
-            let mut words = Vec::with_capacity(chunks.len());
-            for pair in &mut chunks {
-                let bytes = pair.try_into().map_err(io::Error::other)?;
-                words.push(u16::from_le_bytes(bytes));
-            }
-            if !chunks.remainder().is_empty() {
+            let (chunks, rest) = raw.bytes.as_chunks::<2>();
+            let mut words: Vec<_> = chunks.iter().copied().map(u16::from_le_bytes).collect();
+            if !rest.is_empty() {
                 return Err(io::Error::other("incomplete UTF-16 registry string"));
             }
             if words.last() == Some(&0) {
@@ -77,14 +73,14 @@ impl Registry for UserRegistry {
             .as_ref()
             .map(decode)
             .transpose()
-            .map_err(|err| failure(key, err))
+            .map_err(|err| failure(key, &err))
     }
 
     fn set(&mut self, key: &str, name: &str, value: &Value) -> Result<(), SetupError> {
         root()
             .create_subkey(key)
             .and_then(|(k, _)| k.set_raw_value(name, &encode(value)))
-            .map_err(|err| failure(key, err))
+            .map_err(|err| failure(key, &err))
     }
 
     fn delete_value(&mut self, key: &str, name: &str) -> Result<(), SetupError> {
@@ -143,6 +139,7 @@ mod tests {
         assert!(decode(&raw).is_err());
         Ok(())
     }
+
     #[test]
     fn reading_current_user_values_preserves_unexpanded_text() -> Result<(), crate::SetupError> {
         let registry = UserRegistry;
