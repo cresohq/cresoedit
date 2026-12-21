@@ -20,6 +20,58 @@ fn pin(path: &Path) -> Result<File, ProjectError> {
     Ok(handle)
 }
 
+/// Whether Windows can create an entry with this name: no characters it forbids in names, no
+/// trailing dot or space (Windows drops them silently), and no device name such as `nul` or
+/// `com1`, which would open the device instead of a file, also with an extension (`nul.txt`).
+pub(in crate::tree) fn allowed_name(name: &str) -> bool {
+    const DEVICES: [&str; 6] = ["con", "prn", "aux", "nul", "conin$", "conout$"];
+    const NUMBERED: [&str; 2] = ["com", "lpt"];
+    if name.contains(['<', '>', ':', '"', '/', '\\', '|', '?', '*'])
+        || name.chars().any(char::is_control)
+        || name.ends_with([' ', '.'])
+    {
+        return false;
+    }
+    let stem = name.split('.').next().unwrap_or_default().trim_end();
+    let stem = stem.to_ascii_lowercase();
+    let numbered = NUMBERED.iter().any(|prefix| {
+        stem.strip_prefix(prefix).is_some_and(|digit| {
+            matches!(
+                digit,
+                "1" | "2"
+                    | "3"
+                    | "4"
+                    | "5"
+                    | "6"
+                    | "7"
+                    | "8"
+                    | "9"
+                    | "\u{b9}"
+                    | "\u{b2}"
+                    | "\u{b3}"
+            )
+        })
+    });
+    !numbered && !DEVICES.contains(&stem.as_str())
+}
+
+/// `parent` relative to `root`, also when one of them is spelled differently (`\\?\C:\…` and
+/// `C:\…`, another case, an 8.3 short name): the walk then starts at the resolved root. A
+/// parent that only reaches into the project through a link stays outside.
+fn relative_to_root(parent: &Path, root: &Path) -> Option<(PathBuf, PathBuf)> {
+    if let Ok(relative) = parent.strip_prefix(root) {
+        return Some((root.to_owned(), relative.to_owned()));
+    }
+    let root = root.canonicalize().ok()?;
+    let relative = parent
+        .canonicalize()
+        .ok()?
+        .strip_prefix(&root)
+        .ok()?
+        .to_owned();
+    Some((root, relative))
+}
+
 pub(super) fn create_local<'a>(
     parent: &Path,
     root: &Path,
@@ -30,9 +82,9 @@ pub(super) fn create_local<'a>(
     if creso_ssh::is_remote(parent) || !root.is_absolute() {
         return Err(outside());
     }
-    let relative = parent.strip_prefix(root).map_err(|_| outside())?;
-    let mut target = root.to_owned();
-    let mut handles = vec![pin(root)?];
+    let (root, relative) = relative_to_root(parent, root).ok_or_else(outside)?;
+    let mut target = root.clone();
+    let mut handles = vec![pin(&root)?];
     for part in relative.components() {
         let Component::Normal(name) = part else {
             return Err(outside());
@@ -42,8 +94,10 @@ pub(super) fn create_local<'a>(
     }
     let mut created = Vec::new();
     let result = (|| {
+        let mut added = PathBuf::new();
         for part in components {
             target.push(part);
+            added.push(part);
             match fs::create_dir(&target) {
                 Ok(()) => created.push((handles.len(), target.clone())),
                 Err(e) if e.kind() == io::ErrorKind::AlreadyExists => (),
@@ -52,8 +106,10 @@ pub(super) fn create_local<'a>(
             handles.push(pin(&target)?);
         }
         target.push(file);
+        added.push(file);
         match File::create_new(&target) {
-            Ok(_) => Ok(target),
+            // Report the file as the caller spells its folder, like the entries around it.
+            Ok(_) => Ok(parent.join(added)),
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
                 Err(ProjectError::AlreadyExists(target))
             }

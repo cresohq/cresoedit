@@ -24,7 +24,8 @@ thread_local! {
 }
 
 /// Starts `command` without a console window of its own on Windows: the Windows package's app
-/// has no console, and `ssh` runs with `BatchMode=yes` there, so it never prompts on one.
+/// has no console, and `ssh` asks through [`crate::askpass`] (or not at all with
+/// `BatchMode=yes`), never on a console.
 #[cfg(windows)]
 pub(crate) fn hide_console(command: &mut Command) {
     std::os::windows::process::CommandExt::creation_flags(command, 0x0800_0000); // CREATE_NO_WINDOW

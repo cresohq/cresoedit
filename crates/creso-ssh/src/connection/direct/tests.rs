@@ -3,10 +3,12 @@
 
 use std::error::Error;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
-use super::{login, login_detail};
+use super::{Prompts, login, login_detail, prompt_options};
+use crate::askpass::{ASKPASS_SOCKET_ENV, AskpassServer};
 use crate::connection::Connection;
 use crate::control::TEST_CONFIG;
 use crate::error::SshError;
@@ -74,7 +76,7 @@ fn a_cancelled_login_stops_ssh() -> Result<(), Box<dyn Error>> {
     let connection = Connection::new("fixture", None, None);
     let cancel = AtomicBool::new(true);
     let result = with_config(&config, || {
-        login(&connection, &cancel, Duration::from_secs(30))
+        login(&connection, &cancel, &|| false, Duration::from_secs(30))
     });
     assert!(matches!(result, Err(SshError::Cancelled)), "{result:?}");
     connection.close();
@@ -82,9 +84,83 @@ fn a_cancelled_login_stops_ssh() -> Result<(), Box<dyn Error>> {
 }
 
 #[test]
-fn logins_that_need_a_prompt_say_what_windows_needs() {
+fn logins_without_prompts_say_what_windows_needs() {
     assert!(login_detail("me@x: Permission denied (publickey).").contains("ssh-agent"));
     assert!(login_detail("Host key verification failed.").contains("known_hosts"));
     let refused = "ssh: connect to host x port 22: Connection refused";
     assert_eq!(login_detail(refused), refused);
+}
+
+#[test]
+fn a_cancelled_prompt_stops_the_login() -> Result<(), Box<dyn Error>> {
+    let dir = tempfile::tempdir()?;
+    let config = closed_port_config(dir.path())?;
+    let connection = Connection::new("fixture", None, None);
+    let cancel = AtomicBool::new(false);
+    let result = with_config(&config, || {
+        login(&connection, &cancel, &|| true, Duration::from_secs(30))
+    });
+    assert!(matches!(result, Err(SshError::Cancelled)), "{result:?}");
+    connection.close();
+    Ok(())
+}
+
+/// The options and channel variable `prompt_options` gives an `ssh`.
+fn options(prompts: Option<&Prompts>, tty: bool) -> (Vec<String>, bool) {
+    let mut command = std::process::Command::new("ssh");
+    prompt_options(&mut command, prompts, tty);
+    let args = command
+        .get_args()
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect();
+    let channel = command
+        .get_envs()
+        .any(|(key, value)| key == ASKPASS_SOCKET_ENV && value.is_some());
+    (args, channel)
+}
+
+#[test]
+fn logins_ask_through_the_channel_and_terminals_ask_themselves() -> Result<(), Box<dyn Error>> {
+    let server = |first_login| {
+        AskpassServer::start(Path::new(""), "fixture", Arc::new(|_| None)).map(|server| Prompts {
+            server,
+            first_login,
+        })
+    };
+    let first = server(true)?;
+    let later = server(false)?;
+    let batch = vec!["-o".to_owned(), "BatchMode=yes".to_owned()];
+    let one_try = vec!["-o".to_owned(), "NumberOfPasswordPrompts=1".to_owned()];
+    assert_eq!(options(None, false), (batch, false));
+    // The first login may retry a mistyped password; later logins get one try.
+    assert_eq!(options(Some(&first), false), (Vec::new(), true));
+    assert_eq!(options(Some(&later), false), (one_try, true));
+    // A terminal asks in itself, without batch mode or the channel.
+    assert_eq!(options(Some(&later), true), (Vec::new(), false));
+    assert_eq!(options(None, true), (Vec::new(), false));
+    Ok(())
+}
+
+#[test]
+fn closing_ends_the_prompt_channel() -> Result<(), Box<dyn Error>> {
+    let mut connection = Connection::new("fixture", None, None);
+    let server = AskpassServer::start(Path::new(""), "fixture", Arc::new(|_| None))?;
+    super::set_prompts(
+        &mut connection,
+        Some(Prompts {
+            server,
+            first_login: false,
+        }),
+    );
+    let has_channel = |connection: &Connection| {
+        connection
+            .ssh_base(false)
+            .get_envs()
+            .any(|(key, value)| key == ASKPASS_SOCKET_ENV && value.is_some())
+    };
+    assert!(has_channel(&connection));
+    // Remembered answers go with the connection: later commands run in batch mode.
+    connection.close();
+    assert!(!has_channel(&connection));
+    Ok(())
 }

@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
-# Builds the Windows x64 package of CresoEdit: a .zip with a .sha256 file next to it. Run it in
-# Git Bash on Windows x64 with the MSVC toolchain.
+# Builds the Windows x64 packages of CresoEdit: the portable .zip and the per-user setup program,
+# each with a .sha256 file next to it. Run it in Git Bash on Windows x64 with the MSVC toolchain.
+#
+# cresoedit-<version>-windows-x86_64-setup.exe is crates/creso-setup's program with the .zip
+# appended unchanged; it installs into %LOCALAPPDATA%\Programs\CresoEdit without admin rights.
 #
 # Layout of cresoedit-<version>-windows-x86_64.zip:
 #   CresoEdit/cresoedit.exe          the app (Windows subsystem: no console window)
@@ -204,5 +207,34 @@ PY
 (cd "${OUT_DIR}" && sha256sum "${NAME}" >"${NAME}.sha256")
 echo "    ${OUT_DIR}/${NAME}"
 
+echo "==> Building the setup program..."
+cargo build --locked --release --target "${TRIPLE}" --manifest-path "${ROOT_DIR}/Cargo.toml" \
+    --package creso-setup --bin cresoedit-setup
+SETUP_PROGRAM="${TARGET_DIR}/${TRIPLE}/release/cresoedit-setup.exe"
+python3 "${ROOT_DIR}/scripts/check-windows-binary.py" --subsystem console "${SETUP_PROGRAM}"
+SETUP_NAME="${BIN_NAME}-${APP_VERSION}-windows-${ARCH}-setup.exe"
+rm -f "${OUT_DIR}/${SETUP_NAME}" "${OUT_DIR}/${SETUP_NAME}.sha256"
+# The setup program finds the archive behind itself; the uninstaller it leaves is its own front part.
+cat "${SETUP_PROGRAM}" "${OUT_DIR}/${NAME}" >"${OUT_DIR}/${SETUP_NAME}"
+shown="$("${OUT_DIR}/${SETUP_NAME}" --version | tr -d '\r')"
+if [ "${shown}" != "${APP_VERSION}" ]; then
+    echo "${SETUP_NAME} reports version '${shown}' instead of ${APP_VERSION}." >&2
+    exit 1
+fi
+(cd "${OUT_DIR}" && sha256sum "${SETUP_NAME}" >"${SETUP_NAME}.sha256")
+echo "    ${OUT_DIR}/${SETUP_NAME}"
+
+# In-app updates on Windows install only a setup program signed with the release key the app
+# pins (creso-update's WINDOWS_RELEASE_KEY). Signing is opt-in: CRESO_WINDOWS_SIGNING_KEY names a
+# minisign secret key file (an encrypted one takes its password from CRESO_SIGNING_PASSWORD).
+rm -f "${OUT_DIR}/${SETUP_NAME}.minisig"
+if [ -n "${CRESO_WINDOWS_SIGNING_KEY:-}" ]; then
+    echo "==> Signing the setup program..."
+    cargo run --locked --quiet --manifest-path "${ROOT_DIR}/Cargo.toml" -p creso-update \
+        --example sign_setup -- sign "${CRESO_WINDOWS_SIGNING_KEY}" "${OUT_DIR}/${SETUP_NAME}"
+else
+    echo "    (not signed: set CRESO_WINDOWS_SIGNING_KEY to sign it for in-app updates)"
+fi
+
 rm -rf "${STAGE_DIR}"
-echo "Done. The package for CresoEdit ${APP_VERSION} (Windows ${ARCH}) is in ${OUT_DIR}."
+echo "Done. The packages for CresoEdit ${APP_VERSION} (Windows ${ARCH}) are in ${OUT_DIR}."

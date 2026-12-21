@@ -14,6 +14,11 @@ dirs.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+getrandom.workspace = true
+interprocess = { version = "2.4", default-features = false }
+widestring = "1"
+
 [dev-dependencies]
 proptest.workspace = true
 tempfile.workspace = true

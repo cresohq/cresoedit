@@ -97,6 +97,47 @@ jobs:
           CRESO_REQUIRE_NODE: '1'
         run: ./scripts/check.sh test
 
+  # Windows has no package yet, so its checks run on pull requests only, like the macOS tests.
+  # Git Bash runs check.sh as on a developer's Windows machine.
+  windows:
+    if: github.event_name == 'pull_request'
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # Windows images convert line endings on checkout, which breaks the shell scripts and the
+      # byte-exact test fixtures.
+      - name: Keep line endings
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Install Rust tooling
+        run: rustup toolchain install --no-self-update
+      - name: Cache Cargo build
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          cache-targets: true
+          cache-all-crates: true
+      - name: Run workspace lints
+        env:
+          CRESO_FILE_SIZE_BASE: ${{ github.event.pull_request.base.sha }}
+        run: ./scripts/check.sh lint
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: cargo-nextest
+      - name: Install Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - name: Run workspace tests
+        env:
+          CRESO_REQUIRE_NODE: '1'
+        run: ./scripts/check.sh test
+
   deny:
     runs-on: ubuntu-latest
     steps:

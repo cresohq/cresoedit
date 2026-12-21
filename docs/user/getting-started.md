@@ -6,7 +6,9 @@ CresoEdit is a native code editor for macOS (Apple Silicon, macOS 13 or later) a
 
 - **macOS:** `brew install --cask cresohq/tap/cresoedit`, or download the ZIP from the latest GitHub release and move `CresoEdit.app` to Applications.
 - **Linux:** download the AppImage, the `.deb`, or the `.tar.gz` from the latest GitHub release. The packages need glibc 2.39 or later and a Vulkan or OpenGL ES driver.
-- **Windows (x64, preview):** releases do not carry a Windows package yet. A local build (`cresoedit-X.Y.Z-windows-x86_64.zip`, see `docs/releasing.md` in the repository) is a folder to unpack anywhere: start `CresoEdit\cresoedit.exe`. It needs no installer and no Visual C++ runtime, and it is not signed, so Windows SmartScreen may ask before the first start. To use `cresoedit` in a terminal, add the `CresoEdit\bin` folder to your `PATH`.
+- **Windows (x64, preview):** releases do not carry a Windows package yet. A local build (see `docs/releasing.md` in the repository) comes in two forms, and neither needs admin rights or a Visual C++ runtime. Neither is signed, so Windows SmartScreen may ask before the first start.
+  - **Setup** (`cresoedit-X.Y.Z-windows-x86_64-setup.exe`) installs for your Windows user into `%LOCALAPPDATA%\Programs\CresoEdit`, adds a Start menu entry, and lists CresoEdit under **Installed apps** in Windows Settings. It asks two questions, and both default to no: whether to add **Open with CresoEdit** to the Explorer menu of files and folders, and whether to add `cresoedit` to your `PATH` for terminals. Without questions: `cresoedit-…-setup.exe --quiet`, with `--explorer` or `--path` to turn them on (see `--help`).
+  - **Portable ZIP** (`cresoedit-X.Y.Z-windows-x86_64.zip`): a folder to unpack anywhere. Start `CresoEdit\cresoedit.exe`. To use `cresoedit` in a terminal, add the `CresoEdit\bin` folder to your `PATH` yourself. The ZIP changes nothing outside its folder.
 - Optional tools: `git` for the Git panel, `gh` (GitHub CLI) for pull requests and Creso Pilot, `ffmpeg` for video playback (on Windows, `ffmpeg.exe` and `ffprobe.exe` on `PATH`), and the agent CLIs you want to use.
 
 ## First start
@@ -48,6 +50,7 @@ The first-run setup asks for your default coding agent (and installs missing age
 - Go to Definition with `⌘`-click or `F12`, Find References with `⇧F12`, Rename Symbol with `F2`. They work without a language server through the project symbol index; extensions can add language tools.
 - **Edit with Agent** (`⌘⇧I`) rewrites the selection (or the current line) as you describe and shows the proposal as a diff to accept or reject.
 - Autosave is on by default; see `autosave` in the `settings` topic.
+- On Windows, a save keeps the file's own permissions, its creation date, and extra data Windows attaches to it (such as the "downloaded from the internet" mark). If a save fails halfway, the previous version stays in place. Where Windows cannot keep these (some network drives), the save is refused and the file stays unchanged. New files, new folders, and renamed entries cannot use names Windows reserves (such as `nul`, `con`, or `com1`, also with an extension) or the characters `< > : " | ? *`.
 - On Windows, CresoEdit asks before overwriting a read-only file and preserves its read-only attribute. If another program blocks replacement, the status bar reports the file as locked and the tab keeps your changes. Try saving again after the other program releases the file. When your permissions do not allow the save (for example a folder you may not change), the status bar reports "Access is denied" instead.
 - Previews for Markdown, images, SVG, and PDF; videos play through the system `ffmpeg`. Large files (multi-megabyte logs, SQL dumps, minified bundles) open and scroll smoothly.
 

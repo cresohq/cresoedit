@@ -144,3 +144,54 @@ fn a_client_that_never_sends_does_not_block_later_launches() -> TestResult {
     assert_eq!(received.recv_timeout(IO_TIMEOUT)?, launch);
     Ok(())
 }
+
+#[test]
+fn a_client_that_never_sends_is_dropped_after_the_timeout() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let Claim::Primary(listener) = claim(dir.path(), &LaunchRequest::default())? else {
+        return Err("the first launch did not become the instance".into());
+    };
+    listener.serve(|_| {})?;
+    let name = fs::read_to_string(dir.path().join(PIPE_FILE))?;
+    let mut silent = Stream::connect_by_path(name.trim())?;
+    let (sender, closed) = mpsc::channel();
+    thread::spawn(move || {
+        let mut byte = [0_u8; 1];
+        let _ = sender.send(silent.read(&mut byte));
+    });
+    // The instance gives up on it instead of keeping a thread waiting forever.
+    let result = closed.recv_timeout(IO_TIMEOUT * 3)?;
+    assert!(matches!(result, Ok(0) | Err(_)), "{result:?}");
+    Ok(())
+}
+
+#[test]
+fn a_forwarding_launch_lets_the_instance_come_to_the_front() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let Claim::Primary(listener) = claim(dir.path(), &LaunchRequest::default())? else {
+        return Err("the first launch did not become the instance".into());
+    };
+    listener.serve(|_| {})?;
+    let name = fs::read_to_string(dir.path().join(PIPE_FILE))?;
+    let stream = Stream::connect_by_path(name.trim())?;
+    // The instance runs in this test process: that is the process allowed to come forward.
+    assert_eq!(let_instance_come_forward(&stream), Some(std::process::id()));
+    Ok(())
+}
+
+#[test]
+fn an_elevated_process_has_an_instance_of_its_own() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    assert_eq!(instance_folder(dir.path(), false), dir.path());
+    assert_eq!(
+        instance_folder(dir.path(), true),
+        dir.path().join("elevated")
+    );
+    // The test process is the instance of its own elevation level.
+    let Claim::Primary(_listener) = claim(dir.path(), &LaunchRequest::default())? else {
+        return Err("the first launch did not become the instance".into());
+    };
+    let used = instance_folder(dir.path(), is_elevated());
+    assert!(used.join(PIPE_FILE).is_file());
+    Ok(())
+}

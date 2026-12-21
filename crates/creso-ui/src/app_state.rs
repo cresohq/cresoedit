@@ -276,6 +276,12 @@ async fn restore_initial_windows(saved_session: AppSession, cx: &AsyncApp) -> us
     }
 }
 
+/// The Quit command's path, for callers that run inside a window's handler: an action
+/// dispatched there does not reach the app-level handler while the window is being updated.
+pub(crate) fn quit(cx: &mut App) {
+    cx.defer(|cx| quit::quit_after_saves(true, cx));
+}
+
 /// Handles macOS Dock icon click (`applicationShouldHandleReopen:`) when no windows are open.
 pub(crate) fn handle_reopen(cx: &mut App) {
     if !cx.has_global::<AppState>() {

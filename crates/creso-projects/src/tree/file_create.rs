@@ -38,6 +38,8 @@ pub fn create_file(
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
+pub(in crate::tree) use windows::allowed_name as allowed_windows_name;
+#[cfg(windows)]
 use windows::create_local;
 
 #[cfg(unix)]
@@ -91,7 +93,7 @@ fn create_local<'a>(
 
 fn valid_component(name: &str) -> bool {
     #[cfg(windows)]
-    if name.contains(['\\', ':']) || name.ends_with([' ', '.']) {
+    if !windows::allowed_name(name) {
         return false;
     }
     !matches!(name, "" | "." | "..") && !name.contains('\0')

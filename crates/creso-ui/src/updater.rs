@@ -42,6 +42,9 @@ pub(crate) enum UpdatePhase {
     Available,
     Installing,
     UpToDate,
+    /// Windows while in-app updates are off: a manual check has nothing to look for. Not a
+    /// failure: new versions are on the release page.
+    Unavailable,
     Failed(String),
     /// Linux: the new version is in place and runs after a restart.
     RestartRequired,
@@ -60,6 +63,8 @@ pub(crate) struct UpdateState {
     installed: Option<Installed>,
     /// Linux: the daily check. Dropped while automatic checks are off.
     daily_check: Option<Task<()>>,
+    /// Windows: "Restart and Install" was chosen; the setup program starts once the app quits.
+    install_on_quit: bool,
 }
 
 impl Global for UpdateState {}
@@ -151,8 +156,17 @@ enum UpdateError {
     Release(#[from] creso_update::UpdateError),
 }
 
+/// Whether this system looks for releases at all: Windows only once a release key is pinned.
+fn release_updates() -> bool {
+    !cfg!(windows) || creso_update::windows_updates_enabled()
+}
+
 pub(crate) fn register(cx: &mut App) {
     cx.set_global(UpdateState::default());
+    if cfg!(windows) && release_updates() {
+        report_setup_outcome(cx);
+        cx.on_app_quit(start_setup_on_quit).detach();
+    }
     cx.on_action(|_: &CheckForUpdates, cx| start_check(cx, CheckKind::Manual));
     if cfg!(target_os = "macos") {
         schedule_automatic_check(cx);
@@ -172,7 +186,7 @@ pub(crate) fn check_now(cx: &mut App) {
 /// Follows the "Check for updates automatically" setting. On Linux the daily check only exists
 /// while the setting is on; macOS reads the setting on every probe.
 pub(crate) fn set_auto_check(enabled: bool, cx: &mut App) {
-    if cfg!(any(windows, target_os = "macos")) || !cx.has_global::<UpdateState>() {
+    if cfg!(target_os = "macos") || !release_updates() || !cx.has_global::<UpdateState>() {
         return;
     }
     let running = cx.global::<UpdateState>().daily_check.is_some();
@@ -201,9 +215,19 @@ pub(crate) fn run_action(action: UpdateAction, cx: &mut App) {
         UpdateAction::Dismiss => dismiss_toast(cx),
         UpdateAction::Install => install_and_relaunch(cx),
         UpdateAction::Restart => {
-            if let Some(Installed::Replaced { restart }) = &cx.global::<UpdateState>().installed {
-                cx.set_restart_path(restart.clone());
-                cx.restart();
+            match &cx.global::<UpdateState>().installed {
+                Some(Installed::Replaced { restart }) => {
+                    cx.set_restart_path(restart.clone());
+                    cx.restart();
+                }
+                Some(Installed::Staged { .. }) => {
+                    // The normal quit: running saves finish, unsaved tabs are backed up, and tabs
+                    // no backup covers are asked about. The setup program starts once the app
+                    // really quits (`start_setup_on_quit`); a cancelled quit installs on the next.
+                    cx.update_global::<UpdateState, _>(|state, _| state.install_on_quit = true);
+                    crate::app_state::quit(cx);
+                }
+                _ => {}
             }
         }
         UpdateAction::OpenInstaller => {
@@ -237,7 +261,9 @@ pub(crate) fn dismiss_toast(cx: &mut App) {
         // Ignore dismiss while the update is still installing.
         UpdatePhase::Installing => {}
         // Linux: the answer to a manual check was read. A later update shows its toast again.
-        UpdatePhase::UpToDate | UpdatePhase::Failed(_) if !cfg!(target_os = "macos") => {
+        UpdatePhase::UpToDate | UpdatePhase::Unavailable | UpdatePhase::Failed(_)
+            if !cfg!(target_os = "macos") =>
+        {
             state.phase = UpdatePhase::Idle;
         }
         _ => state.dismissed = true,
@@ -273,7 +299,9 @@ pub(crate) fn install_and_relaunch(cx: &mut App) {
             }
             Ok(Some(installed)) => {
                 let phase = match installed {
-                    Installed::Replaced { .. } => UpdatePhase::RestartRequired,
+                    Installed::Replaced { .. } | Installed::Staged { .. } => {
+                        UpdatePhase::RestartRequired
+                    }
                     Installed::Downloaded { .. } => UpdatePhase::InstallerReady,
                 };
                 cx.update_global::<UpdateState, _>(|state, _| {
@@ -310,14 +338,16 @@ fn install(found: Option<&Found>) -> Result<Option<Installed>, UpdateError> {
 /// What a look for updates found.
 enum Probe {
     UpToDate,
+    /// This build does not update itself (Windows until its releases are signed).
+    Unavailable,
     /// A newer release. Linux knows which one; Sparkle keeps that to itself.
     Available(Option<Found>),
 }
 
 /// Looks for an update with the platform's backend. Background only.
 fn probe(kind: CheckKind) -> Result<Probe, UpdateError> {
-    if cfg!(windows) {
-        return Err(creso_update::UpdateError::NoPackage.into());
+    if !release_updates() {
+        return Ok(Probe::Unavailable);
     }
     if cfg!(target_os = "macos") {
         let available = run_sparkle(SparkleMode::Probe)?;
@@ -378,6 +408,14 @@ fn schedule_daily_check(cx: &App) -> Task<()> {
     })
 }
 
+/// What a check shows when it is done: a manual one answers, an automatic one stays quiet.
+fn answer(phase: UpdatePhase, kind: CheckKind) -> UpdatePhase {
+    match kind {
+        CheckKind::Manual => phase,
+        CheckKind::Automatic => UpdatePhase::Idle,
+    }
+}
+
 fn start_check(cx: &mut App, kind: CheckKind) {
     let step = check_step(&cx.global::<UpdateState>().phase, kind);
     if step == CheckStep::Skip {
@@ -404,6 +442,7 @@ fn start_check(cx: &mut App, kind: CheckKind) {
                 });
             }
 
+            Ok(Probe::Unavailable) => set_phase(answer(UpdatePhase::Unavailable, kind), cx),
             Ok(Probe::UpToDate) => {
                 if kind == CheckKind::Manual {
                     set_phase(UpdatePhase::UpToDate, cx);
@@ -428,6 +467,49 @@ fn start_check(cx: &mut App, kind: CheckKind) {
     .detach();
 }
 
+/// Windows: shows a failed update the setup program reported while CresoEdit was closed. A
+/// successful one needs no notice: the release notes of the new version open on their own.
+fn report_setup_outcome(cx: &App) {
+    let background = cx.background_executor().clone();
+    cx.spawn(async move |cx| {
+        let outcome = background.spawn(async { linux::take_setup_outcome() }).await;
+        let Some(outcome) = outcome.filter(|outcome| !outcome.ok) else {
+            return;
+        };
+        warn!(version = %outcome.version, message = %outcome.message, "The CresoEdit update failed");
+        cx.update(|cx| {
+            cx.update_global::<UpdateState, _>(|state, _| {
+                state.dismissed = false;
+                state.phase = UpdatePhase::Failed(format!(
+                    "CresoEdit {} was not installed. {}",
+                    outcome.version, outcome.message
+                ));
+            });
+        });
+    })
+    .detach();
+}
+
+/// Windows: starts the staged setup program when the app quits after "Restart and Install".
+/// Setup waits for this process to exit, installs, and starts CresoEdit again.
+fn start_setup_on_quit(cx: &mut App) -> Task<()> {
+    let staged = cx.try_global::<UpdateState>().and_then(|state| {
+        match (&state.installed, state.install_on_quit) {
+            (Some(Installed::Staged { setup }), true) => Some(setup.clone()),
+            _ => None,
+        }
+    });
+    // Started right here, not on a task: the app exits once its quit tasks ran or after a short
+    // timeout, and a task could be cut off. Starting a program does not wait for it.
+    if let Some(setup) = staged
+        && let Err(error) = creso_update::start_setup(&setup, &linux::setup_result_path())
+    {
+        // Nothing was changed: the downloaded setup stays and the next check offers it again.
+        warn!(%error, "Could not start the CresoEdit setup program");
+    }
+    cx.background_executor().spawn(async {})
+}
+
 fn set_phase(phase: UpdatePhase, cx: &mut App) {
     cx.update_global::<UpdateState, _>(|state, _| {
         state.phase = phase;
@@ -436,7 +518,7 @@ fn set_phase(phase: UpdatePhase, cx: &mut App) {
 
 #[cfg(test)]
 mod tests {
-    use super::{CheckKind, CheckStep, UpdatePhase, check_step};
+    use super::{CheckKind, CheckStep, UpdatePhase, answer, check_step};
 
     #[test]
     fn a_check_never_replaces_an_update_that_waits_for_the_user() {
@@ -460,9 +542,18 @@ mod tests {
             check_step(&UpdatePhase::Available, CheckKind::Automatic),
             CheckStep::Skip
         );
+        assert_eq!(
+            answer(UpdatePhase::Unavailable, CheckKind::Manual),
+            UpdatePhase::Unavailable
+        );
+        assert_eq!(
+            answer(UpdatePhase::Unavailable, CheckKind::Automatic),
+            UpdatePhase::Idle
+        );
         for idle in [
             UpdatePhase::Idle,
             UpdatePhase::UpToDate,
+            UpdatePhase::Unavailable,
             UpdatePhase::Failed(String::from("offline")),
         ] {
             assert_eq!(check_step(&idle, CheckKind::Manual), CheckStep::Probe);

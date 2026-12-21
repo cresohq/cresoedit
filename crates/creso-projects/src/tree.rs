@@ -67,6 +67,18 @@ fn validate_entry_name(name: &str) -> Result<&str, ProjectError> {
     }
 }
 
+/// [`validate_entry_name`] for an entry on this machine: on Windows also refuses names Windows
+/// reserves (`nul`, `com1.txt`) and characters it forbids in names. Entries on an SSH host keep
+/// the host's own rules.
+fn validate_local_name(name: &str) -> Result<&str, ProjectError> {
+    let clean = validate_entry_name(name)?;
+    #[cfg(windows)]
+    if !file_create::allowed_windows_name(clean) {
+        return Err(ProjectError::InvalidEntryName(name.to_owned()));
+    }
+    Ok(clean)
+}
+
 /// Whether an Explorer entry still exists (a dangling symlink counts).
 ///
 /// Blocking: for a path on an SSH host it asks the host; when that fails it answers `true`, so
@@ -203,7 +215,7 @@ pub fn create_directory(parent_dir: &Path, name: &str) -> Result<PathBuf, Projec
     if creso_ssh::is_remote(parent_dir) {
         return remote_ops::create_directory(parent_dir, name);
     }
-    let clean = validate_entry_name(name)?;
+    let clean = validate_local_name(name)?;
     let target = parent_dir.join(clean);
     match fs::create_dir(&target) {
         Ok(()) => Ok(target),
@@ -226,7 +238,7 @@ pub fn rename_entry(from: &Path, new_name: &str) -> Result<PathBuf, ProjectError
     if creso_ssh::is_remote(from) {
         return remote_ops::rename_entry(from, new_name);
     }
-    let clean = validate_entry_name(new_name)?;
+    let clean = validate_local_name(new_name)?;
     let parent = from
         .parent()
         .ok_or_else(|| ProjectError::InvalidDirectory(from.to_path_buf()))?;

@@ -10,7 +10,7 @@ use super::{
     move_entry_exact, move_entry_into_dir, relative_display_path, rename_entry, restore_snapshot,
     snapshot_entry,
 };
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 use crate::ProjectError;
 
 #[test]
@@ -660,5 +660,46 @@ fn rename_onto_a_different_existing_entry_is_still_rejected() -> Result<(), Box<
     ));
     assert_eq!(fs::read_to_string(&notes)?, "notes");
     assert_eq!(fs::read_to_string(&readme)?, "readme");
+    Ok(())
+}
+
+#[cfg(windows)]
+#[test]
+fn new_folders_and_renames_refuse_names_windows_reserves() -> Result<(), Box<dyn Error>> {
+    let temp = tempdir()?;
+    let root = temp.path().canonicalize()?;
+    let file = root.join("keep.txt");
+    fs::write(&file, "keep")?;
+    for name in [
+        "nul",
+        "CON.txt",
+        "com1 .log",
+        "lpt9",
+        "a?b",
+        "a|b",
+        "x<y",
+        "dot.",
+        "tab\tname",
+    ] {
+        assert!(
+            matches!(
+                create_directory(&root, name),
+                Err(ProjectError::InvalidEntryName(_))
+            ),
+            "{name}"
+        );
+        assert!(
+            matches!(
+                rename_entry(&file, name),
+                Err(ProjectError::InvalidEntryName(_))
+            ),
+            "{name}"
+        );
+    }
+    assert_eq!(fs::read_dir(&root)?.count(), 1);
+    assert_eq!(fs::read_to_string(&file)?, "keep");
+    // Names that only start like a device stay allowed.
+    create_directory(&root, "console")?;
+    rename_entry(&file, "com10.txt")?;
     Ok(())
 }

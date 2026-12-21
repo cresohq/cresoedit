@@ -13,7 +13,7 @@ use std::os::windows::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use interprocess::ConnectWaitMode;
 use interprocess::os::windows::named_pipe::{
@@ -41,6 +41,8 @@ const MAX_REQUEST_BYTES: u32 = 1 << 20;
 const CONNECT_ATTEMPTS: u32 = 40;
 const CONNECT_PAUSE: Duration = Duration::from_millis(50);
 const IO_TIMEOUT: Duration = Duration::from_secs(3);
+/// How often a reader looks for more of a request that has not fully arrived.
+const READ_POLL: Duration = Duration::from_millis(10);
 /// Only the owner of the pipe, the user who started the instance, may open it. Remote clients
 /// are rejected as well (`accept_remote` stays off).
 const OWNER_ONLY_SDDL: &str = "D:P(A;;GA;;;OW)";
@@ -80,10 +82,15 @@ pub struct InstanceListener {
 /// `dir` holds the lock file and the name of the pipe. It should be a folder of this user only
 /// (CresoEdit uses `run` in `%APPDATA%\cresoedit`).
 ///
+/// A process run as administrator uses its own instance in `dir\\elevated`: a normal launch can
+/// neither reach its pipe (owned by the Administrators group at high integrity) nor should it
+/// hand files to it, so normal launches keep forwarding to a normal instance.
+///
 /// # Errors
 /// When `dir`, the lock file or the pipe cannot be used, or the other instance does not answer.
 /// The caller can then run on its own: nothing is shared with the other process.
 pub fn claim(dir: &Path, request: &LaunchRequest) -> Result<Claim, InstanceError> {
+    let dir = &instance_folder(dir, is_elevated());
     fs::create_dir_all(dir)?;
     let lock = OpenOptions::new()
         .create(true)
@@ -103,6 +110,28 @@ pub fn claim(dir: &Path, request: &LaunchRequest) -> Result<Claim, InstanceError
             Ok(Claim::Forwarded)
         }
         Err(TryLockError::Error(err)) => Err(err.into()),
+    }
+}
+
+/// The folder of the instance for a process that is (or is not) elevated.
+fn instance_folder(dir: &Path, elevated: bool) -> PathBuf {
+    if elevated {
+        dir.join("elevated")
+    } else {
+        dir.to_owned()
+    }
+}
+
+/// Whether this process runs as administrator (an elevated token). Unknown counts as normal.
+fn is_elevated() -> bool {
+    let token = winsafe::HACCESSTOKEN::GetCurrentProcessToken();
+    match token.GetTokenInformation(winsafe::co::TOKEN_INFORMATION_CLASS::Elevation) {
+        Ok(winsafe::TokenInfo::Elevation(elevation)) => elevation.TokenIsElevated(),
+        Ok(_) => false,
+        Err(err) => {
+            debug!(?err, "Could not tell whether this process is elevated");
+            false
+        }
     }
 }
 
@@ -218,11 +247,26 @@ fn forward(name_file: &Path, bytes: &[u8]) -> Result<(), InstanceError> {
         }
         let wait = ConnectWaitMode::Timeout(CONNECT_PAUSE);
         match Stream::connect_by_path_with_wait_mode(name, wait) {
-            Ok(stream) => return exchange(stream, bytes.to_vec()),
+            Ok(stream) => {
+                let_instance_come_forward(&stream);
+                return exchange(stream, bytes.to_vec());
+            }
             Err(err) => last_error = Some(err),
         }
     }
     Err(last_error.map_or(InstanceError::NoAnswer, InstanceError::Io))
+}
+
+/// Lets the running instance bring its window to the front for this launch. Windows allows that
+/// only to the process the user just started (this one), so it passes the right on; without it
+/// the window only flashes in the taskbar. Returns the instance's process id.
+fn let_instance_come_forward(stream: &Stream) -> Option<u32> {
+    let pid = stream.server_process_id().ok()?;
+    if let Err(err) = winsafe::AllowSetForegroundWindow(Some(pid)) {
+        // Only the foreground process may pass the right on; a launch from a script may not.
+        debug!(?err, "Could not let the running instance come to the front");
+    }
+    Some(pid)
 }
 
 /// Writes the request and reads the answer on a helper thread: a synchronous pipe has no
@@ -251,10 +295,14 @@ fn exchange(mut stream: Stream, bytes: Vec<u8>) -> Result<(), InstanceError> {
     }
 }
 
-/// Reads one request and confirms it. `None` when the sender speaks another version.
+/// Reads one request and confirms it. `None` when the sender speaks another version. A sender
+/// that does not deliver the whole request within [`IO_TIMEOUT`] is dropped, so its connection
+/// and reading thread do not stay around.
 fn receive(stream: &mut Stream) -> io::Result<Option<LaunchRequest>> {
+    let deadline = Instant::now() + IO_TIMEOUT;
+    stream.set_nonblocking(true)?;
     let mut len = [0_u8; 4];
-    stream.read_exact(&mut len)?;
+    read_by(stream, &mut len, deadline)?;
     let len = u32::from_le_bytes(len);
     if len > MAX_REQUEST_BYTES {
         return Err(io::Error::new(
@@ -263,13 +311,43 @@ fn receive(stream: &mut Stream) -> io::Result<Option<LaunchRequest>> {
         ));
     }
     let mut bytes = vec![0_u8; usize::try_from(len).map_err(io::Error::other)?];
-    stream.read_exact(&mut bytes)?;
+    read_by(stream, &mut bytes, deadline)?;
+    stream.set_nonblocking(false)?;
     let request = decode(&bytes);
     if request.is_some() {
         stream.write_all(ACK)?;
         stream.flush()?;
     }
     Ok(request)
+}
+
+/// Fills `buf` from the non-blocking `stream`, or fails with [`io::ErrorKind::TimedOut`] once
+/// `deadline` passed.
+///
+/// The pipe stream reports "no data yet" (`ERROR_NO_DATA`) like a closed pipe, as a read of zero
+/// bytes, so an empty read only means "try again"; a client that went away is dropped at the
+/// deadline like one that stays silent.
+fn read_by(stream: &mut Stream, buf: &mut [u8], deadline: Instant) -> io::Result<()> {
+    let mut filled = 0;
+    while let Some(rest) = buf.get_mut(filled..).filter(|rest| !rest.is_empty()) {
+        match stream.read(rest) {
+            Ok(read) if read > 0 => filled += read,
+            Ok(_) => wait_for_more(deadline)?,
+            Err(err) if err.kind() == io::ErrorKind::Interrupted => {}
+            Err(err) if err.kind() == io::ErrorKind::WouldBlock => wait_for_more(deadline)?,
+            Err(err) => return Err(err),
+        }
+    }
+    Ok(())
+}
+
+/// Sleeps one poll interval, or fails once `deadline` passed.
+fn wait_for_more(deadline: Instant) -> io::Result<()> {
+    if Instant::now() >= deadline {
+        return Err(io::ErrorKind::TimedOut.into());
+    }
+    thread::sleep(READ_POLL);
+    Ok(())
 }
 
 /// The header, then every path in UTF-16 (little endian), each followed by a NUL unit. Windows

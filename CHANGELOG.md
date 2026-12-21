@@ -11,7 +11,7 @@ announcement start with these bullets.
 ### Features
 
 - The experimental Windows debug build opens local projects in a native window, and its welcome screen describes it as a Windows editor.
-- On Windows, SSH projects work with key or ssh-agent login for hosts already in `known_hosts`. Each operation logs in on its own because Windows OpenSSH cannot share one connection; password, passphrase, and host key prompts are not supported there yet.
+- On Windows, SSH projects work with keys, ssh-agent, passwords, and key passphrases, and ask before trusting an unknown host key, as on macOS and Linux. Each operation logs in on its own because Windows OpenSSH cannot share one connection, so a password or passphrase that worked is kept in memory for that connection and never saved; one-time codes are asked only at the first login.
 - On Windows, native extensions such as Hex Editor, Tables, and Image Editor install from their Windows ZIPs and run without opening console windows.
 - The PDF Viewer and Color Picker work on Windows: the PDF Viewer renders, searches, and saves PDFs with a pinned, checksum-verified PDFium.
 - On Windows, videos play through `ffmpeg` without console windows, and Local Whisper models download and transcribe, also from a user folder whose name has non-ASCII characters.
@@ -20,10 +20,21 @@ announcement start with these bullets.
 - On Windows, a file or folder opened while CresoEdit runs (from a terminal or the Explorer) opens in the running app instead of starting a second one, also with spaces and non-ASCII characters in the path.
 - In the windowed Windows app, Git, GitHub CLI, SSH, formatter, and agent helper commands run without opening console windows.
 - A local Windows x64 package can be built: a ZIP to unpack anywhere, with the app icon and version shown in the Explorer, no console window, a console `bin\cresoedit.exe` for terminals, the bundled Color Picker, and the license notices. It needs no Visual C++ runtime and is not signed or published yet.
+- A local Windows build also comes as a per-user setup program next to the portable ZIP. It installs without admin rights, adds a Start menu entry and an entry under Installed apps, and asks before adding **Open with CresoEdit** to the Explorer menu or `cresoedit` to `PATH` (both off by default). Upgrades keep your choices and the files you added, stop while CresoEdit is running, and restore the previous version if a step fails. Uninstalling keeps your settings and data. Windows still has no in-app updates.
+- The Windows setup program can install in-app updates: CresoEdit downloads the next setup program, accepts it only with a valid signature for that exact file, and lets it install on restart, keeping the previous version if a step fails. This stays off until Windows releases are signed.
 - On Windows, **Install** for Claude Code downloads the Windows adapter, and Claude Code chats can read and edit project files. CresoEdit runs the adapter from `~/.local/share/claude-agent-acp` next to its bundled `claude.exe`.
 
 ### Fixes
 
+- On Windows, uninstalling from **Installed apps** removes the uninstaller and the install folder too, after you close its window.
+- On Windows, saving a file keeps its own permissions, its creation date, and data such as the "downloaded from the internet" mark. A save that fails halfway, or that could not keep them, leaves the previous version in place.
+- On Windows, stopping an agent chat also ends the programs the agent started.
+- On Windows, a file opened from the Explorer or a terminal while CresoEdit runs brings its window to the front, and CresoEdit run as administrator no longer catches launches meant for your normal window.
+- SSH remembers passwords for hosts whose names contain words like "code" or "pin" and still never replays one-time codes.
+- On Windows, **New File**, **New Folder**, and **Rename** refuse names Windows reserves (such as `nul` or `com1.txt`) and the characters `< > : " | ? *` instead of creating an entry you cannot open, and **New File** works when the project folder is spelled differently from the selected folder.
+- On Windows, **Check for Updates…** says that updates are not available for Windows yet instead of reporting a failure, and an install reached through a different spelling of its folder is still recognized.
+- On Windows, the Start menu entry starts CresoEdit in your user folder, so terminals and helpers it starts no longer block the next upgrade.
+- On Windows, closing an SSH project no longer hangs when a password prompt helper connected but never asked; waiting for you to type a password still has no time limit.
 - Creso Pilot recognizes Windows issues, checks one slot at a time on Windows, and retries settings saves when another run is replacing the file.
 - GitHub Stars can find Git and GitHub CLI executables on Windows.
 - On Windows, saving an edited image or PDF in place no longer fails with "Access is denied".
@@ -40,6 +51,7 @@ announcement start with these bullets.
 - On Windows, the status bar shows file paths as `C:\…` instead of `\\?\C:\…`.
 - The Remote Companion server answers a closing browser's WebSocket close instead of dropping the connection.
 - On Windows, a chat's changed files show paths relative to the project with their line counts, also for files in subfolders, and open the right Git diff.
+- On Windows, saving a file that has other hard links, or restoring it from **Local History**, updates the file in place, so every link shows the new content instead of keeping the old one.
 - On Windows, saving a read-only file after confirming the overwrite works instead of failing with "Access is denied", and the file stays read-only.
 - On Windows, when another program blocks file replacement, CresoEdit reports the lock and keeps unsaved changes in the tab. A save that your permissions do not allow reports "Access is denied" instead of a lock. Save errors show paths as `C:\…` instead of `\\?\C:\…`.
 - On Windows, a shell that cannot start names its path and the system's reason instead of showing raw process details.

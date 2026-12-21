@@ -196,6 +196,7 @@ fn a_distribution_package_is_never_replaced() -> TestResult {
                 size: 1,
             },
             checksum_url: String::from("https://invalid.example/package.sha256"),
+            signature_url: None,
         }),
     };
     let installation = Installation {
@@ -217,5 +218,42 @@ fn a_distribution_package_is_never_replaced() -> TestResult {
     assert!(matches!(result, Err(UpdateError::NoPackage)));
     assert_eq!(fs::read_to_string(payload.join("cresoedit"))?, "old");
     assert!(!dir.path().join("downloads").exists());
+    Ok(())
+}
+
+#[test]
+fn a_windows_setup_update_needs_windows_and_a_pinned_key() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let name = "cresoedit-2.3.0-windows-x86_64-setup.exe";
+    let update = AvailableUpdate {
+        version: semver::Version::new(2, 3, 0),
+        page_url: String::from("https://github.com/cresohq/cresoedit/releases/tag/v2.3.0"),
+        // Never fetched: without a pinned key nothing goes to the network.
+        package: Some(Package {
+            asset: crate::release::Asset {
+                name: name.to_owned(),
+                url: String::from("https://invalid.example/setup.exe"),
+                size: 1,
+            },
+            checksum_url: String::from("https://invalid.example/setup.exe.sha256"),
+            signature_url: Some(String::from("https://invalid.example/setup.exe.minisig")),
+        }),
+    };
+    let installation = Installation {
+        kind: PackageKind::WindowsSetup,
+        target: dir.path().join("CresoEdit"),
+    };
+    let downloads = dir.path().join("updates");
+    let result = apply_update(&update, &installation, &downloads);
+    if cfg!(windows) {
+        assert!(
+            matches!(result, Err(UpdateError::Signature(_))),
+            "{result:?}"
+        );
+    } else {
+        assert!(matches!(result, Err(UpdateError::NoPackage)), "{result:?}");
+    }
+    assert!(!downloads.join(name).exists());
+    assert!(!downloads.join(format!("{name}.part")).exists());
     Ok(())
 }

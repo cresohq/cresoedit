@@ -6,8 +6,8 @@
 //! terminals, agents) reuses that login through its control socket. When the master ends, the
 //! commands fail; nothing ever falls back to running locally.
 //!
-//! OpenSSH for Windows cannot multiplex, so there every command logs in on its own, without
-//! prompts (see `direct`).
+//! OpenSSH for Windows cannot multiplex, so there every command logs in on its own; a password
+//! or passphrase typed at the first login answers the later ones (see `direct`).
 
 use std::ffi::OsString;
 #[cfg(unix)]
@@ -153,6 +153,10 @@ pub struct Connection {
     master: Mutex<Option<Child>>,
     closed: AtomicBool,
     permits: Permits,
+    /// Windows: the prompt channel every login of this connection uses. Closing ends it, so
+    /// remembered answers do not outlive the connection.
+    #[cfg(windows)]
+    prompts: Mutex<Option<direct::Prompts>>,
 }
 
 impl std::fmt::Debug for Connection {
@@ -217,16 +221,7 @@ impl Connection {
         }
         #[cfg(windows)]
         {
-            // No prompt channel on Windows: only keys and `ssh-agent` can log in.
-            drop(askpass);
-            let connection = Self::new(host, None, None);
-            match direct::login(&connection, cancel, CONNECT_TIMEOUT) {
-                Ok(login_shell) => Self::finish_login(connection, login_shell),
-                Err(error) => {
-                    connection.close();
-                    Err(error)
-                }
-            }
+            direct::connect(host, askpass, cancel, CONNECT_TIMEOUT)
         }
         #[cfg(unix)]
         Self::connect_master(host, askpass, cancel)
@@ -323,6 +318,8 @@ impl Connection {
             master: Mutex::new(master),
             closed: AtomicBool::new(false),
             permits: Permits::default(),
+            #[cfg(windows)]
+            prompts: Mutex::new(None),
         }
     }
 
@@ -379,8 +376,18 @@ impl Connection {
         if self.control_path.is_some() {
             command.args(["-o", "ControlMaster=no"]);
         }
+        #[cfg(windows)]
+        direct::prompt_options(
+            &mut command,
+            self.prompts
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .as_ref(),
+            tty,
+        );
+        #[cfg(unix)]
+        command.args(["-o", "BatchMode=yes"]);
         command
-            .args(["-o", "BatchMode=yes"])
             .arg(if tty { "-tt" } else { "-T" })
             .arg("--")
             .arg(&self.host);
@@ -474,6 +481,13 @@ impl Connection {
         if let Some(control_path) = &self.control_path {
             let _ = std::fs::remove_file(control_path);
         }
+        #[cfg(windows)]
+        drop(
+            self.prompts
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .take(),
+        );
         registry::remove_if_same(&self.host, self);
         info!(host = %self.host, "Disconnected SSH host");
     }

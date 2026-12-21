@@ -218,3 +218,26 @@ fn new_files_in_a_worktree_are_removed_only_by_git_with_the_worktree() -> Result
     assert_eq!(worktree_count(repo.root())?, 1);
     Ok(())
 }
+
+/// Only Windows keeps open files from being deleted; elsewhere a half-removed worktree reports
+/// Git's own error instead of blaming another program.
+#[cfg(unix)]
+#[test]
+fn a_partial_removal_outside_windows_reports_gits_own_error() -> Result<(), Box<dyn Error>> {
+    use std::os::unix::fs::PermissionsExt as _;
+    let temp = tempdir()?;
+    let repo = committed_repo(temp.path())?;
+    let wt = temp.path().join("wt");
+    repo.add_worktree(&wt, "tmp", "main")?;
+    let sealed = wt.join("sealed");
+    fs::create_dir(&sealed)?;
+    fs::write(sealed.join("inside.txt"), "new")?;
+    fs::set_permissions(&sealed, fs::Permissions::from_mode(0o555))?;
+    let removed = repo.remove_worktree(&wt);
+    fs::set_permissions(&sealed, fs::Permissions::from_mode(0o755))?;
+    // Root may delete anyway; then there is nothing to report.
+    if let Err(err) = removed {
+        assert!(!err.to_string().contains("another program"), "{err}");
+    }
+    Ok(())
+}

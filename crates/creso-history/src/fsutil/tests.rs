@@ -93,11 +93,8 @@ fn restoring_keeps_extended_attributes_and_permissions() -> io::Result<()> {
     Ok(())
 }
 
-#[cfg(unix)]
 #[test]
 fn restoring_keeps_other_hard_links() -> io::Result<()> {
-    use std::os::unix::fs::MetadataExt as _;
-
     let dir = tempfile::tempdir()?;
     let target = dir.path().join("a.txt");
     let other = dir.path().join("b.txt");
@@ -107,7 +104,11 @@ fn restoring_keeps_other_hard_links() -> io::Result<()> {
     write_content(&target, Some("restored\n"))?;
 
     assert_eq!(fs::read_to_string(&other)?, "restored\n");
-    assert_eq!(fs::metadata(&target)?.nlink(), 2);
+    #[cfg(unix)]
+    assert_eq!(
+        std::os::unix::fs::MetadataExt::nlink(&fs::metadata(&target)?),
+        2
+    );
     Ok(())
 }
 

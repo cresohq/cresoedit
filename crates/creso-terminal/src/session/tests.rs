@@ -141,10 +141,14 @@ fn command_session_reports_exit_code_env_and_footer() -> Result<(), Box<dyn std:
 #[test]
 fn interrupt_stops_a_running_command() -> Result<(), Box<dyn std::error::Error>> {
     let spec = CommandSpec {
+        // Longer than both waits below: a command that ends by itself would pass for a stopped one
+        // when Ctrl+C does not arrive (agent and CI process trees can ignore it), and only the
+        // escalated stop may end it then. PING by full path: cmd only searches the first 8191
+        // characters of a long PATH.
         #[cfg(windows)]
-        command: "ping -n 31 127.0.0.1 >nul".to_owned(),
+        command: r"%SystemRoot%\System32\PING.EXE -n 121 127.0.0.1 >nul".to_owned(),
         #[cfg(unix)]
-        command: "sleep 30".to_owned(),
+        command: "sleep 120".to_owned(),
         env: Vec::new(),
     };
     let session = match TerminalSession::spawn_command(None, 24, 80, &spec) {

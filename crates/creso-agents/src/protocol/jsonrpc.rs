@@ -497,6 +497,7 @@ fn build_command(
 }
 
 /// Sends `SIGKILL` to `child` and to every process still in its process group, without waiting.
+/// On Windows it ends `child` and every process it started (`taskkill /T`).
 fn kill_process_tree(child: &mut Child) {
     #[cfg(unix)]
     {
@@ -507,6 +508,8 @@ fn kill_process_tree(child: &mut Child) {
             let _ = kill_process_group(group, Signal::KILL);
         }
     }
+    #[cfg(windows)]
+    windows_tree::end(child);
     let _ = child.kill();
 }
 
@@ -573,6 +576,9 @@ fn fail_all_pending(pending: &PendingMap, exit_code: Option<i32>) {
         }
     }
 }
+
+#[cfg(windows)]
+mod windows_tree;
 
 #[cfg(test)]
 mod tests;

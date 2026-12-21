@@ -20,7 +20,8 @@ const CHUNK: usize = 64 * 1024;
 
 pub(crate) fn agent() -> ureq::Agent {
     ureq::Agent::config_builder()
-        .https_only(true)
+        // An offline rehearsal in a debug build talks to a loopback server over plain HTTP.
+        .https_only(crate::rehearsal::current().feed.is_none())
         .timeout_global(Some(BASE_TIMEOUT))
         .build()
         .into()

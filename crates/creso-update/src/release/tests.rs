@@ -181,6 +181,8 @@ fn packages_of_another_architecture_or_platform_are_not_offered() -> TestResult 
             "cresoedit-2.3.0-linux-aarch64.tar.gz.sha256",
             "cresoedit-2.3.0-windows-x86_64.zip",
             "cresoedit-2.3.0-windows-x86_64.zip.sha256",
+            "cresoedit-2.3.0-windows-x86_64-setup.exe",
+            "cresoedit-2.3.0-windows-x86_64-setup.exe.sha256",
             "CresoEdit-2.3.0.dmg",
         ],
     )?;
@@ -217,6 +219,55 @@ fn a_release_with_missing_assets_offers_no_package() -> TestResult {
         let update = available_update("2.2.0", &release, Some(&kind), Some(Arch::X86_64))
             .ok_or("no update")?;
         assert_eq!(update.package, None, "{names:?}");
+    }
+    Ok(())
+}
+
+#[test]
+fn the_windows_setup_is_offered_only_with_its_signature_and_a_pinned_key() -> TestResult {
+    let setup = "cresoedit-2.3.0-windows-x86_64-setup.exe";
+    let signed = release_with(
+        "v2.3.0",
+        &[
+            setup,
+            &format!("{setup}.sha256"),
+            &format!("{setup}.minisig"),
+        ],
+    )?;
+    let offered = package_with_key(&signed, PackageKind::WindowsSetup, Arch::X86_64, true)
+        .ok_or("no package")?;
+    assert_eq!(offered.asset.name, setup);
+    assert!(offered.checksum_url.ends_with("-setup.exe.sha256"));
+    assert!(
+        offered
+            .signature_url
+            .is_some_and(|url| url.ends_with("-setup.exe.minisig"))
+    );
+    // No release key pinned: Windows installs get no package, whatever the release carries.
+    assert_eq!(
+        package_with_key(&signed, PackageKind::WindowsSetup, Arch::X86_64, false),
+        None
+    );
+    assert_eq!(
+        available_update(
+            "2.2.0",
+            &signed,
+            Some(&installed(PackageKind::WindowsSetup)),
+            Some(Arch::X86_64)
+        )
+        .and_then(|update| update.package),
+        None,
+        "the shipped build pins no key"
+    );
+    // Without a signature asset the setup program is not offered even with a key.
+    let unsigned = release_with("v2.3.0", &[setup, &format!("{setup}.sha256")])?;
+    assert_eq!(
+        package_with_key(&unsigned, PackageKind::WindowsSetup, Arch::X86_64, true),
+        None
+    );
+    // The portable ZIP and other systems' installs never get the setup program.
+    for kind in [PackageKind::Tarball, PackageKind::AppImage] {
+        assert_eq!(package_with_key(&signed, kind, Arch::X86_64, true), None);
     }
     Ok(())
 }

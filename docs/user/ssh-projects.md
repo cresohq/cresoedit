@@ -12,12 +12,12 @@ Passwords, key passphrases, and unknown host keys are asked in the window. Passw
 
 ### On Windows
 
-OpenSSH for Windows cannot share one login between commands, so every file operation, search, Git command, and terminal logs in on its own. CresoEdit cannot ask for anything while it does that:
+OpenSSH for Windows cannot share one login between commands, so every file operation, search, Git command, and terminal logs in on its own. Each operation takes a little longer than on macOS and Linux because of that.
 
-- Sign in with a key that needs no passphrase, or load it into the **OpenSSH Authentication Agent** service (`ssh-add`).
-- Connect to the host once with `ssh` in a terminal so its host key is in `known_hosts`.
-
-Without that, connecting fails with a message that says which of the two is missing. Each operation takes a little longer than on macOS and Linux because it logs in again.
+- The first login asks in the window as on macOS and Linux: whether to trust an unknown host key, your password, or your key passphrase.
+- A password or passphrase that worked is kept in memory for this connection only and answers the later logins, so you type it once. It is never saved, and it is gone when you disconnect or quit CresoEdit. A later login gets one try with it: when the password changed on the host, the operation fails instead of locking your account, and reconnecting asks again.
+- One-time codes, other questions, and a bare `Password:` that does not name the user and host (older servers, jump hosts) are not answered again. For hosts that ask for one at every login, use a key or `ssh-agent` (the **OpenSSH Authentication Agent** service with `ssh-add`).
+- Terminals on the host ask for passwords in the terminal itself.
 
 ## What runs where
 

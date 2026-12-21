@@ -12,6 +12,7 @@ workspace = true
 
 [dependencies]
 creso-core.workspace = true
+minisign-verify = "0.3.2"
 semver = "1"
 serde = { workspace = true }
 serde_json.workspace = true
@@ -21,4 +22,5 @@ tracing.workspace = true
 ureq.workspace = true
 
 [dev-dependencies]
+minisign = "0.11.0"
 tempfile.workspace = true

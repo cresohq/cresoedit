@@ -65,6 +65,9 @@ impl CresoWorkspace {
                     crate::updater::UpdatePhase::Available => "Update available",
                     crate::updater::UpdatePhase::Installing => "Installing…",
                     crate::updater::UpdatePhase::UpToDate => "You are up to date",
+                    crate::updater::UpdatePhase::Unavailable => {
+                        "Not available for Windows yet: new versions are on the release page"
+                    }
                     crate::updater::UpdatePhase::Failed(message) => message.as_str(),
                     crate::updater::UpdatePhase::RestartRequired => "Restart to finish the update",
                     crate::updater::UpdatePhase::InstallerReady => "Update downloaded",

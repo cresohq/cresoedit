@@ -47,7 +47,7 @@ fn a_read_only_file_is_refused_and_then_replaced_when_confirmed() -> Result<(), 
 /// Saves `path` while another handle holds it open with `share`, and returns the result.
 fn save_while_held(path: &Path, share: u32) -> Result<Result<(), CoreError>, Box<dyn Error>> {
     let holder = OpenOptions::new().read(true).share_mode(share).open(path)?;
-    let result = atomic_write(path, b"changed");
+    let result = write_policy(path, b"changed", ReadOnlyPolicy::Refuse);
     drop(holder);
     Ok(result)
 }
@@ -214,7 +214,7 @@ fn a_save_denied_by_permissions_is_not_reported_as_locked() -> Result<(), Box<dy
     // Neither the file nor its folder lets this user delete (or replace) the file.
     icacls(&[folder.as_os_str(), "/deny".as_ref(), deny_child.as_ref()])?;
     icacls(&[path.as_os_str(), "/deny".as_ref(), deny_delete.as_ref()])?;
-    let result = atomic_write(&path, b"changed");
+    let result = write_policy(&path, b"changed", ReadOnlyPolicy::Refuse);
     let restored_file = icacls(&[path.as_os_str(), "/remove:d".as_ref(), user.as_ref()]);
     let restored_folder = icacls(&[folder.as_os_str(), "/remove:d".as_ref(), user.as_ref()]);
     restored_file?;
@@ -226,4 +226,130 @@ fn a_save_denied_by_permissions_is_not_reported_as_locked() -> Result<(), Box<dy
     assert_eq!(fs::read(&path)?, b"original");
     assert_eq!(temp_siblings(&folder)?, Vec::<String>::new());
     Ok(())
+}
+
+#[test]
+fn a_hard_linked_file_keeps_both_links_on_the_new_content() -> Result<(), Box<dyn Error>> {
+    let dir = tempdir()?;
+    let path = dir.path().join("verknüpft ü.txt");
+    fs::write(&path, "old\r\n")?;
+    let other = dir.path().join("andere ö.txt");
+    fs::hard_link(&path, &other)?;
+    let links = |path: &Path| -> std::io::Result<u64> {
+        Ok(winapi_util::file::information(&fs::File::open(path)?)?.number_of_links())
+    };
+
+    atomic_write(&path, b"new content\r\n")?;
+    atomic_write(&path, b"short")?;
+
+    assert_eq!(fs::read_to_string(&path)?, "short");
+    assert_eq!(fs::read_to_string(&other)?, "short");
+    assert_eq!(links(&path)?, 2);
+    assert_eq!(temp_siblings(dir.path())?, Vec::<String>::new());
+    Ok(())
+}
+
+#[test]
+fn a_read_only_hard_linked_file_is_replaced_and_its_other_link_keeps_the_old_content()
+-> Result<(), Box<dyn Error>> {
+    let dir = tempdir()?;
+    let path = dir.path().join("nur lesen.txt");
+    fs::write(&path, "old")?;
+    let other = dir.path().join("andere.txt");
+    fs::hard_link(&path, &other)?;
+    let mut perms = fs::metadata(&path)?.permissions();
+    perms.set_readonly(true);
+    fs::set_permissions(&path, perms)?;
+
+    write_policy(&path, b"new", ReadOnlyPolicy::Overwrite)?;
+
+    assert_eq!(fs::read_to_string(&path)?, "new");
+    assert!(fs::metadata(&path)?.permissions().readonly());
+    assert_eq!(fs::read_to_string(&other)?, "old");
+    // The other link shares the old file's attributes; clear them so the folder can be removed.
+    let mut writable = fs::metadata(&other)?.permissions();
+    #[expect(
+        clippy::permissions_set_readonly_false,
+        reason = "Windows test: clears only the read-only attribute"
+    )]
+    writable.set_readonly(false);
+    fs::set_permissions(&other, writable.clone())?;
+    fs::set_permissions(&path, writable)?;
+    Ok(())
+}
+
+/// The access list as `icacls` prints it, without the path.
+fn access_list(path: &Path) -> Result<String, Box<dyn Error>> {
+    let output = Command::new("icacls").arg(path).output()?;
+    let text = String::from_utf8_lossy(&output.stdout);
+    let shown = path.display().to_string();
+    Ok(text
+        .lines()
+        .take_while(|line| !line.trim().is_empty())
+        .map(|line| line.replace(&shown, "").trim().to_owned())
+        .collect::<Vec<_>>()
+        .join("\n"))
+}
+
+/// Saves a file that has its own access list (no inherited entries), a named stream, and an
+/// old creation time, and checks that all of it is still there.
+fn save_keeps_metadata(read_only: bool) -> Result<(), Box<dyn Error>> {
+    let dir = tempdir()?;
+    let path = dir.path().join("privat ü.txt");
+    let stream = dir.path().join("privat ü.txt:Zone.Identifier");
+    fs::write(&path, "original")?;
+    fs::write(&stream, "ZoneId=3")?;
+    let whoami = Command::new("whoami").output()?;
+    let user = String::from_utf8(whoami.stdout)?.trim().to_owned();
+    let grant = format!("{user}:(F)");
+    icacls(&[
+        path.as_os_str(),
+        "/inheritance:r".as_ref(),
+        "/grant:r".as_ref(),
+        grant.as_ref(),
+    ])?;
+    if read_only {
+        let mut permissions = fs::metadata(&path)?.permissions();
+        permissions.set_readonly(true);
+        fs::set_permissions(&path, permissions)?;
+    }
+    let before = access_list(&path)?;
+    let created = fs::metadata(&path)?.creation_time();
+    std::thread::sleep(std::time::Duration::from_millis(50));
+
+    write_policy(&path, b"changed", ReadOnlyPolicy::Overwrite)?;
+
+    assert_eq!(fs::read(&path)?, b"changed");
+    assert_eq!(
+        access_list(&path)?,
+        before,
+        "the folder's entries were not added"
+    );
+    assert!(!before.contains("(I)"), "{before}");
+    assert_eq!(fs::read_to_string(&stream)?, "ZoneId=3");
+    assert_eq!(fs::metadata(&path)?.creation_time(), created);
+    assert_eq!(fs::metadata(&path)?.permissions().readonly(), read_only);
+    assert_eq!(temp_siblings(dir.path())?, Vec::<String>::new());
+    if read_only {
+        let mut permissions = fs::metadata(&path)?.permissions();
+        #[expect(
+            clippy::permissions_set_readonly_false,
+            reason = "Windows: clears the read-only attribute so the folder can be removed"
+        )]
+        permissions.set_readonly(false);
+        fs::set_permissions(&path, permissions)?;
+    }
+    Ok(())
+}
+
+#[test]
+fn a_save_keeps_the_files_own_access_list_streams_and_creation_time() -> Result<(), Box<dyn Error>>
+{
+    save_keeps_metadata(false)
+}
+
+#[test]
+fn a_confirmed_read_only_overwrite_keeps_metadata_and_the_attribute() -> Result<(), Box<dyn Error>>
+{
+    save_keeps_metadata(true)
 }

@@ -93,17 +93,20 @@ impl GitRepo {
 
     /// Removes a linked worktree (discarding its changes) and prunes stale entries.
     ///
-    /// Only Git deletes anything. When another program holds a file in the worktree (Windows),
+    /// Only Git deletes anything. When another program holds a file in the worktree on Windows,
     /// Git stops half-way after it has already unregistered the worktree: the rest of the folder
-    /// stays where it is and an explicit error says so. A folder that is not (or no longer) a
+    /// stays where it is and an explicit error says so (on other systems, Git's own error). A folder that is not (or no longer) a
     /// worktree is never deleted.
     ///
     /// # Errors
     ///
     /// Returns [`GitError`] if Git refuses to remove the worktree or leaves part of its folder.
     pub fn remove_worktree(&self, path: &Path) -> Result<(), GitError> {
-        // Read before Git runs, only to explain a half-finished removal.
-        let was_checkout = path.join(".git").is_file() && self.is_registered_worktree(path);
+        // Read before Git runs, only to explain a half-finished removal. Only Windows keeps
+        // files from being deleted while a program has them open; elsewhere Git's own error says
+        // what went wrong.
+        let was_checkout =
+            cfg!(windows) && path.join(".git").is_file() && self.is_registered_worktree(path);
         let path_arg = path.to_string_lossy();
         let removed = self.run_git(&[
             "worktree",

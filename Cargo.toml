@@ -16,6 +16,7 @@ members = [
     "crates/creso-update",
     "crates/creso-media",
     "crates/creso-ssh",
+    "crates/creso-setup",
     "crates/creso-workbook",
     "crates/creso-ui",
     "crates/creso-ui-agents",

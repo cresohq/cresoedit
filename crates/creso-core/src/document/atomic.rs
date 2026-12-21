@@ -1,6 +1,8 @@
 //! Crash-safe saving: content goes to a sibling temporary file first, which then replaces the
-//! target by rename, or is copied into the target in place when a new file would lose what the
-//! old one was (another hard link to it, an owner or extended attributes the new file cannot get).
+//! target by rename (on Windows with `ReplaceFile`, which keeps the old file's access list, named
+//! streams, and creation time), or is copied into the target in place when a new file would lose
+//! what the old one was (another hard link to it, an owner or extended attributes the new file
+//! cannot get).
 
 use std::borrow::Cow;
 use std::fs::{self, File, Metadata, OpenOptions};
@@ -17,6 +19,8 @@ mod create;
 mod unix;
 #[cfg(unix)]
 use unix::{adopt_metadata, link_count, sync_dir, write_access};
+#[cfg(windows)]
+mod windows;
 
 #[cfg(test)]
 pub(super) mod tests;
@@ -84,6 +88,10 @@ pub fn atomic_write_with(
 /// content is copied into the existing file instead, which keeps all of that (not atomic). A
 /// read-only file replaced with [`ReadOnlyPolicy::Overwrite`] cannot be written in place, so
 /// its other hard links keep the old content.
+///
+/// On Windows the file is replaced with `ReplaceFile`, which carries its own access list, named
+/// streams, and creation time over to the new file. Should that stop halfway, the old file is
+/// moved back, so a failed save never loses it.
 ///
 /// A symlink is written through: its target is replaced and the link itself stays a link. A new
 /// file gets the default permissions.
@@ -334,7 +342,7 @@ impl<'a> SaveTarget<'a> {
             let meta = &existing.metadata;
             Commit::plan(
                 existing.writable && meta.is_file(),
-                link_count(meta),
+                link_count(path, meta),
                 || adopt_metadata(&temp, path, meta),
             )
         });
@@ -372,9 +380,10 @@ fn replace(temp_path: &Path, path: &Path, _existing: Option<&Existing>) -> io::R
     fs::rename(temp_path, path)
 }
 
-/// Renames the temporary file over the target. Windows refuses to rename over a read-only file,
-/// so its read-only attribute is cleared first (the new file already carries it) and put back
-/// when the rename fails.
+/// Replaces the target with the temporary file (`ReplaceFile` on Windows, see
+/// [`windows::replace_keeping_metadata`]). Windows refuses to replace a read-only file, so the
+/// read-only attribute is cleared on both files first and set on the saved file afterwards; it is
+/// put back on the old file when the replacement fails.
 #[cfg(not(unix))]
 fn replace(temp_path: &Path, path: &Path, existing: Option<&Existing>) -> io::Result<()> {
     let old = existing
@@ -387,13 +396,49 @@ fn replace(temp_path: &Path, path: &Path, existing: Option<&Existing>) -> io::Re
             reason = "built only on Windows, where this clears just the read-only attribute"
         )]
         writable.set_readonly(false);
+        fs::set_permissions(temp_path, writable.clone())?;
         fs::set_permissions(path, writable)?;
     }
-    let result = fs::rename(temp_path, path);
-    if let (Err(_), Some(old)) = (&result, old) {
-        let _ = fs::set_permissions(path, old);
+    let result = replace_existing(temp_path, path, existing.is_some());
+    match old {
+        // The saved file after success, the old one after a failure.
+        Some(old) => read_only_again(result, fs::set_permissions(path, old)),
+        None => result,
     }
-    result
+}
+
+/// The outcome of a read-only save once the attribute was set again: a saved file that stays
+/// writable is reported instead of passing as a clean save. A failed save keeps its own error.
+#[cfg(not(unix))]
+fn read_only_again(saved: io::Result<()>, restored: io::Result<()>) -> io::Result<()> {
+    saved?;
+    restored.map_err(|err| {
+        io::Error::new(
+            err.kind(),
+            format!(
+                "the file was saved, but its read-only attribute could not be set again: {err}"
+            ),
+        )
+    })
+}
+
+/// Puts the temporary file in place of `path`: an existing file is replaced keeping its
+/// metadata, a new name is a rename.
+#[cfg(windows)]
+fn replace_existing(temp_path: &Path, path: &Path, existing: bool) -> io::Result<()> {
+    if !existing {
+        return fs::rename(temp_path, path);
+    }
+    let dir = parent_dir(path);
+    windows::replace_keeping_metadata(temp_path, path, |attempt| {
+        dir.join(format!("{}-old", temp_file_name(attempt)))
+    })
+}
+
+/// Renames the temporary file into place.
+#[cfg(not(any(unix, windows)))]
+fn replace_existing(temp_path: &Path, path: &Path, _existing: bool) -> io::Result<()> {
+    fs::rename(temp_path, path)
 }
 
 /// Flushes the directory entry changes of `dir` (a rename into it) to disk.
@@ -423,13 +468,33 @@ fn write_access(_path: &Path, meta: &Metadata) -> WriteAccess {
     }
 }
 
+/// The number of hard links to the file at `path`, or 1 when Windows does not say. The handle
+/// asks only for its attributes, which works even while another program holds the file open
+/// without sharing it.
+#[cfg(windows)]
+fn link_count(path: &Path, _meta: &Metadata) -> u64 {
+    use std::os::windows::fs::OpenOptionsExt as _;
+    /// `FILE_READ_ATTRIBUTES`.
+    const READ_ATTRIBUTES: u32 = 0x80;
+    /// `FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE`.
+    const SHARE_ALL: u32 = 0x7;
+    OpenOptions::new()
+        .access_mode(READ_ATTRIBUTES)
+        .share_mode(SHARE_ALL)
+        .open(path)
+        .and_then(|file| winapi_util::file::information(&file))
+        .map_or(1, |info| info.number_of_links())
+}
+
 /// The number of hard links to a file (always 1 where the platform does not say).
-#[cfg(not(unix))]
-const fn link_count(_meta: &Metadata) -> u64 {
+#[cfg(not(any(unix, windows)))]
+const fn link_count(_path: &Path, _meta: &Metadata) -> u64 {
     1
 }
 
-/// Gives the temporary file the permissions of the file it replaces.
+/// Gives the temporary file the permissions (on Windows: the read-only attribute) of the file it
+/// replaces. The old file's own access list, named streams, and creation time move over when it
+/// is replaced (`ReplaceFile`, see [`replace`]).
 #[cfg(not(unix))]
 fn adopt_metadata(temp: &File, _original: &Path, meta: &Metadata) -> bool {
     temp.set_permissions(meta.permissions()).is_ok()

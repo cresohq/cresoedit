@@ -31,6 +31,8 @@ xattr.workspace = true
 getrandom.workspace = true
 interprocess = { version = "2.4", default-features = false }
 widestring = "1"
+winapi-util = "0.1"
+winsafe = { version = "0.0.29", default-features = false, features = ["advapi", "kernel", "user"] }
 
 [dev-dependencies]
 proptest.workspace = true

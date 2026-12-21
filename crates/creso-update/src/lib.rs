@@ -1,16 +1,21 @@
-//! In-app updates for the Linux packages of CresoEdit: looks up the latest GitHub release,
-//! downloads the package that matches the installation, verifies its checksum and puts it in
-//! place. No UI; every function that touches the network or the disk blocks and belongs on a
-//! background thread.
+//! In-app updates for the Linux packages of CresoEdit and the Windows setup program: looks up the
+//! latest GitHub release, downloads the package that matches the installation, verifies its
+//! checksum (and on Windows its signature against a pinned key) and puts it in place. No UI;
+//! every function that touches the network or the disk blocks and belongs on a background
+//! thread.
 //!
-//! macOS updates go through Sparkle and do not use this crate.
+//! macOS updates go through Sparkle and do not use this crate. Windows updates stay off until
+//! [`WINDOWS_RELEASE_KEY`] names the release key.
 
 mod apply;
 mod checksum;
 mod download;
 mod install;
+mod rehearsal;
 mod release;
 mod schedule;
+mod setup;
+mod signature;
 mod verify;
 
 use std::path::PathBuf;
@@ -22,6 +27,10 @@ pub use release::{
 };
 pub use schedule::{CHECK_INTERVAL_SECONDS, read_last_check, seconds_until_due, write_last_check};
 pub use semver::Version;
+pub use setup::{SETUP_RESULT_FILE, SetupResult, clean_staged, start_setup, take_setup_result};
+pub use signature::{
+    SIGNATURE_SUFFIX, WINDOWS_RELEASE_KEY, trusted_comment, verify_file, windows_updates_enabled,
+};
 
 /// Why an update could not be found or installed.
 #[derive(Debug, thiserror::Error)]
@@ -38,6 +47,9 @@ pub enum UpdateError {
     /// The downloaded package is not the one the release lists.
     #[error("The download does not match its checksum. Nothing was installed.")]
     ChecksumMismatch,
+    /// The download is not signed with the pinned release key for this file.
+    #[error("The download is not signed by CresoEdit ({0}). Nothing was installed.")]
+    Signature(String),
     /// The download is larger or smaller than the release says.
     #[error("The download is incomplete. Nothing was installed.")]
     SizeMismatch,

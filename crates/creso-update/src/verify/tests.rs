@@ -11,6 +11,8 @@ use super::*;
 use crate::checksum::Hasher;
 use crate::release::Asset;
 
+mod signed;
+
 type TestResult = Result<(), Box<dyn Error>>;
 
 const NAME: &str = "cresoedit-2.3.0-linux-x86_64.tar.gz";
@@ -83,6 +85,7 @@ fn package(base: &str, size: u64) -> Package {
             size,
         },
         checksum_url: format!("{base}/package.sha256"),
+        signature_url: None,
     }
 }
 
@@ -105,7 +108,7 @@ fn run(
     let (base, _server) = serve(routes, 2)?;
     let dir = tempfile::tempdir()?;
     let dest = dir.path().join(NAME);
-    let result = fetch_verified_with(&agent(), &package(&base, announced), &dest);
+    let result = fetch_verified_with(&agent(), &package(&base, announced), &dest, None);
     let kept = std::fs::read(&dest).ok();
     Ok((result, kept))
 }

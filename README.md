@@ -297,6 +297,9 @@ Desktops bind many Super shortcuts themselves (KDE Plasma: `Super+I` System Sett
 
 CresoEdit looks for a new release once a day (turn it off under **Settings → Application → Updates**); check manually with **Check for Updates…** in the window menu. An AppImage or `.tar.gz` install downloads the update, verifies its checksum, replaces itself, and offers a restart. A `.deb` install downloads the new package for the system's installer.
 
+### Windows
+
+Windows is in preview: releases do not include Windows packages yet. A local Windows x64 build (a portable ZIP, or a per-user setup that asks before adding Explorer and `PATH` entries) is unsigned and has no in-app updates. The [Windows port notes](docs/windows-port.md) describe it, together with what has been verified and what still needs testing on real hardware.
 
 ## Keyboard shortcuts
 
