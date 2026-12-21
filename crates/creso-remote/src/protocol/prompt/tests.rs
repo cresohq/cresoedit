@@ -21,6 +21,7 @@ fn request(prompt: &str, images: Vec<AttachedImage>) -> SendPromptRequest {
     SendPromptRequest {
         prompt: prompt.to_owned(),
         images,
+        request_id: None,
     }
 }
 

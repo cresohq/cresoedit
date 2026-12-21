@@ -6,6 +6,12 @@ bullets on what users will notice most, above the detailed entries (after an
 optional note from the maintainer). The GitHub release notes and the release
 announcement start with these bullets.
 
+## Unreleased
+
+### Changes
+
+- The Remote Companion no longer sends a message twice on a weak connection or when iPhone dictation writes the message back into the field after **Send**. A message whose answer got lost is retried and still arrives only once, and sending almost the same message to a chat again within two minutes first asks **Send again?**.
+
 ## 3.7.0
 
 ### Highlights

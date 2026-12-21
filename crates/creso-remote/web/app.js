@@ -35,6 +35,13 @@ import { runRestore } from "/restore.js";
 import { buildThemePicker } from "/theme_picker.js";
 import { MESSAGE_TIMES_KEY, formatMessageTime, messageTimesEnabled } from "/message_time.js";
 import { attachPlanToolbar } from "/schedule.js";
+import {
+  isLikelyRepeat,
+  isRefillOfSent,
+  isUnanswered,
+  newRequestId,
+  sendWithRetry,
+} from "/send_guard.js";
 import { appendContextChips, attachImagePicker, imagesPayload, sendBlockedReason } from "/images.js";
 
 const systemColorQuery = window.matchMedia("(prefers-color-scheme: light)");
@@ -59,6 +66,7 @@ const state = {
   gitRefreshing: false,
   openChat: null, // { workspaceId, chatId, detail }
   draftByChat: new Map(),
+  lastSentByChat: new Map(), // chatId -> { text, at } of the last message sent from the composer
   expandedDetails: new Set(),
   chatAutoScroll: true,
   lastChatScrollTop: 0,
@@ -2354,8 +2362,20 @@ function buildComposer(workspaceId, chatId, detail) {
     textarea.style.height = "auto";
     textarea.style.height = `${Math.min(textarea.scrollHeight, 140)}px`;
   };
+  // Set when Send empties the field, cleared by the next input: only then can a whole text
+  // appearing at once be dictation writing back what was just sent.
+  let clearedBySend = false;
   textarea.addEventListener("input", () => {
-    state.draftByChat.set(chatId, textarea.value);
+    // iOS dictation writes its final transcript back after Send cleared the field: drop it.
+    if (
+      clearedBySend &&
+      isRefillOfSent(state.lastSentByChat.get(chatId), textarea.value, Date.now())
+    ) {
+      textarea.value = "";
+    }
+    clearedBySend = false;
+    if (textarea.value) state.draftByChat.set(chatId, textarea.value);
+    else state.draftByChat.delete(chatId);
     resize();
   });
   textarea.addEventListener("keydown", (e) => {
@@ -2391,24 +2411,70 @@ function buildComposer(workspaceId, chatId, detail) {
     const blocked = sendBlockedReason(planning, sendAtSecs, attached.length, images.supported());
     if (blocked) return showToast(blocked, "error");
     textarea.value = "";
+    clearedBySend = true;
     state.draftByChat.delete(chatId);
-    state.chatAutoScroll = !planning;
     resize();
     images.clear();
-    try {
+    const deliver = async () => {
+      state.chatAutoScroll = !planning;
+      if (!planning) state.lastSentByChat.set(chatId, { text: prompt, at: Date.now() });
       if (planning) {
         await api.schedulePrompt(workspaceId, chatId, prompt, sendAtSecs);
         plan.close();
         showToast(`Planned for ${formatScheduledSendAt(sendAtSecs)}`, "turn_completed");
       } else {
-        await api.sendPrompt(workspaceId, chatId, prompt, imagesPayload(attached));
+        const requestId = newRequestId();
+        const payload = imagesPayload(attached);
+        await sendWithRetry(() => api.sendPrompt(workspaceId, chatId, prompt, payload, requestId));
       }
-    } catch (err) {
-      state.draftByChat.set(chatId, prompt);
-      textarea.value = prompt;
-      resize();
+    };
+    const restore = (err) => {
+      clearedBySend = false;
+      if (!textarea.value) {
+        state.draftByChat.set(chatId, prompt);
+        textarea.value = prompt;
+        resize();
+      }
       images.restore(attached);
-      showToast(err.message, "error");
+      if (!err) return;
+      const unanswered = isUnanswered(err);
+      // Refused for sure: sending it again is no repeat. Unanswered: it may have arrived.
+      if (!unanswered && state.lastSentByChat.get(chatId)?.text === prompt) {
+        state.lastSentByChat.delete(chatId);
+      }
+      showToast(
+        unanswered ? "No answer from CresoEdit. Check the chat before you send it again." : err.message,
+        "error",
+      );
+    };
+    if (!planning && isLikelyRepeat(state.lastSentByChat.get(chatId), prompt, Date.now())) {
+      // Keep the message in the field until it is confirmed: Cancel simply leaves it there.
+      restore(null);
+      openConfirmSheet({
+        title: "Send again?",
+        message: "You sent almost the same message to this chat a moment ago.",
+        confirmLabel: "Send again",
+        onConfirm: async () => {
+          if (textarea.value.trim() === prompt) {
+            textarea.value = "";
+            clearedBySend = true;
+            state.draftByChat.delete(chatId);
+            resize();
+            images.clear();
+          }
+          try {
+            await deliver();
+          } catch (err) {
+            restore(err);
+          }
+        },
+      });
+      return;
+    }
+    try {
+      await deliver();
+    } catch (err) {
+      restore(err);
     }
   });
 

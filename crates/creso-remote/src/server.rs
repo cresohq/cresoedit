@@ -6,6 +6,7 @@ mod chat_switch;
 mod new_chat;
 mod origin;
 mod prompt;
+mod prompt_dedup;
 mod queue;
 mod routines;
 mod schedule;
@@ -81,6 +82,8 @@ struct AppRouterState {
     public_origin: Option<String>,
     /// Flips to `true` when the server begins shutting down so in-flight host waits can abort.
     shutdown: watch::Receiver<bool>,
+    /// Request IDs of recent prompts, so a retried prompt reaches the chat once.
+    sent_prompts: Arc<prompt_dedup::SentPrompts>,
 }
 
 impl AppRouterState {
@@ -269,6 +272,7 @@ fn run_server_thread(
             public_url_is_https,
             public_origin: config.public_url.as_deref().and_then(normalize_origin),
             shutdown: shutdown_rx.clone(),
+            sent_prompts: Arc::default(),
         });
 
         let mut serve_shutdown = shutdown_rx.clone();

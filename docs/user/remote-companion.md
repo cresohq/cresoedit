@@ -10,6 +10,7 @@ The Remote Companion lets you follow and answer your agent chats from your phone
 - Start new chats (provider, account, model), switch model, reasoning effort, or mode, and archive or restore chats.
 - Switch an existing chat to another provider or account with the two controls below the chat title, for example when an account hit its usage limit. The chat keeps its messages; after a provider switch your next message includes recent chat history. Claude Code chats can also switch between the account sign-in and the stored API key there. Like on the desktop, switching waits until the current turn finishes and no approval is pending; the phone says why when it cannot switch yet.
 - Plan a message for later with **Plan for later** above the keyboard.
+- Send safely on a weak connection: when the phone gets no answer, it retries the message, and CresoEdit takes it only once. If it still gets no answer, the message goes back into the field with a note to check the chat first. Sending almost the same message to a chat again within two minutes (for example when dictation wrote it back into the field) asks **Send again?** first.
 - See the Git branch, ahead/behind counts, and uncommitted files of each project.
 - Start, pause, and stop Creso Pilot in its **Pilot** tab, and see the queue, results, and manual tests.
 - See each project's **Routines** with their next run and last result.
