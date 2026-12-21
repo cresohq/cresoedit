@@ -568,7 +568,7 @@ const PROPOSE_DESCRIPTION: &str = concat!(
     "Propose changes to CresoEdit's own setup. CresoEdit shows all of them in one dialog; ",
     "the user checks which to apply. Returns per change: applied, rejected, failed, or invalid (with the reason). ",
     "Change objects by `type`: ",
-    "setting {key (dotted config.toml key from get_settings), value}; ",
+    "setting {key, value}: key is the config.toml key as named inside a get_settings section (`font_size`, `soft_wrap`; not `font.font_size`), dotted only for nested values (`terminal.font_size`); ",
     "keybinding {preset: \"default\"|\"emacs\"} or {action (shortcut id), keys: [\"cmd-shift-p\"] (empty list unbinds)} or {action, reset: true}; ",
     "extension {id, action: install|uninstall|enable|disable} (official catalog only) or {id, action: \"setting\", key, value (null resets)}; ",
     "snippet {action: create|change|delete, language, name, prefix, body, description}; ",
@@ -586,7 +586,7 @@ pub fn readonly_tool_definitions(sections: &[&str], readonly: &Value) -> Vec<Val
         json!({
             "name": TOOL_GET_SETTINGS,
             "description": format!(
-                "Read CresoEdit's current settings (config.toml keys and values) by section, or single dotted keys. Sections: {}; plus keybindings, skills, extensions, agent_profiles, tasks, routines, pilot, snippets. Security-sensitive settings are left out.",
+                "Read CresoEdit's current settings (config.toml keys and values) by section, or single dotted keys. Sections: {}; plus keybindings, skills, extensions, agent_profiles, tasks, routines, pilot, snippets. Settings come grouped as {{section: {{key: value}}}}; the key inside the section is the setting key to propose (`font_size`, not `font.font_size`). Security-sensitive settings are left out.",
                 sections.join(", ")
             ),
             "inputSchema": {

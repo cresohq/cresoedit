@@ -123,6 +123,26 @@ fn settings_are_checked_against_the_config_and_themes() -> TestResult {
 }
 
 #[test]
+fn section_prefixed_settings_show_under_the_bare_key() -> TestResult {
+    let ctx = ctx();
+    let change = validate(&setting("font.font_size", json!(16)), &ctx)?;
+    assert_eq!(change.title, "font_size");
+    assert_eq!(change.old.as_deref(), Some("14.0"));
+    assert!(matches!(
+        &change.edit,
+        Edit::Config(ConfigEdit::Setting { key, .. }) if key == "font_size"
+    ));
+    assert_eq!(
+        validate(&setting("editor.soft_wrap", json!(true)), &ctx)?.title,
+        "soft_wrap"
+    );
+    assert!(validate(&setting("agents.agent_setup_changes", json!(true)), &ctx).is_err());
+    assert!(validate(&setting("appearance.theme_id", json!("neon")), &ctx).is_err());
+    assert!(validate(&setting("editor.appearance.theme_id", json!("neon")), &ctx).is_err());
+    Ok(())
+}
+
+#[test]
 fn keybindings_need_a_known_action_and_valid_keys() {
     let ctx = ctx();
     let bind = |action: &str, keys: Option<Vec<&str>>| ChangeRequest::Keybinding {
