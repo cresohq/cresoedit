@@ -53,6 +53,7 @@ macro_rules! user_topic {
 pub const SOURCES: &[DocSource] = &[
     user_topic!("getting-started"),
     user_topic!("settings"),
+    user_topic!("themes"),
     user_topic!("keyboard-shortcuts"),
     user_topic!("agents"),
     user_topic!("creso-pilot"),

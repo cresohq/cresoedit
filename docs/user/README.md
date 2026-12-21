@@ -6,6 +6,7 @@ How to use CresoEdit, written for users. Agents in CresoEdit chats read these fi
 |---|---|
 | [getting-started](getting-started.md) | Install, first start, opening projects, the window, Quick Open, editing, where files are kept |
 | [settings](settings.md) | Every setting with its Settings page, `config.toml` key, and default |
+| [themes](themes.md) | Creating your own color theme: the theme JSON format, editor and syntax colors, defaults |
 | [keyboard-shortcuts](keyboard-shortcuts.md) | Changing shortcuts, shortcut styles, keymap presets, every default key |
 | [agents](agents.md) | Agent dock and AI workspace, providers and accounts, approvals, changed files, delegation, MCP servers |
 | [creso-pilot](creso-pilot.md) | Turning `agent:ready` issues into pull requests |
@@ -22,4 +23,4 @@ How to use CresoEdit, written for users. Agents in CresoEdit chats read these fi
 
 - A change users notice (a new or changed setting, shortcut, or feature, or a removed one) updates these files in the same change (`AGENTS.md` §5).
 - Tests fail when a `config.toml` key has no row (with its default) in `settings.md`, or when the generated shortcut tables in `keyboard-shortcuts.md` differ from the app's defaults. Regenerate the tables with `CRESO_UPDATE_DOCS=1 cargo test -p creso-ui-shared shortcut_docs`.
-- A new file here also needs an entry in `TOPICS` in `crates/creso-agents/src/creso_mcp/docs.rs`.
+- A new file here also needs an entry in `SOURCES` in `crates/creso-agents/src/creso_mcp/docs/sources.rs`.

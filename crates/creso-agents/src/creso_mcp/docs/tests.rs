@@ -195,6 +195,23 @@ fn search_finds_real_documentation() {
 }
 
 #[test]
+fn search_finds_the_theme_format() {
+    for query in [
+        "create a theme",
+        "theme format",
+        "syntax colors",
+        "editor background color theme",
+    ] {
+        let hits = search(query, DEFAULT_SEARCH_RESULTS);
+        assert_eq!(
+            hits.first().map(|hit| hit.topic),
+            Some("themes"),
+            "{query}: {hits:?}"
+        );
+    }
+}
+
+#[test]
 fn search_tool_validates_and_limits() {
     assert!(err_text(call_tool(TOOL_SEARCH_DOCS, &json!({}))).contains("query"));
     assert!(err_text(call_tool(TOOL_SEARCH_DOCS, &json!({ "query": "  " }))).contains("query"));

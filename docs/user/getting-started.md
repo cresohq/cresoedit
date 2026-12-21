@@ -51,7 +51,7 @@ The first-run setup asks for your default coding agent (and installs missing age
 
 ## Themes and look
 
-19 built-in themes. Preview and pick one with `⌘⇧K`; switch between your light and dark theme with `⌘⇧T`. Put your own theme JSON in **Settings → Appearance → Open themes folder**; CresoEdit picks up changes to that folder. Zoom the whole window with `⌘+`, `⌘-`, and `⌘0`.
+19 built-in themes. Preview and pick one with `⌘⇧K`; switch between your light and dark theme with `⌘⇧T`. Put your own theme JSON in **Settings → Appearance → Open themes folder**; CresoEdit picks up changes to that folder. The file format, including editor and syntax colors, is in the `themes` topic. Zoom the whole window with `⌘+`, `⌘-`, and `⌘0`.
 
 ## Where CresoEdit keeps its files
 

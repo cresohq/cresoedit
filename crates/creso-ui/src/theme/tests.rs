@@ -165,3 +165,145 @@ fn every_builtin_is_a_color_only_scheme() -> Result<(), serde_json::Error> {
     assert_eq!(entries.len(), BUILTIN_THEMES.len());
     Ok(())
 }
+
+const THEME_DOC: &str = include_str!("../../../../docs/user/themes.md");
+
+fn dark_catalog() -> ThemeCatalog {
+    let base = Scheme {
+        config: Rc::default(),
+        category: DEFAULT_DARK.category,
+        swatches: [Hsla::default(); 4],
+        accent: None,
+        ansi: DEFAULT_DARK.ansi,
+    };
+    ThemeCatalog {
+        builtin: BTreeMap::from([(DEFAULT_DARK.id.into(), base)]),
+        custom: BTreeMap::new(),
+        packaged: BTreeMap::new(),
+        packaged_key: Vec::new(),
+    }
+}
+
+/// The JSON block under `## Example` in the user docs on themes.
+fn documented_example() -> Option<&'static str> {
+    let example = THEME_DOC.split_once("\n## Example\n")?.1;
+    let block = example.split_once("```json\n")?.1;
+    Some(block.split_once("\n```")?.0)
+}
+
+#[test]
+fn documented_example_theme_loads_with_its_editor_and_syntax_colors()
+-> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
+    let example = documented_example().ok_or("docs/user/themes.md has no JSON example")?;
+    fs::write(dir.path().join("pulse-neon.json"), example)?;
+    let mut catalog = dark_catalog();
+    catalog.replace_custom(read_themes(dir.path())?);
+
+    let scheme = catalog
+        .get("pulse-neon")
+        .ok_or("example theme was not loaded")?;
+    assert_eq!(scheme.config.name.as_ref(), "Pulse Neon");
+    assert!(scheme.config.mode.is_dark());
+    assert_eq!(scheme.accent, Some(rgb(0x00ff_3ea5).into()));
+    assert_ne!(scheme.ansi, DEFAULT_DARK.ansi);
+    let highlight = scheme.config.highlight.as_ref().ok_or("no highlight")?;
+    assert_eq!(
+        highlight.editor_background,
+        Some(rgb(0x000b_0912).into()),
+        "the example sets the editor background"
+    );
+    assert!(highlight.syntax.style("keyword").is_some());
+    assert!(highlight.syntax.style("string.escape").is_some());
+    Ok(())
+}
+
+#[test]
+fn documented_syntax_token_names_match_the_theme_format() -> Result<(), Box<dyn std::error::Error>>
+{
+    let line = THEME_DOC
+        .lines()
+        .find_map(|line| line.strip_prefix("Token names: "))
+        .ok_or("docs/user/themes.md lists no token names")?;
+    let documented: Vec<&str> = line
+        .trim_end_matches('.')
+        .split(", ")
+        .map(|name| name.trim_matches('`'))
+        .collect();
+    let syntax: serde_json::Map<String, serde_json::Value> = documented
+        .iter()
+        .map(|name| {
+            (
+                (*name).to_owned(),
+                serde_json::json!({ "color": "#123456" }),
+            )
+        })
+        .collect();
+    let set: CustomThemeSet = serde_json::from_value(serde_json::json!({
+        "themes": [{ "name": "Tokens", "mode": "dark", "highlight": { "syntax": syntax } }]
+    }))?;
+    let highlight = set
+        .themes
+        .into_iter()
+        .next()
+        .and_then(|theme| theme.config.highlight)
+        .ok_or("no highlight")?;
+    // Serializing back names every token field the format has.
+    let known = serde_json::to_value(&highlight.syntax)?;
+    let mut known: Vec<&str> = known
+        .as_object()
+        .ok_or("syntax is not an object")?
+        .keys()
+        .map(String::as_str)
+        .collect();
+    known.sort_unstable();
+    let mut documented = documented;
+    documented.sort_unstable();
+    assert_eq!(documented, known);
+    Ok(())
+}
+
+#[test]
+fn malformed_highlight_skips_the_whole_file() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
+    fs::write(
+        dir.path().join("broken.json"),
+        r##"{"themes":[{"name":"Broken","mode":"dark","colors":{"background":"#000000"},
+            "highlight":{"editor.background":"not a color","syntax":{}}}]}"##,
+    )?;
+    fs::write(
+        dir.path().join("no-syntax.json"),
+        r##"{"themes":[{"name":"No syntax","mode":"dark","colors":{"background":"#000000"},
+            "highlight":{"editor.background":"#000000"}}]}"##,
+    )?;
+    let mut catalog = dark_catalog();
+    catalog.replace_custom(read_themes(dir.path())?);
+    assert!(catalog.get("broken").is_none());
+    assert!(catalog.get("no-syntax").is_none());
+    Ok(())
+}
+
+#[test]
+fn theme_without_highlight_uses_the_default_editor_colors() -> Result<(), Box<dyn std::error::Error>>
+{
+    let one_dark: CustomThemeSet =
+        serde_json::from_str(include_str!("../../themes/creso-one-dark.json"))?;
+    let config = one_dark
+        .themes
+        .into_iter()
+        .next()
+        .map(|theme| theme.config)
+        .ok_or("missing fixture theme")?;
+    let mut catalog = dark_catalog();
+    if let Some(base) = catalog.builtin.get_mut(DEFAULT_DARK.id) {
+        base.config = Rc::new(config);
+    }
+    let set = serde_json::from_str(
+        r##"{"themes":[{"name":"Plain","mode":"dark","colors":{"background":"#050505"}}]}"##,
+    )?;
+    catalog.replace_custom(vec![("plain".into(), set)]);
+    let scheme = catalog.get("plain").ok_or("missing theme")?;
+    let highlight = scheme.config.highlight.as_ref().ok_or("no highlight")?;
+    assert_eq!(highlight.editor_background, Some(rgb(0x0028_2c34).into()));
+    Ok(())
+}
