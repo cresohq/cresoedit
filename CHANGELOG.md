@@ -6,7 +6,14 @@ bullets on what users will notice most, above the detailed entries (after an
 optional note from the maintainer). The GitHub release notes and the release
 announcement start with these bullets.
 
-## Unreleased
+## 3.8.0
+
+### Highlights
+
+- **Dictation got much better.** Local Whisper is more accurate with code terms and mixed German and English, no longer cuts off your last word, stops faster, and drops made-up subtitle lines.
+- New **Large Turbo** Whisper model and your own **Vocabulary** for names and terms under **Settings → Speech**.
+- Write your own color theme: the docs now cover the full theme JSON, and themes can color the status bar and editor tabs.
+- The Remote Companion no longer sends a message twice on a weak connection.
 
 ### Changes
 
