@@ -71,10 +71,13 @@ export const api = {
       `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/providers/${encodeURIComponent(provider)}/models`,
     );
   },
-  sendPrompt(workspaceId, chatId, prompt, images = []) {
+  /** `requestId` makes a repeat of the same send a no-op on the server. */
+  sendPrompt(workspaceId, chatId, prompt, images = [], requestId = null) {
+    const body = images.length > 0 ? { prompt, images } : { prompt };
+    if (requestId) body.request_id = requestId;
     return requestJson(
       `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/chats/${encodeURIComponent(chatId)}/prompt`,
-      { method: "POST", body: images.length > 0 ? { prompt, images } : { prompt } },
+      { method: "POST", body },
     );
   },
   sendQueuedPromptNow(workspaceId, chatId, promptId) {
@@ -159,6 +162,18 @@ export const api = {
     return requestJson(
       `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/chats/${encodeURIComponent(chatId)}/config`,
       { method: "POST", body: { option_id: optionId, value } },
+    );
+  },
+  switchChatAccount(workspaceId, chatId, body) {
+    return requestJson(
+      `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/chats/${encodeURIComponent(chatId)}/account`,
+      { method: "POST", body },
+    );
+  },
+  switchChatProvider(workspaceId, chatId, provider) {
+    return requestJson(
+      `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/chats/${encodeURIComponent(chatId)}/provider`,
+      { method: "POST", body: { provider } },
     );
   },
   restoreChat(workspaceId, chatId) {

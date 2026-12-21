@@ -284,13 +284,14 @@ fn launch_spec_adds_the_environment_and_the_model() {
         approval_mode: crate::ApprovalMode::Ask,
         codex_network_access: true,
         oneshot_text: false,
-        unattended: false,
+        access: crate::SessionAccess::Interactive,
         extra_env: vec![
             (String::from("ANTHROPIC_MODEL"), String::from("opus")),
             (String::from("CARGO_TARGET_DIR"), String::from("/t")),
         ],
         restore_cwd: None,
         mcp_servers: Vec::new(),
+        system_instructions: None,
     };
     let patched = chat(ProviderId::Claude).launch_spec(&spec);
     assert_eq!(patched.initial_model.as_deref(), Some("qwen3:4b"));
@@ -384,10 +385,11 @@ fn an_unreachable_server_ends_the_chat_with_a_clear_error() -> Result<(), Box<dy
         approval_mode: crate::ApprovalMode::Ask,
         codex_network_access: true,
         oneshot_text: false,
-        unattended: false,
+        access: crate::SessionAccess::Interactive,
         extra_env: Vec::new(),
         restore_cwd: None,
         mcp_servers: Vec::new(),
+        system_instructions: None,
     };
     let (tx, rx) = async_channel::unbounded();
     assert!(super::prepare_or_report(4, &spec, &tx).is_err());
@@ -451,10 +453,11 @@ fn ssh_projects_cannot_use_the_ollama_account() {
         approval_mode: crate::ApprovalMode::Ask,
         codex_network_access: true,
         oneshot_text: false,
-        unattended: false,
+        access: crate::SessionAccess::Interactive,
         extra_env: Vec::new(),
         restore_cwd: None,
         mcp_servers: Vec::new(),
+        system_instructions: None,
     };
     let err = super::session::prepare_chat(&spec)
         .err()

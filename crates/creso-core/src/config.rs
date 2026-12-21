@@ -22,6 +22,7 @@ mod keybindings;
 mod persistence;
 mod prompts;
 mod recovery;
+mod speech_vocabulary;
 mod terminal;
 mod todo_markers;
 mod types;
@@ -40,14 +41,11 @@ pub use types::{
 };
 
 use crate::{
-    LanguageId,
     app_icon::AppIconChoice,
     icon_pack::FolderIconStyle,
     theme::{DARK_DEFAULT, LIGHT_DEFAULT},
 };
-use extension_lists::{
-    default_soft_wrap_extensions, normalize_extension_list, normalize_single_extension,
-};
+use extension_lists::{default_soft_wrap_extensions, normalize_extension_list};
 
 /// Default configuration filename inside the CresoEdit config directory.
 const CONFIG_FILE_NAME: &str = "config.toml";
@@ -247,6 +245,9 @@ pub struct AppConfig {
     /// Whether agent chats may propose CresoEdit settings and setup changes for the user to
     /// confirm (`propose_changes` of the built-in MCP server). Off by default.
     pub agent_setup_changes: bool,
+    /// Whether agent chats may also propose new MCP servers (`propose_changes` with an
+    /// `mcp_server` change). Needs `agent_setup_changes`. Off by default.
+    pub agent_setup_mcp_servers: bool,
     /// Whether typing `@` in the agent composer opens a menu of project files and folders.
     pub agent_file_mentions: bool,
     /// Whether agent chat messages show the time they were sent next to the author.
@@ -291,10 +292,12 @@ pub struct AppConfig {
     pub status_bar: StatusBarItems,
     /// Dictation backend: OS recognizer or local Whisper.
     pub speech_engine: SpeechEngine,
-    /// Installed Whisper model id (`tiny-q5_1`, `base-q5_1`, `small-q5_1`).
+    /// Installed Whisper model id (`tiny-q5_1`, `base-q5_1`, `small-q5_1`, `large-v3-turbo-q5_0`).
     pub speech_model: String,
     /// Last dictation locale (`de-DE`, `en-US`); `None` uses the system language.
     pub speech_locale: Option<String>,
+    /// Names and terms Local Whisper should expect when dictating (`speech_vocabulary`).
+    pub speech_vocabulary: Vec<String>,
     /// Saved Git author profiles (name + email) selectable per repository.
     pub git_profiles: Vec<GitProfile>,
     /// Maps canonical repository roots to a [`GitProfile::id`].
@@ -314,6 +317,8 @@ pub struct AppConfig {
     /// Whether CresoEdit checks for app updates in the background (release builds: shortly after
     /// launch on macOS, at most once a day on Linux).
     pub auto_check_updates: bool,
+    /// Whether each start compares installed catalog extensions with the signed catalog.
+    pub auto_check_extension_updates: bool,
     /// Preferred agent provider id for AI commit messages (`claude`, `codex`, …).
     ///
     /// Empty means auto-pick: the only installed+enabled provider, else the Agents default.
@@ -356,7 +361,7 @@ pub struct AppConfig {
     /// MCP servers the user added under Settings → MCP Servers.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub user_mcp_servers: Vec<crate::user_mcp::UserMcpServer>,
-    /// Delegation of subtasks to other agents (Settings → Agents → Delegation).
+    /// Delegation of subtasks to other agents (Settings → Delegation).
     pub agent_delegation: crate::agent_delegation::AgentDelegationSettings,
     /// Older key for hidden GitHub Stars badges; read once and moved into
     /// `extension_status_hidden` by [`Self::migrate_legacy_values`].
@@ -426,6 +431,7 @@ impl Default for AppConfig {
             routines_enabled: true,
             cresoedit_mcp_server: true,
             agent_setup_changes: false,
+            agent_setup_mcp_servers: false,
             agent_file_mentions: true,
             agent_message_times: true,
             github_post_agent_reviews: true,
@@ -449,6 +455,7 @@ impl Default for AppConfig {
             speech_engine: SpeechEngine::default(),
             speech_model: String::from("base-q5_1"),
             speech_locale: None,
+            speech_vocabulary: Vec::new(),
             git_profiles: Vec::new(),
             git_profile_bindings: BTreeMap::new(),
             git_panel_workspaces: BTreeMap::new(),
@@ -456,6 +463,7 @@ impl Default for AppConfig {
             local_history: crate::LocalHistorySettings::default(),
             file_display: FileDisplay::Path,
             auto_check_updates: true,
+            auto_check_extension_updates: true,
             commit_message_agent: String::new(),
             inline_edit_agent: String::new(),
             inline_edit_model: String::new(),
@@ -515,56 +523,10 @@ impl AppConfig {
         self.soft_wrap_extensions = normalize_extension_list(&self.soft_wrap_extensions);
         self.color_picker_extensions = normalize_extension_list(&self.color_picker_extensions);
         self.todo_markers = todo_markers::normalize(&self.todo_markers);
+        self.speech_vocabulary = speech_vocabulary::normalize(&self.speech_vocabulary);
         self.remote.sanitize();
         self.local_history.clamp_values();
         self.agent_delegation.sanitize();
-    }
-
-    /// Returns whether soft wrap should be enabled for a document with the given `path` and
-    /// `language`, accounting for both the global `soft_wrap` toggle and per-extension exceptions.
-    pub fn effective_soft_wrap(&self, path: Option<&Path>, language: LanguageId) -> bool {
-        if self.soft_wrap {
-            return true;
-        }
-        if let Some(ext) = path
-            .and_then(Path::extension)
-            .and_then(|os| os.to_str())
-            .map(str::to_ascii_lowercase)
-            && self
-                .soft_wrap_extensions
-                .iter()
-                .any(|configured| normalize_single_extension(configured) == ext)
-        {
-            return true;
-        }
-        if path.is_none() && language == LanguageId::Markdown {
-            return self.soft_wrap_extensions.iter().any(|configured| {
-                let norm = normalize_single_extension(configured);
-                norm == "md" || norm == "markdown"
-            });
-        }
-        false
-    }
-
-    /// Returns whether inline color previews and the color picker are allowed for `path`.
-    ///
-    /// When `color_picker_extensions` is empty, all files are allowed. Otherwise only files whose
-    /// extension matches one of the configured entries are enabled.
-    #[must_use]
-    pub fn color_picker_enabled_for_path(&self, path: Option<&Path>) -> bool {
-        if self.color_picker_extensions.is_empty() {
-            return true;
-        }
-        let Some(ext) = path
-            .and_then(Path::extension)
-            .and_then(|os| os.to_str())
-            .map(str::to_ascii_lowercase)
-        else {
-            return false;
-        };
-        self.color_picker_extensions
-            .iter()
-            .any(|configured| normalize_single_extension(configured) == ext)
     }
 
     /// Adjusts `font_size` by `delta` while respecting safe min/max bounds.

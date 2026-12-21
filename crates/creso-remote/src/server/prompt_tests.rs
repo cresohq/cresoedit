@@ -155,3 +155,88 @@ fn invalid_image_prompts_never_reach_the_host() -> Result<(), Box<dyn Error>> {
     handle.stop();
     Ok(())
 }
+
+#[test]
+fn a_retried_prompt_reaches_the_host_once() -> Result<(), Box<dyn Error>> {
+    let dir = tempfile::tempdir()?;
+    let bridge = RemoteBridge::new(dir.path().join("devices.json"), false);
+    seed(&bridge, None)?;
+    let handle = start(&bridge)?;
+    let addr = handle.bound_addr();
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    rt.block_on(async {
+        let (_, token) = pair_device(addr, &bridge, "").await?;
+        let token = Some(token.as_str());
+        let receiver = bridge.command_receiver();
+        let body = r#"{"prompt":"hello","request_id":"req-1"}"#;
+        for _ in 0..2 {
+            let response = http_request(addr, &post("prompt", body, token)).await?;
+            assert!(response.starts_with("HTTP/1.1 202"), "{response}");
+        }
+        let first = receiver.try_recv()?;
+        assert!(
+            matches!(first, RemoteCommand::SendPrompt { ref prompt, .. } if prompt == "hello"),
+            "{first:?}"
+        );
+        assert!(receiver.try_recv().is_err(), "the retry was sent again");
+
+        // A new message with the same text has a new ID and is sent.
+        let next = r#"{"prompt":"hello","request_id":"req-2"}"#;
+        let response = http_request(addr, &post("prompt", next, token)).await?;
+        assert!(response.starts_with("HTTP/1.1 202"), "{response}");
+        assert!(receiver.try_recv().is_ok());
+        Ok::<(), Box<dyn Error>>(())
+    })?;
+    handle.stop();
+    Ok(())
+}
+
+#[test]
+fn a_prompt_the_host_rejected_can_be_retried() -> Result<(), Box<dyn Error>> {
+    let dir = tempfile::tempdir()?;
+    let bridge = RemoteBridge::new(dir.path().join("devices.json"), false);
+    seed(&bridge, None)?;
+    let handle = start(&bridge)?;
+    let addr = handle.bound_addr();
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    rt.block_on(async {
+        let (_, token) = pair_device(addr, &bridge, "").await?;
+        let body = serde_json::json!({
+            "prompt": "",
+            "images": [{ "mime_type": "image/png", "data": PIXEL_PNG }],
+            "request_id": "req-images",
+        })
+        .to_string();
+        for (result, status) in [
+            (Err(SendPromptError::Failed(String::from("offline"))), "409"),
+            (Ok(()), "202"),
+        ] {
+            let receiver = bridge.command_receiver();
+            let host = async {
+                let RemoteCommand::SendPrompt {
+                    reply: Some(reply), ..
+                } = tokio::time::timeout(Duration::from_secs(5), receiver.recv()).await??
+                else {
+                    return Err("Expected a prompt with a reply".into());
+                };
+                reply.respond(result);
+                Ok::<(), Box<dyn Error>>(())
+            };
+            let request = post("prompt", &body, Some(&token));
+            let (response, handled) = tokio::join!(http_request(addr, &request), host);
+            handled?;
+            let response = response?;
+            assert!(
+                response.starts_with(&format!("HTTP/1.1 {status}")),
+                "{response}"
+            );
+        }
+        Ok::<(), Box<dyn Error>>(())
+    })?;
+    handle.stop();
+    Ok(())
+}

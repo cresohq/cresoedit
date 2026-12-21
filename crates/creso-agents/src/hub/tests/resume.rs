@@ -22,13 +22,14 @@ fn connected_after_resume(
         approval_mode: ApprovalMode::Ask,
         codex_network_access: true,
         oneshot_text: false,
-        unattended: false,
+        access: crate::SessionAccess::Interactive,
         extra_env: vec![(
             String::from(crate::quota::DISABLE_QUOTA_PROBE_ENV),
             String::from("1"),
         )],
         restore_cwd: None,
         mcp_servers: Vec::new(),
+        system_instructions: None,
     })?;
     let deadline = Instant::now() + Duration::from_secs(8);
     while Instant::now() < deadline {

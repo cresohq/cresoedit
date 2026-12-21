@@ -5,12 +5,13 @@
 //! [`items`].
 
 mod items;
+pub(crate) mod mcp_server;
 
 pub(crate) use items::describe_routine;
 
 use creso_agents::creso_mcp::setup::{ChangeRequest, ExtensionAction};
 use creso_core::KeymapPreset;
-use creso_core::agent_settings::{change_setting, setting_value, values_match};
+use creso_core::agent_settings::{change_setting, setting_key, setting_value, values_match};
 use creso_extensions::addons::settings::SettingType;
 use serde_json::Value;
 
@@ -36,6 +37,27 @@ pub(crate) fn validate(
         ChangeRequest::Task { .. } => items::task(request, ctx),
         ChangeRequest::Routine { .. } => items::routine(request, ctx),
         ChangeRequest::Pilot { key, value } => items::pilot(key, value, ctx),
+        ChangeRequest::McpServer {
+            key,
+            command,
+            args,
+            env,
+            scope,
+        } => {
+            if let Some(refusal) = &ctx.mcp_refusal {
+                return Err(refusal.clone());
+            }
+            mcp_server::mcp_server(
+                &mcp_server::McpServerRequest {
+                    key,
+                    command,
+                    args,
+                    env,
+                    scope: *scope,
+                },
+                ctx,
+            )
+        }
     }
 }
 
@@ -66,6 +88,8 @@ const fn row(
 }
 
 fn setting(key: &str, value: &Value, ctx: &SetupContext) -> Result<PlannedChange, String> {
+    // Agents often name a key with the section `get_settings` grouped it under.
+    let key = setting_key(key);
     change_setting(&ctx.config, key, value)?;
     if key == "theme_id"
         && let Some(theme) = value.as_str()

@@ -74,6 +74,7 @@ pub(crate) enum SettingsCategory {
     Providers,
     McpServers,
     Agents,
+    Delegation,
     Skills,
     Remote,
     Speech,
@@ -89,6 +90,7 @@ pub(crate) struct SettingsModalState {
     pub(crate) wrap_extensions_input: Entity<InputState>,
     pub(crate) color_picker_extensions_input: Entity<InputState>,
     pub(crate) todo_markers_input: Entity<InputState>,
+    pub(crate) speech_vocabulary_input: Entity<InputState>,
     pub(crate) remote_port_input: Entity<InputState>,
     pub(crate) remote_public_url_input: Entity<InputState>,
     pub(crate) account_code_form: Option<crate::agent_panel::AccountCodeForm>,
@@ -99,6 +101,8 @@ pub(crate) struct SettingsModalState {
     pub(crate) skills: SkillSettings,
     /// Settings → MCP Servers editor.
     pub(crate) mcp_servers: McpServerSettings,
+    /// Created only while editing a custom delegation role.
+    pub(crate) role_editor: Option<delegation::RoleEditor>,
     pub(crate) expanded_providers: std::collections::HashSet<creso_agents::ProviderId>,
     pub(crate) shortcut_lookup: ShortcutLookup,
     pub(crate) search_scope: Option<SettingsCategory>,
@@ -136,6 +140,9 @@ pub(crate) fn page_opened(
             crate::environments::open_settings_page(ws, window, cx);
         }
         SettingsCategory::Files => crate::local_history::measure_usage(ws, cx),
+        SettingsCategory::Delegation => {
+            crate::agent_registry::SharedCliState::ensure_detected(cx);
+        }
         SettingsCategory::Remote => {
             refresh_remote_firewall(ws, false, cx);
             refresh_saved_project_folders(ws, true, cx);
@@ -198,6 +205,9 @@ fn prepare_search(
     }
     if crate::agent_panel::agent_provider_cards_visible(&query) {
         crate::agent_registry::SharedCliState::ensure_all_detected(cx);
+    }
+    if crate::agent_panel::codex_accounts_visible(&query) {
+        creso_ui_agents::reset_credits::ResetCreditStore::refresh_stale(cx);
     }
     if crate::agent_panel::claude_settings_visible(&query) {
         crate::agent_panel::open_api_key_settings(ws, window, cx);
@@ -386,15 +396,15 @@ impl CresoWorkspace {
             SettingsCategory::Agents => section::settings_page([
                 self.render_agent_preferences(query, cx),
                 agent_setup::render_section(self, query, cx),
-                delegation::render_section(self, query, cx),
             ]),
+            SettingsCategory::Delegation => delegation::render_page(self, settings, query, cx),
             SettingsCategory::McpServers => section::settings_page([
                 self.render_builtin_mcp(query, cx),
                 mcp_servers::render_section(self, settings, query, cx),
             ]),
             SettingsCategory::Skills => self.render_settings_skills(settings, query, cx),
             SettingsCategory::Remote => self.render_settings_remote(settings, query, cx),
-            SettingsCategory::Speech => self.render_settings_speech(query, cx),
+            SettingsCategory::Speech => self.render_settings_speech(settings, query, cx),
             SettingsCategory::Extensions => {
                 extensions::render_settings_extensions(self, settings, query, cx)
             }

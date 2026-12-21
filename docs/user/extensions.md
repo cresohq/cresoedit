@@ -8,10 +8,17 @@ Extensions add languages, editors, views, and tools to CresoEdit. Browse, instal
 - Before installing, CresoEdit shows what an extension can do: which programs it starts, whether it uses the network, files besides the opened document, or stored secrets, and which commands, views, and editors it adds.
 - The catalog is signed. Community extensions join it through a reviewed pull request to `cresohq/cresoedit-addons`; CresoEdit's CI builds and signs them.
 - **Install from URL…** installs from a GitHub release (paste the release page or the link of one ZIP). **Install Trusted Native ZIP…** installs a package from your disk, for example one you built. Both ask before installing.
-- **··· → Check for Updates** looks for newer versions. Installing, disabling, or removing an extension takes effect in every open window.
+- **··· → Check for Updates** looks for newer versions of an extension installed from a GitHub release. Installing, disabling, or removing an extension takes effect in every open window.
 - Removing an extension asks first and also deletes its settings.
 
 Native extensions run with your user's permissions. Only install extensions you trust.
+
+## Updating
+
+- On each start, CresoEdit checks the online catalog once for newer versions of your installed extensions. When there are any, a toast in the bottom-right corner (in one window) says "1 extension update available" or "N extension updates available" and names them. **Update all** installs them, **Show** opens the Extensions sidebar, and **Later** (or ×) hides the toast until a different set of updates is available. Turn the check off with **Settings → Extensions → Check extensions for updates automatically** (`auto_check_extension_updates`).
+- Whenever the loaded catalog has updates, the Extensions sidebar shows **Update all (N)** next to its title, also with the automatic check off. Each extension's row still has its own **Update** button.
+- **Update all** first lists every update in one trust dialog, then installs them one after another; progress and errors show in the Extensions sidebar. When the list is longer than the dialog, scroll it: the title and the **Cancel** and **Update all** buttons stay in place.
+- Extensions that no longer run on this CresoEdit version get their own "needs an update" dialog at start instead of the toast. While **Update all** installs updates, the dialog waits until every update is done and opens only for extensions that still do not run. Extensions from a GitHub release or a development folder are not part of **Update all**.
 
 ## Language packs
 
@@ -55,3 +62,5 @@ Extensions can give agent chats their own tools through MCP servers. Each one is
 ## Building your own
 
 Extensions are written in Rust (native) or as WebAssembly editor commands. The developer guide is `docs/extension-api.md` in the CresoEdit repository, with examples in `extensions/`.
+
+Agents in CresoEdit chats can read the developer guide through the built-in documentation tools (`search_docs` and `get_doc`), also in your own project without web access: ask one to build an extension and it looks up the manifest, SDK, views, editors, language tools, packaging, and publishing. Its links point to the matching files on GitHub.

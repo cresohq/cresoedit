@@ -55,6 +55,56 @@ announcement start with these bullets.
 - On Windows, saving a read-only file after confirming the overwrite works instead of failing with "Access is denied", and the file stays read-only.
 - On Windows, when another program blocks file replacement, CresoEdit reports the lock and keeps unsaved changes in the tab. A save that your permissions do not allow reports "Access is denied" instead of a lock. Save errors show paths as `C:\…` instead of `\\?\C:\…`.
 - On Windows, a shell that cannot start names its path and the system's reason instead of showing raw process details.
+## 3.8.0
+
+### Highlights
+
+- **Dictation got much better.** Local Whisper is more accurate with code terms and mixed German and English, no longer cuts off your last word, stops faster, and drops made-up subtitle lines.
+- New **Large Turbo** Whisper model and your own **Vocabulary** for names and terms under **Settings → Speech**.
+- Write your own color theme: the docs now cover the full theme JSON, and themes can color the status bar and editor tabs.
+- The Remote Companion no longer sends a message twice on a weak connection.
+
+### Changes
+
+- The user docs now describe how to write your own color theme: where the file goes, every field of the theme JSON, the editor and syntax colors under `highlight`, and which values fall back to defaults (a dark theme without `highlight` keeps the blue-gray One Dark editor). Agents in CresoEdit chats find it when asked to create a theme.
+- Custom and extension themes whose `highlight` has no `syntax` object now load instead of being skipped, and the status bar and editor tabs follow a theme's `status_bar.background`, `tab.background`, `tab.foreground`, and `tab.active.foreground` when it sets them. Themes without these keys, including all built-in themes, look the same as before.
+- Remote Companion now shows the app icon you selected in CresoEdit.
+- Scrolling past the end of the Git diff preview (or any other bouncing list) in one long trackpad gesture no longer stores that distance: scrolling back moves the view again right away instead of only after the same distance back.
+- Local Whisper dictation is more accurate: it decodes more carefully (beam search), expects common coding terms such as Cargo, Clippy, or Pull Request, and when it cannot tell two languages apart in a short take of German with English terms, it goes with the language you spoke last instead of translating your words. It no longer adds subtitle lines like "Untertitel im Auftrag des ZDF" or "Thanks for watching!".
+- Add your own names and terms for dictation under **Settings → Speech → Vocabulary**.
+- Dictation no longer cuts off the last word when you stop while still speaking, and the button says **Starting microphone…** until the microphone really hears you.
+- Stopping a dictation is faster: the Whisper model loads while you speak and stays loaded between dictations (it is freed after five minutes without dictation).
+- New **Large Turbo** Whisper model (about 550 MB): the most accurate choice, especially when you mix languages.
+- **Later** (or ×) on the "CLI updates available" toast is now remembered after a restart: the toast stays hidden until a CLI offers a newer version or another CLI becomes outdated.
+- After switching a chat to another provider, earlier replies keep the name of the agent that wrote them (for example **Codex**) instead of all showing the new provider, on the desktop and in the Remote Companion.
+- The Remote Companion no longer sends a message twice on a weak connection or when iPhone dictation writes the message back into the field after **Send**. A message whose answer got lost is retried and still arrives only once, and sending almost the same message to a chat again within two minutes first asks **Send again?**.
+- The **Trust and update these extensions?** dialog no longer cuts off its text after the first extension or two: the list scrolls between the title and the buttons, ends on a whole line, and the dialog shrinks to fit when there is less to show.
+- After **Update all** for extensions that no longer ran, the "needs an update" dialog no longer opens for extensions that were just updated. It waits until every update is done and appears only for those that still do not run.
+- When an agent proposes a setting change with the section in front of the key (like `font.font_size` or `editor.soft_wrap`, as `get_settings` groups them), the change now shows up in the proposal dialog instead of being refused. A key that is still unknown tells the agent the closest setting keys so it can try again.
+
+## 3.7.0
+
+### Highlights
+
+- **Codex writes the code. Claude reviews it. One chat.** With delegation on, either agent can ask the other for a read-only review. You see the request, checks and verdict in the original conversation. Thanks @triadwoozie for suggesting cross-provider delegation (#407).
+- Run subtasks in the background and ask follow-up questions on the same subagent card.
+- Switch providers from your phone without losing the conversation.
+- Thanks to @triadwoozie, @ianabrown, and @xmha97 for reports and suggestions!
+
+### Changes
+
+- Opening a submenu of the main menu (File, Edit, View, …) no longer crashes CresoEdit on X11 systems whose graphics driver cannot show it in a window of its own; the submenu then opens inside the CresoEdit window. Thanks @ianabrown for reporting (#589).
+- The **What's Changed** dialog after an update now links mentioned GitHub users (`@name`) and issue or pull request numbers (`#123`), as the GitHub release page does.
+- With delegation on, chats use CresoEdit's subagents. For a review, CresoEdit prefers a ready reviewer from another provider. It skips accounts at their usage limit and retries once with another available agent if a limit interrupts the review. If nobody is available, the card shows **Skipped** with the reason and the main agent takes over.
+- CresoEdit now tells you on start when newer versions of your installed extensions are available, with a corner toast that offers **Update all**, **Show**, and **Later** (Later hides it until other updates appear). The Extensions sidebar shows **Update all (N)** whenever the catalog has updates. Turn the start check off under **Settings → Extensions → Check extensions for updates automatically**.
+- The AppImage now carries update information and ships a `.zsync` file with every release, so AppImage managers such as AppManager, Gear Lever, and AppImageUpdate recognize CresoEdit and update it with a small download of only the changed parts. Thanks @xmha97 for reporting (#583).
+- Switch an existing chat to another provider or account from the Remote Companion, including the sign-in / API key choice for Claude Code. The chat keeps its messages, and switching an account is now refused on the desktop too while a turn runs or an approval is pending.
+- Agent chats can propose new MCP servers, such as "add the Postgres MCP server for this project", when you turn on **Allow agents to propose MCP servers** under **Settings → Agents → Setup changes** (off by default). The dialog shows the full command, every variable, and secret variables by name, and the server stays unchecked until you check it. You enter secret values yourself in **Settings → MCP Servers**.
+- Creso Pilot's default workflow now chooses checks per issue and asks you to step in only when a check needs a person.
+- See how many free usage-limit resets each Codex account has under **Settings → Providers** and redeem one with **Reset limit**. Chats and Creso Pilot runs waiting on that account continue right away, also when Codex lifts a limit early.
+- Run delegated subagents in the background, ask follow-up questions on the same card, and assign read-only reviews or searches. Manage agents and custom roles under **Settings → AI → Delegation**.
+- The setup wizard keeps **Back** and **Continue** inside its card on short windows; the step content scrolls instead.
+- Agent chats can read the extension developer guide through CresoEdit's built-in documentation tools, so they can build an extension in your own project without web access.
 
 ## 3.6.0
 

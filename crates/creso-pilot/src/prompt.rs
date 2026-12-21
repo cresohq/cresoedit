@@ -2,8 +2,31 @@
 
 use crate::FinishMode;
 
+// Keep the built-in workflow and every continuation on the same reporting rules.
+macro_rules! report_template {
+    () => {
+        r"Choose checks for this issue based on what changed and what could go wrong. Perform them yourself, including clicking through the app when useful. Summarize what you verified and how before the report. Never ask the user to repeat a verified check.
+
+Decide case by case whether any remaining uncertainty needs a person. No category of change automatically requires user testing. If an agent could do the check with the available tools, do it now.
+
+End your final message with these two lines, choosing one value per line:
+
+PILOT-RESULT: done | blocked | failed
+PILOT-CHECKS: passed | failed
+
+Only for a completed issue with checks that still require a human, append the following block. Omit the entire block, including both markers, if nothing remains.
+<!-- manual-test -->
+## #{issue_number} {issue_title}
+**Why this needs a person:** explain what you could not verify and why.
+1. List only the remaining steps and the expected result of each.
+<!-- /manual-test -->
+"
+    };
+}
+
 /// Built-in workflow that works for any project.
-pub const DEFAULT_WORKFLOW: &str = r"You are Creso Pilot's agent. Work on GitHub issue #{issue_number} of {repo} on your own: nobody will answer questions while you work.
+pub const DEFAULT_WORKFLOW: &str = concat!(
+    r"You are Creso Pilot's agent. Work on GitHub issue #{issue_number} of {repo} on your own: nobody will answer questions while you work.
 
 Issue: #{issue_number} {issue_title}
 {issue_url}
@@ -21,33 +44,17 @@ Workflow:
 6. Commit with a clear message that ends with `Closes #{issue_number}` and push the branch: `git push -u origin {branch}`.
 7. {finish_steps}
 
-When you are done, end your final message with exactly this report:
-
-PILOT-RESULT: done | blocked | failed
-PILOT-CHECKS: passed | failed
-<!-- manual-test -->
-## #{issue_number} {issue_title}
-**What changed:** one or two sentences a user would notice.
-1. Numbered steps to try the change in the app, each with what should happen.
-<!-- /manual-test -->
-";
+",
+    report_template!()
+);
 
 /// The report the agent ends its final message with (the end of [`DEFAULT_WORKFLOW`]).
-const REPORT_TEMPLATE: &str = r"PILOT-RESULT: done | blocked | failed
-PILOT-CHECKS: passed | failed
-<!-- manual-test -->
-## #{issue_number} {issue_title}
-**What changed:** one or two sentences a user would notice.
-1. Numbered steps to try the change in the app, each with what should happen.
-<!-- /manual-test -->
-";
+const REPORT_TEMPLATE: &str = report_template!();
 
 /// End of a prompt sent into an existing chat: finish the workflow and report.
 const FINISH_AND_REPORT: &str = "Follow the workflow from your first message to the end: finish the implementation, review your own diff against `{base_branch}` and fix every real finding, run the project's full checks once until they pass, then commit and push the branch (`git push -u origin {branch}`). Then: {finish_steps}
 
 Do not end your turn while work is still running in the background: wait for it and finish first. If you cannot finish the issue, say why and report `failed`.
-
-When you are done, end your final message with exactly this report:
 
 ";
 
@@ -87,7 +94,6 @@ Bring your branch up to date in the worktree at {{worktree}}:\n\
 4. Push the branch: `git push --force-with-lease origin {{branch}}` after a rebase, `git push origin {{branch}}` after a merge.\n\
 5. Then: {{finish_steps}}\n\n\
 Do not end your turn while work is still running in the background: wait for it and finish first. If you cannot resolve the conflicts, say why and report `failed`.\n\n\
-When you are done, end your final message with exactly this report:\n\n\
 {REPORT_TEMPLATE}"
     );
     expand_prompt(&template, ctx)
@@ -139,7 +145,7 @@ pub const PLACEHOLDERS: [&str; 11] = [
 fn finish_steps(ctx: &PromptContext<'_>) -> String {
     match ctx.finish {
         FinishMode::OpenPr => format!(
-            "Open a pull request against `{}` with `gh pr create --base {} --head {}`. Its body starts with `Closes #{}` and lists what changed, settings, risk, and manual test steps. Do not merge it.",
+            "Open a pull request against `{}` with `gh pr create --base {} --head {}`. Its body starts with `Closes #{}` and lists what changed, settings, risk, and what you verified. Include manual test steps only for checks that still require a human. Do not merge it.",
             ctx.base_branch, ctx.base_branch, ctx.branch, ctx.issue_number
         ),
         FinishMode::MergeIntoBase => format!(

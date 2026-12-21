@@ -275,6 +275,8 @@ pub(super) fn send_prompt(
         && state.thread_id != "default-thread"
     {
         state.title_requested = true;
+        // The title follows what the user wrote, not CresoEdit's hidden delegation note.
+        let prompt = crate::creso_mcp::delegation::strip_note(prompt);
         title::generate_async(local_id, spec, rpc, state, prompt, event_tx);
     }
 }
@@ -306,12 +308,11 @@ fn send_turn_start(
     let mut params = json!({
         "threadId": state.thread_id,
         "input": input,
-        "approvalPolicy": codex_approval_policy(state.oneshot_text, state.unattended),
+        "approvalPolicy": codex_approval_policy(state.access),
         "sandboxPolicy": codex_sandbox_policy(
             &state.cwd,
             state.network_access,
-            state.oneshot_text,
-            state.unattended,
+            state.access,
         ),
     });
     if let Some(obj) = params.as_object_mut() {

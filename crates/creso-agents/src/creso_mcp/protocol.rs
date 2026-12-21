@@ -24,6 +24,9 @@ pub const SERVER_INSTRUCTIONS: &str = concat!(
     "(settings, shortcuts, agents, Creso Pilot, routines, extensions, Git, Remote Companion, ",
     "SSH projects, speech input, updates), then `get_doc` to read the matching section, ",
     "and answer from the documentation instead of guessing. ",
+    "The documentation also covers building CresoEdit extensions (manifest, SDK, session ",
+    "protocol, views, editors, language tools, packaging, publishing): search it before ",
+    "writing an extension. ",
     "Call `get_settings` to read CresoEdit's current settings, and `open_settings` to show the ",
     "user a Settings page."
 );
@@ -66,7 +69,7 @@ pub fn tool_definitions_for(access: ToolAccess) -> Value {
         tools.extend(delegation::tool_definitions());
     }
     if access.propose {
-        tools.extend(setup::tool_definitions());
+        tools.extend(setup::tool_definitions(access.propose_mcp));
     }
     Value::Array(tools)
 }
@@ -82,7 +85,7 @@ pub fn server_instructions(access: ToolAccess) -> String {
         parts.push(delegation::DELEGATION_INSTRUCTIONS);
     }
     if access.propose {
-        parts.push(setup::SETUP_INSTRUCTIONS);
+        parts.push(setup::setup_instructions(access.propose_mcp));
     }
     parts.join(" ")
 }
@@ -137,7 +140,7 @@ pub fn tool_definitions() -> Value {
         },
         {
             "name": TOOL_SEARCH_DOCS,
-            "description": "Search CresoEdit's user documentation (settings with their config.toml keys and defaults, keyboard shortcuts, agent chats, Creso Pilot, routines and tasks, extensions, Git and GitHub, Local History, Remote Companion, SSH projects, speech input, updates). Returns the best matching sections with topic, heading, and a short excerpt; read one with get_doc.",
+            "description": "Search CresoEdit's user documentation (settings with their config.toml keys and defaults, keyboard shortcuts, agent chats, Creso Pilot, routines and tasks, extensions, Git and GitHub, Local History, Remote Companion, SSH projects, speech input, updates) and the extension developer guide for building CresoEdit extensions (extension.toml manifest, Rust SDK, session protocol, commands and status bar items, views, custom editors, language tools, themes, packaging, publishing, WebAssembly commands). Returns the best matching sections with topic, heading, and a short excerpt; read one with get_doc.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -160,7 +163,7 @@ pub fn tool_definitions() -> Value {
         {
             "name": TOOL_GET_DOC,
             "description": format!(
-                "Read a topic of CresoEdit's user documentation as Markdown, or one section of it by heading (size-capped). Topics: {}.",
+                "Read a topic of CresoEdit's user documentation or extension developer guide as Markdown, or one section of it by heading (size-capped). Topics: {}.",
                 docs::topic_ids().join(", ")
             ),
             "inputSchema": {
@@ -172,7 +175,7 @@ pub fn tool_definitions() -> Value {
                     },
                     "heading": {
                         "type": "string",
-                        "description": "Optional section heading of the topic, as returned by search_docs. Without it the whole topic is returned.",
+                        "description": "Optional section heading of the topic, as returned by search_docs. A GitHub anchor such as `text-buffer-editors` works too. Without it the whole topic is returned, cut at a size limit for long topics.",
                     }
                 },
                 "required": ["topic"],

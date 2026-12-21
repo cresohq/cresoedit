@@ -121,11 +121,6 @@ impl CresoWorkspace {
         cli.outdated_updatable_clis(&profiles.config)
     }
 
-    pub(crate) fn dismiss_cli_update_toast(&mut self, cx: &mut Context<'_, Self>) {
-        self.modal.cli_update_toast_dismissed = true;
-        cx.notify();
-    }
-
     /// Updates every outdated in-app CLI and hides the corner toast.
     pub(crate) fn update_outdated_clis_from_toast(&mut self, cx: &mut Context<'_, Self>) {
         self.modal.cli_update_toast_dismissed = true;

@@ -6,7 +6,7 @@ A native extension is a ZIP containing `extension.toml` and an executable named 
 
 ## Which SDK version
 
-The SDK is the `creso-extension-api` crate in the CresoEdit repository. Depend on it with a git tag, as the template does: `creso-extension-api = { git = "https://github.com/cresohq/cresoedit", tag = "v3.6.0" }`. You need no checkout of the app. The template pins the newest release, and everything the template uses is in it. Features marked **After v3.6.0** are documented here but are not in that tag yet: to use one, depend on a commit of `main` with `rev = "<sha>"` instead of `tag`, and move back to a tag once a release contains it.
+The SDK is the `creso-extension-api` crate in the CresoEdit repository. Depend on it with a git tag, as the template does: `creso-extension-api = { git = "https://github.com/cresohq/cresoedit", tag = "v3.8.0" }`. You need no checkout of the app. The template pins the newest release, and everything the template uses is in it. Features marked **After v3.8.0** are documented here but are not in that tag yet: to use one, depend on a commit of `main` with `rev = "<sha>"` instead of `tag`, and move back to a tag once a release contains it.
 
 ## Build your first extension
 
@@ -95,7 +95,7 @@ See the [manifest](../crates/creso-extension-api/examples/text_tools/extension.t
 The [template](#build-your-first-extension) is the easiest start. To begin from an empty project instead, run `cargo new my-extension` outside the editor workspace and put this entry under `[dependencies]` in its `Cargo.toml`. It is the same entry the template uses, so you need no checkout of the app. The SDK depends on Serde and serde_json. It has no GUI dependency.
 
 ```toml
-creso-extension-api = { git = "https://github.com/cresohq/cresoedit", tag = "v3.6.0" }
+creso-extension-api = { git = "https://github.com/cresohq/cresoedit", tag = "v3.8.0" }
 ```
 
 Create `extension.toml` next to `Cargo.toml`.
@@ -138,7 +138,7 @@ Build and package it from the new project directory. The packager is one Python 
 
 ```sh
 cargo build --release
-curl -fsSLO https://raw.githubusercontent.com/cresohq/cresoedit/v3.6.0/scripts/package-addon.py
+curl -fsSLO https://raw.githubusercontent.com/cresohq/cresoedit/v3.8.0/scripts/package-addon.py
 python3 package-addon.py extension.toml packages --native target/release/my-extension
 ```
 
@@ -597,7 +597,7 @@ file = "themes/night.json"       # up to 16 files, relative paths ending in .jso
 file = "themes/dusk.json"
 ```
 
-Each file uses the format of CresoEdit's built-in themes ([`crates/creso-ui/themes/*.json`](../crates/creso-ui/themes)): a `themes` array (up to 16 per file) whose entries have a `name` (unique in the file, at most 64 bytes), a `mode` (`light` or `dark`), and `colors`. `background` and `foreground` are required; every color is a `#RRGGBB` or `#RRGGBBAA` string. Optional fields are `highlight` (editor syntax colors), `category` (`dark`, `light` or `matte`), `active_tab_accent` and `terminal_ansi` (16 `#RRGGBB` colors). Colors you leave out, and a missing `highlight`, come from CresoEdit's default dark or light theme.
+Each file uses the format of user themes and CresoEdit's built-in themes ([`crates/creso-ui/themes/*.json`](../crates/creso-ui/themes)), described field by field, with the editor and syntax colors under `highlight` and the defaults for missing values, in [Color themes](user/themes.md) (the `themes` topic of `get_doc`). A package adds these limits: up to 16 themes per file, a `name` that is unique in the file and at most 64 bytes, a `mode` (`light` or `dark`), and `colors` with `background` and `foreground`, where every `colors` value must be a `#RRGGBB` or `#RRGGBBAA` string. A `highlight` needs a `syntax` object, or the theme is skipped when it loads. Set `highlight.editor.background` and the `highlight.syntax` colors: without `highlight`, the editor and its syntax colors come from Creso One Dark or Creso Daylight.
 
 CresoEdit checks the structure when the package is installed and refuses an invalid or incomplete theme with an error naming the file and the problem; a theme that still fails to load later is skipped and logged, and never affects the rest of the UI. Installed themes appear in the theme picker next to the built-in ones with an **Extension** badge, and use the existing theme setting. They are read on first use: nothing is read for packages that are off, and when the package is disabled or removed its themes disappear and a selected one falls back to the default theme (choosing the package again brings it back).
 

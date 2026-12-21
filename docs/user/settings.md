@@ -83,7 +83,7 @@ Language packs are managed under **Editor → Manage language extensions**, whic
 
 | Key | Default | Meaning |
 |---|---|---|
-| `theme_id` | `"creso-one-dark"` | **Color scheme**: the active theme. Preview themes with `⌘⇧K` (`Ctrl+Shift+K`). Your own theme JSON files go in **Open themes folder**. |
+| `theme_id` | `"creso-one-dark"` | **Color scheme**: the active theme. Preview themes with `⌘⇧K` (`Ctrl+Shift+K`). Your own theme JSON files go in **Open themes folder** (file format: `themes` topic). |
 | `last_dark_theme` | `"creso-one-dark"` | Dark theme that Toggle Light / Dark Theme (`⌘⇧T`) switches to. |
 | `last_light_theme` | `"creso-daylight"` | Light theme that Toggle Light / Dark Theme switches to. |
 | `app_icon` | `"creso-sand"` | **App icon** in the Dock (macOS) and inside the app: a theme id for that theme's icon, `"legacy"` for the old `</>` icon, or `"theme"` to follow the active theme. |
@@ -233,15 +233,6 @@ These are set in the Git panel's **More Actions** (`···`) menu.
 | `inline_edit_agent` | `""` | **Inline edit agent** for Edit with Agent (`⌘⇧I`). Empty picks one like above. |
 | `inline_edit_model` | `""` | **Inline edit model**, used only with an inline edit agent set. Empty uses the provider's small fast model. |
 
-### Delegation
-
-| Key | Default | Meaning |
-|---|---|---|
-| `agent_delegation.enabled` | `false` | **Let chats delegate to other agents**. A chat still has to turn on **Delegation** in its header. |
-| `agent_delegation.targets` | `[]` | **Allowed agents**: `provider`, optional `profile` and `model`, and `roles` (`fast`, `review`, or your own tags). |
-| `agent_delegation.max_parallel` | `2` | **Parallel subagents** across all chats, 1–4. |
-| `agent_delegation.timeout_minutes` | `15` | **Time limit** of one subtask in minutes (2, 5, 10, 15, 20, 30, 45, or 60). |
-
 ### Agent layout
 
 | Key | Default | Meaning |
@@ -251,12 +242,28 @@ These are set in the Git panel's **More Actions** (`···`) menu.
 | `agent_fullscreen_split` | `false` | The full-window AI workspace (`⌘I`) shows two chats side by side. |
 | `agent_rail_collapsed` | `false` | The AI workspace's chat list collapses into an edge that opens on hover. Kept per window. |
 
+## Delegation
+
+Open **Settings → AI → Delegation**, just below **Agents**. Use **General** to enable delegation and set limits. Under **Agents**, add an account, choose a model and toggle up to eight roles per agent. A dimmed agent keeps its settings but cannot receive tasks.
+
+Under **Roles**, choose **Add role** to define a name, a one-line description and whether tasks must be read-only. Choose **Edit** to rename a role or remove it from all agents. Built-in roles are `fast`, `review`, `explore`, `implement` and `docs`. Both `review` and `explore` require read-only access. Older role tags without a definition still work and have no description. See [Subagents and delegation](agents.md#subagents-and-delegation).
+
+| Key | Default | Meaning |
+|---|---|---|
+| `agent_delegation.enabled` | `false` | **Let chats delegate to other agents**. Turn on **Delegation** in the header of each chat that should use it. |
+| `agent_delegation.max_parallel` | `2` | **Parallel subagents** across all chats, 1–4. |
+| `agent_delegation.timeout_minutes` | `15` | **Time limit** of one subtask or follow-up in minutes (2, 5, 10, 15, 20, 30, 45, or 60). |
+| `agent_delegation.wake_on_finish` | `true` | **Wake the chat when a background subagent finishes**. CresoEdit starts a turn when the last background task finishes or one fails. Tasks the agent is waiting for do not wake the chat. |
+| `agent_delegation.targets` | `[]` | **Allowed agents** with a `provider`, optional `profile` and `model`, and a list of `roles`. Set `agent_delegation.targets[].enabled` (default `true`) to `false` to turn a single agent off without removing it. |
+| `agent_delegation.roles` | `[]` | Custom roles only. Each has a `name` (1–24 lowercase letters a–z, digits, hyphens or underscores), `description` and `read_only` flag. |
+
 ## MCP Servers
 
 | Key | Default | Meaning |
 |---|---|---|
 | `cresoedit_mcp_server` | `true` | **Let agents see the editor and other agents (CresoEdit MCP server)**: new chats get CresoEdit's read-only tools (other agents in the repository, the open editor, diagnostics, and this documentation). |
 | `agent_setup_changes` | `false` | **Allow agents to propose changes to CresoEdit** (Settings → Agents → Setup changes): new chats can propose settings, shortcut, extension, snippet, skill, account, task, routine, and Pilot changes. Nothing changes until you apply them in a dialog. Needs `cresoedit_mcp_server`. |
+| `agent_setup_mcp_servers` | `false` | **Allow agents to propose MCP servers** (Settings → Agents → Setup changes): proposals from new chats can also add new command-based MCP servers. Each one shows its full command and starts unchecked in the dialog; agents never change existing servers or set secret values. Needs `agent_setup_changes`. Agents cannot change this setting. |
 | `user_mcp_servers` | none | **MCP servers** you added: `key` (name), `command`, `args`, `env` (with `secret = true` for values stored outside the file), `enabled`, and an optional `project` folder. New chats get the enabled ones. |
 
 ## Skills
@@ -270,8 +277,9 @@ These are set in the Git panel's **More Actions** (`···`) menu.
 | Key | Default | Meaning |
 |---|---|---|
 | `speech_engine` | `"system"` | **Dictation engine**: `"system"` (macOS dictation with live text) or `"local"` (a Whisper model on your computer). Linux always uses Local Whisper. |
-| `speech_model` | `"base-q5_1"` | Whisper model: `"tiny-q5_1"`, `"base-q5_1"`, or `"small-q5_1"`. Download it under **Whisper models**. |
+| `speech_model` | `"base-q5_1"` | Whisper model: `"tiny-q5_1"`, `"base-q5_1"`, `"small-q5_1"`, or `"large-v3-turbo-q5_0"`. Download it under **Whisper models**. |
 | `speech_locale` | none | **Dictation language**, for example `"en-US"` or `"de-DE"`. Not set: the system language. |
+| `speech_vocabulary` | `[]` | **Vocabulary**: names and technical terms Local Whisper should expect, for example `["Tauri", "Hyprland"]`. |
 
 ## Extensions
 
@@ -279,6 +287,7 @@ These are set in the Git panel's **More Actions** (`···`) menu.
 |---|---|---|
 | `extension_settings` | none | Settings of installed extensions, globally and per project, changed under **Settings → Extensions**. Secret values are stored in a private file instead. |
 | `extension_status_hidden` | none | Per project folder: extension status bar items you hid (right-click the status bar). |
+| `auto_check_extension_updates` | `true` | **Check extensions for updates automatically** (Settings → Extensions → Updates): each start compares your catalog extensions with the online catalog once and shows a corner toast when newer versions are available. Off: no catalog request at start; **Update all** in the Extensions sidebar still works after you open it. |
 
 ## Remote
 

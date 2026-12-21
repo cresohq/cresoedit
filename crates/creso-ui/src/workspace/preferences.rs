@@ -176,6 +176,7 @@ impl CresoWorkspace {
         let search_input = cx.new(|cx| InputState::new(window, cx).placeholder("Search settings…"));
         let (todo_markers_input, todo_sub) =
             crate::todo_explorer::settings::markers_input(self, window, cx);
+        let (speech_vocabulary_input, vocabulary_sub) = self.speech_vocabulary_input(window, cx);
 
         let wrap_sub = cx.subscribe_in(
             &wrap_extensions_input,
@@ -212,6 +213,7 @@ impl CresoWorkspace {
             wrap_sub,
             color_ext_sub,
             todo_sub,
+            vocabulary_sub,
             search_sub,
             shortcut_search_sub,
         ]);
@@ -226,6 +228,7 @@ impl CresoWorkspace {
             wrap_extensions_input,
             color_picker_extensions_input,
             todo_markers_input,
+            speech_vocabulary_input,
             remote_port_input,
             remote_public_url_input,
             account_code_form: None,
@@ -233,6 +236,7 @@ impl CresoWorkspace {
             ollama_form: None,
             skills: SkillSettings::default(),
             mcp_servers: crate::settings_modal::McpServerSettings::default(),
+            role_editor: None,
             recording_shortcut: None,
             shortcut_lookup: ShortcutLookup::default(),
             expanded_providers: std::collections::HashSet::new(),

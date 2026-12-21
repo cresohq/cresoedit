@@ -9,7 +9,8 @@ use serde_json::json;
 use tracing::warn;
 
 use super::{
-    AppRouterState, authenticate, not_found_response, shutting_down_response, unauthorized_response,
+    AppRouterState, authenticate, dispatch_command, not_found_response, shutting_down_response,
+    unauthorized_response,
 };
 use crate::protocol::{ArchiveRestoreReply, ChatDetailDto, RemoteCommand};
 
@@ -66,6 +67,7 @@ pub(super) async fn handle_chat_detail(
             background_tasks: Vec::new(),
             supports_images: None,
             approval_mode: None,
+            switch: None,
         })
         .into_response(),
         error => {
@@ -121,4 +123,21 @@ pub(super) async fn handle_restore_chat(
         Err(err) => (StatusCode::SERVICE_UNAVAILABLE, err),
     };
     (status, Json(json!({ "error": error }))).into_response()
+}
+
+pub(super) async fn handle_archive_chat(
+    State(state): State<Arc<AppRouterState>>,
+    headers: HeaderMap,
+    Path((workspace_id, chat_id)): Path<(String, String)>,
+) -> Response {
+    if authenticate(&state.bridge, &headers).is_none() {
+        return unauthorized_response();
+    }
+    dispatch_command(
+        &state.bridge,
+        RemoteCommand::ArchiveChat {
+            workspace_id,
+            chat_id,
+        },
+    )
 }

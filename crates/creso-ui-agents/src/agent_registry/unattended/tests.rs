@@ -42,6 +42,21 @@ fn running_task() -> BackgroundTask {
 }
 
 #[test]
+fn watched_chat_waits_for_its_delegated_runs_and_queued_wake() {
+    let mut session = idle_session();
+    let done = |session: &AgentSessionState| {
+        turn_end_of(session, None, false, true, SystemTime::now()).is_some()
+    };
+    session.delegation.active = 1;
+    assert!(!done(&session));
+    session.delegation.active = 0;
+    session.delegation.wake = Some("Done".into());
+    assert!(!done(&session));
+    session.delegation.wake = None;
+    assert!(done(&session));
+}
+
+#[test]
 fn ending_automation_retires_the_cli_and_keeps_the_chat_resumable() {
     for state in [
         AgentRunState::Working,

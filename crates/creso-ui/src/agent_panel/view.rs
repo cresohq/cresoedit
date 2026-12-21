@@ -382,6 +382,20 @@ impl CresoWorkspace {
         self.persist_config_async(cx);
     }
 
+    /// Opens `Settings → AI → Delegation`, where the agents chats may delegate to are set up.
+    pub(crate) fn open_delegation_settings(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.open_settings_modal(window, cx);
+        self.set_settings_category(
+            crate::settings_modal::SettingsCategory::Delegation,
+            window,
+            cx,
+        );
+    }
+
     /// Opens `Settings → Providers` directly so users can install/update CLIs or manage accounts.
     pub(crate) fn open_provider_settings(
         &mut self,

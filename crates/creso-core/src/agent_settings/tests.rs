@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 
 use super::{
     INTERNAL_KEYS, KeyAccess, OTHER_CHANGE_KEYS, PROTECTED_KEYS, SECTIONS, change_setting,
-    key_access, read_settings, setting_value, values_match,
+    key_access, read_settings, setting_key, setting_value, values_match,
 };
 use crate::AppConfig;
 
@@ -38,8 +38,10 @@ fn the_blocklist_covers_the_security_sensitive_areas() {
         "user_mcp_servers",
         "agent_delegation",
         "auto_check_updates",
+        "auto_check_extension_updates",
         "cresoedit_mcp_server",
         "agent_setup_changes",
+        "agent_setup_mcp_servers",
         "terminal_shell",
         "local_formatters",
     ] {
@@ -139,4 +141,105 @@ fn numbers_match_by_value() {
     ));
     assert!(!values_match(&json!(14), &json!(15)));
     assert!(!values_match(&json!({"a": 1}), &json!({"a": 1, "b": 2})));
+}
+
+#[test]
+fn a_leading_section_id_is_dropped_from_setting_keys() -> Result<(), Box<dyn Error>> {
+    assert_eq!(setting_key("font.font_size"), "font_size");
+    assert_eq!(setting_key("editor.soft_wrap"), "soft_wrap");
+    assert_eq!(setting_key("soft_wrap"), "soft_wrap");
+    // `git` and `terminal` are also settings with nested values.
+    assert_eq!(setting_key("terminal.font_size"), "terminal.font_size");
+    assert_eq!(setting_key("git.inline_blame"), "git.inline_blame");
+    assert_eq!(setting_key("git.git.inline_blame"), "git.inline_blame");
+    assert_eq!(
+        setting_key("git.github_post_agent_reviews"),
+        "github_post_agent_reviews"
+    );
+    assert_eq!(setting_key("terminal.terminal_shell"), "terminal_shell");
+    // Not a section id, or not followed by a key of that section: left as it is.
+    assert_eq!(setting_key("fonts.font_size"), "fonts.font_size");
+    assert_eq!(setting_key("editor.font_size"), "editor.font_size");
+    assert_eq!(
+        setting_key("editor.appearance.theme_id"),
+        "editor.appearance.theme_id"
+    );
+    for key in [
+        "font.font_size",
+        "git.git.git.inline_blame",
+        "terminal.terminal.font_size",
+        "editor.appearance.theme_id",
+        "agents.agent_setup_changes",
+    ] {
+        let once = setting_key(key);
+        assert_eq!(setting_key(once), once, "`{key}`");
+    }
+
+    let config = AppConfig::default();
+    let next = change_setting(&config, "font.font_size", &json!(16))?;
+    assert!((next.font_size - 16.0).abs() < f32::EPSILON);
+    let next = change_setting(&config, "editor.soft_wrap", &json!(!config.soft_wrap))?;
+    assert_eq!(next.soft_wrap, !config.soft_wrap);
+    assert_eq!(
+        setting_value(&next, "editor.soft_wrap"),
+        Some(json!(!config.soft_wrap))
+    );
+    let read = read_settings(&config, None, &[String::from("font.font_size")])?;
+    assert_eq!(
+        read.pointer("/keys/font.font_size"),
+        Some(&json!(config.font_size))
+    );
+    Ok(())
+}
+
+#[test]
+fn a_section_prefix_does_not_unlock_protected_keys() {
+    let config = AppConfig::default();
+    for key in [
+        "agents.agent_setup_changes",
+        "application.auto_check_updates",
+        "terminal.terminal_shell",
+        "git.git_profiles",
+    ] {
+        let refused = change_setting(&config, key, &json!(true)).err();
+        assert!(
+            refused
+                .as_deref()
+                .is_some_and(|text| text.contains("is protected")),
+            "`{key}`: {refused:?}"
+        );
+    }
+}
+
+#[test]
+fn unknown_keys_name_the_closest_settings() {
+    let config = AppConfig::default();
+    let unknown = |key: &str| change_setting(&config, key, &json!(true)).err();
+    let typo = unknown("editor.softwrap");
+    assert!(
+        typo.as_deref()
+            .is_some_and(|text| text.contains("Did you mean `soft_wrap`")
+                && text.contains("not `font.font_size`")),
+        "{typo:?}"
+    );
+    assert!(
+        typo.as_deref()
+            .is_some_and(|text| text.starts_with("`editor.softwrap` is not")),
+        "{typo:?}"
+    );
+    let wrong_section = unknown("editor.font_size");
+    assert!(
+        wrong_section.as_deref().is_some_and(|text| {
+            text.starts_with("`editor.font_size` is not") && text.contains("`font_size`")
+        }),
+        "{wrong_section:?}"
+    );
+    let nested = unknown("editor.appearance.theme_id");
+    assert!(nested.is_some(), "{nested:?}");
+    let far = unknown("editor.zzzzzzzzzz");
+    assert!(
+        far.as_deref()
+            .is_some_and(|text| !text.contains("Did you mean") && text.contains("get_settings")),
+        "{far:?}"
+    );
 }

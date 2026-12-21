@@ -28,13 +28,18 @@ pub(super) fn key(version: &str, broken: &[AddonManifest]) -> String {
     key
 }
 
+/// Title and names of the "needs an update" dialog, or `None` when it must not open.
+///
+/// `busy` is set while an extension change or update batch still runs in any window: the
+/// inventory it read is not final yet, so the decision waits for the batch to end.
 pub(super) fn notice(
     key: &str,
     deferred: Option<&str>,
     shown: bool,
+    busy: bool,
     names: &[&str],
 ) -> Option<(String, String)> {
-    if names.is_empty() || Some(key) == deferred || shown {
+    if busy || names.is_empty() || Some(key) == deferred || shown {
         return None;
     }
     let title = if names.len() == 1 {
@@ -81,11 +86,11 @@ mod tests {
         let broken = [old, other];
         let first = key("3.1", &broken);
         let names = ["Example", "Other"];
-        assert!(notice(&first, None, false, &[]).is_none());
-        assert!(notice(&first, Some(&first), false, &names).is_none());
-        assert!(notice(&first, None, true, &names).is_none());
+        assert!(notice(&first, None, false, false, &[]).is_none());
+        assert!(notice(&first, Some(&first), false, false, &names).is_none());
+        assert!(notice(&first, None, true, false, &names).is_none());
         assert_eq!(
-            notice(&key("3.2", &broken), Some(&first), false, &names),
+            notice(&key("3.2", &broken), Some(&first), false, false, &names),
             Some((
                 "2 extensions need an update".into(),
                 "Example\nOther".into()
@@ -96,10 +101,27 @@ mod tests {
                 &key("3.1", broken.get(..1).unwrap_or_default()),
                 Some(&first),
                 false,
+                false,
                 &["Example"]
             )
             .is_some()
         );
+        Ok(())
+    }
+    #[test]
+    fn a_running_batch_never_asks_for_extensions_it_still_updates() -> serde_json::Result<()> {
+        let old = manifest("1.0.0", 999)?;
+        let mut other = old.clone();
+        other.id = "example.other".into();
+        let all = key("3.7", &[old.clone(), other]);
+        // Mid-batch: the first install finished, the rest still reads as incompatible, and the
+        // smaller set no longer matches the saved "Later" key.
+        let partial = key("3.7", &[old]);
+        assert!(notice(&partial, Some(&all), false, true, &["Example"]).is_none());
+        // The final inventory has nothing left to update.
+        assert!(notice(&key("3.7", &[]), Some(&all), false, false, &[]).is_none());
+        // An extension still incompatible after the batch is offered again.
+        assert!(notice(&partial, Some(&all), false, false, &["Example"]).is_some());
         Ok(())
     }
 }

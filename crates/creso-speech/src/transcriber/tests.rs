@@ -1,8 +1,8 @@
-use std::path::Path;
+use std::path::PathBuf;
 
 use crate::{SpeechError, model_installed, model_path, model_spec};
 
-use super::{SpeechLanguage, transcribe_i16};
+use super::{SpeechLanguage, Transcriber};
 
 /// Short non-silent 16 kHz burst surrounded by silence so it passes the silence gate.
 fn non_silent_tone() -> Vec<i16> {
@@ -10,6 +10,10 @@ fn non_silent_tone() -> Vec<i16> {
     samples.extend((0..8_000).map(|i| if (i / 18) % 2 == 0 { 4_000 } else { -4_000 }));
     samples.extend(std::iter::repeat_n(0_i16, 4_000));
     samples
+}
+
+fn missing_model() -> Transcriber {
+    Transcriber::new(PathBuf::from("/nonexistent/cresoedit-missing-whisper.bin"))
 }
 
 #[test]
@@ -34,21 +38,48 @@ fn locale_mapping() {
 
 #[test]
 fn missing_model_returns_transcribe_error() {
-    let samples = non_silent_tone();
-    let err = transcribe_i16(
-        Path::new("/nonexistent/cresoedit-missing-whisper.bin"),
-        &samples,
-        SpeechLanguage::Auto,
-    );
+    let transcriber = missing_model();
+    let err = transcriber.transcribe::<&str>(&non_silent_tone(), SpeechLanguage::Auto, &[]);
     assert!(matches!(err, Err(SpeechError::Transcribe(_))));
+    assert!(matches!(
+        transcriber.preload(),
+        Err(SpeechError::Transcribe(_))
+    ));
+    assert!(!transcriber.is_loaded());
+}
+
+#[test]
+fn silent_takes_skip_the_model_but_count_as_use() -> Result<(), SpeechError> {
+    let transcriber = missing_model();
+    let text = transcriber.transcribe::<&str>(&vec![0; 16_000], SpeechLanguage::Auto, &[])?;
+    assert_eq!(text, "");
+    assert_eq!(transcriber.uses(), 1);
+    Ok(())
+}
+
+#[test]
+fn unloading_waits_for_a_quiet_spell() {
+    let transcriber = missing_model();
+    let before = transcriber.uses();
+    let _ = transcriber.preload();
+    // Nothing loaded: nothing to unload, whatever the count.
+    assert!(!transcriber.unload_if_unused_since(transcriber.uses()));
+    assert!(!transcriber.unload_if_unused_since(before));
 }
 
 #[test]
 #[ignore = "needs an installed Whisper model"]
-fn installed_model_runs_without_crashing() -> Result<(), Box<dyn std::error::Error>> {
+fn installed_model_stays_loaded_until_unused() -> Result<(), Box<dyn std::error::Error>> {
     let spec = installed_model().ok_or("no Whisper model installed")?;
-    let samples = non_silent_tone();
-    let _text = transcribe_i16(&model_path(spec), &samples, SpeechLanguage::Auto)?;
+    let transcriber = Transcriber::new(model_path(spec));
+    transcriber.preload()?;
+    assert!(transcriber.is_loaded());
+    let uses = transcriber.uses();
+    let _text = transcriber.transcribe(&non_silent_tone(), SpeechLanguage::Auto, &["Tauri"])?;
+    assert!(transcriber.is_loaded());
+    assert!(!transcriber.unload_if_unused_since(uses));
+    assert!(transcriber.unload_if_unused_since(transcriber.uses()));
+    assert!(!transcriber.is_loaded());
     Ok(())
 }
 
@@ -102,7 +133,11 @@ fn transcribes_a_spoken_clip() -> Result<(), Box<dyn std::error::Error>> {
     let clip = std::env::var_os("CRESO_SPEECH_CLIP").ok_or("set CRESO_SPEECH_CLIP")?;
     let expected = std::env::var("CRESO_SPEECH_EXPECT").unwrap_or_default();
     let samples = wav_samples(&std::fs::read(clip)?)?;
-    let text = transcribe_i16(&model_path(spec), &samples, SpeechLanguage::English)?;
+    let text = Transcriber::new(model_path(spec)).transcribe::<&str>(
+        &samples,
+        SpeechLanguage::English,
+        &[],
+    )?;
     let heard = text.to_lowercase();
     for word in expected.split_whitespace() {
         assert!(

@@ -8,10 +8,11 @@ use gpui_kit::App;
 /// Shows `icon` outside the app (on Linux the installed icon for the default icon).
 ///
 /// Runs on every theme change, so it returns right away when the icon is the one already shown.
-pub(crate) fn apply(icon: Option<&AppIconAsset>, cx: &App) {
+pub(crate) fn apply(icon: Option<&'static AppIconAsset>, cx: &App) {
     let Some(icon) = icon else {
         return;
     };
+    crate::remote_bridge::RemoteService::sync_host_icon(&icon.path, cx);
     if is_shown(icon) {
         return;
     }

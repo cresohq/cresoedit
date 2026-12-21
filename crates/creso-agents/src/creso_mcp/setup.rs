@@ -5,7 +5,11 @@
 //! whether a key, extension, or task exists is checked by the UI against the live state) and
 //! formatting the per-change result. Nothing changes without the user's confirmation.
 
+mod mcp_server;
+
 use serde_json::{Map, Value, json};
+
+pub use mcp_server::{McpEnvRequest, McpServerScope};
 
 /// Read-only tool returning current settings by section or key.
 pub const TOOL_GET_SETTINGS: &str = "get_settings";
@@ -32,6 +36,29 @@ pub const SETUP_INSTRUCTIONS: &str = concat!(
     "Security-sensitive settings (Remote Companion, Git identity, permissions, MCP servers, ",
     "environment variables, secrets, updates) cannot be proposed."
 );
+
+/// [`SETUP_INSTRUCTIONS`] for chats that may also propose new MCP servers.
+pub const SETUP_INSTRUCTIONS_WITH_MCP_SERVERS: &str = concat!(
+    "When the user asks you to set up or change CresoEdit itself (settings, theme, keyboard ",
+    "shortcuts, extensions, snippets, chat skills, agent accounts, tasks, routines, Creso Pilot, ",
+    "new MCP servers), read the current values with `get_settings`, then call `propose_changes` ",
+    "once with every change. CresoEdit shows them to the user in one dialog and applies only what ",
+    "the user checks; the result tells you per change whether it was applied, rejected, or failed. ",
+    "You can add a new MCP server with an `mcp_server` change, but never change or remove an ",
+    "existing one, and never send a secret's value: declare the secret variable by name and the ",
+    "user enters the value in Settings. Other security-sensitive settings (Remote Companion, Git ",
+    "identity, permissions, environment variables, secrets, updates) cannot be proposed."
+);
+
+/// The setup instructions for a chat; `mcp_servers` when it may propose new MCP servers.
+#[must_use]
+pub const fn setup_instructions(mcp_servers: bool) -> &'static str {
+    if mcp_servers {
+        SETUP_INSTRUCTIONS_WITH_MCP_SERVERS
+    } else {
+        SETUP_INSTRUCTIONS
+    }
+}
 
 /// What a change does to a list item (snippet, skill, account, task, routine).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -171,6 +198,19 @@ pub enum ChangeRequest {
         /// New value.
         value: Value,
     },
+    /// Add a new command-based MCP server (only while the user allows it).
+    McpServer {
+        /// Name the agent knows the server by.
+        key: String,
+        /// Program to start.
+        command: String,
+        /// Its arguments.
+        args: Vec<String>,
+        /// Its environment variables; secrets without a value.
+        env: Vec<McpEnvRequest>,
+        /// Where it applies.
+        scope: McpServerScope,
+    },
 }
 
 impl ChangeRequest {
@@ -187,6 +227,7 @@ impl ChangeRequest {
             Self::Task { .. } => "Task",
             Self::Routine { .. } => "Routine",
             Self::Pilot { .. } => "Creso Pilot",
+            Self::McpServer { .. } => "MCP server",
         }
     }
 }
@@ -264,6 +305,7 @@ fn parse_change(change: &Value) -> Result<ChangeRequest, String> {
             key: fields.required("key")?,
             value: fields.value("value")?,
         }),
+        "mcp_server" => mcp_server::parse(&fields),
         other => Err(format!(
             "Unknown change type `{other}`. Types: setting, keybinding, extension, snippet, skill, agent_profile, task, routine, pilot."
         )),
@@ -329,15 +371,22 @@ fn parse_extension(fields: &Fields<'_>) -> Result<ChangeRequest, String> {
 /// The fields of one change object.
 struct Fields<'a>(&'a Map<String, Value>);
 
+/// Refuses a text field longer than [`MAX_TEXT_BYTES`].
+fn check_length(key: &str, text: &str) -> Result<(), String> {
+    if text.len() > MAX_TEXT_BYTES {
+        return Err(format!(
+            "`{key}` is longer than {} KiB.",
+            MAX_TEXT_BYTES / 1024
+        ));
+    }
+    Ok(())
+}
+
 impl Fields<'_> {
     fn text(&self, key: &str) -> Result<Option<String>, String> {
         match self.0.get(key) {
             None | Some(Value::Null) => Ok(None),
-            Some(Value::String(text)) if text.len() > MAX_TEXT_BYTES => Err(format!(
-                "`{key}` is longer than {} KiB.",
-                MAX_TEXT_BYTES / 1024
-            )),
-            Some(Value::String(text)) => Ok(Some(text.clone())),
+            Some(Value::String(text)) => check_length(key, text).map(|()| Some(text.clone())),
             Some(_) => Err(format!("`{key}` must be a string.")),
         }
     }
@@ -459,25 +508,29 @@ pub fn outcomes_json(outcomes: &[ChangeOutcome]) -> Value {
     })
 }
 
-/// The `propose_changes` descriptor for `tools/list`.
+/// The `propose_changes` descriptor for `tools/list`; `mcp_servers` adds the `mcp_server`
+/// change for chats that may propose new MCP servers.
 #[must_use]
-pub fn tool_definitions() -> Vec<Value> {
+pub fn tool_definitions(mcp_servers: bool) -> Vec<Value> {
+    let mut types = vec![
+        "setting",
+        "keybinding",
+        "extension",
+        "snippet",
+        "skill",
+        "agent_profile",
+        "task",
+        "routine",
+        "pilot",
+    ];
+    let mut description = String::from(PROPOSE_DESCRIPTION);
+    if mcp_servers {
+        types.push("mcp_server");
+        description.push_str(mcp_server::DESCRIPTION);
+    }
     vec![json!({
         "name": TOOL_PROPOSE_CHANGES,
-        "description": concat!(
-            "Propose changes to CresoEdit's own setup. CresoEdit shows all of them in one dialog; ",
-            "the user checks which to apply. Returns per change: applied, rejected, failed, or invalid (with the reason). ",
-            "Change objects by `type`: ",
-            "setting {key (dotted config.toml key from get_settings), value}; ",
-            "keybinding {preset: \"default\"|\"emacs\"} or {action (shortcut id), keys: [\"cmd-shift-p\"] (empty list unbinds)} or {action, reset: true}; ",
-            "extension {id, action: install|uninstall|enable|disable} (official catalog only) or {id, action: \"setting\", key, value (null resets)}; ",
-            "snippet {action: create|change|delete, language, name, prefix, body, description}; ",
-            "skill {action: create|change, name, text}; ",
-            "agent_profile {action: \"create\", provider, label} or {action: \"change\", id, label, active}; ",
-            "task {action: create|change, name, new_name, command, cwd}; ",
-            "routine {action: create|change, id (for change), name, prompt, schedule {repeat: daily|weekdays|weekly|monthly|custom, time: \"HH:MM\", every, unit: days|weeks|months|years, weekdays: [\"mon\"], month_day, start: \"YYYY-MM-DD\", ends: \"never\"|{on}|{after_runs}}, folder: project|worktree, catch_up, agent {provider, profile_id, model}}; ",
-            "pilot {key, value} (pickup_label, base_branch, finish: open_pr, merged_remote_branch, retry_minutes, notifications, max_parallel, checks_one_at_a_time)."
-        ),
+        "description": description,
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -488,10 +541,7 @@ pub fn tool_definitions() -> Vec<Value> {
                     "items": {
                         "type": "object",
                         "properties": {
-                            "type": {
-                                "type": "string",
-                                "enum": ["setting", "keybinding", "extension", "snippet", "skill", "agent_profile", "task", "routine", "pilot"],
-                            },
+                            "type": { "type": "string", "enum": types },
                         },
                         "required": ["type"],
                     },
@@ -513,6 +563,22 @@ pub fn tool_definitions() -> Vec<Value> {
     })]
 }
 
+/// The `propose_changes` description without the `mcp_server` change.
+const PROPOSE_DESCRIPTION: &str = concat!(
+    "Propose changes to CresoEdit's own setup. CresoEdit shows all of them in one dialog; ",
+    "the user checks which to apply. Returns per change: applied, rejected, failed, or invalid (with the reason). ",
+    "Change objects by `type`: ",
+    "setting {key, value}: key is the config.toml key as named inside a get_settings section (`font_size`, `soft_wrap`; not `font.font_size`), dotted only for nested values (`terminal.font_size`); ",
+    "keybinding {preset: \"default\"|\"emacs\"} or {action (shortcut id), keys: [\"cmd-shift-p\"] (empty list unbinds)} or {action, reset: true}; ",
+    "extension {id, action: install|uninstall|enable|disable} (official catalog only) or {id, action: \"setting\", key, value (null resets)}; ",
+    "snippet {action: create|change|delete, language, name, prefix, body, description}; ",
+    "skill {action: create|change, name, text}; ",
+    "agent_profile {action: \"create\", provider, label} or {action: \"change\", id, label, active}; ",
+    "task {action: create|change, name, new_name, command, cwd}; ",
+    "routine {action: create|change, id (for change), name, prompt, schedule {repeat: daily|weekdays|weekly|monthly|custom, time: \"HH:MM\", every, unit: days|weeks|months|years, weekdays: [\"mon\"], month_day, start: \"YYYY-MM-DD\", ends: \"never\"|{on}|{after_runs}}, folder: project|worktree, catch_up, agent {provider, profile_id, model}}; ",
+    "pilot {key, value} (pickup_label, base_branch, finish: open_pr, merged_remote_branch, retry_minutes, notifications, max_parallel, checks_one_at_a_time)."
+);
+
 /// Descriptors of `get_settings` and `open_settings` (read-only tools).
 #[must_use]
 pub fn readonly_tool_definitions(sections: &[&str], readonly: &Value) -> Vec<Value> {
@@ -520,7 +586,7 @@ pub fn readonly_tool_definitions(sections: &[&str], readonly: &Value) -> Vec<Val
         json!({
             "name": TOOL_GET_SETTINGS,
             "description": format!(
-                "Read CresoEdit's current settings (config.toml keys and values) by section, or single dotted keys. Sections: {}; plus keybindings, skills, extensions, agent_profiles, tasks, routines, pilot, snippets. Security-sensitive settings are left out.",
+                "Read CresoEdit's current settings (config.toml keys and values) by section, or single dotted keys. Sections: {}; plus keybindings, skills, extensions, agent_profiles, tasks, routines, pilot, snippets. Settings come grouped as {{section: {{key: value}}}}; the key inside the section is the setting key to propose (`font_size`, not `font.font_size`). Security-sensitive settings are left out.",
                 sections.join(", ")
             ),
             "inputSchema": {
@@ -542,7 +608,7 @@ pub fn readonly_tool_definitions(sections: &[&str], readonly: &Value) -> Vec<Val
         }),
         json!({
             "name": TOOL_OPEN_SETTINGS,
-            "description": "Open CresoEdit's Settings at a page so the user can look or change something themselves. Pages: editor, appearance, files, shortcuts, profiles, tasks, environments, git, terminal, providers, mcp_servers, agents, skills, remote, speech, extensions, application.",
+            "description": "Open CresoEdit's Settings at a page so the user can look or change something themselves. Pages: editor, appearance, files, shortcuts, profiles, tasks, environments, git, terminal, providers, mcp_servers, agents, delegation, skills, remote, speech, extensions, application.",
             "inputSchema": {
                 "type": "object",
                 "properties": {

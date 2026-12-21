@@ -553,7 +553,19 @@ pub(super) fn apply_acp_usage(
     usage: &mut UsageSnapshot,
     accumulate_turn: bool,
 ) -> bool {
-    let mut changed = false;
+    let mut changed = if let Some(cost) = val.get("cost")
+        && let Some(amount) = cost.get("amount").and_then(Value::as_f64)
+        && let Some(currency) = cost.get("currency").and_then(Value::as_str)
+        && !currency.trim().is_empty()
+    {
+        usage.cost = Some(crate::UsageCost {
+            amount,
+            currency: currency.to_owned(),
+        });
+        true
+    } else {
+        false
+    };
     let apply_counter = |target: &mut u64, keys: &[&str]| -> bool {
         let Some(num) = first_u64(val, keys) else {
             return false;

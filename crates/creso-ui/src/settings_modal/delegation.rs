@@ -1,16 +1,17 @@
-//! Settings → Agents → Delegation: whether chats may hand subtasks to other agents, which agents
-//! (provider, profile, model, role tags), how many may run at once, and for how long.
+//! Settings → Delegation. Configure runs, agents and reusable roles.
+
+mod roles;
+pub(crate) use roles::RoleEditor;
 
 use creso_agents::{ALL_PROVIDERS, ProviderId};
-use creso_core::agent_delegation::{
-    DelegationTarget, MAX_PARALLEL_LIMIT, MAX_TARGETS, SUGGESTED_ROLES,
-};
+use creso_core::agent_delegation::{DelegationTarget, MAX_PARALLEL_LIMIT, MAX_TARGETS};
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, switch::Switch};
 use gpui_kit::{AnyElement, Context, Div, IntoElement as _, ParentElement, Styled, div, px, rems};
 
-use super::section::SettingsSection;
+use super::SettingsModalState;
+use super::section::{SettingsSection, settings_page, settings_query_matches};
 use crate::pilot::ModelCatalog;
 use crate::workspace::CresoWorkspace;
 
@@ -25,38 +26,70 @@ const KEYWORDS: &[&str] = &[
     "harness",
 ];
 
-pub(super) fn render_section(
+pub(super) fn render_page(
     ws: &CresoWorkspace,
+    modal: &SettingsModalState,
     query: &str,
     cx: &Context<'_, CresoWorkspace>,
 ) -> Option<Div> {
-    let mut section = SettingsSection::new("Delegation", query, KEYWORDS);
-    section.row("Let chats delegate to other agents", &[], |label| {
+    let muted = cx.theme().muted_foreground;
+    let settings = &ws.config.agent_delegation;
+    let mut general = SettingsSection::new("General", query, KEYWORDS);
+    general.row("Let chats delegate to other agents", &[], |label| {
         render_switch_row(ws, label, cx)
     });
-    let settings = &ws.config.agent_delegation;
-    if settings.enabled {
-        section.row("Allowed agents", &["targets", "allowlist"], |label| {
-            ws.render_setting_row(
-                label,
-                "Only these agents can be started; a chat picks one by name or role tag",
-                add_menu(ws, cx),
-                cx,
-            )
-        });
+    general.row(
+        "Parallel subagents",
+        &["parallel", "concurrency"],
+        |label| render_parallel_row(ws, label, cx),
+    );
+    general.row("Time limit", &["timeout", "minutes"], |label| {
+        render_timeout_row(ws, label, cx)
+    });
+    general.row("Wake the chat when a background subagent finishes", &["notify"], |label| {
+        let switch = Switch::new("settings-delegation-wake")
+            .small()
+            .checked(settings.wake_on_finish)
+            .accessibility_label(String::from(label))
+            .on_change(cx.listener(|this, enabled, _, cx| {
+                this.config.agent_delegation.wake_on_finish = *enabled;
+                this.persist_config_async(cx);
+                cx.notify();
+            }));
+        ws.render_setting_row(
+            label,
+            "Start a new turn when the last background task finishes or one fails, unless the agent is waiting for it",
+            switch,
+            cx,
+        )
+    });
+    let mut agents = SettingsSection::new("Agents", query, KEYWORDS);
+    if settings_query_matches(
+        agents.query(),
+        &[
+            "allowed agents",
+            "targets",
+            "allowlist",
+            "model",
+            "profile",
+            "roles",
+        ],
+    ) {
+        agents.child(ws.render_setting_row(
+            "Allowed agents",
+            "A chat picks an enabled agent by name or role. Turning an agent off keeps its settings.",
+            add_menu(ws, cx),
+            cx,
+        ));
         for (index, target) in settings.targets.iter().enumerate() {
-            section.child(render_target(ws, index, target, cx));
+            agents.child(render_target(ws, index, target, cx));
         }
-        section.row(
-            "Parallel subagents",
-            &["parallel", "concurrency"],
-            |label| render_parallel_row(ws, label, cx),
-        );
-        section.row("Time limit", &["timeout", "minutes"], |label| {
-            render_timeout_row(ws, label, cx)
-        });
     }
-    section.finish(cx.theme().muted_foreground)
+    settings_page([
+        general.finish(muted),
+        agents.finish(muted),
+        roles::render_section(ws, modal, query, cx),
+    ])
 }
 
 fn render_switch_row(
@@ -162,26 +195,24 @@ fn render_target(
         }
         Some(_) => None,
     };
-    let mut roles = div().flex().items_center().gap_1();
-    for role in SUGGESTED_ROLES {
-        let set = target.roles.iter().any(|known| known == role);
-        let button = Button::new(("settings-delegation-role", index * 16 + role.len()))
-            .xsmall()
-            .label(*role)
-            .tooltip(format!("Agents can pick this target by the role “{role}”"))
-            .on_click(cx.listener(move |this, _, _, cx| {
-                if let Some(target) = this.config.agent_delegation.targets.get_mut(index) {
-                    target.toggle_role(role);
-                    this.persist_config_async(cx);
-                    cx.notify();
-                }
-            }));
-        roles = roles.child(if set {
-            button.primary()
-        } else {
-            button.ghost()
-        });
-    }
+    let switch = Switch::new(("settings-delegation-agent", index))
+        .small()
+        .checked(target.enabled)
+        .accessibility_label(format!("Allow delegation to {name}"))
+        .on_change(cx.listener(move |this, enabled, _, cx| {
+            if let Some(target) = this.config.agent_delegation.targets.get_mut(index) {
+                target.enabled = *enabled;
+                this.persist_config_async(cx);
+                cx.notify();
+            }
+        }));
+    #[cfg(test)]
+    let switch = {
+        use gpui_kit::InteractiveElement as _;
+        div()
+            .debug_selector(move || format!("delegation-switch-{index}"))
+            .child(switch)
+    };
     let remove = Button::new(("settings-delegation-remove", index))
         .xsmall()
         .ghost()
@@ -193,43 +224,45 @@ fn render_target(
                 cx.notify();
             }
         }));
+    let title = div()
+        .flex_1()
+        .min_w(px(0.0))
+        .flex()
+        .flex_col()
+        .gap_0p5()
+        .child(div().text_xs().truncate().child(name))
+        .children(problem.map(|problem| div().text_xs().text_color(theme.danger).child(problem)))
+        .children((problem.is_none() && target.roles.is_empty()).then(|| {
+            div()
+                .text_xs()
+                .text_color(muted)
+                .child("No role assigned. Pick by name or use as the first available agent.")
+        }));
     div()
         .flex()
-        .items_center()
-        .justify_between()
-        .gap_3()
+        .flex_col()
+        .gap_1()
         .px_2p5()
         .py_1p5()
         .rounded_md()
         .bg(theme.sidebar)
-        .child(
-            div()
-                .flex_1()
-                .min_w(px(0.0))
-                .flex()
-                .flex_col()
-                .gap_0p5()
-                .child(div().text_xs().truncate().child(name))
-                .children(
-                    problem.map(|problem| div().text_xs().text_color(theme.danger).child(problem)),
-                )
-                .children((problem.is_none() && target.roles.is_empty()).then(|| {
-                    div()
-                        .text_xs()
-                        .text_color(muted)
-                        .child("No role: picked by name, or when it is the first agent")
-                })),
-        )
+        .opacity(if target.enabled { 1.0 } else { 0.6 })
         .child(
             div()
                 .flex()
                 .items_center()
                 .gap_2()
-                .flex_shrink_0()
+                .child(switch)
+                .child(title)
                 .children(provider.map(|provider| model_menu(index, provider, target, cx)))
-                .child(roles)
                 .child(remove),
         )
+        .child(roles::toggles(
+            &ws.config.agent_delegation,
+            index,
+            target,
+            cx,
+        ))
 }
 
 /// The target's model: the provider's default or a model its CLI reports.
@@ -361,7 +394,7 @@ fn render_timeout_row(
     );
     ws.render_setting_row(
         label,
-        "A delegated subagent that runs longer is stopped (applies to new chat connections)",
+        "Stop a subagent if its task takes longer than this",
         steps,
         cx,
     )

@@ -33,6 +33,10 @@ test("status follows the provider's state, else running children", () => {
   assert.equal(subagentStatus(launch("s", "Completed"), [child("c", "s")]), "Completed");
 });
 
+test("a delegated task no agent could run shows skipped", () => {
+  assert.equal(subagentStatus(launch("s", "Completed", { state: "Skipped" }), []), "Skipped");
+});
+
 test("a stopped subagent shows stopped, a failed one failed", () => {
   assert.equal(subagentStatus(launch("s", "Failed", { state: "Stopped" }), []), "Stopped");
   assert.equal(subagentStatus(launch("s", "Failed", { state: "Failed" }), []), "Failed");

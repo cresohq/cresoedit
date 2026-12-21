@@ -40,17 +40,19 @@ pub use pilot::{
     QUEUE_STALE_SECS, pilot_hints, pilot_status_dto, queue_is_stale, step_key,
 };
 pub use protocol::{
-    API_VERSION, ArchiveRestoreReply, ArchivedChatSnapshot, BackgroundTaskDto,
-    BackgroundTaskStateDto, BackgroundWakeupDto, ChatDetailDto, ChatSummaryDto, ClientWsCommand,
+    API_VERSION, AccountOptionDto, AccountSwitch, ApiKeyChoiceDto, ArchiveRestoreReply,
+    ArchivedChatSnapshot, BackgroundTaskDto, BackgroundTaskStateDto, BackgroundWakeupDto,
+    ChatDetailDto, ChatSummaryDto, ChatSwitchOptionsDto, ChatSwitchReply, ClientWsCommand,
     CreateChatRequest, EditQueuedPromptRequest, GitFileDto, GitOverviewDto, HostThemeDto,
-    MeResponse, ModelOptionDto, PairRequest, PairResponse, ProfileOptionDto, ProviderModelsDto,
-    ProviderModelsReply, ProviderOptionDto, QueuedPromptDto, QueuedPromptEditError,
-    QueuedPromptEditReply, RemoteCommand, RemoteRunState, RemoteServerStatus,
-    RespondPermissionRequest, RespondPlanRequest, SchedulePromptError, SchedulePromptReply,
-    SchedulePromptRequest, ScheduledPromptDto, SendPromptError, SendPromptReply, SendPromptRequest,
-    ServerEvent, SetConfigOptionRequest, StopBackgroundTaskRequest, ThemeListResponse,
-    ThinkingOptionDto, WorkspaceChatsResponse, WorkspaceOverviewDto, WorkspaceSnapshot,
-    is_hex_color, workspace_id_for_path,
+    MeResponse, ModelOptionDto, PairRequest, PairResponse, ProfileOptionDto, ProviderChoiceDto,
+    ProviderModelsDto, ProviderModelsReply, ProviderOptionDto, QueuedPromptDto,
+    QueuedPromptEditError, QueuedPromptEditReply, RemoteCommand, RemoteRunState,
+    RemoteServerStatus, RespondPermissionRequest, RespondPlanRequest, SchedulePromptError,
+    SchedulePromptReply, SchedulePromptRequest, ScheduledPromptDto, SendPromptError,
+    SendPromptReply, SendPromptRequest, ServerEvent, SetConfigOptionRequest,
+    StopBackgroundTaskRequest, SwitchChatAccountRequest, SwitchChatProviderRequest,
+    ThemeListResponse, ThinkingOptionDto, WorkspaceChatsResponse, WorkspaceOverviewDto,
+    WorkspaceSnapshot, is_hex_color, workspace_id_for_path,
 };
 pub use qr::{QrMatrix, build_pairing_url, detect_lan_ipv4, resolve_access_url};
 pub use routines::{RoutineDto, RoutineRunDto, RoutinesResponse, routine_dto};

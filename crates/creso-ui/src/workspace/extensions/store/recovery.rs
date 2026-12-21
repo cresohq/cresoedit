@@ -1,15 +1,19 @@
-//! One signed catalog request and one recovery prompt across startup windows.
-use super::{CresoWorkspace, trust, updates};
+//! One signed catalog request, one recovery prompt, and one update toast across startup windows.
+use super::{CresoWorkspace, trust, update_ui, updates};
 use creso_extensions::addons::{Inventory, Release, StoreCatalog};
 use futures_util::{FutureExt, future::Shared};
 use gpui_kit::component::{
     WindowExt as _,
     button::{Button, ButtonVariants as _},
     dialog::DialogFooter,
+    scroll::ScrollableElement as _,
 };
-use gpui_kit::{Context, Global, Task, Window};
-use gpui_kit::{ParentElement, SharedString, Styled, div};
+use gpui_kit::{Context, Global, Task, WeakEntity, Window};
+use gpui_kit::{ParentElement, Pixels, SharedString, Styled, div, px};
 use std::sync::Arc;
+
+/// Height of the trust dialog without its detail text (padding, title, footer), in rem.
+const TRUST_DIALOG_CHROME_REM: f32 = 7.;
 
 type CatalogRequest = Shared<Task<Result<Arc<StoreCatalog>, String>>>;
 
@@ -17,8 +21,51 @@ type CatalogRequest = Shared<Task<Result<Arc<StoreCatalog>, String>>>;
 struct Recovery {
     fetch: Option<CatalogRequest>,
     shown: bool,
+    /// A window decided on the start toast for extension updates.
+    announced: bool,
+    /// Windows with an extension install batch still running.
+    batches: Vec<WeakEntity<CresoWorkspace>>,
 }
 impl Global for Recovery {}
+
+/// Whether no window has decided on this start's extension update toast yet.
+pub(super) fn announcing(cx: &gpui_kit::App) -> bool {
+    !cx.try_global::<Recovery>()
+        .is_some_and(|recovery| recovery.announced)
+}
+
+/// Claims the start toast for this window; `false` when another window already did.
+pub(super) fn claim_announcement(cx: &mut gpui_kit::App) -> bool {
+    let recovery = cx.default_global::<Recovery>();
+    !std::mem::replace(&mut recovery.announced, true)
+}
+
+/// Records whether `ws`'s install batch still runs, so no window decides on the "needs an
+/// update" dialog from an inventory the batch is still changing.
+pub(super) fn track_batch(running: bool, cx: &mut Context<'_, CresoWorkspace>) {
+    let this = cx.weak_entity();
+    let id = this.entity_id();
+    let recovery = cx.default_global::<Recovery>();
+    recovery
+        .batches
+        .retain(|batch| batch.entity_id() != id && batch.upgrade().is_some());
+    if running {
+        recovery.batches.push(this);
+    }
+}
+
+/// Whether an extension change or install batch still runs in this or another window.
+fn busy(ws: &CresoWorkspace, cx: &gpui_kit::App) -> bool {
+    let state = &ws.extensions.addons;
+    state.change != super::Change::Idle
+        || state.batch.has_pending_work()
+        || cx.try_global::<Recovery>().is_some_and(|recovery| {
+            recovery
+                .batches
+                .iter()
+                .any(|batch| batch.upgrade().is_some())
+        })
+}
 
 fn path() -> std::path::PathBuf {
     creso_core::addons_dir().join("extension-updates-later")
@@ -87,22 +134,42 @@ pub(super) fn fetch_catalog(
     .detach();
 }
 
+/// After the inventory or catalog loaded: the "needs an update" dialog for incompatible
+/// extensions and, once per start with the setting on, the toast for the others.
 pub(super) fn check_extension_updates(
     ws: &mut CresoWorkspace,
     window: &mut Window,
     cx: &mut Context<'_, CresoWorkspace>,
 ) {
+    if ws.extensions.addons.prune_update_toast() {
+        cx.notify();
+    }
     let state = &ws.extensions.addons;
     let Some(inventory) = &state.inventory else {
         return;
     };
-    if inventory.incompatible.is_empty() {
+    let broken = !inventory.incompatible.is_empty();
+    let announce = ws.config.auto_check_extension_updates && announcing(cx);
+    if !broken && !announce {
         return;
     }
     if state.catalog.is_none() {
         ws.refresh_addon_catalog_if_needed(window, cx);
         return;
     }
+    if broken {
+        offer_recovery(ws, window, cx);
+    }
+    if announce && claim_announcement(cx) {
+        update_ui::announce(ws, cx);
+    }
+}
+
+fn offer_recovery(ws: &CresoWorkspace, window: &mut Window, cx: &mut Context<'_, CresoWorkspace>) {
+    let state = &ws.extensions.addons;
+    let Some(inventory) = &state.inventory else {
+        return;
+    };
     let key = updates::key(creso_core::APP_VERSION, &inventory.incompatible);
     let releases: Vec<_> = inventory
         .incompatible
@@ -115,10 +182,15 @@ pub(super) fn check_extension_updates(
         })
         .collect();
     let names: Vec<_> = releases.iter().map(|r| r.manifest.name.as_str()).collect();
+    let busy = busy(ws, cx);
     let recovery = cx.default_global::<Recovery>();
-    let Some((title, detail)) =
-        updates::notice(&key, state.deferred.as_deref(), recovery.shown, &names)
-    else {
+    let Some((title, detail)) = updates::notice(
+        &key,
+        state.deferred.as_deref(),
+        recovery.shown,
+        busy,
+        &names,
+    ) else {
         return;
     };
     recovery.shown = true;
@@ -151,7 +223,8 @@ pub(super) fn check_extension_updates(
     .detach();
 }
 
-fn confirm_updates(
+/// The combined trust dialog for `releases`, then the batch installer.
+pub(super) fn confirm_updates(
     ws: &CresoWorkspace,
     releases: Vec<Release>,
     window: &mut Window,
@@ -161,9 +234,10 @@ fn confirm_updates(
         .iter()
         .map(|release| {
             let manifest = &release.manifest;
+            let installed = trust::installed_manifest(ws, &manifest.id);
             let (title, details, _) = trust::trust_prompt(
                 manifest,
-                ws.extensions.addons.incompatible(&manifest.id),
+                installed.as_ref(),
                 trust::Origin::Catalog,
                 trust::TrustAction::Update,
             );
@@ -180,12 +254,22 @@ fn confirm_updates(
         let releases = releases.clone();
         let viewport = window.viewport_size();
         let rem = window.rem_size();
+        let line_height = window.line_height();
+        let available = (rem * 32.).min(viewport.height * 0.8) - rem * TRUST_DIALOG_CHROME_REM;
+        // The dialog fits its content; the detail scrolls in whole lines, so its bottom edge
+        // never cuts a line in half.
         dialog
             .centered()
             .w((rem * 44.).min(viewport.width * 0.94))
-            .h((rem * 32.).min(viewport.height * 0.8))
             .title("Trust and update these extensions?")
-            .child(div().flex_none().child(detail.clone()))
+            .child(
+                div()
+                    .w_full()
+                    .max_h(whole_lines(available, line_height))
+                    .line_height(line_height)
+                    .overflow_y_scrollbar()
+                    .child(detail.clone()),
+            )
             .footer(
                 DialogFooter::new()
                     .child(
@@ -210,4 +294,38 @@ fn confirm_updates(
                     ),
             )
     });
+}
+
+/// The tallest height up to `available` that holds whole lines of `line_height`, at least two.
+fn whole_lines(available: Pixels, line_height: Pixels) -> Pixels {
+    if line_height <= px(0.) {
+        return available.max(px(0.));
+    }
+    let lines = (available / line_height).floor().max(2.);
+    line_height * lines
+}
+
+#[cfg(test)]
+mod tests {
+    use super::whole_lines;
+    use gpui_kit::px;
+
+    #[test]
+    fn the_detail_height_is_a_whole_number_of_lines() {
+        assert_eq!(whole_lines(px(400.), px(26.)), px(390.));
+        assert_eq!(whole_lines(px(390.), px(26.)), px(390.));
+        assert_eq!(whole_lines(px(415.9), px(26.)), px(390.));
+    }
+
+    #[test]
+    fn a_short_window_still_shows_two_lines() {
+        assert_eq!(whole_lines(px(30.), px(26.)), px(52.));
+        assert_eq!(whole_lines(px(-80.), px(26.)), px(52.));
+    }
+
+    #[test]
+    fn a_missing_line_height_keeps_the_available_height() {
+        assert_eq!(whole_lines(px(300.), px(0.)), px(300.));
+        assert_eq!(whole_lines(px(-5.), px(0.)), px(0.));
+    }
 }

@@ -67,13 +67,16 @@ pub(crate) use api_key::{ApiKeyForm, open_settings_page as open_api_key_settings
 pub(crate) use archive_preview::open_chat_search_hit;
 #[cfg(all(test, not(target_os = "linux")))]
 pub(crate) use chat_search::ChatSearchTarget;
+pub(crate) use cli_toast::CliUpdateLater;
 pub(crate) use conversation::open_agent_markdown_link;
 pub(crate) use events::mark_exited;
 use input::CapturedEditorCopy;
 pub(crate) use option_picker::ActiveOptionPicker;
 pub(crate) use provider_icon::provider_icon;
 pub(crate) use schedule::ScheduleTimePicker;
-pub(crate) use settings_view::{agent_provider_cards_visible, claude_settings_visible};
+pub(crate) use settings_view::{
+    agent_provider_cards_visible, claude_settings_visible, codex_accounts_visible,
+};
 pub(crate) use state::{AgentSessionState, CliTaskProgress};
 pub(crate) use surface::{AgentPanelLayout, AgentPanelView, AgentStatusBadge};
 pub(crate) use view::{AgentSessionRef, SessionViewUi};
@@ -134,6 +137,7 @@ impl AgentPanelState {
         });
 
         let speech_locale = speech::persisted_speech_locale(config.speech_locale.as_deref());
+        crate::whisper_recognizer::WhisperDictation::set_vocabulary(&config.speech_vocabulary, cx);
         let (speech_state, speech_sub) = Self::new_speech_state(
             config.dictation_engine(),
             &config.speech_model,

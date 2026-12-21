@@ -5,6 +5,7 @@
 //! the Remote Companion server read and mutate the same live state, enabling seamless handover
 //! between headless mobile chats and open desktop windows.
 
+pub mod account_switch;
 mod archive;
 pub mod archive_restore;
 mod background;
@@ -37,7 +38,7 @@ pub mod snapshot;
 pub mod targets;
 mod turn_activity;
 pub mod unattended;
-mod usage_limit;
+pub mod usage_limit;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -47,6 +48,7 @@ use creso_agents::{AgentHub, LocalSessionId};
 use creso_remote::WorkspaceSnapshot;
 use gpui_kit::{AnyWeakEntity, App, BorrowAppContext, Global, Task, WindowId};
 
+use crate::agent_panel::account_menu::StoredApiKeyStatus;
 use background_follow::BackgroundFollows;
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 
@@ -204,97 +206,6 @@ impl AgentRegistry {
         cx.update_global::<Self, _>(|reg, cx| {
             reg.persist_live_session_inner(&canonical, local_id, cx);
         });
-    }
-
-    /// Switches an existing chat's account profile in place.
-    ///
-    /// # Errors
-    /// Returns an error if the registry or session target is unavailable, or the new CLI fails to start.
-    pub fn switch_session_account(
-        cwd: &Path,
-        local_id: LocalSessionId,
-        profile: &creso_agents::AccountProfile,
-        mut spec: creso_agents::SessionLaunchSpec,
-        was_connected: bool,
-        cx: &mut App,
-    ) -> Result<LocalSessionId, String> {
-        if !cx.has_global::<Self>() {
-            return Err(String::from("Agent registry unavailable."));
-        }
-        let canonical = normalize_workspace_path(cwd);
-        let session_meta = cx
-            .global::<Self>()
-            .workspace(&canonical)
-            .and_then(|rt| rt.session(local_id))
-            .map(|s| {
-                let target_loc = s
-                    .target
-                    .as_ref()
-                    .map(|target| target.location().map(Path::to_path_buf));
-                (
-                    s.chat_id.clone(),
-                    s.cwd.clone(),
-                    target_loc,
-                    s.profile_id.clone(),
-                )
-            });
-        if let (Some(meta), Some(profiles)) =
-            (&session_meta, cx.try_global::<SharedAgentProfiles>())
-        {
-            reconnect::fit_account_switch_spec(&mut spec, meta.3.as_deref(), &profiles.config);
-        }
-        let start_model = spec.initial_model.clone();
-        let mcp = match session_meta {
-            Some((_, _, Some(location), _)) => {
-                spec.cwd = location?;
-                spec.restore_cwd = None;
-                crate::host::SessionMcp::default()
-            }
-            Some((chat_id, run_cwd, None, _)) => {
-                crate::host::attach(&mut spec, &canonical, &run_cwd, &chat_id, cx)
-            }
-            None => crate::host::SessionMcp::default(),
-        };
-        let res = cx.update_global::<Self, _>(|reg, cx| {
-            if was_connected {
-                reg.close_hub_session(local_id);
-            }
-            match reg.hub.spawn_session(spec) {
-                Ok(live_id) => {
-                    if let Some(rt) = reg.workspaces.get_mut(&canonical)
-                        && let Some(s) = rt.session_mut(local_id)
-                    {
-                        s.adopt_switched_account(live_id, profile);
-                        s.selected_model = start_model;
-                        s.set_mcp(mcp);
-                    }
-                    reg.session_index.remove(&local_id);
-                    reg.session_index.insert(live_id, canonical.clone());
-                    reg.persist_live_session_inner(&canonical, live_id, cx);
-                    Ok(live_id)
-                }
-                Err(err) => {
-                    let msg = err.to_string();
-                    let mut failed_chat_id = None;
-                    if let Some(rt) = reg.workspaces.get_mut(&canonical)
-                        && let Some(s) = rt.session_mut(local_id)
-                    {
-                        failed_chat_id = Some(s.chat_id.clone());
-                        s.mark_account_switch_failed(profile, &msg);
-                        s.selected_model = start_model;
-                    }
-                    if let Some(chat_id) = failed_chat_id {
-                        crate::host::revoke_chat(&canonical, &chat_id, cx);
-                    }
-                    reg.persist_live_session_inner(&canonical, local_id, cx);
-                    Err(msg)
-                }
-            }
-        });
-        Self::reschedule_usage_limit_timer(cx);
-        Self::ensure_working_timer_running(cx);
-        Self::notify_workspace_windows(&canonical, cx);
-        res
     }
 
     /// Attaches a desktop window to `cwd` and loads its persisted chats on demand.
@@ -505,6 +416,7 @@ impl AgentRegistry {
             .try_global::<SharedCliState>()
             .map_or(&default_cli, |g| &g.cli_statuses);
 
+        let api_key_stored = StoredApiKeyStatus::get(cx);
         let reg = cx.global::<Self>();
         for (path, rt) in &reg.workspaces {
             if !rt.listed_in_companion() {
@@ -512,8 +424,11 @@ impl AgentRegistry {
             }
             hash_workspace_remote_state(
                 rt,
-                profiles,
-                cli_statuses,
+                snapshot::SwitchContext {
+                    profiles,
+                    cli_statuses,
+                    api_key_stored,
+                },
                 open_window_git.get(path).map(std::sync::Arc::as_ref),
                 &mut hasher,
             );
@@ -540,6 +455,12 @@ impl AgentRegistry {
             .try_global::<SharedCliState>()
             .map_or_default(|g| g.cli_statuses.clone());
 
+        let api_key_stored = StoredApiKeyStatus::get(cx);
+        let context = snapshot::SwitchContext {
+            profiles: &profiles,
+            cli_statuses: &cli_statuses,
+            api_key_stored,
+        };
         let (snapshots, headless_git_needed) = cx.update_global::<Self, _>(|reg, _| {
             let mut snapshots = BTreeMap::new();
             let mut headless_git_needed = Vec::new();
@@ -557,7 +478,7 @@ impl AgentRegistry {
                 {
                     headless_git_needed.push(path.clone());
                 }
-                let snap = build_workspace_snapshot(rt, &profiles, &cli_statuses, live_git);
+                let snap = build_workspace_snapshot(rt, context, live_git);
                 snapshots.insert(rt.workspace_id.clone(), snap);
             }
             (snapshots, headless_git_needed)
@@ -622,11 +543,10 @@ impl AgentRegistry {
         }
         Self::schedule_wakeup_eviction_recheck(canonical_cwd, cx);
         cx.update_global::<Self, _>(|reg, cx| {
-            let should_evict = reg
-                .workspaces
-                .get(canonical_cwd)
-                .is_some_and(WorkspaceAgentRuntime::should_evict);
-            if !should_evict {
+            let Some(runtime) = reg.workspaces.get(canonical_cwd) else {
+                return;
+            };
+            if !runtime.should_evict() {
                 return;
             }
             let Some(mut rt) = reg.workspaces.remove(canonical_cwd) else {
@@ -640,6 +560,7 @@ impl AgentRegistry {
                 reg.persistence
                     .persist_async(canonical_cwd.to_path_buf(), snapshot, cx);
             }
+            Self::forget_delegations(canonical_cwd, cx);
             for s in &rt.sessions {
                 if s.hub_connected {
                     reg.close_hub_session(s.local_id);

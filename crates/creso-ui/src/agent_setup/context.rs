@@ -58,6 +58,10 @@ pub(crate) struct SetupContext {
     /// The official extension catalog, `None` while it is not loaded.
     pub(crate) catalog: Option<Vec<CatalogEntry>>,
     pub(crate) installed: Vec<InstalledEntry>,
+    /// Keys the installed extensions' MCP servers use in chats.
+    pub(crate) extension_mcp_keys: Vec<String>,
+    /// Why this chat may not propose MCP servers, `None` when it may.
+    pub(crate) mcp_refusal: Option<String>,
     pub(crate) profiles: AgentProfilesConfig,
     /// The Pilot settings in memory (they win over the file).
     pub(crate) live_pilot: Option<PilotSettings>,

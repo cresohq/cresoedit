@@ -3,7 +3,8 @@
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
-use super::{DocTopic, TOPICS};
+use super::DocTopic;
+use super::sources::{self, GIT_REF, SOURCES};
 
 /// Common words a query may contain that say nothing about the topic.
 const STOP_WORDS: &[&str] = &[
@@ -110,21 +111,36 @@ impl Section {
 /// Every section of every topic, built once on first use.
 #[derive(Debug)]
 pub(super) struct DocIndex {
+    topics: Vec<DocTopic>,
     sections: Vec<Section>,
 }
 
 impl DocIndex {
     /// The index of the embedded topics, built on the first call.
     pub(super) fn get() -> &'static Self {
+        static TEXTS: OnceLock<Vec<String>> = OnceLock::new();
         static INDEX: OnceLock<DocIndex> = OnceLock::new();
-        INDEX.get_or_init(|| Self::build(TOPICS))
+        INDEX.get_or_init(|| {
+            let texts =
+                TEXTS.get_or_init(|| SOURCES.iter().map(|doc| doc.prepare(GIT_REF)).collect());
+            Self::build(&sources::prepared(SOURCES, texts))
+        })
     }
 
     /// Splits `topics` into sections.
     pub(super) fn build(topics: &[DocTopic]) -> Self {
         Self {
+            topics: topics.to_vec(),
             sections: topics.iter().flat_map(split_sections).collect(),
         }
+    }
+
+    /// The topic with this id, ignoring case.
+    pub(super) fn topic(&self, id: &str) -> Option<&DocTopic> {
+        let id = id.trim();
+        self.topics
+            .iter()
+            .find(|topic| topic.id.eq_ignore_ascii_case(id))
     }
 
     pub(super) fn section(&self, position: usize) -> Option<&Section> {
@@ -137,12 +153,21 @@ impl DocIndex {
             .filter(move |section| section.topic == topic)
     }
 
-    /// The section of `topic` whose heading is `heading`, ignoring case and leading `#`s.
+    /// The section of `topic` whose heading is `heading`, ignoring case and leading `#`s, or
+    /// whose GitHub anchor is `heading` (`text-buffer-editors` for "Text buffer editors").
     pub(super) fn find_heading(&self, topic: &str, heading: &str) -> Option<&Section> {
         let wanted = heading.trim_start_matches('#').trim();
-        self.sections
-            .iter()
-            .find(|section| section.topic == topic && section.heading.eq_ignore_ascii_case(wanted))
+        let in_topic = || {
+            self.sections
+                .iter()
+                .filter(|section| section.topic == topic)
+        };
+        in_topic()
+            .find(|section| section.heading.eq_ignore_ascii_case(wanted))
+            .or_else(|| {
+                let wanted = wanted.to_lowercase();
+                in_topic().find(|section| anchor_of(&section.heading) == wanted)
+            })
     }
 
     /// Positions of the sections matching `query`, best first. Ties keep the reading order.
@@ -164,6 +189,20 @@ impl DocIndex {
         scored.sort_by(|left, right| right.0.cmp(&left.0).then(left.1.cmp(&right.1)));
         scored.into_iter().map(|(_, position)| position).collect()
     }
+}
+
+/// GitHub's anchor for a heading: lowercase, spaces as `-`, other punctuation removed.
+pub(super) fn anchor_of(heading: &str) -> String {
+    heading
+        .chars()
+        .filter_map(|c| match c {
+            ' ' => Some('-'),
+            '-' | '_' => Some(c),
+            c if c.is_alphanumeric() => Some(c),
+            _ => None,
+        })
+        .flat_map(char::to_lowercase)
+        .collect()
 }
 
 /// A heading line: its level and text, or `None` for other lines.

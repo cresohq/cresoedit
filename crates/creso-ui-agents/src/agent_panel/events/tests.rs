@@ -646,6 +646,7 @@ fn delegated_subagents_follow_the_parents_approval_mode() {
     let mut child = session();
     child.ephemeral = true;
     child.delegation.child = Some(crate::agent_registry::delegation::model::ChildLink {
+        read_only: false,
         run_id: 1,
         parent_chat_id: String::from("parent"),
         launch_call_id: String::from("call"),
@@ -667,4 +668,16 @@ fn delegated_subagents_follow_the_parents_approval_mode() {
         Instant::now(),
     );
     assert!(matches!(effect, Effect::Approve { option_id, .. } if option_id == "once"));
+    if let Some(link) = &mut child.delegation.child {
+        link.read_only = true;
+    }
+    let effect = reduce_agent_event(
+        Some(&mut child),
+        request_event(request()),
+        ApprovalMode::AutoApprove,
+        None,
+        Instant::now(),
+    );
+    assert!(matches!(effect, Effect::Approve { option_id, .. } if option_id == "no"));
+    assert!(child.pending_permission.is_none());
 }

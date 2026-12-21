@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds the Linux packages of CresoEdit for this machine's architecture: an AppImage, a .deb and
-# a .tar.gz, each with a .sha256 file next to it.
+# a .tar.gz, each with a .sha256 file next to it. The AppImage also gets a .zsync file for
+# AppImageUpdate.
 #
 # The in-app updater (crates/creso-update) relies on the file names and on the layout written
 # here. Keep both in step. See docs/releasing.md.
@@ -16,6 +17,9 @@ PACKAGING_DIR="${ROOT_DIR}/packaging/linux"
 APP_PACKAGE="creso-app"
 BIN_NAME="cresoedit"
 APP_ID="dev.cresoedit.app"
+# Mirrors GITHUB_OWNER in crates/creso-extensions/src/addons/catalog.rs.
+GITHUB_OWNER="cresohq"
+GITHUB_REPO="cresoedit"
 ICON_SOURCE="${ROOT_DIR}/assets/branding/app-icons/creso-sand.png"
 ICON_SIZES=(16 24 32 48 64 128 256 512)
 
@@ -291,7 +295,7 @@ Depends: libc6 (>= ${GLIBC_VERSION}), libgcc-s1, libstdc++6, libasound2, libxcb1
 Recommends: mesa-vulkan-drivers | vulkan-icd, libegl1, libwayland-egl1, pipewire-alsa | libasound2-plugins, xdg-desktop-portal, xdg-utils, git, libnotify-bin
 Section: editors
 Priority: optional
-Homepage: https://github.com/cresohq/cresoedit
+Homepage: https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}
 Description: GPU-rendered code editor with coding agents side by side
  CresoEdit is a native code editor built in Rust. Write code with Codex,
  Claude Code, Cursor and more coding agents side by side, or let Creso Pilot
@@ -344,19 +348,40 @@ build_appimage() {
     install -m 644 "${runtime_license}" \
         "${appdir}/usr/share/doc/${BIN_NAME}/Third-Party-Notices/AppImage-runtime.txt"
     ln -s "usr/bin/${BIN_NAME}" "${appdir}/AppRun"
-    install -m 644 "${PACKAGING_DIR}/${BIN_NAME}.desktop" "${appdir}/${BIN_NAME}.desktop"
+    # AppImage managers (AppManager, Gear Lever, …) read these keys to name the app and find
+    # newer releases.
+    local desktop="${appdir}/usr/share/applications/${BIN_NAME}.desktop"
+    cat >>"${desktop}" <<EOF
+X-AppImage-Name=CresoEdit
+X-AppImage-Version=${APP_VERSION}
+X-AppImage-Arch=${ARCH}
+X-AppImage-Homepage=https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}
+X-AppImage-UpdateURL=https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}
+EOF
+    install -m 644 "${desktop}" "${appdir}/${BIN_NAME}.desktop"
     install -m 644 "${ICONS_DIR}/256x256/apps/${BIN_NAME}.png" "${appdir}/${BIN_NAME}.png"
     ln -s "${BIN_NAME}.png" "${appdir}/.DirIcon"
 
-    rm -f "${OUT_DIR}/${name}"
+    rm -f "${OUT_DIR}/${name}" "${OUT_DIR}/${name}.zsync"
+    # The update information lets AppImageUpdate find the newest release's .zsync file and
+    # download only the changed blocks. appimagetool writes NAME.zsync next to the image.
+    local update_info="gh-releases-zsync|${GITHUB_OWNER}|${GITHUB_REPO}|latest|CresoEdit-*-${ARCH}.AppImage.zsync"
     # --appimage-extract-and-run: the tool is an AppImage itself and build machines have no FUSE.
-    ARCH="${ARCH}" "${tool}" --appimage-extract-and-run --no-appstream \
-        --runtime-file "${runtime}" "${appdir}" "${OUT_DIR}/${name}" >"${WORK_DIR}/appimagetool.log" 2>&1 || {
+    # Run in OUT_DIR: appimagetool writes the .zsync file into the working directory.
+    (cd "${OUT_DIR}" && ARCH="${ARCH}" "${tool}" --appimage-extract-and-run --no-appstream \
+        --runtime-file "${runtime}" --updateinformation "${update_info}" \
+        "${appdir}" "${OUT_DIR}/${name}") >"${WORK_DIR}/appimagetool.log" 2>&1 || {
         cat "${WORK_DIR}/appimagetool.log" >&2
         exit 1
     }
+    if [ ! -s "${OUT_DIR}/${name}.zsync" ]; then
+        cat "${WORK_DIR}/appimagetool.log" >&2
+        echo "appimagetool wrote no ${name}.zsync." >&2
+        exit 1
+    fi
     chmod 755 "${OUT_DIR}/${name}"
     write_checksum "${name}"
+    echo "    ${OUT_DIR}/${name}.zsync"
 }
 
 GLIBC_VERSION="$(getconf GNU_LIBC_VERSION | awk '{ print $2 }')"

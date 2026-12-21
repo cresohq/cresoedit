@@ -87,11 +87,25 @@ impl AgentSessionState {
 
     /// Only switch between turns, once outstanding requests to the old provider are resolved.
     pub const fn can_switch_provider(&self) -> bool {
-        !self.ephemeral
-            && !self.rewinding
+        !self.ephemeral && self.can_switch_account()
+    }
+
+    /// Only change the account between turns, with nothing pending and no rewind running.
+    pub const fn can_switch_account(&self) -> bool {
+        !self.rewinding
             && !self.run_state.is_busy()
             && self.pending_permission.is_none()
             && self.pending_plan.is_none()
+    }
+
+    /// Stamps replies saved before messages remembered their provider with the provider that
+    /// wrote them, so a switch does not relabel them with the new provider.
+    fn keep_reply_authors(&mut self, provider: ProviderId) {
+        for message in &mut self.messages {
+            if message.role == ChatMessageRole::Assistant && message.provider.is_none() {
+                Arc::make_mut(message).provider = Some(provider);
+            }
+        }
     }
 
     /// Keeps the local conversation and makes the selected provider start fresh on demand.
@@ -103,6 +117,7 @@ impl AgentSessionState {
         initial_model: Option<String>,
     ) {
         let previous_provider = self.provider;
+        self.keep_reply_authors(previous_provider);
         self.local_id = dormant_id;
         self.provider = provider;
         self.apply_profile(profile);

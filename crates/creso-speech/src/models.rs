@@ -50,10 +50,18 @@ pub const SPEECH_MODELS: &[SpeechModelSpec] = &[
     SpeechModelSpec {
         id: "small-q5_1",
         label: "Small",
-        blurb: "Best DE/EN technical dictation on Apple Silicon",
+        blurb: "Good for German and English technical dictation",
         filename: "ggml-small-q5_1.bin",
         bytes: 190_085_487,
         sha256: "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb",
+    },
+    SpeechModelSpec {
+        id: "large-v3-turbo-q5_0",
+        label: "Large Turbo",
+        blurb: "Most accurate, also with mixed languages — needs a fast computer",
+        filename: "ggml-large-v3-turbo-q5_0.bin",
+        bytes: 574_041_195,
+        sha256: "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2",
     },
 ];
 

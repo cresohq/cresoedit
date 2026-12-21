@@ -27,8 +27,11 @@ pub struct RemoteBridge {
     inner: Arc<RemoteBridgeInner>,
 }
 
+type IconLoader = fn(&str) -> Option<std::borrow::Cow<'static, [u8]>>;
+
 #[derive(Debug)]
 struct RemoteBridgeInner {
+    host_icon: RwLock<Option<(&'static str, IconLoader)>>,
     workspaces: RwLock<BTreeMap<String, WorkspaceSnapshot>>,
     /// Creso Pilot overviews by workspace ID (only workspaces whose Pilot was used).
     pilots: RwLock<BTreeMap<String, PilotStatusDto>>,
@@ -69,6 +72,7 @@ impl RemoteBridge {
                 status: RwLock::new(RemoteServerStatus::Stopped),
                 allow_approvals: AtomicBool::new(allow_approvals),
                 planned_messages: AtomicBool::new(true),
+                host_icon: RwLock::new(None),
                 host_theme: RwLock::new(None),
                 themes: RwLock::new(Arc::new(Vec::new())),
                 connected_clients: AtomicUsize::new(0),
@@ -567,6 +571,7 @@ fn chat_details_equal(left: &ChatDetailDto, right: &ChatDetailDto) -> bool {
         && left.can_steer == right.can_steer
         && left.background_tasks == right.background_tasks
         && left.usage == right.usage
+        && left.switch == right.switch
         && left.messages.len() == right.messages.len()
         && left
             .messages

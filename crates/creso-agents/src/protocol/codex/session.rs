@@ -23,7 +23,7 @@ use super::models::{build_codex_config_options, initial_codex_model};
 use super::rate_limits::CodexUsage;
 use super::subagents::CodexSubagents;
 use super::transport::{initialize_codex_client, initialize_codex_rpc, spawn};
-use crate::hub::{SessionCommand, SessionLaunchSpec};
+use crate::hub::{SessionAccess, SessionCommand, SessionLaunchSpec};
 use crate::ollama::OllamaChat;
 use crate::protocol::jsonrpc::{IncomingRpc, JsonRpcProcess};
 use crate::protocol::owner::{ProcessOwner, launch_owned};
@@ -37,18 +37,13 @@ use policy::{
 const CODEX_INIT_TIMEOUT: Duration = Duration::from_secs(20);
 const REWIND_INSTRUCTIONS: &str = "Prefer apply_patch for direct changes to workspace files, including simple appends. CresoEdit uses the resulting file edit records to restore files when rewinding a message. Use shell commands when the task calls for them, such as running a formatter or generator.";
 
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "independent per-thread flags (network, oneshot, unattended, title request)"
-)]
 struct CodexSessionState {
     thread_id: String,
     models: Vec<ModelInfo>,
     selected_model: String,
     selected_effort: String,
     network_access: bool,
-    oneshot_text: bool,
-    unattended: bool,
+    access: SessionAccess,
     cwd: PathBuf,
     usage: CodexUsage,
     pending_approvals: HashMap<String, PendingApproval>,
@@ -279,11 +274,14 @@ fn initialize_codex_session(
     let thread_val = match thread_res {
         Ok(val) => val,
         Err(err) => {
-            let message = format!(
-                "Failed to open Codex thread: {err} (Ensure you are signed in under Settings → Providers)"
-            );
+            let message = format!("Failed to open Codex thread: {err}");
             return report_setup_error(local_id, rpc, message, event_tx);
         }
+    };
+
+    let access = match policy::confirmed_access(spec.access, spec.oneshot_text, &thread_val) {
+        Ok(access) => access,
+        Err(message) => return report_setup_error(local_id, rpc, message, event_tx),
     };
 
     let thread_id = thread_val
@@ -320,14 +318,14 @@ fn initialize_codex_session(
         selected_model,
         selected_effort,
         network_access: spec.codex_network_access,
-        oneshot_text: spec.oneshot_text,
-        unattended: spec.unattended,
+        access,
         cwd: spec.cwd.clone(),
         usage,
         pending_approvals: HashMap::new(),
         active_turn_id: None,
         turn_edits: rewind::TurnEdits::default(),
-        title_requested: name.is_some(),
+        // A hidden read-only subagent already has a title in the parent's card.
+        title_requested: name.is_some() || spec.access == SessionAccess::ReadOnly,
         stderr_tail: Vec::new(),
         commands: commands::CodexCommands::default(),
         terminals: BackgroundTerminals::new(output_dir_for(local_id)),
@@ -356,33 +354,42 @@ fn open_or_resume_codex_thread(
     rpc: &JsonRpcProcess,
     ollama: Option<&OllamaChat>,
 ) -> (Result<Value, AgentError>, Option<String>) {
-    let mut start_params = codex_thread_start_params(
-        &spec.cwd,
-        spec.oneshot_text,
-        spec.unattended,
-        &spec.mcp_servers,
-    );
+    let mut start_params =
+        codex_thread_start_params(&spec.cwd, spec.oneshot_text, spec.access, &spec.mcp_servers);
     if let (Some(chat), Some(params)) = (ollama, start_params.as_object_mut()) {
         params.insert(String::from("model"), json!(chat.model));
     }
     if !spec.oneshot_text
-        && let Ok(effective) = rpc.call(
+        && let Some(params) = start_params.as_object_mut()
+    {
+        let effective = rpc.call(
             "config/read",
             &codex_config_read_params(&spec.cwd),
             Duration::from_secs(3),
-        )
-        && let Some(config) = effective.get("config").and_then(Value::as_object)
-        && let Some(params) = start_params.as_object_mut()
-    {
-        let instructions = config
-            .get("developer_instructions")
-            .and_then(Value::as_str)
-            .filter(|value| !value.trim().is_empty())
-            .map_or_else(
-                || REWIND_INSTRUCTIONS.to_owned(),
-                |configured| format!("{configured}\n\n{REWIND_INSTRUCTIONS}"),
-            );
-        params.insert(String::from("developerInstructions"), json!(instructions));
+        );
+        if spec.access == SessionAccess::ReadOnly {
+            let effective = match effective {
+                Ok(result) => result,
+                Err(error) => return (Err(error), None),
+            };
+            params.insert(String::from("config"), policy::read_only_config(&effective));
+        } else if let Ok(effective) = effective
+            && let Some(config) = effective.get("config").and_then(Value::as_object)
+        {
+            let instructions = config
+                .get("developer_instructions")
+                .and_then(Value::as_str)
+                .filter(|value| !value.trim().is_empty())
+                .map_or_else(
+                    || REWIND_INSTRUCTIONS.to_owned(),
+                    |configured| format!("{configured}\n\n{REWIND_INSTRUCTIONS}"),
+                );
+            let instructions = match spec.system_instructions.as_deref() {
+                Some(extra) if !extra.trim().is_empty() => format!("{instructions}\n\n{extra}"),
+                _ => instructions,
+            };
+            params.insert(String::from("developerInstructions"), json!(instructions));
+        }
     }
     codex_resume_id(spec).map_or_else(
         || {
@@ -425,8 +432,12 @@ fn refresh_codex_account(
         .ok()?;
     let account_label = parse_codex_account(&account, &mut usage.snapshot);
     match quota_notification {
-        // A notification names one bucket: merge it so other buckets keep their windows.
-        Some(update) => usage.rate_limits.apply_update(update),
+        // A notification names one bucket: merge it so other buckets keep their windows. It
+        // has no reset credits; resending the last read's would undo a newer read elsewhere.
+        Some(update) => {
+            usage.rate_limits.apply_update(update);
+            usage.snapshot.reset_credits = None;
+        }
         None => {
             if let Ok(limits) = rpc.call(
                 "account/rateLimits/read",
@@ -434,6 +445,7 @@ fn refresh_codex_account(
                 Duration::from_secs(6),
             ) {
                 usage.rate_limits.replace_all(&limits);
+                usage.snapshot.reset_credits = crate::ResetCredits::parse(&limits);
             }
         }
     }
@@ -451,14 +463,32 @@ pub(crate) fn probe_codex_account_once(
     profile: &AccountProfile,
     cwd: &Path,
 ) -> Result<Option<String>, AgentError> {
-    let (rpc, _rx) = spawn(binary, cwd, Some(profile), &[])?;
+    let account = read_account(binary, Some(profile), cwd)?;
+    Ok(parse_codex_account(&account, &mut UsageSnapshot::default()))
+}
+
+/// CLI API-key accounts may have no email or plan label. Check the actual account
+/// instead of using the human-readable label as a proxy for authentication.
+pub(crate) fn probe_codex_sign_in(
+    binary: &Path,
+    profile: Option<&AccountProfile>,
+    cwd: &Path,
+) -> Result<bool, AgentError> {
+    let reply = read_account(binary, profile, cwd)?;
+    Ok(reply.get("account").is_some_and(Value::is_object)
+        || reply.get("requiresOpenaiAuth").and_then(Value::as_bool) == Some(false))
+}
+
+fn read_account(
+    binary: &Path,
+    profile: Option<&AccountProfile>,
+    cwd: &Path,
+) -> Result<Value, AgentError> {
+    let (rpc, _rx) = spawn(binary, cwd, profile, &[])?;
     let account = initialize_codex_rpc(&rpc, Duration::from_secs(6))
         .and_then(|()| rpc.call("account/read", &json!({}), Duration::from_secs(6)));
     rpc.shutdown();
-    Ok(parse_codex_account(
-        &account?,
-        &mut UsageSnapshot::default(),
-    ))
+    account
 }
 
 fn handle_codex_command(

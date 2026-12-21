@@ -1,40 +1,34 @@
-//! Delegation tools of the built-in MCP server: `list_delegation_targets` and `delegate_task`.
-//!
-//! A socket worker checks the call and asks the UI thread to start the run; the reply arrives on
-//! a channel when the run ends (finished, failed, stopped, or out of time), so the worker waits
-//! without holding the UI thread.
+//! Socket workers wait for delegation responses. The UI thread dispatches run operations
+//! and schedules on-demand readiness checks on the background executor.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::mpsc;
 use std::time::Duration;
 
 use creso_agents::creso_mcp::DELEGATE_TIMEOUT_MARGIN_SECS;
 use creso_agents::creso_mcp::delegation::{
-    DelegateRequest, DelegationOutcome, TOOL_DELEGATE_TASK, TOOL_LIST_DELEGATION_TARGETS,
-    targets_json,
+    DelegationRequest, TOOL_LIST_DELEGATION_TARGETS, targets_json,
 };
 use creso_agents::creso_mcp::model::CallerIdentity;
 use creso_agents::creso_mcp::protocol::ToolCallOutcome;
-use creso_agents::creso_mcp::transport::SOCKET_IO_TIMEOUT;
 use creso_core::agent_delegation::{AgentDelegationSettings, TIMEOUT_MINUTES_STEPS};
+use futures_util::{StreamExt as _, stream};
 use gpui_kit::App;
 use serde_json::Value;
 
 use super::{McpQuery, encode_json_outcome};
 use crate::agent_registry::AgentRegistry;
 use crate::agent_registry::delegation::DelegationCall;
-use crate::app_state::AppState;
+use crate::agent_registry::delegation::knowledge::probe_key;
+use crate::app_state::{AppState, SharedAgentProfiles};
 
 /// A delegation tool call waiting for the UI thread.
-pub(super) enum DelegationQuery {
-    ListTargets {
-        reply: mpsc::SyncSender<Value>,
-    },
-    Delegate {
-        caller: CallerIdentity,
-        request: DelegateRequest,
-        reply: mpsc::SyncSender<DelegationOutcome>,
-    },
+pub(super) struct DelegationQuery {
+    caller: CallerIdentity,
+    /// None lists available targets without acting on a run.
+    request: Option<DelegationRequest>,
+    reply: mpsc::SyncSender<Result<Value, String>>,
 }
 
 /// Current delegation settings (defaults when the app state is not set up).
@@ -72,48 +66,44 @@ pub(super) fn handle_on_worker(
     if !caller.access.delegate {
         return ToolCallOutcome::Err(String::from("Delegation is not turned on for this chat."));
     }
-    match tool {
-        TOOL_LIST_DELEGATION_TARGETS => {
-            let (reply, reply_rx) = mpsc::sync_channel(1);
-            if query_tx
-                .send_blocking(McpQuery::Delegation(DelegationQuery::ListTargets { reply }))
-                .is_err()
+    let request = if tool == TOOL_LIST_DELEGATION_TARGETS {
+        None
+    } else {
+        match DelegationRequest::parse(tool, arguments) {
+            Ok(request) => Some(request),
+            Err(error) => return ToolCallOutcome::Err(error),
+        }
+    };
+    let run_result = matches!(
+        request,
+        Some(DelegationRequest::Start(_) | DelegationRequest::Continue { .. })
+    );
+    let (reply, reply_rx) = mpsc::sync_channel(1);
+    let query = DelegationQuery {
+        caller: caller.clone(),
+        request,
+        reply,
+    };
+    if query_tx.send_blocking(McpQuery::Delegation(query)).is_err() {
+        return shutting_down();
+    }
+    match reply_rx.recv_timeout(longest_wait()) {
+        Err(_) => ToolCallOutcome::Err(String::from("Delegation ended without a result.")),
+        Ok(Err(message)) => ToolCallOutcome::Err(message),
+        Ok(Ok(value)) => {
+            let outcome = encode_json_outcome(&value);
+            let rejected = value.get("run_id").is_none();
+            if (run_result || rejected)
+                && matches!(
+                    value.get("status").and_then(Value::as_str),
+                    Some("failed" | "cancelled" | "timed_out")
+                )
             {
-                return shutting_down();
+                ToolCallOutcome::Err(outcome.text().to_owned())
+            } else {
+                outcome
             }
-            reply_rx.recv_timeout(SOCKET_IO_TIMEOUT).map_or_else(
-                |_| ToolCallOutcome::Err(String::from("Timed out listing delegation targets.")),
-                |listing| encode_json_outcome(&listing),
-            )
         }
-        TOOL_DELEGATE_TASK => {
-            let request = match DelegateRequest::parse(arguments) {
-                Ok(request) => request,
-                Err(error) => return ToolCallOutcome::Err(error),
-            };
-            let (reply, reply_rx) = mpsc::sync_channel(1);
-            let query = DelegationQuery::Delegate {
-                caller: caller.clone(),
-                request,
-                reply,
-            };
-            if query_tx.send_blocking(McpQuery::Delegation(query)).is_err() {
-                return shutting_down();
-            }
-            // The run's own timer answers first; a closed channel answers at once.
-            reply_rx.recv_timeout(longest_wait()).map_or_else(
-                |_| ToolCallOutcome::Err(String::from("The delegated run ended without a result.")),
-                |outcome| {
-                    let text = encode_json_outcome(&outcome.to_json());
-                    if outcome.is_error() {
-                        ToolCallOutcome::Err(text.text().to_owned())
-                    } else {
-                        text
-                    }
-                },
-            )
-        }
-        _ => ToolCallOutcome::Err(format!("Unknown tool: {tool}")),
     }
 }
 
@@ -125,21 +115,17 @@ fn shutting_down() -> ToolCallOutcome {
 
 /// Runs on the UI thread.
 pub(super) fn answer(query: DelegationQuery, cx: &mut App) {
+    let DelegationQuery {
+        caller,
+        request,
+        reply,
+    } = query;
     let settings = settings(cx);
-    match query {
-        DelegationQuery::ListTargets { reply } => {
-            let targets = if settings.is_active() {
-                AgentRegistry::delegation_targets(&settings, cx)
-            } else {
-                Vec::new()
-            };
-            let _ = reply.try_send(targets_json(&targets, &settings));
+    if let Some(mut request) = request {
+        if let DelegationRequest::Start(start) = &mut request {
+            start.apply_role(&settings);
         }
-        DelegationQuery::Delegate {
-            caller,
-            request,
-            reply,
-        } => AgentRegistry::start_delegation(
+        AgentRegistry::start_delegation(
             DelegationCall {
                 project: caller.project_root,
                 chat_id: caller.chat_id,
@@ -148,6 +134,53 @@ pub(super) fn answer(query: DelegationQuery, cx: &mut App) {
                 reply,
             },
             cx,
-        ),
+        );
+        return;
     }
+    if !settings.is_active()
+        || !AgentRegistry::chat_delegation_enabled(&caller.project_root, &caller.chat_id, cx)
+    {
+        let _ = reply.try_send(Err(String::from("Delegation is turned off.")));
+        return;
+    }
+    let targets = AgentRegistry::delegation_targets(&settings, cx);
+    let chat_provider = AgentRegistry::chat_provider(&caller.project_root, &caller.chat_id, cx);
+    let limits = AgentRegistry::target_problems(cx);
+    let binaries = cx
+        .try_global::<SharedAgentProfiles>()
+        .map_or_default(|profiles| profiles.config.custom_binaries.clone());
+    let background = cx.background_executor().clone();
+    let probe_targets = targets.clone();
+    let probes = cx.background_executor().spawn(async move {
+        // Several model choices may share the same CLI and account. Probe each once, with
+        // bounded concurrency even if all allowed targets use different profiles.
+        let accounts: BTreeMap<_, _> = probe_targets
+            .iter()
+            .map(|target| (probe_key(target), target.clone()))
+            .collect();
+        stream::iter(accounts)
+            .map(|(key, target)| {
+                let binary = binaries.get(&target.provider).cloned();
+                let cwd = caller.cwd.clone();
+                background
+                    .spawn(async move { (key, target.readiness_problem(binary.as_deref(), &cwd)) })
+            })
+            .buffered(4)
+            .collect::<BTreeMap<_, _>>()
+            .await
+    });
+    cx.spawn(async move |cx| {
+        let problems = probes.await;
+        // A fresh probe result wins; otherwise a known usage limit marks the target not ready.
+        let listing = targets_json(&targets, &settings, chat_provider, |target| {
+            problems
+                .get(&probe_key(target))
+                .cloned()
+                .flatten()
+                .or_else(|| limits.limit(target))
+        });
+        let _ = reply.try_send(Ok(listing));
+        cx.update(|cx| AgentRegistry::record_readiness(problems.into_iter().collect(), cx));
+    })
+    .detach();
 }

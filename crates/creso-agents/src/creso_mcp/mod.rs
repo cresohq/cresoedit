@@ -4,7 +4,7 @@
 //! attaches `cresoedit --mcp` as the reserved `cresoedit` MCP server to new ACP and Codex
 //! sessions. Agents can call read-only tools to inspect other active agents in the same
 //! repository, the open editor state, current diagnostics, and CresoEdit's settings without
-//! blocking the UI thread, and look up CresoEdit's user documentation (`docs/user/`). With
+//! blocking the UI thread, and look up CresoEdit's user documentation (`docs/user/`) and extension developer guide. With
 //! Settings → Agents → "Allow agents to propose changes to CresoEdit" on, they can also propose
 //! setup changes ([`setup`]) that the user confirms in a dialog.
 
@@ -50,10 +50,10 @@ pub const TOOL_GET_EDITOR_STATE: &str = "get_editor_state";
 /// Read-only tool returning current diagnostics for one file or all open files.
 pub const TOOL_GET_DIAGNOSTICS: &str = "get_diagnostics";
 
-/// Read-only tool searching CresoEdit's user documentation.
+/// Read-only tool searching CresoEdit's user documentation and extension developer guide.
 pub const TOOL_SEARCH_DOCS: &str = "search_docs";
 
-/// Read-only tool returning one topic or section of CresoEdit's user documentation.
+/// Read-only tool returning one topic or section of CresoEdit's documentation.
 pub const TOOL_GET_DOC: &str = "get_doc";
 
 /// Every read-only tool exposed by CresoEdit's built-in MCP server.
@@ -88,14 +88,20 @@ pub const MAX_EDITED_FILES_PER_AGENT: usize = 100;
 /// Carried by the session's token, which decides what a call may do; the bridge's environment
 /// copy only decides what `tools/list` shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent tool groups, one flag each, as listed in MCP_TOOLS_ENV"
+)]
 pub struct ToolAccess {
     /// Read-only tools (`list_active_agents`, `get_editor_state`, `get_diagnostics`,
     /// `search_docs`, `get_doc`).
     pub inspect: bool,
-    /// Delegation tools (`list_delegation_targets`, `delegate_task`).
+    /// Delegation tools, including waiting, cancellation and follow-ups.
     pub delegate: bool,
     /// `propose_changes` (never approved automatically).
     pub propose: bool,
+    /// `propose_changes` may also add new MCP servers (only together with `propose`).
+    pub propose_mcp: bool,
 }
 
 impl ToolAccess {
@@ -104,6 +110,7 @@ impl ToolAccess {
         inspect: true,
         delegate: false,
         propose: false,
+        propose_mcp: false,
     };
 
     /// Whether no group is allowed.
@@ -120,8 +127,8 @@ impl ToolAccess {
             || (self.propose && tool == setup::TOOL_PROPOSE_CHANGES)
     }
 
-    /// Value of [`MCP_TOOLS_ENV`]: the allowed groups (`inspect`, `delegate`, `propose`)
-    /// separated by commas.
+    /// Value of [`MCP_TOOLS_ENV`]: the allowed groups (`inspect`, `delegate`, `propose`,
+    /// `propose_mcp`) separated by commas.
     #[must_use]
     pub fn to_env(self) -> String {
         let mut groups = Vec::new();
@@ -133,6 +140,9 @@ impl ToolAccess {
         }
         if self.propose {
             groups.push("propose");
+        }
+        if self.propose && self.propose_mcp {
+            groups.push("propose_mcp");
         }
         groups.join(",")
     }
@@ -149,9 +159,11 @@ impl ToolAccess {
                 "inspect" => access.inspect = true,
                 "delegate" => access.delegate = true,
                 "propose" => access.propose = true,
+                "propose_mcp" => access.propose_mcp = true,
                 _ => {}
             }
         }
+        access.propose_mcp &= access.propose;
         access
     }
 }

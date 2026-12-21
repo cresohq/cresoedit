@@ -21,10 +21,12 @@ pub(super) fn subagent_accent(cx: &App) -> Hsla {
     cx.theme().magenta
 }
 
-/// Label and color of a subagent's status badge. A stopped subagent is neutral, not an error.
+/// Label and color of a subagent's status badge. A stopped or skipped subagent is neutral, not
+/// an error.
 pub(super) fn subagent_status_style(status: SubagentStatus, cx: &App) -> (&'static str, Hsla) {
     let tool_status = match status {
         SubagentStatus::Stopped => return ("Stopped", cx.theme().muted_foreground),
+        SubagentStatus::Skipped => return ("Skipped", cx.theme().warning),
         SubagentStatus::Pending => ToolCallStatus::Pending,
         SubagentStatus::Running => ToolCallStatus::Running,
         SubagentStatus::Completed => ToolCallStatus::Completed,
@@ -34,7 +36,7 @@ pub(super) fn subagent_status_style(status: SubagentStatus, cx: &App) -> (&'stat
     (label, color)
 }
 
-/// Small rounded status label: `Running`, `Done`, `Failed`, `Stopped`.
+/// Small rounded status label: `Running`, `Done`, `Failed`, `Stopped`, `Skipped`.
 pub(super) fn subagent_status_badge(status: &'static str, color: Hsla) -> Div {
     div()
         .flex_shrink_0()

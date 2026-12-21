@@ -16,7 +16,7 @@ permissions:
 
 env:
   # The CresoEdit version whose packager is used; keep it at the tag of `creso-extension-api`.
-  CRESOEDIT_REF: v3.6.0
+  CRESOEDIT_REF: v3.8.0
 
 jobs:
   package:

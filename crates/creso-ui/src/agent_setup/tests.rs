@@ -33,7 +33,7 @@ fn task(name: &str, command: &str) -> ProjectTask {
     }
 }
 
-fn ctx() -> SetupContext {
+pub(super) fn ctx() -> SetupContext {
     let mut task_with_env = task("build", "cargo build");
     task_with_env
         .env
@@ -72,6 +72,8 @@ fn ctx() -> SetupContext {
             enabled: true,
             settings: Vec::new(),
         }],
+        extension_mcp_keys: vec![String::from("joplin_notes")],
+        mcp_refusal: None,
         profiles: AgentProfilesConfig::default(),
         live_pilot: None,
         live_routines: None,
@@ -117,6 +119,26 @@ fn settings_are_checked_against_the_config_and_themes() -> TestResult {
     assert!(validate(&setting("theme_id", json!("neon")), &ctx).is_err());
     assert!(validate(&setting("remote.enabled", json!(true)), &ctx).is_err());
     assert!(validate(&setting("terminal.font_size", json!("big")), &ctx).is_err());
+    Ok(())
+}
+
+#[test]
+fn section_prefixed_settings_show_under_the_bare_key() -> TestResult {
+    let ctx = ctx();
+    let change = validate(&setting("font.font_size", json!(16)), &ctx)?;
+    assert_eq!(change.title, "font_size");
+    assert_eq!(change.old.as_deref(), Some("14.0"));
+    assert!(matches!(
+        &change.edit,
+        Edit::Config(ConfigEdit::Setting { key, .. }) if key == "font_size"
+    ));
+    assert_eq!(
+        validate(&setting("editor.soft_wrap", json!(true)), &ctx)?.title,
+        "soft_wrap"
+    );
+    assert!(validate(&setting("agents.agent_setup_changes", json!(true)), &ctx).is_err());
+    assert!(validate(&setting("appearance.theme_id", json!("neon")), &ctx).is_err());
+    assert!(validate(&setting("editor.appearance.theme_id", json!("neon")), &ctx).is_err());
     Ok(())
 }
 
@@ -239,10 +261,11 @@ fn unchecked_rows_are_rejected_and_checked_ones_report_their_result() -> TestRes
         .collect();
     assert_eq!(selected, vec![0, 2]);
     let results = BTreeMap::from([(0, Ok(())), (2, Err(String::from("busy")))]);
-    let statuses: Vec<ChangeStatus> = outcomes(&proposal.checked(), &results)
-        .iter()
-        .map(|outcome| outcome.status)
-        .collect();
+    let statuses: Vec<ChangeStatus> =
+        outcomes(&proposal.checked(), &proposal.applied_notes(), &results)
+            .iter()
+            .map(|outcome| outcome.status)
+            .collect();
     assert_eq!(
         statuses,
         vec![
@@ -369,6 +392,7 @@ fn reads_leave_out_secrets_and_unknown_sections() -> TestResult {
 #[test]
 fn settings_pages_map_by_name() {
     assert_eq!(category("agents"), Some(SettingsCategory::Agents));
+    assert_eq!(category("delegation"), Some(SettingsCategory::Delegation));
     assert_eq!(category("MCP servers"), Some(SettingsCategory::McpServers));
     assert_eq!(category("keybindings"), Some(SettingsCategory::Shortcuts));
     assert_eq!(category("nope"), None);

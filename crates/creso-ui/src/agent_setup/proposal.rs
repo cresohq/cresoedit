@@ -7,8 +7,51 @@ use creso_agents::creso_mcp::setup::{ChangeOutcome, ChangeRequest, ChangeStatus}
 use creso_pilot::routine::new_routine_id;
 
 use super::context::SetupContext;
-use super::plan::{Edit, PlannedChange};
+use super::plan::{ConfigEdit, Edit, PlannedChange};
+use super::validate::mcp_server::applied_note;
 use super::validate::validate;
+
+/// MCP server changes this chat may not propose, set aside so they do not hold back the rest:
+/// the requests left, and the refusal by index into `requests`.
+pub(crate) fn set_aside_refused(
+    requests: &[Result<ChangeRequest, String>],
+    ctx: &SetupContext,
+) -> (Vec<Result<ChangeRequest, String>>, BTreeMap<usize, String>) {
+    let Some(refusal) = &ctx.mcp_refusal else {
+        return (requests.to_vec(), BTreeMap::new());
+    };
+    let mut kept = Vec::new();
+    let mut refused = BTreeMap::new();
+    for (index, request) in requests.iter().enumerate() {
+        if matches!(request, Ok(ChangeRequest::McpServer { .. })) {
+            refused.insert(index, refusal.clone());
+        } else {
+            kept.push(request.clone());
+        }
+    }
+    (kept, refused)
+}
+
+/// The results of the requests left by [`set_aside_refused`] with the refused ones put back in
+/// their place.
+pub(crate) fn with_refused(
+    refused: &BTreeMap<usize, String>,
+    outcomes: Vec<ChangeOutcome>,
+) -> Vec<ChangeOutcome> {
+    if refused.is_empty() {
+        return outcomes;
+    }
+    let total = outcomes.len() + refused.len();
+    let mut rest = outcomes.into_iter();
+    (0..total)
+        .filter_map(|index| {
+            refused.get(&index).map_or_else(
+                || rest.next(),
+                |refusal| Some(ChangeOutcome::new(ChangeStatus::Invalid, refusal.clone())),
+            )
+        })
+        .collect()
+}
 
 /// Every change of a call checked, or the results that refuse the call when one is invalid:
 /// the dialog opens only for a proposal without errors.
@@ -79,7 +122,8 @@ pub(crate) struct Proposal {
 }
 
 impl Proposal {
-    /// A proposal with every change checked.
+    /// A proposal with every change checked, except new MCP servers: the user checks those
+    /// on purpose.
     pub(crate) fn new(chat: String, reason: Option<String>, changes: Vec<PlannedChange>) -> Self {
         Self {
             chat,
@@ -87,11 +131,22 @@ impl Proposal {
             rows: changes
                 .into_iter()
                 .map(|change| ProposalRow {
+                    checked: !matches!(change.edit, Edit::Config(ConfigEdit::McpServer(_))),
                     change,
-                    checked: true,
                 })
                 .collect(),
         }
+    }
+
+    /// What the agent hears per row when it was applied (new MCP servers: the secrets left).
+    pub(crate) fn applied_notes(&self) -> Vec<Option<String>> {
+        self.rows
+            .iter()
+            .map(|row| match &row.change.edit {
+                Edit::Config(ConfigEdit::McpServer(server)) => Some(applied_note(server)),
+                _ => None,
+            })
+            .collect()
     }
 
     /// Checks or unchecks row `index`.
@@ -122,9 +177,11 @@ impl Proposal {
     }
 }
 
-/// The result per change: unchecked rows were rejected, checked ones applied or failed.
+/// The result per change: unchecked rows were rejected, checked ones applied (with the row's
+/// note from `notes`) or failed.
 pub(crate) fn outcomes(
     checked: &[bool],
+    notes: &[Option<String>],
     results: &BTreeMap<usize, Result<(), String>>,
 ) -> Vec<ChangeOutcome> {
     checked
@@ -135,7 +192,10 @@ pub(crate) fn outcomes(
                 return ChangeOutcome::new(ChangeStatus::Rejected, "The user unchecked it.");
             }
             match results.get(&index) {
-                Some(Ok(())) => ChangeOutcome::plain(ChangeStatus::Applied),
+                Some(Ok(())) => notes.get(index).cloned().flatten().map_or_else(
+                    || ChangeOutcome::plain(ChangeStatus::Applied),
+                    |note| ChangeOutcome::new(ChangeStatus::Applied, note),
+                ),
                 Some(Err(error)) => ChangeOutcome::new(ChangeStatus::Failed, error.clone()),
                 None => ChangeOutcome::new(ChangeStatus::Failed, "It was not carried out."),
             }

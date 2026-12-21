@@ -243,3 +243,80 @@ fn a_chat_keeps_an_ollama_profile_that_exists() {
     assert!(!chat.leave_vanished_ollama_profile(&profiles));
     assert_eq!(chat.selected_model.as_deref(), Some("old-model"));
 }
+
+#[test]
+fn accounts_switch_at_the_same_moments_as_providers_even_in_ephemeral_chats() {
+    let mut chat = session(ProviderId::Claude);
+    chat.run_state = AgentRunState::Error;
+    assert!(chat.can_switch_account());
+    chat.rewinding = true;
+    assert!(!chat.can_switch_account());
+    chat.rewinding = false;
+    chat.run_state = AgentRunState::Connecting;
+    assert!(!chat.can_switch_account());
+    chat.run_state = AgentRunState::Idle;
+    chat.ephemeral = true;
+    assert!(chat.can_switch_account());
+    assert!(!chat.can_switch_provider());
+}
+
+#[test]
+fn a_switch_keeps_earlier_reply_authors() {
+    let mut chat = session(ProviderId::Codex);
+    chat.push_message(ChatMessageRole::User, String::from("Hi"), Vec::new(), false);
+    chat.push_message(
+        ChatMessageRole::Assistant,
+        String::from("Codex reply"),
+        Vec::new(),
+        false,
+    );
+    chat.adopt_switched_provider(2, ProviderId::Claude, None, None);
+    chat.push_message(
+        ChatMessageRole::Assistant,
+        String::from("Claude reply"),
+        Vec::new(),
+        false,
+    );
+    chat.adopt_switched_provider(3, ProviderId::Grok, None, None);
+
+    let restored = AgentSessionState::from_stored(4, chat.to_stored_chat(true), false);
+    let authors: Vec<_> = restored
+        .messages
+        .iter()
+        .filter(|message| message.role == ChatMessageRole::Assistant)
+        .map(|message| message.author_provider(restored.provider))
+        .collect();
+    assert_eq!(authors, [ProviderId::Codex, ProviderId::Claude]);
+    assert!(
+        restored
+            .messages
+            .iter()
+            .filter(|message| message.role != ChatMessageRole::Assistant)
+            .all(|message| message.provider.is_none())
+    );
+}
+
+#[test]
+fn a_switch_stamps_replies_saved_without_an_author() {
+    let mut chat = session(ProviderId::Codex);
+    chat.push_message(
+        ChatMessageRole::Assistant,
+        String::from("Old reply"),
+        Vec::new(),
+        false,
+    );
+    if let Some(last) = chat.messages.last_mut() {
+        Arc::make_mut(last).provider = None;
+    }
+    assert_eq!(
+        chat.messages
+            .last()
+            .map(|message| message.author_provider(chat.provider)),
+        Some(ProviderId::Codex)
+    );
+    chat.adopt_switched_provider(2, ProviderId::Claude, None, None);
+    assert_eq!(
+        chat.messages.first().and_then(|message| message.provider),
+        Some(ProviderId::Codex)
+    );
+}

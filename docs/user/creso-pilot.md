@@ -28,7 +28,7 @@ Nothing runs while the Pilot is not playing: no polling, no timers.
 2. **Prepare:** the issue gets `agent:working`, and the Pilot creates a worktree on a new branch `pilot/<number>-<title>` outside your project folder. Work an earlier run left behind is continued, never overwritten.
 3. **Work:** the first available provider runs in full-auto mode. The workflow prompt tells it to follow the project's rules (`AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING`, `README`), implement the issue with tests, run the checks, review its own diff, commit, and push.
 4. **Finish:** **Open a PR** (default) keeps the agent's pull request, or opens one if the agent pushed without one. **Merge into the base branch** merges once the checks pass, comments on the issue, and closes it; a merge conflict gets the agent one more turn to resolve it.
-5. **Clean up:** the worktree and local branch are removed, the result is recorded, and the agent's manual test notes are added to the list.
+5. **Clean up:** the worktree and local branch are removed, the result is recorded, and any remaining manual checks are added to the list.
 
 If the agent has a product question, it asks on the issue, sets `agent:blocked`, and the Pilot moves on. An issue that could not be finished gets `agent:failed` with a comment; put the pickup label back to retry it.
 
@@ -49,7 +49,7 @@ Each provider entry has an account, a model, a thinking level, and a **priority*
 
 - Providers with the same priority share the work; a higher number is only used when every lower one hit its usage limit or is unavailable.
 - If a provider fails (usage limit, not signed in, crash), the next one continues **the same issue** in the same worktree.
-- When no provider is available, the Pilot waits for the retry interval (5 minutes by default), or until a reported usage limit resets.
+- When no provider is available, the Pilot waits for the retry interval (5 minutes by default), or until a reported usage limit resets. It retries right away when you redeem a usage-limit reset for the account it waits on (**Settings → Providers → OpenAI Codex**, **Reset limit**), or when Codex lifts the limit early (checked about every 15 minutes while a run waits on a Codex account).
 - In the queue, **Default order ▾** next to an issue picks another provider or model for that issue, and **Default thinking ▾** its thinking level.
 
 ## Settings
@@ -73,7 +73,11 @@ All Pilot settings are per project; open them from the Pilot view.
 
 ## Results and manual tests
 
-The Pilot view lists the running issues, the queue, and the last results (merged, PR open, blocked, failed) with links. **Archive all** hides the results you have seen. **Manual tests** collects the agent's notes on how to try each change: tick them off, remove them, or **Open file** to edit `manual-tests.md`.
+The Pilot view lists the running issues, the queue, and the last results (merged, PR open, blocked, failed) with links. **Archive all** hides the results you have seen.
+
+With the built-in workflow, the agent chooses checks for each issue, clicks through the app when useful, and summarizes completed checks in the chat. No type of change automatically adds a **Manual tests** entry. The agent adds one only when a remaining check needs you and explains why. Tick off or remove entries, or use **Open file** to edit `manual-tests.md`.
+
+If you use a custom `workflow.md`, omit the entire `<!-- manual-test -->` … `<!-- /manual-test -->` block when no checks remain.
 
 Pilot data is stored per project in CresoEdit's app data (`pilot/` folder), never in your repository.
 

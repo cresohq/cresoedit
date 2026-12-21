@@ -13,6 +13,7 @@ import {
   thinkingLevels,
 } from "/chat_choice.js";
 import { autoScrollAfterScroll, jumpButtonHidden, pinToBottom } from "/chat_scroll.js";
+import { fillSwitchSlot } from "/chat_switch.js";
 import {
   THEME_MODE_KEY,
   THEME_VARIABLES,
@@ -32,8 +33,16 @@ import { renderPilotTab } from "/pilot.js";
 import { renderRoutinesTab } from "/routines.js";
 import { runRestore } from "/restore.js";
 import { buildThemePicker } from "/theme_picker.js";
+import { messageAuthor } from "/message_author.js";
 import { MESSAGE_TIMES_KEY, formatMessageTime, messageTimesEnabled } from "/message_time.js";
 import { attachPlanToolbar } from "/schedule.js";
+import {
+  isLikelyRepeat,
+  isRefillOfSent,
+  isUnanswered,
+  newRequestId,
+  sendWithRetry,
+} from "/send_guard.js";
 import { appendContextChips, attachImagePicker, imagesPayload, sendBlockedReason } from "/images.js";
 
 const systemColorQuery = window.matchMedia("(prefers-color-scheme: light)");
@@ -58,6 +67,7 @@ const state = {
   gitRefreshing: false,
   openChat: null, // { workspaceId, chatId, detail }
   draftByChat: new Map(),
+  lastSentByChat: new Map(), // chatId -> { text, at } of the last message sent from the composer
   expandedDetails: new Set(),
   chatAutoScroll: true,
   lastChatScrollTop: 0,
@@ -463,7 +473,7 @@ function fillDesktopSidebar(sidebar) {
   const topBar = el("header", "top-bar");
   const left = el("div", "top-bar-left");
   const brandIcon = document.createElement("img");
-  brandIcon.src = "/icon-192.png";
+  brandIcon.src = "/host-icon.webp";
   brandIcon.alt = "";
   brandIcon.className = "brand-icon-sm";
   left.append(
@@ -585,7 +595,7 @@ function fillDesktopMain(container) {
 
   const empty = el("div", "desktop-empty");
   const icon = document.createElement("img");
-  icon.src = "/icon-192.png";
+  icon.src = "/host-icon.webp";
   icon.alt = "CresoEdit";
   empty.append(
     icon,
@@ -624,7 +634,7 @@ function renderPairScreen() {
 
   const brand = el("div", "pair-brand");
   const logo = document.createElement("img");
-  logo.src = "/icon-192.png";
+  logo.src = "/host-icon.webp";
   logo.alt = "CresoEdit";
   const brandText = el("div");
   brandText.append(
@@ -720,7 +730,7 @@ function renderHomeScreen() {
   const topBar = el("header", "top-bar");
   const left = el("div", "top-bar-left");
   const brandIcon = document.createElement("img");
-  brandIcon.src = "/icon-192.png";
+  brandIcon.src = "/host-icon.webp";
   brandIcon.alt = "";
   brandIcon.className = "brand-icon-sm";
   left.append(
@@ -1200,6 +1210,12 @@ function renderChatInto(container, showBackButton) {
   topBar.append(left, actions);
   container.append(topBar);
 
+  // Provider and account controls (empty for archived chats and older hosts)
+  const switchSlot = el("div");
+  switchSlot.id = "chat-switch-slot";
+  fillSwitchSlot(switchSlot, detail, switchUi(workspaceId, chatId));
+  container.append(switchSlot);
+
   // Messages Container with Scroll Tracking + Jump-to-Bottom Button
   const timelineWrap = el("div", "chat-timeline-wrap");
   const timeline = el("div", "chat-messages");
@@ -1282,6 +1298,18 @@ function renderChatInto(container, showBackButton) {
   }
 }
 
+/** What the provider and account controls of the open chat need from the app. */
+function switchUi(workspaceId, chatId) {
+  return {
+    el,
+    showSheet,
+    closeSheet,
+    showToast,
+    switchAccount: (body) => api.switchChatAccount(workspaceId, chatId, body),
+    switchProvider: (provider) => api.switchChatProvider(workspaceId, chatId, provider),
+  };
+}
+
 function renderChatTimelineOnly() {
   const { workspaceId, chatId, detail } = state.openChat;
   const timeline = document.getElementById("chat-timeline");
@@ -1304,6 +1332,9 @@ function renderChatTimelineOnly() {
   if (backgroundSlot && !detail.summary.archived) {
     fillBackgroundSlot(backgroundSlot, detail, backgroundActions());
   }
+
+  const switchSlot = document.getElementById("chat-switch-slot");
+  if (switchSlot) fillSwitchSlot(switchSlot, detail, switchUi(workspaceId, chatId));
 
   const scheduledSlot = document.getElementById("chat-scheduled-slot");
   if (scheduledSlot) fillScheduledSlot(scheduledSlot, detail);
@@ -1361,14 +1392,14 @@ function fillChatTimeline(container, detail) {
     return;
   }
 
-  const providerLabel = detail.summary.provider_label || "Assistant";
+  const providerLabel = detail.summary.provider_label;
 
   for (const msg of messages) {
     const role = (msg.role || "System").toLowerCase();
     const wrap = el("article", `msg msg-${role}`);
 
     if (role === "user" || role === "assistant") {
-      const label = el("div", "msg-role-label", role === "user" ? "You" : providerLabel);
+      const label = el("div", "msg-role-label", messageAuthor(msg, providerLabel));
       const time = state.messageTimes ? formatMessageTime(msg.created_at_secs) : "";
       if (time) label.append(el("span", "msg-time", time));
       wrap.append(label);
@@ -2332,8 +2363,20 @@ function buildComposer(workspaceId, chatId, detail) {
     textarea.style.height = "auto";
     textarea.style.height = `${Math.min(textarea.scrollHeight, 140)}px`;
   };
+  // Set when Send empties the field, cleared by the next input: only then can a whole text
+  // appearing at once be dictation writing back what was just sent.
+  let clearedBySend = false;
   textarea.addEventListener("input", () => {
-    state.draftByChat.set(chatId, textarea.value);
+    // iOS dictation writes its final transcript back after Send cleared the field: drop it.
+    if (
+      clearedBySend &&
+      isRefillOfSent(state.lastSentByChat.get(chatId), textarea.value, Date.now())
+    ) {
+      textarea.value = "";
+    }
+    clearedBySend = false;
+    if (textarea.value) state.draftByChat.set(chatId, textarea.value);
+    else state.draftByChat.delete(chatId);
     resize();
   });
   textarea.addEventListener("keydown", (e) => {
@@ -2369,24 +2412,70 @@ function buildComposer(workspaceId, chatId, detail) {
     const blocked = sendBlockedReason(planning, sendAtSecs, attached.length, images.supported());
     if (blocked) return showToast(blocked, "error");
     textarea.value = "";
+    clearedBySend = true;
     state.draftByChat.delete(chatId);
-    state.chatAutoScroll = !planning;
     resize();
     images.clear();
-    try {
+    const deliver = async () => {
+      state.chatAutoScroll = !planning;
+      if (!planning) state.lastSentByChat.set(chatId, { text: prompt, at: Date.now() });
       if (planning) {
         await api.schedulePrompt(workspaceId, chatId, prompt, sendAtSecs);
         plan.close();
         showToast(`Planned for ${formatScheduledSendAt(sendAtSecs)}`, "turn_completed");
       } else {
-        await api.sendPrompt(workspaceId, chatId, prompt, imagesPayload(attached));
+        const requestId = newRequestId();
+        const payload = imagesPayload(attached);
+        await sendWithRetry(() => api.sendPrompt(workspaceId, chatId, prompt, payload, requestId));
       }
-    } catch (err) {
-      state.draftByChat.set(chatId, prompt);
-      textarea.value = prompt;
-      resize();
+    };
+    const restore = (err) => {
+      clearedBySend = false;
+      if (!textarea.value) {
+        state.draftByChat.set(chatId, prompt);
+        textarea.value = prompt;
+        resize();
+      }
       images.restore(attached);
-      showToast(err.message, "error");
+      if (!err) return;
+      const unanswered = isUnanswered(err);
+      // Refused for sure: sending it again is no repeat. Unanswered: it may have arrived.
+      if (!unanswered && state.lastSentByChat.get(chatId)?.text === prompt) {
+        state.lastSentByChat.delete(chatId);
+      }
+      showToast(
+        unanswered ? "No answer from CresoEdit. Check the chat before you send it again." : err.message,
+        "error",
+      );
+    };
+    if (!planning && isLikelyRepeat(state.lastSentByChat.get(chatId), prompt, Date.now())) {
+      // Keep the message in the field until it is confirmed: Cancel simply leaves it there.
+      restore(null);
+      openConfirmSheet({
+        title: "Send again?",
+        message: "You sent almost the same message to this chat a moment ago.",
+        confirmLabel: "Send again",
+        onConfirm: async () => {
+          if (textarea.value.trim() === prompt) {
+            textarea.value = "";
+            clearedBySend = true;
+            state.draftByChat.delete(chatId);
+            resize();
+            images.clear();
+          }
+          try {
+            await deliver();
+          } catch (err) {
+            restore(err);
+          }
+        },
+      });
+      return;
+    }
+    try {
+      await deliver();
+    } catch (err) {
+      restore(err);
     }
   });
 

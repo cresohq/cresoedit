@@ -44,7 +44,9 @@ pub use manual_tests::{ManualTestEntry, ManualTestList, ManualTestOp};
 pub use naming::{chat_title, issue_branch_name, title_from_chat, worktree_path};
 pub use notify::send_desktop_notification;
 pub use outcome::{AgentReport, ReportedResult, parse_agent_report};
-pub use priority::{LimitKey, ProviderPick, SharedLimits, active_runs, pick_provider};
+pub use priority::{
+    LimitKey, ProviderPick, SharedLimits, active_runs, pick_provider, release_account,
+};
 pub use prompt::{
     DEFAULT_WORKFLOW, PLACEHOLDERS, PromptContext, conflict_prompt, expand_prompt,
     limit_resume_prompt, resume_prompt, retry_prompt, takeover_prompt,

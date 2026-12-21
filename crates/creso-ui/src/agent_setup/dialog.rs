@@ -2,6 +2,7 @@
 //! new value in full, **Reject** and **Apply selected**. Closing it rejects the proposal.
 
 use std::cell::Cell;
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::mpsc::SyncSender;
@@ -22,7 +23,7 @@ use gpui_kit::{
 
 use super::bridge::{PendingProposals, Target};
 use super::plan::Edit;
-use super::proposal::{Proposal, ProposalRow, all_rejected, outcomes};
+use super::proposal::{Proposal, ProposalRow, all_rejected, outcomes, with_refused};
 
 /// The answer goes back a minute before the agent's MCP bridge stops waiting.
 const ANSWER_WITHIN: Duration = Duration::from_secs(PROPOSAL_WAIT_SECS.saturating_sub(60));
@@ -31,9 +32,11 @@ const LIST_MAX_HEIGHT_PX: f32 = 420.0;
 
 type Reply = SyncSender<Result<Vec<ChangeOutcome>, String>>;
 
-/// The rows the user applied: which ones are checked, and the edits of those.
+/// The rows the user applied: which ones are checked, the edits of those, and the note per
+/// row for the agent.
 struct Applied {
     checked: Vec<bool>,
+    notes: Vec<Option<String>>,
     edits: Vec<(usize, Edit)>,
 }
 
@@ -63,12 +66,14 @@ struct ProposalDialog {
 }
 
 /// Opens the dialog in the target window and answers `reply` once the user decided and the
-/// checked changes ran.
+/// checked changes ran. `refused` are the changes left out of the dialog, by their index in
+/// the proposal; their refusal goes back with the other results.
 pub(super) fn open(
     target: Target,
     caller: CallerIdentity,
     project_root: PathBuf,
     proposal: Proposal,
+    refused: BTreeMap<usize, String>,
     reply: Reply,
     cx: &mut App,
 ) {
@@ -96,9 +101,10 @@ pub(super) fn open(
                 .child(dialog_view.clone())
         });
     });
+    let reply = Answer { reply, refused };
     if opened.is_err() {
         PendingProposals::finish(&caller, cx);
-        let _ = reply.try_send(Err(String::from("The CresoEdit window closed.")));
+        reply.try_send(Err(String::from("The CresoEdit window closed.")));
         return;
     }
     let weak = view.downgrade();
@@ -139,7 +145,11 @@ pub(super) fn open(
 )]
 async fn apply_checked(
     target: &Target,
-    Applied { checked, edits }: Applied,
+    Applied {
+        checked,
+        notes,
+        edits,
+    }: Applied,
     project_root: PathBuf,
     cx: &mut AsyncApp,
 ) -> Result<Vec<ChangeOutcome>, String> {
@@ -153,7 +163,7 @@ async fn apply_checked(
         })
         .map_err(|_| String::from("The CresoEdit window closed."))?;
     let results = task.await;
-    let outcomes = outcomes(&checked, &results);
+    let outcomes = outcomes(&checked, &notes, &results);
     let applied = outcomes
         .iter()
         .filter(|outcome| outcome.status == ChangeStatus::Applied)
@@ -175,13 +185,26 @@ async fn apply_checked(
     Ok(outcomes)
 }
 
+/// Where the result goes, and the refused changes to put back into it.
+struct Answer {
+    reply: Reply,
+    refused: BTreeMap<usize, String>,
+}
+
+impl Answer {
+    fn try_send(&self, result: Result<Vec<ChangeOutcome>, String>) {
+        let result = result.map(|outcomes| with_refused(&self.refused, outcomes));
+        let _ = self.reply.try_send(result);
+    }
+}
+
 fn finish(
     caller: &CallerIdentity,
-    reply: &Reply,
+    reply: &Answer,
     result: Result<Vec<ChangeOutcome>, String>,
     cx: &AsyncApp,
 ) {
-    let _ = reply.try_send(result);
+    reply.try_send(result);
     cx.update(|cx| PendingProposals::finish(caller, cx));
 }
 
@@ -281,6 +304,7 @@ impl ProposalDialog {
                     .on_click(move |_, window, cx| {
                         let applied = view.read_with(cx, |dialog, _| Applied {
                             checked: dialog.proposal.checked(),
+                            notes: dialog.proposal.applied_notes(),
                             edits: dialog.proposal.selected(),
                         });
                         if let Ok(applied) = applied {

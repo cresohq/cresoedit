@@ -13,20 +13,27 @@ use crate::sidebar::depth_indent_rems;
 use super::{ConnectionView, CresoWorkspace, ExtensionList};
 
 impl CresoWorkspace {
+    fn render_extensions_header(&self, cx: &Context<'_, Self>) -> Div {
+        let discovering = self.extensions.discovering;
+        header("Extensions")
+            .children(super::store::update_ui::render_update_all_button(self, cx))
+            .child(
+                icon_button(
+                    "extensions-reload",
+                    IconName::RefreshCw,
+                    "Refresh extensions",
+                )
+                .disabled(discovering)
+                .on_click(cx.listener(|ws, _, window, cx| {
+                    ws.reload_extensions(window, cx);
+                    ws.refresh_addon_catalog(window, cx);
+                })),
+            )
+    }
+
     pub(crate) fn render_extensions_panel(&self, cx: &Context<'_, Self>) -> Div {
         let state = &self.extensions;
-        let header = header("Extensions").child(
-            icon_button(
-                "extensions-reload",
-                IconName::RefreshCw,
-                "Refresh extensions",
-            )
-            .disabled(state.discovering)
-            .on_click(cx.listener(|ws, _, window, cx| {
-                ws.reload_extensions(window, cx);
-                ws.refresh_addon_catalog(window, cx);
-            })),
-        );
+        let header = self.render_extensions_header(cx);
         let filter = self.addon_filter(cx);
         let (addons, has_addons) = self.render_addons(&filter, cx);
         let mut list = scroll_list("extensions-catalog").child(addons);

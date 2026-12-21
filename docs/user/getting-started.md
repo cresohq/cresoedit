@@ -56,7 +56,7 @@ The first-run setup asks for your default coding agent (and installs missing age
 
 ## Themes and look
 
-19 built-in themes. Preview and pick one with `⌘⇧K`; switch between your light and dark theme with `⌘⇧T`. Put your own theme JSON in **Settings → Appearance → Open themes folder**; CresoEdit picks up changes to that folder. Zoom the whole window with `⌘+`, `⌘-`, and `⌘0`.
+19 built-in themes. Preview and pick one with `⌘⇧K`; switch between your light and dark theme with `⌘⇧T`. Put your own theme JSON in **Settings → Appearance → Open themes folder**; CresoEdit picks up changes to that folder. The file format, including editor and syntax colors, is in the `themes` topic. Zoom the whole window with `⌘+`, `⌘-`, and `⌘0`.
 
 ## Where CresoEdit keeps its files
 
@@ -70,4 +70,4 @@ Crash reports stay in the logs folder. **Help → Report a Bug…** drafts a rep
 
 ## Getting help
 
-Agents in CresoEdit chats can look up this documentation with the built-in `cresoedit` MCP server (`search_docs` and `get_doc`) when **Settings → MCP Servers → Let agents see the editor and other agents** is on. Ask questions and report bugs on GitHub (`cresohq/cresoedit`, Discussions and Issues).
+Agents in CresoEdit chats can look up this documentation and the extension developer guide with the built-in `cresoedit` MCP server (`search_docs` and `get_doc`) when **Settings → MCP Servers → Let agents see the editor and other agents** is on. Ask questions and report bugs on GitHub (`cresohq/cresoedit`, Discussions and Issues).

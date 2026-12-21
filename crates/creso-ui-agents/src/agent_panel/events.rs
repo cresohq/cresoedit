@@ -273,13 +273,15 @@ fn reduce_permission(
     mode: ApprovalMode,
     fallback_cwd: Option<&Path>,
 ) -> Effect {
-    // A delegated subagent's prompts are shown in the chat that delegated to it.
-    if session
-        .as_deref()
-        .is_some_and(|session| session.ephemeral && session.delegation.child.is_none())
-    {
-        // A hidden oneshot session (commit message, inline edit) answers from its prompt
-        // alone, and nobody could see its approval prompt: refuse every tool.
+    // Only writable delegated sessions may ask the parent for permission.
+    if session.as_deref().is_some_and(|session| {
+        session.ephemeral
+            && session
+                .delegation
+                .child
+                .as_ref()
+                .is_none_or(|link| link.read_only)
+    }) {
         return match pick_reject_option(&request) {
             Some(option_id) => Effect::Approve {
                 request_id: request.request_id,

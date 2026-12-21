@@ -1,11 +1,15 @@
-//! CresoEdit's user documentation (`docs/user/`) for the `search_docs` and `get_doc` tools.
+//! CresoEdit's user documentation (`docs/user/`) and extension developer guide
+//! (`docs/extension-api.md`, the developer part of `extensions/README.md`) for the `search_docs`
+//! and `get_doc` tools.
 //!
-//! The Markdown files are embedded in the binary. The search index is built on the first call
+//! The Markdown files are embedded in the binary; relative repository links are turned into
+//! GitHub links while the index is built. The search index is built on the first call
 //! and kept for the life of the process, so nothing runs at startup or while no agent asks.
 //! Both tools are answered in the `cresoedit --mcp` bridge process (or on the socket worker
 //! thread), never on the UI thread.
 
 mod index;
+mod sources;
 
 #[cfg(test)]
 mod tests;
@@ -16,6 +20,7 @@ use super::model::truncate_utf8;
 use super::protocol::ToolCallOutcome;
 use super::{TOOL_GET_DOC, TOOL_SEARCH_DOCS};
 use index::{DocIndex, Section};
+pub use sources::{DocSource, Excerpt, GIT_REF, REPOSITORY_URL, SOURCES};
 
 /// Maximum UTF-8 bytes of Markdown returned by `get_doc`.
 pub const MAX_DOC_BYTES: usize = 24 * 1024;
@@ -32,40 +37,14 @@ pub const MAX_EXCERPT_CHARS: usize = 200;
 /// Longest query accepted by `search_docs`, in bytes.
 const MAX_QUERY_BYTES: usize = 512;
 
-/// One embedded documentation file: its topic id (the file name without `.md`) and text.
+/// One documentation topic as agents read it: its id and prepared Markdown text.
 #[derive(Debug, Clone, Copy)]
 pub struct DocTopic {
     /// Topic id agents pass to `get_doc`, for example `settings`.
     pub id: &'static str,
-    /// Markdown text of the file.
+    /// Markdown text of the topic.
     pub markdown: &'static str,
 }
-
-macro_rules! topic {
-    ($id:literal) => {
-        DocTopic {
-            id: $id,
-            markdown: include_str!(concat!("../../../../docs/user/", $id, ".md")),
-        }
-    };
-}
-
-/// Every user documentation topic, in reading order.
-pub const TOPICS: &[DocTopic] = &[
-    topic!("getting-started"),
-    topic!("settings"),
-    topic!("keyboard-shortcuts"),
-    topic!("agents"),
-    topic!("creso-pilot"),
-    topic!("routines-and-tasks"),
-    topic!("extensions"),
-    topic!("git-and-github"),
-    topic!("local-history"),
-    topic!("remote-companion"),
-    topic!("ssh-projects"),
-    topic!("speech-input"),
-    topic!("updates"),
-];
 
 /// One `search_docs` match.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -118,7 +97,7 @@ impl std::fmt::Display for DocError {
 /// Ids of every topic, in reading order.
 #[must_use]
 pub fn topic_ids() -> Vec<&'static str> {
-    TOPICS.iter().map(|topic| topic.id).collect()
+    SOURCES.iter().map(|source| source.id).collect()
 }
 
 /// Sections that match `query`, best first, at most `limit`.
@@ -138,20 +117,21 @@ pub fn search(query: &str, limit: usize) -> Vec<SearchHit> {
         .collect()
 }
 
-/// Markdown of `topic`, or of its section `heading` (matched without case) including its
-/// subsections.
+/// Markdown of `topic`, or of its section `heading` including its subsections. The heading is
+/// matched without case or as its GitHub anchor (`text-buffer-editors`, `#panels`).
 ///
 /// # Errors
 ///
 /// Returns [`DocError`] for an unknown topic or heading.
 pub fn lookup(topic: &str, heading: Option<&str>) -> Result<&'static str, DocError> {
     let topic = topic.trim();
-    let Some(doc) = TOPICS.iter().find(|doc| doc.id.eq_ignore_ascii_case(topic)) else {
+    let index = DocIndex::get();
+    let Some(doc) = index.topic(topic) else {
         return Err(DocError::UnknownTopic(topic.to_owned()));
     };
     let text = match heading.map(str::trim).filter(|heading| !heading.is_empty()) {
         None => doc.markdown,
-        Some(heading) => DocIndex::get()
+        Some(heading) => index
             .find_heading(doc.id, heading)
             .map(Section::markdown)
             .ok_or_else(|| DocError::UnknownHeading {
@@ -162,13 +142,19 @@ pub fn lookup(topic: &str, heading: Option<&str>) -> Result<&'static str, DocErr
     Ok(text)
 }
 
-/// `markdown` cut to `max_bytes`, with a note when it was cut.
+/// `markdown` cut to `max_bytes`, with a note when it was cut that names the `headings` to ask
+/// for instead.
 #[must_use]
-pub fn capped_doc(markdown: &str, max_bytes: usize) -> String {
+pub fn capped_doc(markdown: &str, max_bytes: usize, headings: &[&str]) -> String {
     match truncate_utf8(markdown, max_bytes) {
         (text, false) => text.to_owned(),
-        (text, true) => format!(
+        (text, true) if headings.is_empty() => format!(
             "{text}\n\n[Truncated at {max_bytes} bytes. Ask get_doc for one heading of this topic.]"
+        ),
+        (text, true) => format!(
+            "{text}\n\n[Truncated at {max_bytes} bytes. Read the rest one section at a time: call \
+             get_doc again with this topic and `heading` set to one of: {}.]",
+            headings.join(" | ")
         ),
     }
 }
@@ -231,7 +217,16 @@ fn call_get_doc(arguments: &Value) -> ToolCallOutcome {
     };
     let heading = arguments.get("heading").and_then(Value::as_str);
     match lookup(topic, heading) {
-        Ok(text) => ToolCallOutcome::Ok(capped_doc(text, MAX_DOC_BYTES)),
+        Ok(text) => {
+            let index = DocIndex::get();
+            let id = index.topic(topic).map_or("", |doc| doc.id);
+            let headings: Vec<&str> = index
+                .sections_of(id)
+                .skip(1)
+                .map(|section| section.heading.as_str())
+                .collect();
+            ToolCallOutcome::Ok(capped_doc(text, MAX_DOC_BYTES, &headings))
+        }
         Err(error) => ToolCallOutcome::Err(error.to_string()),
     }
 }

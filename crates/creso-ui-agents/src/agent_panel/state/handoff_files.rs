@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use creso_agents::{ChatMessage, ChatMessageRole, HandoffFileChange};
+use creso_agents::{ChatMessage, HandoffFileChange};
 use creso_history::ChatFileChange;
 
 /// Characters of a turn's prompt quoted next to its number.
@@ -61,7 +61,7 @@ pub fn handoff_file_changes<'a>(
 ) -> Vec<HandoffFileChange> {
     let prompts: BTreeMap<u64, TurnName> = messages
         .into_iter()
-        .filter(|message| message.role == ChatMessageRole::User)
+        .filter(|message| message.is_turn_prompt())
         .enumerate()
         .map(|(index, message)| {
             let name = TurnName::Numbered(index.saturating_add(1), excerpt(&message.text));

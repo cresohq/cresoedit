@@ -6,7 +6,9 @@ use async_channel::Sender;
 use serde_json::{Value, json};
 use tracing::{debug, warn};
 
-use super::super::background::{acp_client_capabilities, acp_session_params};
+use super::super::background::{
+    acp_client_capabilities, acp_session_params, append_system_instructions,
+};
 use super::super::mapping::{
     acp_title, acp_title_event, extract_models_from_config_options, parse_acp_config_options,
     parse_acp_models,
@@ -158,6 +160,9 @@ pub(super) fn initialize_acp_session(
 /// Error shown when the agent could not open a session, with a sign-in hint when it needs one.
 fn session_open_error(provider: ProviderId, init_res: &Value, err: &AgentError) -> String {
     let mut message = format!("Failed to create ACP session: {err}");
+    if crate::is_workspace_trust_error(&message) {
+        return crate::workspace_trust::WORKSPACE_TRUST_HINT.to_owned();
+    }
     if init_res
         .get("authMethods")
         .and_then(Value::as_array)
@@ -340,29 +345,29 @@ fn open_or_resume_acp_session(
     ctx: &LoadContext<'_>,
 ) -> Result<OpenedSession, SetupFailure> {
     let cwd = crate::remote::protocol_cwd(&spec.cwd);
+    let instructions = spec.system_instructions.as_deref();
     let new_session = || {
-        ctx.rpc.call(
-            "session/new",
-            &acp_session_params(
-                spec.provider,
-                &cwd,
-                None,
-                spec.oneshot_text,
-                &spec.mcp_servers,
-            ),
-            RPC_INIT_TIMEOUT,
-        )
+        let mut params = acp_session_params(
+            spec.provider,
+            &cwd,
+            None,
+            spec.oneshot_text,
+            &spec.mcp_servers,
+        );
+        append_system_instructions(&mut params, spec.provider, instructions);
+        ctx.rpc.call("session/new", &params, RPC_INIT_TIMEOUT)
     };
     let Some(existing_id) = acp_resume_id(spec) else {
         return Ok((new_session(), None, LoadReplay::default()));
     };
-    let params = acp_session_params(
+    let mut params = acp_session_params(
         spec.provider,
         &cwd,
         Some(existing_id),
         spec.oneshot_text,
         &spec.mcp_servers,
     );
+    append_system_instructions(&mut params, spec.provider, instructions);
     let sent = ctx.rpc.send_ordered("session/load", &params);
     let load_id = sent.as_ref().ok().copied();
     // An unwritten load only waits for the exit that explains it.
@@ -454,4 +459,19 @@ fn resolve_initial_models_and_options(
         );
     }
     (models, config_options)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cursor_trust_refusals_do_not_suggest_signing_in() {
+        let error =
+            AgentError::Protocol(String::from("Workspace Trust Required: /p is not trusted."));
+        let init = json!({"authMethods": [{"id":"cursor"}]});
+        let message = session_open_error(ProviderId::Cursor, &init, &error);
+        assert!(message.contains("Run `agent`"));
+        assert!(!message.contains("signing in"));
+    }
 }

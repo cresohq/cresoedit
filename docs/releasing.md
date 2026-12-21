@@ -89,7 +89,7 @@ Read every entry under **Unreleased** in the changelog and check that `docs/user
 
 ## Release
 
-Commit the workspace version bump, lockfile, and versioned changelog entry on `main`. Rename **Unreleased** to the version and open it with a `### Highlights` section: 3–5 short bullets on what users will notice most, above the detailed entries (an optional `### Note from the maintainer` may come first). The GitHub release notes are this section, and the release workflow refuses a version without Highlights (`scripts/release-notes.sh`). In the same commit, move the SDK tag of the extension template to the new version (`tag` in `crates/creso-extension-api/template/Cargo.toml`, `CRESOEDIT_REF` in its release workflow, and the tag in its README and in `docs/extension-api.md`; `scripts/check-extension-template.py` fails when they differ), and remove the **After vX.Y.Z** marks in `docs/extension-api.md` for features the release contains. Run the checks, then tag and push the release commit:
+Commit the workspace version bump, lockfile, and versioned changelog entry on `main`. Rename **Unreleased** to the version and open it with a `### Highlights` section: 3–5 short bullets on what users will notice most, above the detailed entries (an optional `### Note from the maintainer` may come first). When entries in the release thank outside reporters or contributors (`Thanks @<login> …`), end the Highlights with one more bullet that names them all, for example `- Thanks to @a, @b, and @c for reports and contributions!`; it does not count toward the 3–5 and goes into the release notes and the announcement with the other Highlights. The GitHub release notes are this section, and the release workflow refuses a version without Highlights (`scripts/release-notes.sh`). In the same commit, move the SDK tag of the extension template to the new version (`tag` in `crates/creso-extension-api/template/Cargo.toml`, `CRESOEDIT_REF` in its release workflow, and the tag in its README and in `docs/extension-api.md`; `scripts/check-extension-template.py` fails when they differ), and remove the **After vX.Y.Z** marks in `docs/extension-api.md` for features the release contains. Run the checks, then tag and push the release commit:
 
 ```bash
 tag=v1.2.0
@@ -106,7 +106,7 @@ The tag push starts the **App Release** workflow (`.github/workflows/app-release
 
 GitHub attests every package and the ZIP (`gh attestation verify <file> --repo cresohq/cresoedit`), and the files are uploaded by GitHub Actions, not by a person. If a job fails, fix the cause and start the workflow again for the same tag: **Actions → App Release → Run workflow** with `release_tag`, or `gh workflow run app-release.yml --ref main -f release_tag=v1.2.0`. It reuses the draft and replaces its files. A rerun takes the workflow files from `main` but builds the tag's code and scripts, so a fix in the app or its build scripts needs a new patch version and tag.
 
-Once the run is green, open the draft, check that it lists 14 files (the macOS ZIP, `appcast.xml`, and six Linux packages with their `.sha256` files), and click **Publish release**. GitHub then runs **Published Release**, which does the rest (see [After publishing](#after-publishing)).
+Once the run is green, open the draft, check that it lists 16 files (the macOS ZIP, `appcast.xml`, six Linux packages with their `.sha256` files, and the two AppImage `.zsync` files), and click **Publish release**. GitHub then runs **Published Release**, which does the rest (see [After publishing](#after-publishing)).
 
 To test a signed macOS build on your Mac without a draft, run `./scripts/build-macos-release.sh` (`--unsigned` for an ad-hoc build, `--out <dir>` for the output folder; by default a new folder under `dist/release/`).
 
@@ -121,6 +121,8 @@ To test a signed macOS build on your Mac without a draft, run `./scripts/build-m
 | Archive | `cresoedit-X.Y.Z-linux-x86_64.tar.gz`, `cresoedit-X.Y.Z-linux-aarch64.tar.gz` |
 
 The in-app updater on Linux finds an update by these names in the latest GitHub release and refuses a package without its `.sha256` file, so a release needs both. The names and the layout (`lib/cresoedit/` with the binary and the `package-kind` marker, `bin/cresoedit`, `share/`) are shared with `crates/creso-update`; change them together. The packages are not signed: the checksum guards the download, and GitHub's HTTPS guards the checksum.
+
+Each AppImage also gets a `CresoEdit-X.Y.Z-<arch>.AppImage.zsync` file (no `.sha256`) and carries the update information `gh-releases-zsync|cresohq|cresoedit|latest|CresoEdit-*-<arch>.AppImage.zsync`, plus `X-AppImage-Name`, `-Version`, `-Arch`, `-Homepage`, and `-UpdateURL` in its desktop entry. AppImageUpdate and AppImage managers (AppManager, Gear Lever) use them to find and download only the changed blocks of the latest release. The Linux Packages workflow checks all of this for every build, and the App Release workflow uploads both `.zsync` files.
 
 Releases carry only these versioned names. Releases up to 3.5.0 also had copies without the version (`CresoEdit-x86_64.AppImage`, `CresoEdit-macOS-arm64.zip`, …); from 3.6.0 on, `…/releases/latest/download/<name>` links do not work, so link to a version (see [Update the README download links](#update-the-readme-download-links)) or to the release page.
 

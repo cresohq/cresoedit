@@ -90,6 +90,22 @@ mod tests {
     }
 
     #[test]
+    fn verification_summary_stays_out_of_manual_tests() {
+        let summary = "Verified opening and saving.\nPILOT-RESULT: done\nPILOT-CHECKS: passed";
+        let report = parse_agent_report(summary);
+        assert_eq!(report.result, Some(ReportedResult::Done));
+        assert!(report.checks_passed);
+        assert_eq!(report.manual_test, None);
+
+        let remaining = "## #4 Typing\n1. Check IME input on real hardware.";
+        let mixed = format!("{summary}\n<!-- manual-test -->\n{remaining}\n<!-- /manual-test -->");
+        assert_eq!(
+            parse_agent_report(&mixed).manual_test.as_deref(),
+            Some(remaining)
+        );
+    }
+
+    #[test]
     fn template_echo_is_not_a_result() {
         let report =
             parse_agent_report("PILOT-RESULT: done | blocked | failed\nPILOT-CHECKS: failed");

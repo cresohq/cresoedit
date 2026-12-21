@@ -1,4 +1,5 @@
 //! Shared state and event reduction for agent sessions.
+pub mod account_menu;
 pub mod events;
 pub mod state;
 

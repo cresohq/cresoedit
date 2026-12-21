@@ -3,6 +3,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use num_traits::{AsPrimitive, ToPrimitive};
 use serde::{Deserialize, Serialize};
 
+use super::ResetCredits;
+
 /// Rolling account rate-limit or quota window (e.g. Codex 5h burst / 7d weekly quota).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UsageWindow {
@@ -169,9 +171,21 @@ fn civil_days_from_unix_epoch(year: i64, month: u32, day: u32) -> Option<i64> {
     (days >= 0).then_some(days)
 }
 
+/// Cumulative cost reported in an ACP session usage update.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UsageCost {
+    /// Monetary amount in the provider's currency.
+    pub amount: f64,
+    /// Currency code reported by the provider.
+    pub currency: String,
+}
+
 /// Combined live token usage (per session) and optional account quota telemetry.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct UsageSnapshot {
+    /// Session cost, only when reported by the agent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cost: Option<UsageCost>,
     /// Cumulative input tokens consumed in this session.
     pub input_tokens: u64,
     /// Cumulative output tokens generated in this session.
@@ -187,6 +201,10 @@ pub struct UsageSnapshot {
     pub plan_label: Option<String>,
     /// Account-level rolling quota windows (Codex RPC, Antigravity CLI, Claude/Cursor/Copilot/Grok/OpenCode APIs).
     pub quota_windows: Vec<UsageWindow>,
+    /// Usage-limit reset credits of the account (Codex), when the last full read reported them.
+    /// Not saved with the chat: they change on the backend.
+    #[serde(skip)]
+    pub reset_credits: Option<ResetCredits>,
 }
 
 impl UsageSnapshot {

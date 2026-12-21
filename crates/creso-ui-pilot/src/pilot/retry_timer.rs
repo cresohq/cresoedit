@@ -141,7 +141,7 @@ impl PilotProject {
     }
 
     /// Keeps exactly one timer for the earliest retry or refill (none while nothing is due).
-    fn arm_retry_timer(&mut self, cx: &Context<'_, Self>) {
+    pub(super) fn arm_retry_timer(&mut self, cx: &Context<'_, Self>) {
         let Some(at) = self.retry_due.next() else {
             self.retry_task = None;
             return;
@@ -168,6 +168,7 @@ impl PilotProject {
             self.dispatch(FleetEvent::RefillDue, cx);
         }
         self.arm_retry_timer(cx);
+        self.publish_limit_waits(cx);
     }
 }
 

@@ -108,8 +108,15 @@ impl AgentRegistry {
             .workspaces
             .get(canonical)
             .and_then(|runtime| runtime.session(local_id))
-            .filter(|child| child.run_state == AgentRunState::Error)
-            .and_then(|child| child.last_error.clone());
+            .and_then(|child| {
+                if child.run_state == AgentRunState::Error {
+                    return child.last_error.clone();
+                }
+                // Some CLIs end the turn normally with a usage-limit notice as the answer.
+                crate::agent_registry::usage_limit::last_non_empty_assistant_text(child)
+                    .and_then(creso_agents::extract_usage_limit_notice)
+                    .map(str::to_owned)
+            });
         let (status, error) = match (cancelled, error) {
             (true, _) => (
                 DelegationStatus::Cancelled,
@@ -127,23 +134,22 @@ impl AgentRegistry {
     pub(in crate::agent_registry) fn fail_delegated_session(
         canonical: &Path,
         local_id: LocalSessionId,
-        error: String,
+        error: &str,
         cx: &mut App,
     ) -> bool {
         let Some(link) = Self::child_link(canonical, local_id, cx) else {
             return false;
         };
+        let error = creso_agents::creso_mcp::delegation::start_error(error);
         Self::finish_delegation(link.run_id, DelegationStatus::Failed, Some(error), cx);
+        Self::release_session(link.run_id, cx);
         true
     }
 
     /// Cancels the runs in `canonical` whose delegating chat or subagent session is gone, for
     /// example after the chat was closed. Free while no run is going on.
     pub(in crate::agent_registry) fn cancel_orphaned_delegations(canonical: &Path, cx: &mut App) {
-        let Some(delegations) = cx
-            .try_global::<Delegations>()
-            .filter(|d| d.book.running() > 0)
-        else {
+        let Some(delegations) = cx.try_global::<Delegations>() else {
             return;
         };
         let runtime = cx
@@ -168,6 +174,57 @@ impl AgentRegistry {
                 cx,
             );
         }
+        let closed = cx.update_global::<Delegations, _>(|d, cx| {
+            let runtime = cx.global::<Self>().workspaces.get(canonical);
+            let closed = d.book.remove_closed(canonical, |chat| {
+                runtime.is_some_and(|rt| rt.session_by_chat_id(chat).is_some())
+            });
+            for (id, _) in &closed {
+                d.timers.remove(id);
+            }
+            closed
+        });
+        for (_, child) in closed {
+            Self::discard_ephemeral_session(child, cx);
+        }
+    }
+
+    pub(in crate::agent_registry) fn end_foreground_runs(
+        canonical: &Path,
+        local_id: LocalSessionId,
+        cx: &mut App,
+    ) {
+        let Some(d) = cx
+            .try_global::<Delegations>()
+            .filter(|d| d.book.running() > 0)
+        else {
+            return;
+        };
+        let Some(parent) = cx
+            .global::<Self>()
+            .workspaces
+            .get(canonical)
+            .and_then(|rt| rt.session(local_id))
+        else {
+            return;
+        };
+        let ids: Vec<_> = d
+            .book
+            .runs
+            .iter()
+            .filter(|r| !r.background && r.belongs_to(canonical, &parent.chat_id))
+            .map(|r| r.run_id)
+            .collect();
+        for id in ids {
+            Self::finish_delegation(
+                id,
+                DelegationStatus::Cancelled,
+                Some("The delegating turn ended.".into()),
+                cx,
+            );
+        }
+        // Completing a parent turn clears its approval bar.
+        Self::surface_child_permission_of(canonical, local_id, cx);
     }
 
     /// Cancels every run that chat session `local_id` started (its turn was stopped or its
@@ -194,6 +251,15 @@ impl AgentRegistry {
             .global::<Delegations>()
             .book
             .runs_of_chat(canonical, &chat_id);
+        cx.update_global::<Delegations, _>(|d, _| d.book.silence(canonical, &chat_id));
+        if let Some(s) = cx
+            .global_mut::<Self>()
+            .workspaces
+            .get_mut(canonical)
+            .and_then(|rt| rt.session_mut(local_id))
+        {
+            s.delegation.wake = None;
+        }
         for run_id in runs {
             Self::finish_delegation(
                 run_id,
@@ -276,6 +342,7 @@ impl AgentRegistry {
             .hub
             .respond_permission(child, original, option_id);
         Self::surface_waiting_child_permission(canonical, &parent_chat_id, cx);
+        Self::dispatch_delegation_wake(canonical, local_id, cx);
         Some(result)
     }
 
@@ -326,7 +393,7 @@ impl AgentRegistry {
             };
             if let Some(parent) = parent_mut(&mut runtime.sessions, parent_chat_id)
                 && parent.pending_permission.is_none()
-                && parent.run_state.is_busy()
+                && parent.pending_plan.is_none()
             {
                 parent.pending_permission = Some(request);
                 parent.run_state = AgentRunState::WaitingForApproval;
@@ -348,7 +415,11 @@ pub(super) fn clear_routed_permission(parent: &mut AgentSessionState, child: Loc
         if parent.pending_permission.is_none()
             && parent.run_state == AgentRunState::WaitingForApproval
         {
-            parent.run_state = AgentRunState::Working;
+            parent.run_state = if parent.turn_started_at.is_some() {
+                AgentRunState::Working
+            } else {
+                AgentRunState::Idle
+            };
         }
     }
 }
@@ -360,4 +431,48 @@ fn parent_mut<'a>(
     sessions
         .iter_mut()
         .find(|session| !session.ephemeral && session.chat_id == chat_id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{AgentRunState, AgentSessionState, clear_routed_permission, model};
+    use creso_agents::{PermissionRequest, ProviderId};
+
+    #[test]
+    fn clearing_a_child_prompt_respects_the_queue_and_parent_turn() {
+        let mut parent = AgentSessionState::new(
+            1,
+            "chat".into(),
+            "/w".into(),
+            ProviderId::Claude,
+            None,
+            None,
+            "Chat".into(),
+        );
+        let local = PermissionRequest {
+            request_id: "local".into(),
+            title: "Test".into(),
+            detail: String::new(),
+            tool_name: None,
+            command: None,
+            file_path: None,
+            crosses_sandbox_boundary: false,
+            mcp_server: None,
+            options: Vec::new(),
+        };
+        let child = model::route_permission(&local, 2, "Child");
+        parent.turn_started_at = None;
+        parent.ask_permission(child.clone());
+        parent.ask_permission(local);
+        clear_routed_permission(&mut parent, 2);
+        assert_eq!(parent.run_state, AgentRunState::WaitingForApproval);
+        assert!(parent.settle_permission("local"));
+        parent.ask_permission(child.clone());
+        clear_routed_permission(&mut parent, 2);
+        assert_eq!(parent.run_state, AgentRunState::Idle);
+        parent.turn_started_at = Some(std::time::Instant::now());
+        parent.ask_permission(child);
+        clear_routed_permission(&mut parent, 2);
+        assert_eq!(parent.run_state, AgentRunState::Working);
+    }
 }

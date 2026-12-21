@@ -3,9 +3,11 @@ use serde_json::{Value, json};
 use super::index::{DocIndex, Section, query_words, text_words};
 use super::{
     DEFAULT_SEARCH_RESULTS, DocError, DocTopic, MAX_DOC_BYTES, MAX_EXCERPT_CHARS,
-    MAX_SEARCH_RESULTS, TOPICS, call_tool, capped_doc, lookup, search, topic_ids,
+    MAX_SEARCH_RESULTS, SOURCES, call_tool, capped_doc, lookup, search, topic_ids,
 };
 use crate::creso_mcp::protocol::{ToolCallOutcome, handle_jsonrpc_line, tool_definitions};
+mod developer_guide;
+
 use crate::creso_mcp::{
     ALL_BUILTIN_TOOLS, TOOL_GET_DOC, TOOL_SEARCH_DOCS, is_builtin_mcp_tool_name,
 };
@@ -139,7 +141,10 @@ fn words_split_keys_and_drop_plurals() {
 #[test]
 fn every_topic_has_a_title_and_sections() {
     let index = DocIndex::get();
-    for topic in TOPICS {
+    for source in SOURCES {
+        let topic = index.topic(source.id);
+        assert!(topic.is_some(), "{} is not indexed", source.id);
+        let Some(topic) = topic else { continue };
         assert!(
             topic.markdown.starts_with("# "),
             "{} must start with a title",
@@ -168,7 +173,7 @@ fn every_topic_has_a_title_and_sections() {
             );
         }
     }
-    assert_eq!(topic_ids().len(), TOPICS.len());
+    assert_eq!(topic_ids().len(), SOURCES.len());
 }
 
 #[test]
@@ -186,6 +191,18 @@ fn search_finds_real_documentation() {
     );
     for hit in hits {
         assert!(hit.excerpt.chars().count() <= MAX_EXCERPT_CHARS + 1);
+    }
+}
+
+#[test]
+fn search_finds_the_theme_format() {
+    for query in ["create a theme", "theme format", "syntax colors"] {
+        let hits = search(query, DEFAULT_SEARCH_RESULTS);
+        assert_eq!(
+            hits.first().map(|hit| hit.topic),
+            Some("themes"),
+            "{query}: {hits:?}"
+        );
     }
 }
 
@@ -282,10 +299,15 @@ fn get_doc_reports_unknown_topics_and_headings() {
 #[test]
 fn documents_are_capped() {
     let long = "é".repeat(MAX_DOC_BYTES);
-    let capped = capped_doc(&long, MAX_DOC_BYTES);
+    let capped = capped_doc(&long, MAX_DOC_BYTES, &[]);
     assert!(capped.contains("[Truncated at"));
     assert!(capped.len() < MAX_DOC_BYTES + 100);
-    assert_eq!(capped_doc("short", MAX_DOC_BYTES), "short");
+    assert_eq!(capped_doc("short", MAX_DOC_BYTES, &["A"]), "short");
+    let hinted = capped_doc(&long, MAX_DOC_BYTES, &["Views", "Panels"]);
+    assert!(
+        hinted.ends_with("`heading` set to one of: Views | Panels.]"),
+        "{hinted}"
+    );
 }
 
 #[test]
@@ -362,8 +384,12 @@ fn every_user_doc_file_is_a_topic() -> std::io::Result<()> {
         }
     }
     files.sort();
-    let mut ids: Vec<String> = topic_ids().into_iter().map(str::to_owned).collect();
+    let mut ids: Vec<String> = SOURCES
+        .iter()
+        .filter(|source| source.path.starts_with("docs/user/"))
+        .map(|source| source.id.to_owned())
+        .collect();
     ids.sort();
-    assert_eq!(files, ids, "docs/user/*.md and TOPICS differ");
+    assert_eq!(files, ids, "docs/user/*.md and SOURCES differ");
     Ok(())
 }

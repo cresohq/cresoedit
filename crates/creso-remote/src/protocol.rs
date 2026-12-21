@@ -3,7 +3,9 @@
 
 mod archive;
 mod background;
+mod chat_switch;
 mod device;
+mod git;
 mod host_theme;
 mod new_chat;
 mod prompt;
@@ -24,7 +26,12 @@ pub use archive::{ArchiveRestoreReply, ArchivedChatSnapshot};
 pub use background::{
     BackgroundTaskDto, BackgroundTaskStateDto, BackgroundWakeupDto, StopBackgroundTaskRequest,
 };
+pub use chat_switch::{
+    AccountOptionDto, AccountSwitch, ApiKeyChoiceDto, ChatSwitchOptionsDto, ChatSwitchReply,
+    ProviderChoiceDto, SwitchChatAccountRequest, SwitchChatProviderRequest,
+};
 pub use device::{MeResponse, PairRequest, PairResponse};
+pub use git::{GitFileDto, GitOverviewDto};
 pub use host_theme::{HostThemeDto, ThemeListResponse, is_hex_color};
 pub use new_chat::{
     CreateChatRequest, ModelOptionDto, ProviderModelsDto, ProviderModelsReply, ThinkingOptionDto,
@@ -258,54 +265,11 @@ pub struct ChatDetailDto {
     /// chats and Full Auto chats).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub approval_mode: Option<ApprovalMode>,
+    /// Accounts and providers the chat can switch to (`None` from older hosts).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub switch: Option<ChatSwitchOptionsDto>,
     /// Token/quota usage snapshot.
     pub usage: UsageSnapshot,
-}
-
-/// Single file entry in the lightweight Git status overview.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct GitFileDto {
-    /// Repository-relative forward-slash path.
-    pub path: String,
-    /// Original path for renames/copies.
-    pub original_path: Option<String>,
-    /// Short single-letter status badge (`A`, `M`, `D`, `R`, `C`, `U`, `!`).
-    pub badge: String,
-    /// Whether the path is a Git submodule.
-    pub is_submodule: bool,
-}
-
-/// Lightweight Git repository overview for a workspace (no diffs).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "Independent Git status flags serialized directly in /api/v1 JSON"
-)]
-pub struct GitOverviewDto {
-    /// Whether the workspace is a Git repository.
-    pub is_repo: bool,
-    /// Current branch name or short detached OID.
-    pub branch: String,
-    /// Whether HEAD is detached.
-    pub detached: bool,
-    /// Optional upstream tracking branch.
-    pub upstream: Option<String>,
-    /// Commits ahead of upstream.
-    pub ahead: u32,
-    /// Commits behind upstream.
-    pub behind: u32,
-    /// Merge in progress.
-    pub in_merge: bool,
-    /// Rebase in progress.
-    pub in_rebase: bool,
-    /// Staged files.
-    pub staged: Vec<GitFileDto>,
-    /// Unstaged modified/deleted files.
-    pub unstaged: Vec<GitFileDto>,
-    /// Untracked files.
-    pub untracked: Vec<GitFileDto>,
-    /// Conflicted files.
-    pub conflicted: Vec<GitFileDto>,
 }
 
 /// Internal snapshot of one open workspace maintained by the desktop bridge.
@@ -636,6 +600,28 @@ pub enum RemoteCommand {
         option_id: String,
         /// Selected value.
         value: String,
+    },
+    /// Continue a chat on another account, or on the stored API key or the account's sign-in.
+    SwitchChatAccount {
+        /// Target workspace ID.
+        workspace_id: String,
+        /// Target chat ID.
+        chat_id: String,
+        /// The requested change.
+        switch: AccountSwitch,
+        /// Pending HTTP response.
+        reply: ChatSwitchReply,
+    },
+    /// Continue a chat with another provider (fresh session, history goes with the next prompt).
+    SwitchChatProvider {
+        /// Target workspace ID.
+        workspace_id: String,
+        /// Target chat ID.
+        chat_id: String,
+        /// Provider to switch to.
+        provider: ProviderId,
+        /// Pending HTTP response.
+        reply: ChatSwitchReply,
     },
     /// Spawn a new agent chat in the target workspace.
     CreateChat {

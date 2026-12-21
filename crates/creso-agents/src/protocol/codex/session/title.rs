@@ -122,13 +122,7 @@ fn request_title(
         &json!({ "includeLayers": false }),
         RPC_TIMEOUT,
     )?;
-    let mcp_servers: serde_json::Map<String, Value> = effective
-        .pointer("/config/mcp_servers")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flat_map(|servers| servers.keys())
-        .map(|name| (name.clone(), json!({ "enabled": false })))
-        .collect();
+    let mcp_servers = super::policy::disabled_mcp_servers(&effective);
     let started = rpc.call(
         "thread/start",
         &json!({

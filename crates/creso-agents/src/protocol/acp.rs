@@ -13,6 +13,6 @@ mod steering;
 mod subagents;
 mod transport;
 
-pub(crate) use models::probe_acp_models;
+pub(crate) use models::{probe_acp_models, probe_acp_readiness};
 pub(crate) use session::run_acp_session;
 pub(crate) use transport::probe_acp_version;

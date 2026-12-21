@@ -9,6 +9,10 @@ use std::process::{Command, Stdio};
 
 use crate::AgentError;
 
+/// Guidance for Cursor's trust refusal in both new sessions and readiness checks.
+pub(crate) const WORKSPACE_TRUST_HINT: &str =
+    "Workspace Trust Required. Run `agent` once in the project folder and trust it.";
+
 /// Whether `message` is the Cursor CLI's "workspace is not trusted" refusal.
 #[must_use]
 pub fn is_workspace_trust_error(message: &str) -> bool {

@@ -94,10 +94,11 @@ impl AgentRegistry {
             approval_mode: ApprovalMode::AutoApprove,
             codex_network_access: false,
             oneshot_text: true,
-            unattended: false,
+            access: creso_agents::SessionAccess::Interactive,
             extra_env: Vec::new(),
             restore_cwd: None,
             mcp_servers: Vec::new(),
+            system_instructions: None,
         };
 
         let local_id = cx.update_global::<Self, Result<LocalSessionId, String>>(|reg, _| {

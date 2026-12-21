@@ -111,6 +111,7 @@ fn a_stopped_subagent_shows_stopped_and_a_failed_one_failed() {
     let mut ended = launch("s", ToolCallStatus::Failed);
     let cases = [
         (SubagentState::Stopped, SubagentStatus::Stopped),
+        (SubagentState::Skipped, SubagentStatus::Skipped),
         (SubagentState::Failed, SubagentStatus::Failed),
         (SubagentState::Running, SubagentStatus::Running),
     ];
@@ -237,6 +238,7 @@ fn message(id: u64, calls: Vec<ToolCallInfo>) -> Arc<ChatMessage> {
         plan: None,
         is_streaming: false,
         created_at_secs: None,
+        provider: None,
     })
 }
 

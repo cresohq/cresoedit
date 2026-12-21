@@ -7,6 +7,17 @@ use creso_remote::{ChatDetailDto, ChatSummaryDto, GitOverviewDto, RemoteRunState
 use super::{build_workspace_snapshot, sort_active_chats_newest_first, workspace_display_name};
 use crate::agent_registry::runtime::WorkspaceAgentRuntime;
 
+fn ctx<'a>(
+    profiles: &'a AgentProfilesConfig,
+    cli_statuses: &'a BTreeMap<ProviderId, creso_agents::CliStatus>,
+) -> super::SwitchContext<'a> {
+    super::SwitchContext {
+        profiles,
+        cli_statuses,
+        api_key_stored: None,
+    }
+}
+
 fn dummy_chat(id: &str, updated_at_secs: u64) -> ChatDetailDto {
     ChatDetailDto {
         summary: ChatSummaryDto {
@@ -42,6 +53,7 @@ fn dummy_chat(id: &str, updated_at_secs: u64) -> ChatDetailDto {
         background_tasks: Vec::new(),
         supports_images: None,
         approval_mode: None,
+        switch: None,
         usage: UsageSnapshot::default(),
     }
 }
@@ -104,7 +116,7 @@ fn snapshot_reflects_headless_pinned_and_cached_git_state() {
 
     let profiles = AgentProfilesConfig::default();
     let cli_statuses = BTreeMap::new();
-    let snap = build_workspace_snapshot(&mut rt, &profiles, &cli_statuses, None);
+    let snap = build_workspace_snapshot(&mut rt, ctx(&profiles, &cli_statuses), None);
     let overview = snap.overview;
     assert!(overview.is_some());
     if let Some(ov) = overview {
@@ -115,7 +127,7 @@ fn snapshot_reflects_headless_pinned_and_cached_git_state() {
     }
 
     // Second snapshot reuses the exact same `Arc` allocation for archived chats.
-    let snap2 = build_workspace_snapshot(&mut rt, &profiles, &cli_statuses, None);
+    let snap2 = build_workspace_snapshot(&mut rt, ctx(&profiles, &cli_statuses), None);
     assert!(std::sync::Arc::ptr_eq(
         &snap.archived_chats,
         &snap2.archived_chats
@@ -129,7 +141,7 @@ fn remote_sync_fingerprint_is_stable_when_idle_and_changes_on_mutations() {
 
     let fp = |rt: &WorkspaceAgentRuntime, profiles: &AgentProfilesConfig| {
         let mut h = DefaultHasher::new();
-        super::hash_workspace_remote_state(rt, profiles, &BTreeMap::new(), None, &mut h);
+        super::hash_workspace_remote_state(rt, ctx(profiles, &BTreeMap::new()), None, &mut h);
         h.finish()
     };
 
@@ -186,7 +198,7 @@ fn snapshot_shares_arc_messages_and_fingerprint_tracks_streaming_tail() {
     rt.sessions.push(session);
 
     let profiles = AgentProfilesConfig::default();
-    let snap = build_workspace_snapshot(&mut rt, &profiles, &BTreeMap::new(), None);
+    let snap = build_workspace_snapshot(&mut rt, ctx(&profiles, &BTreeMap::new()), None);
     let session_msg = rt
         .sessions
         .first()
@@ -204,7 +216,7 @@ fn snapshot_shares_arc_messages_and_fingerprint_tracks_streaming_tail() {
 
     let fp = |rt: &WorkspaceAgentRuntime| {
         let mut h = DefaultHasher::new();
-        super::hash_workspace_remote_state(rt, &profiles, &BTreeMap::new(), None, &mut h);
+        super::hash_workspace_remote_state(rt, ctx(&profiles, &BTreeMap::new()), None, &mut h);
         h.finish()
     };
     let before = fp(&rt);
@@ -243,12 +255,12 @@ fn snapshot_exposes_usage_limit_continue_and_suppresses_error_count() {
     let profiles = AgentProfilesConfig::default();
     let fp = |rt: &WorkspaceAgentRuntime| {
         let mut h = DefaultHasher::new();
-        super::hash_workspace_remote_state(rt, &profiles, &BTreeMap::new(), None, &mut h);
+        super::hash_workspace_remote_state(rt, ctx(&profiles, &BTreeMap::new()), None, &mut h);
         h.finish()
     };
 
     let before_fp = fp(&rt);
-    let snap_err = build_workspace_snapshot(&mut rt, &profiles, &BTreeMap::new(), None);
+    let snap_err = build_workspace_snapshot(&mut rt, ctx(&profiles, &BTreeMap::new()), None);
     assert_eq!(snap_err.overview.as_ref().map(|o| o.error_count), Some(1));
     assert_eq!(
         snap_err
@@ -265,7 +277,7 @@ fn snapshot_exposes_usage_limit_continue_and_suppresses_error_count() {
         });
     }
     assert_ne!(before_fp, fp(&rt));
-    let snap_wait = build_workspace_snapshot(&mut rt, &profiles, &BTreeMap::new(), None);
+    let snap_wait = build_workspace_snapshot(&mut rt, ctx(&profiles, &BTreeMap::new()), None);
     assert_eq!(snap_wait.overview.as_ref().map(|o| o.error_count), Some(0));
     assert_eq!(
         snap_wait

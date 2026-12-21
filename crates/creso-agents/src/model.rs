@@ -6,6 +6,7 @@ mod edited_files;
 mod message;
 mod plan;
 mod provider;
+mod reset_credits;
 mod scheduled;
 mod session;
 mod settings;
@@ -23,6 +24,7 @@ pub use edited_files::collect_chat_edited_files;
 pub use message::{ChatMessage, ChatMessageRole, ContextAttachment, PromptQueue, QueuedPrompt};
 pub use plan::{AgentPlan, PlanDecision, PlanPhase, PlanTodo, PlanTodoStatus};
 pub use provider::{ALL_PROVIDERS, CliStatus, InstallMethod, ProviderId};
+pub use reset_credits::{ResetCredit, ResetCreditStatus, ResetCredits, ResetOutcome};
 pub use scheduled::{ScheduledPrompt, ScheduledPromptQueue};
 pub use session::AgentRunState;
 pub use settings::{AccountProfile, ApprovalMode, ConfigOption, ConfigOptionChoice, ModelInfo};
@@ -36,7 +38,7 @@ pub use tool_call::{
     ToolCallStatus,
 };
 pub(crate) use usage::parse_reset_epoch_secs;
-pub use usage::{UsageSnapshot, UsageWindow};
+pub use usage::{UsageCost, UsageSnapshot, UsageWindow};
 pub use usage_limit::{
     PendingUsageLimitContinue, ResetTimeSource, USAGE_LIMIT_CONTINUE_PROMPT,
     USAGE_LIMIT_MAX_WAIT_SECS, USAGE_LIMIT_MIN_WAIT_SECS, USAGE_LIMIT_RESET_MARGIN_SECS,

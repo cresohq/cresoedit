@@ -62,8 +62,21 @@ fn takeover_mentions_the_previous_provider() {
 }
 
 #[test]
-fn the_default_workflow_ends_with_the_report() {
+fn manual_checks_are_optional_on_fresh_and_continued_runs() {
     assert!(DEFAULT_WORKFLOW.ends_with(REPORT_TEMPLATE));
+    let context = ctx(FinishMode::OpenPr);
+    for prompt in [
+        expand_prompt(DEFAULT_WORKFLOW, &context),
+        resume_prompt("interrupted", &context),
+        limit_resume_prompt(&context),
+        conflict_prompt(&context),
+    ] {
+        assert!(prompt.contains("clicking through the app when useful"));
+        assert!(prompt.contains("No category of change automatically requires user testing"));
+        assert!(prompt.contains("Never ask the user to repeat a verified check"));
+        assert!(prompt.contains("Omit the entire block"));
+        assert!(prompt.contains("manual test steps only for checks that still require a human"));
+    }
 }
 
 #[test]

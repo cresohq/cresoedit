@@ -24,6 +24,7 @@ fn message(text: &str) -> ChatMessage {
         plan: None,
         is_streaming: false,
         created_at_secs: None,
+        provider: None,
     }
 }
 

@@ -299,6 +299,8 @@ impl AgentSessionState {
 
     /// Records the MCP servers a new connection of this chat started with.
     pub fn set_mcp(&mut self, mcp: crate::host::SessionMcp) {
+        self.delegation.guidance_sent =
+            mcp.delegation_tools == crate::host::DelegationTools::Guided;
         self.mcp = mcp;
         self.mcp_changed = false;
     }
@@ -495,6 +497,9 @@ impl AgentSessionState {
     /// So do running background tasks and a pending wake-up: the CLI runs and times them.
     pub fn can_park_subprocess(&self) -> bool {
         self.hub_connected
+            && self.delegation.child.is_none()
+            && self.delegation.active == 0
+            && self.delegation.wake.is_none()
             && !self.run_state.is_busy()
             && !self.rewinding
             && !self.background.keeps_alive(SystemTime::now())
@@ -523,6 +528,8 @@ impl AgentSessionState {
     /// True when a user message in this Codex session has a valid checkpoint for rewinding.
     pub fn can_rewind(&self, message: &ChatMessage) -> bool {
         self.target.is_none()
+            && self.delegation.active == 0
+            && self.delegation.wake.is_none()
             && !self.is_read_only()
             && self.provider == ProviderId::Codex
             && message.role == ChatMessageRole::User
@@ -566,6 +573,7 @@ impl AgentSessionState {
             plan: None,
             is_streaming: streaming,
             created_at_secs: Some(now_epoch_ms() / 1000).filter(|secs| *secs > 0),
+            provider: (role == ChatMessageRole::Assistant).then_some(self.provider),
         })))
     }
 

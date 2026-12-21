@@ -113,12 +113,13 @@ impl BatchInstall {
         true
     }
 
-    fn pop_next_uninstalled(
+    /// The next queued release that is not installed at that version or newer yet.
+    fn pop_next_pending(
         &mut self,
-        mut is_installed: impl FnMut(&str) -> bool,
+        mut is_current: impl FnMut(&Release) -> bool,
     ) -> Option<Release> {
         while let Some(release) = self.queue.pop_front() {
-            if is_installed(&release.manifest.id) {
+            if is_current(&release) {
                 self.total = self.total.saturating_sub(1);
                 continue;
             }
@@ -154,12 +155,19 @@ pub(super) fn enqueue(
         return;
     }
     for release in releases {
+        let addons = &ws.extensions.addons;
         let id = release.manifest.id.as_str();
-        if ws.extensions.addons.find(id).is_some() || ws.extensions.addons.batch.is_tracked(id) {
+        let installed = addons.find(id).map(|addon| &addon.manifest);
+        if super::update_all::is_current(installed, &release.manifest)
+            || addons.batch.is_tracked(id)
+        {
             continue;
         }
         ws.extensions.addons.batch.queue.push_back(release);
         ws.extensions.addons.batch.total += 1;
+    }
+    if ws.extensions.addons.batch.has_pending_work() {
+        super::recovery::track_batch(true, cx);
     }
     pump_next(ws, window, cx);
 }
@@ -181,13 +189,18 @@ pub(super) fn pump_next(
     if ws.extensions.addons.change != Change::Idle {
         return;
     }
-    let installed_ids = installed_addon_ids(ws);
-    let Some(release) = ws
-        .extensions
-        .addons
-        .batch
-        .pop_next_uninstalled(|id| installed_ids.contains(id))
-    else {
+    let addons = &mut ws.extensions.addons;
+    let installed = addons
+        .inventory
+        .as_ref()
+        .map_or(&[][..], |inventory| &inventory.installed);
+    let Some(release) = addons.batch.pop_next_pending(|release| {
+        let current = installed
+            .iter()
+            .find(|addon| addon.manifest.id == release.manifest.id)
+            .map(|addon| &addon.manifest);
+        super::update_all::is_current(current, &release.manifest)
+    }) else {
         finish_batch(ws, cx);
         return;
     };
@@ -217,6 +230,7 @@ pub(super) fn pump_next(
 
 fn finish_batch(ws: &mut CresoWorkspace, cx: &mut Context<'_, CresoWorkspace>) {
     ws.extensions.addons.preparing = None;
+    super::recovery::track_batch(false, cx);
     match ws.extensions.addons.batch.take_summary() {
         BatchSummary::Nothing => return,
         BatchSummary::Installed(total) => {

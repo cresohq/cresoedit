@@ -1,4 +1,4 @@
-//! Settings → Extensions: values of the settings that enabled extensions declare.
+//! Settings → Extensions: update checks and the settings that enabled extensions declare.
 
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::{Context, Div, div};
@@ -39,5 +39,24 @@ pub(super) fn render_settings_extensions(
             )
         }),
     }
-    settings_page([section.finish(muted)])
+    let mut updates = SettingsSection::new("Updates", query, &["extension", "update"]);
+    updates.row(
+        "Check extensions for updates automatically",
+        &["auto check", "automatic updates", "update all", "catalog"],
+        |label| {
+            ws.render_setting_row(
+                label,
+                "Look for newer extension versions once on each start and show a toast",
+                CresoWorkspace::render_switch(
+                    "settings-auto-check-extension-updates",
+                    label,
+                    ws.config.auto_check_extension_updates,
+                    cx,
+                    |ws, _, cx| ws.toggle_auto_check_extension_updates(cx),
+                ),
+                cx,
+            )
+        },
+    );
+    settings_page([updates.finish(muted), section.finish(muted)])
 }

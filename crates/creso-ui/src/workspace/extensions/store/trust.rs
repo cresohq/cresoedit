@@ -72,7 +72,7 @@ pub(super) fn trust_prompt(
 }
 
 /// The installed manifest of `id`, which an install would replace.
-fn installed_manifest(ws: &CresoWorkspace, id: &str) -> Option<AddonManifest> {
+pub(super) fn installed_manifest(ws: &CresoWorkspace, id: &str) -> Option<AddonManifest> {
     ws.extensions
         .addons
         .find(id)

@@ -42,6 +42,7 @@ fn message(
         plan: None,
         is_streaming: false,
         created_at_secs: None,
+        provider: None,
     })
 }
 
@@ -60,7 +61,12 @@ fn delegate_call(id: &str, arguments: &str, status: ToolCallStatus) -> ToolCallI
     }
 }
 
-fn entry(run_id: u64, child: u64, chat: &str, launch: &str) -> RunEntry {
+pub(in crate::agent_registry::delegation) fn entry(
+    run_id: u64,
+    child: u64,
+    chat: &str,
+    launch: &str,
+) -> RunEntry {
     RunEntry {
         run_id,
         child,
@@ -69,7 +75,32 @@ fn entry(run_id: u64, child: u64, chat: &str, launch: &str) -> RunEntry {
         launch_call_id: launch.to_owned(),
         target: target(),
         reply: None,
+        started: std::time::Instant::now(),
+        read_only: false,
+        background: true,
+        role: None,
+        first_message: 0,
+        initial_cost: 0.0,
+        initial_tokens: 0,
+        fallback: super::RunFallback::default(),
     }
+}
+
+#[test]
+fn account_hint_changes_allow_follow_ups_but_account_switches_do_not()
+-> Result<(), Box<dyn std::error::Error>> {
+    let mut before = target();
+    before.profile = creso_agents::AgentProfilesConfig::default()
+        .active_profile(ProviderId::Codex)
+        .cloned();
+    let mut after = before.clone();
+    let profile = after.profile.as_mut().ok_or("missing default profile")?;
+    profile.account_hint = Some("refreshed".into());
+    profile.label = "Renamed".into();
+    assert!(super::same_account(&before, &after));
+    after.profile.as_mut().ok_or("missing profile")?.id = "another".into();
+    assert!(!super::same_account(&before, &after));
+    Ok(())
 }
 
 #[test]
@@ -238,6 +269,37 @@ fn permissions_are_labeled_and_routed_back() {
 }
 
 #[test]
+fn follow_up_keeps_the_first_answer_and_reopens_the_same_card() {
+    let launch = synthetic_launch(42, launch_info("Codex", "Check", "Task"));
+    let id = launch.call_id.clone();
+    let mut messages = vec![message(1, ChatMessageRole::Assistant, "", vec![launch])];
+    let answer = |text: &str| {
+        outcome(
+            &target(),
+            DelegationStatus::Completed,
+            (Some(text.to_owned()), Vec::new()),
+            None,
+        )
+    };
+    finish_launch(&mut messages, &id, &answer("First"));
+    super::resume_launch(&mut messages, &id, "Why?");
+    let info = |ms: &[Arc<ChatMessage>]| {
+        ms.first()
+            .and_then(|m| m.tool_calls.first())
+            .and_then(|c| c.subagent.clone())
+    };
+    assert_eq!(
+        info(&messages).and_then(|i| i.state),
+        Some(SubagentState::Running)
+    );
+    finish_launch(&mut messages, &id, &answer("Second"));
+    assert_eq!(
+        info(&messages).and_then(|i| i.answer).as_deref(),
+        Some("First\n\nFollow-up\nWhy?\n\nSecond")
+    );
+}
+
+#[test]
 fn finished_runs_update_their_block() {
     let cases = [
         (
@@ -362,10 +424,8 @@ fn replies_reach_the_waiting_call() {
         (None, Vec::new()),
         None,
     );
-    if let Some(reply) = run.reply.take() {
-        assert!(reply.try_send(result.clone()).is_ok());
-    }
-    assert_eq!(rx.try_recv().ok(), Some(result));
+    DelegationBook::default().complete(run, result.clone(), true, &|_| Vec::new());
+    assert_eq!(rx.try_recv().ok(), Some(Ok(result.to_json())));
 }
 
 #[test]

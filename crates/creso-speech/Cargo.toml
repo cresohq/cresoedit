@@ -14,6 +14,7 @@ workspace = true
 creso-core.workspace = true
 dirs.workspace = true
 sha2.workspace = true
+sys-locale.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true
 ureq.workspace = true

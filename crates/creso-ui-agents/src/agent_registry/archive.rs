@@ -249,10 +249,11 @@ impl AgentRegistry {
             approval_mode: profiles.approval_mode_for_workspace(&stored.cwd),
             codex_network_access: profiles.codex_network_access,
             oneshot_text: false,
-            unattended: false,
+            access: creso_agents::SessionAccess::Interactive,
             extra_env: Vec::new(),
             restore_cwd: crate::host::chat_cwd_restore(cwd, &stored.cwd, &stored.title, cx),
             mcp_servers: Vec::new(),
+            system_instructions: None,
         };
         let mcp = crate::host::attach(&mut spec, cwd, &stored.cwd, &stored.id, cx);
         let local_id = cx

@@ -2,9 +2,11 @@
 
 mod background;
 mod chat_detail;
+mod chat_switch;
 mod new_chat;
 mod origin;
 mod prompt;
+mod prompt_dedup;
 mod queue;
 mod routines;
 mod schedule;
@@ -40,7 +42,7 @@ use crate::qr::{detect_lan_ipv4, resolve_access_url};
 use crate::state::RemoteBridge;
 use crate::ws::run_ws_session;
 use background::{handle_cancel_wakeup, handle_stop_background_task};
-use chat_detail::{handle_chat_detail, handle_restore_chat};
+use chat_detail::{handle_archive_chat, handle_chat_detail, handle_restore_chat};
 use new_chat::{handle_create_chat, handle_provider_models};
 use origin::{normalize_origin, origin_allowed, require_same_origin};
 use prompt::handle_send_prompt;
@@ -80,6 +82,8 @@ struct AppRouterState {
     public_origin: Option<String>,
     /// Flips to `true` when the server begins shutting down so in-flight host waits can abort.
     shutdown: watch::Receiver<bool>,
+    /// Request IDs of recent prompts, so a retried prompt reaches the chat once.
+    sent_prompts: Arc<prompt_dedup::SentPrompts>,
 }
 
 impl AppRouterState {
@@ -268,6 +272,7 @@ fn run_server_thread(
             public_url_is_https,
             public_origin: config.public_url.as_deref().and_then(normalize_origin),
             shutdown: shutdown_rx.clone(),
+            sent_prompts: Arc::default(),
         });
 
         let mut serve_shutdown = shutdown_rx.clone();
@@ -404,6 +409,7 @@ fn build_router(state: AppRouterState) -> Router {
             "/api/v1/workspaces/{workspace_id}/routines",
             get(routines::handle_routines),
         )
+        .merge(chat_switch::routes())
         .route("/api/v1/ws", get(handle_ws))
         .fallback(handle_static)
         .layer(axum::middleware::from_fn_with_state(
@@ -545,23 +551,6 @@ async fn handle_set_config_option(
     )
 }
 
-async fn handle_archive_chat(
-    State(state): State<Arc<AppRouterState>>,
-    headers: HeaderMap,
-    Path((workspace_id, chat_id)): Path<(String, String)>,
-) -> Response {
-    if authenticate(&state.bridge, &headers).is_none() {
-        return unauthorized_response();
-    }
-    dispatch_command(
-        &state.bridge,
-        RemoteCommand::ArchiveChat {
-            workspace_id,
-            chat_id,
-        },
-    )
-}
-
 async fn handle_workspace_git(
     State(state): State<Arc<AppRouterState>>,
     headers: HeaderMap,
@@ -593,7 +582,10 @@ async fn handle_ws(
     ws.on_upgrade(move |socket| run_ws_session(socket, bridge, device, shutdown))
 }
 
-async fn handle_static(uri: Uri) -> Response {
+async fn handle_static(State(state): State<Arc<AppRouterState>>, uri: Uri) -> Response {
+    if uri.path() == "/host-icon.webp" {
+        return crate::assets::host_icon_response(&state.bridge);
+    }
     serve_asset(uri.path())
 }
 
@@ -668,6 +660,9 @@ fn forbidden_response(msg: &str) -> Response {
 fn not_found_response(msg: &str) -> Response {
     (StatusCode::NOT_FOUND, Json(json!({ "error": msg }))).into_response()
 }
+
+#[cfg(test)]
+mod chat_switch_tests;
 
 #[cfg(test)]
 mod origin_rest_tests;

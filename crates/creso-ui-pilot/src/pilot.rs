@@ -13,6 +13,7 @@ mod follow;
 mod indicator;
 mod label_choices;
 mod label_picker;
+mod limit_reset;
 mod manual_test_text;
 mod ops;
 mod prepare;
@@ -66,11 +67,21 @@ impl PilotHub {
         let entity = cx.new(|_| PilotProject::new(project.to_path_buf()));
         if !cx.has_global::<Self>() {
             cx.set_global(Self::default());
+            creso_ui_agents::agent_registry::AgentRegistry::on_account_limit_reset(
+                limit_reset::on_account_limit_reset,
+                cx,
+            );
         }
         cx.update_global::<Self, _>(|hub, _| {
             hub.projects.insert(project.to_path_buf(), entity.clone());
         });
         entity
+    }
+
+    /// Every project's runner.
+    pub(crate) fn all(cx: &App) -> Vec<Entity<PilotProject>> {
+        cx.try_global::<Self>()
+            .map_or_default(|hub| hub.projects.values().cloned().collect())
     }
 
     /// The project's runner if it exists.

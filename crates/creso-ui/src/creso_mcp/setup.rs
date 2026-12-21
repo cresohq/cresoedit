@@ -205,9 +205,14 @@ pub(super) fn handle_on_worker(
             ) {
                 Ok(outcomes) => {
                     let text = encode_json_outcome(&outcomes_json(&outcomes));
+                    // An error only when nothing was applied: a refused MCP server change
+                    // does not hold back the rest, and the agent must not apply it twice.
                     let refused = outcomes
                         .iter()
-                        .any(|outcome| outcome.status == ChangeStatus::Invalid);
+                        .any(|outcome| outcome.status == ChangeStatus::Invalid)
+                        && !outcomes
+                            .iter()
+                            .any(|outcome| outcome.status == ChangeStatus::Applied);
                     if refused {
                         ToolCallOutcome::Err(text.text().to_owned())
                     } else {

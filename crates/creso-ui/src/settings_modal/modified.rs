@@ -124,10 +124,15 @@ preferences! {
     clock_format => "Clock format",
     agent_file_mentions => "File menu on @",
     agent_message_times => "Message times",
+    agent_delegation.enabled => "Let chats delegate to other agents",
+    agent_delegation.max_parallel => "Parallel subagents",
+    agent_delegation.timeout_minutes => "Time limit",
+    agent_delegation.wake_on_finish => "Wake the chat when a background subagent finishes",
     planned_messages_enabled => "Planned messages",
     continue_after_usage_limit => "Continue after usage limit",
     handoff_changed_files => "Tell the new agent which files were already changed",
     auto_check_updates => "Check for updates automatically",
+    auto_check_extension_updates => "Check extensions for updates automatically",
 }
 
 pub(super) fn search_label(query: &str) -> Option<&'static str> {

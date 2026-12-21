@@ -276,6 +276,12 @@ fn handle_acp_command(
             prompt,
             attachments,
         } => {
+            if spec.access == crate::SessionAccess::ReadOnly
+                && let Err(error) = claude_mode::require_plan_mode(rpc, remote_session_id)
+            {
+                report_acp_turn_error(local_id, &error, event_tx);
+                return false;
+            }
             if let Some(sync) = state.claude_mode.as_mut() {
                 sync.new_turn();
             }

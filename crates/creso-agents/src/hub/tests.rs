@@ -253,13 +253,14 @@ fn spawn_mock_session(
         approval_mode: ApprovalMode::Ask,
         codex_network_access: true,
         oneshot_text: false,
-        unattended: false,
+        access: crate::SessionAccess::Interactive,
         extra_env: vec![(
             String::from(crate::quota::DISABLE_QUOTA_PROBE_ENV),
             String::from("1"),
         )],
         restore_cwd: None,
         mcp_servers: Vec::new(),
+        system_instructions: None,
     })
 }
 
@@ -478,13 +479,14 @@ fn new_providers_complete_acp_turns() -> Result<(), Box<dyn std::error::Error>> 
             approval_mode: ApprovalMode::Ask,
             codex_network_access: true,
             oneshot_text: false,
-            unattended: false,
+            access: crate::SessionAccess::Interactive,
             extra_env: vec![(
                 String::from(crate::quota::DISABLE_QUOTA_PROBE_ENV),
                 String::from("1"),
             )],
             restore_cwd: None,
             mcp_servers: Vec::new(),
+            system_instructions: None,
         })?;
 
         let (mut streamed, mut completed) = (false, false);
@@ -551,13 +553,14 @@ fn claude_resumes_with_profile_and_streams_acp_plan() -> Result<(), Box<dyn std:
         approval_mode: ApprovalMode::Ask,
         codex_network_access: true,
         oneshot_text: false,
-        unattended: false,
+        access: crate::SessionAccess::Interactive,
         extra_env: vec![(
             String::from(crate::quota::DISABLE_QUOTA_PROBE_ENV),
             String::from("1"),
         )],
         restore_cwd: None,
         mcp_servers: Vec::new(),
+        system_instructions: None,
     })?;
     let deadline = Instant::now() + Duration::from_secs(8);
     let mut plan_seen = false;

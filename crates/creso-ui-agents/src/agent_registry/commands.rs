@@ -7,6 +7,7 @@
 use std::path::Path;
 use std::time::Instant;
 
+use creso_agents::creso_mcp::delegation::DelegationNote;
 use creso_agents::{
     AgentRunState, ApprovalMode, ChatMessageRole, ChatProfile, ContextAttachment,
     HandoffFileChange, LocalSessionId, PlanDecision, ProviderId, SessionLaunchSpec,
@@ -115,10 +116,11 @@ impl AgentRegistry {
             approval_mode,
             codex_network_access: profiles.codex_network_access,
             oneshot_text: false,
-            unattended: false,
+            access: creso_agents::SessionAccess::Interactive,
             extra_env: agent_launch_env(cx, &canonical_cwd, &[]),
             restore_cwd: None,
             mcp_servers: Vec::new(),
+            system_instructions: None,
         };
         let (chat_id, target) = Self::resolve_chat_id(&canonical_cwd, provider, start.target, cx);
         let mcp =
@@ -313,10 +315,11 @@ impl AgentRegistry {
             approval_mode,
             codex_network_access: full_auto || profiles.codex_network_access,
             oneshot_text: false,
-            unattended: full_auto,
+            access: creso_agents::SessionAccess::for_chat(full_auto),
             extra_env: agent_launch_env(cx, &canonical_cwd, &extra_env),
             restore_cwd,
             mcp_servers: Vec::new(),
+            system_instructions: None,
         };
         let mcp = Self::attach_session_mcp(&mut spec, &canonical_cwd, &chat_id, targeted, cx);
 
@@ -331,18 +334,20 @@ impl AgentRegistry {
     }
 
     /// Dispatches a prompt immediately, telling a handoff which files the chat changed.
-    fn dispatch_prompt_with_files(
+    pub(super) fn dispatch_prompt_with_files(
         cwd: &Path,
         local_id: LocalSessionId,
         prompt: &str,
         attachments: &[ContextAttachment],
         changed_files: &[HandoffFileChange],
+        author: ChatMessageRole,
         cx: &mut App,
     ) -> bool {
         if !cx.has_global::<Self>() {
             return false;
         }
         let canonical_cwd = normalize_workspace_path(cwd);
+        let note = Self::delegation_note(&canonical_cwd, local_id, cx);
         let Some((chat_id, cleared_usage_limit)) = cx.update_global::<Self, _>(|reg, cx| {
             let s = reg
                 .workspaces
@@ -373,6 +378,11 @@ impl AgentRegistry {
                 prompt.to_owned()
             };
             let wire_prompt = s.background.prompt_with_cancelled_note(wire_prompt);
+            let noted = note.as_ref().and_then(|note| {
+                super::delegation::guidance::wire_with_note(prompt, &wire_prompt, note)
+                    .map(|wire| (wire, matches!(note, DelegationNote::Guidance(_))))
+            });
+            let (wire_prompt, guidance_sent) = noted.unwrap_or((wire_prompt, false));
             if let Some(target) = &s.target {
                 target.map_attachments(&canonical_cwd, &mut wire_attachments);
             }
@@ -382,15 +392,11 @@ impl AgentRegistry {
                 s.last_error = Some(err.to_string());
                 return None;
             }
+            s.delegation.guidance_sent |= guidance_sent;
             let cleared_usage_limit = s.usage_limit_continue.take().is_some();
             s.needs_history_handoff = false;
             s.background.forget_cancelled_note();
-            s.push_message(
-                ChatMessageRole::User,
-                prompt.to_owned(),
-                attachments.to_vec(),
-                false,
-            );
+            s.push_message(author, prompt.to_owned(), attachments.to_vec(), false);
             s.run_state = AgentRunState::Working;
             s.turn_started_at = Some(Instant::now());
             s.last_turn_duration = None;

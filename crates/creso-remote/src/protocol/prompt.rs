@@ -21,6 +21,10 @@ pub struct SendPromptRequest {
     /// Older clients omit the field.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub images: Vec<AttachedImage>,
+    /// Random ID the companion picks per message and repeats when it sends the same message
+    /// again after a lost answer, so the host takes the message only once. Older clients omit it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
 }
 
 impl SendPromptRequest {

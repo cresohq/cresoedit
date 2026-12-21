@@ -1911,7 +1911,7 @@ dependencies = [
 
 [[package]]
 name = "creso-agents"
-version = "3.6.0"
+version = "3.8.0"
 dependencies = [
  "async-channel",
  "base64 0.22.1",
@@ -1942,7 +1942,7 @@ dependencies = [
 
 [[package]]
 name = "creso-app"
-version = "3.6.0"
+version = "3.8.0"
 dependencies = [
  "anyhow",
  "creso-agents",
@@ -1970,7 +1970,7 @@ dependencies = [
 
 [[package]]
 name = "creso-core"
-version = "3.6.0"
+version = "3.8.0"
 dependencies = [
  "creso-ssh",
  "dirs 6.0.0",
@@ -1996,7 +1996,7 @@ dependencies = [
 
 [[package]]
 name = "creso-extension-api"
-version = "3.6.0"
+version = "3.8.0"
 dependencies = [
  "schemars",
  "serde",
@@ -2005,7 +2005,7 @@ dependencies = [
 
 [[package]]
 name = "creso-extensions"
-version = "3.6.0"
+version = "3.8.0"
 dependencies = [
  "async-channel",
  "creso-core",
@@ -2035,7 +2035,7 @@ dependencies = [
 
 [[package]]
 name = "creso-git"
-version = "3.6.0"
+version = "3.8.0"
 dependencies = [
  "creso-core",
  "creso-ssh",
@@ -2048,7 +2048,7 @@ dependencies = [
 
 [[package]]
 name = "creso-github"
-version = "3.6.0"
+version = "3.8.0"
 dependencies = [
  "creso-core",
  "dirs 6.0.0",
@@ -2088,7 +2088,7 @@ dependencies = [
 
 [[package]]
 name = "creso-history"
-version = "3.6.0"
+version = "3.8.0"
 dependencies = [
  "creso-core",
  "creso-git",
@@ -2136,7 +2136,7 @@ dependencies = [
 
 [[package]]
 name = "creso-media"
-version = "3.6.0"
+version = "3.8.0"
 dependencies = [
  "creso-core",
  "proptest",
@@ -2163,7 +2163,7 @@ dependencies = [
 
 [[package]]
 name = "creso-pilot"
-version = "3.6.0"
+version = "3.8.0"
 dependencies = [
  "creso-agents",
  "creso-core",
@@ -2181,7 +2181,7 @@ dependencies = [
 
 [[package]]
 name = "creso-projects"
-version = "3.6.0"
+version = "3.8.0"
 dependencies = [
  "creso-core",
  "creso-ssh",
@@ -2205,7 +2205,7 @@ dependencies = [
 
 [[package]]
 name = "creso-remote"
-version = "3.6.0"
+version = "3.8.0"
 dependencies = [
  "async-channel",
  "axum",
@@ -2233,7 +2233,7 @@ dependencies = [
 
 [[package]]
 name = "creso-setup"
-version = "3.6.0"
+version = "3.8.0"
 dependencies = [
  "base64 0.22.1",
  "embed-resource",
@@ -2249,11 +2249,12 @@ dependencies = [
 
 [[package]]
 name = "creso-speech"
-version = "3.6.0"
+version = "3.8.0"
 dependencies = [
  "creso-core",
  "dirs 6.0.0",
  "sha2 0.10.9",
+ "sys-locale",
  "tempfile",
  "thiserror 2.0.21",
  "ureq",
@@ -2262,7 +2263,7 @@ dependencies = [
 
 [[package]]
 name = "creso-ssh"
-version = "3.6.0"
+version = "3.8.0"
 dependencies = [
  "dirs 6.0.0",
  "getrandom 0.4.3",
@@ -2293,7 +2294,7 @@ dependencies = [
 
 [[package]]
 name = "creso-terminal"
-version = "3.6.0"
+version = "3.8.0"
 dependencies = [
  "creso-core",
  "creso-ssh",
@@ -2308,7 +2309,7 @@ dependencies = [
 
 [[package]]
 name = "creso-ui"
-version = "3.6.0"
+version = "3.8.0"
 dependencies = [
  "async-channel",
  "async-signal",
@@ -2358,7 +2359,7 @@ dependencies = [
 
 [[package]]
 name = "creso-ui-agents"
-version = "3.6.0"
+version = "3.8.0"
 dependencies = [
  "async-channel",
  "creso-agents",
@@ -2380,7 +2381,7 @@ dependencies = [
 
 [[package]]
 name = "creso-ui-extensions"
-version = "3.6.0"
+version = "3.8.0"
 dependencies = [
  "async-channel",
  "creso-extension-api",
@@ -2393,7 +2394,7 @@ dependencies = [
 
 [[package]]
 name = "creso-ui-git"
-version = "3.6.0"
+version = "3.8.0"
 dependencies = [
  "creso-agents",
  "creso-core",
@@ -2409,7 +2410,7 @@ dependencies = [
 
 [[package]]
 name = "creso-ui-pilot"
-version = "3.6.0"
+version = "3.8.0"
 dependencies = [
  "async-channel",
  "creso-agents",
@@ -2429,7 +2430,7 @@ dependencies = [
 
 [[package]]
 name = "creso-ui-shared"
-version = "3.6.0"
+version = "3.8.0"
 dependencies = [
  "async-channel",
  "creso-agents",
@@ -2447,7 +2448,7 @@ dependencies = [
 
 [[package]]
 name = "creso-ui-terminal"
-version = "3.6.0"
+version = "3.8.0"
 dependencies = [
  "async-channel",
  "creso-agents",
@@ -2463,7 +2464,7 @@ dependencies = [
 
 [[package]]
 name = "creso-update"
-version = "3.6.0"
+version = "3.8.0"
 dependencies = [
  "creso-core",
  "minisign",
@@ -2480,7 +2481,7 @@ dependencies = [
 
 [[package]]
 name = "creso-workbook"
-version = "3.6.0"
+version = "3.8.0"
 dependencies = [
  "calamine",
  "cfb",
@@ -4064,8 +4065,6 @@ dependencies = [
 [[package]]
 name = "gpui-fast-wgpu"
 version = "0.1.23"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e885157c304d7c41a92b4f3e48bb7c178645e14b0c1025ca37a27414957eb96e"
 dependencies = [
  "anyhow",
  "bytemuck",
