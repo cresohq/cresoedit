@@ -97,7 +97,7 @@ fn signing_out_drops_the_last_values() {
     reads.finish(ReadResult::SignedOut, now);
     let quota = reads.codex_quota(now);
     let dto = account_dto(&profile(ProviderId::Codex, "a"), Some(&reads), quota, 1000);
-    assert!(dto.limits.is_empty());
+    assert_eq!(dto.limits, []);
     assert_eq!(dto.problem, Some(UsageProblem::NotSignedIn));
 }
 

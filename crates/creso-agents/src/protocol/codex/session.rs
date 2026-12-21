@@ -431,27 +431,24 @@ fn refresh_codex_account(
         .call("account/read", &json!({}), Duration::from_secs(6))
         .ok()?;
     let account_label = parse_codex_account(&account, &mut usage.snapshot);
-    match quota_notification {
+    if let Some(update) = quota_notification {
         // A notification names one bucket: merge it so other buckets keep their windows. It
         // has no reset credits; resending the last read's would undo a newer read elsewhere.
-        Some(update) => {
-            usage.rate_limits.apply_update(update);
-            usage.snapshot.reset_credits = None;
-        }
+        usage.rate_limits.apply_update(update);
+        usage.snapshot.reset_credits = None;
+    } else {
         // Reset credits mark a fresh read: a failed one must not pass on the last read's.
-        None => {
-            let limits = rpc.call(
-                "account/rateLimits/read",
-                &json!({}),
-                Duration::from_secs(6),
-            );
-            if let Ok(limits) = &limits {
-                usage.rate_limits.replace_all(limits);
-            }
-            usage.snapshot.reset_credits = limits
-                .ok()
-                .and_then(|limits| crate::ResetCredits::parse(&limits));
+        let limits = rpc.call(
+            "account/rateLimits/read",
+            &json!({}),
+            Duration::from_secs(6),
+        );
+        if let Ok(limits) = &limits {
+            usage.rate_limits.replace_all(limits);
         }
+        usage.snapshot.reset_credits = limits
+            .ok()
+            .and_then(|limits| crate::ResetCredits::parse(&limits));
     }
     usage.snapshot.quota_windows = usage.rate_limits.windows();
     let _ = event_tx.send_blocking(AgentEvent::AccountUpdated {
