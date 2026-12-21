@@ -1,4 +1,6 @@
 use super::*;
+use creso_extensions::addons::ThemeSource;
+use gpui_kit::component::highlighter::SyntaxColors;
 
 #[test]
 fn custom_theme_uses_light_defaults_for_missing_or_invalid_colors()
@@ -271,15 +273,9 @@ fn malformed_highlight_skips_the_whole_file() -> Result<(), Box<dyn std::error::
         r##"{"themes":[{"name":"Broken","mode":"dark","colors":{"background":"#000000"},
             "highlight":{"editor.background":"not a color","syntax":{}}}]}"##,
     )?;
-    fs::write(
-        dir.path().join("no-syntax.json"),
-        r##"{"themes":[{"name":"No syntax","mode":"dark","colors":{"background":"#000000"},
-            "highlight":{"editor.background":"#000000"}}]}"##,
-    )?;
     let mut catalog = dark_catalog();
     catalog.replace_custom(read_themes(dir.path())?);
     assert!(catalog.get("broken").is_none());
-    assert!(catalog.get("no-syntax").is_none());
     Ok(())
 }
 
@@ -305,5 +301,54 @@ fn theme_without_highlight_uses_the_default_editor_colors() -> Result<(), Box<dy
     let scheme = catalog.get("plain").ok_or("missing theme")?;
     let highlight = scheme.config.highlight.as_ref().ok_or("no highlight")?;
     assert_eq!(highlight.editor_background, Some(rgb(0x0028_2c34).into()));
+    Ok(())
+}
+
+#[test]
+fn highlight_without_syntax_loads() -> Result<(), Box<dyn std::error::Error>> {
+    let json = r##"{"themes":[{"name":"No Syntax","mode":"dark",
+        "highlight":{"editor.background":"#101010"}}]}"##;
+    let set: CustomThemeSet = serde_json::from_str(json)?;
+    let mut catalog = dark_catalog();
+    catalog.replace_custom(vec![("plain".into(), set)]);
+    let highlight = catalog
+        .get("plain")
+        .and_then(|scheme| scheme.config.highlight.clone())
+        .ok_or("user theme without syntax was not loaded")?;
+    assert_eq!(highlight.syntax, SyntaxColors::default());
+    assert!(highlight.editor_background.is_some());
+
+    let sources = vec![ThemeSource {
+        file: "plain.json".into(),
+        json: json.into(),
+    }];
+    assert_eq!(packages::parse_sources("pkg", sources).len(), 1);
+    Ok(())
+}
+
+#[test]
+fn builtin_themes_keep_their_tab_status_bar_and_link_colors()
+-> Result<(), Box<dyn std::error::Error>> {
+    for file in FILES {
+        let set: CustomThemeSet = serde_json::from_str(file)?;
+        for scheme in set.themes {
+            let config = Rc::new(scheme.config);
+            let mut theme = Theme::default();
+            theme.apply_config(&config);
+            chrome::apply_chrome_fallbacks(&mut theme, &config);
+            let name = &config.name;
+            assert_eq!(theme.status_bar, theme.sidebar, "{name}: status bar");
+            assert_eq!(theme.tab, theme.tab_bar, "{name}: inactive tab");
+            assert_eq!(
+                theme.tab_foreground, theme.muted_foreground,
+                "{name}: tab text"
+            );
+            assert_eq!(
+                theme.tab_active_foreground, theme.foreground,
+                "{name}: active tab text"
+            );
+            assert_eq!(theme.link, theme.primary, "{name}: link");
+        }
+    }
     Ok(())
 }

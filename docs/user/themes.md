@@ -10,7 +10,7 @@ How to create your own color theme: where the file goes, the theme JSON format, 
 
 CresoEdit watches the folder: saving the file updates the theme right away, also while it is active. A theme's id is the file name without `.json` (`pulse-neon`); a file with several themes gives each one the id `<file name>/<theme name>`. The `theme_id` setting stores that id. A user theme with the id of a built-in theme (for example `creso-one-dark.json`) replaces the built-in one.
 
-A file is skipped as a whole, with a warning in the log, when it is not valid JSON or a value has the wrong shape: a `mode` or `category` that is not one of the listed words, a `terminal_ansi` list that is not 16 `#RRGGBB` colors, a `highlight` without a `syntax` object, a bad color inside `highlight`, or a `font_weight` that is not a multiple of 100. Single bad colors in `colors` are replaced by their defaults instead.
+A file is skipped as a whole, with a warning in the log, when it is not valid JSON or a value has the wrong shape: a `mode` or `category` that is not one of the listed words, a `terminal_ansi` list that is not 16 `#RRGGBB` colors, a bad color inside `highlight`, or a `font_weight` that is not a multiple of 100. Single bad colors in `colors` are replaced by their defaults instead.
 
 Themes for the extension catalog use the same file format inside a theme package, with stricter checks at install; see "Color themes" in the `extension-api` topic.
 
@@ -25,7 +25,7 @@ A file holds a theme set: an object with a `themes` array of one or more themes.
 | `themes[].name` | yes | Name shown in the theme picker. A theme with an empty name is skipped. |
 | `themes[].mode` | recommended | `dark` or `light` (`light` when left out). Decides which defaults fill in missing values and which side **Toggle Light / Dark Theme** (`⌘⇧T`) treats it as. |
 | `themes[].colors` | recommended | Window and UI colors ([Colors](#colors)). |
-| `themes[].highlight` | recommended | Editor surface and syntax colors; must contain a `syntax` object (it may be `{}`) ([Editor colors](#editor-colors), [Syntax colors](#syntax-colors)). |
+| `themes[].highlight` | recommended | Editor surface and syntax colors ([Editor colors](#editor-colors), [Syntax colors](#syntax-colors)). |
 | `themes[].category` | no | Badge in the picker: `dark`, `light`, or `matte`. Defaults to the `mode`. |
 | `themes[].active_tab_accent` | no | Color of the marker on the active editor tab. Defaults to `colors.ring`. |
 | `themes[].terminal_ansi` | no | Exactly 16 `#RRGGBB` colors for the terminal: black, red, green, yellow, blue, magenta, cyan, white, then the bright versions in the same order. |
@@ -44,11 +44,14 @@ Every color is a `#RRGGBB` string, or `#RRGGBBAA` with an alpha value (`#e08a4b3
 | `primary.background`, `primary.hover.background`, `primary.foreground` | Primary buttons and highlights; the text on them. |
 | `secondary.background`, `secondary.hover.background`, `secondary.foreground` | Secondary buttons and hover surfaces, including hovered editor tabs. |
 | `accent.background`, `accent.foreground` | Hovered and selected list rows. |
-| `sidebar.background`, `sidebar.foreground`, `sidebar.border` | The sidebar; `sidebar.background` also colors the status bar. |
+| `sidebar.background`, `sidebar.foreground`, `sidebar.border` | The sidebar. |
 | `sidebar.accent.background`, `sidebar.accent.foreground` | Selected row in the sidebar. |
 | `popover.background`, `popover.foreground` | Menus, popups, and dialogs. |
-| `tab_bar.background` | Tab bar and inactive editor tabs. |
-| `tab.active.background` | The active editor tab. Tab titles use `foreground` (active) and `muted.foreground` (inactive). |
+| `tab_bar.background` | The tab bar behind the editor tabs. |
+| `tab.background` | Inactive editor tabs. Defaults to `tab_bar.background`. |
+| `tab.active.background` | The active editor tab. |
+| `tab.foreground`, `tab.active.foreground` | Titles of inactive and active editor tabs. Default to `muted.foreground` and `foreground`. The active tab of a pane without focus uses `tab.foreground`. |
+| `status_bar.background` | The status bar. Defaults to `sidebar.background`. |
 | `title_bar.background` | Title bar. |
 | `selection.background` | Text selection; use a color with alpha so the text stays readable. |
 | `caret` | Text cursor. |
@@ -90,7 +93,7 @@ A dotted name without its own entry uses the part before the first dot: without 
 
 - **No `highlight` at all:** the editor background and all syntax colors come from Creso One Dark (`mode: dark`) or Creso Daylight (`mode: light`). A dark theme without `highlight` therefore shows a blue-gray editor (`#282c34`) with One Dark syntax colors, even when `colors.background` is near-black.
 - **`highlight` without `editor.background`:** the editor background is derived from `colors.input.border` (dark themes) or `colors.background` (light themes), which rarely matches the rest of the theme. Set `editor.background`, usually to the same value as `colors.background`.
-- **`highlight` without `syntax`:** the whole file is skipped. With `"syntax": {}` or only some tokens, the `highlight` object still replaces the default one as a whole, so token names you leave out are drawn in `colors.foreground`. List every token you care about.
+- **`highlight` without `syntax`, or with only some tokens:** the `highlight` object still replaces the default one as a whole, so token names you leave out are drawn in `colors.foreground`. List every token you care about.
 - **Missing `colors` keys:** many keys follow another one (for example `sidebar.foreground` follows `foreground`, `caret` follows `primary.background`, `tab.active.background` follows `background`). Keys without such a link, among them `background`, `foreground`, `border`, `muted.background`, `primary.background`, and `secondary.background`, come from a neutral built-in dark or light palette. Set at least the keys in the [Colors](#colors) table.
 - **No `terminal_ansi`:** the terminal uses the palette of Creso One Dark or Creso Daylight.
 - **No `active_tab_accent`:** the active tab marker uses `colors.ring`.

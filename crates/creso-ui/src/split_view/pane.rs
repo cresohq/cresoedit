@@ -494,14 +494,14 @@ impl CresoWorkspace {
         cx: &RenderCx<'_>,
     ) -> impl IntoElement {
         let theme = cx.theme();
-        let bar_surface = theme.tab_bar;
+        let bar_surface = theme.tab;
         let active_surface = theme.tab_active;
         let accent = crate::app_state::themes(cx)
             .get(self.active_theme_id())
             .and_then(|s| s.accent)
             .unwrap_or(theme.ring);
-        let active_text = theme.foreground;
-        let inactive_text = theme.muted_foreground;
+        let active_text = theme.tab_active_foreground;
+        let inactive_text = theme.tab_foreground;
         let hover_surface = theme.secondary_hover;
         let doc_id = doc.id();
         let title = doc.display_name();

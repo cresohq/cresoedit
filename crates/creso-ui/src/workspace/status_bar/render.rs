@@ -290,7 +290,7 @@ impl StatusBarView {
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
         let theme = cx.theme();
-        let bar_surface = theme.sidebar;
+        let bar_surface = theme.status_bar;
         let border_color = theme.border;
         let muted_text = theme.muted_foreground;
         let active_text = theme.foreground;
