@@ -1,204 +1,150 @@
-//! The real `HKEY_CURRENT_USER`, reached through Windows PowerShell and .NET's
-//! `Microsoft.Win32.Registry` (no native calls). Each request travels as base64 JSON in an
-//! environment variable, so no value is ever parsed as a command line, and `*` in a key name
-//! (`*\shell\…`) stays literal.
+//! Per-user Windows registry access. Read raw values so PATH variables stay unexpanded.
+use std::io;
+use std::process::Command;
 
-use std::process::{Command, Stdio};
-
-use base64::Engine as _;
-use base64::engine::general_purpose::STANDARD;
-use serde::{Deserialize, Serialize};
+use winreg::enums::{HKEY_CURRENT_USER, KEY_SET_VALUE, REG_DWORD, REG_EXPAND_SZ, REG_SZ};
+use winreg::types::{FromRegValue, ToRegValue};
+use winreg::{RegKey, RegValue};
 
 use super::{Registry, Value};
 use crate::SetupError;
-
-/// The request handler. Exit code 3 means "no such value".
-const SCRIPT: &str = r"
-$ErrorActionPreference = 'Stop'
-$req = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($env:CRESO_SETUP_REGISTRY)) | ConvertFrom-Json
-$root = [Microsoft.Win32.Registry]::CurrentUser
-switch ($req.op) {
-  'get' {
-    $key = $root.OpenSubKey($req.key)
-    if ($null -eq $key -or ($key.GetValueNames() -notcontains $req.name)) { exit 3 }
-    $kind = $key.GetValueKind($req.name).ToString()
-    $data = $key.GetValue($req.name, $null, 'DoNotExpandEnvironmentNames')
-    $json = @{ kind = $kind; data = [string]$data } | ConvertTo-Json -Compress
-    [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($json))
-  }
-  'set' {
-    $key = $root.CreateSubKey($req.key)
-    $data = if ($req.kind -eq 'DWord') { [int]$req.data } else { [string]$req.data }
-    $key.SetValue($req.name, $data, [Microsoft.Win32.RegistryValueKind]$req.kind)
-  }
-  'delete_value' {
-    $key = $root.OpenSubKey($req.key, $true)
-    if ($null -ne $key) { $key.DeleteValue($req.name, $false) }
-  }
-  'exists' { if ($null -eq $root.OpenSubKey($req.key)) { exit 3 } }
-  'delete_empty_key' {
-    $key = $root.OpenSubKey($req.key)
-    if ($null -ne $key -and $key.SubKeyCount -eq 0 -and $key.ValueCount -eq 0) {
-      $key.Close()
-      $root.DeleteSubKey($req.key, $false)
-    }
-  }
-  'announce' { [Environment]::SetEnvironmentVariable('CRESOEDIT_SETUP_REFRESH', $null, 'User') }
-}
-";
-
-/// One request to [`SCRIPT`].
-#[derive(Serialize)]
-struct Request<'a> {
-    op: &'a str,
-    key: &'a str,
-    name: &'a str,
-    kind: &'a str,
-    data: String,
-}
-
-/// What `get` prints (base64 JSON).
-#[derive(Deserialize)]
-struct Answer {
-    kind: String,
-    data: String,
-}
 
 /// The current user's registry.
 #[derive(Debug, Default)]
 pub struct UserRegistry;
 
-impl UserRegistry {
-    /// Runs one request; `Ok(None)` when the value does not exist.
-    fn run(request: &Request<'_>) -> Result<Option<String>, SetupError> {
-        let fail =
-            |text: String| SetupError::Registry(format!("{} {}: {text}", request.op, request.key));
-        let json = serde_json::to_vec(request).map_err(|err| fail(err.to_string()))?;
-        let output = Command::new(crate::powershell())
-            .args([
-                "-NoProfile",
-                "-NonInteractive",
-                "-ExecutionPolicy",
-                "Bypass",
-                "-Command",
-                SCRIPT,
-            ])
-            .env("CRESO_SETUP_REGISTRY", STANDARD.encode(&json))
-            .stdin(Stdio::null())
-            .output()
-            .map_err(|err| fail(err.to_string()))?;
-        match output.status.code() {
-            Some(0) => Ok(Some(
-                String::from_utf8_lossy(&output.stdout).trim().to_owned(),
-            )),
-            Some(3) => Ok(None),
-            _ => Err(fail(
-                String::from_utf8_lossy(&output.stderr).trim().to_owned(),
-            )),
+fn root() -> RegKey {
+    RegKey::predef(HKEY_CURRENT_USER)
+}
+
+fn failure(key: &str, err: io::Error) -> SetupError {
+    SetupError::Registry(format!(r"HKCU\{key}: {err}"))
+}
+
+fn optional<T>(key: &str, result: io::Result<T>) -> Result<Option<T>, SetupError> {
+    match result {
+        Ok(value) => Ok(Some(value)),
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(err) => Err(failure(key, err)),
+    }
+}
+
+fn encode(value: &Value) -> RegValue<'_> {
+    match value {
+        Value::Sz(text) => text.to_reg_value(),
+        Value::ExpandSz(text) => RegValue {
+            vtype: REG_EXPAND_SZ,
+            ..text.to_reg_value()
+        },
+        Value::Dword(number) => number.to_reg_value(),
+    }
+}
+
+fn decode(raw: &RegValue<'_>) -> io::Result<Value> {
+    match raw.vtype {
+        REG_SZ | REG_EXPAND_SZ => {
+            let mut chunks = raw.bytes.chunks_exact(2);
+            let mut words = Vec::with_capacity(chunks.len());
+            for pair in &mut chunks {
+                let bytes = pair.try_into().map_err(io::Error::other)?;
+                words.push(u16::from_le_bytes(bytes));
+            }
+            if !chunks.remainder().is_empty() {
+                return Err(io::Error::other("incomplete UTF-16 registry string"));
+            }
+            if words.last() == Some(&0) {
+                words.pop();
+            }
+            let text = String::from_utf16(&words).map_err(io::Error::other)?;
+            if text.contains('\0') {
+                return Err(io::Error::other("embedded null in registry string"));
+            }
+            Ok(if raw.vtype == REG_EXPAND_SZ {
+                Value::ExpandSz(text)
+            } else {
+                Value::Sz(text)
+            })
         }
+        REG_DWORD => u32::from_reg_value(raw).map(Value::Dword),
+        _ => Err(io::Error::other("unsupported registry value type")),
     }
 }
 
 impl Registry for UserRegistry {
     fn get(&self, key: &str, name: &str) -> Result<Option<Value>, SetupError> {
-        let request = Request {
-            op: "get",
-            key,
-            name,
-            kind: "",
-            data: String::new(),
-        };
-        let Some(encoded) = Self::run(&request)? else {
-            return Ok(None);
-        };
-        let bytes = STANDARD
-            .decode(encoded.as_bytes())
-            .map_err(|err| SetupError::Registry(format!("unreadable answer for {key}: {err}")))?;
-        let answer: Answer = serde_json::from_slice(&bytes)
-            .map_err(|err| SetupError::Registry(format!("{key}: {err}")))?;
-        Ok(match answer.kind.as_str() {
-            "String" => Some(Value::Sz(answer.data)),
-            "ExpandString" => Some(Value::ExpandSz(answer.data)),
-            "DWord" => answer.data.parse().ok().map(Value::Dword),
-            // Setup never changes a value of another type: say so instead of treating it as
-            // missing, which would overwrite it.
-            other => {
-                return Err(SetupError::Registry(format!(
-                    r"HKCU\{key}\{name} has the type {other}, which setup does not change"
-                )));
-            }
-        })
+        let result = root().open_subkey(key).and_then(|k| k.get_raw_value(name));
+        optional(key, result)?
+            .as_ref()
+            .map(decode)
+            .transpose()
+            .map_err(|err| failure(key, err))
     }
 
     fn set(&mut self, key: &str, name: &str, value: &Value) -> Result<(), SetupError> {
-        let (kind, data) = match value {
-            Value::Sz(text) => ("String", text.clone()),
-            Value::ExpandSz(text) => ("ExpandString", text.clone()),
-            Value::Dword(number) => ("DWord", number.to_string()),
-        };
-        Self::run(&Request {
-            op: "set",
-            key,
-            name,
-            kind,
-            data,
-        })
-        .map(drop)
+        root()
+            .create_subkey(key)
+            .and_then(|(k, _)| k.set_raw_value(name, &encode(value)))
+            .map_err(|err| failure(key, err))
     }
 
     fn delete_value(&mut self, key: &str, name: &str) -> Result<(), SetupError> {
-        let request = Request {
-            op: "delete_value",
-            key,
-            name,
-            kind: "",
-            data: String::new(),
-        };
-        Self::run(&request).map(drop)
+        let result = root()
+            .open_subkey_with_flags(key, KEY_SET_VALUE)
+            .and_then(|k| k.delete_value(name));
+        optional(key, result).map(drop)
     }
 
     fn key_exists(&self, key: &str) -> Result<bool, SetupError> {
-        let request = Request {
-            op: "exists",
-            key,
-            name: "",
-            kind: "",
-            data: String::new(),
-        };
-        Self::run(&request).map(|found| found.is_some())
+        Ok(optional(key, root().open_subkey(key))?.is_some())
     }
 
     fn delete_empty_key(&mut self, key: &str) -> Result<(), SetupError> {
-        let request = Request {
-            op: "delete_empty_key",
-            key,
-            name: "",
-            kind: "",
-            data: String::new(),
+        let Some(info) = optional(key, root().open_subkey(key).and_then(|k| k.query_info()))?
+        else {
+            return Ok(());
         };
-        Self::run(&request).map(drop)
+        if info.sub_keys == 0 && info.values == 0 {
+            optional(key, root().delete_subkey(key))?;
+        }
+        Ok(())
     }
 
     fn announce_environment_change(&self) {
-        let request = Request {
-            op: "announce",
-            key: "",
-            name: "",
-            kind: "",
-            data: String::new(),
-        };
-        let _ = Self::run(&request);
+        // Keep the existing best-effort notification to Explorer.
+        let _ = Command::new(crate::powershell())
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                "[Environment]::SetEnvironmentVariable('CRESOEDIT_SETUP_REFRESH', $null, 'User')",
+            ])
+            .output();
     }
 }
 
 /// Read-only: these tests never write to the user's registry.
 #[cfg(test)]
 mod tests {
-    use super::UserRegistry;
+    use super::{UserRegistry, decode, encode};
     use crate::registry::{Registry, Value};
 
     #[test]
-    fn reading_goes_through_powershell_and_back() -> Result<(), crate::SetupError> {
+    fn native_values_keep_their_type_and_contents() -> std::io::Result<()> {
+        for value in [
+            Value::ExpandSz(r"%USERPROFILE%\Ä 文;C:\Tools".into()),
+            Value::Sz(String::new()),
+            Value::Dword(u32::MAX),
+        ] {
+            assert_eq!(decode(&encode(&value))?, value);
+        }
+        let number = Value::Dword(42);
+        let mut raw = encode(&number);
+        raw.vtype = winreg::enums::REG_BINARY;
+        assert!(decode(&raw).is_err());
+        Ok(())
+    }
+    #[test]
+    fn reading_current_user_values_preserves_unexpanded_text() -> Result<(), crate::SetupError> {
         let registry = UserRegistry;
         // Every Windows profile has its environment key; `TEMP` is set by Windows itself.
         let temp = registry.get("Environment", "TEMP")?;

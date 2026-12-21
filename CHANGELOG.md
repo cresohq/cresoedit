@@ -26,6 +26,7 @@ announcement start with these bullets.
 
 ### Fixes
 
+- Windows setup reads and writes per-user registry entries directly, removing a PowerShell command that Windows Defender blocked during installation tests.
 - On Windows, Creso Pilot no longer falls back to default settings when another window saves the same project's settings at the same time.
 - On Windows, uninstalling from **Installed apps** removes the uninstaller and the install folder too, after you close its window.
 - On Windows, saving a file keeps its own permissions, its creation date, and data such as the "downloaded from the internet" mark. A save that fails halfway, or that could not keep them, leaves the previous version in place.

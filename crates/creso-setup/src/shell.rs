@@ -93,14 +93,7 @@ $target = (New-Object -ComObject WScript.Shell).CreateShortcut($env:CRESO_SETUP_
     fn powershell(script: &str) -> Command {
         let mut command = Command::new(crate::powershell());
         command
-            .args([
-                "-NoProfile",
-                "-NonInteractive",
-                "-ExecutionPolicy",
-                "Bypass",
-                "-Command",
-                script,
-            ])
+            .args(["-NoProfile", "-NonInteractive", "-Command", script])
             .stdin(Stdio::null());
         command
     }
