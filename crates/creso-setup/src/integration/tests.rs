@@ -1,5 +1,5 @@
 use std::error::Error;
-use std::path::Path;
+use std::path::{MAIN_SEPARATOR, Path};
 
 use super::{Changes, Integrations, UNINSTALL_KEY, apply, register_uninstall, remove_all};
 use crate::registry::{FileRegistry, Registry, Value};
@@ -35,26 +35,24 @@ fn opt_ins_are_added_and_removed_without_touching_other_entries() -> Result<(), 
         },
     )?;
     assert_eq!(
-        path_of(&registry)?.as_deref(),
-        Some(
-            r"%USERPROFILE%\go\bin;C:\Tools;C:\Users\Ünïcode User\AppData\Local\Programs\CresoEdit\bin"
-        )
+        path_of(&registry)?,
+        Some(format!(
+            r"%USERPROFILE%\go\bin;C:\Tools;{DIR}{MAIN_SEPARATOR}bin"
+        ))
     );
     assert_eq!(
         registry
             .get(FOLDER_COMMAND, "")?
             .as_ref()
             .and_then(Value::text),
-        Some(r#""C:\Users\Ünïcode User\AppData\Local\Programs\CresoEdit\cresoedit.exe" "%1""#)
+        Some(format!(r#""{DIR}{MAIN_SEPARATOR}cresoedit.exe" "%1""#).as_str())
     );
     assert_eq!(
         registry
             .get(UNINSTALL_KEY, "UninstallString")?
             .as_ref()
             .and_then(Value::text),
-        Some(
-            r#""C:\Users\Ünïcode User\AppData\Local\Programs\CresoEdit\uninstall.exe" uninstall --pause"#
-        )
+        Some(format!(r#""{DIR}{MAIN_SEPARATOR}uninstall.exe" uninstall --pause"#).as_str())
     );
 
     // The user edits PATH afterwards; removal keeps that edit.
@@ -128,9 +126,7 @@ fn restoring_puts_every_value_back() -> Result<(), Box<dyn Error>> {
     assert_ne!(std::fs::read_to_string(&file)?, before);
     assert_eq!(
         registry.get("Environment", "Path")?,
-        Some(Value::Sz(
-            r"C:\Only;C:\Users\Ünïcode User\AppData\Local\Programs\CresoEdit\bin".into()
-        )),
+        Some(Value::Sz(format!(r"C:\Only;{DIR}{MAIN_SEPARATOR}bin"))),
         "a REG_SZ PATH keeps its kind"
     );
     changes.restore(&mut registry)?;
