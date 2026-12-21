@@ -8,7 +8,35 @@ use gpui_kit::{
 use crate::agent_registry::SharedCliState;
 use crate::workspace::CresoWorkspace;
 
+mod later;
+
+pub(crate) use later::CliUpdateLater;
+use later::OfferedCli;
+
+/// Provider and offered version of each CLI in `outdated`.
+fn offered_versions<'a>(
+    outdated: &'a [ProviderId],
+    cli: Option<&'a SharedCliState>,
+) -> impl Iterator<Item = (ProviderId, Option<&'a str>)> + 'a {
+    outdated.iter().map(move |provider| {
+        let latest = cli
+            .and_then(|cli| cli.cli_statuses.get(provider))
+            .and_then(|status| status.latest_version.as_deref());
+        (*provider, latest)
+    })
+}
+
 impl CresoWorkspace {
+    /// Hides the toast until a CLI offers a newer version or another CLI becomes outdated.
+    pub(crate) fn postpone_cli_updates(&self, cx: &mut Context<'_, Self>) {
+        let outdated = self.outdated_updatable_clis(cx);
+        let offered = offered_versions(&outdated, cx.try_global::<SharedCliState>())
+            .map(|(provider, version)| OfferedCli::new(provider, version))
+            .collect();
+        CliUpdateLater::dismiss(offered, cx);
+        cx.notify();
+    }
+
     /// Corner toast when installed agent CLIs have known newer versions.
     fn cli_update_toast_detail(outdated: &[ProviderId], cx: &Context<'_, Self>) -> String {
         if let (Some(provider), 1) = (outdated.first(), outdated.len()) {
@@ -45,7 +73,12 @@ impl CresoWorkspace {
             return None;
         }
         let outdated = self.outdated_updatable_clis(cx);
-        if outdated.is_empty() {
+        if outdated.is_empty()
+            || !CliUpdateLater::shows(
+                cx,
+                offered_versions(&outdated, cx.try_global::<SharedCliState>()),
+            )
+        {
             return None;
         }
         let theme = cx.theme();
@@ -112,7 +145,7 @@ impl CresoWorkspace {
                                 .hover(move |s| s.bg(hover).text_color(fg))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     cx.stop_propagation();
-                                    this.dismiss_cli_update_toast(cx);
+                                    this.postpone_cli_updates(cx);
                                 }))
                                 .child("×"),
                         ),
@@ -145,7 +178,7 @@ impl CresoWorkspace {
                     .hover(move |s| s.bg(hover))
                     .on_click(cx.listener(|this, _, _, cx| {
                         cx.stop_propagation();
-                        this.dismiss_cli_update_toast(cx);
+                        this.postpone_cli_updates(cx);
                     }))
                     .child("Later"),
             )

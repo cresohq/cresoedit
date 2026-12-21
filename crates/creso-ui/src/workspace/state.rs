@@ -237,6 +237,7 @@ pub(crate) struct ModalWorkspaceState {
     pub(crate) agent_option_picker: Option<crate::agent_panel::ActiveOptionPicker>,
     pub(crate) agent_option_picker_input: Entity<InputState>,
     pub(super) _agent_option_picker_sub: Subscription,
+    /// The CLI update toast was closed with **Update** in this window for this run.
     pub(crate) cli_update_toast_dismissed: bool,
     pub(super) pending_close: Option<DocumentId>,
     pub(crate) active: Option<ActiveModal>,

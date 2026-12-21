@@ -16,6 +16,7 @@ announcement start with these bullets.
 - Dictation no longer cuts off the last word when you stop while still speaking, and the button says **Starting microphone…** until the microphone really hears you.
 - Stopping a dictation is faster: the Whisper model loads while you speak and stays loaded between dictations (it is freed after five minutes without dictation).
 - New **Large Turbo** Whisper model (about 550 MB): the most accurate choice, especially when you mix languages.
+- **Later** (or ×) on the "CLI updates available" toast is now remembered after a restart: the toast stays hidden until a CLI offers a newer version or another CLI becomes outdated.
 - The Remote Companion no longer sends a message twice on a weak connection or when iPhone dictation writes the message back into the field after **Send**. A message whose answer got lost is retried and still arrives only once, and sending almost the same message to a chat again within two minutes first asks **Send again?**.
 
 ## 3.7.0

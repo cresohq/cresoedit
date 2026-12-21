@@ -67,6 +67,7 @@ pub(crate) use api_key::{ApiKeyForm, open_settings_page as open_api_key_settings
 pub(crate) use archive_preview::open_chat_search_hit;
 #[cfg(all(test, not(target_os = "linux")))]
 pub(crate) use chat_search::ChatSearchTarget;
+pub(crate) use cli_toast::CliUpdateLater;
 pub(crate) use conversation::open_agent_markdown_link;
 pub(crate) use events::mark_exited;
 use input::CapturedEditorCopy;
