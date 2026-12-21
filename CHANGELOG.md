@@ -11,6 +11,7 @@ announcement start with these bullets.
 ### Changes
 
 - The user docs now describe how to write your own color theme: where the file goes, every field of the theme JSON, the editor and syntax colors under `highlight`, and which values fall back to defaults (a dark theme without `highlight` keeps the blue-gray One Dark editor). Agents in CresoEdit chats find it when asked to create a theme.
+- Custom and extension themes whose `highlight` has no `syntax` object now load instead of being skipped, and the status bar and editor tabs follow a theme's `status_bar.background`, `tab.background`, `tab.foreground`, and `tab.active.foreground` when it sets them. Themes without these keys, including all built-in themes, look the same as before.
 - Remote Companion now shows the app icon you selected in CresoEdit.
 - Scrolling past the end of the Git diff preview (or any other bouncing list) in one long trackpad gesture no longer stores that distance: scrolling back moves the view again right away instead of only after the same distance back.
 - Local Whisper dictation is more accurate: it decodes more carefully (beam search), expects common coding terms such as Cargo, Clippy, or Pull Request, and when it cannot tell two languages apart in a short take of German with English terms, it goes with the language you spoke last instead of translating your words. It no longer adds subtitle lines like "Untertitel im Auftrag des ZDF" or "Thanks for watching!".

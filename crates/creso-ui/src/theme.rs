@@ -169,6 +169,7 @@ impl ThemeCatalog {
         Theme::update(cx, |theme| {
             theme.apply_config(scheme_config);
             show_unchecked_switch_track(theme, scheme_config);
+            chrome::apply_chrome_fallbacks(theme, scheme_config);
             theme.mono_font_family = family.into();
             theme.font_size = base_rem;
         });
@@ -357,6 +358,7 @@ pub(crate) fn watch_themes_app(cx: &App) -> Task<()> {
     )
 }
 
+mod chrome;
 mod packages;
 pub(crate) use packages::{PackageKey, sync_package_themes};
 
