@@ -98,6 +98,16 @@ impl AgentSessionState {
             && self.pending_plan.is_none()
     }
 
+    /// Stamps replies saved before messages remembered their provider with the provider that
+    /// wrote them, so a switch does not relabel them with the new provider.
+    fn keep_reply_authors(&mut self, provider: ProviderId) {
+        for message in &mut self.messages {
+            if message.role == ChatMessageRole::Assistant && message.provider.is_none() {
+                Arc::make_mut(message).provider = Some(provider);
+            }
+        }
+    }
+
     /// Keeps the local conversation and makes the selected provider start fresh on demand.
     pub fn adopt_switched_provider(
         &mut self,
@@ -107,6 +117,7 @@ impl AgentSessionState {
         initial_model: Option<String>,
     ) {
         let previous_provider = self.provider;
+        self.keep_reply_authors(previous_provider);
         self.local_id = dormant_id;
         self.provider = provider;
         self.apply_profile(profile);

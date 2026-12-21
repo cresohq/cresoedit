@@ -76,3 +76,25 @@ fn content_type_for(path: &str) -> &'static str {
         _ => "application/octet-stream",
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use creso_agents::ALL_PROVIDERS;
+
+    use super::WebAssets;
+
+    #[test]
+    fn companion_names_every_provider_like_the_desktop() -> Result<(), Box<dyn std::error::Error>> {
+        let file =
+            WebAssets::get("message_author.js").ok_or("message_author.js is not embedded")?;
+        let source = std::str::from_utf8(&file.data)?;
+        for provider in ALL_PROVIDERS {
+            let entry = format!("  {}: \"{}\",", provider.as_str(), provider.display_name());
+            assert!(
+                source.contains(&entry),
+                "missing `{entry}` in message_author.js"
+            );
+        }
+        Ok(())
+    }
+}
