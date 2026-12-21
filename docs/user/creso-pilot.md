@@ -54,7 +54,7 @@ Each provider entry has an account, a model, a thinking level, and a **priority*
 
 ## Settings
 
-All Pilot settings are per project; open them from the Pilot view.
+All Pilot settings are per project. Open them from the Pilot view. On Windows, if another window in the same editor process is saving those settings, Pilot waits for the save to finish before reading them.
 
 | Setting | Default | Meaning |
 |---|---|---|

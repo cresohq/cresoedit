@@ -31,6 +31,10 @@ const ARCHIVE_FILE: &str = "results-archive.json";
 static RESULTS_LOCK: Mutex<()> = Mutex::new(());
 /// Serializes read-modify-write of `manual-tests.md`.
 static MANUAL_TESTS_LOCK: Mutex<()> = Mutex::new(());
+/// Windows may briefly report a missing settings file during replacement. Coordinate
+/// independent store handles so a concurrent load cannot fall back to defaults.
+#[cfg(windows)]
+static SETTINGS_LOCK: Mutex<()> = Mutex::new(());
 
 /// Storage failure.
 #[derive(Debug, Error)]
@@ -209,6 +213,8 @@ impl PilotStore {
     ///
     /// Returns [`StoreError`] when the file exists but cannot be read.
     pub fn load_settings(&self) -> Result<Option<PilotSettings>, StoreError> {
+        #[cfg(windows)]
+        let _guard = SETTINGS_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
         read_json(&self.dir.join("settings.json"))
     }
 
@@ -218,6 +224,8 @@ impl PilotStore {
     ///
     /// Returns [`StoreError`] when writing fails.
     pub fn save_settings(&self, settings: &PilotSettings) -> Result<(), StoreError> {
+        #[cfg(windows)]
+        let _guard = SETTINGS_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
         write_json(&self.dir.join("settings.json"), settings)
     }
 
