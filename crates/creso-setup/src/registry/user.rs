@@ -134,9 +134,10 @@ mod tests {
         ] {
             assert_eq!(decode(&encode(&value))?, value);
         }
-        let mut twice_terminated = encode(&Value::Sz("C:\\Tools".into()));
+        let folder = Value::Sz(r"C:\Tools".into());
+        let mut twice_terminated = encode(&folder);
         twice_terminated.bytes.to_mut().extend([0, 0]);
-        assert_eq!(decode(&twice_terminated)?, Value::Sz("C:\\Tools".into()));
+        assert_eq!(decode(&twice_terminated)?, folder);
         let number = Value::Dword(42);
         let mut raw = encode(&number);
         raw.vtype = winreg::enums::REG_BINARY;

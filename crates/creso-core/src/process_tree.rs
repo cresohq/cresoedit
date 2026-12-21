@@ -13,9 +13,10 @@ fn taskkill() -> Option<PathBuf> {
     Some(Path::new(&root).join("System32").join("taskkill.exe"))
 }
 
-/// Ends `child` and every process it started (`taskkill /T /F`) while `child` still runs: the
-/// open handle in `child` keeps its process id from being reused. Once `child` has exited,
-/// Windows no longer finds its helpers through it, so nothing is done then.
+/// Ends `child` and every process it started, while `child` still runs.
+///
+/// The open handle in `child` keeps its process id from being reused for `taskkill /T /F`. Once
+/// `child` has exited, Windows no longer finds its helpers through it, so nothing is done then.
 ///
 /// Blocking: waits for `taskkill`, which takes a few milliseconds. Whether it worked or not, the
 /// caller still kills `child` itself afterwards.

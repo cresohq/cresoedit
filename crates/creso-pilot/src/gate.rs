@@ -227,7 +227,9 @@ pub fn run_gated(
     #[cfg(windows)]
     let resolved = program::resolve(program, search_dirs());
     #[cfg(windows)]
-    let program = resolved.as_deref().map_or(program, Path::as_os_str);
+    let program = resolved
+        .as_deref()
+        .map_or(program.as_os_str(), Path::as_os_str);
     let status = Command::new(program)
         .args(args)
         .env(HELD_ENV_VAR, "1")
@@ -242,9 +244,7 @@ pub fn run_gated(
 /// Folders of the `PATH` the gate was started with.
 #[cfg(windows)]
 fn search_dirs() -> Vec<PathBuf> {
-    std::env::var_os("PATH")
-        .map(|path| std::env::split_paths(&path).collect())
-        .unwrap_or_default()
+    std::env::var_os("PATH").map_or_else(Vec::new, |path| std::env::split_paths(&path).collect())
 }
 
 /// Opens and locks `path`, waiting while another process holds it. The lock lasts as long as
