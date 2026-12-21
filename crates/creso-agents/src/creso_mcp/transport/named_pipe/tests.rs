@@ -413,6 +413,7 @@ fn setup_tools_follow_the_tokens_tool_groups() -> TestResult {
             inspect: false,
             delegate: false,
             propose: true,
+            propose_mcp: false,
         },
         ..caller("codex-1")
     })?;
@@ -444,6 +445,7 @@ fn a_proposal_may_outlast_the_io_timeout_while_the_user_decides() -> TestResult 
             inspect: false,
             delegate: false,
             propose: true,
+            propose_mcp: false,
         },
         ..caller("claude-1")
     })?;
@@ -460,6 +462,7 @@ fn a_proposal_may_outlast_the_io_timeout_while_the_user_decides() -> TestResult 
             inspect: false,
             delegate: false,
             propose: true,
+            propose_mcp: false,
         },
         delegate_wait: Duration::from_secs(1),
     };
