@@ -141,9 +141,18 @@ fn garbage_signatures_and_keys_fail_without_panicking() -> TestResult {
 }
 
 #[test]
-fn no_release_key_is_pinned_yet() {
+fn the_pinned_release_key_is_valid_and_turns_updates_on() -> TestResult {
+    let key = WINDOWS_RELEASE_KEY.ok_or("no release key is pinned")?;
+    minisign_verify::PublicKey::from_base64(key)?;
+    assert!(windows_updates_enabled());
+
+    // A setup program signed by anyone else stays refused.
+    let dir = tempfile::tempdir()?;
+    let (path, signature) = signed_file(dir.path(), &throwaway_key()?)?;
+    let result = verify_file(&path, &signature, key, NAME);
     assert!(
-        !windows_updates_enabled(),
-        "pinning the key turns updates on"
+        matches!(result, Err(UpdateError::Signature(_))),
+        "{result:?}"
     );
+    Ok(())
 }

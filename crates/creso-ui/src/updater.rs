@@ -338,7 +338,7 @@ fn install(found: Option<&Found>) -> Result<Option<Installed>, UpdateError> {
 /// What a look for updates found.
 enum Probe {
     UpToDate,
-    /// This build does not update itself (Windows until its releases are signed).
+    /// This build does not update itself (Windows without a pinned release key).
     Unavailable,
     /// A newer release. Linux knows which one; Sparkle keeps that to itself.
     Available(Option<Found>),

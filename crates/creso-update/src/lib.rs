@@ -4,8 +4,8 @@
 //! every function that touches the network or the disk blocks and belongs on a background
 //! thread.
 //!
-//! macOS updates go through Sparkle and do not use this crate. Windows updates stay off until
-//! [`WINDOWS_RELEASE_KEY`] names the release key.
+//! macOS updates go through Sparkle and do not use this crate. Windows updates must be
+//! signed with [`WINDOWS_RELEASE_KEY`].
 
 mod apply;
 mod checksum;

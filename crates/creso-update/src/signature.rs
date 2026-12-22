@@ -12,9 +12,11 @@ use crate::UpdateError;
 
 /// The public key that signs Windows releases, as the base64 line of a minisign `.pub` file.
 ///
-/// `None` until a signing policy decides on the release key: without it Windows looks for no
-/// updates and installs none. Pinning the key is the only switch that turns them on.
-pub const WINDOWS_RELEASE_KEY: Option<&str> = None;
+/// The secret half stays on the maintainer's Mac (`scripts/windows-release-key.sh`). Installed
+/// copies trust only this key, so replacing it cuts them off from updates. With `None` Windows
+/// looks for no updates and installs none.
+pub const WINDOWS_RELEASE_KEY: Option<&str> =
+    Some("RWTFgG9+FQko0jrBdmaVwZd57ZRRSrpPp4T0hLJGSpoY6jg0WUGCG+Jf");
 
 /// Suffix of the signature file next to a release asset.
 pub const SIGNATURE_SUFFIX: &str = ".minisig";
