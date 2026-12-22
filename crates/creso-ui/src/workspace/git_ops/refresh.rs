@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::PathBuf;
 
-use creso_git::{BranchInfo, CommitNode, GitIdentity, GitRepo, RepoSummary, StashEntry};
+use creso_git::{GitIdentity, GitRepo, RefsOverview, RepoSummary};
 use gpui_kit::{Context, Window};
 
 use super::remote_fetch::{
@@ -166,22 +166,27 @@ impl CresoWorkspace {
         let epoch = self.git.queue.snapshot_epoch();
 
         let root = repo.root().to_path_buf();
+        let known_submodules: Vec<GitRepo> = self
+            .git
+            .submodules
+            .iter()
+            .map(|sub| sub.repo.clone())
+            .collect();
         cx.spawn_in(window, async move |this, cx| {
             let result = cx
                 .background_executor()
                 .spawn(async move {
                     let summary = repo.status();
-                    let branches = repo.branches().unwrap_or_default();
+                    let refs = repo.refs_overview();
                     let identity = repo.identity().ok();
-                    let history = repo.log_graph(80).unwrap_or_default();
-                    let stashes = repo.stash_list().unwrap_or_default();
                     let submodules = collect_submodule_snapshots(
                         &repo,
                         summary.as_ref().ok(),
                         &[],
                         &BTreeMap::new(),
+                        &known_submodules,
                     );
-                    (summary, branches, identity, history, stashes, submodules)
+                    (summary, refs, identity, submodules)
                 })
                 .await;
 
@@ -198,8 +203,6 @@ impl CresoWorkspace {
                         result.1,
                         result.2,
                         result.3,
-                        result.4,
-                        result.5,
                         window,
                         cx,
                     );
@@ -210,21 +213,20 @@ impl CresoWorkspace {
         .detach();
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "Coalesced Git refresh result fields applied in one change-gated workspace update"
-    )]
     fn apply_git_refresh_result(
         &mut self,
         summary: Option<RepoSummary>,
-        branches: Vec<BranchInfo>,
+        refs: RefsOverview,
         identity: Option<GitIdentity>,
-        history: Vec<CommitNode>,
-        stashes: Vec<StashEntry>,
         submodules: Vec<SubmoduleRefreshSnapshot>,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        let RefsOverview {
+            branches,
+            history,
+            stashes,
+        } = refs;
         let prev_head = self.git.history.first().map(|c| c.hash.clone());
         let next_head = history.first().map(|c| c.hash.as_str());
         let mut head_changed = prev_head.as_deref() != next_head;

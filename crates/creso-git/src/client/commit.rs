@@ -120,10 +120,19 @@ impl GitRepo {
     ///
     /// Returns [`GitError`] if invoking `git config` fails at the OS level.
     pub fn identity(&self) -> Result<GitIdentity, GitError> {
-        Ok(GitIdentity {
-            name: self.config_value("user.name")?,
-            email: self.config_value("user.email")?,
-        })
+        let mut command = super::new_git_command();
+        command.arg("-C").arg(&self.root).args([
+            "config",
+            "--null",
+            "--get-regexp",
+            r"^user\.(name|email)$",
+        ]);
+        let output = super::git_output(command)?;
+        // Git exits with 1 when neither is set.
+        if !output.status.success() {
+            return Ok(GitIdentity::default());
+        }
+        Ok(parse_identity_z(&output.stdout))
     }
 
     /// Reads the effective global/system Git commit identity outside any repository.
@@ -278,6 +287,22 @@ fn global_identity_with_file(
         name: read_global_config_value("user.name", config_file)?,
         email: read_global_config_value("user.email", config_file)?,
     })
+}
+
+/// Reads the NUL-separated `key\nvalue` pairs of `git config --null --get-regexp`. The last
+/// value of a key wins, as for `git config --get`.
+fn parse_identity_z(stdout: &[u8]) -> GitIdentity {
+    let mut identity = GitIdentity::default();
+    for entry in String::from_utf8_lossy(stdout).split('\0') {
+        // A key without `=` in the config file has no value here.
+        let (key, value) = entry.split_once('\n').unwrap_or((entry, ""));
+        match key {
+            "user.name" => value.trim().clone_into(&mut identity.name),
+            "user.email" => value.trim().clone_into(&mut identity.email),
+            _ => {}
+        }
+    }
+    identity
 }
 
 fn read_global_config_value(
