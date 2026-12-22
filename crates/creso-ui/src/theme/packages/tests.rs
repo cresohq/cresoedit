@@ -15,6 +15,7 @@ fn catalog() -> ThemeCatalog {
     ThemeCatalog {
         builtin: BTreeMap::from([
             (DEFAULT_DARK.id.into(), scheme(DEFAULT_DARK)),
+            (DARK_DEFAULT.into(), scheme(DEFAULT_DARK)),
             (DEFAULT_LIGHT.id.into(), scheme(DEFAULT_LIGHT)),
         ]),
         custom: BTreeMap::new(),

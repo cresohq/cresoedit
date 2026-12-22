@@ -83,8 +83,8 @@ Language packs are managed under **Editor → Manage language extensions**, whic
 
 | Key | Default | Meaning |
 |---|---|---|
-| `theme_id` | `"creso-one-dark"` | **Color scheme**: the active theme. Preview themes with `⌘⇧K` (`Ctrl+Shift+K`). Your own theme JSON files go in **Open themes folder** (file format: `themes` topic). |
-| `last_dark_theme` | `"creso-one-dark"` | Dark theme that Toggle Light / Dark Theme (`⌘⇧T`) switches to. |
+| `theme_id` | `"creso-espresso"` | **Color scheme**: the active theme. Preview themes with `⌘⇧K` (`Ctrl+Shift+K`). Your own theme JSON files go in **Open themes folder** (file format: `themes` topic). |
+| `last_dark_theme` | `"creso-espresso"` | Dark theme that Toggle Light / Dark Theme (`⌘⇧T`) switches to. |
 | `last_light_theme` | `"creso-daylight"` | Light theme that Toggle Light / Dark Theme switches to. |
 | `app_icon` | `"creso-sand"` | **App icon** in the Dock (macOS) and inside the app: a theme id for that theme's icon, `"legacy"` for the old `</>` icon, or `"theme"` to follow the active theme. |
 | `ui_scale` | `1.0` | **Interface zoom** of the window, 0.7–2.0 in steps of 0.1. `⌘+`, `⌘-`, and `⌘0` change it. Kept per window. |

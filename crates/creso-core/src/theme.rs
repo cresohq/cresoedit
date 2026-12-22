@@ -1,7 +1,8 @@
 //! Built-in theme identities and RGB colors shared by the picker, tabs and terminal.
 use serde::{Deserialize, Serialize};
 
-pub const DARK_DEFAULT: &str = "creso-one-dark";
+/// Theme of a new profile, and of one whose saved theme is gone.
+pub const DARK_DEFAULT: &str = "creso-espresso";
 pub const LIGHT_DEFAULT: &str = "creso-daylight";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -87,8 +88,9 @@ pub struct BuiltinThemeMeta {
     pub ansi: TerminalAnsiPalette,
 }
 
+/// Fills what a custom dark theme leaves out. Not the default theme ([`DARK_DEFAULT`]).
 pub const DEFAULT_DARK: BuiltinThemeMeta = BuiltinThemeMeta {
-    id: DARK_DEFAULT,
+    id: "creso-one-dark",
     name: "Creso One Dark",
     appearance: ThemeAppearance::Dark,
     category: ThemeCategory::Dark,
