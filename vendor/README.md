@@ -140,6 +140,7 @@ The Linux platform layer of GPUI (Wayland and X11; library crate name `gpui_plat
 | `src/linux/x11/window.rs` (`activate`) | `_NET_ACTIVE_WINDOW` carries the time from a pending startup id instead of `CurrentTime`. |
 | `src/linux/wayland.rs`, `src/linux.rs`, `src/gpui_platform_linux.rs` | Module registration and the `external_activation` / `keyboard_shortcuts_inhibit` exports. |
 | `src/fast/popup_host/x11.rs` (`Host::no_popup_windows`) | When a popup window cannot get a renderer (the driver rejects its surface, see `gpui-fast-wgpu`), the window stops asking for popup windows: `popup_room` returns `None` from then on, so menus and submenus are drawn inside the window, as on X11 without a compositing manager. Upstream crashed instead (#589). Test: `vendor_patch_tests::popup_fallback` (through `gpui-fast`'s test host). *Not proposed upstream.* |
+| `src/linux/wayland/early_modifiers.rs` (new), `src/linux/wayland/client.rs` (`wl_keyboard` `Keymap`, `Modifiers`, `Key`; `apply_modifier_mask`), `src/linux/wayland.rs` | Keyboard events before the first keymap no longer unwrap the missing `keymap_state` and crash. A `Modifiers` event keeps its mask (`EarlyModifiers`) and the `Keymap` event applies it, so modifiers and Caps Lock are right at once and the focused window gets a `ModifiersChanged`; a `Key` event is dropped. Seen on headless sway after `wtype` created virtual keyboards (#610). Unit tests in `early_modifiers.rs`. *Not proposed upstream.* |
 | `src/linux/power.rs` | Disables the upstream `mod tests` (`#[cfg(any())]`) because upstream 0.1.23 was published without the `async-io` dev-dependency that `monitors_profiles_and_service_restarts` imports, which otherwise prevents `cargo test --locked -p gpui-fast-linux --lib` from compiling. |
 
 **Why (clipboard):** upstream reads only text and images from the clipboard. A file manager offers
@@ -163,11 +164,11 @@ behind ("CresoEdit is ready"). Nothing changes while no token is pending (#266).
 **Testing:** run the crate's tests through the workspace lockfile:
 
 ```bash
-cargo test --locked -p gpui-fast-linux --lib -- file_list shortcuts_inhibit external_activation
+cargo test --locked -p gpui-fast-linux --lib -- file_list shortcuts_inhibit external_activation early_modifiers
 ```
 
-`shortcuts_inhibit_state.rs` has no dependencies, so its tests also run on any OS with
-`rustc --edition 2024 --test vendor/gpui-fast-linux/src/linux/wayland/shortcuts_inhibit_state.rs`.
+`shortcuts_inhibit_state.rs` and `early_modifiers.rs` have no dependencies, so their tests also run on any OS with
+`rustc --edition 2024 --test vendor/gpui-fast-linux/src/linux/wayland/<file>.rs`.
 
 By hand: copy files in Dolphin and in a GTK file manager and paste them into the Explorer, and
 copy files in the Explorer and paste them in both file managers, under Wayland and X11
@@ -255,7 +256,8 @@ its `gpui-fast` requirement to the new exact version again.
    - the vendored `gpui-base` suite (command above), including
      `long_monospace_lines_shape_only_their_visible_window`, `inline_hints::tests`, and
      `modifier_hover_follows_links_while_the_window_is_inactive`
-   - the vendored `gpui-fast-linux` tests (`file_list`, `shortcuts_inhibit`, `external_activation`)
+   - the vendored `gpui-fast-linux` tests (`file_list`, `shortcuts_inhibit`, `external_activation`,
+     `early_modifiers`)
    - by hand: horizontal navigation and selection on a very long line, inline hints with tabs,
      saving a CRLF file and diffing the result on disk, Linux clipboard/activation/shortcut
      inhibition, and macOS modifier-hover/modifier-click from an inactive window.

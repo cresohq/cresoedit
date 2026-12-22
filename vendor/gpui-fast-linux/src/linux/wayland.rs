@@ -3,6 +3,8 @@ mod client;
 mod clipboard;
 mod cursor;
 mod display;
+// CresoEdit patch: keyboard events before the keymap (#610).
+mod early_modifiers;
 mod popup;
 mod serial;
 // CresoEdit patch: keyboard shortcuts inhibit.
