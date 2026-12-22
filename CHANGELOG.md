@@ -37,6 +37,7 @@ announcement start with these bullets.
 - The symbol index takes about a quarter less memory.
 - Long agent chats use less CPU while an answer streams: the list of changed files no longer processes every earlier edit again for each frame.
 - Saving a file no longer scans the whole project again for Quick Open.
+- Running Git costs less CPU on macOS and Linux: starting a process no longer copies CresoEdit's memory layout first.
 
 ## 4.0.0
 

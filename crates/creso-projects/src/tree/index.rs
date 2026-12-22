@@ -1,6 +1,5 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use creso_core::LanguageId;
 use ignore::WalkBuilder;
@@ -156,10 +155,9 @@ fn sorted(mut files: Vec<ProjectFile>) -> Vec<ProjectFile> {
 /// Lists forward-slash relative paths from `git ls-files -z`, or an empty list when Git is
 /// unavailable / the directory is not a repository.
 fn git_tracked_relative_paths(root: &Path) -> Vec<String> {
-    let mut command = Command::new("git");
+    let mut command = creso_core::search_path::command("git");
     creso_core::child_env::sanitize(&mut command);
     creso_core::child_env::hide_console(&mut command);
-    creso_core::search_path::apply(&mut command);
     let output = match command
         .arg("-C")
         .arg(root)

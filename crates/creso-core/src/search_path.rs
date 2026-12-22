@@ -137,6 +137,33 @@ pub fn apply(command: &mut Command) {
     command.env("PATH", enriched_path());
 }
 
+/// A command that starts the program `name` from [`enriched_path`], with that `PATH` set.
+///
+/// Prefer it to [`apply`] for programs that run often. Given only a name and a changed `PATH`,
+/// the standard library has to `fork` the whole app to look the program up, which takes several
+/// times as long as starting a full path. A program that is not found keeps its name, so
+/// starting it reports the usual error.
+#[must_use]
+pub fn command(name: &str) -> Command {
+    let enriched = enriched();
+    #[cfg(unix)]
+    let program = find_executable(name, &enriched.dirs);
+    // Windows never forks, and its lookup also knows the file extensions.
+    #[cfg(not(unix))]
+    let program: Option<PathBuf> = None;
+    let mut command = program.map_or_else(|| Command::new(name), Command::new);
+    command.env("PATH", enriched.joined);
+    command
+}
+
+/// The first file called `name` in `dirs` that this user may execute, as `execvp` finds it.
+#[cfg(unix)]
+fn find_executable(name: &str, dirs: &[PathBuf]) -> Option<PathBuf> {
+    dirs.iter().map(|dir| dir.join(name)).find(|path| {
+        path.is_file() && rustix::fs::access(path, rustix::fs::Access::EXEC_OK).is_ok()
+    })
+}
+
 /// Pure core of [`enriched_dirs`].
 ///
 /// Keeps the absolute entries of `existing` in order (dropping empty, relative, and duplicate
