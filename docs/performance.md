@@ -273,4 +273,26 @@ python3 -I scripts/bench-editors.py --only "CresoEdit,Zed" --include-cresoedit \
 - The script counts a process as part of a launch when its environment carries the launch's marker or its command line names the launch's profile folder, plus all their children. It only ever stops those processes.
 - Memory is the summed **PSS** of the process tree (`/proc/<pid>/smaps_rollup`): shared pages are split between the processes that map them, the closest Linux match to the macOS footprint. RSS is in the report as well. Startup ends when Hyprland lists the first window of the launch.
 - `--attach "CresoEdit,Zed"` samples running editors by their executable, as on macOS.
-- Other compositors and X11 are not supported yet. Windows is tracked separately.
+- Other compositors and X11 are not supported yet.
+
+### On Windows
+
+The same script runs on Windows 10 1809 and later (Windows 11 x64 tested), from PowerShell or Git Bash, with only the Python standard library. It finds CresoEdit (`%LOCALAPPDATA%\Programs\CresoEdit`), VS Code, Cursor, and Zed in their per-user and machine-wide folders and Sublime Text in `C:\Program Files\Sublime Text`; `--app "Name=C:\path\to\editor.exe"` (repeatable) points at any other copy:
+
+```powershell
+python -I scripts/bench-editors.py --only "Zed,Visual Studio Code"
+python -I scripts/bench-editors.py --attach "CresoEdit,Zed" --scenario "Empty window, no project"
+```
+
+- **CresoEdit.** A release build reads its settings, session, and instance lock from the real `%APPDATA%` and has no isolated profile, so a launch would use your profile and hand its window to a CresoEdit you have open. The script therefore launches only a build that knows `CRESO_DEBUG_PROFILE` and skips the installed release build with a note. Measure the release build with `--attach`, or build an isolatable, optimized copy (debug assertions add some overhead, so label such numbers):
+
+  ```powershell
+  cargo build --release --locked -p creso-app --config profile.release.debug-assertions=true
+  python -I scripts/bench-editors.py --only "CresoEdit,Zed" --include-cresoedit --app "CresoEdit=$PWD\target\release\cresoedit.exe"
+  ```
+
+- **Isolation.** Every launch gets a throwaway profile: VS Code and Cursor `--user-data-dir` and `--extensions-dir` (which also gives them their own instance), Zed `--user-data-dir`, CresoEdit `CRESO_DEBUG_PROFILE` with the first-run setup marked as done, the others their own `APPDATA` and `LOCALAPPDATA`. Zed hands even such a launch to a Zed you have open, so Zed, Sublime Text, and unknown editors are skipped while they run; quit them first.
+- **Processes.** Each launch starts suspended in its own Job Object, so every process it starts belongs to it. A process that leaves the job still counts when its command line names the launch's profile folder, and so do the children of every member. Only these processes are ever stopped: first their windows are asked to close, then the job is ended.
+- **Metrics.** Startup ends when the launch has a visible top-level window. Memory is the summed **private working set** of the launch's processes, the *Memory* column of Task Manager; the working set (comparable to RSS) is in the report as well. Idle CPU comes from `GetProcessTimes` (100 % = one core). Attach mode samples a running editor by its executable and that process's children.
+- **Screen.** Windows start minimized and without focus where the editor allows it. VS Code, Zed, and CresoEdit ignore that and open a normal, focused window, so the run takes over the screen: do not type meanwhile, and prefer a separate machine, VM, or Windows user session.
+- **Virtual machines.** The report header names a hypervisor it recognizes. Startup and idle CPU depend on the GPU, which a guest does not have, so numbers from a VM are not comparable with a real PC.
