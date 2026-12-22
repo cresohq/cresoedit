@@ -112,8 +112,20 @@ jobs:
             platform: linux-x86_64
           - runner: ubuntu-24.04-arm
             platform: linux-aarch64
+          - runner: windows-2025
+            platform: windows-x86_64
     runs-on: ${{ matrix.runner }}
+    # Optional, like in extension-release.yml: without it the extension is published for the
+    # other platforms.
+    continue-on-error: ${{ matrix.platform == 'windows-x86_64' }}
+    defaults:
+      run:
+        shell: bash
     steps:
+      # Windows images convert line endings on checkout, which breaks the scripts.
+      - name: Keep line endings
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ env.CRESO_SOURCE_REPO }}
@@ -134,11 +146,18 @@ jobs:
         run: |
           set -euo pipefail
           tools/scripts/build-community-extension.sh extension "$EXTENSION_PATH" "$RUNNER_TEMP/packages"
-          package="$(cd "$RUNNER_TEMP/packages" && ls -- *-"$PLATFORM".zip)"
+          # A color theme is one package for every platform, without a platform in its name.
+          package="$(cd "$RUNNER_TEMP/packages" && { ls -- *-"$PLATFORM".zip 2>/dev/null || ls -- *.zip; })"
+          if [ "$PLATFORM" = windows-x86_64 ] && [[ "$package" == *-"$PLATFORM".zip ]]; then
+            unzip -p "$RUNNER_TEMP/packages/$package" plugin > "$RUNNER_TEMP/plugin.exe"
+            python -X utf8 tools/scripts/check-windows-binary.py "$RUNNER_TEMP/plugin.exe"
+          fi
           printf -- '- `%s`: built `%s`\n' "$PLATFORM" "$package" >> "$GITHUB_STEP_SUMMARY"
       - name: Report the failed build
         if: failure()
         env:
           PLATFORM: ${{ matrix.platform }}
         run: |
-          printf -- '- `%s`: the build failed, see the job log\n' "$PLATFORM" >> "$GITHUB_STEP_SUMMARY"
+          note=''
+          if [ "$PLATFORM" = windows-x86_64 ]; then note=' (optional: it would be published without Windows)'; fi
+          printf -- '- `%s`: the build failed, see the job log%s\n' "$PLATFORM" "$note" >> "$GITHUB_STEP_SUMMARY"

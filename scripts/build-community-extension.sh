@@ -8,6 +8,10 @@
 set -euo pipefail
 # shellcheck source=scripts/modern-python.sh
 . "$(dirname "${BASH_SOURCE[0]}")/modern-python.sh"
+# shellcheck source=scripts/windows-python.sh
+. "$(dirname "${BASH_SOURCE[0]}")/windows-python.sh"
+# shellcheck source=scripts/windows-static-crt.sh
+. "$(dirname "${BASH_SOURCE[0]}")/windows-static-crt.sh"
 
 if [ "$#" -ne 3 ]; then
     echo "usage: $0 <checkout> <package-path> <output-dir>" >&2
@@ -23,6 +27,7 @@ if grep -Eq '^kind[[:space:]]*=[[:space:]]*"theme"' "$folder/extension.toml"; th
     exit 0
 fi
 binary="$(python3 -I "$scripts/extension-submission.py" binary "$folder")"
+case "$OSTYPE" in msys* | cygwin*) binary="$binary.exe" ;; esac
 target="${CARGO_TARGET_DIR:-${RUNNER_TEMP:-${TMPDIR:-/tmp}}/community-extension-target}"
 
 # A rust-toolchain file in the package folder or above it picks the compiler.

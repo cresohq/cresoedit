@@ -6,6 +6,8 @@ set -euo pipefail
 repo_dir="$(cd "$(dirname "$0")/.." && pwd)"
 # shellcheck source=scripts/windows-python.sh
 . "$repo_dir/scripts/windows-python.sh"
+# shellcheck source=scripts/windows-static-crt.sh
+. "$repo_dir/scripts/windows-static-crt.sh"
 output_dir="${1:-"$repo_dir/target/addons"}"
 manifest="$repo_dir/extensions/color-picker/extension.toml"
 target_dir="$(cargo metadata --locked --no-deps --format-version 1 --manifest-path "$repo_dir/Cargo.toml" | python3 -c 'import json, sys; sys.stdout.write(json.load(sys.stdin)["target_directory"])')"

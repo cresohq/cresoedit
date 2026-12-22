@@ -26,6 +26,7 @@ SUBMISSION_CHECK = WORKFLOWS / "extension-submission-check.yml"
 # Workflows mirrored into the download repository (extensions/download-repo/README.md).
 DOWNLOAD_REPO = WORKFLOWS.parent.parent / "extensions" / "download-repo" / ".github" / "workflows"
 LINUX_PACKAGES = WORKFLOWS / "linux-packages.yml"
+WINDOWS_PACKAGES = WORKFLOWS / "windows-packages.yml"
 APP_RELEASE = WORKFLOWS / "app-release.yml"
 READ_ONLY = {"read", "none"}
 
@@ -105,6 +106,10 @@ def extension_runners(package, submission, platforms, trusted_dispatch=True):
 
 def linux_package_runners(text):
     return set(re.findall(r"^\s*runner:\s*(\S+)\s*$", text, flags=re.MULTILINE))
+
+
+def windows_package_runner():
+    return re.search(r"^    runs-on: (windows\S+)$", job_block(WINDOWS_PACKAGES.read_text(), "package"), re.MULTILINE).group(1)
 
 
 class PermissionTests(unittest.TestCase):
@@ -231,7 +236,7 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(extension_runners("", "jane.reverse", "macos"), ["macos-15"])
         self.assertEqual(
             extension_runners("", "jane.reverse", "all"),
-            ["macos-15", "ubuntu-24.04", "ubuntu-24.04-arm"],
+            ["macos-15", "ubuntu-24.04", "ubuntu-24.04-arm", "windows-2025"],
         )
         self.assertIn("runner: macos-15", SUBMISSION_CHECK.read_text())
 
@@ -240,8 +245,45 @@ class RunnerTests(unittest.TestCase):
         # runner would need a newer glibc than the app and fail to start there.
         app = linux_package_runners(LINUX_PACKAGES.read_text())
         self.assertEqual(app, {"ubuntu-24.04", "ubuntu-24.04-arm"})
-        self.assertEqual(set(extension_runners("tables", "", "all")), app | {"creso-mac"})
+        self.assertEqual(set(extension_runners("tables", "", "all")), app | {"creso-mac", windows_package_runner()})
         self.assertEqual(set(extension_runners("tables", "", "linux")), app)
+
+    def test_windows_extensions_build_where_the_app_packages_build(self):
+        windows = windows_package_runner()
+        self.assertEqual(windows, "windows-2025")
+        self.assertEqual(extension_runners("tables", "", "windows"), [windows])
+        self.assertEqual(extension_runners("", "jane.reverse", "windows"), [windows])
+        # Language add-ons are WebAssembly and build once, on the Mac.
+        self.assertEqual(extension_runners("python", "", "windows"), ["creso-mac"])
+        self.assertIn(f"runner: {windows}", SUBMISSION_CHECK.read_text())
+
+    def test_only_community_extensions_may_miss_their_windows_package(self):
+        self.assertIn(
+            "continue-on-error: ${{ inputs.submission != '' && startsWith(matrix.runner, 'windows') }}",
+            job_block(EXTENSION_RELEASE.read_text(), "build"),
+        )
+        self.assertIn(
+            "continue-on-error: ${{ matrix.platform == 'windows-x86_64' }}",
+            job_block(SUBMISSION_CHECK.read_text(), "build"),
+        )
+
+    def test_windows_packages_need_no_visual_c_runtime(self):
+        self.assertIn("check-windows-binary.py", step_block(EXTENSION_RELEASE.read_text(), "Check the Windows programs"))
+        scripts = WORKFLOWS.parent.parent / "scripts"
+        packagers = [
+            path for path in sorted(scripts.glob("package-*.sh"))
+            if path.name not in ("package-linux.sh", "package-windows.sh")
+        ]
+        for path in [*packagers, scripts / "build-community-extension.sh"]:
+            with self.subTest(script=path.name):
+                self.assertIn("/windows-static-crt.sh\"\n", path.read_text())
+
+    def test_the_dispatch_form_offers_every_platform_choice(self):
+        form = (DOWNLOAD_REPO / "publish-extension.yml").read_text()
+        options = re.search(r"options: \[(.*)\]", form).group(1).split(", ")
+        self.assertEqual(options, ["all", "linux", "macos", "windows"])
+        for platforms in options:
+            self.assertTrue(extension_runners("tables", "", platforms))
 
 
 def job_block(text, name):
@@ -258,6 +300,7 @@ class ReleaseGateTests(unittest.TestCase):
     def test_release_jobs_wait_for_the_extension_check(self):
         for path, job in (
             (LINUX_PACKAGES, "package"),
+            (WINDOWS_PACKAGES, "package"),
             (WORKFLOWS / "release.yml", "publish-feed"),
             (APP_RELEASE, "draft"),
         ):
@@ -305,11 +348,12 @@ class AppReleaseTests(unittest.TestCase):
         top, jobs = permissions(APP_RELEASE.read_text())
         self.assertEqual(top, {"contents": "read"})
         writers = sorted(job for job, perms in jobs.items() if grants_write(perms))
-        self.assertEqual(writers, ["draft", "linux-upload", "macos"])
+        self.assertEqual(writers, ["draft", "linux-upload", "macos", "windows-upload"])
         self.assertEqual(jobs["draft"], {"contents": "write"})
         attest = {"contents": "write", "id-token": "write", "attestations": "write"}
         self.assertEqual(jobs["linux-upload"], attest)
         self.assertEqual(jobs["macos"], attest)
+        self.assertEqual(jobs["windows-upload"], attest)
 
     def test_the_macos_release_builds_on_the_creso_runner(self):
         text = APP_RELEASE.read_text()
@@ -319,11 +363,25 @@ class AppReleaseTests(unittest.TestCase):
         self.assertIn("persist-credentials: false", macos)
         self.assertIn("if: ${{ github.repository == 'cresohq/cresoedit' }}", job_block(text, "extensions-released"))
 
+    def test_the_windows_setup_is_signed_only_on_the_creso_runner(self):
+        text = APP_RELEASE.read_text()
+        upload = job_block(text, "windows-upload")
+        self.assertIn("runs-on: [self-hosted, macOS, ARM64, creso-mac]", upload)
+        self.assertIn("needs: windows", upload)
+        self.assertIn("persist-credentials: false", upload)
+        self.assertIn("./scripts/windows-release-key.sh sign", upload)
+        # GitHub's Windows runner builds the packages and never sees a key.
+        build = WINDOWS_PACKAGES.read_text()
+        for word in ("secrets.", "SIGNING", "windows-release-key"):
+            self.assertNotIn(word, "\n".join(content_lines(build)))
+
     def test_every_package_is_attested(self):
         text = APP_RELEASE.read_text()
         self.assertIn("uses: ./.github/workflows/linux-packages.yml", job_block(text, "linux"))
         self.assertIn("workflow_call:", LINUX_PACKAGES.read_text())
-        for job in ("linux-upload", "macos"):
+        self.assertIn("uses: ./.github/workflows/windows-packages.yml", job_block(text, "windows"))
+        self.assertIn("workflow_call:", WINDOWS_PACKAGES.read_text())
+        for job in ("linux-upload", "windows-upload", "macos"):
             with self.subTest(job=job):
                 self.assertIn("actions/attest-build-provenance@", job_block(text, job))
 

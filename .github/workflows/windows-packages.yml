@@ -1,0 +1,89 @@
+name: Windows Packages
+run-name: Windows Packages ${{ inputs.release_tag || github.ref_name }}
+
+# Builds the portable ZIP and the setup program for Windows x64 and keeps them as a workflow
+# artifact. It publishes and signs nothing itself: the App Release workflow (app-release.yml) calls
+# it for a release tag, signs the setup program on creso-mac, and uploads the packages to the
+# draft. Run it by hand to test a build.
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Release tag to build (for example v4.0.0). Empty builds the selected ref.
+        required: false
+        default: ''
+  workflow_call:
+    inputs:
+      release_tag:
+        description: Release tag to build (for example v4.0.0).
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  CARGO_INCREMENTAL: '0'
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # A release tag must not produce packages while first-party extensions are still unpublished
+  # (docs/releasing.md, "Publish extensions before each app release").
+  extensions-released:
+    if: ${{ inputs.release_tag != '' || github.ref_type == 'tag' }}
+    runs-on: ubuntu-latest
+    steps:
+      # The current script checks the tag's extensions, so older tags without it still build.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.ref }}
+          persist-credentials: false
+      - name: Check that every extension is published
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
+        run: |
+          git fetch --quiet --depth 1 origin "refs/tags/$RELEASE_TAG:refs/tags/$RELEASE_TAG"
+          tree="$(mktemp -d)"
+          git archive "refs/tags/$RELEASE_TAG" extensions | tar -xf - -C "$tree"
+          cd "$tree"
+          python3 -I "$GITHUB_WORKSPACE/scripts/extensions-to-release.py" --require-published
+
+  package:
+    name: x86_64
+    needs: extensions-released
+    # Builds of a branch skip the extension check; a failed check stops the release build.
+    if: ${{ !failure() && !cancelled() }}
+    runs-on: windows-2025
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # Windows images convert line endings on checkout, which breaks the shell scripts.
+      - name: Keep line endings
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.release_tag || github.ref }}
+          persist-credentials: false
+      - name: Install Rust tooling
+        run: rustup toolchain install --no-self-update
+      - name: Cache Cargo build
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          cache-targets: true
+          cache-all-crates: true
+      - name: Install cargo-about
+        run: cargo install --locked --features cli cargo-about --version 0.9.3
+      - name: Build the packages
+        env:
+          CRESO_RELEASE_TAG: ${{ inputs.release_tag || (github.ref_type == 'tag' && github.ref_name || '') }}
+        run: ./scripts/package-windows.sh --out target/windows-packages
+      # The runner is thrown away afterwards, so this is a real install for its user: no sandbox.
+      - name: Install, start, upgrade, and uninstall
+        run: ./scripts/check-windows-setup.sh target/windows-packages
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cresoedit-windows-x86_64
+          path: target/windows-packages/
+          if-no-files-found: error
