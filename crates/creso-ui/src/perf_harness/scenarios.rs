@@ -17,6 +17,8 @@ mod chat_tab_fit;
 mod chat_tabs;
 // Checks that editing restarts the delay and that cancellation protects unsaved work.
 mod autosave;
+// The commit box while a commit runs; checks state, not render counts.
+mod commit_box;
 mod config_notice;
 mod delegation;
 // Not recorded in `perf-baseline-linux.json` yet (see `chat_tabs` above).

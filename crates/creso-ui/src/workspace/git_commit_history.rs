@@ -81,6 +81,25 @@ impl CresoWorkspace {
             .collect()
     }
 
+    /// Empties the commit box after `sent` was committed. A message typed while the commit ran
+    /// (hooks can take a while) is the next one and stays.
+    pub(super) fn clear_sent_commit_message(
+        &self,
+        repo_root: &Path,
+        sent: &str,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(input) = self.git_commit_input_for_root(repo_root) else {
+            return;
+        };
+        if input.read(cx).value().as_ref() == sent {
+            input
+                .clone()
+                .update(cx, |input, cx| input.set_value("", window, cx));
+        }
+    }
+
     /// Returns whether the arrow key recalled a message or restored the draft.
     pub(crate) fn navigate_git_commit_history(
         &mut self,

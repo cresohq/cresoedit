@@ -478,6 +478,7 @@ impl CresoWorkspace {
                 Some(GitOperationStatus::running_local("Creating commit…")),
             );
             let root = repo_root;
+            let sent = options.message.clone();
             cx.notify();
 
             cx.spawn_in(window, async move |this, cx| {
@@ -500,9 +501,7 @@ impl CresoWorkspace {
                     if ws.has_git_repo(&root) {
                         let notice = match result {
                             Ok(_) => {
-                                if let Some(input) = ws.git_commit_input_for_root(&root).cloned() {
-                                    input.update(cx, |input, cx| input.set_value("", window, cx));
-                                }
+                                ws.clear_sent_commit_message(&root, &sent, window, cx);
                                 ws.git.clear_active_diff();
                                 ws.set_info("Commit created locally");
                                 ws.refresh_git_async(window, cx);
@@ -634,15 +633,8 @@ impl CresoWorkspace {
         let Some(input) = self.git_commit_input_for_root(&repo_root).cloned() else {
             return;
         };
-        let message = input.read(cx).value().to_string();
-        let message_opt = {
-            let trimmed = message.trim();
-            if trimmed.is_empty() {
-                None
-            } else {
-                Some(message)
-            }
-        };
+        let sent = input.read(cx).value().to_string();
+        let message_opt = (!sent.trim().is_empty()).then(|| sent.clone());
 
         self.enqueue_git_user_job(window, cx, move |ws, window, cx| {
             let queue_gen = ws.git.queue.generation();
@@ -675,9 +667,7 @@ impl CresoWorkspace {
                     if ws.has_git_repo(&root) {
                         let notice = match result {
                             Ok(_) => {
-                                if let Some(input) = ws.git_commit_input_for_root(&root).cloned() {
-                                    input.update(cx, |input, cx| input.set_value("", window, cx));
-                                }
+                                ws.clear_sent_commit_message(&root, &sent, window, cx);
                                 ws.git.clear_active_diff();
                                 ws.set_info("Amended last commit");
                                 ws.refresh_git_async(window, cx);
