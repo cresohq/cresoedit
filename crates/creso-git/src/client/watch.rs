@@ -294,6 +294,7 @@ impl GitRepo {
             }
             thread::sleep(POLL_INTERVAL);
         };
+        command.note_exit(status);
 
         let stdout = stdout.and_then(|h| h.join().ok()).unwrap_or_default();
         let stderr = stderr.and_then(|h| h.join().ok()).unwrap_or_default();

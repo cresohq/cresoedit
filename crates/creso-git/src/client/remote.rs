@@ -9,7 +9,7 @@ use std::ffi::OsStr;
 use std::fmt::Write as _;
 use std::io;
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, ExitStatus, Output, Stdio};
 
 use creso_ssh::quote::sh_quote;
 use creso_ssh::{RemotePath, Runner};
@@ -20,7 +20,23 @@ use crate::GitError;
 /// the connection's short-command slots until dropped: keep it alive until the process ends.
 pub(super) struct GitCommand {
     command: Command,
-    _permit: Option<creso_ssh::SessionPermit>,
+    permit: Option<creso_ssh::SessionPermit>,
+}
+
+impl GitCommand {
+    /// Runs the command without input and collects its output.
+    pub(super) fn output_without_input(&mut self) -> io::Result<Output> {
+        let output = self.command.stdin(Stdio::null()).output()?;
+        self.note_exit(output.status);
+        Ok(output)
+    }
+
+    /// Tells the SSH connection how the command ended, for its connection status.
+    pub(super) fn note_exit(&self, status: ExitStatus) {
+        if let Some(permit) = &self.permit {
+            permit.note_exit(status.code());
+        }
+    }
 }
 
 impl std::ops::Deref for GitCommand {
@@ -111,7 +127,7 @@ pub(super) fn prepare(command: Command) -> Result<GitCommand, GitError> {
     let Some(host) = remote_host(&command) else {
         return Ok(GitCommand {
             command,
-            _permit: None,
+            permit: None,
         });
     };
     let script = remote_script(&command, &host)?;
@@ -126,7 +142,7 @@ pub(super) fn prepare(command: Command) -> Result<GitCommand, GitError> {
         .map_err(|err| GitError::Io(err.into()))?;
     Ok(GitCommand {
         command,
-        _permit: Some(permit),
+        permit: Some(permit),
     })
 }
 
