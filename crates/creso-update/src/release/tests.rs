@@ -241,24 +241,22 @@ fn the_windows_setup_is_offered_only_with_its_signature_and_a_pinned_key() -> Te
     assert!(
         offered
             .signature_url
+            .as_deref()
             .is_some_and(|url| url.ends_with("-setup.exe.minisig"))
     );
-    // No release key pinned: Windows installs get no package, whatever the release carries.
+    // Without a pinned key, Windows installs get no package, whatever the release carries.
     assert_eq!(
         package_with_key(&signed, PackageKind::WindowsSetup, Arch::X86_64, false),
         None
     );
-    assert_eq!(
-        available_update(
-            "2.2.0",
-            &signed,
-            Some(&installed(PackageKind::WindowsSetup)),
-            Some(Arch::X86_64)
-        )
-        .and_then(|update| update.package),
-        None,
-        "the shipped build pins no key"
-    );
+    let shipped = available_update(
+        "2.2.0",
+        &signed,
+        Some(&installed(PackageKind::WindowsSetup)),
+        Some(Arch::X86_64),
+    )
+    .and_then(|update| update.package);
+    assert_eq!(shipped, Some(offered), "the shipped build pins a key");
     // Without a signature asset the setup program is not offered even with a key.
     let unsigned = release_with("v2.3.0", &[setup, &format!("{setup}.sha256")])?;
     assert_eq!(
