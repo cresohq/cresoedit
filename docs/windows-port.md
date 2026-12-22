@@ -64,7 +64,8 @@ Results from the VM. "Not verified" items need real hardware or accounts and sta
 | Remote Companion hand-over between two running apps with the same pairing data, after a normal exit and a killed process | Verified on 2026-12-22 (0.2 s each) | #556 |
 | Phone pairing with the Remote Companion | Verified on a real PC on 2026-12-22 | #556 |
 | Everyday use on a real PC with a dedicated GPU | No problems reported on 2026-12-22 | #549 |
-| Several monitors with different scaling, dead keys, IME input | Not confirmed one by one | #562 |
+| Moving the window between two monitors; a 107 MB SQL file with 650,000 lines | Verified on a real PC on 2026-12-22, smooth | #549 |
+| Monitors with different scaling, dead keys, IME input | Not confirmed one by one | #562 |
 | Speech models: download, use after a restart, a download cut off by a killed app counts as missing and can start again | Verified on 2026-12-22 | #558 |
 | Whisper speed: a 3.5 s sentence with **Small** takes 2.7 s in the VM (12 cores); 30.5 s before `scripts/cmake/whisper-msvc-release.cmake` | Verified on 2026-12-22 | #558 |
 | Live microphone dictation | Verified on a real PC on 2026-12-22, at normal speed with the optimized build | #558 |
