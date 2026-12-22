@@ -58,6 +58,7 @@ fn onboarding_wizard_walks_all_steps_lazily_and_reruns_safely(cx: &mut TestAppCo
             OnboardingStep::Agents,
             OnboardingStep::GitIdentity,
             OnboardingStep::Extensions,
+            OnboardingStep::Dictation,
             OnboardingStep::Project,
             OnboardingStep::GoodToKnow,
         ]
@@ -68,6 +69,7 @@ fn onboarding_wizard_walks_all_steps_lazily_and_reruns_safely(cx: &mut TestAppCo
             OnboardingStep::Agents,
             OnboardingStep::GitIdentity,
             OnboardingStep::Extensions,
+            OnboardingStep::Dictation,
             OnboardingStep::Project,
             OnboardingStep::GoodToKnow,
         ]
@@ -77,6 +79,16 @@ fn onboarding_wizard_walks_all_steps_lazily_and_reruns_safely(cx: &mut TestAppCo
         harness.update_workspace(cx, CresoWorkspace::advance_onboarding);
         cx.run_until_parked();
         assert_eq!(active_step(&harness, cx), Some(step));
+        // The Dictation step is the first to look for downloaded models.
+        let models_probed = harness.read_workspace(cx, |_, cx| {
+            cx.global::<crate::speech_models::SpeechModels>()
+                .probe_started()
+        });
+        let at_dictation = expected
+            .iter()
+            .position(|s| *s == OnboardingStep::Dictation);
+        let at_step = expected.iter().position(|s| *s == step);
+        assert_eq!(models_probed, at_step >= at_dictation, "{step:?}");
 
         if step == OnboardingStep::Agents {
             harness.update_workspace(cx, |ws, _, cx| {
