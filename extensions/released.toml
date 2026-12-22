@@ -1,7 +1,7 @@
 color-picker = { version = "2.0.2", commit = "25be99bbc7be97fc0c664d5126e2f9d735eb5dea" }
 github-stars = { version = "1.0.2", commit = "28a7ad952b3eb245be7fb6a3412220ca9811c322" }
 hex-editor = { version = "1.0.4", commit = "25be99bbc7be97fc0c664d5126e2f9d735eb5dea" }
-image-editor = { version = "2.0.1", commit = "28a7ad952b3eb245be7fb6a3412220ca9811c322" }
+image-editor = { version = "2.0.2", commit = "25be99bbc7be97fc0c664d5126e2f9d735eb5dea" }
 joplin = { version = "2.0.2", commit = "28a7ad952b3eb245be7fb6a3412220ca9811c322" }
 pdf-viewer = { version = "2.0.3", commit = "d60936681fd06505fed0cd24f2c5a3d29e25924b" }
 tables = { version = "1.0.3", commit = "25be99bbc7be97fc0c664d5126e2f9d735eb5dea" }
