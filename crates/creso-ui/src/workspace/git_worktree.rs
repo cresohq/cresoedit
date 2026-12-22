@@ -612,7 +612,10 @@ impl CresoWorkspace {
                 if is_custom {
                     super::custom_editor::workspace::reload_from_disk(self, id, cx);
                 }
-                self.git.worktree.stale_docs.insert(id);
+                // Autosave leaves the tab alone from now on, so say why.
+                if self.git.worktree.stale_docs.insert(id) && self.config.autosave {
+                    self.set_error(CHANGED_ON_DISK_MESSAGE);
+                }
                 self.note_unsaved_change(id, cx);
             }
         }

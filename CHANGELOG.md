@@ -18,6 +18,7 @@ announcement start with these bullets.
 - **Continue Merge** no longer leaves Git's "# Conflicts:" list in the message of the merge commit.
 - **Stage Hunk**, **Unstage Hunk**, and **Discard Hunk** work for deleted and new files: staging the hunk of a deleted file stages the deletion instead of an empty file, unstaging the hunk of a new file makes it untracked again, and discarding a deletion brings the file back instead of failing.
 - Turning **Autosave** on saves the edits you made before. Their unsaved dot disappeared, but the file on disk stayed old until the next edit.
+- With autosave on, a tab whose file another program changed under your edits shows its unsaved dot and asks before it closes. It looked saved, reported an error on every key press, and could not be closed.
 
 ## 4.0.0
 

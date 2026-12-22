@@ -11,10 +11,21 @@ use creso_core::{AutosaveTiming, DocumentId};
 use gpui_kit::TestAppContext;
 
 use super::{Harness, OpenFile};
+use crate::workspace::projectless_probe::hooks;
 
 #[expect(clippy::disallowed_methods, reason = "test: reads the file back")]
 fn read_disk(path: &Path) -> String {
     std::fs::read_to_string(path).unwrap_or_default()
+}
+
+/// Writes `text` to `path` the way another program would.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "test: plays the other program that writes the file"
+)]
+fn write_outside(path: &Path, text: &str) {
+    let written = std::fs::write(path, text);
+    assert!(written.is_ok(), "{}: {written:?}", path.display());
 }
 
 fn focused_tab(harness: &Harness, cx: &TestAppContext) -> (DocumentId, PathBuf) {
@@ -98,4 +109,27 @@ fn turning_autosave_on_saves_earlier_edits(cx: &mut TestAppContext) {
     harness.update_workspace(cx, |ws, window, cx| ws.toggle_autosave(window, cx));
     assert!(!shows_unsaved_dot(&harness, id, cx));
     assert!(read_disk(&path).contains("typed "));
+}
+
+/// Autosave cannot save a tab whose file another program changed: the tab must look unsaved and
+/// ask before it closes, instead of staying open without a word.
+#[gpui_kit::test]
+#[ignore = "run through scripts/perf-check.sh"]
+fn a_tab_autosave_cannot_save_looks_unsaved_and_can_be_closed(cx: &mut TestAppContext) {
+    let harness = Harness::boot("autosave_blocked", OpenFile::MainAndLong, cx);
+    let (id, path) = focused_tab(&harness, cx);
+    write_outside(&path, "written by another program\n");
+    type_text(&harness, cx, "mine ");
+    assert_eq!(read_disk(&path), "written by another program\n");
+    assert!(harness.read_workspace(cx, |ws, _| hooks::marked_changed_on_disk(ws, id)));
+    assert!(shows_unsaved_dot(&harness, id, cx));
+
+    harness.update_workspace(cx, |ws, window, cx| {
+        let pane = ws.layout.focused_pane();
+        ws.request_close_tab_in_pane(pane, id, window, cx);
+    });
+    assert_eq!(
+        harness.read_workspace(cx, |ws, _| hooks::close_prompt(ws)),
+        Some(id)
+    );
 }
