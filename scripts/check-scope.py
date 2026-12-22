@@ -11,6 +11,7 @@ Prints shell assignments for check.sh to `eval`:
     PERF=0            1 when creso-ui is among them (render-count check)
     JS=0              1 when the Remote Companion changed (its JavaScript tests)
     DENY=0            1 when dependencies may have changed (cargo-deny)
+    SDK=0             1 when the extension SDK, its dependencies, or its packaging check changed
     REASON='...'      one line for the log
 
 Base ref: CRESO_CHECK_BASE, else `git merge-base HEAD origin/main`, else HEAD.
@@ -37,6 +38,8 @@ WORKSPACE_DIRS = (".cargo/", "vendor/")
 DENY_FILES = {"Cargo.lock", "deny.toml"}
 PERF_PACKAGE = "creso-ui"
 JS_PREFIX = "crates/creso-remote/"
+SDK_PACKAGE = "creso-extension-api"
+SDK_CHECK_FILES = {"scripts/sdk-release.py", "scripts/check.sh"}
 
 
 def package_dirs(metadata):
@@ -132,6 +135,7 @@ def scope(files, metadata):
         "PERF": "1" if PERF_PACKAGE in packages else "0",
         "JS": "1" if js or full_reasons else "0",
         "DENY": "1" if deny or full_reasons else "0",
+        "SDK": "1" if SDK_PACKAGE in packages or SDK_CHECK_FILES & set(files) else "0",
         "REASON": reason,
     }
 

@@ -21,8 +21,8 @@ Copy this folder into a new repository (it is self-contained), then:
 ## Package it yourself
 
 The release workflow does this for you. To build a ZIP on your own machine, download the packager
-for the same tag as the `creso-extension-api` dependency (no checkout of CresoEdit needed; it
-needs Python 3.11 or newer):
+from the CresoEdit release in `CRESOEDIT_REF` of the release workflow (no checkout of CresoEdit
+needed; it needs Python 3.11 or newer):
 
 ```sh
 cargo build --release
@@ -50,6 +50,11 @@ the same repository.
 
 Native extensions run with the user's permissions. CresoEdit shows who published the package
 and asks before installing it.
+
+This template, like the `creso-extension-api` SDK and its examples, is licensed under
+`MIT OR Apache-2.0` (see `LICENSE-MIT` and `LICENSE-APACHE` in
+[`crates/creso-extension-api`](https://github.com/cresohq/cresoedit/tree/main/crates/creso-extension-api)),
+not under CresoEdit's GPL, so you can license your extension as you like.
 
 See [Build a Rust extension](https://github.com/cresohq/cresoedit/blob/main/docs/extension-api.md)
 for everything an extension can contribute: commands, status buttons, views, custom editors,

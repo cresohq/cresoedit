@@ -45,7 +45,8 @@ allow = [
 confidence-threshold = 0.9
 
 [licenses.private]
-# Workspace crates are not published to crates.io.
+# Workspace crates are not published to crates.io, except the extension SDK
+# (creso-extension-api, MIT OR Apache-2.0), whose license is checked like a dependency's.
 ignore = true
 
 [bans]

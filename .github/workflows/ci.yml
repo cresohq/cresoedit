@@ -138,6 +138,41 @@ jobs:
           CRESO_REQUIRE_NODE: '1'
         run: ./scripts/check.sh test
 
+  # Compares the SDK's public API with its newest version on crates.io and fails when a breaking
+  # change comes without the matching version bump. Runs only when the SDK may have changed.
+  sdk-semver:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check whether the SDK changed
+        id: changed
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if git cat-file -e "${BASE}^{commit}" 2>/dev/null \
+            && git diff --quiet "$BASE" HEAD -- crates/creso-extension-api Cargo.toml Cargo.lock \
+              scripts/sdk-release.py .github/workflows/ci.yml; then
+            echo "The extension SDK did not change; skipping the semver check."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Install Rust tooling
+        if: steps.changed.outputs.run == 'true'
+        run: rustup toolchain install --no-self-update
+      - name: Install cargo-semver-checks
+        if: steps.changed.outputs.run == 'true'
+        uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          # Pinned: a newer release may not read the rustdoc JSON of the pinned toolchain.
+          tool: cargo-semver-checks@0.52.0
+      - name: Check the SDK's public API against crates.io
+        if: steps.changed.outputs.run == 'true'
+        run: python3 -I scripts/sdk-release.py semver
+
   deny:
     runs-on: ubuntu-latest
     steps:

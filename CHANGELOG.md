@@ -11,6 +11,64 @@ announcement start with these bullets.
 ### Features
 
 - **Windows support (preview).** CresoEdit now runs natively on Windows x64, with projects, Git and GitHub, terminals, agent chats, Creso Pilot, SSH projects, the Remote Companion, and native extensions. It comes as a per-user setup program that needs no admin rights, or as a portable ZIP. The packages have no Windows publisher certificate, so SmartScreen may ask before the first start, and there are no in-app updates yet.
+- The extension SDK (`creso-extension-api`), its examples, and the extension template are now licensed under MIT or Apache-2.0, so extensions can use any license, and the SDK has its own version (1.0.0) so it can be published on crates.io with its API on docs.rs.
+- The experimental Windows debug build opens local projects in a native window, and its welcome screen describes it as a Windows editor.
+- On Windows, SSH projects work with keys, ssh-agent, passwords, and key passphrases, and ask before trusting an unknown host key, as on macOS and Linux. Each operation logs in on its own because Windows OpenSSH cannot share one connection, so a password or passphrase that worked is kept in memory for that connection and never saved; one-time codes are asked only at the first login.
+- On Windows, native extensions such as Hex Editor, Tables, and Image Editor install from their Windows ZIPs and run without opening console windows.
+- The PDF Viewer and Color Picker work on Windows: the PDF Viewer renders, searches, and saves PDFs with a pinned, checksum-verified PDFium.
+- On Windows, videos play through `ffmpeg` without console windows, and Local Whisper models download and transcribe, also from a user folder whose name has non-ASCII characters.
+- On Windows, the editor redraws after skipping the welcome screen and restoring a minimized window.
+- On Windows, CresoEdit's own MCP server works: chats can see other agents in the repository, the open editor and its diagnostics, look up this documentation, delegate tasks, and propose setup changes. Only your own Windows user on this computer can connect to it.
+- On Windows, a file or folder opened while CresoEdit runs (from a terminal or the Explorer) opens in the running app instead of starting a second one, also with spaces and non-ASCII characters in the path.
+- In the windowed Windows app, Git, GitHub CLI, SSH, formatter, and agent helper commands run without opening console windows.
+- A local Windows x64 package can be built: a ZIP to unpack anywhere, with the app icon and version shown in the Explorer, no console window, a console `bin\cresoedit.exe` for terminals, the bundled Color Picker, and the license notices. It needs no Visual C++ runtime and is not signed or published yet.
+- A local Windows build also comes as a per-user setup program next to the portable ZIP. It installs without admin rights, adds a Start menu entry and an entry under Installed apps, and asks before adding **Open with CresoEdit** to the Explorer menu or `cresoedit` to `PATH` (both off by default). Upgrades keep your choices and the files you added, stop while CresoEdit is running, and restore the previous version if a step fails. Uninstalling keeps your settings and data. Windows still has no in-app updates.
+- The Windows setup program can install in-app updates: CresoEdit downloads the next setup program, accepts it only with a valid signature for that exact file, and lets it install on restart, keeping the previous version if a step fails. This stays off until Windows releases are signed.
+- On Windows, **Install** for Claude Code downloads the Windows adapter, and Claude Code chats can read and edit project files. CresoEdit runs the adapter from `~/.local/share/claude-agent-acp` next to its bundled `claude.exe`.
+
+### Fixes
+
+- Windows setup reads and writes per-user registry entries directly, removing a PowerShell command that Windows Defender blocked during installation tests.
+- On Windows, Creso Pilot no longer falls back to default settings when another window saves the same project's settings at the same time.
+- On Windows, uninstalling from **Installed apps** removes the uninstaller and the install folder too, after you close its window.
+- On Windows, saving a file keeps its own permissions, its creation date, and data such as the "downloaded from the internet" mark. A save that fails halfway leaves the previous version in place. On drives where Windows cannot replace files (some network shares), the file is written in place instead. A file that a virus scanner or the search index holds for a moment is saved shortly after instead of failing, and the same goes for chats, Local History, extensions, agent installs, and updates.
+- On Windows, stopping an agent chat also ends the programs the agent started.
+- Creso Pilot starts issues labeled `platform:windows` only on Windows and shows "Needs Windows" elsewhere. CresoEdit 3.8.0 and older ignore this label, so update them before you queue such issues.
+- On Windows, a file opened from the Explorer or a terminal while CresoEdit runs brings its window to the front, and CresoEdit run as administrator no longer catches launches meant for your normal window.
+- SSH remembers passwords for hosts whose names contain words like "code" or "pin" and still never replays one-time codes.
+- On Windows, **New File**, **New Folder**, and **Rename** refuse names Windows reserves (such as `nul` or `com1.txt`) and the characters `< > : " | ? *` instead of creating an entry you cannot open, and **New File** works when the project folder is spelled differently from the selected folder.
+- On Windows, **Check for Updates…** says that updates are not available for Windows yet instead of reporting a failure, and an install reached through a different spelling of its folder is still recognized.
+- On Windows, the Start menu entry starts CresoEdit in your user folder, so terminals and helpers it starts no longer block the next upgrade.
+- On Windows, closing an SSH project no longer hangs when a password prompt helper connected but never asked; waiting for you to type a password still has no time limit.
+- Creso Pilot recognizes Windows issues, checks one slot at a time on Windows, and retries settings saves when another run is replacing the file.
+- GitHub Stars can find Git and GitHub CLI executables on Windows.
+- On Windows, saving an edited image or PDF in place no longer fails with "Access is denied".
+- On Windows, Go to Definition jumps to its target instead of doing nothing.
+- On Windows, a phone whose Remote Companion pairing was revoked reliably shows the pairing screen instead of sometimes losing the connection without notice.
+- On Windows, terminals open in the project folder and tasks use the selected shell, including Command Prompt and PowerShell. Without a selection they use Command Prompt, also when CresoEdit was started from Git Bash.
+- On Windows, CresoEdit finds `gh.exe` on PATH and Git gutter marks ignore differences between LF and CRLF line endings.
+- Confirming **Install** for an agent CLI no longer crashes CresoEdit.
+- Claude Code chats no longer ask before CresoEdit's own read-only tools (such as `list_active_agents` or `get_editor_state`), and when an agent asks for several tools at once, each prompt is shown in turn instead of later ones hiding earlier ones, which left those tool calls stuck at "Queued".
+- On Windows, agent settings saved by two windows at once no longer fail with "Access is denied", and a window reading them at that moment no longer resets your agent profiles to the defaults.
+- On Windows, closing or disabling a native extension also ends the helper processes it started.
+- On Windows, native extensions get the system and temporary folders, so they can create temporary files and use the network.
+- A video that stayed paused for more than two seconds after opening now plays with sound instead of silently.
+- On Windows, the status bar shows file paths as `C:\…` instead of `\\?\C:\…`.
+- The Remote Companion server answers a closing browser's WebSocket close instead of dropping the connection.
+- On Windows, a chat's changed files show paths relative to the project with their line counts, also for files in subfolders, and open the right Git diff.
+- On Windows, saving a file that has other hard links, or restoring it from **Local History**, updates the file in place, so every link shows the new content instead of keeping the old one.
+- On Windows, saving a read-only file after confirming the overwrite works instead of failing with "Access is denied", and the file stays read-only.
+- On Windows, when another program blocks file replacement, CresoEdit reports the lock and keeps unsaved changes in the tab. A save that your permissions do not allow reports "Access is denied" instead of a lock. Save errors show paths as `C:\…` instead of `\\?\C:\…`.
+- On Windows, signing in to agent accounts and updating agent CLIs work without a Unix shell, and **Install** works for Codex, Antigravity, and Grok Build. For the other agent CLIs it says that they have to be installed outside CresoEdit.
+- On Windows, **Open in External Terminal** opens Windows Terminal, or PowerShell when it is not installed.
+- On Windows, Creso Pilot's checks gate also starts tools by their short name when they are batch files, such as `npm` or `gradlew`.
+- Closing an SSH project no longer hangs on macOS and Linux when a password prompt helper connected but never asked.
+- On Windows, deleting a link to a folder in the Explorer (such as the ones pnpm creates in `node_modules`) removes the link instead of failing, and links can be copied and restored with Undo.
+- On Windows, **Save As** onto another hard link of the same image or video no longer risks emptying the file.
+- On Windows, cancelling a formatter install also ends the programs the installer started.
+- On Windows, `~/` links in chats, short `~/…` project paths, and the saved GitHub Stars counts work without a `HOME` variable.
+- On Windows, **Open with CresoEdit** in the root of a drive and `cresoedit "C:\my folder\"` open that folder.
+- On Windows, a shell that cannot start names its path and the system's reason instead of showing raw process details.
 - Remote Companion: swipe a chat in the list to the left to archive it, like a mail on your phone. A short swipe shows the **Archive** button, a long one archives at once, and a tap on the message undoes it.
 - See your usage limits on the phone: an open chat in the Remote Companion shows how much of the account's limits is used and when they reset, and the new **Usage** button lists all your agent accounts with a **Refresh** button.
 - Extension commands can do much more: they can read and change the whole file in one undo step, know the cursor and the open project, and open files at a line. The trust dialog lists which commands may do that, and an update that wants more asks again.

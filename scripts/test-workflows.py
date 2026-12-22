@@ -325,12 +325,37 @@ class ReleaseGateTests(unittest.TestCase):
                 "publish-feed": {"contents": "write"},
                 "readme-links": {"contents": "write"},
                 "announce": {"discussions": "write"},
+                "publish-sdk": {"contents": "read", "id-token": "write"},
             },
         )
         # The tap is written with its own deploy key, never with this repository's token.
         cask = job_block((WORKFLOWS / "release.yml").read_text(), "homebrew-cask")
         self.assertIn("ssh-key: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}", cask)
         self.assertNotIn("permissions:", cask)
+
+
+class SdkReleaseTests(unittest.TestCase):
+    """The SDK reaches crates.io only through Trusted Publishing and the maintainer's approval."""
+
+    def test_publishing_waits_for_approval_and_uses_no_stored_token(self):
+        release = (WORKFLOWS / "release.yml").read_text()
+        publish = job_block(release, "publish-sdk")
+        self.assertIn("environment: crates-io", publish)
+        self.assertIn("needs: sdk-version", publish)
+        self.assertIn("if: ${{ needs.sdk-version.outputs.publish == 'true' }}", publish)
+        self.assertIn("uses: rust-lang/crates-io-auth-action@", publish)
+        self.assertIn("CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}", publish)
+        self.assertNotIn("secrets.", publish)
+        self.assertIn("sdk-release.py state", job_block(release, "sdk-version"))
+        self.assertNotIn("needs:", job_block(release, "sdk-version"))
+
+    def test_a_changed_sdk_needs_a_new_version_before_the_release(self):
+        draft = job_block(APP_RELEASE.read_text(), "draft")
+        self.assertIn("python3 -I scripts/sdk-release.py check-release", draft)
+        self.assertLess(draft.index("check-release"), draft.index("Create or update the draft"))
+
+    def test_ci_runs_the_semver_check(self):
+        self.assertIn("python3 -I scripts/sdk-release.py semver", job_block(CI.read_text(), "sdk-semver"))
 
 
 class AppReleaseTests(unittest.TestCase):

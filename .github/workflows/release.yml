@@ -1,8 +1,8 @@
 name: Published Release
 
 # Everything that follows a published stable release: the Sparkle feed, the website build, the
-# README download links, the Homebrew cask, and the announcement in Discussions. Each job skips
-# what is already done, so a rerun is safe.
+# README download links, the Homebrew cask, the announcement in Discussions, and the extension SDK
+# on crates.io. Each job skips what is already done, so a rerun is safe.
 
 on:
   release:
@@ -137,6 +137,59 @@ jobs:
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
             commit -am "cresoedit ${RELEASE_TAG#v}"
           git push origin HEAD
+
+  # The extension SDK has its own version; it is uploaded only when that version is new. The upload
+  # waits for the maintainer's approval in the `crates-io` environment, because a version on
+  # crates.io can be yanked but never replaced. A failed upload blocks nothing else.
+  sdk-version:
+    if: ${{ !github.event.release.prerelease && startsWith(github.event.release.tag_name, 'v') }}
+    runs-on: ubuntu-latest
+    outputs:
+      publish: ${{ steps.state.outputs.publish }}
+      version: ${{ steps.state.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check whether the SDK version is on crates.io
+        id: state
+        run: |
+          if [ ! -f scripts/sdk-release.py ]; then
+            echo "This tag predates the extension SDK on crates.io."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          python3 -I scripts/sdk-release.py state >> "$GITHUB_OUTPUT"
+
+  # crates.io Trusted Publishing: the job exchanges its GitHub OIDC token for a publish token that
+  # expires after 30 minutes. There is no crates.io token in the repository secrets.
+  publish-sdk:
+    needs: sdk-version
+    if: ${{ needs.sdk-version.outputs.publish == 'true' }}
+    runs-on: ubuntu-latest
+    environment: crates-io
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # "Re-run failed jobs" reuses the old answer of sdk-version, so ask crates.io again.
+      - name: Check again whether the SDK version is on crates.io
+        id: state
+        run: python3 -I scripts/sdk-release.py state >> "$GITHUB_OUTPUT"
+      - name: Install Rust tooling
+        if: steps.state.outputs.publish == 'true'
+        run: rustup toolchain install --no-self-update
+      - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+        if: steps.state.outputs.publish == 'true'
+        id: auth
+      - name: Publish creso-extension-api ${{ needs.sdk-version.outputs.version }}
+        if: steps.state.outputs.publish == 'true'
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        run: cargo publish --locked -p creso-extension-api
 
   announce:
     needs: extensions-released

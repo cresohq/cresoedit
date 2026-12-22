@@ -15,7 +15,8 @@ permissions:
   contents: read
 
 env:
-  # The CresoEdit version whose packager is used; keep it at the tag of `creso-extension-api`.
+  # The CresoEdit release whose packager builds the ZIPs: the release of your `creso-extension-api`
+  # version or a newer one (see "Which SDK version" in the CresoEdit extension guide).
   CRESOEDIT_REF: v3.8.0
 
 jobs:

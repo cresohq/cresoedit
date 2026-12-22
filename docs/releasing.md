@@ -72,6 +72,30 @@ Its separate LaunchAgent runs from `~/actions-runner-cresoedit`. macOS pull-requ
 checks run on GitHub-hosted `macos-15`. Keep fork-run approval set to
 `all_external_contributors` in `cresohq/cresoedit` as well.
 
+## Publish the extension SDK
+
+The extension SDK, [`creso-extension-api`](../crates/creso-extension-api), is published on crates.io under its own [semver](https://semver.org) version (`version` in its `Cargo.toml`), independent of the app. It is never published automatically: the upload waits for the maintainer's approval, because a version on crates.io can be yanked but never deleted or replaced.
+
+**Before a release.** When the SDK changed since its last version on crates.io, raise its `version` in the release commit: a patch for fixes, a minor version for additions that keep existing code compiling, and a major version for a raised protocol version or any breaking change of its Rust API. A protocol addition can still be a breaking Rust change, for example a new field of a struct without `#[non_exhaustive]`; `cargo-semver-checks` decides. The checks help:
+
+- The CI job `sdk-semver` runs `cargo-semver-checks` (a pinned version) against the newest version on crates.io whenever a pull request or push changes the SDK, and fails when a breaking change comes without a major version. Locally: `cargo install --locked cargo-semver-checks`, then `python3 -I scripts/sdk-release.py semver`.
+- The **App Release** workflow runs `python3 -I scripts/sdk-release.py check-release` before it creates the draft. It packages the SDK and fails when its version is already on crates.io with other sources. When crates.io cannot be reached, it warns instead of blocking the release; run it again by hand before you publish the draft. Ordinary pull requests are not blocked by it, and tags made before this check skip it.
+- `./scripts/check.sh` packages and builds the SDK on its own (`cargo package --locked -p creso-extension-api`, also through `python3 -I scripts/sdk-release.py package`), so a file missing from its `include` list fails early.
+
+**The regular step.** After the release is published, the **Published Release** workflow checks whether the SDK version is on crates.io (`sdk-version`). When it is new, the `publish-sdk` job waits in the `crates-io` environment: open the run, check the version, and click **Approve and deploy**. It then runs `cargo publish` with a token from crates.io Trusted Publishing that expires after 30 minutes; the repository has no crates.io secret. When the version is already on crates.io, nothing happens and nothing asks for approval. **Re-run failed jobs** reuses the earlier answer of `sdk-version` and asks for approval again, but `publish-sdk` checks crates.io once more and skips the upload when the version arrived in the meantime. A failed upload blocks nothing else of the release: fix the cause and rerun the job.
+
+**One-time setup** (needs the maintainer's crates.io account; Trusted Publishing can only be added to a crate that exists):
+
+1. Log in on [crates.io](https://crates.io) with GitHub, verify your email address, and create an API token with the `publish-new` scope that expires soon.
+2. On a clean checkout of the first release tag that contains the SDK version: `cargo publish --locked -p creso-extension-api` with `CARGO_REGISTRY_TOKEN` set to that token. Then revoke the token.
+3. On the crate's page: **Settings → Trusted Publishing → Add**, GitHub, owner `cresohq`, repository `cresoedit`, workflow filename `release.yml`, environment `crates-io`.
+4. In `cresohq/cresoedit`: **Settings → Environments → New environment** `crates-io`, with **Required reviewers** set to the maintainer and **Deployment branches and tags** limited to tags `v*`.
+5. Move the template and the docs to the crates.io version: `python3 -I scripts/sdk-release.py switch-template`, then `python3 -I scripts/check-extension-template.py`, and commit. Until then they depend on the SDK through the release tag, so the documented path never names a version that is not on crates.io. Git dependencies on a release tag keep working after the switch.
+
+After the switch, each new SDK version gets a row in the table under "Which SDK version" in `docs/extension-api.md` with the CresoEdit release that published it, because the template still takes the packager (`package-addon.py`) from a release tag. Raise the version requirement in the template's `Cargo.toml` and in `docs/extension-api.md` when the template uses something new; `scripts/check-extension-template.py` checks that both name the same requirement and that the checkout satisfies it.
+
+**A broken version.** Yank it so new projects do not pick it (`cargo yank --version X.Y.Z creso-extension-api`, with a token of the maintainer's account), then publish a fixed version with the next patch number. Yanked versions stay downloadable for projects whose `Cargo.lock` names them; `cargo yank --undo` reverses it. A version can never be uploaded again with other contents.
+
 ## Clean up merged branches
 
 List the branches whose work is already in `main`, including squash-merged ones (the branch tip is the head of a merged pull request), then delete them:
@@ -89,7 +113,7 @@ Read every entry under **Unreleased** in the changelog and check that `docs/user
 
 ## Release
 
-Commit the workspace version bump, lockfile, and versioned changelog entry on `main`. Rename **Unreleased** to the version and open it with a `### Highlights` section: 3–5 short bullets on what users will notice most, above the detailed entries (an optional `### Note from the maintainer` may come first). When entries in the release thank outside reporters or contributors (`Thanks @<login> …`), end the Highlights with one more bullet that names them all, for example `- Thanks to @a, @b, and @c for reports and contributions!`; it does not count toward the 3–5 and goes into the release notes and the announcement with the other Highlights. The GitHub release notes are this section, and the release workflow refuses a version without Highlights (`scripts/release-notes.sh`). In the same commit, move the SDK tag of the extension template to the new version (`tag` in `crates/creso-extension-api/template/Cargo.toml`, `CRESOEDIT_REF` in its release workflow, and the tag in its README and in `docs/extension-api.md`; `scripts/check-extension-template.py` fails when they differ), and remove the **After vX.Y.Z** marks in `docs/extension-api.md` for features the release contains. Run the checks, then tag and push the release commit:
+Commit the workspace version bump, lockfile, and versioned changelog entry on `main`. Rename **Unreleased** to the version and open it with a `### Highlights` section: 3–5 short bullets on what users will notice most, above the detailed entries (an optional `### Note from the maintainer` may come first). When entries in the release thank outside reporters or contributors (`Thanks @<login> …`), end the Highlights with one more bullet that names them all, for example `- Thanks to @a, @b, and @c for reports and contributions!`; it does not count toward the 3–5 and goes into the release notes and the announcement with the other Highlights. The GitHub release notes are this section, and the release workflow refuses a version without Highlights (`scripts/release-notes.sh`). In the same commit, move the SDK tag of the extension template to the new version (`tag` in `crates/creso-extension-api/template/Cargo.toml`, `CRESOEDIT_REF` in its release workflow, and the tag in its README and in `docs/extension-api.md`; `scripts/check-extension-template.py` fails when they differ), and remove the **After vX.Y.Z** marks in `docs/extension-api.md` for features the release contains. When the extension SDK changed since its last version on crates.io, raise its version as described in [Publish the extension SDK](#publish-the-extension-sdk). Run the checks, then tag and push the release commit:
 
 ```bash
 tag=v1.2.0
@@ -211,6 +235,7 @@ Publishing a stable release starts the **Published Release** workflow (`.github/
 | `rebuild-website` | Starts the website build (see [Update the website](#update-the-website)). |
 | `readme-links` | Points the README download links at the new version and commits to `main` ([Update the README download links](#update-the-readme-download-links)). |
 | `homebrew-cask` | Sets `version` and `sha256` of the [CresoEdit cask](https://github.com/cresohq/homebrew-tap/blob/main/Casks/cresoedit.rb) and pushes to the tap ([Update the Homebrew cask](#update-the-homebrew-cask)). |
+| `sdk-version`, `publish-sdk` | Publishes the extension SDK on crates.io when its version is new, after your approval ([Publish the extension SDK](#publish-the-extension-sdk)). |
 | `announce` | Posts `CresoEdit vX.Y.Z` in [Announcements](https://github.com/cresohq/cresoedit/discussions/categories/announcements) ([Announce the release](#announce-the-release)). |
 
 Check that the run is green. A failed job can be rerun from the Actions tab, or its step done by hand as described below. The text these jobs write comes from `scripts/release-followups.py`, tested by `scripts/test-release-followups.py`.

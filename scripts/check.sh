@@ -149,6 +149,10 @@ lint_sources() {
     python3 -I scripts/test-extension-template.py
     python3 -I scripts/check-extension-template.py
 
+    echo "==> Checking the extension SDK's crates.io metadata"
+    python3 -I scripts/test-sdk-release.py
+    python3 -I scripts/sdk-release.py check
+
     echo "==> Checking GitHub workflow permissions and runners"
     python3 -I scripts/test-workflows.py
 
@@ -187,8 +191,15 @@ lint_sources() {
     cargo fmt --all -- --check
 }
 
+# The SDK is published on crates.io: it must package and build on its own, outside the workspace.
+check_sdk_package() {
+    echo "==> Packaging the extension SDK on its own"
+    python3 -I scripts/sdk-release.py package
+}
+
 lint() {
     lint_sources
+    check_sdk_package
 
     echo "==> Running Clippy"
     cargo clippy --locked --workspace --all-targets -- -D warnings
@@ -281,6 +292,9 @@ quick() {
             done
         fi
         DOCTEST_ARGS="${doctest_args}" run_rust_tests "${package_args[@]}"
+    fi
+    if [ "${SDK}" = "1" ]; then
+        check_sdk_package
     fi
     if [ "${PERF}" = "1" ]; then
         ./scripts/perf-check.sh
