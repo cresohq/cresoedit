@@ -12,11 +12,6 @@ use crate::CommandSpec;
 const LOAD_TOLERANT_WAIT: Duration = Duration::from_secs(30);
 
 #[test]
-fn resolve_shell_returns_non_empty_path() {
-    assert_ne!(resolve_shell().trim(), "");
-}
-
-#[test]
 fn live_pty_session_smoke_test() -> Result<(), Box<dyn std::error::Error>> {
     let temp_dir = std::env::temp_dir();
     let session = match TerminalSession::spawn(Some(&temp_dir), 24, 80) {
@@ -493,7 +488,7 @@ fn shell_sees_extra_environment_variables() -> Result<(), Box<dyn std::error::Er
         Err(err) => return Err(Box::new(err)),
     };
     #[cfg(windows)]
-    session.write_str("echo probe=%CRESO_ENV_PROBE%\r")?;
+    session.write_str("echo probe=$env:CRESO_ENV_PROBE\r")?;
     #[cfg(unix)]
     session.write_str("printf 'probe=%s\\n' \"$CRESO_ENV_PROBE\"\r")?;
     let deadline = Instant::now() + LOAD_TOLERANT_WAIT;

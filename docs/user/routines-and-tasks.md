@@ -56,8 +56,8 @@ The integrated terminal (`⌘Y`, `Ctrl+J` on Linux) has tabs, find (`⌘F`, `Ctr
 
 ### Windows terminals and tasks
 
-Press Ctrl+J for the terminal or Ctrl+Alt+R for the task picker. Under **Settings → Terminal → Shell**, choose the executable for Command Prompt (CMD) or PowerShell. The selection applies to new terminals and task launches. Leave it empty to keep the default (COMSPEC, otherwise cmd.exe; a SHELL variable set by Git Bash is ignored). Existing tabs keep their shell.
+Press Ctrl+J for the terminal or Ctrl+Alt+R for the task picker. Under **Settings → Terminal → Shell**, choose the executable for Command Prompt (CMD) or PowerShell. The selection applies to new terminals and task launches. Leave it empty to keep the default: terminals start PowerShell (PowerShell 7 if it is installed under Program Files, otherwise the Windows PowerShell that comes with Windows), and tasks run in Command Prompt, so commands joined with `&&` work. A SHELL variable set by Git Bash is ignored. Existing tabs keep their shell.
 
 If the selected shell cannot start, the terminal shows its path and the reason (for example, that the file was not found). While the terminal has focus, Ctrl+C stops the running program and keeps the shell, and Ctrl+W goes to the shell instead of closing an editor tab. Closing a terminal tab also ends the programs started in it.
 
-Write task commands in the selected shell’s syntax. For example, use `echo %PORT%` in CMD or `Write-Output $env:PORT` in PowerShell. A task’s working directory is relative to the project root. For a network share, use PowerShell or a mapped drive. CMD cannot use a UNC working directory.
+Write task commands in the selected shell’s syntax (CMD without a selection). For example, use `echo %PORT%` in CMD or `Write-Output $env:PORT` in PowerShell. A task’s working directory is relative to the project root. For a network share, use PowerShell or a mapped drive. CMD cannot use a UNC working directory.
