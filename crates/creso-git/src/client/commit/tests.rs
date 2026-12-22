@@ -5,7 +5,7 @@ use std::process::Command;
 
 use tempfile::tempdir;
 
-use super::global_identity_with_file;
+use super::{global_identity_with_file, without_conflict_list};
 use crate::GitError;
 use crate::client::GitRepo;
 use crate::client::test_support::commit;
@@ -112,4 +112,33 @@ fn missing_keys_yield_empty_identity() -> Result<(), Box<dyn Error>> {
     assert_eq!(identity.email, "");
     assert!(!identity.is_complete());
     Ok(())
+}
+
+#[test]
+fn only_the_conflict_list_at_the_end_is_cut() {
+    let cut = |message: &str| {
+        without_conflict_list(message.as_bytes())
+            .map(|text| String::from_utf8_lossy(text).into_owned())
+    };
+    for (message, expected) in [
+        (
+            "Merge\n\n# Conflicts:\n#\ta b.txt\n#\tc.txt\n",
+            Some("Merge"),
+        ),
+        ("Merge\n\n; Conflicts:\n;\ta.txt\n", Some("Merge")),
+        ("#1\n\n# note\n\n# Conflicts:\n#\ta\n", Some("#1\n\n# note")),
+        (
+            "Merge\n\n# ------------------------ >8 ------------------------\n\
+             # Do not modify or remove the line above.\n#\n# Conflicts:\n#\ta\n",
+            Some("Merge"),
+        ),
+        ("# Conflicts:\n#\ta\n", Some("")),
+        ("Merge\n", None),
+        ("Merge\n\n# Conflicts:\n", None),
+        ("Merge\n\n# Conflicts:\n#\ta\n\nSigned-off-by: x\n", None),
+        ("#\ta\n", None),
+        ("", None),
+    ] {
+        assert_eq!(cut(message).as_deref(), expected, "{message:?}");
+    }
 }

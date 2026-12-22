@@ -29,20 +29,23 @@ impl GitRepo {
         super::git_output(command).is_ok_and(|out| out.status.success())
     }
 
-    /// Returns `true` when a path under `.git` (via `rev-parse --git-path`) exists.
+    /// Returns `true` when a path under `.git` (see [`GitRepo::git_dir_path`]) exists.
     fn git_path_exists(&self, name: &str) -> bool {
-        let Ok(stdout) = self.run_git(&["rev-parse", "--git-path", name]) else {
-            return false;
-        };
+        self.git_dir_path(name)
+            .is_some_and(|path| super::remote::exists(&path))
+    }
+
+    /// The path of a file under `.git` (via `rev-parse --git-path`), on the repository's host.
+    pub(super) fn git_dir_path(&self, name: &str) -> Option<PathBuf> {
+        let stdout = self.run_git(&["rev-parse", "--git-path", name]).ok()?;
         let rel = String::from_utf8_lossy(&stdout).trim().to_owned();
         if rel.is_empty() {
-            return false;
+            return None;
         }
-        let path = match creso_ssh::host_of(&self.root) {
+        Some(match creso_ssh::host_of(&self.root) {
             Some(host) if rel.starts_with('/') => creso_ssh::encode(host, &rel),
             _ if Path::new(&rel).is_absolute() => PathBuf::from(rel),
             _ => self.root.join(rel),
-        };
-        super::remote::exists(&path)
+        })
     }
 }

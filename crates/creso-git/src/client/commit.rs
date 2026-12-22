@@ -2,6 +2,8 @@ use super::GitRepo;
 use crate::parser::parse_log_graph;
 use crate::{CommitNode, CommitOptions, GitError, GitErrorCode, GitIdentity};
 
+const SCISSORS: &[u8] = b"------------------------ >8 ------------------------";
+
 impl GitRepo {
     /// Creates a commit with VS Code / Cursor-compatible [`CommitOptions`].
     ///
@@ -42,13 +44,27 @@ impl GitRepo {
         Ok(String::from_utf8_lossy(&stdout).trim().to_owned())
     }
 
-    /// Finishes an in-progress merge with the default merge commit message (`git commit --no-edit`).
+    /// Finishes an in-progress merge with the default merge commit message.
+    ///
+    /// Git adds the conflicted files to that message as comments and only strips them for a
+    /// message edited in an editor. They are left out here; other lines starting with `#` (an
+    /// issue number, for example) stay.
     ///
     /// # Errors
     ///
     /// Returns [`GitError`] if committing the merge fails.
     pub fn continue_merge(&self) -> Result<String, GitError> {
-        let stdout = self.run_git(&["commit", "--no-edit"])?;
+        let prepared = self
+            .git_dir_path("MERGE_MSG")
+            .and_then(|path| super::remote::read_file(&path).ok())
+            .unwrap_or_default();
+        let stdout = match without_conflict_list(&prepared) {
+            Some(message) => {
+                let args = ["commit", "--cleanup=whitespace", "-F", "-"];
+                self.retry_on_lock(&args, || self.run_git_stdin(&args, message))?
+            }
+            None => self.run_git(&["commit", "--no-edit"])?,
+        };
         Ok(String::from_utf8_lossy(&stdout).trim().to_owned())
     }
 
@@ -206,6 +222,51 @@ impl GitRepo {
         };
         Ok(String::from_utf8_lossy(&stdout).trim().to_owned())
     }
+}
+
+/// The merge message before the list of conflicted files Git appended to it, or `None` when it
+/// has no such list.
+///
+/// The list ends the message: `# Conflicts:` and one `#\t<path>` line per file, with
+/// `core.commentChar` in place of `#`.
+fn without_conflict_list(message: &[u8]) -> Option<&[u8]> {
+    let mut rest = message.trim_ascii_end();
+    let mut comment: Option<&[u8]> = None;
+    loop {
+        let start = rest
+            .iter()
+            .rposition(|&byte| byte == b'\n')
+            .map_or(0, |newline| newline + 1);
+        let (before, line) = rest.split_at_checked(start)?;
+        if let Some(prefix) = comment
+            && line.strip_prefix(prefix) == Some(b" Conflicts:")
+        {
+            return Some(before_scissors(before, prefix).trim_ascii_end());
+        }
+        let prefix = line.split(|&byte| byte == b'\t').next()?;
+        let is_path = prefix.len() < line.len() && !prefix.is_empty();
+        if !is_path || comment.is_some_and(|known| known != prefix) {
+            return None;
+        }
+        comment = Some(prefix);
+        rest = before.strip_suffix(b"\n")?;
+    }
+}
+
+/// The part of `message` before the scissors line, which `commit.cleanup = scissors` puts above
+/// the list of conflicted files.
+fn before_scissors<'a>(message: &'a [u8], comment: &[u8]) -> &'a [u8] {
+    let mut end = 0;
+    for line in message.split_inclusive(|&byte| byte == b'\n') {
+        if line
+            .strip_prefix(comment)
+            .is_some_and(|rest| rest.trim_ascii() == SCISSORS)
+        {
+            return message.get(..end).unwrap_or(message);
+        }
+        end += line.len();
+    }
+    message
 }
 
 /// Reads `user.name` and `user.email` using `git config --get`, optionally scoped to a specific

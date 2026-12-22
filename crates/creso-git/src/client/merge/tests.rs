@@ -17,6 +17,11 @@ fn git(dir: &Path, args: &[&str]) -> Result<bool, Box<dyn Error>> {
 /// A merge of `side` into `main` that stopped with three conflicts: `both.txt` changed on both
 /// sides, `we-deleted.txt` deleted here, and `they-deleted.txt` deleted there.
 fn conflicted_merge() -> Result<(TempDir, GitRepo), Box<dyn Error>> {
+    conflicted_merge_with(&[])
+}
+
+/// [`conflicted_merge`] with extra arguments for `git merge`.
+fn conflicted_merge_with(args: &[&str]) -> Result<(TempDir, GitRepo), Box<dyn Error>> {
     let temp = tempdir()?;
     let root = temp.path();
     git(root, &["init", "-b", "main"])?;
@@ -44,7 +49,7 @@ fn conflicted_merge() -> Result<(TempDir, GitRepo), Box<dyn Error>> {
     repo.stage_all()?;
     commit(&repo, "main")?;
 
-    if git(root, &["merge", "side"])? {
+    if git(root, &[&["merge", "side"], args].concat())? {
         return Err("expected merge conflicts".into());
     }
     assert_eq!(repo.status()?.conflicted.len(), 3);
@@ -88,6 +93,30 @@ fn a_file_without_a_conflict_is_never_removed() -> Result<(), Box<dyn Error>> {
     // A second click on a list that was not refreshed yet.
     repo.checkout_theirs("both.txt")?;
     assert_eq!(contents(temp.path())[0].as_deref(), Some("ours\n"));
+    Ok(())
+}
+
+#[test]
+fn continued_merge_leaves_git_comments_out_of_the_message() -> Result<(), Box<dyn Error>> {
+    let (_temp, repo) = conflicted_merge()?;
+    for path in FILES {
+        repo.checkout_ours(path)?;
+    }
+    repo.continue_merge()?;
+    assert_eq!(repo.head_commit_message()?, "Merge branch 'side'");
+    Ok(())
+}
+
+#[test]
+fn continued_merge_keeps_message_lines_that_start_like_comments() -> Result<(), Box<dyn Error>> {
+    let (temp, repo) = conflicted_merge_with(&["-m", "#42 Merge the parser"])?;
+    for path in FILES {
+        repo.checkout_ours(path)?;
+    }
+    repo.continue_merge()?;
+    assert_eq!(repo.head_commit_message()?, "#42 Merge the parser");
+    // Still a merge of both sides.
+    assert!(git(temp.path(), &["rev-parse", "--verify", "HEAD^2"])?);
     Ok(())
 }
 

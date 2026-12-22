@@ -15,6 +15,7 @@ announcement start with these bullets.
 
 ### Fixes
 - **Use Ours** and **Use Theirs** now also work when one side deleted the file: the file is removed or kept as chosen. Before, Git's error "does not have our version" appeared and the conflict stayed, also for the other selected files.
+- **Continue Merge** no longer leaves Git's "# Conflicts:" list in the message of the merge commit.
 
 ## 4.0.0
 
