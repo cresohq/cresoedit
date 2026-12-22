@@ -42,6 +42,7 @@ Results from the VM. "Not verified" items need real hardware or accounts and sta
 | Area | Result | Issue |
 | --- | --- | --- |
 | Full `check.sh` (fmt, Clippy, tests, rustdoc, render counts, cargo-deny), two jobs | Passed on 2026-12-21 in the VM: 4,204 Rust tests passed, 0 failed, 85 ignored; render counts within the Windows baseline | #562 |
+| `windows` CI job (GitHub's Windows runner) on `6fbe771d`: fmt, Clippy, tests, rustdoc, render counts | Passed on 2026-12-22: 4,409 Rust tests passed, 87 skipped; 74 render scenarios within the Windows baseline. The macOS and Linux jobs passed on the same commit | #562 |
 | Portable ZIP: metadata, icons, notices, DLL imports, checksum | Verified | #557, #560 |
 | Setup: install, upgrade, opt-ins, data kept, user files kept, downgrade refused, held file and running program stop it, rollback, uninstall, self-removal | Verified with the real setup program in a sandbox folder (`--sandbox`) | #560 |
 | Setup integration in a sandbox with a debug package (path with a space and non-ASCII letters): the recorded Explorer commands for a folder, a file, and a folder background, and `cresoedit` from the recorded `PATH` entry, each hand their path to the running instance; uninstall refuses while the app runs, then removes the install, the Explorer entries, the `PATH` value, and the Start menu link, and keeps the profile | Verified with a disposable profile | #560 |
@@ -108,3 +109,5 @@ A second review, done on macOS before the merge into `main`, looked for Unix ass
 | The SSH prompt server on macOS and Linux waited forever for a silent client when a project closed | The client is dropped after 5 seconds, as on Windows |
 | A save failed now and then ("in use by another program") when a virus scanner still held the file; seen as two extra redraws in one render scenario on GitHub's Windows runner | Saves, chats, Local History, extensions, agent installs, and the update download try again for a moment (`a_file_held_only_for_a_moment_is_saved`, `a_folder_with_a_file_open_for_a_moment_is_renamed`) |
 | Language tool messages were spaced by the real clock but sent by the executor's timer, so a render count depended on machine load on every system (#602) | Both use the executor's clock |
+| Repeated refresh requests of an extension view were merged only once the host's input had ended | Merged when they are queued |
+| Removing extension views stopped the sessions before the loop that listens to them, which failed a render scenario now and then on every system | The loop stops first |
