@@ -12,6 +12,7 @@
 //! a new render with [`crate::session::Notifier::refresh`]. The host only renders visible views
 //! and at most every [`MIN_REFRESH_MS`] milliseconds per view.
 
+mod build;
 pub mod panel;
 
 use serde::{Deserialize, Serialize};
@@ -51,6 +52,7 @@ pub mod method {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum Topic {
     /// [`Event::Project`].
     Project,
@@ -64,8 +66,10 @@ pub enum Topic {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "type", rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum Event {
     /// A view was shown or hidden. Always delivered.
+    #[non_exhaustive]
     Visibility {
         /// Manifest id of the view.
         view: String,
@@ -73,6 +77,7 @@ pub enum Event {
         visible: bool,
     },
     /// The window's project changed. Sent once when the first view becomes visible.
+    #[non_exhaustive]
     Project {
         /// Root folder, local path or `ssh://host/path`; `None` without a project.
         root: Option<String>,
@@ -81,6 +86,7 @@ pub enum Event {
         remote: bool,
     },
     /// The focused file changed. Sent once when the first view becomes visible.
+    #[non_exhaustive]
     ActiveFile {
         /// Path of the file; `None` when no file editor has focus.
         path: Option<String>,
@@ -88,6 +94,7 @@ pub enum Event {
         language: Option<String>,
     },
     /// A file was saved.
+    #[non_exhaustive]
     Saved {
         /// Path of the file.
         path: String,
@@ -109,6 +116,7 @@ impl Event {
 /// Parameters of [`method::EVENTS`].
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[non_exhaustive]
 pub struct EventBatch {
     /// Events in the order they happened.
     pub events: Vec<Event>,
@@ -120,6 +128,7 @@ pub struct EventBatch {
 /// Parameters of [`method::RENDER`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[non_exhaustive]
 pub struct RenderParams {
     /// Manifest id of the view.
     pub view: String,
@@ -128,6 +137,7 @@ pub struct RenderParams {
 /// Parameters of [`method::ACTIVATE`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[non_exhaustive]
 pub struct ActivateParams {
     /// Manifest id of the view.
     pub view: String,
@@ -140,6 +150,7 @@ pub struct ActivateParams {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "type", rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum ViewModel {
     /// A status bar item.
     Status {
@@ -166,6 +177,7 @@ pub enum ViewModel {
 /// One tree row.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[non_exhaustive]
 pub struct TreeItem {
     /// Stable id, unique within the model; sent back on click.
     pub id: String,
@@ -185,6 +197,7 @@ pub struct TreeItem {
 /// Answer to [`method::ACTIVATE`].
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[non_exhaustive]
 pub struct Activation {
     /// Short message shown in the status bar.
     #[serde(default)]
@@ -207,6 +220,7 @@ pub const MAX_ACTION_INPUT: usize = 1024;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "type", rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum HostAction {
     /// Open a file of the project in an editor tab. `path` is absolute or relative to the
     /// project folder and must stay inside it.

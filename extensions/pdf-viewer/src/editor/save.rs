@@ -100,10 +100,6 @@ impl PdfEditor {
         replace(temporary, &destination, permissions).map_err(|error| failed(&error))?;
         self.path = target;
         self.edits.mark_saved();
-        Ok(Effect {
-            layout: Some(self.layout()),
-            dirty: Some(false),
-            ..Effect::default()
-        })
+        Ok(Effect::new().with_layout(self.layout()).with_dirty(false))
     }
 }

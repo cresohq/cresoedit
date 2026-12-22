@@ -267,10 +267,7 @@ impl AgentPanelView {
                         AgentRegistry::target_status(
                             &ws.bound_agent_cwd(cx),
                             id,
-                            Status {
-                                state: Phase::Ended,
-                                message: String::new(),
-                            },
+                            Status::new(Phase::Ended, String::new()),
                             cx,
                         );
                     })),

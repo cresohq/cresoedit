@@ -176,7 +176,10 @@ impl DocumentDecorations {
                 }
                 continue;
             }
-            let stored = self.store(set, text);
+            let Some(stored) = self.store(set, text) else {
+                tracing::warn!("ignored a decoration set of an unsupported kind");
+                continue;
+            };
             match position.and_then(|position| sets.get_mut(position)) {
                 Some(slot) => *slot = stored,
                 None => sets.push(stored),
@@ -195,7 +198,8 @@ impl DocumentDecorations {
         true
     }
 
-    fn store(&mut self, set: DecorationSet, text: &Rope) -> StoredSet {
+    /// The set as stored, or `None` for a kind this host does not know.
+    fn store(&mut self, set: DecorationSet, text: &Rope) -> Option<StoredSet> {
         let title = set.display_title().to_owned();
         let mut serial = || {
             self.next_serial = self.next_serial.wrapping_add(1);
@@ -260,6 +264,7 @@ impl DocumentDecorations {
                     })
                     .collect(),
             ),
+            _ => return None,
         };
         // Stable: hints at one offset keep the extension's order.
         items.sort_by_key(|item| item.range.start);
@@ -272,7 +277,7 @@ impl DocumentDecorations {
             max_ends: Vec::new(),
         };
         stored.reindex();
-        stored
+        Some(stored)
     }
 
     /// Removes the set `id`. Returns whether it existed.
@@ -368,6 +373,7 @@ pub fn check_decorations(sets: &[DecorationSet], text: &Rope) -> Result<(), &'st
                 .iter()
                 .all(|item| boundary(item.range.start) && boundary(item.range.end)),
             DecorationItems::InlineHint(items) => items.iter().all(|item| boundary(item.offset)),
+            _ => return Err("unsupported decoration kind"),
         };
         if !fits {
             return Err("decoration outside the text or splitting a character");

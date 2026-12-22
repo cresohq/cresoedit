@@ -120,10 +120,7 @@ impl ImageDoc {
         }
         let in_place = same_file(&target, &self.path);
         if in_place && !self.is_dirty() {
-            return Ok(Effect {
-                dirty: Some(false),
-                ..Effect::default()
-            });
+            return Ok(Effect::new().with_dirty(false));
         }
         let edits = self.history.applied();
         let bytes = raster::encode(
@@ -156,18 +153,15 @@ impl ImageDoc {
         self.path = target;
         self.file_bytes = written;
         self.history.mark_saved();
-        Ok(Effect {
-            layout: Some(self.layout()),
-            dirty: Some(false),
-            message: resized.then(|| {
-                format!(
-                    "Saved image · {} → {}",
-                    byte_size(before),
-                    byte_size(written)
-                )
-            }),
-            ..Effect::default()
-        })
+        let mut effect = Effect::new().with_layout(self.layout()).with_dirty(false);
+        effect.message = resized.then(|| {
+            format!(
+                "Saved image · {} → {}",
+                byte_size(before),
+                byte_size(written)
+            )
+        });
+        Ok(effect)
     }
 }
 

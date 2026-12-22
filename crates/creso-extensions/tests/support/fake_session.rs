@@ -25,7 +25,7 @@ use creso_extension_api::session::{
     self, Context, ExtensionMessage, Handle, HostMessage, Incoming, MAX_MESSAGE, Notifier, Reply,
     Service, VERSION,
 };
-use creso_extension_api::ui::panel::{PanelModel, Row, Rows, RowsParams, Tone};
+use creso_extension_api::ui::panel::{PanelModel, Row, Rows, RowsParams};
 use creso_extension_api::ui::{Activation, Event, EventBatch, TreeItem, ViewModel};
 use serde_json::{Value, json};
 
@@ -47,10 +47,7 @@ impl Fake {
             }
             "ui.render" => {
                 let model = match request.params.get("view").and_then(Value::as_str)? {
-                    "panel" => ViewModel::Panel(Box::new(PanelModel {
-                        total: 250,
-                        ..PanelModel::default()
-                    })),
+                    "panel" => ViewModel::Panel(Box::new(PanelModel::new().with_total(250))),
                     "count" => ViewModel::Status {
                         label: format!("{} events", self.events.len()),
                         tooltip: self.events.iter().rev().find_map(|event| match event {
@@ -63,13 +60,7 @@ impl Fake {
                             .events
                             .iter()
                             .filter_map(|event| match event {
-                                Event::Saved { path } => Some(TreeItem {
-                                    id: path.clone(),
-                                    label: path.clone(),
-                                    description: None,
-                                    children: Vec::new(),
-                                    expanded: false,
-                                }),
+                                Event::Saved { path, .. } => Some(TreeItem::new(path, path)),
                                 _ => None,
                             })
                             .collect(),
@@ -82,21 +73,15 @@ impl Fake {
                 let params: RowsParams = serde_json::from_value(request.params.clone()).ok()?;
                 let rows = (params.offset..250)
                     .take(params.limit)
-                    .map(|index| Row {
-                        id: index.to_string(),
-                        title: format!("{}{index}", params.query),
-                        subtitle: None,
-                        icon: None,
-                        tone: Tone::Default,
-                    })
+                    .map(|index| Row::new(index.to_string(), format!("{}{index}", params.query)))
                     .collect();
-                serde_json::to_value(Rows { rows, total: 250 }).ok()?
+                serde_json::to_value(Rows::new(rows, 250)).ok()?
             }
-            "ui.panel-event" => serde_json::to_value(Activation {
-                message: Some(request.params.get("event")?.to_string()),
-                refresh: true,
-                ..Activation::default()
-            })
+            "ui.panel-event" => serde_json::to_value(
+                Activation::new()
+                    .with_message(request.params.get("event")?.to_string())
+                    .with_refresh(true),
+            )
             .ok()?,
             "ui.activate" => {
                 if request.params.get("item").and_then(Value::as_str) == Some("refresh") {
@@ -104,12 +89,7 @@ impl Fake {
                         .as_ref()
                         .map(|notifier| notifier.refresh("count"));
                 }
-                serde_json::to_value(Activation {
-                    message: Some("Activated".into()),
-                    refresh: false,
-                    ..Activation::default()
-                })
-                .ok()?
+                serde_json::to_value(Activation::new().with_message("Activated")).ok()?
             }
             _ => return None,
         };
@@ -168,18 +148,10 @@ impl Service for Fake {
                 }
                 return Reply::Cancelled;
             }
-            "ask" => context.show(pick(vec![PickItem {
-                id: "a".into(),
-                label: "A".into(),
-                detail: None,
-            }])),
+            "ask" => context.show(pick(vec![PickItem::new("a", "A")])),
             "ask-document" => context.show_for(
                 creso_extension_api::session::Handle(3),
-                pick(vec![PickItem {
-                    id: "b".into(),
-                    label: "B".into(),
-                    detail: None,
-                }]),
+                pick(vec![PickItem::new("b", "B")]),
             ),
             "bad-dialog" => raw(&ExtensionMessage::Dialog {
                 dialog: pick(Vec::new()),
@@ -192,11 +164,7 @@ impl Service for Fake {
             }),
             "dialog-flood" => flood(request.params.as_u64().unwrap_or(0), || {
                 raw(&ExtensionMessage::Dialog {
-                    dialog: pick(vec![PickItem {
-                        id: "a".into(),
-                        label: "A".into(),
-                        detail: None,
-                    }]),
+                    dialog: pick(vec![PickItem::new("a", "A")]),
                     handle: None,
                 })
             }),
@@ -249,13 +217,7 @@ impl Service for Fake {
 }
 
 fn pick(items: Vec<PickItem>) -> Dialog {
-    Dialog::Pick(Pick {
-        token: "choose".into(),
-        title: "Choose".into(),
-        placeholder: None,
-        items,
-        multiple: false,
-    })
+    Dialog::Pick(Pick::new("choose", "Choose", items))
 }
 
 fn main() -> io::Result<()> {

@@ -41,18 +41,18 @@ impl Stats {
         let mut recount = false;
         for event in batch.events {
             match event {
-                Event::Project { root, remote } => {
+                Event::Project { root, remote, .. } => {
                     self.root = root;
                     self.remote = remote;
                     self.saved.clear();
                     recount = true;
                 }
-                Event::Saved { path } => {
+                Event::Saved { path, .. } => {
                     self.saved.retain(|other| *other != path);
                     self.saved.push(path);
                     recount = true;
                 }
-                Event::Visibility { .. } | Event::ActiveFile { .. } => {}
+                _ => {}
             }
         }
         if recount && !self.recount(context) {
@@ -127,13 +127,11 @@ impl Stats {
 }
 
 fn leaf(id: &str, label: &str, description: Option<String>) -> TreeItem {
-    TreeItem {
-        id: id.chars().take(ui::MAX_TEXT).collect(),
-        label: label.chars().take(ui::MAX_TEXT).collect(),
-        description,
-        children: Vec::new(),
-        expanded: false,
-    }
+    let id: String = id.chars().take(ui::MAX_TEXT).collect();
+    let label: String = label.chars().take(ui::MAX_TEXT).collect();
+    let mut item = TreeItem::new(id, label);
+    item.description = description;
+    item
 }
 
 /// Counts files by extension below `root`, without generated folders when `skip` is set.
@@ -209,11 +207,7 @@ impl Service for Stats {
                 } else {
                     format!("{} files in this project", self.total())
                 };
-                to_reply(&Activation {
-                    message: Some(message),
-                    refresh: false,
-                    ..Activation::default()
-                })
+                to_reply(&Activation::new().with_message(message))
             }
             other => Reply::Error(format!("Unknown method {other}")),
         }

@@ -309,22 +309,21 @@ fn problems(text: &str, params: &Value) -> Vec<Diagnostic> {
         .flatten()
         .filter_map(|item| {
             let message = item.get("message")?.as_str()?.trim();
-            Some(Diagnostic {
-                range: position::range(text, item.get("range")?)?,
-                severity: match item.get("severity").and_then(Value::as_u64) {
-                    Some(2) => Severity::Warning,
-                    Some(3) => Severity::Info,
-                    Some(4) => Severity::Hint,
-                    _ => Severity::Error,
-                },
-                message: cut(message, language::MAX_MESSAGE).to_owned(),
-                code: item
-                    .get("code")
-                    .and_then(Value::as_str)
-                    .filter(|code| !code.is_empty() && code.len() <= language::MAX_CODE)
-                    .map(str::to_owned),
-                fixes: Vec::new(),
-            })
+            let severity = match item.get("severity").and_then(Value::as_u64) {
+                Some(2) => Severity::Warning,
+                Some(3) => Severity::Info,
+                Some(4) => Severity::Hint,
+                _ => Severity::Error,
+            };
+            let range = position::range(text, item.get("range")?)?;
+            let mut diagnostic =
+                Diagnostic::new(range, severity, cut(message, language::MAX_MESSAGE));
+            diagnostic.code = item
+                .get("code")
+                .and_then(Value::as_str)
+                .filter(|code| !code.is_empty() && code.len() <= language::MAX_CODE)
+                .map(str::to_owned);
+            Some(diagnostic)
         })
         .take(MAX_DIAGNOSTICS)
         .collect()
@@ -333,9 +332,9 @@ fn problems(text: &str, params: &Value) -> Vec<Diagnostic> {
 fn hover(answer: &Value) -> Option<Hover> {
     let contents = answer.get("contents")?;
     let text = contents.get("value").unwrap_or(contents).as_str()?.trim();
-    (!text.is_empty()).then(|| Hover {
-        text: cut(text, MAX_HOVER).to_owned(),
-        markdown: contents.get("kind").and_then(Value::as_str) != Some("plaintext"),
+    (!text.is_empty()).then(|| {
+        Hover::new(cut(text, MAX_HOVER))
+            .with_markdown(contents.get("kind").and_then(Value::as_str) != Some("plaintext"))
     })
 }
 
@@ -354,16 +353,15 @@ fn completions(text: &str, answer: &Value) -> Completions {
                 .and_then(|edit| edit.get("newText"))
                 .or_else(|| item.get("insertText"));
             let replace = edit.and_then(|edit| edit.get("range"));
-            Some(CompletionItem {
-                detail: text_of(item, "detail").filter(|detail| !detail.trim().is_empty()),
-                insert: insert.and_then(Value::as_str).map(str::to_owned),
-                replace: replace.and_then(|range| position::range(text, range)),
-                ..CompletionItem::new(text_of(item, "label")?.trim())
-            })
+            let mut completion = CompletionItem::new(text_of(item, "label")?.trim());
+            completion.detail = text_of(item, "detail").filter(|detail| !detail.trim().is_empty());
+            completion.insert = insert.and_then(Value::as_str).map(str::to_owned);
+            completion.replace = replace.and_then(|range| position::range(text, range));
+            Some(completion)
         })
         .take(language::assist::MAX_COMPLETIONS)
         .collect();
-    Completions { items }
+    Completions::new(items)
 }
 
 /// Definitions and references: one location, a list of them, or a list of links.
@@ -379,10 +377,7 @@ fn locations(documents: &Documents, answer: &Value) -> Locations {
             .get("range")
             .or_else(|| item.get("targetSelectionRange"))?;
         let (path, text) = documents.read(uri)?;
-        Some(Location {
-            path,
-            range: position::range(&text, range)?,
-        })
+        Some(Location::new(path, position::range(&text, range)?))
     });
     Locations::new(found.take(language::navigation::MAX_LOCATIONS).collect())
 }

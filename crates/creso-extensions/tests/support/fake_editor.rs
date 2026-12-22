@@ -35,19 +35,10 @@ struct Editors {
 }
 
 fn layout(dirty: bool) -> Layout {
-    let column = |title: &str| Column {
-        title: title.into(),
-        width: 10,
-        align: editors::Align::Start,
-        gap: 0,
-    };
-    Layout {
-        rows: ROWS,
-        columns: vec![column("A"), column("B")],
-        row_header_width: 6,
-        dirty,
-        ..Layout::default()
-    }
+    let column = |title: &str| Column::new(title, 10);
+    Layout::new(ROWS, vec![column("A"), column("B")])
+        .with_row_header_width(6)
+        .with_dirty(dirty)
 }
 
 /// Writes a tile whose red channel is the page index (page 8 too long, page 9 too short).
@@ -64,9 +55,7 @@ fn tile(params: serde_json::Value) -> Reply {
     let red = u8::try_from(params.page).unwrap_or(u8::MAX);
     let bytes: Vec<u8> = [red, 2, 3, 255].into_iter().cycle().take(length).collect();
     match std::fs::write(&params.path, bytes) {
-        Ok(()) => reply(&editors::Tile {
-            format: editors::TileFormat::Rgba,
-        }),
+        Ok(()) => reply(&editors::Tile::new(editors::TileFormat::Rgba)),
         Err(error) => Reply::Error(error.to_string()),
     }
 }
@@ -84,14 +73,10 @@ impl Editors {
             count: 1,
         };
         match params.input {
-            Input::Text { text } => {
+            Input::Text { text, .. } => {
                 let before = document.cells.insert(key, text);
                 document.undo.push((key, before));
-                Effect {
-                    changed,
-                    dirty: Some(true),
-                    ..Effect::default()
-                }
+                Effect::new().with_changed(changed).with_dirty(true)
             }
             Input::Undo => match document.undo.pop() {
                 Some((key, before)) => {
@@ -99,25 +84,17 @@ impl Editors {
                         Some(text) => document.cells.insert(key, text),
                         None => document.cells.remove(&key),
                     };
-                    Effect {
-                        changed: Changed::Rows {
+                    Effect::new()
+                        .with_changed(Changed::Rows {
                             start: key.0,
                             count: 1,
-                        },
-                        dirty: Some(true),
-                        ..Effect::default()
-                    }
+                        })
+                        .with_dirty(true)
                 }
                 None => Effect::default(),
             },
-            Input::Copy => Effect {
-                clipboard: Some(document.cell(cell.row, cell.column)),
-                ..Effect::default()
-            },
-            _ => Effect {
-                message: Some("ignored".into()),
-                ..Effect::default()
-            },
+            Input::Copy => Effect::new().with_clipboard(document.cell(cell.row, cell.column)),
+            _ => Effect::new().with_message("ignored"),
         }
     }
 }
@@ -136,10 +113,9 @@ impl Service for Editors {
                     return reply(&Layout::default());
                 }
                 if params.editor == "canvas" {
-                    return reply(&Layout {
-                        canvas: Some(editors::Canvas::single(300, 200)),
-                        ..Layout::default()
-                    });
+                    return reply(
+                        &Layout::default().with_canvas(editors::Canvas::single(300, 200)),
+                    );
                 }
                 if params.path == "crash.grid" {
                     // Unwinds out of `main` (exit status 101, no panic message): the host sees
@@ -167,15 +143,17 @@ impl Service for Editors {
                     .saturating_add(u64::from(params.count))
                     .min(ROWS);
                 let rows = (params.start..end)
-                    .map(|row| Row {
-                        header: Some(row.to_string()),
-                        cells: (0..2)
-                            .map(|column| CellText::plain(document.cell(row, column)))
-                            .collect(),
+                    .map(|row| {
+                        Row::new(
+                            (0..2)
+                                .map(|column| CellText::plain(document.cell(row, column)))
+                                .collect(),
+                        )
+                        .with_header(row.to_string())
                     })
                     .collect();
                 // Encoded directly, like the Hex Editor, so both reply kinds stay covered.
-                Reply::encode(&Rows { rows })
+                Reply::encode(&Rows::new(rows))
             }
             method::INPUT => {
                 let (Some(document), Ok(params)) = (
@@ -208,10 +186,7 @@ impl Service for Editors {
                     Ok(()) => {
                         document.path.clone_from(&path);
                         // Undo keeps working after a save, as in a real editor.
-                        reply(&Effect {
-                            dirty: Some(false),
-                            ..Effect::default()
-                        })
+                        reply(&Effect::new().with_dirty(false))
                     }
                     Err(error) => Reply::Error(error.to_string()),
                 }

@@ -105,10 +105,10 @@ fn add_section(
     menu_location: MenuLocation,
     context: &WindowContext,
 ) -> NativeMenu {
-    let target = context.target.as_ref().map(|target| Target {
-        path: target.path.clone(),
-        is_folder: target.is_folder,
-    });
+    let target = context
+        .target
+        .as_ref()
+        .map(|target| Target::new(target.path.clone(), target.is_folder));
     let mut matching = commands
         .iter()
         .filter(|command| {

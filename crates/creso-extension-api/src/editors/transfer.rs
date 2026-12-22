@@ -9,6 +9,7 @@ const SIZE: usize = 1024 * 1024;
 #[derive(Debug, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 /// A fragment of serialized JSON.
+#[non_exhaustive]
 pub struct Part {
     /// Offset in the complete response.
     pub offset: usize,

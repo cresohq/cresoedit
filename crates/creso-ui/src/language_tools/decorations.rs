@@ -225,6 +225,8 @@ pub(crate) fn tone_color(tone: Tone, theme: &gpui_kit::component::Theme) -> Hsla
         Tone::Info => theme.info,
         Tone::Muted => theme.muted_foreground,
         Tone::Accent => theme.primary,
+        // Tones of newer SDK versions.
+        _ => theme.foreground,
     }
 }
 
@@ -258,7 +260,6 @@ pub(crate) fn theme_changed(ws: &mut CresoWorkspace, cx: &mut App) {
 /// Asset path of a gutter icon.
 pub(crate) const fn icon_path(icon: GutterIcon) -> &'static str {
     match icon {
-        GutterIcon::Circle => "icons/circle.svg",
         GutterIcon::Check => "icons/check.svg",
         GutterIcon::Cross => "icons/circle-x.svg",
         GutterIcon::Warning => "icons/triangle-alert.svg",
@@ -270,6 +271,8 @@ pub(crate) const fn icon_path(icon: GutterIcon) -> &'static str {
         GutterIcon::Lightbulb => "icons/lightbulb.svg",
         GutterIcon::Plus => "icons/plus.svg",
         GutterIcon::Minus => "icons/minus.svg",
+        // The circle, and icons of newer SDK versions.
+        _ => "icons/circle.svg",
     }
 }
 

@@ -30,36 +30,29 @@ impl Grid {
         let columns = tables::columns(self.table)
             .unwrap_or_default()
             .iter()
-            .map(|(title, width)| Column {
-                title: (*title).into(),
-                width: *width,
-                align: Align::Start,
-                gap: 2,
+            .map(|(title, width)| {
+                Column::new(*title, *width)
+                    .with_align(Align::Start)
+                    .with_gap(2)
             })
             .collect();
-        Layout {
-            rows: tables::count(self.table),
-            columns,
-            row_header_width: 8,
-            toolbar: tables::NAMES
-                .iter()
-                .map(|name| Tool {
-                    id: format!("table:{name}"),
-                    label: (*name).into(),
-                    tooltip: Some(format!("Show the {name} table")),
-                    toggled: *name == self.table,
-                    disabled: false,
-                    prompt: None,
-                })
-                .collect(),
-            status: Some(format!(
+        let toolbar: Vec<Tool> = tables::NAMES
+            .iter()
+            .map(|name| {
+                Tool::new(format!("table:{name}"), *name)
+                    .with_tooltip(format!("Show the {name} table"))
+                    .with_toggled(*name == self.table)
+            })
+            .collect();
+        Layout::new(tables::count(self.table), columns)
+            .with_row_header_width(8)
+            .with_toolbar(toolbar)
+            .with_status(format!(
                 "{}: {} rows",
                 self.table,
                 tables::count(self.table)
-            )),
-            read_only: true,
-            ..Layout::default()
-        }
+            ))
+            .with_read_only(true)
     }
 
     pub(crate) fn rows(&self, params: &RowsParams) -> Rows {
@@ -67,17 +60,17 @@ impl Grid {
         let rows = (start..start.saturating_add(u64::from(params.count)))
             .map_while(|index| {
                 let cells = tables::row(self.table, index)?;
-                Some(Row {
-                    header: Some((index + 1).to_string()),
-                    cells: cells.into_iter().map(CellText::plain).collect(),
-                })
+                Some(
+                    Row::new(cells.into_iter().map(CellText::plain).collect())
+                        .with_header((index + 1).to_string()),
+                )
             })
             .collect();
-        Rows { rows }
+        Rows::new(rows)
     }
 
     pub(crate) fn input(&mut self, params: &InputParams) -> Effect {
-        let Input::Command { id } = &params.input else {
+        let Input::Command { id, .. } = &params.input else {
             return Effect::default();
         };
         let Some(table) = id
@@ -88,12 +81,9 @@ impl Grid {
         };
         self.table = table;
         let layout = self.layout();
-        Effect {
-            changed: Changed::All,
-            status: layout.status.clone(),
-            layout: Some(layout),
-            ..Effect::default()
-        }
+        let mut effect = Effect::new().with_changed(Changed::All);
+        effect.status.clone_from(&layout.status);
+        effect.with_layout(layout)
     }
 }
 

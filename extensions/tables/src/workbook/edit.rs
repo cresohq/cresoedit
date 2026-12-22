@@ -234,13 +234,10 @@ impl Book {
                 self.view.first = c / WIDTH * WIDTH;
                 self.view.min_rows = self.view.min_rows.max(r + 1);
                 self.view.min_cols = self.view.min_cols.max(c + 1);
-                self.view.selection = Selection {
-                    cursor: Cell {
-                        row: u64::from(r),
-                        column: u16::try_from(c % WIDTH).unwrap_or_default(),
-                    },
-                    anchor: None,
-                };
+                self.view.selection = Selection::new(Cell {
+                    row: u64::from(r),
+                    column: u16::try_from(c % WIDTH).unwrap_or_default(),
+                });
             }
             "filter" => {
                 self.view.query = text;
@@ -255,14 +252,11 @@ impl Book {
         self.view.selection = params.selection;
         match params.input {
             Input::Click { .. } | Input::Select => {
-                return Ok(Effect {
-                    status: Some(self.status()),
-                    ..Effect::default()
-                });
+                return Ok(Effect::new().with_status(self.status()));
             }
             Input::Submit { id, text, .. } => self.submit(&id, text)?,
-            Input::Command { id } => self.command(&id)?,
-            Input::Paste { text } => self.paste(&text)?,
+            Input::Command { id, .. } => self.command(&id)?,
+            Input::Paste { text, .. } => self.paste(&text)?,
             Input::Copy | Input::Cut => return self.copy(params.input == Input::Cut),
             Input::Key { key, .. } if matches!(key.as_str(), "delete" | "backspace") => {
                 self.fill(&self.block()?, "")?;
@@ -277,7 +271,7 @@ impl Book {
                     self.activate(index)?;
                 }
             }
-            Input::Key { key, modifiers } if key == "tab" => {
+            Input::Key { key, modifiers, .. } if key == "tab" => {
                 let col = self.view.selection.cursor.column;
                 let next = if modifiers.shift {
                     col.saturating_sub(1)
@@ -288,11 +282,9 @@ impl Book {
                     self.view.selection.cursor.column = next;
                 }
                 self.view.selection.anchor = None;
-                return Ok(Effect {
-                    selection: Some(self.view.selection),
-                    status: Some(self.status()),
-                    ..Effect::default()
-                });
+                return Ok(Effect::new()
+                    .with_selection(self.view.selection)
+                    .with_status(self.status()));
             }
             _ => return Ok(Effect::default()),
         }

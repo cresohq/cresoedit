@@ -107,7 +107,7 @@ impl HexDoc {
         let mut layout = false;
         let mut change = None;
         match params.input {
-            Input::Key { key, modifiers } => match key.as_str() {
+            Input::Key { key, modifiers, .. } => match key.as_str() {
                 "tab" => self.switch_pane(),
                 "backspace" => change = self.delete(false),
                 "delete" => change = self.delete(true),
@@ -123,11 +123,11 @@ impl HexDoc {
                     }
                 }
             },
-            Input::Text { text } => change = self.type_text(&text),
+            Input::Text { text, .. } => change = self.type_text(&text),
             Input::Click {
                 cell, modifiers, ..
             } => self.click(offset_of(cell, self.len()), modifiers.shift),
-            Input::Drag { cell } => {
+            Input::Drag { cell, .. } => {
                 let (offset, _) = offset_of(cell, self.len());
                 if offset != self.cursor.offset {
                     self.cursor.move_to(offset, true);
@@ -141,7 +141,7 @@ impl HexDoc {
                     change = self.delete(true);
                 }
             }
-            Input::Paste { text } => change = self.paste(&text, &mut effect),
+            Input::Paste { text, .. } => change = self.paste(&text, &mut effect),
             Input::Undo => {
                 let undone = self.buffer.undo();
                 change = self.after_history(undone);
@@ -150,11 +150,12 @@ impl HexDoc {
                 let redone = self.buffer.redo();
                 change = self.after_history(redone);
             }
-            Input::Command { id } => return self.command(&id),
+            Input::Command { id, .. } => return self.command(&id),
             Input::Submit {
                 id,
                 text,
                 backwards,
+                ..
             } => {
                 let message = self.submit(&id, &text, backwards);
                 if id == tool::GOTO && !message.is_empty() {
@@ -163,7 +164,8 @@ impl HexDoc {
                     effect.prompt_message = Some(message);
                 }
             }
-            Input::Select | Input::Pointer { .. } | Input::Answer { .. } => {}
+            // Canvas, dialog and selection events, and inputs of newer hosts: nothing to do.
+            _ => {}
         }
         let len = self.len();
         self.cursor.clamp(len);
@@ -230,24 +232,20 @@ impl HexDoc {
         match HexBuffer::open(self.buffer.source().path()) {
             Ok(buffer) => {
                 self.replace_buffer(buffer);
-                Effect {
-                    recovery: self
-                        .recovery
-                        .then_some(creso_extension_api::editors::RecoveryAction::Reset),
-                    layout: Some(self.layout()),
-                    selection: Some(self.selection()),
-                    changed: Changed::All,
-                    dirty: Some(false),
-                    message: Some("Reloaded from disk".into()),
-                    ..Effect::default()
-                }
+                let mut effect = Effect::new()
+                    .with_layout(self.layout())
+                    .with_selection(self.selection())
+                    .with_changed(Changed::All)
+                    .with_dirty(false)
+                    .with_message("Reloaded from disk");
+                effect.recovery = self
+                    .recovery
+                    .then_some(creso_extension_api::editors::RecoveryAction::Reset);
+                effect
             }
-            Err(error) => Effect {
-                message: Some(format!(
-                    "Could not reload the file. Your edits are kept. {error}"
-                )),
-                ..Effect::default()
-            },
+            Err(error) => Effect::new().with_message(format!(
+                "Could not reload the file. Your edits are kept. {error}"
+            )),
         }
     }
 
@@ -262,10 +260,7 @@ impl HexDoc {
             tool::INSERT => self.insert = !self.insert,
             _ => return Effect::default(),
         }
-        Effect {
-            layout: Some(self.layout()),
-            ..Effect::default()
-        }
+        Effect::new().with_layout(self.layout())
     }
 
     /// The byte at `offset`, or `0` past the end or when it cannot be read.
@@ -377,10 +372,7 @@ impl HexDoc {
         else {
             return Effect::default();
         };
-        let too_large = || Effect {
-            message: Some("The selection is too large to copy".into()),
-            ..Effect::default()
-        };
+        let too_large = || Effect::new().with_message("The selection is too large to copy");
         let len = range.end - range.start;
         if len > MAX_CLIPBOARD_JSON as u64
             || (self.cursor.pane == HexPane::Hex && len * 3 > MAX_CLIPBOARD_JSON as u64)
@@ -389,10 +381,7 @@ impl HexDoc {
         }
         let mut bytes = vec![0; usize::try_from(range.end - range.start).unwrap_or(0)];
         if let Err(error) = self.buffer.snapshot().read(range.start, &mut bytes) {
-            return Effect {
-                message: Some(format!("Could not read the bytes: {error}")),
-                ..Effect::default()
-            };
+            return Effect::new().with_message(format!("Could not read the bytes: {error}"));
         }
         let text = match self.cursor.pane {
             HexPane::Hex => bytes
@@ -402,12 +391,8 @@ impl HexDoc {
                 .join(" "),
             HexPane::Text => {
                 let Ok(text) = String::from_utf8(bytes) else {
-                    return Effect {
-                        message: Some(
-                            "Select the bytes in the hex column to copy non-UTF-8 data".into(),
-                        ),
-                        ..Effect::default()
-                    };
+                    return Effect::new()
+                        .with_message("Select the bytes in the hex column to copy non-UTF-8 data");
                 };
                 if serde_json::to_vec(&text).map_or(true, |json| json.len() > MAX_CLIPBOARD_JSON) {
                     return too_large();
@@ -415,10 +400,7 @@ impl HexDoc {
                 text
             }
         };
-        Effect {
-            clipboard: Some(text),
-            ..Effect::default()
-        }
+        Effect::new().with_clipboard(text)
     }
 
     /// Pastes hex bytes in the hex pane (`DE AD`), the text's bytes in the text pane.

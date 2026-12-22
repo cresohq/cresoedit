@@ -5,17 +5,8 @@ use super::{Move, PAGE, RowCache, navigate, selected};
 #[test]
 fn layout_updates_preserve_unchanged_rows_but_reloads_and_resizes_invalidate_them() {
     use creso_extensions::editors::{Effect, Layout};
-    let current = Layout {
-        rows: 4,
-        ..Layout::default()
-    };
-    let mut effect = Effect {
-        layout: Some(Layout {
-            status: Some("Confirm reload".into()),
-            ..current.clone()
-        }),
-        ..Effect::default()
-    };
+    let current = Layout::default().with_rows(4);
+    let mut effect = Effect::new().with_layout(current.clone().with_status("Confirm reload"));
     assert_eq!(super::changed_rows(&current, &effect), Changed::Nothing);
     effect.changed = Changed::All;
     assert_eq!(super::changed_rows(&current, &effect), Changed::All);
@@ -26,10 +17,7 @@ fn layout_updates_preserve_unchanged_rows_but_reloads_and_resizes_invalidate_the
 
 fn rows(count: u64, tag: &str) -> Vec<Row> {
     (0..count)
-        .map(|index| Row {
-            header: None,
-            cells: vec![CellText::plain(format!("{tag}{index}"))],
-        })
+        .map(|index| Row::new(vec![CellText::plain(format!("{tag}{index}"))]))
         .collect()
 }
 
@@ -163,10 +151,7 @@ fn far_pages_are_evicted() {
 
 #[test]
 fn keys_move_and_extend_within_the_grid() {
-    let start = Selection {
-        cursor: Cell { row: 5, column: 1 },
-        anchor: None,
-    };
+    let start = Selection::new(Cell { row: 5, column: 1 });
     let moved = navigate(start, Move::Right, false, 10, 3, 4);
     assert_eq!(moved.cursor, Cell { row: 5, column: 2 });
     let clamped = navigate(moved, Move::Right, false, 10, 3, 4);
@@ -184,17 +169,12 @@ fn keys_move_and_extend_within_the_grid() {
 
 #[test]
 fn selection_is_the_rectangle_between_anchor_and_cursor() {
-    let selection = Selection {
-        cursor: Cell { row: 1, column: 0 },
-        anchor: Some(Cell { row: 3, column: 2 }),
-    };
+    let selection =
+        Selection::new(Cell { row: 1, column: 0 }).with_anchor(Cell { row: 3, column: 2 });
     assert!(selected(&selection, Cell { row: 2, column: 1 }));
     assert!(!selected(&selection, Cell { row: 4, column: 1 }));
     assert!(!selected(
-        &Selection {
-            cursor: Cell { row: 2, column: 1 },
-            anchor: None
-        },
+        &Selection::new(Cell { row: 2, column: 1 }),
         Cell { row: 2, column: 1 }
     ));
 }

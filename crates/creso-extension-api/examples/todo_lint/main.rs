@@ -141,19 +141,14 @@ fn check(text: &str) -> Vec<Diagnostic> {
         let trimmed = content.trim_end_matches([' ', '\t']).len();
         if trimmed < content.len() {
             let range = start + trimmed..start + content.len();
-            problems.push(Diagnostic {
-                range: range.clone(),
-                severity: Severity::Warning,
-                message: "Trailing whitespace".into(),
-                code: Some("trailing-whitespace".into()),
-                fixes: vec![Fix {
-                    title: "Remove trailing whitespace".into(),
-                    edits: vec![Replacement {
-                        range,
-                        text: String::new(),
-                    }],
-                }],
-            });
+            problems.push(
+                Diagnostic::new(range.clone(), Severity::Warning, "Trailing whitespace")
+                    .with_code("trailing-whitespace")
+                    .with_fixes(vec![Fix::new(
+                        "Remove trailing whitespace",
+                        vec![Replacement::new(range, "")],
+                    )]),
+            );
         }
         start += line.len();
     }
@@ -172,13 +167,14 @@ fn notes(line: &str, start: usize, problems: &mut Vec<Diagnostic>) {
             } else {
                 format!("{note}: {rest}")
             };
-            problems.push(Diagnostic {
-                range: start + at..start + at + note.len(),
-                severity: Severity::Info,
-                message: shorten(message),
-                code: Some(note.to_lowercase()),
-                fixes: Vec::new(),
-            });
+            problems.push(
+                Diagnostic::new(
+                    start + at..start + at + note.len(),
+                    Severity::Info,
+                    shorten(message),
+                )
+                .with_code(note.to_lowercase()),
+            );
         }
     }
 }
@@ -205,14 +201,14 @@ fn complete(params: &CompleteParams) -> Option<Completions> {
     let at = params.offset - 1;
     let items = NOTES
         .iter()
-        .map(|note| CompletionItem {
-            detail: Some("Note".into()),
-            insert: Some(format!("{note}: ")),
-            replace: Some(at..params.offset),
-            ..CompletionItem::new(*note)
+        .map(|note| {
+            CompletionItem::new(*note)
+                .with_detail("Note")
+                .with_insert(format!("{note}: "))
+                .with_replace(at..params.offset)
         })
         .collect();
-    Some(Completions { items })
+    Some(Completions::new(items))
 }
 
 /// The text without trailing spaces and tabs, or `None` when there are none.
@@ -237,10 +233,7 @@ fn hover_at(text: &str, offset: usize) -> Option<Hover> {
     let line = text.get(start..end)?;
     let total: usize = NOTES.iter().map(|note| text.matches(note).count()).sum();
     let on_note_line = NOTES.iter().any(|note| line.contains(note));
-    on_note_line.then(|| Hover {
-        text: format!("**{total}** notes in this file"),
-        markdown: true,
-    })
+    on_note_line.then(|| Hover::new(format!("**{total}** notes in this file")).with_markdown(true))
 }
 
 fn params<T: serde::de::DeserializeOwned>(request: &Incoming) -> Result<T, String> {

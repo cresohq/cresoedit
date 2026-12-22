@@ -19,24 +19,19 @@ use super::text::{FileText, LineIndex, floor_boundary, path_label, place, previe
 use gpui_kit::component::input::Rope;
 
 fn location(path: &str, range: Range<usize>) -> Location {
-    Location {
-        path: path.into(),
-        range,
-    }
+    Location::new(path, range)
 }
 
 fn file_edit(path: &str, revision: Option<u64>, edits: &[(Range<usize>, &str)]) -> FileEdit {
-    FileEdit {
-        path: path.into(),
-        revision,
-        edits: edits
+    let mut edit = FileEdit::new(
+        path,
+        edits
             .iter()
-            .map(|(range, text)| Replacement {
-                range: range.clone(),
-                text: (*text).into(),
-            })
+            .map(|(range, text)| Replacement::new(range.clone(), *text))
             .collect(),
-    }
+    );
+    edit.revision = revision;
+    edit
 }
 
 fn text(content: &str) -> FileText {
@@ -277,12 +272,10 @@ fn the_list_selection_skips_file_headers() {
 fn rename_preview_lists_files_counts_and_changed_lines() -> Result<(), Box<dyn Error>> {
     let open = "let count = 1;\nprint(count);\n";
     let closed = "use count;\n";
-    let answer = WorkspaceEdit {
-        files: vec![
-            file_edit("/p/a.rs", Some(4), &[(4..9, "total"), (21..26, "total")]),
-            file_edit("/p/b.rs", None, &[(4..9, "total")]),
-        ],
-    };
+    let answer = WorkspaceEdit::new(vec![
+        file_edit("/p/a.rs", Some(4), &[(4..9, "total"), (21..26, "total")]),
+        file_edit("/p/b.rs", None, &[(4..9, "total")]),
+    ]);
     let sources = [
         Source::Followed {
             doc_id: DocumentId::new(1),
@@ -331,9 +324,7 @@ fn rename_preview_lists_files_counts_and_changed_lines() -> Result<(), Box<dyn E
 
 #[test]
 fn edits_on_one_line_form_one_preview_entry() -> Result<(), Box<dyn Error>> {
-    let answer = WorkspaceEdit {
-        files: vec![file_edit("/a", None, &[(0..1, "xx"), (4..5, "yy")])],
-    };
+    let answer = WorkspaceEdit::new(vec![file_edit("/a", None, &[(0..1, "xx"), (4..5, "yy")])]);
     let sources = [Source::Closed {
         disk: text("a = a\nb\n"),
         stamp: None,
@@ -350,12 +341,10 @@ fn edits_on_one_line_form_one_preview_entry() -> Result<(), Box<dyn Error>> {
 
 #[test]
 fn stale_revisions_reject_the_whole_rename() {
-    let answer = WorkspaceEdit {
-        files: vec![
-            file_edit("/a", Some(3), &[(0..1, "x")]),
-            file_edit("/b", None, &[(0..1, "x")]),
-        ],
-    };
+    let answer = WorkspaceEdit::new(vec![
+        file_edit("/a", Some(3), &[(0..1, "x")]),
+        file_edit("/b", None, &[(0..1, "x")]),
+    ]);
     let closed = Source::Closed {
         disk: text("b"),
         stamp: None,
@@ -389,9 +378,7 @@ fn stale_revisions_reject_the_whole_rename() {
 
 #[test]
 fn unsaved_open_files_the_tool_does_not_follow_reject_the_rename() {
-    let answer = WorkspaceEdit {
-        files: vec![file_edit("/p/a.rs", None, &[(0..1, "x")])],
-    };
+    let answer = WorkspaceEdit::new(vec![file_edit("/p/a.rs", None, &[(0..1, "x")])]);
     let dirty = Source::Open {
         doc_id: DocumentId::new(2),
         text: "edited".into(),
@@ -419,23 +406,17 @@ fn invalid_ranges_and_unreadable_files_reject_the_rename() {
         disk: text(content),
         stamp: None,
     };
-    let past_end = WorkspaceEdit {
-        files: vec![file_edit("/a", None, &[(2..9, "x")])],
-    };
+    let past_end = WorkspaceEdit::new(vec![file_edit("/a", None, &[(2..9, "x")])]);
     assert_eq!(
         plan(&past_end, &[closed("abc")], None),
         Err(PlanError::InvalidRange("/a".into()))
     );
-    let split = WorkspaceEdit {
-        files: vec![file_edit("/a", None, &[(1..2, "x")])],
-    };
+    let split = WorkspaceEdit::new(vec![file_edit("/a", None, &[(1..2, "x")])]);
     assert_eq!(
         plan(&split, &[closed("é")], None),
         Err(PlanError::InvalidRange("/a".into()))
     );
-    let overlapping = WorkspaceEdit {
-        files: vec![file_edit("/a", None, &[(0..2, "x"), (1..3, "y")])],
-    };
+    let overlapping = WorkspaceEdit::new(vec![file_edit("/a", None, &[(0..2, "x"), (1..3, "y")])]);
     assert!(plan(&overlapping, &[closed("abcd")], None).is_err());
     let binary = Source::Closed {
         disk: FileText::Binary,
@@ -456,7 +437,7 @@ fn renames_at_the_host_limits_are_planned() -> Result<(), Box<dyn Error>> {
     let files: Vec<FileEdit> = (0..MAX_RENAME_FILES)
         .map(|index| file_edit(&format!("/{index}"), None, &[(0..1, "y")]))
         .collect();
-    let answer = WorkspaceEdit { files };
+    let answer = WorkspaceEdit::new(files);
     assert_eq!(answer.validate(), Ok(()));
     let sources: Vec<Source> = (0..MAX_RENAME_FILES)
         .map(|_| Source::Closed {
@@ -470,9 +451,7 @@ fn renames_at_the_host_limits_are_planned() -> Result<(), Box<dyn Error>> {
         .map(|index| (index * 2..index * 2 + 1, "y"))
         .collect();
     let content = "x ".repeat(MAX_RENAME_EDITS);
-    let answer = WorkspaceEdit {
-        files: vec![file_edit("/big", None, &many)],
-    };
+    let answer = WorkspaceEdit::new(vec![file_edit("/big", None, &many)]);
     let planned = plan(
         &answer,
         &[Source::Closed {
@@ -491,12 +470,10 @@ fn renames_at_the_host_limits_are_planned() -> Result<(), Box<dyn Error>> {
 
 #[test]
 fn applying_checks_every_open_file_again() -> Result<(), Box<dyn Error>> {
-    let answer = WorkspaceEdit {
-        files: vec![
-            file_edit("/a", Some(2), &[(0..1, "x")]),
-            file_edit("/b", None, &[(0..1, "x")]),
-        ],
-    };
+    let answer = WorkspaceEdit::new(vec![
+        file_edit("/a", Some(2), &[(0..1, "x")]),
+        file_edit("/b", None, &[(0..1, "x")]),
+    ]);
     let sources = [
         Source::Followed {
             doc_id: DocumentId::new(1),
@@ -581,12 +558,10 @@ fn content_hashes_ignore_how_the_text_is_split() {
 
 #[test]
 fn the_report_names_files_that_could_not_be_written() -> Result<(), Box<dyn Error>> {
-    let answer = WorkspaceEdit {
-        files: vec![
-            file_edit("/a", None, &[(0..1, "x")]),
-            file_edit("/b", None, &[(0..1, "x"), (2..3, "y")]),
-        ],
-    };
+    let answer = WorkspaceEdit::new(vec![
+        file_edit("/a", None, &[(0..1, "x")]),
+        file_edit("/b", None, &[(0..1, "x"), (2..3, "y")]),
+    ]);
     let closed = Source::Closed {
         disk: text("a b"),
         stamp: None,

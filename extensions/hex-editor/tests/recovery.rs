@@ -33,14 +33,11 @@ fn send(doc: &OpenDocument, input: Input) -> Result<Option<String>, ExtensionErr
 }
 
 fn key(name: &str) -> Input {
-    Input::Key {
-        key: name.into(),
-        modifiers: creso_extensions::editors::Modifiers::default(),
-    }
+    Input::key(name, creso_extensions::editors::Modifiers::default())
 }
 
 fn text(text: &str) -> Input {
-    Input::Text { text: text.into() }
+    Input::text(text)
 }
 
 #[test]
@@ -85,12 +82,7 @@ fn restores_half_bytes_selections_and_undo_across_multiple_saves() -> TestResult
     );
     send(&doc, Input::SelectAll)?;
     send(&doc, key("tab"))?;
-    send(
-        &doc,
-        Input::Paste {
-            text: "test".into(),
-        },
-    )?;
+    send(&doc, Input::paste("test"))?;
     registry.stop_extension("example.bytes");
     let (doc, _) = editors.reopen("hex", path, Some(&recovery))?;
     doc.save(None)?;
@@ -146,7 +138,7 @@ fn discarded_edits_stay_discarded_and_many_edits_span_batches() -> TestResult {
     let recovery = doc.recovery().ok_or("missing recovery")?;
     send(&doc, text("f"))?;
     for id in ["reload", "discard"] {
-        send(&doc, Input::Command { id: id.into() })?;
+        send(&doc, Input::command(id))?;
     }
     for _ in 0..260 {
         send(&doc, text("5"))?;

@@ -17,12 +17,11 @@ const LINE: f32 = 40.0;
 const REVEAL_GAP: f32 = 16.0;
 
 const fn modifiers_of(modifiers: gpui_kit::Modifiers) -> Modifiers {
-    Modifiers {
-        shift: modifiers.shift,
-        control: modifiers.control,
-        alt: modifiers.alt,
-        platform: modifiers.platform,
-    }
+    Modifiers::new()
+        .with_shift(modifiers.shift)
+        .with_control(modifiers.control)
+        .with_alt(modifiers.alt)
+        .with_platform(modifiers.platform)
 }
 
 impl CanvasState {
@@ -293,15 +292,7 @@ impl CustomEditorView {
         modifiers: Modifiers,
         cx: &mut Context<'_, Self>,
     ) {
-        self.send(
-            Input::Pointer {
-                action,
-                point,
-                count,
-                modifiers,
-            },
-            cx,
-        );
+        self.send(Input::pointer(action, point, count, modifiers), cx);
     }
 
     pub(super) fn on_canvas_mouse_down(

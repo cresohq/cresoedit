@@ -16,7 +16,7 @@ fn main() -> std::io::Result<()> {
 
 fn handle(event: Event) -> Effect {
     match event {
-        Event::Documents { action, secret } => Effect::Documents {
+        Event::Documents { action, secret, .. } => Effect::Documents {
             response: documents(action, secret).unwrap_or_else(|error| Response::Error {
                 message: error.to_string(),
                 needs_credentials: matches!(
@@ -39,9 +39,13 @@ fn documents(action: Action, secret: Option<Secret>) -> Result<Response, JoplinE
             parent,
             query,
             page,
+            ..
         } => joplin.list(parent.as_deref(), &query, page),
-        Action::Open { id } => joplin.open(&id),
-        Action::Save { id, revision, text } => joplin.save(&id, &revision, &text),
+        Action::Open { id, .. } => joplin.open(&id),
+        Action::Save {
+            id, revision, text, ..
+        } => joplin.save(&id, &revision, &text),
+        _ => Err(JoplinError::UnsupportedAction),
     }
 }
 
@@ -50,20 +54,13 @@ mod tests {
     use super::*;
 
     fn list() -> Action {
-        Action::List {
-            parent: None,
-            query: String::new(),
-            page: 1,
-        }
+        Action::list(None, String::new(), 1)
     }
 
     #[test]
     fn a_missing_or_empty_token_asks_for_credentials() {
         for secret in [None, Some(Secret::new("  ".into()))] {
-            let effect = handle(Event::Documents {
-                action: list(),
-                secret,
-            });
+            let effect = handle(Event::documents(list()).with_secret(secret));
             assert!(matches!(
                 effect,
                 Effect::Documents {

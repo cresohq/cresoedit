@@ -62,8 +62,8 @@ pub(crate) fn status_item(
         ),
         None
         | Some(
-            ViewState::Loading
-            | ViewState::Ready(ViewModel::Hidden | ViewModel::Tree { .. } | ViewModel::Panel(_)),
+            // Hidden, trees, panels, and models of newer SDK versions.
+            ViewState::Loading | ViewState::Ready(_),
         ) => {
             return None;
         }
@@ -133,13 +133,9 @@ mod tests {
     use super::*;
 
     fn item(id: &str, expanded: bool, children: Vec<TreeItem>) -> TreeItem {
-        TreeItem {
-            id: id.into(),
-            label: id.to_uppercase(),
-            description: None,
-            children,
-            expanded,
-        }
+        TreeItem::new(id, id.to_uppercase())
+            .with_children(children)
+            .with_expanded(expanded)
     }
 
     #[test]

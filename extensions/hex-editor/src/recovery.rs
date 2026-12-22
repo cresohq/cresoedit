@@ -23,14 +23,18 @@ impl HexDoc {
     pub(crate) fn restore(&mut self, batch: RestoreParams) -> Result<(), String> {
         for step in batch.steps {
             match step {
-                RestoreStep::Saved { path: Some(path) } => {
+                RestoreStep::Saved {
+                    path: Some(path), ..
+                } => {
                     let source = FileSource::open(Path::new(&path)).map_err(|e| e.to_string())?;
                     if !self.buffer.mark_saved(source) {
                         return Err("Saved length changed during recovery.".into());
                     }
                 }
-                RestoreStep::Saved { path: None } => self.buffer.note_save_boundary(),
-                RestoreStep::Edit { params, context } => {
+                RestoreStep::Saved { path: None, .. } => self.buffer.note_save_boundary(),
+                RestoreStep::Edit {
+                    params, context, ..
+                } => {
                     match &params.input {
                         Input::Text { .. }
                         | Input::Paste { .. }
@@ -64,6 +68,7 @@ impl HexDoc {
                         return Err("Could not restore a byte edit.".into());
                     }
                 }
+                _ => return Err("Unknown recovery step.".into()),
             }
         }
         Ok(())

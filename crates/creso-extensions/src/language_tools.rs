@@ -305,21 +305,16 @@ impl LanguageTools {
             ));
         }
         let decorations = self.decorations_enabled();
-        let params = OpenedParams {
-            tool: tool.to_owned(),
-            path: info.path.clone(),
-            project: info.project.clone(),
-            language: info.language.clone(),
-            length: text.len(),
-            text: full.then(|| text.to_string()),
-            visible: (!full).then(|| excerpt(text, visible)),
-            decorations,
-            hidden_decorations: if decorations {
-                self.state().hidden_decorations.clone()
-            } else {
-                Vec::new()
-            },
-        };
+        let mut params = OpenedParams::new(tool, &info.path, &info.language, text.len())
+            .with_decorations(decorations);
+        params.project.clone_from(&info.project);
+        params.text = full.then(|| text.to_string());
+        params.visible = (!full).then(|| excerpt(text, visible));
+        if decorations {
+            params
+                .hidden_decorations
+                .clone_from(&self.state().hidden_decorations);
+        }
         let session = self.session()?;
         let handle = session.open_handle()?;
         let id = handle.handle();
@@ -388,9 +383,7 @@ impl LanguageTools {
             handle: Some(handle),
             revision: Some(revision),
         };
-        let params = SavedParams {
-            path: path.to_owned(),
-        };
+        let params = SavedParams::new(path);
         self.received(document, revision, text);
         self.call::<Report>(&session, method::SAVED, &params, options)
             .and_then(|report| checked(report, text))
@@ -419,7 +412,7 @@ impl LanguageTools {
         self.ask(
             &session,
             method::HOVER,
-            &HoverParams { offset },
+            &HoverParams::new(offset),
             options,
             |hover: Option<Hover>| {
                 hover.as_ref().map_or(Ok(()), Hover::validate)?;

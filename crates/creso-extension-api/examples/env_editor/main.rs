@@ -9,8 +9,8 @@
 use std::collections::HashMap;
 
 use creso_extension_api::editors::{
-    self, Align, CellText, Changed, Column, Effect, Input, InputParams, Layout, OpenParams, Row,
-    Rows, RowsParams, SaveParams, Selection, Style, Tone, Tool, method,
+    self, CellText, Changed, Column, Effect, Input, InputParams, Layout, OpenParams, Row, Rows,
+    RowsParams, SaveParams, Selection, Style, Tone, Tool, method,
 };
 use creso_extension_api::session::{self, Context, Handle, Incoming, Reply, Service};
 use serde::Serialize;
@@ -72,28 +72,17 @@ impl EnvFile {
     }
 
     fn layout(&self) -> Layout {
-        let column = |title: &str, width| Column {
-            title: title.into(),
-            width,
-            align: Align::Start,
-            gap: 2,
-        };
-        Layout {
-            rows: self.lines.len() as u64,
-            columns: vec![column("Key", 28), column("Value", 60)],
-            row_header_width: 4,
-            toolbar: vec![Tool {
-                id: "add".into(),
-                label: "Add Variable".into(),
-                tooltip: Some("Adds a row below the cursor".into()),
-                toggled: false,
-                disabled: false,
-                prompt: None,
-            }],
-            status: Some(self.status()),
-            dirty: self.dirty(),
-            ..Layout::default()
-        }
+        let column = |title: &str, width| Column::new(title, width).with_gap(2);
+        Layout::new(
+            self.lines.len() as u64,
+            vec![column("Key", 28), column("Value", 60)],
+        )
+        .with_row_header_width(4)
+        .with_toolbar(vec![
+            Tool::new("add", "Add Variable").with_tooltip("Adds a row below the cursor"),
+        ])
+        .with_status(self.status())
+        .with_dirty(self.dirty())
     }
 
     fn status(&self) -> String {
@@ -109,30 +98,15 @@ impl EnvFile {
         let line = self.lines.get(index)?;
         let cells = match line {
             Line::Variable { key, value } => vec![
-                CellText {
-                    edit_text: None,
-                    text: key.clone(),
-                    style: Style {
-                        bold: true,
-                        ..Style::default()
-                    },
-                },
+                CellText::new(key.clone()).with_style(Style::new().with_bold(true)),
                 CellText::plain(value.clone()),
             ],
-            Line::Other(raw) => vec![CellText {
-                edit_text: None,
-                text: raw.clone(),
-                style: Style {
-                    color: Some(Tone::Muted),
-                    italic: true,
-                    ..Style::default()
-                },
-            }],
+            Line::Other(raw) => vec![
+                CellText::new(raw.clone())
+                    .with_style(Style::new().with_color(Tone::Muted).with_italic(true)),
+            ],
         };
-        Some(Row {
-            header: Some((index + 1).to_string()),
-            cells,
-        })
+        Some(Row::new(cells).with_header((index + 1).to_string()))
     }
 
     /// The text of a cell, when it is an editable variable cell.
@@ -167,7 +141,7 @@ impl EnvFile {
             count: 1,
         };
         let (changed, layout) = match params.input {
-            Input::Text { text } | Input::Paste { text } => {
+            Input::Text { text, .. } | Input::Paste { text, .. } => {
                 let changed = self.edit(|file| {
                     file.cell_mut(selection)
                         .map(|cell| cell.push_str(&text))
@@ -190,7 +164,7 @@ impl EnvFile {
                 (changed.then_some(one_row), false)
             }
             Input::Key { key, .. } if key == "enter" => (Some(self.add_row(row)), true),
-            Input::Command { id } if id == "add" => (Some(self.add_row(row)), true),
+            Input::Command { id, .. } if id == "add" => (Some(self.add_row(row)), true),
             Input::Undo | Input::Redo => {
                 let (from, to) = if params.input == Input::Undo {
                     (&mut self.undo, &mut self.redo)
@@ -207,23 +181,21 @@ impl EnvFile {
             }
             Input::Copy => {
                 let text = self.cell_mut(selection).map(|cell| cell.clone());
-                return Effect {
-                    clipboard: text,
-                    ..Effect::default()
-                };
+                let mut effect = Effect::new();
+                effect.clipboard = text;
+                return effect;
             }
             _ => (None, false),
         };
         let Some(changed) = changed else {
             return Effect::default();
         };
-        Effect {
-            changed,
-            layout: layout.then(|| self.layout()),
-            status: Some(self.status()),
-            dirty: Some(self.dirty()),
-            ..Effect::default()
-        }
+        let mut effect = Effect::new()
+            .with_changed(changed)
+            .with_status(self.status())
+            .with_dirty(self.dirty());
+        effect.layout = layout.then(|| self.layout());
+        effect
     }
 
     fn add_row(&mut self, after: u64) -> Changed {
@@ -288,7 +260,7 @@ impl EnvEditor {
                 let rows = (start..start.saturating_add(range.count as usize))
                     .map_while(|index| file.row(index))
                     .collect();
-                Ok(reply(&Rows { rows }))
+                Ok(reply(&Rows::new(rows)))
             }
             method::INPUT => Ok(reply(&file.input(params(request)?))),
             method::SAVE => {
@@ -298,10 +270,7 @@ impl EnvEditor {
                     .map_err(|error| Reply::Error(error.to_string()))?;
                 file.path = path;
                 file.saved = file.lines.clone();
-                Ok(reply(&Effect {
-                    dirty: Some(false),
-                    ..Effect::default()
-                }))
+                Ok(reply(&Effect::new().with_dirty(false)))
             }
             method::RELOAD => {
                 let text = std::fs::read_to_string(&file.path)

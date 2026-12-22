@@ -389,13 +389,8 @@ impl CustomEditorView {
         cx: &mut Context<'_, Self>,
     ) {
         self.phase = super::view::Phase::Open;
-        self.layout = creso_extensions::editors::Layout {
-            canvas: Some(creso_extensions::editors::Canvas {
-                pages,
-                ..Default::default()
-            }),
-            ..Default::default()
-        };
+        self.layout = creso_extensions::editors::Layout::default()
+            .with_canvas(creso_extensions::editors::Canvas::paged(pages));
         self.sync_canvas_layout(cx);
         if let Some(state) = self.canvas.as_mut() {
             state.source = Some(source);

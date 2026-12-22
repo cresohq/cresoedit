@@ -130,10 +130,7 @@ fn locations_use_the_open_text() {
     document.push(2, "ä = 1;\n");
     documents.lock().insert("file:///p/a.c".into(), document);
     let range = json!({"start": {"line": 0, "character": 4}, "end": {"line": 0, "character": 5}});
-    let found = Locations::new(vec![Location {
-        path: "/p/a.c".into(),
-        range: 5..6,
-    }]);
+    let found = Locations::new(vec![Location::new("/p/a.c", 5..6)]);
     let location = json!({"uri": "file:///p/a.c", "range": range});
     assert_eq!(locations(&documents, &location), found);
     let link = json!([{"targetUri": "file:///p/a.c", "targetSelectionRange": range}]);
@@ -146,17 +143,9 @@ fn locations_use_the_open_text() {
 
 #[test]
 fn changes_apply_in_order() {
-    let change = |range: std::ops::Range<usize>, text: &str| Change {
-        range,
-        new_len: text.len(),
-        text: Some(text.into()),
-    };
-    let changed = |changes| ChangedParams {
-        changes,
-        length: 0,
-        text: None,
-        visible: None,
-    };
+    let change =
+        |range: std::ops::Range<usize>, text: &str| Change::new(range, text.len()).with_text(text);
+    let changed = |changes| ChangedParams::new(changes, 0);
     let applied = apply("abc", changed(vec![change(0..1, "xy"), change(3..4, "")]));
     assert_eq!(applied.as_deref(), Ok("xyb"));
     assert!(apply("abc", changed(vec![change(2..9, "")])).is_err());

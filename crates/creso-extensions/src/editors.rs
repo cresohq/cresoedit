@@ -216,12 +216,9 @@ impl ExtensionEditors {
             handle,
             busy: Mutex::new(()),
         };
-        let params = OpenParams {
-            full_cells: true,
-            recovery,
-            editor: editor.to_owned(),
-            path: path.to_owned(),
-        };
+        let params = OpenParams::new(editor, path)
+            .with_full_cells(true)
+            .with_recovery(recovery);
         let layout: Layout = document.request(method::OPEN, &params, FILE_DEADLINE)?;
         document.check_layout(&layout)?;
         Ok((document, layout))
@@ -300,10 +297,7 @@ impl OpenDocument {
         let mut rows = Vec::new();
         let mut remaining = count;
         while remaining > 0 {
-            let params = RowsParams {
-                start: start.saturating_add(rows.len() as u64),
-                count: remaining,
-            };
+            let params = RowsParams::new(start.saturating_add(rows.len() as u64), remaining);
             let part: Rows = self.request(method::ROWS, &params, QUICK_DEADLINE)?;
             part.validate(remaining).map_err(invalid)?;
             if rows.is_empty() && part.rows.len() == count as usize {
@@ -317,7 +311,7 @@ impl OpenDocument {
             }
             remaining -= received;
         }
-        Ok(Rows { rows })
+        Ok(Rows::new(rows))
     }
 
     /// Sends user input and returns what changed. Inputs are applied in the order they are
@@ -351,15 +345,11 @@ impl OpenDocument {
             .then(tempfile::NamedTempFile::new)
             .transpose()
             .map_err(ExtensionError::Io)?;
-        let mut params = InputParams {
-            clipboard_path: clipboard
-                .as_ref()
-                .and_then(|file| file.path().to_str().map(str::to_owned)),
-            input,
-            selection,
-            visible_rows,
-            view_page,
-        };
+        let mut params = InputParams::new(input, selection).with_visible_rows(visible_rows);
+        params.view_page = view_page;
+        params.clipboard_path = clipboard
+            .as_ref()
+            .and_then(|file| file.path().to_str().map(str::to_owned));
         if self.recovery.is_some() {
             recovery::check_size(&params)?;
         }
@@ -389,9 +379,7 @@ impl OpenDocument {
             return Err(invalid("the host saves text buffers"));
         }
         let _turn = self.busy.lock().unwrap_or_else(PoisonError::into_inner);
-        let params = SaveParams {
-            path: path.map(str::to_owned),
-        };
+        let params = SaveParams::new(path.map(str::to_owned));
         if let Some(journal) = &self.recovery {
             journal.check_save(path)?;
         }

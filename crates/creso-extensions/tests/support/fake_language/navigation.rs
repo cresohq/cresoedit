@@ -59,25 +59,16 @@ fn locations(text: &str, position: &PositionParams, definition: bool) -> Option<
     if word == "slow" {
         std::thread::sleep(std::time::Duration::from_secs(3));
     }
-    let here = |offset: usize| Location {
-        path: position.path.clone(),
-        range: offset..offset + word.len(),
-    };
+    let here = |offset: usize| Location::new(&position.path, offset..offset + word.len());
     let mut items: Vec<Location> = if definition {
         occurrences(text, word).take(1).map(here).collect()
     } else {
         occurrences(text, word).map(here).collect()
     };
     if !definition {
-        items.push(Location {
-            path: "/other.txt".into(),
-            range: 0..word.len(),
-        });
+        items.push(Location::new("/other.txt", 0..word.len()));
     }
-    Some(Locations {
-        items,
-        origin: Some(start..start + word.len()),
-    })
+    Some(Locations::new(items).with_origin(start..start + word.len()))
 }
 
 fn workspace_edit(
@@ -86,24 +77,13 @@ fn workspace_edit(
     revision: Option<u64>,
 ) -> Option<WorkspaceEdit> {
     let (_, word) = word_at(text, rename.offset)?;
-    let replace = |offset: usize| Replacement {
-        range: offset..offset + word.len(),
-        text: rename.new_name.clone(),
-    };
-    Some(WorkspaceEdit {
-        files: vec![
-            FileEdit {
-                path: rename.path.clone(),
-                revision,
-                edits: occurrences(text, word).map(replace).collect(),
-            },
-            FileEdit {
-                path: "/closed.txt".into(),
-                revision: None,
-                edits: vec![replace(0)],
-            },
-        ],
-    })
+    let replace = |offset: usize| Replacement::new(offset..offset + word.len(), &rename.new_name);
+    let mut open = FileEdit::new(&rename.path, occurrences(text, word).map(replace).collect());
+    open.revision = revision;
+    Some(WorkspaceEdit::new(vec![
+        open,
+        FileEdit::new("/closed.txt", vec![replace(0)]),
+    ]))
 }
 
 /// A gutter flag on every line with a `TODO`.
@@ -112,18 +92,11 @@ pub(super) fn todo_marks(text: &str) -> DecorationSet {
         .split('\n')
         .enumerate()
         .filter(|(_, line)| line.contains("TODO"))
-        .map(|(line, _)| GutterMark {
-            line,
-            icon: GutterIcon::Flag,
-            tone: Tone::Warning,
-            tooltip: Some("Unfinished work".into()),
-            id: Some(format!("todo-{line}")),
+        .map(|(line, _)| {
+            GutterMark::new(line, GutterIcon::Flag, Tone::Warning)
+                .with_tooltip("Unfinished work")
+                .with_id(format!("todo-{line}"))
         })
         .collect();
-    DecorationSet {
-        id: "todo".into(),
-        title: Some("TODO notes".into()),
-        command: None,
-        items: DecorationItems::Gutter(marks),
-    }
+    DecorationSet::new("todo", DecorationItems::Gutter(marks)).with_title("TODO notes")
 }

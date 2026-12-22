@@ -47,11 +47,11 @@ impl Service for Extension {
                 Ok(params) => Reply::Error(format!("Unknown view {}", params.view)),
                 Err(error) => Reply::Error(error.to_string()),
             },
-            method::ACTIVATE => to_reply(&Activation {
-                message: self.stars.describe(),
-                refresh: false,
-                ..Activation::default()
-            }),
+            method::ACTIVATE => {
+                let mut activation = Activation::new();
+                activation.message = self.stars.describe();
+                to_reply(&activation)
+            }
             other => Reply::Error(format!("Unknown method {other}")),
         }
     }

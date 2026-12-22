@@ -14,30 +14,19 @@ fn image() -> Image {
 }
 
 fn tile(scale: f32, x: u32, y: u32, width: u32, height: u32) -> TileParams {
-    TileParams {
-        page: 0,
-        scale,
-        x,
-        y,
-        width,
-        height,
-        path: String::new(),
-    }
+    TileParams::new(0, scale, x, y, width, height, String::new())
 }
 
 fn pointer(action: PointerAction, x: f32, y: f32) -> InputParams {
-    InputParams {
-        input: Input::Pointer {
+    InputParams::new(
+        Input::Pointer {
             action,
             point: CanvasPoint { page: 0, x, y },
             count: 1,
             modifiers: Modifiers::default(),
         },
-        selection: Selection::default(),
-        visible_rows: 0,
-        view_page: None,
-        clipboard_path: None,
-    }
+        Selection::default(),
+    )
 }
 
 #[test]
@@ -97,18 +86,15 @@ fn a_drag_selects_a_rectangle_shown_as_an_overlay() {
     // Outside the image the selection stops at its edge.
     viewer.input(pointer(PointerAction::Up, 500.0, -5.0));
     assert_eq!(viewer.selection, Some([10.0, 0.0, 90.0, 40.0]));
-    let copied = viewer.input(InputParams {
-        input: Input::Copy,
-        ..pointer(PointerAction::Up, 0.0, 0.0)
-    });
+    let copied = viewer.input(InputParams::new(Input::Copy, Selection::default()));
     assert_eq!(copied.clipboard.as_deref(), Some("10 0 90 40"));
-    let cleared = viewer.input(InputParams {
-        input: Input::Key {
+    let cleared = viewer.input(InputParams::new(
+        Input::Key {
             key: "escape".into(),
             modifiers: Modifiers::default(),
         },
-        ..pointer(PointerAction::Up, 0.0, 0.0)
-    });
+        Selection::default(),
+    ));
     assert_eq!(
         cleared.canvas.and_then(|update| update.overlays),
         Some(Vec::new())

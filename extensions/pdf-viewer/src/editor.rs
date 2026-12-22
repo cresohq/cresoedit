@@ -163,17 +163,13 @@ impl PdfEditor {
                 creso_extension_api::editors::PageSize { width, height }
             })
             .collect();
-        Layout {
-            recovery_format: self.recovery.then(|| RECOVERY_FORMAT.to_owned()),
-            canvas: Some(Canvas {
-                pages,
-                ..Canvas::default()
-            }),
-            toolbar: self.toolbar(),
-            status: Some(self.status()),
-            dirty: self.edits.is_dirty(),
-            ..Layout::default()
-        }
+        let mut layout = Layout::default()
+            .with_canvas(Canvas::paged(pages))
+            .with_toolbar(self.toolbar())
+            .with_status(self.status())
+            .with_dirty(self.edits.is_dirty());
+        layout.recovery_format = self.recovery.then(|| RECOVERY_FORMAT.to_owned());
+        layout
     }
 
     fn status(&self) -> String {
@@ -284,12 +280,7 @@ impl PdfEditor {
                 }
             }
         }
-        Ok((
-            Tile {
-                format: TileFormat::Rgba,
-            },
-            pixels,
-        ))
+        Ok((Tile::new(TileFormat::Rgba), pixels))
     }
 
     /// Applies `edit`, clears the selections that no longer fit and redraws everything.
@@ -298,13 +289,11 @@ impl PdfEditor {
         self.selected_highlight = None;
         let count = self.edits.pages().len();
         self.selected_pages.retain(|index| *index < count);
-        Effect {
-            changed: Changed::All,
-            canvas: Some(self.canvas_update(None)),
-            layout: Some(self.layout()),
-            dirty: Some(self.edits.is_dirty()),
-            ..Effect::default()
-        }
+        Effect::new()
+            .with_changed(Changed::All)
+            .with_canvas(self.canvas_update(None))
+            .with_layout(self.layout())
+            .with_dirty(self.edits.is_dirty())
     }
 
     /// Replays recovered edits on the freshly opened original.
@@ -314,7 +303,7 @@ impl PdfEditor {
     pub fn restore(&mut self, batch: RestoreParams) -> Result<Layout, String> {
         for step in batch.steps {
             match step {
-                RestoreStep::Saved { path } => {
+                RestoreStep::Saved { path, .. } => {
                     if let Some(path) = path {
                         self.path = PathBuf::from(path);
                     }
@@ -327,6 +316,7 @@ impl PdfEditor {
                         .apply(&edit)
                         .map_err(|_| "Could not restore a PDF edit".to_owned())?;
                 }
+                _ => return Err("Unknown recovery step".to_owned()),
             }
         }
         self.after_edit();

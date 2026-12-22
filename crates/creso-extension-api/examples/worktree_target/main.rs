@@ -92,11 +92,11 @@ impl Worktree {
                 cx.progress("Creating worktree", None, false)
                     .map_err(|e| e.to_string())?;
                 let checkout = Checkout::create(p)?;
-                let result = Prepared {
-                    location: checkout.path.clone(),
-                    url: checkout.path.clone(),
-                    branch: checkout.branch.clone(),
-                };
+                let result = Prepared::new(
+                    checkout.path.clone(),
+                    checkout.path.clone(),
+                    checkout.branch.clone(),
+                );
                 self.0 = Some(checkout);
                 serde_json::to_value(result).map_err(|e| e.to_string())
             }
@@ -111,10 +111,10 @@ impl Worktree {
                 } else {
                     false
                 };
-                serde_json::to_value(Status {
-                    state: if ready { Phase::Ready } else { Phase::Lost },
-                    message: String::new(),
-                })
+                serde_json::to_value(Status::new(
+                    if ready { Phase::Ready } else { Phase::Lost },
+                    String::new(),
+                ))
                 .map_err(|e| e.to_string())
             }
             "teardown" => {

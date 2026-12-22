@@ -162,12 +162,10 @@ struct Viewer {
 
 impl Viewer {
     fn layout(&self) -> Layout {
-        Layout {
-            canvas: Some(Canvas::single(self.image.width, self.image.height)),
-            status: Some(self.status()),
-            read_only: true,
-            ..Layout::default()
-        }
+        Layout::default()
+            .with_canvas(Canvas::single(self.image.width, self.image.height))
+            .with_status(self.status())
+            .with_read_only(true)
     }
 
     fn status(&self) -> String {
@@ -220,16 +218,9 @@ impl Viewer {
 
     /// An effect that shows the current selection.
     fn selection_effect(&self) -> Effect {
-        Effect {
-            canvas: Some(CanvasUpdate {
-                redraw: Vec::new(),
-                overlays: Some(self.overlays()),
-                reveal: None,
-                ..CanvasUpdate::default()
-            }),
-            status: Some(self.status()),
-            ..Effect::default()
-        }
+        Effect::new()
+            .with_canvas(CanvasUpdate::new().with_overlays(self.overlays()))
+            .with_status(self.status())
     }
 
     fn input(&mut self, params: InputParams) -> Effect {
@@ -252,12 +243,13 @@ impl Viewer {
                 self.selection = None;
                 self.selection_effect()
             }
-            Input::Copy => Effect {
-                clipboard: self
+            Input::Copy => {
+                let mut effect = Effect::new();
+                effect.clipboard = self
                     .selection
-                    .map(|[x, y, w, h]| format!("{x} {y} {w} {h}")),
-                ..Effect::default()
-            },
+                    .map(|[x, y, w, h]| format!("{x} {y} {w} {h}"));
+                effect
+            }
             _ => Effect::default(),
         }
     }
@@ -304,16 +296,11 @@ impl PpmViewer {
                 let tile: TileParams = params(request)?;
                 std::fs::write(&tile.path, viewer.image.tile(&tile))
                     .map_err(|error| Reply::Error(error.to_string()))?;
-                Ok(reply(&Tile {
-                    format: TileFormat::Rgba,
-                }))
+                Ok(reply(&Tile::new(TileFormat::Rgba)))
             }
             method::INPUT => Ok(reply(&viewer.input(params(request)?))),
             // Nothing to write: the viewer never changes the file.
-            method::SAVE => Ok(reply(&Effect {
-                dirty: Some(false),
-                ..Effect::default()
-            })),
+            method::SAVE => Ok(reply(&Effect::new().with_dirty(false))),
             method::RELOAD => {
                 viewer.image = read(&viewer.path)?;
                 viewer.selection = None;

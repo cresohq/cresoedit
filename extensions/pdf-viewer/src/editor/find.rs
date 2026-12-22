@@ -61,11 +61,9 @@ impl PdfEditor {
         let order = self.display_order();
         let current = self.search.current(&order).map(|(_, hit)| hit);
         let reveal = current.and_then(|hit| self.hit_regions(hit).first().copied());
-        Effect {
-            canvas: Some(self.canvas_update(reveal)),
-            prompt_message: Some(self.search.label(&order)),
-            ..Effect::default()
-        }
+        Effect::new()
+            .with_canvas(self.canvas_update(reveal))
+            .with_prompt_message(self.search.label(&order))
     }
 
     /// Match case turned on or off: the current query runs again.
@@ -91,20 +89,14 @@ impl PdfEditor {
         let count = self.edits.pages().len();
         match text.trim().parse::<usize>() {
             Ok(page) if (1..=count).contains(&page) => self.reveal_page(page - 1),
-            _ => Effect {
-                message: Some(format!("Enter a page number from 1 to {count}")),
-                ..Effect::default()
-            },
+            _ => Effect::new().with_message(format!("Enter a page number from 1 to {count}")),
         }
     }
 
     /// Scrolls to the top of display page `index`.
     pub(super) fn reveal_page(&mut self, index: usize) -> Effect {
         let reveal = self.page_region(index);
-        Effect {
-            canvas: Some(self.canvas_update(reveal)),
-            ..Effect::default()
-        }
+        Effect::new().with_canvas(self.canvas_update(reveal))
     }
 }
 

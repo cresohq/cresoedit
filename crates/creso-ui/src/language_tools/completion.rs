@@ -167,15 +167,18 @@ pub(crate) fn prepare(
     let word_start = offset - identifier_prefix(before, before.len()).len();
     Some(Prepared {
         targets: assist.targets.clone(),
-        params: CompleteParams {
-            tool: String::new(),
-            path: assist.path.clone(),
-            language: assist.language.to_owned(),
-            offset,
-            length: text.len(),
-            line_start,
-            line,
-            trigger: trigger.filter(|trigger| !trigger.chars().all(is_word_char)),
+        params: {
+            let mut params = CompleteParams::new(
+                String::new(),
+                assist.path.clone(),
+                assist.language,
+                offset,
+                text.len(),
+                line_start,
+                line,
+            );
+            params.trigger = trigger.filter(|trigger| !trigger.chars().all(is_word_char));
+            params
         },
         word_start,
         text: text.clone(),
@@ -220,9 +223,10 @@ impl Prepared {
             let request = CompletionRequest {
                 document,
                 revision,
-                params: CompleteParams {
-                    tool: target.tool,
-                    ..self.params.clone()
+                params: {
+                    let mut params = self.params.clone();
+                    params.tool = target.tool;
+                    params
                 },
             };
             let command = Command::Complete {

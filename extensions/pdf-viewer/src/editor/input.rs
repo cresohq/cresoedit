@@ -21,22 +21,21 @@ impl PdfEditor {
                 point,
                 count,
                 modifiers,
+                ..
             } => self.pointer(action, point, count, modifiers),
             Input::Key { key, .. } => self.key(&key),
-            Input::Command { id } => self.command(&id),
+            Input::Command { id, .. } => self.command(&id),
             Input::Submit {
                 id,
                 text,
                 backwards,
+                ..
             } => match id.as_str() {
                 id::FIND => self.find(&text, backwards),
                 id::GOTO => self.go_to(&text),
                 _ => Effect::default(),
             },
-            Input::Select => Effect {
-                canvas: Some(self.canvas_update(None)),
-                ..Effect::default()
-            },
+            Input::Select => Effect::new().with_canvas(self.canvas_update(None)),
             Input::Copy => self.copy(),
             Input::SelectAll => self.select_all(),
             Input::Undo => self.edit(&Edit::Undo),
@@ -73,11 +72,12 @@ impl PdfEditor {
         match action {
             PointerAction::Down => self.press(index, (point.x, point.y), count, modifiers),
             PointerAction::Drag if self.dragging => self.drag(index, (point.x, point.y)),
-            PointerAction::Drag => Effect::default(),
             PointerAction::Up => {
                 self.dragging = false;
                 Effect::default()
             }
+            // A drag without a press here, and pointer actions of newer hosts.
+            _ => Effect::default(),
         }
     }
 
@@ -253,9 +253,6 @@ impl PdfEditor {
                 break;
             }
         }
-        Effect {
-            clipboard: Some(text),
-            ..Effect::default()
-        }
+        Effect::new().with_clipboard(text)
     }
 }

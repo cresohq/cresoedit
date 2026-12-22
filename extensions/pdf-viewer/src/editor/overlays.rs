@@ -21,13 +21,13 @@ const fn rect(region: Region, tone: Tone, filled: bool) -> Overlay {
 impl PdfEditor {
     /// The overlays for the current state, and `reveal` to scroll to.
     pub(crate) fn canvas_update(&mut self, reveal: Option<Region>) -> CanvasUpdate {
-        CanvasUpdate {
-            view_events: self.selection.is_some_and(|s| !s.is_empty())
-                || !self.search.hits().is_empty(),
-            redraw: Vec::new(),
-            overlays: Some(self.overlays()),
-            reveal,
-        }
+        let view_events =
+            self.selection.is_some_and(|s| !s.is_empty()) || !self.search.hits().is_empty();
+        let mut update = CanvasUpdate::new()
+            .with_view_events(view_events)
+            .with_overlays(self.overlays());
+        update.reveal = reveal;
+        update
     }
 
     fn overlays(&mut self) -> Vec<Overlay> {

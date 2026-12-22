@@ -35,6 +35,7 @@ pub const EVENT_CAPABILITY: &str = "extension.event";
 /// Since API 1.
 #[derive(Debug, Deserialize, Serialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[non_exhaustive]
 pub struct Envelope<T> {
     /// Wire version. Unknown versions must be rejected before dispatch.
     pub api_version: u32,
@@ -77,6 +78,7 @@ impl<T> Envelope<T> {
 pub enum Event {
     /// A command runs, with the context its manifest entry asks for. Match it with `..`: later
     /// versions may add fields.
+    #[non_exhaustive]
     Command {
         /// Local command ID from the package manifest.
         id: String,
@@ -104,6 +106,7 @@ pub enum Event {
     },
     /// The user answered a dialog that an earlier invocation returned with
     /// [`Effect::Dialog`].
+    #[non_exhaustive]
     Answer {
         /// Id of the command whose invocation showed the first dialog of this exchange.
         command: String,
@@ -119,6 +122,7 @@ pub enum Event {
         document: Option<Document>,
     },
     /// List, open or save a virtual document in this extension's sidebar.
+    #[non_exhaustive]
     Documents {
         /// Includes only the data for this action.
         action: protocol::Action,
@@ -144,29 +148,84 @@ impl Event {
         }
     }
 
-    /// Adds a selection to a command or answer.
+    /// The answer `answer` to a dialog that the command `command` showed, without context.
+    pub fn answer(command: impl Into<String>, answer: crate::dialog::Answer) -> Self {
+        Self::Answer {
+            command: command.into(),
+            answer,
+            selection: None,
+            document: None,
+        }
+    }
+
+    /// The sidebar `action`, without a credential.
+    pub const fn documents(action: protocol::Action) -> Self {
+        Self::Documents {
+            action,
+            secret: None,
+        }
+    }
+
+    /// Adds a selection to a command or answer. The `with_…` methods of events take a value or
+    /// an `Option`; `None` removes it.
     #[must_use]
-    pub fn with_selection(mut self, value: Selection) -> Self {
+    pub fn with_selection(mut self, value: impl Into<Option<Selection>>) -> Self {
         if let Self::Command { selection, .. } | Self::Answer { selection, .. } = &mut self {
-            *selection = Some(value);
+            *selection = value.into();
         }
         self
     }
 
     /// Adds the focused document to a command or answer.
     #[must_use]
-    pub fn with_document(mut self, value: Document) -> Self {
+    pub fn with_document(mut self, value: impl Into<Option<Document>>) -> Self {
         if let Self::Command { document, .. } | Self::Answer { document, .. } = &mut self {
-            *document = Some(value);
+            *document = value.into();
         }
         self
     }
 
     /// Adds the Explorer item or tab a command was chosen from.
     #[must_use]
-    pub fn with_target(mut self, value: Target) -> Self {
+    pub fn with_target(mut self, value: impl Into<Option<Target>>) -> Self {
         if let Self::Command { target, .. } = &mut self {
-            *target = Some(value);
+            *target = value.into();
+        }
+        self
+    }
+
+    /// Adds the id of the gutter icon or inline hint whose click ran a command.
+    #[must_use]
+    pub fn with_item(mut self, value: impl Into<String>) -> Self {
+        if let Self::Command { item, .. } = &mut self {
+            *item = Some(value.into());
+        }
+        self
+    }
+
+    /// Adds the focused file to a command.
+    #[must_use]
+    pub fn with_file(mut self, value: impl Into<Option<FocusedFile>>) -> Self {
+        if let Self::Command { file, .. } = &mut self {
+            *file = value.into();
+        }
+        self
+    }
+
+    /// Adds the project folder to a command.
+    #[must_use]
+    pub fn with_project(mut self, value: impl Into<String>) -> Self {
+        if let Self::Command { project, .. } = &mut self {
+            *project = Some(value.into());
+        }
+        self
+    }
+
+    /// Adds the stored credential to a sidebar action.
+    #[must_use]
+    pub fn with_secret(mut self, value: impl Into<Option<Secret>>) -> Self {
+        if let Self::Documents { secret, .. } = &mut self {
+            *secret = value.into();
         }
         self
     }
@@ -177,6 +236,7 @@ impl Event {
 /// Since API 1.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[non_exhaustive]
 pub struct Target {
     /// Path of the item: a local path, or `ssh://host/path` in SSH projects.
     pub path: String,
@@ -184,16 +244,37 @@ pub struct Target {
     pub is_folder: bool,
 }
 
+impl Target {
+    /// The file or folder `path`.
+    pub fn new(path: impl Into<String>, is_folder: bool) -> Self {
+        Self {
+            path: path.into(),
+            is_folder,
+        }
+    }
+}
+
 /// The file that has focus in the window when a command runs.
 ///
 /// Since API 1.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[non_exhaustive]
 pub struct FocusedFile {
     /// Path of the file: a local path, or `ssh://host/path` in SSH projects.
     pub path: String,
     /// Editor language key of the file.
     pub language: String,
+}
+
+impl FocusedFile {
+    /// The file `path` in the editor language `language`.
+    pub fn new(path: impl Into<String>, language: impl Into<String>) -> Self {
+        Self {
+            path: path.into(),
+            language: language.into(),
+        }
+    }
 }
 
 /// A stored credential. `Debug` never shows the value, so logging an [`Event`] cannot leak it.
@@ -227,11 +308,22 @@ impl std::fmt::Debug for Secret {
 /// Since API 1.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[non_exhaustive]
 pub struct Selection {
     /// Editor language key.
     pub language: String,
     /// Selected text.
     pub text: String,
+}
+
+impl Selection {
+    /// The selected `text` in a document of the editor language `language`.
+    pub fn new(language: impl Into<String>, text: impl Into<String>) -> Self {
+        Self {
+            language: language.into(),
+            text: text.into(),
+        }
+    }
 }
 
 /// A proposed host action. The host checks it against the invoking contribution.
@@ -240,6 +332,7 @@ pub struct Selection {
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "type", rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum Effect {
     /// Complete without any user-visible result.
     None,

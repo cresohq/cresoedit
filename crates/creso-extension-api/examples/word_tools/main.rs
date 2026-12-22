@@ -27,15 +27,15 @@ fn main() -> std::io::Result<()> {
         .ok()
         .and_then(|value| value.parse::<usize>().ok())
         .unwrap_or(10_000);
-    let tools = [Tool {
-        name: String::from("count_words"),
-        description: String::from("Counts the words of a text."),
-        input_schema: json!({
+    let tools = [Tool::new(
+        "count_words",
+        "Counts the words of a text.",
+        json!({
             "type": "object",
             "properties": { "text": { "type": "string" } },
             "required": ["text"],
         }),
-    }];
+    )];
     mcp::serve("word-tools", "1.0.0", &tools, |_, arguments| {
         count_words(arguments, max)
     })

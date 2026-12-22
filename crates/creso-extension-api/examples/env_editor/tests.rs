@@ -12,16 +12,14 @@ fn file(text: &str) -> EnvFile {
 }
 
 fn at(row: u64, column: u16, input: Input) -> InputParams {
-    InputParams {
+    InputParams::new(
         input,
-        selection: Selection {
+        Selection {
             cursor: Cell { row, column },
             anchor: None,
         },
-        visible_rows: 20,
-        view_page: None,
-        clipboard_path: None,
-    }
+    )
+    .with_visible_rows(20)
 }
 
 #[test]

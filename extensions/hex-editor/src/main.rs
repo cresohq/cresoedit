@@ -52,10 +52,7 @@ fn save(file: &mut HexDoc, path: Option<&str>) -> Result<Effect, Reply> {
     let target = match path.map(PathBuf::from) {
         Some(path) if !same_file(&path, origin.path()) => HexSaveTarget::SaveAs(path),
         _ if !file.buffer.is_dirty() => {
-            return Ok(Effect {
-                dirty: Some(false),
-                ..Effect::default()
-            });
+            return Ok(Effect::new().with_dirty(false));
         }
         _ if !origin.is_intact().map_err(|error| failed(&error))? => {
             file.overwrite_next = None;
@@ -90,11 +87,9 @@ fn save(file: &mut HexDoc, path: Option<&str>) -> Result<Effect, Reply> {
         // Another program changed the file right after it was written: show it as it is now.
         file.replace_buffer(HexBuffer::from_source(saved.source));
     }
-    Ok(Effect {
-        layout: Some(file.layout()),
-        dirty: Some(file.buffer.is_dirty()),
-        ..Effect::default()
-    })
+    Ok(Effect::new()
+        .with_layout(file.layout())
+        .with_dirty(file.buffer.is_dirty()))
 }
 
 /// Whether `a` and `b` name the same file (as given, or after resolving links).
@@ -133,7 +128,7 @@ impl HexEditor {
                 let rows = file
                     .rows(range.start, count)
                     .map_err(|error| failed(&error))?;
-                Ok(reply(&Rows { rows }))
+                Ok(reply(&Rows::new(rows)))
             }
             method::INPUT => Ok(reply(&file.input(params(request)?))),
             method::RESTORE if file.recovery => {

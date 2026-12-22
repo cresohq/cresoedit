@@ -47,15 +47,15 @@ impl TextSync {
                     while !rope.is_char_boundary(end) {
                         end -= 1;
                     }
-                    emit(TextUpdate {
+                    emit(TextUpdate::new(
                         revision,
-                        reset: start == 0,
-                        last: end == rope.len(),
-                        edits: vec![Replacement {
-                            range: start..start,
-                            text: rope.slice(start..end).to_string(),
-                        }],
-                    })?;
+                        start == 0,
+                        end == rope.len(),
+                        vec![Replacement::new(
+                            start..start,
+                            rope.slice(start..end).to_string(),
+                        )],
+                    ))?;
                     if end == rope.len() {
                         return Ok(());
                     }
@@ -83,18 +83,10 @@ impl TextSync {
                             .after
                             .try_slice(start..edit.new_end)
                             .map_err(|_| invalid("invalid host edit"))?;
-                        Ok(Replacement {
-                            range: edit.range.clone(),
-                            text: text.to_string(),
-                        })
+                        Ok(Replacement::new(edit.range.clone(), text.to_string()))
                     })
                     .collect::<Result<_, ExtensionError>>()?;
-                emit(TextUpdate {
-                    revision,
-                    reset: false,
-                    last: true,
-                    edits,
-                })
+                emit(TextUpdate::new(revision, false, true, edits))
             }
         }
     }
@@ -163,14 +155,8 @@ mod tests {
     #[test]
     fn rejects_entire_stale_overlapping_or_split_utf8_edit() {
         let rope = Rope::from("a€b");
-        let change = |range| Replacement {
-            range,
-            text: "z".into(),
-        };
-        let mut tx = Transaction {
-            revision: 3,
-            edits: vec![change(0..1), change(1..4), change(5..5)],
-        };
+        let change = |range| Replacement::new(range, "z");
+        let mut tx = Transaction::new(3, vec![change(0..1), change(1..4), change(5..5)]);
         assert!(validate_transaction(&tx, 3, &rope).is_ok());
         assert!(validate_transaction(&tx, 4, &rope).is_err());
         for range in [

@@ -123,29 +123,25 @@ fn close(a: f32, b: f32) -> bool {
 }
 
 fn params(input: Input, view_page: Option<u32>) -> InputParams {
-    InputParams {
-        input,
-        selection: GridSelection::default(),
-        visible_rows: 0,
-        view_page,
-        clipboard_path: None,
-    }
+    let mut params = InputParams::new(input, GridSelection::default());
+    params.view_page = view_page;
+    params
 }
 
 fn pointer(action: PointerAction, page: u32, x: f32, count: u8) -> InputParams {
     params(
-        Input::Pointer {
+        Input::pointer(
             action,
-            point: CanvasPoint { page, x, y: 15.0 },
+            CanvasPoint { page, x, y: 15.0 },
             count,
-            modifiers: Modifiers::default(),
-        },
+            Modifiers::default(),
+        ),
         Some(page),
     )
 }
 
 fn command(editor: &mut PdfEditor, id: &str, view_page: u32) -> Effect {
-    editor.input(params(Input::Command { id: id.into() }, Some(view_page)))
+    editor.input(params(Input::command(id), Some(view_page)))
 }
 
 fn overlays(effect: &Effect) -> Vec<Overlay> {
@@ -185,15 +181,7 @@ fn tiles_are_rgba_of_the_requested_size_with_highlights_multiplied_in() -> Resul
     editor.input(pointer(PointerAction::Down, 0, 1.0, 2));
     let effect = command(&mut editor, "highlight", 0);
     assert_eq!(effect.changed, Changed::All);
-    let tile = TileParams {
-        page: 0,
-        scale: 1.0,
-        x: 0,
-        y: 0,
-        width: 64,
-        height: 32,
-        path: String::new(),
-    };
+    let tile = TileParams::new(0, 1.0, 0, 0, 64, 32, "");
     let (_, pixels) = editor.tile(&tile)?;
     assert_eq!(pixels.len(), 64 * 32 * 4);
     let pixel = |x: usize, y: usize| pixels.get((y * 64 + x) * 4..(y * 64 + x) * 4 + 4);
@@ -201,7 +189,9 @@ fn tiles_are_rgba_of_the_requested_size_with_highlights_multiplied_in() -> Resul
     assert_eq!(pixel(5, 15), Some(&[255, 226, 64, 255][..]));
     assert_eq!(pixel(5, 25), Some(&[255, 255, 255, 255][..]));
     assert_eq!(pixel(60, 15), Some(&[255, 255, 255, 255][..]));
-    assert!(editor.tile(&TileParams { page: 9, ..tile }).is_err());
+    let mut missing = tile;
+    missing.page = 9;
+    assert!(editor.tile(&missing).is_err());
     Ok(())
 }
 
@@ -222,16 +212,16 @@ fn drag_selects_text_as_overlays_and_copy_returns_it() -> Result<(), String> {
     assert!(further.layout.is_none(), "no new layout per drag step");
     // Below the pressed page, the drag continues on the next page (pages are 100 high).
     let across = editor.input(params(
-        Input::Pointer {
-            action: PointerAction::Drag,
-            point: CanvasPoint {
+        Input::pointer(
+            PointerAction::Drag,
+            CanvasPoint {
                 page: 0,
                 x: 18.0,
                 y: 115.0,
             },
-            count: 0,
-            modifiers: Modifiers::default(),
-        },
+            0,
+            Modifiers::default(),
+        ),
         Some(0),
     ));
     assert_eq!(overlays(&across).len(), 2, "both pages show a selection");
@@ -245,13 +235,7 @@ fn drag_selects_text_as_overlays_and_copy_returns_it() -> Result<(), String> {
     editor.input(params(Input::SelectAll, Some(0)));
     let all = editor.input(params(Input::Copy, Some(0)));
     assert_eq!(all.clipboard.as_deref(), Some("alpha beta\nalpha beta"));
-    let cleared = editor.input(params(
-        Input::Key {
-            key: "escape".into(),
-            modifiers: Modifiers::default(),
-        },
-        Some(0),
-    ));
+    let cleared = editor.input(params(Input::key("escape", Modifiers::default()), Some(0)));
     assert_eq!(overlays(&cleared), Vec::new());
     Ok(())
 }
@@ -323,14 +307,7 @@ fn view_changes_refresh_selection_and_rank_matches_without_redrawing() -> Result
     }
     editor.input(shift);
     assert!(selected(&editor.input(params(Input::Select, Some(19)))));
-    editor.input(params(
-        Input::Submit {
-            id: "find".into(),
-            text: "beta".into(),
-            backwards: false,
-        },
-        Some(0),
-    ));
+    editor.input(params(Input::submit("find", "beta", false), Some(0)));
     let found = overlays(&editor.input(params(Input::Select, Some(590))));
     assert!(
         matches!(found.first(), Some(Overlay::Rect { region, tone: Tone::Warning, .. }) if region.page == 0)
@@ -342,16 +319,8 @@ fn view_changes_refresh_selection_and_rank_matches_without_redrawing() -> Result
 #[test]
 fn find_steps_through_matches_reveals_them_and_counts() -> Result<(), String> {
     let (mut editor, _, _dir) = open(false)?;
-    let submit = |text: &str, backwards: bool| {
-        params(
-            Input::Submit {
-                id: "find".into(),
-                text: text.into(),
-                backwards,
-            },
-            Some(0),
-        )
-    };
+    let submit =
+        |text: &str, backwards: bool| params(Input::submit("find", text, backwards), Some(0));
     let first = editor.input(submit("BETA", false));
     assert_eq!(first.prompt_message.as_deref(), Some("1 of 2"));
     let reveal = first.canvas.as_ref().and_then(|update| update.reveal);
@@ -406,24 +375,10 @@ fn find_steps_through_matches_reveals_them_and_counts() -> Result<(), String> {
 #[test]
 fn go_to_page_reveals_the_whole_page() -> Result<(), String> {
     let (mut editor, _, _dir) = open(false)?;
-    let goto = editor.input(params(
-        Input::Submit {
-            id: "goto".into(),
-            text: " 3 ".into(),
-            backwards: false,
-        },
-        Some(0),
-    ));
+    let goto = editor.input(params(Input::submit("goto", " 3 ", false), Some(0)));
     let region = goto.canvas.and_then(|update| update.reveal);
     assert!(region.is_some_and(|r| r.page == 2 && close(r.width, 200.0) && close(r.height, 100.0)));
-    let wrong = editor.input(params(
-        Input::Submit {
-            id: "goto".into(),
-            text: "7".into(),
-            backwards: false,
-        },
-        Some(0),
-    ));
+    let wrong = editor.input(params(Input::submit("goto", "7", false), Some(0)));
     assert!(wrong.message.is_some());
     Ok(())
 }
@@ -437,19 +392,16 @@ fn page_tools_act_on_picked_pages_or_the_page_in_view() -> Result<(), String> {
     // ⌘-click picks pages; the picked pages are outlined.
     let pick = |editor: &mut PdfEditor, page: u32| {
         editor.input(params(
-            Input::Pointer {
-                action: PointerAction::Down,
-                point: CanvasPoint {
+            Input::pointer(
+                PointerAction::Down,
+                CanvasPoint {
                     page,
                     x: 1.0,
                     y: 1.0,
                 },
-                count: 1,
-                modifiers: Modifiers {
-                    platform: true,
-                    ..Modifiers::default()
-                },
-            },
+                1,
+                Modifiers::new().with_platform(true),
+            ),
             Some(page),
         ))
     };
@@ -465,13 +417,7 @@ fn page_tools_act_on_picked_pages_or_the_page_in_view() -> Result<(), String> {
         Some("A PDF needs at least one page")
     );
     pick(&mut editor, 1);
-    let deleted = editor.input(params(
-        Input::Key {
-            key: "delete".into(),
-            modifiers: Modifiers::default(),
-        },
-        Some(0),
-    ));
+    let deleted = editor.input(params(Input::key("delete", Modifiers::default()), Some(0)));
     assert_eq!(deleted.changed, Changed::All);
     assert_eq!(editor.edits.pages().len(), 1);
     editor.input(params(Input::Undo, Some(0)));
@@ -537,19 +483,20 @@ fn recovery_records_edits_and_restore_replays_them() -> Result<(), String> {
     };
     assert!(command(&mut editor, "find", 0).recovery.is_none());
     let (mut fresh, _, _other) = open(true)?;
-    let step = |context: serde_json::Value| RestoreStep::Edit {
-        params: params(Input::Command { id: String::new() }, None),
-        context,
+    let step = |context: serde_json::Value| {
+        RestoreStep::edit(params(Input::command(String::new()), None), context)
     };
-    let layout = fresh.restore(RestoreParams {
-        steps: vec![step(context), RestoreStep::Saved { path: None }, step(mark)],
-    })?;
+    let layout = fresh.restore(RestoreParams::new(vec![
+        step(context),
+        RestoreStep::saved(None),
+        step(mark),
+    ]))?;
     assert!(layout.dirty);
     assert_eq!(page_sizes(&fresh), page_sizes(&editor));
     assert_eq!(fresh.edits.highlights(), editor.edits.highlights());
-    let unknown = fresh.restore(RestoreParams {
-        steps: vec![step(serde_json::json!({"edit": "explode"}))],
-    });
+    let unknown = fresh.restore(RestoreParams::new(vec![step(
+        serde_json::json!({"edit": "explode"}),
+    )]));
     assert!(unknown.is_err());
     Ok(())
 }

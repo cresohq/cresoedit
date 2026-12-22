@@ -29,6 +29,7 @@ const PROGRESS_INTERVAL: Duration = Duration::from_millis(1000 / MAX_PROGRESS_RA
 
 /// One request, as handed to [`Service::call`].
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Incoming {
     /// Request id.
     pub id: u64,
@@ -44,8 +45,29 @@ pub struct Incoming {
     pub deadline: Instant,
 }
 
+impl Incoming {
+    /// A request `id` for `method` with `params`, without handle or revision, due by
+    /// `deadline`. For tests of a [`Service`].
+    pub fn new(id: u64, method: impl Into<String>, params: Value, deadline: Instant) -> Self {
+        Self {
+            id,
+            method: method.into(),
+            handle: None,
+            revision: None,
+            params,
+            deadline,
+        }
+    }
+}
+
+with!(Incoming {
+    with_handle(handle: opt Handle),
+    with_revision(revision: opt u64),
+});
+
 /// Answer to one request.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Reply {
     /// Success with a method-specific value.
     Value(Value),

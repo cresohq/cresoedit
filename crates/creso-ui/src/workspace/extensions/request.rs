@@ -18,13 +18,15 @@ impl ExtensionRequest {
                 parent,
                 query,
                 page,
+                ..
             } => Some(Self::List {
                 parent: parent.clone(),
                 searching: !query.is_empty(),
                 page: *page,
             }),
-            Action::Open { id } => Some(Self::Open(id.clone())),
-            Action::Save { .. } => None,
+            Action::Open { id, .. } => Some(Self::Open(id.clone())),
+            // Saves, and actions of newer SDK versions.
+            _ => None,
         }
     }
 }

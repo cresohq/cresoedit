@@ -36,10 +36,8 @@ impl EventQueue {
     }
 
     pub(super) fn take(&mut self) -> EventBatch {
-        EventBatch {
-            events: std::mem::take(&mut self.events),
-            dropped: std::mem::take(&mut self.dropped),
-        }
+        EventBatch::new(std::mem::take(&mut self.events))
+            .with_dropped(std::mem::take(&mut self.dropped))
     }
 }
 
@@ -48,7 +46,7 @@ fn replaces(new: &Event, old: &Event) -> bool {
         (Event::Project { .. }, Event::Project { .. })
         | (Event::ActiveFile { .. }, Event::ActiveFile { .. }) => true,
         (Event::Visibility { view: a, .. }, Event::Visibility { view: b, .. })
-        | (Event::Saved { path: a }, Event::Saved { path: b }) => a == b,
+        | (Event::Saved { path: a, .. }, Event::Saved { path: b, .. }) => a == b,
         _ => false,
     }
 }
@@ -58,45 +56,27 @@ mod tests {
     use super::*;
 
     fn saved(path: &str) -> Event {
-        Event::Saved { path: path.into() }
+        Event::saved(path)
     }
 
     #[test]
     fn newer_state_replaces_older_and_saves_are_deduplicated() {
         let mut queue = EventQueue::default();
-        queue.push(Event::Project {
-            root: Some("/a".into()),
-            remote: false,
-        });
+        queue.push(Event::project(Some("/a".into()), false));
         queue.push(saved("/a/x"));
         queue.push(saved("/a/y"));
         queue.push(saved("/a/x"));
-        queue.push(Event::Project {
-            root: None,
-            remote: false,
-        });
-        queue.push(Event::Visibility {
-            view: "files".into(),
-            visible: true,
-        });
-        queue.push(Event::Visibility {
-            view: "files".into(),
-            visible: false,
-        });
+        queue.push(Event::project(None, false));
+        queue.push(Event::visibility("files", true));
+        queue.push(Event::visibility("files", false));
         let batch = queue.take();
         assert_eq!(
             batch.events,
             vec![
                 saved("/a/y"),
                 saved("/a/x"),
-                Event::Project {
-                    root: None,
-                    remote: false
-                },
-                Event::Visibility {
-                    view: "files".into(),
-                    visible: false
-                },
+                Event::project(None, false),
+                Event::visibility("files", false),
             ]
         );
         assert!(!batch.dropped && queue.is_empty());
@@ -105,10 +85,7 @@ mod tests {
     #[test]
     fn overflow_drops_the_oldest_saves_first() {
         let mut queue = EventQueue::default();
-        queue.push(Event::ActiveFile {
-            path: None,
-            language: None,
-        });
+        queue.push(Event::active_file(None, None));
         for index in 0..=MAX_EVENTS {
             queue.push(saved(&index.to_string()));
         }

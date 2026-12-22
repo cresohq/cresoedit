@@ -1,7 +1,7 @@
 use std::error::Error;
 use std::io::Cursor;
 
-use creso_extension_api::language::{Change, Excerpt};
+use creso_extension_api::language::Change;
 use creso_extension_api::session::{ExtensionMessage, HostMessage, VERSION};
 use serde_json::json;
 
@@ -57,17 +57,9 @@ fn run(requests: Vec<HostMessage>) -> Result<Vec<Value>, Box<dyn Error>> {
 }
 
 fn opened(text: &str) -> Result<HostMessage, Box<dyn Error>> {
-    let params = OpenedParams {
-        tool: "todo-lint".into(),
-        path: "/tmp/notes.md".into(),
-        language: "markdown".into(),
-        length: text.len(),
-        text: Some(text.into()),
-        visible: None::<Excerpt>,
-        project: Some("/tmp".into()),
-        decorations: true,
-        hidden_decorations: Vec::new(),
-    };
+    let params = OpenedParams::new("todo-lint", "/tmp/notes.md", "markdown", text.len())
+        .with_text(text)
+        .with_project("/tmp");
     Ok(request(1, method::OPENED, 1, serde_json::to_value(params)?))
 }
 
@@ -98,24 +90,14 @@ fn reports_notes_and_trailing_whitespace_with_a_fix() -> Result<(), Box<dyn Erro
 
 #[test]
 fn follows_changes_and_answers_hover() -> Result<(), Box<dyn Error>> {
-    let changed = ChangedParams {
-        // "a\n" → "a \nFIXME\n": insert a space, then the note after the line break.
-        changes: vec![
-            Change {
-                range: 1..1,
-                new_len: 1,
-                text: Some(" ".into()),
-            },
-            Change {
-                range: 3..3,
-                new_len: 6,
-                text: Some("FIXME\n".into()),
-            },
+    // "a\n" → "a \nFIXME\n": insert a space, then the note after the line break.
+    let changed = ChangedParams::new(
+        vec![
+            Change::new(1..1, 1).with_text(" "),
+            Change::new(3..3, 6).with_text("FIXME\n"),
         ],
-        length: 9,
-        text: None,
-        visible: None,
-    };
+        9,
+    );
     let values = run(vec![
         opened("a\n")?,
         request(2, method::CHANGED, 2, serde_json::to_value(changed)?),
@@ -141,30 +123,23 @@ fn follows_changes_and_answers_hover() -> Result<(), Box<dyn Error>> {
 #[test]
 fn rejects_changes_that_do_not_fit() {
     let mut text = String::from("abc");
-    let changed = ChangedParams {
-        changes: vec![Change {
-            range: 2..9,
-            new_len: 0,
-            text: Some(String::new()),
-        }],
-        length: 2,
-        text: None,
-        visible: None,
-    };
+    let changed = ChangedParams::new(vec![Change::new(2..9, 0).with_text("")], 2);
     assert!(apply(&mut text, changed).is_err());
 }
 
 #[test]
 fn completes_notes_after_an_at_sign_and_formats_lines() {
-    let params = |line: &str| CompleteParams {
-        tool: "todo-lint".into(),
-        path: "/a.md".into(),
-        language: "markdown".into(),
-        offset: 4 + line.len(),
-        length: 4 + line.len(),
-        line_start: 4,
-        line: line.into(),
-        trigger: Some("@".into()),
+    let params = |line: &str| {
+        CompleteParams::new(
+            "todo-lint",
+            "/a.md",
+            "markdown",
+            4 + line.len(),
+            4 + line.len(),
+            4,
+            line,
+        )
+        .with_trigger("@")
     };
     let items = complete(&params("x @")).map(|answer| answer.items);
     let items = items.unwrap_or_default();
@@ -173,14 +148,8 @@ fn completes_notes_after_an_at_sign_and_formats_lines() {
     assert_eq!(items.first().map(CompletionItem::text), Some("TODO: "));
     assert!(complete(&params("x")).is_none());
 
-    let format_params = |text: &str| FormatParams {
-        tool: "todo-lint".into(),
-        path: "/a.md".into(),
-        language: "markdown".into(),
-        text: text.into(),
-        tab_size: 4,
-        hard_tabs: false,
-    };
+    let format_params =
+        |text: &str| FormatParams::new("todo-lint", "/a.md", "markdown", text, 4, false);
     assert_eq!(
         format(&format_params("a  \r\nb\t\nc ")),
         Some(Formatted::text("a\r\nb\nc"))

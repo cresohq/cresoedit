@@ -21,12 +21,7 @@ impl LiveViews {
         query: &str,
     ) -> Result<Rows, ExtensionError> {
         self.panel(view)?;
-        let params = RowsParams {
-            view: view.to_owned(),
-            offset,
-            limit,
-            query: query.to_owned(),
-        };
+        let params = RowsParams::new(view, offset, limit).with_query(query);
         if !params.is_valid() {
             return Err(ExtensionError::Provider("Invalid row request".into()));
         }
@@ -42,13 +37,8 @@ impl LiveViews {
     /// Fails when `view` is no panel, the session fails or the answer breaks the limits.
     pub fn panel_event(&self, view: &str, event: PanelEvent) -> Result<Activation, ExtensionError> {
         self.panel(view)?;
-        let activation: Activation = self.request(
-            method::PANEL_EVENT,
-            &EventParams {
-                view: view.to_owned(),
-                event,
-            },
-        )?;
+        let activation: Activation =
+            self.request(method::PANEL_EVENT, &EventParams::new(view, event))?;
         activation
             .validate()
             .map_err(|_| ExtensionError::InvalidResponse)?;

@@ -43,16 +43,16 @@ fn input(
 }
 
 fn command(id: &str) -> Input {
-    Input::Command { id: id.into() }
+    Input::command(id)
 }
 
 fn pointer(action: PointerAction, x: f32, y: f32) -> Input {
-    Input::Pointer {
+    Input::pointer(
         action,
-        point: CanvasPoint { page: 0, x, y },
-        count: 1,
-        modifiers: Modifiers::default(),
-    }
+        CanvasPoint { page: 0, x, y },
+        1,
+        Modifiers::default(),
+    )
 }
 
 /// A 64 × 32 white PNG.
@@ -105,14 +105,10 @@ fn edits_draw_tiles_and_survive_a_restart() -> TestResult {
     assert_eq!(asked, Effect::default());
     let resized = input(
         &doc,
-        Input::Answer {
-            answer: Answer {
-                token: "resize".into(),
-                response: Response::Submitted {
-                    values: [("scale".to_owned(), serde_json::Value::from(50))].into(),
-                },
-            },
-        },
+        Input::answer(Answer::new(
+            "resize",
+            Response::submitted([("scale".to_owned(), serde_json::Value::from(50))].into()),
+        )),
     )?;
     let canvas = resized
         .layout

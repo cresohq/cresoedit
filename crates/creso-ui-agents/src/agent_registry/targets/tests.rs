@@ -23,11 +23,7 @@ done
 "#
     .replace("DIR", &dir.to_string_lossy());
     let offer = Offer {
-        target: Contribution {
-            id: "test".into(),
-            name: "Test".into(),
-            description: "Test".into(),
-        },
+        target: Contribution::new("test", "Test", "Test"),
         extension: "test".into(),
         program: SessionProgram::from_binary(script.into_bytes()),
         registry: Arc::default(),
@@ -63,10 +59,7 @@ done
                 assert!(AgentRegistry::target_status(
                     cwd,
                     id,
-                    Status {
-                        state: phase,
-                        message: String::new()
-                    },
+                    Status::new(phase, String::new()),
                     app
                 ));
                 let ready = app

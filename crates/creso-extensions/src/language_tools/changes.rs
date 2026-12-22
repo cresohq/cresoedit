@@ -97,19 +97,16 @@ impl Update {
         let length = self.text.len();
         let full = scope == TextScope::Full;
         let visible = (!full).then(|| excerpt(&self.text, self.visible.clone()));
-        let whole = |old: usize| ChangedParams {
-            changes: if full {
+        let whole = |old: usize| {
+            let changes = if full {
                 Vec::new()
             } else {
-                vec![Change {
-                    range: 0..old,
-                    new_len: length,
-                    text: None,
-                }]
-            },
-            length,
-            text: full.then(|| self.text.to_string()),
-            visible: visible.clone(),
+                vec![Change::new(0..old, length)]
+            };
+            let mut params = ChangedParams::new(changes, length);
+            params.text = full.then(|| self.text.to_string());
+            params.visible.clone_from(&visible);
+            params
         };
         let edits = match &self.edits {
             Edits::Whole(old) => return checked(whole(*old)),
@@ -139,19 +136,14 @@ impl Update {
                 } else {
                     None
                 };
-                Ok(Change {
-                    range: edit.range.clone(),
-                    new_len: edit.new_end - start,
-                    text,
-                })
+                let mut change = Change::new(edit.range.clone(), edit.new_end - start);
+                change.text = text;
+                Ok(change)
             })
             .collect::<Result<_, _>>()?;
-        Ok(ChangedParams {
-            changes,
-            length,
-            text: None,
-            visible,
-        })
+        let mut params = ChangedParams::new(changes, length);
+        params.visible = visible;
+        Ok(params)
     }
 }
 
@@ -189,10 +181,7 @@ pub fn excerpt(text: &Rope, visible: Option<Range<usize>>) -> Excerpt {
     while end > start && !text.is_char_boundary(end) {
         end -= 1;
     }
-    Excerpt {
-        range: start..end,
-        text: text.slice(start..end).to_string(),
-    }
+    Excerpt::new(start..end, text.slice(start..end).to_string())
 }
 
 #[cfg(test)]

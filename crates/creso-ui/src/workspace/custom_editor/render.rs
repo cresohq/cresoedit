@@ -67,6 +67,8 @@ pub(super) fn tone_color(tone: Tone, cx: &App) -> Hsla {
         Tone::Warning => theme.warning,
         Tone::Success => theme.success,
         Tone::Highlight => theme.warning.opacity(0.35),
+        // Tones of newer SDK versions.
+        _ => theme.foreground,
     }
 }
 
@@ -96,7 +98,7 @@ impl CustomEditorView {
                     if opens_prompt {
                         this.open_prompt(&id, window, cx);
                     } else {
-                        this.send(Input::Command { id: id.clone() }, cx);
+                        this.send(Input::command(id.clone()), cx);
                     }
                 }));
             button = if tool.toggled {
@@ -444,9 +446,10 @@ fn cell_box(column: &Column, char_width: f32) -> gpui_kit::Div {
         .w(px(f32::from(column.width) * char_width))
         .mr(px(f32::from(column.gap) * char_width));
     match column.align {
-        Align::Start => cell.justify_start(),
         Align::Center => cell.justify_center(),
         Align::End => cell.justify_end(),
+        // The start, and alignments of newer SDK versions.
+        _ => cell.justify_start(),
     }
 }
 

@@ -20,16 +20,15 @@ const DEFAULT_SCALE: u8 = 75;
 const DEFAULT_QUALITY: u8 = 80;
 
 fn percent(id: &str, label: &str, default: u8) -> Field {
-    Field {
-        id: id.into(),
-        label: label.into(),
-        kind: FieldKind::Number {
+    Field::new(
+        id,
+        label,
+        FieldKind::Number {
             min: Some(1.0),
             max: Some(100.0),
         },
-        default: Some(Value::from(default)),
-        error: None,
-    }
+    )
+    .with_default(default)
 }
 
 /// The Resize & Compress form: the size in percent and, for JPEG, the quality.
@@ -38,11 +37,7 @@ pub(crate) fn resize(format: RasterFormat) -> Dialog {
     if format == RasterFormat::Jpeg {
         fields.push(percent("quality", "JPEG quality (%)", DEFAULT_QUALITY));
     }
-    Dialog::Input(Input {
-        token: RESIZE.into(),
-        title: "Resize & Compress".into(),
-        fields,
-    })
+    Dialog::Input(Input::new(RESIZE, "Resize & Compress", fields))
 }
 
 /// The settings a submitted Resize & Compress form names, or `None` when a value is missing
@@ -76,19 +71,13 @@ pub(crate) fn color(current: AnnotationColor) -> Dialog {
                 .into_iter()
                 .filter(|color| *color != current),
         )
-        .map(|color| PickItem {
-            id: color.id().into(),
-            label: color.label().into(),
-            detail: (color == current).then(|| "Current color".into()),
+        .map(|color| {
+            let mut item = PickItem::new(color.id(), color.label());
+            item.detail = (color == current).then(|| "Current color".into());
+            item
         })
         .collect();
-    Dialog::Pick(Pick {
-        token: COLOR.into(),
-        title: "Stroke color".into(),
-        placeholder: None,
-        items,
-        multiple: false,
-    })
+    Dialog::Pick(Pick::new(COLOR, "Stroke color", items))
 }
 
 /// The color a picked list item names.

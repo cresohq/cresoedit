@@ -9,21 +9,15 @@ use serde_json::{Value, json};
 use super::*;
 
 fn field(id: &str, kind: FieldKind, default: Option<Value>) -> Field {
-    Field {
-        id: id.into(),
-        label: id.into(),
-        kind,
-        default,
-        error: None,
-    }
+    let mut field = Field::new(id, id, kind);
+    field.default = default;
+    field
 }
 
 fn item(label: &str, detail: Option<&str>) -> PickItem {
-    PickItem {
-        id: label.into(),
-        label: label.into(),
-        detail: detail.map(Into::into),
-    }
+    let mut item = PickItem::new(label, label);
+    item.detail = detail.map(Into::into);
+    item
 }
 
 fn key(extension: &str) -> SessionKey {

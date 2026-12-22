@@ -9,6 +9,7 @@ pub const VERSION: u32 = 1;
 
 /// Request from CresoEdit to the extension.
 #[derive(Deserialize, Serialize)]
+#[non_exhaustive]
 pub struct Request {
     /// Operation to perform.
     pub action: Action,
@@ -16,6 +17,20 @@ pub struct Request {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub secret: Option<String>,
 }
+
+impl Request {
+    /// A request for `action` without a credential.
+    pub const fn new(action: Action) -> Self {
+        Self {
+            action,
+            secret: None,
+        }
+    }
+}
+
+with!(Request {
+    with_secret(secret: some String),
+});
 
 impl fmt::Debug for Request {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -29,8 +44,10 @@ impl fmt::Debug for Request {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "type", rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum Action {
     /// List children of `parent` (or roots when `parent` is `None`), optionally filtered.
+    #[non_exhaustive]
     List {
         /// Parent entry id, or `None` for the top level.
         parent: Option<String>,
@@ -40,11 +57,13 @@ pub enum Action {
         page: u32,
     },
     /// Open a document by provider-specific id.
+    #[non_exhaustive]
     Open {
         /// Entry id from a previous [`Action::List`] response.
         id: String,
     },
     /// Persist edited document text.
+    #[non_exhaustive]
     Save {
         /// Entry id being saved.
         id: String,
@@ -61,6 +80,7 @@ pub enum Action {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "type", rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum Response {
     /// Listing page.
     List {
@@ -101,6 +121,7 @@ pub enum Response {
 /// Since API 1.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[non_exhaustive]
 pub struct Item {
     /// Stable provider-specific identifier.
     pub id: String,
@@ -110,12 +131,53 @@ pub struct Item {
     pub kind: ItemKind,
 }
 
+impl Action {
+    /// [`Action::List`]: page `page` of the children of `parent` matching `query`.
+    pub fn list(parent: Option<String>, query: impl Into<String>, page: u32) -> Self {
+        Self::List {
+            parent,
+            query: query.into(),
+            page,
+        }
+    }
+
+    /// [`Action::Open`]: open the document `id`.
+    pub fn open(id: impl Into<String>) -> Self {
+        Self::Open { id: id.into() }
+    }
+
+    /// [`Action::Save`]: save `text` as the document `id`, based on `revision`.
+    pub fn save(
+        id: impl Into<String>,
+        revision: impl Into<String>,
+        text: impl Into<String>,
+    ) -> Self {
+        Self::Save {
+            id: id.into(),
+            revision: revision.into(),
+            text: text.into(),
+        }
+    }
+}
+
+impl Item {
+    /// A list entry.
+    pub fn new(id: impl Into<String>, label: impl Into<String>, kind: ItemKind) -> Self {
+        Self {
+            id: id.into(),
+            label: label.into(),
+            kind,
+        }
+    }
+}
+
 /// How CresoEdit opens a sidebar entry.
 ///
 /// Since API 1.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum ItemKind {
     /// Expandable container; list its children.
     Folder,

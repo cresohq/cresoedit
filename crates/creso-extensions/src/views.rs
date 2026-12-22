@@ -253,10 +253,9 @@ impl LiveViews {
                 return false;
             }
             if state.session.is_some() {
-                state.queue.push(Event::Visibility {
-                    view: view.to_owned(),
-                    visible,
-                });
+                state
+                    .queue
+                    .push(Event::visibility(view.to_owned(), visible));
             }
             if state.visible.is_empty() {
                 state.release()
@@ -298,9 +297,7 @@ impl LiveViews {
         }
         let mut state = self.state();
         if state.session.is_some() {
-            state.queue.push(Event::Saved {
-                path: path.to_owned(),
-            });
+            state.queue.push(Event::saved(path.to_owned()));
         }
     }
 
@@ -328,12 +325,7 @@ impl LiveViews {
     /// not match the view's kind.
     pub fn render(&self, view: &str) -> Result<ViewModel, ExtensionError> {
         let kind = self.kind(view)?;
-        let model: ViewModel = self.request(
-            method::RENDER,
-            &RenderParams {
-                view: view.to_owned(),
-            },
-        )?;
+        let model: ViewModel = self.request(method::RENDER, &RenderParams::new(view))?;
         model
             .validate()
             .map_err(|_| ExtensionError::InvalidResponse)?;
@@ -341,6 +333,7 @@ impl LiveViews {
             ViewModel::Status { .. } | ViewModel::Hidden => kind == ViewKind::Status,
             ViewModel::Tree { .. } => kind == ViewKind::Tree,
             ViewModel::Panel(_) => kind == ViewKind::Panel,
+            _ => false,
         };
         if !matches {
             return Err(ExtensionError::InvalidResponse);
@@ -354,13 +347,9 @@ impl LiveViews {
     /// Fails like [`Self::render`].
     pub fn activate(&self, view: &str, item: Option<&str>) -> Result<Activation, ExtensionError> {
         self.kind(view)?;
-        let activation: Activation = self.request(
-            method::ACTIVATE,
-            &ActivateParams {
-                view: view.to_owned(),
-                item: item.map(str::to_owned),
-            },
-        )?;
+        let mut params = ActivateParams::new(view);
+        params.item = item.map(str::to_owned);
+        let activation: Activation = self.request(method::ACTIVATE, &params)?;
         if activation.action.is_some() || activation.validate().is_err() {
             return Err(ExtensionError::InvalidResponse);
         }
@@ -372,10 +361,7 @@ impl LiveViews {
         let released = {
             let mut state = self.state();
             for view in std::mem::take(&mut state.visible) {
-                state.queue.push(Event::Visibility {
-                    view,
-                    visible: false,
-                });
+                state.queue.push(Event::visibility(view, false));
             }
             state.release()
         };
@@ -454,10 +440,7 @@ impl LiveViews {
         state.queue.clear();
         let visible: Vec<String> = state.visible.iter().cloned().collect();
         for view in visible {
-            state.queue.push(Event::Visibility {
-                view,
-                visible: true,
-            });
+            state.queue.push(Event::visibility(view, true));
         }
         if self.topics.contains(&Topic::Project) {
             let event = project_event(&state.context);
@@ -473,21 +456,21 @@ impl LiveViews {
 }
 
 fn project_event(context: &WindowContext) -> Event {
-    Event::Project {
-        root: context.project.as_ref().map(|project| project.root.clone()),
-        remote: context
+    Event::project(
+        context.project.as_ref().map(|project| project.root.clone()),
+        context
             .project
             .as_ref()
             .is_some_and(|project| project.remote),
-    }
+    )
 }
 
 fn active_file_event(context: &WindowContext) -> Event {
-    Event::ActiveFile {
-        path: context.active_file.as_ref().map(|file| file.path.clone()),
-        language: context
+    Event::active_file(
+        context.active_file.as_ref().map(|file| file.path.clone()),
+        context
             .active_file
             .as_ref()
             .map(|file| file.language.clone()),
-    }
+    )
 }

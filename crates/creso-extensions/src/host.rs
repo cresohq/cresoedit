@@ -215,7 +215,9 @@ impl ExtensionStore {
         if let Program::Contributions(runner) = &extension.program {
             return crate::addons::NativeExtension::documents(runner, action, secret);
         }
-        run(extension, &Request { action, secret })
+        let mut request = Request::new(action);
+        request.secret = secret;
+        run(extension, &request)
     }
 
     /// Checks a credential against the provider, then saves it for future calls.
@@ -223,22 +225,12 @@ impl ExtensionStore {
     /// # Errors
     /// Returns an error if the provider rejects the credential or it cannot be stored.
     pub fn connect(&self, extension: &Extension, secret: &str) -> Result<Response, ExtensionError> {
-        let action = Action::List {
-            parent: None,
-            query: String::new(),
-            page: 1,
-        };
+        let action = Action::list(None, String::new(), 1);
         let response = match &extension.program {
             Program::Contributions(runner) => {
                 crate::addons::NativeExtension::documents(runner, action, Some(secret.to_owned()))?
             }
-            Program::Installed(_) => run(
-                extension,
-                &Request {
-                    action,
-                    secret: Some(secret.to_owned()),
-                },
-            )?,
+            Program::Installed(_) => run(extension, &Request::new(action).with_secret(secret))?,
         };
         if !matches!(response, Response::List { .. }) {
             return Err(ExtensionError::Provider("Expected a list of items".into()));

@@ -74,7 +74,7 @@ impl ExtensionToast {
         };
         let _ = self.messages.try_send(Message::Answer {
             origin: self.origin.clone(),
-            answer: Answer { token, response },
+            answer: Answer::new(token, response),
         });
     }
 }
@@ -84,9 +84,10 @@ impl Render for ExtensionToast {
         creso_ui_shared::render_span!("ExtensionToast");
         let theme = cx.theme();
         let accent = match self.notification.level {
-            Level::Info => theme.muted_foreground,
             Level::Warning => theme.warning,
             Level::Error => theme.danger,
+            // Info, and levels of newer SDK versions, look neutral.
+            _ => theme.muted_foreground,
         };
         let mut buttons = div().flex().flex_row().justify_end().gap_2();
         for (index, button) in self.notification.buttons.iter().enumerate() {
@@ -95,7 +96,7 @@ impl Render for ExtensionToast {
                 .small()
                 .label(button.label.clone())
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    this.answer(Response::Button { id: id.clone() }, cx);
+                    this.answer(Response::button(id.clone()), cx);
                 }));
             buttons = buttons.child(if index == 0 {
                 widget.primary()

@@ -125,21 +125,10 @@ esac"#,
         let sidebar = plugin.sidebar().ok_or("missing sidebar")?;
         let documents = ExtensionStore::for_user()?;
         assert!(matches!(
-            documents.call(
-                sidebar,
-                Action::List {
-                    parent: None,
-                    query: String::new(),
-                    page: 1
-                }
-            )?,
+            documents.call(sidebar, Action::list(None, String::new(), 1))?,
             Response::List { .. }
         ));
-        assert!(
-            documents
-                .call(sidebar, Action::Open { id: "list".into() })
-                .is_err()
-        );
+        assert!(documents.call(sidebar, Action::open("list")).is_err());
         fs::remove_file(&marker)?;
     }
     store.set_enabled(id, false)?;
@@ -265,10 +254,7 @@ fn commands_and_answers_may_show_valid_dialogs() -> Result<(), Box<dyn Error>> {
     let pick = r#"{"type":"dialog","dialog":{"kind":"pick","token":"t","title":"Choose","items":[{"id":"a","label":"A"}]}}"#;
     let empty =
         r#"{"type":"dialog","dialog":{"kind":"pick","token":"t","title":"Choose","items":[]}}"#;
-    let answer = || Answer {
-        token: "t".into(),
-        response: Reply::Cancelled,
-    };
+    let answer = || Answer::new("t", Reply::Cancelled);
     let shows = plugin(pick)?;
     assert!(matches!(
         shows.run(&request("about"))?,

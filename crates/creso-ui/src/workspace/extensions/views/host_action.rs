@@ -49,6 +49,13 @@ pub(super) fn run(
                 ws.set_info(format!("{}: {message}", owner.extension));
             }
         }
+        _ => {
+            tracing::warn!(extension = %owner.extension, "ignored an unsupported panel action");
+            ws.set_info(format!(
+                "{}: this action needs a newer CresoEdit",
+                owner.extension
+            ));
+        }
     }
 }
 

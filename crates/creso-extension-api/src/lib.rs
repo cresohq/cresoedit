@@ -28,8 +28,17 @@
 //!   Each type of the general API notes the version it first appeared in
 //!   (`Since API 1.`).
 //!   The full policy is under "Compatibility" in `docs/extension-api.md`.
+//! - Public structs and enums are `#[non_exhaustive]`, so new fields and variants come in minor
+//!   releases. Build structs with `new` and the `with_…` methods, and match enums with a `_`
+//!   arm. Variants the host sends (events, editor input) are non-exhaustive too and may gain
+//!   fields; variants an extension builds keep theirs fixed. A few small value types that are
+//!   complete by nature stay exhaustive (for example [`editors::Cell`] and
+//!   [`language::Severity`]).
 
 #![warn(missing_docs)]
+
+#[macro_use]
+mod macros;
 
 pub mod dialog;
 pub mod editors;
@@ -41,6 +50,9 @@ pub mod session;
 pub mod settings;
 pub mod targets;
 pub mod ui;
+
+#[cfg(test)]
+mod build_tests;
 
 // Compiles the README's examples as doctests.
 #[cfg(doctest)]

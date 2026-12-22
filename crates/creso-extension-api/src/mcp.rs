@@ -10,11 +10,11 @@
 //! use creso_extension_api::mcp::{self, Tool, ToolResult};
 //! use serde_json::{Value, json};
 //!
-//! let tools = [Tool {
-//!     name: "echo".into(),
-//!     description: "Returns the text it gets.".into(),
-//!     input_schema: json!({ "type": "object", "properties": { "text": { "type": "string" } } }),
-//! }];
+//! let tools = [Tool::new(
+//!     "echo",
+//!     "Returns the text it gets.",
+//!     json!({ "type": "object", "properties": { "text": { "type": "string" } } }),
+//! )];
 //! let served = mcp::serve("example", "1.0.0", &tools, |_name, arguments| {
 //!     ToolResult::text(arguments.get("text").and_then(Value::as_str).unwrap_or_default())
 //! });
@@ -32,6 +32,7 @@ pub const PROTOCOL_VERSION: &str = "2025-06-18";
 /// One tool the server offers.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Tool {
     /// Name the agent calls the tool by.
     pub name: String,
@@ -43,11 +44,27 @@ pub struct Tool {
 
 /// What a tool call returns.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct ToolResult {
     /// Text shown to the model.
     pub text: String,
     /// Whether the call failed; the model sees the text as the error.
     pub is_error: bool,
+}
+
+impl Tool {
+    /// A tool `name` that takes arguments described by the JSON schema `input_schema`.
+    pub fn new(
+        name: impl Into<String>,
+        description: impl Into<String>,
+        input_schema: Value,
+    ) -> Self {
+        Self {
+            name: name.into(),
+            description: description.into(),
+            input_schema,
+        }
+    }
 }
 
 impl ToolResult {
@@ -153,11 +170,7 @@ mod tests {
     use super::{Tool, ToolResult, handle};
 
     fn reply(line: &str) -> Option<Value> {
-        let tools = [Tool {
-            name: String::from("echo"),
-            description: String::from("Echo"),
-            input_schema: json!({ "type": "object" }),
-        }];
+        let tools = [Tool::new("echo", "Echo", json!({ "type": "object" }))];
         handle("t", "1.0.0", &tools, line, &mut |_, arguments| {
             ToolResult::text(arguments.get("text").and_then(Value::as_str).unwrap_or(""))
         })

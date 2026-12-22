@@ -351,7 +351,7 @@ impl State {
 
     fn flush_releases(&mut self) {
         while let Some(&handle) = self.unsent.last() {
-            if self.send(&HostMessage::Release { handle }).is_err() {
+            if self.send(&HostMessage::release(handle)).is_err() {
                 return;
             }
             self.unsent.pop();
@@ -415,7 +415,7 @@ impl Session {
             if let Some(reason) = state.ended {
                 return Err(reason.error());
             }
-            state.send(&HostMessage::SettingsChanged { settings })
+            state.send(&HostMessage::settings_changed(settings))
         };
         self.after_send(sent)
     }
@@ -481,7 +481,7 @@ impl Session {
             if let Some(reason) = state.ended {
                 return Err(reason.error());
             }
-            state.send(&HostMessage::Answer { answer })
+            state.send(&HostMessage::answer(answer))
         };
         self.after_send(sent)
     }
@@ -492,7 +492,7 @@ impl Session {
         let sent = {
             let mut state = self.shared.state();
             if state.pending.is_waiting(id) {
-                state.send(&HostMessage::Cancel { id })
+                state.send(&HostMessage::cancel(id))
             } else {
                 Ok(())
             }
@@ -555,14 +555,9 @@ impl Session {
         }
         state.flush_releases();
         let (id, answer) = state.pending.begin(limits::reply_limit(method))?;
-        let message = HostMessage::Request {
-            id,
-            method: method.to_owned(),
-            deadline_ms: u64::try_from(options.deadline.as_millis()).unwrap_or(u64::MAX),
-            handle: options.handle,
-            revision: options.revision,
-            params,
-        };
+        let deadline_ms = u64::try_from(options.deadline.as_millis()).unwrap_or(u64::MAX);
+        let message = HostMessage::request(id, method, deadline_ms, params)
+            .with_resource(options.handle, options.revision);
         if let Err(error) = state.send(&message) {
             state.pending.unsend(id);
             return Err(error);
@@ -673,11 +668,7 @@ impl Drop for ResourceHandle {
         let mut state = shared.state();
         state.watchers.remove(&self.handle);
         if state.handles.remove(&self.handle)
-            && state
-                .send(&HostMessage::Release {
-                    handle: self.handle,
-                })
-                .is_err()
+            && state.send(&HostMessage::release(self.handle)).is_err()
             && state.ended.is_none()
         {
             state.unsent.push(self.handle);

@@ -5,19 +5,10 @@ use proptest::prelude::*;
 use super::*;
 
 fn problem(range: Range<usize>) -> Diagnostic {
-    Diagnostic {
-        range,
-        severity: Severity::Warning,
-        message: "Trailing whitespace".into(),
-        code: None,
-        fixes: vec![Fix {
-            title: "Remove".into(),
-            edits: vec![Replacement {
-                range: 5..7,
-                text: String::new(),
-            }],
-        }],
-    }
+    Diagnostic::new(range, Severity::Warning, "Trailing whitespace").with_fixes(vec![Fix::new(
+        "Remove",
+        vec![Replacement::new(5..7, String::new())],
+    )])
 }
 
 fn only(range: Range<usize>) -> Vec<Range<usize>> {

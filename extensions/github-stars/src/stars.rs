@@ -108,7 +108,7 @@ impl Stars {
         let mut state = self.state();
         for event in events {
             match event {
-                Event::Project { root, remote } => {
+                Event::Project { root, remote, .. } => {
                     state.cancel_running();
                     state.location = root.and_then(|root| Location::parse(&root, remote));
                     state.project = state.project.wrapping_add(1);
@@ -116,12 +116,13 @@ impl Stars {
                     state.retry = None;
                     state.tracker.set_repo(None);
                 }
-                Event::Visibility { view, visible } if view == VIEW => {
-                    if state.tracker.set_visible(visible) {
-                        state.cancel_running();
-                    }
+                Event::Visibility { view, visible, .. }
+                    if view == VIEW && state.tracker.set_visible(visible) =>
+                {
+                    state.cancel_running();
                 }
-                Event::Visibility { .. } | Event::ActiveFile { .. } | Event::Saved { .. } => {}
+                // Other views, topics this view does not subscribe to, and events of newer hosts.
+                _ => {}
             }
         }
         drop(state);

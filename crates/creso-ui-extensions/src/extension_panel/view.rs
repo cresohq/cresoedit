@@ -286,7 +286,7 @@ impl ExtensionPanel {
         };
         self.cursor = Some(index);
         self.picked = Some(id.clone());
-        self.send(PanelEvent::Select { row: id }, cx);
+        self.send(PanelEvent::select(id), cx);
         cx.notify();
     }
 
@@ -367,7 +367,7 @@ impl ExtensionPanel {
         match submit(&form.fields, &entries) {
             Ok(values) => {
                 form.errors = vec![None; form.fields.len()];
-                self.send(PanelEvent::Submit { values }, cx);
+                self.send(PanelEvent::submit(values), cx);
             }
             Err(errors) => form.errors = errors,
         }

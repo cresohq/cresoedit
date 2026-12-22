@@ -85,10 +85,16 @@ CresoEdit can run: new optional fields and new capabilities keep it, and a break
 change raises it by one. CresoEdit keeps running extensions built for the version before
 (`VERSION - 1`, the N-1 rule), so an extension keeps working for at least one more breaking
 change after it was built. The crate version says whether your code still compiles after
-`cargo update`: a raised protocol version is always a new major release, and so is a compatible
-protocol addition that changes the Rust API in a breaking way, for example a new field of a
-struct you can build with a literal or a new variant of an enum you can match exhaustively.
-Other additions come in a minor release, fixes in a patch release.
+`cargo update`: a raised protocol version is always a new major release. The public structs and
+enums are `#[non_exhaustive]`: build structs with `new` and the `with_…` methods, take them apart
+with `..`, and give every `match` on an SDK enum a `_` arm. A new field of a non-exhaustive struct
+or a new variant of a non-exhaustive enum then comes in a minor release. Only changes to the fixed
+parts need a major release: the fields of variants your extension builds (new data arrives as a
+new variant or a struct field instead), the few small value types kept exhaustive
+(`editors::Cell`, `PageSize`, `CanvasPoint`, `Region`, `session::Handle`, `dialog::DialogError`,
+`language::Severity`, `decorations::HintSide`), and removed or renamed items. Variants CresoEdit
+sends (events, editor input) are non-exhaustive and may gain fields in a minor release: match them
+with `..`. Fixes come in a patch release.
 
 ## Supported Rust version
 

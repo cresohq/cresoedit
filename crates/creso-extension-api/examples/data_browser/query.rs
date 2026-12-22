@@ -59,63 +59,57 @@ impl Query {
                     ""
                 },
             );
-            Detail {
-                title: Some("Result".into()),
-                text: Some(text),
-                mono: true,
-                rows: Vec::new(),
-                table: Some(Table {
-                    columns: columns
-                        .iter()
-                        .map(|(title, _)| (*title).to_owned())
-                        .collect(),
-                    rows: outcome.rows.clone(),
-                }),
-            }
+            let table = Table::new(
+                columns
+                    .iter()
+                    .map(|(title, _)| (*title).to_owned())
+                    .collect(),
+            )
+            .with_rows(outcome.rows.clone());
+            Detail::new()
+                .with_title("Result")
+                .with_text(text)
+                .with_mono(true)
+                .with_table(table)
         });
-        PanelModel {
-            actions: vec![Action {
-                id: "open".into(),
-                label: "Open the sample table".into(),
-                icon: Some(Icon::File),
-            }],
-            empty: Some("Run a query below, then open the sample table to follow it.".into()),
-            detail,
-            form: Some(Form {
-                title: Some("Query".into()),
-                submit: "Run".into(),
-                fields: vec![
-                    Field {
-                        id: "table".into(),
-                        label: "Table".into(),
-                        kind: FieldKind::Choice {
-                            options: tables::NAMES
-                                .iter()
-                                .map(|name| (*name).to_owned())
-                                .collect(),
-                        },
-                        default: Some(Value::from(tables::NAMES[0])),
-                        error: None,
+        let form = Form::new(
+            "Run",
+            vec![
+                Field::new(
+                    "table",
+                    "Table",
+                    FieldKind::Choice {
+                        options: tables::NAMES
+                            .iter()
+                            .map(|name| (*name).to_owned())
+                            .collect(),
                     },
-                    Field {
-                        id: "filter".into(),
-                        label: "Contains".into(),
-                        kind: FieldKind::Text {
-                            placeholder: Some("for example 99".into()),
-                        },
-                        default: None,
-                        error: None,
+                )
+                .with_default(tables::NAMES[0]),
+                Field::new(
+                    "filter",
+                    "Contains",
+                    FieldKind::Text {
+                        placeholder: Some("for example 99".into()),
                     },
-                ],
-            }),
-            ..PanelModel::default()
-        }
+                ),
+            ],
+        )
+        .with_title("Query");
+        let mut model = PanelModel::new()
+            .with_actions(vec![
+                Action::new("open", "Open the sample table").with_icon(Icon::File),
+            ])
+            .with_empty("Run a query below, then open the sample table to follow it.")
+            .with_form(form);
+        model.detail = detail;
+        model
     }
 
     pub(crate) fn event(&mut self, event: PanelEvent) -> Activation {
         match event {
             PanelEvent::Action { .. } => self.open_sample(),
-            PanelEvent::Submit { values } => {
+            PanelEvent::Submit { values, .. } => {
                 let text = |key: &str| {
                     values
                         .get(key)
@@ -131,22 +125,18 @@ impl Query {
                 // Show the same table in the open tab, if there is one.
                 let action = self.sample().map(|path| HostAction::EditorInput {
                     path,
-                    input: Input::Command {
-                        id: format!("table:{table}"),
-                    },
+                    input: Input::command(format!("table:{table}")),
                 });
                 self.outcome = Some(Outcome {
                     table,
                     filter,
                     rows,
                 });
-                Activation {
-                    refresh: true,
-                    action,
-                    ..Activation::default()
-                }
+                let mut activation = Activation::new().with_refresh(true);
+                activation.action = action;
+                activation
             }
-            PanelEvent::Select { .. } => Activation::default(),
+            _ => Activation::default(),
         }
     }
 
@@ -159,16 +149,10 @@ impl Query {
         {
             return message(&format!("Cannot create {SAMPLE}: {error}"));
         }
-        Activation {
-            action: Some(HostAction::OpenFile { path }),
-            ..Activation::default()
-        }
+        Activation::new().with_action(HostAction::OpenFile { path })
     }
 }
 
 fn message(text: &str) -> Activation {
-    Activation {
-        message: Some(text.into()),
-        ..Activation::default()
-    }
+    Activation::new().with_message(text)
 }

@@ -43,6 +43,7 @@ pub const MAX_COMPLETION_LINE: usize = 4096;
 /// Parameters of [`super::method::COMPLETE`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[non_exhaustive]
 pub struct CompleteParams {
     /// Id of the `[[language_tools]]` entry.
     pub tool: String,
@@ -67,6 +68,7 @@ pub struct CompleteParams {
 /// One completion item.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[non_exhaustive]
 pub struct CompletionItem {
     /// What the popup shows, one line of at most [`MAX_COMPLETION_LABEL`] bytes.
     pub label: String,
@@ -142,6 +144,7 @@ impl CompletionItem {
 /// Answer to [`super::method::COMPLETE`].
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[non_exhaustive]
 pub struct Completions {
     /// Items in the order they should appear, at most [`MAX_COMPLETIONS`].
     pub items: Vec<CompletionItem>,
@@ -165,6 +168,7 @@ impl Completions {
 /// Parameters of [`super::method::FORMAT`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[non_exhaustive]
 pub struct FormatParams {
     /// Id of the `[[language_tools]]` entry.
     pub tool: String,
@@ -183,6 +187,7 @@ pub struct FormatParams {
 /// Answer to [`super::method::FORMAT`]: either the whole formatted text or edits.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[non_exhaustive]
 pub struct Formatted {
     /// The whole formatted text.
     #[serde(default, skip_serializing_if = "Option::is_none")]

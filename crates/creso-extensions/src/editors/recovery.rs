@@ -102,13 +102,11 @@ impl Journal {
             .steps
             .iter()
             .rposition(|step| matches!(step, RestoreStep::Saved { .. }));
-        let mut batch = RestoreParams { steps: Vec::new() };
+        let mut batch = RestoreParams::new(Vec::new());
         let mut bytes = 0;
         for (index, step) in self.steps.iter().enumerate() {
             let step = if current && last_save == Some(index) {
-                RestoreStep::Saved {
-                    path: Some(path.into()),
-                }
+                RestoreStep::saved(Some(path.into()))
             } else {
                 step.clone()
             };
@@ -139,9 +137,9 @@ fn send(document: &OpenDocument, params: &RestoreParams) -> Result<Layout, Exten
 /// Leave room for the context and framing when restoring even a near-limit paste.
 pub(super) fn check_size(params: &InputParams) -> Result<(), ExtensionError> {
     let length = match &params.input {
-        Input::Paste { text } | Input::Text { text } => text.len(),
+        Input::Paste { text, .. } | Input::Text { text, .. } => text.len(),
         Input::Submit { text, id, .. } => text.len().saturating_add(id.len()),
-        Input::Key { key, .. } | Input::Command { id: key } => key.len(),
+        Input::Key { key, .. } | Input::Command { id: key, .. } => key.len(),
         _ => 0,
     };
     if length > MAX_LINE / 8 && serde_json::to_vec(params)?.len() > MAX_LINE - 16384 {
@@ -205,13 +203,13 @@ impl Recovery {
                 if serde_json::to_vec(context)?.len() > 8192 {
                     return Err(invalid("oversized recovery context"));
                 }
-                self.lock().steps.push(RestoreStep::Edit {
-                    params,
-                    context: context.clone(),
-                });
+                self.lock()
+                    .steps
+                    .push(RestoreStep::edit(params, context.clone()));
                 Ok(())
             }
             RecoveryAction::Reset => self.reset(),
+            _ => Err(invalid("unsupported recovery action")),
         }
     }
 
@@ -243,7 +241,7 @@ impl Recovery {
         journal.saved = Version::at(&journal.path);
         journal.save_as_only = false;
         if !matches!(journal.steps.last(), Some(RestoreStep::Saved { .. })) {
-            journal.steps.push(RestoreStep::Saved { path: None });
+            journal.steps.push(RestoreStep::saved(None));
         }
     }
 }

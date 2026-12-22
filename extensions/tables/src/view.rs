@@ -114,10 +114,8 @@ impl Grid {
         self.match_case = false;
         self.filter.clear();
         Ok((
-            Effect {
-                message: Some("Table view reset because the previous rows no longer match.".into()),
-                ..self.refresh()
-            },
+            self.refresh()
+                .with_message("Table view reset because the previous rows no longer match."),
             0,
         ))
     }

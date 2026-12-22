@@ -27,14 +27,7 @@ pub(super) mod id {
 }
 
 fn tool(id: &str, label: &str, tooltip: &str) -> Tool {
-    Tool {
-        id: id.into(),
-        label: label.into(),
-        tooltip: Some(tooltip.into()),
-        toggled: false,
-        disabled: false,
-        prompt: None,
-    }
+    Tool::new(id, label).with_tooltip(tooltip)
 }
 
 const fn disabled(mut tool: Tool, disabled: bool) -> Tool {
@@ -42,13 +35,12 @@ const fn disabled(mut tool: Tool, disabled: bool) -> Tool {
     tool
 }
 
-fn prompt(mut tool: Tool, placeholder: &str, shortcut: Shortcut, keep_open: bool) -> Tool {
-    tool.prompt = Some(Prompt {
-        placeholder: placeholder.into(),
-        shortcut: Some(shortcut),
-        keep_open,
-    });
-    tool
+fn prompt(tool: Tool, placeholder: &str, shortcut: Shortcut, keep_open: bool) -> Tool {
+    tool.with_prompt(
+        Prompt::new(placeholder)
+            .with_shortcut(shortcut)
+            .with_keep_open(keep_open),
+    )
 }
 
 /// Rounds a point coordinate to hundredths, so recovery contexts stay small.
@@ -138,11 +130,9 @@ impl PdfEditor {
 
     /// The layout and overlays again, after a change that only the chrome shows.
     pub(super) fn refresh(&mut self) -> Effect {
-        Effect {
-            canvas: Some(self.canvas_update(None)),
-            layout: Some(self.layout()),
-            ..Effect::default()
-        }
+        Effect::new()
+            .with_canvas(self.canvas_update(None))
+            .with_layout(self.layout())
     }
 
     /// Applies an edit and records it for recovery.
@@ -155,10 +145,11 @@ impl PdfEditor {
             return message("Select less text to highlight at once");
         }
         match self.edits.apply(edit) {
-            Ok(()) => Effect {
-                recovery: self.recovery.then_some(RecoveryAction::Record { context }),
-                ..self.after_edit()
-            },
+            Ok(()) => {
+                let mut effect = self.after_edit();
+                effect.recovery = self.recovery.then_some(RecoveryAction::Record { context });
+                effect
+            }
             Err(EditError::LastPage) => message("A PDF needs at least one page"),
             Err(EditError::Nothing) => Effect::default(),
         }
@@ -181,11 +172,9 @@ impl PdfEditor {
         let start = if up { target } else { target - pages.len() };
         if !self.selected_pages.is_empty() && effect.layout.is_some() {
             self.selected_pages = (start..start + pages.len()).collect();
-            return Effect {
-                canvas: Some(self.canvas_update(None)),
-                layout: Some(self.layout()),
-                ..effect
-            };
+            return effect
+                .with_canvas(self.canvas_update(None))
+                .with_layout(self.layout());
         }
         effect
     }
@@ -194,11 +183,9 @@ impl PdfEditor {
         let effect = self.edit(&Edit::Delete { pages });
         if effect.layout.is_some() {
             self.selected_pages.clear();
-            return Effect {
-                canvas: Some(self.canvas_update(None)),
-                layout: Some(self.layout()),
-                ..effect
-            };
+            return effect
+                .with_canvas(self.canvas_update(None))
+                .with_layout(self.layout());
         }
         effect
     }
@@ -244,8 +231,5 @@ impl PdfEditor {
 
 /// An effect that only shows a message in the status bar.
 pub(super) fn message(text: &str) -> Effect {
-    Effect {
-        message: Some(text.into()),
-        ..Effect::default()
-    }
+    Effect::new().with_message(text)
 }

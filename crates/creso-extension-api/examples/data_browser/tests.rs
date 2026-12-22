@@ -5,12 +5,7 @@ use creso_extension_api::ui::HostAction;
 use super::*;
 
 fn rows(browser: &mut Browser, view: &str, offset: usize, limit: usize, query: &str) -> Rows {
-    browser.rows(&RowsParams {
-        view: view.into(),
-        offset,
-        limit,
-        query: query.into(),
-    })
+    browser.rows(&RowsParams::new(view, offset, limit).with_query(query))
 }
 
 #[test]
@@ -55,10 +50,10 @@ fn models_stay_within_the_limits_and_follow_the_selection() -> Result<(), Box<dy
     let mut browser = Browser::default();
     ViewModel::Panel(Box::new(browser.records_model())).validate()?;
     ViewModel::Panel(Box::new(browser.tasks_model())).validate()?;
-    let select = browser.event(EventParams {
-        view: "records".into(),
-        event: PanelEvent::Select { row: "42".into() },
-    });
+    let select = browser.event(EventParams::new(
+        "records",
+        PanelEvent::Select { row: "42".into() },
+    ));
     assert!(select.refresh);
     let model = browser.records_model();
     assert_eq!(model.selected.as_deref(), Some("42"));
@@ -70,32 +65,32 @@ fn models_stay_within_the_limits_and_follow_the_selection() -> Result<(), Box<dy
 fn the_form_adds_tasks_and_rows_can_be_marked_done() -> Result<(), Box<dyn Error>> {
     let mut browser = Browser::default();
     let submit = |browser: &mut Browser, title: &str| {
-        browser.event(EventParams {
-            view: "tasks".into(),
-            event: PanelEvent::Submit {
+        browser.event(EventParams::new(
+            "tasks",
+            PanelEvent::Submit {
                 values: [
                     ("title".to_owned(), Value::from(title)),
                     ("priority".to_owned(), Value::from("high")),
                 ]
                 .into(),
             },
-        })
+        ))
     };
     assert!(!submit(&mut browser, "  ").refresh);
     assert!(submit(&mut browser, "Write docs").refresh);
     assert_eq!(browser.tasks_model().total, 1);
-    browser.event(EventParams {
-        view: "tasks".into(),
-        event: PanelEvent::Select { row: "0".into() },
-    });
+    browser.event(EventParams::new(
+        "tasks",
+        PanelEvent::Select { row: "0".into() },
+    ));
     let page = rows(&mut browser, "tasks", 0, 10, "");
     assert_eq!(page.rows.first().map(|row| row.tone), Some(Tone::Success));
-    browser.event(EventParams {
-        view: "tasks".into(),
-        event: PanelEvent::Action {
+    browser.event(EventParams::new(
+        "tasks",
+        PanelEvent::Action {
             action: "clear".into(),
         },
-    });
+    ));
     assert_eq!(browser.tasks_model().total, 0);
     Ok(())
 }
@@ -168,12 +163,12 @@ fn without_a_local_project_the_panel_does_not_name_a_file() {
 fn the_grid_switches_tables_by_command() -> Result<(), Box<dyn Error>> {
     let mut grid = grid::Grid::default();
     assert_eq!(grid.layout().rows, 1_000_000);
-    let params = |id: &str| editors::InputParams {
-        input: editors::Input::Command { id: id.into() },
-        selection: editors::Selection::default(),
-        visible_rows: 20,
-        view_page: None,
-        clipboard_path: None,
+    let params = |id: &str| {
+        editors::InputParams::new(
+            editors::Input::Command { id: id.into() },
+            editors::Selection::default(),
+        )
+        .with_visible_rows(20)
     };
     let effect = grid.input(&params("table:states"));
     assert_eq!(effect.layout.map(|layout| layout.rows), Some(5));
@@ -181,10 +176,7 @@ fn the_grid_switches_tables_by_command() -> Result<(), Box<dyn Error>> {
         grid.input(&params("table:unknown")),
         editors::Effect::default()
     );
-    let rows = grid.rows(&editors::RowsParams {
-        start: 3,
-        count: 10,
-    });
+    let rows = grid.rows(&editors::RowsParams::new(3, 10));
     assert_eq!(rows.rows.len(), 2);
     Ok(())
 }

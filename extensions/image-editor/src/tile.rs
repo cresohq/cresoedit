@@ -85,15 +85,7 @@ mod tests {
     use super::*;
 
     fn params(scale: f32, x: u32, y: u32, width: u32, height: u32) -> TileParams {
-        TileParams {
-            page: 0,
-            scale,
-            x,
-            y,
-            width,
-            height,
-            path: String::new(),
-        }
+        TileParams::new(0, scale, x, y, width, height, "")
     }
 
     fn checker() -> RgbaImage {

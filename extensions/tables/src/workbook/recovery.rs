@@ -20,7 +20,7 @@ fn edits(input: &Input) -> bool {
         Input::Paste { .. } | Input::Undo | Input::Redo | Input::Cut => true,
         Input::Key { key, .. } => matches!(key.as_str(), "delete" | "backspace"),
         Input::Submit { id, .. } => id == "edit",
-        Input::Command { id } => matches!(
+        Input::Command { id, .. } => matches!(
             id.as_str(),
             "bold" | "italic" | "underline" | "row" | "asc" | "desc"
         ),
@@ -53,10 +53,12 @@ impl Book {
     pub(super) fn restore(&mut self, batch: RestoreParams) -> Result<(), String> {
         for step in batch.steps {
             match step {
-                RestoreStep::Saved { path } => {
+                RestoreStep::Saved { path, .. } => {
                     self.session.note_save_boundary(path.map(Into::into));
                 }
-                RestoreStep::Edit { params, context } => {
+                RestoreStep::Edit {
+                    params, context, ..
+                } => {
                     if !edits(&params.input) {
                         return Err("Unknown workbook edit.".into());
                     }
@@ -73,6 +75,7 @@ impl Book {
                         return Err("Could not restore a workbook edit.".into());
                     }
                 }
+                _ => return Err("Unknown recovery step.".into()),
             }
         }
         Ok(())

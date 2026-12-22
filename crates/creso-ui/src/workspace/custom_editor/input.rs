@@ -21,12 +21,11 @@ pub(super) enum Drag {
 }
 
 const fn modifiers_of(modifiers: gpui_kit::Modifiers) -> Modifiers {
-    Modifiers {
-        shift: modifiers.shift,
-        control: modifiers.control,
-        alt: modifiers.alt,
-        platform: modifiers.platform,
-    }
+    Modifiers::new()
+        .with_shift(modifiers.shift)
+        .with_control(modifiers.control)
+        .with_alt(modifiers.alt)
+        .with_platform(modifiers.platform)
 }
 
 /// Command on macOS, Control elsewhere.
@@ -75,8 +74,8 @@ impl CustomEditorView {
         cx.stop_propagation();
         match action {
             KeyAction::Move { movement, extend } => self.move_cursor(movement, extend, cx),
-            KeyAction::Send(Input::Text { ref text }) if self.edit_cell(Some(text), window, cx) => {
-            }
+            KeyAction::Send(Input::Text { ref text, .. })
+                if self.edit_cell(Some(text), window, cx) => {}
             KeyAction::Send(Input::Key { ref key, .. })
                 if matches!(key.as_str(), "f2" | "enter") && self.edit_cell(None, window, cx) => {}
             KeyAction::Send(input) => self.send(input, cx),
@@ -163,14 +162,7 @@ impl CustomEditorView {
         if count == 2 && !self.layout.own_navigation && self.edit_cell(None, window, cx) {
             return;
         }
-        self.send(
-            Input::Click {
-                cell,
-                count,
-                modifiers,
-            },
-            cx,
-        );
+        self.send(Input::click(cell, count, modifiers), cx);
     }
 
     pub(super) fn on_mouse_move(

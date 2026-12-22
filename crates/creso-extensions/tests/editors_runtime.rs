@@ -47,10 +47,7 @@ fn editors(registry: &Arc<SessionRegistry>) -> Result<ExtensionEditors, Box<dyn 
 }
 
 const fn at(row: u64, column: u16) -> Selection {
-    Selection {
-        cursor: Cell { row, column },
-        anchor: None,
-    }
+    Selection::new(Cell { row, column })
 }
 
 #[test]
@@ -74,7 +71,7 @@ fn opens_reads_rows_edits_undoes_and_saves() -> TestResult {
         Some("r99998c1")
     );
 
-    let typed = document.input(Input::Text { text: "hi".into() }, at(5, 0), 20)?;
+    let typed = document.input(Input::text("hi"), at(5, 0), 20)?;
     assert_eq!(typed.changed, Changed::Rows { start: 5, count: 1 });
     assert_eq!(typed.dirty, Some(true));
     let cell =
@@ -111,7 +108,7 @@ fn documents_share_one_process_that_ends_with_the_last_one() -> TestResult {
     let (first, _) = editors.open("grid", "/tmp/a.grid")?;
     let (second, _) = editors.open("grid", "/tmp/b.grid")?;
     assert_eq!(registry.running(), 1);
-    first.input(Input::Text { text: "a".into() }, at(0, 0), 20)?;
+    first.input(Input::text("a"), at(0, 0), 20)?;
     let other = second.rows(0, 1)?;
     assert_eq!(
         other

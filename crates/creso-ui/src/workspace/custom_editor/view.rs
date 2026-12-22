@@ -241,12 +241,7 @@ impl CustomEditorView {
             .invalidate(creso_extensions::editors::Changed::All);
         self.sync_canvas_layout(cx);
         // Opened or read again: every tile is redrawn and the overlays start empty.
-        let reset = creso_extensions::editors::CanvasUpdate {
-            redraw: Vec::new(),
-            overlays: Some(Vec::new()),
-            reveal: None,
-            ..Default::default()
-        };
+        let reset = creso_extensions::editors::CanvasUpdate::new().with_overlays(Vec::new());
         self.apply_canvas_effect(creso_extensions::editors::Changed::All, Some(reset), cx);
         self.clamp_top();
     }
@@ -412,7 +407,7 @@ impl CustomEditorView {
         cx: &mut Context<'_, Self>,
     ) {
         if self.last_drag != Some(cell) {
-            self.send(Input::Drag { cell }, cx);
+            self.send(Input::drag(cell), cx);
         }
         self.last_drag = Some(cell);
     }

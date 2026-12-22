@@ -112,8 +112,9 @@ pub(in crate::workspace) fn show(
         && notification.buttons.is_empty()
     {
         match notification.level {
-            Level::Info => ws.set_info(notification.text.clone()),
             Level::Warning | Level::Error => ws.set_error(notification.text.clone()),
+            // Info, and levels of newer SDK versions.
+            _ => ws.set_info(notification.text.clone()),
         }
         cx.notify();
         return;
@@ -121,10 +122,7 @@ pub(in crate::workspace) fn show(
     if is_busy(ws, origin.extension(), &dialog, cx) {
         let name = extension_name(ws, origin.extension());
         if let Some(token) = dialog.token() {
-            let answer = Answer {
-                token: token.to_owned(),
-                response: Response::Cancelled,
-            };
+            let answer = Answer::new(token, Response::Cancelled);
             let _ = messages.try_send(Message::Answer { origin, answer });
         }
         ws.set_info(format!(

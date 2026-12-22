@@ -161,28 +161,25 @@ impl Book {
     }
 
     pub(crate) fn layout(&self) -> Layout {
-        Layout {
-            cell_text: true,
-            recovery_format: self.recovery.then(|| "workbook.v1".into()),
-            columns: (self.view.first..self.view.first + self.width())
-                .map(|col| Column {
-                    title: cellref::column_name(col),
-                    width: 16,
-                    align: editors::Align::Start,
-                    gap: 2,
-                })
-                .collect(),
-            rows: self.height(),
-            row_header_width: 8,
-            dirty: self.session.is_dirty(),
-            read_only: self.session.read_only_reason().is_some(),
-            own_save_conflicts: true,
-            selection_events: true,
-            status: Some(self.status()),
-            toolbar: self.tools(),
-            cursor: self.view.selection,
-            ..Layout::default()
-        }
+        let columns = (self.view.first..self.view.first + self.width())
+            .map(|col| {
+                Column::new(cellref::column_name(col), 16)
+                    .with_align(editors::Align::Start)
+                    .with_gap(2)
+            })
+            .collect();
+        let mut layout = Layout::new(self.height(), columns)
+            .with_cell_text(true)
+            .with_row_header_width(8)
+            .with_dirty(self.session.is_dirty())
+            .with_read_only(self.session.read_only_reason().is_some())
+            .with_own_save_conflicts(true)
+            .with_selection_events(true)
+            .with_status(self.status())
+            .with_toolbar(self.tools())
+            .with_cursor(self.view.selection);
+        layout.recovery_format = self.recovery.then(|| "workbook.v1".into());
+        layout
     }
 
     fn refresh(&mut self) -> Effect {
@@ -205,13 +202,11 @@ impl Book {
         {
             self.view.selection.anchor = None;
         }
-        Effect {
-            layout: Some(self.layout()),
-            dirty: Some(self.session.is_dirty()),
-            selection: Some(self.view.selection),
-            changed: Changed::All,
-            ..Effect::default()
-        }
+        Effect::new()
+            .with_layout(self.layout())
+            .with_dirty(self.session.is_dirty())
+            .with_selection(self.view.selection)
+            .with_changed(Changed::All)
     }
 
     fn cell(&self, row: u32, col: u32) -> CellText {
@@ -230,17 +225,14 @@ impl Book {
         };
         let text = display(&value.text);
         let raw = self.session.info(self.active, row, col).input;
-        CellText {
-            edit_text: (raw != text).then(|| display(&raw)),
-            text,
-            style: Style {
-                bold: look.bold,
-                italic: look.italic,
-                underline: look.underline,
-                color,
-                background: None,
-            },
-        }
+        let mut style = Style::new()
+            .with_bold(look.bold)
+            .with_italic(look.italic)
+            .with_underline(look.underline);
+        style.color = color;
+        let mut cell = CellText::new(text).with_style(style);
+        cell.edit_text = (raw != cell.text).then(|| display(&raw));
+        cell
     }
 
     fn rows(&self, params: RowsParams) -> Rows {
@@ -252,11 +244,13 @@ impl Book {
         let rows = (params.start..end)
             .take(editors::MAX_ROWS)
             .filter_map(|index| self.source(index))
-            .map(|r| Row {
-                header: Some((r + 1).to_string()),
-                cells: (self.view.first..self.view.first + self.width())
-                    .map(|c| self.cell(r, c))
-                    .collect(),
+            .map(|r| {
+                Row::new(
+                    (self.view.first..self.view.first + self.width())
+                        .map(|c| self.cell(r, c))
+                        .collect(),
+                )
+                .with_header((r + 1).to_string())
             })
             .take_while(|row| {
                 let bytes = row.cells.iter().fold(64, |sum, cell| {
@@ -270,7 +264,7 @@ impl Book {
                 true
             })
             .collect();
-        Rows { rows }
+        Rows::new(rows)
     }
 
     fn save(&mut self, params: SaveParams) -> Result<Effect, String> {
@@ -317,10 +311,9 @@ impl Book {
             Err(error) => return Err(error.to_string()),
         }
         // The user may have moved the cursor during the write.
-        Ok(Effect {
-            selection: None,
-            ..self.refresh()
-        })
+        let mut effect = self.refresh();
+        effect.selection = None;
+        Ok(effect)
     }
 
     pub(crate) fn request(&mut self, request: Incoming) -> Result<Reply, String> {
