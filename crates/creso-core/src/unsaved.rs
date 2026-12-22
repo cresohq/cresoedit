@@ -22,7 +22,7 @@ use tracing::warn;
 
 use crate::{
     ALL_LANGUAGES, CoreError, Document, DocumentId, DocumentTextSnapshot, LanguageId, LineEnding,
-    TextEncoding, app_data_dir,
+    OpenEncoding, TextEncoding, app_data_dir,
 };
 
 /// Folder of the store inside [`app_data_dir`].
@@ -95,6 +95,8 @@ pub struct BufferBackup {
     pub language: LanguageId,
     /// Line endings the buffer saves with.
     pub line_ending: LineEnding,
+    /// Encoding the buffer saves in.
+    pub encoding: TextEncoding,
     /// The saved text the edits started from; tells later whether the file changed on disk.
     pub base: DocumentTextSnapshot,
     /// The unsaved text.
@@ -123,6 +125,7 @@ impl BufferBackup {
             untitled_name,
             language: doc.language(),
             line_ending: doc.line_ending(),
+            encoding: doc.encoding(),
             base: doc.saved_snapshot(),
             text: doc.text_snapshot(),
             text_changed,
@@ -151,6 +154,8 @@ pub struct RestoredBuffer {
     pub language: LanguageId,
     /// Line endings the buffer saves with.
     pub line_ending: LineEnding,
+    /// Encoding the buffer saves in, or `None` in a backup that does not name one.
+    pub encoding: Option<TextEncoding>,
     /// Fingerprint of the saved text the edits started from (see
     /// [`DocumentTextSnapshot::fingerprint`]).
     pub base_fingerprint: Option<u64>,
@@ -183,10 +188,17 @@ impl RestoredBuffer {
                 changed_on_disk: false,
             };
         };
-        let (mut document, readable) = match Document::from_file(id, path.clone()) {
+        // Detecting it again would read a file the user reopened in another encoding as different
+        // text, and save it in the wrong one.
+        let encoding = self
+            .encoding
+            .map_or(OpenEncoding::Detect, OpenEncoding::Prefer);
+        let (mut document, readable) = match Document::from_file_with(id, path.clone(), encoding) {
             Ok(document) => (document, true),
             Err(CoreError::Io(err)) if err.kind() == ErrorKind::NotFound => {
-                (Document::new_at_path(id, path), true)
+                let mut document = Document::new_at_path(id, path);
+                document.set_encoding(self.encoding.unwrap_or_default());
+                (document, true)
             }
             Err(err) => {
                 warn!(path = %path.display(), ?err, "Could not read the file of an unsaved backup");
@@ -226,6 +238,9 @@ struct ManifestEntry {
     language: String,
     #[serde(default)]
     crlf: bool,
+    /// [`TextEncoding::label`]; missing in backups of CresoEdit 4.0.0 and older.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    encoding: Option<String>,
     /// Hex fingerprint of the base text (TOML integers stop at `i64::MAX`).
     #[serde(default)]
     base: String,
@@ -249,6 +264,7 @@ impl ManifestEntry {
             } else {
                 LineEnding::Lf
             },
+            encoding: self.encoding.as_deref().and_then(TextEncoding::from_label),
             base_fingerprint: u64::from_str_radix(&self.base, 16).ok(),
             changed_on_disk: self.changed_on_disk,
             text,
@@ -414,6 +430,7 @@ impl UnsavedStore {
                 name: buffer.untitled_name.clone(),
                 language: buffer.language.display_name().to_owned(),
                 crlf: buffer.line_ending == LineEnding::Crlf,
+                encoding: Some(buffer.encoding.label().to_owned()),
                 base,
                 changed_on_disk: buffer.changed_on_disk,
             });

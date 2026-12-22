@@ -21,6 +21,7 @@ announcement start with these bullets.
 - With autosave on, a tab whose file another program changed under your edits shows its unsaved dot and asks before it closes. It looked saved, reported an error on every key press, and could not be closed.
 - A file rewritten with the same text while you have unsaved edits (by a formatter, or a branch switched there and back) can be saved again. "This file changed on disk" no longer appears without a change, also not after your own save in an SSH project.
 - Reloading many tabs from disk no longer puts older text back into a tab you kept typing in and saved meanwhile.
+- Unsaved edits in a file you reopened with another encoding, such as ISO-8859-15, keep that encoding after a restart. Before, CresoEdit said the file had changed on disk, and saving wrote it in the wrong encoding.
 
 ## 4.0.0
 
