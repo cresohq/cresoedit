@@ -11,6 +11,11 @@ announcement start with these bullets.
 - Remote Companion: swipe a chat in the list to the left to archive it, like a mail on your phone. A short swipe shows the **Archive** button, a long one archives at once, and a tap on the message undoes it.
 - See your usage limits on the phone: an open chat in the Remote Companion shows how much of the account's limits is used and when they reset, and the new **Usage** button lists all your agent accounts with a **Refresh** button.
 - Agents, formatters, and Git tools started from CresoEdit now find Homebrew and other installed tools before the older ones that come with macOS, like in a terminal. Before, `python3` in an agent chat was Apple's Python 3.9 even with a newer one installed.
+- Extension commands can do much more: they can read and change the whole file in one undo step, know the cursor and the open project, and open files at a line. The trust dialog lists which commands may do that, and an update that wants more asks again.
+- Extensions can show problems and decorations on their own, for example when a language server finishes its analysis later. A slow answer for hover text or completions no longer holds up the rest of the extension.
+- Extensions with several parts (views, editor tabs, language tools, commands) run as one process per window instead of one per part, so they use less memory and share what they already loaded. A command's extension stays ready for ten minutes, so running it again is faster.
+- Extensions that need a newer CresoEdit now say so and ask you to update, instead of failing to start.
+- For extension authors: `EditDocument` and `OpenFile` effects, deferred answers, `Notifier`, commands in a session, `min_editor`, and a new `lsp_bridge` example that connects a language server. The extension API guide describes them.
 
 ## 3.8.0
 

@@ -1,9 +1,21 @@
 //! The problems of one open document: accepted per revision, moved along with edits.
 
+use std::collections::VecDeque;
 use std::ops::Range;
 
 use creso_core::Rope;
 use creso_extension_api::language::{Diagnostic, Report};
+
+/// Edits remembered to move a late report along with them.
+const MAX_MOVES: usize = 512;
+
+/// One edit after `revision`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Move {
+    revision: u64,
+    range: Range<usize>,
+    new_len: usize,
+}
 
 /// Problems of one document and the revisions they belong to.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -15,6 +27,11 @@ pub struct DocumentDiagnostics {
     /// Counts accepted reports, so a fix offered from one report never applies from another.
     serial: u64,
     items: Vec<Diagnostic>,
+    /// Revision the newest accepted report was made for.
+    newest: u64,
+    /// The latest edits, oldest first. Complete for reports since `complete_from`.
+    moves: VecDeque<Move>,
+    complete_from: u64,
 }
 
 impl DocumentDiagnostics {
@@ -25,6 +42,9 @@ impl DocumentDiagnostics {
             reported: None,
             serial: 0,
             items: Vec::new(),
+            newest: revision,
+            moves: VecDeque::new(),
+            complete_from: revision,
         }
     }
 
@@ -58,6 +78,29 @@ impl DocumentDiagnostics {
             return false;
         };
         self.reported = Some(revision);
+        self.newest = revision;
+        self.serial = self.serial.wrapping_add(1);
+        self.items = items;
+        true
+    }
+
+    /// Like [`Self::accept`], but also takes a report for a slightly older revision and moves
+    /// its problems along with the edits since. For reports the extension publishes on its own:
+    /// it may not send them again when the later edits did not change its problems.
+    pub fn accept_late(&mut self, revision: u64, report: Report) -> bool {
+        if revision == self.revision {
+            return self.accept(revision, report);
+        }
+        let known =
+            revision < self.revision && revision >= self.complete_from && revision >= self.newest;
+        let Some(mut items) = report.diagnostics.filter(|_| known) else {
+            return false;
+        };
+        for edit in self.moves.iter().filter(|edit| edit.revision >= revision) {
+            shift(&mut items, &edit.range, edit.new_len);
+        }
+        self.reported = None;
+        self.newest = revision;
         self.serial = self.serial.wrapping_add(1);
         self.items = items;
         true
@@ -68,12 +111,16 @@ impl DocumentDiagnostics {
     /// of one change.
     pub fn edit(&mut self, range: &Range<usize>, new_len: usize) {
         self.reported = None;
-        self.items.retain_mut(|item| {
-            let was_empty = item.range.is_empty();
-            let start = shift_start(item.range.start, range, new_len);
-            let end = shift_end(item.range.end, range, new_len).max(start);
-            item.range = start..end;
-            was_empty || !item.range.is_empty()
+        shift(&mut self.items, range, new_len);
+        if self.moves.len() == MAX_MOVES
+            && let Some(dropped) = self.moves.pop_front()
+        {
+            self.complete_from = dropped.revision.saturating_add(1);
+        }
+        self.moves.push_back(Move {
+            revision: self.revision,
+            range: range.clone(),
+            new_len,
         });
     }
 
@@ -137,6 +184,16 @@ impl DocumentDiagnostics {
             .map(|edit| (edit.range.clone(), edit.text.clone()))
             .collect())
     }
+}
+
+fn shift(items: &mut Vec<Diagnostic>, range: &Range<usize>, new_len: usize) {
+    items.retain_mut(|item| {
+        let was_empty = item.range.is_empty();
+        let start = shift_start(item.range.start, range, new_len);
+        let end = shift_end(item.range.end, range, new_len).max(start);
+        item.range = start..end;
+        was_empty || !item.range.is_empty()
+    });
 }
 
 /// Checks a report against the text of its revision: limits, order of the colors and character

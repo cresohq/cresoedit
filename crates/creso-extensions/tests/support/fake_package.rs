@@ -1,21 +1,23 @@
-//! One executable for the tests of `extension::run_or_serve`: the command `shout` (one envelope
-//! on stdin), the custom editor `grid` and the status view `mode` (a `hello` session).
+//! A package whose parts share one session: the custom editor `grid`, the status view `mode`,
+//! which counts how often the command `shout` ran, and that command.
 
 use creso_extension_api::editors::{
     self, CellText, Column, Layout, Row, Rows, RowsParams, method as editor,
 };
-use creso_extension_api::extension::{self, Effect, Event};
-use creso_extension_api::session::{Context, Handle, Incoming, Reply, Service};
-use creso_extension_api::settings::Settings;
+use creso_extension_api::extension::{EVENT_CAPABILITY, Effect, Event};
+use creso_extension_api::session::{self, Context, Incoming, Reply, Service};
 use creso_extension_api::ui::{self, ViewModel, method as view};
 
-struct Dual;
+#[derive(Default)]
+struct Package {
+    shouts: usize,
+}
 
 fn reply(value: &impl serde::Serialize) -> Reply {
     serde_json::to_value(value).map_or_else(|error| Reply::Error(error.to_string()), Reply::Value)
 }
 
-impl Service for Dual {
+impl Service for Package {
     fn call(&mut self, _context: &mut Context<'_>, request: Incoming) -> Reply {
         match request.method.as_str() {
             editor::OPEN => reply(&Layout {
@@ -43,25 +45,27 @@ impl Service for Dual {
             }
             view::EVENTS => Reply::Value(serde_json::Value::Null),
             view::RENDER => reply(&ViewModel::Status {
-                label: "session".into(),
+                label: format!("{} shouts", self.shouts),
                 tooltip: None,
             }),
             other => Reply::Error(format!("unknown method {other}")),
         }
     }
 
-    fn release(&mut self, _handle: Handle) {}
-}
-
-fn command(event: Event, _settings: Settings) -> Effect {
-    match event {
-        Event::Command { id, .. } if id == "shout" => Effect::Message {
-            text: "command".into(),
-        },
-        _ => Effect::None,
+    fn event(&mut self, _context: &mut Context<'_>, event: Event) -> Reply {
+        match event {
+            Event::Command { id, .. } if id == "shout" => {
+                self.shouts += 1;
+                Effect::Message { text: "HEY".into() }.into()
+            }
+            _ => Effect::None.into(),
+        }
     }
 }
 
 fn main() -> std::io::Result<()> {
-    extension::run_or_serve(command, &[editors::CAPABILITY, ui::CAPABILITY], Dual)
+    session::serve(
+        &[editors::CAPABILITY, ui::CAPABILITY, EVENT_CAPABILITY],
+        Package::default(),
+    )
 }

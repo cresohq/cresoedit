@@ -351,6 +351,40 @@ fn the_registry_shares_sessions_until_the_last_owner_leaves() -> TestResult {
 }
 
 #[test]
+fn callers_at_the_same_time_share_one_start() -> TestResult {
+    let program = program()?;
+    let registry = SessionRegistry::default();
+    let starts = AtomicUsize::new(0);
+    let key = SessionKey {
+        window: 1,
+        extension_id: "test.fake".into(),
+        purpose: "documents".into(),
+    };
+    let acquire = || {
+        registry.acquire(&key, || {
+            starts.fetch_add(1, Ordering::SeqCst);
+            std::thread::sleep(Duration::from_millis(100));
+            Session::start(&program, &config("documents"))
+        })
+    };
+    let sessions = std::thread::scope(|scope| {
+        // All of them run before the first one is waited for.
+        let mut callers = Vec::new();
+        for _ in 0..4 {
+            callers.push(scope.spawn(acquire));
+        }
+        callers
+            .into_iter()
+            .map(|caller| caller.join().map_err(|_| ExtensionError::Stopped)?)
+            .collect::<Result<Vec<_>, _>>()
+    })?;
+    assert_eq!((starts.load(Ordering::SeqCst), registry.running()), (1, 1));
+    let first = sessions.first().ok_or("no session")?;
+    assert!(sessions.iter().all(|session| Arc::ptr_eq(first, session)));
+    Ok(())
+}
+
+#[test]
 fn settings_arrive_in_the_handshake_and_after_a_change() -> TestResult {
     use creso_extensions::addons::settings::{LiveSettings, SettingContribution};
     let schema: Vec<SettingContribution> = serde_json::from_value(json!([

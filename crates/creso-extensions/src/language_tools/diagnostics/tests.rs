@@ -48,6 +48,39 @@ fn reports_for_older_revisions_are_dropped() {
 }
 
 #[test]
+fn late_reports_move_along_with_the_edits_since() {
+    let mut store = DocumentDiagnostics::new(1);
+    store.edit(&(0..0), 3);
+    store.advance(2);
+    store.edit(&(0..1), 0);
+    store.advance(3);
+    // Made for the text before both edits, then for the one between them.
+    assert!(store.accept_late(1, Report::new(vec![problem(5..7)])));
+    assert_eq!(ranges(&store), only(7..9));
+    assert!(!store.fixes_apply());
+    assert!(store.accept_late(2, Report::new(vec![problem(5..7)])));
+    assert_eq!(ranges(&store), only(4..6));
+    // Older than what is shown, from the future, or without problems.
+    assert!(!store.accept_late(1, Report::new(Vec::new())));
+    assert!(!store.accept_late(4, Report::new(Vec::new())));
+    assert!(!store.accept_late(2, Report::default()));
+    assert!(store.accept_late(3, Report::new(vec![problem(5..7)])));
+    assert!(store.fixes_apply());
+}
+
+#[test]
+fn late_reports_need_every_edit_since() {
+    let mut store = DocumentDiagnostics::new(1);
+    for revision in 2..=(MAX_MOVES as u64 + 2) {
+        store.edit(&(0..0), 1);
+        store.advance(revision);
+    }
+    assert!(!store.accept_late(1, Report::new(vec![problem(5..7)])));
+    assert!(store.accept_late(2, Report::new(vec![problem(5..7)])));
+    assert_eq!(ranges(&store), only(5 + MAX_MOVES..7 + MAX_MOVES));
+}
+
+#[test]
 fn edits_move_grow_shrink_and_remove_problems() {
     let mut store = DocumentDiagnostics::new(1);
     store.accept(

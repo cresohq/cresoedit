@@ -61,11 +61,12 @@ fn invalid_shortcuts_are_rejected() {
 fn the_example_declares_menus_conditions_and_a_shortcut() -> Result<(), AddonError> {
     let manifest = parse_manifest(&manifest())?;
     let placements: Vec<_> = manifest.commands.iter().map(CommandPlacement::of).collect();
-    let [count, uppercase, about, greet] = placements.as_slice() else {
-        return Err(AddonError::Invalid("four commands expected"));
+    let [count, uppercase, sort, about, greet] = placements.as_slice() else {
+        return Err(AddonError::Invalid("five commands expected"));
     };
     assert!(greet.keybinding.is_none() && !greet.in_menu(MenuLocation::Editor));
     assert!(count.in_menu(MenuLocation::Editor) && !count.in_menu(MenuLocation::Tab));
+    assert!(sort.in_menu(MenuLocation::Editor));
     assert_eq!(count.keybinding.as_deref(), Some("secondary-shift-alt-w"));
     assert!(about.in_menu(MenuLocation::Explorer) && about.in_menu(MenuLocation::Tab));
 
@@ -164,14 +165,11 @@ fn the_menu_target_reaches_the_command() -> Result<(), Box<dyn Error>> {
     };
     plugin.run(&CommandRequest {
         command: "about",
-        language: None,
-        selection: None,
         target: Some(Target {
             path: "/p/notes".into(),
             is_folder: true,
         }),
-        item: None,
-        file: None,
+        ..CommandRequest::default()
     })?;
     let request: serde_json::Value = serde_json::from_slice(&fs::read(&seen)?)?;
     assert_eq!(
@@ -180,11 +178,7 @@ fn the_menu_target_reaches_the_command() -> Result<(), Box<dyn Error>> {
     );
     plugin.run(&CommandRequest {
         command: "about",
-        language: None,
-        selection: None,
-        target: None,
-        item: None,
-        file: None,
+        ..CommandRequest::default()
     })?;
     let request: serde_json::Value = serde_json::from_slice(&fs::read(&seen)?)?;
     assert_eq!(request.pointer("/payload/target"), None);
@@ -317,14 +311,11 @@ fn the_focused_file_reaches_only_commands_that_declare_it() -> Result<(), Box<dy
     ] {
         plugin.run(&CommandRequest {
             command,
-            language: None,
-            selection: None,
-            target: None,
-            item: None,
             file: Some(FocusedFile {
                 path: "/p/a.db".into(),
                 language: "plaintext".into(),
             }),
+            ..CommandRequest::default()
         })?;
         let request: serde_json::Value = serde_json::from_slice(&fs::read(&seen)?)?;
         assert_eq!(

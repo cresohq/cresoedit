@@ -26,7 +26,7 @@ impl fmt::Debug for Request {
 /// Operations supported by a sidebar extension.
 ///
 /// Since API 1.
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Action {
@@ -58,7 +58,7 @@ pub enum Action {
 /// Response to a single request.
 ///
 /// Since API 1.
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Response {
@@ -99,7 +99,7 @@ pub enum Response {
 /// An entry in the sidebar, addressed by a provider-specific ID.
 ///
 /// Since API 1.
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Item {
     /// Stable provider-specific identifier.
@@ -113,7 +113,7 @@ pub struct Item {
 /// How CresoEdit opens a sidebar entry.
 ///
 /// Since API 1.
-#[derive(Debug, Clone, Copy, Deserialize, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum ItemKind {

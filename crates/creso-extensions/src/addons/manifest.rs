@@ -12,6 +12,10 @@ use super::{
 };
 use crate::editor_api;
 
+mod access;
+
+pub use access::EditorAccess;
+
 /// Longest `credential_help` text in UTF-8 bytes.
 const MAX_CREDENTIAL_HELP: usize = 512;
 
@@ -88,6 +92,8 @@ pub enum Incompatibility {
     OlderApi,
     /// The package was built for another OS or architecture.
     Platform,
+    /// The package names a newer CresoEdit version in `min_editor`.
+    NewerEditor,
     /// The package uses a kind this editor no longer runs; a newer version replaces it.
     Retired,
 }
@@ -96,25 +102,12 @@ impl Incompatibility {
     /// Short explanation shown in place of the Install button.
     pub const fn message(self) -> &'static str {
         match self {
-            Self::NewerApi => "Needs a newer CresoEdit.",
+            Self::NewerApi | Self::NewerEditor => "Needs a newer CresoEdit.",
             Self::OlderApi => "Built for an API this CresoEdit no longer supports.",
             Self::Platform => "Not available on this platform.",
             Self::Retired => "This version is no longer supported.",
         }
     }
-}
-
-/// Access granted when the user invokes a contributed command.
-#[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "kebab-case")]
-pub enum EditorAccess {
-    /// The plugin receives the command ID only.
-    #[default]
-    None,
-    /// The plugin receives the active selection and language.
-    ReadSelection,
-    /// The plugin can also propose replacing that selection.
-    EditSelection,
 }
 
 const fn yes() -> bool {
@@ -148,6 +141,9 @@ pub struct AddonCommand {
     /// Send the focused file's path and language with the command (`kind = "extension"`).
     #[serde(default)]
     pub focused_file: bool,
+    /// Send the folder of the open project with the command (`kind = "extension"`).
+    #[serde(default)]
+    pub project: bool,
     /// Default shortcut, for example `cmd-shift-m` (`kind = "extension"`).
     pub keybinding: Option<String>,
 }
@@ -174,6 +170,10 @@ pub struct AddonManifest {
     pub version: Version,
     /// Required editor API version.
     pub api_version: u32,
+    /// Oldest CresoEdit version that has every feature the package uses, for example `3.9.0`.
+    /// CresoEdit 3.8 and older ignore it.
+    #[serde(default)]
+    pub min_editor: Option<Version>,
     /// Entry point used to activate the add-on.
     pub kind: AddonKind,
     /// Required OS and architecture for a native executable.
@@ -221,22 +221,12 @@ pub struct AddonManifest {
 }
 
 impl AddonManifest {
-    /// Strongest requested selection permission for the installation disclosure.
+    /// Strongest requested document permission for the installation disclosure.
     pub fn maximum_access(&self) -> EditorAccess {
         self.commands
             .iter()
             .filter_map(|command| command.access)
-            .fold(self.editor_access, |current, access| {
-                match (current, access) {
-                    (EditorAccess::EditSelection, _) | (_, EditorAccess::EditSelection) => {
-                        EditorAccess::EditSelection
-                    }
-                    (EditorAccess::ReadSelection, _) | (_, EditorAccess::ReadSelection) => {
-                        EditorAccess::ReadSelection
-                    }
-                    _ => EditorAccess::None,
-                }
-            })
+            .fold(self.editor_access, EditorAccess::union)
     }
 
     /// Whether this package can be loaded by the current editor API.
@@ -267,6 +257,12 @@ impl AddonManifest {
             .is_some_and(|platform| *platform != host_platform())
         {
             Some(Incompatibility::Platform)
+        } else if self
+            .min_editor
+            .as_ref()
+            .is_some_and(|needed| host_version().is_some_and(|host| host < *needed))
+        {
+            Some(Incompatibility::NewerEditor)
         } else {
             None
         }
@@ -277,6 +273,10 @@ impl AddonManifest {
             Some(Incompatibility::NewerApi) => Err(AddonError::NeedsNewerEditor(self.api_version)),
             Some(Incompatibility::OlderApi) => Err(AddonError::UnsupportedApi(self.api_version)),
             Some(Incompatibility::Platform) => Err(AddonError::Platform),
+            Some(Incompatibility::NewerEditor) => Err(self
+                .min_editor
+                .clone()
+                .map_or(AddonError::Platform, AddonError::NeedsEditorVersion)),
             Some(Incompatibility::Retired) => Err(AddonError::Retired),
             None => Ok(()),
         }
@@ -372,6 +372,11 @@ impl AddonManifest {
             return Err(AddonError::Invalid(
                 "environment, editors, language tools, settings and MCP servers require kind extension",
             ));
+        } else if self.editor_access.reads_document() {
+            return Err(field(
+                "editor_access",
+                "document access requires kind extension",
+            ));
         } else if !self.views.is_empty() || !self.events.is_empty() {
             return Err(AddonError::Invalid("views require kind extension"));
         } else if self.document_search.is_some()
@@ -379,6 +384,7 @@ impl AddonManifest {
             || self.document_icon.is_some()
             || self.commands.iter().any(|command| {
                 command.access.is_some()
+                    || command.project
                     || command.status_label.is_some()
                     || super::command_menus::declares_placement(command)
             })
@@ -612,14 +618,20 @@ impl AddonManifest {
     }
 }
 
+/// The version of this CresoEdit.
+fn host_version() -> Option<Version> {
+    Version::parse(env!("CARGO_PKG_VERSION")).ok()
+}
+
 /// Parses a development folder's manifest for this machine: packages get `platform` from the
-/// packager, a folder always runs here.
+/// packager, a folder always runs here, also before the CresoEdit version it needs is released.
 ///
 /// # Errors
 /// Fails when the TOML does not decode into a manifest.
 pub(super) fn host_platform_manifest(text: &str) -> Result<AddonManifest, AddonError> {
     let mut manifest: AddonManifest = toml::from_str(text)?;
     manifest.platform = Some(host_platform());
+    manifest.min_editor = None;
     Ok(manifest)
 }
 

@@ -253,30 +253,18 @@ fn session_messages_keep_their_version_one_format() -> Result<(), serde_json::Er
 
 #[test]
 fn command_targets_are_optional_on_the_wire() -> Result<(), serde_json::Error> {
-    use creso_extension_api::extension::{Event, Target};
+    use creso_extension_api::extension::{Event, FocusedFile, Target};
 
-    let plain = serde_json::to_value(Event::Command {
-        id: "about".into(),
-        selection: None,
-        target: None,
-        item: None,
-        file: None,
-    })?;
+    let plain = serde_json::to_value(Event::command("about"))?;
     assert_eq!(
         plain,
         json!({"type": "command", "id": "about", "selection": null})
     );
     assert_wire(
-        &Event::Command {
-            id: "about".into(),
-            selection: None,
-            target: Some(Target {
-                path: "/p/README.md".into(),
-                is_folder: false,
-            }),
-            item: None,
-            file: None,
-        },
+        &Event::command("about").with_target(Target {
+            path: "/p/README.md".into(),
+            is_folder: false,
+        }),
         &json!({
             "type": "command",
             "id": "about",
@@ -284,23 +272,26 @@ fn command_targets_are_optional_on_the_wire() -> Result<(), serde_json::Error> {
             "target": {"path": "/p/README.md", "is_folder": false}
         }),
     )?;
-    // The focused file is sent only to commands that ask for it.
+    // The focused file and the project are sent only to commands that ask for it.
     assert_wire(
         &Event::Command {
             id: "open".into(),
             selection: None,
+            document: None,
             target: None,
             item: None,
-            file: Some(creso_extension_api::extension::FocusedFile {
+            file: Some(FocusedFile {
                 path: "/p/a.db".into(),
                 language: "plaintext".into(),
             }),
+            project: Some("/p".into()),
         },
         &json!({
             "type": "command",
             "id": "open",
             "selection": null,
-            "file": {"path": "/p/a.db", "language": "plaintext"}
+            "file": {"path": "/p/a.db", "language": "plaintext"},
+            "project": "/p"
         }),
     )?;
     // Hosts before menus sent no target.
@@ -374,15 +365,9 @@ fn navigation_and_decorations_use_the_documented_wire_format() -> Result<(), ser
     assert_eq!(method::REFERENCES, "language.references");
     assert_eq!(method::RENAME, "language.rename");
     assert_eq!(DECORATIONS_CAPABILITY, "language.decorations");
-    assert_wire(
-        &Event::Command {
-            id: "open-note".into(),
-            selection: None,
-            target: None,
-            item: Some("todo-3".into()),
-            file: None,
-        },
-        &json!({"type": "command", "id": "open-note", "selection": null, "item": "todo-3"}),
+    let click: Event = serde_json::from_value(
+        json!({"type": "command", "id": "open-note", "selection": null, "item": "todo-3"}),
     )?;
+    assert!(matches!(click, Event::Command { item: Some(item), .. } if item == "todo-3"));
     Ok(())
 }

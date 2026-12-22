@@ -15,7 +15,7 @@ The [template](../crates/creso-extension-api/template) is a complete extension i
 1. Copy `crates/creso-extension-api/template` into a new repository (or download it from GitHub; no checkout of the app is needed). Change `id` in `extension.toml` to `your-name.something`, and the names in both files.
 2. Run `cargo build`.
 3. Open **Extensions → Load Extension Folder…** and choose the folder. CresoEdit reads `extension.toml` and runs the executable that `dev_binary` names (the `cargo build` output, relative to the folder) in place. The extension is listed as **Development**. CresoEdit remembers the folder across restarts until you choose **··· → Remove**, which keeps the files.
-4. After each `cargo build` or manifest change, click **Reload**. It reads the manifest again and restarts the extension's processes. A development folder always runs on your machine, whatever `platform` says, so the value there does not matter while you only load a folder; `package-addon.py` replaces it with the build machine's platform when you package. A development folder only loads `kind = "extension"`.
+4. After each `cargo build` or manifest change, click **Reload**. It reads the manifest again and restarts the extension's processes when the manifest or the executable changed. A development folder always runs on your machine, whatever `platform` says, so the value there does not matter while you only load a folder; `package-addon.py` replaces it with the build machine's platform when you package. A development folder only loads `kind = "extension"`.
 5. **··· → Show Log** opens what the extension wrote to stderr (the last 500 lines) and its last 100 errors, crashes, and timeouts, with time stamps. The log is kept in memory for extensions that ran since CresoEdit started and never leaves your machine.
 
 A mistake in `extension.toml` names the field and the reason, on load and in the Extensions list, for example `` Invalid add-on: commands[2].keybinding: unknown key `cmdd` ``. Indices count `[[commands]]` entries from 0.
@@ -84,7 +84,7 @@ python3 scripts/package-addon.py \
 Open **Extensions → Install Trusted Native ZIP…** and choose the generated ZIP. The editor displays its name and commands without running the executable.
 
 1. Select the three words `Hello Rust world` in a text editor. Click **Count words** in the status bar. The button changes to **3 words**.
-2. Open Quick Open and type `>Text Tools`. Run **Uppercase Selection**. Undo restores the original text.
+2. Open Quick Open and type `>Text Tools`. Run **Uppercase Selection**. Undo restores the original text. **Sort Lines** works on the whole document, or on the lines you selected.
 3. Open **Text Tools** in the sidebar. Search for `guide` and open **Text Tools Guide**. The example returns a bundled Markdown page and rejects saves with an explanation.
 4. Disable the package in Extensions. Its commands, button and sidebar entry disappear. Re-enable it to restore them.
 
@@ -146,20 +146,31 @@ Use a publisher-qualified package ID and short local command IDs. Each segment u
 
 ## Protocol v1
 
-The host reads the manifest during discovery and extracts the executable on first use. A user action starts a process on a background executor with a cleared environment. Each invocation receives one versioned JSON envelope on stdin, replies on stdout and exits. The [SDK](../crates/creso-extension-api/src/extension.rs) handles this exchange. Keep logs off stdout. Each command has a 10-second timeout, each document action (list, open, save) 25 seconds. Encoded requests and responses are limited to 16 MiB each. Store durable state explicitly if needed. No process state carries over between requests.
+The host reads the manifest during discovery and extracts the executable on first use. How commands, dialog answers and sidebar documents reach the executable depends on the package:
+
+- **A package without views, editors, language tools and execution targets** starts for every event. A user action starts a process on a background executor with a cleared environment. It receives one versioned JSON envelope on stdin, replies on stdout and exits. `extension::run` handles this exchange. Each command has a 10-second timeout, each document action (list, open, save) 25 seconds. Encoded requests and responses are limited to 16 MiB each. No process state carries over between requests, so store durable state explicitly.
+- **Any other package** has one running [session](#session-protocol-v1-foundation) per window, and its events arrive there. See [commands in a session](#commands-in-a-session). **After v3.8.0**
+
+Keep logs off stdout.
 
 ### Commands and status buttons
 
-Declare up to 32 unique `[[commands]]`. Choose access per command. Leave the top-level `editor_access` unset.
+Declare up to 32 unique `[[commands]]`. Choose access per command. Leave the top-level `editor_access` unset. An event arrives as `Event::Command { id, selection, document, target, item, file, project }`.
 
 | Command field | Data sent | Allowed result |
 |---|---|---|
 | Omit `access` or use `"none"` | Local command ID | No change, message or error |
 | `access = "read-selection"` | ID, language key and selection | Same as above |
 | `access = "edit-selection"` | ID, language key and selection | Also replace the captured selection |
+| `access = "read-document"` (**After v3.8.0**) | ID and the whole focused document as `document: Some(Document { path, language, text, selection })`, with unsaved changes | Same as `"none"` |
+| `access = "edit-document"` (**After v3.8.0**) | Same as `"read-document"` | Also edit that document or replace the selection |
 | Add `status_label = "Count words"` to any command | Same as invoking that command from Quick Open | Also change its own button label |
 
-A selection can contain up to 32 KiB of UTF-8. An empty selection represents the insertion point. Replacements can contain up to 256 KiB. The host checks the original editor and document revision before applying one undoable edit. It discards command results after a package reload. Each package handles one command at a time per window. Messages and errors are limited to 4096 bytes.
+A selection can contain up to 32 KiB of UTF-8. An empty selection represents the insertion point. Replacements can contain up to 256 KiB. The host checks the original editor and document revision before applying one undoable edit. It discards command results after a package reload. A package without a session handles one command at a time per window; with a session, different commands can run at the same time, but each only once. Messages and errors are limited to 4096 bytes.
+
+**Whole documents (After v3.8.0).** `Document::text` holds up to 2 MiB; on a larger file the host does not run the command and says so. `Document::selection` is the selected byte range (empty at the cursor), and `selected()` and `line()` return the text at it. Answer with `Effect::EditDocument { edits, selection }`: up to 10,000 replacements in increasing order without overlap, each a UTF-8 byte range of the text you received, with at most 4 MiB of new text. For a package with a session the whole answer is one session message of at most 4 MiB, and JSON writes line breaks and quotes as two bytes, so send only the parts that change instead of the whole text of a large file. The host applies them as one undo step, only while the document is unchanged, and then selects `selection` in the new text if you set it.
+
+**Opening files (After v3.8.0).** Every command can answer with `Effect::OpenFile { path, line, column }`. The path is relative to the project folder or absolute, and must stay inside the project. `line` and `column` count from 1 and are optional.
 
 **Large clipboard replies.** Since API 1, Copy and Cut include an optional `clipboard_path`. If the JSON reply would exceed 4 MiB, write the selected text as UTF-8 to that file (up to `MAX_CLIPBOARD`, 8 MiB) and omit `Effect.clipboard`. The host reads nonempty text and deletes the file after the request. Older hosts support inline replies only.
 
@@ -167,7 +178,30 @@ The host shows a command in Quick Open, menus and tooltips as `<extension name>:
 
 The initial button label comes from the manifest. `Effect::Status` updates it until the inventory reloads. Labels must be nonempty single lines of at most 48 UTF-8 bytes. The host draws the button. Typing, scrolling and rendering never invoke the extension.
 
-A package with commands and sessions (editors, views, language tools) ships one executable. The host starts it once per command (one envelope on stdin, then end of input) and once per [session](#session-protocol-v1-foundation) (a `hello` line first). Call `extension::run_or_serve(commands, capabilities, service)` from `main`: it reads the first line, serves a session when it is `hello` and otherwise answers the command like `extension::run_with_settings`. The session section shows the entry point.
+#### Commands in a session
+
+**After v3.8.0.** A package with views, editors, language tools or execution targets handles its commands in the same process that serves those parts, so a command sees their state and can change it. Serve the capability `extension.event` and implement `Service::event`. A session that does not negotiate it gets its commands in a process of their own, like a package without a session:
+
+```rust
+impl Service for MyService {
+    fn event(&mut self, context: &mut Context<'_>, event: Event) -> Reply {
+        match event {
+            Event::Command { id, .. } if id == "refresh" => {
+                self.reload();
+                Effect::Message { text: "Reloaded".into() }.into()
+            }
+            _ => Effect::None.into(),
+        }
+    }
+    // `call` answers the views, editors and language tools.
+}
+
+fn main() -> std::io::Result<()> {
+    session::serve(&[ui::CAPABILITY, EVENT_CAPABILITY], MyService::default())
+}
+```
+
+The effects are the same as for other commands. A command starts the session if it does not run yet, and the session then stays for 10 minutes after the last command, so the next one finds the state again, also when the user installs or updates other extensions meanwhile. An event may take 60 seconds; report [progress](#session-protocol-v1-foundation) for anything slow and let the user cancel it. If the process crashed, running a command starts it again. `Context::settings()` holds the values of `[[settings]]`.
 
 ### Menus, conditions and shortcuts
 
@@ -188,6 +222,7 @@ keybinding = "cmd-shift-m"
 | `when` | Up to 8 conditions that must all hold. The command palette and the menus hide the command otherwise |
 | `when_any` | Up to 8 conditions of which at least one must hold, checked next to `when`. One entry per file type covers `extension:sqlite`, `extension:db` and so on |
 | `palette` | `palette = false` keeps the command out of the command palette, so it shows only in its `menus` (needs `menus`). Shortcuts and status buttons still work, but a command needs `menus` to be hidden. Default `true` |
+| `project` | `project = true` adds the folder of the open project to `Event::Command` as `project: Some(path)`. `None` without an open project. Default `false`. **After v3.8.0** |
 | `focused_file` | `focused_file = true` adds the focused file to `Event::Command` as `file: Some(FocusedFile { path, language })`. Without it `file` is `None`. Default `false` |
 | `keybinding` | Default shortcut: one or two keystrokes such as `cmd-shift-m` or `cmd-k m`, with `cmd`, `ctrl`, `alt` and `shift`. `cmd` is the main modifier, so it is Ctrl on Linux. The first keystroke needs `cmd`, `ctrl` or `alt` unless it is an F key |
 
@@ -212,7 +247,7 @@ A command can ask the user something instead of answering right away. Return `Ef
 | `Dialog::Input` | A form with up to 8 fields: `text`, `multiline`, `number` (optional `min` and `max`), `checkbox` and `choice` (up to 100 options), each with an optional default and error message | `Response::Submitted { values }` by field id |
 | `Dialog::Notification` | Info, warning or error text of up to 4096 bytes. Without buttons it appears in the status bar and needs no answer; with up to 3 buttons it is a corner toast | `Response::Button { id }` |
 
-Every answer can also be `Response::Cancelled` (Escape, a click outside, × on a toast, or a newer dialog of the same extension). The host starts the extension again with `Event::Answer { command, answer }`, where `answer.token` is the token the dialog carried. Put the state you need into the token: no process state carries over. The answer may return the next dialog, a message, an error or nothing. To show field errors, return the same form with `error` set on the wrong fields; the host already checks numbers and required choices before it sends the form.
+Every answer can also be `Response::Cancelled` (Escape, a click outside, × on a toast, or a newer dialog of the same extension). The answer arrives as `Event::Answer { command, answer, .. }`, where `answer.token` is the token the dialog carried. A package without a session is started again for it, so put the state you need into the token: no process state carries over. The answer may return everything the command itself may return, including the next dialog. **After v3.8.0**, a command with `access` also receives `selection` or `document` as they are at the time of the answer, so a dialog can ask how to change the text and the answer changes it. Both are absent when no editor is focused any more or there is too much text; the answer itself always arrives. To show field errors, return the same form with `error` set on the wrong fields; the host already checks numbers and required choices before it sends the form.
 
 ```rust
 Event::Command { id, .. } if id == "greet" => Effect::Dialog {
@@ -230,7 +265,7 @@ Event::Answer { answer, .. } => match answer.response {
 },
 ```
 
-A window shows one dialog at a time. A newer dialog of the same extension replaces the open one, and the open one is answered as cancelled. While another extension's dialog or an editor dialog such as Settings is open, a new dialog is answered as cancelled right away and the status bar says so. Text Tools' **Greet Someone…** command walks through a list, a form with an error and a toast with a button in [`greeting.rs`](../crates/creso-extension-api/examples/text_tools/greeting.rs). Match `Event` with a `_` arm or handle `Event::Answer`, so the new event does not break your build.
+A window shows one dialog at a time. A newer dialog of the same extension replaces the open one, and the open one is answered as cancelled. While another extension's dialog or an editor dialog such as Settings is open, a new dialog is answered as cancelled right away and the status bar says so. Text Tools' **Greet Someone…** command walks through a list, a form with an error and a toast with a button in [`greeting.rs`](../crates/creso-extension-api/examples/text_tools/greeting.rs). Match `Event` with a `_` arm, so new events do not break your build.
 
 ### Virtual documents
 
@@ -250,12 +285,14 @@ A sidebar that needs a token or password sets `credential_help = "Where to find 
 
 ## Session protocol v1 (foundation)
 
-Some interfaces need one process that answers many requests. [Views](#views) and [custom editors](#custom-editors) use this session protocol. Agent targets will use it later.
+Some interfaces need one process that answers many requests: [views](#views), [custom editors](#custom-editors), [language tools](#language-tools) and [execution targets](#execution-targets).
 
-A session runs one process per window, extension and purpose. It stays alive until its last owner releases it. Messages are JSON lines of at most 4 MiB on stdin and stdout, defined in [`session.rs`](../crates/creso-extension-api/src/session.rs).
+**One process per window.** Views, editors, language tools and commands of a package share one session per window, so they share the state of your `Service` (**After v3.8.0**; up to v3.8.0 every kind had a process of its own, with a purpose such as `views`). The first part that is used starts the process, and it ends when the last one lets go: no visible view, no open tab or file, and no command in the last 10 minutes. Its purpose is `extension`. The capabilities in the handshake tell which parts the host and your package support; pass all of yours to `session::serve`. Only an execution target runs in a separate process per chat. Reloading or updating other extensions leaves the session alone.
 
-1. **Handshake.** The host sends `hello` with the protocol version, a purpose and the capabilities it wants. The process answers `ready` with the same version and the subset it supports. A different version, an unrequested capability or a missing required one stops the process before any request.
-2. **Requests.** Each request has a unique id, a method, a deadline in milliseconds and optionally an opaque resource handle and revision. Every request gets exactly one `result`, `error` or `cancelled` answer. The SDK runs requests in order. Long work should check `Context::is_cancelled`.
+Messages are JSON lines of at most 4 MiB on stdin and stdout, defined in [`session.rs`](../crates/creso-extension-api/src/session.rs).
+
+1. **Handshake.** The host sends `hello` with the protocol version, a purpose and the capabilities it wants. The process answers `ready` with the same version and the subset it supports. A version the host does not support, an unrequested capability or a missing required one stops the process before any request.
+2. **Requests.** Each request has a unique id, a method, a deadline in milliseconds and optionally an opaque resource handle and revision. Every request gets exactly one `result`, `error` or `cancelled` answer. The SDK runs requests in order. Long work should check `Context::is_cancelled`, or [answer later](#answering-later-and-reporting-on-your-own).
 3. **Cancellation and deadlines.** When the deadline passes or the owner stops waiting, the host sends `cancel` and ignores a late answer.
 4. **Handles.** The host issues handles for its resources and sends `release` when it drops one. Handles reveal nothing about the resource.
 5. **Limits.** The host bounds the requests waiting for an answer and the messages waiting to be written. Cancelled requests count against the limit until the process answers them. If the process stops reading, new requests fail with a busy error instead of blocking the editor.
@@ -265,23 +302,35 @@ A session runs one process per window, extension and purpose. It stays alive unt
     | --- | --- | --- |
     | Refresh requests (`Notifier::refresh`), all views together; each view also renders at most every 500 ms | more than 20 per second | above 20 per second for 10 seconds |
     | Dialogs and progress updates, together | more than 50 per second | above 50 per second for 10 seconds |
-    | Reply (`result`) size | above 2 MiB: the request fails with an error | above 4 MiB (the line limit) |
+    | Notifications such as `Notifier::publish`, all together | more than 100 per second, or above 2 MiB each | above 100 per second for 10 seconds |
+    | Reply (`result`) size | above 2 MiB (4 MiB for `extension.event`): the request fails with an error | above 4 MiB (the line limit) |
     | Messages waiting to be written to the process | – | more than 128 (the process stopped reading) |
 
 7. **Dialogs and progress.** At any time the process can send `dialog` with the same [dialog types](#dialogs) as commands. The host sends the answer back as `answer`, not as a request; a custom editor's dialog that names a document `handle` is answered as [input on that document](#dialogs-for-a-document). `Context::show` sends a dialog during a request and `Notifier::show` from another thread. During a request, `Context::progress(title, percent, cancellable)` shows the title (up to 128 bytes) and an optional percentage in the status bar, at most 10 updates per second; the SDK and the host drop faster ones. A cancellable item has a × that sends `cancel` for that request. The item disappears when the request is answered, fails or the session stops, and dialogs of a stopped session close without an answer.
 8. **End.** `shutdown` asks the process to exit. The host kills it after a short grace period and reaps it. After a crash, a protocol violation or an incompatible handshake, all waiting requests fail. The session stays stopped until the extension is disabled and enabled again or updated. The host never restarts it automatically and never repeats a request.
 
-**One executable for both start modes.** A package that has commands and a session uses one executable and starts in one of two ways: for a command the host writes one JSON envelope and closes stdin; for a session it keeps stdin open and sends `hello` first. Call this from `main` instead of `session::serve` or `extension::run`:
+[Word Session](../crates/creso-extension-api/examples/word_session/main.rs) is a complete example that keeps text per handle. Run its tests with `cargo test --locked -p creso-extension-api --example word_session`.
+
+### Answering later and reporting on your own
+
+**After v3.8.0.** `Service::call` and `Service::event` run one after another. Work that waits for something else, such as a language server or the network, would hold up every request behind it. Take a `Responder` instead, hand it to another thread and return `Reply::Deferred`:
 
 ```rust
-fn main() -> std::io::Result<()> {
-    extension::run_or_serve(handle_command, &[editors::CAPABILITY, ui::CAPABILITY], MyService::default())
+fn call(&mut self, context: &mut Context<'_>, request: Incoming) -> Reply {
+    let Some(responder) = context.defer() else {
+        return Reply::Cancelled;
+    };
+    std::thread::spawn(move || {
+        let found = search(&request, || responder.is_cancelled());
+        responder.reply(Reply::encode(&found));
+    });
+    Reply::Deferred
 }
 ```
 
-`handle_command` is an `FnOnce(Event, Settings) -> Effect` and `MyService` implements `session::Service`. The SDK reads the first line of stdin: a `hello` starts the session with that line replayed, anything else is the command envelope. Only one of the two runs. Start-up costs one line read and the wire format is unchanged. `extension::run_or_serve_io` takes any `BufRead` and `Write` for tests.
+The session goes on with the next request meanwhile, and answers may arrive in any order. `Responder::is_cancelled` turns true when the user no longer waits, `Responder::progress` shows progress like `Context::progress`, and dropping a responder answers with an error.
 
-[Word Session](../crates/creso-extension-api/examples/word_session/main.rs) is a complete example that keeps text per handle. Run its tests with `cargo test --locked -p creso-extension-api --example word_session`.
+The `Notifier` passed to `Service::start` sends messages from any thread without a request: `refresh` asks for a render of a view, `show` shows a dialog, and `publish` sends [problems of a file](#language-tools). `Notifier::supports` tells whether the host negotiated a capability, for example `language.publish`; without it, `publish` does nothing and returns `false`.
 
 ## Views
 
@@ -318,7 +367,7 @@ when = ["project", "!remote"]
 
 Prefix an entry with `!` to negate it. All entries must hold. A status view is visible while its conditions hold. A tree or panel view is visible while its sidebar panel is open.
 
-**Lifecycle.** Installing a package starts nothing. When the first view becomes visible, CresoEdit starts the executable as a session with purpose `views` and capability `ui.views`. When the last view is hidden, it closes the session. Serve it with `session::serve(&[ui::CAPABILITY], service)` and the [view types](../crates/creso-extension-api/src/ui.rs):
+**Lifecycle.** Installing a package starts nothing. When the first view becomes visible, CresoEdit starts the package's [session](#session-protocol-v1-foundation), or joins the running one, and uses the capability `ui.views`. When the last view is hidden, it lets go of the session. Serve it with `session::serve(&[ui::CAPABILITY], service)` and the [view types](../crates/creso-extension-api/src/ui.rs):
 
 | Request | Parameters | Answer |
 |---|---|---|
@@ -328,7 +377,7 @@ Prefix an entry with `!` to negate it. All entries must hold. A status view is v
 
 Every status item that applies in the open project is listed in the status bar's context menu. Unticking it hides the item for that project only. A hidden item counts as invisible, so it costs the package nothing. [GitHub Stars](../extensions/github-stars/src/main.rs) is a complete status item that refreshes itself on a timer.
 
-A new session first receives `Visibility` for each visible view, plus the current `Project` and `ActiveFile` if subscribed. After that, only changes are sent. Several changes are combined into one batch, and only the newest project and active file are kept. After each batch, CresoEdit renders every visible view again. A package can also request a render at any time with the `Notifier` passed to `Service::start`. CresoEdit renders only visible views, at most every 500 ms per view. Status labels are limited to 48 bytes, tree texts to 256 bytes, and trees to 2000 items and 8 levels.
+A session first receives `Visibility` for each visible view, plus the current `Project` and `ActiveFile` if subscribed. After that, only changes are sent. Several changes are combined into one batch, and only the newest project and active file are kept. After each batch, CresoEdit renders every visible view again. A package can also request a render at any time with the `Notifier` passed to `Service::start`. CresoEdit renders only visible views, at most every 500 ms per view. Status labels are limited to 48 bytes, tree texts to 256 bytes, and trees to 2000 items and 8 levels.
 
 ### Panels
 
@@ -341,7 +390,7 @@ python3 scripts/package-addon.py \
   target/addons --native target/debug/examples/data_browser
 ```
 
-A panel is visible only while the user has it open. A hidden panel receives no requests, and the process ends with the last visible view. The panel is its own view in the window: it redraws only when its own model or rows change.
+A panel is visible only while the user has it open. A hidden panel receives no requests. The panel is its own view in the window: it redraws only when its own model or rows change.
 
 | Request | Parameters | Answer |
 |---|---|---|
@@ -365,7 +414,7 @@ After an event, answer with `refresh: true` when the model or the rows changed. 
 | `open_file` | `path` | Opens the file in an editor tab. |
 | `editor_input` | `path`, `input` | Runs `input` in the open [custom editor](#custom-editors) tab of the same extension that shows the file `path`, as if the user had pressed it. Only `Input::Command { id }` (a toolbar command) and `Input::Submit { id, text, backwards }` (a toolbar prompt) are accepted, with ids and texts of up to 1024 bytes. |
 
-`path` is absolute or relative to the project folder, up to 1024 bytes, and must stay inside the project: paths with `..` and files outside the folder are refused with a message in the status bar, and nothing is opened. Without an open project nothing happens; a panel learns the folder from the `project` event. For `editor_input` CresoEdit looks for a tab of the extension that sent the answer with exactly that path: a tab of another extension is never touched, and without a matching, loaded tab the user only sees a short message. An action in the answer to `ui.activate` (status items and trees) is a protocol error. The panel and the tab are separate sessions, so the host is the only way for one to drive the other.
+`path` is absolute or relative to the project folder, up to 1024 bytes, and must stay inside the project: paths with `..` and files outside the folder are refused with a message in the status bar, and nothing is opened. Without an open project nothing happens; a panel learns the folder from the `project` event. For `editor_input` CresoEdit looks for a tab of the extension that sent the answer with exactly that path: a tab of another extension is never touched, and without a matching, loaded tab the user only sees a short message. An action in the answer to `ui.activate` (status items and trees) is a protocol error. The panel and the tab share your `Service`, but only the host changes what the tab shows, so use `editor_input` to drive it.
 
 [Data Browser](../crates/creso-extension-api/examples/data_browser/main.rs) shows both: its **Query** panel runs a form query, shows the rows as a table with a monospace summary, opens `sample.browse` from a header button (`open_file`) and, after each query, switches that tab to the queried table (`editor_input`).
 
@@ -397,7 +446,7 @@ default = true           # open matching files here; false offers it only in Ope
 
 Files with a matching extension open in the first default editor; files that look binary open in the first `binary` editor when no other tab type shows them. **Open With** in the Explorer and tab context menus lists every editor for the file and the text editor. Files on SSH hosts open as before.
 
-**Lifecycle.** Installing a package starts nothing. The first open tab of the package starts a session with purpose `editors` and capability `ui.editors`; each tab gets its own handle, and the session ends with the last tab. Serve it with `session::serve(&[editors::CAPABILITY], service)` and the [editor types](../crates/creso-extension-api/src/editors.rs):
+**Lifecycle.** Installing a package starts nothing. The first open tab of the package starts its [session](#session-protocol-v1-foundation), or joins the running one, and uses the capability `ui.editors`; each tab gets its own handle. Serve it with `session::serve(&[editors::CAPABILITY], service)` and the [editor types](../crates/creso-extension-api/src/editors.rs):
 
 | Request | Parameters | Answer |
 |---|---|---|
@@ -535,11 +584,11 @@ A color tool cannot also declare `definition`, `references`, `rename` or `decora
 
 A `full` tool receives the whole text when a file opens (files over 2 MiB are skipped) and the inserted text of every edit. A `visible` tool receives only the lines around the viewport, again after each change or scroll, and edits as ranges without text. Prefer `visible` when the tool can work line by line.
 
-**Lifecycle.** Installing a package starts nothing. When the first matching file opens, CresoEdit starts one session per window with purpose `language-tools` and capability `language.diagnostics`, plus `language.hover`, `language.completion`, `language.formatting`, `language.colors`, `language.definition`, `language.references`, `language.rename` and, while **Settings → Editor → Extension decorations** is on, `language.decorations` if the package supports them. Each open file becomes a [handle](#session-protocol-v1-foundation). The session ends when the last matching file closes, the extension is disabled, or the user turns off **Settings → Editor → Extension language tools**. Serve it with `session::serve(&[language::CAPABILITY], service)` and the [language types](../crates/creso-extension-api/src/language.rs):
+**Lifecycle.** Installing a package starts nothing. When the first matching file opens, CresoEdit starts the package's [session](#session-protocol-v1-foundation), or joins the running one, and uses the capability `language.diagnostics`, plus `language.publish`, `language.hover`, `language.completion`, `language.formatting`, `language.colors`, `language.definition`, `language.references`, `language.rename` and `language.decorations` if the package supports them. Each open file becomes a [handle](#session-protocol-v1-foundation). CresoEdit lets go of the session when the last matching file closes, the extension is disabled, or the user turns off **Settings → Editor → Extension language tools**. Serve it with `session::serve(&[language::CAPABILITY], service)` and the [language types](../crates/creso-extension-api/src/language.rs):
 
 | Request | Parameters | Answer |
 |---|---|---|
-| `language.opened` | `OpenedParams`: tool id, path, language key, length, text or visible lines | `Report` |
+| `language.opened` | `OpenedParams`: tool id, path, project folder, language key, length, text or visible lines | `Report` |
 | `language.changed` | `ChangedParams`: edits in order, new length, visible lines | `Report` |
 | `language.saved` | `SavedParams { path }` | `Report` |
 | `language.closed` | none | anything |
@@ -547,13 +596,17 @@ A `full` tool receives the whole text when a file opens (files over 2 MiB are sk
 
 Every request carries the file's handle and revision. CresoEdit combines edits and sends at most one message per file every 150 ms; a `language.saved` right after an edit follows the waiting `language.changed`. A `Report` holds all problems of the file at that revision, or `diagnostics: null` to keep the current ones. Reports for an older revision are dropped, and until a new one arrives, edits move the shown problems along with the text. Ranges are UTF-8 byte offsets on character boundaries.
 
+**Problems that take longer (After v3.8.0).** Answer `language.opened`, `language.changed` and `language.saved` at once: while CresoEdit waits for a report, it sends no newer text to your tool. A tool that needs more time, or whose problems come from another program, answers with `Report::default()`, which keeps the current problems, and sends the real report later with `Notifier::publish(handle, revision, &report)`, from any thread and as often as it likes. Pass the revision of the text the report is about. If the user typed on, CresoEdit moves the problems along with those edits, up to a few revisions back. Hover, completion, formatting and navigation requests are never waited for in order, so [defer](#answering-later-and-reporting-on-your-own) them while you wait for something.
+
+[LSP Bridge](../crates/creso-extension-api/examples/lsp_bridge/main.rs), with its [manifest](../crates/creso-extension-api/examples/lsp_bridge/extension.toml), does both: it connects a language server, `clangd` by default, and brings its problems, hover text, completions, definitions and references into the editor. Build it like TODO Lint and open a C or C++ file of a project. To use another server, change `files` and the default of the `server` setting.
+
 A report has at most 1024 problems. Each has a range, a severity (`error`, `warning`, `info` or `hint`), a message of at most 1024 bytes, an optional code of at most 64 bytes, and up to 8 fixes. A fix has a title (at most 128 bytes) and up to 64 sorted, non-overlapping text replacements. CresoEdit applies a fix as one undo step, and only while the file is still at the revision of the report; after an edit, the fix waits for the next report. A report that breaks a limit or a request that fails ends the tool for that file until the file is opened again. If the process crashes, CresoEdit removes its problems from every file, and the tool stays stopped until the extension is disabled and enabled again or updated.
 
 **Completion.** A tool with `completion = true` whose session negotiates `language.completion` is asked when the completion popup opens: while typing a word, on **Show Completions**, or after typing one of its `trigger_characters`. `language.complete` carries `CompleteParams`: tool id, path, language key, cursor offset, document length, the cursor's line (at most 4 KiB around the cursor) with its start offset, and the trigger character. The answer is `null` or `Completions { items }` with at most 200 items. An item has a `label` (one line, at most 256 bytes), an optional `detail` (shown next to the label, the extension name by default), an optional plain `insert` text (the label by default, at most 4 KiB), an optional `cursor` byte offset into that text, and an optional `replace` range that contains the cursor (the word before the cursor by default). Snippet syntax is not interpreted. Items appear below CresoEdit's own suggestions, and labels CresoEdit already shows are skipped. The popup waits at most 300 ms; a request is cancelled when the user keeps typing, and late answers are dropped. Answer quickly from state you already have.
 
 **Formatting.** A tool with `formatting = true` whose session negotiates `language.formatting` appears as a formatter for its file types in **Settings → Editor → Formatters**. Format Document and Format on save use it when the user picked it there, or when it is the only formatter for the language (a built-in formatter stays the default until the user picks an extension; several extension formatters without a pick ask the user to choose). `language.format` carries `FormatParams`: tool id, path, language key, the whole text (at most 2 MiB), tab size and whether the editor indents with tabs. The answer is `null` (nothing to change) or `Formatted` with either the whole new `text` or sorted, non-overlapping `edits` relative to the request's text. CresoEdit applies the result as one undo step, only if the file did not change meanwhile, and keeps the selection on the same line and column. Format Document waits up to 15 s, Format on save up to 3 s.
 
-Completion and formatting requests carry the file's handle and revision when the file is open with the same extension, after the waiting edits were sent; otherwise they carry no handle, and the session started for them stays up until the extension or the feature is turned off.
+Completion and formatting requests carry the file's handle and revision when the file is open with the same extension, after the waiting edits were sent; otherwise they carry no handle, and the session started for them stays up until the extension or the feature is turned off. A slow request does not hold up the others if you [defer](#answering-later-and-reporting-on-your-own) it.
 
 **Colors.** A tool with `colors = true` reports color literals, and CresoEdit draws a swatch before each one in the visible lines, shows the color under the cursor in the status bar and opens a color picker on a click or **Edit Color Under Cursor**. The [Color Picker](../extensions/color-picker/src/main.rs) is one ([manifest](../extensions/color-picker/extension.toml)). A color tool follows a file next to a problem tool, but only while **Settings → Editor → Color picker file extensions** allows its type (empty allows every file); `files = ["*"]` matches every file, so the user's list decides. No session starts while no allowed file is open. Declare `language.colors` next to `language.diagnostics` and answer every report with `Report::colors(...)`: `colors` holds every literal of the file at the request's revision, at most 8192, sorted and non-overlapping, each a non-empty range of at most 16 KiB with `rgba` bytes. `colors: null` keeps the current ones. Until the next report, an edit moves the colors after it and hides the ones it touches. CresoEdit redraws only when a report changes the colors, so reporting the same list after every edit costs nothing. Problems from a color tool are ignored; declare a second tool for them. The Color Picker reports no colors for files over 512 KiB.
 
@@ -574,7 +627,7 @@ When the user picks a color, `language.format-color` carries `FormatColorParams 
 | `underline` | non-empty `range`, `tone` and `style` (`solid`, `dotted` or `wavy`; dotted is drawn as a faint line) |
 | `inline_hint` | `offset`, `text` (one line, at most 64 bytes), `side` (`after`: it follows the text before the offset, like a type; `before`: it precedes the text at the offset, like a parameter name), `tone`, optional `tooltip` and `id` |
 
-Tones are theme colors: `success`, `warning`, `error`, `info`, `muted` and `accent`. A published set replaces the set with the same id, an empty set removes it, and sets the report does not name stay; `decorations: null` keeps them all. At most 8 sets per extension and file and 10,000 items per set. Until a newer report arrives, edits move the items with the text; sets of an older revision are dropped. CresoEdit draws only the items in the visible lines. Inline hints are not part of the text: the cursor, selections and copied text skip them, and soft wrap does not account for them.
+`OpenedParams.decorations` is false while **Settings → Editor → Extension decorations** is off, so you can skip computing them; when the user changes the setting, CresoEdit opens the file with your tool again. Tones are theme colors: `success`, `warning`, `error`, `info`, `muted` and `accent`. A published set replaces the set with the same id, an empty set removes it, and sets the report does not name stay; `decorations: null` keeps them all. At most 8 sets per extension and file and 10,000 items per set. Until a newer report arrives, edits move the items with the text; sets of an older revision are dropped. CresoEdit draws only the items in the visible lines. Inline hints are not part of the text: the cursor, selections and copied text skip them, and soft wrap does not account for them.
 
 A set with `command` names one of the package's `[[commands]]`: clicking one of its gutter icons or hints with an `id` runs that command with `Event::Command { item: Some(id), .. }`. Users turn the feature off in **Settings → Editor → Extension decorations**, and single sets off in the status bar's context menu; `OpenedParams.hidden_decorations` lists the sets turned off, so you can skip them.
 
@@ -627,7 +680,7 @@ scope = "project"
 
 CresoEdit rejects an invalid schema at install and names the setting. Settings of type `secret` show a masked field with **Set** and **Clear** and never display the stored value. They are kept in `extension-credentials/<id>/<setting>` in CresoEdit's configuration folder, readable by your user only, and never in `config.toml` or logs. A package with `credential_help` cannot declare secrets.
 
-**Values.** Every per-action request carries a `settings` object with the effective values: the project override, then the global value, then the default. Stored secrets are included. Read them with `extension::run_with_settings`:
+**Values.** Every request to a package without a session carries a `settings` object with the effective values: the project override, then the global value, then the default. Stored secrets are included. Read them with `extension::run_with_settings`:
 
 ```rust
 creso_extension_api::extension::run_with_settings(|event, settings| {
@@ -637,7 +690,7 @@ creso_extension_api::extension::run_with_settings(|event, settings| {
 })
 ```
 
-Sessions receive the values in `hello`. When the user changes a value, running sessions get a `settings_changed` message in order with the requests; `Context::settings()` always returns the current values, and `Service::settings_changed` lets a view refresh itself. Per-action processes see the new values on the next action. Packages without settings receive no `settings` field. Build a package that declares settings with the current SDK: older SDKs end the session on `settings_changed`. Removing a package deletes its stored values and secrets after a confirmation.
+Sessions receive the values in `hello`. When the user changes a value, running sessions get a `settings_changed` message in order with the requests; `Context::settings()` always returns the current values, and `Service::settings_changed` lets a view refresh itself. Packages without a session see the new values on the next action. Packages without settings receive no `settings` field. Build a package that declares settings with the current SDK: older SDKs end the session on `settings_changed`. Removing a package deletes its stored values and secrets after a confirmation.
 
 ## Execution targets
 
@@ -655,8 +708,8 @@ name = "Temporary worktree"
 description = "Run in a separate checkout."
 ```
 
-Use the SDK's `targets` module. Each chat starts a session with purpose `target.<nonce>`
-and required capability `agent.targets`. The host sends these requests.
+Use the SDK's `targets` module. Each chat starts a session of its own with purpose `target.<nonce>`
+and required capability `agent.targets`; it shares no state with the package's other parts. The host sends these requests.
 
 - `prepare` takes `Prepare { id, repository, base, chat_id }`. Start from the exact HEAD
   commit without copying local edits. Report progress through `Context::progress`.
@@ -750,9 +803,10 @@ The general extension API (`extension::VERSION`) and the session protocol (`sess
 - **Additive changes keep the version.** New optional fields, new effects, new dialog kinds and new optional manifest options do not change `VERSION`. An extension built against an older SDK ignores fields it does not know. New events, new document actions and new kinds of dialog answers are additive only when the host sends them just to extensions that declare the contribution or option that asks for them, because an older SDK cannot decode a variant it does not know. The SDK marks the version each type of the general API first appeared in (`Since API 1.`).
 - **Breaking changes bump the version and keep one previous adapter (N-1).** Renaming or removing a field or manifest key, changing its type or meaning, sending a new variant to extensions that did not ask for it, lowering a limit, or changing what the host accepts in reply raises `VERSION` by one. Keep one adapter for `VERSION - 1` in `compat.rs` with recorded fixtures in `compat/fixtures/v<N>/`, and delete any older adapter so `OLDEST_EXTENSION_API` stays at `VERSION - 1` (from version 1 on). Update every extension in `extensions/` and bump its package version in the same PR.
 - **Session protocol (N-1).** Views, editors, canvases, panels and language tools use [session messages](#session-protocol-v1-foundation) and have their own number, `session::VERSION`, independent of `extension::VERSION`. The same N-1 rule applies: additive changes keep it, breaking changes bump it by one, keep an adapter for `VERSION - 1` in `compat/session.rs` with recordings under `compat/fixtures/session-v<N>/`, and delete any older adapter (`OLDEST_SESSION_API` moves to `VERSION - 1`). CresoEdit starts a session with `hello` naming the version it speaks and accepts any `ready` version in `compat::session::SUPPORTED_SESSION_APIS` that is not newer than the `hello`. Messages for the current version pass straight through without translation or copying.
+- **An extension on an older CresoEdit.** The capabilities in the handshake name what both sides support, so check them (`Service::start`, `Notifier::supports`) before you use something optional. When your extension cannot work without a newer CresoEdit, set `min_editor = "3.9.0"` in `extension.toml` (**After v3.8.0**): an older CresoEdit then refuses the package and says which version it needs, instead of failing later. CresoEdit 3.8.0 and older do not know the key and ignore it. Development folders ignore it.
 
 The [compatibility tests](../crates/creso-extensions/src/addons/extension/compat/tests.rs) compare both protocols (including the session messages and the view, editor and language payloads) against `compat/schema.json`. Check manifest keys and limits such as `MAX_LABEL` separately. Register new session method payloads in `extension::schema` because the message envelopes carry them as arbitrary JSON. After reviewing the change and updating versions, regenerate the snapshot with `CRESO_UPDATE_EXTENSION_SCHEMA=1 cargo test -p creso-extensions protocol_schema`.
 
 ## Scope
 
-Packages can handle discrete commands, whole virtual text documents, live views, custom grid editors and [language tools](#language-tools). They can declare [settings](#settings) and offer [MCP servers](#mcp-servers) to agent chats, but no agent transports yet. These interfaces will build on the session protocol above. The editor owns UI rendering, focus, document revisions and undo. Extensions supply behavior and data through typed operations.
+Packages can handle discrete commands, whole virtual text documents, live views, custom grid editors and [language tools](#language-tools). They can declare [settings](#settings), offer [MCP servers](#mcp-servers) to agent chats, and provide [execution targets](#execution-targets) for them. The editor owns UI rendering, focus, document revisions and undo. Extensions supply behavior and data through typed operations.

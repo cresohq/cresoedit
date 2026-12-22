@@ -24,8 +24,7 @@ credential_help = "Copy the token from Joplin."
     Ok(Extension::sidebar(
         &manifest,
         "Search notes".into(),
-        Arc::new(binary),
-        None,
+        Arc::new(Runner::new(&manifest, Arc::new(binary), None)),
     ))
 }
 

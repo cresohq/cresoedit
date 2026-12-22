@@ -38,6 +38,7 @@ use std::fs::{self, File};
 use std::io::{self, Read as _, Seek as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::SystemTime;
 
 use tempfile::NamedTempFile;
 use thiserror::Error;
@@ -87,6 +88,37 @@ pub struct InstalledAddon {
     pub development: Option<PathBuf>,
     /// The GitHub repository it was installed from, where updates are looked up.
     pub source: Option<ReleaseSource>,
+    /// Tells a replaced package or a new development build apart from the one before.
+    pub build: Option<Build>,
+}
+
+/// Size and modification time of a package or development executable.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Build {
+    size: u64,
+    modified: SystemTime,
+}
+
+impl Build {
+    fn of(path: &Path) -> Option<Self> {
+        let metadata = fs::metadata(path).ok()?;
+        Some(Self {
+            size: metadata.len(),
+            modified: metadata.modified().ok()?,
+        })
+    }
+}
+
+impl InstalledAddon {
+    /// Whether a session started from `self` may go on for `next`, the same add-on in a later
+    /// inventory: both are enabled and neither the manifest nor the executable changed.
+    pub fn continues_as(&self, next: &Self) -> bool {
+        self.enabled
+            && next.enabled
+            && self.build == next.build
+            && self.development == next.development
+            && self.manifest == next.manifest
+    }
 }
 
 /// Executable payload activated from an add-on ZIP.
@@ -157,6 +189,9 @@ pub enum AddonError {
     /// The package needs a newer editor API than this CresoEdit has.
     #[error("This add-on uses API version {0} and needs a newer CresoEdit")]
     NeedsNewerEditor(u32),
+    /// The package's `min_editor` is newer than this CresoEdit.
+    #[error("This add-on needs CresoEdit {0} or newer")]
+    NeedsEditorVersion(semver::Version),
     /// The package was built for an editor API this CresoEdit no longer supports.
     #[error("This add-on was built for API version {0}, which this CresoEdit no longer supports")]
     UnsupportedApi(u32),
@@ -272,6 +307,7 @@ impl AddonStore {
                                 Incompatibility::Retired
                                     | Incompatibility::OlderApi
                                     | Incompatibility::NewerApi
+                                    | Incompatibility::NewerEditor
                             )
                         ) {
                             result.incompatible.push(manifest);
@@ -345,6 +381,7 @@ impl AddonStore {
         manifest.check_compatibility()?;
         let enabled = !self.marker(id, "disabled").try_exists()?;
         let source = self.release_source(id);
+        let build = Build::of(path);
         if manifest.kind == AddonKind::Extension {
             // Only metadata is needed until a contribution is used.
             let runtime = enabled.then(|| {
@@ -363,6 +400,7 @@ impl AddonStore {
                 runtime,
                 development: None,
                 source,
+                build,
             });
         }
         if manifest.kind == AddonKind::Theme {
@@ -373,6 +411,7 @@ impl AddonStore {
                 runtime: None,
                 development: None,
                 source,
+                build,
             });
         }
         file.rewind()?;
@@ -393,6 +432,7 @@ impl AddonStore {
             runtime,
             development: None,
             source,
+            build,
         })
     }
 

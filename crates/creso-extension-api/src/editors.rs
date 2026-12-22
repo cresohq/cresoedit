@@ -2,8 +2,8 @@
 //! (`ui.editors` capability).
 //!
 //! A package declares its editors in `[[editors]]` of its manifest, with the file extensions
-//! they open. When such a file opens, the host keeps one session with purpose [`PURPOSE`] for
-//! the package and opens each file as a [`crate::session::Handle`]:
+//! they open. When such a file opens, the host starts the package's session if it does not run
+//! yet and opens each file as a [`crate::session::Handle`]:
 //!
 //! - [`method::OPEN`] with [`OpenParams`]: read the file and answer with a [`Layout`].
 //! - [`method::ROWS`] with [`RowsParams`]: answer with [`Rows`]. The host asks only for the
@@ -36,8 +36,6 @@ pub const MAX_CELL: usize = 1024 * 1024;
 
 /// Capability name in the session handshake.
 pub const CAPABILITY: &str = "ui.editors";
-/// Session purpose for custom editors.
-pub const PURPOSE: &str = "editors";
 /// Most rows in one [`Rows`] answer.
 pub const MAX_ROWS: usize = 512;
 /// Most columns of a layout.

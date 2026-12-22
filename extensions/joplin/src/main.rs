@@ -25,7 +25,7 @@ fn handle(event: Event) -> Effect {
                 ),
             }),
         },
-        Event::Command { .. } | Event::Answer { .. } => Effect::Error {
+        _ => Effect::Error {
             message: "Joplin has no commands".into(),
         },
     }
@@ -78,13 +78,7 @@ mod tests {
 
     #[test]
     fn commands_are_rejected() {
-        let effect = handle(Event::Command {
-            id: "anything".into(),
-            selection: None,
-            target: None,
-            item: None,
-            file: None,
-        });
+        let effect = handle(Event::command("anything"));
         assert!(matches!(effect, Effect::Error { .. }));
     }
 }

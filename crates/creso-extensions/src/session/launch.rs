@@ -3,6 +3,7 @@
 use std::collections::HashSet;
 use std::io::{BufReader, Write as _};
 use std::process::{ChildStdin, ChildStdout, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
@@ -16,7 +17,7 @@ use super::limits::{self, Limits, Verdict};
 use super::pending::{Delivery, Outcome, Pending};
 use super::prompts::{self, Progress, Prompt};
 use super::result_line::{self, RawAnswer};
-use super::{Session, SessionConfig, SessionEnd, Shared, State, reap};
+use super::{Notification, Session, SessionConfig, SessionEnd, Shared, State, reap};
 use crate::ExtensionError;
 use crate::addons::extension::compat::session::{self, SessionProtocol};
 use crate::lines::{self, Line};
@@ -24,6 +25,12 @@ use crate::native_binary::NativeBinary;
 
 /// stderr bytes kept for the debug log.
 const STDERR_HEAD: usize = 4096;
+
+/// A number no earlier session of this process had.
+fn next_serial() -> u64 {
+    static LAST: AtomicU64 = AtomicU64::new(0);
+    LAST.fetch_add(1, Ordering::Relaxed) + 1
+}
 
 type Handshake = Result<ExtensionMessage, ExtensionError>;
 
@@ -47,6 +54,7 @@ pub(super) fn launch(
     let stderr = child.stderr.take();
     let (outbox, lines) = mpsc::sync_channel(config.queue.max(1));
     let shared = Arc::new(Shared {
+        serial: next_serial(),
         state: Mutex::new(State {
             pending: Pending::new(config.max_pending),
             outbox: Some(outbox),
@@ -61,7 +69,7 @@ pub(super) fn launch(
         child: Mutex::new(Some(child)),
         grace: config.close_grace,
         outcome: Arc::default(),
-        refresh: Mutex::new(None),
+        sinks: super::sinks::Sinks::default(),
         prompts: Mutex::default(),
         log: binary.log_id().map(Arc::from),
     });
@@ -272,13 +280,35 @@ fn deliver(
                 shared.record(&text);
             }
             match verdict {
-                Verdict::Allow => {
-                    if let Some(sink) = shared.refresh_sink() {
-                        sink.notify(&view);
-                    }
-                }
+                Verdict::Allow => shared.sinks.refresh(&view),
                 Verdict::Drop => {}
                 Verdict::Stop => return Err(limits::REFRESH_FLOOD),
+            }
+            return Ok(());
+        }
+        ExtensionMessage::Notify {
+            method,
+            handle,
+            revision,
+            params,
+        } => {
+            if !valid_name(&method) {
+                return Err("invalid notification");
+            }
+            let (verdict, text) = limits.notification(size, Instant::now());
+            if let Some(text) = text {
+                shared.record(&text);
+            }
+            match verdict {
+                Verdict::Allow => shared.sinks.notify(Notification {
+                    session: shared.serial,
+                    method,
+                    handle,
+                    revision,
+                    params,
+                }),
+                Verdict::Drop => {}
+                Verdict::Stop => return Err(limits::NOTIFY_FLOOD),
             }
             return Ok(());
         }
@@ -329,7 +359,7 @@ fn deliver_result(
     size: usize,
     limits: &mut Limits,
 ) -> Result<(), &'static str> {
-    if size > limits::MAX_REPLY {
+    if size > shared.state().pending.limit(id) {
         if let Some(text) = limits.oversized_reply(Instant::now()) {
             shared.record(&text);
         }

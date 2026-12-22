@@ -6,8 +6,6 @@
 use std::sync::Arc;
 
 use creso_extension_api::dialog::{Answer, Dialog, Level, Response};
-use creso_extensions::addons::{AddonRuntime, CommandOutcome};
-use creso_extensions::editor_api::CommandEffect;
 use creso_extensions::session::{Prompt, SessionKey, SessionRegistry};
 use gpui_kit::{AppContext as _, Context, Entity, Subscription, Task, Window};
 
@@ -66,7 +64,7 @@ fn receive(
     cx: &mut WorkspaceCx<'_>,
 ) {
     match message {
-        Message::Answer { origin, answer } => route_answer(ws, origin, answer, window, cx),
+        Message::Answer { origin, answer } => route_answer(ws, &origin, answer, window, cx),
         Message::Prompt {
             registry,
             key,
@@ -207,13 +205,13 @@ fn extension_name(ws: &CresoWorkspace, id: &str) -> String {
 }
 
 fn route_answer(
-    ws: &CresoWorkspace,
-    origin: Origin,
+    ws: &mut CresoWorkspace,
+    origin: &Origin,
     answer: Answer,
     window: &Window,
     cx: &mut WorkspaceCx<'_>,
 ) {
-    let (addon_id, command) = match &origin {
+    let (addon_id, command) = match origin {
         Origin::Session {
             registry,
             key,
@@ -238,40 +236,9 @@ fn route_answer(
             }
             return;
         }
-        Origin::Command { addon, command } => (addon.clone(), command.clone()),
+        Origin::Command { addon, command } => (addon, command.clone()),
     };
-    let Some(AddonRuntime::Extension(plugin)) = ws
-        .extensions
-        .addons
-        .find(&addon_id)
-        .filter(|addon| addon.enabled)
-        .and_then(|addon| addon.runtime.clone())
-    else {
-        return;
-    };
-    let generation = ws.addon_generation();
-    cx.spawn_in(window, async move |this, cx| {
-        let result = cx
-            .background_executor()
-            .spawn(async move { plugin.answer(&command, answer) })
-            .await;
-        let _ = this.update_in(cx, |ws, window, cx| {
-            if ws.addon_generation() != generation {
-                return;
-            }
-            match result {
-                Ok(CommandOutcome::Dialog(dialog)) => show(ws, origin, dialog, window, cx),
-                Ok(CommandOutcome::Editor(CommandEffect::Message { text })) => ws.set_info(text),
-                Ok(_) => {}
-                Err(error) => ws.set_error(crate::user_error::user_message(
-                    crate::user_error::ErrorDomain::Extension,
-                    error.to_string(),
-                )),
-            }
-            cx.notify();
-        });
-    })
-    .detach();
+    super::store::answer_command(ws, addon_id, command, answer, window, cx);
 }
 
 /// Removes the progress, dialog and toast of a session that stopped, without answering them.

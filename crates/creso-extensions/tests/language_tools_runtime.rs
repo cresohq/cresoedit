@@ -16,10 +16,10 @@ use creso_extension_api::language::{
 use creso_extensions::ExtensionError;
 use creso_extensions::editors::TextDelta;
 use creso_extensions::language_tools::{
-    CompletionRequest, DocumentInfo, FormatRequest, LanguageToolContribution, LanguageTools,
+    Asked, CompletionRequest, DocumentInfo, FormatRequest, LanguageToolContribution, LanguageTools,
     PendingChanges, ToolMatch, cursor_line,
 };
-use creso_extensions::session::{SessionProgram, SessionRegistry};
+use creso_extensions::session::{Notification, NotifySink, SessionProgram, SessionRegistry};
 
 type TestResult = Result<(), Box<dyn Error>>;
 
@@ -67,6 +67,7 @@ fn info(path: &str) -> DocumentInfo {
     DocumentInfo {
         path: path.into(),
         language: "plain".into(),
+        project: None,
     }
 }
 
@@ -151,7 +152,7 @@ fn changes_reach_the_extension_in_order_with_their_revision() -> TestResult {
     assert_eq!(text, "TODO one TODO and TODO");
     assert_eq!(starts(&report), [0, 9, 18]);
 
-    let hover = tools.hover(1, 2, 4)?;
+    let hover = tools.ask_hover(1, 2, 4)?.wait()?;
     assert_eq!(hover.map(|hover| hover.text), Some("offset 4".into()));
     assert!(tools.answers_hover());
     let saved = tools.saved(1, 2, "/a.txt", &Rope::from(text.as_str()))?;
@@ -163,6 +164,68 @@ fn changes_reach_the_extension_in_order_with_their_revision() -> TestResult {
             .open(4, "nope", &info("/d.txt"), 1, &Rope::new(), None)
             .is_err()
     );
+    Ok(())
+}
+
+#[test]
+fn reports_without_a_request_count_for_the_last_texts() -> TestResult {
+    let registry = Arc::new(SessionRegistry::default());
+    let tools = tools(&registry)?;
+    let (sender, notifications) = std::sync::mpsc::channel();
+    tools.on_notify(NotifySink::new(move |notification| {
+        let _ = sender.send(notification);
+    }));
+    let text = Rope::from("wait TODO");
+    let first = tools.open(1, "todo", &info("/late.txt"), 7, &text, None)?;
+    assert_eq!(first, Report::default());
+    let next = || notifications.recv_timeout(Duration::from_secs(5));
+    // Made for an unknown revision, then outside the text.
+    assert_eq!(tools.published(next()?), None);
+    assert_eq!(tools.published(next()?), None);
+    let late = next()?;
+    let published = tools.published(late.clone()).ok_or("expected a report")?;
+    assert_eq!((published.document, published.revision), (1, 7));
+    assert_eq!(starts(&published.report), [5]);
+    // Another session, which counts its handles from 1 as well.
+    let foreign = Notification {
+        session: late.session + 1,
+        ..late.clone()
+    };
+    assert_eq!(tools.published(foreign), None);
+    // It still counts after an edit, but not after many or once the document closed.
+    let mut pending = PendingChanges::default();
+    let changed = Rope::from("wait");
+    pending.push(TextDelta {
+        range: 4..9,
+        new_end: 4,
+        after: changed.clone(),
+    });
+    tools.change(1, &pending.take(8, changed.clone(), None))?;
+    assert_eq!(tools.published(late.clone()), Some(published));
+    for revision in 9..30 {
+        pending.push(TextDelta {
+            range: 0..0,
+            new_end: 0,
+            after: changed.clone(),
+        });
+        tools.change(1, &pending.take(revision, changed.clone(), None))?;
+    }
+    assert_eq!(tools.published(late.clone()), None);
+    tools.close(1);
+    assert_eq!(tools.published(late), None);
+    Ok(())
+}
+
+#[test]
+fn a_deferred_answer_does_not_hold_up_later_requests() -> TestResult {
+    let registry = Arc::new(SessionRegistry::default());
+    let tools = tools(&registry)?;
+    tools.open(1, "todo", &info("/a.txt"), 1, &Rope::from("x"), None)?;
+    let slow = tools.ask_hover(1, 1, 99)?;
+    let quick = tools.ask_hover(1, 1, 3)?.wait()?;
+    assert_eq!(quick.map(|hover| hover.text), Some("offset 3".into()));
+    let slow = slow.wait()?;
+    assert_eq!(slow.map(|hover| hover.text), Some("deferred".into()));
     Ok(())
 }
 
@@ -218,13 +281,17 @@ fn completions_come_with_and_without_an_open_document() -> TestResult {
     assert!(tools.formatting_tool("a.rs", "rust").is_none());
     let text = Rope::from("one\nTO");
     // Without an open document the session starts and stays up.
-    let items = tools.complete(&completion("/a.txt", None, &text), &text, || true)?;
+    let items = tools
+        .ask_completions(&completion("/a.txt", None, &text), &text)
+        .and_then(Asked::wait)?;
     let labels: Vec<_> = items.iter().map(|item| item.label.as_str()).collect();
     assert_eq!(labels, ["TODO"]);
     assert_eq!(items.first().and_then(|item| item.cursor), Some(5));
     assert!(tools.is_running());
     tools.open(1, "todo", &info("/a.txt"), 1, &text, None)?;
-    let items = tools.complete(&completion("/a.txt", Some(1), &text), &text, || true)?;
+    let items = tools
+        .ask_completions(&completion("/a.txt", Some(1), &text), &text)
+        .and_then(Asked::wait)?;
     assert_eq!(items.len(), 1);
     tools.close(1);
     // Kept alive for later requests.
@@ -241,19 +308,28 @@ fn slow_and_cancelled_completions_give_up_quickly() -> TestResult {
     let text = Rope::from("TO");
     // Start the session first: under a loaded test run, spawning the process alone can take
     // longer than the bounds below, which only measure the completion requests.
-    tools.complete(&completion("/a.txt", None, &text), &text, || true)?;
+    tools
+        .ask_completions(&completion("/a.txt", None, &text), &text)
+        .and_then(Asked::wait)?;
     let started = Instant::now();
-    let slow = tools.complete(&completion("/slow.txt", None, &text), &text, || true);
+    let slow = tools
+        .ask_completions(&completion("/slow.txt", None, &text), &text)
+        .and_then(Asked::wait);
     assert!(matches!(slow, Err(ExtensionError::Timeout)));
     assert!(started.elapsed() < Duration::from_millis(900));
     let started = Instant::now();
-    let cancelled = tools.complete(&completion("/slow.txt", None, &text), &text, || false);
+    let cancelled = tools
+        .ask_completions(&completion("/slow.txt", None, &text), &text)
+        .and_then(|asked| asked.wait_while(|| false));
     assert!(matches!(cancelled, Err(ExtensionError::Cancelled)));
     assert!(started.elapsed() < Duration::from_millis(250));
     // The session still answers once it finished the abandoned requests (about 2 s of work).
     let deadline = Instant::now() + Duration::from_secs(10);
     let items = loop {
-        match tools.complete(&completion("/a.txt", None, &text), &text, || true) {
+        match tools
+            .ask_completions(&completion("/a.txt", None, &text), &text)
+            .and_then(Asked::wait)
+        {
             Ok(items) => break items,
             Err(ExtensionError::Timeout) if Instant::now() < deadline => {}
             Err(error) => return Err(error.into()),
@@ -280,8 +356,16 @@ fn formatting_returns_the_new_text_or_nothing() -> TestResult {
         },
         deadline: Duration::from_secs(5),
     };
-    assert_eq!(tools.format(&request("a  \nb\t"))?, Some("a\nb".into()));
-    assert_eq!(tools.format(&request("a\nb"))?, None);
+    assert_eq!(
+        tools
+            .ask_format(&request("a  \nb\t"))
+            .and_then(Asked::wait)?,
+        Some("a\nb".into())
+    );
+    assert_eq!(
+        tools.ask_format(&request("a\nb")).and_then(Asked::wait)?,
+        None
+    );
     Ok(())
 }
 

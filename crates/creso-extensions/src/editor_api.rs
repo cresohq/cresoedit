@@ -2,7 +2,7 @@
 
 use std::sync::OnceLock;
 
-pub use creso_extension_api::extension::{FocusedFile, Target};
+pub use creso_extension_api::extension::{Document, FocusedFile, Target};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use wasmtime::{Config, Engine, Instance, Module, Store, StoreLimits, StoreLimitsBuilder};
@@ -16,7 +16,7 @@ const MAX_MEMORY: usize = 16 * 1024 * 1024;
 const FUEL: u64 = 5_000_000;
 
 /// The editor context provided when a user invokes a contributed command.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Default, Serialize)]
 pub struct CommandRequest<'a> {
     /// Manifest command ID.
     pub command: &'a str,
@@ -31,6 +31,12 @@ pub struct CommandRequest<'a> {
     /// The focused file, for commands that declare `focused_file`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub file: Option<FocusedFile>,
+    /// The focused document, for native commands with document access.
+    #[serde(skip)]
+    pub document: Option<Document>,
+    /// Folder of the open project, for native commands that declare `project`.
+    #[serde(skip)]
+    pub project: Option<String>,
 }
 
 /// A command's requested effect. The editor validates and applies it.

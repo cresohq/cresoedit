@@ -22,13 +22,13 @@ pub(crate) mod problems;
 pub(crate) mod problems_view;
 mod worker;
 
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
 
 use creso_core::{Document, DocumentId};
 use creso_extensions::addons::NativeExtension;
 use creso_extensions::language_tools::{DocumentInfo, LanguageTools};
-use creso_extensions::session::SessionRegistry;
 use gpui_kit::component::input::{InputEditsEvent, Rope};
 use gpui_kit::{App, Context, Task};
 
@@ -51,22 +51,14 @@ struct Host {
 /// Language tool hosts of a window. Empty unless an enabled extension declares tools.
 #[derive(Default)]
 pub(crate) struct LanguageToolsState {
-    registry: Arc<SessionRegistry>,
     hosts: Vec<Host>,
     events_loop: Option<Task<()>>,
-    /// Sender of the events loop, for hosts restarted on their own.
-    events: Option<async_channel::Sender<Event>>,
     next_document: u64,
     /// Completion tools per editor, read by the completion providers.
     assist: completion::AssistIndex,
 }
 
 impl LanguageToolsState {
-    /// Sessions of language tools, for dialogs and setting changes.
-    pub(crate) fn registry(&self) -> Arc<SessionRegistry> {
-        Arc::clone(&self.registry)
-    }
-
     /// The completion tools per editor, for a new editor's completion provider.
     pub(crate) fn assist_index(&self) -> completion::AssistIndex {
         self.assist.clone()
@@ -89,8 +81,8 @@ fn declared(ws: &CresoWorkspace) -> Vec<(String, String, Arc<NativeExtension>)> 
 
 /// Replaces the hosts after the add-on inventory or the setting changed, and attaches every
 /// open editor whose file matches. Starts no process until such a file is open. When only
-/// Settings → Editor → Extension decorations changed, restarts just the hosts with a decorating
-/// tool (see [`hosts`]).
+/// Settings → Editor → Extension decorations changed, opens just the documents of the hosts with a
+/// decorating tool again (see [`hosts`]).
 pub(crate) fn rebuild(ws: &mut CresoWorkspace, cx: &mut WorkspaceCx<'_>) {
     let declared = declared(ws);
     let state = &ws.extensions.language_tools;
@@ -100,17 +92,19 @@ pub(crate) fn rebuild(ws: &mut CresoWorkspace, cx: &mut WorkspaceCx<'_>) {
             .zip(&state.hosts)
             .all(|((_, _, runtime), host)| Arc::ptr_eq(runtime, &host.runtime));
     if same_extensions {
-        hosts::restart_changed_decorations(ws, cx);
+        hosts::apply_decorations_setting(ws, cx);
         return;
     }
     detach_all(ws, cx);
+    let sessions = Arc::clone(&ws.extensions.sessions);
     let state = &mut ws.extensions.language_tools;
     for host in state.hosts.drain(..) {
+        // The session lives on while another part of the extension uses it. After a crash the
+        // tools may start again.
         host.tools.stop();
-        state.registry.stop_extension(host.tools.extension_id());
+        sessions.forget_failures(host.tools.extension_id());
     }
     state.events_loop = None;
-    state.events = None;
     state.assist.clear();
     if declared.is_empty() {
         return;
@@ -121,8 +115,9 @@ pub(crate) fn rebuild(ws: &mut CresoWorkspace, cx: &mut WorkspaceCx<'_>) {
             ws.extensions.language_tools.hosts.push(host);
         }
     }
+    // The loop ends when the last host is gone.
+    drop(events);
     let state = &mut ws.extensions.language_tools;
-    state.events = Some(events);
     state.events_loop = Some(cx.spawn(async move |this, cx| {
         while let Ok(event) = receiver.recv().await {
             if this.update(cx, |ws, cx| on_event(ws, event, cx)).is_err() {
@@ -194,10 +189,7 @@ fn attach_tool(
     let visible = visible_bytes(editor);
     state.next_document = state.next_document.wrapping_add(1);
     let document = state.next_document;
-    let info = DocumentInfo {
-        path: path.to_string_lossy().into_owned(),
-        language: language.to_owned(),
-    };
+    let info = document_info(path, language, ws.explorer.root_path());
     let mut tools = EditorTools::new(
         Attach {
             document,
@@ -254,6 +246,15 @@ fn attach_tool(
         slot.color_tools = Some(tools);
     } else {
         slot.language = Some(tools);
+    }
+}
+
+/// What an extension learns about a file when it opens.
+fn document_info(path: &Path, language: &str, project: Option<&Path>) -> DocumentInfo {
+    DocumentInfo {
+        path: path.to_string_lossy().into_owned(),
+        language: language.to_owned(),
+        project: project.map(|root| root.to_string_lossy().into_owned()),
     }
 }
 
@@ -398,6 +399,7 @@ fn on_editor_notify(ws: &mut CresoWorkspace, doc_id: DocumentId, cx: &WorkspaceC
 fn on_event(ws: &mut CresoWorkspace, event: Event, cx: &mut WorkspaceCx<'_>) {
     match event {
         Event::Report {
+            published,
             doc_id,
             document,
             revision,
@@ -422,7 +424,7 @@ fn on_event(ws: &mut CresoWorkspace, event: Event, cx: &mut WorkspaceCx<'_>) {
                     decorations.redraw(&editor, cx);
                 }
             }
-            if !tools.accept(revision, report) {
+            if !tools.accept(revision, report, published) {
                 return;
             }
             if tools.is_color_tool() {

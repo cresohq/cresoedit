@@ -24,7 +24,8 @@ pub(super) enum Delivery {
 pub(super) struct Pending {
     last_id: u64,
     max: usize,
-    waiting: HashMap<u64, SyncSender<Outcome>>,
+    /// The callers, with the largest answer each accepts in bytes.
+    waiting: HashMap<u64, (SyncSender<Outcome>, usize)>,
     abandoned: VecDeque<u64>,
 }
 
@@ -40,15 +41,26 @@ impl Pending {
 
     /// Reserves the next id. Each id gets its own one-slot channel, so an answer never blocks
     /// the reader, even when nobody collects it. Abandoned requests count against the limit
-    /// until their late answer arrives, because the extension still works on them.
-    pub(super) fn begin(&mut self) -> Result<(u64, Receiver<Outcome>), ExtensionError> {
+    /// until their late answer arrives, because the extension still works on them. `limit` is
+    /// the largest answer in bytes.
+    pub(super) fn begin(
+        &mut self,
+        limit: usize,
+    ) -> Result<(u64, Receiver<Outcome>), ExtensionError> {
         if self.waiting.len() + self.abandoned.len() >= self.max {
             return Err(ExtensionError::Busy);
         }
         self.last_id = self.last_id.wrapping_add(1);
         let (sender, receiver) = mpsc::sync_channel(1);
-        self.waiting.insert(self.last_id, sender);
+        self.waiting.insert(self.last_id, (sender, limit));
         Ok((self.last_id, receiver))
+    }
+
+    /// Largest answer to `id` in bytes. Nobody reads the late ones.
+    pub(super) fn limit(&self, id: u64) -> usize {
+        self.waiting
+            .get(&id)
+            .map_or(super::MAX_REPLY, |(_, limit)| *limit)
     }
 
     /// Forgets a request that was never sent.
@@ -68,7 +80,7 @@ impl Pending {
 
     /// Hands an answer to its caller.
     pub(super) fn complete(&mut self, id: u64, outcome: Outcome) -> Delivery {
-        if let Some(sender) = self.waiting.remove(&id) {
+        if let Some((sender, _)) = self.waiting.remove(&id) {
             // The caller may have dropped its receiver a moment ago; that is not an error.
             let _ = sender.try_send(outcome);
             return Delivery::Delivered;
@@ -84,7 +96,7 @@ impl Pending {
 
     /// Ends every waiting request with an error from `reason`.
     pub(super) fn fail_all(&mut self, reason: impl Fn() -> ExtensionError) {
-        for (_, sender) in self.waiting.drain() {
+        for (_, (sender, _)) in self.waiting.drain() {
             let _ = sender.try_send(Err(reason()));
         }
         self.abandoned.clear();
@@ -109,9 +121,9 @@ mod tests {
     fn answers_reach_callers_once_and_late_answers_are_tolerated_once() -> Result<(), ExtensionError>
     {
         let mut pending = Pending::new(2);
-        let (first, first_rx) = pending.begin()?;
-        let (second, _second_rx) = pending.begin()?;
-        assert!(matches!(pending.begin(), Err(ExtensionError::Busy)));
+        let (first, first_rx) = pending.begin(1)?;
+        let (second, _second_rx) = pending.begin(1)?;
+        assert!(matches!(pending.begin(1), Err(ExtensionError::Busy)));
         let one = serde_json::value::to_raw_value(&1).map_err(ExtensionError::Request)?;
         assert_eq!(pending.complete(first, Ok(one)), Delivery::Delivered);
         assert!(matches!(first_rx.try_recv(), Ok(Ok(value)) if value.get() == "1"));
@@ -121,7 +133,7 @@ mod tests {
         assert_eq!(pending.complete(second, Ok(null())), Delivery::Late);
         assert_eq!(pending.complete(second, Ok(null())), Delivery::Unknown);
         assert_eq!(pending.complete(second + 1, Ok(null())), Delivery::Unknown);
-        let (third, third_rx) = pending.begin()?;
+        let (third, third_rx) = pending.begin(1)?;
         pending.unsend(third);
         assert_eq!(pending.complete(third, Ok(null())), Delivery::Unknown);
         assert!(third_rx.try_recv().is_err());
@@ -131,8 +143,8 @@ mod tests {
     #[test]
     fn failing_ends_every_waiting_caller_and_the_abandoned_list() -> Result<(), ExtensionError> {
         let mut pending = Pending::new(8);
-        let (_, rx) = pending.begin()?;
-        let (old, _) = pending.begin()?;
+        let (_, rx) = pending.begin(1)?;
+        let (old, _) = pending.begin(1)?;
         pending.abandon(old);
         pending.fail_all(|| ExtensionError::Stopped);
         assert!(matches!(rx.try_recv(), Ok(Err(ExtensionError::Stopped))));
@@ -144,13 +156,13 @@ mod tests {
     #[test]
     fn abandoned_requests_count_against_the_limit_until_answered() -> Result<(), ExtensionError> {
         let mut pending = Pending::new(2);
-        let (first, _) = pending.begin()?;
-        let (second, _) = pending.begin()?;
+        let (first, _) = pending.begin(1)?;
+        let (second, _) = pending.begin(1)?;
         pending.abandon(first);
         pending.abandon(second);
-        assert!(matches!(pending.begin(), Err(ExtensionError::Busy)));
+        assert!(matches!(pending.begin(1), Err(ExtensionError::Busy)));
         assert_eq!(pending.complete(first, Ok(null())), Delivery::Late);
-        let (third, _) = pending.begin()?;
+        let (third, _) = pending.begin(1)?;
         assert!(third > second);
         Ok(())
     }

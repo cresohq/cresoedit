@@ -8,6 +8,7 @@ use std::time::Duration;
 use serde::Deserialize;
 use thiserror::Error;
 
+use crate::addons::extension::runner::Runner;
 use crate::native_binary::NativeBinary;
 use crate::protocol::{Action, Request, Response, VERSION};
 
@@ -93,8 +94,6 @@ pub struct Extension {
     pub search_placeholder: Option<String>,
     pub credential_help: Option<String>,
     program: Program,
-    /// Settings of a `kind = "extension"` package that declares any.
-    settings: Option<crate::addons::settings::LiveSettings>,
 }
 
 /// Where an extension's executable lives.
@@ -103,8 +102,7 @@ enum Program {
     /// Inside a package in the user's extensions folder.
     Installed(PathBuf),
     /// Multi-purpose package, dispatched through the versioned extension API.
-    /// The `u32` is the manifest's `api_version`.
-    Contributions(Arc<NativeBinary>, u32),
+    Contributions(Arc<Runner>),
 }
 
 impl Extension {
@@ -112,8 +110,7 @@ impl Extension {
     pub(crate) fn sidebar(
         manifest: &crate::addons::AddonManifest,
         placeholder: String,
-        binary: Arc<NativeBinary>,
-        settings: Option<crate::addons::settings::LiveSettings>,
+        runner: Arc<Runner>,
     ) -> Self {
         Self {
             id: manifest.id.clone(),
@@ -121,8 +118,7 @@ impl Extension {
             icon: manifest.document_icon.unwrap_or_default(),
             search_placeholder: Some(placeholder),
             credential_help: manifest.credential_help.clone(),
-            program: Program::Contributions(binary, manifest.api_version),
-            settings,
+            program: Program::Contributions(runner),
         }
     }
 }
@@ -216,14 +212,8 @@ impl ExtensionStore {
         // Serialize saves across workspaces so revision checks see earlier edits.
         let _save_guard = matches!(action, Action::Save { .. })
             .then(|| SAVE_LOCK.lock().unwrap_or_else(PoisonError::into_inner));
-        if let Program::Contributions(binary, api_version) = &extension.program {
-            return crate::addons::NativeExtension::documents(
-                binary,
-                *api_version,
-                action,
-                secret,
-                extension.settings.as_ref(),
-            );
+        if let Program::Contributions(runner) = &extension.program {
+            return crate::addons::NativeExtension::documents(runner, action, secret);
         }
         run(extension, &Request { action, secret })
     }
@@ -239,14 +229,8 @@ impl ExtensionStore {
             page: 1,
         };
         let response = match &extension.program {
-            Program::Contributions(binary, api_version) => {
-                crate::addons::NativeExtension::documents(
-                    binary,
-                    *api_version,
-                    action,
-                    Some(secret.to_owned()),
-                    extension.settings.as_ref(),
-                )?
+            Program::Contributions(runner) => {
+                crate::addons::NativeExtension::documents(runner, action, Some(secret.to_owned()))?
             }
             Program::Installed(_) => run(
                 extension,
@@ -326,7 +310,6 @@ fn load_extension(directory: &Path) -> Result<Extension, ExtensionError> {
         search_placeholder: manifest.search_placeholder,
         credential_help: manifest.credential_help,
         program: Program::Installed(executable),
-        settings: None,
     })
 }
 

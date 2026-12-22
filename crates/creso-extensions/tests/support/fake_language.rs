@@ -8,6 +8,10 @@
 //! Navigation is word based (see `navigation.rs`), and every report of a text file carries a
 //! `todo` decoration set with a gutter flag on each line that holds a `TODO`, unless the host
 //! hid that set.
+//!
+//! A file named `late.txt` is answered with an empty report; its problems follow on their own,
+//! after one report for an older revision and one outside the text. A hover at offset 99 is
+//! answered only when the next hover arrives.
 
 #[path = "fake_language/navigation.rs"]
 mod navigation;
@@ -20,7 +24,9 @@ use creso_extension_api::language::{
     Fix, FormatColorParams, FormatParams, Formatted, FormattedColor, Hover, HoverParams,
     OpenedParams, Report, Severity, method,
 };
-use creso_extension_api::session::{self, Context, Handle, Incoming, Reply, Service};
+use creso_extension_api::session::{
+    self, Context, Handle, Incoming, Notifier, Reply, Responder, Service,
+};
 
 #[derive(Default)]
 struct Lint {
@@ -29,6 +35,20 @@ struct Lint {
     paths: HashMap<Handle, String>,
     /// Whether the host hid the `todo` decorations.
     hide_todo: bool,
+    notifier: Option<Notifier>,
+    /// The hover at offset 99.
+    waiting: Option<Responder>,
+}
+
+/// Reports a problem at `start` for `revision` without a request.
+fn publish(notifier: &Notifier, handle: Handle, revision: u64, start: usize) {
+    let mut late = report("TODO");
+    if let Some(item) = late.diagnostics.iter_mut().flatten().next() {
+        item.range = start..start + 4;
+        item.fixes.clear();
+    }
+    late.decorations = None;
+    notifier.publish(handle, revision, &late);
 }
 
 fn reply(value: &impl serde::Serialize) -> Reply {
@@ -158,6 +178,16 @@ impl Lint {
                     std::panic::resume_unwind(Box::new("crash requested"));
                 }
                 let text = opened.text.unwrap_or_default();
+                self.documents.insert(handle, text.clone());
+                if let Some(notifier) = &self.notifier
+                    && opened.path.ends_with("late.txt")
+                {
+                    let revision = request.revision.unwrap_or_default();
+                    publish(notifier, handle, revision.saturating_sub(1), 0);
+                    publish(notifier, handle, revision, text.len());
+                    publish(notifier, handle, revision, 5);
+                    return Ok(reply(&Report::default()));
+                }
                 self.hide_todo = opened.hidden_decorations.iter().any(|set| set == "todo");
                 let mut report = report_for(&opened.path, &text);
                 if self.hide_todo {
@@ -165,7 +195,6 @@ impl Lint {
                 }
                 let answer = reply(&report);
                 self.paths.insert(handle, opened.path);
-                self.documents.insert(handle, text);
                 Ok(answer)
             }
             method::CHANGED => {
@@ -199,7 +228,23 @@ impl Lint {
 }
 
 impl Service for Lint {
-    fn call(&mut self, _context: &mut Context<'_>, request: Incoming) -> Reply {
+    fn start(&mut self, _purpose: &str, _capabilities: &[String], notifier: Notifier) {
+        self.notifier = Some(notifier);
+    }
+
+    fn call(&mut self, context: &mut Context<'_>, request: Incoming) -> Reply {
+        if request.method == method::HOVER {
+            if request.params == serde_json::json!({"offset": 99}) {
+                self.waiting = context.defer();
+                return Reply::Deferred;
+            }
+            if let Some(responder) = self.waiting.take() {
+                responder.reply(reply(&Some(Hover {
+                    text: "deferred".into(),
+                    markdown: false,
+                })));
+            }
+        }
         self.handle(&request).unwrap_or_else(|error| error)
     }
 
@@ -213,6 +258,7 @@ fn main() -> std::io::Result<()> {
     session::serve(
         &[
             language::CAPABILITY,
+            language::PUBLISH_CAPABILITY,
             language::HOVER_CAPABILITY,
             language::COMPLETION_CAPABILITY,
             language::FORMATTING_CAPABILITY,

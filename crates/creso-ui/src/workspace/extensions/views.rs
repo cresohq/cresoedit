@@ -4,7 +4,7 @@
 //! status view is visible while its conditions hold; a tree view while its sidebar panel is
 //! open. Processes start only for visible views and stop when the last one is hidden.
 
-mod host_action;
+pub(super) mod host_action;
 pub(crate) mod model;
 mod panels;
 mod requests;
@@ -19,7 +19,7 @@ use std::time::Instant;
 
 use creso_core::DocumentId;
 use creso_extensions::addons::AddonRuntime;
-use creso_extensions::session::{RefreshSink, SessionRegistry};
+use creso_extensions::session::RefreshSink;
 use creso_extensions::ui::{self, ViewModel};
 use creso_extensions::views::{
     ActiveFile, LiveViews, ProjectContext, RefreshGate, ViewKind, WindowContext,
@@ -55,7 +55,6 @@ pub(crate) struct TreeButton {
 }
 
 pub(crate) struct ExtensionViews {
-    registry: Arc<SessionRegistry>,
     entries: Vec<Entry>,
     models: HashMap<ViewKey, ViewState>,
     /// The entities of opened panel views.
@@ -93,7 +92,6 @@ struct Seen {
 impl Default for ExtensionViews {
     fn default() -> Self {
         Self {
-            registry: Arc::default(),
             entries: Vec::new(),
             models: HashMap::new(),
             panels: HashMap::new(),
@@ -113,11 +111,6 @@ impl Default for ExtensionViews {
 }
 
 impl ExtensionViews {
-    /// The sessions of this window's views.
-    pub(super) fn registry(&self) -> Arc<SessionRegistry> {
-        Arc::clone(&self.registry)
-    }
-
     pub(crate) fn status_items(&self) -> Arc<[ViewStatusItem]> {
         Arc::clone(&self.status)
     }
@@ -136,7 +129,6 @@ impl ExtensionViews {
     fn stop_all(&mut self) {
         for entry in self.entries.drain(..) {
             entry.live.stop();
-            self.registry.stop_extension(entry.live.extension_id());
         }
         self.models.clear();
         self.panels.clear();
@@ -293,6 +285,7 @@ pub(in crate::workspace) fn rebuild_extension_views(
     if declared.is_empty() && ws.extensions.views.entries.is_empty() {
         return;
     }
+    let registry = Arc::clone(&ws.extensions.sessions);
     let views = &mut ws.extensions.views;
     views.stop_all();
     let window_id = ws.window_id.as_u64();
@@ -303,7 +296,7 @@ pub(in crate::workspace) fn rebuild_extension_views(
             runtime.session_program(),
             runtime.views(),
             runtime.topics(),
-            Arc::clone(&views.registry),
+            Arc::clone(&registry),
         ) {
             Ok(live) => views.entries.push(Entry {
                 name,

@@ -1,6 +1,6 @@
 id = "example.text-tools"
 name = "Text Tools"
-description = "Count words, uppercase a selection and browse a small reference."
+description = "Count words, uppercase a selection, sort lines and browse a small reference."
 kind = "extension"
 version = "1.0.0"
 api_version = 1
@@ -22,6 +22,12 @@ label = "Uppercase Selection"
 access = "edit-selection"
 menus = ["editor"]
 when = ["selection", "!language:markdown"]
+
+[[commands]]
+id = "sort-lines"
+label = "Sort Lines"
+access = "edit-document"
+menus = ["editor"]
 
 [[commands]]
 id = "about"

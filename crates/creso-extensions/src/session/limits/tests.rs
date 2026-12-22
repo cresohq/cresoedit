@@ -92,3 +92,19 @@ fn oversized_replies_are_logged_once_per_interval() {
     assert!(limits.oversized_reply(at(start, 1000)).is_none());
     assert!(limits.oversized_reply(start + LOG_INTERVAL).is_some());
 }
+
+#[test]
+fn notifications_have_a_rate_and_a_size() {
+    let start = Instant::now();
+    let mut limits = Limits::default();
+    let (verdict, text) = limits.notification(MAX_NOTIFY + 1, start);
+    assert_eq!(verdict, Verdict::Drop);
+    assert!(text.is_some());
+    let later = at(start, 2_000);
+    let allowed = (0..MAX_NOTIFY_RATE * 2)
+        .filter(|_| limits.notification(10, later).0 == Verdict::Allow)
+        .count();
+    assert_eq!(allowed, MAX_NOTIFY_RATE as usize);
+    // Other messages are not affected.
+    assert_eq!(limits.refresh(later).0, Verdict::Allow);
+}

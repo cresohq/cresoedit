@@ -5,6 +5,8 @@ use serde_json::json;
 
 use super::*;
 
+mod deferred;
+
 type TestResult = Result<(), Box<dyn Error>>;
 
 #[derive(Default)]
@@ -241,7 +243,7 @@ fn cancels_running_and_queued_requests_and_ignores_unknown_ids() -> TestResult {
 fn rejects_wrong_version_missing_hello_and_oversized_lines() -> TestResult {
     let mut service = Recorder::default();
     let wrong = HostMessage::Hello {
-        api_version: VERSION + 1,
+        api_version: VERSION - 1,
         purpose: "documents".into(),
         capabilities: vec!["documents".into()],
         settings: crate::settings::Settings::new(),

@@ -3,9 +3,9 @@
 //!
 //! A package declares its tools in `[[language_tools]]` of its manifest, with the file types they
 //! handle and whether they need the full text or only the visible lines. When the first matching
-//! file opens, the host starts one session with purpose [`PURPOSE`] for the package and opens
-//! every matching file as a [`crate::session::Handle`]. When the last one closes, or the user
-//! disables the extension or the feature, the session ends.
+//! file opens, the host starts the package's session if it does not run yet and opens every
+//! matching file as a [`crate::session::Handle`]. The session ends when nothing uses it any
+//! more: no open file, visible view or running command.
 //!
 //! Every request carries the document's handle and its revision, which grows with every edit:
 //!
@@ -24,6 +24,10 @@
 //! The host applies a fix as one undo step, and only while the text is still at the revision
 //! the fix was reported for.
 //!
+//! A tool that needs longer, such as a bridge to a language server, answers these requests at
+//! once with an empty [`Report`] and sends the problems later with
+//! [`Notifier::publish`](crate::session::Notifier::publish) ([`PUBLISH_CAPABILITY`]).
+//!
 //! Tools may also offer completions and format documents (see [`assist`]), report color
 //! literals that the host shows as swatches with a color picker (see [`colors`]), answer Go to
 //! Definition, Find References and Rename Symbol (see [`navigation`]) and decorate the editor
@@ -35,6 +39,7 @@ pub mod assist;
 pub mod colors;
 pub mod decorations;
 pub mod navigation;
+mod publish;
 
 use std::ops::Range;
 
@@ -59,8 +64,9 @@ pub use self::navigation::{
 pub const CAPABILITY: &str = "language.diagnostics";
 /// Optional capability: the tool answers [`method::HOVER`].
 pub const HOVER_CAPABILITY: &str = "language.hover";
-/// Session purpose for language tools.
-pub const PURPOSE: &str = "language-tools";
+/// Optional capability: the tool sends reports on its own with
+/// [`Notifier::publish`](crate::session::Notifier::publish).
+pub const PUBLISH_CAPABILITY: &str = "language.publish";
 /// Most problems in one report.
 pub const MAX_DIAGNOSTICS: usize = 1024;
 /// Longest problem message in bytes.
@@ -134,6 +140,9 @@ pub struct OpenedParams {
     pub tool: String,
     /// Absolute path, or `ssh://host/path` for a file of a remote project.
     pub path: String,
+    /// Folder of the open project, in the same form as `path`. Absent without a project.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
     /// Language key of the file, for example `rust` or `markdown`.
     pub language: String,
     /// Length of the text in bytes.
@@ -144,10 +153,18 @@ pub struct OpenedParams {
     /// The visible lines, for [`TextScope::Visible`] tools.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub visible: Option<Excerpt>,
+    /// Whether the host draws this tool's decorations. Skip computing them when it does not;
+    /// the host opens the document again when the user turns them on.
+    #[serde(default = "drawn", skip_serializing_if = "Clone::clone")]
+    pub decorations: bool,
     /// Ids of the decoration sets the user turned off for this extension: the host does not
     /// draw them, so the tool may skip them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hidden_decorations: Vec<String>,
+}
+
+const fn drawn() -> bool {
+    true
 }
 
 /// One edit, in order: replace `range` of the text before this edit with `new_len` bytes.
@@ -379,7 +396,7 @@ impl Fix {
 }
 
 /// Checks that `edits` are disjoint, start in increasing order and lie within `length` bytes.
-fn valid_edits(edits: &[Replacement], length: usize) -> bool {
+pub(crate) fn valid_edits(edits: &[Replacement], length: usize) -> bool {
     let mut previous: Option<&Range<usize>> = None;
     for edit in edits {
         if !valid_range(&edit.range, length)

@@ -104,6 +104,7 @@ fn binary_path(folder: &Path, dev_binary: Option<&str>) -> Result<PathBuf, Addon
 impl Loaded {
     /// The extension as an installed add-on that runs `binary` in place.
     pub(super) fn into_addon(self, folder: PathBuf, enabled: bool) -> InstalledAddon {
+        let build = super::Build::of(&self.binary);
         let runtime = enabled.then(|| {
             let binary =
                 NativeBinary::new(Source::Development(self.binary)).with_log(&self.manifest.id);
@@ -115,6 +116,7 @@ impl Loaded {
             runtime,
             development: Some(folder),
             source: None,
+            build,
         }
     }
 }

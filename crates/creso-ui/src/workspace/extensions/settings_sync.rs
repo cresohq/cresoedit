@@ -101,10 +101,8 @@ fn push(ws: &CresoWorkspace, settings: Vec<LiveSettings>, cx: &App) {
     }
     let window = ws.window_id.as_u64();
     let registries = [
-        ws.extensions.views.registry(),
+        ws.extensions.sessions.clone(),
         ws.extensions.targets.clone(),
-        ws.extensions.custom_editors.registry(),
-        ws.extensions.language_tools.registry(),
     ];
     // Sessions that start later read the values in their handshake.
     let running: Vec<LiveSettings> = settings

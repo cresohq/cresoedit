@@ -30,7 +30,7 @@ use self::events::EventQueue;
 pub use self::gate::{RefreshDecision, RefreshGate};
 use crate::ExtensionError;
 use crate::session::{
-    CallOptions, RefreshSink, Session, SessionConfig, SessionKey, SessionProgram, SessionRegistry,
+    CallOptions, RefreshSink, Session, SessionKey, SessionProgram, SessionRegistry,
 };
 
 /// Time allowed for one event batch, render or click.
@@ -137,6 +137,35 @@ struct State {
     sink: Option<RefreshSink>,
 }
 
+impl State {
+    /// Lets go of the session once no view is visible. Its process may live on for other parts
+    /// of the extension, so it still hears that the views are hidden.
+    fn release(&mut self) -> Option<Arc<Session>> {
+        let session = self.session.take()?;
+        match send_batch(&session, &mut self.queue) {
+            Ok(Some(call)) => call.detach(),
+            Ok(None) => {}
+            Err(error) => tracing::debug!(%error, "hidden views were not reported"),
+        }
+        self.queue.clear();
+        Some(session)
+    }
+}
+
+/// Sends the waiting events without waiting for the answer. `None` when there are none.
+fn send_batch(
+    session: &Session,
+    queue: &mut EventQueue,
+) -> Result<Option<crate::session::PendingCall>, ExtensionError> {
+    let batch = queue.take();
+    if batch.events.is_empty() {
+        return Ok(None);
+    }
+    let params = serde_json::to_value(&batch).map_err(ExtensionError::Request)?;
+    let options = CallOptions::within(REQUEST_DEADLINE);
+    session.call(method::EVENTS, params, options).map(Some)
+}
+
 impl LiveViews {
     /// Prepares the views of `extension_id` for `window`. Starts nothing.
     ///
@@ -164,11 +193,7 @@ impl LiveViews {
             })
             .collect::<Result<Vec<_>, ExtensionError>>()?;
         Ok(Self {
-            key: SessionKey {
-                window,
-                extension_id: extension_id.to_owned(),
-                purpose: ui::PURPOSE.to_owned(),
-            },
+            key: SessionKey::package(window, extension_id),
             program,
             views,
             topics: topics.iter().copied().collect(),
@@ -211,8 +236,8 @@ impl LiveViews {
         !self.state().visible.is_empty()
     }
 
-    /// Shows or hides `view`. Hiding the last view releases the session; its process exits when
-    /// no other owner holds it. Returns whether anything changed.
+    /// Shows or hides `view`. Hiding the last view lets go of the session; its process exits
+    /// when nothing else uses it. Never blocks. Returns whether anything changed.
     pub fn set_visible(&self, view: &str, visible: bool) -> bool {
         if !self.views.iter().any(|spec| spec.id == view) {
             return false;
@@ -234,8 +259,7 @@ impl LiveViews {
                 });
             }
             if state.visible.is_empty() {
-                state.queue.clear();
-                state.session.take()
+                state.release()
             } else {
                 None
             }
@@ -347,9 +371,13 @@ impl LiveViews {
     pub fn stop(&self) {
         let released = {
             let mut state = self.state();
-            state.visible.clear();
-            state.queue.clear();
-            state.session.take()
+            for view in std::mem::take(&mut state.visible) {
+                state.queue.push(Event::Visibility {
+                    view,
+                    visible: false,
+                });
+            }
+            state.release()
         };
         drop(released);
     }
@@ -390,23 +418,15 @@ impl LiveViews {
         let Some(session) = self.session()? else {
             return Ok(None);
         };
-        let batch = self.state().queue.take();
-        if batch.events.is_empty() {
-            return Ok(Some((session, None)));
-        }
-        let params = serde_json::to_value(&batch).map_err(ExtensionError::Request)?;
-        let call = session.call(
-            method::EVENTS,
-            params,
-            CallOptions::within(REQUEST_DEADLINE),
-        )?;
-        Ok(Some((session, Some(call))))
+        // Sent under the lock, so hiding the views cannot overtake this batch.
+        let call = send_batch(&session, &mut self.state().queue)?;
+        Ok(Some((session, call)))
     }
 
     /// The running session, started on first use while a view is visible. A new session first
     /// receives the visible views and the current context.
     fn session(&self) -> Result<Option<Arc<Session>>, ExtensionError> {
-        let sink = {
+        {
             let state = self.state();
             if state.visible.is_empty() {
                 return Ok(None);
@@ -418,21 +438,18 @@ impl LiveViews {
             {
                 return Ok(Some(Arc::clone(session)));
             }
-            state.sink.clone()
-        };
-        let config = SessionConfig {
-            required: vec![ui::CAPABILITY.to_owned()],
-            ..SessionConfig::new(ui::PURPOSE)
-        };
+        }
         let session = self
             .registry
-            .acquire(&self.key, || Session::start(&self.program, &config))?;
-        if let Some(sink) = sink {
-            session.on_refresh(sink);
-        }
+            .package(&self.key, &self.program, ui::CAPABILITY)?;
         let mut state = self.state();
+        // Hidden or stopped meanwhile. After a reload the session may already belong to a newer
+        // instance, whose sink must stay.
         if state.visible.is_empty() {
             return Ok(None);
+        }
+        if let Some(sink) = state.sink.clone() {
+            session.on_refresh(sink);
         }
         state.queue.clear();
         let visible: Vec<String> = state.visible.iter().cloned().collect();

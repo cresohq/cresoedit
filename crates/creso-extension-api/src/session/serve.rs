@@ -1,6 +1,7 @@
 //! Extension side of a session: handshake, ordered dispatch and cooperative cancellation.
 
 mod inbox;
+mod outbox;
 
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::sync::mpsc;
@@ -11,14 +12,20 @@ use serde_json::Value;
 
 pub use self::inbox::Notifier;
 use self::inbox::{Inbox, Input, READ_AHEAD, Step};
+use self::outbox::Outbox;
+pub use self::outbox::Responder;
 use super::encoded::{Encoded, EncodedResult};
 use crate::dialog::{Answer, Dialog};
+use crate::extension::{EVENT_CAPABILITY, Effect, Event};
 use crate::settings::Settings;
 
 use super::{
     ExtensionMessage, Handle, HostMessage, MAX_LINE, MAX_MESSAGE, MAX_PROGRESS_RATE, VERSION,
     negotiate, valid_name, valid_progress,
 };
+
+/// Shortest time between two progress updates of one request.
+const PROGRESS_INTERVAL: Duration = Duration::from_millis(1000 / MAX_PROGRESS_RATE as u64);
 
 /// One request, as handed to [`Service::call`].
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -49,6 +56,8 @@ pub enum Reply {
     Error(String),
     /// The work stopped because [`Context::is_cancelled`] returned `true`.
     Cancelled,
+    /// A [`Responder`] answers later (see [`Context::defer`]).
+    Deferred,
 }
 
 impl Reply {
@@ -56,6 +65,15 @@ impl Reply {
     /// `value` cannot be represented as JSON.
     pub fn encode(value: &(impl Serialize + ?Sized)) -> Self {
         Encoded::new(value).map_or_else(|error| Self::Error(error.to_string()), Self::Encoded)
+    }
+}
+
+impl From<Effect> for Reply {
+    fn from(effect: Effect) -> Self {
+        match effect {
+            Effect::Error { message } => Self::Error(message),
+            effect => Self::encode(&effect),
+        }
     }
 }
 
@@ -69,6 +87,14 @@ pub trait Service {
 
     /// Handles one request. Long work should check [`Context::is_cancelled`] regularly.
     fn call(&mut self, context: &mut Context<'_>, request: Incoming) -> Reply;
+
+    /// A command runs, a command's dialog was answered, or the sidebar needs documents. Serve
+    /// with the capability [`crate::extension::EVENT_CAPABILITY`] to receive events. Return an
+    /// [`Effect`] with `.into()`, or defer the answer like in [`Service::call`].
+    fn event(&mut self, context: &mut Context<'_>, event: Event) -> Reply {
+        let _ = (context, event);
+        Reply::Error("The extension does not handle commands".into())
+    }
 
     /// The host no longer uses `handle`.
     fn release(&mut self, handle: Handle) {
@@ -161,10 +187,9 @@ impl Context<'_> {
             ));
         }
         let now = Instant::now();
-        let interval = Duration::from_secs(1) / MAX_PROGRESS_RATE;
         if self
             .last_progress
-            .is_some_and(|last| now.duration_since(last) < interval)
+            .is_some_and(|last| now.duration_since(last) < PROGRESS_INTERVAL)
         {
             return Ok(false);
         }
@@ -179,6 +204,28 @@ impl Context<'_> {
             },
         )?;
         Ok(true)
+    }
+
+    /// Lets another thread answer the current request, so the session serves the next one
+    /// meanwhile. Return [`Reply::Deferred`] after handing the [`Responder`] over; any other
+    /// reply answers at once and makes the responder useless. `None` when the request was
+    /// deferred already.
+    ///
+    /// ```no_run
+    /// # use creso_extension_api::session::{Context, Incoming, Reply};
+    /// fn search(context: &mut Context<'_>, request: Incoming) -> Reply {
+    ///     let Some(responder) = context.defer() else {
+    ///         return Reply::Error("already deferred".into());
+    ///     };
+    ///     std::thread::spawn(move || {
+    ///         let found = 42; // slow work with `request`, checking `responder.is_cancelled()`
+    ///         responder.reply(Reply::Value(found.into()));
+    ///     });
+    ///     Reply::Deferred
+    /// }
+    /// ```
+    pub fn defer(&mut self) -> Option<Responder> {
+        self.inbox.defer()
     }
 
     /// Whether the host cancelled the current request or asked the process to exit.
@@ -210,26 +257,17 @@ pub fn serve_io(
     mut service: impl Service,
 ) -> io::Result<()> {
     let (sender, receiver) = mpsc::sync_channel(READ_AHEAD);
-    let notifier = Notifier(sender.clone());
+    let outbox = Outbox::new(sender.clone());
+    let notifier = Notifier::new(sender.clone(), outbox.clone());
     std::thread::Builder::new()
         .name("creso-session-stdin".into())
-        .spawn(move || {
-            let mut reader = BufReader::new(input);
-            loop {
-                let input = match read_message(&mut reader) {
-                    Ok(Some(message)) => Input::Host(Ok(message)),
-                    // An explicit end, because live notifiers keep the channel open.
-                    Ok(None) => Input::End,
-                    Err(error) => Input::Host(Err(error)),
-                };
-                let stop = !matches!(input, Input::Host(Ok(_)));
-                if sender.send(input).is_err() || stop {
-                    break;
-                }
-            }
-        })?;
-    let mut inbox = Inbox::new(receiver);
-    let mut settings = handshake(&mut inbox, &mut output, supported, &mut service, notifier)?;
+        .spawn(move || read_host(input, &sender))?;
+    let mut inbox = Inbox::new(receiver, outbox.clone());
+    let start = |service: &mut _, purpose: &str, accepted: &[String]| {
+        outbox.negotiated(accepted);
+        Service::start(service, purpose, accepted, notifier);
+    };
+    let mut settings = handshake(&mut inbox, &mut output, supported, &mut service, start)?;
     while let Some(step) = inbox.next() {
         let message = match step {
             Step::Refresh(view) => {
@@ -245,6 +283,15 @@ pub fn serve_io(
                         handle: None,
                     },
                 )?;
+                continue;
+            }
+            Step::Answer(id, reply) => {
+                answer(&mut output, id, reply)?;
+                continue;
+            }
+            Step::Line(line) => {
+                output.write_all(&line)?;
+                output.flush()?;
                 continue;
             }
             Step::Host(message) => message,
@@ -276,28 +323,28 @@ pub fn serve_io(
                         params,
                         deadline,
                     };
-                    let reply = service.call(
-                        &mut Context {
-                            current: id,
-                            inbox: &mut inbox,
-                            settings: &settings,
-                            output: &mut output,
-                            last_progress: None,
-                        },
-                        request,
-                    );
+                    let mut context = Context {
+                        current: id,
+                        inbox: &mut inbox,
+                        settings: &settings,
+                        output: &mut output,
+                        last_progress: None,
+                    };
+                    let reply = dispatch(&mut service, &mut context, request);
                     inbox.current = None;
-                    inbox.cancelled.remove(&id);
-                    reply
-                };
-                if let Err(error) = write_answer(&mut output, id, reply) {
-                    if error.kind() != io::ErrorKind::InvalidData {
-                        return Err(error);
+                    // Cancelled after it was deferred: nobody waits for the responder.
+                    if inbox.cancelled.remove(&id) && matches!(reply, Reply::Deferred) {
+                        Reply::Cancelled
+                    } else {
+                        reply
                     }
-                    // Too large for one line: report it instead of breaking the session.
-                    let message = "The result is larger than the session limit".to_owned();
-                    write(&mut output, &ExtensionMessage::Error { id, message })?;
+                };
+                if !matches!(reply, Reply::Deferred) {
+                    inbox.undefer(id);
+                } else if inbox.is_deferred(id) {
+                    continue;
                 }
+                answer(&mut output, id, reply)?;
             }
             HostMessage::Release { handle } => service.release(handle),
             HostMessage::Answer { answer } => service.answer(answer),
@@ -313,13 +360,41 @@ pub fn serve_io(
     inbox.error.map_or(Ok(()), Err)
 }
 
+/// Passes the host's messages on until the input ends, fails or nobody reads them any more.
+fn read_host(input: impl Read, sender: &mpsc::SyncSender<Input>) {
+    let mut reader = BufReader::new(input);
+    loop {
+        let input = match read_message(&mut reader) {
+            Ok(Some(message)) => Input::Host(Ok(message)),
+            // An explicit end, because live notifiers keep the channel open.
+            Ok(None) => Input::End,
+            Err(error) => Input::Host(Err(error)),
+        };
+        let stop = !matches!(input, Input::Host(Ok(_)));
+        if sender.send(input).is_err() || stop {
+            break;
+        }
+    }
+}
+
+/// Hands events to [`Service::event`] and everything else to [`Service::call`].
+fn dispatch(service: &mut impl Service, context: &mut Context<'_>, request: Incoming) -> Reply {
+    if request.method != EVENT_CAPABILITY {
+        return service.call(context, request);
+    }
+    match serde_json::from_value(request.params) {
+        Ok(event) => service.event(context, event),
+        Err(error) => Reply::Error(format!("The extension does not know this event: {error}")),
+    }
+}
+
 /// Answers the host's hello, starts the service and returns the initial setting values.
-fn handshake(
+fn handshake<S: Service>(
     inbox: &mut Inbox,
     output: &mut impl Write,
     supported: &[&str],
-    service: &mut impl Service,
-    notifier: Notifier,
+    service: &mut S,
+    start: impl FnOnce(&mut S, &str, &[String]),
 ) -> io::Result<Settings> {
     let Some(HostMessage::Hello {
         api_version,
@@ -333,7 +408,10 @@ fn handshake(
             .take()
             .unwrap_or_else(|| invalid("expected hello")));
     };
-    let accepted = if api_version == VERSION && valid_name(&purpose) {
+    // A newer host keeps an adapter for this version and switches to it after `ready`. The
+    // shape of `hello` and `ready` never changes.
+    let compatible = api_version >= VERSION;
+    let accepted = if compatible && valid_name(&purpose) {
         negotiate(&capabilities, supported)
     } else {
         Vec::new()
@@ -345,11 +423,23 @@ fn handshake(
             capabilities: accepted.clone(),
         },
     )?;
-    if api_version != VERSION {
+    if !compatible {
         return Err(invalid("incompatible host session API"));
     }
-    service.start(&purpose, &accepted, notifier);
+    start(service, &purpose, &accepted);
     Ok(settings)
+}
+
+/// Writes the answer to request `id`. One that is too large for a line becomes an error
+/// instead of breaking the session.
+fn answer(output: &mut impl Write, id: u64, reply: Reply) -> io::Result<()> {
+    match write_answer(output, id, reply) {
+        Err(error) if error.kind() == io::ErrorKind::InvalidData => {
+            let message = "The result is larger than the session limit".to_owned();
+            write(output, &ExtensionMessage::Error { id, message })
+        }
+        result => result,
+    }
 }
 
 fn write_answer(output: &mut impl Write, id: u64, reply: Reply) -> io::Result<()> {
@@ -373,25 +463,57 @@ fn write_answer(output: &mut impl Write, id: u64, reply: Reply) -> io::Result<()
             ExtensionMessage::Error { id, message }
         }
         Reply::Cancelled => ExtensionMessage::Cancelled { id },
+        Reply::Deferred => ExtensionMessage::Error {
+            id,
+            message: "The extension did not answer".into(),
+        },
     };
     write(output, &message)
 }
 
+/// The next message, skipping kinds a newer host added after this SDK was built.
 fn read_message(reader: &mut impl BufRead) -> io::Result<Option<HostMessage>> {
-    let mut line = Vec::new();
     let limit = u64::try_from(MAX_LINE)
         .unwrap_or(u64::MAX)
         .saturating_add(1);
-    reader.take(limit).read_until(b'\n', &mut line)?;
-    if line.is_empty() {
-        return Ok(None);
+    loop {
+        let mut line = Vec::new();
+        reader.take(limit).read_until(b'\n', &mut line)?;
+        if line.is_empty() {
+            return Ok(None);
+        }
+        if line.last() == Some(&b'\n') {
+            line.pop();
+        } else if line.len() > MAX_LINE {
+            return Err(invalid("host message too large"));
+        }
+        match serde_json::from_slice(&line) {
+            Ok(message) => return Ok(Some(message)),
+            Err(_) if is_unknown_kind(&line) => {}
+            Err(error) => return Err(error.into()),
+        }
     }
-    if line.last() == Some(&b'\n') {
-        line.pop();
-    } else if line.len() > MAX_LINE {
-        return Err(invalid("host message too large"));
+}
+
+/// Message kinds of [`HostMessage`].
+pub(super) const HOST_MESSAGES: [&str; 7] = [
+    "hello",
+    "request",
+    "cancel",
+    "settings_changed",
+    "answer",
+    "release",
+    "shutdown",
+];
+
+/// Whether `line` is a message of a kind this SDK does not know.
+fn is_unknown_kind(line: &[u8]) -> bool {
+    #[derive(serde::Deserialize)]
+    struct Probe {
+        r#type: String,
     }
-    Ok(Some(serde_json::from_slice(&line)?))
+    serde_json::from_slice::<Probe>(line)
+        .is_ok_and(|probe| !HOST_MESSAGES.contains(&probe.r#type.as_str()))
 }
 
 fn write(output: &mut (impl Write + ?Sized), message: &impl Serialize) -> io::Result<()> {

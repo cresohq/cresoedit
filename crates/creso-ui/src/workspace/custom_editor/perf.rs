@@ -10,13 +10,10 @@ impl crate::workspace::extensions::ExtensionSidebar {
         self.custom_editors.views().next().cloned()
     }
     pub(crate) fn perf_editors(&self) -> (bool, usize) {
-        let tabs = &self.custom_editors;
-        (tabs.any(), tabs.registry().running())
+        (self.custom_editors.any(), self.sessions.running())
     }
     pub(crate) fn stop_perf_editors(&self) {
-        self.custom_editors
-            .registry()
-            .stop_extension("creso.tables");
+        self.sessions.stop_extension("creso.tables");
     }
 }
 impl CustomEditorView {
