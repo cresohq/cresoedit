@@ -1,4 +1,5 @@
 use super::{COMMANDS, all_commands, matching_commands, matching_text_view_commands};
+use crate::actions::{KeyStyle, SHORTCUT_SPECS, default_keys};
 use creso_core::AppConfig;
 
 fn matching(query: &str) -> Option<Vec<&'static str>> {
@@ -47,6 +48,9 @@ fn navigation_commands_match_names_and_aliases() {
         (">configure snippets", "Snippets: Configure Snippets"),
         (">code folding", "Editor: Fold"),
         (">unfold all", "Editor: Unfold All"),
+        (">autosave", "Editor: Toggle Autosave"),
+        (">switch side", "View: Switch Sidebar Side"),
+        (">other split", "Editor: Focus Other Split Pane"),
         (">go back", "Navigation: Go Back"),
         (">forward", "Navigation: Go Forward"),
         (">previous location", "Navigation: Go Back"),
@@ -96,6 +100,25 @@ fn routines_command_follows_the_routines_setting() {
         all_commands(&off).count() + 1,
         all_commands(&AppConfig::default()).count()
     );
+}
+
+/// `docs/user/keyboard-shortcuts.md` promises this. Command Search is Quick Open with `>`
+/// itself, and deleting to the end of the line edits text.
+#[test]
+fn every_action_without_a_default_key_is_a_command() {
+    for spec in SHORTCUT_SPECS {
+        if !default_keys(spec, KeyStyle::Mac).is_empty()
+            || ["command_search", "delete_to_end_of_line"].contains(&spec.id)
+        {
+            continue;
+        }
+        assert_ne!(
+            matching(&format!(">{}", spec.label)),
+            Some(Vec::new()),
+            "no command for {}",
+            spec.id
+        );
+    }
 }
 
 #[test]

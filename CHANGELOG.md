@@ -29,6 +29,7 @@ announcement start with these bullets.
 - In SSH projects, file links in agent chats and in the terminal open the file on the host. Before, a chat link said "Could not find linked path" and a terminal link did nothing.
 - A commit message typed while the previous commit was still running, for example during a slow hook, stays in the commit box. Before, it was cleared when that commit finished.
 - On macOS, the title of an open Git diff no longer hides under the window buttons when the sidebar is on the right.
+- Quick Open finds the actions that have no default shortcut and were missing after `>`: Toggle Autosave, Focus Other Split Pane, and Switch Sidebar Side.
 
 ## 4.0.0
 

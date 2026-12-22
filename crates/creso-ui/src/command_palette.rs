@@ -185,6 +185,21 @@ const COMMANDS: &[PaletteCommand] = &[
         execute: CresoWorkspace::toggle_show_whitespace,
     },
     PaletteCommand {
+        label: "Editor: Toggle Autosave",
+        keywords: "save automatically files",
+        execute: |workspace, window, cx| workspace.toggle_autosave(window, cx),
+    },
+    PaletteCommand {
+        label: "Editor: Focus Other Split Pane",
+        keywords: "pane editor cursor",
+        execute: crate::workspace::navigation::focus_other_pane,
+    },
+    PaletteCommand {
+        label: "View: Switch Sidebar Side",
+        keywords: "position left right layout swap",
+        execute: |workspace, _, cx| workspace.toggle_sidebar_position(cx),
+    },
+    PaletteCommand {
         label: "Tabs: Reopen Closed Tab",
         keywords: "undo restore file recently closed",
         execute: CresoWorkspace::reopen_closed_tab,
