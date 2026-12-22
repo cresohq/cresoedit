@@ -154,15 +154,16 @@ impl CresoWorkspace {
                         let _ = repo.set_local_identity(&profile.name, &profile.email);
                     }
                     let summary = repo.status().ok();
-                    let branches = repo.branches().unwrap_or_default();
+                    let refs = repo.refs_overview();
                     let identity = repo.identity().ok();
-                    let history = repo.log_graph(80).unwrap_or_default();
-                    let stashes = repo.stash_list().unwrap_or_default();
-                    let submodules =
-                        collect_submodule_snapshots(&repo, summary.as_ref(), &profiles, &bindings);
-                    Some((
-                        repo, summary, branches, identity, history, stashes, submodules,
-                    ))
+                    let submodules = collect_submodule_snapshots(
+                        &repo,
+                        summary.as_ref(),
+                        &profiles,
+                        &bindings,
+                        &[],
+                    );
+                    Some((repo, summary, refs, identity, submodules))
                 })
                 .await;
 
@@ -175,9 +176,7 @@ impl CresoWorkspace {
                 if ws.explorer.tree.as_ref().map(|tree| &tree.root_path) != Some(&project_root) {
                     return;
                 }
-                if let Some((repo, summary, branches, identity, history, stashes, submodules)) =
-                    discovered
-                {
+                if let Some((repo, summary, refs, identity, submodules)) = discovered {
                     if previous_repo
                         .as_ref()
                         .is_none_or(|old| old.root() != repo.root())
@@ -186,10 +185,10 @@ impl CresoWorkspace {
                     }
                     ws.git.repo = Some(repo);
                     ws.git.summary = summary.map(std::sync::Arc::new);
-                    ws.git.branches = branches;
+                    ws.git.branches = refs.branches;
                     ws.git.identity = identity;
-                    ws.git.history = std::sync::Arc::new(history);
-                    ws.git.stashes = std::sync::Arc::new(stashes);
+                    ws.git.history = std::sync::Arc::new(refs.history);
+                    ws.git.stashes = std::sync::Arc::new(refs.stashes);
                     ws.restore_root_git_panel_collapse();
                     let _ = ws.apply_submodule_snapshots(submodules, window, cx);
                     ws.refresh_all_editor_gutters(window, cx);

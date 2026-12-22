@@ -77,7 +77,13 @@ fn dispatch_action(
         }
         OpenGitFileInEditor(root, path) => ws.open_git_file_in_editor(root, path, window, cx),
         OpenMergePicker(root) => ws.open_merge_picker(root, window, cx),
-        RefreshGit => ws.refresh_git_async(window, cx),
+        RefreshGit => {
+            let submodules = ws.git.submodules.iter().map(|sub| &sub.repo);
+            for repo in ws.git.repo.iter().chain(submodules) {
+                repo.forget_refs();
+            }
+            ws.refresh_git_async(window, cx);
+        }
         ReorderGitRepoSection(source_key, target_key) => {
             ws.reorder_git_repo_section(source_key, target_key, cx);
         }

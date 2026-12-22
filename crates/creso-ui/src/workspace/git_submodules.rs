@@ -1,9 +1,9 @@
 //! Workspace helpers for multi-repository Git (root repository + initialized submodules).
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-use creso_core::{GitProfile, ROOT_REPO_KEY, WorkspaceGitPanelState};
+use creso_core::{ROOT_REPO_KEY, WorkspaceGitPanelState};
 use creso_git::{BranchInfo, GitRepo, RepoSummary};
 use gpui_kit::component::input::TextareaState;
 use gpui_kit::{App, Context, Entity, Window};
@@ -11,59 +11,16 @@ use gpui_kit::{App, Context, Entity, Window};
 use super::CresoWorkspace;
 use super::git_selection::ordered_git_keys;
 use crate::git_panel::submodules::{
-    SubmoduleGitState, SubmoduleRefreshSnapshot, collect_submodule_paths_from_summary,
-    pick_repo_root_for_file, total_workspace_git_changes,
+    SubmoduleGitState, SubmoduleRefreshSnapshot, pick_repo_root_for_file,
+    total_workspace_git_changes,
 };
 use crate::git_panel::{
     GitChangeKey, GitOperationStatus, GitPanelCollapseState, GitPanelSection, PendingDiscard,
     SidebarTab, git_panel_model,
 };
 
-/// Discovers initialized submodules under `root_repo` on a background thread and collects their
-/// status, branches, identity, history, and stashes.
-pub(super) fn collect_submodule_snapshots(
-    root_repo: &GitRepo,
-    root_summary: Option<&RepoSummary>,
-    profiles: &[GitProfile],
-    bindings: &BTreeMap<String, String>,
-) -> Vec<SubmoduleRefreshSnapshot> {
-    let extra_paths = root_summary.map_or_default(collect_submodule_paths_from_summary);
-    let discovered = root_repo.discover_submodules(&extra_paths);
-
-    let mut snapshots = Vec::with_capacity(discovered.len());
-    for (info, sub_repo) in discovered {
-        if !profiles.is_empty() {
-            let root_key = sub_repo.root().to_string_lossy().to_string();
-            if let Some(profile) = bindings
-                .get(&root_key)
-                .and_then(|id| profiles.iter().find(|p| p.id == *id))
-            {
-                let _ = sub_repo.set_local_identity(&profile.name, &profile.email);
-            }
-        }
-
-        let summary = sub_repo.status();
-        let Ok(summary) = summary else {
-            continue;
-        };
-        let branches = sub_repo.branches().unwrap_or_default();
-        let identity = sub_repo.identity().ok();
-        let history = sub_repo.log_graph(80).unwrap_or_default();
-        let stashes = sub_repo.stash_list().unwrap_or_default();
-
-        snapshots.push(SubmoduleRefreshSnapshot {
-            rel_path: info.rel_path,
-            repo: sub_repo,
-            summary,
-            branches,
-            identity,
-            history,
-            stashes,
-        });
-    }
-
-    snapshots
-}
+mod collect;
+pub(super) use collect::collect_submodule_snapshots;
 
 impl CresoWorkspace {
     /// Returns the canonical root of the workspace's primary Git repository, if any.

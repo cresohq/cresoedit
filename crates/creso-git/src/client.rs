@@ -7,6 +7,7 @@ mod history;
 mod inside_repo;
 mod merge;
 mod numstat;
+mod refs;
 mod remote;
 mod stash;
 mod status;
@@ -28,6 +29,7 @@ use tracing::{debug, warn};
 
 use crate::GitError;
 
+pub use refs::RefsOverview;
 pub use watch::{GitCancelToken, NETWORK_STALL_TIMEOUT, NETWORK_TOTAL_TIMEOUT};
 
 /// Maximum retry attempts for transient Git lock failures (`index.lock`, `cannot lock ref`).
@@ -67,6 +69,8 @@ pub struct GitRepo {
     cancel: Option<GitCancelToken>,
     /// How long a network operation may run without printing anything before it is stopped.
     stall_timeout: Duration,
+    /// What the refs looked like when last read, see [`Self::refs_overview`].
+    refs: refs::RefsCache,
 }
 
 impl GitRepo {
@@ -102,6 +106,7 @@ impl GitRepo {
             root: canonical,
             cancel: None,
             stall_timeout: NETWORK_STALL_TIMEOUT,
+            refs: refs::RefsCache::default(),
         })
     }
 

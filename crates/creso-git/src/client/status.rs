@@ -1,4 +1,5 @@
 use super::GitRepo;
+use super::refs::GitDirs;
 use std::path::{Path, PathBuf};
 
 use crate::parser::parse_porcelain_v2_z;
@@ -13,9 +14,16 @@ impl GitRepo {
     pub fn status(&self) -> Result<RepoSummary, GitError> {
         let stdout = self.run_git(&["status", "--porcelain=v2", "--branch", "-z", "-uall"])?;
         let mut summary = parse_porcelain_v2_z(self.root.clone(), &stdout);
-        summary.in_merge = self.rev_exists("MERGE_HEAD");
-        summary.in_rebase =
-            self.git_path_exists("rebase-merge") || self.git_path_exists("rebase-apply");
+        // This runs after every save, so a local repository is checked without starting Git again.
+        if let Some(dirs) = GitDirs::of(&self.root) {
+            let exists = |name: &str| dirs.own.join(name).exists();
+            summary.in_merge = exists("MERGE_HEAD");
+            summary.in_rebase = exists("rebase-merge") || exists("rebase-apply");
+        } else {
+            summary.in_merge = self.rev_exists("MERGE_HEAD");
+            summary.in_rebase =
+                self.git_path_exists("rebase-merge") || self.git_path_exists("rebase-apply");
+        }
         Ok(summary)
     }
 
