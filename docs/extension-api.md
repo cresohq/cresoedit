@@ -7,9 +7,13 @@ A native extension is a ZIP containing `extension.toml` and an executable named 
 ## Which SDK version
 
 <!-- sdk-dependency:start -->
-The SDK is the `creso-extension-api` crate in the CresoEdit repository. Depend on it with a git tag, as the template does: `creso-extension-api = { git = "https://github.com/cresohq/cresoedit", tag = "v4.0.0" }`. You need no checkout of the app. The template pins the newest release, and everything the template uses is in it. Features marked **After v4.0.0** are documented here but are not in that tag yet: to use one, depend on a commit of `main` with `rev = "<sha>"` instead of `tag`, and move back to a tag once a release contains it.
+The SDK is the [`creso-extension-api`](https://crates.io/crates/creso-extension-api) crate on crates.io, with its API on [docs.rs](https://docs.rs/creso-extension-api). Add it with `cargo add creso-extension-api`, or as the template does: `creso-extension-api = "1.0.0"`. You need no checkout of the app. The SDK has its own version, independent of the app; [Compatibility](#compatibility) says how it relates to the protocol versions. Features marked **After v4.0.0** are documented here but are in no SDK version on crates.io yet: to use one, depend on a commit of `main` with `creso-extension-api = { git = "https://github.com/cresohq/cresoedit", rev = "<sha>" }`, and move back to a crates.io version once one contains it. Git dependencies on a CresoEdit release tag keep working.
 
-The packager (`package-addon.py`) comes from a CresoEdit release tag. With a git dependency, take it from the tag you depend on.
+The packager (`package-addon.py`) comes from a CresoEdit release tag. Take it from the release that published your SDK version or a newer one:
+
+| SDK version | CresoEdit release |
+| --- | --- |
+| 1.0.0 | v4.0.0 |
 <!-- sdk-dependency:end -->
 
 The SDK (the `creso-extension-api` crate), its examples and the [template](../crates/creso-extension-api/template) are licensed under `MIT OR Apache-2.0`, unlike CresoEdit itself (GPL-3.0-or-later), so your extension can use any license. The crate [README](../crates/creso-extension-api/README.md) has a minimal extension and the supported Rust version.
@@ -102,7 +106,7 @@ See the [manifest](../crates/creso-extension-api/examples/text_tools/extension.t
 The [template](#build-your-first-extension) is the easiest start. To begin from an empty project instead, run `cargo new my-extension` outside the editor workspace and put this entry under `[dependencies]` in its `Cargo.toml`. It is the same entry the template uses, so you need no checkout of the app. The SDK depends on Serde and serde_json. It has no GUI dependency.
 
 ```toml
-creso-extension-api = { git = "https://github.com/cresohq/cresoedit", tag = "v4.0.0" }
+creso-extension-api = "1.0.0"
 ```
 
 Create `extension.toml` next to `Cargo.toml`.

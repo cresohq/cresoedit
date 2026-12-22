@@ -117,27 +117,5 @@ class DifferencesTest(unittest.TestCase):
         self.assertEqual(len(sdk["differences"](self.files(**{"Cargo.toml": manifest}), self.files())), 1)
 
 
-class SwitchTest(unittest.TestCase):
-    def test_switching_the_real_template_stays_consistent(self):
-        template = sdk["template"]
-        files = template["read_files"]()
-        switched = sdk["switch"](files, "1.0.0")
-        self.assertIn('creso-extension-api = "1.0.0"\n', switched["Cargo.toml"])
-        self.assertNotIn("git =", switched["Cargo.toml"])
-        self.assertNotIn('tag = "', switched["extension-api.md"])
-        self.assertIn("cargo add creso-extension-api", switched["extension-api.md"])
-        tag = sorted(template["referenced_tags"](files)["Cargo.toml"])[0]
-        self.assertIn(f"| 1.0.0 | {tag} |", switched["extension-api.md"])
-        self.assertEqual(switched["release.yml"], files["release.yml"])
-        self.assertEqual(switched["README.md"], files["README.md"])
-        errors = template["consistency_errors"](switched, template["workspace_version"](), "1.0.0")
-        self.assertEqual(errors, [])
-
-    def test_switching_twice_is_refused(self):
-        switched = sdk["switch"](sdk["template"]["read_files"](), "1.0.0")
-        with self.assertRaises(ValueError):
-            sdk["switch"](switched, "1.0.0")
-
-
 if __name__ == "__main__":
     unittest.main()

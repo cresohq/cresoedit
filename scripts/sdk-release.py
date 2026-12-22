@@ -11,8 +11,6 @@ Commands (see docs/releasing.md, "Publish the extension SDK"):
   check-release    Fails when the SDK version is already on crates.io with other sources.
   semver           Runs cargo-semver-checks against the newest version on crates.io; skipped with
                    a message before the first upload.
-  switch-template  Moves the template and docs/extension-api.md from the git tag to the crates.io
-                   version. Run once, after the first upload.
 """
 
 import gzip
@@ -20,7 +18,6 @@ import io
 import json
 import os
 import re
-import runpy
 import subprocess
 import sys
 import tarfile
@@ -44,8 +41,6 @@ GENERATED = {".cargo_vcs_info.json", "Cargo.lock", "Cargo.toml"}
 MANIFEST_TABLES = ("dependencies", "build-dependencies", "dev-dependencies", "features", "target", "lints")
 # Inherited from the workspace, so they change without a change in the crate's own files.
 PACKAGE_KEYS = ("edition", "rust-version")
-
-template = runpy.run_path(str(ROOT / "scripts" / "check-extension-template.py"))
 
 
 # --- check -----------------------------------------------------------------------------------
@@ -220,67 +215,6 @@ def semver():
     return subprocess.run(["cargo", "semver-checks", "--package", NAME], cwd=ROOT).returncode
 
 
-# --- switch-template -------------------------------------------------------------------------
-
-CARGO_DEPENDENCY = re.compile(
-    r'(?:^#[^\n]*\n)*^creso-extension-api\s*=\s*\{\s*git\s*=[^}]*\}\n', re.MULTILINE
-)
-DOCS_BLOCK = re.compile(r"<!-- sdk-dependency:start -->\n.*?<!-- sdk-dependency:end -->", re.DOTALL)
-GIT_DEPENDENCY = re.compile(r'^creso-extension-api\s*=\s*\{\s*git\s*=[^}]*\}$', re.MULTILINE)
-
-
-def docs_paragraph(version, tag):
-    return f"""<!-- sdk-dependency:start -->
-The SDK is the [`creso-extension-api`](https://crates.io/crates/{NAME}) crate on crates.io, with its API on [docs.rs](https://docs.rs/{NAME}). Add it with `cargo add {NAME}`, or as the template does: `{NAME} = "{version}"`. You need no checkout of the app. The SDK has its own version, independent of the app; [Compatibility](#compatibility) says how it relates to the protocol versions. Features marked **After {tag}** are documented here but are in no SDK version on crates.io yet: to use one, depend on a commit of `main` with `{NAME} = {{ git = "https://github.com/cresohq/cresoedit", rev = "<sha>" }}`, and move back to a crates.io version once one contains it. Git dependencies on a CresoEdit release tag keep working.
-
-The packager (`package-addon.py`) comes from a CresoEdit release tag. Take it from the release that published your SDK version or a newer one:
-
-| SDK version | CresoEdit release |
-| --- | --- |
-| {version} | {tag} |
-<!-- sdk-dependency:end -->"""
-
-
-def switch(files, version):
-    """The template files and docs/extension-api.md moved to the crates.io version."""
-    tags = template["referenced_tags"](files).get("Cargo.toml")
-    if not tags or len(tags) != 1:
-        raise ValueError("the template's Cargo.toml has no single git tag: already switched?")
-    (tag,) = tags
-    cargo, count = CARGO_DEPENDENCY.subn(
-        f"# The extension SDK from crates.io; its API is on https://docs.rs/{NAME}.\n"
-        f'{NAME} = "{version}"\n',
-        files["Cargo.toml"],
-    )
-    if count != 1:
-        raise ValueError("cannot find the git dependency in the template's Cargo.toml")
-    docs, count = DOCS_BLOCK.subn(lambda _: docs_paragraph(version, tag), files["extension-api.md"])
-    if count != 1:
-        raise ValueError("cannot find the sdk-dependency block in docs/extension-api.md")
-    docs, count = GIT_DEPENDENCY.subn(f'{NAME} = "{version}"', docs)
-    if count == 0:
-        raise ValueError("cannot find the git dependency example in docs/extension-api.md")
-    return {**files, "Cargo.toml": cargo, "extension-api.md": docs}
-
-
-def switch_template():
-    version = sdk_version()
-    files = template["read_files"]()
-    if version not in (published_versions() or []):
-        print(f"ERROR: {NAME} {version} is not on crates.io yet; upload it first.", file=sys.stderr)
-        return 1
-    switched = switch(files, version)
-    errors = template["consistency_errors"](switched, template["workspace_version"](), version)
-    if errors:
-        print("\n".join(f"ERROR: {error}" for error in errors), file=sys.stderr)
-        return 1
-    template["TEMPLATE"].joinpath("Cargo.toml").write_text(switched["Cargo.toml"])
-    template["DOCS"].write_text(switched["extension-api.md"])
-    print(f"Switched the template and docs/extension-api.md to {NAME} {version} from crates.io.")
-    print("Now run: python3 -I scripts/check-extension-template.py")
-    return 0
-
-
 def main():
     command = sys.argv[1] if len(sys.argv) == 2 else ""
     if command == "check":
@@ -304,8 +238,6 @@ def main():
         return check_release()
     if command == "semver":
         return semver()
-    if command == "switch-template":
-        return switch_template()
     print(__doc__, file=sys.stderr)
     return 2
 

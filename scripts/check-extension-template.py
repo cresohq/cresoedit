@@ -4,7 +4,7 @@
 1. Consistency. The template depends on the SDK in one of two forms:
    - a git tag (before the SDK is on crates.io): the tag in the template's Cargo.toml, the
      release workflow, the template README, and docs/extension-api.md is one and the same;
-   - a crates.io version requirement (after `scripts/sdk-release.py switch-template`): the
+   - a crates.io version requirement: the
      template's Cargo.toml and docs/extension-api.md name the same requirement, and it matches
      the SDK version in this checkout. The packager tag in the release workflow, the template
      README, and docs/extension-api.md is one and the same.

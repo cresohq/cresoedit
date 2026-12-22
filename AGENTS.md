@@ -173,7 +173,7 @@ An authorized stable app release follows [docs/releasing.md](docs/releasing.md) 
 5. Tag and push the release commit.
 6. The tag push starts the **App Release** workflow: it creates the draft and attaches the attested Linux and Windows packages and the signed macOS ZIP (built on `creso-mac`, which also signs the Windows setup program). Wait until it is green.
 7. Publish the draft.
-8. [After publishing](docs/releasing.md#after-publishing): while `creso-extension-api` is not on crates.io yet (`python3 -I scripts/sdk-release.py state` says so), do its first upload and the switch with the maintainer ([one-time setup](docs/releasing.md#publish-the-extension-sdk)); remove this sentence in the same change as the switch. Then the **Published Release** workflow publishes the Sparkle feed, rebuilds the website, updates the README download links and the Homebrew cask, and posts the announcement. Check that it is green; do failed steps by hand. Update the [AUR package](docs/releasing.md#update-the-aur-package) by hand.
+8. [After publishing](docs/releasing.md#after-publishing): the **Published Release** workflow publishes the Sparkle feed, rebuilds the website, updates the README download links and the Homebrew cask, and posts the announcement. Check that it is green; do failed steps by hand. Update the [AUR package](docs/releasing.md#update-the-aur-package) by hand.
 9. [Website](docs/releasing.md#update-the-website): end the report with the blog post and copy recommendation.
 
 ## 7. Autonomous issue work

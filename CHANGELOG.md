@@ -11,6 +11,7 @@ announcement start with these bullets.
 ### Changes
 
 - For extension authors: the release workflow of the extension template now also builds a Windows package.
+- For extension authors: the extension SDK is on crates.io (`cargo add creso-extension-api`), with its API on docs.rs. The extension template uses it from there.
 
 ## 4.0.0
 

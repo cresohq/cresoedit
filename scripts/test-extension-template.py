@@ -38,7 +38,7 @@ class ConsistencyTest(unittest.TestCase):
         self.assertEqual(check.consistency_errors(check.read_files(), check.workspace_version(), check.sdk_version()), [])
 
 
-# After `sdk-release.py switch-template`: a crates.io requirement, the packager still from a tag.
+# A crates.io requirement, the packager still from a tag.
 CRATES_IO = {
     "Cargo.toml": 'creso-extension-api = "1.2.0"',
     "release.yml": "  CRESOEDIT_REF: v3.1.0",
