@@ -4,6 +4,7 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 use creso_core::{DetectedUrl, find_urls};
+use creso_ssh::path as ssh_path;
 use creso_terminal::{CellLayout, TerminalCellPos, TerminalSnapshot};
 
 /// Destination opened when clicking a detected terminal link.
@@ -81,12 +82,15 @@ pub(super) fn link_at_cell(
         .map(|hit| hit.target)
 }
 
-/// Resolves a terminal file link to a file on disk.
+/// Resolves a terminal file link to a file on disk, or on the host of an SSH project.
 #[expect(clippy::disallowed_methods, reason = "runs on the background executor")]
 pub(super) fn resolve_existing_terminal_file(
     raw_path: &str,
     project_root: Option<&Path>,
 ) -> Option<PathBuf> {
+    if let Some(remote) = project_root.and_then(|root| ssh_path::linked(root, raw_path.as_ref())) {
+        return creso_projects::entry_exists(&remote).then_some(remote);
+    }
     let candidate = resolve_terminal_file_path(raw_path, project_root);
     candidate.is_file().then_some(candidate)
 }
