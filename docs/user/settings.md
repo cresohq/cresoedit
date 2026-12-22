@@ -276,7 +276,7 @@ Under **Roles**, choose **Add role** to define a name, a one-line description an
 
 | Key | Default | Meaning |
 |---|---|---|
-| `speech_engine` | `"system"` | **Dictation engine**: `"system"` (macOS dictation with live text) or `"local"` (a Whisper model on your computer). Linux always uses Local Whisper. |
+| `speech_engine` | `"system"` | **Dictation engine**: `"system"` (macOS or Windows dictation with live text) or `"local"` (a Whisper model on your computer). Linux always uses Local Whisper. |
 | `speech_model` | `"base-q5_1"` | Whisper model: `"tiny-q5_1"`, `"base-q5_1"`, `"small-q5_1"`, or `"large-v3-turbo-q5_0"`. Download it under **Whisper models**. |
 | `speech_locale` | none | **Dictation language**, for example `"en-US"` or `"de-DE"`. Not set: the system language. |
 | `speech_vocabulary` | `[]` | **Vocabulary**: names and technical terms Local Whisper should expect, for example `["Tauri", "Hyprland"]`. |

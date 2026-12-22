@@ -2,7 +2,8 @@
 
 use std::fs;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use thiserror::Error;
 
@@ -69,6 +70,31 @@ pub fn model_installed(id: &str) -> bool {
     fs::metadata(model_path(spec)).is_ok_and(|meta| meta.len() == spec.bytes)
 }
 
+/// A partial download nobody wrote to for this long belongs to a CresoEdit that quit meanwhile.
+const STALE_PARTIAL_AGE: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// Deletes partial downloads in `dir` that were last written `min_age` or longer ago. Failures
+/// only cost disk space, so they are ignored.
+fn remove_stale_partials(dir: &Path, min_age: Duration) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        let partial = name.starts_with(".download-") && name.ends_with(".partial");
+        let stale = || {
+            let modified = entry.metadata().and_then(|meta| meta.modified()).ok();
+            modified
+                .and_then(|at| at.elapsed().ok())
+                .is_some_and(|age| age >= min_age)
+        };
+        if partial && stale() {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
+}
+
 /// Downloads `spec` into the app data models directory, verifying size, SHA-256, and GGML magic.
 ///
 /// # Errors
@@ -83,6 +109,7 @@ pub fn download_model(spec: &SpeechModelSpec) -> Result<PathBuf, SpeechError> {
     }
     // Earlier versions left this fixed-name file behind when a download failed.
     let _ = fs::remove_file(dest.with_extension("bin.partial"));
+    remove_stale_partials(&dir, STALE_PARTIAL_AGE);
 
     let url = format!("{HF_BASE}/{}", spec.filename);
     fetch_verified(&fetch::agent(), &url, &dest, &expected)?;
@@ -138,6 +165,22 @@ mod tests {
         }
         let expected = dirs::data_dir().map(|data| data.join("cresoedit").join("speech-models"));
         assert_eq!(Some(super::models_dir()), expected);
+    }
+
+    #[test]
+    fn only_old_partial_downloads_are_deleted() -> std::io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let (partial, model) = (
+            dir.path().join(".download-a.partial"),
+            dir.path().join("a.bin"),
+        );
+        std::fs::write(&partial, "x")?;
+        std::fs::write(&model, "x")?;
+        super::remove_stale_partials(dir.path(), super::STALE_PARTIAL_AGE);
+        assert!(partial.exists(), "a running download is kept");
+        super::remove_stale_partials(dir.path(), std::time::Duration::ZERO);
+        assert!(!partial.exists() && model.exists());
+        Ok(())
     }
 
     #[test]

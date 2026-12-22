@@ -66,18 +66,26 @@ pub fn probe(path: &Path) -> Result<MediaInfo, MediaError> {
         })?;
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
-        return Err(MediaError::Unreadable(reason_line(&stderr)));
+        return Err(MediaError::Unreadable(reason_line(&stderr, path)));
     }
     parse_probe_output(&String::from_utf8_lossy(&output.stdout))
 }
 
-/// The last non-empty line of `ffprobe`'s error output (the actual reason).
-fn reason_line(stderr: &str) -> String {
+/// The last non-empty line of `ffprobe`'s error output (the actual reason), without the
+/// input argument in front of it: the tab already shows which file it is.
+fn reason_line(stderr: &str, path: &Path) -> String {
+    let input = input_arg(path);
+    let input = input.to_string_lossy();
     stderr
         .lines()
         .map(str::trim)
         .rfind(|line| !line.is_empty())
-        .map_or_else(|| String::from("unknown error"), ToOwned::to_owned)
+        .map_or("unknown error", |line| {
+            line.strip_prefix(input.as_ref())
+                .and_then(|rest| rest.strip_prefix(": "))
+                .unwrap_or(line)
+        })
+        .to_owned()
 }
 
 #[derive(Deserialize)]
