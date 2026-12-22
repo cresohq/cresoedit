@@ -63,6 +63,34 @@ fn only_open_dependencies_block() {
     assert!(queue.get(1).is_some_and(super::QueueEntry::is_ready));
 }
 
+/// Every host against no label, one label, and every mix: an issue starts only where all of its
+/// labels name the host.
+#[test]
+fn every_host_starts_only_issues_all_of_whose_platforms_it_is() {
+    for host in Platform::ALL {
+        for mask in 0..1_usize << Platform::ALL.len() {
+            let needs: Vec<Platform> = Platform::ALL
+                .into_iter()
+                .enumerate()
+                .filter(|(bit, _)| mask & (1 << bit) != 0)
+                .map(|(_, platform)| platform)
+                .collect();
+            let labels: Vec<&str> = needs.iter().map(|platform| platform.label()).collect();
+            let queue = build_queue(
+                vec![issue(1, "", &labels, "")],
+                &BTreeSet::new(),
+                Some(host),
+            );
+            let ready = queue.first().is_some_and(super::QueueEntry::is_ready);
+            assert_eq!(
+                ready,
+                needs.iter().all(|platform| *platform == host),
+                "{labels:?} on {host:?}"
+            );
+        }
+    }
+}
+
 #[test]
 fn issue_without_platform_label_runs_anywhere() {
     let plain = issue(1, "", &["agent:ready", "platform:unknown"], "");

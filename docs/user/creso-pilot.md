@@ -24,7 +24,7 @@ Nothing runs while the Pilot is not playing: no polling, no timers.
 
 ## How an issue is worked on
 
-1. **Pick:** open issues with the pickup label; issues labeled `priority` first, then the oldest. An issue that says `Depends on #N` waits until #N is closed. An issue labeled `platform:linux`, `platform:macos`, or `platform:windows` only runs on that system and shows "Needs Linux", "Needs macOS", or "Needs Windows" elsewhere. If labels require multiple systems, the issue stays queued.
+1. **Pick:** open issues with the pickup label; issues labeled `priority` first, then the oldest. An issue that says `Depends on #N` waits until #N is closed. An issue labeled `platform:linux`, `platform:macos`, or `platform:windows` only runs on that system and shows "Needs Linux", "Needs macOS", or "Needs Windows" elsewhere. If labels require multiple systems, the issue stays queued. CresoEdit 3.8.0 and older do not know `platform:windows` and would start such an issue on macOS or Linux, so update or stop them first.
 2. **Prepare:** the issue gets `agent:working`, and the Pilot creates a worktree on a new branch `pilot/<number>-<title>` outside your project folder. Work an earlier run left behind is continued, never overwritten.
 3. **Work:** the first available provider runs in full-auto mode. The workflow prompt tells it to follow the project's rules (`AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING`, `README`), implement the issue with tests, run the checks, review its own diff, commit, and push.
 4. **Finish:** **Open a PR** (default) keeps the agent's pull request, or opens one if the agent pushed without one. **Merge into the base branch** merges once the checks pass, comments on the issue, and closes it; a merge conflict gets the agent one more turn to resolve it.
