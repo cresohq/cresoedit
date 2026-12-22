@@ -1,6 +1,6 @@
 # CresoEdit on Windows
 
-Status: **Preview, not released.** The release workflow builds a portable ZIP and a per-user setup program (see [Releasing](releasing.md#windows-package)), but no release has carried them so far, and the in-app updater stays off on Windows until a release key is pinned. The workspace builds on Windows x64 with the MSVC toolchain and passes `./scripts/check.sh` in Git Bash.
+Status: **Preview, not released.** The release workflow builds a portable ZIP and a per-user setup program (see [Releasing](releasing.md#windows-package)), but no release has carried them so far. The workspace builds on Windows x64 with the MSVC toolchain and passes `./scripts/check.sh` in Git Bash.
 
 Last checked: **2026-12-21** on the `windows-port` branch (milestone issues #546–#562), in a Windows 11 x64 virtual machine without a GPU, microphone, speakers, or second monitor.
 
@@ -17,12 +17,12 @@ Platform code is chosen at compile time. Unix behavior does not change; Linux an
 | Shells | Terminals and tasks start `%COMSPEC%` (`cmd.exe`) unless the shell setting names another one, such as `powershell.exe`. Helper commands run without console windows. | `crates/creso-terminal/src/session.rs` |
 | Git worktrees | Removing a worktree is left to Git. If a file is in use, CresoEdit reports what is left instead of deleting it (macOS and Linux show Git's own error, as before). | `crates/creso-git/src/client/worktrees.rs` |
 | SSH | Windows OpenSSH cannot share one connection, so each operation logs in. The first login asks for host keys, passwords, and passphrases over an owner-only named pipe; later logins reuse the password or passphrase from memory. | `crates/creso-ssh` |
-| Updates | Off until `WINDOWS_RELEASE_KEY` pins the minisign release key. Then a setup install (its `install.json` record) downloads the next `-setup.exe`, checks its checksum and its signature for that exact file name, and hands over to `setup --update --restart`, which waits for the app to exit, rolls back on failure, and restarts it. The portable ZIP only hears of releases. | `crates/creso-update/src/signature.rs`, `crates/creso-update/src/setup.rs`, `crates/creso-setup/src/update.rs` |
+| Updates | `WINDOWS_RELEASE_KEY` pins the minisign release key. A setup install (its `install.json` record) downloads the next `-setup.exe`, checks its checksum and its signature for that exact file name, and hands over to `setup --update --restart`, which waits for the app to exit, rolls back on failure, and restarts it. The portable ZIP only hears of releases. | `crates/creso-update/src/signature.rs`, `crates/creso-update/src/setup.rs`, `crates/creso-setup/src/update.rs` |
 | Checks | `check.sh` compares render counts with `crates/creso-ui/perf-baseline-windows.json`. The `windows` CI job runs `check.sh lint` and `check.sh test` in Git Bash on pull requests. | `scripts/perf-check.sh`, `.github/workflows/ci.yml` |
 
 ## Known limits
 
-- No Authenticode signature: SmartScreen asks before the first start. In-app updates have their own minisign signature check but stay off until the release key is chosen and pinned (#561).
+- No Authenticode signature: SmartScreen asks before the first start. In-app updates have their own minisign signature check with the pinned release key (#561).
 - The verified setup program waits in the user's own `%LOCALAPPDATA%\cresoedit\updates` until the restart; a program running as the same user could swap it in that time. The signature protects the download, not the user's own account.
 - An update waits up to a minute for every `cresoedit.exe` from the install to exit, including the MCP bridge an agent CLI started and SSH askpass helpers. If one keeps running, setup keeps the current version and the next start reports why.
 - When the quit after **Restart and Install** is cancelled (a dialog about unsaved viewer edits), the update installs at the next quit instead.
@@ -47,11 +47,11 @@ Results from the VM. "Not verified" items need real hardware or accounts and sta
 | Setup: install, upgrade, opt-ins, data kept, user files kept, downgrade refused, held file and running program stop it, rollback, uninstall, self-removal | Verified with the real setup program in a sandbox folder (`--sandbox`) | #560 |
 | Setup integration in a sandbox with a debug package (path with a space and non-ASCII letters): the recorded Explorer commands for a folder, a file, and a folder background, and `cresoedit` from the recorded `PATH` entry, each hand their path to the running instance; uninstall refuses while the app runs, then removes the install, the Explorer entries, the `PATH` value, and the Start menu link, and keeps the profile | Verified with a disposable profile | #560 |
 | Setup against the real `HKEY_CURRENT_USER`, Explorer menu entries in the real Explorer | Reading verified; writing not verified (it would change the user profile) | #560 |
-| Updates stay off without a pinned key; the portable ZIP is never offered the setup program | Verified by tests | #561 |
+| No release key means no updates; the portable ZIP is never offered the setup program | Verified by tests | #561 |
 | Signed updates with throwaway keys: valid, other key, flipped byte, swapped file with matching checksum, older signed setup under the new name, edited trusted comment, missing signature (local HTTP server); signing and verifying the real 76 MB setup program | Verified by tests and by hand | #561 |
 | Update hand-over with the real setup program in a sandbox: waits for the running app, upgrades, restarts it, reports the outcome; refuses to install fresh or downgrade; rollback restores and restarts the previous version | Verified by tests | #561 |
 | Click-through in the app (offline rehearsal, debug build installed by the debug setup program into a sandbox, throwaway key, loopback feed): **Download** fetches the checksum, then the signature, then the setup; **Restart and Install** (toast and Settings row) quits, backs up the unsaved tab, and starts setup, which upgrades, restarts the app, and the tab comes back ("Restored 1 unsaved tab"); a read-only sandbox registry makes setup roll back (record and registry unchanged) and the restarted previous version reports why; a running `bin\cresoedit.exe --mcp` makes setup wait a minute, keep the version, and report the helper; a setup with a matching checksum but no valid signature is refused with nothing staged. Nothing outside the sandbox and profile was written | Verified in the GUI | #561 |
-| In-app update against a real signed release | Not verified (no release key, no published Windows release) | #561 |
+| In-app update against a real signed release | Not verified (no published Windows release) | #561 |
 | Saves: CRLF, BOM, read-only, hard links, locks versus denied access, junctions, interrupted saves | Verified by tests | #548 |
 | Local History in the debug app: saves and outside changes recorded, restore keeps BOM, CRLF, the Hidden attribute, and a second hard link | Verified in a disposable debug profile | #548 |
 | Shells: Unicode, quoting, spaces, cancellation, child cleanup | Verified by tests. Ctrl+C in ConPTY passes only from a clean console (test ignored under `cargo test`) | #550 |

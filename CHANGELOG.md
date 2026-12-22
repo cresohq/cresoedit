@@ -10,7 +10,7 @@ announcement start with these bullets.
 
 ### Features
 
-- **Windows support (preview).** CresoEdit now runs natively on Windows x64, with projects, Git and GitHub, terminals, agent chats, Creso Pilot, SSH projects, the Remote Companion, and native extensions. It comes as a per-user setup program that needs no admin rights, or as a portable ZIP. The packages have no Windows publisher certificate, so SmartScreen may ask before the first start, and there are no in-app updates yet.
+- **Windows support (preview).** CresoEdit now runs natively on Windows x64, with projects, Git and GitHub, terminals, agent chats, Creso Pilot, SSH projects, the Remote Companion, and native extensions. It comes as a per-user setup program that needs no admin rights, or as a portable ZIP. The packages have no Windows publisher certificate, so SmartScreen may ask before the first start. Setup installs update themselves from inside the app, and only with a signed update.
 - The extension SDK (`creso-extension-api`), its examples, and the extension template are now licensed under MIT or Apache-2.0, so extensions can use any license, and the SDK has its own version (1.0.0) so it can be published on crates.io with its API on docs.rs.
 - The experimental Windows debug build opens local projects in a native window, and its welcome screen describes it as a Windows editor.
 - On Windows, SSH projects work with keys, ssh-agent, passwords, and key passphrases, and ask before trusting an unknown host key, as on macOS and Linux. Each operation logs in on its own because Windows OpenSSH cannot share one connection, so a password or passphrase that worked is kept in memory for that connection and never saved; one-time codes are asked only at the first login.
