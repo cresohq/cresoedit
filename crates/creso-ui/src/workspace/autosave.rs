@@ -202,8 +202,21 @@ impl CresoWorkspace {
         }
     }
 
+    /// Call after an autosave setting changed: every unsaved tab follows the new settings, also
+    /// one edited while autosave was off (autosave hides its unsaved dot from now on).
     pub(super) fn reschedule_autosaves(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
-        for id in std::mem::take(&mut self.saves.pending).into_keys() {
+        self.saves.pending.clear();
+        if !self.config.autosave {
+            return;
+        }
+        let unsaved: Vec<DocumentId> = self
+            .tabs
+            .documents()
+            .iter()
+            .filter(|doc| doc.is_dirty())
+            .map(Document::id)
+            .collect();
+        for id in unsaved {
             self.schedule_autosave(id, window, cx);
         }
     }
@@ -222,11 +235,9 @@ impl CresoWorkspace {
         }
     }
 
-    pub(crate) fn toggle_autosave(&mut self, cx: &mut Context<'_, Self>) {
+    pub(crate) fn toggle_autosave(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
         self.config.autosave = !self.config.autosave;
-        if !self.config.autosave {
-            self.saves.pending.clear();
-        }
+        self.reschedule_autosaves(window, cx);
         self.persist_config_async(cx);
         self.set_info(if self.config.autosave {
             "Autosave: On"
@@ -239,10 +250,10 @@ impl CresoWorkspace {
     pub(super) fn on_toggle_autosave(
         &mut self,
         _: &ToggleAutosave,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        self.toggle_autosave(cx);
+        self.toggle_autosave(window, cx);
     }
 
     pub(super) fn tab_content(&self, doc: &Document) -> TabContent {

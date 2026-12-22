@@ -17,6 +17,7 @@ announcement start with these bullets.
 - **Use Ours** and **Use Theirs** now also work when one side deleted the file: the file is removed or kept as chosen. Before, Git's error "does not have our version" appeared and the conflict stayed, also for the other selected files.
 - **Continue Merge** no longer leaves Git's "# Conflicts:" list in the message of the merge commit.
 - **Stage Hunk**, **Unstage Hunk**, and **Discard Hunk** work for deleted and new files: staging the hunk of a deleted file stages the deletion instead of an empty file, unstaging the hunk of a new file makes it untracked again, and discarding a deletion brings the file back instead of failing.
+- Turning **Autosave** on saves the edits you made before. Their unsaved dot disappeared, but the file on disk stayed old until the next edit.
 
 ## 4.0.0
 

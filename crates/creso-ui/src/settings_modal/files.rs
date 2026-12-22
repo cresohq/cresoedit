@@ -25,9 +25,15 @@ impl CresoWorkspace {
             self.render_setting_row(
                 label,
                 "Save changes to existing files and extension documents automatically",
-                Self::render_switch("settings-autosave", label, enabled, cx, |this, _, cx| {
-                    this.toggle_autosave(cx);
-                }),
+                Self::render_switch(
+                    "settings-autosave",
+                    label,
+                    enabled,
+                    cx,
+                    |this, window, cx| {
+                        this.toggle_autosave(window, cx);
+                    },
+                ),
                 cx,
             )
         });
