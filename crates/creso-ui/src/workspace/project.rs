@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use creso_core::{Document, DocumentId, SplitTree};
+use creso_core::{Document, SplitTree};
 use creso_projects::{
     ChangedPaths, DEFAULT_MAX_INDEX_ENTRIES, ExplorerEntry, ExplorerTree, ProjectError,
     ProjectSearchSession, ProjectSession, ProjectWatcher, read_explorer_directory,
@@ -13,9 +13,8 @@ use creso_projects::{
 use gpui_kit::{App, Context, UniformListScrollHandle, Window};
 use tracing::{error, warn};
 
+pub(crate) mod disk_reload;
 mod reload_filter;
-
-use reload_filter::filter_open_documents_for_reload;
 
 use super::session::RestoredTabs;
 use super::{CresoWorkspace, TabBarUiState, explorer::ExplorerState};
@@ -475,91 +474,6 @@ impl CresoWorkspace {
         }));
     }
 
-    pub(super) fn reload_open_documents_from_disk(
-        &self,
-        changed_paths: &ChangedPaths,
-        project_dirty: bool,
-        external_dirty: bool,
-        window: &Window,
-        cx: &Context<'_, Self>,
-    ) {
-        if self.git_repo_is_busy(cx) {
-            return;
-        }
-        let open_files: Vec<(DocumentId, PathBuf)> = self
-            .tabs
-            .documents()
-            .iter()
-            .filter_map(|doc| doc.path().map(|path| (doc.id(), path.to_path_buf())))
-            .collect();
-        let project_root = self.explorer.root_path();
-        let open_files = filter_open_documents_for_reload(
-            open_files,
-            project_root,
-            changed_paths,
-            project_dirty,
-            external_dirty,
-        );
-        if open_files.is_empty() {
-            return;
-        }
-        // A reload keeps the encoding each tab was read in unless the bytes clearly changed it,
-        // and a viewer tab stays one.
-        let open_files: Vec<_> = open_files
-            .into_iter()
-            .filter_map(|(id, path)| Some((id, path, self.tabs.document(id)?.reload_spec())))
-            .collect();
-
-        let epoch = self.git.worktree.reload_epoch;
-        let recent_saves = self.explorer.recent_save_stamps.clone();
-        cx.spawn_in(window, async move |this, cx| {
-            let reloaded = cx
-                .background_executor()
-                .spawn(
-                    #[expect(
-                        clippy::disallowed_methods,
-                        reason = "runs on the background executor"
-                    )]
-                    async move {
-                        open_files
-                            .into_iter()
-                            .filter_map(|(id, path, spec)| {
-                                if let Some(&saved_stamp) = recent_saves.get(&path)
-                                    && let Ok(meta) = std::fs::metadata(&path)
-                                    && let Ok(modified) = meta.modified()
-                                    && (meta.len(), modified) == saved_stamp
-                                {
-                                    return None;
-                                }
-                                let loaded = Document::reload(id, path.clone(), spec);
-                                Some((id, path, loaded))
-                            })
-                            .collect::<Vec<_>>()
-                    },
-                )
-                .await;
-
-            if reloaded.is_empty() {
-                return;
-            }
-            let _ = this.update_in(cx, |ws, window, cx| {
-                if !super::git_worktree::accept_open_doc_reload(
-                    epoch,
-                    ws.git.worktree.reload_epoch,
-                    ws.git_repo_is_busy(cx),
-                ) {
-                    return;
-                }
-                for (id, path, loaded) in reloaded {
-                    ws.reload_worktree_document(id, &path, loaded, window, cx);
-                }
-                ws.update_window_title(window, cx);
-                cx.notify();
-            });
-        })
-        .detach();
-    }
-
     fn install_project_watcher(
         &mut self,
         watcher: Result<ProjectWatcher, ProjectError>,
@@ -624,7 +538,8 @@ impl CresoWorkspace {
                     let needs_git_rediscovery = ws.git.discover_epoch == 0
                         && changes.needs_git_rediscovery(ws.git.repo.is_some());
                     if docs_dirty {
-                        ws.reload_open_documents_from_disk(
+                        disk_reload::reload_open_documents(
+                            ws,
                             &changed_paths,
                             dirty,
                             external_dirty,

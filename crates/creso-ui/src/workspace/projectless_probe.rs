@@ -17,6 +17,7 @@ use gpui_kit::{Context, Window};
 
 use super::CresoWorkspace;
 use super::project::WATCHER_POLL_INTERVAL;
+use super::project::disk_reload::reload_open_documents;
 
 /// Whether a window needs the projectless poll started: no project, no poll running yet, and at
 /// least one tab with a file on disk (checked last: it walks the tabs).
@@ -69,7 +70,7 @@ pub(super) fn ensure_started(
                         return false;
                     }
                     let changed = ChangedPaths::from_paths(pending.iter().cloned());
-                    ws.reload_open_documents_from_disk(&changed, false, false, window, cx);
+                    reload_open_documents(ws, &changed, false, false, window, cx);
                     true
                 });
                 match consumed {
@@ -90,9 +91,27 @@ pub(super) fn ensure_started(
 #[cfg(test)]
 pub(crate) mod hooks {
     use creso_core::DocumentId;
+    use creso_projects::ChangedPaths;
     use gpui_kit::{Context, Window};
 
     use crate::workspace::CresoWorkspace;
+    use crate::workspace::project::disk_reload::{self, DiskVersion};
+
+    /// Reads every open file the way a reload does, without showing the result yet.
+    pub(crate) fn read_open_files(ws: &CresoWorkspace) -> Vec<DiskVersion> {
+        let every_file = ChangedPaths::from_paths(ws.open_file_paths());
+        let tabs = disk_reload::changed_tabs(ws, &every_file, false, false);
+        disk_reload::read_changed(tabs, &ws.explorer.recent_save_stamps)
+    }
+
+    pub(crate) fn show_disk_versions(
+        ws: &mut CresoWorkspace,
+        versions: Vec<DiskVersion>,
+        window: &mut Window,
+        cx: &mut Context<'_, CresoWorkspace>,
+    ) {
+        disk_reload::show_disk_versions(ws, versions, window, cx);
+    }
 
     pub(crate) fn close_prompt(ws: &CresoWorkspace) -> Option<DocumentId> {
         ws.modal.pending_close
