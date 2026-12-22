@@ -12,6 +12,7 @@ use tracing::warn;
 
 use super::AgentRegistry;
 use super::chat_start::ChatStart;
+use super::persistence::workspace_dir_exists;
 use super::runtime::normalize_workspace_path;
 use crate::account_usage::AccountUsageStore;
 use crate::host::AgentHost;
@@ -356,17 +357,11 @@ impl AgentRegistry {
         cx.spawn(async move |cx| {
             let (dir_exists, overview) = cx
                 .background_executor()
-                .spawn(
-                    #[expect(
-                        clippy::disallowed_methods,
-                        reason = "runs on the background executor"
-                    )]
-                    async move {
-                        let exists = probe_path.is_dir();
-                        let overview = exists.then(|| probe_git_overview(&probe_path)).flatten();
-                        (exists, overview)
-                    },
-                )
+                .spawn(async move {
+                    let exists = workspace_dir_exists(&probe_path);
+                    let overview = exists.then(|| probe_git_overview(&probe_path)).flatten();
+                    (exists, overview)
+                })
                 .await;
 
             cx.update(|cx| {
