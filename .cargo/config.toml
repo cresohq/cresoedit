@@ -22,3 +22,5 @@ GGML_AVX512_VBMI = "OFF"
 GGML_AVX512_VNNI = "OFF"
 GGML_AVX512_BF16 = "OFF"
 GGML_AVX_VNNI = "OFF"
+# Optimization flags for whisper.cpp on Windows; does nothing with other compilers.
+CMAKE_PROJECT_INCLUDE = { value = "scripts/cmake/whisper-msvc-release.cmake", relative = true }
