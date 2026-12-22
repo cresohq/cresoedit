@@ -103,7 +103,7 @@ pub const DEFAULT_DARK: BuiltinThemeMeta = BuiltinThemeMeta {
         0x00c1_62de,
         0x0042_b3c2,
         0x00d7_dae0,
-        0x004f_5666,
+        0x008c_94a6,
         0x00ff_616e,
         0x00a5_e075,
         0x00f0_a45d,
@@ -160,7 +160,7 @@ pub const BUILTIN_THEMES: &[BuiltinThemeMeta] = &[
             0x00c0_84fc,
             0x0022_d3ee,
             0x00cf_d8e8,
-            0x0052_5e78,
+            0x006b_7a9a,
             0x00fc_a5a5,
             0x006e_e7b7,
             0x00fd_e68a,
@@ -186,7 +186,7 @@ pub const BUILTIN_THEMES: &[BuiltinThemeMeta] = &[
             0x00ff_6ac1,
             0x0038_e8ff,
             0x00e3_d7fa,
-            0x005a_4975,
+            0x0085_70a6,
             0x00ff_859d,
             0x0086_efac,
             0x00fe_f08a,
@@ -212,7 +212,7 @@ pub const BUILTIN_THEMES: &[BuiltinThemeMeta] = &[
             0x00c9_92c9,
             0x007e_c4b6,
             0x00df_d2c3,
-            0x0069_5b50,
+            0x008d_7b6c,
             0x00ed_8b85,
             0x00a8_cf93,
             0x00f0_ca86,
@@ -238,7 +238,7 @@ pub const BUILTIN_THEMES: &[BuiltinThemeMeta] = &[
             0x00c7_92ea,
             0x005e_ead4,
             0x00cd_e0d7,
-            0x004c_665d,
+            0x0064_867a,
             0x00f5_9298,
             0x006e_e7b7,
             0x00f0_d39a,
@@ -264,7 +264,7 @@ pub const BUILTIN_THEMES: &[BuiltinThemeMeta] = &[
             0x00c7_a8e8,
             0x007f_d4c9,
             0x00d5_dee9,
-            0x0056_647a,
+            0x007a_89a1,
             0x00f5_9ca2,
             0x00a2_e3c2,
             0x00f4_dfaa,
@@ -290,7 +290,7 @@ pub const BUILTIN_THEMES: &[BuiltinThemeMeta] = &[
             0x00f2_9cb8,
             0x009e_d8e8,
             0x00e1_d5e8,
-            0x0065_5675,
+            0x0089_779b,
             0x00f7_9da9,
             0x00b2_e8ce,
             0x00f8_e0be,
@@ -316,7 +316,7 @@ pub const BUILTIN_THEMES: &[BuiltinThemeMeta] = &[
             0x00c9_9ce6,
             0x007e_c9c9,
             0x00d4_d4d4,
-            0x0057_5757,
+            0x007f_7f7f,
             0x00f5_8e8e,
             0x009c_d9ac,
             0x00f2_cd7c,
@@ -342,7 +342,7 @@ pub const BUILTIN_THEMES: &[BuiltinThemeMeta] = &[
             0x00c4_b5fd,
             0x004f_d1c5,
             0x00cd_ddf0,
-            0x0043_5f80,
+            0x0065_81a3,
             0x00ff_a29b,
             0x006e_e7b7,
             0x00f9_d078,
@@ -592,6 +592,32 @@ pub const BUILTIN_THEMES: &[BuiltinThemeMeta] = &[
 mod tests {
     use super::{BUILTIN_THEMES, Rgb24, ThemeAppearance, ThemeCategory};
     use std::collections::BTreeSet;
+
+    fn luminance(rgb: u32) -> f64 {
+        let channel = |shift: u32| {
+            let value = f64::from((rgb >> shift) & 0xff) / 255.0;
+            if value <= 0.03928 {
+                value / 12.92
+            } else {
+                ((value + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.0722f64.mul_add(
+            channel(0),
+            0.2126f64.mul_add(channel(16), 0.7152 * channel(8)),
+        )
+    }
+
+    /// PowerShell and many command-line tools print text in "bright black".
+    #[test]
+    fn terminal_gray_is_readable_in_every_builtin() {
+        for meta in BUILTIN_THEMES {
+            let background = luminance(meta.preview_swatches[0]);
+            let gray = luminance(meta.ansi.0[8]);
+            let contrast = (background.max(gray) + 0.05) / (background.min(gray) + 0.05);
+            assert!(contrast >= 4.5, "{}: {contrast:.2}", meta.id);
+        }
+    }
 
     #[test]
     fn appearance_selects_a_builtin_of_the_same_mode() -> Result<(), serde_json::Error> {
