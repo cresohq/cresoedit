@@ -122,7 +122,8 @@ fn continued_merge_keeps_message_lines_that_start_like_comments() -> Result<(), 
 
 #[test]
 fn stages_are_read_for_exactly_one_path() {
-    let listed = b"100644 aa 1\tdir/a.txt\x00100644 bb 3\tdir/a.txt\x00100644 cc 2\tdir/a.txt/b\x00";
+    let listed =
+        b"100644 aa 1\tdir/a.txt\x00100644 bb 3\tdir/a.txt\x00100644 cc 2\tdir/a.txt/b\x00";
     assert_eq!(unmerged_stages(listed, "dir/a.txt"), [b"1", b"3"]);
     let none: [&[u8]; 0] = [];
     assert_eq!(unmerged_stages(listed, "dir"), none);

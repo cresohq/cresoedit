@@ -441,3 +441,74 @@ fn unstage_files_in_unborn_repo_falls_back_to_rm_cached() -> Result<(), Box<dyn 
     }
     Ok(())
 }
+
+/// Applies the only hunk of `path` the way the diff view does and returns the status letters of
+/// `git status --porcelain` for it.
+fn apply_only_hunk(
+    repo: &GitRepo,
+    path: &str,
+    mode: HunkApplyMode,
+) -> Result<String, Box<dyn Error>> {
+    let staged = mode == HunkApplyMode::Unstage;
+    let diff = repo.diff_file_with(path, staged, false, lossy)?;
+    let hunks = GitRepo::parse_diff_hunks(&diff);
+    let [hunk] = hunks.as_slice() else {
+        return Err(format!("expected one hunk, got {}", hunks.len()).into());
+    };
+    repo.apply_hunk_encoded(path, hunk, mode, |body| Ok(body.as_bytes().to_vec()))?;
+    let status = lossy(&git(repo.root(), &["status", "--porcelain", "--", path])?);
+    Ok(status.get(..2).unwrap_or_default().to_owned())
+}
+
+#[test]
+fn the_hunk_of_a_deleted_or_new_file_applies_to_the_file() -> Result<(), Box<dyn Error>> {
+    let temp = tempdir()?;
+    let root = temp.path();
+    git(root, &["init", "-b", "main"])?;
+    let repo = GitRepo::discover(root)?;
+    repo.set_local_identity("Creso Test", "test@cresoedit.dev")?;
+    let kept = root.join("kept.txt");
+    fs::write(&kept, "one\ntwo\n")?;
+    fs::write(root.join("empty.txt"), "")?;
+    repo.stage_all()?;
+    commit(&repo, "base")?;
+
+    // Deleted: discarding brings the file back, staging stages the deletion.
+    fs::remove_file(&kept)?;
+    assert_eq!(
+        apply_only_hunk(&repo, "kept.txt", HunkApplyMode::Discard)?,
+        ""
+    );
+    assert_eq!(lossy(&fs::read(&kept)?).lines().count(), 2);
+    fs::remove_file(&kept)?;
+    assert_eq!(
+        apply_only_hunk(&repo, "kept.txt", HunkApplyMode::Stage)?,
+        "D "
+    );
+    assert_eq!(
+        apply_only_hunk(&repo, "kept.txt", HunkApplyMode::Unstage)?,
+        " D"
+    );
+
+    // New: unstaging leaves the file untracked, not staged as an empty file.
+    fs::write(root.join("new.txt"), "new\n")?;
+    repo.stage_file("new.txt")?;
+    assert_eq!(
+        apply_only_hunk(&repo, "new.txt", HunkApplyMode::Unstage)?,
+        "??"
+    );
+
+    // Emptied and filled files keep existing.
+    fs::write(&kept, "")?;
+    assert_eq!(
+        apply_only_hunk(&repo, "kept.txt", HunkApplyMode::Stage)?,
+        "M "
+    );
+    fs::write(root.join("empty.txt"), "text\n")?;
+    repo.stage_file("empty.txt")?;
+    assert_eq!(
+        apply_only_hunk(&repo, "empty.txt", HunkApplyMode::Unstage)?,
+        " M"
+    );
+    Ok(())
+}

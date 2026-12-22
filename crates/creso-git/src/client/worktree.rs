@@ -401,6 +401,9 @@ impl GitRepo {
     /// lines back into the file's encoding (the hunk was decoded from it for display). Headers stay
     /// UTF-8.
     ///
+    /// The one hunk of a created or deleted file applies to the file itself: its lines alone would
+    /// leave an empty file behind.
+    ///
     /// # Errors
     ///
     /// Returns [`GitError`] if the hunk is empty, `encode_body` fails, or `git apply` rejects the
@@ -413,6 +416,13 @@ impl GitRepo {
         encode_body: impl FnOnce(&str) -> std::io::Result<Vec<u8>>,
     ) -> Result<(), GitError> {
         ensure_hunk_body(hunk)?;
+        if self.hunk_is_whole_file(rel_path, hunk, mode)? {
+            return match mode {
+                HunkApplyMode::Stage => self.stage_file(rel_path),
+                HunkApplyMode::Unstage => self.unstage_file(rel_path),
+                HunkApplyMode::Discard => self.discard_file(rel_path, false),
+            };
+        }
         let mut patch = single_hunk_patch_header(rel_path, hunk).into_bytes();
         patch.extend(encode_body(hunk.body.trim_end_matches('\n'))?);
         patch.push(b'\n');
@@ -423,6 +433,27 @@ impl GitRepo {
         };
         self.run_git_stdin(args, &patch)?;
         Ok(())
+    }
+
+    /// Whether `hunk` deletes the file, or unstages a file `HEAD` does not have. A hunk that
+    /// empties a file, or fills an empty one, looks the same but is an ordinary edit.
+    fn hunk_is_whole_file(
+        &self,
+        rel_path: &str,
+        hunk: &DiffHunk,
+        mode: HunkApplyMode,
+    ) -> Result<bool, GitError> {
+        let removes_every_line = hunk.new_count == 0 && hunk.new_start == 0;
+        let adds_every_line = hunk.old_count == 0 && hunk.old_start == 0;
+        match mode {
+            HunkApplyMode::Stage | HunkApplyMode::Discard => Ok(removes_every_line
+                && !self
+                    .run_git(&["ls-files", "--deleted", "--", &literal_pathspec(rel_path)])?
+                    .is_empty()),
+            HunkApplyMode::Unstage => Ok(removes_every_line
+                && self.show_blob_bytes(&format!(":{rel_path}"))?.is_none()
+                || adds_every_line && self.head_file_bytes(rel_path)?.is_none()),
+        }
     }
 }
 
