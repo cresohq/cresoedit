@@ -1,8 +1,44 @@
 //! Exercise the real editor, timer and asynchronous save with the test executor's clock.
-use super::{Harness, OpenFile};
-use creso_core::AutosaveTiming;
-use gpui_kit::TestAppContext;
+#![expect(
+    clippy::panic,
+    reason = "test scenario: a broken fixture must fail the scenario"
+)]
+
+use std::path::{Path, PathBuf};
 use std::time::Duration;
+
+use creso_core::{AutosaveTiming, DocumentId};
+use gpui_kit::TestAppContext;
+
+use super::{Harness, OpenFile};
+
+#[expect(clippy::disallowed_methods, reason = "test: reads the file back")]
+fn read_disk(path: &Path) -> String {
+    std::fs::read_to_string(path).unwrap_or_default()
+}
+
+fn focused_tab(harness: &Harness, cx: &TestAppContext) -> (DocumentId, PathBuf) {
+    harness
+        .read_workspace(cx, |ws, _| {
+            let id = ws.active_focused_doc_id()?;
+            Some((id, ws.tabs.document(id)?.path()?.to_path_buf()))
+        })
+        .unwrap_or_else(|| panic!("the window has no focused file tab"))
+}
+
+fn shows_unsaved_dot(harness: &Harness, id: DocumentId, cx: &TestAppContext) -> bool {
+    harness.read_workspace(cx, |ws, _| {
+        ws.tabs
+            .document(id)
+            .is_some_and(|doc| ws.show_dirty_indicator(doc))
+    })
+}
+
+fn type_text(harness: &Harness, cx: &mut TestAppContext, text: &str) {
+    harness.focus_editor(cx);
+    cx.simulate_input(harness.window, text);
+    cx.run_until_parked();
+}
 
 #[gpui_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
@@ -38,8 +74,28 @@ fn delayed_autosave_waits_for_the_last_edit(cx: &mut TestAppContext) {
     assert_eq!(dirty(cx), Some((false, false)));
     cx.simulate_input(harness.window, "c");
     cx.run_until_parked();
-    harness.update_workspace(cx, |ws, _, cx| ws.toggle_autosave(cx));
+    harness.update_workspace(cx, |ws, window, cx| ws.toggle_autosave(window, cx));
     pause(cx);
     pause(cx);
     assert_eq!(dirty(cx), Some((true, true)));
+}
+
+/// Turning autosave on hides the unsaved dots, so the edits made before must be saved too.
+#[gpui_kit::test]
+#[ignore = "run through scripts/perf-check.sh"]
+fn turning_autosave_on_saves_earlier_edits(cx: &mut TestAppContext) {
+    let harness = Harness::boot_with(
+        "turning_autosave_on",
+        OpenFile::Main,
+        |config| config.autosave = false,
+        cx,
+    );
+    let (id, path) = focused_tab(&harness, cx);
+    type_text(&harness, cx, "typed ");
+    assert!(shows_unsaved_dot(&harness, id, cx));
+    assert!(!read_disk(&path).contains("typed "));
+
+    harness.update_workspace(cx, |ws, window, cx| ws.toggle_autosave(window, cx));
+    assert!(!shows_unsaved_dot(&harness, id, cx));
+    assert!(read_disk(&path).contains("typed "));
 }
