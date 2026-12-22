@@ -28,7 +28,9 @@ sudo pacman -S --needed base-devel rustup clang cmake pkgconf alsa-lib wayland l
   libxkbcommon-x11 libxcb fontconfig freetype2 vulkan-icd-loader vulkan-headers
 ```
 
-Then, on either system:
+**Windows 11 (x64):** install [Visual Studio Build Tools 2022](https://visualstudio.microsoft.com/downloads/) with the **Desktop development with C++** workload, `rustup`, CMake, LLVM (for `libclang`), and Git for Windows. The scripts in `scripts/` run in Git Bash and also need Python 3 and Node 22. Keep the line endings of the repository, or shell scripts and byte-exact tests fail: clone with `git clone -c core.autocrlf=false …`. See [CresoEdit on Windows](docs/windows-port.md) for what differs there.
+
+Then, on every system:
 
 ```bash
 git clone https://github.com/cresohq/cresoedit.git
