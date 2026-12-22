@@ -24,10 +24,13 @@ use gpui_kit::component::{
     tooltip::Tooltip,
 };
 use gpui_kit::{
-    Anchor, App, Bounds, Div, Entity, EntityId, Image, InteractiveElement, IntoElement, ObjectFit,
-    ParentElement, Pixels, SharedString, Stateful, StatefulInteractiveElement, Styled, StyledImage,
-    TextRun, WeakEntity, Window, black, canvas, div, img, px, relative, rems,
+    Anchor, AnyElement, App, Bounds, Div, Entity, EntityId, Image, InteractiveElement, IntoElement,
+    ObjectFit, ParentElement, Pixels, SharedString, Stateful, StatefulInteractiveElement, Styled,
+    StyledImage, TextRun, WeakEntity, Window, black, canvas, div, img, px, relative, rems,
 };
+
+/// Height of the header row.
+const HEADER_HEIGHT: f32 = 36.0;
 
 /// A diff revision, used to reject a stale menu action after a live refresh.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -134,8 +137,6 @@ fn render_diff_header(
     cx: &App,
 ) -> Div {
     let theme = cx.theme();
-    let header_surface = theme.sidebar;
-    let border_color = theme.border;
     let heading_text = theme.foreground;
     let muted_text = theme.muted_foreground;
 
@@ -194,12 +195,10 @@ fn render_diff_header(
         .flex()
         .flex_row()
         .items_center()
-        .flex_shrink_0()
-        .h(px(36.0))
+        .flex_1()
+        .min_w(px(0.0))
+        .h_full()
         .px_3()
-        .bg(header_surface)
-        .border_b_1()
-        .border_color(border_color)
         .child(render_diff_title(diff, scope, heading_text, muted_text))
         .child(buttons)
         .child(close)
@@ -264,14 +263,26 @@ fn render_diff_title(
         )
 }
 
+/// `leading` fills the start of the header row when something else covers that corner, such as
+/// the window buttons on macOS.
 pub fn render_diff_pane(
     diff: &ActiveDiffView,
     header_measure: &Rc<RefCell<DiffHeaderMeasure>>,
+    leading: Option<AnyElement>,
     host: &(impl Fn(DiffPaneAction, &mut Window, &mut App) + Clone + 'static),
     cx: &App,
 ) -> Div {
     let muted_text = cx.theme().muted_foreground;
-    let header = render_diff_header(diff, header_measure, host, cx);
+    let header = div()
+        .flex()
+        .flex_row()
+        .flex_shrink_0()
+        .h(px(HEADER_HEIGHT))
+        .bg(cx.theme().sidebar)
+        .border_b_1()
+        .border_color(cx.theme().border)
+        .children(leading)
+        .child(render_diff_header(diff, header_measure, host, cx));
     let body = match (&diff.image, &diff.state) {
         (Some(image), _) => render_image_diff_body(image, cx),
         (None, Some(state)) => div().flex_1().min_h(px(0.0)).size_full().child(

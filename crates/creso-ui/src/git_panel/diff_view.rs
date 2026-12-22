@@ -3,10 +3,11 @@
 use std::{cell::RefCell, rc::Rc};
 
 use gpui_kit::component::diff::DiffLineRange;
-use gpui_kit::{App, Context, Div, Window};
+use gpui_kit::{App, Context, Div, IntoElement as _, Window};
 
 use super::ActiveDiffView;
 use super::diff_header::{DiffHeaderAction, DiffHeaderMeasure};
+use crate::window_chrome::traffic_light_drag_spacer;
 use crate::workspace::CresoWorkspace;
 use creso_ui_git::git_panel::diff_view::{self, DiffPaneAction, DiffVersion};
 
@@ -14,6 +15,7 @@ impl CresoWorkspace {
     pub(crate) fn render_diff_pane(
         diff: &ActiveDiffView,
         header_measure: &Rc<RefCell<DiffHeaderMeasure>>,
+        reserve_traffic_lights: bool,
         cx: &Context<'_, Self>,
     ) -> Div {
         let workspace = cx.weak_entity();
@@ -49,7 +51,9 @@ impl CresoWorkspace {
                 }
             });
         };
-        diff_view::render_diff_pane(diff, header_measure, &host, cx)
+        let leading =
+            reserve_traffic_lights.then(|| traffic_light_drag_spacer().into_any_element());
+        diff_view::render_diff_pane(diff, header_measure, leading, &host, cx)
     }
 
     /// Runs a header action on the diff that is open.

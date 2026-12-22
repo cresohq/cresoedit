@@ -4,11 +4,13 @@
 //! These count no renders; they reuse the headless workspace of the render-count scenarios to
 //! measure the real header layout.
 
+use creso_core::SidebarPosition;
 use gpui_kit::component::diff::{DiffFile, DiffState};
 use gpui_kit::{AppContext as _, Bounds, Pixels, TestAppContext, VisualTestContext, px, size};
 
 use super::super::fixture::{Harness, OpenFile};
 use crate::git_panel::ActiveDiffView;
+use crate::window_chrome::{TRAFFIC_LIGHT_INSET, has_traffic_lights};
 
 /// Slack for sub-pixel layout rounding when comparing edges.
 const EPSILON: f32 = 0.5;
@@ -46,6 +48,9 @@ fn diff_header_keeps_its_buttons_reachable(cx: &TestAppContext) {
         let files = DiffFile::parse(PATCH).unwrap_or_default();
         let state = cx.new(|cx| DiffState::new(files, cx));
         workspace.agent_fullscreen_open = false;
+        // Nothing but the diff is at the left edge, where macOS draws the window buttons.
+        workspace.config.agent_dock_visible = false;
+        workspace.config.sidebar_position = SidebarPosition::Right;
         workspace.git.active_diff = Some(ActiveDiffView {
             repo_root: std::path::PathBuf::from("/tmp"),
             rel_path: PATH.to_owned(),
@@ -75,6 +80,10 @@ fn diff_header_keeps_its_buttons_reachable(cx: &TestAppContext) {
         let header = window_cx.debug_bounds("diff-header");
         assert!(header.is_some(), "no diff header at window width {width}");
         let header = header.unwrap_or_default();
+        assert!(
+            !has_traffic_lights() || f32::from(header.left()) >= TRAFFIC_LIGHT_INSET - EPSILON,
+            "the title is under the window buttons ({header:?})"
+        );
         let close = window_cx.debug_bounds("diff-close-btn");
         let more = window_cx.debug_bounds("diff-header-more");
         let inline: Vec<Bounds<Pixels>> = ACTIONS
