@@ -12,6 +12,7 @@ use globset::GlobSet;
 use ignore::{WalkBuilder, WalkState};
 
 use crate::skip::is_always_skipped_entry_name;
+use crate::walk_threads::walk_threads;
 
 mod filters;
 mod pattern;
@@ -156,7 +157,7 @@ fn search_text(
         .git_global(run.respect_gitignore)
         .git_exclude(run.respect_gitignore)
         .max_filesize(Some(MAX_SEARCH_FILE_BYTES))
-        .threads(0)
+        .threads(walk_threads())
         .filter_entry(move |entry| {
             !is_always_skipped_entry_name(entry.file_name())
                 && (exclude_for_filter.is_empty()

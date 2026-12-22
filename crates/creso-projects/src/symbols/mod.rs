@@ -23,6 +23,7 @@ use ignore::{WalkBuilder, WalkState};
 
 use crate::skip::is_always_skipped_entry_name;
 use crate::tree::relative_display_path;
+use crate::walk_threads::walk_threads;
 use composer::ComposerAutoload;
 
 pub use completion::{MAX_SYMBOL_COMPLETION_NAMES, MAX_SYMBOL_COMPLETION_SCAN, SymbolCompletion};
@@ -346,6 +347,7 @@ fn scan_symbol_files(
         .git_ignore(!include_ignored)
         .git_global(!include_ignored)
         .git_exclude(!include_ignored)
+        .threads(walk_threads())
         .filter_entry(move |entry| {
             if entry.depth() == 0 {
                 return true;
