@@ -15,13 +15,13 @@ use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
 use gpui_kit::component::{ActiveTheme, Sizable};
 use gpui_kit::{
-    App, AppContext as _, Context, Div, Entity, IntoElement, ParentElement, Styled, Subscription,
-    Window, div,
+    App, AppContext as _, Context, Div, Entity, InteractiveElement as _, IntoElement,
+    ParentElement, Styled, Subscription, Window, div,
 };
 
+use super::settings_editor::{PilotSettingsEditor, SettingsForm};
 use super::user_templates::PilotTemplates;
-use super::view::PilotView;
-use super::view_settings::SettingsForm;
+use creso_ui_shared::actions::DismissModal;
 use creso_ui_shared::view_helpers::muted;
 
 /// Shown in the select when the variables do not come from a template.
@@ -141,7 +141,7 @@ pub(super) fn unlink_deleted(settings: &mut PilotSettings, id: &str) {
     }
 }
 
-impl PilotView {
+impl PilotSettingsEditor {
     /// Template select row control, with the buttons for the current state below it.
     pub(super) fn render_template_control(form: &SettingsForm, cx: &Context<'_, Self>) -> Div {
         let state = &form.template;
@@ -276,6 +276,11 @@ impl PilotView {
             "Rename"
         };
         div()
+            // The app binds `escape` to `DismissModal`, which would close Settings.
+            .capture_action(cx.listener(|view, _: &DismissModal, _, cx| {
+                cx.stop_propagation();
+                view.cancel_name_edit(cx);
+            }))
             .flex()
             .flex_row()
             .items_center()
@@ -286,15 +291,7 @@ impl PilotView {
                     .xsmall()
                     .ghost()
                     .label("Cancel")
-                    .on_click(cx.listener(|view, _, _, cx| {
-                        view.edit_draft(
-                            |f| {
-                                f.template.name_input = None;
-                                f.template.error = None;
-                            },
-                            cx,
-                        );
-                    })),
+                    .on_click(cx.listener(|view, _, _, cx| view.cancel_name_edit(cx))),
             )
             .child(
                 Button::new("pilot-template-name-ok")
@@ -303,6 +300,16 @@ impl PilotView {
                     .label(confirm)
                     .on_click(cx.listener(|view, _, _, cx| view.confirm_name_edit(cx))),
             )
+    }
+
+    fn cancel_name_edit(&mut self, cx: &mut Context<'_, Self>) {
+        self.edit_draft(
+            |f| {
+                f.template.name_input = None;
+                f.template.error = None;
+            },
+            cx,
+        );
     }
 
     fn delete_confirm_row(id: String, cx: &Context<'_, Self>) -> Div {

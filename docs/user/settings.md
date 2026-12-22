@@ -1,6 +1,6 @@
 # Settings
 
-Open Settings with `⌘,` (`Ctrl+,` on Linux), the gear in the status bar, or `>Settings` in Quick Open. The left column groups the pages into **General** (Editor, Appearance, Files & Folders, Keyboard Shortcuts), **Workspace** (Workspace Profiles, Git & GitHub, Terminal, Tasks, Environments), **AI** (Providers, Agents, MCP Servers, Skills, Speech), and **System** (Extensions, Remote, Application).
+Open Settings with `⌘,` (`Ctrl+,` on Linux), the gear in the status bar, or `>Settings` in Quick Open. The left column groups the pages into **General** (Editor, Appearance, Files & Folders, Keyboard Shortcuts), **Workspace** (Workspace Profiles, Git & GitHub, Terminal, Tasks, Environments), **AI** (Providers, Agents, Delegation, Creso Pilot, MCP Servers, Skills, Speech), and **System** (Extensions, Remote, Application).
 
 - **Search** at the top filters every page at once. Click a page in the left column to see only its results; **All results** goes back.
 - **Modified** lists the common preferences you changed, next to their defaults, with a reset button for each.
@@ -163,7 +163,7 @@ The section also shows the space used and has **Clear for this project** and **C
 | `git.inline_blame` | `true` | **Git inline blame**: author, date, and commit summary at the end of the cursor line. |
 | `github_post_agent_reviews` | `true` | **Post agent reviews to GitHub**: a pull request review by an agent posts its findings to the pull request. Off: they stay in the chat. |
 
-The section also shows whether the GitHub CLI (`gh`) is installed and signed in, and has the Creso Pilot notification switch.
+The section also shows whether the GitHub CLI (`gh`) is installed and signed in.
 
 ### Git panel options
 

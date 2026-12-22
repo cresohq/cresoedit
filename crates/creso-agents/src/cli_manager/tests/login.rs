@@ -4,6 +4,10 @@ use std::time::Instant;
 use super::*;
 use crate::test_support::write_script;
 
+/// Only ends a test that hangs. macOS scans a new script before its first start, which can take
+/// over ten seconds on a busy machine.
+const EVENT_DEADLINE: Duration = Duration::from_mins(1);
+
 #[test]
 fn antigravity_passes_the_callback_to_the_running_cli() -> Result<(), Box<dyn Error>> {
     let temp = tempfile::tempdir()?;
@@ -71,7 +75,7 @@ fn await_prompt(events: &async_channel::Receiver<CliTaskEvent>) -> Result<(), Bo
 fn next_event(
     events: &async_channel::Receiver<CliTaskEvent>,
 ) -> Result<CliTaskEvent, Box<dyn Error>> {
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + EVENT_DEADLINE;
     loop {
         match events.try_recv() {
             Ok(event) => return Ok(event),

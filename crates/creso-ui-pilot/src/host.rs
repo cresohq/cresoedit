@@ -10,6 +10,8 @@ use gpui_kit::{App, Window};
 #[derive(Debug)]
 pub enum WindowAction {
     OpenPilot,
+    /// Settings → Creso Pilot.
+    OpenPilotSettings,
     OpenFile(PathBuf),
     ShowChat(LocalSessionId),
     InstallGitHubCli,

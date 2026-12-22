@@ -55,6 +55,8 @@ mod onboarding;
 mod outline_setting;
 mod outside_change;
 mod pilot_manual_tests;
+// Settings → Creso Pilot; checks state, not render counts.
+mod pilot_settings;
 mod session_restore;
 mod settings_file;
 mod shortcuts;

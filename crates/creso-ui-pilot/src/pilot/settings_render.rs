@@ -1,4 +1,4 @@
-//! Project settings share one draft across pages.
+//! Drawing of Settings → Creso Pilot; its pages share one draft.
 
 use creso_pilot::{
     DESKTOP_NOTIFICATIONS, FinishMode, MAX_PARALLEL, MergedRemoteBranch, PLACEHOLDERS,
@@ -10,24 +10,16 @@ use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::{ActiveTheme, Disableable as _, Icon, Sizable};
 use gpui_kit::{
-    App, Context, Div, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, px,
+    App, Context, Div, FontWeight, InteractiveElement as _, IntoElement, ParentElement, Render,
+    SharedString, Styled, Window, div, px,
 };
 
 use super::PilotProject;
-use super::view::PilotView;
-use super::view_settings::SettingsForm;
-use creso_ui_shared::view_helpers::{card, muted};
-
-/// Widest the settings column grows on large screens.
-const MAX_WIDTH_PX: f32 = 760.0;
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum SettingsPage {
-    Providers,
-    Issues,
-    Environment,
-    Workflow,
-    Safety,
-}
+use super::settings_editor::{PilotSettingsEditor, SettingsForm};
+use super::settings_pages::PilotSettingsPage;
+use crate::WindowAction;
+use creso_ui_shared::render_span;
+use creso_ui_shared::view_helpers::{card, hint_row, muted};
 
 fn row(
     label: &'static str,
@@ -80,115 +72,117 @@ pub(super) fn section(title: &'static str, cx: &App) -> Div {
     )
 }
 
-impl PilotView {
-    pub(super) fn render_settings(
-        &self,
-        form: &SettingsForm,
-        pilot: &PilotProject,
-        cx: &Context<'_, Self>,
-    ) -> Div {
-        use SettingsPage::{Environment, Issues, Providers, Safety, Workflow};
-        let tabs = [
-            (Providers, "Providers"),
-            (Issues, "Issues"),
-            (Environment, "Environment"),
-            (Workflow, "Workflow"),
-            (Safety, "Safety"),
-        ];
-        let project = pilot
-            .project
-            .file_name()
-            .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-        div()
+impl Render for PilotSettingsEditor {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        render_span!("PilotSettingsEditor");
+        let pilot = self.pilot.read(cx);
+        let mut root = div()
             .flex()
             .flex_col()
             .gap_3()
             .w_full()
-            .max_w(px(MAX_WIDTH_PX))
             .min_w(px(0.))
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .flex_wrap()
-                    .gap_2()
-                    .child(
-                        div()
-                            .flex_grow(1.)
-                            .flex_basis(px(180.))
-                            .min_w(px(0.))
-                            .flex()
-                            .flex_col()
-                            .child(
-                                div()
-                                    .text_lg()
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .child("Pilot settings"),
-                            )
-                            .child(
-                                div()
-                                    .truncate()
-                                    .text_xs()
-                                    .text_color(cx.theme().muted_foreground)
-                                    .child(project),
-                            ),
-                    )
-                    .child(creso_ui_shared::documentation::pilot_docs_button(
-                        "pilot-settings-docs",
-                    ))
-                    .child(Self::save_buttons("pilot-settings-top", cx)),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .gap_1()
-                    .children(tabs.into_iter().map(|(page, title)| {
-                        let button =
-                            Button::new(SharedString::from(format!("pilot-settings-{title}")))
-                                .small()
-                                .label(title);
-                        if page == form.page {
-                            button.primary()
-                        } else {
-                            button.ghost().on_click(cx.listener(move |view, _, _, cx| {
-                                view.edit_draft(|f| f.page = page, cx);
-                            }))
-                        }
-                    })),
-            )
-            .child(match form.page {
-                Providers => Self::render_providers(form, cx),
-                Issues => self.render_issue_settings(form, cx),
-                Environment => Self::render_environment(form, cx),
-                Workflow => Self::render_workflow_settings(pilot, cx),
-                Safety => Self::render_safety_settings(form, cx),
-            })
+            .child(self.render_header(pilot, cx));
+        if let Some(err) = &pilot.error {
+            root = root.child(hint_row(LucideIcon::CircleAlert, err.clone(), cx));
+        }
+        let Some(form) = self.form.as_ref() else {
+            return root.child(muted("Loading Pilot settings…", cx));
+        };
+        root.child(self.render_tabs(cx)).child(match self.page {
+            PilotSettingsPage::Providers => Self::render_providers(form, cx),
+            PilotSettingsPage::Issues => self.render_issue_settings(form, cx),
+            PilotSettingsPage::Environment => Self::render_environment(form, cx),
+            PilotSettingsPage::Workflow => Self::render_workflow_settings(pilot, cx),
+            PilotSettingsPage::Safety => Self::render_safety_settings(form, cx),
+        })
     }
+}
 
-    /// Cancel and Save apply to the entire draft.
-    fn save_buttons(id: &'static str, cx: &Context<'_, Self>) -> Div {
+impl PilotSettingsEditor {
+    /// Project name, links, and Cancel/Save, which apply to the entire draft.
+    fn render_header(&self, pilot: &PilotProject, cx: &Context<'_, Self>) -> Div {
+        let project = pilot
+            .project
+            .file_name()
+            .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+        let dirty = self.form.as_ref().is_some_and(SettingsForm::is_dirty);
         div()
             .flex()
             .flex_row()
+            .items_center()
+            .flex_wrap()
             .gap_1()
             .child(
-                Button::new((id, 0_usize))
+                div()
+                    .flex_grow(1.)
+                    .flex_basis(px(180.))
+                    .min_w(px(0.))
+                    .flex()
+                    .flex_col()
+                    .child(div().truncate().text_sm().child(project))
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(cx.theme().muted_foreground)
+                            .child(if dirty {
+                                "Unsaved changes"
+                            } else {
+                                "Applies to this project only"
+                            }),
+                    ),
+            )
+            .child(
+                Button::new("pilot-settings-open-pilot")
+                    .xsmall()
+                    .ghost()
+                    .label("Open Pilot…")
+                    .on_click(cx.listener(|editor, _, window, cx| {
+                        editor.host.dispatch(WindowAction::OpenPilot, window, cx);
+                    })),
+            )
+            .child(creso_ui_shared::documentation::pilot_docs_button(
+                "pilot-settings-docs",
+            ))
+            .child(
+                Button::new("pilot-settings-cancel")
+                    .debug_selector(|| String::from("pilot-settings-cancel"))
                     .small()
                     .ghost()
                     .label("Cancel")
-                    .on_click(cx.listener(|view, _, window, cx| {
-                        view.toggle_settings(window, cx);
-                    })),
+                    .disabled(!dirty)
+                    .on_click(cx.listener(|editor, _, window, cx| editor.cancel(window, cx))),
             )
             .child(
-                Button::new((id, 1_usize))
+                Button::new("pilot-settings-save")
+                    .debug_selector(|| String::from("pilot-settings-save"))
                     .small()
                     .primary()
                     .label("Save")
-                    .on_click(cx.listener(|view, _, _, cx| view.save_form(cx))),
+                    .disabled(!dirty)
+                    .on_click(cx.listener(|editor, _, _, cx| editor.save(cx))),
             )
+    }
+
+    fn render_tabs(&self, cx: &Context<'_, Self>) -> Div {
+        div()
+            .flex()
+            .flex_wrap()
+            .gap_1()
+            .children(PilotSettingsPage::ALL.map(|page| {
+                let title = page.title();
+                let button = Button::new(SharedString::from(format!("pilot-settings-{title}")))
+                    .debug_selector(|| format!("pilot-settings-{title}"))
+                    .small()
+                    .label(title);
+                if page == self.page {
+                    button.primary()
+                } else {
+                    button
+                        .ghost()
+                        .on_click(cx.listener(move |editor, _, _, cx| editor.show_page(page, cx)))
+                }
+            }))
     }
 
     fn render_issue_settings(&self, form: &SettingsForm, cx: &Context<'_, Self>) -> Div {
@@ -215,7 +209,7 @@ impl PilotView {
             .child(row(
                 "Base branch",
                 "Worktrees start from it; PRs and merges target it.",
-                Self::base_branch_menu(form, cx),
+                self.base_branch_menu(form, cx),
                 cx,
             ))
             .child(row(
@@ -404,6 +398,7 @@ impl PilotView {
             )
             .child(
                 Button::new("pilot-parallel-more")
+                    .debug_selector(|| String::from("pilot-parallel-more"))
                     .xsmall()
                     .ghost()
                     .label("+")
@@ -465,9 +460,9 @@ impl PilotView {
     }
 
     /// Base branch: the repository default or one of its branches.
-    fn base_branch_menu(form: &SettingsForm, cx: &Context<'_, Self>) -> impl IntoElement {
+    fn base_branch_menu(&self, form: &SettingsForm, cx: &Context<'_, Self>) -> impl IntoElement {
         let current = form.draft.base_branch.clone();
-        let branches = form.branches.clone();
+        let branches = self.branches.clone();
         let view = cx.weak_entity();
         let label = current
             .clone()

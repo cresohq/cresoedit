@@ -5,15 +5,13 @@ use creso_ui_shared::render_span;
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::{ActiveTheme, Disableable as _, Icon, Sizable};
-use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, AppContext as _, Context, Div, Entity, FontWeight, InteractiveElement, IntoElement,
     ParentElement, Render, StatefulInteractiveElement, Styled, Subscription, Window, div, px,
 };
 
 use super::PilotProject;
-use super::label_picker::{LabelList, PickerSlot};
-use super::view_settings::SettingsForm;
+use super::label_picker::{LabelMenu, LabelPicked};
 use crate::{WindowAction, WindowActions};
 use creso_ui_shared::gh_status::SharedGhStatus;
 use creso_ui_shared::selectable_markdown::MarkdownActions;
@@ -23,7 +21,6 @@ pub struct PilotView {
     pub(super) pilot: Entity<PilotProject>,
     pub(super) host: WindowActions,
     markdown: MarkdownActions,
-    pub(super) form: Option<SettingsForm>,
     /// The full-auto warning is open.
     pub(super) confirming: bool,
     /// "Archive all" waits for confirmation (results that still need the user).
@@ -34,11 +31,9 @@ pub struct PilotView {
     pub(super) archive_shown: usize,
     /// How many queued issues are listed (in queue order).
     pub(super) queue_shown: usize,
-    /// The repository's labels for the pickup label picker (fetched when the picker opens).
-    pub(super) label_list: Entity<LabelList>,
-    /// The pickup label picker, created when it first opens.
-    pub(super) label_picker: Option<PickerSlot>,
-    _observe: [Subscription; 2],
+    /// The pickup label picker of the queue header.
+    pub(super) labels: Entity<LabelMenu>,
+    _subscriptions: [Subscription; 3],
 }
 
 impl std::fmt::Debug for PilotView {
@@ -56,22 +51,25 @@ impl PilotView {
         markdown: MarkdownActions,
         cx: &mut Context<'_, Self>,
     ) -> Self {
-        let observe = cx.observe(&pilot, |_, _, cx| cx.notify());
-        let label_list = cx.new(|_| LabelList::default());
-        let observe_labels = cx.observe(&label_list, |_, _, cx| cx.notify());
+        let labels = cx.new(|cx| LabelMenu::new(pilot.clone(), cx));
+        let subscriptions = [
+            cx.observe(&pilot, |_, _, cx| cx.notify()),
+            cx.observe(&labels, |_, _, cx| cx.notify()),
+            cx.subscribe(&labels, |view, _, picked: &LabelPicked, cx| {
+                view.apply_picked_label(picked.0.clone(), cx);
+            }),
+        ];
         Self {
             pilot,
             host,
             markdown,
-            form: None,
             confirming: false,
             confirming_archive_all: false,
             archive_open: false,
             archive_shown: super::view_archive::ARCHIVE_PAGE,
             queue_shown: super::view_sections::QUEUE_PAGE,
-            label_list,
-            label_picker: None,
-            _observe: [observe, observe_labels],
+            labels,
+            _subscriptions: subscriptions,
         }
     }
 
@@ -128,18 +126,7 @@ impl PilotView {
         cx.notify();
     }
 
-    /// "Back" next to the title while the settings are open (closes them without saving).
-    fn settings_back_button(cx: &Context<'_, Self>) -> Button {
-        Button::new("pilot-settings-back")
-            .xsmall()
-            .ghost()
-            .icon(Icon::new(LucideIcon::ChevronLeft).xsmall())
-            .label("Back")
-            .tooltip("Close the settings without saving")
-            .on_click(cx.listener(|view, _, window, cx| view.toggle_settings(window, cx)))
-    }
-
-    fn render_header(&self, pilot: &PilotProject, cx: &Context<'_, Self>) -> Div {
+    fn render_header(pilot: &PilotProject, cx: &Context<'_, Self>) -> Div {
         let steps: Vec<creso_pilot::RunStep> =
             pilot.fleet.runs().values().map(|run| run.step).collect();
         let controls = super::fleet_view::header_controls(pilot.fleet.mode(), &steps);
@@ -161,9 +148,6 @@ impl PilotView {
             .flex_row()
             .items_center()
             .gap_2()
-            .when(self.form.is_some(), |header| {
-                header.child(Self::settings_back_button(cx))
-            })
             .child(
                 div()
                     .text_base()
@@ -173,64 +157,62 @@ impl PilotView {
             .child(muted(project_name, cx))
             .child(badge(pilot.fleet.label(), controls.tone, cx))
             .child(div().flex_1())
-            // Run controls belong to the queue, not to the settings form.
-            .when(self.form.is_none(), |header| {
-                header            .child(
-                    Button::new("pilot-play")
-                        .small()
-                        .primary()
-                        .icon(Icon::new(LucideIcon::Play).xsmall())
-                        .label(
-                            if controls.play == Some(super::fleet_view::PlayButton::RetryNow) {
-                                "Retry now"
-                            } else {
-                                "Play"
-                            },
-                        )
-                        .tooltip(blocker.map_or(play_tooltip, ToOwned::to_owned))
-                        .disabled(controls.play.is_none() || blocker.is_some())
-                        .on_click(cx.listener(|view, _, _, cx| view.play(cx))),
-                )
-                .child(
-                    Button::new("pilot-pause")
-                        .small()
-                        .ghost()
-                        .icon(Icon::new(LucideIcon::Pause).xsmall())
-                        .label("Pause")
-                        .tooltip("Finish the running issues, then stop picking new ones")
-                        .disabled(!controls.can_pause)
-                        .on_click(cx.listener(|view, _, _, cx| {
-                            view.pilot
-                                .update(cx, |pilot, cx| pilot.dispatch(FleetEvent::Pause, cx));
-                        })),
-                )
-                .child(
-                    Button::new("pilot-stop")
-                        .small()
-                        .ghost()
-                        .icon(Icon::new(LucideIcon::Square).xsmall())
-                        .label("Stop")
-                        .tooltip("Cancel every running issue and give them back to the queue")
-                        .disabled(!controls.can_stop)
-                        .on_click(cx.listener(|view, _, _, cx| {
-                            view.pilot
-                                .update(cx, |pilot, cx| pilot.dispatch(FleetEvent::Stop, cx));
-                        })),
-                )
-            })
-            .child(creso_ui_shared::documentation::pilot_docs_button("pilot-docs"))
+            .child(
+                Button::new("pilot-play")
+                    .small()
+                    .primary()
+                    .icon(Icon::new(LucideIcon::Play).xsmall())
+                    .label(
+                        if controls.play == Some(super::fleet_view::PlayButton::RetryNow) {
+                            "Retry now"
+                        } else {
+                            "Play"
+                        },
+                    )
+                    .tooltip(blocker.map_or(play_tooltip, ToOwned::to_owned))
+                    .disabled(controls.play.is_none() || blocker.is_some())
+                    .on_click(cx.listener(|view, _, _, cx| view.play(cx))),
+            )
+            .child(
+                Button::new("pilot-pause")
+                    .small()
+                    .ghost()
+                    .icon(Icon::new(LucideIcon::Pause).xsmall())
+                    .label("Pause")
+                    .tooltip("Finish the running issues, then stop picking new ones")
+                    .disabled(!controls.can_pause)
+                    .on_click(cx.listener(|view, _, _, cx| {
+                        view.pilot
+                            .update(cx, |pilot, cx| pilot.dispatch(FleetEvent::Pause, cx));
+                    })),
+            )
+            .child(
+                Button::new("pilot-stop")
+                    .small()
+                    .ghost()
+                    .icon(Icon::new(LucideIcon::Square).xsmall())
+                    .label("Stop")
+                    .tooltip("Cancel every running issue and give them back to the queue")
+                    .disabled(!controls.can_stop)
+                    .on_click(cx.listener(|view, _, _, cx| {
+                        view.pilot
+                            .update(cx, |pilot, cx| pilot.dispatch(FleetEvent::Stop, cx));
+                    })),
+            )
+            .child(creso_ui_shared::documentation::pilot_docs_button(
+                "pilot-docs",
+            ))
             .child(
                 Button::new("pilot-settings")
+                    .debug_selector(|| String::from("pilot-settings"))
                     .small()
-                    .when(self.form.is_some(), ButtonVariants::danger)
-                    .when(self.form.is_none(), ButtonVariants::ghost)
+                    .ghost()
                     .icon(Icon::new(LucideIcon::Settings).xsmall())
-                    .label(if self.form.is_some() {
-                        "Close settings"
-                    } else {
-                        "Settings"
-                    })
-                    .on_click(cx.listener(|view, _, window, cx| view.toggle_settings(window, cx))),
+                    .label("Settings")
+                    .on_click(cx.listener(|view, _, window, cx| {
+                        view.host
+                            .dispatch(WindowAction::OpenPilotSettings, window, cx);
+                    })),
             )
     }
 
@@ -294,7 +276,7 @@ impl PilotView {
                          repositories and issues you trust.",
                     ))
                     .child(muted(
-                        "This confirmation is remembered for this project. You can revoke it in the Pilot settings.",
+                        "This confirmation is remembered for this project. You can revoke it in Settings → Creso Pilot.",
                         cx,
                     ))
                     .child(
@@ -361,14 +343,6 @@ impl Render for PilotView {
         }
         if pilot.settings.is_none() {
             body = body.child(muted("Loading Pilot settings…", cx));
-        } else if let Some(form) = &self.form {
-            body = body.child(
-                div()
-                    .flex()
-                    .justify_center()
-                    .w_full()
-                    .child(self.render_settings(form, pilot, cx)),
-            );
         } else {
             body = body
                 .child(Self::render_runs(pilot, cx))
@@ -377,7 +351,7 @@ impl Render for PilotView {
                 .child(self.render_archive(pilot, cx))
                 .child(Self::render_manual_tests(pilot, &self.markdown, cx));
         }
-        let header = self.render_header(pilot, cx);
+        let header = Self::render_header(pilot, cx);
         let mut root = div()
             .id("pilot-view")
             .relative()

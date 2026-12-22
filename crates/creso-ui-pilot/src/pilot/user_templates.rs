@@ -1,6 +1,6 @@
 //! The user's own environment templates (global, shared by every project's Pilot settings).
 //!
-//! One entity per app, created the first time a Pilot settings form opens: nothing is read
+//! One entity per app, created the first time the Pilot settings open: nothing is read
 //! before. Changes run one after another on the background executor, in click order, so the
 //! newest change always lands last in `templates.json`.
 

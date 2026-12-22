@@ -54,6 +54,7 @@ pub(super) const SETTINGS_CATEGORIES: &[(SettingsCategory, &str, &str)] = &[
         "Delegation",
         "settings-nav-delegation",
     ),
+    (SettingsCategory::Pilot, "Creso Pilot", "settings-nav-pilot"),
     (
         SettingsCategory::McpServers,
         "MCP Servers",
@@ -89,6 +90,7 @@ impl SettingsCategory {
             Self::Providers => ("AI", IconName::Package),
             Self::Agents => ("AI", IconName::Bot),
             Self::Delegation => ("AI", IconName::Workflow),
+            Self::Pilot => ("AI", IconName::Play),
             Self::McpServers => ("AI", IconName::Plug),
             Self::Skills => ("AI", IconName::WandSparkles),
             Self::Speech => ("AI", IconName::Mic),

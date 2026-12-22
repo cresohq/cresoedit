@@ -11,9 +11,8 @@ use gpui_kit::component::menu::{DropdownMenu, PopupMenu, PopupMenuItem};
 use gpui_kit::component::{ActiveTheme, Disableable as _, Icon, Sizable};
 use gpui_kit::{Context, Div, IntoElement, ParentElement, Styled, div, px};
 
+use super::settings_editor::{PilotSettingsEditor, SettingsForm, block_reason};
 use super::thinking_menu::thinking_button;
-use super::view::PilotView;
-use super::view_settings::{SettingsForm, block_reason};
 use super::{ModelCatalog, ModelChoice, live_catalog_menu};
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 use creso_ui_shared::view_helpers::card;
@@ -48,7 +47,7 @@ fn field(title: &'static str, control: impl IntoElement, cx: &gpui_kit::App) -> 
         .child(control)
 }
 
-impl PilotView {
+impl PilotSettingsEditor {
     pub(super) fn render_providers(form: &SettingsForm, cx: &Context<'_, Self>) -> Div {
         let theme = cx.theme();
         let count = form.draft.providers.len();

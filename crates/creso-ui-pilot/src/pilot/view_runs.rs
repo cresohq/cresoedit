@@ -9,16 +9,28 @@ use creso_pilot::{FleetEvent, FleetMode, RunStep};
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::{Disableable as _, Icon, Sizable};
-use gpui_kit::{Context, Div, FontWeight, ParentElement, Styled, div};
+use gpui_kit::{Context, Div, FontWeight, ParentElement, Styled, Window, div};
 
 use super::PilotProject;
 use super::fleet_view::{can_stop_run, idle_text};
 use super::project::CurrentRun;
 use super::view::PilotView;
+use crate::{WindowAction, automation};
 use creso_ui_shared::clock_format::format_unix_time;
 use creso_ui_shared::view_helpers::{card, hint_row, muted, section_title};
 
 impl PilotView {
+    /// Opens the run's chat in the fullscreen workspace.
+    pub(super) fn open_chat(&self, chat_id: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let project = self.pilot.read(cx).project.clone();
+        let local_id =
+            automation::host(cx).and_then(|host| host.active_chat(&project, chat_id, cx));
+        if let Some(local_id) = local_id {
+            self.host
+                .dispatch(WindowAction::ShowChat(local_id), window, cx);
+        }
+    }
+
     pub(super) fn render_runs(pilot: &PilotProject, cx: &Context<'_, Self>) -> Div {
         let count = pilot.runs.len();
         let title = if count > 1 {

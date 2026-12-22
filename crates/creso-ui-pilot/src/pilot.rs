@@ -23,6 +23,9 @@ mod restore;
 mod retry;
 mod retry_timer;
 pub(crate) mod save_queue;
+mod settings_draft;
+mod settings_editor;
+mod settings_pages;
 mod settings_providers;
 mod settings_render;
 mod settings_templates;
@@ -34,7 +37,6 @@ mod view_archive;
 mod view_manual_tests;
 mod view_runs;
 mod view_sections;
-mod view_settings;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -46,11 +48,14 @@ pub use follow::Follow;
 pub use indicator::PilotIndicator;
 pub use project::PilotProject;
 pub use restore::{PreparePullRequestWorktree, chat_cwd_restore};
+pub use settings_editor::PilotSettingsEditor;
+pub(crate) use settings_editor::block_reason;
+pub use settings_pages::PilotSettingsPage;
 pub(crate) use settings_providers::account_label;
 pub use view::PilotView;
-pub(crate) use view_settings::block_reason;
 
-/// Pilot runners by project. Only contains projects whose Pilot view was opened.
+/// Pilot runners by project. Only contains projects whose Pilot view or settings were opened
+/// (or that a Companion follows).
 #[derive(Debug, Default)]
 pub struct PilotHub {
     projects: HashMap<PathBuf, Entity<PilotProject>>,

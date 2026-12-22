@@ -608,7 +608,7 @@ pub fn readonly_tool_definitions(sections: &[&str], readonly: &Value) -> Vec<Val
         }),
         json!({
             "name": TOOL_OPEN_SETTINGS,
-            "description": "Open CresoEdit's Settings at a page so the user can look or change something themselves. Pages: editor, appearance, files, shortcuts, profiles, tasks, environments, git, terminal, providers, mcp_servers, agents, delegation, skills, remote, speech, extensions, application.",
+            "description": "Open CresoEdit's Settings at a page so the user can look or change something themselves. Pages: editor, appearance, files, shortcuts, profiles, tasks, environments, git, terminal, providers, mcp_servers, agents, delegation, pilot, skills, remote, speech, extensions, application.",
             "inputSchema": {
                 "type": "object",
                 "properties": {

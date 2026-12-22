@@ -380,7 +380,7 @@ impl RoutinesView {
                          repositories and prompts you trust.",
                     ))
                     .child(muted(
-                        "This confirmation is remembered for this project (shared with Creso Pilot). You can revoke it in the Pilot settings.",
+                        "This confirmation is remembered for this project (shared with Creso Pilot). You can revoke it in Settings → Creso Pilot.",
                         cx,
                     ))
                     .child(
