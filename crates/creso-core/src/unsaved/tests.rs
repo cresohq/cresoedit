@@ -4,7 +4,9 @@ use std::path::Path;
 use std::time::{Duration, SystemTime};
 
 use super::{BufferBackup, MAX_SLOT_AGE, SlotId, SlotSummary, UnsavedStore};
-use crate::{Document, DocumentId, DocumentTextSnapshot, LanguageId, LineEnding};
+use crate::{
+    Document, DocumentId, DocumentTextSnapshot, LanguageId, LineEnding, OpenEncoding, TextEncoding,
+};
 
 type TestResult = Result<(), Box<dyn Error>>;
 
@@ -99,6 +101,30 @@ fn file_changed_on_disk_is_reported_and_keeps_the_unsaved_text() -> TestResult {
     assert!(restored.changed_on_disk);
     assert_eq!(restored.document.text(), "one\nmine\n");
     assert!(restored.document.is_dirty());
+    Ok(())
+}
+
+#[test]
+fn a_reopened_encoding_survives_the_backup() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let file = dir.path().join("prices.txt");
+    // "5 €" in ISO-8859-15; read as Windows-1252 the last byte would be "¤".
+    fs::write(&file, b"5 \xA4\n")?;
+    let store = store(dir.path());
+    let slot = SlotId::generate();
+    let mut doc = Document::from_file_with(
+        DocumentId::new(2),
+        file,
+        OpenEncoding::Exact(TextEncoding::Iso8859_15),
+    )?;
+    doc.sync_content("5 \u{20AC}\n6 \u{20AC}\n");
+    store.write_slot(&slot, None, &[BufferBackup::of(&doc, "d2".into(), true)])?;
+
+    let restored = store.read_slot(&slot)?.pop().ok_or("missing backup")?;
+    let restored = restored.into_document(DocumentId::new(9));
+    assert!(!restored.changed_on_disk);
+    assert!(restored.document.is_dirty());
+    assert_eq!(restored.document.encoding(), TextEncoding::Iso8859_15);
     Ok(())
 }
 

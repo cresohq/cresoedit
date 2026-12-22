@@ -98,6 +98,15 @@ impl TextEncoding {
         }
     }
 
+    /// The encoding with this [`Self::label`].
+    #[must_use]
+    pub fn from_label(label: &str) -> Option<Self> {
+        ENCODING_CHOICES
+            .into_iter()
+            .chain([Self::Utf16LeNoBom, Self::Utf16BeNoBom])
+            .find(|encoding| encoding.label() == label)
+    }
+
     /// The byte order mark written at the start of the file (empty when there is none).
     #[must_use]
     pub const fn bom(self) -> &'static [u8] {
