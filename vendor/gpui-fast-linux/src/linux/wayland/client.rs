@@ -3468,6 +3468,36 @@ mod tests {
         }
     }
 
+    // CresoEdit patch: modifiers that arrived before the keymap are right once it arrives (#610).
+    #[test]
+    fn early_modifiers_apply_to_the_keymap_that_arrives() {
+        let context = new_xkb_context().expect("xkb context");
+        let keymap = xkb::Keymap::new_from_string(
+            &context,
+            TEST_KEYMAP.to_owned(),
+            xkb::KEYMAP_FORMAT_TEXT_V1,
+            KEYMAP_COMPILE_NO_FLAGS,
+        )
+        .expect("test keymap");
+        let shift = 1 << keymap.mod_get_index(xkb::MOD_NAME_SHIFT);
+        let caps = 1 << keymap.mod_get_index(xkb::MOD_NAME_CAPS);
+
+        let mut early = EarlyModifiers::default();
+        early.keep(ModifierMask {
+            depressed: shift,
+            latched: 0,
+            locked: caps,
+            group: 0,
+        });
+
+        let mut keymap_state = xkb::State::new(&keymap);
+        let mask = early.keymap_arrived().expect("early modifiers");
+        apply_modifier_mask(&mut keymap_state, mask);
+        assert!(modifiers_from_xkb(&keymap_state).shift);
+        assert!(!modifiers_from_xkb(&keymap_state).control);
+        assert!(capslock_from_xkb(&keymap_state).on);
+    }
+
     #[derive(Clone)]
     struct FakeDataOffer {
         name: &'static str,
