@@ -190,7 +190,7 @@ These are set in the Git panel's **More Actions** (`···`) menu.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `terminal_shell` | `""` | **Shell**: absolute path of the shell new terminals start. Windows tasks also use this shell. Empty uses the system default shell. |
+| `terminal_shell` | `""` | **Shell**: absolute path of the shell new terminals start. Windows tasks also use this shell. Empty uses the system default shell; on Windows that is PowerShell for terminals and Command Prompt for tasks. |
 | `terminal.font_size` | `12.5` | **Terminal font size** in pixels, before the window zoom (up to 23). |
 | `terminal.scrollback` | `5000` | **Scrollback**: history lines per terminal (up to 50000). |
 | `terminal_height` | `260.0` | Height of the terminal panel in pixels, 120–600. Drag the panel edge to change it. Kept per window. |

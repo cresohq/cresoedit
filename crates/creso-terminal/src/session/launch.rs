@@ -1,6 +1,7 @@
 //! Launch settings for interactive, task and program sessions.
 
-use super::{TerminalError, TerminalSession, resolve_shell};
+use super::shell::{interactive_shell, task_shell};
+use super::{TerminalError, TerminalSession};
 use crate::command::{CommandSpec, is_login_shell, shell_command_args};
 use crate::remote::{self, RemoteRun};
 use creso_core::config::TerminalSettings;
@@ -45,7 +46,7 @@ impl TerminalSession {
     }
 
     /// Starts an interactive shell with the given history limit. An empty shell uses the
-    /// system default, and SSH always uses the remote shell.
+    /// system default (PowerShell on Windows), and SSH always uses the remote shell.
     ///
     /// # Errors
     ///
@@ -62,7 +63,7 @@ impl TerminalSession {
             return Self::spawn_remote(cmd, cwd, rows, cols, false, scrollback);
         }
         let shell = if shell.is_empty() {
-            resolve_shell()
+            interactive_shell()
         } else {
             shell.to_owned()
         };
@@ -108,8 +109,8 @@ impl TerminalSession {
         Self::spawn_task_in_shell(cwd, rows, cols, spec, "", scrollback)
     }
 
-    /// Runs a task with the selected local shell. Empty selects the system default.
-    /// SSH projects always use their remote shell.
+    /// Runs a task with the selected local shell. Empty selects the system default
+    /// (the command prompt on Windows). SSH projects always use their remote shell.
     ///
     /// # Errors
     ///
@@ -126,7 +127,7 @@ impl TerminalSession {
             return Self::spawn_remote(cmd, cwd, rows, cols, true, scrollback);
         }
         let shell = if shell.is_empty() {
-            resolve_shell()
+            task_shell()
         } else {
             shell.to_owned()
         };

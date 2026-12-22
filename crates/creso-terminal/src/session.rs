@@ -20,6 +20,7 @@ use crate::snapshot::TerminalSnapshot;
 
 mod launch;
 mod replies;
+mod shell;
 use replies::{ReplyDispatcher, WeakWriter};
 
 /// Chunk size for background PTY reads.
@@ -448,31 +449,6 @@ fn configure_pty_command(cmd: &mut CommandBuilder) {
     creso_core::child_env::sanitize_with(|var| cmd.env_remove(var));
     cmd.env("TERM", "xterm-256color");
     cmd.env("COLORTERM", "truecolor");
-}
-
-/// Resolves the user's preferred shell from `$SHELL`, falling back to platform defaults. Windows
-/// uses `COMSPEC`: a `SHELL` there comes from Git Bash or Cygwin as a POSIX path such as
-/// `/bin/bash.exe`, which Windows cannot start.
-fn resolve_shell() -> String {
-    #[cfg(unix)]
-    if let Ok(shell) = std::env::var("SHELL")
-        && !shell.trim().is_empty()
-    {
-        return shell;
-    }
-
-    #[cfg(target_os = "macos")]
-    {
-        "/bin/zsh".to_owned()
-    }
-    #[cfg(all(unix, not(target_os = "macos")))]
-    {
-        "/bin/sh".to_owned()
-    }
-    #[cfg(windows)]
-    {
-        std::env::var("COMSPEC").unwrap_or_else(|_| "cmd.exe".to_owned())
-    }
 }
 
 /// Everything the background reader thread owns.

@@ -31,7 +31,8 @@ fn settle(cx: &TestAppContext) {
     cx.run_until_parked();
 }
 
-/// Waits (up to a few seconds) until `done` holds for the terminal panel.
+/// Waits until `done` holds for the terminal panel. PowerShell can take many seconds to start on
+/// a loaded Windows machine; the wait ends as soon as the state is there.
 fn wait_for(
     harness: &Harness,
     cx: &TestAppContext,
@@ -39,7 +40,7 @@ fn wait_for(
     done: impl Fn(&crate::terminal_panel::TerminalView) -> bool,
 ) {
     let check = || harness.read_workspace(cx, |workspace, cx| done(workspace.terminal.read(cx)));
-    for _ in 0..250 {
+    for _ in 0..1_500 {
         settle(cx);
         if check() {
             return;
@@ -74,8 +75,9 @@ fn finding_in_the_terminal_scrollback(cx: &mut TestAppContext) {
     // Enough output to push the first match far up into the scrollback.
     #[cfg(windows)]
     {
+        // The default shell of a Windows terminal is PowerShell.
         // A short prompt keeps the command on one row: a wrapped row splits the words it finds.
-        cx.simulate_input(harness.window, "prompt $G\r");
+        cx.simulate_input(harness.window, "function prompt {'>'}\r");
         wait_for(&harness, cx, "the short prompt", |terminal| {
             terminal
                 .visible_text()
@@ -84,7 +86,7 @@ fn finding_in_the_terminal_scrollback(cx: &mut TestAppContext) {
         });
         cx.simulate_input(
             harness.window,
-            "echo needle top&(for /L %i in (1,1,300) do @echo %i)&echo NEEDLE bottom\r",
+            "echo 'needle top'; 1..300; echo 'NEEDLE bottom'\r",
         );
     }
     #[cfg(not(windows))]
