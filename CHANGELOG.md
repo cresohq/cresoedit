@@ -31,6 +31,7 @@ announcement start with these bullets.
 - On Windows, uninstalling from **Installed apps** removes the uninstaller and the install folder too, after you close its window.
 - On Windows, saving a file keeps its own permissions, its creation date, and data such as the "downloaded from the internet" mark. A save that fails halfway leaves the previous version in place. On drives where Windows cannot replace files (some network shares), the file is written in place instead. A file that a virus scanner or the search index holds for a moment is saved shortly after instead of failing, and the same goes for chats, Local History, extensions, agent installs, and updates.
 - On Windows, stopping an agent chat also ends the programs the agent started.
+- Creso Pilot starts issues labeled `platform:windows` only on Windows and shows "Needs Windows" elsewhere. CresoEdit 3.8.0 and older ignore this label, so update them before you queue such issues.
 - On Windows, a file opened from the Explorer or a terminal while CresoEdit runs brings its window to the front, and CresoEdit run as administrator no longer catches launches meant for your normal window.
 - SSH remembers passwords for hosts whose names contain words like "code" or "pin" and still never replays one-time codes.
 - On Windows, **New File**, **New Folder**, and **Rename** refuse names Windows reserves (such as `nul` or `com1.txt`) and the characters `< > : " | ? *` instead of creating an entry you cannot open, and **New File** works when the project folder is spelled differently from the selected folder.
