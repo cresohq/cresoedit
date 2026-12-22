@@ -21,7 +21,7 @@ fn indexed_paths(index: &SymbolIndex, root: &Path) -> Vec<String> {
 fn names(index: &SymbolIndex, name: &str) -> Vec<PathBuf> {
     index
         .symbols_by_name(name)
-        .map(|sym| sym.path.clone())
+        .map(|sym| sym.path.to_path_buf())
         .collect()
 }
 

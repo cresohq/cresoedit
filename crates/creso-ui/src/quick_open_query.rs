@@ -346,7 +346,7 @@ impl CresoWorkspace {
                 if in_current_file {
                     this.jump_to_line_in_active_editor(line, col, window, cx);
                 } else {
-                    this.open_file_at_location(path.clone(), line, col, window, cx);
+                    this.open_file_at_location(path.to_path_buf(), line, col, window, cx);
                 }
             }))
             .child(

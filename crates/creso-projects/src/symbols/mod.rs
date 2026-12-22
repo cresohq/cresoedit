@@ -88,10 +88,10 @@ pub struct SymbolDef {
     pub qualified_name: Option<String>,
     /// Symbol kind.
     pub kind: SymbolKind,
-    /// Absolute path to the defining file.
-    pub path: PathBuf,
-    /// Forward-slash relative path from the project root.
-    pub relative_path: String,
+    /// Absolute path to the defining file, shared by all symbols of the file.
+    pub path: Arc<Path>,
+    /// Forward-slash relative path from the project root, shared like `path`.
+    pub relative_path: Arc<str>,
     /// 1-based line number of the definition.
     pub line: usize,
     /// 1-based UTF-8 character column of the symbol identifier.
@@ -391,7 +391,8 @@ fn scan_symbol_files(
                 return WalkState::Continue;
             };
             let rel = relative_display_path(&path, root);
-            let symbols = extract_file_symbols(&path, &rel, language, &source);
+            let mut symbols = extract_file_symbols(&path, &rel, language, &source);
+            symbols.shrink_to_fit();
             if !symbols.is_empty()
                 && let Ok(mut guard) = collected.lock()
             {

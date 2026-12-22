@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::Path;
 
 use creso_core::LanguageId;
 use creso_projects::{SymbolDef, SymbolKind};
@@ -11,8 +11,8 @@ fn sym(name: &str, kind: SymbolKind, line: usize, container: Option<&str>) -> Sy
         name: name.to_owned(),
         qualified_name: None,
         kind,
-        path: PathBuf::from("/p/lib.rs"),
-        relative_path: "lib.rs".to_owned(),
+        path: Path::new("/p/lib.rs").into(),
+        relative_path: "lib.rs".into(),
         line,
         column: 1,
         signature: String::new(),

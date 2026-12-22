@@ -138,7 +138,13 @@ impl CresoWorkspace {
                 if in_current_file {
                     self.jump_to_line_in_active_editor(symbol.line, symbol.column, window, cx);
                 } else {
-                    self.open_file_at_location(symbol.path, symbol.line, symbol.column, window, cx);
+                    self.open_file_at_location(
+                        symbol.path.to_path_buf(),
+                        symbol.line,
+                        symbol.column,
+                        window,
+                        cx,
+                    );
                 }
             }
             QuickOpenItem::Marker(hit) => {

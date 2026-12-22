@@ -30,8 +30,8 @@ pub(super) fn resolve_import_or_path_link(
             return Some((
                 range,
                 DefinitionTarget {
-                    path: sym.path.clone(),
-                    relative_path: sym.relative_path.clone(),
+                    path: sym.path.to_path_buf(),
+                    relative_path: sym.relative_path.to_string(),
                     line: sym.line,
                     column: sym.column,
                     name: sym.name.clone(),
