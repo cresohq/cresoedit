@@ -36,6 +36,7 @@ import { buildThemePicker } from "/theme_picker.js";
 import { messageAuthor } from "/message_author.js";
 import { MESSAGE_TIMES_KEY, formatMessageTime, messageTimesEnabled } from "/message_time.js";
 import { attachPlanToolbar } from "/schedule.js";
+import { archiveNeedsConfirm, deferWhileSwiping, swipeToArchive } from "/swipe_archive.js";
 import {
   isLikelyRepeat,
   isRefillOfSent,
@@ -43,6 +44,7 @@ import {
   newRequestId,
   sendWithRetry,
 } from "/send_guard.js";
+import { fillUsageLine, openUsageSheet } from "/usage.js";
 import { appendContextChips, attachImagePicker, imagesPayload, sendBlockedReason } from "/images.js";
 
 const systemColorQuery = window.matchMedia("(prefers-color-scheme: light)");
@@ -418,6 +420,7 @@ function renderView() {
 
 function renderHomePreservingScroll() {
   if (!state.authed) return;
+  if (deferWhileSwiping(renderHomePreservingScroll)) return;
   if (isDesktopLayout()) {
     const sidebar = document.getElementById("desktop-sidebar");
     if (!sidebar) {
@@ -487,6 +490,7 @@ function fillDesktopSidebar(sidebar) {
   menuBtn.title = "App Settings & Account";
   menuBtn.setAttribute("aria-label", "App Settings");
   menuBtn.addEventListener("click", openAppMenuSheet);
+  if (state.me?.account_usage) actions.append(buildUsageButton());
   actions.append(menuBtn);
   topBar.append(left, actions);
   sidebar.append(topBar);
@@ -745,6 +749,7 @@ function renderHomeScreen() {
   menuBtn.title = "App Settings & Account";
   menuBtn.setAttribute("aria-label", "App Settings");
   menuBtn.addEventListener("click", openAppMenuSheet);
+  if (state.me?.account_usage) actions.append(buildUsageButton());
   actions.append(menuBtn);
 
   topBar.append(left, actions);
@@ -985,8 +990,72 @@ function renderChatList(container, chats, isArchive) {
       card.append(el("div", "error-banner", chat.last_error));
     }
     card.addEventListener("click", () => openChatView(chat.workspace_id, chat.chat_id));
-    container.append(card);
+    if (isArchive) {
+      container.append(card);
+      continue;
+    }
+    const confirmFirst = archiveNeedsConfirm(chat);
+    container.append(
+      swipeToArchive(card, {
+        key: `${chat.workspace_id}\n${chat.chat_id}`,
+        icon: svgIcon("archive"),
+        confirmFirst,
+        onArchive: () => (confirmFirst ? confirmArchiveFromList(chat) : archiveFromList(chat)),
+      }),
+    );
   }
+}
+
+function confirmArchiveFromList(chat) {
+  openConfirmSheet({
+    title: "Archive Chat?",
+    message:
+      "This chat still has work running or waiting. Archiving stops it and moves the conversation to this workspace's Archive.",
+    confirmLabel: "Archive",
+    onConfirm: () => archiveFromList(chat),
+  });
+}
+
+/** Archives a chat from the list: the card goes away at once and the toast offers to undo it. */
+async function archiveFromList(chat) {
+  const { workspace_id: workspaceId, chat_id: chatId } = chat;
+  const data = state.chatsByWs.get(workspaceId);
+  if (data) {
+    const active = data.active.filter((c) => c.chat_id !== chatId);
+    state.chatsByWs.set(workspaceId, { ...data, active });
+  }
+  renderHomePreservingScroll();
+  const reload = async () => {
+    await loadWorkspaceData(workspaceId);
+    renderHomePreservingScroll();
+  };
+  try {
+    await api.archiveChat(workspaceId, chatId);
+  } catch (err) {
+    showToast(err.message || "Could not archive the chat", "error");
+    await reload();
+    return;
+  }
+  const open = state.openChat;
+  if (open && open.workspaceId === workspaceId && open.chatId === chatId) {
+    state.openChat = null;
+    render();
+  }
+  // The host answers before it archives; show its real list in case it kept the chat.
+  setTimeout(reload, 1500);
+  // Chats without messages are closed, not archived.
+  if (chat.message_count === 0) {
+    showToast("Empty chat closed");
+    return;
+  }
+  showToast("Chat archived. Tap to undo.", "", async () => {
+    try {
+      await api.restoreChat(workspaceId, chatId);
+      await reload();
+    } catch (err) {
+      showToast(err.message || "Could not restore the chat", "error");
+    }
+  });
 }
 
 function renderGitTab(container, workspaceId) {
@@ -1216,6 +1285,12 @@ function renderChatInto(container, showBackButton) {
   fillSwitchSlot(switchSlot, detail, switchUi(workspaceId, chatId));
   container.append(switchSlot);
 
+  // Usage limits of the chat's account (empty when it has none)
+  const usageSlot = el("div");
+  usageSlot.id = "chat-usage-slot";
+  fillUsageLine(usageSlot, detail, usageUi());
+  container.append(usageSlot);
+
   // Messages Container with Scroll Tracking + Jump-to-Bottom Button
   const timelineWrap = el("div", "chat-timeline-wrap");
   const timeline = el("div", "chat-messages");
@@ -1310,6 +1385,26 @@ function switchUi(workspaceId, chatId) {
   };
 }
 
+/** What the usage line and the Usage sheet need from the app. */
+function usageUi() {
+  return {
+    el,
+    showSheet,
+    closeSheet,
+    load: () => api.accountUsage(),
+    refresh: () => api.refreshAccountUsage(),
+  };
+}
+
+function buildUsageButton() {
+  const button = el("button", "icon-btn");
+  button.append(svgIcon("usage"));
+  button.title = "Usage Limits";
+  button.setAttribute("aria-label", "Usage Limits");
+  button.addEventListener("click", () => openUsageSheet(usageUi()));
+  return button;
+}
+
 function renderChatTimelineOnly() {
   const { workspaceId, chatId, detail } = state.openChat;
   const timeline = document.getElementById("chat-timeline");
@@ -1335,6 +1430,9 @@ function renderChatTimelineOnly() {
 
   const switchSlot = document.getElementById("chat-switch-slot");
   if (switchSlot) fillSwitchSlot(switchSlot, detail, switchUi(workspaceId, chatId));
+
+  const usageSlot = document.getElementById("chat-usage-slot");
+  if (usageSlot) fillUsageLine(usageSlot, detail, usageUi());
 
   const scheduledSlot = document.getElementById("chat-scheduled-slot");
   if (scheduledSlot) fillScheduledSlot(scheduledSlot, detail);
@@ -3082,6 +3180,9 @@ function svgIcon(name, className = "ui-icon") {
   } else if (name === "plus") {
     add("line", { x1: "12", y1: "5", x2: "12", y2: "19" });
     add("line", { x1: "5", y1: "12", x2: "19", y2: "12" });
+  } else if (name === "usage") {
+    add("path", { d: "M4.9 19a10 10 0 1 1 14.2 0" });
+    add("path", { d: "M12 14l4-5" });
   } else if (name === "chevron-left") {
     add("polyline", { points: "15 18 9 12 15 6" });
   }

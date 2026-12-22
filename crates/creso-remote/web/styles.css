@@ -522,6 +522,67 @@ button {
   box-shadow: 0 0 0 1px var(--warn-soft);
 }
 
+/* Swipe a chat card to the left to archive it (`swipe_archive.js`) */
+.swipe-row {
+  position: relative;
+  border-radius: var(--radius-md);
+}
+
+.swipe-row.revealed {
+  overflow: hidden;
+}
+
+.swipe-row > .chat-card {
+  touch-action: pan-y;
+  transition: transform 0.2s ease-out;
+}
+
+.swipe-action {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  overflow: hidden;
+  padding: 0;
+  border: none;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: 12px;
+  font-weight: 600;
+  visibility: hidden;
+  transition: width 0.2s ease-out;
+}
+
+.swipe-row.revealed > .swipe-action {
+  visibility: visible;
+}
+
+.swipe-row.dragging > .chat-card,
+.swipe-row.dragging > .swipe-action {
+  transition: none;
+}
+
+.swipe-action > * {
+  flex-shrink: 0;
+  transition: transform 0.15s ease-out;
+}
+
+.swipe-row.commit > .swipe-action > * {
+  transform: scale(1.25);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .swipe-row > .chat-card,
+  .swipe-action,
+  .swipe-action > * {
+    transition: none;
+  }
+}
+
 .chat-card-top {
   display: flex;
   align-items: center;
@@ -2052,5 +2113,99 @@ button {
 .chat-switch-hint {
   padding: 8px 12px 0;
   font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+/* Usage limits: line above an open chat and the Usage sheet */
+.usage-line {
+  display: flex;
+  width: 100%;
+  min-height: 32px;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 14px;
+  overflow: hidden;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.usage-line-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.usage-line-item.warn { color: var(--warn); }
+.usage-line-item.danger { color: var(--danger); font-weight: 600; }
+
+.usage-line.compact .usage-line-item:not(.tightest) .usage-line-left { display: none; }
+
+.usage-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ok);
+}
+
+.usage-line-item.warn .usage-dot,
+.usage-bar.warn .usage-bar-fill { background: var(--warn); }
+.usage-line-item.danger .usage-dot,
+.usage-bar.danger .usage-bar-fill { background: var(--danger); }
+
+.usage-body,
+.usage-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.usage-body { gap: 18px; }
+.usage-group h3 { margin: 0; }
+
+.usage-account {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-elevated);
+}
+
+.usage-account-head,
+.usage-limit-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.usage-account-head strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.usage-limit-head { font-size: 13px; }
+
+.usage-bar {
+  height: 8px;
+  margin: 5px 0 4px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--surface-hover);
+}
+
+.usage-bar-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--ok);
+}
+
+.usage-meta {
+  font-size: 12px;
   color: var(--text-muted);
 }

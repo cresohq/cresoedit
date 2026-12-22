@@ -5,12 +5,9 @@
 //! arrow's pressed style, and the release its click. A click where nothing listens for the mouse
 //! renders no view at all.
 
-use gpui_kit::{
-    Bounds, Modifiers, Pixels, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, point,
-    px,
-};
+use gpui_kit::{Bounds, Modifiers, Pixels, TestAppContext, VisualTestContext, point, px};
 
-use super::super::fixture::{Harness, OpenFile, check};
+use super::super::fixture::{Harness, OpenFile, check, swipe};
 use super::STEPS;
 use crate::actions::ToggleAgentFullscreen;
 
@@ -29,12 +26,7 @@ fn scrolling_the_chat_tabs(cx: &mut TestAppContext) {
         let mut window_cx = VisualTestContext::from_window(window, cx);
         for _ in 0..STEPS {
             // A plain vertical wheel over the row scrolls it sideways.
-            window_cx.simulate_event(ScrollEvent {
-                position: row.center(),
-                delta: ScrollDelta::Pixels(point(px(0.0), px(-8.0))),
-                modifiers: Modifiers::default(),
-                ..ScrollEvent::default()
-            });
+            window_cx.simulate_event(swipe(row.center(), 8.0));
         }
     });
     let (_, end) = chat_tab_row(&harness, cx);
@@ -142,12 +134,7 @@ fn scrolling_the_sidebar_chats(cx: &mut TestAppContext) {
     let counts = harness.measure(cx, |cx, window| {
         let mut window_cx = VisualTestContext::from_window(window, cx);
         for _ in 0..STEPS {
-            window_cx.simulate_event(ScrollEvent {
-                position: list.center(),
-                delta: ScrollDelta::Pixels(point(px(0.0), px(-8.0))),
-                modifiers: Modifiers::default(),
-                ..ScrollEvent::default()
-            });
+            window_cx.simulate_event(swipe(list.center(), 8.0));
         }
     });
     let scrolled = harness.read_workspace(cx, |workspace, cx| {

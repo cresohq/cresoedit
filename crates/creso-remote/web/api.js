@@ -49,6 +49,13 @@ export const api = {
   themes() {
     return requestJson("/api/v1/themes");
   },
+  /** Usage limits of every agent account; the host reads old values again in the background. */
+  accountUsage() {
+    return requestJson("/api/v1/usage");
+  },
+  refreshAccountUsage() {
+    return requestJson("/api/v1/usage/refresh", { method: "POST" });
+  },
   workspaces() {
     return requestJson("/api/v1/workspaces");
   },

@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# shellcheck source=scripts/modern-python.sh
+. "$(dirname "${BASH_SOURCE[0]}")/modern-python.sh"
 
 if [[ "${1:-}" == "--help" ]]; then
     echo "Usage: $0 [--out DIR] [--unsigned] | --check-signing"

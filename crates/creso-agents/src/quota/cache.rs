@@ -91,6 +91,19 @@ impl QuotaCache {
             .map(open_report)
     }
 
+    /// How long ago the last known report for `key` was fetched.
+    pub(crate) fn age(&self, key: &CacheKey, now: Instant) -> Option<Duration> {
+        let fetched_at = self.entries.lock().ok()?.get(key)?.fetched_at?;
+        Some(now.saturating_duration_since(fetched_at))
+    }
+
+    /// Whether a probe of `key` runs right now.
+    pub(crate) fn is_probing(&self, key: &CacheKey) -> bool {
+        self.entries
+            .lock()
+            .is_ok_and(|entries| entries.get(key).is_some_and(|entry| entry.in_flight))
+    }
+
     /// Checks whether a cached answer should be reused or claims the in-flight probe slot.
     pub(crate) fn begin(&self, key: &CacheKey, force: bool, now: Instant) -> CacheDecision {
         let Ok(mut guard) = self.entries.lock() else {

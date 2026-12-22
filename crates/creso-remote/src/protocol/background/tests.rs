@@ -64,6 +64,7 @@ fn chat(
         approval_mode: None,
         switch: None,
         usage: UsageSnapshot::default(),
+        usage_limits: Vec::new(),
     }
 }
 

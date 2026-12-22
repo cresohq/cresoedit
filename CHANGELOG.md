@@ -66,6 +66,10 @@ announcement start with these bullets.
 - On Windows, `~/` links in chats, short `~/…` project paths, and the saved GitHub Stars counts work without a `HOME` variable.
 - On Windows, **Open with CresoEdit** in the root of a drive and `cresoedit "C:\my folder\"` open that folder.
 - On Windows, a shell that cannot start names its path and the system's reason instead of showing raw process details.
+- Remote Companion: swipe a chat in the list to the left to archive it, like a mail on your phone. A short swipe shows the **Archive** button, a long one archives at once, and a tap on the message undoes it.
+- See your usage limits on the phone: an open chat in the Remote Companion shows how much of the account's limits is used and when they reset, and the new **Usage** button lists all your agent accounts with a **Refresh** button.
+- Agents, formatters, and Git tools started from CresoEdit now find Homebrew and other installed tools before the older ones that come with macOS, like in a terminal. Before, `python3` in an agent chat was Apple's Python 3.9 even with a newer one installed.
+
 ## 3.8.0
 
 ### Highlights
