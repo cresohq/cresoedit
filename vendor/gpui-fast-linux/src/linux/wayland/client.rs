@@ -79,6 +79,8 @@ use wayland_protocols::{
     xdg::dialog::v1::client::xdg_dialog_v1::XdgDialogV1,
 };
 use wayland_protocols_plasma::blur::client::{org_kde_kwin_blur, org_kde_kwin_blur_manager};
+// CresoEdit patch: keyboard events before the keymap (#610).
+use super::early_modifiers::{EarlyModifiers, ModifierMask};
 // CresoEdit patch: keyboard shortcuts inhibit.
 use super::shortcuts_inhibit::{self, ShortcutsInhibitor};
 use wayland_protocols::wp::keyboard_shortcuts_inhibit::zv1::client::zwp_keyboard_shortcuts_inhibit_manager_v1::ZwpKeyboardShortcutsInhibitManagerV1;
@@ -399,6 +401,8 @@ pub(crate) struct WaylandClientState {
     output_globals: FxHashMap<u32, ObjectId>,
     keyboard_layout: LinuxKeyboardLayout,
     keymap_state: Option<xkb::State>,
+    // CresoEdit patch: modifiers that arrived before the keymap (#610).
+    early_modifiers: EarlyModifiers,
     compose_state: Option<xkb::compose::State>,
     drag: DragState,
     external_drag: Option<ExternalDrag>,
@@ -1151,6 +1155,7 @@ impl WaylandConnection {
             common,
             keyboard_layout: LinuxKeyboardLayout::new(UNKNOWN_KEYBOARD_LAYOUT_NAME),
             keymap_state: None,
+            early_modifiers: EarlyModifiers::default(),
             compose_state: None,
             drag: DragState {
                 data_offer: None,
@@ -2120,10 +2125,25 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for WaylandClientStatePtr {
                 let keymap = keymap_from_fd(&xkb_context, fd, size as usize)
                     .log_err()
                     .expect("Failed to create keymap");
-                state.keymap_state = Some(xkb::State::new(&keymap));
+                let mut keymap_state = xkb::State::new(&keymap);
+                // CresoEdit patch: apply modifiers that arrived before the keymap (#610).
+                let early_input = state.early_modifiers.keymap_arrived().map(|mask| {
+                    apply_modifier_mask(&mut keymap_state, mask);
+                    state.modifiers = modifiers_from_xkb(&keymap_state);
+                    state.capslock = capslock_from_xkb(&keymap_state);
+                    PlatformInput::ModifiersChanged(ModifiersChangedEvent {
+                        modifiers: state.modifiers,
+                        capslock: state.capslock,
+                    })
+                });
+                state.keymap_state = Some(keymap_state);
                 state.compose_state = get_xkb_compose_state(&xkb_context);
+                let focused_window = state.keyboard_focused_window.clone();
                 drop(state);
 
+                if let (Some(input), Some(window)) = (early_input, focused_window) {
+                    window.handle_input(input);
+                }
                 this.handle_keyboard_layout_change();
             }
             wl_keyboard::Event::Enter { surface, .. } => {
@@ -2168,13 +2188,26 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for WaylandClientStatePtr {
             } => {
                 let focused_window = state.keyboard_focused_window.clone();
 
-                let keymap_state = state.keymap_state.as_mut().unwrap();
+                // CresoEdit patch: without a keymap, keep the modifiers for it instead of
+                // unwrapping (#610).
+                let mask = ModifierMask {
+                    depressed: mods_depressed,
+                    latched: mods_latched,
+                    locked: mods_locked,
+                    group,
+                };
+                let Some(keymap_state) = state.keymap_state.as_mut() else {
+                    log::debug!("Wayland keyboard modifiers before the keymap, applied when it arrives");
+                    state.early_modifiers.keep(mask);
+                    return;
+                };
                 let old_layout =
                     keymap_state.serialize_layout(xkbcommon::xkb::STATE_LAYOUT_EFFECTIVE);
-                keymap_state.update_mask(mods_depressed, mods_latched, mods_locked, 0, 0, group);
-                state.modifiers = modifiers_from_xkb(keymap_state);
-                let keymap_state = state.keymap_state.as_mut().unwrap();
-                state.capslock = capslock_from_xkb(keymap_state);
+                apply_modifier_mask(keymap_state, mask);
+                let modifiers = modifiers_from_xkb(keymap_state);
+                let capslock = capslock_from_xkb(keymap_state);
+                state.modifiers = modifiers;
+                state.capslock = capslock;
 
                 let input = PlatformInput::ModifiersChanged(ModifiersChangedEvent {
                     modifiers: state.modifiers,
@@ -2213,7 +2246,12 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for WaylandClientStatePtr {
                     return;
                 };
 
-                let keymap_state = state.keymap_state.as_ref().unwrap();
+                // CresoEdit patch: a key without a keymap cannot be translated; drop it instead
+                // of unwrapping (#610).
+                let Some(keymap_state) = state.keymap_state.as_ref() else {
+                    log::debug!("Wayland key event before the keymap; ignored");
+                    return;
+                };
                 let keycode = Keycode::from(key + MIN_KEYCODE);
                 let keysym = keymap_state.key_get_one_sym(keycode);
 
@@ -3325,6 +3363,11 @@ impl Dispatch<XdgDialogV1, ()> for WaylandClientStatePtr {
     }
 }
 
+// CresoEdit patch: shared by the `Modifiers` and `Keymap` events (#610).
+fn apply_modifier_mask(keymap_state: &mut xkb::State, mask: ModifierMask) {
+    keymap_state.update_mask(mask.depressed, mask.latched, mask.locked, 0, 0, mask.group);
+}
+
 #[cfg(test)]
 mod tests {
     use std::{cell::Cell, fs::OpenOptions, io::Write as _};
@@ -3423,6 +3466,36 @@ mod tests {
                 "{trailing_nul_bytes} NUL bytes"
             );
         }
+    }
+
+    // CresoEdit patch: modifiers that arrived before the keymap are right once it arrives (#610).
+    #[test]
+    fn early_modifiers_apply_to_the_keymap_that_arrives() {
+        let context = new_xkb_context().expect("xkb context");
+        let keymap = xkb::Keymap::new_from_string(
+            &context,
+            TEST_KEYMAP.to_owned(),
+            xkb::KEYMAP_FORMAT_TEXT_V1,
+            KEYMAP_COMPILE_NO_FLAGS,
+        )
+        .expect("test keymap");
+        let shift = 1 << keymap.mod_get_index(xkb::MOD_NAME_SHIFT);
+        let caps = 1 << keymap.mod_get_index(xkb::MOD_NAME_CAPS);
+
+        let mut early = EarlyModifiers::default();
+        early.keep(ModifierMask {
+            depressed: shift,
+            latched: 0,
+            locked: caps,
+            group: 0,
+        });
+
+        let mut keymap_state = xkb::State::new(&keymap);
+        let mask = early.keymap_arrived().expect("early modifiers");
+        apply_modifier_mask(&mut keymap_state, mask);
+        assert!(modifiers_from_xkb(&keymap_state).shift);
+        assert!(!modifiers_from_xkb(&keymap_state).control);
+        assert!(capslock_from_xkb(&keymap_state).on);
     }
 
     #[derive(Clone)]

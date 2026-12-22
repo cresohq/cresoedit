@@ -28,6 +28,7 @@ announcement start with these bullets.
 
 ### Fixes
 
+- On Wayland, CresoEdit no longer crashes when the desktop sends key or modifier presses before the keyboard layout, as headless sway does after `wtype` typed keys. Modifiers and Caps Lock pressed in that moment take effect once the layout arrives.
 - Windows setup reads and writes per-user registry entries directly, removing a PowerShell command that Windows Defender blocked during installation tests.
 - On Windows, Creso Pilot no longer falls back to default settings when another window saves the same project's settings at the same time.
 - On Windows, uninstalling from **Installed apps** removes the uninstaller and the install folder too, after you close its window.
