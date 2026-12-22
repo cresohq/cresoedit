@@ -32,6 +32,9 @@ pub fn collect_chat_edited_files<'a>(
     cwd: &Path,
 ) -> Vec<PathBuf> {
     let normalized_cwd = normalize_lexical_path(cwd);
+    // Agents edit the same files again and again. A path spelled like an earlier one is skipped
+    // before the costly steps, because the chat calls this for every frame of an answer.
+    let mut spelled = HashSet::new();
     let mut seen = HashSet::new();
     let mut files = Vec::new();
 
@@ -48,17 +51,25 @@ pub fn collect_chat_edited_files<'a>(
             if matches!(
                 call.status,
                 ToolCallStatus::Pending | ToolCallStatus::Failed
-            ) || !call.is_file_edit()
+            ) || call
+                .touched_files
+                .iter()
+                .all(|path| spelled.contains(path.as_os_str()))
+                || !call.is_file_edit()
             {
                 continue;
             }
             for path in &call.touched_files {
-                push_path(path);
+                if spelled.insert(path.as_os_str()) {
+                    push_path(path);
+                }
             }
         }
         if let Some(checkpoint) = &message.checkpoint {
             for path in checkpoint.changed_paths() {
-                push_path(path);
+                if spelled.insert(path.as_os_str()) {
+                    push_path(path);
+                }
             }
         }
     }

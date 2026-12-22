@@ -180,6 +180,31 @@ fn collects_deduplicated_workspace_relative_edited_files_in_order() {
     );
 }
 
+/// Repeated paths are skipped early, but only after a call that really edited them.
+#[test]
+fn a_file_read_or_failed_first_is_listed_once_edited() {
+    let path = &["/repo/src/main.rs"];
+    let m = message(
+        vec![
+            tool("Read", "", ToolCallStatus::Completed, path),
+            tool("Edit", "", ToolCallStatus::Failed, path),
+            tool("Edit", "", ToolCallStatus::Completed, path),
+            tool("Read", "", ToolCallStatus::Completed, path),
+            tool(
+                "Edit",
+                "",
+                ToolCallStatus::Completed,
+                &["/repo/src/main.rs", "src/main.rs", "/repo/src/lib.rs"],
+            ),
+        ],
+        None,
+    );
+    assert_eq!(
+        collect_chat_edited_files([&m, &m], Path::new("/repo")),
+        vec![PathBuf::from("src/main.rs"), PathBuf::from("src/lib.rs")]
+    );
+}
+
 /// Regression (Windows): the project folder is stored canonical (`\\?\C:\…`) while agents report
 /// `C:/…` or `c:\…`, so "files changed" showed absolute paths and missed the Git line counts.
 #[cfg(windows)]
