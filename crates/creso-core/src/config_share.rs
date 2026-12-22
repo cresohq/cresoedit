@@ -16,7 +16,7 @@ use toml::Value;
 use crate::{
     ClockFormat, CoreError, FileDisplay, FindMode, GitProfile, GitSettings, ImageToolbarPosition,
     KeymapPreset, LocalHistorySettings, LogLevel, RemoteAccessConfig, ShortcutStyle,
-    SidebarPosition, SpeechEngine, StatusBarItems, WorkspaceGitPanelState,
+    SidebarPosition, StatusBarItems, WorkspaceGitPanelState,
     app_icon::AppIconChoice,
     config::{AppConfig, SCHEMA_VERSION, split_keybindings_for_saving},
     formatter::LocalFormatterChoices,
@@ -110,7 +110,6 @@ struct ShareableConfig<'a> {
     autoplay_videos: bool,
     extension_editor_recovery: bool,
     status_bar: StatusBarItems,
-    speech_engine: SpeechEngine,
     speech_model: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
     speech_locale: Option<&'a str>,
@@ -246,7 +245,6 @@ impl<'a> ShareableConfig<'a> {
             autoplay_videos: config.autoplay_videos,
             extension_editor_recovery: config.extension_editor_recovery,
             status_bar: config.status_bar,
-            speech_engine: config.speech_engine,
             speech_model: config.speech_model.as_str(),
             speech_locale: config.speech_locale.as_deref(),
             speech_vocabulary: &config.speech_vocabulary,

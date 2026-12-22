@@ -35,7 +35,7 @@ With the macOS shortcut style, Super stands for Cmd. Two things get in the way o
 ## Known limits
 
 - **Native extensions** (Color Picker, Image Editor, PDF Viewer, Joplin) ship packages for `linux-x86_64` and `linux-aarch64` next to the macOS one in the same catalog version (see [extensions/README.md](../extensions/README.md#platform-packages)). A version published before its Linux packages shows "Not available on this platform." in the Extensions view instead of an Install button. The Color Picker is not bundled with the Linux packages; install it from the store.
-- **Dictation** always uses Local Whisper: Linux has no system dictation, so the engine and language settings are not shown and a stored `speech_engine = "system"` counts as `local`. The file keeps the value, so a `config.toml` shared with a Mac still selects system dictation there. Whisper runs on the CPU; GPU backends are not enabled.
+- **Dictation** uses a local Whisper model, as on every platform. Whisper runs on the CPU; GPU backends are not enabled.
 - **Packages** exist as AppImage, `.deb`, and `.tar.gz`. There is no Flatpak, Snap, rpm, or APT repository, and the packages are not signed. The AUR package `cresoedit-bin` is not published yet: its template `packaging/aur/PKGBUILD` is unpublished and holds placeholders that `scripts/aur-pkgbuild.py` fills for a release (see [releasing.md](releasing.md#update-the-aur-package)).
 - The packages are built on Ubuntu 24.04 and need glibc 2.39. The Linux packages of native extensions are built on Ubuntu 24.04 too (`.github/workflows/extension-release.yml`), so they never need a newer glibc than the app; `scripts/test-workflows.py` keeps both runner lists in step.
 

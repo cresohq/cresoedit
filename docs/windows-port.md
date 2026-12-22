@@ -63,8 +63,9 @@ Results from the VM. "Not verified" items need real hardware or accounts and sta
 | Window and mouse: snap, edge resize, minimize and restore, wheel, drag selection, AltGr characters on a German layout, Unicode paste, files dragged and pasted from the Explorer | Verified on 2026-12-22 | #549 |
 | Remote Companion hand-over between two running apps with the same pairing data, after a normal exit and a killed process | Verified on 2026-12-22 (0.2 s each) | #556 |
 | GPU drawing, DPI scaling, multiple monitors, dead keys and IME input | Not verified (needs hardware) | #549 |
-| Speech models: download, use after a restart, a download cut off by a killed app counts as missing and can start again; dictation with **Online speech recognition** turned off names the setting to turn on | Verified on 2026-12-22 | #558 |
-| Live microphone dictation | Not verified (no microphone; Whisper transcription of files verified) | #558 |
+| Speech models: download, use after a restart, a download cut off by a killed app counts as missing and can start again | Verified on 2026-12-22 | #558 |
+| Whisper speed: a 3.5 s sentence with **Small** takes 2.7 s in the VM (12 cores); 30.5 s before `scripts/cmake/whisper-msvc-release.cmake` | Verified on 2026-12-22 | #558 |
+| Live microphone dictation | Records and transcribes on a real PC (2026-12-22), slowly without the optimized build; the optimized build is not verified there yet | #558 |
 | Video in the app: message without FFmpeg, unreadable file, clip without sound, Unicode name, play, seek, pause; closing the tab ends the decoders | Verified on 2026-12-22 | #559 |
 | Audible video playback | Not verified (needs hardware; decoding verified) | #559 |
 | Agent chats with real Claude Code and Codex accounts: streaming, approval of a shell command, edits, `list_active_agents` and `get_editor_state` through the built-in MCP server, no processes left after a killed app | Verified on 2026-12-22 | #552, #553 |

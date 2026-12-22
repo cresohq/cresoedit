@@ -26,9 +26,12 @@ announcement start with these bullets.
 - A local Windows build also comes as a per-user setup program next to the portable ZIP. It installs without admin rights, adds a Start menu entry and an entry under Installed apps, and asks before adding **Open with CresoEdit** to the Explorer menu or `cresoedit` to `PATH` (both off by default). Upgrades keep your choices and the files you added, stop while CresoEdit is running, and restore the previous version if a step fails. Uninstalling keeps your settings and data. Windows still has no in-app updates.
 - The Windows setup program can install in-app updates: CresoEdit downloads the next setup program, accepts it only with a valid signature for that exact file, and lets it install on restart, keeping the previous version if a step fails. This stays off until Windows releases are signed.
 - On Windows, **Install** for Claude Code downloads the Windows adapter, and Claude Code chats can read and edit project files. CresoEdit runs the adapter from `~/.local/share/claude-agent-acp` next to its bundled `claude.exe`.
+- Dictation always runs on your computer with Whisper, on every platform. The macOS and Windows system dictation and its **Dictation engine** setting are gone, and with them the extra speech recognition permission. If you used it, the microphone now asks you to download a model once; the first-run setup offers one, too.
 
 ### Fixes
 
+- On Windows, dictation is about ten times faster: a short sentence with the **Small** model takes seconds instead of half a minute or more.
+- Dictation uses a Whisper model you downloaded even when another one is selected in Settings, and downloading your first model selects it.
 - On Wayland, CresoEdit no longer crashes when the desktop sends key or modifier presses before the keyboard layout, as headless sway does after `wtype` typed keys. Modifiers and Caps Lock pressed in that moment take effect once the layout arrives.
 - Windows setup reads and writes per-user registry entries directly, removing a PowerShell command that Windows Defender blocked during installation tests.
 - On Windows, Creso Pilot no longer falls back to default settings when another window saves the same project's settings at the same time.

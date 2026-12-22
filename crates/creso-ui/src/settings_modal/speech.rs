@@ -1,13 +1,12 @@
 use super::section::{SettingsSection, settings_page};
 use crate::speech_models::{SpeechModelState, SpeechModels};
 use crate::workspace::CresoWorkspace;
-use creso_core::{AppConfig, SpeechEngine};
+use creso_core::AppConfig;
 use creso_speech::SPEECH_MODELS;
 use gpui_kit::component::{
     ActiveTheme, Disableable, Sizable,
     button::Button,
     input::{Input, InputEvent, InputState},
-    menu::{DropdownMenu, PopupMenuItem},
 };
 use gpui_kit::{
     AppContext as _, Context, Div, Entity, IntoElement, ParentElement, Styled, Subscription,
@@ -55,7 +54,9 @@ impl CresoWorkspace {
                     } else {
                         "Retry"
                     })
-                    .on_click(move |_, _, cx| SpeechModels::install(spec, cx))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.download_speech_model(spec, window, cx);
+                    }))
                     .into_any_element()
             }
             SpeechModelState::Checking
@@ -113,47 +114,37 @@ impl CresoWorkspace {
     ) -> Option<Div> {
         let muted = cx.theme().muted_foreground;
         let mut dictation = SettingsSection::new("Dictation", query, &["microphone", "transcribe"]);
-        if SpeechEngine::system_available() {
-            dictation.row(
-                "Dictation engine",
-                &["system dictation", "local whisper"],
-                |label| self.render_dictation_engine_row(label, cx),
-            );
-            dictation.row(
-                "Dictation language",
-                &["system language", "german", "english", "locale"],
-                |label| {
-                    self.render_setting_row(
-                        label,
-                        "Used by System dictation. Local Whisper detects the language automatically.",
-                        self.render_dictation_language_menu(cx),
-                        cx,
-                    )
-                },
-            );
-        } else if dictation.query().is_empty() {
-            // No system dictation here (Linux): Local Whisper is the only engine.
+        if dictation.query().is_empty() {
             dictation.child(div().text_xs().text_color(muted).child(
-                "Dictation uses a local Whisper model: it works offline and transcribes when you stop. Download a model to use it.",
+                "Dictation runs on your computer with a Whisper model. It works offline and transcribes when you stop. Download a model to use it.",
             ));
         }
-
-        if self.config.dictation_engine() == SpeechEngine::Local {
-            dictation.row(
-                "Vocabulary",
-                &["words", "terms", "names", "spelling", "whisper prompt"],
-                |label| {
-                    self.render_setting_row(
-                        label,
-                        "Names and technical terms Local Whisper should expect (comma-separated)",
-                        div()
-                            .w(rems(14.0))
-                            .child(Input::new(&settings.speech_vocabulary_input)),
-                        cx,
-                    )
-                },
-            );
-        }
+        dictation.row(
+            "Dictation language",
+            &["system language", "german", "english", "locale"],
+            |label| {
+                self.render_setting_row(
+                    label,
+                    "Whisper detects the language of each dictation, or always uses the one you pick",
+                    self.render_dictation_language_menu(cx),
+                    cx,
+                )
+            },
+        );
+        dictation.row(
+            "Vocabulary",
+            &["words", "terms", "names", "spelling", "whisper prompt"],
+            |label| {
+                self.render_setting_row(
+                    label,
+                    "Names and technical terms Whisper should expect (comma-separated)",
+                    div()
+                        .w(rems(14.0))
+                        .child(Input::new(&settings.speech_vocabulary_input)),
+                    cx,
+                )
+            },
+        );
 
         let mut models = SettingsSection::new(
             "Whisper models",
@@ -172,44 +163,8 @@ impl CresoWorkspace {
         settings_page([dictation.finish(muted)])
     }
 
-    fn render_dictation_engine_row(&self, label: &'static str, cx: &Context<'_, Self>) -> Div {
-        let engine = self.config.speech_engine;
-        let workspace = cx.weak_entity();
-
-        self.render_setting_row(
-            label,
-            "System transcribes while you speak. Local Whisper works offline and transcribes when you stop.",
-            Button::new("settings-speech-engine")
-                .small()
-                .label(format!("{} ▾", engine.display_name()))
-                .dropdown_menu(move |menu, _, _| {
-                    let ws_system = workspace.clone();
-                    let ws_local = workspace.clone();
-                    menu.item(
-                        PopupMenuItem::new("System — live OS dictation")
-                            .checked(engine == SpeechEngine::System)
-                            .on_click(move |_, window, cx| {
-                                let _ = ws_system.update(cx, |this, cx| {
-                                    this.set_speech_engine(SpeechEngine::System, window, cx);
-                                });
-                            }),
-                    )
-                    .item(
-                        PopupMenuItem::new("Local Whisper — offline, stop to transcribe")
-                            .checked(engine == SpeechEngine::Local)
-                            .on_click(move |_, window, cx| {
-                                let _ = ws_local.update(cx, |this, cx| {
-                                    this.set_speech_engine(SpeechEngine::Local, window, cx);
-                                });
-                            }),
-                    )
-                })
-                .into_any_element(),
-            cx,
-        )
-    }
-
-    fn render_speech_model_row(
+    /// One downloadable model with its state and action; also used by the setup wizard.
+    pub(crate) fn render_speech_model_row(
         spec: &'static creso_speech::SpeechModelSpec,
         active_model: &str,
         cx: &Context<'_, Self>,
@@ -217,7 +172,7 @@ impl CresoWorkspace {
         let status = cx.global::<SpeechModels>().status(spec.id).clone();
         let is_active = active_model == spec.id;
         let title = format!("{} · {}", spec.label, spec.size_label());
-        let blurb = if is_active {
+        let blurb = if is_active && matches!(status, SpeechModelState::Installed) {
             format!("{} · Active", spec.blurb)
         } else {
             spec.blurb.to_owned()

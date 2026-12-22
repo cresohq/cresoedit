@@ -131,7 +131,7 @@ impl AgentPanelView {
         let prompt_changes = cx.observe(&state.prompt_input, |panel, input, cx| {
             panel.sync_skill_picker(&input, cx);
         });
-        let speech_ui = SpeechUiSnapshot::from_state(state.speech_state.read(cx), cx);
+        let speech_ui = SpeechUiSnapshot::from_state(state.speech_state.read(cx));
         let dictation_waveform = cx.new(|_| DictationWaveformView::new(state.speech_state.clone()));
         let speech_ui_sub = Self::observe_speech_ui(&state.speech_state, cx);
         let panel = cx.weak_entity();
@@ -190,7 +190,7 @@ impl AgentPanelView {
         cx: &mut Context<'_, Self>,
     ) -> Subscription {
         cx.observe(speech, |panel, speech, cx| {
-            let (next, changed) = speech_ui_after_notify(panel.speech_ui, speech.read(cx), cx);
+            let (next, changed) = speech_ui_after_notify(panel.speech_ui, speech.read(cx));
             if changed {
                 panel.speech_ui = next;
                 cx.notify();
@@ -201,7 +201,7 @@ impl AgentPanelView {
     /// Rebinds waveform + status mirroring after the speech pipeline is rebuilt.
     pub(super) fn rebind_speech_ui(&mut self, cx: &mut Context<'_, Self>) {
         let speech = self.state.speech_state.clone();
-        self.speech_ui = SpeechUiSnapshot::from_state(speech.read(cx), cx);
+        self.speech_ui = SpeechUiSnapshot::from_state(speech.read(cx));
         self.dictation_waveform.update(cx, |waveform, cx| {
             waveform.set_speech(speech.clone(), cx);
         });

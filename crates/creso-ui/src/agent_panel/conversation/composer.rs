@@ -5,11 +5,10 @@ use crate::actions::{AGENT_COMPOSER_CONTEXT, SteerAgentPrompt};
 use crate::agent_panel::AgentSessionRef;
 use crate::agent_panel::file_picker::with_file_menu;
 use crate::agent_panel::{AgentPanelView, surface::AgentPanelEvent};
-use crate::speech_models::{SpeechModelState, SpeechModels};
+use crate::speech_models::{DictationModel, SpeechModelState, SpeechModels};
 use crate::workspace::CresoWorkspace;
 use creso_agents::claude_mode::is_claude_mode_option;
 use creso_agents::{AgentRunState, ConfigOption, LocalSessionId};
-use creso_core::SpeechEngine;
 use creso_speech::SPEECH_MODELS;
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::{
@@ -59,9 +58,7 @@ impl AgentPanelView {
                 .icon(Icon::new(LucideIcon::ArrowUp).xsmall())
                 .disabled(session.state.send_blocked())
                 .tooltip({
-                    let dictating = self.speech_ui.status.is_active()
-                        && self.state.config.speech_engine == SpeechEngine::Local;
-                    if dictating {
+                    if self.speech_ui.status.is_active() {
                         String::from("Stop, transcribe, and send")
                     } else if schedule_active {
                         String::from("Schedule prompt (Enter)")
@@ -317,41 +314,28 @@ impl AgentPanelView {
     }
 
     fn render_dictation_controls(&self, cx: &Context<'_, Self>) -> Div {
-        let local_engine = self.state.config.speech_engine == SpeechEngine::Local;
-        let needs_model = local_engine
-            && cx
-                .global::<SpeechModels>()
-                .status(&self.state.config.speech_model)
-                .needs_download();
+        let model = cx
+            .global::<SpeechModels>()
+            .dictation_model(&self.state.config.speech_model);
         // Use the mirrored snapshot — never `speech_state.read` here, or level
         // ticks / waveform animation frames dirty the whole panel and flicker hover.
         let status = self.speech_ui.status;
         let capturing = status.is_capturing();
-        // Local Whisper availability tracks the model file; once Settings marks it
-        // installed, treat the control as available even if the snapshot is stale.
-        let available = self.speech_ui.available || (local_engine && !needs_model);
         let (icon, label) = if status == SpeechStatus::Stopping {
             (LucideIcon::RefreshCw, "Transcribing…")
-        } else if local_engine && status == SpeechStatus::Connecting {
-            // Local Whisper reports `Recording` once the microphone delivers audio.
+        } else if status == SpeechStatus::Connecting {
+            // Whisper reports `Recording` once the microphone delivers audio.
             (LucideIcon::Square, "Starting microphone…")
         } else if capturing {
-            (
-                LucideIcon::Square,
-                if local_engine {
-                    "Stop and transcribe"
-                } else {
-                    "Stop and insert dictation"
-                },
-            )
-        } else if needs_model {
-            (LucideIcon::Mic, "Download a Whisper model in Settings")
-        } else if !available {
-            (LucideIcon::Mic, "Dictation unavailable for this language")
+            (LucideIcon::Square, "Stop and transcribe")
         } else {
-            (LucideIcon::Mic, "Start dictation")
+            let label = match model {
+                DictationModel::Missing => "Download a Whisper model in Settings",
+                DictationModel::Downloading => "Downloading the Whisper model…",
+                DictationModel::Ready(_) | DictationModel::Checking => "Start dictation",
+            };
+            (LucideIcon::Mic, label)
         };
-        let speech = self.state.speech_state.clone();
         let mut controls = div().flex().items_center().gap_1().child(
             Button::new("agent-dictation-record")
                 .xsmall()
@@ -360,21 +344,16 @@ impl AgentPanelView {
                 .tooltip(label)
                 .accessibility_label(label)
                 .loading(status == SpeechStatus::Stopping)
-                .disabled(!needs_model && !available)
                 .on_click({
                     let workspace = self.workspace.clone();
                     move |_, window, cx| {
-                        if local_engine {
-                            let _ = workspace.update(cx, |this, cx| {
-                                this.toggle_local_dictation(window, cx);
-                            });
-                            return;
-                        }
-                        speech.update(cx, SpeechState::toggle);
+                        let _ = workspace.update(cx, |this, cx| {
+                            this.toggle_dictation(window, cx);
+                        });
                     }
                 }),
         );
-        if capturing && local_engine {
+        if capturing {
             // Must be `.cached` with a definite size: the agent panel itself is
             // cached, and GPUI only splices nested dirty views without rebuilding
             // the panel when those nested views are cached too. Without this,
@@ -400,17 +379,19 @@ impl AgentPanelView {
                     .accessibility_label("Discard dictation")
                     .on_click(move |_, _, cx| speech.update(cx, SpeechState::cancel)),
             );
-        } else if local_engine {
-            controls = controls.child(self.render_dictation_model_menu());
         } else {
-            controls = controls.child(self.render_dictation_language_menu());
+            let model = match model {
+                DictationModel::Ready(id) => id,
+                _ => &self.state.config.speech_model,
+            };
+            controls = controls.child(self.render_dictation_model_menu(model));
         }
         controls
     }
 
-    fn render_dictation_model_menu(&self) -> impl IntoElement {
+    fn render_dictation_model_menu(&self, active_model: &str) -> impl IntoElement {
         let workspace = self.workspace.clone();
-        let active_model = self.state.config.speech_model.clone();
+        let active_model = active_model.to_owned();
         let model_label = SPEECH_MODELS
             .iter()
             .find(|spec| spec.id == active_model)
@@ -446,10 +427,6 @@ impl AgentPanelView {
                     drop(SpeechModels::ensure_probed(cx));
                 }
             })
-    }
-
-    fn render_dictation_language_menu(&self) -> impl IntoElement {
-        dictation_language_menu(self.workspace.clone(), self.state.speech_locale, true)
     }
 
     fn render_context_chips_row(
@@ -595,37 +572,29 @@ impl CresoWorkspace {
         &self,
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
-        dictation_language_menu(cx.weak_entity(), self.agent_state(cx).speech_locale, false)
+        dictation_language_menu(cx.weak_entity(), self.agent_state(cx).speech_locale)
     }
 }
 
 fn dictation_language_menu(
     workspace: WeakEntity<CresoWorkspace>,
     current: Option<&'static str>,
-    compact: bool,
 ) -> impl IntoElement {
-    const LANGUAGES: [(Option<&str>, &str, &str); 3] = [
-        (None, "System", "System language"),
-        (Some("de-DE"), "DE", "German"),
-        (Some("en-US"), "EN", "English"),
+    const LANGUAGES: [(Option<&str>, &str); 3] = [
+        (None, "Detect automatically"),
+        (Some("de-DE"), "German"),
+        (Some("en-US"), "English"),
     ];
     let language = LANGUAGES
         .iter()
-        .find(|(locale, _, _)| *locale == current)
-        .map_or(
-            "System language",
-            |(_, short, full)| if compact { *short } else { *full },
-        );
-    let button = if compact {
-        Button::new("agent-dictation-language").xsmall().ghost()
-    } else {
-        Button::new("settings-dictation-language").small()
-    };
-    button
+        .find(|(locale, _)| *locale == current)
+        .map_or("Detect automatically", |(_, label)| *label);
+    Button::new("settings-dictation-language")
+        .small()
         .label(language)
         .tooltip("Choose dictation language")
         .dropdown_menu(move |mut menu, _, _| {
-            for (locale, _, label) in LANGUAGES {
+            for (locale, label) in LANGUAGES {
                 let workspace = workspace.clone();
                 menu = menu.item(
                     PopupMenuItem::new(label)

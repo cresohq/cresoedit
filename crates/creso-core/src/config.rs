@@ -37,7 +37,7 @@ pub use todo_markers::DEFAULT_TODO_MARKERS;
 
 pub use types::{
     AutosaveTiming, ClockFormat, FileDisplay, FindMode, GitProfile, ImageToolbarPosition,
-    KeymapPreset, LogLevel, ShortcutStyle, SidebarPosition, SpeechEngine, StatusBarItems,
+    KeymapPreset, LogLevel, ShortcutStyle, SidebarPosition, StatusBarItems,
 };
 
 use crate::{
@@ -290,11 +290,9 @@ pub struct AppConfig {
     pub extension_editor_recovery: bool,
     /// Visibility toggles for items in the bottom status bar.
     pub status_bar: StatusBarItems,
-    /// Dictation backend: OS recognizer or local Whisper.
-    pub speech_engine: SpeechEngine,
     /// Installed Whisper model id (`tiny-q5_1`, `base-q5_1`, `small-q5_1`, `large-v3-turbo-q5_0`).
     pub speech_model: String,
-    /// Last dictation locale (`de-DE`, `en-US`); `None` uses the system language.
+    /// Dictation language (`de-DE`, `en-US`); `None` lets Whisper detect it.
     pub speech_locale: Option<String>,
     /// Names and terms Local Whisper should expect when dictating (`speech_vocabulary`).
     pub speech_vocabulary: Vec<String>,
@@ -452,7 +450,6 @@ impl Default for AppConfig {
             autoplay_videos: false,
             extension_editor_recovery: false,
             status_bar: StatusBarItems::default(),
-            speech_engine: SpeechEngine::default(),
             speech_model: String::from("base-q5_1"),
             speech_locale: None,
             speech_vocabulary: Vec::new(),
@@ -484,15 +481,6 @@ impl Default for AppConfig {
 }
 
 impl AppConfig {
-    /// The engine dictation uses on this platform.
-    ///
-    /// `speech_engine` keeps what the user chose, so a `config.toml` shared with a Mac is not
-    /// rewritten on Linux, where the system engine does not exist.
-    #[must_use]
-    pub const fn dictation_engine(&self) -> SpeechEngine {
-        self.speech_engine.on_this_platform()
-    }
-
     /// Clamps numeric settings to safe ranges.
     pub fn clamp_values(&mut self) {
         self.font_size = if self.font_size.is_finite() {

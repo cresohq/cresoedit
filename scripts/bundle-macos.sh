@@ -222,8 +222,6 @@ ${DOCUMENT_TYPES}
     <true/>
     <key>NSMicrophoneUsageDescription</key>
     <string>CresoEdit uses the microphone for voice dictation in the AI Agent composer.</string>
-    <key>NSSpeechRecognitionUsageDescription</key>
-    <string>CresoEdit uses macOS speech recognition for voice dictation in the AI Agent composer.</string>
     <key>NSSupportsAutomaticGraphicsSwitching</key>
     <true/>
 ${SPARKLE_INFO}

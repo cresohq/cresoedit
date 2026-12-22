@@ -1,6 +1,6 @@
 //! First-run and re-runnable setup wizard:
-//! welcome → shortcut style (Linux) → theme → agents → git identity → extensions → project →
-//! good to know.
+//! welcome → shortcut style (Linux) → theme → agents → git identity → extensions →
+//! dictation → project → good to know.
 
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::{
@@ -10,6 +10,7 @@ use gpui_kit::{
 };
 
 mod agents;
+mod dictation;
 mod exit;
 mod extensions;
 mod footer;
@@ -230,6 +231,9 @@ impl CresoWorkspace {
             OnboardingStep::Agents => agents::enter_step(self, cx),
             OnboardingStep::GitIdentity => git_identity::enter_step(self, window, cx),
             OnboardingStep::Extensions => extensions::enter_step(self, window, cx),
+            OnboardingStep::Dictation => {
+                drop(crate::speech_models::SpeechModels::ensure_probed(cx));
+            }
             OnboardingStep::Welcome
             | OnboardingStep::Shortcuts
             | OnboardingStep::Project
@@ -389,6 +393,9 @@ impl CresoWorkspace {
             }
             OnboardingStep::Extensions => {
                 extensions::render_step(self, &state.extensions, cx).into_any_element()
+            }
+            OnboardingStep::Dictation => {
+                dictation::render_step(&self.config.speech_model, cx).into_any_element()
             }
             OnboardingStep::Project => self
                 .render_onboarding_project(state.open_project_name.as_deref(), cx)

@@ -14,7 +14,7 @@ CresoEdit is a native code editor for macOS (Apple Silicon, macOS 13 or later) a
 
 ## First start
 
-The first-run setup asks for your default coding agent (and installs missing agent CLIs), your Git commit identity, optional official extensions, and on Linux the shortcut style. Run it again any time with **Help → Run Setup Again**.
+The first-run setup asks for your default coding agent (and installs missing agent CLIs), your Git commit identity, optional official extensions, an optional Whisper model for dictation, and on Linux the shortcut style. Run it again any time with **Help → Run Setup Again**.
 
 ## Opening projects and files
 

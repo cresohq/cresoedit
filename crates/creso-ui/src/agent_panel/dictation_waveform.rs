@@ -8,7 +8,7 @@
 
 use gpui_kit::component::Sizable;
 use gpui_kit::component::speech::{SpeechState, SpeechStatus, SpeechWaveform};
-use gpui_kit::{App, Context, Entity, IntoElement, ParentElement, Render, Styled, Window, div};
+use gpui_kit::{Context, Entity, IntoElement, ParentElement, Render, Styled, Window, div};
 
 /// Renders the liquid waveform for the shared [`SpeechState`].
 pub(super) struct DictationWaveformView {
@@ -40,19 +40,17 @@ impl Render for DictationWaveformView {
     }
 }
 
-/// Status/availability the composer mirrors so it never `read`s [`SpeechState`]
+/// Status the composer mirrors so it never `read`s [`SpeechState`]
 /// during panel render (which would subscribe the whole panel to level ticks).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct SpeechUiSnapshot {
     pub(super) status: SpeechStatus,
-    pub(super) available: bool,
 }
 
 impl SpeechUiSnapshot {
-    pub(super) fn from_state(speech: &SpeechState, cx: &App) -> Self {
+    pub(super) fn from_state(speech: &SpeechState) -> Self {
         Self {
             status: speech.status(),
-            available: speech.status().is_active() || speech.is_available(cx),
         }
     }
 }
@@ -61,9 +59,8 @@ impl SpeechUiSnapshot {
 pub(super) fn speech_ui_after_notify(
     previous: SpeechUiSnapshot,
     speech: &SpeechState,
-    cx: &App,
 ) -> (SpeechUiSnapshot, bool) {
-    let next = SpeechUiSnapshot::from_state(speech, cx);
+    let next = SpeechUiSnapshot::from_state(speech);
     let changed = next != previous;
     (next, changed)
 }
@@ -78,13 +75,11 @@ mod tests {
     fn equal_snapshots_mean_level_ticks_can_skip_panel_notify() {
         let recording = SpeechUiSnapshot {
             status: SpeechStatus::Recording,
-            available: true,
         };
         assert_eq!(
             recording,
             SpeechUiSnapshot {
                 status: SpeechStatus::Recording,
-                available: true,
             }
         );
     }
@@ -93,18 +88,15 @@ mod tests {
     fn status_transitions_differ_so_the_panel_must_notify() {
         let idle = SpeechUiSnapshot {
             status: SpeechStatus::Idle,
-            available: true,
         };
         let capturing = SpeechUiSnapshot {
             status: SpeechStatus::Connecting,
-            available: true,
         };
         assert_ne!(idle, capturing);
         assert_ne!(
             capturing,
             SpeechUiSnapshot {
                 status: SpeechStatus::Stopping,
-                available: true,
             }
         );
     }

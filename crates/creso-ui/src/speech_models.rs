@@ -39,12 +39,19 @@ impl SpeechModelState {
     pub(crate) const fn is_checking(&self) -> bool {
         matches!(self, Self::Checking)
     }
+}
 
-    /// Whether dictation has to send the user to Settings to download this model.
-    /// Unknown while the disk check runs, so `Checking` does not count.
-    pub(crate) const fn needs_download(&self) -> bool {
-        !matches!(self, Self::Installed | Self::Checking)
-    }
+/// What a click on the microphone can do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DictationModel {
+    /// This installed model transcribes.
+    Ready(&'static str),
+    /// The disk has not been checked yet.
+    Checking,
+    /// Nothing is installed yet, but a download is running.
+    Downloading,
+    /// Nothing is installed.
+    Missing,
 }
 
 /// The disk check, shared by everyone who waits for it.
@@ -86,6 +93,44 @@ impl SpeechModels {
             None if self.probed => &SpeechModelState::Available,
             None => &SpeechModelState::Checking,
         }
+    }
+
+    /// The model to dictate with: `preferred` when it is installed, otherwise the most accurate
+    /// installed one, so a downloaded model works without being selected first.
+    pub(crate) fn dictation_model(&self, preferred: &str) -> DictationModel {
+        let installed =
+            |spec: &&SpeechModelSpec| matches!(self.status(spec.id), SpeechModelState::Installed);
+        if let Some(spec) = SPEECH_MODELS
+            .iter()
+            .filter(installed)
+            .find(|spec| spec.id == preferred)
+        {
+            return DictationModel::Ready(spec.id);
+        }
+        if self.status(preferred).is_checking() {
+            return DictationModel::Checking;
+        }
+        if let Some(spec) = SPEECH_MODELS.iter().rfind(installed) {
+            return DictationModel::Ready(spec.id);
+        }
+        if SPEECH_MODELS
+            .iter()
+            .any(|spec| matches!(self.status(spec.id), SpeechModelState::Installing))
+        {
+            DictationModel::Downloading
+        } else {
+            DictationModel::Missing
+        }
+    }
+
+    /// Whether downloading a model should also select it: the selected one cannot be used.
+    pub(crate) fn download_selects(&self, selected: &str) -> bool {
+        matches!(
+            self.status(selected),
+            SpeechModelState::Available
+                | SpeechModelState::Failed(_)
+                | SpeechModelState::RemovalFailed(_)
+        )
     }
 
     /// Whether the disk probe has started (used by tests and callers that

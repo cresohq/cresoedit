@@ -3,7 +3,7 @@ use std::cell::Cell;
 use creso_speech::SPEECH_MODELS;
 use gpui_kit::TestAppContext;
 
-use super::{SpeechModelState, SpeechModels, probe_disk};
+use super::{DictationModel, SpeechModelState, SpeechModels, probe_disk};
 
 #[test]
 fn failed_removal_cannot_start_download() {
@@ -12,11 +12,57 @@ fn failed_removal_cannot_start_download() {
 }
 
 #[test]
-fn checking_cannot_start_download_and_does_not_ask_for_one() {
+fn checking_cannot_start_download() {
     assert!(!SpeechModelState::Checking.can_install());
-    assert!(!SpeechModelState::Checking.needs_download());
-    assert!(!SpeechModelState::Installed.needs_download());
-    assert!(SpeechModelState::Available.needs_download());
+}
+
+fn store(states: &[(&'static str, SpeechModelState)]) -> SpeechModels {
+    SpeechModels {
+        states: states.iter().cloned().collect(),
+        probed: true,
+        probe: None,
+    }
+}
+
+#[test]
+fn dictation_uses_an_installed_model_even_when_another_is_selected() {
+    use SpeechModelState::{Available, Failed, Installed, Installing};
+    let selected = "base-q5_1";
+    let pick = |models: &SpeechModels| models.dictation_model(selected);
+
+    assert_eq!(pick(&SpeechModels::default()), DictationModel::Checking);
+    assert_eq!(pick(&store(&[])), DictationModel::Missing);
+    assert_eq!(
+        pick(&store(&[(selected, Failed(String::new()))])),
+        DictationModel::Missing
+    );
+    assert_eq!(
+        pick(&store(&[("small-q5_1", Installing)])),
+        DictationModel::Downloading
+    );
+    assert_eq!(
+        pick(&store(&[
+            ("tiny-q5_1", Installed),
+            (selected, Available),
+            ("small-q5_1", Installed),
+        ])),
+        DictationModel::Ready("small-q5_1")
+    );
+    assert_eq!(
+        pick(&store(&[(selected, Installed), ("small-q5_1", Installed)])),
+        DictationModel::Ready(selected)
+    );
+}
+
+#[test]
+fn a_download_is_selected_only_when_the_selected_model_is_unusable() {
+    use SpeechModelState::{Failed, Installed, Installing};
+    let selected = "base-q5_1";
+    assert!(store(&[]).download_selects(selected));
+    assert!(store(&[(selected, Failed(String::new()))]).download_selects(selected));
+    assert!(!store(&[(selected, Installed)]).download_selects(selected));
+    assert!(!store(&[(selected, Installing)]).download_selects(selected));
+    assert!(!SpeechModels::default().download_selects(selected));
 }
 
 #[test]

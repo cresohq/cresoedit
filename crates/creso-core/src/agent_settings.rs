@@ -122,12 +122,7 @@ pub const SECTIONS: &[SettingsSection] = &[
     },
     SettingsSection {
         id: "speech",
-        keys: &[
-            "speech_engine",
-            "speech_model",
-            "speech_locale",
-            "speech_vocabulary",
-        ],
+        keys: &["speech_model", "speech_locale", "speech_vocabulary"],
     },
     SettingsSection {
         id: "application",

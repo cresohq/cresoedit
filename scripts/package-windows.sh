@@ -123,6 +123,16 @@ print(whisper_out)
 PY
 }
 
+# Cargo does not rebuild whisper.cpp when .cargo/config.toml changes, so drop a cached build made
+# without the optimization flags.
+for cache in "${TARGET_DIR}/${TRIPLE}/release/build"/whisper-rs-sys-*/out/build/CMakeCache.txt; do
+    if [ -f "${cache}" ] && ! grep -q '^CRESO_WHISPER_RELEASE_FLAGS:STRING=.*/O2' "${cache}"; then
+        cargo clean --locked --release --target "${TRIPLE}" --manifest-path "${ROOT_DIR}/Cargo.toml" \
+            --package whisper-rs-sys
+        break
+    fi
+done
+
 echo "==> Building ${BIN_NAME} (${TRIPLE})..."
 {
     IFS= read -r CONSOLE_BINARY
@@ -142,6 +152,11 @@ if [ ! -f "${whisper_cache}" ] || ! grep -qx 'GGML_NATIVE:BOOL=OFF' "${whisper_c
     || ! grep -qx 'GGML_AVX512:BOOL=OFF' "${whisper_cache}" \
     || ! grep -qx 'GGML_AVX_VNNI:BOOL=OFF' "${whisper_cache}"; then
     echo "whisper-rs-sys must be built with GGML_NATIVE, AVX-512 and AVX-VNNI off (portable CPU baseline); check .cargo/config.toml." >&2
+    exit 1
+fi
+
+if ! grep -q '^CRESO_WHISPER_RELEASE_FLAGS:STRING=.*/O2' "${whisper_cache}"; then
+    echo "whisper-rs-sys was built without /O2, which makes dictation about ten times slower; run 'cargo clean -p whisper-rs-sys --release --target ${TRIPLE}' and check scripts/cmake/whisper-msvc-release.cmake." >&2
     exit 1
 fi
 

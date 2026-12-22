@@ -1,4 +1,4 @@
-use creso_core::{AppConfig, SidebarPosition, SpeechEngine, prompt_skills::PromptSkills};
+use creso_core::{AppConfig, SidebarPosition, prompt_skills::PromptSkills};
 
 /// Preferences used to draw the panel, including the per-window text scale.
 #[derive(Debug, PartialEq)]
@@ -11,8 +11,6 @@ pub(super) struct AgentPanelConfig {
     /// Whether message headers show the time each message was sent.
     pub(super) message_times: MessageTimes,
     pub(super) speech_model: String,
-    /// The dictation engine in use on this platform, not the stored choice.
-    pub(super) speech_engine: SpeechEngine,
     pub(super) input_font_size: f32,
     pub(super) dock_side: SidebarPosition,
     /// Fullscreen chat sidebar is collapsed to a hover-to-peek edge.
@@ -146,7 +144,6 @@ impl From<&AppConfig> for AgentPanelConfig {
                 MessageTimes::Hidden
             },
             speech_model: config.speech_model.clone(),
-            speech_engine: config.dictation_engine(),
             input_font_size: config.agent_input_font_size * config.ui_scale,
             dock_side: config.agent_dock_position(),
             rail_collapsed: config.agent_rail_collapsed,

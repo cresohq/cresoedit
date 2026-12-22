@@ -11,7 +11,7 @@ use super::{
     ImageToolbarPosition, MAX_AGENT_DOCK_WIDTH, MAX_AGENT_TOOLTIP_TITLE_CHARS, MAX_FONT_SIZE,
     MAX_SIDEBAR_WIDTH, MAX_TERMINAL_HEIGHT, MAX_UI_SCALE, MIN_AGENT_DOCK_WIDTH,
     MIN_AGENT_TOOLTIP_TITLE_CHARS, MIN_FONT_SIZE, MIN_SIDEBAR_WIDTH, MIN_TERMINAL_HEIGHT,
-    MIN_UI_SCALE, SCHEMA_VERSION, SidebarPosition, SpeechEngine, StatusBarItems, UI_SCALE_STEP,
+    MIN_UI_SCALE, SCHEMA_VERSION, SidebarPosition, StatusBarItems, UI_SCALE_STEP,
 };
 use crate::{CoreError, LanguageId};
 
@@ -456,7 +456,6 @@ fn config_round_trips_and_clamps_extremes() -> Result<(), Box<dyn Error>> {
             theme: true,
             ..StatusBarItems::default()
         },
-        speech_engine: SpeechEngine::Local,
         speech_model: String::from("small-q5_1"),
         speech_locale: Some(String::from("de-DE")),
         git_profiles: Vec::new(),
@@ -702,24 +701,9 @@ fn dismissed_formatter_prompts_round_trip_and_reset() -> Result<(), Box<dyn Erro
 }
 
 #[test]
-fn dictation_uses_local_whisper_where_the_system_has_no_engine() {
-    // Written out per platform instead of asking `system_available`: macOS and Windows must keep
-    // their system engine.
-    let has_system_engine = cfg!(any(target_os = "macos", target_os = "windows"));
-    let expected = if has_system_engine {
-        SpeechEngine::System
-    } else {
-        SpeechEngine::Local
-    };
-    assert_eq!(SpeechEngine::system_available(), has_system_engine);
-    assert_eq!(SpeechEngine::System.on_this_platform(), expected);
-    assert_eq!(SpeechEngine::Local.on_this_platform(), SpeechEngine::Local);
-
-    // The stored choice stays "system" everywhere, so a config shared with a Mac is not rewritten.
-    let mut cfg = AppConfig::default();
-    cfg.clamp_values();
-    assert_eq!(cfg.speech_engine, SpeechEngine::System);
-    assert_eq!(cfg.dictation_engine(), expected);
-    cfg.speech_engine = SpeechEngine::Local;
-    assert_eq!(cfg.dictation_engine(), SpeechEngine::Local);
+fn a_config_that_still_names_a_dictation_engine_loads() -> Result<(), Box<dyn Error>> {
+    let cfg: AppConfig =
+        toml::from_str("speech_engine = \"system\"\nspeech_model = \"small-q5_1\"\n")?;
+    assert_eq!(cfg.speech_model, "small-q5_1");
+    Ok(())
 }

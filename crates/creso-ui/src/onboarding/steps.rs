@@ -11,6 +11,8 @@ pub(crate) enum OnboardingStep {
     Agents,
     GitIdentity,
     Extensions,
+    /// Optional download of a Whisper model for dictation.
+    Dictation,
     Project,
     GoodToKnow,
 }
@@ -22,6 +24,7 @@ const MAC_STEPS: &[OnboardingStep] = &[
     OnboardingStep::Agents,
     OnboardingStep::GitIdentity,
     OnboardingStep::Extensions,
+    OnboardingStep::Dictation,
     OnboardingStep::Project,
     OnboardingStep::GoodToKnow,
 ];
@@ -33,6 +36,7 @@ const LINUX_STEPS: &[OnboardingStep] = &[
     OnboardingStep::Agents,
     OnboardingStep::GitIdentity,
     OnboardingStep::Extensions,
+    OnboardingStep::Dictation,
     OnboardingStep::Project,
     OnboardingStep::GoodToKnow,
 ];
@@ -109,6 +113,10 @@ mod tests {
         );
         assert_eq!(
             next(OnboardingStep::Extensions),
+            Some(OnboardingStep::Dictation)
+        );
+        assert_eq!(
+            next(OnboardingStep::Dictation),
             Some(OnboardingStep::Project)
         );
         assert_eq!(
@@ -125,7 +133,7 @@ mod tests {
             Some(OnboardingStep::Project)
         );
         assert_eq!(number_in(MAC_STEPS, OnboardingStep::Welcome), 1);
-        assert_eq!(number_in(MAC_STEPS, OnboardingStep::GoodToKnow), 7);
+        assert_eq!(number_in(MAC_STEPS, OnboardingStep::GoodToKnow), 8);
     }
 
     #[test]
@@ -147,6 +155,10 @@ mod tests {
         );
         assert_eq!(
             next(OnboardingStep::Extensions),
+            Some(OnboardingStep::Dictation)
+        );
+        assert_eq!(
+            next(OnboardingStep::Dictation),
             Some(OnboardingStep::Project)
         );
         assert_eq!(
@@ -160,7 +172,7 @@ mod tests {
         );
         assert_eq!(prev(OnboardingStep::Theme), Some(OnboardingStep::Shortcuts));
         assert_eq!(number_in(LINUX_STEPS, OnboardingStep::Shortcuts), 2);
-        assert_eq!(number_in(LINUX_STEPS, OnboardingStep::GoodToKnow), 8);
+        assert_eq!(number_in(LINUX_STEPS, OnboardingStep::GoodToKnow), 9);
     }
 
     #[test]
