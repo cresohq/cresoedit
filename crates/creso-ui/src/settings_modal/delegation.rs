@@ -3,16 +3,18 @@
 mod roles;
 pub(crate) use roles::RoleEditor;
 
+use std::rc::Rc;
+
 use creso_agents::{ALL_PROVIDERS, ProviderId};
 use creso_core::agent_delegation::{DelegationTarget, MAX_PARALLEL_LIMIT, MAX_TARGETS};
 use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
+use gpui_kit::component::menu::{DropdownMenu as _, PopupMenu, PopupMenuItem};
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, switch::Switch};
 use gpui_kit::{AnyElement, Context, Div, IntoElement as _, ParentElement, Styled, div, px, rems};
 
 use super::SettingsModalState;
 use super::section::{SettingsSection, settings_page, settings_query_matches};
-use crate::pilot::ModelCatalog;
+use crate::pilot::{ModelCatalog, live_catalog_menu};
 use crate::workspace::CresoWorkspace;
 
 const KEYWORDS: &[&str] = &[
@@ -279,12 +281,8 @@ fn model_menu(
         current.clone()
     };
     let workspace = cx.weak_entity();
-    Button::new(("settings-delegation-model", index))
-        .xsmall()
-        .outline()
-        .label(format!("{label} ▾"))
-        .dropdown_menu(move |mut menu, _, cx| {
-            ModelCatalog::ensure(provider, cx);
+    let fill = Rc::new(
+        move |mut menu: PopupMenu, cx: &mut Context<'_, PopupMenu>| {
             let known = ModelCatalog::menu(provider, cx);
             let mut choices: Vec<(String, String)> =
                 vec![(String::new(), String::from("Default model"))];
@@ -308,6 +306,14 @@ fn model_menu(
                 ));
             }
             menu
+        },
+    );
+    Button::new(("settings-delegation-model", index))
+        .xsmall()
+        .outline()
+        .label(format!("{label} ▾"))
+        .dropdown_menu(move |menu, window, cx| {
+            live_catalog_menu(menu, Some(provider), window, cx, &fill)
         })
         .into_any_element()
 }

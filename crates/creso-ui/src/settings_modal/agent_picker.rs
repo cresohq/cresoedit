@@ -1,9 +1,11 @@
 //! Settings → Agents controls for background tasks: the agent pills of the Commit message agent
 //! and the Inline edit agent, and the Inline edit model menu.
 
+use std::rc::Rc;
+
 use creso_agents::{ALL_PROVIDERS, ProviderId};
 use gpui_kit::component::button::Button;
-use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
+use gpui_kit::component::menu::{DropdownMenu as _, PopupMenu, PopupMenuItem};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _};
 use gpui_kit::{
@@ -12,7 +14,7 @@ use gpui_kit::{
 };
 
 use crate::agent_panel::provider_icon;
-use crate::pilot::ModelCatalog;
+use crate::pilot::{ModelCatalog, live_catalog_menu};
 use crate::workspace::CresoWorkspace;
 
 /// Stores the picked provider (`None` = Auto) in the config.
@@ -108,9 +110,8 @@ pub(super) fn inline_edit_model_menu(
         return button.disabled(true).into_any_element();
     };
     let workspace = cx.weak_entity();
-    button
-        .dropdown_menu(move |mut menu, _, cx| {
-            ModelCatalog::ensure(provider, cx);
+    let fill = Rc::new(
+        move |mut menu: PopupMenu, cx: &mut Context<'_, PopupMenu>| {
             let known = ModelCatalog::menu(provider, cx);
             let mut choices: Vec<(String, String)> =
                 vec![(String::new(), String::from("Small fast model"))];
@@ -145,6 +146,11 @@ pub(super) fn inline_edit_model_menu(
                 menu = menu.item(PopupMenuItem::new(note).disabled(true));
             }
             menu
+        },
+    );
+    button
+        .dropdown_menu(move |menu, window, cx| {
+            live_catalog_menu(menu, Some(provider), window, cx, &fill)
         })
         .into_any_element()
 }

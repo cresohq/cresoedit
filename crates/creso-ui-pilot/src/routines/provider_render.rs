@@ -5,13 +5,13 @@ use std::rc::Rc;
 use creso_agents::ALL_PROVIDERS;
 use gpui_kit::component::Sizable;
 use gpui_kit::component::button::Button;
-use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
+use gpui_kit::component::menu::{DropdownMenu, PopupMenu, PopupMenuItem};
 use gpui_kit::{Context, Div, IntoElement, ParentElement, Styled, div, px};
 
 use super::form::RoutineForm;
 use super::view::RoutinesView;
 use crate::pilot::thinking_menu::thinking_button;
-use crate::pilot::{ModelCatalog, account_label, block_reason};
+use crate::pilot::{ModelCatalog, account_label, block_reason, live_catalog_menu};
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 
 impl RoutinesView {
@@ -132,13 +132,8 @@ impl RoutinesView {
             .clone()
             .unwrap_or_else(|| String::from("Default model"));
         let view = cx.weak_entity();
-        Button::new("routine-model")
-            .xsmall()
-            .outline()
-            .min_w(px(0.0))
-            .label(format!("{label} ▾"))
-            .tooltip(format!("Model: {label}"))
-            .dropdown_menu(move |mut menu, _, cx| {
+        let fill = Rc::new(
+            move |mut menu: PopupMenu, cx: &mut Context<'_, PopupMenu>| {
                 let known = ModelCatalog::menu(provider, cx);
                 let mut choices: Vec<(Option<String>, String)> =
                     vec![(None, String::from("Default model"))];
@@ -166,6 +161,16 @@ impl RoutinesView {
                     menu = menu.item(PopupMenuItem::new("Loading models…").disabled(true));
                 }
                 menu
+            },
+        );
+        Button::new("routine-model")
+            .xsmall()
+            .outline()
+            .min_w(px(0.0))
+            .label(format!("{label} ▾"))
+            .tooltip(format!("Model: {label}"))
+            .dropdown_menu(move |menu, window, cx| {
+                live_catalog_menu(menu, Some(provider), window, cx, &fill)
             })
     }
 

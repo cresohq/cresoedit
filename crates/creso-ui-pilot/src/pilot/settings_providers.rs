@@ -7,14 +7,14 @@ use creso_agents::ALL_PROVIDERS;
 use creso_pilot::PilotProvider;
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
+use gpui_kit::component::menu::{DropdownMenu, PopupMenu, PopupMenuItem};
 use gpui_kit::component::{ActiveTheme, Disableable as _, Icon, Sizable};
 use gpui_kit::{Context, Div, IntoElement, ParentElement, Styled, div, px};
 
 use super::thinking_menu::thinking_button;
 use super::view::PilotView;
 use super::view_settings::{SettingsForm, block_reason};
-use super::{ModelCatalog, ModelChoice};
+use super::{ModelCatalog, ModelChoice, live_catalog_menu};
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 use creso_ui_shared::view_helpers::card;
 use creso_ui_shared::view_helpers::muted;
@@ -325,14 +325,8 @@ impl PilotView {
         let label = current
             .clone()
             .unwrap_or_else(|| String::from("Default model"));
-        Button::new(("pilot-provider-model", index))
-            .xsmall()
-            .outline()
-            .w_full()
-            .min_w(px(0.0))
-            .tooltip(format!("Model: {label}"))
-            .label(format!("{label} ▾"))
-            .dropdown_menu(move |mut menu, _, cx| {
+        let fill = Rc::new(
+            move |mut menu: PopupMenu, cx: &mut Context<'_, PopupMenu>| {
                 let known = ModelCatalog::menu(provider, cx);
                 let mut choices: Vec<Option<ModelChoice>> = vec![None];
                 choices.extend(known.choices.into_iter().map(Some));
@@ -378,6 +372,17 @@ impl PilotView {
                     menu = menu.item(PopupMenuItem::new(note).disabled(true));
                 }
                 menu
+            },
+        );
+        Button::new(("pilot-provider-model", index))
+            .xsmall()
+            .outline()
+            .w_full()
+            .min_w(px(0.0))
+            .tooltip(format!("Model: {label}"))
+            .label(format!("{label} ▾"))
+            .dropdown_menu(move |menu, window, cx| {
+                live_catalog_menu(menu, Some(provider), window, cx, &fill)
             })
     }
 

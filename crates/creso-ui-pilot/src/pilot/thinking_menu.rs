@@ -7,10 +7,10 @@ use creso_agents::ProviderId;
 use creso_pilot::{PilotThinking, ThinkingChoice};
 use gpui_kit::component::Sizable;
 use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
-use gpui_kit::{App, ElementId, IntoElement};
+use gpui_kit::component::menu::{DropdownMenu, PopupMenu, PopupMenuItem};
+use gpui_kit::{App, Context, ElementId, IntoElement};
 
-use super::ModelCatalog;
+use super::{ModelCatalog, live_catalog_menu};
 
 /// Called with the picked level (`None` = "Default").
 pub(crate) type OnPick = Rc<dyn Fn(Option<PilotThinking>, &mut App)>;
@@ -64,14 +64,9 @@ pub(crate) fn thinking_button(
     } else {
         button.ghost()
     };
-    button
-        .label(format!("{} ▾", button_label(current.as_ref())))
-        .tooltip(tooltip)
-        .dropdown_menu(move |mut menu, _, cx| {
-            // First open without the settings: fetch the levels once (off the UI thread).
-            if let Some(provider) = provider {
-                ModelCatalog::ensure(provider, cx);
-            }
+    let label = format!("{} ▾", button_label(current.as_ref()));
+    let fill = Rc::new(
+        move |mut menu: PopupMenu, cx: &mut Context<'_, PopupMenu>| {
             let known = provider.map_or_else(Vec::new, |provider| {
                 ModelCatalog::thinking_menu(provider, model.as_deref(), cx)
             });
@@ -98,7 +93,12 @@ pub(crate) fn thinking_button(
                 menu = menu.item(PopupMenuItem::new(note).disabled(true));
             }
             menu
-        })
+        },
+    );
+    button
+        .label(label)
+        .tooltip(tooltip)
+        .dropdown_menu(move |menu, window, cx| live_catalog_menu(menu, provider, window, cx, &fill))
 }
 
 #[cfg(test)]

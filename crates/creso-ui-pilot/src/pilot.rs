@@ -41,7 +41,7 @@ use std::path::{Path, PathBuf};
 
 use gpui_kit::{App, AppContext as _, BorrowAppContext, Entity, Global};
 
-pub use creso_ui_agents::model_catalog::{ModelCatalog, ModelChoice};
+pub use creso_ui_agents::model_catalog::{ModelCatalog, ModelChoice, live_catalog_menu};
 pub use follow::Follow;
 pub use indicator::PilotIndicator;
 pub use project::PilotProject;

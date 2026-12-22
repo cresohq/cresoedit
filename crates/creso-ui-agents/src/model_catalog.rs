@@ -2,6 +2,9 @@
 //! per app session (on first use) and merged with what open chats reported. Nothing is
 //! hard-coded.
 
+mod live_menu;
+pub use live_menu::live_catalog_menu;
+
 use std::collections::HashMap;
 
 use creso_agents::{ConfigOption, ModelInfo, ProbedModels, ProviderId, probe_models};

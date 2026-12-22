@@ -22,6 +22,7 @@ announcement start with these bullets.
 
 ### Fixes
 
+- Model and thinking menus in Settings, Creso Pilot, and routines show the list as soon as it has loaded. Before, a menu opened for the first time stayed at "Loading models…" until you closed and reopened it.
 - On Wayland, CresoEdit no longer crashes when the desktop sends key or modifier presses before the keyboard layout, as headless sway does after `wtype` typed keys. Modifiers and Caps Lock pressed in that moment take effect once the layout arrives.
 - Creso Pilot starts issues labeled `platform:windows` only on Windows and shows "Needs Windows" elsewhere. CresoEdit 3.8.0 and older ignore this label, so update them before you queue such issues.
 - SSH remembers passwords for hosts whose names contain words like "code" or "pin" and still never replays one-time codes.
