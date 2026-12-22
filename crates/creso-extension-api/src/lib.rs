@@ -1,4 +1,10 @@
-//! Wire types shared by CresoEdit and standalone add-ons.
+//! SDK for native CresoEdit extensions: the messages between CresoEdit and an extension process,
+//! and the loops that serve them.
+//!
+//! Start with [`extension::run`] for commands and [`session::serve`] for views ([`ui`]), custom
+//! editors ([`editors`]) and language tools ([`language`]). The crate README has a minimal
+//! extension; the developer guide (`docs/extension-api.md` in the CresoEdit repository) covers
+//! the manifest, every capability, packaging and publishing.
 //!
 //! # Compatibility
 //!
@@ -35,3 +41,8 @@ pub mod session;
 pub mod settings;
 pub mod targets;
 pub mod ui;
+
+// Compiles the README's examples as doctests.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;

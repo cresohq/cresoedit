@@ -1,10 +1,30 @@
 [package]
 name = "creso-extension-api"
-version.workspace = true
+# The SDK has its own semver version, independent of the app. Raise it when the published
+# sources change (docs/releasing.md, "Publish the extension SDK").
+version = "1.0.0"
 edition.workspace = true
-license.workspace = true
-publish = false
+license = "MIT OR Apache-2.0"
 rust-version.workspace = true
+description = "SDK for native CresoEdit extensions: commands, views, custom editors, language tools, and the session protocol"
+repository = "https://github.com/cresohq/cresoedit"
+homepage = "https://edit.creso.dev"
+documentation = "https://docs.rs/creso-extension-api"
+readme = "README.md"
+keywords = ["cresoedit", "extension", "editor", "plugin", "sdk"]
+categories = ["development-tools", "text-editors", "api-bindings"]
+# Only what a user of the crate needs. `template/` has its own Cargo.toml and stays out.
+include = [
+    "/src/**/*.rs",
+    "/examples/**/*.rs",
+    "/examples/**/*.toml",
+    "/README.md",
+    "/LICENSE-MIT",
+    "/LICENSE-APACHE",
+]
+
+[package.metadata.docs.rs]
+features = ["schema"]
 
 [lints]
 workspace = true

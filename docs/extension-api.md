@@ -6,7 +6,13 @@ A native extension is a ZIP containing `extension.toml` and an executable named 
 
 ## Which SDK version
 
+<!-- sdk-dependency:start -->
 The SDK is the `creso-extension-api` crate in the CresoEdit repository. Depend on it with a git tag, as the template does: `creso-extension-api = { git = "https://github.com/cresohq/cresoedit", tag = "v3.8.0" }`. You need no checkout of the app. The template pins the newest release, and everything the template uses is in it. Features marked **After v3.8.0** are documented here but are not in that tag yet: to use one, depend on a commit of `main` with `rev = "<sha>"` instead of `tag`, and move back to a tag once a release contains it.
+
+The packager (`package-addon.py`) comes from a CresoEdit release tag. With a git dependency, take it from the tag you depend on.
+<!-- sdk-dependency:end -->
+
+The SDK (the `creso-extension-api` crate), its examples and the [template](../crates/creso-extension-api/template) are licensed under `MIT OR Apache-2.0`, unlike CresoEdit itself (GPL-3.0-or-later), so your extension can use any license. The crate [README](../crates/creso-extension-api/README.md) has a minimal extension and the supported Rust version.
 
 ## Build your first extension
 
@@ -135,7 +141,7 @@ fn main() -> std::io::Result<()> {
 }
 ```
 
-Build and package it from the new project directory. The packager is one Python 3.11 script that needs no other file of the app: download it for the tag you depend on. It fills in the build machine's OS and CPU as `platform`. Build separately on each target platform, or let the template's release workflow do it. Keep both the executable and ZIP within 32 MiB.
+Build and package it from the new project directory. The packager is one Python 3.11 script that needs no other file of the app: download it from the release named in [Which SDK version](#which-sdk-version). It fills in the build machine's OS and CPU as `platform`. Build separately on each target platform, or let the template's release workflow do it. Keep both the executable and ZIP within 32 MiB.
 
 ```sh
 cargo build --release
@@ -798,6 +804,8 @@ The declaration is information, not a sandbox: native extensions run with your u
 ## Compatibility
 
 The general extension API (`extension::VERSION`) and the session protocol (`session::VERSION`) are **stable from version 1 on** under the **N-1 rule**: a breaking change keeps an adapter for exactly the previous version (`N - 1`), and the next breaking change deletes it. Extensions built for the current version always take the direct path with no translation or extra allocation.
+
+The SDK crate has its own [semver](https://semver.org) version, independent of the app, and it describes the Rust API, not the protocol. A raised `extension::VERSION` or `session::VERSION` is always a new major release. A compatible protocol addition is a minor release when your code keeps compiling, and a major release when it changes the Rust API in a breaking way, for example a new field of a struct that can be built with a literal or a new variant of an enum without `#[non_exhaustive]`. CI compares the public API with the last version on crates.io (`cargo-semver-checks`) and fails when a breaking change comes without the matching version bump.
 
 `api_version` in `extension.toml` names the version of the general extension API (`kind = "extension"`, [`extension::VERSION`](../crates/creso-extension-api/src/extension.rs)) the package was built for.
 

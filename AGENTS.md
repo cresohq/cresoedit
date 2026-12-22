@@ -21,7 +21,7 @@ The extension API (`extension::VERSION`) and session protocol (`session::VERSION
 - `creso-pilot`: Creso Pilot logic without UI (queue, provider fallback, state machine, workflow prompt, per-project storage).
 - `creso-terminal`: PTY session and VT100 emulation.
 - `creso-agents`: Agent hub, protocols (ACP/Codex), chat store, profiles, CLI manager.
-- `creso-extensions` / `creso-extension-api`: Native extensions, catalog, color API.
+- `creso-extensions` / `creso-extension-api`: Native extensions, catalog, color API. `creso-extension-api` is the extension SDK: published on crates.io under its own semver version and `MIT OR Apache-2.0` (every other crate stays `publish = false` and GPL); see "Publish the extension SDK" in `docs/releasing.md`.
 - `creso-speech`: Local Whisper models (download/cache) and offline transcription (FFI only here).
 - `creso-remote`: Remote Companion server (versioned `/api/v1` REST + WebSocket API, pairing and auth, embedded mobile PWA).
 - `creso-media`: Local video playback through the system `ffmpeg`/`ffprobe` (probing, frame and PCM decoding, playback clock, `rodio` output); no codecs in the binary.

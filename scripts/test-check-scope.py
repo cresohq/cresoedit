@@ -95,6 +95,13 @@ class ScopeTests(unittest.TestCase):
         self.assertEqual(self.scope("crates/creso-remote/assets/app.js")["JS"], "1")
         self.assertEqual(self.scope("crates/creso-ui/src/lib.rs")["JS"], "0")
 
+    def test_sdk_packaging_runs_only_when_affected(self):
+        self.assertEqual(self.scope("crates/creso-extension-api/README.md")["SDK"], "1")
+        self.assertEqual(self.scope("Cargo.lock")["SDK"], "1")
+        self.assertEqual(self.scope("scripts/sdk-release.py")["SDK"], "1")
+        self.assertEqual(self.scope("extensions/tables/src/main.rs")["SDK"], "0")
+        self.assertEqual(self.scope("crates/creso-ui/src/lib.rs")["SDK"], "0")
+
     def test_doctests_only_run_for_packages_with_a_library(self):
         metadata = {
             "workspace_root": "/repo",

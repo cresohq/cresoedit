@@ -60,6 +60,17 @@ jobs:
           version="$(python3 -I -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')"
           [ "v$version" = "$RELEASE_TAG" ] || { echo "::error::Cargo.toml has version $version, the tag is $RELEASE_TAG"; exit 1; }
           ./scripts/release-notes.sh "$version" CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+      - name: Install Rust tooling
+        run: rustup toolchain install --no-self-update
+      # The SDK is published after the release (release.yml) only when its version is new, so a
+      # changed SDK under a version that is already on crates.io would never reach crates.io.
+      - name: Check that a changed extension SDK has a new version
+        run: |
+          if [ ! -f scripts/sdk-release.py ]; then
+            echo "$RELEASE_TAG predates the extension SDK on crates.io; nothing to check."
+            exit 0
+          fi
+          python3 -I scripts/sdk-release.py check-release
       - name: Create or update the draft
         env:
           GH_TOKEN: ${{ github.token }}

@@ -367,4 +367,6 @@ Maintainers: local app bundles, signed releases, and Sparkle updates are documen
 
 Copyright © 2026 CresoHQ and contributors. CresoEdit is free software under the [GNU General Public License v3.0 or later](LICENSE).
 
+The extension SDK ([`crates/creso-extension-api`](crates/creso-extension-api)), its examples, and the extension template are licensed differently: under the [MIT license](crates/creso-extension-api/LICENSE-MIT) or the [Apache License 2.0](crates/creso-extension-api/LICENSE-APACHE), at your option, so extensions can use any license.
+
 [GPL-3.0-or-later](LICENSE) · [Third-party notices](licenses/README.md)

@@ -24,6 +24,9 @@ runtime version.
 ## License decision
 
 CresoEdit is licensed under GPL-3.0-or-later since 2026-12-06 (before: MIT).
+The extension SDK (`crates/creso-extension-api`, with its examples and the
+extension template) is licensed differently, under `MIT OR Apache-2.0` since
+2026-12-22, so that extension authors can choose their own license.
 Dependencies must use
 licenses that are compatible with the GPL-3.0 (see the `allow` list in
 `deny.toml`). The source code of every release is the tagged commit on GitHub.
