@@ -222,13 +222,13 @@ fn a_distribution_package_is_never_replaced() -> TestResult {
 }
 
 #[test]
-fn a_windows_setup_update_needs_windows_and_a_pinned_key() -> TestResult {
+fn a_windows_setup_update_needs_windows_and_a_signature() -> TestResult {
     let dir = tempfile::tempdir()?;
     let name = "cresoedit-2.3.0-windows-x86_64-setup.exe";
     let update = AvailableUpdate {
         version: semver::Version::new(2, 3, 0),
         page_url: String::from("https://github.com/cresohq/cresoedit/releases/tag/v2.3.0"),
-        // Never fetched: without a pinned key nothing goes to the network.
+        // Never fetched: without a signature nothing goes to the network.
         package: Some(Package {
             asset: crate::release::Asset {
                 name: name.to_owned(),
@@ -236,7 +236,7 @@ fn a_windows_setup_update_needs_windows_and_a_pinned_key() -> TestResult {
                 size: 1,
             },
             checksum_url: String::from("https://invalid.example/setup.exe.sha256"),
-            signature_url: Some(String::from("https://invalid.example/setup.exe.minisig")),
+            signature_url: None,
         }),
     };
     let installation = Installation {
