@@ -12,7 +12,6 @@ announcement start with these bullets.
 
 - **Windows support (preview).** CresoEdit now runs natively on Windows x64, with projects, Git and GitHub, terminals, agent chats, Creso Pilot, SSH projects, the Remote Companion, and native extensions. It comes as a per-user setup program that needs no admin rights, or as a portable ZIP. The packages have no Windows publisher certificate, so SmartScreen may ask before the first start. Setup installs update themselves from inside the app, and only with a signed update.
 - The extension SDK (`creso-extension-api`), its examples, and the extension template are now licensed under MIT or Apache-2.0, so extensions can use any license, and the SDK has its own version (1.0.0) so it can be published on crates.io with its API on docs.rs.
-- **Windows support (preview).** CresoEdit now runs natively on Windows x64, with projects, Git and GitHub, terminals, agent chats, Creso Pilot, SSH projects, the Remote Companion, and native extensions. It can be built as a portable ZIP or a per-user setup program that needs no admin rights. Windows builds are not signed or published yet and have no in-app updates.
 - The experimental Windows debug build opens local projects in a native window, and its welcome screen describes it as a Windows editor.
 - On Windows, SSH projects work with keys, ssh-agent, passwords, and key passphrases, and ask before trusting an unknown host key, as on macOS and Linux. Each operation logs in on its own because Windows OpenSSH cannot share one connection, so a password or passphrase that worked is kept in memory for that connection and never saved; one-time codes are asked only at the first login.
 - On Windows, native extensions such as Hex Editor, Tables, and Image Editor install from their Windows ZIPs and run without opening console windows.
@@ -48,7 +47,6 @@ announcement start with these bullets.
 - On Windows, Go to Definition jumps to its target instead of doing nothing.
 - On Windows, a phone whose Remote Companion pairing was revoked reliably shows the pairing screen instead of sometimes losing the connection without notice.
 - On Windows, terminals open in the project folder and tasks use the selected shell, including Command Prompt and PowerShell. Without a selection they use Command Prompt, also when CresoEdit was started from Git Bash.
-- On Windows, terminals open in the project folder and tasks use the selected shell, including Command Prompt and PowerShell. Without a selection, terminals start PowerShell (version 7 if it is installed) and tasks run in Command Prompt, also when CresoEdit was started from Git Bash.
 - On Windows, CresoEdit finds `gh.exe` on PATH and Git gutter marks ignore differences between LF and CRLF line endings.
 - Confirming **Install** for an agent CLI no longer crashes CresoEdit.
 - Claude Code chats no longer ask before CresoEdit's own read-only tools (such as `list_active_agents` or `get_editor_state`), and when an agent asks for several tools at once, each prompt is shown in turn instead of later ones hiding earlier ones, which left those tool calls stuck at "Queued".
