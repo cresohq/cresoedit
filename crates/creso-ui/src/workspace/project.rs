@@ -386,7 +386,11 @@ impl CresoWorkspace {
             let _ = this.update(cx, |ws, cx| {
                 ws.symbols.task.take();
                 if let Ok(mut guard) = shared.write() {
-                    *guard = index;
+                    let previous = std::mem::replace(&mut *guard, index);
+                    // Freeing the index of a large project takes longer than a frame.
+                    cx.background_executor()
+                        .spawn(async move { drop(previous) })
+                        .detach();
                 }
                 ws.flush_pending_symbol_updates(cx);
                 cx.notify();
