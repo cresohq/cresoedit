@@ -278,7 +278,7 @@ Newer extension kinds appear under their own optional signed lists (`image_tools
 
 ### Platform packages
 
-A native extension (Color Picker, Image Editor, PDF Viewer, Joplin, GitHub Stars, Hex Editor, Creso Tables) ships one package per platform for the same version: `macos-aarch64`, `linux-x86_64`, and `linux-aarch64` (later `windows-x86_64` the same way). The workflow builds them on `macos-15`, `ubuntu-24.04`, and `ubuntu-24.04-arm` and publishes them together. One catalog entry describes the whole version:
+A native extension (Color Picker, Image Editor, PDF Viewer, Joplin, GitHub Stars, Hex Editor, Creso Tables) ships one package per platform for the same version: `macos-aarch64`, `linux-x86_64`, `linux-aarch64`, and `windows-x86_64`. The workflow builds them on `macos-15`, `ubuntu-24.04`, `ubuntu-24.04-arm`, and `windows-2025` and publishes them together. Windows packages link the C runtime statically (`scripts/windows-static-crt.sh`), and the workflow checks that they load only DLLs that ship with Windows. One catalog entry describes the whole version:
 
 ```json
 {
@@ -294,7 +294,7 @@ A native extension (Color Picker, Image Editor, PDF Viewer, Joplin, GitHub Stars
 - `manifest`, `sha256`, and the release asset `<id>-<version>.zip` are the entry's own package. Older CresoEdit versions read only these and ignore `packages`, so the schema stays `1`. For a new version, the macOS package becomes the entry's own package when it is part of the run.
 - Each further platform is a key of `packages` (a platform in the spelling of `std::env::consts`, `<os>-<arch>`) with the checksum of the asset `<id>-<version>-<platform>.zip`. Its `extension.toml` must equal `manifest` except for `platform`.
 - CresoEdit installs the package for its own platform. A version without one is listed as "Not available on this platform." instead of offering Install.
-- Linux packages can join a version that was published for macOS only: run the workflow with `platforms` set to `linux`, and `scripts/sign-addon-catalog.py` adds them to `packages` of the existing entry. A rebuilt macOS package of a published version is refused, because its checksum differs from the published one.
+- Linux or Windows packages can join a version that is already published without them: run the workflow with `platforms` set to `linux` or `windows`, and `scripts/sign-addon-catalog.py` adds them to `packages` of the existing entry. A rebuilt macOS package of a published version is refused, because its checksum differs from the published one.
 - `scripts/package-addon.py` names native packages `<id>-<version>-<platform>.zip`; `scripts/publish-extensions.py` uploads each under its asset name. Every native release also gets CresoEdit's license as `<id>-<version>-LICENSE.txt`, and the PDF Viewer its PDFium notices as `<id>-<version>-NOTICES.txt`. These files stay outside the ZIP, because older versions reject unknown archive entries.
 
 The download repository stores the PEM key in the Actions secret `CRESO_ADDON_PRIVATE_KEY` and its 32-byte public key as hex in `CRESO_ADDON_PUBLIC_KEY`. After a key rotation, ship the new public key in CresoEdit as well.

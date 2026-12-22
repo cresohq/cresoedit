@@ -102,11 +102,12 @@ The tag push starts the **App Release** workflow (`.github/workflows/app-release
 
 1. It checks that every extension is published, that the tag matches the workspace version, and that the changelog section has Highlights, then creates the draft `CresoEdit vX.Y.Z` with those notes (or updates the notes of an existing draft).
 2. The **Linux Packages** workflow builds the six Linux packages on GitHub; the workflow checks them against their `.sha256` files and uploads both.
-3. At the same time the `creso-mac` runner builds, signs, notarizes, and staples the app with `./scripts/build-macos-release.sh` and uploads `CresoEdit-vX.Y.Z-macOS-arm64.zip` and the signed `appcast.xml`.
+3. The **Windows Packages** workflow builds the portable ZIP and the setup program on GitHub and installs, upgrades, and uninstalls the setup program once. The `creso-mac` runner checks them against their `.sha256` files, signs the setup program for in-app updates when a release key is pinned (see [Signed Windows updates](#signed-windows-updates)), and uploads them.
+4. At the same time the `creso-mac` runner builds, signs, notarizes, and staples the app with `./scripts/build-macos-release.sh` and uploads `CresoEdit-vX.Y.Z-macOS-arm64.zip` and the signed `appcast.xml`.
 
 GitHub attests every package and the ZIP (`gh attestation verify <file> --repo cresohq/cresoedit`), and the files are uploaded by GitHub Actions, not by a person. If a job fails, fix the cause and start the workflow again for the same tag: **Actions → App Release → Run workflow** with `release_tag`, or `gh workflow run app-release.yml --ref main -f release_tag=v1.2.0`. It reuses the draft and replaces its files. A rerun takes the workflow files from `main` but builds the tag's code and scripts, so a fix in the app or its build scripts needs a new patch version and tag.
 
-Once the run is green, open the draft, check that it lists 16 files (the macOS ZIP, `appcast.xml`, six Linux packages with their `.sha256` files, and the two AppImage `.zsync` files), and click **Publish release**. GitHub then runs **Published Release**, which does the rest (see [After publishing](#after-publishing)).
+Once the run is green, open the draft, check that it lists 21 files (the macOS ZIP, `appcast.xml`, six Linux packages with their `.sha256` files, the two AppImage `.zsync` files, the Windows ZIP and setup program with their `.sha256` files, and the setup program's `.minisig`; 20 while no Windows release key is pinned), and click **Publish release**. GitHub then runs **Published Release**, which does the rest (see [After publishing](#after-publishing)).
 
 To test a signed macOS build on your Mac without a draft, run `./scripts/build-macos-release.sh` (`--unsigned` for an ad-hoc build, `--out <dir>` for the output folder; by default a new folder under `dist/release/`).
 
@@ -140,7 +141,15 @@ To build locally instead, install `cargo-about` (see above), ImageMagick, and th
 
 ## Windows package
 
-`scripts/package-windows.sh` builds the local Windows x64 packages in Git Bash on Windows with the MSVC toolchain. It needs `cargo-about` (see above) and uploads and publishes nothing; releases do not carry them yet. It signs the setup program for in-app updates only when asked to (see [Signed Windows updates](#signed-windows-updates)). It writes these files to `target/windows-packages/` (`--out <dir>` for another folder; never `dist/`, see AGENTS.md §6.1):
+The **Windows Packages** workflow (`.github/workflows/windows-packages.yml`, on `windows-2025`) builds the Windows x64 packages and publishes nothing itself; the **App Release** workflow calls it for a release tag. To test a build by hand, run it from `main` and download the workflow artifact:
+
+```bash
+gh workflow run windows-packages.yml --ref main
+```
+
+After building, it runs `scripts/check-windows-setup.sh`: a real install, upgrade, and uninstall for the runner's user, with the Explorer and `PATH` entries. That script refuses to run outside GitHub Actions.
+
+The packages come from `scripts/package-windows.sh`, which also builds them locally in Git Bash on Windows with the MSVC toolchain. It needs `cargo-about` (see above). It signs the setup program for in-app updates only when asked to (see [Signed Windows updates](#signed-windows-updates)). It writes these files to `target/windows-packages/` (`--out <dir>` for another folder; never `dist/`, see AGENTS.md §6.1):
 
 - `cresoedit-X.Y.Z-windows-x86_64.zip`, the portable package, and its `.sha256` file.
 - `cresoedit-X.Y.Z-windows-x86_64-setup.exe` and its `.sha256` file: the per-user setup program from `crates/creso-setup`, with the unchanged ZIP appended.
@@ -170,14 +179,22 @@ The setup program installs into `%LOCALAPPDATA%\Programs\CresoEdit` without admi
 
 Try it without touching your profile with `--sandbox <dir>`: everything, including a `registry.json` in place of the registry, then goes into `<dir>`. `cargo test -p creso-setup` runs the real program this way (`tests/setup_exe.rs`).
 
+### First release with Windows packages
+
+Once, before the first release that carries Windows packages:
+
+1. Make and pin the release key (see [Signed Windows updates](#signed-windows-updates)). Copies installed from a release without a pinned key never look for updates.
+2. Run **Publish Extension** with `platforms` set to `windows` for every native extension that `extensions-to-release.py` does not list. Listed ones get their Windows package with `all`; for the others the check does not notice that it is missing.
+3. In the commit after the release, add the Windows links to the README and their names to `README_FILES` in `scripts/release-followups.py`, so later releases move them. Add `windows-x86_64` on `windows-2025` to the release workflow of the extension template once its SDK tag is that release.
+
 ### Signed Windows updates
 
 In-app updates on Windows download the setup program of the latest release, check its `.sha256` file and its [minisign](https://jedisct1.github.io/minisign/) signature (Ed25519, free tools, no certificate authority), and let it install while CresoEdit is closed. They are **off** in every build until the release key is pinned: `WINDOWS_RELEASE_KEY` in `crates/creso-update/src/signature.rs` is `None`, so Windows looks for no releases and installs nothing. Pinning the key is a release decision; it needs no other change.
 
 - **Signature.** The release asset `cresoedit-X.Y.Z-windows-x86_64-setup.exe.minisig` signs the setup program with the trusted comment `cresoedit-update file:<asset name>`. The app accepts only a signature by the pinned key whose trusted comment names exactly the file the release lists, so a validly signed older or other setup program cannot be passed off as the new one. Without a pinned key, a signature asset, or a matching signature nothing is installed, and the download is deleted.
 - **Hand-over.** The verified program is kept in `%LOCALAPPDATA%\cresoedit\updates\` until the user clicks **Restart and Install**. CresoEdit then quits the usual way (running saves finish, unsaved tabs are backed up) and, as it exits, starts the program with `install --update --restart --result <file>`. Setup waits up to a minute for CresoEdit to exit, upgrades the existing install (never installs fresh, never downgrades, restores the previous version if a step fails), starts CresoEdit again (the previous version when the update failed), and writes the outcome to `%APPDATA%\cresoedit\update-result.json`. The next start shows a failure as a notice and deletes the setup program.
-- **Keys.** Make the release key once with `minisign -G -p cresoedit-release.pub -s cresoedit-release.key` and keep the password-protected secret key off this repository and off CI runners you do not control. Paste the second line of the `.pub` file into `WINDOWS_RELEASE_KEY`.
-- **Signing.** `read -rs CRESO_SIGNING_PASSWORD && export CRESO_SIGNING_PASSWORD`, then `CRESO_WINDOWS_SIGNING_KEY=<secret key file> ./scripts/package-windows.sh` signs while packaging (reading the password keeps it out of the shell history). On its own: `cargo run -p creso-update --example sign_setup -- sign <key> <setup.exe>` (or `minisign -S -s <key> -m <setup.exe> -t "cresoedit-update file:<name>"`), and `… verify <public key file> <setup.exe>` checks it with the app's own code. `… keygen <folder>` makes an unencrypted throwaway pair for tests; never sign a release with it.
+- **Keys.** Make the release key once, in a terminal on the Mac of the `creso-mac` runner: `./scripts/windows-release-key.sh create`. It asks for a password, writes the encrypted key to `~/Library/Application Support/cresoedit-release/windows-release.key`, stores the password in the login Keychain (`cresoedit-windows-release-key`), signs and checks a test file, and prints the public key for `WINDOWS_RELEASE_KEY`. Back up the key file and its password: installed copies trust only this key, so a lost key means that everyone has to install the next version by hand. The key never goes into this repository, a GitHub secret, or a runner you do not control.
+- **Signing.** The **App Release** workflow signs on `creso-mac` with `./scripts/windows-release-key.sh sign <setup.exe>`, which also checks the signature with the key pinned in the released code. While no key is pinned, it uploads the packages unsigned and prints a warning. By hand on Windows: `read -rs CRESO_SIGNING_PASSWORD && export CRESO_SIGNING_PASSWORD`, then `CRESO_WINDOWS_SIGNING_KEY=<secret key file> ./scripts/package-windows.sh` signs while packaging (reading the password keeps it out of the shell history). On its own: `cargo run -p creso-update --example sign_setup -- sign <key> <setup.exe>` (or `minisign -S -s <key> -m <setup.exe> -t "cresoedit-update file:<name>"`), and `… verify <public key file> <setup.exe>` or `… verify-release <setup.exe>` (the pinned key) checks it with the app's own code. `… keygen <folder>` makes an unencrypted throwaway pair for tests; never sign a release with it.
 - **Offline rehearsal.** A Windows debug build can run the whole update against local files, without a pinned key. With `CRESO_DEBUG_PROFILE=<absolute dir>` set (nothing below counts without it):
   - `CRESO_DEBUG_UPDATE_FEED`: a loopback `http://127.0.0.1:<port>/…` address that answers like GitHub's latest-release JSON, with its asset links on the same server.
   - `CRESO_DEBUG_UPDATE_KEY`: the base64 line of a throwaway public key.
