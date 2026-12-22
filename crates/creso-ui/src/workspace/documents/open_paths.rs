@@ -155,7 +155,7 @@ pub(in crate::workspace) fn open_paths(
                             Some(changed) => {
                                 let placed = place_restored(ws, doc, window, cx);
                                 if let Some(id) = placed.filter(|_| changed) {
-                                    ws.git.worktree.stale_docs.insert(id);
+                                    ws.git.worktree.stale_docs.mark_restored(id);
                                     changed_on_disk += 1;
                                 }
                                 restored += usize::from(placed.is_some());

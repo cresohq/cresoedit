@@ -89,7 +89,7 @@ impl CresoWorkspace {
                 self.extensions.has_document(doc.id()),
             )
             && !self.saves.read_only.autosave_paused(doc.id(), doc.path())
-            && !self.git.worktree.stale_docs.contains(&doc.id())
+            && !self.git.worktree.stale_docs.contains(doc.id())
     }
 
     /// Whether the tab of `doc_id` shows the unsaved indicator dot (see
@@ -358,7 +358,7 @@ impl CresoWorkspace {
             .filter_map(|buffer| {
                 let doc = self.tabs.document(buffer.id)?;
                 let mut backup = BufferBackup::of(doc, buffer.key.clone(), buffer.text_changed);
-                backup.changed_on_disk = self.git.worktree.stale_docs.contains(&buffer.id);
+                backup.changed_on_disk = self.git.worktree.stale_docs.contains(buffer.id);
                 Some(backup)
             })
             .collect();

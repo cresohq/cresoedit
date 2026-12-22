@@ -122,7 +122,7 @@ pub(crate) mod hooks {
     }
 
     pub(crate) fn marked_changed_on_disk(ws: &CresoWorkspace, id: DocumentId) -> bool {
-        ws.git.worktree.stale_docs.contains(&id)
+        ws.git.worktree.stale_docs.contains(id)
     }
 
     pub(crate) fn status_message(ws: &CresoWorkspace) -> Option<String> {

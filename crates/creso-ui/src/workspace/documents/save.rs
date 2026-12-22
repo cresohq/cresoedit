@@ -333,7 +333,7 @@ impl CresoWorkspace {
         self.saves.resave_needed.remove(&doc_id);
         self.take_save_format_note(doc_id);
         if matches!(err, CoreError::ChangedOnDisk { .. }) {
-            self.git.worktree.stale_docs.insert(doc_id);
+            self.git.worktree.stale_docs.mark(doc_id);
             self.set_error(CHANGED_ON_DISK_MESSAGE);
         } else {
             error!(path = %target_path.display(), ?err, "Atomic save failed");
@@ -374,7 +374,7 @@ impl CresoWorkspace {
             .snippets
             .borrow_mut()
             .invalidate_for_paths([target_path]);
-        let stale_cleared = self.git.worktree.stale_docs.remove(&doc_id);
+        let stale_cleared = self.git.worktree.stale_docs.remove(doc_id);
         self.extensions.forget_document(doc_id);
         let display_name = target_path
             .file_name()

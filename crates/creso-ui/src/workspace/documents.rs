@@ -617,7 +617,7 @@ impl CresoWorkspace {
             crate::inline_edit::discard(&mut slot, cx);
         }
         self.forget_viewers(doc_id);
-        self.git.worktree.stale_docs.remove(&doc_id);
+        self.git.worktree.stale_docs.remove(doc_id);
         self.saves.forget(doc_id);
         self.forget_unsaved(doc_id, cx);
         self.forget_closed_tab_selection(doc_id);

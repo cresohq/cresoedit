@@ -456,7 +456,7 @@ impl CresoWorkspace {
                 let actual = reopened.encoding();
                 let text_changed = current.rope() != reopened.rope();
                 *current = reopened;
-                self.git.worktree.stale_docs.remove(&doc_id);
+                self.git.worktree.stale_docs.remove(doc_id);
                 if text_changed {
                     // Also refreshes the gutter marks.
                     self.show_document_text_from_disk(doc_id, window, cx);
