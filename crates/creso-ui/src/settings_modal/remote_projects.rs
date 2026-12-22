@@ -30,6 +30,7 @@ use super::section::SettingsSection;
 use crate::agent_registry::AgentRegistry;
 use crate::agent_registry::snapshot::workspace_display_name;
 use crate::app_state;
+use crate::home_path::compact_home_path;
 use crate::modals::ActiveModal;
 use crate::workspace::CresoWorkspace;
 
@@ -72,15 +73,6 @@ pub(crate) fn classify_pinned_project(
     } else {
         PinnedProjectStatus::Missing
     }
-}
-
-fn compact_home_path(path: &Path) -> String {
-    if let Some(home) = dirs::home_dir()
-        && let Ok(rel) = path.strip_prefix(&home)
-    {
-        return format!("~/{}", rel.display());
-    }
-    path.display().to_string()
 }
 
 impl CresoWorkspace {

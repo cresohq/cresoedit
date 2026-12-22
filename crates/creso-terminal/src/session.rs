@@ -224,14 +224,18 @@ impl TerminalSession {
         let rows = rows.max(MIN_ROWS);
         let cols = cols.max(MIN_COLS);
 
-        lock_unpoisoned(&self.master)
-            .resize(PtySize {
-                rows,
-                cols,
-                pixel_width: 0,
-                pixel_height: 0,
-            })
-            .map_err(|err| TerminalError::Resize(err.to_string()))?;
+        // An ended program does not redraw. The Windows console still would, which erases the
+        // line that says how a task ended.
+        if self.is_alive() {
+            lock_unpoisoned(&self.master)
+                .resize(PtySize {
+                    rows,
+                    cols,
+                    pixel_width: 0,
+                    pixel_height: 0,
+                })
+                .map_err(|err| TerminalError::Resize(err.to_string()))?;
+        }
 
         lock_unpoisoned(&self.emulator).resize(rows, cols);
         self.revision.fetch_add(1, Ordering::Release);

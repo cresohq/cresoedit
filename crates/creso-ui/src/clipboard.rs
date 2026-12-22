@@ -15,7 +15,7 @@ pub(crate) fn clipboard_paths(item: &ClipboardItem) -> impl Iterator<Item = &Pat
 pub(crate) fn paths_as_text(paths: &[PathBuf]) -> String {
     paths
         .iter()
-        .map(|path| path.display().to_string())
+        .map(|path| creso_ssh::path::plain(path))
         .collect::<Vec<_>>()
         .join("\n")
 }
@@ -26,7 +26,13 @@ pub(crate) fn files_item(paths: &[PathBuf]) -> ClipboardItem {
     ClipboardItem {
         entries: vec![
             ClipboardEntry::String(ClipboardString::new(paths_as_text(paths))),
-            ClipboardEntry::ExternalPaths(ExternalPaths(paths.iter().cloned().collect())),
+            // File managers on Windows do not take verbatim paths (`\\?\C:\…`).
+            ClipboardEntry::ExternalPaths(ExternalPaths(
+                paths
+                    .iter()
+                    .map(|path| PathBuf::from(creso_ssh::path::plain(path)))
+                    .collect(),
+            )),
         ],
     }
 }

@@ -36,6 +36,9 @@ fn native_shells_run_tasks_in_verbatim_directories() -> Result<(), Box<dyn Error
         );
         std::fs::remove_file(result)?;
         assert!(screen_text(&session).contains("[Task exited with code 7]"));
+        session.resize(20, 60)?;
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        assert!(screen_text(&session).contains("[Task exited with code 7]"));
     }
     Ok(())
 }

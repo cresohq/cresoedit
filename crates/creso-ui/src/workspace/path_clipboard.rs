@@ -62,7 +62,7 @@ pub(crate) fn relative_path_text(path: &Path, project_root: Option<&Path>) -> St
 
 /// `path` as `canonicalize` resolves it.
 fn absolute_text_with(path: &Path, canonicalize: impl Fn(&Path) -> PathBuf) -> String {
-    canonicalize(path).display().to_string()
+    creso_ssh::path::plain(&canonicalize(path))
 }
 
 /// `path` relative to `project_root`, also when only their resolved forms share the prefix;
@@ -81,7 +81,7 @@ fn relative_text_with(
         if let Ok(rel) = absolute.strip_prefix(&root_canon) {
             return rel.display().to_string();
         }
-        return absolute.display().to_string();
+        return creso_ssh::path::plain(&absolute);
     }
     absolute_text_with(path, canonicalize)
 }
