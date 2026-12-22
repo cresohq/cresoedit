@@ -58,7 +58,7 @@ audit_sources() {
 
     # UI-thread blocking debt (crates/creso-ui/clippy.toml `disallowed-methods`): existing
     # exceptions carry this reason and may only shrink. Lower the limit after every fix.
-    local legacy_ui_io_limit=11 legacy_ui_io
+    local legacy_ui_io_limit=10 legacy_ui_io
     legacy_ui_io="$(grep -rho 'legacy UI-thread I/O' crates/creso-ui*/src | wc -l | tr -d '[:space:]')"
     if [ "${legacy_ui_io}" -gt "${legacy_ui_io_limit}" ]; then
         grep -rn 'legacy UI-thread I/O' crates/creso-ui*/src >&2

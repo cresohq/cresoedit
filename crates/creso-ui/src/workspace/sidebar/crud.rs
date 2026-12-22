@@ -36,17 +36,17 @@ struct SidebarMoveOutcome {
 
 impl CresoWorkspace {
     pub(crate) fn handle_sidebar_files_drop(
+        &self,
         target_pane: PaneId,
         zone: DropZone,
         paths: Vec<PathBuf>,
         window: &Window,
         cx: &Context<'_, Self>,
     ) {
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "legacy UI-thread I/O: one stat per dropped path"
-        )]
-        let file_paths: Vec<PathBuf> = paths.into_iter().filter(|p| p.is_file()).collect();
+        let file_paths: Vec<PathBuf> = paths
+            .into_iter()
+            .filter(|path| !self.explorer_path_is_dir(path))
+            .collect();
         if file_paths.is_empty() {
             return;
         }

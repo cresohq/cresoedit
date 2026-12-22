@@ -641,7 +641,7 @@ impl CresoWorkspace {
         while let Some(entry) = self.tabs.pop_closed_tab() {
             if let Some(path) = entry.path {
                 #[expect(clippy::disallowed_methods, reason = "legacy UI-thread I/O")]
-                if !path.exists() {
+                if !creso_ssh::is_remote(&path) && !path.exists() {
                     continue;
                 }
                 let mut restore = RestoredTabs::plain(vec![path.clone()], Some(path));
