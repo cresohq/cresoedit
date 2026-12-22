@@ -2,27 +2,74 @@ use super::{GitRepo, literal_pathspec};
 
 use crate::GitError;
 
-impl GitRepo {
-    /// Checks out the `--ours` side of an unmerged path and stages the result.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`GitError`] if checkout or staging fails.
-    pub fn checkout_ours(&self, rel_path: &str) -> Result<(), GitError> {
-        self.run_git(&["checkout", "--ours", "--", &literal_pathspec(rel_path)])?;
-        self.stage_file(rel_path)?;
-        Ok(())
+/// One side of a merge conflict.
+#[derive(Clone, Copy)]
+enum ConflictSide {
+    Ours,
+    Theirs,
+}
+
+impl ConflictSide {
+    const fn checkout_flag(self) -> &'static str {
+        match self {
+            Self::Ours => "--ours",
+            Self::Theirs => "--theirs",
+        }
     }
 
-    /// Checks out the `--theirs` side of an unmerged path and stages the result.
+    /// The index stage that holds this side's version of an unmerged path.
+    const fn stage(self) -> &'static [u8] {
+        match self {
+            Self::Ours => b"2",
+            Self::Theirs => b"3",
+        }
+    }
+}
+
+impl GitRepo {
+    /// Resolves an unmerged path with our version: checks it out and stages it, or removes the
+    /// file when our side deleted it.
     ///
     /// # Errors
     ///
-    /// Returns [`GitError`] if checkout or staging fails.
+    /// Returns [`GitError`] if checkout, removal, or staging fails.
+    pub fn checkout_ours(&self, rel_path: &str) -> Result<(), GitError> {
+        self.take_conflict_side(rel_path, ConflictSide::Ours)
+    }
+
+    /// Resolves an unmerged path with their version: checks it out and stages it, or removes the
+    /// file when their side deleted it.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`GitError`] if checkout, removal, or staging fails.
     pub fn checkout_theirs(&self, rel_path: &str) -> Result<(), GitError> {
-        self.run_git(&["checkout", "--theirs", "--", &literal_pathspec(rel_path)])?;
-        self.stage_file(rel_path)?;
-        Ok(())
+        self.take_conflict_side(rel_path, ConflictSide::Theirs)
+    }
+
+    fn take_conflict_side(&self, rel_path: &str, side: ConflictSide) -> Result<(), GitError> {
+        let pathspec = literal_pathspec(rel_path);
+        if self.conflict_side_deleted(rel_path, side)? {
+            // `git checkout --ours/--theirs` fails for a side without a version of the file.
+            self.run_git(&["rm", "--quiet", "--force", "--", &pathspec])?;
+            return Ok(());
+        }
+        self.run_git(&["checkout", side.checkout_flag(), "--", &pathspec])?;
+        self.stage_file(rel_path)
+    }
+
+    /// Whether `rel_path` is unmerged and `side` has no version of it (modify/delete conflict).
+    fn conflict_side_deleted(&self, rel_path: &str, side: ConflictSide) -> Result<bool, GitError> {
+        let listed = self.run_git(&[
+            "ls-files",
+            "--unmerged",
+            "-z",
+            "--full-name",
+            "--",
+            &literal_pathspec(rel_path),
+        ])?;
+        let stages = unmerged_stages(&listed, rel_path);
+        Ok(!stages.is_empty() && !stages.contains(&side.stage()))
     }
 
     /// Writes `content` into `rel_path` inside the worktree and stages the file.
@@ -120,3 +167,23 @@ impl GitRepo {
         Ok(String::from_utf8_lossy(&stdout).trim().to_owned())
     }
 }
+
+/// The index stages listed for `rel_path` in `git ls-files --unmerged -z` output
+/// (`<mode> <object> <stage>\t<path>\0`).
+fn unmerged_stages<'a>(listed: &'a [u8], rel_path: &str) -> Vec<&'a [u8]> {
+    listed
+        .split(|byte| *byte == 0)
+        .filter_map(|entry| {
+            let tab = entry.iter().position(|byte| *byte == b'\t')?;
+            let (info, path) = entry.split_at_checked(tab)?;
+            // A directory of the same name lists its own files.
+            if path.strip_prefix(b"\t")? != rel_path.as_bytes() {
+                return None;
+            }
+            info.rsplit(|byte| *byte == b' ').next()
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests;
