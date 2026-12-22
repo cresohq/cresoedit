@@ -552,7 +552,7 @@ fn write_private(
             .into_inner()
             .map_err(io::IntoInnerError::into_error)?;
         file.sync_all()?;
-        fs::rename(&temp, path)
+        crate::sharing::rename(&temp, path)
     })();
     if result.is_err() {
         let _ = fs::remove_file(&temp);

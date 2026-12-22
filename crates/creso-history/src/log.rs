@@ -107,8 +107,7 @@ pub(crate) fn rewrite(path: &Path, records: &[Record]) -> io::Result<()> {
         temp.write_all(&line)?;
     }
     temp.as_file().sync_all()?;
-    temp.persist(path).map_err(|err| err.error)?;
-    Ok(())
+    creso_core::sharing::persist(temp, path)
 }
 
 /// Ensures `dir` exists and is private to the current user.

@@ -647,7 +647,7 @@ fn write_json_atomic<T: Serialize>(
     if sync {
         tmp.as_file().sync_all()?;
     }
-    tmp.persist(target_path).map_err(|err| err.error)?;
+    creso_core::sharing::persist(tmp, target_path)?;
     Ok(())
 }
 

@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::CoreError;
+use crate::sharing::retry_transient;
 
 pub use create::atomic_create_with;
 
@@ -91,7 +92,8 @@ pub fn atomic_write_with(
 ///
 /// On Windows the file is replaced with `ReplaceFile`, which carries its own access list, named
 /// streams, and creation time over to the new file. Should that stop halfway, the old file is
-/// moved back, so a failed save never loses it.
+/// moved back, so a failed save never loses it. A file that another program holds only for a
+/// moment (a virus scanner, the search index) is tried again for about 1.5 seconds.
 ///
 /// A symlink is written through: its target is replaced and the link itself stays a link. A new
 /// file gets the default permissions.
@@ -113,7 +115,7 @@ pub fn atomic_write_with_policy(
     let (temp, temp_path) = create_temp(parent, target.existing.is_some())?;
     let result = fill_temp(temp, write).and_then(|temp| target.commit(temp, &temp_path));
     if let Err(err) = result {
-        let _ = fs::remove_file(&temp_path);
+        let _ = retry_transient(|| fs::remove_file(&temp_path));
         return Err(save_error(err, path));
     }
     Ok(())
@@ -368,7 +370,7 @@ impl<'a> SaveTarget<'a> {
 /// Overwrites the file at `path` with the content of `temp`, keeping its inode.
 fn copy_into(mut temp: File, path: &Path) -> io::Result<()> {
     temp.seek(SeekFrom::Start(0))?;
-    let mut target = OpenOptions::new().write(true).open(path)?;
+    let mut target = retry_transient(|| OpenOptions::new().write(true).open(path))?;
     let len = io::copy(&mut temp, &mut target)?;
     target.set_len(len)?;
     target.sync_all()
@@ -429,14 +431,20 @@ fn read_only_again(saved: io::Result<()>, restored: io::Result<()>) -> io::Resul
 #[cfg(windows)]
 fn replace_existing(temp_path: &Path, path: &Path, existing: bool) -> io::Result<()> {
     if !existing {
-        return fs::rename(temp_path, path);
+        return crate::sharing::rename(temp_path, path);
     }
     let dir = parent_dir(path);
-    let replaced = windows::replace_keeping_metadata(temp_path, path, |attempt| {
-        dir.join(format!("{}-old", temp_file_name(attempt)))
+    let replaced = retry_transient(|| {
+        windows::replace_keeping_metadata(temp_path, path, |attempt| {
+            dir.join(format!("{}-old", temp_file_name(attempt)))
+        })
     });
     match replaced {
         Err(err) if err.kind() == ErrorKind::Unsupported => write_in_place(temp_path, path),
+        // Deleted since the save began: it is a new file now.
+        Err(err) if err.kind() == ErrorKind::NotFound && !path.exists() => {
+            crate::sharing::rename(temp_path, path)
+        }
         result => result,
     }
 }
@@ -444,7 +452,7 @@ fn replace_existing(temp_path: &Path, path: &Path, existing: bool) -> io::Result
 /// Writes the temporary file's content into the existing file at `path` and removes it.
 #[cfg(windows)]
 fn write_in_place(temp_path: &Path, path: &Path) -> io::Result<()> {
-    copy_into(File::open(temp_path)?, path)?;
+    copy_into(retry_transient(|| File::open(temp_path))?, path)?;
     if let Err(err) = fs::remove_file(temp_path) {
         tracing::warn!(path = %temp_path.display(), %err, "Could not remove a temporary save file");
     }

@@ -415,7 +415,7 @@ fn extract(directory: &Path, bytes: &[u8]) -> io::Result<Extracted> {
 /// Writes `bytes` next to `target` and renames the copy over it, so `target` keeps its path.
 fn replace(directory: &Path, target: &Path, bytes: &[u8]) -> io::Result<Option<File>> {
     let (path, lock) = write_executable(directory, REPAIR_PREFIX, bytes)?;
-    if let Err(error) = fs::rename(&path, target) {
+    if let Err(error) = creso_core::sharing::rename(&path, target) {
         let _ = fs::remove_file(&path);
         return Err(error);
     }

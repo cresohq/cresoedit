@@ -56,7 +56,7 @@ impl BlobStore {
         encoder.write_all(text.as_bytes())?;
         let temp = encoder.finish()?;
         temp.as_file().sync_all()?;
-        temp.persist(&path).map_err(|err| err.error)?;
+        creso_core::sharing::persist(temp, &path)?;
         Ok(id)
     }
 

@@ -13,7 +13,9 @@ use std::path::{Path, PathBuf};
 
 use winsafe::co;
 
-/// `ERROR_ACCESS_DENIED`: what a save reports when the old file could not be removed.
+use crate::sharing;
+
+/// `ERROR_ACCESS_DENIED`: what a save reports when the old or the new file could not be moved.
 const ACCESS_DENIED: i32 = 5;
 
 /// Errors of file systems without `ReplaceFile` support (some network shares and FAT drives):
@@ -37,8 +39,9 @@ const BACKUP_ATTEMPTS: u32 = 16;
 ///
 /// # Errors
 ///
-/// The error of `ReplaceFile`; one where the old file could not be removed (it is in use or its
-/// permissions deny it) is reported as access denied. [`io::ErrorKind::Unsupported`] when the
+/// The error of `ReplaceFile`; one where a file could not be removed or moved (it is in use or its
+/// permissions deny it) is reported as access denied, and the caller may try again. When the old
+/// file could not be moved back, the error has no system code, so nobody retries over it. [`io::ErrorKind::Unsupported`] when the
 /// metadata cannot be kept, and an error when no free backup name was found.
 pub(super) fn replace_keeping_metadata(
     temp: &Path,
@@ -62,6 +65,11 @@ pub(super) fn replace_keeping_metadata(
             remove_own(&backup);
             Ok(())
         }
+        // Nothing was moved: `path` was gone before, and the backup is still this save's empty file.
+        Err(co::ERROR::FILE_NOT_FOUND) => {
+            remove_own(&backup);
+            Err(io::ErrorKind::NotFound.into())
+        }
         Err(error) => {
             restore(path, &backup)?;
             Err(error_for(error.raw()))
@@ -75,7 +83,12 @@ fn error_for(code: u32) -> io::Error {
         tracing::debug!(code, "ReplaceFile is not supported here");
         return cannot_keep_metadata();
     }
-    if code == co::ERROR::UNABLE_TO_REMOVE_REPLACED.raw() {
+    let not_moved = [
+        co::ERROR::UNABLE_TO_REMOVE_REPLACED,
+        co::ERROR::UNABLE_TO_MOVE_REPLACEMENT,
+        co::ERROR::UNABLE_TO_MOVE_REPLACEMENT_2,
+    ];
+    if not_moved.iter().any(|error| error.raw() == code) {
         return io::Error::from_raw_os_error(ACCESS_DENIED);
     }
     io::Error::from_raw_os_error(i32::try_from(code).unwrap_or(i32::MAX))
@@ -114,7 +127,7 @@ fn claim_backup(backup_name: impl Fn(u32) -> PathBuf) -> io::Result<PathBuf> {
 
 /// Removes the backup this save created.
 fn remove_own(backup: &Path) {
-    if let Err(err) = fs::remove_file(backup) {
+    if let Err(err) = sharing::retry_transient(|| fs::remove_file(backup)) {
         tracing::warn!(path = %backup.display(), %err, "Could not remove the backup of a saved file");
     }
 }
@@ -143,8 +156,12 @@ fn restore(path: &Path, backup: &Path) -> io::Result<()> {
         remove_own(backup);
         return Ok(());
     }
-    fs::rename(backup, path).inspect_err(|err| {
+    sharing::rename(backup, path).map_err(|err| {
         tracing::error!(path = %path.display(), backup = %backup.display(), %err, "The previous version of a saved file stays under its backup name");
+        io::Error::new(
+            err.kind(),
+            format!("the previous version is now named {}: {err}", backup.display()),
+        )
     })
 }
 

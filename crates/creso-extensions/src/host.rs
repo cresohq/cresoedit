@@ -247,8 +247,7 @@ impl ExtensionStore {
         let mut file = tempfile::NamedTempFile::new_in(&self.credentials)?;
         file.write_all(secret.as_bytes())?;
         file.as_file().sync_all()?;
-        file.persist(self.credentials.join(&extension.id))
-            .map_err(|error| error.error)?;
+        creso_core::sharing::persist(file, &self.credentials.join(&extension.id))?;
         Ok(response)
     }
 }

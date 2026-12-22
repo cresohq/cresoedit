@@ -1,4 +1,9 @@
-//! Bounded retries for sharing violations during concurrent Windows settings saves.
+//! Bounded retries for files another program holds for a moment on Windows.
+//!
+//! A virus scanner or the search index opens freshly written files, and a second CresoEdit saves
+//! the same settings. On other systems every operation runs exactly once.
+
+use std::fs;
 use std::io;
 use std::path::Path;
 use std::thread;
@@ -23,6 +28,14 @@ pub fn persist(temp: tempfile::NamedTempFile, path: &Path) -> io::Result<()> {
         })
     })?;
     Ok(())
+}
+
+/// Renames a file or folder, retrying Windows sharing errors.
+///
+/// # Errors
+/// Returns the rename error after retries are exhausted or on a permanent failure.
+pub fn rename(from: &Path, to: &Path) -> io::Result<()> {
+    retry_transient(|| fs::rename(from, to))
 }
 
 /// Most attempts of an operation that fails with a transient sharing error.

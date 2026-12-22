@@ -107,8 +107,11 @@ fn file_systems_without_replace_file_are_told_apart_from_other_failures() {
             "{code}"
         );
     }
-    // `ERROR_UNABLE_TO_REMOVE_REPLACED`: the old file is in use or protected.
-    assert_eq!(error_for(1175).raw_os_error(), Some(5));
+    // `ERROR_UNABLE_TO_REMOVE_REPLACED` and `ERROR_UNABLE_TO_MOVE_REPLACEMENT(_2)`: the old or
+    // the new file is in use or protected.
+    for code in [1175, 1176, 1177] {
+        assert_eq!(error_for(code).raw_os_error(), Some(5), "{code}");
+    }
     // Sharing violations stay what they are, so a save still reports the file as locked.
     assert_eq!(error_for(32).raw_os_error(), Some(32));
 }

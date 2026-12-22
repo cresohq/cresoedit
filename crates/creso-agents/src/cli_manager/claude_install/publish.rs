@@ -62,7 +62,7 @@ pub(crate) fn publish_staged_install(spec: &StagedInstall<'_>) -> Result<PathBuf
 }
 
 fn rename_path(from: &Path, to: &Path) -> io::Result<()> {
-    fs::rename(from, to)
+    creso_core::sharing::rename(from, to)
 }
 
 fn publish_staged_install_with<P, R>(
@@ -101,7 +101,7 @@ where
     // `TempDir` cleanup cannot destroy it if rollback fails.
     let backup_dir = if had_previous {
         let backup = unique_sibling_path(spec.share_parent, &format!("{}.backup", spec.name))?;
-        fs::rename(&install_dir, &backup).map_err(|err| {
+        rename_path(&install_dir, &backup).map_err(|err| {
             format!(
                 "Failed to move previous installation at {}: {err}",
                 install_dir.display()
@@ -112,7 +112,7 @@ where
         None
     };
 
-    if let Err(err) = fs::rename(spec.staged_dir, &install_dir) {
+    if let Err(err) = rename_path(spec.staged_dir, &install_dir) {
         let primary = format!(
             "Failed to install {} into {}: {err}",
             spec.name,
@@ -256,7 +256,7 @@ where
 
 fn clear_failed_install(install_dir: &Path, staging_root: &Path) -> Result<(), String> {
     let move_err = match unique_sibling_path(staging_root, "failed") {
-        Ok(failed_dir) => match fs::rename(install_dir, &failed_dir) {
+        Ok(failed_dir) => match rename_path(install_dir, &failed_dir) {
             Ok(()) => return Ok(()),
             Err(err) => err.to_string(),
         },

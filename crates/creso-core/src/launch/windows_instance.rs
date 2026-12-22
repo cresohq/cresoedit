@@ -222,7 +222,7 @@ fn create_listener(name: &str) -> io::Result<Listener> {
 fn write_name(dir: &Path, name_file: &Path, name: &str) -> io::Result<()> {
     let mut file = tempfile::NamedTempFile::new_in(dir)?;
     file.write_all(name.as_bytes())?;
-    file.persist(name_file).map(drop).map_err(|err| err.error)
+    crate::sharing::persist(file, name_file)
 }
 
 /// Sends `bytes` to the instance named in `name_file` and waits until it took over. The name may

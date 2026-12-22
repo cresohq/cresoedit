@@ -2,7 +2,7 @@ use std::cell::Cell;
 use std::io;
 use std::time::Duration;
 
-use super::{MAX_TRANSIENT_ATTEMPTS, is_windows_sharing_error, retry_transient_with};
+use super::{MAX_TRANSIENT_ATTEMPTS, is_windows_sharing_error, rename, retry_transient_with};
 
 fn access_denied() -> io::Error {
     io::Error::from_raw_os_error(5)
@@ -80,4 +80,37 @@ fn other_errors_fail_at_once_without_waiting() {
     );
     assert!(result.is_err());
     assert_eq!((calls.get(), waits.get()), (1, 0));
+}
+
+#[test]
+fn a_folder_is_renamed_and_a_missing_one_reported() -> io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (from, to) = (dir.path().join("neu"), dir.path().join("fertig"));
+    std::fs::create_dir(&from)?;
+    std::fs::write(from.join("programm"), "x")?;
+    rename(&from, &to)?;
+    assert_eq!(std::fs::read(to.join("programm"))?, b"x");
+    let missing = rename(&from, &to).map_err(|err| err.kind());
+    assert_eq!(missing, Err(io::ErrorKind::NotFound));
+    Ok(())
+}
+
+/// A virus scanner opens freshly written programs: their folder cannot be renamed until it is done.
+#[cfg(windows)]
+#[test]
+fn a_folder_with_a_file_open_for_a_moment_is_renamed() -> io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (from, to) = (dir.path().join("neu"), dir.path().join("fertig"));
+    std::fs::create_dir(&from)?;
+    std::fs::write(from.join("programm.exe"), "x")?;
+    let scan = std::fs::File::open(from.join("programm.exe"))?;
+    let done = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(200));
+        drop(scan);
+    });
+    let renamed = rename(&from, &to);
+    assert!(done.join().is_ok());
+    renamed?;
+    assert!(to.join("programm.exe").exists());
+    Ok(())
 }

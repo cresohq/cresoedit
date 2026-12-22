@@ -141,7 +141,7 @@ pub(crate) fn stage_setup(
         }
         _ => {}
     }
-    fs::rename(&partial, &setup).inspect_err(|_| {
+    creso_core::sharing::rename(&partial, &setup).inspect_err(|_| {
         let _ = fs::remove_file(&partial);
     })?;
     Ok(setup)

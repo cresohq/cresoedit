@@ -504,9 +504,7 @@ impl AddonStore {
         let mut archive = NamedTempFile::new_in(&self.directory)?;
         archive.write_all(bytes)?;
         archive.as_file().sync_all()?;
-        archive
-            .persist(self.marker(&package.manifest.id, "zip"))
-            .map_err(|error| error.error)?;
+        creso_core::sharing::persist(archive, &self.marker(&package.manifest.id, "zip"))?;
         if let Err(error) = self.set_release_source(&package.manifest.id, source) {
             // The package is installed; only Check for Updates misses its repository.
             tracing::warn!(id = %package.manifest.id, %error, "could not store the release source");

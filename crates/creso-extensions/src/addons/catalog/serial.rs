@@ -69,6 +69,6 @@ pub(super) fn record(path: &Path, serial: u64) -> Result<(), AddonError> {
     let mut file = NamedTempFile::new_in(directory)?;
     writeln!(file, "{serial}")?;
     file.as_file().sync_all()?;
-    file.persist(path).map_err(|error| error.error)?;
+    creso_core::sharing::persist(file, path)?;
     Ok(())
 }

@@ -5,6 +5,8 @@ use std::fs::{self, OpenOptions};
 use std::os::windows::fs::{MetadataExt as _, OpenOptionsExt as _};
 use std::path::Path;
 use std::process::Command;
+use std::thread;
+use std::time::Duration;
 
 use tempfile::tempdir;
 
@@ -67,6 +69,35 @@ fn a_file_another_program_holds_open_is_reported_as_locked_and_kept() -> Result<
         assert_eq!(fs::read(&path)?, b"original");
         assert_eq!(temp_siblings(dir.path())?, Vec::<String>::new());
     }
+    Ok(())
+}
+
+#[test]
+fn a_file_held_only_for_a_moment_is_saved() -> Result<(), Box<dyn Error>> {
+    let dir = tempdir()?;
+    let path = dir.path().join("Virenscan ü.txt");
+    let linked = dir.path().join("zweiter Name.txt");
+    // Replaced as a whole first, then written in place because of the second name.
+    for hard_link in [false, true] {
+        fs::write(&path, "original")?;
+        if hard_link {
+            fs::hard_link(&path, &linked)?;
+        }
+        let holder = OpenOptions::new()
+            .read(true)
+            .share_mode(FILE_SHARE_READ)
+            .open(&path)?;
+        let scan = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(200));
+            drop(holder);
+        });
+        let result = write_policy(&path, b"changed", ReadOnlyPolicy::Refuse);
+        assert!(scan.join().is_ok());
+        assert!(result.is_ok(), "hard link {hard_link}: {result:?}");
+        assert_eq!(fs::read(&path)?, b"changed");
+        assert_eq!(temp_siblings(dir.path())?, Vec::<String>::new());
+    }
+    assert_eq!(fs::read(&linked)?, b"changed");
     Ok(())
 }
 
