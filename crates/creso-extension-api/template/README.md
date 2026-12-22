@@ -2,7 +2,7 @@
 
 A complete starting point for a native CresoEdit extension: a Cargo project, its
 `extension.toml`, and a GitHub Actions workflow that builds packages for `macos-aarch64`,
-`linux-x86_64`, and `linux-aarch64` and attaches them to a release.
+`linux-x86_64`, `linux-aarch64`, and `windows-x86_64` and attaches them to a release.
 
 Copy this folder into a new repository (it is self-contained), then:
 
@@ -29,6 +29,11 @@ cargo build --release
 curl -fsSLO https://raw.githubusercontent.com/cresohq/cresoedit/v4.0.0/scripts/package-addon.py
 python3 package-addon.py extension.toml packages --native target/release/creso-hello
 ```
+
+On Windows, run the same commands in Git Bash with `python` instead of `python3` and
+`target/release/creso-hello.exe` as the executable. Before `cargo build`, also run
+`export CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS="-C target-feature=+crt-static"`, as the
+workflow does: otherwise the extension needs the Visual C++ Redistributable.
 
 Then use **Extensions → Install Trusted Native ZIP…**. The packager sets `platform` in the ZIP to
 your machine; the value in `extension.toml` only matters for the ZIP, never for a folder you load.

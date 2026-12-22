@@ -16,7 +16,7 @@ The SDK (the `creso-extension-api` crate), its examples and the [template](../cr
 
 ## Build your first extension
 
-The [template](../crates/creso-extension-api/template) is a complete extension in its own repository layout: a Cargo project, `extension.toml`, a README, and a GitHub Actions workflow that builds `macos-aarch64`, `linux-x86_64`, and `linux-aarch64` packages and attaches them to a release.
+The [template](../crates/creso-extension-api/template) is a complete extension in its own repository layout: a Cargo project, `extension.toml`, a README, and a GitHub Actions workflow that builds `macos-aarch64`, `linux-x86_64`, `linux-aarch64`, and `windows-x86_64` packages and attaches them to a release.
 
 1. Copy `crates/creso-extension-api/template` into a new repository (or download it from GitHub; no checkout of the app is needed). Change `id` in `extension.toml` to `your-name.something`, and the names in both files.
 2. Run `cargo build`.

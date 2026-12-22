@@ -8,6 +8,10 @@ announcement start with these bullets.
 
 ## Unreleased
 
+### Changes
+
+- For extension authors: the release workflow of the extension template now also builds a Windows package.
+
 ## 4.0.0
 
 ### Highlights

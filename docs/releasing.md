@@ -205,10 +205,7 @@ Try it without touching your profile with `--sandbox <dir>`: everything, includi
 
 ### First release with Windows packages
 
-Once, before the first release that carries Windows packages:
-
-1. Run **Publish Extension** with `platforms` set to `windows` for every native extension that `extensions-to-release.py` does not list. Listed ones get their Windows package with `all`; for the others the check does not notice that it is missing.
-2. Add `windows-x86_64` on `windows-2025` to the release workflow of the extension template once its SDK tag is that release.
+Once, before the first release that carries Windows packages, run **Publish Extension** with `platforms` set to `windows` for every native extension that `extensions-to-release.py` does not list. Listed ones get their Windows package with `all`; for the others the check does not notice that it is missing.
 
 ### Signed Windows updates
 

@@ -31,8 +31,13 @@ jobs:
             platform: linux-x86_64
           - runner: ubuntu-24.04-arm
             platform: linux-aarch64
+          - runner: windows-2025
+            platform: windows-x86_64
     runs-on: ${{ matrix.runner }}
     steps:
+      # Windows runners convert line endings on checkout; the package should hold the files as committed.
+      - name: Keep line endings
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
       - name: Check that the tag matches the manifest version
         shell: bash
@@ -54,12 +59,17 @@ jobs:
           python-version: "3.12"
       - uses: dtolnay/rust-toolchain@stable
       - name: Build
+        env:
+          # Windows only: links the C runtime into the executable, so the extension also starts on
+          # PCs without the Visual C++ Redistributable.
+          CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
         run: cargo build --release
       - name: Package
         shell: bash
         run: |
           binary="target/release/$(sed -n 's/^name *= *"\(.*\)"/\1/p' Cargo.toml | head -n 1)"
-          python3 .cresoedit/scripts/package-addon.py extension.toml packages --native "${binary}"
+          if [ "${RUNNER_OS}" = Windows ]; then binary="${binary}.exe"; fi
+          python .cresoedit/scripts/package-addon.py extension.toml packages --native "${binary}"
           ls packages/*-${{ matrix.platform }}.zip
       - uses: actions/upload-artifact@v4
         with:
