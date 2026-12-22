@@ -24,6 +24,8 @@ announcement start with these bullets.
 - Unsaved edits in a file you reopened with another encoding, such as ISO-8859-15, keep that encoding after a restart. Before, CresoEdit said the file had changed on disk, and saving wrote it in the wrong encoding.
 - Agent chats in an SSH project are there again after a restart. Before, the project always opened without its chats, and the first new chat replaced the saved ones.
 - In SSH projects, **Reopen Closed Tab** and dragging a file from the Explorer into the editor work. Before, both did nothing.
+- Creso Pilot keeps what an agent worked on when an issue ends blocked or failed, or when you stop it before the agent starts: uncommitted changes and commits stay, and the next run continues on them. Before, the worktree was deleted, for example when the agent forgot to commit.
+- A Creso Pilot run that ends while the GitHub CLI cannot be reached is listed as failed with **Retry**. Before, it vanished from the list, and its worktree and branch were deleted with all commits.
 
 ## 4.0.0
 

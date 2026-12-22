@@ -9,7 +9,10 @@ use super::{Checkout, Prepared, prepare_checkout};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
-fn git(dir: &Path, args: &[&str]) -> Result<String, Box<dyn std::error::Error>> {
+pub(in crate::pilot) fn git(
+    dir: &Path,
+    args: &[&str],
+) -> Result<String, Box<dyn std::error::Error>> {
     let out = Command::new("git")
         .args([
             "-c",
@@ -38,7 +41,7 @@ fn git(dir: &Path, args: &[&str]) -> Result<String, Box<dyn std::error::Error>> 
 }
 
 /// A project cloned from a bare `origin` with one commit on `main`, and the issue checkout.
-fn setup(root: &Path) -> Result<Checkout, Box<dyn std::error::Error>> {
+pub(in crate::pilot) fn setup(root: &Path) -> Result<Checkout, Box<dyn std::error::Error>> {
     git(root, &["init", "--quiet", "--bare", "origin.git"])?;
     git(root, &["clone", "--quiet", "origin.git", "project"])?;
     let project = root.join("project");

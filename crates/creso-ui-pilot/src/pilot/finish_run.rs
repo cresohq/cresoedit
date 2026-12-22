@@ -8,35 +8,21 @@ use creso_pilot::{
 };
 use gpui_kit::Context;
 
+use super::kept_work::clean_up_unfinished;
 use super::ops::{self, FinishOutcome};
 use super::project::{PilotProject, now_secs};
 use crate::automation;
 
 impl PilotProject {
-    pub(super) fn finish_issue(&mut self, issue: u64, cx: &mut Context<'_, Self>) {
+    pub(super) fn finish_issue(&self, issue: u64, cx: &Context<'_, Self>) {
         let Some(run) = self.runs.get(&issue).cloned() else {
             Self::defer_event(FleetEvent::Finished(issue), cx);
-            return;
-        };
-        let Some(gh) = self.gh(cx) else {
-            let project = self.project.clone();
-            let branch = if run.retry.is_some() {
-                ""
-            } else {
-                run.branch.as_str()
-            }
-            .to_owned();
-            cx.background_executor()
-                .spawn(async move { ops::cleanup(&project, &run.worktree, &branch) })
-                .detach();
-            self.error = Some(String::from("The GitHub CLI (gh) stopped working."));
-            self.record_result(issue, None, None, cx);
             return;
         };
         let base = run.base.clone();
         let input = ops::Finish {
             project: self.project.clone(),
-            gh,
+            gh: self.gh(cx),
             issue: run.issue,
             base: run.base,
             branch: run.branch,
@@ -108,7 +94,7 @@ impl PilotProject {
                 ops::mark_failed(&gh, issue, &reason);
             }
             if prepared {
-                ops::cleanup(&project, &run.worktree, "");
+                clean_up_unfinished(&project, &run.worktree, &run.branch, &run.base);
             }
         });
         cx.spawn(async move |this, cx| {
@@ -214,13 +200,12 @@ impl PilotProject {
             self.save_retries(cx);
         }
         let task = cx.background_executor().spawn(async move {
-            ops::abort_issue(
-                gh.as_ref(),
-                &project,
-                issue,
-                &pickup,
-                (!keep).then_some((run.worktree.as_path(), run.branch.as_str())),
-            );
+            if let Some(gh) = gh {
+                ops::requeue_stopped(&gh, issue, &pickup);
+            }
+            if !keep {
+                clean_up_unfinished(&project, &run.worktree, &run.branch, &run.base);
+            }
         });
         cx.spawn(async move |this, cx| {
             task.await;
