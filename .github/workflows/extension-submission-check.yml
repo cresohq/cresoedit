@@ -149,8 +149,7 @@ jobs:
           # A color theme is one package for every platform, without a platform in its name.
           package="$(cd "$RUNNER_TEMP/packages" && { ls -- *-"$PLATFORM".zip 2>/dev/null || ls -- *.zip; })"
           if [ "$PLATFORM" = windows-x86_64 ] && [[ "$package" == *-"$PLATFORM".zip ]]; then
-            unzip -p "$RUNNER_TEMP/packages/$package" plugin > "$RUNNER_TEMP/plugin.exe"
-            python -X utf8 tools/scripts/check-windows-binary.py "$RUNNER_TEMP/plugin.exe"
+            python -X utf8 tools/scripts/check-windows-binary.py "$RUNNER_TEMP/packages/$package"
           fi
           printf -- '- `%s`: built `%s`\n' "$PLATFORM" "$package" >> "$GITHUB_STEP_SUMMARY"
       - name: Report the failed build

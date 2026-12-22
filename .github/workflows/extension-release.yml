@@ -289,11 +289,11 @@ jobs:
           SCRIPTS: ${{ inputs.submission != '' && 'tools/scripts' || 'scripts' }}
         run: |
           set -euo pipefail
-          for archive in dist/extensions/*-windows-x86_64.zip; do
-            [ -f "$archive" ] || continue
-            unzip -p "$archive" plugin > "$RUNNER_TEMP/plugin.exe"
-            python -X utf8 "$SCRIPTS/check-windows-binary.py" "$RUNNER_TEMP/plugin.exe"
-          done
+          shopt -s nullglob
+          packages=(dist/extensions/*-windows-x86_64.zip)
+          if [ "${#packages[@]}" -gt 0 ]; then
+            python -X utf8 "$SCRIPTS/check-windows-binary.py" "${packages[@]}"
+          fi
       # Loads the packages just built the way the app does, before anything is published.
       - name: Test the packaged archives
         if: inputs.submission == ''
