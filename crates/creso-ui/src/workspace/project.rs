@@ -533,7 +533,7 @@ impl CresoWorkspace {
                         }
                     } else if dirty {
                         // Explorer/index/git refresh stay tied to in-project FS events.
-                        ws.refresh_git_async(window, cx);
+                        super::git_ops::refresh_after_file_change(ws, window, cx);
                     }
                     quick_open_index::apply_changes(ws, &changes, cx);
                     ws.editorconfig_paths_changed(&changed_paths, window, cx);

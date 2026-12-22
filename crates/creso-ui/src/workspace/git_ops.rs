@@ -1,5 +1,6 @@
 //! Git mutations, serialized operation queue dispatch, and background status/fetch refresh.
 
+mod file_changes;
 mod policy;
 mod refresh;
 mod remote_fetch;
@@ -10,6 +11,7 @@ use std::time::Instant;
 use creso_git::{GitRepo, RepoSummary, StashEntry, StashOptions};
 use gpui_kit::{Context, Window};
 
+pub(crate) use self::file_changes::{FileChangeRefresh, refresh_after_file_change};
 use self::policy::{
     GIT_AUTO_REFRESH_TICK, GIT_FULL_FETCH_REFRESH, GIT_HIDDEN_REFRESH, GIT_STATUS_REFRESH_VISIBLE,
     git_auto_refresh_policy,

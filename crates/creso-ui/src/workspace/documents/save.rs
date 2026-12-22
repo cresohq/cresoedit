@@ -421,7 +421,7 @@ impl CresoWorkspace {
             self.set_error(notice.message());
         }
         if self.git_repo_for_file_path(target_path).is_some() {
-            self.refresh_git_async(window, cx);
+            crate::workspace::git_ops::refresh_after_file_change(self, window, cx);
         }
         crate::workspace::extensions::views::extension_views_saved(self, target_path, cx);
         crate::language_tools::saved(self, doc_id, target_path, cx);
@@ -557,7 +557,7 @@ impl CresoWorkspace {
             self.save_active_project_session(cx);
         }
         if self.git_repo_for_file_path(path).is_some() {
-            self.refresh_git_async(window, cx);
+            crate::workspace::git_ops::refresh_after_file_change(self, window, cx);
         }
         if close_after {
             self.force_close_tab(doc_id, window, cx);
