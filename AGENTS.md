@@ -129,6 +129,8 @@ A task is complete only when:
 
 **Quick checks while working:** `./scripts/check.sh --changed` runs the source checks plus Clippy, rustdoc, and tests only for the packages your change touches and every package that depends on them (`scripts/check-scope.py`), and the render-count, JavaScript, and `cargo-deny` checks only when they are affected. Use it during implementation and after review fixes. It ends with `QUICK CHECKS PASSED (not a merge gate …)`: the full `./scripts/check.sh` still has to pass once on the final state.
 
+**No code, no checks:** A change without code (Markdown, changelog, or version records such as `extensions/released.toml`) needs no `check.sh` run, neither the full one nor `--changed`. Code is everything that is built, run, or read by the app: Rust, scripts, workflows, manifests, assets, and configuration.
+
 Read the end of the `check.sh` output: only a final `CHECKS PASSED.` line means green. Output-filtering command wrappers can swallow compiler errors (an empty output is **not** success), so run `check.sh`/`cargo` unfiltered (e.g. `rtk proxy ./scripts/check.sh`).
 
 The size guard warns at 700 lines and enforces an 800-line hard limit (with a shrinking-only ratchet in `scripts/file-size-allowlist.txt`). Release performance budgets can be checked on macOS with `./scripts/bench.sh --check-budgets`. Dependency duplicates are reported as warnings in the CI `deny` job. For local checks, install `cargo-deny` with `cargo install --locked cargo-deny --version 0.22.2` and `cargo-nextest` with `cargo install --locked cargo-nextest` (it runs the test binaries in parallel; `check.sh` falls back to `cargo test` without it).
@@ -216,7 +218,7 @@ Only if a remaining check genuinely requires a person, explain why and list the 
 
 **Hand over without merging** only when a gate above fails and you cannot fix it, or the issue says not to merge. Leave the PR open and say why in the PR. Apply the same manual test rule above.
 
-If `main` moved after your full check (for example because another agent merged in parallel), rebase onto it before merging. Without conflicts, `./scripts/check.sh --changed` on the rebased branch is enough: it rebuilds and tests your packages and everything that depends on them against the new `main`, and the source checks (size ratchets, audits) always cover the whole repository. After resolving conflicts, run the full `check.sh` again. Push, then merge.
+If `main` moved after your full check (for example because another agent merged in parallel), rebase onto it before merging. If the new commits on `main` contain no code (§5) and the rebase has no conflicts, merge without another check. Otherwise, without conflicts, `./scripts/check.sh --changed` on the rebased branch is enough: it rebuilds and tests your packages and everything that depends on them against the new `main`, and the source checks (size ratchets, audits) always cover the whole repository. After resolving conflicts, run the full `check.sh` again. Push, then merge.
 
 ## Git
 The target remote is `cresohq/cresoedit`. In interactive sessions, push changes, including to `main`, when the task is complete. Work on a GitHub issue goes through a PR (§7).
