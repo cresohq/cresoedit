@@ -272,6 +272,10 @@ def make_profile(base: Path, kind: str) -> dict[str, str]:
     for sub in ("config", "data", "state", "cache", "runtime", "user-data", "extensions"):
         (base / sub).mkdir(parents=True, exist_ok=True)
     os.chmod(base / "runtime", 0o700)
+    if kind == "native":
+        # CresoEdit: skip the first-run setup, so the window shows the project like other editors.
+        (base / "config" / "cresoedit").mkdir(exist_ok=True)
+        (base / "config" / "cresoedit" / "config.toml").write_text(SETUP_DONE)
     if kind == "zed":
         (base / "config" / "zed").mkdir(exist_ok=True)
         (base / "config" / "zed" / "settings.json").write_text(json.dumps({

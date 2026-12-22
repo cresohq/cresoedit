@@ -48,6 +48,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 APPS = Path("/Applications")
 OPEN_FILE = "README.md"
+SETUP_DONE = "schema_version = 1\nonboarding_completed = true\n"
 
 
 @dataclass
@@ -127,10 +128,13 @@ def launch_args(ed: Editor, exe: Path, profile: Path, project: Path) -> list[str
 
 
 def launch_env(ed: Editor, profile: Path) -> dict[str, str] | None:
-    """CresoEdit keeps settings, session and instance socket under `$HOME`: a throwaway home."""
+    """CresoEdit keeps settings, session and instance socket under `$HOME`: a throwaway home
+    whose config skips the first-run setup, so the window shows the project like other editors."""
     if ed.kind != "native":
         return None
-    (profile / "home").mkdir(parents=True, exist_ok=True)
+    config = profile / "home" / "Library" / "Application Support" / "cresoedit"
+    config.mkdir(parents=True, exist_ok=True)
+    (config / "config.toml").write_text(SETUP_DONE)
     return {**os.environ, "HOME": str(profile / "home")}
 
 
@@ -686,7 +690,8 @@ def load_linux() -> dict:
     return runpy.run_path(
         str(ROOT / "scripts" / "bench-editors-linux.py"),
         init_globals={"Result": Result, "log": log, "med": med, "med1": med1, "markdown": markdown,
-                      "ROOT": ROOT, "OPEN_FILE": OPEN_FILE},
+                      "ROOT": ROOT, "OPEN_FILE": OPEN_FILE,
+                      "SETUP_DONE": SETUP_DONE},
     )
 
 

@@ -32,7 +32,8 @@ class LaunchTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as work:
             env = bench["launch_env"](creso, Path(work))
             self.assertEqual(env["HOME"], str(Path(work) / "home"))
-            self.assertTrue((Path(work) / "home").is_dir())
+            config = Path(work) / "home/Library/Application Support/cresoedit/config.toml"
+            self.assertIn("onboarding_completed = true", config.read_text())
             self.assertIsNone(bench["launch_env"](bench["EDITORS"][0], Path(work)))
         args = bench["launch_args"](creso, Path("/x/cresoedit"), Path("/p"), Path("/proj"))
         self.assertEqual(args, ["/x/cresoedit", "/proj", "/proj/README.md"])
@@ -224,6 +225,12 @@ class LinuxTests(unittest.TestCase):
         command = self.linux["launch_command"](code, Path("/t/Code-s1"), Path("/t/project"), "README.md")
         self.assertIn("--user-data-dir=/t/Code-s1/user-data", command)
         self.assertEqual(command[-2:], ["/t/project", "/t/project/README.md"])
+
+    def test_cresoedit_profile_skips_the_first_run_setup(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.linux["make_profile"](Path(folder), "native")
+            config = Path(folder) / "config" / "cresoedit" / "config.toml"
+            self.assertIn("onboarding_completed = true", config.read_text())
 
     def test_profile_keeps_the_compositor_reachable(self):
         with tempfile.TemporaryDirectory() as folder, \
