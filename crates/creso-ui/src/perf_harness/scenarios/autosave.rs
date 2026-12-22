@@ -133,3 +133,27 @@ fn a_tab_autosave_cannot_save_looks_unsaved_and_can_be_closed(cx: &mut TestAppCo
         Some(id)
     );
 }
+
+/// A reload that read the file before a save must not put the older text back into the tab.
+#[gpui_kit::test]
+#[ignore = "run through scripts/perf-check.sh"]
+fn a_slow_reload_never_replaces_text_saved_meanwhile(cx: &mut TestAppContext) {
+    let harness = Harness::boot("slow_reload", OpenFile::Main, cx);
+    let (_, path) = focused_tab(&harness, cx);
+    type_text(&harness, cx, "first ");
+    write_outside(&path, &read_disk(&path).replace("first", "FIRST"));
+    let mut older = Vec::new();
+    harness.update_workspace(cx, |ws, window, cx| {
+        let current = hooks::read_open_files(ws);
+        hooks::show_disk_versions(ws, current, window, cx);
+        older = hooks::read_open_files(ws);
+    });
+    assert!(harness.focused_text(cx).contains("FIRST "));
+
+    type_text(&harness, cx, "second ");
+    assert!(read_disk(&path).contains("second "));
+    harness.update_workspace(cx, |ws, window, cx| {
+        hooks::show_disk_versions(ws, older, window, cx);
+    });
+    assert!(harness.focused_text(cx).contains("second "));
+}

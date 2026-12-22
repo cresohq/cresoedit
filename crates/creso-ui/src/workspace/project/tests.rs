@@ -87,7 +87,7 @@ fn existing_file_paths_filters_out_missing_and_directories()
 
 #[test]
 fn targeted_disk_reload_only_reads_changed_open_documents() {
-    use super::filter_open_documents_for_reload;
+    use super::reload_filter::filter_open_documents_for_reload;
     use creso_core::DocumentId;
     use creso_projects::ChangedPaths;
 
