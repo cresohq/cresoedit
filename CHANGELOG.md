@@ -23,6 +23,7 @@ announcement start with these bullets.
 - Reloading many tabs from disk no longer puts older text back into a tab you kept typing in and saved meanwhile.
 - Unsaved edits in a file you reopened with another encoding, such as ISO-8859-15, keep that encoding after a restart. Before, CresoEdit said the file had changed on disk, and saving wrote it in the wrong encoding.
 - Agent chats in an SSH project are there again after a restart. Before, the project always opened without its chats, and the first new chat replaced the saved ones.
+- In SSH projects, **Reopen Closed Tab** and dragging a file from the Explorer into the editor work. Before, both did nothing.
 
 ## 4.0.0
 
