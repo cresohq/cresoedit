@@ -555,6 +555,12 @@ impl Document {
         }
     }
 
+    /// Whether the last saved (or loaded) revision has this line ending and encoding.
+    #[must_use]
+    pub fn has_saved_format(&self, line_ending: LineEnding, encoding: TextEncoding) -> bool {
+        self.saved_line_ending == line_ending && self.saved_encoding == encoding
+    }
+
     /// Returns the total byte length of the normalized text currently stored in the rope.
     #[must_use]
     pub fn text_byte_len(&self) -> usize {

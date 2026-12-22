@@ -3,7 +3,9 @@ use std::fs;
 use std::io::{Error, ErrorKind};
 use std::path::Path;
 
-use creso_core::{CoreError, Document, DocumentId, LanguageId, LineEnding};
+use creso_core::{
+    CoreError, Document, DocumentId, LanguageId, LineEnding, ensure_unchanged_on_disk,
+};
 
 use super::{
     Reload, accept_open_doc_reload, affected_path, protected_buffer, reconcile_reload, save_block,
@@ -199,4 +201,40 @@ fn reconcile_reload_keeps_tab_document_id_when_backup_carries_placeholder_id() {
     assert_eq!(open_tab.language(), LanguageId::Rust);
     assert_eq!(open_tab.text(), "fn a() { restored(); }\n");
     assert!(open_tab.is_dirty());
+}
+
+#[test]
+fn a_rewrite_with_the_saved_text_keeps_unsaved_edits_savable() {
+    let path = Path::new("/repo/note.txt");
+    let mut doc = document("/repo/note.txt", "saved\n");
+    doc.sync_content("saved\nand edited\n");
+    // A formatter, a branch switched there and back, or this tab's own save on an SSH host.
+    assert_eq!(
+        reconcile_reload(&mut doc, path, Ok(document("/repo/note.txt", "saved\n"))),
+        Reload::Unchanged,
+    );
+    assert_eq!(doc.text(), "saved\nand edited\n");
+    assert!(doc.is_dirty());
+    // Other line endings are a change.
+    assert_eq!(
+        reconcile_reload(&mut doc, path, Ok(document("/repo/note.txt", "saved\r\n"))),
+        Reload::Preserve,
+    );
+}
+
+#[test]
+fn a_rewrite_with_the_saved_text_can_be_saved_over() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("note.txt");
+    fs::write(&path, "saved\n")?;
+    let mut doc = Document::from_file(DocumentId::new(1), path.clone())?;
+    doc.sync_content("saved\nand edited\n");
+    let file = fs::File::options().write(true).open(&path)?;
+    file.set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(5))?;
+    assert!(ensure_unchanged_on_disk(&path, doc.disk_stamp()).is_err());
+
+    let loaded = Document::reload(doc.id(), path.clone(), doc.reload_spec());
+    assert_eq!(reconcile_reload(&mut doc, &path, loaded), Reload::Unchanged);
+    ensure_unchanged_on_disk(&path, doc.disk_stamp())?;
+    Ok(())
 }

@@ -55,7 +55,11 @@ pub(crate) const fn accept_open_doc_reload(
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Reload {
     Ignore,
-    Updated { text_changed: bool },
+    /// The file was rewritten with the text the tab's unsaved edits started from.
+    Unchanged,
+    Updated {
+        text_changed: bool,
+    },
     Close,
     Preserve,
 }
@@ -69,7 +73,13 @@ pub(super) fn reconcile_reload(
         return Reload::Ignore;
     }
     if doc.is_dirty() {
-        return Reload::Preserve;
+        return match loaded {
+            Ok(loaded) if has_saved_text(doc, &loaded) => {
+                doc.set_disk_stamp(loaded.disk_stamp());
+                Reload::Unchanged
+            }
+            _ => Reload::Preserve,
+        };
     }
     match loaded {
         Ok(mut loaded) => {
@@ -82,6 +92,15 @@ pub(super) fn reconcile_reload(
         Err(CoreError::Io(error)) if error.kind() == ErrorKind::NotFound => Reload::Close,
         Err(_) => Reload::Preserve,
     }
+}
+
+/// Whether `loaded` is the text the unsaved edits of `doc` started from.
+fn has_saved_text(doc: &Document, loaded: &Document) -> bool {
+    doc.can_edit_text()
+        && loaded.can_edit_text()
+        && !loaded.is_dirty()
+        && doc.has_saved_format(loaded.line_ending(), loaded.encoding())
+        && doc.saved_snapshot() == loaded.saved_snapshot()
 }
 
 #[cfg(test)]
