@@ -24,6 +24,19 @@ class LaunchTests(unittest.TestCase):
             self.assertEqual(error.exception.code, 2)
             launch.assert_not_called()
 
+    def test_app_path_and_cresoedit_home_stay_isolated(self):
+        creso = bench["CRESOEDIT"]
+        moved = bench["with_app_paths"]([creso], {"cresoedit": Path("/tmp/b/CresoEdit.app")})
+        self.assertEqual(moved[0].bundle, Path("/tmp/b/CresoEdit.app"))
+        self.assertEqual(creso.bundle, Path("/Applications/CresoEdit.app"))
+        with tempfile.TemporaryDirectory() as work:
+            env = bench["launch_env"](creso, Path(work))
+            self.assertEqual(env["HOME"], str(Path(work) / "home"))
+            self.assertTrue((Path(work) / "home").is_dir())
+            self.assertIsNone(bench["launch_env"](bench["EDITORS"][0], Path(work)))
+        args = bench["launch_args"](creso, Path("/x/cresoedit"), Path("/p"), Path("/proj"))
+        self.assertEqual(args, ["/x/cresoedit", "/proj", "/proj/README.md"])
+
     def test_cleanup_and_memory_results(self):
         run = bench["bench_editor"]
         args = SimpleNamespace(runs=0, mem_runs=2, timeout=1, warmup_settle=0, settle=0, idle=1)

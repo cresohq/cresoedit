@@ -28,10 +28,11 @@ import shlex
 import shutil
 import statistics
 import subprocess
+import sys
 import tempfile
 import time
 import uuid
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 WORKSPACE = "special:bench"
@@ -483,3 +484,74 @@ def machine_label() -> str:
         if line.startswith("PRETTY_NAME="):
             os_name = line.split("=", 1)[1].strip('"')
     return f"{cpu}, {round(mem_kib / 2**20)} GB RAM, {os_name}, Hyprland"
+
+
+def main(args, parser) -> int:
+    """The Linux run of `bench-editors.py` (Result, log, markdown, ROOT, OPEN_FILE come from it)."""
+    linux = globals()
+    if not linux["hyprland_available"]():
+        log("ERROR: on Linux the editor bench needs Hyprland (hyprctl), so that test windows stay "
+            "on a hidden workspace.")
+        return 1
+    try:
+        overrides = linux["parse_app_overrides"](args.app)
+    except ValueError as error:
+        parser.error(str(error))
+    editors = linux["default_editors"]()
+    if args.include_cresoedit or args.attach:
+        editors.append(linux["CRESOEDIT"])
+    editors = linux["select_editors"](editors, overrides)
+    names = args.attach if args.attach is not None else args.only
+    if names:
+        wanted = {n.strip().lower() for n in names.split(",")}
+        missing = wanted - {e.name.lower() for e in editors}
+        if missing:
+            parser.error("editors not found (install them or pass --app NAME=PATH): "
+                         + ", ".join(sorted(missing)))
+        editors = [e for e in editors if e.name.lower() in wanted]
+    if not editors:
+        log("ERROR: no editor found. Pass --app NAME=PATH.")
+        return 1
+    if args.attach is not None and not 0 < args.idle <= 20:
+        parser.error("--attach requires --idle to be greater than 0 and at most 20")
+
+    args.out.mkdir(parents=True, exist_ok=True)
+    stamp = time.strftime("%Y%m%dT%H%M%S")
+    machine = linux["machine_label"]()
+    if args.attach:
+        report, data = linux["attach"](editors, args, machine)
+        path = args.out / f"attach-{stamp}"
+        path.with_suffix(".md").write_text(report)
+        path.with_suffix(".json").write_text(json.dumps(data, indent=2) + "\n")
+        sys.stdout.write(report)
+        log(f"Wrote {path}.md and {path}.json")
+        return int(any(all(s["pss_mib"] is None for s in r["samples"]) for r in data["results"]))
+
+    work = Path(tempfile.mkdtemp(prefix="bench-editors-", dir="/tmp"))
+    results: list[Result] = []
+    try:
+        project = work / "project"
+        subprocess.run(
+            ["git", "clone", "--quiet", "--depth", "1", f"file://{ROOT}", str(project)],
+            check=True,
+        )
+        log(f"Machine: {machine}")
+        log(f"Project: shallow clone of {ROOT.name} in {project}")
+        for ed in editors:
+            log(f"==> {ed.name} ({ed.exe})")
+            results.append(linux["bench_editor"](ed, args, work, project, OPEN_FILE))
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    md = markdown(results, args, machine, memory="Memory (PSS)")
+    md += ("\nOn Linux, memory is the summed PSS of the process tree (shared pages split between "
+           "the processes). Windows open on a hidden Hyprland workspace.\n")
+    (args.out / f"editors-{stamp}.md").write_text(md)
+    (args.out / f"editors-{stamp}.json").write_text(json.dumps(
+        {"machine": machine, "memory": "pss",
+         "args": {k: str(v) for k, v in vars(args).items()},
+         "results": [asdict(r) for r in results]},
+        indent=2,
+    ))
+    sys.stdout.write(md)
+    log(f"Wrote {args.out / f'editors-{stamp}.md'}")
+    return int(any(r.error for r in results))

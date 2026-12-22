@@ -251,6 +251,14 @@ python3 -I scripts/bench-editors.py --attach "CresoEdit,Zed" --scenario "CresoEd
 
 Attach mode takes three samples from the running processes and writes Markdown and JSON reports to `target/bench/attach-*`. It sums the physical footprint of the main process, its descendants, and detached helpers in the app bundle. Keep the empty-window run separate from the project run. The report uses the scenario label you supply, so confirm the editor state before each run.
 
+Without `--attach`, the script launches each editor itself with a throwaway profile and the same shallow clone of this repository (`README.md` open). CresoEdit gets its own temporary home folder, so a CresoEdit you have open keeps its settings and session. To measure a build outside `/Applications`, pass the bundle:
+
+```bash
+CRESO_BUNDLE_DIR="$PWD/target/agent-bundle/CresoEdit.app" ./scripts/bundle-macos.sh
+python3 -I scripts/bench-editors.py --include-cresoedit \
+  --app "CresoEdit=$PWD/target/agent-bundle/CresoEdit.app"
+```
+
 ### On Linux
 
 The same script runs on Linux under Hyprland. It finds VS Code, Cursor, Zed, and Sublime Text in their usual install folders; point it at any other copy with `--app "Name=/path/to/binary"` (repeatable; for Zed the `zed-editor` binary, for VS Code the `code` binary inside its folder):

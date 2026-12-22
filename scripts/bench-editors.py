@@ -42,7 +42,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -56,6 +56,11 @@ class Editor:
     app: str
     kind: str  # "electron", "zed", "sublime", "native"
     note: str = ""
+    path: Path | None = None  # `--app NAME=/path/Some.app` instead of /Applications
+
+    @property
+    def bundle(self) -> Path:
+        return self.path or APPS / self.app
 
 
 EDITORS = [
@@ -66,7 +71,7 @@ EDITORS = [
     Editor("Zed", "Zed.app", "zed"),
     Editor("Sublime Text", "Sublime Text.app", "sublime"),
 ]
-CRESOEDIT = Editor("CresoEdit", "CresoEdit.app", "native", "opens its saved session")
+CRESOEDIT = Editor("CresoEdit", "CresoEdit.app", "native")
 
 
 @dataclass
@@ -118,7 +123,15 @@ def launch_args(ed: Editor, exe: Path, profile: Path, project: Path) -> list[str
         return [str(exe), "--user-data-dir", str(profile), *target]
     if ed.kind == "sublime":
         return [str(exe), "--safe-mode", *target]
-    return [str(exe)]
+    return [str(exe), *target]
+
+
+def launch_env(ed: Editor, profile: Path) -> dict[str, str] | None:
+    """CresoEdit keeps settings, session and instance socket under `$HOME`: a throwaway home."""
+    if ed.kind != "native":
+        return None
+    (profile / "home").mkdir(parents=True, exist_ok=True)
+    return {**os.environ, "HOME": str(profile / "home")}
 
 
 def all_pids() -> dict[int, list[int]]:
@@ -255,7 +268,7 @@ def cpu_seconds(pids: list[int]) -> float:
 
 
 def bench_editor(ed: Editor, args: argparse.Namespace, work: Path, project: Path) -> Result:
-    app = APPS / ed.app
+    app = ed.bundle
     exe, version = bundle_info(app)
     res = Result(ed.name, version, round(bundle_mib(app), 1))
     busy = running_from(exe)
@@ -271,6 +284,7 @@ def bench_editor(ed: Editor, args: argparse.Namespace, work: Path, project: Path
     profile = work / "p" / app.stem.replace(" ", "")[:12]
     profile.mkdir(parents=True, exist_ok=True)
     cmd = launch_args(ed, exe, profile, project)
+    env = launch_env(ed, profile)
 
     def stop_all(proc: subprocess.Popen[bytes]) -> None:
         stop(proc)
@@ -283,6 +297,7 @@ def bench_editor(ed: Editor, args: argparse.Namespace, work: Path, project: Path
             stderr=subprocess.DEVNULL,
             stdin=subprocess.DEVNULL,
             cwd=project,
+            env=env,
             start_new_session=True,
         )
 
@@ -568,6 +583,12 @@ def bench_running(editors: list[Editor], args: argparse.Namespace, stamp: str) -
     ))
 
 
+def with_app_paths(editors: list[Editor], overrides: dict[str, Path]) -> list[Editor]:
+    """macOS `--app "CresoEdit=/path/CresoEdit.app"`: a bundle outside /Applications."""
+    return [replace(e, path=overrides[e.name.lower()]) if e.name.lower() in overrides else e
+            for e in editors]
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--runs", type=int, default=5)
@@ -583,13 +604,13 @@ def main() -> int:
     parser.add_argument("--include-cresoedit", action="store_true")
     parser.add_argument("--out", type=Path, default=ROOT / "target" / "bench")
     parser.add_argument("--app", action="append", default=[], metavar="NAME=PATH",
-                        help="Linux: editor executable to use (repeatable)")
+                        help="editor to use: Linux executable or macOS .app (repeatable)")
     args = parser.parse_args()
     if not math.isfinite(args.idle) or args.idle <= 0:
         parser.error("--idle must be finite and greater than zero")
 
     if sys.platform == "linux":
-        return linux_main(args, parser)
+        return load_linux()["main"](args, parser)
     if sys.platform != "darwin":
         log("ERROR: bench-editors.py supports macOS and Linux (Hyprland).")
         return 1
@@ -609,7 +630,11 @@ def main() -> int:
     if names:
         wanted = {n.strip().lower() for n in names.split(",")}
         editors = [e for e in editors if e.name.lower() in wanted or e.app.lower() in wanted]
-    editors = [e for e in editors if (APPS / e.app).is_dir()]
+    try:
+        editors = with_app_paths(editors, load_linux()["parse_app_overrides"](args.app))
+    except ValueError as error:
+        parser.error(str(error))
+    editors = [e for e in editors if e.bundle.is_dir()]
     if not editors:
         log("ERROR: none of the selected editors is installed in /Applications.")
         return 1
@@ -660,78 +685,9 @@ def main() -> int:
 def load_linux() -> dict:
     return runpy.run_path(
         str(ROOT / "scripts" / "bench-editors-linux.py"),
-        init_globals={"Result": Result, "log": log, "med": med, "med1": med1},
+        init_globals={"Result": Result, "log": log, "med": med, "med1": med1, "markdown": markdown,
+                      "ROOT": ROOT, "OPEN_FILE": OPEN_FILE},
     )
-
-
-def linux_main(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
-    linux = load_linux()
-    if not linux["hyprland_available"]():
-        log("ERROR: on Linux the editor bench needs Hyprland (hyprctl), so that test windows stay "
-            "on a hidden workspace.")
-        return 1
-    try:
-        overrides = linux["parse_app_overrides"](args.app)
-    except ValueError as error:
-        parser.error(str(error))
-    editors = linux["default_editors"]()
-    if args.include_cresoedit or args.attach:
-        editors.append(linux["CRESOEDIT"])
-    editors = linux["select_editors"](editors, overrides)
-    names = args.attach if args.attach is not None else args.only
-    if names:
-        wanted = {n.strip().lower() for n in names.split(",")}
-        missing = wanted - {e.name.lower() for e in editors}
-        if missing:
-            parser.error("editors not found (install them or pass --app NAME=PATH): "
-                         + ", ".join(sorted(missing)))
-        editors = [e for e in editors if e.name.lower() in wanted]
-    if not editors:
-        log("ERROR: no editor found. Pass --app NAME=PATH.")
-        return 1
-    if args.attach is not None and not 0 < args.idle <= 20:
-        parser.error("--attach requires --idle to be greater than 0 and at most 20")
-
-    args.out.mkdir(parents=True, exist_ok=True)
-    stamp = time.strftime("%Y%m%dT%H%M%S")
-    machine = linux["machine_label"]()
-    if args.attach:
-        report, data = linux["attach"](editors, args, machine)
-        path = args.out / f"attach-{stamp}"
-        path.with_suffix(".md").write_text(report)
-        path.with_suffix(".json").write_text(json.dumps(data, indent=2) + "\n")
-        sys.stdout.write(report)
-        log(f"Wrote {path}.md and {path}.json")
-        return int(any(all(s["pss_mib"] is None for s in r["samples"]) for r in data["results"]))
-
-    work = Path(tempfile.mkdtemp(prefix="bench-editors-", dir="/tmp"))
-    results: list[Result] = []
-    try:
-        project = work / "project"
-        subprocess.run(
-            ["git", "clone", "--quiet", "--depth", "1", f"file://{ROOT}", str(project)],
-            check=True,
-        )
-        log(f"Machine: {machine}")
-        log(f"Project: shallow clone of {ROOT.name} in {project}")
-        for ed in editors:
-            log(f"==> {ed.name} ({ed.exe})")
-            results.append(linux["bench_editor"](ed, args, work, project, OPEN_FILE))
-    finally:
-        shutil.rmtree(work, ignore_errors=True)
-    md = markdown(results, args, machine, memory="Memory (PSS)")
-    md += ("\nOn Linux, memory is the summed PSS of the process tree (shared pages split between "
-           "the processes). Windows open on a hidden Hyprland workspace.\n")
-    (args.out / f"editors-{stamp}.md").write_text(md)
-    (args.out / f"editors-{stamp}.json").write_text(json.dumps(
-        {"machine": machine, "memory": "pss",
-         "args": {k: str(v) for k, v in vars(args).items()},
-         "results": [asdict(r) for r in results]},
-        indent=2,
-    ))
-    sys.stdout.write(md)
-    log(f"Wrote {args.out / f'editors-{stamp}.md'}")
-    return int(any(r.error for r in results))
 
 
 if __name__ == "__main__":
