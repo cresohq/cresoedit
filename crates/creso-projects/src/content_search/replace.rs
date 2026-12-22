@@ -16,6 +16,7 @@ use super::{
     is_likely_binary,
 };
 use crate::skip::is_always_skipped_entry_name;
+use crate::walk_threads::walk_threads;
 
 /// Counts and applies a literal project-search replacement inside one buffer.
 ///
@@ -143,6 +144,7 @@ fn replace_walk(
         .git_global(respect)
         .git_exclude(respect)
         .max_filesize(Some(MAX_SEARCH_FILE_BYTES))
+        .threads(walk_threads())
         .filter_entry(move |entry| {
             candidates
                 .as_ref()

@@ -30,6 +30,8 @@ announcement start with these bullets.
 - A commit message typed while the previous commit was still running, for example during a slow hook, stays in the commit box. Before, it was cleared when that commit finished.
 - On macOS, the title of an open Git diff no longer hides under the window buttons when the sidebar is on the right.
 - Quick Open finds the actions that have no default shortcut and were missing after `>`: Toggle Autosave, Focus Other Split Pane, and Switch Sidebar Side.
+### Performance
+- On macOS, project search, Replace All, the TODO list, and the symbol index read files with fewer threads, because macOS slows down when many threads open files at once. Searching a project with 30,000 files takes about a quarter of the time (626 → 170 ms) and building its symbol index about a third (355 → 113 ms), with far less CPU load.
 
 ## 4.0.0
 

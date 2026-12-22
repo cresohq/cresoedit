@@ -10,6 +10,7 @@ use ignore::{WalkBuilder, WalkState};
 use super::{MarkerHit, MarkerSet, MarkerSyntax, scan_text_markers};
 use crate::content_search::{MAX_SEARCH_FILE_BYTES, is_likely_binary};
 use crate::skip::is_always_skipped_entry_name;
+use crate::walk_threads::walk_threads;
 
 /// How a marker search ended.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -67,7 +68,7 @@ pub fn search_project_markers(
         .git_global(respect_gitignore)
         .git_exclude(respect_gitignore)
         .max_filesize(Some(MAX_SEARCH_FILE_BYTES))
-        .threads(0)
+        .threads(walk_threads())
         .filter_entry(|entry| !is_always_skipped_entry_name(entry.file_name()))
         .build_parallel()
         .run(|| Box::new(|entry| visit(&shared, &on_batch, entry)));
