@@ -246,11 +246,27 @@ pub fn build_untracked_unified_patch(rel_path: &str, content: &str) -> String {
     patch
 }
 
+#[cfg(windows)]
+fn normalize_crlf(text: &str) -> std::borrow::Cow<'_, str> {
+    if text.contains("\r\n") {
+        text.replace("\r\n", "\n").into()
+    } else {
+        text.into()
+    }
+}
+
 /// Computes line-level [`GutterMark`]s comparing `base_text` (e.g., `HEAD`) against `current_text`.
 pub fn compute_gutter_marks(base_text: &str, current_text: &str) -> Vec<GutterMark> {
     if base_text == current_text {
         return Vec::new();
     }
+    // Git for Windows commonly stores LF in HEAD and checks out CRLF. Compare
+    // normalized lines but measure byte ranges in the original editor buffer.
+    #[cfg(windows)]
+    let (base, current) = (normalize_crlf(base_text), normalize_crlf(current_text));
+    #[cfg(windows)]
+    let diff = TextDiff::from_lines(base.as_ref(), current.as_ref());
+    #[cfg(not(windows))]
     let diff = TextDiff::from_lines(base_text, current_text);
     let line_offsets = compute_line_byte_ranges(current_text);
     let mut marks = Vec::new();

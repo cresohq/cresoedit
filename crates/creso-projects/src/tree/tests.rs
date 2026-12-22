@@ -10,7 +10,7 @@ use super::{
     move_entry_exact, move_entry_into_dir, relative_display_path, rename_entry, restore_snapshot,
     snapshot_entry,
 };
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 use crate::ProjectError;
 
 #[test]
@@ -312,14 +312,12 @@ fn duplicate_preserves_symlinks_as_links() -> Result<(), Box<dyn Error>> {
 
     let outside = temp.path().join("outside.txt");
     fs::write(&outside, "external")?;
-
     let dir_link = root.join("dir_link");
     symlink("real_dir", &dir_link)?;
     let outside_link = root.join("ext.txt");
     symlink(&outside, &outside_link)?;
     let dangling = root.join("broken.txt");
     symlink("does_not_exist.txt", &dangling)?;
-
     // Duplicating symlinks creates sibling symlinks with the same raw target.
     let dup_dir = duplicate_entry(&dir_link, &root)?;
     assert_eq!(
@@ -554,7 +552,7 @@ fn restore_snapshot_refuses_ancestor_symlink_escape() -> Result<(), Box<dyn Erro
 
     // Replacing the ancestor with a dangling symlink is also rejected without creating targets.
     fs::remove_file(root.join("sub"))?;
-    let missing = temp.path().join("nonexistent_dir");
+    let missing = temp.path().join("missing_dir");
     symlink(&missing, root.join("sub"))?;
     assert!(matches!(
         restore_snapshot(&file_snap, &root),
@@ -570,6 +568,7 @@ fn restore_snapshot_refuses_ancestor_symlink_escape() -> Result<(), Box<dyn Erro
             FsSnapshot::Symlink {
                 path: canonical_root.join("crafted/escape"),
                 target: outside.clone(),
+                kind: crate::LinkKind::File,
             },
             FsSnapshot::File {
                 path: canonical_root.join("crafted/escape/escaped.txt"),
@@ -660,5 +659,46 @@ fn rename_onto_a_different_existing_entry_is_still_rejected() -> Result<(), Box<
     ));
     assert_eq!(fs::read_to_string(&notes)?, "notes");
     assert_eq!(fs::read_to_string(&readme)?, "readme");
+    Ok(())
+}
+
+#[cfg(windows)]
+#[test]
+fn new_folders_and_renames_refuse_names_windows_reserves() -> Result<(), Box<dyn Error>> {
+    let temp = tempdir()?;
+    let root = temp.path().canonicalize()?;
+    let file = root.join("keep.txt");
+    fs::write(&file, "keep")?;
+    for name in [
+        "nul",
+        "CON.txt",
+        "com1 .log",
+        "lpt9",
+        "a?b",
+        "a|b",
+        "x<y",
+        "dot.",
+        "tab\tname",
+    ] {
+        assert!(
+            matches!(
+                create_directory(&root, name),
+                Err(ProjectError::InvalidEntryName(_))
+            ),
+            "{name}"
+        );
+        assert!(
+            matches!(
+                rename_entry(&file, name),
+                Err(ProjectError::InvalidEntryName(_))
+            ),
+            "{name}"
+        );
+    }
+    assert_eq!(fs::read_dir(&root)?.count(), 1);
+    assert_eq!(fs::read_to_string(&file)?, "keep");
+    // Names that only start like a device stay allowed.
+    create_directory(&root, "console")?;
+    rename_entry(&file, "com10.txt")?;
     Ok(())
 }

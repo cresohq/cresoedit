@@ -42,13 +42,13 @@ pub(super) enum StyleSection {
     StyleWithMacHelp,
 }
 
-/// The Shortcut style part of the page for this search. macOS has no such setting; the hint and
-/// the capture row only exist with the macOS style.
-pub(super) fn style_section(query: &str, is_macos: bool, style: ShortcutStyle) -> StyleSection {
-    if is_macos {
+/// The Shortcut style part of the page for this search. Only Linux has
+/// this setting; the hint and the capture row only exist with the macOS style.
+pub(super) fn style_section(query: &str, is_linux: bool, style: ShortcutStyle) -> StyleSection {
+    if !is_linux {
         return StyleSection::Hidden;
     }
-    let help = mac_keyboard_help_visible(is_macos, style);
+    let help = mac_keyboard_help_visible(!is_linux, style);
     if settings_query_matches(query, KEYWORDS)
         || (help && settings_query_matches(query, MAC_KEYBOARD_KEYWORDS))
     {
@@ -72,16 +72,16 @@ mod tests {
     fn the_row_exists_on_linux_only_and_is_found_by_its_keywords() {
         for query in ["", "shortcut", "style", "ctrl", "super", "cmd", "linux"] {
             assert_eq!(
-                style_section(query, false, ShortcutStyle::Linux),
+                style_section(query, true, ShortcutStyle::Linux),
                 StyleSection::Style,
                 "{query}"
             );
             for style in [ShortcutStyle::Linux, ShortcutStyle::Macos] {
-                assert_eq!(style_section(query, true, style), StyleSection::Hidden);
+                assert_eq!(style_section(query, false, style), StyleSection::Hidden);
             }
         }
         assert_eq!(
-            style_section("minimap", false, ShortcutStyle::Linux),
+            style_section("minimap", true, ShortcutStyle::Linux),
             StyleSection::Hidden
         );
     }
@@ -90,20 +90,20 @@ mod tests {
     fn the_macos_style_adds_the_hint_and_capture_row_found_by_their_own_words() {
         for query in ["", "super", "capture", "desktop", "wayland", "swap"] {
             assert_eq!(
-                style_section(query, false, ShortcutStyle::Macos),
+                style_section(query, true, ShortcutStyle::Macos),
                 StyleSection::StyleWithMacHelp,
                 "{query}"
             );
         }
         for query in ["capture", "wayland", "swap"] {
             assert_eq!(
-                style_section(query, false, ShortcutStyle::Linux),
+                style_section(query, true, ShortcutStyle::Linux),
                 StyleSection::Hidden,
                 "{query}"
             );
         }
         assert_eq!(
-            style_section("minimap", false, ShortcutStyle::Macos),
+            style_section("minimap", true, ShortcutStyle::Macos),
             StyleSection::Hidden
         );
     }

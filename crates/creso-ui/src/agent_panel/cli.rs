@@ -34,12 +34,11 @@ impl CresoWorkspace {
     /// Shows what installing `provider` will run or download, and starts the install when the
     /// user agrees.
     pub(crate) fn install_agent_cli(
-        &self,
+        &mut self,
         provider: ProviderId,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let _ = self;
         let running = cx
             .try_global::<SharedCliState>()
             .and_then(|cli| cli.cli_tasks.get(&provider))
@@ -47,7 +46,14 @@ impl CresoWorkspace {
         if running {
             return;
         }
-        let preview = install_preview(provider);
+        let preview = match install_preview(provider) {
+            Ok(preview) => preview,
+            Err(unavailable) => {
+                self.set_error(unavailable);
+                cx.notify();
+                return;
+            }
+        };
         let answer = crate::modals::ConfirmDialog::new(
             "install-agent-cli",
             format!("Install {}?", provider.product_name()),
@@ -61,17 +67,19 @@ impl CresoWorkspace {
             if answer.await != Some(1) {
                 return;
             }
-            let _ = this.update(cx, |ws, cx| ws.start_agent_cli_install(provider, cx));
+            // Start the installer outside a workspace update: it notifies every window's
+            // workspace, and updating this one while it is leased panics.
+            let started = cx
+                .update(|_, cx| SharedCliState::install_cli(provider, cx))
+                .unwrap_or(false);
+            if started {
+                let _ = this.update(cx, |ws, cx| {
+                    ws.set_info(format!("Installing {} CLI…", provider.display_name()));
+                    cx.notify();
+                });
+            }
         })
         .detach();
-    }
-
-    /// Runs the official standalone CLI installer for `provider` asynchronously.
-    fn start_agent_cli_install(&mut self, provider: ProviderId, cx: &mut Context<'_, Self>) {
-        if SharedCliState::install_cli(provider, cx) {
-            self.set_info(format!("Installing {} CLI…", provider.display_name()));
-            cx.notify();
-        }
     }
 
     /// Runs the CLI updater for `provider` asynchronously.

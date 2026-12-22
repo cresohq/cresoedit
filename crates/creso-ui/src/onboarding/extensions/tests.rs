@@ -4,16 +4,8 @@ use creso_extensions::addons::AddonManifest;
 
 use super::{ExtensionOffer, build_checklist_from_offers, format_download_size};
 
-fn host_platform() -> &'static str {
-    if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
-        "macos-aarch64"
-    } else if cfg!(all(target_os = "macos", target_arch = "x86_64")) {
-        "macos-x86_64"
-    } else if cfg!(all(target_os = "linux", target_arch = "aarch64")) {
-        "linux-aarch64"
-    } else {
-        "linux-x86_64"
-    }
+fn host_platform() -> String {
+    format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH)
 }
 
 fn manifest(
@@ -115,7 +107,7 @@ fn sample_manifests(host: &str) -> serde_json::Result<Vec<(AddonManifest, Option
 #[test]
 fn builds_official_compatible_checklist_sorted_and_deduplicated()
 -> Result<(), Box<dyn std::error::Error>> {
-    let entries = sample_manifests(host_platform())?;
+    let entries = sample_manifests(&host_platform())?;
     let offers: Vec<ExtensionOffer<'_>> = entries
         .iter()
         .map(|(manifest, size)| ExtensionOffer {

@@ -567,12 +567,12 @@ impl AgentPanelView {
                             })),
                     ),
             )
-            .child(
-                div()
-                    .text_xs()
-                    .text_color(muted)
-                    .child(creso_agents::install_preview(provider).command),
-            );
+            .child(div().text_xs().text_color(muted).child(
+                match creso_agents::install_preview(provider) {
+                    Ok(preview) => preview.command,
+                    Err(unavailable) => unavailable,
+                },
+            ));
 
         if let Some(t) = task
             && !t.logs.is_empty()

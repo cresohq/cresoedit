@@ -8,6 +8,7 @@ use super::{
 };
 use crate::ProjectError;
 use crate::error::SnapshotLimit;
+#[cfg(unix)]
 use crate::tree::delete_entry;
 
 #[test]

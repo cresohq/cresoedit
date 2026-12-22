@@ -34,6 +34,19 @@ fn standby_on(claim: Claim) -> Result<(Standby, mpsc::Receiver<()>), Box<dyn Err
     Ok((standby, rx))
 }
 
+/// Claims the port right after a release. On Windows a standby that notices the release holds the
+/// lock for an instant, so the claim may need another try, as in the app.
+fn claim_released(paths: &HandoverPaths) -> Result<Claim, Box<dyn Error>> {
+    let deadline = Instant::now() + WAKE_TIMEOUT;
+    loop {
+        let claim = claim(paths)?;
+        if is_acquired(&claim) || Instant::now() > deadline {
+            return Ok(claim);
+        }
+        std::thread::yield_now();
+    }
+}
+
 #[test]
 fn only_one_claim_wins_while_the_lease_is_held() -> TestResult {
     let dir = tempfile::tempdir()?;
@@ -44,6 +57,18 @@ fn only_one_claim_wins_while_the_lease_is_held() -> TestResult {
     assert!(matches!(second, Claim::HeldByOther(Some(_))));
     let third = claim(&paths)?;
     assert!(matches!(third, Claim::HeldByOther(Some(_))));
+    Ok(())
+}
+
+#[test]
+#[cfg(windows)]
+fn released_lock_can_be_reclaimed_without_a_socket() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let paths = paths(&dir);
+    let lease = claim(&paths)?;
+    assert!(is_acquired(&lease));
+    drop(lease);
+    assert!(is_acquired(&claim(&paths)?));
     Ok(())
 }
 
@@ -100,6 +125,7 @@ fn only_one_of_several_standbys_wins_the_takeover() -> TestResult {
 }
 
 #[test]
+#[cfg(unix)]
 fn a_holder_going_away_is_claimed_again_once_its_lock_is_released() -> TestResult {
     let dir = tempfile::tempdir()?;
     let paths = paths(&dir);
@@ -127,14 +153,33 @@ fn a_standby_that_lost_the_takeover_can_still_be_cancelled() -> TestResult {
     drop(lease);
     first_woke.recv_timeout(WAKE_TIMEOUT)?;
     // The first standby wins before the second one acts on its wake-up.
-    let winner = claim(&paths)?;
+    let winner = claim_released(&paths)?;
     assert!(is_acquired(&winner));
     // Wait for the second wake-up before cancelling: a drop that comes first suppresses the
-    // callback, which is correct but would make this check racy.
-    second_woke.recv_timeout(WAKE_TIMEOUT)?;
+    // callback, which is correct but would make this check racy. On Windows a standby looks at
+    // the lock now and then, so it may miss the release and go on waiting for the winner.
+    if cfg!(unix) {
+        second_woke.recv_timeout(WAKE_TIMEOUT)?;
+    }
     let started = Instant::now();
     drop((first, second));
     assert!(started.elapsed() < Duration::from_secs(1));
+    Ok(())
+}
+
+/// Whether or not the standby notices the moment between two holders, it wakes at the latest when
+/// the new one releases the port.
+#[test]
+fn a_standby_that_missed_a_takeover_wakes_for_the_new_holder() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let paths = paths(&dir);
+    let lease = claim(&paths)?;
+    let (_standby, woke) = standby_on(claim(&paths)?)?;
+    drop(lease);
+    let winner = claim_released(&paths)?;
+    assert!(is_acquired(&winner));
+    drop(winner);
+    woke.recv_timeout(WAKE_TIMEOUT)?;
     Ok(())
 }
 
@@ -158,6 +203,7 @@ fn dropping_a_standby_ends_the_wait_without_the_callback() -> TestResult {
 }
 
 #[test]
+#[cfg(unix)]
 fn a_holder_without_socket_cannot_be_waited_on() -> TestResult {
     let dir = tempfile::tempdir()?;
     let paths = paths(&dir);
@@ -170,6 +216,7 @@ fn a_holder_without_socket_cannot_be_waited_on() -> TestResult {
 }
 
 #[test]
+#[cfg(unix)]
 fn a_stale_socket_from_a_crash_does_not_block_a_new_claim() -> TestResult {
     let dir = tempfile::tempdir()?;
     let paths = paths(&dir);

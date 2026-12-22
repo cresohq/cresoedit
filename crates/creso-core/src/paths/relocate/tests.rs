@@ -188,9 +188,15 @@ fn repairs_the_repository_link_of_a_moved_worktree() -> TestResult {
     )?;
 
     let root = dir.path().join("state/pilot");
-    let moved = root.join("app/worktrees/issue-7");
+    let moved = root.join("app").join("worktrees").join("issue-7");
     fs::create_dir_all(&moved)?;
-    fs::write(moved.join(".git"), format!("gitdir: {}\n", admin.display()))?;
+    fs::write(
+        moved.join(".git"),
+        format!(
+            "gitdir: {}\n",
+            admin.components().collect::<std::path::PathBuf>().display()
+        ),
+    )?;
     // Folders that are not linked worktrees are left alone.
     fs::create_dir_all(root.join("app/pr-worktrees/pr-1"))?;
 
@@ -223,7 +229,10 @@ fn repairs_a_relative_link_against_the_old_folder() -> TestResult {
     assert!(repair_worktree_link(&old, &moved)?);
     assert_eq!(
         fs::read_to_string(moved.join(".git"))?,
-        format!("gitdir: {}\n", admin.display())
+        format!(
+            "gitdir: {}\n",
+            admin.components().collect::<std::path::PathBuf>().display()
+        )
     );
     assert_eq!(
         fs::read_to_string(admin.join("gitdir"))?,

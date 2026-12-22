@@ -127,6 +127,9 @@ impl ExtensionViews {
     }
 
     fn stop_all(&mut self) {
+        // First: a session that ends drops the loop's senders on its own thread, which would
+        // wake a loop that still waits.
+        self.refresh_loop = None;
         for entry in self.entries.drain(..) {
             entry.live.stop();
         }
@@ -138,7 +141,6 @@ impl ExtensionViews {
         self.trees = Arc::default();
         self.latest.clear();
         self.gate.reset();
-        self.refresh_loop = None;
         self.observer = None;
         self.seen = None;
         self.generation = self.generation.wrapping_add(1);

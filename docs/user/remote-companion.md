@@ -62,6 +62,6 @@ When several CresoEdit processes have the Companion on for the same port, one of
 ## Security
 
 - Off by default; nothing listens while it is off.
-- Device tokens are random, sent in an `HttpOnly` cookie, and stored only as a hash (`remote-devices.json`, readable only by you).
+- Device tokens are random, sent in an `HttpOnly` cookie, and stored only as a hash (`remote-devices.json`, readable only by you on macOS and Linux; on Windows it has the permissions of your user profile folder).
 - Requests that change something must come from the Companion itself or the configured **Public URL**, so other web pages on your computer cannot use the session.
 - Settings, extensions, and Creso Pilot settings can only be changed on the desktop.

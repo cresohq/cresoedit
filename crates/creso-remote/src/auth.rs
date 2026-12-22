@@ -401,7 +401,7 @@ fn restrict_file_permissions(path: &Path) {
 }
 
 #[cfg(not(unix))]
-fn restrict_file_permissions(_path: &Path) {}
+const fn restrict_file_permissions(_path: &Path) {}
 
 fn sha256_bytes(input: &[u8]) -> [u8; 32] {
     let mut hasher = Sha256::new();

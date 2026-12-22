@@ -13,6 +13,7 @@ fn paths(dirs: &[&str]) -> Vec<PathBuf> {
     dirs.iter().map(PathBuf::from).collect()
 }
 
+#[cfg(not(windows))]
 #[test]
 fn user_path_entries_stay_first_and_in_order() -> Result<(), Box<dyn Error>> {
     let existing = join(&["/nix/profile/bin", "/home/me/.mise/shims", "/usr/bin"])?;
@@ -32,6 +33,7 @@ fn user_path_entries_stay_first_and_in_order() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+#[cfg(not(windows))]
 #[test]
 fn install_folders_already_on_path_keep_the_users_position() -> Result<(), Box<dyn Error>> {
     let existing = join(&["/usr/bin", "/opt/homebrew/bin"])?;
@@ -64,6 +66,7 @@ fn every_existing_install_folder_is_added_in_order() {
     assert_eq!(dirs, expected);
 }
 
+#[cfg(not(windows))]
 #[test]
 fn empty_relative_and_duplicate_entries_are_dropped() -> Result<(), Box<dyn Error>> {
     let existing = join(&["", ".", "node_modules/.bin", "/usr/bin", "/usr/bin"])?;
@@ -72,6 +75,7 @@ fn empty_relative_and_duplicate_entries_are_dropped() -> Result<(), Box<dyn Erro
     Ok(())
 }
 
+#[cfg(not(windows))]
 #[test]
 fn bare_finder_path_gains_the_install_folders_in_front() -> Result<(), Box<dyn Error>> {
     let existing = join(&["/usr/bin", "/bin", "/usr/sbin", "/sbin"])?;
@@ -87,6 +91,32 @@ fn bare_finder_path_gains_the_install_folders_in_front() -> Result<(), Box<dyn E
             "/bin",
             "/usr/sbin",
             "/sbin",
+        ])
+    );
+    Ok(())
+}
+
+/// Windows lists its own folders first and has no Unix ones: install folders go to the end.
+#[cfg(windows)]
+#[test]
+fn windows_install_folders_come_last() -> Result<(), Box<dyn Error>> {
+    let existing = join(&[
+        "",
+        "relative",
+        r"C:\Windows\System32",
+        r"C:\Users\me\tools",
+        r"C:\Users\me\tools",
+    ])?;
+    let home = Path::new(r"C:\Users\me");
+    let dirs = enriched_dirs_from(Some(&existing), Some(home), |dir| {
+        dir == home.join(".cargo/bin") || dir == Path::new("/usr/bin")
+    });
+    assert_eq!(
+        dirs,
+        paths(&[
+            r"C:\Windows\System32",
+            r"C:\Users\me\tools",
+            r"C:\Users\me\.cargo/bin",
         ])
     );
     Ok(())

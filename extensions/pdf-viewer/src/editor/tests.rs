@@ -583,6 +583,19 @@ fn saving_through_a_link_keeps_the_link_and_the_permissions()
 }
 
 #[test]
+fn saving_in_place_replaces_a_file_that_is_still_open() -> Result<(), Box<dyn std::error::Error>> {
+    let (mut editor, _, dir) = open(false)?;
+    let real = dir.path().join("doc.pdf");
+    // The host's recovery journal keeps the original open while the document is edited.
+    let journal = std::fs::File::open(&real)?;
+    command(&mut editor, "rotate-right", 0);
+    editor.save(None)?;
+    assert_eq!(std::fs::read(&real)?, b"%PDF saved");
+    drop(journal);
+    Ok(())
+}
+
+#[test]
 fn highlight_fails_instead_of_skipping_an_unreadable_page_in_the_selection() -> Result<(), String> {
     let dir = tempfile::tempdir().map_err(|error| error.to_string())?;
     let path = dir.path().join("doc.pdf");

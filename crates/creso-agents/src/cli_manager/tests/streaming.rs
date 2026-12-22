@@ -11,9 +11,11 @@ fn install_log_keeps_streaming_after_invalid_utf8() -> Result<(), Box<dyn Error>
     let binary = temp.path().join("fake-agent");
     write_script(&binary, "#!/bin/sh\necho 1.0.0\n")?;
     let (tx, events) = async_channel::unbounded();
-    spawn_streaming_shell_task(
+    spawn_streaming_task(
         ProviderId::Antigravity,
-        String::from(r"printf 'out \377\nout after\n'; printf '\376\nerr after\n' >&2"),
+        TaskCommand::Shell(String::from(
+            r"printf 'out \377\nout after\n'; printf '\376\nerr after\n' >&2",
+        )),
         Vec::new(),
         Some(binary),
         ("Installed", "Install failed"),

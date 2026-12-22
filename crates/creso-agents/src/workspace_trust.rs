@@ -27,7 +27,9 @@ pub fn is_workspace_trust_error(message: &str) -> bool {
 /// # Errors
 /// Returns an error when the CLI cannot be started or exits with a failure status.
 pub fn trust_workspace(binary: &Path, cwd: &Path) -> Result<(), AgentError> {
-    let status = Command::new(binary)
+    let mut command = Command::new(binary);
+    creso_core::child_env::hide_console(&mut command);
+    let status = command
         .args(["--trust", "acp"])
         .current_dir(cwd)
         .stdin(Stdio::null())

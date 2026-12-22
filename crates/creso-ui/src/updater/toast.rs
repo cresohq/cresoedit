@@ -59,6 +59,7 @@ pub(super) const fn toast_is_visible(phase: &UpdatePhase, dismissed: bool, mac: 
         UpdatePhase::RestartRequired
         | UpdatePhase::InstallerReady
         | UpdatePhase::UpToDate
+        | UpdatePhase::Unavailable
         | UpdatePhase::Failed(_) => !mac && !dismissed,
         UpdatePhase::Idle | UpdatePhase::Checking => false,
     }
@@ -84,6 +85,13 @@ pub(super) fn toast_model(phase: &UpdatePhase, facts: &ToastFacts<'_>) -> Option
             "Update available",
             format!("CresoEdit {version} is ready to download and install."),
             vec![later, ("Download and Install", UpdateAction::Install)],
+        ),
+        (UpdatePhase::Available, Offer::Setup) => model(
+            "Update available",
+            format!(
+                "CresoEdit {version} is ready to download. Its signed setup program installs it when CresoEdit restarts."
+            ),
+            vec![later, ("Download", UpdateAction::Install)],
         ),
         (UpdatePhase::Available, Offer::Deb) => model(
             "Update available",
@@ -112,6 +120,13 @@ pub(super) fn toast_model(phase: &UpdatePhase, facts: &ToastFacts<'_>) -> Option
             busy: true,
             actions: Vec::new(),
         },
+        (UpdatePhase::RestartRequired, Offer::Setup) => model(
+            "Update ready",
+            format!(
+                "Restart CresoEdit to install version {version}. If a step fails, the current version stays."
+            ),
+            vec![later, ("Restart and Install", UpdateAction::Restart)],
+        ),
         (UpdatePhase::RestartRequired, _) => model(
             "Update installed",
             format!("Restart CresoEdit to use version {version}."),
@@ -132,6 +147,16 @@ pub(super) fn toast_model(phase: &UpdatePhase, facts: &ToastFacts<'_>) -> Option
             "You are up to date",
             format!("CresoEdit {} is the latest version.", facts.current),
             vec![("OK", UpdateAction::Dismiss)],
+        ),
+        (UpdatePhase::Unavailable, _) => model(
+            "Updates not available yet",
+            String::from(
+                "CresoEdit for Windows does not update itself yet. New versions are on the release page.",
+            ),
+            vec![
+                ("OK", UpdateAction::Dismiss),
+                ("Open Release Page", UpdateAction::OpenReleasePage),
+            ],
         ),
         (UpdatePhase::Failed(message), _) => model(
             "Update failed",

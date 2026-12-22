@@ -1,6 +1,8 @@
 //! Crash-safe saving: content goes to a sibling temporary file first, which then replaces the
-//! target by rename, or is copied into the target in place when a new file would lose what the
-//! old one was (another hard link to it, an owner or extended attributes the new file cannot get).
+//! target by rename (on Windows with `ReplaceFile`, which keeps the old file's access list, named
+//! streams, and creation time), or is copied into the target in place when a new file would lose
+//! what the old one was (another hard link to it, an owner or extended attributes the new file
+//! cannot get).
 
 use std::borrow::Cow;
 use std::fs::{self, File, Metadata, OpenOptions};
@@ -9,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::CoreError;
+use crate::sharing::retry_transient;
 
 pub use create::atomic_create_with;
 
@@ -17,6 +20,8 @@ mod create;
 mod unix;
 #[cfg(unix)]
 use unix::{adopt_metadata, link_count, sync_dir, write_access};
+#[cfg(windows)]
+mod windows;
 
 #[cfg(test)]
 pub(super) mod tests;
@@ -35,6 +40,7 @@ enum WriteAccess {
     /// Permissions deny writing; replacing the file is still possible.
     ReadOnly,
     /// The file is locked (immutable flag): it cannot be changed or replaced.
+    #[cfg(unix)]
     Locked,
 }
 
@@ -84,6 +90,11 @@ pub fn atomic_write_with(
 /// read-only file replaced with [`ReadOnlyPolicy::Overwrite`] cannot be written in place, so
 /// its other hard links keep the old content.
 ///
+/// On Windows the file is replaced with `ReplaceFile`, which carries its own access list, named
+/// streams, and creation time over to the new file. Should that stop halfway, the old file is
+/// moved back, so a failed save never loses it. A file that another program holds only for a
+/// moment (a virus scanner, the search index) is tried again for about 1.5 seconds.
+///
 /// A symlink is written through: its target is replaced and the link itself stays a link. A new
 /// file gets the default permissions.
 ///
@@ -104,10 +115,56 @@ pub fn atomic_write_with_policy(
     let (temp, temp_path) = create_temp(parent, target.existing.is_some())?;
     let result = fill_temp(temp, write).and_then(|temp| target.commit(temp, &temp_path));
     if let Err(err) = result {
-        let _ = fs::remove_file(&temp_path);
-        return Err(CoreError::Io(err));
+        let _ = retry_transient(|| fs::remove_file(&temp_path));
+        return Err(save_error(err, path));
     }
     Ok(())
+}
+
+/// Turns an I/O error of a save into a [`CoreError`]. On Windows a file another program holds
+/// open refuses the rename or the in-place write: that is reported as [`CoreError::Locked`].
+/// Windows reports such a file as "access denied" as often as with a sharing violation, so an
+/// access denial counts as a lock only when the file is really held; a denial by permissions
+/// stays [`CoreError::Io`] with [`ErrorKind::PermissionDenied`].
+fn save_error(err: io::Error, path: &Path) -> CoreError {
+    /// `ERROR_ACCESS_DENIED`.
+    const ACCESS_DENIED: i32 = 5;
+    /// `ERROR_SHARING_VIOLATION` and `ERROR_LOCK_VIOLATION`.
+    const IN_USE: [i32; 2] = [32, 33];
+    let locked = cfg!(windows)
+        && match err.raw_os_error() {
+            Some(code) if IN_USE.contains(&code) => true,
+            Some(ACCESS_DENIED) => held_by_another_program(path),
+            _ => false,
+        };
+    if locked {
+        return CoreError::Locked {
+            path: path.to_path_buf(),
+        };
+    }
+    CoreError::Io(err)
+}
+
+/// Whether another program holds `path` open without letting others delete it. Asking for
+/// delete access (and sharing everything) fails with a sharing violation exactly then; it
+/// changes nothing on disk.
+#[cfg(windows)]
+fn held_by_another_program(path: &Path) -> bool {
+    use std::os::windows::fs::OpenOptionsExt as _;
+    const DELETE: u32 = 0x0001_0000;
+    const SHARE_ALL: u32 = 0x7;
+    const SHARING_VIOLATION: i32 = 32;
+    OpenOptions::new()
+        .access_mode(DELETE)
+        .share_mode(SHARE_ALL)
+        .open(path)
+        .is_err_and(|err| err.raw_os_error() == Some(SHARING_VIOLATION))
+}
+
+/// Never true outside Windows: Unix lets files that others hold open be replaced.
+#[cfg(not(windows))]
+const fn held_by_another_program(_path: &Path) -> bool {
+    false
 }
 
 /// The directory a save writes its temporary file to.
@@ -257,6 +314,7 @@ impl<'a> SaveTarget<'a> {
             WriteAccess::Writable
         };
         match (access, policy) {
+            #[cfg(unix)]
             (WriteAccess::Locked, _) => {
                 return Err(CoreError::Locked {
                     path: path.to_path_buf(),
@@ -286,7 +344,7 @@ impl<'a> SaveTarget<'a> {
             let meta = &existing.metadata;
             Commit::plan(
                 existing.writable && meta.is_file(),
-                link_count(meta),
+                link_count(path, meta),
                 || adopt_metadata(&temp, path, meta),
             )
         });
@@ -294,7 +352,7 @@ impl<'a> SaveTarget<'a> {
             Commit::Replace => {
                 temp.sync_all()?;
                 drop(temp);
-                fs::rename(temp_path, path)?;
+                replace(temp_path, path, self.existing.as_ref())?;
                 // Without this, the rename itself may be lost on power loss.
                 let _ = sync_dir(parent_dir(path));
             }
@@ -312,15 +370,115 @@ impl<'a> SaveTarget<'a> {
 /// Overwrites the file at `path` with the content of `temp`, keeping its inode.
 fn copy_into(mut temp: File, path: &Path) -> io::Result<()> {
     temp.seek(SeekFrom::Start(0))?;
-    let mut target = OpenOptions::new().write(true).open(path)?;
+    let mut target = retry_transient(|| OpenOptions::new().write(true).open(path))?;
     let len = io::copy(&mut temp, &mut target)?;
     target.set_len(len)?;
     target.sync_all()
 }
 
+/// Renames the temporary file over the target.
+#[cfg(unix)]
+fn replace(temp_path: &Path, path: &Path, _existing: Option<&Existing>) -> io::Result<()> {
+    fs::rename(temp_path, path)
+}
+
+/// Replaces the target with the temporary file (`ReplaceFile` on Windows, see
+/// [`windows::replace_keeping_metadata`]). Windows refuses to replace a read-only file, so the
+/// read-only attribute is cleared on both files first and set on the saved file afterwards; it is
+/// put back on the old file when the replacement fails.
+#[cfg(not(unix))]
+fn replace(temp_path: &Path, path: &Path, existing: Option<&Existing>) -> io::Result<()> {
+    let old = existing
+        .map(|existing| existing.metadata.permissions())
+        .filter(fs::Permissions::readonly);
+    if let Some(old) = &old {
+        let mut writable = old.clone();
+        #[expect(
+            clippy::permissions_set_readonly_false,
+            reason = "built only on Windows, where this clears just the read-only attribute"
+        )]
+        writable.set_readonly(false);
+        fs::set_permissions(temp_path, writable.clone())?;
+        fs::set_permissions(path, writable)?;
+    }
+    let result = replace_existing(temp_path, path, existing.is_some());
+    match old {
+        // The saved file after success, the old one after a failure.
+        Some(old) => read_only_again(result, fs::set_permissions(path, old)),
+        None => result,
+    }
+}
+
+/// The outcome of a read-only save once the attribute was set again: a saved file that stays
+/// writable is reported instead of passing as a clean save. A failed save keeps its own error.
+#[cfg(not(unix))]
+fn read_only_again(saved: io::Result<()>, restored: io::Result<()>) -> io::Result<()> {
+    saved?;
+    restored.map_err(|err| {
+        io::Error::new(
+            err.kind(),
+            format!(
+                "the file was saved, but its read-only attribute could not be set again: {err}"
+            ),
+        )
+    })
+}
+
+/// Puts the temporary file in place of `path`: an existing file is replaced keeping its
+/// metadata, a new name is a rename. Where Windows cannot replace a file with its metadata (some
+/// network shares, WSL folders), the content is written into the existing file instead: not
+/// atomic, but its permissions and streams stay.
+#[cfg(windows)]
+fn replace_existing(temp_path: &Path, path: &Path, existing: bool) -> io::Result<()> {
+    if !existing {
+        return crate::sharing::rename(temp_path, path);
+    }
+    let dir = parent_dir(path);
+    let replaced = retry_transient(|| {
+        windows::replace_keeping_metadata(temp_path, path, |attempt| {
+            dir.join(format!("{}-old", temp_file_name(attempt)))
+        })
+    });
+    match replaced {
+        Err(err) if err.kind() == ErrorKind::Unsupported => write_in_place(temp_path, path),
+        // Deleted since the save began: it is a new file now.
+        Err(err) if err.kind() == ErrorKind::NotFound && !path.exists() => {
+            crate::sharing::rename(temp_path, path)
+        }
+        result => result,
+    }
+}
+
+/// Writes the temporary file's content into the existing file at `path` and removes it.
+#[cfg(windows)]
+fn write_in_place(temp_path: &Path, path: &Path) -> io::Result<()> {
+    copy_into(retry_transient(|| File::open(temp_path))?, path)?;
+    if let Err(err) = fs::remove_file(temp_path) {
+        tracing::warn!(path = %temp_path.display(), %err, "Could not remove a temporary save file");
+    }
+    Ok(())
+}
+
+/// Renames the temporary file into place.
+#[cfg(not(any(unix, windows)))]
+fn replace_existing(temp_path: &Path, path: &Path, _existing: bool) -> io::Result<()> {
+    fs::rename(temp_path, path)
+}
+
 /// Flushes the directory entry changes of `dir` (a rename into it) to disk.
 #[cfg(not(unix))]
 fn sync_dir(dir: &Path) -> io::Result<()> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt as _;
+        const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+        OpenOptions::new()
+            .write(true)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+            .open(dir)?
+            .sync_all()
+    }
+    #[cfg(not(windows))]
     File::open(dir)?.sync_all()
 }
 
@@ -334,13 +492,33 @@ fn write_access(_path: &Path, meta: &Metadata) -> WriteAccess {
     }
 }
 
+/// The number of hard links to the file at `path`, or 1 when Windows does not say. The handle
+/// asks only for its attributes, which works even while another program holds the file open
+/// without sharing it.
+#[cfg(windows)]
+fn link_count(path: &Path, _meta: &Metadata) -> u64 {
+    use std::os::windows::fs::OpenOptionsExt as _;
+    /// `FILE_READ_ATTRIBUTES`.
+    const READ_ATTRIBUTES: u32 = 0x80;
+    /// `FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE`.
+    const SHARE_ALL: u32 = 0x7;
+    OpenOptions::new()
+        .access_mode(READ_ATTRIBUTES)
+        .share_mode(SHARE_ALL)
+        .open(path)
+        .and_then(|file| winapi_util::file::information(&file))
+        .map_or(1, |info| info.number_of_links())
+}
+
 /// The number of hard links to a file (always 1 where the platform does not say).
-#[cfg(not(unix))]
-const fn link_count(_meta: &Metadata) -> u64 {
+#[cfg(not(any(unix, windows)))]
+const fn link_count(_path: &Path, _meta: &Metadata) -> u64 {
     1
 }
 
-/// Gives the temporary file the permissions of the file it replaces.
+/// Gives the temporary file the permissions (on Windows: the read-only attribute) of the file it
+/// replaces. The old file's own access list, named streams, and creation time move over when it
+/// is replaced (`ReplaceFile`, see [`replace`]).
 #[cfg(not(unix))]
 fn adopt_metadata(temp: &File, _original: &Path, meta: &Metadata) -> bool {
     temp.set_permissions(meta.permissions()).is_ok()

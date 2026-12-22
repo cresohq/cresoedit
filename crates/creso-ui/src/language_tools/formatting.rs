@@ -88,7 +88,7 @@ pub(crate) fn send(
             Some(tools) => {
                 let same = Arc::ptr_eq(&tools.host, &formatter.host);
                 if same && tools.has_pending() {
-                    send_pending(tools, doc_id, slot.state.read(cx).text().clone());
+                    send_pending(tools, doc_id, slot.state.read(cx).text().clone(), cx);
                 }
                 (same.then_some(tools.document), tools.diagnostics.revision())
             }

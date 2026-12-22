@@ -32,11 +32,56 @@ fn write_file(target: &Path, bytes: &[u8], keep: Option<fs::Permissions>) -> Res
     let mut staged = builder.tempfile_in(folder)?;
     staged.write_all(bytes)?;
     staged.as_file().sync_all()?;
-    if let Some(permissions) = keep {
-        staged.as_file().set_permissions(permissions)?;
-    }
-    staged.persist(target).map_err(|error| error.error)?;
+    replace(staged, target, keep).map_err(|error| {
+        std::io::Error::new(
+            error.kind(),
+            format!("Could not replace the image: {error}"),
+        )
+    })?;
     Ok(())
+}
+
+/// Moves the synced `staged` file over `target`, with the permissions in `keep`.
+#[cfg(not(windows))]
+fn replace(
+    staged: tempfile::NamedTempFile,
+    target: &Path,
+    keep: Option<fs::Permissions>,
+) -> std::io::Result<()> {
+    if let Some(permissions) = keep {
+        fs::set_permissions(staged.path(), permissions)?;
+    }
+    staged
+        .persist(target)
+        .map(drop)
+        .map_err(|error| error.error)
+}
+
+/// Moves the synced `staged` file over `target`, with the permissions in `keep`. The editor's
+/// recovery journal keeps the original open, and `tempfile`'s `MoveFileExW` refuses to replace
+/// an open file; `fs::rename` replaces it with POSIX semantics.
+#[cfg(windows)]
+fn replace(
+    staged: tempfile::NamedTempFile,
+    target: &Path,
+    keep: Option<fs::Permissions>,
+) -> std::io::Result<()> {
+    // Clears the temporary attribute before `keep` may set the read-only one.
+    let staged = staged
+        .into_temp_path()
+        .keep()
+        .map_err(|error| error.error)?;
+    let moved = keep
+        .map_or(Ok(()), |permissions| {
+            fs::set_permissions(&staged, permissions)
+        })
+        .and_then(|()| fs::rename(&staged, target));
+    if moved.is_err() {
+        // Nothing replaced the target; the staged copy is only litter now, and the move's error
+        // is the one to report.
+        drop(fs::remove_file(&staged));
+    }
+    moved
 }
 
 /// Whether `a` and `b` name the same file (as given, or after resolving links).

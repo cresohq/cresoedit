@@ -1,4 +1,5 @@
-//! Desktop notifications through the OS (`osascript` on macOS, `notify-send` elsewhere).
+//! Desktop notifications through the OS (`osascript` on macOS, `notify-send` on Linux). Windows
+//! has no such program: notifications there need an app identity the package does not have yet.
 
 use std::io;
 use std::process::{Command, Stdio};
@@ -64,11 +65,18 @@ fn applescript_escape(text: &str) -> String {
         .replace('"', "\\\"")
 }
 
-/// Shows a desktop notification. Blocking until the helper exits: call off the UI thread.
+/// Whether this platform can show desktop notifications.
+pub const DESKTOP_NOTIFICATIONS: bool = !cfg!(windows);
+
+/// Shows a desktop notification (nothing where [`DESKTOP_NOTIFICATIONS`] is `false`). Blocking until the helper exits: call off the UI thread.
 pub fn send_desktop_notification(title: &str, body: &str) {
+    if !DESKTOP_NOTIFICATIONS {
+        return;
+    }
     let (program, args) = notification_command(title, body);
     let mut command = Command::new(&program);
     creso_core::child_env::sanitize(&mut command);
+    creso_core::child_env::hide_console(&mut command);
     let result = command
         .args(&args)
         .stdin(Stdio::null())

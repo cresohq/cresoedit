@@ -215,7 +215,8 @@ impl Target {
     }
     pub fn path_root(&self) -> &Path {
         let path = &self.binding.location;
-        creso_ssh::RemotePath::parse(path).map_or(path.as_path(), |remote| Path::new(remote.path()))
+        creso_ssh::RemotePath::parse(path)
+            .map_or(path.as_path(), |remote| Path::new(remote.client_path()))
     }
     /// Returns the working directory of the ready target.
     ///

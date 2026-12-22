@@ -3,7 +3,7 @@
 //!
 //! CresoEdit drives the system's OpenSSH client, so `~/.ssh/config`, keys, `ssh-agent`, jump
 //! hosts, and `known_hosts` verification behave exactly as in a terminal. Passwords and host key
-//! questions are answered in the window ([`askpass`]) and never stored. All operations block;
+//! questions are answered in the window ([`askpass`]) and never written to disk. All operations block;
 //! call them off the UI thread.
 //!
 //! No UI dependencies.

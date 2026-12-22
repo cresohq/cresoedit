@@ -9,9 +9,9 @@ use super::{DiskText, check_protected, checked_path, read_text, relative_key, wr
 
 #[test]
 fn normalizes_keys_inside_the_project_only() {
-    let root = Path::new("/repo");
+    let root = Path::new(if cfg!(windows) { "C:/repo" } else { "/repo" });
     assert_eq!(
-        relative_key(&[root], Path::new("/repo/src/a.rs")).as_deref(),
+        relative_key(&[root], &root.join("src/a.rs")).as_deref(),
         Some("src/a.rs")
     );
     assert_eq!(
@@ -20,7 +20,7 @@ fn normalizes_keys_inside_the_project_only() {
     );
     assert_eq!(relative_key(&[root], Path::new("/other/a.rs")), None);
     assert_eq!(relative_key(&[root], Path::new("../a.rs")), None);
-    assert_eq!(relative_key(&[root], Path::new("/repo")), None);
+    assert_eq!(relative_key(&[root], root), None);
 }
 
 #[test]
@@ -93,11 +93,8 @@ fn restoring_keeps_extended_attributes_and_permissions() -> io::Result<()> {
     Ok(())
 }
 
-#[cfg(unix)]
 #[test]
 fn restoring_keeps_other_hard_links() -> io::Result<()> {
-    use std::os::unix::fs::MetadataExt as _;
-
     let dir = tempfile::tempdir()?;
     let target = dir.path().join("a.txt");
     let other = dir.path().join("b.txt");
@@ -107,7 +104,11 @@ fn restoring_keeps_other_hard_links() -> io::Result<()> {
     write_content(&target, Some("restored\n"))?;
 
     assert_eq!(fs::read_to_string(&other)?, "restored\n");
-    assert_eq!(fs::metadata(&target)?.nlink(), 2);
+    #[cfg(unix)]
+    assert_eq!(
+        std::os::unix::fs::MetadataExt::nlink(&fs::metadata(&target)?),
+        2
+    );
     Ok(())
 }
 

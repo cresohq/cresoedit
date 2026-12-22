@@ -7,6 +7,7 @@ use crate::UpdateError;
 use crate::checksum::CHECKSUM_SUFFIX;
 use crate::download;
 use crate::install::{Arch, Installation, PackageKind};
+use crate::signature::{SIGNATURE_SUFFIX, release_key};
 
 /// Repository whose releases are the updates. The owner is the same as `GITHUB_OWNER` in
 /// `creso-extensions` (`addons/catalog.rs`).
@@ -67,11 +68,15 @@ impl Release {
                 "unexpected release page",
             )));
         }
+        // An offline rehearsal (debug builds only) serves its assets from this machine.
+        let rehearsal = crate::rehearsal::current().feed.is_some();
         let assets = dto
             .assets
             .into_iter()
             .map(|asset| {
-                if asset.browser_download_url.starts_with("https://") {
+                let url = &asset.browser_download_url;
+                if url.starts_with("https://") || (rehearsal && crate::rehearsal::is_loopback(url))
+                {
                     Ok(Asset {
                         name: asset.name,
                         url: asset.browser_download_url,
@@ -104,6 +109,9 @@ pub struct Package {
     pub asset: Asset,
     /// Address of its checksum file.
     pub checksum_url: String,
+    /// Address of its minisign signature, which must match [`crate::WINDOWS_RELEASE_KEY`].
+    /// `Some` for the Windows setup program, `None` for the Linux packages.
+    pub signature_url: Option<String>,
 }
 
 /// A release that is newer than the running version.
@@ -140,14 +148,39 @@ pub fn available_update(
     })
 }
 
-/// The package of `kind` in `release`. It counts only together with its checksum file.
+/// The package of `kind` in `release`. It counts only together with its checksum file, and the
+/// Windows setup program also only with its signature and a pinned release key.
 fn package_for(release: &Release, kind: PackageKind, arch: Arch) -> Option<Package> {
+    package_with_key(release, kind, arch, release_key().is_some())
+}
+
+/// [`package_for`] with whether a release key is pinned.
+pub(crate) fn package_with_key(
+    release: &Release,
+    kind: PackageKind,
+    arch: Arch,
+    key_pinned: bool,
+) -> Option<Package> {
     let name = kind.asset_name(&release.version, arch)?;
     let asset = release.asset(&name)?.clone();
     let checksum = release.asset(&format!("{name}{CHECKSUM_SUFFIX}"))?;
+    let signature_url = if kind.is_signed() {
+        if !key_pinned {
+            return None;
+        }
+        Some(
+            release
+                .asset(&format!("{name}{SIGNATURE_SUFFIX}"))?
+                .url
+                .clone(),
+        )
+    } else {
+        None
+    };
     Some(Package {
         asset,
         checksum_url: checksum.url.clone(),
+        signature_url,
     })
 }
 
@@ -156,7 +189,9 @@ fn package_for(release: &Release, kind: PackageKind, arch: Arch) -> Option<Packa
 /// # Errors
 /// When the request fails or the answer cannot be read.
 pub fn fetch_latest_release() -> Result<Release, UpdateError> {
-    let url = format!("https://api.github.com/repos/{RELEASES_REPO}/releases/latest");
+    let url = crate::rehearsal::current()
+        .feed
+        .unwrap_or_else(|| format!("https://api.github.com/repos/{RELEASES_REPO}/releases/latest"));
     let json = download::fetch_text(&download::agent(), &url, MAX_RELEASE_BYTES)?;
     Release::parse(&json)
 }

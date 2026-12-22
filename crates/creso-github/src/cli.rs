@@ -102,9 +102,13 @@ pub fn resolve_gh() -> Option<PathBuf> {
             return Some(path);
         }
     }
-    creso_core::search_path::enriched_dirs()
-        .iter()
-        .map(|dir| dir.join("gh"))
+    find_gh(&creso_core::search_path::enriched_dirs())
+}
+
+fn find_gh(dirs: &[PathBuf]) -> Option<PathBuf> {
+    let name = format!("gh{}", env::consts::EXE_SUFFIX);
+    dirs.iter()
+        .map(|dir| dir.join(&name))
         .find(|candidate| candidate.is_file())
 }
 
@@ -301,6 +305,7 @@ impl GhCli {
         debug!(cwd = ?self.cwd, ?args, "Executing gh");
         let mut command = Command::new(&self.binary);
         creso_core::child_env::sanitize(&mut command);
+        creso_core::child_env::hide_console(&mut command);
         if let Some(cwd) = &self.cwd {
             command.current_dir(cwd);
         }
@@ -422,73 +427,4 @@ fn read_pipe(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{GhStatus, detect_gh_at, gh_install_command, parse_auth_account};
-    use std::fs;
-    use std::os::unix::fs::PermissionsExt;
-    use std::path::PathBuf;
-
-    #[test]
-    fn detects_legacy_gh_that_reports_sign_in_on_stderr() -> std::io::Result<()> {
-        let dir = tempfile::tempdir()?;
-        let binary = dir.path().join("gh");
-        fs::write(
-            &binary,
-            r#"#!/bin/sh
-case "$*" in
-    '--version') printf '%s\n' 'gh version 2.23.0' ;;
-    'auth status --active')
-        printf '%s\n' 'unknown flag: --active' '' 'Usage: gh auth status [flags]' >&2
-        exit 1 ;;
-    'auth status')
-        printf '%s\n' 'github.com' '  ✓ Logged in to github.com as hubot (oauth_token)' >&2 ;;
-    *) exit 2 ;;
-esac
-"#,
-        )?;
-        fs::set_permissions(&binary, fs::Permissions::from_mode(0o700))?;
-
-        assert_eq!(
-            detect_gh_at(binary.clone()),
-            GhStatus::Ready {
-                binary,
-                version: Some(String::from("gh version 2.23.0")),
-                account: Some(String::from("hubot")),
-            },
-        );
-        Ok(())
-    }
-
-    #[test]
-    fn parses_current_and_legacy_auth_status_lines() {
-        let current = "github.com\n  ✓ Logged in to github.com account octo-cat (keyring)\n";
-        assert_eq!(parse_auth_account(current).as_deref(), Some("octo-cat"));
-        let legacy = "github.com\n  ✓ Logged in to github.com as hubot (oauth_token)\n";
-        assert_eq!(parse_auth_account(legacy).as_deref(), Some("hubot"));
-        assert_eq!(parse_auth_account("You are not logged in"), None);
-    }
-
-    #[test]
-    fn status_reports_ready_binary_only_when_signed_in() {
-        let binary = PathBuf::from("/usr/bin/gh");
-        let ready = GhStatus::Ready {
-            binary: binary.clone(),
-            version: None,
-            account: Some(String::from("octo")),
-        };
-        assert_eq!(ready.ready_binary(), Some(binary.as_path()));
-        assert_eq!(ready.describe(), "Signed in as octo.");
-        let signed_out = GhStatus::SignedOut {
-            binary,
-            version: None,
-        };
-        assert!(signed_out.ready_binary().is_none());
-        assert!(!GhStatus::Missing.is_ready());
-    }
-
-    #[test]
-    fn install_command_needs_homebrew() {
-        assert_eq!(gh_install_command(true), Some("brew install gh"));
-        assert_eq!(gh_install_command(false), None);
-    }
-}
+mod tests;

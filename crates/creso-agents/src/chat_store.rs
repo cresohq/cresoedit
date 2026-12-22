@@ -257,17 +257,10 @@ impl Default for WorkspaceChatStore {
 }
 
 impl WorkspaceChatStore {
-    /// Returns the default storage directory (`~/Library/Application Support/cresoedit/agent-chats`
-    /// on macOS, `$XDG_DATA_HOME/cresoedit/agent-chats` on Linux, where chats are data and not
-    /// configuration).
+    /// Stores chats in [`creso_core::app_data_dir`]: the Linux data directory, where chats are
+    /// data and not configuration, or the platform support directory.
     pub fn default_store_dir() -> PathBuf {
-        #[cfg(target_os = "linux")]
-        let base = dirs::data_dir();
-        #[cfg(not(target_os = "linux"))]
-        let base = dirs::config_dir();
-        base.unwrap_or_else(|| PathBuf::from("."))
-            .join("cresoedit")
-            .join("agent-chats")
+        creso_core::app_data_dir().join("agent-chats")
     }
 
     /// Computes the deterministic per-workspace active JSON file path for `cwd`.
@@ -654,7 +647,7 @@ fn write_json_atomic<T: Serialize>(
     if sync {
         tmp.as_file().sync_all()?;
     }
-    tmp.persist(target_path).map_err(|err| err.error)?;
+    creso_core::sharing::persist(tmp, target_path)?;
     Ok(())
 }
 

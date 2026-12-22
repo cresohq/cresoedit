@@ -5,15 +5,16 @@ The extension's `plugin` executable contains PDFium and the third-party code PDF
 without XFA and V8:
 - macOS: statically linked PDFium chromium/7902, built by
   https://github.com/paulocoutinhox/pdfium-lib (release 7902).
-- Linux: PDFium chromium/7881 as a shared library embedded in the executable, built by
-  https://github.com/bblanchon/pdfium-binaries (release chromium/7881).
+- Linux and Windows: PDFium chromium/7881 as a shared library (`libpdfium.so`, `pdfium.dll`)
+  embedded in the executable, built by https://github.com/bblanchon/pdfium-binaries
+  (release chromium/7881; both archives ship the same license files).
 The license texts below come from the PDFium and Chromium source trees at those releases and
 from the license files shipped with the pdfium-binaries archives. Check them again whenever a
 pinned PDFium release changes (see extensions/pdf-viewer/README.md).
 
 Bundled components without their own text below use these licenses:
 - Abseil (abseil-cpp), cpu_features, Highway: Apache-2.0 (text in the PDFium section below).
-- simdutf (Linux build): MIT OR Apache-2.0, Copyright 2021 The simdutf authors.
+- simdutf (Linux and Windows builds): MIT OR Apache-2.0, Copyright 2021 The simdutf authors.
 - fast_float: MIT OR Apache-2.0 OR BSL-1.0. fp16: MIT. dragonbox: Apache-2.0 WITH
   LLVM-exception OR BSL-1.0. llvm-libc: Apache-2.0 WITH LLVM-exception.
 - The Rust crates of the extension are listed with their licenses by `cargo deny` and the
@@ -939,7 +940,7 @@ OF THIS SOFTWARE.
 
 
 ==========================================================
-ICU (Unicode License V3, Linux build)
+ICU (Unicode License V3, Linux and Windows builds)
 ==========================================================
 
 UNICODE LICENSE V3

@@ -214,6 +214,9 @@ fn secrets_are_stored_per_setting_and_removed_with_the_extension() -> TestResult
 fn every_action_carries_the_current_values() -> TestResult {
     let dir = tempfile::tempdir()?;
     let log = dir.path().join("requests");
+    #[cfg(windows)]
+    let bytes = super::super::tests::windows_plugin(Some((&log, true)))?;
+    #[cfg(not(windows))]
     let script = format!(
         "#!/bin/sh\ncat >> '{}'\necho >> '{}'\nprintf '%s' '{{\"api_version\":1,\"payload\":{{\"type\":\"none\"}}}}'",
         log.display(),
@@ -224,7 +227,9 @@ fn every_action_carries_the_current_values() -> TestResult {
     let text = format!(
         "{text}\n[[settings]]\nid = \"verbose\"\ntitle = \"Verbose\"\ntype = \"boolean\"\ndefault = true\n"
     );
-    let package = Package::read(&archive(&text, Some(("plugin", script.as_bytes())))?)?;
+    #[cfg(not(windows))]
+    let bytes = script.into_bytes();
+    let package = Package::read(&archive(&text, Some(("plugin", &bytes)))?)?;
     let AddonRuntime::Extension(plugin) = package.activate(None)? else {
         return Err("missing runtime".into());
     };

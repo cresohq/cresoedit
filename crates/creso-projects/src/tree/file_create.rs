@@ -1,8 +1,11 @@
 use std::io;
 use std::path::{Component, Path, PathBuf};
 
+#[cfg(unix)]
 use rustix::fd::OwnedFd;
+#[cfg(unix)]
 use rustix::fs::{AtFlags, Mode, OFlags, mkdirat, open, openat, unlinkat};
+#[cfg(unix)]
 use rustix::io::Errno;
 
 use crate::ProjectError;
@@ -29,6 +32,23 @@ pub fn create_file(
         return Err(ProjectError::InvalidEntryName(name.to_owned()));
     }
 
+    create_local(parent_dir, project_root, components, file_name)
+}
+
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+pub(in crate::tree) use windows::allowed_name as allowed_windows_name;
+#[cfg(windows)]
+use windows::create_local;
+
+#[cfg(unix)]
+fn create_local<'a>(
+    parent_dir: &Path,
+    project_root: &Path,
+    components: impl Iterator<Item = &'a str>,
+    file_name: &str,
+) -> Result<PathBuf, ProjectError> {
     let mut parent = open_parent(parent_dir, project_root)?;
     let mut target = parent_dir.to_path_buf();
     let mut created = Vec::new();
@@ -72,9 +92,14 @@ pub fn create_file(
 }
 
 fn valid_component(name: &str) -> bool {
+    #[cfg(windows)]
+    if !windows::allowed_name(name) {
+        return false;
+    }
     !matches!(name, "" | "." | "..") && !name.contains('\0')
 }
 
+#[cfg(unix)]
 fn open_parent(parent_dir: &Path, project_root: &Path) -> Result<OwnedFd, ProjectError> {
     let relative = parent_dir
         .strip_prefix(project_root)
@@ -92,6 +117,7 @@ fn open_parent(parent_dir: &Path, project_root: &Path) -> Result<OwnedFd, Projec
     Ok(dir)
 }
 
+#[cfg(unix)]
 const fn directory_flags() -> OFlags {
     #[cfg(target_os = "linux")]
     let access = OFlags::PATH;
@@ -103,6 +129,7 @@ const fn directory_flags() -> OFlags {
         .union(OFlags::CLOEXEC)
 }
 
+#[cfg(unix)]
 fn directory_result(
     result: rustix::io::Result<OwnedFd>,
     path: &Path,

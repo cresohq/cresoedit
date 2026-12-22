@@ -13,12 +13,14 @@ workspace = true
 profiler = ["gpui-kit/profiler"]
 
 [dependencies]
+futures-util.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 rust-embed.workspace = true
 notify.workspace = true
 num-traits.workspace = true
 async-channel.workspace = true
+dirs.workspace = true
 creso-core.workspace = true
 creso-git.workspace = true
 creso-github.workspace = true
@@ -50,7 +52,6 @@ tree-sitter.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 async-signal.workspace = true
-futures-util.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # Patched in `vendor/gpui-fast-linux`: keyboard shortcuts inhibit for "Capture desktop shortcuts".

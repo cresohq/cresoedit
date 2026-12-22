@@ -31,4 +31,4 @@ The **Changed files** bar of a chat and the list of changed files a new agent se
 - While Local History is off, nothing is recorded, **Local History…** and **Undo changes** are greyed out, and what was already stored stays until you clear it.
 - Files ignored by Git (such as build output) are not recorded.
 
-The history is stored in CresoEdit's data folder (`~/Library/Application Support/cresoedit/` on macOS, `~/.local/share/cresoedit/` on Linux), not in your project.
+The history is stored in CresoEdit's data folder (`~/Library/Application Support/cresoedit/` on macOS, `~/.local/share/cresoedit/` on Linux, `%APPDATA%\cresoedit\` on Windows), not in your project.

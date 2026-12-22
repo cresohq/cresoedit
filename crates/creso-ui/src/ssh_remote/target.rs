@@ -70,7 +70,7 @@ fn split_destination(text: &str) -> (&str, Option<&str>) {
         return match rest.split_once('/') {
             Some((host, path)) if !path.is_empty() => (
                 host,
-                creso_ssh::path::RemotePath::parse_str(text).map(|remote| remote.path()),
+                creso_ssh::path::RemotePath::parse_str(text).map(|remote| remote.client_path()),
             ),
             Some((host, _)) => (host, None),
             None => (rest, None),

@@ -38,7 +38,7 @@ fn helper_reports_changed_files() -> Result<(), Box<dyn Error>> {
     std::fs::write(&script, helper_script())?;
     let project = dir.path().join("project");
     std::fs::create_dir_all(project.join("node_modules"))?;
-    let mut child = Command::new("/bin/sh")
+    let mut child = crate::runner::local_shell()
         .arg(&script)
         .arg("watch")
         .arg(&project)

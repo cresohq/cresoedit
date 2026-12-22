@@ -18,13 +18,22 @@ pub(crate) struct StagedInstall<'a> {
     pub(crate) entry_rel: &'a Path,
     /// Parent directory holding the installed adapter directory (for example, `~/.local/share`).
     pub(crate) share_parent: &'a Path,
-    /// Directory where the user-facing CLI link is published (for example, `~/.local/bin`).
-    pub(crate) bin_dir: &'a Path,
+    /// Directory where the user-facing CLI link is published (for example, `~/.local/bin`), or
+    /// `None` to publish no link: the entry is then started from the installed directory.
+    pub(crate) bin_dir: Option<&'a Path>,
     /// Temporary staging root whose cleanup may remove failed new files on error.
     pub(crate) staging_root: &'a Path,
 }
 
 /// Marks `path` executable (`0o755`) on Unix systems.
+#[cfg_attr(
+    not(unix),
+    expect(
+        clippy::unnecessary_wraps,
+        clippy::missing_const_for_fn,
+        reason = "only Unix can fail to set the execute bit"
+    )
+)]
 pub(crate) fn set_executable(path: &Path) -> Result<(), String> {
     #[cfg(unix)]
     {
@@ -40,7 +49,8 @@ pub(crate) fn set_executable(path: &Path) -> Result<(), String> {
 }
 
 /// Atomically replaces `share_parent/<name>` with `staged_dir` and publishes `bin_dir/<name>`
-/// pointing to `share_parent/<name>/<entry_rel>`.
+/// pointing to `share_parent/<name>/<entry_rel>`. Without a `bin_dir`, returns the entry inside
+/// the installed directory instead.
 ///
 /// The CLI link is staged in `bin_dir` before moving any previous installation so a non-writable
 /// `bin_dir` fails without disturbing the working adapter. If publishing the staged link fails
@@ -52,7 +62,7 @@ pub(crate) fn publish_staged_install(spec: &StagedInstall<'_>) -> Result<PathBuf
 }
 
 fn rename_path(from: &Path, to: &Path) -> io::Result<()> {
-    fs::rename(from, to)
+    creso_core::sharing::rename(from, to)
 }
 
 fn publish_staged_install_with<P, R>(
@@ -67,11 +77,14 @@ where
     let install_dir = spec.share_parent.join(spec.name);
     let target_bin = install_dir.join(spec.entry_rel);
     let staged_binary = spec.staged_dir.join(spec.entry_rel);
-    let link_path = spec.bin_dir.join(spec.name);
+    let link_path = spec.bin_dir.map(|bin_dir| bin_dir.join(spec.name));
 
     // Prepare the link inside `bin_dir` before touching the existing install so an unwritable
     // `bin_dir` fails cleanly while the previous installation and symlink stay intact.
-    let staged_link = StagedLink::prepare(spec.name, &staged_binary, &target_bin, &link_path)?;
+    let staged_link = link_path
+        .as_deref()
+        .map(|link_path| StagedLink::prepare(spec.name, &staged_binary, &target_bin, link_path))
+        .transpose()?;
 
     let had_previous = match fs::symlink_metadata(&install_dir) {
         Ok(_) => true,
@@ -88,7 +101,7 @@ where
     // `TempDir` cleanup cannot destroy it if rollback fails.
     let backup_dir = if had_previous {
         let backup = unique_sibling_path(spec.share_parent, &format!("{}.backup", spec.name))?;
-        fs::rename(&install_dir, &backup).map_err(|err| {
+        rename_path(&install_dir, &backup).map_err(|err| {
             format!(
                 "Failed to move previous installation at {}: {err}",
                 install_dir.display()
@@ -99,7 +112,7 @@ where
         None
     };
 
-    if let Err(err) = fs::rename(spec.staged_dir, &install_dir) {
+    if let Err(err) = rename_path(spec.staged_dir, &install_dir) {
         let primary = format!(
             "Failed to install {} into {}: {err}",
             spec.name,
@@ -113,7 +126,9 @@ where
         });
     }
 
-    if let Err(link_err) = staged_link.publish(&target_bin, &link_path, publish_link) {
+    if let (Some(staged_link), Some(link_path)) = (staged_link, link_path.as_deref())
+        && let Err(link_err) = staged_link.publish(&target_bin, link_path, publish_link)
+    {
         return Err(rollback_after_link_failure(
             &install_dir,
             backup_dir.as_deref(),
@@ -132,7 +147,7 @@ where
             "Failed to remove previous adapter backup after successful update"
         );
     }
-    Ok(link_path)
+    Ok(link_path.unwrap_or(target_bin))
 }
 
 struct StagedLink {
@@ -241,7 +256,7 @@ where
 
 fn clear_failed_install(install_dir: &Path, staging_root: &Path) -> Result<(), String> {
     let move_err = match unique_sibling_path(staging_root, "failed") {
-        Ok(failed_dir) => match fs::rename(install_dir, &failed_dir) {
+        Ok(failed_dir) => match rename_path(install_dir, &failed_dir) {
             Ok(()) => return Ok(()),
             Err(err) => err.to_string(),
         },

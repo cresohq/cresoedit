@@ -12,6 +12,7 @@ use async_channel::{Receiver, Sender};
 use serde_json::{Value, json};
 use tracing::debug;
 
+use super::announced_tools::AnnouncedTools;
 use super::background::{
     AsyncTaskTracker, GrokTaskTracker, ShellTaskTracker, TASK_BACKGROUNDED_METHOD,
     TASK_COMPLETED_METHOD, WakeupTracker,
@@ -76,6 +77,8 @@ struct AcpEventLoopState {
     ollama: Option<OllamaChat>,
     /// Claude Code's permission mode, for Claude chats.
     claude_mode: Option<ClaudeModeSync>,
+    /// MCP tool names of open tool calls, for permission requests that leave them out.
+    announced_tools: AnnouncedTools,
 }
 
 /// Runs a complete ACP session lifecycle on a dedicated background thread.
@@ -189,11 +192,14 @@ fn run_acp_event_loop(
                 resync_claude_mode(local_id, &session.remote_id, rpc, &mut state, event_tx);
             }
             SessionInput::Rpc(IncomingRpc::ServerRequest { id, method, params }) => {
+                let completed = (method == "session/request_permission")
+                    .then(|| state.announced_tools.complete_permission(&params))
+                    .flatten();
                 handle_acp_server_request(
                     local_id,
                     id,
                     &method,
-                    &params,
+                    completed.as_ref().unwrap_or(&params),
                     rpc,
                     &mut state.pending_permissions,
                     event_tx,
@@ -510,6 +516,7 @@ fn handle_acp_notification(
         }
         "session/update" => {
             let update = params.get("update").unwrap_or(params);
+            state.announced_tools.observe(update);
             if let Some(event) = state.async_tasks.apply(update) {
                 forward_async_task_event(local_id, event, state, event_tx);
                 return;

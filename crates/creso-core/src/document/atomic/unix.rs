@@ -40,7 +40,7 @@ pub(super) fn sync_dir(dir: &Path) -> std::io::Result<()> {
 }
 
 /// The number of hard links to a file.
-pub(super) fn link_count(meta: &Metadata) -> u64 {
+pub(super) fn link_count(_path: &Path, meta: &Metadata) -> u64 {
     meta.nlink()
 }
 

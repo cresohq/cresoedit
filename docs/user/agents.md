@@ -26,6 +26,7 @@ CresoEdit runs the agent CLIs you already use (Claude Code, Codex, and others) i
 | Pi | `pi-acp` + `pi` | no |
 
 - Expand a provider to sign in, add accounts (isolated profiles), update it, and see where it is installed. **Update All** updates every CLI. **Install** first shows what will run and asks you to confirm (for example "Install GitHub Copilot?").
+- On Windows, CresoEdit finds agent CLIs only as `.exe` files. **Install** for Claude Code puts the adapter and its bundled `claude.exe` in `~/.local/share/claude-agent-acp` and runs it from there. For Codex, Antigravity, and Grok Build it runs the official PowerShell installer. CresoEdit cannot install the other CLIs on Windows: install a version with an `.exe` yourself and restart CresoEdit.
 - CresoEdit checks the CLIs the first time you use an agent feature and every four hours after that; nothing runs at startup if you do not use agents.
 - Agents find your installed tools like in a terminal: Homebrew, `~/.local/bin`, `~/.cargo/bin`, and similar folders come before the tools of the operating system, also when CresoEdit was started from the Dock. Folders you set in `PATH` yourself keep their order.
 - Claude Code can run on an Anthropic API key stored in **Settings → Providers**. The key is kept in a private credential file, never in `config.toml`, and is not sent to SSH hosts. A chat can switch between the account sign-in and the key from the account menu at the top of the chat.
@@ -54,6 +55,8 @@ Each chat has an approval mode:
 | **Full Auto** | Runs everything without asking. Creso Pilot and routine runs always use it. |
 
 The approval mode applies to every chat of the project and is remembered per project.
+
+When an agent requests several approvals at once, the chat shows one prompt at a time. Answer the current prompt to see the next one. CresoEdit automatically approves its built-in read-only tools, including `list_active_agents` and `get_editor_state`, even in **Ask** mode.
 
 **Claude Code chats** have only this one permission control; Claude's own mode menu is hidden. Claude Code's mode follows the approval mode: **Ask** runs Claude in its Manual mode, so it asks before file edits and commands; **Auto** runs Claude's own Auto mode, which decides on its own and still asks CresoEdit for anything risky; **Full Auto** runs Claude with Bypass permissions. When Claude does not offer Auto or Bypass permissions (for example Auto with a model that does not support it), it runs in Manual mode and CresoEdit answers its permission requests by the approval mode. Delegated Claude subagents follow the same approval mode.
 
@@ -100,7 +103,7 @@ A subagent card's status reads **Queued**, **Running**, **Done**, **Failed** (an
 
 ## MCP servers
 
-- **CresoEdit's own server** (`cresoedit`, on by default under **Settings → MCP Servers**) gives new chats read-only tools: `list_active_agents` (other chats working in the same repository), `get_editor_state` (open file, cursor, selection, tabs), `get_diagnostics` (editor errors and warnings), and `search_docs` / `get_doc` (this documentation and the extension developer guide). These tools are approved automatically.
+- **CresoEdit's own server** (`cresoedit`, on by default under **Settings → MCP Servers**) gives new chats read-only tools: `list_active_agents` (other chats working in the same repository), `get_editor_state` (open file, cursor, selection, tabs), `get_diagnostics` (editor errors and warnings), and `search_docs` / `get_doc` (this documentation and the extension developer guide). These tools are approved automatically. Chats reach the server through a private local connection: a socket in a user-only folder on macOS and Linux, a named pipe that only your Windows user can open on Windows. Each chat has its own token, so it can use only the tools it was given.
 - **Your own servers:** **Settings → MCP Servers → Add server** with a name, a command (like `npx @modelcontextprotocol/server-postgres`), arguments, environment variables, and secret variables (stored outside `config.toml`), for all projects or one project. New chats get the enabled servers. With **Allow agents to propose MCP servers** on, an agent chat can also propose a new server for you to confirm (see [Setting up CresoEdit from a chat](#setting-up-cresoedit-from-a-chat)).
 - **Extensions** can add MCP servers too; turn each one on under **Settings → Extensions**.
 - MCP tool calls show in the chat as "Server · tool" with their arguments and result.

@@ -4,14 +4,17 @@ set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/modern-python.sh"
 
 repo_dir="$(cd "$(dirname "$0")/.." && pwd)"
+# shellcheck source=scripts/windows-python.sh
+. "$repo_dir/scripts/windows-python.sh"
 output_dir="${1:-"$repo_dir/target/addons"}"
 manifest="$repo_dir/extensions/tables/extension.toml"
-target_dir="$(cargo metadata --locked --no-deps --format-version 1 --manifest-path "$repo_dir/Cargo.toml" | python3 -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')"
+target_dir="$(cargo metadata --locked --no-deps --format-version 1 --manifest-path "$repo_dir/Cargo.toml" | python3 -c 'import json, sys; sys.stdout.write(json.load(sys.stdin)["target_directory"])')"
 
 export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-13.0}"
 cargo build --locked --release --manifest-path "$repo_dir/Cargo.toml" --package creso-tables
 
 native_bin="$target_dir/release/creso-tables"
+case "$OSTYPE" in msys* | cygwin*) native_bin="$native_bin.exe" ;; esac
 signed_tmp=""
 cleanup() {
     if [[ -n "$signed_tmp" ]]; then

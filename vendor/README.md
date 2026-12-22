@@ -259,3 +259,12 @@ its `gpui-fast` requirement to the new exact version again.
    - by hand: horizontal navigation and selection on a very long line, inline hints with tabs,
      saving a CRLF file and diffing the result on disk, Linux clipboard/activation/shortcut
      inhibition, and macOS modifier-hover/modifier-click from an inactive window.
+
+## `gpui-fast-windows` 0.1.23 (`longbridge/gpui-fast`, Apache-2.0)
+
+| File | Change |
+|---|---|
+| `Cargo.toml` | Pin the GPUI Fast core, scheduler and D3D11 renderer to the same exact release. |
+| `src/fast/native_tests.rs` | Use the pinned GPUI re-export of `serde_json` for the upstream test log. Cargo cannot run tests of an excluded package with dev-dependencies from the workspace. |
+| `src/window.rs`, `src/fast/minimize_restore.rs` | Re-arm the frame request after the initial show and after restoring a minimized window. The worker can consume the wake while the HWND is hidden, leaving a pending request that coalesces all future input. |
+| `src/fast/frame_schedule.rs` | Regression test for re-arming an unconsumed request. |

@@ -7,6 +7,9 @@ use crate::file_uri::{file_uri_path, percent_decode};
 
 #[cfg(unix)]
 pub mod instance;
+#[cfg(windows)]
+#[path = "launch/windows_instance.rs"]
+pub mod instance;
 #[cfg(unix)]
 pub mod shell_command;
 
@@ -79,6 +82,11 @@ impl LaunchRequest {
         let mut paths: Vec<PathBuf> = Vec::new();
         let mut options_ended = false;
         for arg in args {
+            let arg = if cfg!(windows) {
+                with_final_backslash(arg)
+            } else {
+                arg
+            };
             if arg.is_empty() {
                 continue;
             }
@@ -131,6 +139,17 @@ impl LaunchRequest {
     }
 }
 
+/// Undoes how Windows splits a command line at `"C:\dir\"`: the backslash before the closing quote
+/// escapes it, so the argument arrives as `C:\dir"`. Explorer writes this for the root of a drive
+/// and shells when they complete a folder name. No Windows path contains a quote.
+fn with_final_backslash(arg: OsString) -> OsString {
+    let fixed = arg
+        .to_str()
+        .and_then(|text| text.strip_suffix('"'))
+        .map(|path| format!("{path}\\").into());
+    fixed.unwrap_or(arg)
+}
+
 /// The paths of a `cresoedit` command URL. Empty without an absolute `cwd`.
 fn command_paths(query: &str) -> Vec<PathBuf> {
     let mut cwd = None;
@@ -153,7 +172,7 @@ fn command_paths(query: &str) -> Vec<PathBuf> {
 /// `path` as an absolute path below `cwd`, with `.` and `..` resolved by name.
 fn absolute(path: &Path, cwd: &Path) -> PathBuf {
     let mut resolved = PathBuf::new();
-    for component in cwd.join(path).components() {
+    for component in anchored(path, cwd).components() {
         match component {
             Component::CurDir => {}
             Component::ParentDir => {
@@ -163,6 +182,30 @@ fn absolute(path: &Path, cwd: &Path) -> PathBuf {
         }
     }
     resolved
+}
+
+/// `cwd` joined with `path`. On Windows, `\dir` (the root of the current drive) and `C:dir` (a
+/// folder on drive `C:`) are neither absolute nor relative to `cwd`: they take the drive of `cwd`,
+/// or the root of the drive they name. Elsewhere such paths do not exist.
+fn anchored(path: &Path, cwd: &Path) -> PathBuf {
+    if path.is_absolute() {
+        return path.to_path_buf();
+    }
+    let cwd_prefix = cwd.components().next();
+    let mut parts = path.components();
+    match parts.next() {
+        Some(Component::Prefix(prefix)) if cwd_prefix != Some(Component::Prefix(prefix)) => {
+            PathBuf::from(prefix.as_os_str())
+                .join(Component::RootDir)
+                .join(parts.as_path())
+        }
+        Some(Component::Prefix(_)) => cwd.join(parts.as_path()),
+        Some(Component::RootDir) => match cwd_prefix {
+            Some(Component::Prefix(prefix)) => PathBuf::from(prefix.as_os_str()).join(path),
+            _ => cwd.join(path),
+        },
+        _ => cwd.join(path),
+    }
 }
 
 #[cfg(test)]

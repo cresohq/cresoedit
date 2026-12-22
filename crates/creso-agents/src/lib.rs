@@ -37,8 +37,9 @@ pub use creso_mcp::delegation::ChatDelegation;
 pub use chat_search::{ChatMatch, ChatSearchQuery, Snippet, search_chat};
 pub use cli_manager::{
     AccountLogin, CLAUDE_CLI_DETECTED_DETAIL, InstallPreview, PI_CLI_DETECTED_DETAIL, detect_clis,
-    find_standalone_claude_cli, find_standalone_pi_cli, install_preview, probe_account_hint,
-    resolve_binary, spawn_account_login, spawn_install_cli, spawn_update_cli, update_shell_command,
+    find_standalone_claude_cli, find_standalone_pi_cli, install_preview, install_unavailable,
+    probe_account_hint, resolve_binary, spawn_account_login, spawn_install_cli, spawn_update_cli,
+    update_shell_command,
 };
 pub use credentials::{API_KEY_ACCOUNT_LABEL, ApiKey, CredentialStore};
 pub use error::AgentError;

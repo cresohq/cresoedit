@@ -6,7 +6,11 @@ CresoEdit is a native code editor for macOS (Apple Silicon, macOS 13 or later) a
 
 - **macOS:** `brew install --cask cresohq/tap/cresoedit`, or download the ZIP from the latest GitHub release and move `CresoEdit.app` to Applications.
 - **Linux:** download the AppImage, the `.deb`, or the `.tar.gz` from the latest GitHub release. The packages need glibc 2.39 or later and a Vulkan or OpenGL ES driver.
-- Optional tools: `git` for the Git panel, `gh` (GitHub CLI) for pull requests and Creso Pilot, `ffmpeg` for video playback, and the agent CLIs you want to use.
+- **Windows (x64, preview):** releases do not carry a Windows package yet. A local build (see `docs/releasing.md` in the repository) comes in two forms, and neither needs admin rights or a Visual C++ runtime. Neither is signed, so Windows SmartScreen may ask before the first start.
+  - **Setup** (`cresoedit-X.Y.Z-windows-x86_64-setup.exe`) installs for your Windows user into `%LOCALAPPDATA%\Programs\CresoEdit`, adds a Start menu entry, and lists CresoEdit under **Installed apps** in Windows Settings. It asks two questions, and both default to no: whether to add **Open with CresoEdit** to the Explorer menu of files and folders, and whether to add `cresoedit` to your `PATH` for terminals. Without questions: `cresoedit-…-setup.exe --quiet`, with `--explorer` or `--path` to turn them on (see `--help`).
+    Setup uses the Windows registry for your user account only. It still uses Windows PowerShell for Start menu shortcuts and to notify Explorer of environment changes.
+  - **Portable ZIP** (`cresoedit-X.Y.Z-windows-x86_64.zip`): a folder to unpack anywhere. Start `CresoEdit\cresoedit.exe`. To use `cresoedit` in a terminal, add the `CresoEdit\bin` folder to your `PATH` yourself. The ZIP changes nothing outside its folder.
+- Optional tools: `git` for the Git panel, `gh` (GitHub CLI) for pull requests and Creso Pilot, `ffmpeg` for video playback (on Windows, `ffmpeg.exe` and `ffprobe.exe` on `PATH`), and the agent CLIs you want to use.
 
 ## First start
 
@@ -14,7 +18,7 @@ The first-run setup asks for your default coding agent (and installs missing age
 
 ## Opening projects and files
 
-- **Open a folder** with `⌘⇧O` (Open Project Folder) or from a terminal with `cresoedit .` or `cresoedit <file or folder>`. On macOS, install the command once with **CresoEdit → Install "cresoedit" Command…** or **Settings → Application → Terminal Command**. `cresoedit --help` lists the options and `cresoedit --version` prints the version; if these bring up the app on macOS instead, install the command again once to update it.
+- **Open a folder** with `⌘⇧O` (Open Project Folder) or from a terminal with `cresoedit .` or `cresoedit <file or folder>`. On macOS, install the command once with **CresoEdit → Install "cresoedit" Command…** or **Settings → Application → Terminal Command**. `cresoedit --help` lists the options and `cresoedit --version` prints the version; if these bring up the app on macOS instead, install the command again once to update it. On Linux and Windows, a file or folder opened while CresoEdit runs (`cresoedit <path>`, the file manager, or the Explorer) opens in the running app instead of starting a second one; paths with spaces and non-ASCII characters work. On Windows, the running window may only flash in the taskbar instead of coming to the front.
 - **Open a file** with `⌘O`, from the Explorer, or with Quick Open.
 - **New window:** `⌘⇧N`. Each window shows one project. The **Projects** sidebar (`⌘⇧P`) lists recent projects.
 - **Remote folders:** **File → Connect to SSH Host…** (see the `ssh-projects` topic).
@@ -47,6 +51,8 @@ The first-run setup asks for your default coding agent (and installs missing age
 - Go to Definition with `⌘`-click or `F12`, Find References with `⇧F12`, Rename Symbol with `F2`. They work without a language server through the project symbol index; extensions can add language tools.
 - **Edit with Agent** (`⌘⇧I`) rewrites the selection (or the current line) as you describe and shows the proposal as a diff to accept or reject.
 - Autosave is on by default; see `autosave` in the `settings` topic.
+- On Windows, a save keeps the file's own permissions, its creation date, and extra data Windows attaches to it (such as the "downloaded from the internet" mark). If a save fails halfway, the previous version stays in place. On drives where Windows cannot replace files (some network shares), CresoEdit writes into the existing file instead; if the connection breaks during such a save, save again. New files, new folders, and renamed entries cannot use names Windows reserves (such as `nul`, `con`, or `com1`, also with an extension) or the characters `< > : " | ? *`.
+- On Windows, CresoEdit asks before overwriting a read-only file and preserves its read-only attribute. If another program blocks replacement, the status bar reports the file as locked and the tab keeps your changes. Try saving again after the other program releases the file. When your permissions do not allow the save (for example a folder you may not change), the status bar reports "Access is denied" instead.
 - Previews for Markdown, images, SVG, and PDF; videos play through the system `ffmpeg`. Large files (multi-megabyte logs, SQL dumps, minified bundles) open and scroll smoothly.
 
 ## Themes and look
@@ -55,11 +61,11 @@ The first-run setup asks for your default coding agent (and installs missing age
 
 ## Where CresoEdit keeps its files
 
-| What | macOS | Linux |
-|---|---|---|
-| Settings (`config.toml`) | `~/Library/Application Support/cresoedit/` | `~/.config/cresoedit/` |
-| Local History, extensions | `~/Library/Application Support/cresoedit/` | `~/.local/share/cresoedit/` |
-| Logs, window session, Pilot runs, paired devices | `~/Library/Application Support/cresoedit/` | `~/.local/state/cresoedit/` |
+| What | macOS | Linux | Windows |
+|---|---|---|---|
+| Settings (`config.toml`) | `~/Library/Application Support/cresoedit/` | `~/.config/cresoedit/` | `%APPDATA%\cresoedit\` |
+| Local History, extensions | `~/Library/Application Support/cresoedit/` | `~/.local/share/cresoedit/` | `%APPDATA%\cresoedit\` |
+| Logs, window session, Pilot runs, paired devices | `~/Library/Application Support/cresoedit/` | `~/.local/state/cresoedit/` | `%APPDATA%\cresoedit\` |
 
 Crash reports stay in the logs folder. **Help → Report a Bug…** drafts a report you review and paste into GitHub yourself.
 

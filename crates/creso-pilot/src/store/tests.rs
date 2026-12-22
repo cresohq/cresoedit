@@ -166,6 +166,8 @@ fn concurrent_settings_saves_never_fail_or_corrupt() -> Result<(), Box<dyn Error
 
     let temp = tempdir()?;
     let store = PilotStore::in_base(temp.path(), Path::new("/p"));
+    let reopened = PilotStore::in_base(temp.path(), Path::new("/p"));
+    assert!(reopened.load_settings()?.is_none());
     store.save_settings(&PilotSettings::default())?;
 
     let done = AtomicBool::new(false);
@@ -173,11 +175,11 @@ fn concurrent_settings_saves_never_fail_or_corrupt() -> Result<(), Box<dyn Error
         let reader = scope.spawn(|| -> Result<usize, StoreError> {
             let mut count = 0_usize;
             while !done.load(Ordering::Acquire) {
-                let loaded = store.load_settings()?;
+                let loaded = reopened.load_settings()?;
                 assert!(loaded.is_some());
                 count += 1;
             }
-            let loaded = store.load_settings()?;
+            let loaded = reopened.load_settings()?;
             assert!(loaded.is_some());
             count += 1;
             Ok(count)

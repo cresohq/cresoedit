@@ -155,11 +155,16 @@ fn only_extensions_place_commands() {
 fn the_menu_target_reaches_the_command() -> Result<(), Box<dyn Error>> {
     let dir = tempfile::tempdir()?;
     let seen = dir.path().join("seen.json");
+    #[cfg(windows)]
+    let bytes = super::super::tests::windows_plugin(Some((&seen, false)))?;
+    #[cfg(not(windows))]
     let script = format!(
         "#!/bin/sh\ncat > '{}'\nprintf '%s' '{{\"api_version\":1,\"payload\":{{\"type\":\"none\"}}}}'",
         seen.display()
     );
-    let package = Package::read(&archive(&manifest(), Some(("plugin", script.as_bytes())))?)?;
+    #[cfg(not(windows))]
+    let bytes = script.into_bytes();
+    let package = Package::read(&archive(&manifest(), Some(("plugin", &bytes)))?)?;
     let AddonRuntime::Extension(plugin) = package.activate(None)? else {
         return Err("missing runtime".into());
     };
@@ -290,6 +295,9 @@ fn only_extensions_use_the_new_command_keys() {
 fn the_focused_file_reaches_only_commands_that_declare_it() -> Result<(), Box<dyn Error>> {
     let dir = tempfile::tempdir()?;
     let seen = dir.path().join("seen.json");
+    #[cfg(windows)]
+    let bytes = super::super::tests::windows_plugin(Some((&seen, false)))?;
+    #[cfg(not(windows))]
     let script = format!(
         "#!/bin/sh\ncat > '{}'\nprintf '%s' '{{\"api_version\":1,\"payload\":{{\"type\":\"none\"}}}}'",
         seen.display()
@@ -298,7 +306,9 @@ fn the_focused_file_reaches_only_commands_that_declare_it() -> Result<(), Box<dy
         "label = \"Extra\"\n\nfocused_file",
         "label = \"Extra\"\nfocused_file",
     );
-    let package = Package::read(&archive(&text, Some(("plugin", script.as_bytes())))?)?;
+    #[cfg(not(windows))]
+    let bytes = script.into_bytes();
+    let package = Package::read(&archive(&text, Some(("plugin", &bytes)))?)?;
     let AddonRuntime::Extension(plugin) = package.activate(None)? else {
         return Err("missing runtime".into());
     };

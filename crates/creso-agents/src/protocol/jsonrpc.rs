@@ -347,7 +347,7 @@ impl JsonRpcProcess {
     }
 
     /// Process ID of the child while it was neither reaped nor shut down.
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub(crate) fn pid(&self) -> Option<u32> {
         self.child.lock().ok()?.as_ref().map(Child::id)
     }
@@ -476,6 +476,8 @@ fn build_command(
     env_overrides: &[(String, String)],
 ) -> Command {
     let mut cmd = Command::new(binary);
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(&mut cmd, 0x0800_0000); // CREATE_NO_WINDOW
     creso_core::child_env::sanitize(&mut cmd);
     cmd.args(args)
         .current_dir(cwd)
@@ -495,6 +497,7 @@ fn build_command(
 }
 
 /// Sends `SIGKILL` to `child` and to every process still in its process group, without waiting.
+/// On Windows it ends `child` and every process it started (`taskkill /T`).
 fn kill_process_tree(child: &mut Child) {
     #[cfg(unix)]
     {
@@ -505,6 +508,8 @@ fn kill_process_tree(child: &mut Child) {
             let _ = kill_process_group(group, Signal::KILL);
         }
     }
+    #[cfg(windows)]
+    creso_core::process_tree::end(child);
     let _ = child.kill();
 }
 
@@ -571,6 +576,9 @@ fn fail_all_pending(pending: &PendingMap, exit_code: Option<i32>) {
         }
     }
 }
+
+#[cfg(all(test, windows))]
+mod windows_tests;
 
 #[cfg(test)]
 mod tests;

@@ -74,11 +74,13 @@ pub(super) fn report(scenario: &str, deviations: &[Deviation]) -> String {
 
 /// File name of the checked-in baseline for this platform.
 ///
-/// Linux has its own: the window's own title bar is one more view, and other font metrics move
-/// what sits under the pointer of the scroll scenarios. Every other platform uses the macOS
-/// counts.
+/// Linux and Windows have their own: the window's own title bar is one more view, and other font
+/// metrics move what sits under the pointer of the scroll scenarios. Every other platform uses
+/// the macOS counts.
 const BASELINE_FILE: &str = if cfg!(target_os = "linux") {
     "perf-baseline-linux.json"
+} else if cfg!(windows) {
+    "perf-baseline-windows.json"
 } else {
     "perf-baseline.json"
 };

@@ -12,6 +12,7 @@ from pathlib import Path
 SCRIPT = Path(__file__).resolve().parent / "modern-python.sh"
 
 
+@unittest.skipIf(os.name == "nt", "windows-python.sh picks the Python on Windows")
 class ModernPythonTest(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()

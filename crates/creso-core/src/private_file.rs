@@ -28,9 +28,7 @@ pub fn write(folder: &Path, name: &str, bytes: &[u8]) -> io::Result<()> {
     let mut file = tempfile::NamedTempFile::new_in(folder)?;
     file.write_all(bytes)?;
     file.as_file().sync_all()?;
-    file.persist(folder.join(name))
-        .map_err(|error| error.error)?;
-    Ok(())
+    crate::sharing::persist(file, &folder.join(name))
 }
 
 /// Deletes the file at `path`. Succeeds when there is none.

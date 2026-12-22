@@ -215,6 +215,14 @@ fn resolves_folders_to_absolute_paths() -> TestResult {
     let dir = tempfile::tempdir()?;
     let real = dir.path().canonicalize()?;
     let resolved = resolve_dir(&LocalShell, utf8(dir.path())?)?;
+    #[cfg(windows)]
+    let resolved = {
+        // Git Bash mounts the Windows temporary directory at /tmp.
+        let output = LocalShell
+            .run(&format!("cygpath -w {}", sh_quote(&resolved)), None)?
+            .into_success()?;
+        Path::new(String::from_utf8(output.stdout)?.trim()).canonicalize()?
+    };
     assert_eq!(Path::new(&resolved), real);
     let home = resolve_dir(&LocalShell, "~")?;
     assert!(home.starts_with('/'));

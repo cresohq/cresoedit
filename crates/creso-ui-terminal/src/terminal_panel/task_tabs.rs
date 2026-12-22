@@ -104,11 +104,16 @@ impl TerminalView {
             .tabs
             .iter()
             .position(|tab| tab.task.as_ref().is_some_and(|other| other.same_task(&run)));
-        match TerminalSession::spawn_task(
+        match TerminalSession::spawn_task_in_shell(
             Some(&run.cwd),
             grid.0,
             grid.1,
             &run.launch_spec(),
+            if cfg!(windows) {
+                &self.layout.shell
+            } else {
+                ""
+            },
             self.layout.terminal.scrollback,
         ) {
             Ok(session) => {

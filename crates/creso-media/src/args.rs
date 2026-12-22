@@ -13,11 +13,17 @@ pub(crate) const AUDIO_RATE: u32 = 48_000;
 /// Channels of the decoded sound (stereo, mixed down or up by `ffmpeg`).
 pub(crate) const AUDIO_CHANNELS: u16 = 2;
 
+/// `CREATE_NO_WINDOW`: `ffmpeg` and `ffprobe` talk through pipes, so they get no console window.
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
 /// A command for `program` that finds it on the enriched search path (apps started from a
-/// launcher get a bare `PATH`).
+/// launcher get a bare `PATH`). On Windows it opens no console window.
 pub(crate) fn command(program: &str) -> Command {
     let mut command = Command::new(program);
     creso_core::search_path::apply(&mut command);
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(&mut command, CREATE_NO_WINDOW);
     command
 }
 

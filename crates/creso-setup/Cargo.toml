@@ -1,0 +1,35 @@
+[package]
+name = "creso-setup"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+rust-version.workspace = true
+description = "Per-user Windows setup for CresoEdit: install, upgrade, and uninstall (no UI toolkit)"
+build = "build.rs"
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "cresoedit-setup"
+path = "src/main.rs"
+
+[dependencies]
+semver = "1"
+serde = { workspace = true }
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+zip.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+base64 = "0.22"
+winreg = "0.56"
+
+[target.'cfg(windows)'.build-dependencies]
+embed-resource = "3.0"
+
+[dev-dependencies]
+tempfile.workspace = true

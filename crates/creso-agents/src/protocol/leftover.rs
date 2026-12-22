@@ -39,13 +39,20 @@ impl LeftoverGroups {
         }
     }
 
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub(crate) const fn len(&self) -> usize {
         self.0.len()
     }
 }
 
 /// Whether any process is still in the process group `group`.
+#[cfg_attr(
+    not(unix),
+    expect(
+        clippy::missing_const_for_fn,
+        reason = "the Unix version asks the kernel"
+    )
+)]
 pub(crate) fn group_exists(group: u32) -> bool {
     sys::group_exists(group)
 }

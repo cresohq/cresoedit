@@ -48,7 +48,7 @@ pub use symbols::{
 pub use tasks::{ProjectTask, TaskDraft, TaskError};
 pub use tree::{
     CompactSegment, DEFAULT_MAX_INDEX_ENTRIES, ExplorerEntry, ExplorerListing, ExplorerRows,
-    ExplorerTree, FlatTreeRow, FsSnapshot, ProjectFile, capture_entry, create_directory,
+    ExplorerTree, FlatTreeRow, FsSnapshot, LinkKind, ProjectFile, capture_entry, create_directory,
     create_file, delete_entries_with_snapshots, delete_entry, duplicate_entry, entry_exists,
     import_bytes_into_dir, import_entry_into_dir, move_entry_exact, move_entry_into_dir,
     read_explorer_directory, relative_display_path, rename_entry, restore_snapshot,

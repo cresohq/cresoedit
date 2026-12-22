@@ -38,7 +38,7 @@ fn commit_message_history_merges_legacy_path_in_order() -> Result<(), Box<dyn Er
     let repo = temp.path().join("repo");
     fs::create_dir(&repo)?;
     let repo = repo.canonicalize()?;
-    let legacy_path = repo.join("..").join("repo");
+    let legacy_path = temp.path().join("repo").join("..").join("repo");
     store.commit_messages.insert(
         repo.clone(),
         ["Existing message", "Repeated message"]

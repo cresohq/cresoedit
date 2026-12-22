@@ -72,6 +72,22 @@ fn finding_in_the_terminal_scrollback(cx: &mut TestAppContext) {
     });
 
     // Enough output to push the first match far up into the scrollback.
+    #[cfg(windows)]
+    {
+        // A short prompt keeps the command on one row: a wrapped row splits the words it finds.
+        cx.simulate_input(harness.window, "prompt $G\r");
+        wait_for(&harness, cx, "the short prompt", |terminal| {
+            terminal
+                .visible_text()
+                .lines()
+                .any(|line| line.trim() == ">")
+        });
+        cx.simulate_input(
+            harness.window,
+            "echo needle top&(for /L %i in (1,1,300) do @echo %i)&echo NEEDLE bottom\r",
+        );
+    }
+    #[cfg(not(windows))]
     cx.simulate_input(
         harness.window,
         "printf 'needle top\\n'; seq 1 300; printf 'NEEDLE bottom\\n'\n",

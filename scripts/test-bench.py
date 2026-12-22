@@ -2,12 +2,15 @@
 
 import contextlib
 import io
+import shutil
 import subprocess
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 
+# By full path: Windows looks in System32 before PATH and would start WSL's bash.exe there.
+BASH = shutil.which("bash") or "bash"
 SCRIPT = Path(__file__).with_name("bench.sh").read_text()
 
 
@@ -19,7 +22,7 @@ class BenchTests(unittest.TestCase):
             try:
                 for failure in ("exit 1", "kill -TERM $$"):
                     result = subprocess.run(
-                        ["bash", "-ec", helpers + traps + """
+                        [BASH, "-ec", helpers + traps + """
 sleep 30 &
 bench_pid=$!
 echo "$bench_pid"
@@ -34,7 +37,7 @@ echo "$bench_pid"
     def test_conflict_requires_an_exact_executable_match(self):
         helpers = SCRIPT[SCRIPT.index('bench_pid=""'):SCRIPT.index("window_count()")]
         for command, expected in (("/tmp/bin", 1), ("other /tmp/bin", 0)):
-            result = subprocess.run(["bash", "-ec", helpers + """
+            result = subprocess.run([BASH, "-ec", helpers + """
 BIN_PATH=/tmp/bin
 ps() { echo "$command"; }
 check_session

@@ -29,6 +29,7 @@ fn only_linux_shows_results_as_toasts() {
     let failed = UpdatePhase::Failed(String::from("offline"));
     for phase in [
         &UpdatePhase::UpToDate,
+        &UpdatePhase::Unavailable,
         &failed,
         &UpdatePhase::RestartRequired,
         &UpdatePhase::InstallerReady,
@@ -148,5 +149,16 @@ fn a_distribution_package_is_sent_to_its_package_manager() -> Result<(), &'stati
         "{:?}",
         model.actions
     );
+    Ok(())
+}
+
+#[test]
+fn a_build_without_updates_answers_a_manual_check_without_an_error()
+-> Result<(), Box<dyn std::error::Error>> {
+    let model =
+        toast_model(&UpdatePhase::Unavailable, &facts(Offer::ReleasePage)).ok_or("no toast")?;
+    assert_eq!(model.title, "Updates not available yet");
+    assert!(!model.title.contains("failed"));
+    assert_eq!(labels(&model), ["OK", "Open Release Page"]);
     Ok(())
 }

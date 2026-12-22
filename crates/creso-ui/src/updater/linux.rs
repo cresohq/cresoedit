@@ -1,4 +1,6 @@
-//! Linux backend of the updater: the latest GitHub release, through `creso-update`.
+//! Release backend of the updater on Linux and Windows: the latest GitHub release, through
+//! `creso-update`. Windows only uses it once a release key is pinned
+//! ([`creso_update::windows_updates_enabled`]).
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -32,6 +34,8 @@ pub(super) enum Offer {
     Deb,
     /// A distribution package (AUR): tell the user to update with the package manager.
     PackageManager,
+    /// Windows: download and verify the signed setup program; it installs on restart.
+    Setup,
     /// Only point to the release page.
     ReleasePage,
 }
@@ -46,6 +50,7 @@ impl Found {
             (_, Some(PackageKind::System)) => Offer::PackageManager,
             (true, Some(PackageKind::Deb)) => Offer::Deb,
             (true, Some(PackageKind::AppImage | PackageKind::Tarball)) => Offer::Replace,
+            (true, Some(PackageKind::WindowsSetup)) => Offer::Setup,
             _ => Offer::ReleasePage,
         }
     }
@@ -103,11 +108,39 @@ pub(super) fn install(found: Option<&Found>) -> Result<Installed, UpdateError> {
     let (update, installation) = found
         .and_then(|found| Some((&found.update, found.installation.as_ref()?)))
         .ok_or(creso_update::UpdateError::NoPackage)?;
+    // The setup program goes to CresoEdit's own folder: it is run from there, not by the user.
+    let downloads = if installation.kind == PackageKind::WindowsSetup {
+        staging_dir()
+    } else {
+        creso_core::downloads_dir()
+    };
     Ok(creso_update::apply_update(
         update,
         installation,
-        &creso_core::downloads_dir(),
+        &downloads,
     )?)
+}
+
+/// Where Windows keeps the verified setup program until the restart: the local (not roaming)
+/// app data, `%LOCALAPPDATA%\cresoedit\updates`, so a 70 MB program never roams.
+pub(super) fn staging_dir() -> PathBuf {
+    creso_core::paths::cache_base().map_or_else(
+        || creso_core::app_state_dir().join("updates"),
+        |local| local.join("cresoedit").join("updates"),
+    )
+}
+
+/// The file the setup program reports its outcome to.
+pub(super) fn setup_result_path() -> PathBuf {
+    creso_core::app_state_dir().join(creso_update::SETUP_RESULT_FILE)
+}
+
+/// Windows: the outcome of the update the setup program installed while CresoEdit was closed,
+/// and removes the setup programs earlier updates left. Background only.
+pub(super) fn take_setup_outcome() -> Option<creso_update::SetupResult> {
+    let result = creso_update::take_setup_result(&setup_result_path());
+    creso_update::clean_staged(&staging_dir());
+    result
 }
 
 /// The command that installs a downloaded `.deb`, with the path quoted for a shell.
@@ -128,6 +161,7 @@ mod tests {
                 size: 1,
             },
             checksum_url: String::from("https://example.com/package.sha256"),
+            signature_url: None,
         });
         Found {
             update: Arc::new(AvailableUpdate {
@@ -153,6 +187,14 @@ mod tests {
             Offer::Replace
         );
         assert_eq!(found(Some(PackageKind::Deb), true).offer(), Offer::Deb);
+        assert_eq!(
+            found(Some(PackageKind::WindowsSetup), true).offer(),
+            Offer::Setup
+        );
+        assert_eq!(
+            found(Some(PackageKind::WindowsSetup), false).offer(),
+            Offer::ReleasePage
+        );
         // No package for this installation, or no packaged installation: the release page.
         assert_eq!(
             found(Some(PackageKind::Deb), false).offer(),

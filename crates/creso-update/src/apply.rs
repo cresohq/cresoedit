@@ -1,8 +1,11 @@
 //! Downloads the package of an update and puts it in place.
 
 use std::ffi::OsString;
-use std::fs::{self, Permissions};
+use std::fs;
+#[cfg(unix)]
+use std::fs::Permissions;
 use std::io;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -10,13 +13,10 @@ use std::process::Command;
 use tracing::{info, warn};
 
 use crate::UpdateError;
-use crate::checksum::digest_for;
-use crate::download;
 use crate::install::{Installation, PackageKind};
-use crate::release::{AvailableUpdate, Package};
+use crate::release::AvailableUpdate;
+use crate::verify::fetch_verified;
 
-/// Upper bound for a checksum file.
-const MAX_CHECKSUM_BYTES: u64 = 4 * 1024;
 /// Top folder of the `.tar.gz` package, and the path of the binary's folder below it.
 const ARCHIVE_ROOT: &str = "cresoedit";
 const PAYLOAD_IN_PREFIX: &str = "lib/cresoedit";
@@ -35,6 +35,12 @@ pub enum Installed {
         /// The downloaded `.deb` file.
         package: PathBuf,
     },
+    /// Windows: the setup program was downloaded and its checksum and signature verified. It
+    /// installs the update once CresoEdit exits (see [`crate::start_setup`]).
+    Staged {
+        /// The verified setup program.
+        setup: PathBuf,
+    },
 }
 
 /// Downloads the package of `update`, verifies its checksum and installs it over `installation`.
@@ -44,6 +50,8 @@ pub enum Installed {
 ///   and icons beside it are refreshed. Other files in the same prefix are not touched.
 /// - `.deb`: the package is saved to `downloads` for the system's installer.
 /// - A distribution package: nothing is done; its package manager updates it.
+/// - The Windows setup program: it is saved to `downloads` once its checksum and its signature
+///   by the pinned release key match. Nothing is installed yet.
 ///
 /// Nothing of the installation changes unless the download matches its checksum.
 ///
@@ -56,6 +64,10 @@ pub fn apply_update(
     downloads: &Path,
 ) -> Result<Installed, UpdateError> {
     let package = update.package.as_ref().ok_or(UpdateError::NoPackage)?;
+    // Each system has its own package kinds; anything else is a mistake in the detection.
+    if cfg!(windows) != (installation.kind == PackageKind::WindowsSetup) {
+        return Err(UpdateError::NoPackage);
+    }
     match installation.kind {
         PackageKind::AppImage => {
             let image = &installation.target;
@@ -90,21 +102,49 @@ pub fn apply_update(
             fetch_verified(package, &file)?;
             Ok(Installed::Downloaded { package: file })
         }
+        PackageKind::WindowsSetup => {
+            // However the package was put together, this kind is never installed unsigned.
+            if package.signature_url.is_none() {
+                return Err(UpdateError::Signature(String::from(
+                    "the release has no signature for it",
+                )));
+            }
+            let setup = stage_setup(downloads, &package.asset.name, |partial| {
+                fetch_verified(package, partial)
+            })?;
+            info!(version = %update.version, "Downloaded and verified the setup program");
+            Ok(Installed::Staged { setup })
+        }
     }
 }
 
-/// Downloads `package` to `dest`. `dest` only stays when it matches the release's checksum.
-fn fetch_verified(package: &Package, dest: &Path) -> Result<(), UpdateError> {
-    let agent = download::agent();
-    let checksums = download::fetch_text(&agent, &package.checksum_url, MAX_CHECKSUM_BYTES)?;
-    let expected = digest_for(&checksums, &package.asset.name)
-        .ok_or_else(|| UpdateError::Release(format!("no checksum for {}", package.asset.name)))?;
-    let actual = download::download(&agent, &package.asset, dest)?;
-    if actual != expected {
-        let _ = fs::remove_file(dest);
-        return Err(UpdateError::ChecksumMismatch);
+/// Downloads the setup program named `name` into `dir` with `fetch` under a `.part` name and
+/// gives it its real name only once `fetch` has verified it, so nothing unverified ever carries
+/// the name of a program.
+pub(crate) fn stage_setup(
+    dir: &Path,
+    name: &str,
+    fetch: impl FnOnce(&Path) -> Result<(), UpdateError>,
+) -> Result<PathBuf, UpdateError> {
+    fs::create_dir_all(dir)?;
+    let partial = dir.join(format!("{name}.part"));
+    let setup = dir.join(name);
+    if let Err(err) = fetch(&partial) {
+        let _ = fs::remove_file(&partial);
+        return Err(err);
     }
-    Ok(())
+    // A setup program an earlier attempt left there is replaced.
+    match fs::remove_file(&setup) {
+        Err(err) if err.kind() != io::ErrorKind::NotFound => {
+            let _ = fs::remove_file(&partial);
+            return Err(err.into());
+        }
+        _ => {}
+    }
+    creso_core::sharing::rename(&partial, &setup).inspect_err(|_| {
+        let _ = fs::remove_file(&partial);
+    })?;
+    Ok(setup)
 }
 
 /// A hidden path next to `path`: `.NAME<suffix>` in the same folder, so a rename stays on one
@@ -139,6 +179,12 @@ fn reset_dir(dir: &Path) -> io::Result<()> {
 
 /// Makes the verified download `partial` the `AppImage` at `image`. The running app keeps the
 /// old file open until it exits.
+#[cfg(windows)]
+const fn install_appimage(_: &Path, _: &Path) -> Result<(), UpdateError> {
+    Err(UpdateError::NoPackage)
+}
+
+#[cfg(unix)]
 fn install_appimage(partial: &Path, image: &Path) -> Result<(), UpdateError> {
     fs::set_permissions(partial, Permissions::from_mode(0o755))?;
     fs::rename(partial, image).map_err(|err| {

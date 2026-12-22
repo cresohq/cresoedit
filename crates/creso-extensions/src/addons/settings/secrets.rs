@@ -20,7 +20,7 @@ impl SecretStore {
     /// The credential folder in CresoEdit's configuration directory, or `None` when the platform
     /// has none.
     pub fn for_user() -> Option<Self> {
-        dirs::config_dir().map(|config| Self::new(&config.join("cresoedit")))
+        creso_core::paths::config_base().map(|config| Self::new(&config.join("cresoedit")))
     }
 
     /// The credential folder inside `config`.

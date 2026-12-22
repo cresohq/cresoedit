@@ -79,7 +79,7 @@ fn fetch_with_stall_timeout(
         .tempfile_in(dir)?;
     copy_verified(response.body_mut().as_reader(), tmp.as_file_mut(), expected)?;
     tmp.as_file().sync_all()?;
-    tmp.persist(dest).map_err(|err| err.error)?;
+    creso_core::sharing::persist(tmp, dest)?;
     Ok(())
 }
 

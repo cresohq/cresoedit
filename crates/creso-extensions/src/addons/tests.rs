@@ -1,4 +1,5 @@
 use std::io::{Cursor, Write as _};
+use std::path::{Path, PathBuf};
 
 use tempfile::tempdir;
 use zip::ZipWriter;
@@ -7,7 +8,7 @@ use zip::write::SimpleFileOptions;
 use super::package::{Package, parse_manifest};
 use super::{
     AddonError, AddonKind, AddonRuntime, AddonStore, BUNDLED_COLOR_PICKER, COLOR_PICKER,
-    InstalledAddon,
+    InstalledAddon, bundled_addons_dir,
 };
 
 /// Recreate the first native release for migrations from same-version prototypes.
@@ -81,8 +82,12 @@ fn bundled_addon_can_be_disabled_removed_and_reinstalled() -> Result<(), AddonEr
 #[test]
 fn installed_executables_survive_a_temp_cleanup() -> Result<(), Box<dyn std::error::Error>> {
     let dir = tempdir()?;
+    #[cfg(windows)]
+    let provider = windows_plugin(None)?;
+    #[cfg(not(windows))]
+    let provider = PROVIDER.to_vec();
     let bundled = dir.path().join("color-picker.zip");
-    std::fs::write(&bundled, archive(&manifest(), Some(("plugin", PROVIDER)))?)?;
+    std::fs::write(&bundled, archive(&manifest(), Some(("plugin", &provider)))?)?;
     let store = AddonStore {
         directory: dir.path().join("addons"),
         bundled_color: Some(bundled),
@@ -413,6 +418,81 @@ fn platforms_are_an_os_and_an_architecture() {
     }
     let current = format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH);
     assert!(super::valid_platform(&current), "{current}");
+}
+
+/// A real Windows executable for tests that exercise the native plugin protocol.
+/// The capture path is compiled into the fixture, never passed through a shell.
+#[cfg(windows)]
+pub(super) fn windows_plugin(log: Option<(&std::path::Path, bool)>) -> std::io::Result<Vec<u8>> {
+    let dir = tempdir()?;
+    let src = dir.path().join("fixture.rs");
+    let exe = dir.path().join("fixture.exe");
+    std::fs::write(
+        &src,
+        r##"
+use std::io::{self, Write};
+fn main() -> io::Result<()> {
+    if let Some(path) = option_env!("CAPTURE") {
+        let append = option_env!("APPEND").is_some();
+        let mut file = std::fs::OpenOptions::new().create(true).write(true)
+            .append(append).truncate(!append).open(path)?;
+        io::copy(&mut io::stdin(), &mut file)?;
+        writeln!(file)?;
+        io::stdout().write_all(br#"{"api_version":1,"payload":{"type":"none"}}"#)?;
+    }
+    Ok(())
+}
+"##,
+    )?;
+    let mut compiler = std::process::Command::new("rustc");
+    compiler.env_remove("CAPTURE").env_remove("APPEND");
+    if let Some((path, append)) = log {
+        compiler.env("CAPTURE", path);
+        if append {
+            compiler.env("APPEND", "1");
+        }
+    }
+    let status = compiler.arg(&src).arg("-o").arg(&exe).status()?;
+    if !status.success() {
+        return Err(std::io::Error::other(
+            "could not compile Windows plugin fixture",
+        ));
+    }
+    std::fs::read(exe)
+}
+
+#[test]
+fn bundled_add_ons_are_found_next_to_the_installed_app() {
+    if cfg!(windows) {
+        let expected = Some(PathBuf::from(
+            r"C:\Users\Jörg Müller\Apps\CresoEdit 3\addons",
+        ));
+        for exe in [
+            r"C:\Users\Jörg Müller\Apps\CresoEdit 3\cresoedit.exe",
+            // The console copy, started from a terminal with `bin` on PATH.
+            r"C:\Users\Jörg Müller\Apps\CresoEdit 3\bin\cresoedit.exe",
+            r"C:\Users\Jörg Müller\Apps\CresoEdit 3\BIN\cresoedit.exe",
+        ] {
+            assert_eq!(bundled_addons_dir(Path::new(exe)), expected, "{exe}");
+        }
+    } else {
+        let exe = Path::new("/Applications/CresoEdit.app/Contents/MacOS/cresoedit");
+        assert_eq!(
+            bundled_addons_dir(exe),
+            Some(PathBuf::from(
+                "/Applications/CresoEdit.app/Contents/Resources/addons"
+            ))
+        );
+    }
+}
+
+#[test]
+fn the_windows_package_puts_the_color_picker_where_the_app_looks() {
+    let script = include_str!("../../../../scripts/package-windows.sh");
+    assert!(script.contains(&format!("COLOR_PICKER_ID=\"{COLOR_PICKER}\"")));
+    assert!(script.contains(r#""${APP_DIR}/addons/${COLOR_PICKER_ID}.zip""#));
+    // The app itself sits next to the add-ons folder, where `bundled_addons_dir` looks.
+    assert!(script.contains(r#""${CONSOLE_BINARY}" "${APP_DIR}/${BIN_NAME}.exe""#));
 }
 
 #[test]

@@ -101,6 +101,7 @@ mod tests {
         assert!(task.contains("zsh|bash) exec \"$s\" -l -i -c \"$1\""));
     }
 
+    #[cfg(unix)]
     #[test]
     fn task_scripts_run_in_a_posix_shell() -> Result<(), Box<dyn std::error::Error>> {
         let dir = std::env::temp_dir();

@@ -279,8 +279,7 @@ fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let mut temp = tempfile::NamedTempFile::new_in(parent)?;
     temp.write_all(bytes)?;
     temp.as_file().sync_all()?;
-    temp.persist(path).map_err(|err| err.error)?;
-    Ok(())
+    creso_core::sharing::persist(temp, path)
 }
 
 #[cfg(test)]

@@ -608,6 +608,7 @@ impl CresoWorkspace {
                     Switch::new("settings-pilot-notifications")
                         .small()
                         .checked(settings.notifications)
+                        .disabled(!creso_pilot::DESKTOP_NOTIFICATIONS)
                         .tooltip("Desktop notifications for the Pilot")
                         .on_change(move |on: &bool, _, cx| {
                             let on = *on;

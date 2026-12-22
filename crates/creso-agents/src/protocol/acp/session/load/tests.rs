@@ -1,10 +1,14 @@
+#[cfg(unix)]
 use std::path::Path;
+#[cfg(unix)]
 use std::sync::mpsc;
 
+#[cfg(unix)]
 use serde_json::json;
 
 use super::*;
 
+#[cfg(unix)]
 fn update(params: Value) -> SessionInput {
     SessionInput::Rpc(IncomingRpc::Notification {
         method: String::from("session/update"),
@@ -17,6 +21,7 @@ fn stderr(line: &str) -> SessionInput {
 }
 
 /// An idle process the load context can answer requests to.
+#[cfg(unix)]
 fn idle_rpc(dir: &Path) -> Result<JsonRpcProcess, Box<dyn std::error::Error>> {
     let (rpc, _incoming) =
         JsonRpcProcess::spawn(Path::new("/bin/sh"), &["-c", "cat >/dev/null"], dir, &[])?;

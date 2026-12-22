@@ -21,7 +21,7 @@ This page lists every setting with its key in `config.toml` and its default. Def
 | Key | Default | Meaning |
 |---|---|---|
 | `schema_version` | `1` | Format version of the file. Do not change it. |
-| `onboarding_completed` | `false` | Whether the first-run setup was finished or skipped. **Help → Run Setup Again** shows it again. |
+| `onboarding_completed` | `false` | Whether the first-run setup was finished or skipped. **Skip** takes you straight to the editor, including on Windows with the Microsoft Basic Display Adapter. **Help → Run Setup Again** shows it again. |
 
 ## Editor
 
@@ -145,7 +145,7 @@ The section also shows the space used and has **Clear for this project** and **C
 | Key | Default | Meaning |
 |---|---|---|
 | `keymap_preset` | `"default"` | **Keymap preset**: `"default"` or `"emacs"` (adds Emacs keys like `C-f`, `M-f`, `C-x C-s`, `M-x`). Your own changes apply on top of either. |
-| `shortcut_style` | `"linux"` | Linux only, **Shortcut style**: `"linux"` (shortcuts on Ctrl) or `"macos"` (the macOS layout with Super in place of Cmd). macOS ignores it. |
+| `shortcut_style` | `"linux"` | Linux only, **Shortcut style**: `"linux"` (shortcuts on Ctrl) or `"macos"` (the macOS layout with Super in place of Cmd). macOS and Windows ignore it. |
 | `capture_desktop_shortcuts` | `false` | Linux only, with the macOS style on Wayland: **Capture desktop shortcuts** asks the compositor to send its own Super shortcuts to a focused CresoEdit window. |
 | `keybindings` | none | Your changed shortcuts: action id → key, for example `keybindings = { quick_open = "cmd-k", zoom_in = "" }`. `""` unbinds the action; actions without an entry keep their default. `cmd` stands for the main modifier (Ctrl or Super on Linux). |
 | `extra_keybindings` | none | Further keys of actions with more than one, for example `extra_keybindings = { quick_open = ["cmd-p"] }`. |
@@ -190,7 +190,7 @@ These are set in the Git panel's **More Actions** (`···`) menu.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `terminal_shell` | `""` | **Shell**: absolute path of the shell new terminals start. Empty uses the system default shell. |
+| `terminal_shell` | `""` | **Shell**: absolute path of the shell new terminals start. Windows tasks also use this shell. Empty uses the system default shell. |
 | `terminal.font_size` | `12.5` | **Terminal font size** in pixels, before the window zoom (up to 23). |
 | `terminal.scrollback` | `5000` | **Scrollback**: history lines per terminal (up to 50000). |
 | `terminal_height` | `260.0` | Height of the terminal panel in pixels, 120–600. Drag the panel edge to change it. Kept per window. |

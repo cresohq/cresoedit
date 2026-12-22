@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use tempfile::{Builder, NamedTempFile};
 
 use super::{
-    MAX_DUPLICATE_ATTEMPTS, copy_dir_contents, create_symlink, duplicate_path, entry_exists,
+    MAX_DUPLICATE_ATTEMPTS, copy_dir_contents, copy_symlink, duplicate_path, entry_exists,
     is_normal_final_component, parent_dir_or_cwd, validate_entry_name,
 };
 use crate::ProjectError;
@@ -96,12 +96,11 @@ fn resolve_import_source(source: &Path) -> Result<PathBuf, ProjectError> {
 }
 
 fn import_symlink(source: &Path, target_dir: &Path, name: &str) -> Result<PathBuf, ProjectError> {
-    let link_target = fs::read_link(source)?;
     for path in import_candidates(target_dir, name, false) {
         if entry_exists(&path) {
             continue;
         }
-        match create_symlink(&link_target, &path) {
+        match copy_symlink(source, &path) {
             Ok(()) => return Ok(path),
             Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {}
             Err(err) => return Err(err.into()),

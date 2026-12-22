@@ -20,7 +20,7 @@ def git(*args):
 
 
 PROTOCOLS = tuple(f"{SDK}/src/{name}.rs" for name in ("extension", "session", "protocol"))
-VERSION_CONST = re.compile(rb"^pub const VERSION: u32 = (\d+);$", re.MULTILINE)
+VERSION_CONST = re.compile(rb"^pub const VERSION: u32 = (\d+);\r?$", re.MULTILINE)
 
 
 def protocol_version(source, path):

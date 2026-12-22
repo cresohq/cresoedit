@@ -20,6 +20,10 @@ pub fn file_uri_path(uri: &str) -> Option<PathBuf> {
         path
     };
     let decoded = percent_decode(path)?;
+    #[cfg(windows)]
+    if let [b'/', b'a'..=b'z' | b'A'..=b'Z', b':', b'/', ..] = decoded.as_bytes() {
+        return decoded.strip_prefix('/').map(PathBuf::from);
+    }
     (decoded.len() > 1).then(|| PathBuf::from(decoded))
 }
 
@@ -77,6 +81,15 @@ mod tests {
         ] {
             assert_eq!(file_uri_path(uri), Some(PathBuf::from(path)), "{uri}");
         }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn drive_urls_open_as_absolute_paths() {
+        assert_eq!(
+            file_uri_path("file:///C:/My%20project/%C3%A4.md"),
+            Some(PathBuf::from("C:/My project/ä.md"))
+        );
     }
 
     #[test]

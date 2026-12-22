@@ -1,11 +1,11 @@
 //! Opens the files and folders a launch asks for.
 //!
-//! On Linux, `cresoedit <files and folders>` and the desktop entry (`Exec=cresoedit %F`) start a
-//! process per call. The first one becomes the app. Every later one hands its paths to the first
+//! On Linux and Windows, `cresoedit <files and folders>`, the desktop entry
+//! (`Exec=cresoedit %F`) and the Explorer start a process per call. The first one becomes the app. Every later one hands its paths to the first
 //! and exits, so a file opened from the file manager shows up in the running window.
 //!
 //! macOS starts the app once by itself and hands it URLs: `file://` URLs from Finder, the Dock,
-//! and `open`, and the URL of the `cresoedit` command (see [`creso_core::launch::shell_command`]).
+//! and `open`, and the URL of the `cresoedit` command (see `creso_core::launch::shell_command`).
 //! Both go through the same plan.
 
 pub(crate) mod new_files;
@@ -30,7 +30,8 @@ use crate::workspace::CresoWorkspace;
 pub(crate) struct Launch {
     request: LaunchRequest,
     listener: Option<InstanceListener>,
-    /// Requests that arrive later: from the socket (Linux) or from the system (macOS).
+    /// Requests that arrive later: from the socket (Linux), the pipe (Windows), or from the
+    /// system (macOS).
     later: (Sender<LaunchRequest>, Receiver<LaunchRequest>),
 }
 
@@ -43,10 +44,11 @@ impl Default for Launch {
 /// Reads the command line and makes this process the running instance. `None` when another
 /// instance took the request over: this process should exit.
 pub(crate) fn claim_instance() -> Option<Launch> {
-    if !cfg!(target_os = "linux") {
+    if !cfg!(any(target_os = "linux", windows)) {
         return Some(Launch::default());
     }
-    let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/"));
+    let cwd =
+        std::env::current_dir().unwrap_or_else(|_| PathBuf::from(std::path::MAIN_SEPARATOR_STR));
     let mut request = LaunchRequest::from_args(std::env::args_os().skip(1), &cwd);
     // The launcher's tokens let the running instance bring its window to the front.
     request.activation = LaunchActivation::from_env(|name| std::env::var_os(name));
@@ -58,14 +60,14 @@ pub(crate) fn claim_instance() -> Option<Launch> {
         Ok(Claim::Primary(listener)) => Some(Launch::new(request, Some(listener))),
         Err(err) => {
             // Still start: the user asked for an editor. Later launches open their own app.
-            warn!(%err, "Starting without the single-instance socket");
+            warn!(%err, "Starting without the single-instance socket or pipe");
             Some(Launch::new(request, None))
         }
     }
 }
 
-/// The folder of the instance lock and socket. A development build has its own, so it starts
-/// next to an installed CresoEdit instead of handing its launch over to it.
+/// The folder of the instance lock and socket (pipe name on Windows). A development build has
+/// its own, so it starts next to an installed CresoEdit instead of handing its launch over to it.
 fn instance_dir() -> PathBuf {
     let dir = creso_core::runtime_dir();
     if cfg!(debug_assertions) {
@@ -77,10 +79,18 @@ fn instance_dir() -> PathBuf {
 
 impl Launch {
     fn new(request: LaunchRequest, listener: Option<InstanceListener>) -> Self {
+        let later = async_channel::unbounded();
+        // Windows serves the pipe at once and queues launches until `start`: a launch waits only
+        // a few seconds for its answer, and a cold start with a restored session takes longer.
+        #[cfg(windows)]
+        let listener = listener.and_then(|listener| {
+            serve_now(listener, later.0.clone());
+            None
+        });
         Self {
             request,
             listener,
-            later: async_channel::unbounded(),
+            later,
         }
     }
 
@@ -112,7 +122,7 @@ impl Launch {
         {
             warn!(?err, "Cannot listen for later launches");
         }
-        // Ends at once when nothing holds a sender: no socket and no URL handler.
+        // Ends at once when nothing holds a sender: no socket or pipe and no URL handler.
         cx.spawn(async move |cx| {
             if !request.paths.is_empty() {
                 open_request(request, cx).await;
@@ -122,6 +132,16 @@ impl Launch {
             }
         })
         .detach();
+    }
+}
+
+/// Hands every later launch to `sender`, from now on.
+#[cfg(windows)]
+fn serve_now(listener: InstanceListener, sender: Sender<LaunchRequest>) {
+    if let Err(err) = listener.serve(move |request| {
+        let _ = sender.send_blocking(request);
+    }) {
+        warn!(?err, "Cannot listen for later launches");
     }
 }
 

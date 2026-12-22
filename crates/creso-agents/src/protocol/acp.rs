@@ -2,6 +2,7 @@
 //!
 //! Drives agent CLIs through their ACP entry points.
 
+mod announced_tools;
 mod background;
 mod commands;
 mod mapping;

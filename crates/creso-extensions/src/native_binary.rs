@@ -59,7 +59,7 @@ fn default_directory() -> io::Result<PathBuf> {
     if let Some(directory) = DIRECTORY_OVERRIDE.get() {
         return Ok(directory.clone());
     }
-    Ok(dirs::cache_dir()
+    Ok(creso_core::paths::cache_base()
         .ok_or_else(|| {
             io::Error::new(
                 io::ErrorKind::NotFound,
@@ -308,17 +308,14 @@ fn needs_repair(error: &io::Error, program: &Path) -> bool {
     let Ok(metadata) = fs::metadata(program) else {
         return true;
     };
-    if !metadata.is_file() {
-        return true;
-    }
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt as _;
-        metadata.permissions().mode() & 0o100 == 0
+        !metadata.is_file() || metadata.permissions().mode() & 0o100 == 0
     }
     #[cfg(not(unix))]
     {
-        false
+        !metadata.is_file()
     }
 }
 
@@ -343,7 +340,9 @@ fn prepare_directory(directory: &Path) -> io::Result<()> {
     if let Some(parent) = directory.parent() {
         fs::create_dir_all(parent)?;
     }
-    let mut builder = fs::DirBuilder::new();
+    let builder = fs::DirBuilder::new();
+    #[cfg(unix)]
+    let mut builder = builder;
     #[cfg(unix)]
     {
         use std::os::unix::fs::DirBuilderExt as _;
@@ -416,7 +415,7 @@ fn extract(directory: &Path, bytes: &[u8]) -> io::Result<Extracted> {
 /// Writes `bytes` next to `target` and renames the copy over it, so `target` keeps its path.
 fn replace(directory: &Path, target: &Path, bytes: &[u8]) -> io::Result<Option<File>> {
     let (path, lock) = write_executable(directory, REPAIR_PREFIX, bytes)?;
-    if let Err(error) = fs::rename(&path, target) {
+    if let Err(error) = creso_core::sharing::rename(&path, target) {
         let _ = fs::remove_file(&path);
         return Err(error);
     }

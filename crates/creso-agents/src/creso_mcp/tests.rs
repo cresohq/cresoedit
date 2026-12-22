@@ -1,6 +1,7 @@
 use std::error::Error;
 use std::fs;
 use std::path::{Path, PathBuf};
+#[cfg(unix)]
 use std::sync::Arc;
 
 use serde_json::{Value, json};
@@ -13,7 +14,9 @@ use super::model::{
     resolve_repo_identity, same_repository, truncate_utf8,
 };
 use super::protocol::{ToolCallOutcome, handle_jsonrpc_line};
-use super::transport::{McpSocketServer, TokenCheck, TokenStore, call_socket};
+#[cfg(unix)]
+use super::transport::{McpSocketServer, call_socket};
+use super::transport::{TokenCheck, TokenStore};
 use super::{
     CRESOEDIT_MCP_SERVER_KEY, INACTIVE_AGENT_MAX_AGE_SECS, MAX_DIAGNOSTICS,
     MAX_EDITED_FILES_PER_AGENT, MAX_OPEN_TABS, MAX_SELECTION_BYTES, TOOL_GET_DIAGNOSTICS,

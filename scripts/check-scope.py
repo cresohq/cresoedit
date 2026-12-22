@@ -41,10 +41,10 @@ JS_PREFIX = "crates/creso-remote/"
 
 def package_dirs(metadata):
     """Maps package name to its folder relative to the workspace root."""
-    root = metadata["workspace_root"].rstrip("/") + "/"
+    root = metadata["workspace_root"].replace("\\", "/").rstrip("/") + "/"
     dirs = {}
     for package in metadata["packages"]:
-        manifest = package["manifest_path"]
+        manifest = package["manifest_path"].replace("\\", "/")
         if manifest.startswith(root):
             manifest = manifest[len(root):]
         dirs[package["name"]] = str(PurePosixPath(manifest).parent)

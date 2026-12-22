@@ -8,6 +8,7 @@ use super::QuotaProbeSpec;
 use super::cache::{ProbeOutcome, QuotaReport};
 use super::http::{normalize_reset_value, run_stdout_with_timeout};
 use crate::UsageWindow;
+#[cfg(unix)]
 use creso_core::search_path::enriched_path;
 
 const AGY_USAGE_TIMEOUT: Duration = Duration::from_secs(15);
@@ -27,13 +28,14 @@ pub(super) fn probe(spec: &QuotaProbeSpec) -> ProbeOutcome {
 
 fn run_agy_usage(spec: &QuotaProbeSpec) -> Option<String> {
     let mut cmd = Command::new(&spec.binary);
+    creso_core::child_env::hide_console(&mut cmd);
     cmd.args([
         "-p",
         "/usage",
         "--output-format",
         "json",
         "--log-file",
-        "/dev/null",
+        if cfg!(windows) { "NUL" } else { "/dev/null" },
     ]);
 
     // Suppress xdg-open/open so a signed-out agy binary never pops a browser window in the background.

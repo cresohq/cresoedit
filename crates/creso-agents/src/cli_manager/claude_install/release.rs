@@ -84,6 +84,14 @@ pub(in crate::cli_manager) fn release_asset(
             "claude-agent-acp-linux-arm64-musl.tar.gz",
             "61078c8cdcb82e9ace63b7ab7ba6910e2b5d526069ca95c0ab8615f3d93d771b",
         ),
+        ("windows", "x86_64", _) => (
+            "claude-agent-acp-windows-x64.zip",
+            "85c91056fc299783b94dbb2bf73589b8f13b5ed77320baefcf75f867ea39222b",
+        ),
+        ("windows", "aarch64", _) => (
+            "claude-agent-acp-windows-arm64.zip",
+            "8736f2bed479f92ae9531d43a0fc47308d506ba5d456034cb2c4c7bbe1ac7019",
+        ),
         _ => return None,
     };
     Some(ReleaseAsset { name, sha256 })

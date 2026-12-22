@@ -3,9 +3,9 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::io;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{Receiver, SyncSender, TryRecvError, TrySendError};
+use std::sync::mpsc::{Receiver, SyncSender, TryRecvError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use serde::Serialize;
 
@@ -46,17 +46,37 @@ pub(super) enum Step {
     Line(Vec<u8>),
 }
 
+/// Views whose refresh request is queued and not written yet, shared by the notifiers and the
+/// loop. Another request for such a view is already covered, whenever it arrives.
+#[derive(Debug, Clone, Default)]
+pub(super) struct Refreshing(Arc<Mutex<HashSet<String>>>);
+
+impl Refreshing {
+    fn views(&self) -> MutexGuard<'_, HashSet<String>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
 /// Tells the host something without a request: a view to render again, a dialog, or new
 /// results. Cheap to clone and usable from any thread.
 #[derive(Debug, Clone)]
 pub struct Notifier {
     sender: SyncSender<Input>,
     outbox: Outbox,
+    refreshing: Refreshing,
 }
 
 impl Notifier {
-    pub(super) const fn new(sender: SyncSender<Input>, outbox: Outbox) -> Self {
-        Self { sender, outbox }
+    pub(super) const fn new(
+        sender: SyncSender<Input>,
+        outbox: Outbox,
+        refreshing: Refreshing,
+    ) -> Self {
+        Self {
+            sender,
+            outbox,
+            refreshing,
+        }
     }
 
     /// Whether the handshake agreed on `capability`.
@@ -80,15 +100,25 @@ impl Notifier {
     }
 
     /// Requests a new render of `view` (its manifest id). The host renders only visible views
-    /// and limits how often. Returns `false` when the request could not be queued.
+    /// and limits how often. A request that still waits to be sent covers later ones for the
+    /// same view. Returns `false` when the request could not be queued.
     pub fn refresh(&self, view: &str) -> bool {
         if !valid_name(view) || view.len() > MAX_NAME {
             return false;
         }
-        match self.sender.try_send(Input::Refresh(view.to_owned())) {
-            Ok(()) => true,
-            Err(TrySendError::Full(_) | TrySendError::Disconnected(_)) => false,
+        // Held while queueing, so the loop cannot take the view out in between.
+        let mut views = self.refreshing.views();
+        if views.contains(view) {
+            return true;
         }
+        let queued = self
+            .sender
+            .try_send(Input::Refresh(view.to_owned()))
+            .is_ok();
+        if queued {
+            views.insert(view.to_owned());
+        }
+        queued
     }
 
     /// Asks the host to show `dialog` (see [`crate::dialog`]). Returns `false` when the dialog
@@ -107,7 +137,8 @@ pub(super) struct Inbox {
     pub(super) receiver: Receiver<Input>,
     queued: VecDeque<HostMessage>,
     /// Refreshes that arrived while a request ran; written after it.
-    pub(super) refreshes: Vec<String>,
+    refreshes: Vec<String>,
+    refreshing: Refreshing,
     /// Dialogs from other threads; written before the next host message.
     dialogs: VecDeque<Box<Dialog>>,
     /// Cancelled ids of the running request and of queued requests.
@@ -126,11 +157,12 @@ pub(super) struct Inbox {
 }
 
 impl Inbox {
-    pub(super) fn new(receiver: Receiver<Input>, outbox: Outbox) -> Self {
+    pub(super) fn new(receiver: Receiver<Input>, outbox: Outbox, refreshing: Refreshing) -> Self {
         Self {
             receiver,
             queued: VecDeque::new(),
             refreshes: Vec::new(),
+            refreshing,
             dialogs: VecDeque::new(),
             cancelled: HashSet::new(),
             current: None,
@@ -198,6 +230,13 @@ impl Inbox {
         None
     }
 
+    /// The next view to refresh. Requests from now on are queued again.
+    fn next_refresh(&mut self) -> Option<String> {
+        let view = self.refreshes.pop()?;
+        self.refreshing.views().remove(&view);
+        Some(view)
+    }
+
     /// Moves everything that has arrived into the queue and records cancellations.
     pub(super) fn poll(&mut self) {
         // Stop draining when the queue is full, so the read-ahead limit keeps pushing back.
@@ -218,7 +257,7 @@ impl Inbox {
             {
                 return Some(step);
             }
-            if let Some(view) = self.refreshes.pop() {
+            if let Some(view) = self.next_refresh() {
                 return Some(Step::Refresh(view));
             }
             if let Some(dialog) = self.dialogs.pop_front() {
@@ -249,7 +288,7 @@ impl Inbox {
                 self.accept(input);
             }
         }
-        if let Some(view) = self.refreshes.pop() {
+        if let Some(view) = self.next_refresh() {
             return Some(Step::Refresh(view));
         }
         self.dialogs.pop_front().map(Step::Dialog)
@@ -312,10 +351,63 @@ impl Inbox {
                 self.dialogs.push_back(dialog);
             }
             Input::Refresh(view) => {
-                if !self.refreshes.contains(&view) && self.refreshes.len() < MAX_REFRESHES {
+                if self.refreshes.len() < MAX_REFRESHES {
                     self.refreshes.push(view);
+                } else {
+                    self.refreshing.views().remove(&view);
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::mpsc::sync_channel;
+
+    use super::{Inbox, Input, MAX_REFRESHES, Notifier, READ_AHEAD, Refreshing, Step};
+    use crate::session::serve::outbox::Outbox;
+
+    fn queue() -> (Notifier, Inbox) {
+        let (sender, receiver) = sync_channel(READ_AHEAD);
+        let outbox = Outbox::new(sender.clone());
+        let refreshing = Refreshing::default();
+        (
+            Notifier::new(sender, outbox.clone(), refreshing.clone()),
+            Inbox::new(receiver, outbox, refreshing),
+        )
+    }
+
+    fn is_refresh(step: Option<Step>, expected: &str) -> bool {
+        matches!(step, Some(Step::Refresh(view)) if view == expected)
+    }
+
+    /// The host's end of input arrives after the requests, as in every running session.
+    #[test]
+    fn a_waiting_refresh_covers_later_ones_until_it_is_sent() {
+        let (notifier, mut inbox) = queue();
+        assert!(notifier.refresh("files"));
+        assert!(notifier.refresh("files"));
+        assert!(notifier.refresh("status"));
+        assert!(is_refresh(inbox.next(), "files"));
+        // Sent, so this one asks for another render.
+        assert!(notifier.refresh("files"));
+        assert!(notifier.sender.send(Input::End).is_ok());
+        assert!(is_refresh(inbox.next(), "status"));
+        assert!(is_refresh(inbox.next(), "files"));
+        assert!(inbox.next().is_none());
+    }
+
+    #[test]
+    fn a_refresh_dropped_by_a_full_queue_can_be_requested_again() {
+        let (notifier, mut inbox) = queue();
+        for index in 0..=MAX_REFRESHES {
+            assert!(notifier.refresh(&format!("view-{index}")));
+        }
+        inbox.poll();
+        while inbox.next_refresh().is_some() {}
+        let dropped = format!("view-{MAX_REFRESHES}");
+        assert!(notifier.refresh(&dropped));
+        assert!(is_refresh(inbox.next(), &dropped));
     }
 }

@@ -25,7 +25,8 @@ use crate::mcp::McpServer;
 /// Reserved MCP server key used for CresoEdit's built-in read-only server.
 pub const CRESOEDIT_MCP_SERVER_KEY: &str = "cresoedit";
 
-/// Environment variable carrying the local Unix socket path to `cresoedit --mcp`.
+/// Environment variable carrying the local endpoint (Unix socket path or Windows pipe name) to
+/// `cresoedit --mcp`.
 pub const MCP_SOCKET_ENV: &str = "CRESO_MCP_SOCKET";
 
 /// Environment variable carrying the per-session bearer token to `cresoedit --mcp`.

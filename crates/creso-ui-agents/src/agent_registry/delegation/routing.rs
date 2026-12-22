@@ -330,12 +330,9 @@ impl AgentRegistry {
                 clear_routed_permission(parent, child);
             }
             if let Some(child_session) = runtime.session_mut(child)
-                && child_session
-                    .pending_permission
-                    .as_ref()
-                    .is_some_and(|request| request.request_id == original)
+                && child_session.settle_permission(&original)
+                && child_session.pending_permission.is_none()
             {
-                child_session.pending_permission = None;
                 child_session.run_state = AgentRunState::Working;
             }
             Some(parent_chat_id)
@@ -408,13 +405,16 @@ impl AgentRegistry {
 /// Removes a prompt `child` raised from the delegating chat, so it does not wait on a run that
 /// moved on or ended.
 pub(super) fn clear_routed_permission(parent: &mut AgentSessionState, child: LocalSessionId) {
-    if parent
+    let routed = parent
         .pending_permission
         .as_ref()
-        .is_some_and(|request| model::is_routed_from(request, child))
-    {
-        parent.pending_permission = None;
-        if parent.run_state == AgentRunState::WaitingForApproval {
+        .filter(|request| model::is_routed_from(request, child))
+        .map(|request| request.request_id.clone());
+    if let Some(request_id) = routed {
+        parent.settle_permission(&request_id);
+        if parent.pending_permission.is_none()
+            && parent.run_state == AgentRunState::WaitingForApproval
+        {
             parent.run_state = if parent.turn_started_at.is_some() {
                 AgentRunState::Working
             } else {
@@ -431,4 +431,48 @@ fn parent_mut<'a>(
     sessions
         .iter_mut()
         .find(|session| !session.ephemeral && session.chat_id == chat_id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{AgentRunState, AgentSessionState, clear_routed_permission, model};
+    use creso_agents::{PermissionRequest, ProviderId};
+
+    #[test]
+    fn clearing_a_child_prompt_respects_the_queue_and_parent_turn() {
+        let mut parent = AgentSessionState::new(
+            1,
+            "chat".into(),
+            "/w".into(),
+            ProviderId::Claude,
+            None,
+            None,
+            "Chat".into(),
+        );
+        let local = PermissionRequest {
+            request_id: "local".into(),
+            title: "Test".into(),
+            detail: String::new(),
+            tool_name: None,
+            command: None,
+            file_path: None,
+            crosses_sandbox_boundary: false,
+            mcp_server: None,
+            options: Vec::new(),
+        };
+        let child = model::route_permission(&local, 2, "Child");
+        parent.turn_started_at = None;
+        parent.ask_permission(child.clone());
+        parent.ask_permission(local);
+        clear_routed_permission(&mut parent, 2);
+        assert_eq!(parent.run_state, AgentRunState::WaitingForApproval);
+        assert!(parent.settle_permission("local"));
+        parent.ask_permission(child.clone());
+        clear_routed_permission(&mut parent, 2);
+        assert_eq!(parent.run_state, AgentRunState::Idle);
+        parent.turn_started_at = Some(std::time::Instant::now());
+        parent.ask_permission(child);
+        clear_routed_permission(&mut parent, 2);
+        assert_eq!(parent.run_state, AgentRunState::Working);
+    }
 }

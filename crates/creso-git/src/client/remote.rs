@@ -243,6 +243,8 @@ mod tests {
         );
     }
 
+    /// The check runs under a POSIX shell on the SSH host, with Unix symlinks.
+    #[cfg(unix)]
     #[test]
     fn writes_may_not_follow_symlinks_out_of_the_root() -> Result<(), Box<dyn std::error::Error>> {
         use std::os::unix::fs::symlink;

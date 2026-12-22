@@ -2,7 +2,6 @@
 //! decorating tool without a process.
 
 use std::sync::Arc;
-use std::time::Instant;
 
 use creso_extension_api::language::{ColorDecoration, Diagnostic, Report, Severity, TextScope};
 use creso_extensions::language_tools::LanguageTools;
@@ -67,7 +66,7 @@ pub(crate) fn attach_fake_source(
     let revision = tools.diagnostics.revision();
     tools.diagnostics.accept(revision, Report::new(problems));
     tools.redraw(cx);
-    tools.opened(Instant::now());
+    tools.opened(cx.background_executor().now());
     slot.language = Some(tools);
     true
 }
@@ -130,7 +129,7 @@ pub(crate) fn attach_fake_colors(
         .collect();
     let revision = tools.diagnostics.revision();
     tools.accept(revision, Report::colors(colors), false);
-    tools.opened(Instant::now());
+    tools.opened(cx.background_executor().now());
     slot.color_tools = Some(tools);
     cx.notify();
     true
@@ -247,7 +246,7 @@ pub(crate) fn attach_fake_decorations(
     }
     decorations.redraw(&slot.state, cx);
     tools.decorations = Some(decorations);
-    tools.opened(Instant::now());
+    tools.opened(cx.background_executor().now());
     slot.language = Some(tools);
     cx.notify();
     Some(count)

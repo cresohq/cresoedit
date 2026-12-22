@@ -9,6 +9,7 @@ use std::process::Command;
 
 #[cfg(unix)]
 use super::install_from_archive;
+use super::is_direct_claude_cli;
 use super::release::{CLAUDE_ACP_RELEASE_PAGE, CLAUDE_ACP_VERSION, release_asset};
 
 #[test]
@@ -38,6 +39,14 @@ fn maps_supported_targets_to_pinned_release_archives() {
         name("linux", "aarch64", true),
         Some("claude-agent-acp-linux-arm64-musl.tar.gz")
     );
+    assert_eq!(
+        name("windows", "x86_64", false),
+        Some("claude-agent-acp-windows-x64.zip")
+    );
+    assert_eq!(
+        name("windows", "aarch64", false),
+        Some("claude-agent-acp-windows-arm64.zip")
+    );
     assert_eq!(name("freebsd", "x86_64", false), None);
 }
 
@@ -50,6 +59,8 @@ fn every_pinned_asset_has_a_distinct_sha256_and_a_versioned_url() -> Result<(), 
         ("linux", "x86_64", true),
         ("linux", "aarch64", false),
         ("linux", "aarch64", true),
+        ("windows", "x86_64", false),
+        ("windows", "aarch64", false),
     ];
     let mut hashes = std::collections::BTreeSet::new();
     for (os, arch, musl) in targets {
@@ -151,7 +162,7 @@ fn extracts_and_replaces_standalone_claude_acp_install() -> Result<(), Box<dyn E
         &archive_v1,
         "claude-agent-acp-linux-x64.tar.gz",
         &share_parent,
-        &bin_dir,
+        Some(&bin_dir),
         staging1.path(),
     )?;
     drop(staging1);
@@ -166,7 +177,7 @@ fn extracts_and_replaces_standalone_claude_acp_install() -> Result<(), Box<dyn E
         &archive_v2,
         "claude-agent-acp-linux-x64.tar.gz",
         &share_parent,
-        &bin_dir,
+        Some(&bin_dir),
         staging2.path(),
     )?;
     drop(staging2);
@@ -198,7 +209,7 @@ fn update_rolls_back_previous_claude_install_when_link_path_is_a_directory()
         &archive_v1,
         "claude-agent-acp-linux-x64.tar.gz",
         &share_parent,
-        &bin_dir,
+        Some(&bin_dir),
         staging1.path(),
     )?;
     drop(staging1);
@@ -214,7 +225,7 @@ fn update_rolls_back_previous_claude_install_when_link_path_is_a_directory()
         &archive_v2,
         "claude-agent-acp-linux-x64.tar.gz",
         &share_parent,
-        &bin_dir,
+        Some(&bin_dir),
         staging2.path(),
     );
     // Explicitly drop staging before checking the install to verify TempDir cleanup does not
@@ -249,7 +260,7 @@ fn update_preserves_previous_claude_install_when_link_staging_fails() -> Result<
         &archive_v1,
         "claude-agent-acp-linux-x64.tar.gz",
         &share_parent,
-        &bin_dir,
+        Some(&bin_dir),
         staging1.path(),
     )?;
     drop(staging1);
@@ -264,7 +275,7 @@ fn update_preserves_previous_claude_install_when_link_staging_fails() -> Result<
         &archive_v2,
         "claude-agent-acp-linux-x64.tar.gz",
         &share_parent,
-        &blocked_bin,
+        Some(&blocked_bin),
         staging2.path(),
     );
     drop(staging2);
@@ -274,3 +285,26 @@ fn update_preserves_previous_claude_install_when_link_staging_fails() -> Result<
     assert_eq!(dir_entry_names(&share_parent)?, ["claude-agent-acp"]);
     Ok(())
 }
+
+#[test]
+fn only_the_claude_cli_itself_counts_as_the_direct_cli() {
+    assert!(is_direct_claude_cli(std::path::Path::new(
+        "/usr/local/bin/claude"
+    )));
+    assert!(!is_direct_claude_cli(std::path::Path::new(
+        "/usr/local/bin/claude-agent-acp"
+    )));
+    assert_eq!(
+        is_direct_claude_cli(std::path::Path::new(r"C:\tools\claude.exe")),
+        cfg!(windows)
+    );
+    assert!(!is_direct_claude_cli(std::path::Path::new(
+        r"C:\tools\claude-agent-acp.exe"
+    )));
+    assert!(!is_direct_claude_cli(std::path::Path::new(
+        r"C:\tools\claude.cmd"
+    )));
+}
+
+#[cfg(windows)]
+mod windows;

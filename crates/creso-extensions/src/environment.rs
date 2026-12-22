@@ -5,11 +5,19 @@
 //! sign-in from the home folder. `PATH` is the editor's enriched search path, so tools installed
 //! with Homebrew or in `~/.local/bin` are found also when the app was started from the desktop.
 //!
+//! On Windows every process also gets the few variables Windows itself expects (`SystemRoot`,
+//! `SystemDrive`, `windir`, `TEMP`, `TMP`): without them temporary files would point at the
+//! Windows folder and network or crypto calls can fail.
+//!
 //! This is no sandbox: a native extension runs as the user and can read files anyway. The list
 //! keeps the default small and makes the need visible in the manifest.
 
 use std::process::Command;
 use std::sync::Arc;
+
+/// Variables passed on Windows whatever the manifest lists: the system folders and the
+/// temporary folder.
+const WINDOWS_BASICS: [&str; 5] = ["SystemRoot", "SystemDrive", "windir", "TEMP", "TMP"];
 
 /// Most variables one package can request.
 pub const MAX_VARIABLES: usize = 16;
@@ -39,6 +47,13 @@ impl Environment {
     /// editor. Blocking for `PATH` on its first use: call it off the UI thread.
     pub fn apply(&self, command: &mut Command) {
         command.env_clear();
+        if cfg!(windows) {
+            for name in WINDOWS_BASICS {
+                if let Some(value) = std::env::var_os(name) {
+                    command.env(name, value);
+                }
+            }
+        }
         for name in self.names.iter() {
             if name == "PATH" {
                 creso_core::search_path::apply(command);
@@ -107,7 +122,32 @@ mod tests {
             .get_envs()
             .filter(|(_, value)| value.is_some())
             .map(|(name, _)| name.to_string_lossy().into_owned())
+            .filter(|name| !is_windows_basic(name))
             .collect();
         assert_eq!(names, ["PATH"]);
+    }
+
+    /// Whether `name` is one of the variables Windows processes always get.
+    fn is_windows_basic(name: &str) -> bool {
+        cfg!(windows)
+            && super::WINDOWS_BASICS
+                .iter()
+                .any(|basic| basic.eq_ignore_ascii_case(name))
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_processes_keep_the_system_and_temporary_folders() {
+        let mut command = std::process::Command::new("cmd");
+        Environment::new(&[]).apply(&mut command);
+        let passed = |wanted: &str| {
+            command
+                .get_envs()
+                .any(|(name, value)| value.is_some() && name.eq_ignore_ascii_case(wanted))
+        };
+        for name in ["SystemRoot", "TEMP"] {
+            assert_eq!(passed(name), std::env::var_os(name).is_some(), "{name}");
+        }
+        assert!(!passed("USERPROFILE"));
     }
 }

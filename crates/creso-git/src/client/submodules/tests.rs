@@ -33,6 +33,7 @@ fn parses_gitmodules_null_output() {
     assert_eq!(paths, vec!["vendor/lib", "packages/ui"]);
 }
 
+#[cfg(unix)]
 #[test]
 fn keeps_backslashes_in_paths() -> Result<(), Box<dyn Error>> {
     // On macOS and Linux a backslash is an ordinary file-name character, not a separator.
@@ -45,6 +46,28 @@ fn keeps_backslashes_in_paths() -> Result<(), Box<dyn Error>> {
     fs::write(&file, "x\n")?;
     let repo = GitRepo::discover(temp.path())?;
     assert_eq!(repo.relative_path(&file).as_deref(), Some(r"a\b.txt"));
+    Ok(())
+}
+
+/// Regression (Windows): repo-relative paths kept `\`, so literal pathspecs matched nothing and
+/// a chat's changed files in subfolders showed no line counts.
+#[cfg(windows)]
+#[test]
+fn windows_relative_paths_use_git_separators() -> Result<(), Box<dyn Error>> {
+    let temp = tempfile::tempdir()?;
+    run_git_cmd(temp.path(), &["init", "-q", "-b", "main"])?;
+    fs::create_dir_all(temp.path().join("src"))?;
+    let file = temp.path().join("src").join("lib.txt");
+    fs::write(&file, "one\ntwo\n")?;
+    run_git_cmd(temp.path(), &["add", "-A"])?;
+    fs::write(&file, "one\nthree\n")?;
+
+    let repo = GitRepo::discover(temp.path())?;
+    let rel = repo.relative_path(&file).ok_or("outside the repo")?;
+    assert_eq!(rel, "src/lib.txt");
+    let stats = repo.path_diff_stats(std::slice::from_ref(&rel))?;
+    let stat = stats.get(&rel).ok_or("no stats for the nested file")?;
+    assert!(stat.additions > 0, "{stat:?}");
     Ok(())
 }
 

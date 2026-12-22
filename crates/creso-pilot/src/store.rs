@@ -31,6 +31,10 @@ const ARCHIVE_FILE: &str = "results-archive.json";
 static RESULTS_LOCK: Mutex<()> = Mutex::new(());
 /// Serializes read-modify-write of `manual-tests.md`.
 static MANUAL_TESTS_LOCK: Mutex<()> = Mutex::new(());
+/// Windows may briefly report a missing settings file during replacement. Coordinate
+/// independent store handles so a concurrent load cannot fall back to defaults.
+#[cfg(windows)]
+static SETTINGS_LOCK: Mutex<()> = Mutex::new(());
 
 /// Storage failure.
 #[derive(Debug, Error)]
@@ -209,6 +213,8 @@ impl PilotStore {
     ///
     /// Returns [`StoreError`] when the file exists but cannot be read.
     pub fn load_settings(&self) -> Result<Option<PilotSettings>, StoreError> {
+        #[cfg(windows)]
+        let _guard = SETTINGS_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
         read_json(&self.dir.join("settings.json"))
     }
 
@@ -218,6 +224,8 @@ impl PilotStore {
     ///
     /// Returns [`StoreError`] when writing fails.
     pub fn save_settings(&self, settings: &PilotSettings) -> Result<(), StoreError> {
+        #[cfg(windows)]
+        let _guard = SETTINGS_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
         write_json(&self.dir.join("settings.json"), settings)
     }
 
@@ -347,7 +355,7 @@ impl PilotStore {
 }
 
 pub(crate) fn read_json<T: DeserializeOwned>(path: &Path) -> Result<Option<T>, StoreError> {
-    match fs::read(path) {
+    match creso_core::sharing::retry_transient(|| fs::read(path)) {
         Ok(bytes) => Ok(Some(serde_json::from_slice(&bytes)?)),
         Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(err) => Err(err.into()),
@@ -369,7 +377,7 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
     let mut temp = tempfile::NamedTempFile::new_in(parent)?;
     temp.write_all(bytes)?;
     temp.as_file().sync_all()?;
-    temp.persist(path).map_err(|err| err.error)?;
+    creso_core::sharing::persist(temp, path)?;
     Ok(())
 }
 

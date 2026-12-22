@@ -2,13 +2,18 @@
 //!
 //! Every extension process starts in its own process group (Unix). Ending it also ends the
 //! helpers it started (`gh`, `ssh`, …), so none of them keeps running after the extension, and
-//! none keeps a pipe of the extension open.
+//! none keeps a pipe of the extension open. Windows has no process groups: there the helpers are
+//! ended with the extension's process tree while the extension still runs.
 
 use std::io;
 use std::process::{Child, Command, ExitStatus};
 use std::time::Duration;
 #[cfg(unix)]
 use std::time::Instant;
+
+/// `CREATE_NO_WINDOW`: extension processes talk through pipes, so they get no console window.
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 /// Attempts after the first one. The delays double from 1 ms, so the wait is at most ~250 ms.
 const BUSY_RETRIES: u32 = 8;
@@ -27,6 +32,8 @@ pub(crate) fn spawn_retrying_busy(command: &mut Command) -> io::Result<Child> {
     creso_core::child_env::sanitize(command);
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(command, 0);
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(command, CREATE_NO_WINDOW);
     let mut delay = Duration::from_millis(1);
     for _ in 0..BUSY_RETRIES {
         match command.spawn() {
@@ -41,6 +48,7 @@ pub(crate) fn spawn_retrying_busy(command: &mut Command) -> io::Result<Child> {
 }
 
 /// Longest pause between two checks while waiting for an exit.
+#[cfg(unix)]
 const POLL_MAX: Duration = Duration::from_millis(8);
 
 /// Waits up to `timeout` for `child` to exit on its own. When it does, kills the helpers it
@@ -83,6 +91,8 @@ pub(crate) fn wait_exit(child: &mut Child, timeout: Duration) -> io::Result<Opti
 pub(crate) fn kill_group(child: &mut Child) {
     #[cfg(unix)]
     group::kill(child);
+    #[cfg(windows)]
+    creso_core::process_tree::end(child);
     let _ = child.kill();
 }
 
@@ -118,6 +128,9 @@ mod group {
         }
     }
 }
+
+#[cfg(all(test, windows))]
+mod windows_tests;
 
 #[cfg(all(test, unix))]
 mod tests {

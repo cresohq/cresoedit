@@ -101,13 +101,21 @@ impl TerminalSession {
             )));
         }
         if let Some(dir) = &effective_cwd {
+            // cmd.exe treats even a local verbatim drive path as a UNC share and
+            // silently starts in the Windows directory.
+            #[cfg(windows)]
+            let dir = windows_working_directory(&cmd, dir)?;
             cmd.cwd(dir);
         }
 
+        let program = cmd
+            .get_argv()
+            .first()
+            .map_or_else(String::new, |arg| arg.to_string_lossy().into_owned());
         let child = pair
             .slave
             .spawn_command(cmd)
-            .map_err(|err| TerminalError::SpawnShell(err.to_string()))?;
+            .map_err(|err| TerminalError::SpawnShell(spawn_failure(&program, &err.to_string())))?;
 
         let killer = child.clone_killer();
         // Drop the slave handle immediately so the master receives EOF when the shell exits.
@@ -397,6 +405,39 @@ fn stop_and_reap(mut child: Box<dyn Child + Send + Sync>) {
     }
 }
 
+#[cfg(windows)]
+fn windows_working_directory<'a>(
+    cmd: &CommandBuilder,
+    dir: &'a Path,
+) -> Result<&'a Path, TerminalError> {
+    let dir = dunce::simplified(dir);
+    if dir.as_os_str().as_encoded_bytes().starts_with(br"\\")
+        && cmd
+            .get_argv()
+            .first()
+            .and_then(|arg| arg.to_str())
+            .is_some_and(|shell| crate::command::shell_basename(shell) == "cmd")
+    {
+        return Err(TerminalError::SpawnShell(format!(
+            "cmd.exe cannot use this working directory. Choose PowerShell or a mapped drive: {}",
+            dir.display()
+        )));
+    }
+    Ok(dir)
+}
+
+/// The message for a program that did not start. On Windows `portable-pty` reports raw
+/// `CreateProcessW` debug output (escaped command line and working directory): keep only the
+/// system's reason and name the program.
+fn spawn_failure(program: &str, message: &str) -> String {
+    if cfg!(windows)
+        && let Some((_, reason)) = message.split_once("` failed: ")
+    {
+        return format!("could not start {program}: {reason}");
+    }
+    message.to_owned()
+}
+
 /// Acquires a mutex without panicking if a prior holder panicked.
 fn lock_unpoisoned<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -409,8 +450,11 @@ fn configure_pty_command(cmd: &mut CommandBuilder) {
     cmd.env("COLORTERM", "truecolor");
 }
 
-/// Resolves the user's preferred shell from `$SHELL`, falling back to platform defaults.
+/// Resolves the user's preferred shell from `$SHELL`, falling back to platform defaults. Windows
+/// uses `COMSPEC`: a `SHELL` there comes from Git Bash or Cygwin as a POSIX path such as
+/// `/bin/bash.exe`, which Windows cannot start.
 fn resolve_shell() -> String {
+    #[cfg(unix)]
     if let Ok(shell) = std::env::var("SHELL")
         && !shell.trim().is_empty()
     {

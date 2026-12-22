@@ -1,6 +1,6 @@
 [package]
 name = "creso-pdf-viewer"
-version = "2.0.3"
+version = "2.0.4"
 edition.workspace = true
 license.workspace = true
 publish = false
@@ -17,14 +17,17 @@ serde_json.workspace = true
 tempfile.workspace = true
 
 # PDFium (see README.md and build.rs): statically linked on macOS; on Linux the shared library is
-# embedded in the executable and loaded from memory. On other platforms the crate compiles to a
-# stub that answers every request with an error.
+# embedded in the executable and loaded from memory, on Windows from a verified temporary copy.
+# On other platforms the crate compiles to a stub that answers every request with an error.
 [target.'cfg(target_os = "macos")'.dependencies]
 pdfium-render = { version = "0.9.6", default-features = false, features = ["static", "pdfium_7881"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 pdfium-render = { version = "0.9.6", default-features = false, features = ["pdfium_7881"] }
 rustix = { workspace = true, features = ["fs"] }
+
+[target.'cfg(windows)'.dependencies]
+pdfium-render = { version = "0.9.6", default-features = false, features = ["pdfium_7881"] }
 
 [build-dependencies]
 sha2.workspace = true

@@ -3,7 +3,9 @@ use std::fs;
 #[cfg(unix)]
 use std::path::Path;
 
-use super::{import_bytes_into_dir, import_entry_into_dir};
+use super::import_bytes_into_dir;
+#[cfg(unix)]
+use super::import_entry_into_dir;
 #[cfg(unix)]
 use crate::ProjectError;
 

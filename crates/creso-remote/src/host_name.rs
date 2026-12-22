@@ -10,8 +10,12 @@ const LOCAL_SUFFIX: &str = ".local";
 /// `COMPUTERNAME` variables are only a fallback: an app started from Finder, the Dock, or a
 /// desktop launcher does not have them.
 pub(crate) fn resolve_host_name() -> String {
+    #[cfg(unix)]
     let system = rustix::system::uname();
+    #[cfg(unix)]
     let system = system.nodename().to_string_lossy();
+    #[cfg(windows)]
+    let system = std::env::var("COMPUTERNAME").unwrap_or_default();
     clean_host_name(&system)
         .or_else(|| {
             std::env::var("HOSTNAME")

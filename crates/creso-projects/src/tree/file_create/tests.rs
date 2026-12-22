@@ -1,5 +1,6 @@
 use std::error::Error;
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs::symlink;
 
 use tempfile::tempdir;
@@ -51,6 +52,28 @@ fn rejects_invalid_paths_before_creating_directories() -> Result<(), Box<dyn Err
     for name in [
         "",
         "/absolute.txt",
+        #[cfg(windows)]
+        r"..\outside",
+        #[cfg(windows)]
+        "file:stream",
+        #[cfg(windows)]
+        "nul",
+        #[cfg(windows)]
+        "folder/CON.txt",
+        #[cfg(windows)]
+        "com1 .log",
+        #[cfg(windows)]
+        "Lpt9",
+        #[cfg(windows)]
+        "what?.txt",
+        #[cfg(windows)]
+        "a|b",
+        #[cfg(windows)]
+        "quote\".txt",
+        #[cfg(windows)]
+        "trailing.",
+        #[cfg(windows)]
+        "tab\tname",
         "../outside.txt",
         "first/../file.txt",
         "first/.",
@@ -66,6 +89,7 @@ fn rejects_invalid_paths_before_creating_directories() -> Result<(), Box<dyn Err
     Ok(())
 }
 
+#[cfg(unix)]
 #[test]
 fn refuses_symlinks_in_the_path_and_at_the_destination() -> Result<(), Box<dyn Error>> {
     let temp = tempdir()?;
@@ -99,5 +123,43 @@ fn removes_empty_folders_created_before_a_file_error() -> Result<(), Box<dyn Err
 
     assert!(create_file(&root, &name, &root).is_err());
     assert_eq!(fs::read_dir(root.join("existing"))?.count(), 0);
+    Ok(())
+}
+
+#[cfg(windows)]
+#[test]
+fn names_that_only_look_like_devices_are_allowed() -> Result<(), Box<dyn Error>> {
+    let temp = tempdir()?;
+    let root = temp.path().canonicalize()?;
+    for name in [
+        "console.txt",
+        "nullable.rs",
+        "com10",
+        "lpt",
+        "auxiliary/com0.md",
+        "con-fig",
+    ] {
+        create_file(&root, name, &root)?;
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+#[test]
+fn a_root_spelled_differently_from_the_folder_still_works() -> Result<(), Box<dyn Error>> {
+    let temp = tempdir()?;
+    let root = temp.path().canonicalize()?;
+    // `canonicalize` spells the root `\\?\C:\…`; the folder comes in the plain form.
+    let plain = std::path::PathBuf::from(root.to_string_lossy().trim_start_matches(r"\\?\"));
+    assert_ne!(plain, root);
+    let parent = plain.join("Sub");
+    fs::create_dir(&parent)?;
+    let file = create_file(
+        parent.to_string_lossy().to_uppercase().as_ref(),
+        "x/new.txt",
+        &root,
+    )?;
+    assert!(file.starts_with(parent.to_string_lossy().to_uppercase()));
+    assert!(root.join("Sub/x/new.txt").is_file());
     Ok(())
 }

@@ -13,6 +13,8 @@ use crate::actions::{CopyAbsolutePath, CopyRelativePath, SidebarRevealInFinder};
 /// Menu label for showing an entry in the system file manager.
 const REVEAL_LABEL: &str = if cfg!(target_os = "macos") {
     "Reveal in Finder"
+} else if cfg!(windows) {
+    "Show in File Explorer"
 } else {
     "Show in File Manager"
 };

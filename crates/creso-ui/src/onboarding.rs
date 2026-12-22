@@ -36,6 +36,8 @@ pub(crate) const ONBOARDING_GITHUB_URL: &str = "https://github.com/cresohq/creso
 /// Line under the welcome title.
 const WELCOME_TAGLINE: &str = if cfg!(target_os = "macos") {
     "Native Mac editing. Your choice of coding agent."
+} else if cfg!(windows) {
+    "Native Windows editing. Your choice of coding agent."
 } else {
     "Native Linux editing. Your choice of coding agent."
 };

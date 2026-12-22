@@ -105,14 +105,43 @@ impl TerminalSession {
         spec: &CommandSpec,
         scrollback: usize,
     ) -> Result<Self, TerminalError> {
+        Self::spawn_task_in_shell(cwd, rows, cols, spec, "", scrollback)
+    }
+
+    /// Runs a task with the selected local shell. Empty selects the system default.
+    /// SSH projects always use their remote shell.
+    ///
+    /// # Errors
+    ///
+    /// Same as [`Self::spawn_task`].
+    pub fn spawn_task_in_shell(
+        cwd: Option<&Path>,
+        rows: u16,
+        cols: u16,
+        spec: &CommandSpec,
+        shell: &str,
+        scrollback: usize,
+    ) -> Result<Self, TerminalError> {
         if let Some(cmd) = remote::command_for(cwd, RemoteRun::Command(&spec.command), &spec.env)? {
             return Self::spawn_remote(cmd, cwd, rows, cols, true, scrollback);
         }
-        let shell = resolve_shell();
+        let shell = if shell.is_empty() {
+            resolve_shell()
+        } else {
+            shell.to_owned()
+        };
         let mut cmd = CommandBuilder::new(&shell);
-        cmd.args(shell_command_args(&shell, &spec.command));
         for (key, value) in &spec.env {
             cmd.env(key, value);
+        }
+        if cfg!(windows) && crate::command::shell_basename(&shell) == "cmd" {
+            // portable-pty escapes embedded quotes using CRT rules. cmd treats
+            // those backslashes literally. Expand quotes inside cmd instead.
+            cmd.env("CRESO_CMD_QUOTE", "\"");
+            cmd.args(["/D", "/S", "/C"]);
+            cmd.arg(spec.command.replace('"', "%CRESO_CMD_QUOTE%"));
+        } else {
+            cmd.args(shell_command_args(&shell, &spec.command));
         }
         Self::spawn_with(cmd, cwd, rows, cols, true, scrollback)
     }

@@ -57,7 +57,7 @@ impl ProjectTask {
             return project_root.to_path_buf();
         };
         if let Some(remote) = creso_ssh::RemotePath::parse(project_root) {
-            return remote_cwd(remote, raw);
+            return remote_cwd(remote.host(), remote.path(), raw);
         }
         if let Some(rest) = raw.strip_prefix("~/")
             && let Some(home) = dirs::home_dir()
@@ -75,18 +75,16 @@ impl ProjectTask {
 
 /// A task folder on the host of a remote project: `~/` is the remote home folder (known once
 /// connected) and absolute paths are paths on the host.
-fn remote_cwd(root: creso_ssh::RemotePath<'_>, raw: &str) -> PathBuf {
-    let project = creso_ssh::encode(root.host(), root.path());
+fn remote_cwd(host: &str, path: &str, raw: &str) -> PathBuf {
+    let project = creso_ssh::encode(host, path);
     if let Some(rest) = raw.strip_prefix("~/") {
-        let home = creso_ssh::registry::get(root.host()).map(|c| c.info().home);
+        let home = creso_ssh::registry::get(host).map(|c| c.info().home);
         return home
             .filter(|home| home.starts_with('/'))
-            .map_or(project, |home| {
-                creso_ssh::encode(root.host(), &home).join(rest)
-            });
+            .map_or(project, |home| creso_ssh::encode(host, &home).join(rest));
     }
     if raw.starts_with('/') {
-        creso_ssh::encode(root.host(), raw)
+        creso_ssh::encode(host, raw)
     } else {
         project.join(raw)
     }

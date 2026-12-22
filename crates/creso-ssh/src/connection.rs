@@ -5,24 +5,40 @@
 //! from `known_hosts` all apply as on the command line. Every later command (file reads, Git,
 //! terminals, agents) reuses that login through its control socket. When the master ends, the
 //! commands fail; nothing ever falls back to running locally.
+//!
+//! OpenSSH for Windows cannot multiplex, so there every command logs in on its own; a password
+//! or passphrase typed at the first login answers the later ones (see `direct`).
 
 use std::ffi::OsString;
+#[cfg(unix)]
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+#[cfg(unix)]
+use std::sync::atomic::AtomicU64;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
+#[cfg(unix)]
 use std::thread::{self, JoinHandle};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+#[cfg(unix)]
+use std::time::Instant;
 
-use tracing::{debug, info, warn};
+#[cfg(unix)]
+use tracing::debug;
+use tracing::{info, warn};
 
-use crate::askpass::{AskpassHandler, AskpassServer};
+use crate::askpass::AskpassHandler;
+#[cfg(unix)]
+use crate::askpass::AskpassServer;
 use crate::error::SshError;
 use crate::host_info::{self, HostInfo};
 use crate::quote::{LoginShell, sh_quote};
 use crate::runner::{RunOutput, Runner, run_command};
 use crate::{control, helper, registry};
+
+#[cfg(windows)]
+mod direct;
 
 /// How long a login may take, including the time the user needs to type a password.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(180);
@@ -34,19 +50,28 @@ const READY_POLL: Duration = Duration::from_millis(150);
 /// free for terminals, agents, and the watcher.
 const MAX_CONCURRENT_COMMANDS: usize = 4;
 
-/// Options every `ssh` process of CresoEdit gets.
-fn common_options(control_path: &Path) -> Vec<OsString> {
-    let mut control = OsString::from("ControlPath=");
-    control.push(control_path);
-    [
-        OsString::from("-o"),
-        control,
-        OsString::from("-o"),
-        OsString::from("ServerAliveInterval=15"),
-        OsString::from("-o"),
-        OsString::from("ServerAliveCountMax=3"),
-    ]
-    .into()
+/// Options every `ssh` process of CresoEdit gets. Without a control socket every command logs
+/// in on its own, so each one gets the login timeout.
+fn common_options(control_path: Option<&Path>) -> Vec<OsString> {
+    let mut options = Vec::new();
+    match control_path {
+        Some(path) => {
+            let mut control = OsString::from("ControlPath=");
+            control.push(path);
+            options.extend([OsString::from("-o"), control]);
+        }
+        None => options.extend(["-o", "ConnectTimeout=20"].map(OsString::from)),
+    }
+    options.extend(
+        [
+            "-o",
+            "ServerAliveInterval=15",
+            "-o",
+            "ServerAliveCountMax=3",
+        ]
+        .map(OsString::from),
+    );
+    options
 }
 
 /// Counts running short commands so a burst of reads cannot exhaust the server's sessions.
@@ -115,17 +140,23 @@ impl Drop for SessionPermit {
 }
 
 /// Numbers the connections of this process, for distinct control sockets.
+#[cfg(unix)]
 static GENERATION: AtomicU64 = AtomicU64::new(0);
 
 /// A logged-in SSH connection to one host.
 pub struct Connection {
     host: String,
-    control_path: PathBuf,
+    /// The master's control socket; `None` where every command logs in itself (Windows).
+    control_path: Option<PathBuf>,
     shell: LoginShell,
     info: Mutex<HostInfo>,
     master: Mutex<Option<Child>>,
     closed: AtomicBool,
     permits: Permits,
+    /// Windows: the prompt channel every login of this connection uses. Closing ends it, so
+    /// remembered answers do not outlive the connection.
+    #[cfg(windows)]
+    prompts: Mutex<Option<direct::Prompts>>,
 }
 
 impl std::fmt::Debug for Connection {
@@ -139,6 +170,7 @@ impl std::fmt::Debug for Connection {
 }
 
 /// Collects the error output of the master process while it logs in.
+#[cfg(unix)]
 fn spawn_stderr_reader(child: &mut Child) -> Option<JoinHandle<String>> {
     let mut pipe = child.stderr.take()?;
     thread::Builder::new()
@@ -187,6 +219,21 @@ impl Connection {
         if let Some(existing) = registry::get(host) {
             return Ok(existing);
         }
+        #[cfg(windows)]
+        {
+            direct::connect(host, askpass, cancel, CONNECT_TIMEOUT)
+        }
+        #[cfg(unix)]
+        Self::connect_master(host, askpass, cancel)
+    }
+
+    /// Starts the master process for `host` and waits until its control socket answers.
+    #[cfg(unix)]
+    fn connect_master(
+        host: &str,
+        askpass: Option<AskpassHandler>,
+        cancel: &AtomicBool,
+    ) -> Result<Arc<Self>, SshError> {
         let dir = control::control_dir()?;
         let generation = GENERATION.fetch_add(1, Ordering::Relaxed);
         let control_path = control::control_path(&dir, host, generation);
@@ -200,7 +247,7 @@ impl Connection {
 
         let mut command = control::ssh_command();
         command
-            .args(common_options(&control_path))
+            .args(common_options(Some(&control_path)))
             .args([
                 "-M",
                 "-N",
@@ -256,25 +303,30 @@ impl Connection {
         // The reader ends with the master; it only matters during the login.
         drop(stderr);
 
-        Self::finish_login(host, control_path, master)
+        let connection = Self::new(host, Some(control_path), Some(master));
+        let login_shell = connection.login_shell()?;
+        Self::finish_login(connection, login_shell)
     }
 
-    /// Detects the login shell, gathers host facts, and registers the logged-in connection.
-    fn finish_login(
-        host: &str,
-        control_path: PathBuf,
-        master: Child,
-    ) -> Result<Arc<Self>, SshError> {
-        let mut connection = Self {
+    /// A connection that is not registered yet.
+    fn new(host: &str, control_path: Option<PathBuf>, master: Option<Child>) -> Self {
+        Self {
             host: host.to_owned(),
             control_path,
             shell: LoginShell::Posix,
             info: Mutex::new(HostInfo::default()),
-            master: Mutex::new(Some(master)),
+            master: Mutex::new(master),
             closed: AtomicBool::new(false),
             permits: Permits::default(),
-        };
-        let login_shell = connection.login_shell()?;
+            #[cfg(windows)]
+            prompts: Mutex::new(None),
+        }
+    }
+
+    /// Checks the login shell, gathers host facts, and registers the logged-in connection.
+    fn finish_login(mut connection: Self, login_shell: String) -> Result<Arc<Self>, SshError> {
+        let host = connection.host.clone();
+        let host = host.as_str();
         connection.shell = LoginShell::from_shell_path(&login_shell);
         if connection.shell == LoginShell::Csh {
             connection.close();
@@ -306,6 +358,7 @@ impl Connection {
     }
 
     /// Asks the login shell for its own path; the one command sent without `sh -c`.
+    #[cfg(unix)]
     fn login_shell(&self) -> Result<String, SshError> {
         let mut command = self.ssh_base(false);
         command.arg("echo $SHELL");
@@ -319,9 +372,22 @@ impl Connection {
     /// `ssh` with the control socket and the host, ready for the remote command line.
     fn ssh_base(&self, tty: bool) -> Command {
         let mut command = control::ssh_command();
+        command.args(common_options(self.control_path.as_deref()));
+        if self.control_path.is_some() {
+            command.args(["-o", "ControlMaster=no"]);
+        }
+        #[cfg(windows)]
+        direct::prompt_options(
+            &mut command,
+            self.prompts
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .as_ref(),
+            tty,
+        );
+        #[cfg(unix)]
+        command.args(["-o", "BatchMode=yes"]);
         command
-            .args(common_options(&self.control_path))
-            .args(["-o", "ControlMaster=no", "-o", "BatchMode=yes"])
             .arg(if tty { "-tt" } else { "-T" })
             .arg("--")
             .arg(&self.host);
@@ -375,7 +441,8 @@ impl Connection {
         }
     }
 
-    /// Whether the master process still runs.
+    /// Whether the master process still runs. Without a master (Windows) the connection lives
+    /// until it is closed; a command that cannot log in reports that itself.
     pub fn is_alive(&self) -> bool {
         if self.closed.load(Ordering::Acquire) {
             return false;
@@ -383,7 +450,8 @@ impl Connection {
         let mut master = self.master.lock().unwrap_or_else(PoisonError::into_inner);
         match master.as_mut().map(Child::try_wait) {
             Some(Ok(None)) => true,
-            Some(Ok(Some(_)) | Err(_)) | None => false,
+            Some(Ok(Some(_)) | Err(_)) => false,
+            None => self.control_path.is_none(),
         }
     }
 
@@ -392,13 +460,15 @@ impl Connection {
         if self.closed.swap(true, Ordering::AcqRel) {
             return;
         }
-        let _ = control::ssh_command()
-            .args(common_options(&self.control_path))
-            .args(["-O", "exit", "--", &self.host])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
+        if let Some(control_path) = &self.control_path {
+            let _ = control::ssh_command()
+                .args(common_options(Some(control_path)))
+                .args(["-O", "exit", "--", &self.host])
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status();
+        }
         let master = self
             .master
             .lock()
@@ -408,7 +478,16 @@ impl Connection {
             let _ = master.kill();
             let _ = master.wait();
         }
-        let _ = std::fs::remove_file(&self.control_path);
+        if let Some(control_path) = &self.control_path {
+            let _ = std::fs::remove_file(control_path);
+        }
+        #[cfg(windows)]
+        drop(
+            self.prompts
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .take(),
+        );
         registry::remove_if_same(&self.host, self);
         info!(host = %self.host, "Disconnected SSH host");
     }
@@ -465,6 +544,8 @@ impl Runner for Connection {
 
 #[cfg(test)]
 mod tests {
+    use std::thread;
+
     use super::*;
 
     #[test]

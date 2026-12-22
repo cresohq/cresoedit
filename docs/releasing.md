@@ -138,6 +138,52 @@ A release published without Linux packages still works: Linux users get an "Upda
 
 To build locally instead, install `cargo-about` (see above), ImageMagick, and the [Linux build packages](../README.md#build-from-source), then run `./scripts/package-linux.sh`. The packages land in `dist/linux/` (`--out <dir>` for another folder; agents use one under `target/`, see AGENTS.md §6.1) and need the glibc of the build machine or a newer one. `--formats` limits the build to some of `appimage`, `deb`, and `tar.gz`. The script downloads `appimagetool` and the AppImage runtime once into `target/linux-packaging/tools/` and checks them against pinned SHA-256 sums.
 
+## Windows package
+
+`scripts/package-windows.sh` builds the local Windows x64 packages in Git Bash on Windows with the MSVC toolchain. It needs `cargo-about` (see above) and uploads and publishes nothing; releases do not carry them yet. It signs the setup program for in-app updates only when asked to (see [Signed Windows updates](#signed-windows-updates)). It writes these files to `target/windows-packages/` (`--out <dir>` for another folder; never `dist/`, see AGENTS.md §6.1):
+
+- `cresoedit-X.Y.Z-windows-x86_64.zip`, the portable package, and its `.sha256` file.
+- `cresoedit-X.Y.Z-windows-x86_64-setup.exe` and its `.sha256` file: the per-user setup program from `crates/creso-setup`, with the unchanged ZIP appended.
+- `cresoedit-X.Y.Z-windows-x86_64-setup.exe.minisig`: its signature, only when `CRESO_WINDOWS_SIGNING_KEY` is set.
+
+The ZIP holds one `CresoEdit/` folder:
+
+| Path | Content |
+| --- | --- |
+| `cresoedit.exe` | The app for the Windows subsystem, so the Explorer and the Start menu open no console window. It is the console program with only the subsystem field of its header changed (like `editbin /SUBSYSTEM:WINDOWS`), so both are built once. |
+| `bin/cresoedit.exe` | The same program as a console program, for terminals (`--help`, `--version`) and the Creso Pilot checks gate, which uses it when it is there. |
+| `addons/creso.color-picker.zip` | The bundled Color Picker, found next to `cresoedit.exe`. |
+| `LICENSE.txt`, `Third-Party-Notices/` | The GPL text, the `cargo about` notices for `x86_64-pc-windows-msvc`, and the notices in `licenses/`, Codicons, and VS Code Icons. |
+
+Both programs carry the icon (`packaging/windows/cresoedit.ico`, made from the branding PNG with `scripts/make-windows-icon.ps1`) and version information from `crates/creso-app/build.rs`; GPUI adds the application manifest. Everything is built with the static C runtime (`+crt-static`), so a clean Windows needs no Visual C++ Redistributable. Before packing, the script checks the Whisper CPU flags (as on Linux), the version Windows shows for both programs, their subsystems, and with `scripts/check-windows-binary.py` that the programs load only DLLs that ship with Windows. Delete `target/windows-packaging/` and `target/windows-packages/` when you are done with a test build.
+
+### Setup program
+
+The setup program installs into `%LOCALAPPDATA%\Programs\CresoEdit` without admin rights. It stages the new files in a sibling folder, renames the old install aside and the new one into place, and only then writes the registry, so a failed step restores the previous install and registry values (`RolledBack`). Upgrades refuse while a file of the install is open, refuse foreign folders without an `install.json` record and downgrades (unless `--allow-downgrade`), and move files the user added into the new install. Uninstall deletes only files the record names, then empty folders, and removes only registry entries that still point at that folder. It never deletes a folder with its contents, and it never touches `%APPDATA%\cresoedit`. It writes, all under `HKEY_CURRENT_USER`:
+
+| What | Where | When |
+| --- | --- | --- |
+| Uninstall entry | `Software\Microsoft\Windows\CurrentVersion\Uninstall\CresoEdit` | always |
+| Start menu shortcut | `%APPDATA%\Microsoft\Windows\Start Menu\Programs\CresoEdit.lnk` | always |
+| Explorer menu | `Software\Classes\{*,Directory,Directory\Background}\shell\CresoEdit` | `--explorer` or yes at the prompt |
+| `PATH` entry | `<install>\bin` appended to `Environment\Path`, other entries kept as written | `--path` or yes at the prompt |
+
+Try it without touching your profile with `--sandbox <dir>`: everything, including a `registry.json` in place of the registry, then goes into `<dir>`. `cargo test -p creso-setup` runs the real program this way (`tests/setup_exe.rs`).
+
+### Signed Windows updates
+
+In-app updates on Windows download the setup program of the latest release, check its `.sha256` file and its [minisign](https://jedisct1.github.io/minisign/) signature (Ed25519, free tools, no certificate authority), and let it install while CresoEdit is closed. They are **off** in every build until the release key is pinned: `WINDOWS_RELEASE_KEY` in `crates/creso-update/src/signature.rs` is `None`, so Windows looks for no releases and installs nothing. Pinning the key is a release decision; it needs no other change.
+
+- **Signature.** The release asset `cresoedit-X.Y.Z-windows-x86_64-setup.exe.minisig` signs the setup program with the trusted comment `cresoedit-update file:<asset name>`. The app accepts only a signature by the pinned key whose trusted comment names exactly the file the release lists, so a validly signed older or other setup program cannot be passed off as the new one. Without a pinned key, a signature asset, or a matching signature nothing is installed, and the download is deleted.
+- **Hand-over.** The verified program is kept in `%LOCALAPPDATA%\cresoedit\updates\` until the user clicks **Restart and Install**. CresoEdit then quits the usual way (running saves finish, unsaved tabs are backed up) and, as it exits, starts the program with `install --update --restart --result <file>`. Setup waits up to a minute for CresoEdit to exit, upgrades the existing install (never installs fresh, never downgrades, restores the previous version if a step fails), starts CresoEdit again (the previous version when the update failed), and writes the outcome to `%APPDATA%\cresoedit\update-result.json`. The next start shows a failure as a notice and deletes the setup program.
+- **Keys.** Make the release key once with `minisign -G -p cresoedit-release.pub -s cresoedit-release.key` and keep the password-protected secret key off this repository and off CI runners you do not control. Paste the second line of the `.pub` file into `WINDOWS_RELEASE_KEY`.
+- **Signing.** `read -rs CRESO_SIGNING_PASSWORD && export CRESO_SIGNING_PASSWORD`, then `CRESO_WINDOWS_SIGNING_KEY=<secret key file> ./scripts/package-windows.sh` signs while packaging (reading the password keeps it out of the shell history). On its own: `cargo run -p creso-update --example sign_setup -- sign <key> <setup.exe>` (or `minisign -S -s <key> -m <setup.exe> -t "cresoedit-update file:<name>"`), and `… verify <public key file> <setup.exe>` checks it with the app's own code. `… keygen <folder>` makes an unencrypted throwaway pair for tests; never sign a release with it.
+- **Offline rehearsal.** A Windows debug build can run the whole update against local files, without a pinned key. With `CRESO_DEBUG_PROFILE=<absolute dir>` set (nothing below counts without it):
+  - `CRESO_DEBUG_UPDATE_FEED`: a loopback `http://127.0.0.1:<port>/…` address that answers like GitHub's latest-release JSON, with its asset links on the same server.
+  - `CRESO_DEBUG_UPDATE_KEY`: the base64 line of a throwaway public key.
+  - `CRESO_DEBUG_SETUP_SANDBOX=<absolute dir>`: the folder of a `setup install --sandbox <dir>` install. The app started from that install's `LocalAppData\Programs\CresoEdit` counts as a setup install, and the setup program it hands over to gets `--sandbox`, so it writes `registry.json` there and never touches the user's registry.
+  - Release builds compile none of this (`crates/creso-update/src/rehearsal.rs`).
+
 ## After publishing
 
 Publishing a stable release starts the **Published Release** workflow (`.github/workflows/release.yml`). Once the extension check passes, its jobs run on their own, and each skips what is already done, so a rerun is safe:

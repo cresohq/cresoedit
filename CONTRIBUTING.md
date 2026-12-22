@@ -54,6 +54,7 @@ cargo install --locked cargo-deny --version 0.22.2
 | `creso-remote` | Remote Companion server and embedded web app |
 | `creso-media` | Video playback through the system `ffmpeg`/`ffprobe` |
 | `creso-ssh` | Remote projects over SSH |
+| `creso-setup` | Per-user Windows setup program (install, upgrade, uninstall) |
 | `creso-update` | In-app updates for the Linux packages |
 | `creso-workbook` | Excel workbooks for the Tables extension |
 | `creso-ui` | Native GPU UI on GPUI (`gpui-kit`), window and workspace |

@@ -3,7 +3,8 @@
 #
 # Apps started from the Dock, SSH sessions, and some agents find macOS' Python 3.9 in /usr/bin
 # before a newer one. When the `python3` on PATH is too old, this looks for a newer one and puts
-# only that `python3` first on PATH, so the order of all other tools stays as it is.
+# only that `python3` first on PATH, so the order of all other tools stays as it is. Git Bash on
+# Windows has none of these folders; windows-python.sh picks the Python there.
 
 creso_python_is_modern() {
     "$1" -I -c 'import sys; sys.exit(sys.version_info < (3, 11))' >/dev/null 2>&1
@@ -11,6 +12,9 @@ creso_python_is_modern() {
 
 creso_use_modern_python() {
     local dirs dir name candidate shim_dir
+    if [[ "${OSTYPE}" == msys* || "${OSTYPE}" == cygwin* ]]; then
+        return 0
+    fi
     if command -v python3 >/dev/null 2>&1 && creso_python_is_modern python3; then
         return 0
     fi

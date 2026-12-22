@@ -2,6 +2,8 @@ use std::ffi::OsStr;
 use std::time::{Duration, Instant};
 
 use super::*;
+#[cfg(windows)]
+mod windows;
 use crate::CommandSpec;
 
 /// Longest wait for a shell or command in these tests. They return as soon as the output
@@ -36,6 +38,9 @@ fn live_pty_session_smoke_test() -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(resized.num_rows, 28);
     assert_eq!(resized.num_cols, 90);
 
+    #[cfg(windows)]
+    session.write_str("echo CRESO_PTY_OK\r")?;
+    #[cfg(unix)]
     session.write_str("printf 'CRESO_PTY_OK\\n'\r")?;
 
     let deadline = Instant::now() + LOAD_TOLERANT_WAIT;
@@ -107,6 +112,9 @@ fn wait_until_ended(session: &TerminalSession) -> bool {
 fn command_session_reports_exit_code_env_and_footer() -> Result<(), Box<dyn std::error::Error>> {
     let temp_dir = std::env::temp_dir();
     let spec = CommandSpec {
+        #[cfg(windows)]
+        command: "echo VALUE=%CRESO_TASK_VAR% & exit /b 3".to_owned(),
+        #[cfg(unix)]
         command: "printf 'VALUE=%s\\n' \"$CRESO_TASK_VAR\"; exit 3".to_owned(),
         env: vec![("CRESO_TASK_VAR".to_owned(), "from-task".to_owned())],
     };
@@ -133,7 +141,14 @@ fn command_session_reports_exit_code_env_and_footer() -> Result<(), Box<dyn std:
 #[test]
 fn interrupt_stops_a_running_command() -> Result<(), Box<dyn std::error::Error>> {
     let spec = CommandSpec {
-        command: "sleep 30".to_owned(),
+        // Longer than both waits below: a command that ends by itself would pass for a stopped one
+        // when Ctrl+C does not arrive (agent and CI process trees can ignore it), and only the
+        // escalated stop may end it then. PING by full path: cmd only searches the first 8191
+        // characters of a long PATH.
+        #[cfg(windows)]
+        command: r"%SystemRoot%\System32\PING.EXE -n 121 127.0.0.1 >nul".to_owned(),
+        #[cfg(unix)]
+        command: "sleep 120".to_owned(),
         env: Vec::new(),
     };
     let session = match TerminalSession::spawn_command(None, 24, 80, &spec) {
@@ -195,6 +210,9 @@ fn command_session_refuses_missing_working_directory() {
 fn command_ends_when_process_exits_even_if_a_descendant_keeps_the_pty()
 -> Result<(), Box<dyn std::error::Error>> {
     let spec = CommandSpec {
+        #[cfg(windows)]
+        command: "start /b ping -n 4 127.0.0.1 >nul & exit /b 4".to_owned(),
+        #[cfg(unix)]
         command: "(sleep 20 &); exit 4".to_owned(),
         env: Vec::new(),
     };
@@ -217,6 +235,9 @@ fn command_ends_when_process_exits_even_if_a_descendant_keeps_the_pty()
 #[test]
 fn terminate_stops_a_running_command_at_once() -> Result<(), Box<dyn std::error::Error>> {
     let spec = CommandSpec {
+        #[cfg(windows)]
+        command: "ping -n 31 127.0.0.1 >nul".to_owned(),
+        #[cfg(unix)]
         command: "trap '' INT; sleep 30".to_owned(),
         env: Vec::new(),
     };
@@ -471,6 +492,9 @@ fn shell_sees_extra_environment_variables() -> Result<(), Box<dyn std::error::Er
         }
         Err(err) => return Err(Box::new(err)),
     };
+    #[cfg(windows)]
+    session.write_str("echo probe=%CRESO_ENV_PROBE%\r")?;
+    #[cfg(unix)]
     session.write_str("printf 'probe=%s\\n' \"$CRESO_ENV_PROBE\"\r")?;
     let deadline = Instant::now() + LOAD_TOLERANT_WAIT;
     while Instant::now() < deadline && !snapshot_text(&session).contains("probe=staging-42") {

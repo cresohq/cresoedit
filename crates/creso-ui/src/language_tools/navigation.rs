@@ -108,7 +108,7 @@ pub(crate) fn send_locate(
         return None;
     }
     if tools.has_pending() {
-        super::send_pending(tools, doc_id, text.clone());
+        super::send_pending(tools, doc_id, text.clone(), cx);
     }
     let (reply, receiver) = async_channel::bounded(1);
     let request = PositionRequest {

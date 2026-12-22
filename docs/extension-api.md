@@ -776,7 +776,7 @@ Extension processes start with an empty environment. List the variables a comman
 environment = ["HOME", "PATH", "SSH_AUTH_SOCK"]
 ```
 
-Names are uppercase, at most 16 per package. Each variable is passed only when it is set for CresoEdit. `PATH` is CresoEdit's search path, which also covers Homebrew and `~/.local/bin` when the app was started from the desktop. This list is no sandbox: it only keeps the default small and shows the need in the manifest. Document sidebars keep an empty environment.
+Names are uppercase, at most 16 per package. Each variable is passed only when it is set for CresoEdit. `PATH` is CresoEdit's search path, which also covers Homebrew and `~/.local/bin` when the app was started from the desktop. This list is no sandbox: it only keeps the default small and shows the need in the manifest. Document sidebars keep an empty environment. On Windows every extension process, document sidebars included, also gets `SystemRoot`, `SystemDrive`, `windir`, `TEMP`, and `TMP`, which Windows itself expects (without them temporary files point at the Windows folder and network calls can fail).
 
 ## Capabilities
 

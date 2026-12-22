@@ -1,8 +1,10 @@
 //! CresoEdit menu → Install / Uninstall "cresoedit" Command (macOS): puts the `cresoedit` shell
-//! command in `/usr/local/bin`, or removes it. See [`creso_core::launch::shell_command`].
+//! command in `/usr/local/bin`, or removes it. See `creso_core::launch::shell_command`.
 
+#[cfg(unix)]
 use std::path::Path;
 
+#[cfg(unix)]
 use creso_core::launch::shell_command::{self, COMMAND_PATH, ShellCommandError};
 use gpui_kit::App;
 
@@ -41,6 +43,7 @@ pub(crate) fn uninstall(cx: &App) {
 
 /// Changes the command on the background executor (the password prompt waits for the user), then
 /// says how it went in the window in front.
+#[cfg(unix)]
 fn run(change: Change, cx: &App) {
     cx.spawn(async move |cx| {
         let outcome = cx
@@ -65,6 +68,7 @@ fn run(change: Change, cx: &App) {
 
 /// The status message for `outcome`: `Ok` for information, `Err` for an error. `changed` is
 /// `false` when there was nothing to remove.
+#[cfg(unix)]
 fn message(change: Change, outcome: Result<bool, ShellCommandError>) -> Result<String, String> {
     match (change, outcome) {
         (Change::Install, Ok(_)) => Ok(format!(
@@ -110,7 +114,7 @@ fn report(message: Result<String, String>, cx: &mut App) {
     });
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use std::io;
 
@@ -134,4 +138,17 @@ mod tests {
                 .is_err_and(|text| text.starts_with("Could not install"))
         );
     }
+}
+
+#[cfg(windows)]
+fn run(_: Change, cx: &App) {
+    cx.spawn(async move |cx| {
+        cx.update(|cx| {
+            report(
+                Err("The macOS shell command installer is unavailable on Windows.".into()),
+                cx,
+            );
+        });
+    })
+    .detach();
 }

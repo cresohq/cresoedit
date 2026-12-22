@@ -78,10 +78,9 @@ pub fn sh_join<S: AsRef<str>>(words: &[S]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::process::Command;
 
     fn sh_echo(script: &str) -> Option<String> {
-        let output = Command::new("/bin/sh")
+        let output = crate::runner::local_shell()
             .arg("-c")
             .arg(script)
             .output()

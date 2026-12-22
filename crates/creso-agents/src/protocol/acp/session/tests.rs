@@ -1,14 +1,20 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+#[cfg(unix)]
 use std::thread;
+#[cfg(unix)]
 use std::time::{Duration, Instant};
 
 use super::*;
 use crate::{ApprovalMode, ProviderId};
 
+// These tests run fake agents as /bin/sh scripts.
+#[cfg(unix)]
 mod claude_mode;
+#[cfg(unix)]
 mod grok_tasks;
 mod read_only;
+#[cfg(unix)]
 mod restore;
 
 #[test]
@@ -125,6 +131,7 @@ fn fake_agent_spec(cwd: &Path) -> SessionLaunchSpec {
 }
 
 /// Collects session events until `done` matches one, failing after a few seconds.
+#[cfg(unix)]
 fn collect_until(
     events: &Receiver<AgentEvent>,
     done: impl Fn(&AgentEvent) -> bool,

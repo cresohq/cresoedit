@@ -1,5 +1,6 @@
 use std::collections::HashSet;
-use std::path::{Component, Path, PathBuf};
+use std::ffi::OsString;
+use std::path::{Component, Path, PathBuf, Prefix, PrefixComponent};
 
 use super::{ChatMessage, ToolCallInfo, ToolCallStatus};
 
@@ -22,7 +23,8 @@ impl ToolCallInfo {
 /// Collects deduplicated workspace file paths edited during a chat conversation.
 ///
 /// Paths inside `cwd` are normalized relative to `cwd` so absolute and relative variants collapse
-/// to the same entry. Preserves the order in which files were first edited and ignores failed or
+/// to the same entry. On Windows a canonical `\\?\C:\` folder and an agent's `c:/` path count as
+/// the same drive. Preserves the order in which files were first edited and ignores failed or
 /// not-yet-started tool calls.
 #[must_use]
 pub fn collect_chat_edited_files<'a>(
@@ -184,10 +186,31 @@ fn normalize_lexical_path(path: &Path) -> PathBuf {
                     out.push(component.as_os_str());
                 }
             }
+            Component::Prefix(prefix) => out.push(plain_prefix(prefix)),
             other => out.push(other.as_os_str()),
         }
     }
     out
+}
+
+/// A Windows path prefix without the verbatim `\\?\` form canonical paths use, with an uppercase
+/// drive letter, so `\\?\C:\repo` and `c:/repo` share a prefix.
+fn plain_prefix(prefix: PrefixComponent<'_>) -> OsString {
+    match prefix.kind() {
+        Prefix::Disk(letter) | Prefix::VerbatimDisk(letter) => {
+            OsString::from(format!("{}:", char::from(letter.to_ascii_uppercase())))
+        }
+        Prefix::VerbatimUNC(server, share) => {
+            let mut unc = OsString::from(r"\\");
+            unc.push(server);
+            unc.push("\\");
+            unc.push(share);
+            unc
+        }
+        Prefix::Verbatim(_) | Prefix::DeviceNS(_) | Prefix::UNC(..) => {
+            prefix.as_os_str().to_owned()
+        }
+    }
 }
 
 #[cfg(test)]

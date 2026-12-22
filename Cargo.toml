@@ -16,6 +16,7 @@ members = [
     "crates/creso-update",
     "crates/creso-media",
     "crates/creso-ssh",
+    "crates/creso-setup",
     "crates/creso-workbook",
     "crates/creso-ui",
     "crates/creso-ui-agents",
@@ -40,6 +41,7 @@ exclude = [
     "vendor/gpui-fast",
     "vendor/gpui-fast-linux",
     "vendor/gpui-fast-wgpu",
+    "vendor/gpui-fast-windows",
 ]
 
 [workspace.package]
@@ -186,3 +188,4 @@ gpui-component = { path = "vendor/gpui-component" }
 gpui-fast = { path = "vendor/gpui-fast" }
 gpui-fast-linux = { path = "vendor/gpui-fast-linux" }
 gpui-fast-wgpu = { path = "vendor/gpui-fast-wgpu" }
+gpui-fast-windows = { path = "vendor/gpui-fast-windows" }

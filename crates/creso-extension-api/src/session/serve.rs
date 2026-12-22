@@ -11,7 +11,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 pub use self::inbox::Notifier;
-use self::inbox::{Inbox, Input, READ_AHEAD, Step};
+use self::inbox::{Inbox, Input, READ_AHEAD, Refreshing, Step};
 use self::outbox::Outbox;
 pub use self::outbox::Responder;
 use super::encoded::{Encoded, EncodedResult};
@@ -258,11 +258,12 @@ pub fn serve_io(
 ) -> io::Result<()> {
     let (sender, receiver) = mpsc::sync_channel(READ_AHEAD);
     let outbox = Outbox::new(sender.clone());
-    let notifier = Notifier::new(sender.clone(), outbox.clone());
+    let refreshing = Refreshing::default();
+    let notifier = Notifier::new(sender.clone(), outbox.clone(), refreshing.clone());
     std::thread::Builder::new()
         .name("creso-session-stdin".into())
         .spawn(move || read_host(input, &sender))?;
-    let mut inbox = Inbox::new(receiver, outbox.clone());
+    let mut inbox = Inbox::new(receiver, outbox.clone(), refreshing);
     let start = |service: &mut _, purpose: &str, accepted: &[String]| {
         outbox.negotiated(accepted);
         Service::start(service, purpose, accepted, notifier);

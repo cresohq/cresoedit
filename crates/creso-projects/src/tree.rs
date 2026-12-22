@@ -5,6 +5,7 @@ mod explorer;
 mod file_create;
 mod import;
 mod index;
+mod links;
 mod remote_ops;
 mod snapshot;
 
@@ -25,6 +26,8 @@ pub use snapshot::{
 };
 
 use crate::ProjectError;
+pub use links::LinkKind;
+use links::copy_symlink;
 
 /// One directory segment inside a compacted folder chain (e.g., `a` and `b` in `a/b`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -65,6 +68,18 @@ fn validate_entry_name(name: &str) -> Result<&str, ProjectError> {
         (Some(Component::Normal(_)), None) => Ok(trimmed),
         _ => Err(ProjectError::InvalidEntryName(name.to_owned())),
     }
+}
+
+/// [`validate_entry_name`] for an entry on this machine: on Windows also refuses names Windows
+/// reserves (`nul`, `com1.txt`) and characters it forbids in names. Entries on an SSH host keep
+/// the host's own rules.
+fn validate_local_name(name: &str) -> Result<&str, ProjectError> {
+    let clean = validate_entry_name(name)?;
+    #[cfg(windows)]
+    if !file_create::allowed_windows_name(clean) {
+        return Err(ProjectError::InvalidEntryName(name.to_owned()));
+    }
+    Ok(clean)
 }
 
 /// Whether an Explorer entry still exists (a dangling symlink counts).
@@ -173,27 +188,6 @@ fn resolve_destination_entry(path: &Path, canonical_root: &Path) -> Result<PathB
     Ok(resolved)
 }
 
-fn create_symlink(target: &Path, link: &Path) -> io::Result<()> {
-    #[cfg(unix)]
-    {
-        std::os::unix::fs::symlink(target, link)
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = (target, link);
-        Err(io::Error::new(
-            io::ErrorKind::Unsupported,
-            "symlinks are not supported on this platform",
-        ))
-    }
-}
-
-fn copy_symlink(source: &Path, target: &Path) -> Result<(), ProjectError> {
-    let link_target = fs::read_link(source)?;
-    create_symlink(&link_target, target)?;
-    Ok(())
-}
-
 /// Creates a new directory inside `parent_dir`.
 ///
 /// # Errors
@@ -203,7 +197,7 @@ pub fn create_directory(parent_dir: &Path, name: &str) -> Result<PathBuf, Projec
     if creso_ssh::is_remote(parent_dir) {
         return remote_ops::create_directory(parent_dir, name);
     }
-    let clean = validate_entry_name(name)?;
+    let clean = validate_local_name(name)?;
     let target = parent_dir.join(clean);
     match fs::create_dir(&target) {
         Ok(()) => Ok(target),
@@ -226,7 +220,7 @@ pub fn rename_entry(from: &Path, new_name: &str) -> Result<PathBuf, ProjectError
     if creso_ssh::is_remote(from) {
         return remote_ops::rename_entry(from, new_name);
     }
-    let clean = validate_entry_name(new_name)?;
+    let clean = validate_local_name(new_name)?;
     let parent = from
         .parent()
         .ok_or_else(|| ProjectError::InvalidDirectory(from.to_path_buf()))?;
@@ -258,7 +252,7 @@ pub fn delete_entry(target: &Path, project_root: &Path) -> Result<(), ProjectErr
     if meta.is_dir() {
         fs::remove_dir_all(&resolved_target)?;
     } else {
-        fs::remove_file(&resolved_target)?;
+        links::remove_file_or_link(&resolved_target, &meta)?;
     }
     Ok(())
 }

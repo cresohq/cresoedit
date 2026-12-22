@@ -143,7 +143,7 @@ impl ExtensionStore {
     /// # Errors
     /// Returns an error when the user's configuration directory cannot be located.
     pub fn for_user() -> Result<Self, ExtensionError> {
-        let config = dirs::config_dir()
+        let config = creso_core::paths::config_base()
             .ok_or(ExtensionError::NoConfigDirectory)?
             .join("cresoedit");
         Ok(Self::new(&config))
@@ -247,8 +247,7 @@ impl ExtensionStore {
         let mut file = tempfile::NamedTempFile::new_in(&self.credentials)?;
         file.write_all(secret.as_bytes())?;
         file.as_file().sync_all()?;
-        file.persist(self.credentials.join(&extension.id))
-            .map_err(|error| error.error)?;
+        creso_core::sharing::persist(file, &self.credentials.join(&extension.id))?;
         Ok(response)
     }
 }

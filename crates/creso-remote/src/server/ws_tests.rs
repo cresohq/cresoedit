@@ -234,3 +234,21 @@ fn unknown_command_is_answered_without_closing_the_session() -> TestResult {
         assert_alive(&mut socket).await
     })
 }
+
+#[test]
+fn a_client_close_is_answered() -> TestResult {
+    with_server(None, |addr, bridge| async move {
+        let (_, token) = pair_device(addr, &bridge, "").await?;
+        let mut socket = connect_live(addr, &token, None).await?;
+        socket.close(None).await?;
+        loop {
+            match tokio::time::timeout(WAIT, socket.next()).await? {
+                Some(Ok(Message::Close(_))) | None => break,
+                Some(Ok(_)) => {}
+                Some(Err(err)) => return Err(format!("close was not answered: {err}").into()),
+            }
+        }
+        wait_for_clients(&bridge, 0).await?;
+        Ok(())
+    })
+}

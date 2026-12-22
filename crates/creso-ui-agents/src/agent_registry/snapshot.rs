@@ -97,7 +97,7 @@ pub fn build_workspace_snapshot(
     let overview = WorkspaceOverviewDto {
         id: workspace_id,
         name,
-        path: root_path.display().to_string(),
+        path: creso_ssh::path::plain(&root_path),
         active_chat_count: active_chats.len(),
         archived_chat_count: archived_chats.len(),
         working_count,

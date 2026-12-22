@@ -6,7 +6,7 @@
 //! measured in the same run: the round trip to a trivial extension for latency, a fixed
 //! in-process JSON workload for throughput. `CRESO_PERF_UPDATE=1` records the measured ratios
 //! with headroom as the new budgets.
-#![cfg(unix)]
+#![cfg(any(unix, windows))]
 
 #[path = "support/extraction.rs"]
 mod extraction;
@@ -46,9 +46,9 @@ fn program(binary: &str) -> Result<SessionProgram, Box<dyn Error>> {
     let dir = std::env::var_os("CRESO_PERF_BIN")
         .map(PathBuf::from)
         .ok_or("CRESO_PERF_BIN is not set; run ./scripts/perf-check.sh")?;
-    Ok(SessionProgram::from_binary(std::fs::read(
-        dir.join(binary),
-    )?))
+    Ok(SessionProgram::from_binary(std::fs::read(dir.join(
+        format!("{binary}{}", std::env::consts::EXE_SUFFIX),
+    ))?))
 }
 
 fn contribution(id: &str, text_buffer: bool, binary: bool, extension: &str) -> EditorContribution {

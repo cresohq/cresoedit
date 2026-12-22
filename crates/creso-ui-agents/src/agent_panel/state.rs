@@ -4,6 +4,7 @@ mod api_key_choice;
 mod cli_task;
 mod dormant_choice;
 pub mod handoff_files;
+mod permissions;
 mod queue;
 mod session_switch;
 mod steering;
@@ -12,7 +13,7 @@ pub use cli_task::CliTaskProgress;
 pub use dormant_choice::DormantChoice;
 pub use steering::SteeredTurn;
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
@@ -70,6 +71,8 @@ pub struct AgentSessionState {
     pub messages: Vec<Arc<ChatMessage>>,
     next_message_id: u64,
     pub pending_permission: Option<PermissionRequest>,
+    /// Requests the agent sent while another was shown, oldest first (see `permissions`).
+    queued_permissions: VecDeque<PermissionRequest>,
     /// Blocking Cursor plan awaiting accept / reject (`cursor/create_plan`).
     pub pending_plan: Option<AgentPlan>,
     pub plan_handoff: PlanHandoff,
@@ -181,6 +184,7 @@ impl AgentSessionState {
             messages: Vec::new(),
             next_message_id: 1,
             pending_permission: None,
+            queued_permissions: VecDeque::new(),
             pending_plan: None,
             plan_handoff: PlanHandoff::None,
             attachments: Vec::new(),
@@ -257,6 +261,7 @@ impl AgentSessionState {
             ),
             next_message_id: next_id,
             pending_permission: None,
+            queued_permissions: VecDeque::new(),
             pending_plan: None,
             plan_handoff: PlanHandoff::None,
             attachments: Vec::new(),

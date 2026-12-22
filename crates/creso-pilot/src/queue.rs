@@ -6,18 +6,20 @@ use creso_github::IssueSummary;
 
 use crate::PRIORITY_LABEL;
 
-/// An operating system an issue can be labeled for (`platform:linux`, `platform:macos`).
+/// An operating system an issue can be labeled for (`platform:linux`, `platform:macos`, `platform:windows`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Platform {
     /// `platform:linux`.
     Linux,
     /// `platform:macos`.
     MacOs,
+    /// `platform:windows`.
+    Windows,
 }
 
 impl Platform {
     /// Every platform with a label, in label order.
-    pub const ALL: [Self; 2] = [Self::Linux, Self::MacOs];
+    pub const ALL: [Self; 3] = [Self::Linux, Self::MacOs, Self::Windows];
 
     /// The platform this build runs on, or `None` on any other operating system.
     pub const fn current() -> Option<Self> {
@@ -25,6 +27,8 @@ impl Platform {
             Some(Self::Linux)
         } else if cfg!(target_os = "macos") {
             Some(Self::MacOs)
+        } else if cfg!(windows) {
+            Some(Self::Windows)
         } else {
             None
         }
@@ -35,6 +39,7 @@ impl Platform {
         match self {
             Self::Linux => "platform:linux",
             Self::MacOs => "platform:macos",
+            Self::Windows => "platform:windows",
         }
     }
 
@@ -43,6 +48,7 @@ impl Platform {
         match self {
             Self::Linux => "Linux",
             Self::MacOs => "macOS",
+            Self::Windows => "Windows",
         }
     }
 
@@ -55,7 +61,7 @@ impl Platform {
 /// The other platform an issue is labeled for, or `None` when `host` can work on it.
 ///
 /// Issues without a `platform:` label run anywhere, and issues labeled only for `host` run on
-/// `host`. An issue that also names another platform (both labels) needs both machines, so no
+/// `host`. An issue that also names another platform needs multiple machines, so no
 /// single machine starts it: the rule of AGENTS.md §7.1. On an
 /// unknown host every `platform:` label is another platform.
 pub fn other_platform(issue: &IssueSummary, host: Option<Platform>) -> Option<Platform> {

@@ -10,6 +10,15 @@ CresoEdit can open a folder on another machine over SSH and work in it like in a
 
 Passwords, key passphrases, and unknown host keys are asked in the window. Passwords are never saved.
 
+### On Windows
+
+OpenSSH for Windows cannot share one login between commands, so every file operation, search, Git command, and terminal logs in on its own. Each operation takes a little longer than on macOS and Linux because of that.
+
+- The first login asks in the window as on macOS and Linux: whether to trust an unknown host key, your password, or your key passphrase.
+- A password or passphrase that worked is kept in memory for this connection only and answers the later logins, so you type it once. It is never saved, and it is gone when you disconnect or quit CresoEdit. A later login gets one try with it: when the password changed on the host, the operation fails instead of locking your account, and reconnecting asks again.
+- One-time codes, other questions, and a bare `Password:` that does not name the user and host (older servers, jump hosts) are not answered again. For hosts that ask for one at every login, use a key or `ssh-agent` (the **OpenSSH Authentication Agent** service with `ssh-add`).
+- Terminals on the host ask for passwords in the terminal itself.
+
 ## What runs where
 
 - Files are read and saved on the host. You can create, rename, and delete files there as in a local project.

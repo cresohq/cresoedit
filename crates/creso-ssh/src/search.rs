@@ -91,7 +91,7 @@ fn search_script(root: &str, query: &SearchQuery) -> String {
     };
     // The search's own exit status goes to stderr: `head` would hide it in the pipe's status.
     format!(
-        "cd -- {root} || exit 2\n{{ if command -v rg >/dev/null 2>&1; then {rg} --hidden {globs} -e {pattern} . ; else {fallback} ; fi ; echo \"{EXIT_MARKER}$?\" >&2 ; }} | head -n {max}",
+        "cd -- {root} || exit 2\n{{ if command -v rg >/dev/null 2>&1; then {rg} --path-separator / --hidden {globs} -e {pattern} . ; else {fallback} ; fi ; echo \"{EXIT_MARKER}$?\" >&2 ; }} | head -n {max}",
         root = sh_quote(root),
         rg = rg.join(" "),
         max = query.max_lines.max(1),

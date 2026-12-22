@@ -64,6 +64,20 @@ fn probe_dir(cache_dir: Option<&Path>) -> io::Result<ProbeDir> {
     builder.tempdir().map(ProbeDir::Temp)
 }
 
+/// A folder builder that makes folders only this user can open (`0o700` on Unix).
+pub(crate) fn private_dir_builder() -> fs::DirBuilder {
+    #[cfg(unix)]
+    {
+        let mut builder = fs::DirBuilder::new();
+        std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+        builder
+    }
+    #[cfg(not(unix))]
+    {
+        fs::DirBuilder::new()
+    }
+}
+
 /// Creates `dir` with mode `0700` when it is missing and checks that it is a real folder (not
 /// a link) that belongs to this user and that nobody else can access.
 ///
@@ -74,9 +88,7 @@ fn ensure_private_dir(dir: &Path) -> io::Result<()> {
     if let Some(parent) = dir.parent() {
         fs::create_dir_all(parent)?;
     }
-    let mut builder = fs::DirBuilder::new();
-    #[cfg(unix)]
-    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    let builder = private_dir_builder();
     match builder.create(dir) {
         Ok(()) => {}
         Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {}

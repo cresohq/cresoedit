@@ -200,7 +200,7 @@ impl Prepared {
                     .iter()
                     .any(|target| Arc::ptr_eq(&target.host, &tools.host));
                 if asked && tools.has_pending() {
-                    send_pending(tools, doc_id, current);
+                    send_pending(tools, doc_id, current, cx);
                 }
                 attached = Some((
                     Arc::clone(&tools.host),

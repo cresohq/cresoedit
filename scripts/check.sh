@@ -10,6 +10,8 @@ fi
 
 cd "$(dirname "$0")/.."
 
+. ./scripts/windows-python.sh
+
 audit_sources() {
     local audit_failed=0
 

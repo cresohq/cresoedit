@@ -65,10 +65,31 @@ fn only_open_dependencies_block() {
 
 #[test]
 fn issue_without_platform_label_runs_anywhere() {
-    let plain = issue(1, "", &["agent:ready", "platform:windows"], "");
+    let plain = issue(1, "", &["agent:ready", "platform:unknown"], "");
     assert_eq!(other_platform(&plain, Some(Platform::MacOs)), None);
     assert_eq!(other_platform(&plain, Some(Platform::Linux)), None);
     assert_eq!(other_platform(&plain, None), None);
+}
+
+#[test]
+fn windows_requires_a_windows_host() {
+    let win = issue(1, "", &["Platform:Windows"], "");
+    for host in [None, Some(Platform::MacOs), Some(Platform::Linux)] {
+        assert_eq!(other_platform(&win, host), Some(Platform::Windows));
+    }
+    let queue = build_queue(
+        vec![
+            win,
+            issue(2, "", &["platform:windows", "platform:linux"], ""),
+        ],
+        &BTreeSet::new(),
+        Some(Platform::Windows),
+    );
+    assert!(queue.iter().any(|e| e.issue.number == 1 && e.is_ready()));
+    assert!(queue.iter().any(|e| e.issue.number == 2 && !e.is_ready()));
+    assert_eq!(Platform::Windows.needs_label(), "Needs Windows");
+    #[cfg(windows)]
+    assert_eq!(Platform::current(), Some(Platform::Windows));
 }
 
 #[test]

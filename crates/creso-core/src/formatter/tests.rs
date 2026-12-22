@@ -278,7 +278,7 @@ fn local_prettier_search_stops_at_the_project_root() -> TestResult {
     // Outside the project root, configs are looked up in every ancestor (they only pick the
     // tool); binaries are not (see the next test).
     let outside: Vec<_> = search_dirs(Some(&src), Some(Path::new("/elsewhere"))).collect();
-    assert_eq!(outside.last(), Some(&Path::new("/")));
+    assert_eq!(outside.last().copied(), src.ancestors().last());
     Ok(())
 }
 

@@ -143,8 +143,7 @@ impl AddonStore {
         let mut file = tempfile::NamedTempFile::new_in(&self.directory)?;
         serde_json::to_writer_pretty(&mut file, &List { folders })?;
         file.as_file().sync_all()?;
-        file.persist(self.list_path())
-            .map_err(|error| error.error)?;
+        creso_core::sharing::persist(file, &self.list_path())?;
         Ok(())
     }
 

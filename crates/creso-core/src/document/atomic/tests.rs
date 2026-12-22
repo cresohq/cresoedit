@@ -7,12 +7,15 @@ use std::path::Path;
 use tempfile::tempdir;
 
 use super::{
-    ATOMIC_SAVE_TEMP_MARKER, Commit, atomic_write, atomic_write_with, sync_dir, temp_file_name,
+    ATOMIC_SAVE_TEMP_MARKER, Commit, atomic_write, atomic_write_with, create_temp_named, sync_dir,
+    temp_file_name,
 };
 use crate::CoreError;
 
 #[cfg(unix)]
 mod unix;
+#[cfg(windows)]
+mod windows;
 
 /// Names of leftover `.creso-tmp-` siblings in `dir`.
 pub(in crate::document) fn temp_siblings(dir: &Path) -> Result<Vec<String>, Box<dyn Error>> {
@@ -40,6 +43,27 @@ fn failed_write_leaves_the_original_and_no_temp_file() -> Result<(), Box<dyn Err
     assert!(matches!(result, Err(CoreError::Io(_))));
     assert_eq!(fs::read_to_string(&path)?, "original");
     assert_eq!(temp_siblings(dir.path())?, Vec::<String>::new());
+    Ok(())
+}
+
+#[test]
+fn a_temp_file_left_by_an_interrupted_save_is_skipped_not_reused() -> Result<(), Box<dyn Error>> {
+    // A crash between writing and renaming leaves a temporary file. The next save must not
+    // open it (it may be someone's planted file) and must not fail because of it.
+    let dir = tempdir()?;
+    let name = |attempt: u32| format!("{ATOMIC_SAVE_TEMP_MARKER}fixed-{attempt}");
+    fs::write(dir.path().join(name(0)), "left by a crash")?;
+    let (_file, path) = create_temp_named(dir.path(), true, name)?;
+    assert_eq!(path, dir.path().join(name(1)));
+    assert_eq!(
+        fs::read_to_string(dir.path().join(name(0)))?,
+        "left by a crash"
+    );
+
+    let target = dir.path().join("doc.txt");
+    fs::write(&target, "before")?;
+    atomic_write(&target, b"after")?;
+    assert_eq!(fs::read_to_string(&target)?, "after");
     Ok(())
 }
 

@@ -15,7 +15,7 @@ Choose the engine under **Settings → Speech → Dictation engine** (`speech_en
 
 ## Whisper models
 
-Download a model under **Settings → Speech → Whisper models** before you use Local Whisper. Models are downloaded from Hugging Face, checked against a built-in checksum, and loaded only when you dictate.
+Download a model under **Settings → Speech → Whisper models** before you use Local Whisper. Models are downloaded from Hugging Face, checked against a built-in checksum, and loaded only when you dictate. They are stored in `speech-models` inside the CresoEdit data folder (`~/Library/Application Support/cresoedit` on macOS, `~/.local/share/cresoedit` on Linux, `%APPDATA%\cresoedit` on Windows).
 
 | Model | Id (`speech_model`) | Download | Notes |
 |---|---|---|---|
