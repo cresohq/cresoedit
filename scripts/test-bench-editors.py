@@ -151,5 +151,75 @@ class AttachTests(unittest.TestCase):
             self.assertIn("3/3", (path / "attach-test.md").read_text())
 
 
+class LinuxTests(unittest.TestCase):
+    """The Linux backend's pure parts; the launch itself needs Hyprland and real editors."""
+
+    linux = bench["load_linux"]()
+
+    def test_stat_and_smaps_parsing(self):
+        stat = "123 (code (renderer)) S 77 1 1 0 -1 0 0 0 0 0 40 2 0 0"
+        self.assertEqual(self.linux["parse_stat"](stat), (77, 42))
+        smaps = "55a0-7ffe ---p 0 00:00 0 [rollup]\nRss:   2048 kB\nPss:   1024 kB\nPss_Anon: 9 kB\n"
+        self.assertEqual(self.linux["parse_smaps_rollup"](smaps), (1024, 2048))
+
+    def test_a_process_belongs_by_marker_or_profile_folder(self):
+        belongs = self.linux["belongs"]
+        env = b"HOME=/h\0CRESO_BENCH_MARKER=abc\0"
+        self.assertTrue(belongs(env, b"", "abc", "/t/Zed-s1"))
+        self.assertFalse(belongs(env, b"", "abcd", "/t/Zed-s1"))
+        self.assertTrue(belongs(b"", b"code\0--user-data-dir=/t/Code-s1/user-data\0", "x", "/t/Code-s1"))
+        # Chromium overwrites the environment; another run's folder must not match.
+        self.assertFalse(belongs(b"", b"code\0--user-data-dir=/t/Code-s10/user-data\0", "x", "/t/Code-s1"))
+        self.assertFalse(belongs(None, None, "x", "/t/Code-s1"))
+
+    def test_children_of_members_count(self):
+        parents = {10: 1, 11: 10, 12: 11, 20: 1}
+        self.assertEqual(self.linux["with_children"]({10}, parents), {10, 11, 12})
+
+    def test_dispatches_are_quoted_and_validated(self):
+        line = self.linux["exec_dispatch"](["env", "A=/tmp/x y", "/opt/code", "--flag"])
+        self.assertEqual(
+            line, "hl.dsp.exec_cmd(\"env 'A=/tmp/x y' /opt/code --flag\", { workspace = \"special:bench silent\" })"
+        )
+        for bad in ('/tmp/a"b', "/tmp/a\\b", "/tmp/a\nb"):
+            with self.assertRaises(ValueError):
+                self.linux["exec_dispatch"](["/opt/code", bad])
+        self.assertIn("address:0x5a1", self.linux["close_dispatch"]("0x5a1"))
+        with self.assertRaises(ValueError):
+            self.linux["close_dispatch"]('0x1" }) hl.dsp.exit({')
+
+    def test_app_overrides(self):
+        parse = self.linux["parse_app_overrides"]
+        self.assertEqual(parse(["Zed=~/z/zed-editor"]), {"zed": Path("~/z/zed-editor").expanduser()})
+        for bad in ("Zed", "=/x", "Zed="):
+            with self.assertRaises(ValueError):
+                parse([bad])
+
+    def test_overrides_fill_in_and_add_editors(self):
+        Editor = self.linux["LinuxEditor"]
+        editors = [Editor("Zed", "zed", ("/nonexistent/zed-editor",)), Editor("Sublime Text", "sublime", ())]
+        chosen = self.linux["select_editors"](
+            editors, {"zed": Path("/opt/zed"), "my code": Path("/opt/mycode")}
+        )
+        self.assertEqual([(e.name, e.kind, e.exe) for e in chosen], [
+            ("Zed", "zed", Path("/opt/zed")), ("My Code", "electron", Path("/opt/mycode")),
+        ])
+
+    def test_electron_profile_lives_in_the_launch_folder(self):
+        Editor = self.linux["LinuxEditor"]
+        code = Editor("Code", "electron", (), Path("/opt/code/code"))
+        command = self.linux["launch_command"](code, Path("/t/Code-s1"), Path("/t/project"), "README.md")
+        self.assertIn("--user-data-dir=/t/Code-s1/user-data", command)
+        self.assertEqual(command[-2:], ["/t/project", "/t/project/README.md"])
+
+    def test_profile_keeps_the_compositor_reachable(self):
+        with tempfile.TemporaryDirectory() as folder, \
+                patch.dict("os.environ", {"XDG_RUNTIME_DIR": "/run/user/1", "WAYLAND_DISPLAY": "wayland-1"}):
+            env = self.linux["make_profile"](Path(folder), "zed")
+            self.assertEqual(env["WAYLAND_DISPLAY"], "/run/user/1/wayland-1")
+            self.assertEqual(env["XDG_RUNTIME_DIR"], f"{folder}/runtime")
+            self.assertTrue((Path(folder) / "config" / "zed" / "settings.json").is_file())
+
+
 if __name__ == "__main__":
     unittest.main()

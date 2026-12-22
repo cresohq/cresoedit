@@ -250,3 +250,19 @@ python3 -I scripts/bench-editors.py --attach "CresoEdit,Zed" --scenario "CresoEd
 ```
 
 Attach mode takes three samples from the running processes and writes Markdown and JSON reports to `target/bench/attach-*`. It sums the physical footprint of the main process, its descendants, and detached helpers in the app bundle. Keep the empty-window run separate from the project run. The report uses the scenario label you supply, so confirm the editor state before each run.
+
+### On Linux
+
+The same script runs on Linux under Hyprland. It finds VS Code, Cursor, Zed, and Sublime Text in their usual install folders; point it at any other copy with `--app "Name=/path/to/binary"` (repeatable; for Zed the `zed-editor` binary, for VS Code the `code` binary inside its folder):
+
+```bash
+python3 -I scripts/bench-editors.py --include-cresoedit --app "CresoEdit=$HOME/.local/bin/cresoedit"
+python3 -I scripts/bench-editors.py --only "CresoEdit,Zed" --include-cresoedit \
+  --app "Zed=$HOME/.local/zed.app/libexec/zed-editor"
+```
+
+- Every launch gets throwaway XDG folders, its own runtime directory, and a fresh profile, so an editor you have open (CresoEdit included) is neither used nor touched. The windows open on the hidden workspace `special:bench` and never appear on screen.
+- The script counts a process as part of a launch when its environment carries the launch's marker or its command line names the launch's profile folder, plus all their children. It only ever stops those processes.
+- Memory is the summed **PSS** of the process tree (`/proc/<pid>/smaps_rollup`): shared pages are split between the processes that map them, the closest Linux match to the macOS footprint. RSS is in the report as well. Startup ends when Hyprland lists the first window of the launch.
+- `--attach "CresoEdit,Zed"` samples running editors by their executable, as on macOS.
+- Other compositors and X11 are not supported yet. Windows is tracked separately.

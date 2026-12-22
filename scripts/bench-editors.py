@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare startup time, memory, and idle CPU of installed macOS code editors.
+"""Compare startup time, memory, and idle CPU of installed code editors (macOS and Linux).
 
 Every editor opens the same throwaway clone of this repository with a fresh,
 isolated profile and no user extensions. The script measures:
@@ -20,6 +20,10 @@ Usage:
     python3 -I scripts/bench-editors.py --attach "CresoEdit,Zed" --scenario "Empty window"
 
 Attach mode only samples running apps. It never launches or quits an editor.
+
+On Linux (Hyprland), scripts/bench-editors-linux.py does the platform work: editors open on the
+hidden workspace `special:bench`, memory is PSS instead of the macOS footprint, and `--app
+"Name=/path/to/binary"` (repeatable) points at an editor outside the usual install folders.
 """
 
 from __future__ import annotations
@@ -30,6 +34,7 @@ import math
 import os
 import platform
 import plistlib
+import runpy
 import shutil
 import signal
 import statistics
@@ -338,11 +343,13 @@ def med1(values: list[float]) -> str:
     return f"{statistics.median(values):.1f}" if values else "-"
 
 
-def markdown(results: list[Result], args: argparse.Namespace, machine: str) -> str:
+def markdown(
+    results: list[Result], args: argparse.Namespace, machine: str, memory: str = "Memory footprint"
+) -> str:
     lines = [
         f"Editor comparison - {time.strftime('%Y-%m-%d')}, {machine}",
         "",
-        "| Editor | Version | Startup (median) | Memory footprint | RSS | Processes | Idle CPU | App size |",
+        f"| Editor | Version | Startup (median) | {memory} | RSS | Processes | Idle CPU | App size |",
         "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     for r in results:
@@ -575,12 +582,16 @@ def main() -> int:
     parser.add_argument("--scenario", default="Current sessions", help="label for an attach report")
     parser.add_argument("--include-cresoedit", action="store_true")
     parser.add_argument("--out", type=Path, default=ROOT / "target" / "bench")
+    parser.add_argument("--app", action="append", default=[], metavar="NAME=PATH",
+                        help="Linux: editor executable to use (repeatable)")
     args = parser.parse_args()
     if not math.isfinite(args.idle) or args.idle <= 0:
         parser.error("--idle must be finite and greater than zero")
 
+    if sys.platform == "linux":
+        return linux_main(args, parser)
     if sys.platform != "darwin":
-        log("ERROR: bench-editors.py supports macOS only.")
+        log("ERROR: bench-editors.py supports macOS and Linux (Hyprland).")
         return 1
 
     editors = EDITORS + ([CRESOEDIT] if args.include_cresoedit or args.attach else [])
@@ -641,6 +652,83 @@ def main() -> int:
             indent=2,
         )
     )
+    sys.stdout.write(md)
+    log(f"Wrote {args.out / f'editors-{stamp}.md'}")
+    return int(any(r.error for r in results))
+
+
+def load_linux() -> dict:
+    return runpy.run_path(
+        str(ROOT / "scripts" / "bench-editors-linux.py"),
+        init_globals={"Result": Result, "log": log, "med": med, "med1": med1},
+    )
+
+
+def linux_main(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
+    linux = load_linux()
+    if not linux["hyprland_available"]():
+        log("ERROR: on Linux the editor bench needs Hyprland (hyprctl), so that test windows stay "
+            "on a hidden workspace.")
+        return 1
+    try:
+        overrides = linux["parse_app_overrides"](args.app)
+    except ValueError as error:
+        parser.error(str(error))
+    editors = linux["default_editors"]()
+    if args.include_cresoedit or args.attach:
+        editors.append(linux["CRESOEDIT"])
+    editors = linux["select_editors"](editors, overrides)
+    names = args.attach if args.attach is not None else args.only
+    if names:
+        wanted = {n.strip().lower() for n in names.split(",")}
+        missing = wanted - {e.name.lower() for e in editors}
+        if missing:
+            parser.error("editors not found (install them or pass --app NAME=PATH): "
+                         + ", ".join(sorted(missing)))
+        editors = [e for e in editors if e.name.lower() in wanted]
+    if not editors:
+        log("ERROR: no editor found. Pass --app NAME=PATH.")
+        return 1
+    if args.attach is not None and not 0 < args.idle <= 20:
+        parser.error("--attach requires --idle to be greater than 0 and at most 20")
+
+    args.out.mkdir(parents=True, exist_ok=True)
+    stamp = time.strftime("%Y%m%dT%H%M%S")
+    machine = linux["machine_label"]()
+    if args.attach:
+        report, data = linux["attach"](editors, args, machine)
+        path = args.out / f"attach-{stamp}"
+        path.with_suffix(".md").write_text(report)
+        path.with_suffix(".json").write_text(json.dumps(data, indent=2) + "\n")
+        sys.stdout.write(report)
+        log(f"Wrote {path}.md and {path}.json")
+        return int(any(all(s["pss_mib"] is None for s in r["samples"]) for r in data["results"]))
+
+    work = Path(tempfile.mkdtemp(prefix="bench-editors-", dir="/tmp"))
+    results: list[Result] = []
+    try:
+        project = work / "project"
+        subprocess.run(
+            ["git", "clone", "--quiet", "--depth", "1", f"file://{ROOT}", str(project)],
+            check=True,
+        )
+        log(f"Machine: {machine}")
+        log(f"Project: shallow clone of {ROOT.name} in {project}")
+        for ed in editors:
+            log(f"==> {ed.name} ({ed.exe})")
+            results.append(linux["bench_editor"](ed, args, work, project, OPEN_FILE))
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    md = markdown(results, args, machine, memory="Memory (PSS)")
+    md += ("\nOn Linux, memory is the summed PSS of the process tree (shared pages split between "
+           "the processes). Windows open on a hidden Hyprland workspace.\n")
+    (args.out / f"editors-{stamp}.md").write_text(md)
+    (args.out / f"editors-{stamp}.json").write_text(json.dumps(
+        {"machine": machine, "memory": "pss",
+         "args": {k: str(v) for k, v in vars(args).items()},
+         "results": [asdict(r) for r in results]},
+        indent=2,
+    ))
     sys.stdout.write(md)
     log(f"Wrote {args.out / f'editors-{stamp}.md'}")
     return int(any(r.error for r in results))
