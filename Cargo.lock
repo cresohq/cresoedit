@@ -2456,6 +2456,7 @@ dependencies = [
  "creso-agents",
  "creso-core",
  "creso-projects",
+ "creso-ssh",
  "creso-terminal",
  "creso-ui-shared",
  "gpui-kit",

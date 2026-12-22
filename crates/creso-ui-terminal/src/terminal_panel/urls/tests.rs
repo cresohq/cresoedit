@@ -125,6 +125,11 @@ fn terminal_file_links_require_an_existing_file() -> Result<(), Box<dyn Error>> 
         None
     );
     assert_eq!(resolve_existing_terminal_file(".", Some(root.path())), None);
+    // An unreachable host is reported when the file opens.
+    assert_eq!(
+        resolve_existing_terminal_file("./example.rs", Some(Path::new("ssh://devbox/srv/app"))),
+        Some(PathBuf::from("ssh://devbox/srv/app/example.rs"))
+    );
     Ok(())
 }
 

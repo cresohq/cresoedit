@@ -69,6 +69,10 @@ impl CresoWorkspace {
     reason = "only called from background executor tasks or worker threads"
 )]
 fn resolve_linked_path(path: &Path, cwd: &Path, root: Option<&Path>) -> Option<LinkedPath> {
+    if let Some(remote) = creso_ssh::path::linked(cwd, path) {
+        // An unreachable host is reported when the file opens.
+        return creso_projects::entry_exists(&remote).then_some(LinkedPath::Editor(remote));
+    }
     let candidate = (!path.is_absolute()).then(|| cwd.join(path));
     let (path, metadata) = candidate
         .iter()
@@ -106,6 +110,19 @@ mod tests {
     use std::{fs, path::Path};
 
     use super::{LinkedPath, resolve_linked_path};
+
+    #[test]
+    fn links_of_a_chat_on_an_ssh_host_open_in_the_editor() {
+        let cwd = Path::new("ssh://devbox/srv/app");
+        for link in ["src/main.rs", "/srv/app/src/main.rs"] {
+            assert_eq!(
+                resolve_linked_path(Path::new(link), cwd, Some(cwd)),
+                Some(LinkedPath::Editor(
+                    "ssh://devbox/srv/app/src/main.rs".into()
+                ))
+            );
+        }
+    }
 
     #[test]
     fn maps_only_paths_below_the_target() {

@@ -92,6 +92,18 @@ fn windows_join_cannot_turn_a_remote_root_into_a_local_path() {
     assert!(!is_remote(Path::new(r"C:\src\main.rs")));
 }
 
+#[test]
+fn links_of_a_host_open_on_that_host() {
+    let dir = Path::new("ssh://devbox/srv/app");
+    let open = |link: &str| linked(dir, Path::new(link)).map(|path| display(&path));
+    for link in ["src/main.rs", "./src/main.rs", "docs/../src/main.rs"] {
+        assert_eq!(open(link).as_deref(), Some("devbox:/srv/app/src/main.rs"));
+    }
+    assert_eq!(open("/etc/hosts").as_deref(), Some("devbox:/etc/hosts"));
+    assert_eq!(open("ssh://other/a.rs").as_deref(), Some("other:/a.rs"));
+    assert_eq!(linked(Path::new("/srv/app"), Path::new("a.rs")), None);
+}
+
 proptest! {
     #[test]
     fn encode_parse_round_trip(

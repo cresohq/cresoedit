@@ -159,5 +159,31 @@ pub fn host_of(path: &Path) -> Option<&str> {
     RemotePath::parse(path).map(|remote| remote.host)
 }
 
+/// The remote form of `link`, a path as programs on the host of `dir` print it: absolute on that
+/// host, or relative to `dir`. `None` when `dir` is local.
+pub fn linked(dir: &Path, link: &Path) -> Option<PathBuf> {
+    let base = RemotePath::parse(dir)?;
+    if is_remote(link) {
+        return Some(link.to_path_buf());
+    }
+    let link = link.to_str()?;
+    let absolute = if link.starts_with('/') {
+        link.to_owned()
+    } else {
+        format!("{}/{link}", base.path().trim_end_matches('/'))
+    };
+    let mut parts: Vec<&str> = Vec::new();
+    for part in absolute.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            name => parts.push(name),
+        }
+    }
+    Some(encode(base.host(), &format!("/{}", parts.join("/"))))
+}
+
 #[cfg(test)]
 mod tests;
