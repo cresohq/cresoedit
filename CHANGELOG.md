@@ -13,6 +13,9 @@ announcement start with these bullets.
 - For extension authors: the release workflow of the extension template now also builds a Windows package.
 - For extension authors: the extension SDK is on crates.io (`cargo add creso-extension-api`), with its API on docs.rs. The extension template uses it from there.
 
+### Fixes
+- **Use Ours** and **Use Theirs** now also work when one side deleted the file: the file is removed or kept as chosen. Before, Git's error "does not have our version" appeared and the conflict stayed, also for the other selected files.
+
 ## 4.0.0
 
 ### Highlights
