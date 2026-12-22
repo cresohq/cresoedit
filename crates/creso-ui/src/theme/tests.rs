@@ -352,3 +352,46 @@ fn builtin_themes_keep_their_tab_status_bar_and_link_colors()
     }
     Ok(())
 }
+
+/// WCAG contrast ratio of two opaque colors.
+fn contrast(a: Hsla, b: Hsla) -> f32 {
+    let luminance = |color: Hsla| {
+        let rgb = color.to_rgb();
+        let channel = |c: f32| {
+            if c <= 0.040_45 {
+                c / 12.92
+            } else {
+                ((c + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.0722f32.mul_add(
+            channel(rgb.b),
+            0.2126f32.mul_add(channel(rgb.r), 0.7152 * channel(rgb.g)),
+        )
+    };
+    let (a, b) = (luminance(a), luminance(b));
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
+}
+
+#[test]
+fn builtin_primary_buttons_stay_readable() -> Result<(), Box<dyn std::error::Error>> {
+    for file in FILES {
+        let set: CustomThemeSet = serde_json::from_str(file)?;
+        for scheme in set.themes {
+            let config = Rc::new(scheme.config);
+            let mut theme = Theme::default();
+            theme.apply_config(&config);
+            let label = theme.button_primary_foreground;
+            // A press is brief, so it only has to meet the minimum for large text.
+            for (state, background, minimum) in [
+                ("normal", theme.button_primary, 4.0),
+                ("hover", theme.button_primary_hover, 4.0),
+                ("pressed", theme.button_primary_active, 3.0),
+            ] {
+                let ratio = contrast(background, label);
+                assert!(ratio >= minimum, "{}: {state} is {ratio:.2}", config.name);
+            }
+        }
+    }
+    Ok(())
+}
