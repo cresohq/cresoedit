@@ -20,7 +20,7 @@ pub use explorer::{
 };
 pub use file_create::create_file;
 pub use import::{import_bytes_into_dir, import_entry_into_dir};
-pub use index::{DEFAULT_MAX_INDEX_ENTRIES, ProjectFile, scan_project_files};
+pub use index::{DEFAULT_MAX_INDEX_ENTRIES, ProjectFile, lists_all_files, scan_project_files};
 pub use snapshot::{
     FsSnapshot, capture_entry, delete_entries_with_snapshots, restore_snapshot, snapshot_entry,
 };

@@ -39,13 +39,16 @@ impl WatchRoots {
         Self { given, canonical }
     }
 
-    fn is_ignored(&self, path: &Path) -> bool {
-        let relative = path.strip_prefix(&self.given).ok().or_else(|| {
+    fn relative<'a>(&self, path: &'a Path) -> Option<&'a Path> {
+        path.strip_prefix(&self.given).ok().or_else(|| {
             self.canonical
                 .as_ref()
                 .and_then(|root| path.strip_prefix(root).ok())
-        });
-        path_has_always_skipped_component(relative.unwrap_or(path))
+        })
+    }
+
+    fn is_ignored(&self, path: &Path) -> bool {
+        path_has_always_skipped_component(self.relative(path).unwrap_or(path))
     }
 }
 
@@ -54,7 +57,36 @@ impl WatchRoots {
 pub struct ExplorerChanges {
     paths: HashSet<PathBuf>,
     rescan: bool,
-    quick_open_changed: bool,
+    quick_open: QuickOpenChanges,
+}
+
+/// What changed for the project-wide file list of Quick Open.
+#[derive(Debug, Default)]
+enum QuickOpenChanges {
+    #[default]
+    None,
+    /// Paths relative to the project root that were created, removed, renamed, or replaced.
+    Files(HashSet<PathBuf>),
+    /// Ignore rules or more than [`MAX_LISTED_CHANGES`] paths changed.
+    Unknown,
+}
+
+/// More changed paths than this rebuild the Quick Open list without a closer look.
+const MAX_LISTED_CHANGES: usize = 16;
+
+impl QuickOpenChanges {
+    fn add(&mut self, relative: Option<&Path>) {
+        if matches!(self, Self::None) {
+            *self = Self::Files(HashSet::new());
+        }
+        if let (Self::Files(files), Some(relative)) = (&mut *self, relative)
+            && (files.len() < MAX_LISTED_CHANGES || files.contains(relative))
+        {
+            files.insert(relative.to_path_buf());
+        } else {
+            *self = Self::Unknown;
+        }
+    }
 }
 
 impl ExplorerChanges {
@@ -83,7 +115,16 @@ impl ExplorerChanges {
 
     /// Whether there is a change that can affect the bounded Quick Open index.
     pub const fn affects_quick_open(&self) -> bool {
-        self.rescan || self.quick_open_changed
+        self.rescan || !matches!(self.quick_open, QuickOpenChanges::None)
+    }
+
+    /// The changed paths relative to the project root when these are few and no ignore rule
+    /// changed. `None` means that any part of the Quick Open index may be outdated.
+    pub const fn quick_open_files(&self) -> Option<&HashSet<PathBuf>> {
+        match &self.quick_open {
+            QuickOpenChanges::Files(files) if !self.rescan => Some(files),
+            _ => None,
+        }
     }
 
     /// Whether the watcher received any changes to directory listings.
@@ -133,7 +174,10 @@ impl ExplorerChanges {
                 continue;
             }
             if is_listing_event(event.kind) || affects_ignore_rules(path) {
-                self.quick_open_changed = self.quick_open_changed || !roots.is_ignored(path);
+                if !roots.is_ignored(path) {
+                    let relative = roots.relative(path).filter(|_| !affects_ignore_rules(path));
+                    self.quick_open.add(relative);
+                }
                 self.paths.insert(path.clone());
                 if self.paths.len() > MAX_PENDING_PATHS {
                     self.require_rescan();

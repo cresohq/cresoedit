@@ -59,6 +59,7 @@ mod path_clipboard;
 mod project;
 pub(crate) mod projectless_probe;
 pub(crate) mod pull_requests;
+pub(crate) mod quick_open_index;
 pub(crate) mod remote_project;
 mod render;
 mod search;

@@ -100,6 +100,23 @@ pub fn scan_project_files(
     sorted(files)
 }
 
+/// Whether `files` (from [`scan_project_files`]) lists every one of `changed`, paths relative to
+/// the project root.
+///
+/// Most programs save a file by replacing it, which looks like a new file to the watcher. When
+/// all changed files are listed and still exist, the list is up to date.
+pub fn lists_all_files<'a>(
+    files: &[ProjectFile],
+    changed: impl IntoIterator<Item = &'a PathBuf>,
+) -> bool {
+    changed.into_iter().all(|path| {
+        path.to_str().is_some_and(|path| {
+            let path = path.replace('\\', "/");
+            files.iter().any(|file| file.relative_path == path)
+        })
+    })
+}
+
 /// Lists the files of a project on an SSH host (`git ls-files` there, or `find`).
 fn scan_remote_project_files(
     root: &Path,

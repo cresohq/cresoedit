@@ -20,7 +20,7 @@ use crate::modals::ActiveModal;
 
 use super::{
     ExplorerPrompt, ProjectSearchInputs, SidebarUndoOp, explorer, git_ops, git_pending_commit,
-    git_queue, git_worktree, input_history, search,
+    git_queue, git_worktree, input_history, quick_open_index, search,
 };
 
 /// Monotonic request counter that drops stale async Git diff results when a newer diff is
@@ -190,6 +190,7 @@ pub(crate) struct ExplorerWorkspaceState {
     pub(crate) tree: Option<ExplorerTree>,
     pub(crate) visible_rows: explorer::ExplorerState,
     pub(crate) quick_open_files: Vec<ProjectFile>,
+    pub(super) quick_open_unlisted: quick_open_index::UnlistedFiles,
     pub(super) quick_open_index_task: Option<Task<()>>,
     pub(super) quick_open_index_dirty: bool,
     pub(crate) expanded_dirs: HashSet<PathBuf>,

@@ -7,7 +7,7 @@ use std::time::Instant;
 
 use tempfile::tempdir;
 
-use super::{DEFAULT_MAX_INDEX_ENTRIES, scan_project_files};
+use super::{DEFAULT_MAX_INDEX_ENTRIES, lists_all_files, scan_project_files};
 
 fn git(root: &Path, args: &[&str]) -> Result<(), Box<dyn Error>> {
     let status = Command::new("git")
@@ -252,5 +252,19 @@ fn scan_cap_prefers_tracked_files_over_ignored_noise() -> Result<(), Box<dyn Err
             .any(|file| file.relative_path == "conf/LocalConfiguration.php"),
         "tracked files must survive the index cap ahead of ignored junk"
     );
+    Ok(())
+}
+
+#[test]
+fn only_known_files_count_as_listed() -> Result<(), Box<dyn Error>> {
+    let temp = tempdir()?;
+    fs::create_dir_all(temp.path().join("src"))?;
+    fs::write(temp.path().join("src/main.rs"), "")?;
+    fs::write(temp.path().join("a.txt"), "")?;
+    let files = scan_project_files(temp.path(), DEFAULT_MAX_INDEX_ENTRIES, true);
+    let main = Path::new("src").join("main.rs");
+    assert!(lists_all_files(&files, &[main.clone(), "a.txt".into()]));
+    assert!(!lists_all_files(&files, &[main, "src/new.rs".into()]));
+    assert!(!lists_all_files(&files, &["src".into()]));
     Ok(())
 }
