@@ -79,7 +79,8 @@ impl CresoWorkspace {
     }
 
     /// Whether autosave saves `doc` by itself. Extension editor tabs are saved only with
-    /// ⌘S or Save As…, and so is a tab whose read-only file the user chose not to overwrite.
+    /// ⌘S or Save As…, and so is a tab whose read-only file the user chose not to overwrite. A
+    /// tab whose file another program changed can only be saved elsewhere.
     pub(super) fn autosave_covers(&self, doc: &Document) -> bool {
         self.config.autosave
             && !doc.has_viewer_edits()
@@ -88,6 +89,7 @@ impl CresoWorkspace {
                 self.extensions.has_document(doc.id()),
             )
             && !self.saves.read_only.autosave_paused(doc.id(), doc.path())
+            && !self.git.worktree.stale_docs.contains(&doc.id())
     }
 
     /// Whether the tab of `doc_id` shows the unsaved indicator dot (see

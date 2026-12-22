@@ -86,13 +86,17 @@ pub(super) fn ensure_started(
     ws.explorer.projectless_probe_task = Some(task);
 }
 
-/// Hooks for the headless scenario `perf_harness::scenarios::outside_change`.
+/// Hooks for the headless scenarios `outside_change` and `autosave`.
 #[cfg(test)]
 pub(crate) mod hooks {
     use creso_core::DocumentId;
     use gpui_kit::{Context, Window};
 
     use crate::workspace::CresoWorkspace;
+
+    pub(crate) fn close_prompt(ws: &CresoWorkspace) -> Option<DocumentId> {
+        ws.modal.pending_close
+    }
 
     pub(crate) const fn polls_outside_changes(ws: &CresoWorkspace) -> bool {
         ws.explorer.projectless_probe_task.is_some()
