@@ -26,6 +26,18 @@ pub(crate) struct OpenTab {
     saved: DocumentTextSnapshot,
 }
 
+impl OpenTab {
+    /// `None` for a tab without a file.
+    fn of(doc: &Document) -> Option<Self> {
+        Some(Self {
+            id: doc.id(),
+            path: doc.path()?.to_path_buf(),
+            spec: doc.reload_spec(),
+            saved: doc.saved_snapshot(),
+        })
+    }
+}
+
 /// The file of an open tab as it is on disk now.
 pub(crate) struct DiskVersion {
     tab: OpenTab,
@@ -47,6 +59,16 @@ pub(in crate::workspace) fn reload_open_documents(
         return;
     }
     let tabs = changed_tabs(ws, changed_paths, project_dirty, external_dirty);
+    read_and_show(ws, tabs, window, cx);
+}
+
+/// Reads the files of `tabs` in the background and shows them.
+fn read_and_show(
+    ws: &CresoWorkspace,
+    tabs: Vec<OpenTab>,
+    window: &Window,
+    cx: &Context<'_, CresoWorkspace>,
+) {
     if tabs.is_empty() {
         return;
     }
@@ -91,15 +113,7 @@ pub(crate) fn changed_tabs(
         external_dirty,
     )
     .into_iter()
-    .filter_map(|(id, path)| {
-        let doc = ws.tabs.document(id)?;
-        Some(OpenTab {
-            id,
-            path,
-            spec: doc.reload_spec(),
-            saved: doc.saved_snapshot(),
-        })
-    })
+    .filter_map(|(id, _)| OpenTab::of(ws.tabs.document(id)?))
     .collect()
 }
 
@@ -121,25 +135,30 @@ pub(crate) fn read_changed(tabs: Vec<OpenTab>, recent_saves: &SaveStamps) -> Vec
         .collect()
 }
 
-/// Shows `versions` in their tabs, except in tabs this window saved meanwhile: their file may
-/// have been read before that save. A change made after it starts another reload.
+/// Shows `versions` in their tabs.
+///
+/// A tab that was saved or reloaded meanwhile may already show something newer than the version
+/// read for it, so its file is read again. While a save runs, that save checks the file itself.
 pub(crate) fn show_disk_versions(
     ws: &mut CresoWorkspace,
     versions: Vec<DiskVersion>,
     window: &mut Window,
     cx: &mut Context<'_, CresoWorkspace>,
 ) {
+    let mut read_again = Vec::new();
     for DiskVersion { tab, loaded } in versions {
-        let saved_meanwhile = ws.saves.running.contains(&tab.id)
-            || ws
-                .tabs
-                .document(tab.id)
-                .is_some_and(|doc| doc.saved_snapshot() != tab.saved);
-        if saved_meanwhile {
+        if ws.saves.running.contains(&tab.id) {
+            continue;
+        }
+        if let Some(doc) = ws.tabs.document(tab.id)
+            && doc.saved_snapshot() != tab.saved
+        {
+            read_again.extend(OpenTab::of(doc));
             continue;
         }
         ws.reload_worktree_document(tab.id, &tab.path, loaded, window, cx);
     }
+    read_and_show(ws, read_again, window, cx);
     ws.update_window_title(window, cx);
     cx.notify();
 }
