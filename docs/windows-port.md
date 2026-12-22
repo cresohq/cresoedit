@@ -1,6 +1,6 @@
 # CresoEdit on Windows
 
-Status: **Preview, not released.** Releases carry no Windows package, nothing is signed, and the in-app updater stays off on Windows until a release key is pinned. A local build makes a portable ZIP and a per-user setup program (see [Releasing](releasing.md#windows-package)). The workspace builds on Windows x64 with the MSVC toolchain and passes `./scripts/check.sh` in Git Bash.
+Status: **Preview, not released.** The release workflow builds a portable ZIP and a per-user setup program (see [Releasing](releasing.md#windows-package)), but no release has carried them so far, and the in-app updater stays off on Windows until a release key is pinned. The workspace builds on Windows x64 with the MSVC toolchain and passes `./scripts/check.sh` in Git Bash.
 
 Last checked: **2026-12-21** on the `windows-port` branch (milestone issues #546–#562), in a Windows 11 x64 virtual machine without a GPU, microphone, speakers, or second monitor.
 

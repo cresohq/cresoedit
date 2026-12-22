@@ -167,7 +167,7 @@ An authorized stable app release follows [docs/releasing.md](docs/releasing.md) 
 3. [User docs](docs/releasing.md#check-the-user-documentation): every **Unreleased** changelog entry is reflected in `docs/user/`.
 4. [Changelog](docs/releasing.md#release): move **Unreleased** under the new version and open it with `### Highlights` (3–5 bullets, plus a closing bullet thanking every `@login` credited in the release's entries).
 5. Tag and push the release commit.
-6. The tag push starts the **App Release** workflow: it creates the draft and attaches the attested Linux packages and the signed macOS ZIP (built on `creso-mac`). Wait until it is green.
+6. The tag push starts the **App Release** workflow: it creates the draft and attaches the attested Linux and Windows packages and the signed macOS ZIP (built on `creso-mac`, which also signs the Windows setup program). Wait until it is green.
 7. Publish the draft.
 8. [After publishing](docs/releasing.md#after-publishing): the **Published Release** workflow publishes the Sparkle feed, rebuilds the website, updates the README download links and the Homebrew cask, and posts the announcement. Check that it is green; do failed steps by hand. Update the [AUR package](docs/releasing.md#update-the-aur-package) by hand.
 9. [Website](docs/releasing.md#update-the-website): end the report with the blog post and copy recommendation.

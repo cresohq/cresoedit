@@ -35,8 +35,8 @@ on:
         type: string
       platforms:
         description: >-
-          Native extensions only: all, linux, or macos. Use linux to add Linux packages to a
-          version that is already published for macOS (a rebuilt macOS package of a published
+          Native extensions only: all, linux, macos, or windows. Use linux or windows to add
+          those packages to a version that is already published (a rebuilt package of a published
           version is refused, because its checksum differs).
         required: false
         type: string
@@ -137,9 +137,11 @@ jobs:
           COMMIT: ${{ steps.submission.outputs.commit }}
         run: tools/scripts/check-submission-commit.sh "$REPOSITORY" "$COMMIT"
       # Native extensions ship one package per platform (macos-aarch64, linux-x86_64,
-      # linux-aarch64) in the same release; language add-ons are WebAssembly and build once.
+      # linux-aarch64, windows-x86_64) in the same release; language add-ons are WebAssembly and
+      # build once.
       # Linux runners are pinned to Ubuntu 24.04 (glibc 2.39) like the app packages in
       # linux-packages.yml: a newer runner would link against a glibc the app does not require.
+      # Windows uses the runner of windows-packages.yml.
       - name: Select build runners
         id: runners
         env:
@@ -160,10 +162,11 @@ jobs:
             color-picker|image-editor|joplin|pdf-viewer|github-stars|hex-editor|tables|community)
               echo 'native=true' >> "$GITHUB_OUTPUT"
               case "$PLATFORMS" in
-                all) runners=$(printf '["%s","ubuntu-24.04","ubuntu-24.04-arm"]' "$macos") ;;
+                all) runners=$(printf '["%s","ubuntu-24.04","ubuntu-24.04-arm","windows-2025"]' "$macos") ;;
                 linux) runners='["ubuntu-24.04","ubuntu-24.04-arm"]' ;;
                 macos) runners=$(printf '["%s"]' "$macos") ;;
-                *) echo "platforms must be all, linux, or macos" >&2; exit 1 ;;
+                windows) runners='["windows-2025"]' ;;
+                *) echo "platforms must be all, linux, macos, or windows" >&2; exit 1 ;;
               esac
               ;;
             *) runners=$(printf '["%s"]' "$macos") ;;
@@ -188,7 +191,18 @@ jobs:
       matrix:
         runner: ${{ fromJSON(needs.source.outputs.runners) }}
     runs-on: ${{ fromJSON(matrix.runner == 'creso-mac' && '["self-hosted","macOS","ARM64","creso-mac"]' || toJSON(matrix.runner)) }}
+    # A community extension may use something Windows does not have: it is then published without a
+    # Windows package. First-party extensions need one.
+    continue-on-error: ${{ inputs.submission != '' && startsWith(matrix.runner, 'windows') }}
+    defaults:
+      run:
+        shell: bash
     steps:
+      # Windows images convert line endings on checkout: scripts would break, and the packaged
+      # manifest would differ from the reviewed one.
+      - name: Keep line endings
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ env.CRESO_SOURCE_REPO }}
@@ -264,6 +278,22 @@ jobs:
                 --fetch-sources --language="$PACKAGE" --version="$VERSION"
               ;;
           esac
+      # A color theme is one package for every platform; the other runners upload it.
+      - name: Leave shared packages to the other runners
+        if: inputs.submission != '' && runner.os == 'Windows'
+        run: find dist/extensions -type f ! -name '*-windows-x86_64.*' -delete
+      # A clean Windows has no Visual C++ Redistributable, so a program that needs it fails there.
+      - name: Check the Windows programs
+        if: runner.os == 'Windows'
+        env:
+          SCRIPTS: ${{ inputs.submission != '' && 'tools/scripts' || 'scripts' }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          packages=(dist/extensions/*-windows-x86_64.zip)
+          if [ "${#packages[@]}" -gt 0 ]; then
+            python -X utf8 "$SCRIPTS/check-windows-binary.py" "${packages[@]}"
+          fi
       # Loads the packages just built the way the app does, before anything is published.
       - name: Test the packaged archives
         if: inputs.submission == ''
@@ -295,7 +325,7 @@ jobs:
           # Several submissions of one push run in the same workflow run.
           name: extension-packages-${{ inputs.submission || inputs.package }}-${{ matrix.runner }}
           path: dist/extensions/
-          if-no-files-found: error
+          if-no-files-found: ${{ inputs.submission != '' && runner.os == 'Windows' && 'warn' || 'error' }}
 
   publish:
     needs: [source, build]

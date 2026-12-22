@@ -31,11 +31,11 @@ on:
         default: main
       platforms:
         description: >-
-          Native extensions only. Use linux to add Linux packages to a version that is
-          already published for macOS.
+          Native extensions only. Use linux or windows to add those packages to a version
+          that is already published.
         required: false
         type: choice
-        options: [all, linux, macos]
+        options: [all, linux, macos, windows]
         default: all
 
 permissions:

@@ -9,7 +9,8 @@ the C runtime statically.
     check-windows-binary.py [--subsystem gui|console] FILE...
     check-windows-binary.py --set-gui-subsystem CONSOLE_EXE GUI_EXE
 
-`--subsystem` applies to the files after it. `--set-gui-subsystem` writes a copy of a console
+A `.zip` is a native extension package: its `plugin` is checked. `--subsystem` applies to the files
+after it. `--set-gui-subsystem` writes a copy of a console
 program for the Windows subsystem, like `editbin /SUBSYSTEM:WINDOWS`.
 """
 
@@ -17,6 +18,7 @@ import argparse
 import os
 import struct
 import sys
+import zipfile
 from pathlib import Path
 
 MACHINE_AMD64 = 0x8664
@@ -116,8 +118,19 @@ def is_windows_dll(name, system_dir):
     return (system_dir / name).is_file()
 
 
+def read_program(path):
+    """The bytes of an executable, or of the `plugin` in an extension package."""
+    if Path(path).suffix.lower() != ".zip":
+        return Path(path).read_bytes()
+    try:
+        with zipfile.ZipFile(path) as package:
+            return package.read("plugin")
+    except (zipfile.BadZipFile, KeyError) as err:
+        raise PeError(f"not a native extension package: {err}") from err
+
+
 def check(path, subsystem, system_dir):
-    machine, actual, names = read_pe(Path(path).read_bytes())
+    machine, actual, names = read_pe(read_program(path))
     problems = []
     if machine != MACHINE_AMD64:
         problems.append(f"machine {machine:#x} is not x64")

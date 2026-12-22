@@ -299,7 +299,7 @@ CresoEdit looks for a new release once a day (turn it off under **Settings → A
 
 ### Windows
 
-Windows is in preview: releases do not include Windows packages yet. A local Windows x64 build (a portable ZIP, or a per-user setup that asks before adding Explorer and `PATH` entries) is unsigned and has no in-app updates. The [Windows port notes](docs/windows-port.md) describe it, together with what has been verified and what still needs testing on real hardware.
+Windows (x64) is in preview: the next release brings the first Windows packages, a per-user setup program that asks before adding Explorer and `PATH` entries, and a portable ZIP. They have no Windows publisher certificate, so SmartScreen may ask before the first start. The [Windows port notes](docs/windows-port.md) describe it, together with what has been verified and what still needs testing on real hardware.
 
 ## Keyboard shortcuts
 

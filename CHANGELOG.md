@@ -10,7 +10,7 @@ announcement start with these bullets.
 
 ### Features
 
-- **Windows support (preview).** CresoEdit now runs natively on Windows x64, with projects, Git and GitHub, terminals, agent chats, Creso Pilot, SSH projects, the Remote Companion, and native extensions. It can be built as a portable ZIP or a per-user setup program that needs no admin rights. Windows builds are not signed or published yet and have no in-app updates.
+- **Windows support (preview).** CresoEdit now runs natively on Windows x64, with projects, Git and GitHub, terminals, agent chats, Creso Pilot, SSH projects, the Remote Companion, and native extensions. It comes as a per-user setup program that needs no admin rights, or as a portable ZIP. The packages have no Windows publisher certificate, so SmartScreen may ask before the first start, and there are no in-app updates yet.
 - Remote Companion: swipe a chat in the list to the left to archive it, like a mail on your phone. A short swipe shows the **Archive** button, a long one archives at once, and a tap on the message undoes it.
 - See your usage limits on the phone: an open chat in the Remote Companion shows how much of the account's limits is used and when they reset, and the new **Usage** button lists all your agent accounts with a **Refresh** button.
 - Extension commands can do much more: they can read and change the whole file in one undo step, know the cursor and the open project, and open files at a line. The trust dialog lists which commands may do that, and an update that wants more asks again.

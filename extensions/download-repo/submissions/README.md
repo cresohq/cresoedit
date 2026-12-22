@@ -2,8 +2,8 @@
 
 Each file here publishes one community extension to the CresoEdit catalog. The file pins a
 commit of a public GitHub repository; after the maintainer merges the pull request, CI builds
-that commit for `macos-aarch64`, `linux-x86_64`, and `linux-aarch64`, signs the packages into
-the catalog, and CresoEdit lists the extension as **Community** with its author and a
+that commit for `macos-aarch64`, `linux-x86_64`, `linux-aarch64`, and `windows-x86_64`, signs
+the packages into the catalog, and CresoEdit lists the extension as **Community** with its author and a
 **Source** link. You need no signing key.
 
 ## Submit or update an extension
@@ -38,7 +38,8 @@ the catalog, and CresoEdit lists the extension as **Community** with its author 
 3. Open a pull request that changes only this file. **Check Submission** checks that the commit
    is on the default branch of `repository` (not only in a fork), parses the manifest, checks that the ID is free
    (or yours) and not reserved, that the version is higher than the published one, that a
-   license file exists, and builds the commit on all three platforms. It runs with a read-only
+   license file exists, and builds the commit on all four platforms. Only the
+   Windows build may fail: the extension is then published without a Windows package. It runs with a read-only
    token and no secrets, and **Report Submission** posts the result on the pull request.
 4. The maintainer reviews the source at that commit and the pull request's file list (a fork can
    change the workflow that runs the check). Nothing is published before the merge.

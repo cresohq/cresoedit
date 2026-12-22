@@ -6,6 +6,8 @@ set -euo pipefail
 repo_dir="$(cd "$(dirname "$0")/.." && pwd)"
 # shellcheck source=scripts/windows-python.sh
 . "$repo_dir/scripts/windows-python.sh"
+# shellcheck source=scripts/windows-static-crt.sh
+. "$repo_dir/scripts/windows-static-crt.sh"
 output_dir="${1:-"$repo_dir/target/addons"}"
 manifest="$repo_dir/extensions/pdf-viewer/extension.toml"
 notices="$repo_dir/extensions/pdf-viewer/THIRD_PARTY_NOTICES.txt"
@@ -35,7 +37,7 @@ if [[ -n "${CRESO_CODESIGN_IDENTITY:-}" && "${CRESO_CODESIGN_IDENTITY}" != "-" ]
     native_bin="$signed_tmp"
 fi
 
-archive="$(python3 "$repo_dir/scripts/package-addon.py" "$manifest" "$output_dir" --native "$native_bin")"
+archive="$(python3 "$repo_dir/scripts/package-addon.py" "$manifest" "$output_dir" --native "$native_bin" | tr -d '\r')"
 echo "$archive"
 # PDFium's license requires shipping its notices; publish-extensions.py uploads this file
 # with the release.

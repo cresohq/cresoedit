@@ -53,11 +53,12 @@ contact = "@your-name"                                # for the review
    `repository` (GitHub also serves commits of forks under the original name), parses
    `extension.toml`, checks that the ID matches the file name, is not reserved (`creso.*`), and is
    not taken by another repository, that `version` is higher than the published one, and that the
-   license file exists. It then builds the commit on `macos-aarch64`, `linux-x86_64`, and
-   `linux-aarch64`. The result is posted on the pull request.
+   license file exists. It then builds the commit on `macos-aarch64`, `linux-x86_64`,
+   `linux-aarch64`, and `windows-x86_64`. Windows is optional: when only that build fails, the
+   extension is published without a Windows package. The result is posted on the pull request.
 3. The maintainer reviews the code at that commit. Every submission and every update is reviewed;
    nothing is published before the merge.
-4. After the merge, the release workflow builds the same commit for all three platforms in jobs
+4. After the merge, the release workflow builds the same commit for all platforms in jobs
    without access to the signing key, checks that each package carries the reviewed
    `extension.toml`, and a separate job signs them into the catalog. Your license file is published
    next to the packages.
