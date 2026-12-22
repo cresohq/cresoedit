@@ -7,6 +7,7 @@ const FALLBACKS: &[&str] = &[
     "SF Mono",
     "Menlo",
     "Monaco",
+    "Consolas",
     "Courier New",
 ];
 /// Monospace fonts that Linux distributions ship by default, tried after [`FALLBACKS`].
@@ -19,7 +20,6 @@ const LINUX_FALLBACKS: &[&str] = &[
 ];
 /// Other well-known monospace fonts offered in the settings picker.
 const PICKER_EXTRAS: &[&str] = &[
-    "Consolas",
     "Cascadia Code",
     "Iosevka",
     "IBM Plex Mono",
@@ -110,6 +110,13 @@ mod tests {
         assert_eq!(resolve_mono_font("", &liberation), "Liberation Mono");
         let picker_only = ["Noto Sans", "Source Code Pro"].map(String::from);
         assert_eq!(resolve_mono_font("", &picker_only), "Source Code Pro");
+    }
+
+    #[test]
+    fn windows_gets_consolas_before_courier_new() {
+        let fonts = ["Arial", "Courier New", "Consolas", "Segoe UI"].map(String::from);
+        assert_eq!(resolve_mono_font("Geist Mono", &fonts), "Consolas");
+        assert_eq!(available_mono_fonts(&fonts), ["Consolas", "Courier New"]);
     }
 
     #[test]

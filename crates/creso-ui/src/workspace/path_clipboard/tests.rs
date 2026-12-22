@@ -106,14 +106,14 @@ fn resolved_line_location_uses_real_files() -> Result<(), Box<dyn std::error::Er
     );
     assert_eq!(
         resolve_line_location(&file, Some(&root), 12, false),
-        format!("{}:12", file.display())
+        format!("{}:12", creso_ssh::path::plain(&file))
     );
     let outside = tempfile::tempdir()?;
     let other = outside.path().canonicalize()?.join("notes.txt");
     std::fs::write(&other, "notes\n")?;
     assert_eq!(
         resolve_line_location(&other, Some(&root), 5, true),
-        format!("{}:5", other.display())
+        format!("{}:5", creso_ssh::path::plain(&other))
     );
     Ok(())
 }

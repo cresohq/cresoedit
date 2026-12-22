@@ -165,6 +165,7 @@ impl GitRepo {
             }
             output
         })?;
+        command.note_exit(output.status);
         match output.status.code() {
             Some(0) => Ok(CheckIgnore::Ignored(parse_nul_separated(&output.stdout))),
             // Exit code 1 means none of the paths are ignored.

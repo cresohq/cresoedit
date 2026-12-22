@@ -194,7 +194,7 @@ pub(crate) fn render_local_formatter_card(
                 .rounded_md()
                 .bg(theme.secondary)
                 .font_family(theme.mono_font_family.clone())
-                .child(prompt.request.path.display().to_string()),
+                .child(creso_ssh::path::plain(&prompt.request.path)),
         )
         .child(div().text_color(theme.muted_foreground).child(advice));
     let footer = div()

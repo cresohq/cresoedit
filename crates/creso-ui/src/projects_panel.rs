@@ -14,16 +14,8 @@ use gpui_kit::{
 
 use crate::app_state;
 use crate::git_panel::SidebarTab;
+use crate::home_path::compact_home_path;
 use crate::workspace::CresoWorkspace;
-
-fn compact_project_path(path: &Path) -> String {
-    if let Some(home) = dirs::home_dir()
-        && let Ok(rel) = path.strip_prefix(&home)
-    {
-        return format!("~/{}", rel.display());
-    }
-    path.display().to_string()
-}
 
 impl CresoWorkspace {
     /// Probes saved project folders on the background executor so rendering never calls `stat`.
@@ -261,9 +253,9 @@ impl CresoWorkspace {
             .copied()
             .unwrap_or(true);
         let subtitle = if exists {
-            compact_project_path(&entry.root_path)
+            compact_home_path(&entry.root_path)
         } else {
-            format!("(Missing) {}", compact_project_path(&entry.root_path))
+            format!("(Missing) {}", compact_home_path(&entry.root_path))
         };
 
         div()

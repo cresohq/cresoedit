@@ -133,6 +133,14 @@ impl std::fmt::Debug for SessionPermit {
     }
 }
 
+impl SessionPermit {
+    /// Reports how the command that held this slot ended (`None`: killed), so the connection
+    /// knows whether the host still answers.
+    pub fn note_exit(&self, status: Option<i32>) {
+        self.connection.note_exit(status);
+    }
+}
+
 impl Drop for SessionPermit {
     fn drop(&mut self) {
         self.connection.permits.release();
@@ -152,6 +160,8 @@ pub struct Connection {
     info: Mutex<HostInfo>,
     master: Mutex<Option<Child>>,
     closed: AtomicBool,
+    /// Without a master: whether the last command could not reach the host.
+    unreachable: AtomicBool,
     permits: Permits,
     /// Windows: the prompt channel every login of this connection uses. Closing ends it, so
     /// remembered answers do not outlive the connection.
@@ -216,7 +226,11 @@ impl Connection {
                 detail: "invalid host name".to_owned(),
             });
         }
-        if let Some(existing) = registry::get(host) {
+        // A connection whose last command failed logs in afresh, with new prompts: remembered
+        // answers may be the reason. Registering the new one closes the old one.
+        if let Some(existing) = registry::get(host)
+            && existing.is_reachable()
+        {
             return Ok(existing);
         }
         #[cfg(windows)]
@@ -317,6 +331,7 @@ impl Connection {
             info: Mutex::new(HostInfo::default()),
             master: Mutex::new(master),
             closed: AtomicBool::new(false),
+            unreachable: AtomicBool::new(false),
             permits: Permits::default(),
             #[cfg(windows)]
             prompts: Mutex::new(None),
@@ -455,6 +470,22 @@ impl Connection {
         }
     }
 
+    /// Whether the host answers, for the connection status. With a master this is
+    /// [`Self::is_alive`]; without one (Windows) the last finished command decides, and the next
+    /// one that gets through makes the connection reachable again.
+    pub fn is_reachable(&self) -> bool {
+        self.is_alive() && !self.unreachable.load(Ordering::Acquire)
+    }
+
+    /// Records whether a finished command got through; `ssh` itself fails with 255.
+    fn note_exit(&self, status: Option<i32>) {
+        if self.control_path.is_none()
+            && let Some(status) = status
+        {
+            self.unreachable.store(status == 255, Ordering::Release);
+        }
+    }
+
     /// Ends the connection: stops the master, which ends every command still running over it.
     pub fn close(&self) {
         if self.closed.swap(true, Ordering::AcqRel) {
@@ -519,6 +550,7 @@ impl Runner for Connection {
     }
 
     fn transport_error(&self, output: &RunOutput) -> Option<SshError> {
+        self.note_exit(output.status);
         (output.status == Some(255)).then(|| {
             let detail = ssh_error_summary(&String::from_utf8_lossy(&output.stderr));
             if self.is_alive() {
@@ -582,6 +614,40 @@ mod tests {
         drop(guards);
         assert!(rx.recv_timeout(Duration::from_secs(5)).is_ok());
         let _ = thread.join();
+    }
+
+    #[test]
+    fn without_a_master_the_last_command_decides_whether_the_host_is_reachable() {
+        let finished = |status| RunOutput {
+            status,
+            ..RunOutput::default()
+        };
+        let connection = Connection::new("fixture", None, None);
+        assert!(connection.is_reachable());
+        assert!(connection.transport_error(&finished(Some(255))).is_some());
+        assert!(!connection.is_reachable());
+        assert!(connection.is_alive(), "later commands still try to log in");
+        // A killed command says nothing about the host.
+        assert!(connection.transport_error(&finished(None)).is_none());
+        assert!(!connection.is_reachable());
+        assert!(connection.transport_error(&finished(Some(1))).is_none());
+        assert!(connection.is_reachable());
+        connection.close();
+        assert!(!connection.is_reachable());
+    }
+
+    #[test]
+    fn commands_run_by_other_crates_report_how_they_ended() {
+        let connection = Arc::new(Connection::new("fixture", None, None));
+        let permit = connection.session_permit();
+        permit.note_exit(Some(255));
+        assert!(!connection.is_reachable());
+        permit.note_exit(None);
+        assert!(!connection.is_reachable());
+        permit.note_exit(Some(128));
+        assert!(connection.is_reachable());
+        drop(permit);
+        connection.close();
     }
 
     #[test]

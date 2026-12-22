@@ -70,6 +70,33 @@ fn a_refused_login_fails_and_registers_nothing() -> Result<(), Box<dyn Error>> {
 }
 
 #[test]
+fn reconnecting_after_a_lost_connection_logs_in_again() -> Result<(), Box<dyn Error>> {
+    let dir = tempfile::tempdir()?;
+    let config = dir.path().join("config");
+    std::fs::write(
+        &config,
+        "Host lost-fixture\n  HostName 127.0.0.1\n  Port 1\n  ConnectTimeout 5\n",
+    )?;
+    let connect = || {
+        with_config(&config, || {
+            Connection::connect("lost-fixture", None, &AtomicBool::new(false))
+        })
+    };
+    let first = Arc::new(Connection::new("lost-fixture", None, None));
+    crate::registry::insert(Arc::clone(&first));
+    assert!(Arc::ptr_eq(&connect()?, &first), "a working one is shared");
+
+    first.session_permit().note_exit(Some(255));
+    let again = connect();
+    assert!(
+        matches!(again, Err(SshError::ConnectFailed { .. })),
+        "{again:?}"
+    );
+    first.close();
+    Ok(())
+}
+
+#[test]
 fn a_cancelled_login_stops_ssh() -> Result<(), Box<dyn Error>> {
     let dir = tempfile::tempdir()?;
     let config = closed_port_config(dir.path())?;

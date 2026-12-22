@@ -57,7 +57,7 @@ fn new_git_command() -> Command {
 /// Runs a fully built `git` command without input, on the SSH host for remote repositories,
 /// and collects its output.
 fn git_output(command: Command) -> Result<std::process::Output, GitError> {
-    Ok(remote::prepare(command)?.stdin(Stdio::null()).output()?)
+    Ok(remote::prepare(command)?.output_without_input()?)
 }
 
 /// Handle to a discovered Git repository working tree.
@@ -200,7 +200,7 @@ impl GitRepo {
     /// Runs a single Git invocation inside `self.root` without retries.
     fn run_git_once(&self, args: &[&str]) -> Result<Vec<u8>, GitError> {
         debug!(repo = %self.root.display(), ?args, "Executing git");
-        let output = self.base_command(args)?.stdin(Stdio::null()).output()?;
+        let output = self.base_command(args)?.output_without_input()?;
 
         if !output.status.success() {
             let stdout = String::from_utf8_lossy(&output.stdout).trim().to_owned();
@@ -227,6 +227,7 @@ impl GitRepo {
         }
 
         let output = child.wait_with_output()?;
+        command.note_exit(output.status);
         if !output.status.success() {
             let stdout = String::from_utf8_lossy(&output.stdout).trim().to_owned();
             let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();

@@ -1,3 +1,4 @@
+use std::path::Path;
 use std::time::Duration;
 
 use super::{parse_probe_output, parse_rate, reason_line};
@@ -88,10 +89,24 @@ fn parses_rates_and_error_reasons() {
     assert_eq!(parse_rate("0/0"), None);
     assert_eq!(parse_rate("x/1"), None);
     assert_eq!(
-        reason_line("[mov] something\nInvalid data found when processing input\n\n"),
+        reason_line(
+            "[mov] something\nInvalid data found when processing input\n\n",
+            Path::new("a.mp4")
+        ),
         "Invalid data found when processing input"
     );
-    assert_eq!(reason_line(""), "unknown error");
+    assert_eq!(reason_line("", Path::new("a.mp4")), "unknown error");
+}
+
+#[test]
+fn error_reasons_leave_out_the_input_path() {
+    for path in [r"\\?\C:\Übung\a: b.mp4", "/v/a b.mp4"] {
+        let line = format!("file:{path}: Invalid data found when processing input");
+        assert_eq!(
+            reason_line(&line, Path::new(path)),
+            "Invalid data found when processing input"
+        );
+    }
 }
 
 #[test]

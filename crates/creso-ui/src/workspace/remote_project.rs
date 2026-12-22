@@ -161,10 +161,12 @@ pub(super) fn sync_remote_project(ws: &mut CresoWorkspace, root: &Path, cx: &Wor
         loop {
             cx.background_executor().timer(MONITOR_INTERVAL).await;
             let probe_host = host.clone();
-            let connected = cx
-                .background_executor()
-                .spawn(async move { registry::get(&probe_host).is_some() })
-                .await;
+            let connected =
+                cx.background_executor()
+                    .spawn(async move {
+                        registry::get(&probe_host).is_some_and(|live| live.is_reachable())
+                    })
+                    .await;
             let watching = this.update(cx, |ws, cx| {
                 note_remote_connection(ws, &host, connected, cx)
             });

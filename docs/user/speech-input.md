@@ -10,7 +10,7 @@ Choose the engine under **Settings → Speech → Dictation engine** (`speech_en
 
 | Engine | Value | How it works |
 |---|---|---|
-| **System** | `"system"` | macOS dictation: transcribes while you speak. The default on macOS. |
+| **System** | `"system"` | macOS or Windows dictation: transcribes while you speak. The default on macOS and Windows. Windows needs **Settings → Privacy & security → Speech → Online speech recognition** turned on. |
 | **Local Whisper** | `"local"` | A Whisper model on your computer: records with a waveform and transcribes when you stop. Works offline. Linux always uses it, because Linux has no system dictation. |
 
 ## Whisper models
