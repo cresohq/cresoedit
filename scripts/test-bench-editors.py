@@ -36,7 +36,7 @@ class LaunchTests(unittest.TestCase):
             self.assertIn("onboarding_completed = true", config.read_text())
             self.assertIsNone(bench["launch_env"](bench["EDITORS"][0], Path(work)))
         args = bench["launch_args"](creso, Path("/x/cresoedit"), Path("/p"), Path("/proj"))
-        self.assertEqual(args, ["/x/cresoedit", "/proj", "/proj/README.md"])
+        self.assertEqual(args, [str(Path("/x/cresoedit")), str(Path("/proj")), str(Path("/proj/README.md"))])
 
     def test_cleanup_and_memory_results(self):
         run = bench["bench_editor"]
@@ -223,8 +223,8 @@ class LinuxTests(unittest.TestCase):
         Editor = self.linux["LinuxEditor"]
         code = Editor("Code", "electron", (), Path("/opt/code/code"))
         command = self.linux["launch_command"](code, Path("/t/Code-s1"), Path("/t/project"), "README.md")
-        self.assertIn("--user-data-dir=/t/Code-s1/user-data", command)
-        self.assertEqual(command[-2:], ["/t/project", "/t/project/README.md"])
+        self.assertIn(f"--user-data-dir={Path('/t/Code-s1/user-data')}", command)
+        self.assertEqual(command[-2:], [str(Path("/t/project")), str(Path("/t/project/README.md"))])
 
     def test_cresoedit_profile_skips_the_first_run_setup(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -237,8 +237,170 @@ class LinuxTests(unittest.TestCase):
                 patch.dict("os.environ", {"XDG_RUNTIME_DIR": "/run/user/1", "WAYLAND_DISPLAY": "wayland-1"}):
             env = self.linux["make_profile"](Path(folder), "zed")
             self.assertEqual(env["WAYLAND_DISPLAY"], "/run/user/1/wayland-1")
-            self.assertEqual(env["XDG_RUNTIME_DIR"], f"{folder}/runtime")
+            self.assertEqual(env["XDG_RUNTIME_DIR"], str(Path(folder) / "runtime"))
             self.assertTrue((Path(folder) / "config" / "zed" / "settings.json").is_file())
+
+
+class WindowsTests(unittest.TestCase):
+    """The Windows backend without Windows: every Win32 call is replaced."""
+
+    win = bench["load_windows"]()
+    Proc = win["Proc"]
+    Editor = win["WindowsEditor"]
+
+    def test_a_process_belongs_by_profile_folder_on_its_command_line(self):
+        belongs = self.win["belongs"]
+        folder = Path(r"C:\T\Code-s1")
+        self.assertTrue(belongs(r'"C:\Code.exe" --user-data-dir=C:\T\Code-s1\user-data', folder))
+        self.assertTrue(belongs("code.exe --user-data-dir=c:/t/code-s1/user-data", folder))
+        self.assertFalse(belongs(r"code.exe --user-data-dir=C:\T\Code-s10\user-data", folder))
+        self.assertFalse(belongs(None, folder))
+
+    def test_children_count_only_when_they_started_after_their_parent(self):
+        Proc = self.Proc
+        table = {
+            10: Proc(10, 1, 100, "a", 0), 11: Proc(11, 10, 110, "b", 0), 12: Proc(12, 11, 120, "c", 0),
+            # 13 names the reused ID 10 as parent but is older than 10: not part of the launch.
+            13: Proc(13, 10, 50, "d", 0), 14: Proc(14, 10, 0, "", 0),
+        }
+        self.assertEqual(self.win["with_children"]({10}, table), {10, 11, 12})
+
+    def test_members_are_job_processes_profile_matches_and_their_children(self):
+        Proc = self.Proc
+        table = {
+            20: Proc(20, 1, 1000, "Code.exe", 0),
+            21: Proc(21, 4, 1000, "crashpad.exe", 0),  # left the job, names the profile
+            22: Proc(22, 21, 1001, "helper.exe", 0),
+            23: Proc(23, 4, 10, "user-code.exe", 0),  # older than the launch: never read
+            24: Proc(24, 4, 1000, "other.exe", 0),
+        }
+        lines = {21: r"crashpad.exe --database=C:\T\Code-s1\user-data\Crashpad", 24: "other.exe"}
+        read = Mock(side_effect=lambda pid: lines.get(pid))
+        members = self.win["launch_members"]([20], table, read, Path(r"C:\T\Code-s1"), 500)
+        self.assertEqual(members, [20, 21, 22])
+        self.assertNotIn(23, [call.args[0] for call in read.call_args_list])
+
+    def test_idle_cpu_ignores_reused_process_ids(self):
+        before = {(5, 100): 10_000_000, (6, 100): 0}
+        after = {(5, 100): 30_000_000, (6, 999): 50_000_000}
+        self.assertEqual(self.win["idle_cpu_percent"](before, after, 20), 10.0)
+
+    def test_attach_follows_the_executable_and_its_children(self):
+        Proc = self.Proc
+        exe = r"C:\Programs\Zed\Zed.exe"
+        table = {
+            2: Proc(2, 1, 10, exe.lower(), 0), 3: Proc(3, 2, 11, r"C:\Windows\conhost.exe", 0),
+            4: Proc(4, 1, 12, r"C:\Programs\Zed\bin\zed.exe", 0),
+        }
+        self.assertEqual(self.win["attach_tree"](table, Path(exe)), [2, 3])
+
+    def test_launch_never_reaches_the_users_instance(self):
+        Proc, Editor = self.Proc, self.Editor
+        table = {2: Proc(2, 1, 10, r"C:\S\sublime_text.exe", 0)}
+        sublime = Editor("Sublime Text", "sublime", (), Path(r"C:\S\sublime_text.exe"))
+        code = Editor("Code", "electron", (), Path(r"C:\S\sublime_text.exe"))
+        creso = Editor("CresoEdit", "native", (), Path(r"C:\C\cresoedit.exe"))
+        blocker = self.win["launch_blocker"]
+        self.assertIn("already running", blocker(sublime, table))
+        # Zed hands even a launch with its own --user-data-dir to a running Zed.
+        zed = Editor("Zed", "zed", (), Path(r"C:\S\sublime_text.exe"))
+        self.assertIn("already running", blocker(zed, table))
+        self.assertEqual(blocker(sublime, {}), "")
+        self.assertEqual(blocker(code, table), "")
+        self.assertIn("no isolated profile", blocker(creso, {}, honors=lambda exe: False))
+        self.assertEqual(blocker(creso, {2: table[2]}, honors=lambda exe: True), "")
+
+    def test_profile_support_is_found_across_read_blocks(self):
+        with tempfile.TemporaryDirectory() as folder:
+            exe = Path(folder) / "cresoedit.exe"
+            exe.write_bytes(b"x" * 10 + b"CRESO_DEBUG_PROFILE" + b"y" * 10)
+            self.assertTrue(self.win["honors_profile"](exe, chunk=16))
+            exe.write_bytes(b"x" * 64 + b"CRESO_DEBUG_PROFIL")
+            self.assertFalse(self.win["honors_profile"](exe, chunk=16))
+
+    def test_profiles_and_commands(self):
+        Editor = self.Editor
+        with tempfile.TemporaryDirectory() as folder:
+            base = Path(folder)
+            env = self.win["make_profile"](base, "native")
+            self.assertEqual(env["CRESO_DEBUG_PROFILE"], str(base / "creso"))
+            self.assertEqual(env["APPDATA"], str(base / "appdata"))
+            config = base / "creso" / "cresoedit" / "config.toml"
+            self.assertIn("onboarding_completed = true", config.read_text(encoding="utf-8"))
+            self.assertEqual(self.win["make_profile"](base, "electron"), {})
+            self.assertTrue((base / "user-data" / "User" / "settings.json").is_file())
+            self.win["make_profile"](base, "zed")
+            self.assertTrue((base / "zed" / "config" / "settings.json").is_file())
+        code = Editor("Code", "electron", (), Path("Code.exe"))
+        command = self.win["launch_command"](code, Path("T"), Path("P"), "README.md")
+        self.assertIn(f"--user-data-dir={Path('T') / 'user-data'}", command)
+        self.assertEqual(command[-2:], [str(Path("P")), str(Path("P") / "README.md")])
+        zed = Editor("Zed", "zed", (), Path("Zed.exe"))
+        self.assertEqual(self.win["launch_command"](zed, Path("T"), Path("P"), "R")[1:3],
+                         ["--user-data-dir", str(Path("T") / "zed")])
+
+    def test_overrides_fill_in_and_add_editors(self):
+        Editor = self.Editor
+        editors = [Editor("Zed", "zed", (r"%NO_SUCH_VARIABLE%\Zed.exe",)), Editor("Sublime Text", "sublime", ())]
+        chosen = self.win["select_editors"](editors, {"zed": Path("Z.exe"), "cresoedit dev": Path("c.exe")})
+        self.assertEqual([(e.name, e.kind, e.exe) for e in chosen], [
+            ("Zed", "zed", Path("Z.exe")), ("Cresoedit Dev", "native", Path("c.exe")),
+        ])
+        self.assertEqual(self.win["select_editors"]([Editor("Zed", "zed", (r"%NO_SUCH_VARIABLE%\Zed.exe",))], {}), [])
+
+    def test_labels_and_sizes(self):
+        self.assertEqual(self.win["format_version"](0x10005F, 0x30000), "16.95.3")
+        self.assertEqual(self.win["format_version"](0x30008, 0x10002), "3.8.1.2")
+        self.assertEqual(self.win["windows_name"]("26100", "24H2"), "Windows 11 24H2 (build 26100)")
+        self.assertEqual(self.win["windows_name"]("19045", ""), "Windows 10 (build 19045)")
+        self.assertTrue(self.win["vm_hint"]("Microsoft Corporation", "Virtual Machine"))
+        self.assertTrue(self.win["vm_hint"]("QEMU", "Standard PC"))
+        self.assertFalse(self.win["vm_hint"]("ASUS", "ROG STRIX Z890"))
+        folder = self.win["app_folder"]
+        self.assertEqual(folder(Path("A/CresoEdit/bin/cresoedit.exe")), Path("A/CresoEdit"))
+        self.assertEqual(folder(Path("A/Zed/Zed.exe")), Path("A/Zed"))
+        with tempfile.TemporaryDirectory() as root:
+            # A Cargo profile folder in any target dir (Pilot slot, triple): only the executable.
+            release = Path(root) / "target" / "pilot-1" / "x86_64-pc-windows-msvc" / "release"
+            release.mkdir(parents=True)
+            (release / ".cargo-lock").write_text("")
+            self.assertEqual(folder(release / "cresoedit.exe"), release / "cresoedit.exe")
+
+    def test_cleanup_removes_read_only_files(self):
+        with tempfile.TemporaryDirectory() as root:
+            work = Path(root) / "work"
+            (work / ".git" / "objects").mkdir(parents=True)
+            packed = work / ".git" / "objects" / "pack.idx"
+            packed.write_text("x")
+            packed.chmod(0o444)
+            self.win["remove_tree"](work)
+            self.assertFalse(work.exists())
+
+    def test_window_wait_reports_a_launch_that_exits_without_a_window(self):
+        launch = SimpleNamespace(start=0.0, job=1, proc=Mock(poll=lambda: 0))
+        fakes = {"visible_windows": lambda: [(9, 77)], "job_pids": lambda job: [], "members": lambda l: []}
+        clock = iter([0.1, 0.2, 0.3])
+        with patch.dict(self.win["wait_for_window"].__globals__, fakes), \
+                patch("time.monotonic", side_effect=lambda: next(clock)), patch("time.sleep"):
+            self.assertIsNone(self.win["wait_for_window"](launch, 5))
+        fakes["job_pids"] = lambda job: [77]
+        with patch.dict(self.win["wait_for_window"].__globals__, fakes), \
+                patch("time.monotonic", return_value=0.5), patch("time.sleep"):
+            self.assertEqual(self.win["wait_for_window"](launch, 5), 500)
+
+    def test_attach_writes_private_working_set(self):
+        Proc, Editor = self.Proc, self.Editor
+        exe = Path(r"C:\Z\Zed.exe")
+        table = {2: Proc(2, 1, 10, str(exe), 0)}
+        # The second sample cannot read one process: it counts as incomplete, not as less memory.
+        memory = iter([(100.0, 150.0, 0), (60.0, 90.0, 1), (100.0, 150.0, 0)])
+        fakes = {"process_table": lambda: table, "memory_mib": lambda pids: next(memory),
+                 "file_version": lambda path: "0.200.1", "log": Mock()}
+        with patch.dict(self.win["attach"].__globals__, fakes), patch("time.sleep"):
+            report, data = self.win["attach"]([Editor("Zed", "zed", (), exe)], SimpleNamespace(idle=1, scenario="Empty"), "m")
+        self.assertIn("| Zed | 0.200.1 | 100.0 MiB | 150.0 MiB | 2/3 | 0.0 % |", report)
+        self.assertIsNone(data["results"][0]["samples"][1]["private_ws_mib"])
+        self.assertEqual(data["memory"], "private working set")
 
 
 if __name__ == "__main__":

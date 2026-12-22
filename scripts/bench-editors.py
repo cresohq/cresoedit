@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare startup time, memory, and idle CPU of installed code editors (macOS and Linux).
+"""Compare startup time, memory, and idle CPU of installed code editors (macOS, Linux, Windows).
 
 Every editor opens the same throwaway clone of this repository with a fresh,
 isolated profile and no user extensions. The script measures:
@@ -24,6 +24,9 @@ Attach mode only samples running apps. It never launches or quits an editor.
 On Linux (Hyprland), scripts/bench-editors-linux.py does the platform work: editors open on the
 hidden workspace `special:bench`, memory is PSS instead of the macOS footprint, and `--app
 "Name=/path/to/binary"` (repeatable) points at an editor outside the usual install folders.
+
+On Windows, scripts/bench-editors-windows.py does it: every launch runs in its own Job Object,
+windows start minimized without focus, and memory is the private working set.
 """
 
 from __future__ import annotations
@@ -363,12 +366,13 @@ def med1(values: list[float]) -> str:
 
 
 def markdown(
-    results: list[Result], args: argparse.Namespace, machine: str, memory: str = "Memory footprint"
+    results: list[Result], args: argparse.Namespace, machine: str, memory: str = "Memory footprint",
+    rss: str = "RSS",
 ) -> str:
     lines = [
         f"Editor comparison - {time.strftime('%Y-%m-%d')}, {machine}",
         "",
-        f"| Editor | Version | Startup (median) | {memory} | RSS | Processes | Idle CPU | App size |",
+        f"| Editor | Version | Startup (median) | {memory} | {rss} | Processes | Idle CPU | App size |",
         "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     for r in results:
@@ -615,8 +619,10 @@ def main() -> int:
 
     if sys.platform == "linux":
         return load_linux()["main"](args, parser)
+    if sys.platform == "win32":
+        return load_windows()["main"](args, parser)
     if sys.platform != "darwin":
-        log("ERROR: bench-editors.py supports macOS and Linux (Hyprland).")
+        log("ERROR: bench-editors.py supports macOS, Linux (Hyprland), and Windows.")
         return 1
 
     editors = EDITORS + ([CRESOEDIT] if args.include_cresoedit or args.attach else [])
@@ -692,6 +698,15 @@ def load_linux() -> dict:
         init_globals={"Result": Result, "log": log, "med": med, "med1": med1, "markdown": markdown,
                       "ROOT": ROOT, "OPEN_FILE": OPEN_FILE,
                       "SETUP_DONE": SETUP_DONE},
+    )
+
+
+def load_windows() -> dict:
+    return runpy.run_path(
+        str(ROOT / "scripts" / "bench-editors-windows.py"),
+        init_globals={"Result": Result, "log": log, "med1": med1, "markdown": markdown,
+                      "parse_app_overrides": load_linux()["parse_app_overrides"],
+                      "ROOT": ROOT, "OPEN_FILE": OPEN_FILE, "SETUP_DONE": SETUP_DONE},
     )
 
 
