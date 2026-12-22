@@ -17,7 +17,7 @@ Nothing runs while the Pilot is not playing: no polling, no timers.
 ## Quick start
 
 1. Label issues that are ready for an agent with `agent:ready`. Write them so a person could implement them without asking, and list open product questions in the issue.
-2. Open the AI workspace (`⌘I`) → **Creso Pilot** (or press `⌘⌥P`) → **Settings**.
+2. Open **Settings → Creso Pilot** (`⌘,`), or press **Settings** in the Pilot view (`⌘⌥P`).
 3. Add at least one provider under **Providers**, pick its model, and press **Save**.
 4. Press **Play**. The first time in a project, confirm the warning that agents will run without asking.
 5. Follow each running issue in its chat ("Pilot #N: …"), or leave. A desktop notification arrives after each issue.
@@ -54,7 +54,7 @@ Each provider entry has an account, a model, a thinking level, and a **priority*
 
 ## Settings
 
-All Pilot settings are per project. Open them from the Pilot view. On Windows, if another window in the same editor process is saving those settings, Pilot waits for the save to finish before reading them.
+All Pilot settings are per project. **Settings → Creso Pilot** shows those of the project open in the window, on five pages: **Providers**, **Issues**, **Environment**, **Workflow**, and **Safety**. The **Settings** button in the Pilot view opens the same page. Changes on all pages apply together when you press **Save**; **Cancel** drops them. Unsaved changes are still there when you close Settings and open the page again, until you quit CresoEdit. On Windows, if another window in the same editor process is saving those settings, Pilot waits for the save to finish before reading them.
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -90,7 +90,7 @@ Pilot runs are full-auto: agents run commands with your user's permissions and p
 | Problem | What to do |
 |---|---|
 | "GitHub CLI (gh) is not installed / not signed in" | **Settings → Git & GitHub → Install… / Sign in…**, then **Check**. |
-| Play is disabled | Add a provider in the Pilot settings and make sure `gh` is signed in. |
+| Play is disabled | Add a provider in **Settings → Creso Pilot** and make sure `gh` is signed in. |
 | The queue is empty | Check the pickup label, that the issues are open, and that `Depends on #N` issues are closed. |
 | An issue keeps failing | Read the Pilot's comment on the issue and the run's chat, improve the issue text, and put the pickup label back. |
 | "Waiting for a provider" | All providers failed or hit their limits. Fix the sign-in or wait; **Retry now** tries at once. |

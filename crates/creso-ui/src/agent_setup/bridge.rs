@@ -159,7 +159,13 @@ fn open_settings(caller: &CallerIdentity, section: &str, cx: &mut App) -> Result
         .update(cx, |_, window, cx| {
             window.activate_window();
             target.workspace.update(cx, |ws, cx| {
-                ws.open_settings_modal(window, cx);
+                // An open Settings window may hold edits the user has not saved.
+                if !matches!(
+                    ws.modal.active,
+                    Some(crate::modals::ActiveModal::Settings(_))
+                ) {
+                    ws.open_settings_modal(window, cx);
+                }
                 ws.set_settings_category(category, window, cx);
             });
         })
@@ -186,8 +192,9 @@ pub(super) fn category(section: &str) -> Option<SettingsCategory> {
             "terminal" => SettingsCategory::Terminal,
             "providers" => SettingsCategory::Providers,
             "mcp_servers" | "mcp" => SettingsCategory::McpServers,
-            "agents" | "pilot" | "routines" => SettingsCategory::Agents,
+            "agents" | "routines" => SettingsCategory::Agents,
             "delegation" => SettingsCategory::Delegation,
+            "pilot" | "creso_pilot" => SettingsCategory::Pilot,
             "skills" => SettingsCategory::Skills,
             "remote" => SettingsCategory::Remote,
             "speech" => SettingsCategory::Speech,

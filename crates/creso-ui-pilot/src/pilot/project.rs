@@ -1,7 +1,7 @@
 //! One project's Creso Pilot: settings, state machine, queue, current run, results.
 //!
-//! The entity does nothing until the user opens the Pilot view or presses Play: settings are
-//! loaded on first open, the queue only on open/refresh/Play, and while running up to the
+//! The entity does nothing until the user opens the Pilot view or its settings, or presses Play:
+//! settings are loaded on first open, the queue only on open/refresh/Play, and while running up to the
 //! "parallel issues" setting are in flight ([`FleetState`]). The only timer is the retry timer
 //! while a run waits for a provider (one timer for the earliest retry).
 
@@ -23,6 +23,7 @@ use super::manual_test_text::{ManualTestText, manual_test_texts};
 use super::retry::RetryRequest;
 use super::retry_timer::RetrySchedule;
 use super::save_queue::CoalescedSave;
+use super::settings_draft::UnsavedSettings;
 use super::template_load::load_synced_settings;
 use creso_ui_shared::gh_status::SharedGhStatus;
 
@@ -81,6 +82,8 @@ pub struct PilotProject {
     pub(crate) store: PilotStore,
     /// `None` until loaded from disk.
     pub(crate) settings: Option<PilotSettings>,
+    /// Edits left unsaved when Settings closed; the next Settings → Creso Pilot continues them.
+    pub(super) unsaved_settings: Option<UnsavedSettings>,
     /// Coalesces rapid settings edits so at most one save runs at a time and the newest lands last.
     settings_saves: CoalescedSave<PilotSettings>,
     /// Active background save for `settings.json`.
@@ -172,6 +175,7 @@ impl PilotProject {
             project,
             store,
             settings: None,
+            unsaved_settings: None,
             settings_saves: CoalescedSave::new(),
             settings_save: None,
             fleet: FleetState::new(1),
@@ -372,7 +376,7 @@ impl PilotProject {
             return Some("Loading the Pilot settings…");
         };
         if settings.providers.is_empty() {
-            return Some("Add at least one provider in the Pilot settings.");
+            return Some("Add at least one provider in Settings → Creso Pilot.");
         }
         if self.gh(cx).is_none() {
             return Some("The GitHub CLI (gh) must be installed and signed in.");

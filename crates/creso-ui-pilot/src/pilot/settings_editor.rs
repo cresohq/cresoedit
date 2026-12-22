@@ -1,5 +1,5 @@
-//! Pilot settings form state (per project), its actions, and the view's navigation helpers.
-//! The form is drawn in `settings_render`.
+//! The editor behind Settings → Creso Pilot: one project's Pilot settings as a draft that is
+//! written on Save. The form is drawn in `settings_render`.
 
 use creso_agents::ProviderId;
 use creso_git::GitRepo;
@@ -7,95 +7,69 @@ use creso_pilot::{EnvVar, PilotProvider, PilotSettings, provider_block_reason};
 use gpui_kit::component::input::{InputEvent, TextareaState};
 use gpui_kit::{App, AppContext as _, Context, Entity, Subscription, Window};
 
-use super::ModelCatalog;
 use super::choices::base_branch_choices;
+use super::label_picker::{LabelMenu, LabelPicked};
+use super::settings_draft::{UnsavedSettings, merge_draft};
+use super::settings_pages::PilotSettingsPage;
 use super::settings_providers::MAX_PRIORITY;
 use super::settings_templates::TemplateFormState;
-use super::view::PilotView;
-use crate::WindowAction;
+use super::{ModelCatalog, PilotProject};
 use crate::automation;
+use crate::{WindowAction, WindowActions};
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 
-/// Editable copy of the settings while the form is open.
-pub(crate) struct SettingsForm {
-    pub(super) page: super::settings_render::SettingsPage,
+/// Edits one project's Pilot settings; never starts the Pilot or loads its queue.
+///
+/// Created when the Settings page opens and dropped with the Settings window, which leaves
+/// unsaved edits with the project for the next time.
+pub struct PilotSettingsEditor {
+    pub(super) pilot: Entity<PilotProject>,
+    pub(super) host: WindowActions,
+    pub(super) page: PilotSettingsPage,
+    /// `None` until the project's settings are loaded.
+    pub(super) form: Option<SettingsForm>,
+    /// The pickup label picker.
+    pub(super) labels: Entity<LabelMenu>,
+    /// Base branch choices, loaded in the background (`None` = loading).
+    pub(super) branches: Option<Vec<String>>,
+    _subscriptions: [Subscription; 4],
+}
+
+impl std::fmt::Debug for PilotSettingsEditor {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PilotSettingsEditor")
+            .field("pilot", &self.pilot)
+            .field("page", &self.page)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Editable copy of the settings.
+pub(super) struct SettingsForm {
+    /// The settings the draft started from.
     original: PilotSettings,
     pub(super) draft: PilotSettings,
     pub(super) env: Entity<TextareaState>,
-    /// Base branch choices, loaded in the background when the form opens (`None` = loading).
-    pub(super) branches: Option<Vec<String>>,
     /// Template select state.
     pub(super) template: TemplateFormState,
     /// Keeps `draft.env` in step with the variables field (for the template's "modified" state).
     _env_change: Subscription,
 }
 
-fn merge_form(mut live: PilotSettings, old: &PilotSettings, draft: PilotSettings) -> PilotSettings {
-    if draft.pickup_label != old.pickup_label {
-        live.pickup_label = draft.pickup_label;
-    }
-    if draft.base_branch != old.base_branch {
-        live.base_branch = draft.base_branch;
-    }
-    if draft.finish != old.finish {
-        live.finish = draft.finish;
-    }
-    if draft.merged_remote_branch != old.merged_remote_branch {
-        live.merged_remote_branch = draft.merged_remote_branch;
-    }
-    if draft.providers != old.providers {
-        live.providers = draft.providers;
-    }
-    if draft.retry_minutes != old.retry_minutes {
-        live.retry_minutes = draft.retry_minutes;
-    }
-    // The variables and the template they came from are saved together.
-    if draft.env != old.env || draft.template != old.template {
-        live.env = draft.env;
-        live.template = draft.template;
-    }
-    if draft.max_parallel != old.max_parallel {
-        live.max_parallel = draft.max_parallel;
-    }
-    if draft.checks_one_at_a_time != old.checks_one_at_a_time {
-        live.checks_one_at_a_time = draft.checks_one_at_a_time;
-    }
-    if draft.notifications != old.notifications {
-        live.notifications = draft.notifications;
-    }
-    if old.full_auto_confirmed && !draft.full_auto_confirmed {
-        live.full_auto_confirmed = false;
-    }
-    live
-}
-
-#[test]
-fn stale_form_cannot_grant_consent() {
-    let old = PilotSettings {
-        full_auto_confirmed: true,
-        ..PilotSettings::default()
-    };
-    let live = PilotSettings {
-        retry_minutes: 42,
-        ..PilotSettings::default()
-    };
-    let mut draft = old.clone();
-    draft.notifications = !old.notifications;
-    let saved = merge_form(live, &old, draft);
-    assert!(!saved.full_auto_confirmed);
-    assert_eq!(saved.retry_minutes, 42);
-    assert_ne!(saved.notifications, old.notifications);
-}
-
 impl SettingsForm {
-    fn new(settings: PilotSettings, window: &mut Window, cx: &mut Context<'_, PilotView>) -> Self {
+    fn new(
+        original: PilotSettings,
+        draft: PilotSettings,
+        window: &mut Window,
+        cx: &mut Context<'_, PilotSettingsEditor>,
+    ) -> Self {
         let env = cx.new(|cx| {
             TextareaState::new(window, cx)
                 .auto_grow(2, 6)
                 .placeholder("CARGO_TARGET_DIR={project}/target/pilot-{slot}")
         });
         env.update(cx, |s, cx| {
-            s.set_value(EnvVar::format_lines(&settings.env), window, cx);
+            s.set_value(EnvVar::format_lines(&draft.env), window, cx);
         });
         let env_change = cx.subscribe_in(&env, window, |view, env, event: &InputEvent, _, cx| {
             if !matches!(event, InputEvent::Change) {
@@ -111,14 +85,17 @@ impl SettingsForm {
             }
         });
         Self {
-            page: super::settings_render::SettingsPage::Providers,
-            original: settings.clone(),
-            draft: settings,
+            original,
+            draft,
             env,
-            branches: None,
             template: TemplateFormState::new(cx),
             _env_change: env_change,
         }
+    }
+
+    /// `true` while the draft has edits that are not saved.
+    pub(super) fn is_dirty(&self) -> bool {
+        self.draft != self.original
     }
 
     /// Settings with the inputs applied.
@@ -139,18 +116,141 @@ pub(crate) fn block_reason(provider: ProviderId, cx: &App) -> Option<&'static st
     provider_block_reason(enabled, installed)
 }
 
-impl PilotView {
-    pub(super) fn toggle_settings(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        self.close_label_picker(cx);
-        if self.form.take().is_none() {
-            let Some(settings) = self.pilot.read(cx).settings.clone() else {
-                return;
-            };
-            for entry in &settings.providers {
-                ModelCatalog::ensure(entry.provider, cx);
+impl PilotSettingsEditor {
+    pub fn new(
+        pilot: Entity<PilotProject>,
+        host: WindowActions,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> Self {
+        let labels = cx.new(|cx| LabelMenu::new(pilot.clone(), cx));
+        let subscriptions = [
+            cx.observe_in(&pilot, window, |editor, _, window, cx| {
+                editor.sync(window, cx);
+                cx.notify();
+            }),
+            cx.observe(&labels, |_, _, cx| cx.notify()),
+            cx.subscribe(&labels, |editor, _, picked: &LabelPicked, cx| {
+                let label = picked.0.clone();
+                editor.edit_draft(|form| form.draft.pickup_label = label, cx);
+            }),
+            cx.on_release(|editor, cx| {
+                let unsaved = editor.form.take().filter(SettingsForm::is_dirty);
+                if let Some(form) = unsaved {
+                    editor.pilot.update(cx, |pilot, _| {
+                        pilot.unsaved_settings = Some(UnsavedSettings {
+                            original: form.original,
+                            draft: form.draft,
+                        });
+                    });
+                }
+            }),
+        ];
+        if let Some(host) = automation::host(cx) {
+            // "Add provider" names the agents that are not installed.
+            host.ensure_cli_detection(cx);
+        }
+        pilot.update(cx, |pilot, cx| pilot.ensure_loaded(cx));
+        let mut editor = Self {
+            pilot,
+            host,
+            page: PilotSettingsPage::Providers,
+            form: None,
+            labels,
+            branches: None,
+            _subscriptions: subscriptions,
+        };
+        editor.sync(window, cx);
+        editor.load_branches(cx);
+        editor
+    }
+
+    pub const fn pilot(&self) -> &Entity<PilotProject> {
+        &self.pilot
+    }
+
+    /// Shows one page of the form.
+    pub fn show_page(&mut self, page: PilotSettingsPage, cx: &mut Context<'_, Self>) {
+        if self.page != page {
+            self.page = page;
+            self.labels.update(cx, LabelMenu::close);
+            cx.notify();
+        }
+    }
+
+    /// Follows the project's settings: creates the form once they are loaded, and takes over
+    /// fields changed elsewhere (queue header, an agent's proposal) without losing edits.
+    fn sync(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let Some(live) = self.pilot.read(cx).settings.as_ref() else {
+            return;
+        };
+        if self
+            .form
+            .as_ref()
+            .is_some_and(|form| &form.original == live)
+        {
+            return;
+        }
+        let live = live.clone();
+        if let Some(form) = self.form.as_mut() {
+            let draft = merge_draft(live.clone(), &form.original, form.draft.clone());
+            let env = (draft.env != form.draft.env).then(|| EnvVar::format_lines(&draft.env));
+            form.original = live;
+            form.draft = draft;
+            if let Some(text) = env {
+                form.env
+                    .update(cx, |env, cx| env.set_value(text, window, cx));
             }
-            self.form = Some(SettingsForm::new(settings, window, cx));
-            self.load_branches(cx);
+            return;
+        }
+        let unsaved = self
+            .pilot
+            .update(cx, |pilot, _| pilot.unsaved_settings.take());
+        let draft = unsaved.map_or_else(
+            || live.clone(),
+            |unsaved| merge_draft(live.clone(), &unsaved.original, unsaved.draft),
+        );
+        for entry in &draft.providers {
+            ModelCatalog::ensure(entry.provider, cx);
+        }
+        self.form = Some(SettingsForm::new(live, draft, window, cx));
+    }
+
+    /// Drops the edits.
+    pub(super) fn cancel(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.labels.update(cx, LabelMenu::close);
+        if let Some(form) = self.form.take() {
+            self.form = Some(SettingsForm::new(
+                form.original.clone(),
+                form.original,
+                window,
+                cx,
+            ));
+        }
+        cx.notify();
+    }
+
+    pub(super) fn save(&mut self, cx: &mut Context<'_, Self>) {
+        self.labels.update(cx, LabelMenu::close);
+        let Some(form) = self.form.as_mut() else {
+            return;
+        };
+        let draft = form.collect(cx);
+        let original = &form.original;
+        let saved = self.pilot.update(cx, |pilot, cx| {
+            let current = pilot.settings.clone()?;
+            let label_changed = current.pickup_label() != draft.pickup_label();
+            let settings = merge_draft(current, original, draft);
+            pilot.save_settings(settings.clone(), cx);
+            // The queue lists the new label's issues right away.
+            if label_changed {
+                pilot.refresh_queue(cx);
+            }
+            Some(settings)
+        });
+        if let Some(saved) = saved {
+            form.original = saved.clone();
+            form.draft = saved;
         }
         cx.notify();
     }
@@ -166,37 +266,11 @@ impl PilotView {
         cx.spawn(async move |view, cx| {
             let branches = task.await;
             let _ = view.update(cx, |view, cx| {
-                if let Some(form) = view.form.as_mut() {
-                    form.branches = Some(branches);
-                    cx.notify();
-                }
+                view.branches = Some(branches);
+                cx.notify();
             });
         })
         .detach();
-    }
-
-    pub(super) fn save_form(&mut self, cx: &mut Context<'_, Self>) {
-        let Some(form) = self.form.take() else {
-            return;
-        };
-        self.close_label_picker(cx);
-        let settings = form.collect(cx);
-        self.pilot.update(cx, |pilot, cx| {
-            let Some(current) = pilot.settings.clone() else {
-                return;
-            };
-            let settings = merge_form(current, &form.original, settings);
-            let label_changed = pilot
-                .settings
-                .as_ref()
-                .is_some_and(|old| old.pickup_label() != settings.pickup_label());
-            pilot.save_settings(settings, cx);
-            // The queue lists the new label's issues right away.
-            if label_changed {
-                pilot.refresh_queue(cx);
-            }
-        });
-        cx.notify();
     }
 
     pub(super) fn edit_draft(
@@ -293,41 +367,6 @@ impl PilotView {
                     Err(err) => pilot.error = Some(err.to_string()),
                 }
                 pilot.changed(cx);
-            });
-        })
-        .detach();
-    }
-
-    /// Opens the run's chat in the fullscreen workspace.
-    pub(super) fn open_chat(&self, chat_id: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let project = self.pilot.read(cx).project.clone();
-        let local_id =
-            automation::host(cx).and_then(|host| host.active_chat(&project, chat_id, cx));
-        if let Some(local_id) = local_id {
-            self.host
-                .dispatch(WindowAction::ShowChat(local_id), window, cx);
-        }
-    }
-
-    /// Opens the manual test list in the editor (created first if missing).
-    pub(super) fn open_manual_tests(&self, window: &Window, cx: &Context<'_, Self>) {
-        let pilot = self.pilot.read(cx);
-        let store = pilot.store.clone();
-        let list = pilot.manual_tests.clone();
-        let path = store.manual_tests_path();
-        let host = self.host.clone();
-        let task = cx.background_executor().spawn(async move {
-            #[expect(clippy::disallowed_methods, reason = "runs on the background executor")]
-            let exists = path.exists();
-            if !exists {
-                let _ = store.save_manual_tests(&list);
-            }
-            path
-        });
-        cx.spawn_in(window, async move |_, cx| {
-            let path = task.await;
-            let _ = cx.update(|window, cx| {
-                host.dispatch(WindowAction::OpenFile(path), window, cx);
             });
         })
         .detach();

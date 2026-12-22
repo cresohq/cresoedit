@@ -65,7 +65,7 @@ Creso Pilot turns GitHub issues into pull requests (or merges) without you watch
 ### Quick start
 
 1. Label issues that are ready for an agent with `agent:ready`. Write them so a person could implement them without asking, and list open product questions under a heading like "Open questions".
-2. Open the AI workspace (⌘I) → **Creso Pilot** → **Settings**.
+2. Open **Settings → Creso Pilot** (⌘,), or press **Settings** in the Pilot view.
 3. Add at least one provider under **Providers** and pick its model. Press **Save**.
 4. Press **Play**. The first time in a project, a warning explains that agents will run without asking; confirm it.
 5. Follow each running issue in its chat ("Pilot #N: …"), or leave. You get a desktop notification after each issue.
@@ -138,7 +138,7 @@ Each entry in the provider list has an account, a model, a thinking level, and a
 
 ### Settings
 
-All settings are per project. Open them from the Pilot view; **Settings → Git & GitHub → Creso Pilot** also has the notification switch and the full-auto confirmation.
+All settings are per project. Open them under **Settings → Creso Pilot** or with **Settings** in the Pilot view. Changes apply when you press **Save**.
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -256,7 +256,7 @@ Settings can only be changed on the desktop. While a Companion client is connect
 | Problem | What to do |
 |---|---|
 | "GitHub CLI (gh) is not installed / not signed in" | Settings → Git & GitHub → Install… / Sign in…, then Check. |
-| Play is disabled | Add a provider in the Pilot settings; make sure `gh` is signed in. |
+| Play is disabled | Add a provider in **Settings → Creso Pilot**; make sure `gh` is signed in. |
 | The queue is empty | Check the pickup label, that the issues are open, and that `Depends on #N` issues are closed. |
 | An issue shows "Needs Linux" / "Needs macOS" / "Needs Windows" | It carries a `platform:` label for another system. Run the Pilot on that system, or remove the label if the issue does not need it. |
 | An issue keeps failing | Read the Pilot's comment on the issue and the run's chat, fix the issue text, and put the pickup label back. |

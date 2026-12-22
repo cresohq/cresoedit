@@ -1,12 +1,10 @@
 use super::section::SettingsSection;
 use super::{agent_picker, handoff_files, message_times, routines};
 use crate::actions::shortcut_text;
-use crate::pilot::PilotHub;
 use crate::workspace::CresoWorkspace;
 use creso_core::ClockFormat;
 use creso_github::GhStatus;
 use creso_ui_shared::gh_status::SharedGhStatus;
-use gpui_kit::component::Disableable as _;
 use gpui_kit::component::button::{Button, ButtonVariants};
 
 /// Characters added or removed per click on the chat tooltip length stepper.
@@ -562,85 +560,7 @@ impl CresoWorkspace {
                 )
             },
         );
-        section.row(
-            "Creso Pilot",
-            &[
-                "pilot",
-                "queue",
-                "issues",
-                "full auto",
-                "notifications",
-                "agent:ready",
-            ],
-            |label| self.render_pilot_settings_row(label, cx),
-        );
         section.finish(cx.theme().muted_foreground)
-    }
-
-    /// Summary of this project's Pilot settings with quick toggles; the full form lives in the
-    /// Pilot view.
-    fn render_pilot_settings_row(&self, label: &'static str, cx: &Context<'_, Self>) -> Div {
-        let project = self.bound_agent_cwd(cx);
-        let pilot = PilotHub::get(&project, cx);
-        let settings = pilot
-            .as_ref()
-            .and_then(|pilot| pilot.read(cx).settings().cloned());
-        let description = settings.as_ref().map_or_else(
-            || {
-                String::from(
-                    "Works through this project's agent-ready issues. Open it to set it up.",
-                )
-            },
-            |s| {
-                format!(
-                    "{} provider(s) · label {} · {}",
-                    s.providers.len(),
-                    s.pickup_label(),
-                    s.finish.label()
-                )
-            },
-        );
-        let mut controls = div().flex().flex_row().items_center().gap_1();
-        if let (Some(pilot), Some(settings)) = (pilot, settings) {
-            let notify_pilot = pilot.clone();
-            controls = controls
-                .child(
-                    Switch::new("settings-pilot-notifications")
-                        .small()
-                        .checked(settings.notifications)
-                        .disabled(!creso_pilot::DESKTOP_NOTIFICATIONS)
-                        .tooltip("Desktop notifications for the Pilot")
-                        .on_change(move |on: &bool, _, cx| {
-                            let on = *on;
-                            notify_pilot.update(cx, |pilot, cx| {
-                                pilot.update_settings(|s| s.notifications = on, cx);
-                            });
-                        }),
-                )
-                .child(
-                    Button::new("settings-pilot-revoke")
-                        .xsmall()
-                        .ghost()
-                        .label("Revoke full-auto")
-                        .disabled(!settings.full_auto_confirmed)
-                        .on_click(move |_, _, cx| {
-                            pilot.update(cx, |pilot, cx| {
-                                pilot.update_settings(|s| s.full_auto_confirmed = false, cx);
-                            });
-                        }),
-                );
-        }
-        controls = controls.child(
-            Button::new("settings-pilot-open")
-                .xsmall()
-                .ghost()
-                .label("Open Pilot…")
-                .on_click(cx.listener(|this, _, window, cx| {
-                    this.dismiss_modal(window, cx);
-                    crate::workspace::pull_requests::open_pilot_view(this, window, cx);
-                })),
-        );
-        self.render_setting_row(label, description, controls, cx)
     }
 
     fn render_gh_cli_row(&self, label: &'static str, cx: &Context<'_, Self>) -> Div {

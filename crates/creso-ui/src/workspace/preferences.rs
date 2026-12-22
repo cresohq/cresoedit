@@ -249,6 +249,7 @@ impl CresoWorkspace {
             environments: None,
             profiles: None,
             extensions: None,
+            pilot: None,
             _subscriptions: subs,
         })));
         cx.notify();

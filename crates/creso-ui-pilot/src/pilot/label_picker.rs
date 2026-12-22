@@ -1,6 +1,6 @@
 //! Pickup label picker: a popover listing the repository's labels with their open-issue counts,
 //! filtered by a text field that also accepts a name not in the list. It opens from the
-//! "Pickup label" settings row and from the label chip in the queue header.
+//! "Pickup label" row in Settings → Creso Pilot and from the label chip in the queue header.
 //!
 //! The labels are fetched in the background each time the picker opens (one `gh` call per 100
 //! labels) and kept in [`LabelList`] for the view's lifetime, so a reopened picker shows them
@@ -15,7 +15,7 @@ use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::popover::Popover;
 use gpui_kit::component::{ActiveTheme, Icon, Sizable};
 use gpui_kit::{
-    AppContext as _, Context, Div, ElementId, Entity, EventEmitter, InteractiveElement,
+    App, AppContext as _, Context, Div, ElementId, Entity, EventEmitter, InteractiveElement,
     IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled,
     Subscription, Window, div, px,
 };
@@ -24,8 +24,10 @@ use super::PilotProject;
 use super::label_choices::{
     filter_labels, find_label, free_text_choice, is_unknown_label, label_with_count, resolve_typed,
 };
+use super::settings_editor::{PilotSettingsEditor, SettingsForm};
 use super::view::PilotView;
-use super::view_settings::SettingsForm;
+use creso_ui_shared::actions::DismissModal;
+use creso_ui_shared::gh_status::SharedGhStatus;
 use creso_ui_shared::view_helpers::muted;
 
 /// Width of the picker popover.
@@ -33,20 +35,11 @@ const PICKER_WIDTH_PX: f32 = 300.0;
 /// Height at which the label list starts to scroll.
 const LIST_MAX_HEIGHT_PX: f32 = 260.0;
 /// Shown for a chosen label that no issue in the repository has (it is not created on GitHub).
-pub(super) const UNKNOWN_LABEL_HINT: &str = "No issue in this repository has this label yet.";
-
-/// Where the picker was opened from (decides what a pick changes).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum PickerTarget {
-    /// The "Pickup label" row of the settings form: changes the draft.
-    Settings,
-    /// The label chip in the queue header: saves the setting and reloads the queue.
-    Queue,
-}
+const UNKNOWN_LABEL_HINT: &str = "No issue in this repository has this label yet.";
 
 /// The repository's labels, cached for the view's lifetime.
 #[derive(Debug, Default)]
-pub(crate) struct LabelList {
+struct LabelList {
     /// `None` until the first fetch finished.
     labels: Option<Vec<RepoLabel>>,
     loading: bool,
@@ -55,12 +48,12 @@ pub(crate) struct LabelList {
 
 impl LabelList {
     /// The labels once loaded.
-    pub(super) fn labels(&self) -> Option<&[RepoLabel]> {
+    fn labels(&self) -> Option<&[RepoLabel]> {
         self.labels.as_deref()
     }
 
     /// Open issues with `name`, when the labels are loaded and it exists.
-    pub(super) fn count_of(&self, name: &str) -> Option<u64> {
+    fn count_of(&self, name: &str) -> Option<u64> {
         find_label(self.labels()?, name).map(|label| label.open_issues)
     }
 
@@ -85,19 +78,13 @@ impl LabelList {
         }
         cx.notify();
     }
-
-    fn fail(&mut self, err: &str, cx: &mut Context<'_, Self>) {
-        self.loading = false;
-        self.error = Some(err.to_owned());
-        cx.notify();
-    }
 }
 
 /// A label was picked (clicked, or typed and confirmed with Enter).
 pub(super) struct LabelPicked(pub(super) String);
 
 /// Contents of the picker popover.
-pub(crate) struct LabelPicker {
+struct LabelPicker {
     list: Entity<LabelList>,
     input: Entity<InputState>,
     /// Label set when the picker opened (shown with a check mark).
@@ -252,42 +239,173 @@ impl Render for LabelPicker {
     }
 }
 
-/// The picker of a view, created when it first opens.
-pub(crate) struct PickerSlot {
-    picker: Entity<LabelPicker>,
-    /// Where the open picker belongs (`None` = closed).
-    open: Option<PickerTarget>,
-    _picked: Subscription,
+/// The label picker of one view: the fetched labels and the popover, created when it first
+/// opens. Emits [`LabelPicked`]; the view decides what a pick changes.
+pub(crate) struct LabelMenu {
+    pilot: Entity<PilotProject>,
+    list: Entity<LabelList>,
+    picker: Option<(Entity<LabelPicker>, Subscription)>,
+    open: bool,
+    _loaded: Subscription,
 }
 
-impl PilotView {
+impl EventEmitter<LabelPicked> for LabelMenu {}
+
+impl LabelMenu {
+    pub(super) fn new(pilot: Entity<PilotProject>, cx: &mut Context<'_, Self>) -> Self {
+        let list = cx.new(|_| LabelList::default());
+        let loaded = cx.observe(&list, |_, _, cx| cx.notify());
+        Self {
+            pilot,
+            list,
+            picker: None,
+            open: false,
+            _loaded: loaded,
+        }
+    }
+
+    /// `true` when the labels are loaded and none is named `label`.
+    pub(super) fn is_unknown(&self, label: &str, cx: &App) -> bool {
+        is_unknown_label(self.list.read(cx).labels(), label)
+    }
+
+    /// The trigger `button` with the picker attached to it; `current` gets the check mark.
+    fn popover(
+        menu: &Entity<Self>,
+        id: &'static str,
+        current: String,
+        button: Button,
+        cx: &App,
+    ) -> impl IntoElement + use<> {
+        let this = menu.read(cx);
+        let picker = this.picker.as_ref().map(|(picker, _)| picker.clone());
+        let open = this.open;
+        let menu = menu.downgrade();
+        let menu_on_escape = menu.clone();
+        Popover::new(id)
+            .trigger(button)
+            .open(open)
+            .on_open_change(move |open, window, cx| {
+                let open = *open;
+                let _ = menu.update(cx, |menu, cx| {
+                    if open {
+                        menu.show(current.clone(), window, cx);
+                    } else {
+                        menu.close(cx);
+                    }
+                });
+            })
+            .content(move |_, _, _| {
+                let menu = menu_on_escape.clone();
+                // The app binds `escape` to `DismissModal`, which would close Settings.
+                div()
+                    .capture_action(move |_: &DismissModal, _, cx| {
+                        cx.stop_propagation();
+                        let _ = menu.update(cx, Self::close);
+                    })
+                    .children(picker.clone())
+            })
+    }
+
+    fn show(&mut self, current: String, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let picker = if let Some((picker, _)) = &self.picker {
+            picker.clone()
+        } else {
+            let list = self.list.clone();
+            let picker = cx.new(|cx| LabelPicker::new(list, window, cx));
+            let subscription = cx.subscribe(&picker, |menu, _, picked: &LabelPicked, cx| {
+                if std::mem::take(&mut menu.open) {
+                    cx.emit(LabelPicked(picked.0.clone()));
+                    cx.notify();
+                }
+            });
+            self.picker = Some((picker.clone(), subscription));
+            picker
+        };
+        picker.update(cx, |picker, cx| picker.reset(current, window, cx));
+        self.open = true;
+        self.load(cx);
+        cx.notify();
+    }
+
+    pub(super) fn close(&mut self, cx: &mut Context<'_, Self>) {
+        if std::mem::take(&mut self.open) {
+            cx.notify();
+        }
+    }
+
+    /// Fetches the labels in the background (skipped while a fetch runs), after checking `gh`
+    /// when it was not ready the last time.
+    fn load(&self, cx: &mut Context<'_, Self>) {
+        if !self.list.update(cx, LabelList::start) {
+            return;
+        }
+        let ready = self.pilot.read(cx).gh(cx);
+        let checked = ready.is_none().then(|| SharedGhStatus::refresh(cx));
+        let pilot = self.pilot.downgrade();
+        let list = self.list.downgrade();
+        cx.spawn(async move |_, cx| {
+            let gh = if let Some(checked) = checked {
+                checked.await;
+                pilot.update(cx, |pilot, cx| pilot.gh(cx)).ok().flatten()
+            } else {
+                ready
+            };
+            let result = match gh {
+                Some(gh) => {
+                    cx.background_executor()
+                        .spawn(async move { gh.repo_labels().map_err(|err| err.to_string()) })
+                        .await
+                }
+                None => Err(String::from("The GitHub CLI (gh) is not ready.")),
+            };
+            let _ = list.update(cx, |list, cx| list.finish(result, cx));
+        })
+        .detach();
+    }
+}
+
+impl PilotSettingsEditor {
     /// "Pickup label" settings control: the picker button, plus a hint when no issue in the
     /// repository has the chosen label.
     pub(super) fn pickup_label_control(&self, form: &SettingsForm, cx: &Context<'_, Self>) -> Div {
-        let list = self.label_list.read(cx);
+        let labels = self.labels.read(cx);
         let label = form.draft.pickup_label();
         let button = Button::new("pilot-pickup-label-button")
+            .debug_selector(|| String::from("pilot-pickup-label-button"))
             .xsmall()
             .outline()
             .label(format!(
                 "{} ▾",
-                label_with_count(label, list.count_of(label))
+                label_with_count(label, labels.list.read(cx).count_of(label))
             ));
         div()
             .flex()
             .flex_col()
             .items_start()
             .gap_1()
-            .child(self.label_popover("pilot-pickup-label", PickerTarget::Settings, button, cx))
-            .children(is_unknown_label(list.labels(), label).then(|| muted(UNKNOWN_LABEL_HINT, cx)))
+            .child(LabelMenu::popover(
+                &self.labels,
+                "pilot-pickup-label",
+                label.to_owned(),
+                button,
+                cx,
+            ))
+            .children(
+                labels
+                    .is_unknown(label, cx)
+                    .then(|| muted(UNKNOWN_LABEL_HINT, cx)),
+            )
     }
+}
 
+impl PilotView {
     /// Queue header chip: the active pickup label and the queue length; opens the picker.
     pub(super) fn queue_label_chip(
         &self,
         pilot: &PilotProject,
         cx: &Context<'_, Self>,
-    ) -> impl IntoElement {
+    ) -> impl IntoElement + use<> {
         let label = pilot
             .settings
             .as_ref()
@@ -300,129 +418,26 @@ impl PilotView {
             .outline()
             .label(label_with_count(label, count))
             .tooltip("Pickup label: click to pick another one");
-        self.label_popover("pilot-queue-label", PickerTarget::Queue, button, cx)
+        LabelMenu::popover(
+            &self.labels,
+            "pilot-queue-label",
+            label.to_owned(),
+            button,
+            cx,
+        )
     }
 
-    /// `true` when the labels are loaded and none is named `label`.
-    pub(super) fn is_unknown_pickup_label(&self, label: &str, cx: &Context<'_, Self>) -> bool {
-        is_unknown_label(self.label_list.read(cx).labels(), label)
-    }
-
-    /// The trigger `button` with the label picker attached to it.
-    pub(super) fn label_popover(
-        &self,
-        id: &'static str,
-        target: PickerTarget,
-        button: Button,
-        cx: &Context<'_, Self>,
-    ) -> impl IntoElement {
-        let slot = self.label_picker.as_ref();
-        let open = slot.is_some_and(|slot| slot.open == Some(target));
-        let picker = slot.map(|slot| slot.picker.clone());
-        let view = cx.weak_entity();
-        Popover::new(id)
-            .trigger(button)
-            .open(open)
-            .on_open_change(move |open, window, cx| {
-                let open = *open;
-                let _ = view.update(cx, |view, cx| {
-                    if open {
-                        view.open_label_picker(target, window, cx);
-                    } else {
-                        view.close_label_picker(cx);
-                    }
-                });
-            })
-            .content(move |_, _, _| div().children(picker.clone()))
-    }
-
-    fn open_label_picker(
-        &mut self,
-        target: PickerTarget,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        let current = match target {
-            PickerTarget::Settings => self.form.as_ref().map(|f| f.draft.pickup_label()),
-            PickerTarget::Queue => self
-                .pilot
-                .read(cx)
+    /// A label picked in the queue header is saved right away and reloads the queue.
+    pub(super) fn apply_picked_label(&self, label: String, cx: &mut Context<'_, Self>) {
+        self.pilot.update(cx, |pilot, cx| {
+            let changed = pilot
                 .settings
                 .as_ref()
-                .map(PilotSettings::pickup_label),
-        }
-        .unwrap_or_default()
-        .to_owned();
-        let mut slot = if let Some(slot) = self.label_picker.take() {
-            slot
-        } else {
-            let list = self.label_list.clone();
-            let picker = cx.new(|cx| LabelPicker::new(list, window, cx));
-            let subscription = cx.subscribe(&picker, |view, _, event: &LabelPicked, cx| {
-                view.apply_picked_label(event.0.clone(), cx);
-            });
-            PickerSlot {
-                picker,
-                open: None,
-                _picked: subscription,
+                .is_none_or(|s| s.pickup_label() != label);
+            if changed {
+                pilot.update_settings(|s| s.pickup_label = label, cx);
+                pilot.refresh_queue(cx);
             }
-        };
-        slot.picker
-            .update(cx, |picker, cx| picker.reset(current, window, cx));
-        slot.open = Some(target);
-        self.label_picker = Some(slot);
-        self.load_labels(cx);
-        cx.notify();
-    }
-
-    /// Closes the picker wherever it is open.
-    pub(super) fn close_label_picker(&mut self, cx: &mut Context<'_, Self>) {
-        if let Some(slot) = self.label_picker.as_mut()
-            && slot.open.take().is_some()
-        {
-            cx.notify();
-        }
-    }
-
-    /// Fetches the labels in the background (skipped while a fetch runs).
-    fn load_labels(&self, cx: &mut Context<'_, Self>) {
-        let Some(gh) = self.pilot.read(cx).gh(cx) else {
-            self.label_list.update(cx, |list, cx| {
-                list.fail("The GitHub CLI (gh) is not ready.", cx);
-            });
-            return;
-        };
-        if !self.label_list.update(cx, LabelList::start) {
-            return;
-        }
-        let task = cx
-            .background_executor()
-            .spawn(async move { gh.repo_labels().map_err(|err| err.to_string()) });
-        let list = self.label_list.downgrade();
-        cx.spawn(async move |_, cx| {
-            let result = task.await;
-            let _ = list.update(cx, |list, cx| list.finish(result, cx));
-        })
-        .detach();
-    }
-
-    fn apply_picked_label(&mut self, label: String, cx: &mut Context<'_, Self>) {
-        let Some(target) = self.label_picker.as_mut().and_then(|slot| slot.open.take()) else {
-            return;
-        };
-        match target {
-            PickerTarget::Settings => self.edit_draft(|form| form.draft.pickup_label = label, cx),
-            PickerTarget::Queue => self.pilot.update(cx, |pilot, cx| {
-                let changed = pilot
-                    .settings
-                    .as_ref()
-                    .is_none_or(|s| s.pickup_label() != label);
-                if changed {
-                    pilot.update_settings(|s| s.pickup_label = label, cx);
-                    pilot.refresh_queue(cx);
-                }
-            }),
-        }
-        cx.notify();
+        });
     }
 }

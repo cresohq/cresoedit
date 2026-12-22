@@ -26,6 +26,7 @@ mod navigation;
 mod terminal;
 use navigation::SETTINGS_CATEGORIES;
 mod ollama;
+mod pilot;
 pub(crate) use ollama::render_section as render_ollama_section;
 mod profiles;
 mod remote;
@@ -75,6 +76,7 @@ pub(crate) enum SettingsCategory {
     McpServers,
     Agents,
     Delegation,
+    Pilot,
     Skills,
     Remote,
     Speech,
@@ -121,6 +123,8 @@ pub(crate) struct SettingsModalState {
     pub(crate) extensions: Option<Entity<crate::extension_settings::ExtensionSettingsEditor>>,
     /// Settings → Workspace Profiles editor, created when that page opens.
     pub(crate) profiles: Option<Entity<crate::workspace_profiles::ProfileEditor>>,
+    /// Settings → Creso Pilot editor, created when that page opens.
+    pub(crate) pilot: Option<Entity<crate::pilot::PilotSettingsEditor>>,
     pub(crate) _subscriptions: Vec<Subscription>,
 }
 
@@ -139,6 +143,7 @@ pub(crate) fn page_opened(
         SettingsCategory::Environments => {
             crate::environments::open_settings_page(ws, window, cx);
         }
+        SettingsCategory::Pilot => crate::pilot::open_settings_page(ws, window, cx),
         SettingsCategory::Files => crate::local_history::measure_usage(ws, cx),
         SettingsCategory::Delegation => {
             crate::agent_registry::SharedCliState::ensure_detected(cx);
@@ -398,6 +403,7 @@ impl CresoWorkspace {
                 agent_setup::render_section(self, query, cx),
             ]),
             SettingsCategory::Delegation => delegation::render_page(self, settings, query, cx),
+            SettingsCategory::Pilot => pilot::render_settings_pilot(self, settings, query, cx),
             SettingsCategory::McpServers => section::settings_page([
                 self.render_builtin_mcp(query, cx),
                 mcp_servers::render_section(self, settings, query, cx),

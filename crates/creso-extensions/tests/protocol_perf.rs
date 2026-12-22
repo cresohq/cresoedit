@@ -36,6 +36,10 @@ const KEYSTROKES: usize = 300;
 const WARMUP_KEYSTROKES: usize = 30;
 /// Measured rounds of `KEYSTROKES` each; every percentile is the lowest across the rounds.
 const KEYSTROKE_ROUNDS: usize = 5;
+/// Full runs before a measurement above its budget fails the check. The references are measured
+/// before the extensions, so load that starts in between raises only one side of a ratio. A slower
+/// code path is above its budget in every run.
+const ATTEMPTS: usize = 3;
 const SPARSE_BYTES: u64 = 8 << 30;
 const HEX_PAGE: u32 = 64;
 const HEX_PAGES: u64 = 100;
@@ -285,13 +289,9 @@ fn hex_throughput() -> Result<BTreeMap<&'static str, Duration>, Box<dyn Error>> 
     Ok(times)
 }
 
-#[test]
-#[ignore = "run through scripts/perf-check.sh"]
-fn protocol_stays_within_budgets() -> TestResult {
-    let floor = protocol_floor()?;
-    let reference = measure::json_reference();
-    let mut report = Report::new(floor, reference);
-
+/// Measures everything once, the references included.
+fn measured_report() -> Result<Report, Box<dyn Error>> {
+    let mut report = Report::new(protocol_floor()?, measure::json_reference());
     let mut rounds = keystrokes()?;
     report.latency(
         "keystroke_median",
@@ -301,20 +301,35 @@ fn protocol_stays_within_budgets() -> TestResult {
     for (name, time) in tables_throughput()?.into_iter().chain(hex_throughput()?) {
         report.throughput(name, time);
     }
+    Ok(report)
+}
 
+#[test]
+#[ignore = "run through scripts/perf-check.sh"]
+fn protocol_stays_within_budgets() -> TestResult {
     let mut stderr = std::io::stderr();
-    writeln!(stderr, "{}", report.table())?;
     let path = measure::budget_path();
     if measure::update_requested() {
+        let report = measured_report()?;
+        writeln!(stderr, "{}", report.table())?;
         std::fs::write(&path, report.budgets().to_json()?)?;
         writeln!(stderr, "Updated {}", path.display())?;
         return Ok(());
     }
     let budgets = Budgets::read(&path)?;
-    let failures = report.check(&budgets);
-    if failures.is_empty() {
-        Ok(())
-    } else {
-        Err(failures.join("\n").into())
+    let mut failures = Vec::new();
+    for attempt in 1..=ATTEMPTS {
+        let report = measured_report()?;
+        writeln!(stderr, "{}", report.table())?;
+        failures = report.check(&budgets);
+        if failures.is_empty() {
+            return Ok(());
+        }
+        writeln!(
+            stderr,
+            "Run {attempt} of {ATTEMPTS}: {}",
+            failures.join("; ")
+        )?;
     }
+    Err(failures.join("\n").into())
 }

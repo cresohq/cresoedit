@@ -6,15 +6,42 @@ use gpui_kit::base::SelectableText;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::{Icon, Sizable};
 use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{Context, Div, FontWeight, InteractiveElement as _, ParentElement, Styled, div};
+use gpui_kit::{
+    Context, Div, FontWeight, InteractiveElement as _, ParentElement, Styled, Window, div,
+};
 
 use super::PilotProject;
 use super::manual_test_text::ManualTestText;
 use super::view::PilotView;
+use crate::WindowAction;
 use creso_ui_shared::selectable_markdown::MarkdownActions;
 use creso_ui_shared::view_helpers::{card, muted, section_title};
 
 impl PilotView {
+    /// Opens the manual test list in the editor (created first if missing).
+    pub(super) fn open_manual_tests(&self, window: &Window, cx: &Context<'_, Self>) {
+        let pilot = self.pilot.read(cx);
+        let store = pilot.store.clone();
+        let list = pilot.manual_tests.clone();
+        let path = store.manual_tests_path();
+        let host = self.host.clone();
+        let task = cx.background_executor().spawn(async move {
+            #[expect(clippy::disallowed_methods, reason = "runs on the background executor")]
+            let exists = path.exists();
+            if !exists {
+                let _ = store.save_manual_tests(&list);
+            }
+            path
+        });
+        cx.spawn_in(window, async move |_, cx| {
+            let path = task.await;
+            let _ = cx.update(|window, cx| {
+                host.dispatch(WindowAction::OpenFile(path), window, cx);
+            });
+        })
+        .detach();
+    }
+
     /// The manual test list, drawn from the display text cached when the list was loaded.
     pub(super) fn render_manual_tests(
         pilot: &PilotProject,

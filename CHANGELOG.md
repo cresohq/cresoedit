@@ -78,6 +78,7 @@ announcement start with these bullets.
 - Extensions with several parts (views, editor tabs, language tools, commands) run as one process per window instead of one per part, so they use less memory and share what they already loaded. A command's extension stays ready for ten minutes, so running it again is faster.
 - Extensions that need a newer CresoEdit now say so and ask you to update, instead of failing to start.
 - For extension authors: `EditDocument` and `OpenFile` effects, deferred answers, `Notifier`, commands in a session, `min_editor`, and a new `lsp_bridge` example that connects a language server. The extension API guide describes them.
+- The Creso Pilot settings are now a page in the Settings window (**Settings → Creso Pilot**), next to everything else, and Settings search finds them. **Settings** in the Pilot view opens that page. The Creso Pilot row under **Git & GitHub** is gone, because the page has its switches too.
 
 ### Fixes
 

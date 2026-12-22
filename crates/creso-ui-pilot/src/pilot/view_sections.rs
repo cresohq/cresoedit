@@ -80,7 +80,7 @@ impl PilotView {
                 .settings
                 .as_ref()
                 .map_or("agent:ready", |s| s.pickup_label());
-            let text = if self.is_unknown_pickup_label(label, cx) {
+            let text = if self.labels.read(cx).is_unknown(label, cx) {
                 format!("No issue has the label {label} yet.")
             } else {
                 format!("No open issues labeled {label}.")

@@ -395,6 +395,9 @@ fn settings_pages_map_by_name() {
     assert_eq!(category("delegation"), Some(SettingsCategory::Delegation));
     assert_eq!(category("MCP servers"), Some(SettingsCategory::McpServers));
     assert_eq!(category("keybindings"), Some(SettingsCategory::Shortcuts));
+    assert_eq!(category("pilot"), Some(SettingsCategory::Pilot));
+    assert_eq!(category("Creso Pilot"), Some(SettingsCategory::Pilot));
+    assert_eq!(category("routines"), Some(SettingsCategory::Agents));
     assert_eq!(category("nope"), None);
 }
 

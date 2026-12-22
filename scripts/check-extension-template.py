@@ -16,6 +16,7 @@
 `--no-build` runs only the consistency part.
 """
 
+import hashlib
 import os
 import re
 import shutil
@@ -131,7 +132,9 @@ def read_files():
 
 def build_template():
     target = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target"))
-    scratch = target / "template-check"
+    # Worktrees share one target folder: a name per checkout keeps parallel checks apart.
+    checkout = hashlib.sha256(str(ROOT).encode()).hexdigest()[:8]
+    scratch = target / f"template-check-{checkout}"
     shutil.rmtree(scratch, ignore_errors=True)
     try:
         shutil.copytree(TEMPLATE, scratch / "project", ignore=shutil.ignore_patterns("target"))
