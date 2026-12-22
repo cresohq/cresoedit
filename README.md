@@ -44,7 +44,7 @@
   <a href="https://github.com/serhii-londar/open-source-mac-os-apps#editors"><img src="https://img.shields.io/badge/mentioned%20in-Open%20Source%20Mac%20OS%20Apps-57606a" alt="Mentioned in Open Source Mac OS Apps"></a>
 </p>
 
-https://github.com/user-attachments/assets/a518a5f9-4375-49fe-a0a4-054e25f54981
+https://github.com/user-attachments/assets/df954a61-cc7c-46b6-a541-98064b6cec13
 
 ## Why CresoEdit?
 
