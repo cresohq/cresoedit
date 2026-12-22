@@ -7,13 +7,14 @@
 <p align="center"><strong>One editor. Multiple AI agents.</strong></p>
 
 <p align="center">
-  Run Claude Code and Codex side by side in a native code editor for Linux and macOS.
+  Run Claude Code and Codex side by side in a native code editor for Linux, macOS, and Windows.
   Review each agent’s changes, undo a single reply, or let Creso Pilot turn GitHub issues into pull requests.
 </p>
 
 <p align="center">
   <strong><a href="https://edit.creso.dev/download/#linux">Download for Linux</a></strong>
   · <strong><a href="https://edit.creso.dev/download/#mac">Download for macOS</a></strong>
+  · <strong><a href="https://edit.creso.dev/download/#windows">Download for Windows</a></strong>
   · <a href="https://edit.creso.dev/guides/claude-code-and-codex/">Try two agents together</a>
   · <a href="https://edit.creso.dev">Website</a>
   · <a href="#creso-pilot">Creso Pilot</a>
@@ -33,6 +34,7 @@
   <a href="https://github.com/cresohq/cresoedit/actions/workflows/ci.yml"><img src="https://github.com/cresohq/cresoedit/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
   <a href="#install"><img src="https://img.shields.io/badge/macOS-13%2B%20%C2%B7%20Apple%20Silicon-57606a?logo=apple" alt="macOS 13 or later on Apple Silicon"></a>
   <a href="#linux"><img src="https://img.shields.io/badge/Linux-x86__64%20%C2%B7%20aarch64-57606a?logo=linux&amp;logoColor=white" alt="Linux on x86_64 and aarch64"></a>
+  <a href="#windows"><img src="https://img.shields.io/badge/Windows-x64%20%C2%B7%20preview-57606a" alt="Windows on x64, preview"></a>
   <a href="https://www.gpui.rs/"><img src="https://img.shields.io/badge/built%20with-GPUI-0e7490" alt="Built with GPUI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-6e7781" alt="GPL-3.0 License"></a>
   <a href="https://rustyard.store/apps/cresoedit/"><img src="https://rustyard.store/badge.svg" alt="Listed on Rustyard"></a>
@@ -56,7 +58,7 @@ https://github.com/user-attachments/assets/32c74e51-f473-48f7-9e3d-ea640fb0672a
 
 ## Creso Pilot
 
-**Label an issue. Press Play. Get a pull request.** Open the AI workspace (`⌘I`, `Ctrl+I` on Linux) → **Creso Pilot** and press **Play**. The Pilot picks the repository's issues labeled `agent:ready` (`priority` first, then oldest, waiting for `Depends on #N`), runs each one in its own Git worktree as a normal agent chat you can follow live, and ends with an open PR or a merge into the base branch.
+**Label an issue. Press Play. Get a pull request.** Open the AI workspace (`⌘I`, `Ctrl+I` on Linux and Windows) → **Creso Pilot** and press **Play**. The Pilot picks the repository's issues labeled `agent:ready` (`priority` first, then oldest, waiting for `Depends on #N`), runs each one in its own Git worktree as a normal agent chat you can follow live, and ends with an open PR or a merge into the base branch.
 
 ![The Creso Pilot view with three agent:ready issues in the queue, each with its provider order and thinking level, and the Play button ready to start.](docs/media/creso-pilot.webp)
 
@@ -75,7 +77,7 @@ Everything goes through the GitHub CLI (`gh`), and nothing runs while the views 
 
 ## Agents
 
-**Two ways to work with an agent.** Open the dock with `⌘L` (`Ctrl+L` on Linux) to keep the chat next to your code, or press `⌘I` (`Ctrl+I`) to give the agent the whole window. Attach the current file or a selection with `⌘⇧L` (`Ctrl+Shift+L`).
+**Two ways to work with an agent.** Open the dock with `⌘L` (`Ctrl+L` on Linux and Windows) to keep the chat next to your code, or press `⌘I` (`Ctrl+I`) to give the agent the whole window. Attach the current file or a selection with `⌘⇧L` (`Ctrl+Shift+L`).
 
 **Switch providers or accounts inside the chat.** Change the provider from the chat header and keep the same tab; your next message carries recent history for context. Codex, Cursor, Claude Code, Copilot, Qwen Code, and Grok also support isolated profiles, so you can sign into each account once and pick it from the chat's account menu.
 
@@ -97,7 +99,7 @@ Install, update, enable, or disable every CLI under **Settings → Providers**. 
 | OpenAI Codex | `codex` | ✓ | |
 | Google Antigravity | `agy` | via browser sign-in | |
 | Cursor Agent | `agent` or `cursor-agent` | ✓ | |
-| Claude Code | `claude-agent-acp` | ✓ | CresoEdit downloads a standalone adapter for supported macOS and Linux systems. Only the manual `npm` fallback needs Node.js and `npm` |
+| Claude Code | `claude-agent-acp` | ✓ | CresoEdit downloads a standalone adapter for supported macOS, Linux, and Windows systems. Only the manual `npm` fallback needs Node.js and `npm` |
 | OpenCode | `opencode acp` | | Free models work without an account; run `opencode auth login` for other providers |
 | Pi | `pi-acp` + `pi` | | CresoEdit downloads the adapter directly from the npm registry without the `npm` CLI. Running it requires Node.js 22.19+, `pi`, and a configured [model](https://docs.pi.dev/latest/models). Pi controls tool permissions |
 | GitHub Copilot | `copilot --acp` | ✓ | Needs a Copilot plan (Free included); sign in from **Settings → Providers** |
@@ -105,6 +107,8 @@ Install, update, enable, or disable every CLI under **Settings → Providers**. 
 | xAI Grok Build | `grok agent stdio` | ✓ | Needs SuperGrok, X Premium+, or an `XAI_API_KEY`; sign in from **Settings → Providers** |
 
 Available models, permissions, and account features depend on the provider.
+
+On Windows, CresoEdit installs Claude Code, Codex, Antigravity, and Grok Build for you. It starts agent CLIs only as `.exe` files, so for the others install a version with an `.exe` yourself.
 
 ## Remote Companion
 
@@ -118,21 +122,21 @@ Available models, permissions, and account features depend on the provider.
 
 ## Editor
 
-- **Quick Open does more than files.** Press `⌘T` (`Ctrl+T` on Linux) and type `:42` to jump to a line, `@name` for a symbol in the current file, `#name` for a symbol anywhere in the project, `!` for the project's `TODO`, `FIXME`, and `HACK` markers, or `>` for commands.
+- **Quick Open does more than files.** Press `⌘T` (`Ctrl+T` on Linux and Windows) and type `:42` to jump to a line, `@name` for a symbol in the current file, `#name` for a symbol anywhere in the project, `!` for the project's `TODO`, `FIXME`, and `HACK` markers, or `>` for commands.
 - **Remote SSH projects.** **File → Connect to SSH Host…** opens a folder on another machine with your SSH config, keys, and agent. Edit and save files there; terminals, tasks, search, Git, and agents run on the host and never fall back to your computer. Unsaved changes survive a dropped connection, and a click on **SSH: user@host** in the status bar reconnects.
-- **Go to definition without a language server.** `⌘`-click (`Ctrl`-click on Linux) or press `F12` on classes, functions, methods, and imports. Hover a symbol for a preview.
-- **Fast everyday editing.** Multi-cursor with `⌘D` (`Ctrl+D` on Linux) and Select All Occurrences, comments with `⌘/` (`Ctrl+/`), folding, snippets, and Format on save.
+- **Go to definition without a language server.** `⌘`-click (`Ctrl`-click on Linux and Windows) or press `F12` on classes, functions, methods, and imports. Hover a symbol for a preview.
+- **Fast everyday editing.** Multi-cursor with `⌘D` (`Ctrl+D` on Linux and Windows) and Select All Occurrences, comments with `⌘/` (`Ctrl+/`), folding, snippets, and Format on save.
 - **See the whole file.** Outline, minimap, indent guides, sticky scroll, and optional whitespace markers and bracket pair colors.
 - **Large files stay smooth.** Multi-megabyte SQL dumps, logs, and minified bundles open, scroll, and edit without dropped frames.
-- **Git without leaving the window.** Stage, commit, sync, and publish; switch branches with `⌘⇧B` (`Ctrl+Shift+B` on Linux); read inline blame; and let your agent write the commit message.
-- **Terminal and tasks.** `⌘`-click (`Ctrl`-click on Linux) a `file:line` in the integrated terminal to open it, and run saved commands such as `cargo test` with `⌘⌥R` (`Ctrl+Alt+R`). Switch named environments (Staging, Production, …) per project from the status bar; new terminals and tasks pick up their variables.
+- **Git without leaving the window.** Stage, commit, sync, and publish; switch branches with `⌘⇧B` (`Ctrl+Shift+B` on Linux and Windows); read inline blame; and let your agent write the commit message.
+- **Terminal and tasks.** `⌘`-click (`Ctrl`-click on Linux and Windows) a `file:line` in the integrated terminal to open it, and run saved commands such as `cargo test` with `⌘⌥R` (`Ctrl+Alt+R`). Switch named environments (Staging, Production, …) per project from the status bar; new terminals and tasks pick up their variables.
 - **And more.** Split view, Markdown, image, and PDF previews, video playback through your system's FFmpeg, Local History, `.editorconfig` support, customizable shortcuts with an optional Emacs keymap, fonts, file icons, and Workspace Profiles that switch layout, theme, and shortcuts per project.
 
 ![The Git branch switcher with search, four branches with their last commit, and a New branch button.](docs/media/git-branch-switcher.webp)
 
 ## Themes
 
-**19 built-in themes, from Obsidian to Paper.** Use `⌘⇧K` (`Ctrl+Shift+K` on Linux) to preview a theme in your workspace. Choose deep blacks, warm browns, light palettes, low-glare Matte lights, or high contrast. The editor and terminal both follow the selected theme.
+**19 built-in themes, from Obsidian to Paper.** Use `⌘⇧K` (`Ctrl+Shift+K` on Linux and Windows) to preview a theme in your workspace. Choose deep blacks, warm browns, light palettes, low-glare Matte lights, or high contrast. The editor and terminal both follow the selected theme.
 
 ![All 19 CresoEdit themes side by side: Daylight, Paper, Matcha Light, Linen, Mist, Sage, Dusk Rose, E-Ink, Sand, One Dark, Obsidian, Espresso, Forest, Arctic, Abyssal, Neon Noir, Sakura Night, Graphite, and Carbon High Contrast.](docs/media/themes-overview.webp)
 
@@ -231,7 +235,7 @@ CresoEdit only connects to the network for:
 
 | What | Where | When |
 | --- | --- | --- |
-| App updates | GitHub: the signed Sparkle feed on macOS, the latest release on Linux | macOS: hourly while open. Linux: once a day. Turn off under **Settings → Application** |
+| App updates | GitHub: the signed Sparkle feed on macOS, the latest release on Linux and Windows | macOS: hourly while open. Linux and Windows: once a day. Turn off under **Settings → Application** |
 | Extensions and language packs | GitHub (signed catalog) | Once on each start, to check your installed extensions for updates (turn off under **Settings → Extensions**), and when you browse or install extensions |
 | Speech models | Hugging Face | Only when you download a model |
 | Agent CLI versions | Provider release feeds, the npm registry, or the CLI's own update check | The first time you use an agent feature, then every four hours |
@@ -299,11 +303,24 @@ CresoEdit looks for a new release once a day (turn it off under **Settings → A
 
 ### Windows
 
-Windows (x64) is in preview: the next release brings the first Windows packages, a per-user setup program that asks before adding Explorer and `PATH` entries, and a portable ZIP. They have no Windows publisher certificate, so SmartScreen may ask before the first start. The [Windows port notes](docs/windows-port.md) describe it, together with what has been verified and what still needs testing on real hardware.
+> **CresoEdit for Windows is a preview.** If something doesn't work on your PC, [open an issue](https://github.com/cresohq/cresoedit/issues/new) or post in [Discussions](https://github.com/cresohq/cresoedit/discussions), and mention your Windows version, graphics card, and display scaling. Platform differences, known limits, and what has been tested are listed in the [Windows port notes](docs/windows-port.md).
+
+CresoEdit runs natively on Windows x64. Neither download needs admin rights or a Visual C++ runtime, and each has a `.sha256` checksum file on the [release page](https://github.com/cresohq/cresoedit/releases/latest):
+
+| Package | Install |
+| --- | --- |
+| [`cresoedit-3.8.0-windows-x86_64-setup.exe`](https://github.com/cresohq/cresoedit/releases/download/v3.8.0/cresoedit-3.8.0-windows-x86_64-setup.exe) | Run it. It installs CresoEdit for your Windows user, adds a Start menu entry, and asks before it adds **Open with CresoEdit** to the Explorer menu or `cresoedit` to your `PATH` |
+| [`cresoedit-3.8.0-windows-x86_64.zip`](https://github.com/cresohq/cresoedit/releases/download/v3.8.0/cresoedit-3.8.0-windows-x86_64.zip) | Portable: unpack it anywhere and start `CresoEdit\cresoedit.exe` |
+
+The packages have no Windows publisher certificate, so SmartScreen may show **Windows protected your PC** at the first start: choose **More info → Run anyway**.
+
+Install [Git for Windows](https://git-scm.com/downloads/win) to use the Git panel, the [GitHub CLI](https://cli.github.com) for pull requests and Creso Pilot, and `ffmpeg` to play videos. Terminals start PowerShell; choose another shell under **Settings → Terminal → Shell**.
+
+CresoEdit looks for a new release once a day (turn it off under **Settings → Application → Updates**); check manually with **Check for Updates…** in the window menu. A setup install downloads the update, verifies its signature, and installs it with **Restart and Install**. For the portable ZIP, replace the unpacked folder.
 
 ## Keyboard shortcuts
 
-| macOS | Linux | Action |
+| macOS | Linux / Windows | Action |
 | --- | --- | --- |
 | `⌘P` / `⌘T` | `Ctrl+P` / `Ctrl+T` | Quick Open (files, `:line`, `@symbol`, `#symbol`, `>` commands) |
 | `⌘⇧F` | `Ctrl+Shift+F` | Search project contents |
@@ -321,7 +338,7 @@ Windows (x64) is in preview: the next release brings the first Windows packages,
 | `⌘⇧K` | `Ctrl+Shift+K` | Preview and select a theme |
 | `⌘,` | `Ctrl+,` | Open settings |
 
-See and change every shortcut under **Settings → Keyboard Shortcuts**, where an action can have several keys. Cursor movement and basic editing keys can be changed there too, and **Keymap preset → Emacs** adds `C-f` `C-b` `C-n` `C-p`, `M-f` `M-b`, `C-a` `C-e`, `C-v` `M-v`, `M-<` `M->`, `C-k`, `C-x C-s`, `C-x o`, and `M-x` (command search) without taking away the Cmd shortcuts; terminal panes keep sending these keys to the shell. The Linux column shows the usual Linux shortcuts on Ctrl. With the macOS shortcut style, Linux uses the macOS keys with Super in place of `⌘` (and `⌥` as Alt), and the terminal copies and pastes with Ctrl+Shift+C / Ctrl+Shift+V.
+See and change every shortcut under **Settings → Keyboard Shortcuts**, where an action can have several keys. Cursor movement and basic editing keys can be changed there too, and **Keymap preset → Emacs** adds `C-f` `C-b` `C-n` `C-p`, `M-f` `M-b`, `C-a` `C-e`, `C-v` `M-v`, `M-<` `M->`, `C-k`, `C-x C-s`, `C-x o`, and `M-x` (command search) without taking away the Cmd shortcuts; terminal panes keep sending these keys to the shell. The second column shows the usual Linux shortcuts on Ctrl, which Windows always uses. With the macOS shortcut style, Linux uses the macOS keys with Super in place of `⌘` (and `⌥` as Alt), and the terminal copies and pastes with Ctrl+Shift+C / Ctrl+Shift+V.
 
 ## Build from source
 
@@ -342,7 +359,9 @@ sudo pacman -S --needed base-devel rustup clang cmake pkgconf alsa-lib wayland l
   libxkbcommon-x11 libxcb fontconfig freetype2 vulkan-icd-loader vulkan-headers
 ```
 
-Then, on either system:
+**Windows (x64):** install the Visual Studio Build Tools 2022 with the **Desktop development with C++** workload, CMake, LLVM (for `libclang`), and Git for Windows. Clone with `git clone -c core.autocrlf=false …` and run the scripts in Git Bash. See [CONTRIBUTING.md](CONTRIBUTING.md) for details.
+
+Then, on any system:
 
 ```bash
 git clone https://github.com/cresohq/cresoedit.git

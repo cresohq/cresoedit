@@ -1,6 +1,6 @@
 # Getting started
 
-CresoEdit is a native code editor for macOS (Apple Silicon, macOS 13 or later) and Linux (x86_64 and aarch64, Wayland and X11) with built-in agent chats for Claude Code, Codex, and other agent CLIs. It has no telemetry. Shortcuts on this page are the macOS ones; on Linux use Ctrl in place of `⌘` (see the `keyboard-shortcuts` topic).
+CresoEdit is a native code editor for macOS (Apple Silicon, macOS 13 or later), Linux (x86_64 and aarch64, Wayland and X11), and Windows (x64, preview) with built-in agent chats for Claude Code, Codex, and other agent CLIs. It has no telemetry. Shortcuts on this page are the macOS ones; on Linux and Windows use Ctrl in place of `⌘` (see the `keyboard-shortcuts` topic).
 
 ## Install
 

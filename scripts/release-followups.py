@@ -30,6 +30,8 @@ README_FILES = (
     "cresoedit_{v}_arm64.deb",
     "cresoedit-{v}-linux-x86_64.tar.gz",
     "cresoedit-{v}-linux-aarch64.tar.gz",
+    "cresoedit-{v}-windows-x86_64-setup.exe",
+    "cresoedit-{v}-windows-x86_64.zip",
 )
 
 

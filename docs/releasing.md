@@ -208,7 +208,7 @@ Try it without touching your profile with `--sandbox <dir>`: everything, includi
 Once, before the first release that carries Windows packages:
 
 1. Run **Publish Extension** with `platforms` set to `windows` for every native extension that `extensions-to-release.py` does not list. Listed ones get their Windows package with `all`; for the others the check does not notice that it is missing.
-2. In the commit after the release, add the Windows links to the README and their names to `README_FILES` in `scripts/release-followups.py`, so later releases move them. Add `windows-x86_64` on `windows-2025` to the release workflow of the extension template once its SDK tag is that release.
+2. Add `windows-x86_64` on `windows-2025` to the release workflow of the extension template once its SDK tag is that release.
 
 ### Signed Windows updates
 
@@ -241,7 +241,7 @@ Check that the run is green. A failed job can be rerun from the Actions tab, or 
 
 ## Update the README download links
 
-The `readme-links` job points the download links in the README's [macOS](../README.md#macos) and [Linux](../README.md#linux) install sections at the new version: the macOS ZIP and the six Linux packages, each named with its version, because releases carry no unversioned copies. It never moves the links back to an older version and fails when a link is missing or the links name different versions. By hand: `python3 -I scripts/release-followups.py readme X.Y.Z`, then commit.
+The `readme-links` job points the download links in the README's [macOS](../README.md#macos), [Linux](../README.md#linux), and [Windows](../README.md#windows) install sections at the new version: the macOS ZIP, the six Linux packages, and the two Windows packages, each named with its version, because releases carry no unversioned copies. It never moves the links back to an older version and fails when a link is missing or the links name different versions. By hand: `python3 -I scripts/release-followups.py readme X.Y.Z`, then commit.
 
 ## Update the Homebrew cask
 
