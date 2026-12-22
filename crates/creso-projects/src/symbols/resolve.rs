@@ -126,8 +126,8 @@ pub(super) fn resolve_definition(
         .map(|sym| {
             let score = score_candidate(&sym, &score_ctx);
             DefinitionTarget {
-                path: sym.path,
-                relative_path: sym.relative_path,
+                path: sym.path.to_path_buf(),
+                relative_path: sym.relative_path.to_string(),
                 line: sym.line,
                 column: sym.column,
                 name: sym.name,

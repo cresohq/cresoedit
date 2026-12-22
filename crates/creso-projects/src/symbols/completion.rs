@@ -123,8 +123,8 @@ impl<'a> Candidate<'a> {
     /// line so the shown file does not depend on index order.
     fn add(&mut self, sym: &'a SymbolDef) {
         self.count += 1;
-        if (sym.relative_path.as_str(), sym.line)
-            < (self.shown.relative_path.as_str(), self.shown.line)
+        if (sym.relative_path.as_ref(), sym.line)
+            < (self.shown.relative_path.as_ref(), self.shown.line)
         {
             self.shown = sym;
         }
@@ -146,7 +146,7 @@ fn to_completion(candidate: &Candidate<'_>) -> SymbolCompletion {
     SymbolCompletion {
         name: candidate.shown.name.clone(),
         kind: candidate.shown.kind,
-        relative_path: candidate.shown.relative_path.clone(),
+        relative_path: candidate.shown.relative_path.to_string(),
         other_definitions: candidate.count.saturating_sub(1),
     }
 }

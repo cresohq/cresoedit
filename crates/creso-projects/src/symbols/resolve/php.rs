@@ -209,8 +209,8 @@ fn find_by_fqn(
                     && sym.line == current_line)
         })
         .map(|sym| DefinitionTarget {
-            path: sym.path.clone(),
-            relative_path: sym.relative_path.clone(),
+            path: sym.path.to_path_buf(),
+            relative_path: sym.relative_path.to_string(),
             line: sym.line,
             column: sym.column,
             name: sym.name.clone(),
@@ -243,8 +243,8 @@ pub(super) fn definition_target_from_php_file(
                 )
         }) {
             return DefinitionTarget {
-                path: sym.path,
-                relative_path: sym.relative_path,
+                path: sym.path.to_path_buf(),
+                relative_path: sym.relative_path.to_string(),
                 line: sym.line,
                 column: sym.column,
                 name: sym.name,
@@ -278,8 +278,8 @@ fn find_member_in_php_file(
     let symbols = extract_file_symbols(path, &rel, LanguageId::Php, &source);
     let sym = symbols.into_iter().find(|s| s.name == member_name)?;
     Some(DefinitionTarget {
-        path: sym.path,
-        relative_path: sym.relative_path,
+        path: sym.path.to_path_buf(),
+        relative_path: sym.relative_path.to_string(),
         line: sym.line,
         column: sym.column,
         name: sym.name,

@@ -1,6 +1,7 @@
 //! Lightweight, zero-LSP symbol extraction for PHP and all common languages.
 
 use std::path::Path;
+use std::sync::Arc;
 
 use creso_core::LanguageId;
 
@@ -8,8 +9,8 @@ use super::{SymbolDef, SymbolKind};
 
 #[derive(Clone, Copy)]
 struct FileMeta<'a> {
-    path: &'a Path,
-    relative_path: &'a str,
+    path: &'a Arc<Path>,
+    relative_path: &'a Arc<str>,
     language: LanguageId,
 }
 
@@ -29,8 +30,8 @@ impl FileMeta<'_> {
             name: name.to_owned(),
             qualified_name,
             kind,
-            path: self.path.to_path_buf(),
-            relative_path: self.relative_path.to_owned(),
+            path: Arc::clone(self.path),
+            relative_path: Arc::clone(self.relative_path),
             line,
             column,
             signature,
@@ -50,8 +51,8 @@ pub fn extract_file_symbols(
     source: &str,
 ) -> Vec<SymbolDef> {
     let meta = FileMeta {
-        path,
-        relative_path,
+        path: &Arc::from(path),
+        relative_path: &Arc::from(relative_path),
         language,
     };
     match language {
@@ -118,15 +119,10 @@ pub fn active_symbols_at_line(symbols: &[SymbolDef], line_1based: usize) -> Vec<
 }
 
 fn truncate_signature(trimmed: &str, max_chars: usize) -> String {
-    let mut out = String::new();
-    for (idx, ch) in trimmed.chars().enumerate() {
-        if idx >= max_chars {
-            out.push('…');
-            break;
-        }
-        out.push(ch);
+    match trimmed.char_indices().nth(max_chars) {
+        Some((end, _)) => format!("{}…", trimmed.get(..end).unwrap_or(trimmed)),
+        None => trimmed.to_owned(),
     }
-    out
 }
 
 /// Finds the 1-based character column of identifier `name` inside `line`.

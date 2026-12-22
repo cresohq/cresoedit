@@ -34,6 +34,7 @@ announcement start with these bullets.
 
 - On macOS, project search, Replace All, the TODO list, and the symbol index read files with fewer threads, because macOS slows down when many threads open files at once. Searching a project with 30,000 files takes about a quarter of the time (626 → 170 ms) and building its symbol index about a third (355 → 113 ms), with far less CPU load.
 - No more short stutter when the symbol index of a large project is rebuilt.
+- The symbol index takes about a quarter less memory.
 
 ## 4.0.0
 
