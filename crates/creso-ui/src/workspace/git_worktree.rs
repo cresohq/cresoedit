@@ -588,7 +588,7 @@ impl CresoWorkspace {
         let is_video = doc.is_video();
         let is_custom = doc.is_custom();
         match reconcile_reload(doc, path, loaded) {
-            Reload::Ignore => {}
+            Reload::Ignore | Reload::Unchanged => {}
             Reload::Updated { text_changed } => {
                 self.git.worktree.stale_docs.remove(&id);
                 if text_changed {
