@@ -7,7 +7,7 @@ A native extension is a ZIP containing `extension.toml` and an executable named 
 ## Which SDK version
 
 <!-- sdk-dependency:start -->
-The SDK is the `creso-extension-api` crate in the CresoEdit repository. Depend on it with a git tag, as the template does: `creso-extension-api = { git = "https://github.com/cresohq/cresoedit", tag = "v3.8.0" }`. You need no checkout of the app. The template pins the newest release, and everything the template uses is in it. Features marked **After v3.8.0** are documented here but are not in that tag yet: to use one, depend on a commit of `main` with `rev = "<sha>"` instead of `tag`, and move back to a tag once a release contains it.
+The SDK is the `creso-extension-api` crate in the CresoEdit repository. Depend on it with a git tag, as the template does: `creso-extension-api = { git = "https://github.com/cresohq/cresoedit", tag = "v4.0.0" }`. You need no checkout of the app. The template pins the newest release, and everything the template uses is in it. Features marked **After v4.0.0** are documented here but are not in that tag yet: to use one, depend on a commit of `main` with `rev = "<sha>"` instead of `tag`, and move back to a tag once a release contains it.
 
 The packager (`package-addon.py`) comes from a CresoEdit release tag. With a git dependency, take it from the tag you depend on.
 <!-- sdk-dependency:end -->
@@ -102,7 +102,7 @@ See the [manifest](../crates/creso-extension-api/examples/text_tools/extension.t
 The [template](#build-your-first-extension) is the easiest start. To begin from an empty project instead, run `cargo new my-extension` outside the editor workspace and put this entry under `[dependencies]` in its `Cargo.toml`. It is the same entry the template uses, so you need no checkout of the app. The SDK depends on Serde and serde_json. It has no GUI dependency.
 
 ```toml
-creso-extension-api = { git = "https://github.com/cresohq/cresoedit", tag = "v3.8.0" }
+creso-extension-api = { git = "https://github.com/cresohq/cresoedit", tag = "v4.0.0" }
 ```
 
 Create `extension.toml` next to `Cargo.toml`.
@@ -145,7 +145,7 @@ Build and package it from the new project directory. The packager is one Python 
 
 ```sh
 cargo build --release
-curl -fsSLO https://raw.githubusercontent.com/cresohq/cresoedit/v3.8.0/scripts/package-addon.py
+curl -fsSLO https://raw.githubusercontent.com/cresohq/cresoedit/v4.0.0/scripts/package-addon.py
 python3 package-addon.py extension.toml packages --native target/release/my-extension
 ```
 
@@ -156,7 +156,7 @@ Use a publisher-qualified package ID and short local command IDs. Each segment u
 The host reads the manifest during discovery and extracts the executable on first use. How commands, dialog answers and sidebar documents reach the executable depends on the package:
 
 - **A package without views, editors, language tools and execution targets** starts for every event. A user action starts a process on a background executor with a cleared environment. It receives one versioned JSON envelope on stdin, replies on stdout and exits. `extension::run` handles this exchange. Each command has a 10-second timeout, each document action (list, open, save) 25 seconds. Encoded requests and responses are limited to 16 MiB each. No process state carries over between requests, so store durable state explicitly.
-- **Any other package** has one running [session](#session-protocol-v1-foundation) per window, and its events arrive there. See [commands in a session](#commands-in-a-session). **After v3.8.0**
+- **Any other package** has one running [session](#session-protocol-v1-foundation) per window, and its events arrive there. See [commands in a session](#commands-in-a-session).
 
 Keep logs off stdout.
 
@@ -169,15 +169,15 @@ Declare up to 32 unique `[[commands]]`. Choose access per command. Leave the top
 | Omit `access` or use `"none"` | Local command ID | No change, message or error |
 | `access = "read-selection"` | ID, language key and selection | Same as above |
 | `access = "edit-selection"` | ID, language key and selection | Also replace the captured selection |
-| `access = "read-document"` (**After v3.8.0**) | ID and the whole focused document as `document: Some(Document { path, language, text, selection })`, with unsaved changes | Same as `"none"` |
-| `access = "edit-document"` (**After v3.8.0**) | Same as `"read-document"` | Also edit that document or replace the selection |
+| `access = "read-document"` | ID and the whole focused document as `document: Some(Document { path, language, text, selection })`, with unsaved changes | Same as `"none"` |
+| `access = "edit-document"` | Same as `"read-document"` | Also edit that document or replace the selection |
 | Add `status_label = "Count words"` to any command | Same as invoking that command from Quick Open | Also change its own button label |
 
 A selection can contain up to 32 KiB of UTF-8. An empty selection represents the insertion point. Replacements can contain up to 256 KiB. The host checks the original editor and document revision before applying one undoable edit. It discards command results after a package reload. A package without a session handles one command at a time per window; with a session, different commands can run at the same time, but each only once. Messages and errors are limited to 4096 bytes.
 
-**Whole documents (After v3.8.0).** `Document::text` holds up to 2 MiB; on a larger file the host does not run the command and says so. `Document::selection` is the selected byte range (empty at the cursor), and `selected()` and `line()` return the text at it. Answer with `Effect::EditDocument { edits, selection }`: up to 10,000 replacements in increasing order without overlap, each a UTF-8 byte range of the text you received, with at most 4 MiB of new text. For a package with a session the whole answer is one session message of at most 4 MiB, and JSON writes line breaks and quotes as two bytes, so send only the parts that change instead of the whole text of a large file. The host applies them as one undo step, only while the document is unchanged, and then selects `selection` in the new text if you set it.
+**Whole documents.** `Document::text` holds up to 2 MiB; on a larger file the host does not run the command and says so. `Document::selection` is the selected byte range (empty at the cursor), and `selected()` and `line()` return the text at it. Answer with `Effect::EditDocument { edits, selection }`: up to 10,000 replacements in increasing order without overlap, each a UTF-8 byte range of the text you received, with at most 4 MiB of new text. For a package with a session the whole answer is one session message of at most 4 MiB, and JSON writes line breaks and quotes as two bytes, so send only the parts that change instead of the whole text of a large file. The host applies them as one undo step, only while the document is unchanged, and then selects `selection` in the new text if you set it.
 
-**Opening files (After v3.8.0).** Every command can answer with `Effect::OpenFile { path, line, column }`. The path is relative to the project folder or absolute, and must stay inside the project. `line` and `column` count from 1 and are optional.
+**Opening files.** Every command can answer with `Effect::OpenFile { path, line, column }`. The path is relative to the project folder or absolute, and must stay inside the project. `line` and `column` count from 1 and are optional.
 
 **Large clipboard replies.** Since API 1, Copy and Cut include an optional `clipboard_path`. If the JSON reply would exceed 4 MiB, write the selected text as UTF-8 to that file (up to `MAX_CLIPBOARD`, 8 MiB) and omit `Effect.clipboard`. The host reads nonempty text and deletes the file after the request. Older hosts support inline replies only.
 
@@ -187,7 +187,7 @@ The initial button label comes from the manifest. `Effect::Status` updates it un
 
 #### Commands in a session
 
-**After v3.8.0.** A package with views, editors, language tools or execution targets handles its commands in the same process that serves those parts, so a command sees their state and can change it. Serve the capability `extension.event` and implement `Service::event`. A session that does not negotiate it gets its commands in a process of their own, like a package without a session:
+A package with views, editors, language tools or execution targets handles its commands in the same process that serves those parts, so a command sees their state and can change it. Serve the capability `extension.event` and implement `Service::event`. A session that does not negotiate it gets its commands in a process of their own, like a package without a session:
 
 ```rust
 impl Service for MyService {
@@ -229,7 +229,7 @@ keybinding = "cmd-shift-m"
 | `when` | Up to 8 conditions that must all hold. The command palette and the menus hide the command otherwise |
 | `when_any` | Up to 8 conditions of which at least one must hold, checked next to `when`. One entry per file type covers `extension:sqlite`, `extension:db` and so on |
 | `palette` | `palette = false` keeps the command out of the command palette, so it shows only in its `menus` (needs `menus`). Shortcuts and status buttons still work, but a command needs `menus` to be hidden. Default `true` |
-| `project` | `project = true` adds the folder of the open project to `Event::Command` as `project: Some(path)`. `None` without an open project. Default `false`. **After v3.8.0** |
+| `project` | `project = true` adds the folder of the open project to `Event::Command` as `project: Some(path)`. `None` without an open project. Default `false`. |
 | `focused_file` | `focused_file = true` adds the focused file to `Event::Command` as `file: Some(FocusedFile { path, language })`. Without it `file` is `None`. Default `false` |
 | `keybinding` | Default shortcut: one or two keystrokes such as `cmd-shift-m` or `cmd-k m`, with `cmd`, `ctrl`, `alt` and `shift`. `cmd` is the main modifier, so it is Ctrl on Linux. The first keystroke needs `cmd`, `ctrl` or `alt` unless it is an F key |
 
@@ -254,7 +254,7 @@ A command can ask the user something instead of answering right away. Return `Ef
 | `Dialog::Input` | A form with up to 8 fields: `text`, `multiline`, `number` (optional `min` and `max`), `checkbox` and `choice` (up to 100 options), each with an optional default and error message | `Response::Submitted { values }` by field id |
 | `Dialog::Notification` | Info, warning or error text of up to 4096 bytes. Without buttons it appears in the status bar and needs no answer; with up to 3 buttons it is a corner toast | `Response::Button { id }` |
 
-Every answer can also be `Response::Cancelled` (Escape, a click outside, × on a toast, or a newer dialog of the same extension). The answer arrives as `Event::Answer { command, answer, .. }`, where `answer.token` is the token the dialog carried. A package without a session is started again for it, so put the state you need into the token: no process state carries over. The answer may return everything the command itself may return, including the next dialog. **After v3.8.0**, a command with `access` also receives `selection` or `document` as they are at the time of the answer, so a dialog can ask how to change the text and the answer changes it. Both are absent when no editor is focused any more or there is too much text; the answer itself always arrives. To show field errors, return the same form with `error` set on the wrong fields; the host already checks numbers and required choices before it sends the form.
+Every answer can also be `Response::Cancelled` (Escape, a click outside, × on a toast, or a newer dialog of the same extension). The answer arrives as `Event::Answer { command, answer, .. }`, where `answer.token` is the token the dialog carried. A package without a session is started again for it, so put the state you need into the token: no process state carries over. The answer may return everything the command itself may return, including the next dialog. A command with `access` also receives `selection` or `document` as they are at the time of the answer, so a dialog can ask how to change the text and the answer changes it. Both are absent when no editor is focused any more or there is too much text; the answer itself always arrives. To show field errors, return the same form with `error` set on the wrong fields; the host already checks numbers and required choices before it sends the form.
 
 ```rust
 Event::Command { id, .. } if id == "greet" => Effect::Dialog {
@@ -292,7 +292,7 @@ A sidebar that needs a token or password sets `credential_help = "Where to find 
 
 Some interfaces need one process that answers many requests: [views](#views), [custom editors](#custom-editors), [language tools](#language-tools) and [execution targets](#execution-targets).
 
-**One process per window.** Views, editors, language tools and commands of a package share one session per window, so they share the state of your `Service` (**After v3.8.0**; up to v3.8.0 every kind had a process of its own, with a purpose such as `views`). The first part that is used starts the process, and it ends when the last one lets go: no visible view, no open tab or file, and no command in the last 10 minutes. Its purpose is `extension`. The capabilities in the handshake tell which parts the host and your package support; pass all of yours to `session::serve`. Only an execution target runs in a separate process per chat. Reloading or updating other extensions leaves the session alone.
+**One process per window.** Views, editors, language tools and commands of a package share one session per window, so they share the state of your `Service` (up to v3.8.0 every kind had a process of its own, with a purpose such as `views`). The first part that is used starts the process, and it ends when the last one lets go: no visible view, no open tab or file, and no command in the last 10 minutes. Its purpose is `extension`. The capabilities in the handshake tell which parts the host and your package support; pass all of yours to `session::serve`. Only an execution target runs in a separate process per chat. Reloading or updating other extensions leaves the session alone.
 
 Messages are JSON lines of at most 4 MiB on stdin and stdout, defined in [`session.rs`](../crates/creso-extension-api/src/session.rs).
 
@@ -318,7 +318,7 @@ Messages are JSON lines of at most 4 MiB on stdin and stdout, defined in [`sessi
 
 ### Answering later and reporting on your own
 
-**After v3.8.0.** `Service::call` and `Service::event` run one after another. Work that waits for something else, such as a language server or the network, would hold up every request behind it. Take a `Responder` instead, hand it to another thread and return `Reply::Deferred`:
+`Service::call` and `Service::event` run one after another. Work that waits for something else, such as a language server or the network, would hold up every request behind it. Take a `Responder` instead, hand it to another thread and return `Reply::Deferred`:
 
 ```rust
 fn call(&mut self, context: &mut Context<'_>, request: Incoming) -> Reply {
@@ -601,7 +601,7 @@ A `full` tool receives the whole text when a file opens (files over 2 MiB are sk
 
 Every request carries the file's handle and revision. CresoEdit combines edits and sends at most one message per file every 150 ms; a `language.saved` right after an edit follows the waiting `language.changed`. A `Report` holds all problems of the file at that revision, or `diagnostics: null` to keep the current ones. Reports for an older revision are dropped, and until a new one arrives, edits move the shown problems along with the text. Ranges are UTF-8 byte offsets on character boundaries.
 
-**Problems that take longer (After v3.8.0).** Answer `language.opened`, `language.changed` and `language.saved` at once: while CresoEdit waits for a report, it sends no newer text to your tool. A tool that needs more time, or whose problems come from another program, answers with `Report::default()`, which keeps the current problems, and sends the real report later with `Notifier::publish(handle, revision, &report)`, from any thread and as often as it likes. Pass the revision of the text the report is about. If the user typed on, CresoEdit moves the problems along with those edits, up to a few revisions back. Hover, completion, formatting and navigation requests are never waited for in order, so [defer](#answering-later-and-reporting-on-your-own) them while you wait for something.
+**Problems that take longer.** Answer `language.opened`, `language.changed` and `language.saved` at once: while CresoEdit waits for a report, it sends no newer text to your tool. A tool that needs more time, or whose problems come from another program, answers with `Report::default()`, which keeps the current problems, and sends the real report later with `Notifier::publish(handle, revision, &report)`, from any thread and as often as it likes. Pass the revision of the text the report is about. If the user typed on, CresoEdit moves the problems along with those edits, up to a few revisions back. Hover, completion, formatting and navigation requests are never waited for in order, so [defer](#answering-later-and-reporting-on-your-own) them while you wait for something.
 
 [LSP Bridge](../crates/creso-extension-api/examples/lsp_bridge/main.rs), with its [manifest](../crates/creso-extension-api/examples/lsp_bridge/extension.toml), does both: it connects a language server, `clangd` by default, and brings its problems, hover text, completions, definitions and references into the editor. Build it like TODO Lint and open a C or C++ file of a project. To use another server, change `files` and the default of the `server` setting.
 
@@ -812,7 +812,7 @@ The SDK crate has its own [semver](https://semver.org) version, independent of t
 - **Additive changes keep the version.** New optional fields, new effects, new dialog kinds and new optional manifest options do not change `VERSION`. An extension built against an older SDK ignores fields it does not know. New events, new document actions and new kinds of dialog answers are additive only when the host sends them just to extensions that declare the contribution or option that asks for them, because an older SDK cannot decode a variant it does not know. The SDK marks the version each type of the general API first appeared in (`Since API 1.`).
 - **Breaking changes bump the version and keep one previous adapter (N-1).** Renaming or removing a field or manifest key, changing its type or meaning, sending a new variant to extensions that did not ask for it, lowering a limit, or changing what the host accepts in reply raises `VERSION` by one. Keep one adapter for `VERSION - 1` in `compat.rs` with recorded fixtures in `compat/fixtures/v<N>/`, and delete any older adapter so `OLDEST_EXTENSION_API` stays at `VERSION - 1` (from version 1 on). Update every extension in `extensions/` and bump its package version in the same PR.
 - **Session protocol (N-1).** Views, editors, canvases, panels and language tools use [session messages](#session-protocol-v1-foundation) and have their own number, `session::VERSION`, independent of `extension::VERSION`. The same N-1 rule applies: additive changes keep it, breaking changes bump it by one, keep an adapter for `VERSION - 1` in `compat/session.rs` with recordings under `compat/fixtures/session-v<N>/`, and delete any older adapter (`OLDEST_SESSION_API` moves to `VERSION - 1`). CresoEdit starts a session with `hello` naming the version it speaks and accepts any `ready` version in `compat::session::SUPPORTED_SESSION_APIS` that is not newer than the `hello`. Messages for the current version pass straight through without translation or copying.
-- **An extension on an older CresoEdit.** The capabilities in the handshake name what both sides support, so check them (`Service::start`, `Notifier::supports`) before you use something optional. When your extension cannot work without a newer CresoEdit, set `min_editor = "3.9.0"` in `extension.toml` (**After v3.8.0**): an older CresoEdit then refuses the package and says which version it needs, instead of failing later. CresoEdit 3.8.0 and older do not know the key and ignore it. Development folders ignore it.
+- **An extension on an older CresoEdit.** The capabilities in the handshake name what both sides support, so check them (`Service::start`, `Notifier::supports`) before you use something optional. When your extension cannot work without a newer CresoEdit, set `min_editor = "4.0.0"` in `extension.toml`: an older CresoEdit then refuses the package and says which version it needs, instead of failing later. CresoEdit 3.8.0 and older do not know the key and ignore it. Development folders ignore it.
 
 The [compatibility tests](../crates/creso-extensions/src/addons/extension/compat/tests.rs) compare both protocols (including the session messages and the view, editor and language payloads) against `compat/schema.json`. Check manifest keys and limits such as `MAX_LABEL` separately. Register new session method payloads in `extension::schema` because the message envelopes carry them as arbitrary JSON. After reviewing the change and updating versions, regenerate the snapshot with `CRESO_UPDATE_EXTENSION_SCHEMA=1 cargo test -p creso-extensions protocol_schema`.
 
