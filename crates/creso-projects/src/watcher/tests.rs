@@ -308,3 +308,36 @@ fn observe_edit(root: &Path) -> Result<ObservedEdit, Box<dyn std::error::Error>>
     }
     Err(format!("missing watcher events for {root:?}: dirty={dirty}, {observed:?}").into())
 }
+
+#[test]
+fn quick_open_gets_few_changed_files_by_name() {
+    let roots = WatchRoots {
+        given: PathBuf::from("/link"),
+        canonical: Some(PathBuf::from("/repo")),
+    };
+    let renamed = |path: &str| {
+        Event::new(EventKind::Modify(ModifyKind::Name(RenameMode::Any)))
+            .add_path(PathBuf::from(path))
+    };
+    let mut changes = ExplorerChanges::default();
+    changes.record(&roots, &renamed("/repo/target/debug/app"));
+    assert!(!changes.affects_quick_open());
+
+    // An atomic save: the temp file, then the saved file.
+    changes.record(&roots, &renamed("/repo/src/.main.rs.creso-tmp-1234-999"));
+    changes.record(&roots, &renamed("/repo/src/main.rs"));
+    changes.record(&roots, &renamed("/link/src/main.rs"));
+    let expected = HashSet::from([PathBuf::from("src/main.rs")]);
+    assert_eq!(changes.quick_open_files(), Some(&expected));
+
+    changes.record(&roots, &renamed("/repo/.gitignore"));
+    assert!(changes.affects_quick_open());
+    assert_eq!(changes.quick_open_files(), None);
+
+    let mut many = ExplorerChanges::default();
+    for index in 0..=super::MAX_LISTED_CHANGES {
+        many.record(&roots, &renamed(&format!("/repo/{index}.rs")));
+    }
+    assert!(many.affects_quick_open());
+    assert_eq!(many.quick_open_files(), None);
+}

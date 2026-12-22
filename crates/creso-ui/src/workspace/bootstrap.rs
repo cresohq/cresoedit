@@ -148,6 +148,7 @@ impl CresoWorkspace {
                 tree: None,
                 visible_rows: explorer::ExplorerState::default(),
                 quick_open_files: Vec::new(),
+                quick_open_unlisted: super::quick_open_index::UnlistedFiles::default(),
                 quick_open_index_task: None,
                 quick_open_index_dirty: false,
                 expanded_dirs: HashSet::new(),

@@ -36,6 +36,7 @@ announcement start with these bullets.
 - No more short stutter when the symbol index of a large project is rebuilt.
 - The symbol index takes about a quarter less memory.
 - Long agent chats use less CPU while an answer streams: the list of changed files no longer processes every earlier edit again for each frame.
+- Saving a file no longer scans the whole project again for Quick Open.
 
 ## 4.0.0
 

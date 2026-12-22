@@ -6,9 +6,8 @@ use std::time::Duration;
 
 use creso_core::{Document, SplitTree};
 use creso_projects::{
-    ChangedPaths, DEFAULT_MAX_INDEX_ENTRIES, ExplorerEntry, ExplorerTree, ProjectError,
-    ProjectSearchSession, ProjectSession, ProjectWatcher, read_explorer_directory,
-    scan_project_files,
+    ChangedPaths, ExplorerEntry, ExplorerTree, ProjectError, ProjectSearchSession, ProjectSession,
+    ProjectWatcher, read_explorer_directory,
 };
 use gpui_kit::{App, Context, UniformListScrollHandle, Window};
 use tracing::{error, warn};
@@ -17,7 +16,7 @@ pub(crate) mod disk_reload;
 mod reload_filter;
 
 use super::session::RestoredTabs;
-use super::{CresoWorkspace, TabBarUiState, explorer::ExplorerState};
+use super::{CresoWorkspace, TabBarUiState, explorer::ExplorerState, quick_open_index};
 use crate::app_state;
 use crate::git_panel::SidebarTab;
 use crate::launch::new_files;
@@ -285,6 +284,7 @@ impl CresoWorkspace {
         self.explorer.scroll = UniformListScrollHandle::new();
         self.explorer.expanded_dirs = restored_expanded;
         self.explorer.quick_open_files.clear();
+        self.explorer.quick_open_unlisted = quick_open_index::UnlistedFiles::default();
         self.explorer.quick_open_index_task.take();
         self.symbols = crate::symbol_navigation::SymbolIndexState::default();
         self.explorer.selected_tree_paths.clear();
@@ -301,7 +301,7 @@ impl CresoWorkspace {
         if respect_gitignore != self.config.explorer_respect_gitignore {
             self.refresh_explorer(None, cx);
         }
-        self.queue_quick_open_index(cx);
+        quick_open_index::rebuild(self, cx);
         self.queue_symbol_index(cx);
         self.restore_project_search_session(restored_search, window, cx);
         self.run_project_search_async(window, cx);
@@ -322,7 +322,7 @@ impl CresoWorkspace {
 
     pub(crate) fn refresh_active_project(&mut self, window: &Window, cx: &Context<'_, Self>) {
         self.refresh_explorer(None, cx);
-        self.queue_quick_open_index(cx);
+        quick_open_index::rebuild(self, cx);
         self.queue_symbol_index(cx);
         self.refresh_git_async(window, cx);
     }
@@ -330,35 +330,8 @@ impl CresoWorkspace {
     pub(crate) fn refresh_explorer_ignore_rules(&mut self, cx: &Context<'_, Self>) {
         self.refresh_explorer(None, cx);
         self.explorer.quick_open_index_task.take();
-        self.queue_quick_open_index(cx);
+        quick_open_index::rebuild(self, cx);
         self.queue_symbol_index(cx);
-    }
-
-    fn queue_quick_open_index(&mut self, cx: &Context<'_, Self>) {
-        let Some(root) = self.explorer.root_path().map(Path::to_path_buf) else {
-            return;
-        };
-        self.explorer.quick_open_index_dirty = self.explorer.quick_open_index_task.is_some();
-        if self.explorer.quick_open_index_dirty {
-            return;
-        }
-        let respect_gitignore = self.config.explorer_respect_gitignore;
-        self.explorer.quick_open_index_task = Some(cx.spawn(async move |this, cx| {
-            let files = cx
-                .background_executor()
-                .spawn(async move {
-                    scan_project_files(&root, DEFAULT_MAX_INDEX_ENTRIES, respect_gitignore)
-                })
-                .await;
-            let _ = this.update(cx, |ws, cx| {
-                ws.explorer.quick_open_index_task.take();
-                ws.explorer.quick_open_files = files;
-                if ws.explorer.quick_open_index_dirty {
-                    ws.queue_quick_open_index(cx);
-                }
-                cx.notify();
-            });
-        }));
     }
 
     pub(crate) fn queue_symbol_index(&mut self, cx: &Context<'_, Self>) {
@@ -562,9 +535,7 @@ impl CresoWorkspace {
                         // Explorer/index/git refresh stay tied to in-project FS events.
                         ws.refresh_git_async(window, cx);
                     }
-                    if changes.affects_quick_open() {
-                        ws.queue_quick_open_index(cx);
-                    }
+                    quick_open_index::apply_changes(ws, &changes, cx);
                     ws.editorconfig_paths_changed(&changed_paths, window, cx);
                     if !changed_paths.is_empty() {
                         ws.explorer
