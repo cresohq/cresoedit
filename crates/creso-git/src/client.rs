@@ -47,10 +47,9 @@ fn literal_pathspec(rel_path: &str) -> String {
 /// the common install folders appended to `PATH`, so hooks, Git LFS, `gpg`, and credential
 /// helpers are found when CresoEdit was started from Finder or a desktop launcher.
 fn new_git_command() -> Command {
-    let mut command = Command::new("git");
+    let mut command = creso_core::search_path::command("git");
     creso_core::child_env::sanitize(&mut command);
     creso_core::child_env::hide_console(&mut command);
-    creso_core::search_path::apply(&mut command);
     command
 }
 

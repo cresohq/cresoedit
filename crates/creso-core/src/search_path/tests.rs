@@ -4,6 +4,8 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use super::{HOME_BIN_DIRS, OS_BIN_DIRS, SYSTEM_BIN_DIRS, enriched_dirs_from};
+#[cfg(unix)]
+use super::{command, find_executable};
 
 fn join(dirs: &[&str]) -> Result<OsString, Box<dyn Error>> {
     Ok(env::join_paths(dirs)?)
@@ -119,5 +121,32 @@ fn windows_install_folders_come_last() -> Result<(), Box<dyn Error>> {
             r"C:\Users\me\.cargo/bin",
         ])
     );
+    Ok(())
+}
+
+/// Programs started by name are looked up as in a shell, but without a `fork` of the app.
+#[cfg(unix)]
+#[test]
+fn programs_resolve_to_the_first_executable() -> Result<(), Box<dyn Error>> {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let temp = tempfile::tempdir()?;
+    let dir = |name: &str| temp.path().join(name);
+    for (name, mode) in [("text", 0o644), ("first", 0o755), ("second", 0o755)] {
+        std::fs::create_dir(dir(name))?;
+        let file = dir(name).join("tool");
+        std::fs::write(&file, "#!/bin/sh\n")?;
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(mode))?;
+    }
+    std::fs::create_dir_all(dir("folder").join("tool"))?;
+    let dirs = ["missing", "folder", "text", "first", "second"].map(dir);
+    assert_eq!(
+        find_executable("tool", &dirs),
+        Some(dir("first").join("tool"))
+    );
+    assert_eq!(find_executable("other", &dirs), None);
+
+    assert!(Path::new(command("sh").get_program()).is_absolute());
+    assert_eq!(command("no-such-tool").get_program(), "no-such-tool");
     Ok(())
 }
