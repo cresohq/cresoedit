@@ -161,7 +161,7 @@ fn send_rename(
         return None;
     }
     if tools.has_pending() {
-        crate::language_tools::send_pending(tools, doc_id, text);
+        crate::language_tools::send_pending(tools, doc_id, text, cx);
     }
     let (reply, receiver) = async_channel::bounded(1);
     tools.send(Command::Rename {

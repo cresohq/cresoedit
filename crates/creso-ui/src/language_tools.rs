@@ -249,7 +249,7 @@ fn attach_tool(
         text,
         visible,
     });
-    tools.opened(Instant::now());
+    tools.opened(cx.background_executor().now());
     if colors {
         slot.color_tools = Some(tools);
     } else {
@@ -296,8 +296,9 @@ pub(crate) fn follow_edits(
     let Some(slot) = ws.editors.get_mut(&doc_id) else {
         return;
     };
+    let now = cx.background_executor().now();
     for tools in attachments::all_mut(slot) {
-        if let Some(due) = tools.follow(event.edits(), Instant::now()) {
+        if let Some(due) = tools.follow(event.edits(), now) {
             schedule(tools, doc_id, due, cx);
         }
     }
@@ -311,9 +312,10 @@ pub(crate) fn text_replaced(ws: &mut CresoWorkspace, doc_id: DocumentId, cx: &mu
     let text = slot.state.read(cx).text().clone();
     let editor = slot.state.clone();
     let mut colors_cleared = false;
+    let now = cx.background_executor().now();
     for tools in attachments::all_mut(slot) {
         colors_cleared |= tools.is_color_tool() && !tools.colors.is_empty();
-        let due = tools.replaced(&text, Instant::now());
+        let due = tools.replaced(&text, now);
         tools.redraw(cx);
         if let Some(decorations) = tools.decorations.as_mut() {
             decorations.redraw(&editor, cx);
@@ -337,14 +339,17 @@ pub(crate) fn saved(ws: &mut CresoWorkspace, doc_id: DocumentId, path: &std::pat
     for tools in attachments::all_mut(slot) {
         tools.saved = Some(path.to_string_lossy().into_owned());
         if tools.flush.is_none() {
-            send_pending(tools, doc_id, text.clone());
+            send_pending(tools, doc_id, text.clone(), cx);
         }
     }
 }
 
 /// Sends the waiting edits, then a waiting save.
-fn send_pending(tools: &mut EditorTools, doc_id: DocumentId, text: Rope) {
-    if let Some(update) = tools.take(text.clone(), Instant::now()) {
+///
+/// Messages are spaced by the executor's clock, the one their timer runs on: a test that moves
+/// that clock then sends the same messages on a fast and on a slow machine.
+fn send_pending(tools: &mut EditorTools, doc_id: DocumentId, text: Rope, cx: &App) {
+    if let Some(update) = tools.take(text.clone(), cx.background_executor().now()) {
         tools.send(Command::Change {
             doc_id,
             document: tools.document,
@@ -365,7 +370,7 @@ fn send_pending(tools: &mut EditorTools, doc_id: DocumentId, text: Rope) {
 /// Sends the waiting edits of `doc_id` at `due`.
 fn schedule(tools: &mut EditorTools, doc_id: DocumentId, due: Instant, cx: &WorkspaceCx<'_>) {
     let document = tools.document;
-    let delay = due.saturating_duration_since(Instant::now());
+    let delay = due.saturating_duration_since(cx.background_executor().now());
     tools.flush = Some(cx.spawn(async move |this, cx| {
         cx.background_executor().timer(delay).await;
         let _ = this.update(cx, |ws, cx| {
@@ -374,7 +379,7 @@ fn schedule(tools: &mut EditorTools, doc_id: DocumentId, due: Instant, cx: &Work
             };
             let text = slot.state.read(cx).text().clone();
             if let Some(tools) = attachments::find_mut(slot, document) {
-                send_pending(tools, doc_id, text);
+                send_pending(tools, doc_id, text, cx);
             }
         });
     }));
@@ -388,8 +393,9 @@ fn on_editor_notify(ws: &mut CresoWorkspace, doc_id: DocumentId, cx: &WorkspaceC
     let Some(visible) = visible_bytes(slot.state.read(cx)) else {
         return;
     };
+    let now = cx.background_executor().now();
     for tools in attachments::all_mut(slot) {
-        if let Some(due) = tools.scrolled(visible.clone(), Instant::now()) {
+        if let Some(due) = tools.scrolled(visible.clone(), now) {
             schedule(tools, doc_id, due, cx);
         }
     }
