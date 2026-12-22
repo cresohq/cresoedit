@@ -1,10 +1,11 @@
 //! Protects open editors during Git operations that change the working tree.
 
 mod buffers;
+mod stale_docs;
 
 pub(crate) use buffers::{CHANGED_ON_DISK_MESSAGE, accept_open_doc_reload};
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use creso_core::{CoreError, Document, DocumentId, ReloadSpec};
@@ -18,6 +19,7 @@ use super::CresoWorkspace;
 use crate::app_state::AppState;
 use crate::git_panel::GitOperationStatus;
 use buffers::{Reload, affected_path, protected_buffer, reconcile_reload, save_block};
+use stale_docs::StaleDocs;
 
 /// Reloads editor text from disk without jumping the viewport or caret to the top.
 ///
@@ -50,7 +52,7 @@ pub(crate) fn set_editor_value_preserving_view(
 pub(crate) struct GitWorktreeState {
     pub(crate) root: Option<PathBuf>,
     pub(crate) error: Option<String>,
-    pub(super) stale_docs: HashSet<DocumentId>,
+    pub(super) stale_docs: StaleDocs,
     /// Bumped when a Git worktree mutation starts so in-flight disk reloads are discarded.
     pub(super) reload_epoch: u64,
 }
@@ -110,7 +112,7 @@ impl CresoWorkspace {
             doc.path(),
             target,
             cx.global::<AppState>().git_worktree_root.as_deref(),
-            self.git.worktree.stale_docs.contains(&doc.id()),
+            self.git.worktree.stale_docs.contains(doc.id()),
         )
     }
 
@@ -588,9 +590,18 @@ impl CresoWorkspace {
         let is_video = doc.is_video();
         let is_custom = doc.is_custom();
         match reconcile_reload(doc, path, loaded) {
-            Reload::Ignore | Reload::Unchanged => {}
+            Reload::Ignore => {}
+            Reload::Unchanged => {
+                if self.git.worktree.stale_docs.changed_back(id) {
+                    self.status
+                        .notice
+                        .take_if(|notice| notice.message == CHANGED_ON_DISK_MESSAGE);
+                    self.autosave_or_back_up(id, window, cx);
+                    cx.notify();
+                }
+            }
             Reload::Updated { text_changed } => {
-                self.git.worktree.stale_docs.remove(&id);
+                self.git.worktree.stale_docs.remove(id);
                 if text_changed {
                     self.show_document_text_from_disk(id, window, cx);
                 }
@@ -613,7 +624,7 @@ impl CresoWorkspace {
                     super::custom_editor::workspace::reload_from_disk(self, id, cx);
                 }
                 // Autosave leaves the tab alone from now on, so say why.
-                if self.git.worktree.stale_docs.insert(id) && self.config.autosave {
+                if self.git.worktree.stale_docs.mark(id) && self.config.autosave {
                     self.set_error(CHANGED_ON_DISK_MESSAGE);
                 }
                 self.note_unsaved_change(id, cx);

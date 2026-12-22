@@ -129,7 +129,7 @@ impl CresoWorkspace {
         let open_ids: Vec<_> = self.tabs.documents().iter().map(Document::id).collect();
         for doc_id in open_ids {
             self.extensions.forget_document(doc_id);
-            self.git.worktree.stale_docs.remove(&doc_id);
+            self.git.worktree.stale_docs.remove(doc_id);
             self.saves.forget(doc_id);
         }
         self.modal.pending_close = None;

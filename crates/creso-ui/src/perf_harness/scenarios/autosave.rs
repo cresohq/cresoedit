@@ -157,3 +157,44 @@ fn a_slow_reload_never_replaces_text_saved_meanwhile(cx: &mut TestAppContext) {
     });
     assert!(harness.focused_text(cx).contains("second "));
 }
+
+/// Two reloads of one file overlap: the tab ends up with the newer text.
+#[gpui_kit::test]
+#[ignore = "run through scripts/perf-check.sh"]
+fn overlapping_reloads_show_the_newest_text(cx: &TestAppContext) {
+    let harness = Harness::boot("overlapping_reloads", OpenFile::Main, cx);
+    let (_, path) = focused_tab(&harness, cx);
+    let (mut first, mut second) = (Vec::new(), Vec::new());
+    write_outside(&path, "first\n");
+    harness.update_workspace(cx, |ws, _, _| first = hooks::read_open_files(ws));
+    write_outside(&path, "second version\n");
+    harness.update_workspace(cx, |ws, _, _| second = hooks::read_open_files(ws));
+    harness.update_workspace(cx, |ws, window, cx| {
+        hooks::show_disk_versions(ws, first, window, cx);
+        hooks::show_disk_versions(ws, second, window, cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(harness.focused_text(cx), "second version\n");
+}
+
+/// A program rewrites the file with the same text just before the user types: the first save is
+/// refused, and autosave goes on once the reload finds the known text.
+#[gpui_kit::test]
+#[ignore = "run through scripts/perf-check.sh"]
+fn autosave_goes_on_after_a_rewrite_with_the_same_text(cx: &mut TestAppContext) {
+    let harness = Harness::boot("same_text_rewrite", OpenFile::Main, cx);
+    let (id, path) = focused_tab(&harness, cx);
+    write_outside(&path, &read_disk(&path));
+    type_text(&harness, cx, "mine ");
+    assert!(harness.read_workspace(cx, |ws, _| hooks::marked_changed_on_disk(ws, id)));
+    assert!(!read_disk(&path).contains("mine "));
+
+    harness.update_workspace(cx, |ws, window, cx| {
+        let current = hooks::read_open_files(ws);
+        hooks::show_disk_versions(ws, current, window, cx);
+    });
+    cx.run_until_parked();
+    assert!(!harness.read_workspace(cx, |ws, _| hooks::marked_changed_on_disk(ws, id)));
+    assert!(read_disk(&path).contains("mine "));
+    assert!(!shows_unsaved_dot(&harness, id, cx));
+}
