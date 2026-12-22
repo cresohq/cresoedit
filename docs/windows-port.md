@@ -2,7 +2,7 @@
 
 Status: **Preview, not released.** The release workflow builds a portable ZIP and a per-user setup program (see [Releasing](releasing.md#windows-package)), but no release has carried them so far. The workspace builds on Windows x64 with the MSVC toolchain and passes `./scripts/check.sh` in Git Bash.
 
-Last checked: **2026-12-21** on the `windows-port` branch (milestone issues #546–#562), in a Windows 11 x64 virtual machine without a GPU, microphone, speakers, or second monitor.
+Last checked: **2026-12-22** on `main` (milestone issues #546–#562), in a Windows 11 x64 virtual machine and, where the table says so, on a real PC with a dedicated GPU.
 
 Platform code is chosen at compile time. Unix behavior does not change; Linux and macOS keep their own checks.
 
@@ -62,12 +62,14 @@ Results from the VM. "Not verified" items need real hardware or accounts and sta
 | Terminals and tasks in the app: PowerShell in a project folder with spaces, a saved task with its own variables, multi-line paste, Ctrl+C, a closed tab ends its program | Verified on 2026-12-22 | #550 |
 | Window and mouse: snap, edge resize, minimize and restore, wheel, drag selection, AltGr characters on a German layout, Unicode paste, files dragged and pasted from the Explorer | Verified on 2026-12-22 | #549 |
 | Remote Companion hand-over between two running apps with the same pairing data, after a normal exit and a killed process | Verified on 2026-12-22 (0.2 s each) | #556 |
-| GPU drawing, DPI scaling, multiple monitors, dead keys and IME input | Not verified (needs hardware) | #549 |
+| Phone pairing with the Remote Companion | Verified on a real PC on 2026-12-22 | #556 |
+| Everyday use on a real PC with a dedicated GPU | No problems reported on 2026-12-22 | #549 |
+| Several monitors with different scaling, dead keys, IME input | Not confirmed one by one | #562 |
 | Speech models: download, use after a restart, a download cut off by a killed app counts as missing and can start again | Verified on 2026-12-22 | #558 |
 | Whisper speed: a 3.5 s sentence with **Small** takes 2.7 s in the VM (12 cores); 30.5 s before `scripts/cmake/whisper-msvc-release.cmake` | Verified on 2026-12-22 | #558 |
-| Live microphone dictation | Records and transcribes on a real PC (2026-12-22), slowly without the optimized build; the optimized build is not verified there yet | #558 |
+| Live microphone dictation | Verified on a real PC on 2026-12-22, at normal speed with the optimized build | #558 |
 | Video in the app: message without FFmpeg, unreadable file, clip without sound, Unicode name, play, seek, pause; closing the tab ends the decoders | Verified on 2026-12-22 | #559 |
-| Audible video playback | Not verified (needs hardware; decoding verified) | #559 |
+| Audible video playback | No problems reported on a real PC on 2026-12-22; unplugging the audio device not tried | #559 |
 | Agent chats with real Claude Code and Codex accounts: streaming, approval of a shell command, edits, `list_active_agents` and `get_editor_state` through the built-in MCP server, no processes left after a killed app | Verified on 2026-12-22 | #552, #553 |
 | Other agent providers with real accounts | Not verified (needs accounts) | #552 |
 | Extension catalog: native extensions without a Windows package cannot be installed and say so; the Python grammar installs and colors a file | Verified on 2026-12-22 | #557 |
