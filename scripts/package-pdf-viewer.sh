@@ -37,7 +37,7 @@ if [[ -n "${CRESO_CODESIGN_IDENTITY:-}" && "${CRESO_CODESIGN_IDENTITY}" != "-" ]
     native_bin="$signed_tmp"
 fi
 
-archive="$(python3 "$repo_dir/scripts/package-addon.py" "$manifest" "$output_dir" --native "$native_bin")"
+archive="$(python3 "$repo_dir/scripts/package-addon.py" "$manifest" "$output_dir" --native "$native_bin" | tr -d '\r')"
 echo "$archive"
 # PDFium's license requires shipping its notices; publish-extensions.py uploads this file
 # with the release.

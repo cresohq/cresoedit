@@ -65,8 +65,9 @@ create() {
     # On standard input and as hex: the password never shows up in the process list.
     hex="$(printf '%s' "$password" | xxd -p | tr -d '\n')"
     printf 'add-generic-password -a %s -s %s -X %s "%s"\n' "$ACCOUNT" "$SERVICE" "$hex" \
-        "${CRESO_WINDOWS_KEYCHAIN:-$(security default-keychain | sed 's/^ *"//; s/"$//')}" | security -i
-    if [ "$(read_password)" != "$password" ]; then
+        "${CRESO_WINDOWS_KEYCHAIN:-$(security default-keychain | sed 's/^ *"//; s/"$//')}" | security -i || true
+    # Reading it back decides, whatever `security` reported.
+    if [ "$(read_password 2>/dev/null)" != "$password" ]; then
         # Nobody has seen this key yet, so starting over is safe.
         rm -f -- "$KEY" "$KEY_DIR/windows-release.pub"
         echo "Could not store the password in the Keychain. Nothing was kept; try again." >&2

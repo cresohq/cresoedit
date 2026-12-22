@@ -26,7 +26,7 @@ if grep -Eq '^kind[[:space:]]*=[[:space:]]*"theme"' "$folder/extension.toml"; th
     python3 -I "$scripts/package-addon.py" "$folder/extension.toml" "$output"
     exit 0
 fi
-binary="$(python3 -I "$scripts/extension-submission.py" binary "$folder")"
+binary="$(python3 -I "$scripts/extension-submission.py" binary "$folder" | tr -d '\r')"
 case "$OSTYPE" in msys* | cygwin*) binary="$binary.exe" ;; esac
 target="${CARGO_TARGET_DIR:-${RUNNER_TEMP:-${TMPDIR:-/tmp}}/community-extension-target}"
 
