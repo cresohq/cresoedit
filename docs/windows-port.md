@@ -63,15 +63,19 @@ Results from the VM. "Not verified" items need real hardware or accounts and sta
 | Window and mouse: snap, edge resize, minimize and restore, wheel, drag selection, AltGr characters on a German layout, Unicode paste, files dragged and pasted from the Explorer | Verified on 2026-12-22 | #549 |
 | Remote Companion hand-over between two running apps with the same pairing data, after a normal exit and a killed process | Verified on 2026-12-22 (0.2 s each) | #556 |
 | GPU drawing, DPI scaling, multiple monitors, dead keys and IME input | Not verified (needs hardware) | #549 |
-| Microphone dictation | Not verified (no capture device; Whisper transcription of files verified) | #558 |
-| Audible video playback | Not verified (no audio device; decoding verified) | #559 |
-| Agent providers with real accounts | Not verified (needs accounts) | #552 |
+| Speech models: download, use after a restart, a download cut off by a killed app counts as missing and can start again; dictation with **Online speech recognition** turned off names the setting to turn on | Verified on 2026-12-22 | #558 |
+| Live microphone dictation | Not verified (no microphone; Whisper transcription of files verified) | #558 |
+| Video in the app: message without FFmpeg, unreadable file, clip without sound, Unicode name, play, seek, pause; closing the tab ends the decoders | Verified on 2026-12-22 | #559 |
+| Audible video playback | Not verified (needs hardware; decoding verified) | #559 |
+| Agent chats with real Claude Code and Codex accounts: streaming, approval of a shell command, edits, `list_active_agents` and `get_editor_state` through the built-in MCP server, no processes left after a killed app | Verified on 2026-12-22 | #552, #553 |
+| Other agent providers with real accounts | Not verified (needs accounts) | #552 |
+| Extension catalog: native extensions without a Windows package cannot be installed and say so; the Python grammar installs and colors a file | Verified on 2026-12-22 | #557 |
 | SSH projects against a local Windows OpenSSH server (loopback, Git `sh` as the remote shell): `live_host` test, connect, open, save with CRLF and Unicode, search, Git status | Verified with an isolated client config (`CRESO_SSH_CONFIG`) | #555 |
 | SSH prompts in the app against the local server: unknown host key (fingerprint checked, answer written to `known_hosts`), key passphrase (wrong answer asked again, right one logs in), later logins answered from memory (43 logins, no further prompts), cancelled prompt stops the login (unit test) | Verified in the GUI with throwaway keys over an owner-only named pipe | #555 |
 | SSH focus and typing against a loopback test server that opens no consoles (Python `paramiko`, throwaway keys and password): no foreground change during logins, the watch helper, or saves; 44 keys at 10 ms intervals and 138 keys in one burst all reached the remote file, CRLF kept | Verified in the GUI | #555 |
 | SSH password prompts in the app: host key fingerprint matched, a cancelled password sends nothing and leaves no `ssh` running, a wrong password is asked again, the right one serves 18 later logins without prompts; the password is in no log or profile file | Verified in the GUI | #555 |
 | SSH project on a real Linux host: open, remote terminal, Git status, save; the connection cut during an edit shows as disconnected, keeps the change, writes nothing locally, and saves after a click on the badge | Verified on 2026-12-22 | #555 |
-| Creso Pilot with two slots on a real issue | Not verified | #554 |
+| Creso Pilot with two slots, real Claude Code and Codex agents, and an offline stand-in for GitHub: opening pull requests, merging, a merge conflict solved by the agent, one check at a time, each run tests its own checkout in a reused slot, Stop and Play again, platform and dependency filters, a killed app leaves no agent processes | Verified on 2026-12-22 | #554 |
 
 ## Review findings (2026-12-21)
 

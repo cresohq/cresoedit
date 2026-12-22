@@ -71,7 +71,7 @@ pub fn model_installed(id: &str) -> bool {
 }
 
 /// A partial download nobody wrote to for this long belongs to a CresoEdit that quit meanwhile.
-const STALE_PARTIAL_AGE: Duration = Duration::from_secs(24 * 60 * 60);
+const STALE_PARTIAL_AGE: Duration = Duration::from_hours(24);
 
 /// Deletes partial downloads in `dir` that were last written `min_age` or longer ago. Failures
 /// only cost disk space, so they are ignored.
