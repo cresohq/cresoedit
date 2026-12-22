@@ -26,6 +26,8 @@ mod dock_resize;
 mod diff_header_fit;
 // Environment Manager entry points; checks state, not render counts.
 mod environments;
+// Commands that edit the document; checks state, not render counts.
+mod extension_commands;
 mod extension_fixture;
 // The scenarios below, up to `extensions`, are not recorded in `perf-baseline-linux.json` yet:
 // record them on Linux with `./scripts/perf-check.sh --update`, then drop these `cfg`s and the

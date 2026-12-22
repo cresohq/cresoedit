@@ -1,12 +1,24 @@
-//! Rust entry point for multi-purpose native extensions. One invocation handles one event.
-//! Keep stdout for the protocol. CresoEdit starts the executable on demand.
+//! Commands and sidebar documents: the events a user action sends and the effects that answer
+//! them.
+//!
+//! A package with nothing but commands and a sidebar calls [`run`]: CresoEdit starts the
+//! executable for every event and keeps nothing running. A package that also has views, custom
+//! editors or language tools calls [`crate::session::serve()`] instead and receives the same
+//! events through [`crate::session::Service::event`] in its running session (capability
+//! [`EVENT_CAPABILITY`]).
+//!
+//! Keep stdout for the protocol.
 
-use std::io::{self, BufRead, Read, Write};
+pub mod document;
+
+use std::io::{self, Read, Write};
 
 use serde::{Deserialize, Serialize};
 
+use crate::protocol;
 use crate::settings::Settings;
-use crate::{protocol, session};
+
+pub use document::Document;
 
 /// Current `api_version` for packages with `kind = "extension"` (stable from version 1 under the
 /// N-1 compatibility rule; see "Compatibility" in `docs/extension-api.md`).
@@ -15,6 +27,8 @@ pub const VERSION: u32 = 1;
 pub const MAX_BYTES: u64 = 16 * 1024 * 1024;
 /// Maximum size of a status bar label in UTF-8 bytes.
 pub const MAX_LABEL: usize = 48;
+/// Session capability, and the method, that delivers an [`Event`] and expects an [`Effect`].
+pub const EVENT_CAPABILITY: &str = "extension.event";
 
 /// Versioned envelope shared by the host and the SDK.
 ///
@@ -52,19 +66,26 @@ impl<T> Envelope<T> {
     }
 }
 
-/// An event activated by a user action.
+/// An event activated by a user action. Later versions may add events, so answer unknown ones
+/// with [`Effect::None`] or an error.
 ///
 /// Since API 1.
 #[derive(Debug, Deserialize, Serialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "type", rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum Event {
-    /// An invocation from the command palette or status bar.
+    /// A command runs, with the context its manifest entry asks for. Match it with `..`: later
+    /// versions may add fields.
     Command {
         /// Local command ID from the package manifest.
         id: String,
-        /// Provided only when the command requests access.
+        /// The selected text, for `access = "read-selection"` and `"edit-selection"`.
+        #[serde(default)]
         selection: Option<Selection>,
+        /// The focused document, for `access = "read-document"` and `"edit-document"`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        document: Option<Document>,
         /// The Explorer item or tab the command was chosen from. Absent for the palette,
         /// the status bar, shortcuts, and the editor menu.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -76,6 +97,10 @@ pub enum Event {
         /// The focused file, sent only to commands that declare `focused_file = true`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         file: Option<FocusedFile>,
+        /// Folder of the open project, sent only to commands that declare `project = true`: a
+        /// local path, or `ssh://host/path`. Absent without an open project.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        project: Option<String>,
     },
     /// The user answered a dialog that an earlier invocation returned with
     /// [`Effect::Dialog`].
@@ -84,6 +109,14 @@ pub enum Event {
         command: String,
         /// The answer, with the dialog's token.
         answer: crate::dialog::Answer,
+        /// The selection when the dialog was answered, when the command declares access to it.
+        /// [`Effect::ReplaceSelection`] then replaces it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        selection: Option<Selection>,
+        /// The focused document when the dialog was answered, when the command declares access
+        /// to it. Edits refer to this text, not to the one the command received.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        document: Option<Document>,
     },
     /// List, open or save a virtual document in this extension's sidebar.
     Documents {
@@ -94,6 +127,49 @@ pub enum Event {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         secret: Option<Secret>,
     },
+}
+
+impl Event {
+    /// A run of the command `id` without any context, for tests of an extension. Unlike a
+    /// literal [`Event::Command`], it still compiles when a later version adds fields.
+    pub fn command(id: impl Into<String>) -> Self {
+        Self::Command {
+            id: id.into(),
+            selection: None,
+            document: None,
+            target: None,
+            item: None,
+            file: None,
+            project: None,
+        }
+    }
+
+    /// Adds a selection to a command or answer.
+    #[must_use]
+    pub fn with_selection(mut self, value: Selection) -> Self {
+        if let Self::Command { selection, .. } | Self::Answer { selection, .. } = &mut self {
+            *selection = Some(value);
+        }
+        self
+    }
+
+    /// Adds the focused document to a command or answer.
+    #[must_use]
+    pub fn with_document(mut self, value: Document) -> Self {
+        if let Self::Command { document, .. } | Self::Answer { document, .. } = &mut self {
+            *document = Some(value);
+        }
+        self
+    }
+
+    /// Adds the Explorer item or tab a command was chosen from.
+    #[must_use]
+    pub fn with_target(mut self, value: Target) -> Self {
+        if let Self::Command { target, .. } = &mut self {
+            *target = Some(value);
+        }
+        self
+    }
 }
 
 /// The file or folder a context-menu command was chosen for.
@@ -149,7 +225,7 @@ impl std::fmt::Debug for Secret {
 /// Immutable text snapshot at invocation. An empty string represents the caret.
 ///
 /// Since API 1.
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Selection {
     /// Editor language key.
@@ -161,7 +237,7 @@ pub struct Selection {
 /// A proposed host action. The host checks it against the invoking contribution.
 ///
 /// Since API 1.
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Effect {
@@ -177,7 +253,28 @@ pub enum Effect {
         /// Replacement, including an empty string to delete.
         text: String,
     },
-    /// Show a native dialog. Its answer arrives as [`Event::Answer`] in a new invocation; a
+    /// Change the captured document as one undo step. Needs `access = "edit-document"`. The
+    /// host applies nothing when the document changed since the command started.
+    EditDocument {
+        /// Disjoint edits in increasing order, relative to [`Document::text`] (see
+        /// [`document::validate_edits`]).
+        edits: Vec<crate::editors::Replacement>,
+        /// Byte range to select afterwards, in the changed text.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        selection: Option<std::ops::Range<usize>>,
+    },
+    /// Open a file of the project.
+    OpenFile {
+        /// Path relative to the project folder, or an absolute path inside it.
+        path: String,
+        /// Line to jump to, starting at 1.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        line: Option<u32>,
+        /// Column to jump to, starting at 1.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        column: Option<u32>,
+    },
+    /// Show a native dialog. Its answer arrives as [`Event::Answer`]; a
     /// notification without buttons needs none.
     Dialog {
         /// The dialog to show.
@@ -249,70 +346,6 @@ pub fn run(handler: impl FnOnce(Event) -> Effect) -> io::Result<()> {
 /// Same as [`run`].
 pub fn run_with_settings(handler: impl FnOnce(Event, Settings) -> Effect) -> io::Result<()> {
     dispatch(io::stdin().lock(), io::stdout().lock(), handler)
-}
-
-/// Entry point for a package that has commands and sessions (custom editors, views, language
-/// tools) in one executable. Call this from the extension's `main`.
-///
-/// The host starts the executable in two ways, and this tells them apart by the first line of
-/// stdin. A session begins with a `hello` message and is served like [`session::serve`] with
-/// `capabilities` and `service`. Anything else is one command envelope that `commands` answers
-/// like [`run_with_settings`]. `commands` and `service` only run in their own mode.
-///
-/// Since API 1.
-///
-/// # Errors
-/// Same as [`run`] for a command and [`session::serve`] for a session.
-pub fn run_or_serve(
-    commands: impl FnOnce(Event, Settings) -> Effect,
-    capabilities: &[&str],
-    service: impl session::Service,
-) -> io::Result<()> {
-    run_or_serve_io(
-        io::BufReader::new(io::stdin()),
-        io::stdout().lock(),
-        commands,
-        capabilities,
-        service,
-    )
-}
-
-/// [`run_or_serve`] on any byte streams, for tests and custom transports.
-///
-/// # Errors
-/// Same as [`run_or_serve`].
-pub fn run_or_serve_io(
-    mut input: impl BufRead + Send + 'static,
-    output: impl Write,
-    commands: impl FnOnce(Event, Settings) -> Effect,
-    capabilities: &[&str],
-    service: impl session::Service,
-) -> io::Result<()> {
-    let mut first = Vec::new();
-    // A line longer than a request is no valid start of either mode.
-    (&mut input)
-        .take(MAX_BYTES + 1)
-        .read_until(b'\n', &mut first)?;
-    if is_hello(&first) {
-        return session::serve_io(
-            io::Cursor::new(first).chain(input),
-            output,
-            capabilities,
-            service,
-        );
-    }
-    dispatch(io::Cursor::new(first).chain(input), output, commands)
-}
-
-/// Whether `line` is a session `hello`. A command envelope has no top-level `type`, and
-/// unparsable text (a pretty-printed envelope starts with `{`) is a command too.
-fn is_hello(line: &[u8]) -> bool {
-    #[derive(Deserialize)]
-    struct Probe {
-        r#type: Option<String>,
-    }
-    serde_json::from_slice::<Probe>(line)
-        .is_ok_and(|probe| probe.r#type.as_deref() == Some("hello"))
 }
 
 fn dispatch(

@@ -112,6 +112,14 @@ impl PendingCall {
 
     /// Stops waiting and tells the extension to cancel the request.
     pub fn cancel(self) {}
+
+    /// Stops waiting, but lets the extension finish the request. Its answer is ignored.
+    pub fn detach(mut self) {
+        self.finished = true;
+        if let Some(shared) = self.shared.upgrade() {
+            shared.state().pending.abandon(self.id);
+        }
+    }
 }
 
 fn parse<T: DeserializeOwned>(answer: &RawValue) -> Result<T, ExtensionError> {

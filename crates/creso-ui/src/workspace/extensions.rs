@@ -8,6 +8,7 @@ pub(super) use broadcast::watch_inventory;
 mod request;
 use request::ExtensionRequest;
 mod panel;
+mod sessions;
 pub(crate) mod settings_sync;
 mod store;
 pub(super) use store::StatusCommand;
@@ -82,6 +83,9 @@ pub(crate) struct ExtensionSidebar {
     pub(super) videos: super::video_view::VideoTabs,
     /// File-backed and shared text editors contributed by extensions.
     pub(super) custom_editors: super::custom_editor::CustomEditorTabs,
+    /// The sessions of this window: one per extension, shared by its views, editors, language
+    /// tools and commands.
+    pub(crate) sessions: std::sync::Arc<creso_extensions::session::SessionRegistry>,
     /// Dedicated session registry for agent chat targets.
     targets: std::sync::Arc<creso_extensions::session::SessionRegistry>,
     /// Status items and sidebar trees of session extensions.
@@ -109,10 +113,8 @@ impl ExtensionSidebar {
                 .placeholder("Authorization token")
                 .masked(true)
         });
-        let custom_editors = super::custom_editor::CustomEditorTabs::default();
+        let sessions = std::sync::Arc::new(creso_extensions::session::SessionRegistry::default());
         let targets = std::sync::Arc::new(creso_extensions::session::SessionRegistry::default());
-        let views = views::ExtensionViews::default();
-        let language_tools = crate::language_tools::LanguageToolsState::default();
         Self {
             catalog: Catalog::default(),
             addons: store::Addons::new(window, cx),
@@ -133,19 +135,15 @@ impl ExtensionSidebar {
             documents: HashMap::new(),
             videos: super::video_view::VideoTabs::default(),
             dialogs: dialogs::ExtensionDialogs::new(
-                &[
-                    custom_editors.registry(),
-                    views.registry(),
-                    targets.clone(),
-                    language_tools.registry(),
-                ],
+                &[sessions.clone(), targets.clone()],
                 window,
                 cx,
             ),
-            custom_editors,
+            custom_editors: super::custom_editor::CustomEditorTabs::default(),
+            sessions,
             targets,
-            views,
-            language_tools,
+            views: views::ExtensionViews::default(),
+            language_tools: crate::language_tools::LanguageToolsState::default(),
         }
     }
 

@@ -128,7 +128,7 @@ pub(crate) fn attach_fake_colors(
         })
         .collect();
     let revision = tools.diagnostics.revision();
-    tools.accept(revision, Report::colors(colors));
+    tools.accept(revision, Report::colors(colors), false);
     tools.opened(cx.background_executor().now());
     slot.color_tools = Some(tools);
     cx.notify();

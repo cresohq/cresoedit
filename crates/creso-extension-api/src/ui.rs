@@ -1,7 +1,7 @@
 //! Views drawn by the host from data that a session extension returns (`ui.views` capability).
 //!
 //! A package declares its views in `[[views]]` of its manifest. While at least one of them is
-//! visible, the host keeps a session with purpose [`PURPOSE`] and sends:
+//! visible, the host keeps the package's session running and sends:
 //!
 //! - [`method::EVENTS`] with an [`EventBatch`]: visibility changes and the events the package
 //!   subscribed to. Several changes are combined; only the newest project and active file are kept.
@@ -18,8 +18,6 @@ use serde::{Deserialize, Serialize};
 
 /// Capability name in the session handshake.
 pub const CAPABILITY: &str = "ui.views";
-/// Session purpose for views.
-pub const PURPOSE: &str = "views";
 /// Shortest interval between two renders of one view after refresh requests.
 pub const MIN_REFRESH_MS: u64 = 500;
 /// Most views per package.

@@ -185,8 +185,11 @@ impl EditorTools {
 
     /// Takes a report for `revision`: the colors of a color tool, the problems of any other.
     /// Returns whether what the editor shows changed; reports for an older revision change
-    /// nothing.
-    pub(super) fn accept(&mut self, revision: u64, mut report: Report) -> bool {
+    /// nothing, except `published` problems, which move along with the edits since.
+    pub(super) fn accept(&mut self, revision: u64, mut report: Report, published: bool) -> bool {
+        if published && !self.is_color_tool() {
+            return self.diagnostics.accept_late(revision, report);
+        }
         if revision != self.diagnostics.revision() {
             return false;
         }

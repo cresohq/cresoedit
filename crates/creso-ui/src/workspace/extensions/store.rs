@@ -35,7 +35,7 @@ use gpui_kit::{
 use super::super::CresoWorkspace;
 use super::panel::{extension_row, message};
 pub(crate) use commands::CommandOrigin;
-pub(super) use commands::run as run_command;
+pub(super) use commands::{answer as answer_command, run as run_command};
 pub(super) use developer::{load_extension_folder, render_url_field, toggle_url_field};
 pub(super) use filter::matches_query;
 use filter::matches_type;
@@ -249,6 +249,7 @@ impl CresoWorkspace {
                 let reload_after = matches!(state.change, Change::Running { reload_after: true });
                 state.change = Change::Idle;
                 let loaded = result.is_ok();
+                let mut previous = Vec::new();
                 let change_error = match result {
                     Ok((inventory, (deferred, dismissed))) => {
                         (state.deferred, state.updates.dismissed) = (deferred, dismissed);
@@ -258,7 +259,10 @@ impl CresoWorkspace {
                         state.buttons = commands::status_commands(&inventory.installed);
                         state.menu_commands =
                             super::command_menus::menu_commands(&inventory.installed);
-                        state.inventory = Some(inventory);
+                        previous = state
+                            .inventory
+                            .replace(inventory)
+                            .map_or_else(Vec::new, |old| old.installed);
                         state.generation = state.generation.wrapping_add(1);
                         None
                     }
@@ -268,6 +272,7 @@ impl CresoWorkspace {
                         Some(message)
                     }
                 };
+                let ended = super::sessions::reconcile(ws, &previous);
                 // New runtimes start without stored values: fill them before sessions start.
                 super::settings_sync::apply(ws, cx);
                 if loaded {
@@ -279,7 +284,7 @@ impl CresoWorkspace {
                 }
                 super::views::rebuild_extension_views(ws, cx);
                 crate::language_tools::rebuild(ws, cx);
-                super::custom_editors::rebuild(ws, cx);
+                super::custom_editors::rebuild(ws, &ended, cx);
                 crate::workspace::custom_editor::text_tabs::refresh(ws, window, cx);
                 crate::workspace::custom_editor::binary::open_awaiting_inventory(ws, window, cx);
                 if ws.sidebar_tab == super::SidebarTab::Extension

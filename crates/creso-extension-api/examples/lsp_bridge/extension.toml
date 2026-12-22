@@ -1,0 +1,30 @@
+id = "example.lsp-bridge"
+name = "LSP Bridge"
+description = "Problems, hover text, completions and definitions for C and C++ from clangd."
+kind = "extension"
+version = "1.0.0"
+api_version = 1
+platform = "linux-x86_64"
+# The language server needs them to find its tools and caches.
+environment = ["HOME", "PATH"]
+
+[capabilities]
+processes = ["clangd"]
+files = "the language server reads the project"
+
+[[language_tools]]
+id = "lsp"
+# For another server, list its languages here and change the default of `server`.
+files = ["language:c", "language:cpp"]
+text = "full"
+completion = true
+trigger_characters = [".", ">", ":"]
+definition = true
+references = true
+
+[[settings]]
+id = "server"
+title = "Language server"
+description = "Command that starts a language server which speaks LSP on stdin and stdout"
+type = "string"
+default = "clangd"

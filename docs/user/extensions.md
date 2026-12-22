@@ -53,7 +53,7 @@ Extensions can add Go to Definition, Find References, Rename Symbol, completions
 
 ## Status bar items, views, and editors
 
-Extensions can add commands, status bar items, sidebar trees, and full editor tabs. An extension runs only while one of its items, views, or tabs is in use. Right-click the status bar to hide an extension's item for the current project.
+Extensions can add commands, status bar items, sidebar trees, and full editor tabs. All parts of an extension share one process per window. It runs only while one of its items, views, or tabs is in use, and may stay ready for up to ten minutes after you ran one of its commands. Commands can work with the selection or, if the extension's details say so, with the whole file: their changes are one undo step. Right-click the status bar to hide an extension's item for the current project.
 
 ## MCP servers from extensions
 

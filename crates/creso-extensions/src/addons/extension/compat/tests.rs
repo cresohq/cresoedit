@@ -63,30 +63,19 @@ fn replay(
 fn version_1_recordings_round_trip() -> TestResult {
     let mut settings = Settings::new();
     settings.insert("limit", json!(3));
-    let command = Event::Command {
-        id: "upper".into(),
-        selection: Some(Selection {
+    let command = Event::command("upper")
+        .with_selection(Selection {
             language: "rust".into(),
             text: "hello".into(),
-        }),
-        target: Some(Target {
+        })
+        .with_target(Target {
             path: "/project/src/main.rs".into(),
             is_folder: false,
-        }),
-        item: None,
-        file: None,
-    };
+        });
     let effect = replay(1, "command", command, settings)?;
     assert!(matches!(effect, Effect::ReplaceSelection { text } if text == "HELLO"));
 
-    let count = Event::Command {
-        id: "count".into(),
-        selection: None,
-        target: None,
-        item: None,
-        file: None,
-    };
-    let effect = replay(1, "status", count, Settings::new())?;
+    let effect = replay(1, "status", Event::command("count"), Settings::new())?;
     assert!(matches!(effect, Effect::Status { label } if label == "42 words"));
 
     let values = BTreeMap::from([
@@ -99,6 +88,8 @@ fn version_1_recordings_round_trip() -> TestResult {
             token: "step-1".into(),
             response: dialog::Response::Submitted { values },
         },
+        selection: None,
+        document: None,
     };
     let effect = replay(1, "answer", answer, Settings::new())?;
     let Effect::Dialog {
@@ -175,14 +166,7 @@ fn a_reply_in_another_version_is_rejected() {
         request: json!({"api_version": VERSION, "payload": {"type": "command", "id": "x", "selection": null}}),
         response: json!({"api_version": VERSION + 1, "payload": {"type": "none"}}),
     };
-    let event = Event::Command {
-        id: "x".into(),
-        selection: None,
-        target: None,
-        item: None,
-        file: None,
-    };
-    let result = Protocol::Current.call(event, Settings::new(), &recorded);
+    let result = Protocol::Current.call(Event::command("x"), Settings::new(), &recorded);
     assert!(matches!(result, Err(ExtensionError::Incompatible(_))));
 }
 

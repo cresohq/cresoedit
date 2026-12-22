@@ -236,11 +236,7 @@ fn every_action_carries_the_current_values() -> TestResult {
     let live = plugin.settings().ok_or("missing settings")?;
     let request = CommandRequest {
         command: "about",
-        language: None,
-        selection: None,
-        target: None,
-        item: None,
-        file: None,
+        ..CommandRequest::default()
     };
     let none = |outcome| {
         matches!(

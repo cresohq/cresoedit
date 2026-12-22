@@ -222,6 +222,8 @@ fn an_update_reports_new_kinds_and_new_entries_only() -> Result<(), AddonError> 
 
 #[test]
 fn lists_contributions_in_plain_language() -> Result<(), AddonError> {
+    use super::super::EditorAccess;
+
     let manifest = parse_manifest(&format!(
         "{BASE}\n[[editors]]\nid = \"table\"\ntitle = \"Table\"\nextensions = [\"csv\", \"tsv\"]\n\n[[views]]\nid = \"stars\"\nkind = \"status\"\ntitle = \"Stars\"\n"
     ))?;
@@ -232,6 +234,15 @@ fn lists_contributions_in_plain_language() -> Result<(), AddonError> {
             "Views: Stars",
             "Editors: Table (.csv, .tsv)",
         ]
+    );
+    let mut editing = manifest;
+    for command in &mut editing.commands {
+        command.access = Some(EditorAccess::EditDocument);
+    }
+    let lines = editing.contribution_lines();
+    assert_eq!(
+        lines.first().map(String::as_str),
+        Some("Commands: Say Hello (reads and edits the open file)")
     );
     Ok(())
 }
@@ -305,7 +316,7 @@ fn widening_a_list_to_true_counts_and_narrowing_does_not() -> Result<(), AddonEr
 #[test]
 fn trust_is_asked_again_for_native_code_dropped_declarations_and_more_access()
 -> Result<(), AddonError> {
-    use super::super::AddonKind;
+    use super::super::{AddonKind, EditorAccess};
     use super::TrustChange;
 
     let declared = with_table("")?;
@@ -327,6 +338,17 @@ fn trust_is_asked_again_for_native_code_dropped_declarations_and_more_access()
         declared.trust_change(&sandboxed),
         Some(TrustChange::BecomesNative)
     );
+    // Commands that may do more with the open file.
+    let mut reading = declared.clone();
+    for command in &mut reading.commands {
+        command.access = Some(EditorAccess::ReadDocument);
+    }
+    assert_eq!(
+        reading.trust_change(&declared),
+        Some(TrustChange::MoreAccess)
+    );
+    assert_eq!(declared.trust_change(&reading), None);
+    assert_eq!(reading.trust_change(&reading), None);
     // A first declaration only narrows what an undeclared version could do.
     assert_eq!(network.added_capabilities(&undeclared), []);
     assert_eq!(network.trust_change(&undeclared), None);

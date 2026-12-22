@@ -24,13 +24,12 @@ pub(crate) mod text_tabs;
 mod view;
 pub(crate) mod workspace;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use creso_core::DocumentId;
 use creso_extensions::editors::ExtensionEditors;
-use creso_extensions::session::SessionRegistry;
 use gpui_kit::{App, AppContext as _, Context, Entity, Subscription, Window};
 
 pub(crate) use queue::SaveTarget;
@@ -48,25 +47,16 @@ pub(crate) struct EditorChoice {
     pub(crate) text_buffer: bool,
 }
 
-/// An extension's editors with its display name and installed version.
-struct Provider {
-    name: String,
-    version: String,
-    editors: Arc<ExtensionEditors>,
-}
-
-/// An extension that offers editors, as the inventory lists it.
+/// An extension that offers editors, with its display name.
 pub(crate) struct OfferedEditors {
     pub(crate) name: String,
-    pub(crate) version: String,
     pub(crate) editors: Arc<ExtensionEditors>,
 }
 
 /// Every custom editor tab of a workspace window and the editors installed extensions offer.
 #[derive(Default)]
 pub(crate) struct CustomEditorTabs {
-    registry: Arc<SessionRegistry>,
-    providers: Vec<Provider>,
+    providers: Vec<OfferedEditors>,
     views: HashMap<DocumentId, (Entity<CustomEditorView>, Subscription)>,
     /// Editor picked for a file that is opening, by path; taken when its tab is created.
     pending: HashMap<PathBuf, EditorChoice>,
@@ -95,43 +85,28 @@ impl CustomEditorTabs {
         !self.providers.is_empty()
     }
 
-    /// Replaces the offered editors. Sessions of extensions that are gone or were updated stop,
-    /// and so do their tabs; extensions without open tabs forget earlier failures.
-    pub(crate) fn set_providers(&mut self, offered: Vec<OfferedEditors>, cx: &mut App) {
-        let previous = std::mem::take(&mut self.providers);
-        self.providers = offered
-            .into_iter()
-            .map(|offer| Provider {
-                name: offer.name,
-                version: offer.version,
-                editors: offer.editors,
-            })
-            .collect();
-        let open: std::collections::HashSet<String> = self
-            .views
-            .values()
-            .map(|(view, _)| view.read(cx).extension_id().to_owned())
-            .collect();
+    /// Replaces the offered editors. The tabs of extensions that are gone or whose session was
+    /// `stopped` stop too.
+    pub(crate) fn set_providers(
+        &mut self,
+        offered: Vec<OfferedEditors>,
+        stopped: &HashSet<String>,
+        cx: &mut App,
+    ) {
+        let previous = std::mem::replace(&mut self.providers, offered);
         for old in &previous {
             let id = old.editors.extension_id();
-            let current = self
+            let offered = self
                 .providers
                 .iter()
-                .find(|provider| provider.editors.extension_id() == id);
-            let reason = match current {
-                None => "The extension for this tab was turned off or removed.",
-                Some(provider) if provider.version != old.version => {
-                    "The extension for this tab was updated."
-                }
-                Some(_) => {
-                    if !open.contains(id) {
-                        // Nothing open: clears a failed start or crash so the next tab retries.
-                        self.registry.stop_extension(id);
-                    }
-                    continue;
-                }
+                .any(|provider| provider.editors.extension_id() == id);
+            let reason = if !offered {
+                "The extension for this tab was turned off or removed."
+            } else if stopped.contains(id) {
+                "The extension for this tab was updated."
+            } else {
+                continue;
             };
-            self.registry.stop_extension(id);
             for (view, _) in self.views.values() {
                 if view.read(cx).extension_id() == id {
                     view.update(cx, |view, cx| {
@@ -160,11 +135,6 @@ impl CustomEditorTabs {
                 });
             }
         }
-    }
-
-    /// The window's shared session registry for editor sessions.
-    pub(crate) fn registry(&self) -> Arc<SessionRegistry> {
-        Arc::clone(&self.registry)
     }
 
     /// Editors that open `path` by default, first match first.
@@ -304,7 +274,7 @@ impl CustomEditorTabs {
             "perf.canvas",
             program,
             &[],
-            Arc::clone(&self.registry),
+            Arc::default(),
         ));
         let view = cx.new(|cx| {
             let mut view = CustomEditorView::new(doc_id, path, editors, "canvas".into(), cx);

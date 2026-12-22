@@ -1,8 +1,10 @@
 //! One shared session per window, extension and purpose, owned by everyone who acquired it.
 
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
+use std::time::Duration;
 
+use super::linger::Linger;
 use super::{PromptSink, Session, SessionEnd};
 use crate::ExtensionError;
 
@@ -33,6 +35,8 @@ enum Slot {
 #[derive(Debug, Default)]
 struct Table {
     slots: HashMap<SessionKey, Slot>,
+    /// Keys whose session starts right now. Other callers wait for it.
+    starting: HashSet<SessionKey>,
     /// Bumped by [`SessionRegistry::stop_extension`] and [`SessionRegistry::close_window`], so a
     /// start that was running at that moment is discarded instead of stored.
     extension_epochs: HashMap<String, u64>,
@@ -72,11 +76,22 @@ impl Table {
 #[derive(Debug, Default)]
 pub struct SessionRegistry {
     slots: Mutex<Table>,
+    /// Signalled when a start finished.
+    started: Condvar,
     /// Receives the dialogs and progress of every session started from now on.
     prompts: Mutex<Option<PromptSink>>,
+    /// Sessions that stay for a while without another owner.
+    linger: Arc<Linger>,
 }
 
 impl SessionRegistry {
+    /// Keeps the running `session` of `key` for `time` when nobody else owns it.
+    pub(crate) fn keep(&self, key: &SessionKey, session: Arc<Session>, time: Duration) {
+        if session.is_running() {
+            self.linger.keep(key, session, time);
+        }
+    }
+
     /// Explicit retry clears only a dead slot. Other tabs may already have restarted it.
     pub(crate) fn retry(&self, key: &SessionKey) {
         let mut table = self.slots();
@@ -94,9 +109,9 @@ impl SessionRegistry {
 
     /// Returns the running session for `key`, or starts one with `start`.
     ///
-    /// `start` runs without holding the registry lock. When two callers race, the first session
-    /// stored wins and the other one is closed. A start that overlaps with
-    /// [`Self::stop_extension`] or [`Self::close_window`] for its key is closed and fails.
+    /// `start` runs without holding the registry lock; callers that want the same session
+    /// meanwhile wait for it. A start that overlaps with [`Self::stop_extension`] or
+    /// [`Self::close_window`] for its key is closed and fails.
     ///
     /// # Errors
     /// [`ExtensionError::Stopped`] after the session for `key` failed (until
@@ -108,10 +123,26 @@ impl SessionRegistry {
     ) -> Result<Arc<Session>, ExtensionError> {
         let epoch = {
             let mut slots = self.slots();
-            if let Some(session) = existing(&mut slots.slots, key)? {
-                return Ok(session);
+            let epoch = slots.epoch(key);
+            loop {
+                if let Some(session) = existing(&mut slots.slots, key)? {
+                    return Ok(session);
+                }
+                if slots.starting.insert(key.clone()) {
+                    break epoch;
+                }
+                slots = self
+                    .started
+                    .wait(slots)
+                    .unwrap_or_else(PoisonError::into_inner);
+                if slots.epoch(key) != epoch {
+                    return Err(ExtensionError::Stopped);
+                }
             }
-            slots.epoch(key)
+        };
+        let _starting = Starting {
+            registry: self,
+            key,
         };
         let sink = self
             .prompts
@@ -134,20 +165,10 @@ impl SessionRegistry {
         let session = match started {
             Ok(session) => Arc::new(session),
             Err(error) => {
-                slots.slots.entry(key.clone()).or_insert(Slot::Failed);
+                slots.slots.insert(key.clone(), Slot::Failed);
                 return Err(error);
             }
         };
-        // Another caller stored a session or a failure while this one started.
-        match existing(&mut slots.slots, key) {
-            Ok(Some(winner)) => return Ok(winner),
-            Err(error) => {
-                drop(slots);
-                session.close();
-                return Err(error);
-            }
-            Ok(None) => {}
-        }
         let slot = Slot::Live {
             session: Arc::downgrade(&session),
             outcome: session.outcome(),
@@ -168,9 +189,24 @@ impl SessionRegistry {
                 .or_default() += 1;
             slots.take(|key| key.extension_id == extension_id)
         };
+        self.linger.release(|key| key.extension_id == extension_id);
         for session in stopped {
             session.disable();
         }
+    }
+
+    /// Lets `extension_id` start again after its session failed, for example when the user
+    /// reloads the extensions. Running sessions stay.
+    pub fn forget_failures(&self, extension_id: &str) {
+        self.slots().slots.retain(|key, slot| {
+            key.extension_id != extension_id
+                || match slot {
+                    Slot::Failed => false,
+                    Slot::Live { outcome, .. } => {
+                        !outcome.get().copied().is_some_and(SessionEnd::is_failure)
+                    }
+                }
+        });
     }
 
     /// Routes the dialogs and progress of every session this registry starts to `sink`. Set it
@@ -250,6 +286,7 @@ impl SessionRegistry {
             *slots.window_epochs.entry(window).or_default() += 1;
             slots.take(|key| key.window == window)
         };
+        self.linger.release(|key| key.window == window);
         for session in closed {
             session.close();
         }
@@ -265,6 +302,20 @@ impl SessionRegistry {
                 Slot::Failed => false,
             })
             .count()
+    }
+}
+
+/// Removes a key from the starting ones and wakes the callers that wait for it, also when the
+/// start failed.
+struct Starting<'a> {
+    registry: &'a SessionRegistry,
+    key: &'a SessionKey,
+}
+
+impl Drop for Starting<'_> {
+    fn drop(&mut self) {
+        self.registry.slots().starting.remove(self.key);
+        self.registry.started.notify_all();
     }
 }
 

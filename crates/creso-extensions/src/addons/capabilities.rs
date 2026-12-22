@@ -194,6 +194,8 @@ pub enum TrustChange {
     StopsDeclaring,
     /// It declares capabilities the installed version did not.
     MoreCapabilities,
+    /// Its commands receive or change more of the open file.
+    MoreAccess,
 }
 
 impl TrustChange {
@@ -208,6 +210,9 @@ impl TrustChange {
             }
             Self::MoreCapabilities => {
                 "This version can do more than the installed one (marked NEW)."
+            }
+            Self::MoreAccess => {
+                "Commands of this version can read or edit more of the open file than those of the installed one."
             }
         }
     }
@@ -333,11 +338,19 @@ impl AddonManifest {
             Some(TrustChange::BecomesNative)
         } else if previous.capabilities.is_some() && self.capabilities.is_none() {
             Some(TrustChange::StopsDeclaring)
-        } else if self.added_capabilities(previous).is_empty() {
-            None
-        } else {
+        } else if !self.added_capabilities(previous).is_empty() {
             Some(TrustChange::MoreCapabilities)
+        } else if previous.capabilities.is_some() && self.widens_access(previous) {
+            Some(TrustChange::MoreAccess)
+        } else {
+            None
         }
+    }
+
+    /// Whether its commands may read or edit more of the open file than those of `previous`.
+    fn widens_access(&self, previous: &Self) -> bool {
+        let before = previous.maximum_access();
+        before.union(self.maximum_access()) != before
     }
 
     /// The features it adds to the editor, one line each.
@@ -350,7 +363,16 @@ impl AddonManifest {
         };
         push(
             "Commands",
-            self.commands.iter().map(|c| c.label.clone()).collect(),
+            self.commands
+                .iter()
+                .map(|command| {
+                    let access = command.access.unwrap_or(self.editor_access);
+                    access.describe().map_or_else(
+                        || command.label.clone(),
+                        |access| format!("{} ({access})", command.label),
+                    )
+                })
+                .collect(),
         );
         push(
             "Views",

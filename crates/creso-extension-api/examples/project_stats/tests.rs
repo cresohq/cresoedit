@@ -29,7 +29,7 @@ fn run_with(
     let mut messages = vec![
         HostMessage::Hello {
             api_version: VERSION,
-            purpose: ui::PURPOSE.into(),
+            purpose: session::PURPOSE.into(),
             capabilities: vec![ui::CAPABILITY.into()],
             settings,
         },

@@ -22,7 +22,7 @@ fn request(id: u64, method: &str, revision: u64, params: Value) -> HostMessage {
 fn run(requests: Vec<HostMessage>) -> Result<Vec<Value>, Box<dyn Error>> {
     let mut messages = vec![HostMessage::Hello {
         api_version: VERSION,
-        purpose: language::PURPOSE.into(),
+        purpose: session::PURPOSE.into(),
         capabilities: vec![
             language::CAPABILITY.into(),
             language::HOVER_CAPABILITY.into(),
@@ -64,6 +64,8 @@ fn opened(text: &str) -> Result<HostMessage, Box<dyn Error>> {
         length: text.len(),
         text: Some(text.into()),
         visible: None::<Excerpt>,
+        project: Some("/tmp".into()),
+        decorations: true,
         hidden_decorations: Vec::new(),
     };
     Ok(request(1, method::OPENED, 1, serde_json::to_value(params)?))

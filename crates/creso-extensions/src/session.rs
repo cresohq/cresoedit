@@ -1,21 +1,25 @@
 //! Long-lived extension processes that answer many requests (session protocol v1).
 //!
-//! A [`Session`] runs one extension executable for one owner and purpose. It negotiates the
+//! A [`Session`] runs one extension executable for one purpose. It negotiates the
 //! protocol version and capabilities at start, numbers every request, enforces deadlines,
 //! forwards cancellations and bounds what waits in either direction. It never restarts a process
 //! and never repeats a request: after a crash or a protocol violation every waiting request
 //! fails and the session stays stopped. [`SessionRegistry`] shares one session per window,
-//! extension and purpose until its last owner lets go.
+//! extension and purpose until its last owner lets go. A package has one session per window
+//! ([`SessionKey::package`]); agent targets run in processes of their own.
 //!
 //! Every method that waits blocks the calling thread; call them from a background executor.
 
 mod call;
 mod launch;
 mod limits;
+mod linger;
+pub(crate) mod package;
 mod pending;
 mod prompts;
 mod registry;
 mod result_line;
+mod sinks;
 
 use std::collections::HashSet;
 use std::process::{Child, ExitStatus};
@@ -34,6 +38,7 @@ pub use self::limits::{
 use self::pending::Pending;
 pub use self::prompts::{PROGRESS_INTERVAL, Progress, Prompt, PromptSink};
 pub use self::registry::{SessionKey, SessionRegistry};
+pub use self::sinks::{Notification, NotifySink, RefreshSink};
 use crate::ExtensionError;
 use crate::addons::extension::compat::session::SessionProtocol;
 use crate::native_binary::{NativeBinary, Source};
@@ -47,6 +52,8 @@ pub struct SessionProgram {
     binary: Arc<NativeBinary>,
     environment: crate::environment::Environment,
     settings: Option<crate::addons::settings::LiveSettings>,
+    /// Capabilities a package session cannot start without.
+    required: Vec<String>,
 }
 
 impl SessionProgram {
@@ -60,7 +67,15 @@ impl SessionProgram {
             binary,
             environment: crate::environment::Environment::default(),
             settings: None,
+            required: Vec::new(),
         }
+    }
+
+    /// Refuses to start a package session with an executable that lacks one of `capabilities`.
+    #[must_use]
+    pub fn requiring(mut self, capabilities: Vec<String>) -> Self {
+        self.required = capabilities;
+        self
     }
 
     /// Sends the current values of `settings` in the handshake of every session it starts.
@@ -189,40 +204,19 @@ pub struct Session {
 
 #[derive(Debug)]
 struct Shared {
+    serial: u64,
     state: Mutex<State>,
     child: Mutex<Option<Child>>,
     grace: Duration,
     /// End reason that outlives the session, so the registry still sees a crash after the last
     /// owner left.
     outcome: Arc<OnceLock<SessionEnd>>,
-    /// Receives refresh requests from the extension.
-    refresh: Mutex<Option<RefreshSink>>,
+    /// Receive refresh requests and notifications from the extension.
+    sinks: sinks::Sinks,
     /// Receives dialogs and progress from the extension.
     prompts: Mutex<prompts::Prompts>,
     /// Extension id whose log records crashes and timeouts.
     log: Option<Arc<str>>,
-}
-
-/// Callback for [`creso_extension_api::session::ExtensionMessage::Refresh`]. Runs on the
-/// session's reader thread, so it must return quickly.
-#[derive(Clone)]
-pub struct RefreshSink(Arc<dyn Fn(&str) + Send + Sync>);
-
-impl RefreshSink {
-    /// Wraps `notify`, which receives the view id.
-    pub fn new(notify: impl Fn(&str) + Send + Sync + 'static) -> Self {
-        Self(Arc::new(notify))
-    }
-
-    pub(crate) fn notify(&self, view: &str) {
-        (self.0)(view);
-    }
-}
-
-impl std::fmt::Debug for RefreshSink {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str("RefreshSink")
-    }
 }
 
 #[derive(Debug)]
@@ -321,13 +315,6 @@ impl Shared {
 
     fn prompts(&self) -> MutexGuard<'_, prompts::Prompts> {
         self.prompts.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    fn refresh_sink(&self) -> Option<RefreshSink> {
-        self.refresh
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
     }
 
     /// Exit status after the process closed stdout, waiting briefly for it to exit.
@@ -451,6 +438,11 @@ impl Session {
         self.capabilities.iter().any(|name| name == capability)
     }
 
+    /// Number of this session, unique in the process of the host.
+    pub fn serial(&self) -> u64 {
+        self.shared.serial
+    }
+
     /// Operating system id of the process, for diagnostics.
     pub const fn process_id(&self) -> u32 {
         self.process_id
@@ -463,11 +455,12 @@ impl Session {
 
     /// Routes the extension's refresh requests to `sink`, replacing an earlier one.
     pub fn on_refresh(&self, sink: RefreshSink) {
-        *self
-            .shared
-            .refresh
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner) = Some(sink);
+        self.shared.sinks.set_refresh(sink);
+    }
+
+    /// Routes the extension's notifications to `sink`, replacing an earlier one.
+    pub fn on_notify(&self, sink: NotifySink) {
+        self.shared.sinks.set_notify(sink);
     }
 
     /// Routes the extension's dialogs and progress to `sink`, tagged with `key`.
@@ -561,7 +554,7 @@ impl Session {
             ));
         }
         state.flush_releases();
-        let (id, answer) = state.pending.begin()?;
+        let (id, answer) = state.pending.begin(limits::reply_limit(method))?;
         let message = HostMessage::Request {
             id,
             method: method.to_owned(),

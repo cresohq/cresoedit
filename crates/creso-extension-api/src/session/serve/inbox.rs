@@ -1,11 +1,17 @@
-//! Messages waiting for the serve loop: host messages, refresh notices, dialogs and
-//! cancellations.
+//! Messages waiting for the serve loop: host messages, refresh notices, dialogs, answers to
+//! deferred requests and cancellations.
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::io;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, SyncSender, TryRecvError, TrySendError};
 
-use super::super::{HostMessage, MAX_NAME, valid_name};
+use serde::Serialize;
+
+use super::super::{Handle, HostMessage, MAX_NAME, valid_name};
+use super::Reply;
+use super::outbox::{self, Outbox, Outgoing, Responder};
 use crate::dialog::Dialog;
 
 /// Host messages read ahead while a request runs. A full buffer stops reading stdin, so a busy
@@ -24,6 +30,8 @@ pub(super) enum Input {
     End,
     Refresh(String),
     Dialog(Box<Dialog>),
+    /// Something waits in the [`Outbox`].
+    Wake,
 }
 
 /// What the loop does next.
@@ -32,20 +40,52 @@ pub(super) enum Step {
     Host(HostMessage),
     Refresh(String),
     Dialog(Box<Dialog>),
+    /// The answer to a deferred request.
+    Answer(u64, Reply),
+    /// An encoded message.
+    Line(Vec<u8>),
 }
 
-/// Asks the host to render a view again. Cheap to clone and usable from any thread.
+/// Tells the host something without a request: a view to render again, a dialog, or new
+/// results. Cheap to clone and usable from any thread.
 #[derive(Debug, Clone)]
-pub struct Notifier(pub(super) SyncSender<Input>);
+pub struct Notifier {
+    sender: SyncSender<Input>,
+    outbox: Outbox,
+}
 
 impl Notifier {
+    pub(super) const fn new(sender: SyncSender<Input>, outbox: Outbox) -> Self {
+        Self { sender, outbox }
+    }
+
+    /// Whether the handshake agreed on `capability`.
+    pub fn supports(&self, capability: &str) -> bool {
+        self.outbox.supports(capability)
+    }
+
+    /// Sends a notification ([`super::super::ExtensionMessage::Notify`]). `method` is also the
+    /// name of the capability that allows it. Returns `false` when the host does not support
+    /// it, the message is larger than [`super::super::MAX_NOTIFY`] or could not be queued.
+    ///
+    /// Prefer the typed methods, such as [`Self::publish`] for language tools.
+    pub fn notify(
+        &self,
+        method: &str,
+        handle: Option<Handle>,
+        revision: Option<u64>,
+        params: &(impl Serialize + ?Sized),
+    ) -> bool {
+        outbox::notify(&self.outbox, method, handle, revision, params)
+    }
+
     /// Requests a new render of `view` (its manifest id). The host renders only visible views
     /// and limits how often. Returns `false` when the request could not be queued.
     pub fn refresh(&self, view: &str) -> bool {
         if !valid_name(view) || view.len() > MAX_NAME {
             return false;
         }
-        match self.0.try_send(Input::Refresh(view.to_owned())) {
+        match self.sender.try_send(Input::Refresh(view.to_owned())) {
             Ok(()) => true,
             Err(TrySendError::Full(_) | TrySendError::Disconnected(_)) => false,
         }
@@ -54,7 +94,11 @@ impl Notifier {
     /// Asks the host to show `dialog` (see [`crate::dialog`]). Returns `false` when the dialog
     /// is invalid or could not be queued.
     pub fn show(&self, dialog: Dialog) -> bool {
-        dialog.validate().is_ok() && self.0.try_send(Input::Dialog(Box::new(dialog))).is_ok()
+        dialog.validate().is_ok()
+            && self
+                .sender
+                .try_send(Input::Dialog(Box::new(dialog)))
+                .is_ok()
     }
 }
 
@@ -69,6 +113,11 @@ pub(super) struct Inbox {
     /// Cancelled ids of the running request and of queued requests.
     pub(super) cancelled: HashSet<u64>,
     pub(super) current: Option<u64>,
+    outbox: Outbox,
+    /// Requests that are answered later, with the flag their [`Responder`] reads.
+    deferred: HashMap<u64, Arc<AtomicBool>>,
+    /// Deferred requests the host cancelled; answered before anything else.
+    dropped: Vec<u64>,
     /// No more messages will arrive: shutdown, end of input or a read error.
     closed: bool,
     /// The host asked the process to exit; queued requests are dropped unanswered.
@@ -77,7 +126,7 @@ pub(super) struct Inbox {
 }
 
 impl Inbox {
-    pub(super) fn new(receiver: Receiver<Input>) -> Self {
+    pub(super) fn new(receiver: Receiver<Input>, outbox: Outbox) -> Self {
         Self {
             receiver,
             queued: VecDeque::new(),
@@ -85,10 +134,68 @@ impl Inbox {
             dialogs: VecDeque::new(),
             cancelled: HashSet::new(),
             current: None,
+            outbox,
+            deferred: HashMap::new(),
+            dropped: Vec::new(),
             closed: false,
             shutdown: false,
             error: None,
         }
+    }
+
+    /// Lets the current request be answered later. `None` between requests and when it was
+    /// deferred already.
+    pub(super) fn defer(&mut self) -> Option<Responder> {
+        let id = self.current?;
+        if self.deferred.contains_key(&id) {
+            return None;
+        }
+        let flag = Arc::new(AtomicBool::new(self.cancelled.contains(&id)));
+        self.deferred.insert(id, Arc::clone(&flag));
+        Some(Responder::new(id, self.outbox.clone(), flag))
+    }
+
+    /// Whether `id` waits for its [`Responder`].
+    pub(super) fn is_deferred(&self, id: u64) -> bool {
+        self.deferred.contains_key(&id)
+    }
+
+    /// Stops waiting for the responder of `id`; its answer is ignored.
+    pub(super) fn undefer(&mut self, id: u64) {
+        if let Some(flag) = self.deferred.remove(&id) {
+            flag.store(true, Ordering::Release);
+        }
+    }
+
+    /// Tells every responder that nobody waits any longer.
+    fn abandon_deferred(&mut self) {
+        for (_, flag) in self.deferred.drain() {
+            flag.store(true, Ordering::Release);
+        }
+        self.dropped.clear();
+    }
+
+    /// The next message from another thread. Skips what belongs to an answered request.
+    fn next_outgoing(&mut self) -> Option<Step> {
+        if let Some(id) = self.dropped.pop() {
+            return Some(Step::Answer(id, Reply::Cancelled));
+        }
+        while let Some(item) = self.outbox.next() {
+            match item {
+                Outgoing::Answer { id, reply } => {
+                    if self.deferred.remove(&id).is_some() {
+                        return Some(Step::Answer(id, reply));
+                    }
+                }
+                Outgoing::Progress { id, line } => {
+                    if self.deferred.contains_key(&id) {
+                        return Some(Step::Line(line));
+                    }
+                }
+                Outgoing::Line(line) => return Some(Step::Line(line)),
+            }
+        }
+        None
     }
 
     /// Moves everything that has arrived into the queue and records cancellations.
@@ -106,6 +213,11 @@ impl Inbox {
     /// Waits for the next step.
     pub(super) fn next(&mut self) -> Option<Step> {
         loop {
+            if !self.shutdown
+                && let Some(step) = self.next_outgoing()
+            {
+                return Some(step);
+            }
             if let Some(view) = self.refreshes.pop() {
                 return Some(Step::Refresh(view));
             }
@@ -126,8 +238,9 @@ impl Inbox {
     }
 
     /// After stdin ended, refreshes and dialogs already queued behind the end are still sent.
-    /// After a shutdown nothing is sent.
+    /// After a shutdown nothing is sent. Deferred requests are not waited for.
     fn after_end(&mut self) -> Option<Step> {
+        self.abandon_deferred();
         if self.shutdown {
             return None;
         }
@@ -161,6 +274,13 @@ impl Inbox {
     fn accept(&mut self, input: Input) {
         match input {
             Input::Host(Ok(HostMessage::Cancel { id })) => {
+                if self.current != Some(id) && self.deferred.contains_key(&id) {
+                    // Answered here, so an extension that ignores cancellations still frees
+                    // the request.
+                    self.undefer(id);
+                    self.dropped.push(id);
+                    return;
+                }
                 // Only remember ids that can still be answered, so the set stays bounded.
                 let known = self.current == Some(id)
                     || self.queued.iter().any(|queued| {
@@ -176,6 +296,7 @@ impl Inbox {
                 self.queued.clear();
                 self.refreshes.clear();
                 self.dialogs.clear();
+                self.abandon_deferred();
             }
             Input::Host(Ok(message)) => self.queued.push_back(message),
             Input::Host(Err(error)) => {
@@ -183,6 +304,7 @@ impl Inbox {
                 self.closed = true;
             }
             Input::End => self.closed = true,
+            Input::Wake => {}
             Input::Dialog(dialog) => {
                 if self.dialogs.len() >= MAX_DIALOGS {
                     self.dialogs.pop_front();

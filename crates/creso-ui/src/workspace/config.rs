@@ -2,6 +2,7 @@
 //! pair colorizers to editors in line with the setting, language, large-file mode, and theme, and
 //! applying `.editorconfig` indentation to open editors.
 
+use std::collections::HashSet;
 use std::path::Path;
 use std::rc::Rc;
 
@@ -20,7 +21,7 @@ use crate::theme::ThemeCatalog;
 impl CresoWorkspace {
     pub(crate) fn toggle_extension_editor_recovery(&mut self, cx: &mut Context<'_, Self>) {
         self.config.extension_editor_recovery = !self.config.extension_editor_recovery;
-        super::extensions::custom_editors::rebuild(self, cx);
+        super::extensions::custom_editors::rebuild(self, &HashSet::new(), cx);
         self.persist_config_async(cx);
         cx.notify();
     }
@@ -42,7 +43,7 @@ impl CresoWorkspace {
         super::extensions::settings_sync::apply(self, cx);
         if changed {
             // Existing tabs retain their original mode and any confirmed edits.
-            super::extensions::custom_editors::rebuild(self, cx);
+            super::extensions::custom_editors::rebuild(self, &HashSet::new(), cx);
         }
     }
 

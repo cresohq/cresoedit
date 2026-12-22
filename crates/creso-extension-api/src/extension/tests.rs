@@ -1,13 +1,7 @@
 use super::*;
 
 fn count() -> Event {
-    Event::Command {
-        id: "count".into(),
-        selection: None,
-        target: None,
-        item: None,
-        file: None,
-    }
+    Event::command("count")
 }
 
 #[test]
@@ -90,31 +84,4 @@ fn secrets_are_optional_on_the_wire_and_hidden_in_debug() -> serde_json::Result<
     let old: Event = serde_json::from_str(&plain)?;
     assert!(matches!(old, Event::Documents { secret: None, .. }));
     Ok(())
-}
-
-#[test]
-fn only_a_hello_line_starts_a_session() -> io::Result<()> {
-    assert!(is_hello(br#"{"type":"hello","api_version":1}"#));
-    assert!(!is_hello(b"{\n"));
-    assert!(!is_hello(b""));
-    assert!(!is_hello(&serde_json::to_vec(&Envelope::new(count()))?));
-    let mut output = Vec::new();
-    let request = serde_json::to_vec_pretty(&Envelope::new(count()))?;
-    run_or_serve_io(
-        io::Cursor::new(request),
-        &mut output,
-        |_, _| Effect::None,
-        &[],
-        Quiet,
-    )?;
-    assert!(serde_json::from_slice::<Envelope<Effect>>(&output).is_ok());
-    Ok(())
-}
-
-struct Quiet;
-
-impl session::Service for Quiet {
-    fn call(&mut self, _: &mut session::Context<'_>, _: session::Incoming) -> session::Reply {
-        session::Reply::Cancelled
-    }
 }

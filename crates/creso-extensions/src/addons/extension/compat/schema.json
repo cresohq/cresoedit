@@ -89,10 +89,45 @@
         ],
         "type": "object"
       },
+      "Document": {
+        "properties": {
+          "language": {
+            "type": "string"
+          },
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "selection": {
+            "$ref": "#/$defs/Range_of_uint"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "language",
+          "text",
+          "selection"
+        ],
+        "type": "object"
+      },
       "Event": {
         "oneOf": [
           {
             "properties": {
+              "document": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Document"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "file": {
                 "anyOf": [
                   {
@@ -112,6 +147,12 @@
                   "null"
                 ]
               },
+              "project": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "selection": {
                 "anyOf": [
                   {
@@ -120,7 +161,8 @@
                   {
                     "type": "null"
                   }
-                ]
+                ],
+                "default": null
               },
               "target": {
                 "anyOf": [
@@ -150,6 +192,26 @@
               },
               "command": {
                 "type": "string"
+              },
+              "document": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Document"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "selection": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Selection"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "type": {
                 "const": "answer",
@@ -203,6 +265,25 @@
         "required": [
           "path",
           "language"
+        ],
+        "type": "object"
+      },
+      "Range_of_uint": {
+        "properties": {
+          "end": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "start": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "start",
+          "end"
         ],
         "type": "object"
       },
@@ -435,6 +516,67 @@
             "required": [
               "type",
               "text"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "edits": {
+                "items": {
+                  "$ref": "#/$defs/Replacement"
+                },
+                "type": "array"
+              },
+              "selection": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Range_of_uint"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": {
+                "const": "edit_document",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "edits"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "column": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "line": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "path": {
+                "type": "string"
+              },
+              "type": {
+                "const": "open_file",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "path"
             ],
             "type": "object"
           },
@@ -761,6 +903,40 @@
         "required": [
           "id",
           "label"
+        ],
+        "type": "object"
+      },
+      "Range_of_uint": {
+        "properties": {
+          "end": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "start": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "start",
+          "end"
+        ],
+        "type": "object"
+      },
+      "Replacement": {
+        "properties": {
+          "range": {
+            "$ref": "#/$defs/Range_of_uint"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "range",
+          "text"
         ],
         "type": "object"
       },
@@ -3089,6 +3265,9 @@
         },
         "OpenedParams": {
           "properties": {
+            "decorations": {
+              "type": "boolean"
+            },
             "hidden_decorations": {
               "items": {
                 "type": "string"
@@ -3105,6 +3284,12 @@
             },
             "path": {
               "type": "string"
+            },
+            "project": {
+              "type": [
+                "string",
+                "null"
+              ]
             },
             "text": {
               "type": [
@@ -3593,6 +3778,43 @@
                 "type",
                 "id",
                 "title"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "handle": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/Handle"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "method": {
+                  "type": "string"
+                },
+                "params": {
+                  "default": null
+                },
+                "revision": {
+                  "format": "uint64",
+                  "minimum": 0,
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "type": {
+                  "const": "notify",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "method"
               ],
               "type": "object"
             }

@@ -63,9 +63,7 @@ fn loads_and_runs_a_guest() -> Result<(), CommandError> {
             command: "test",
             language: Some("text"),
             selection: Some("world"),
-            target: None,
-            item: None,
-            file: None,
+            ..CommandRequest::default()
         })?,
         CommandEffect::ReplaceSelection {
             text: "Hello".into()
@@ -79,11 +77,7 @@ fn loads_and_runs_a_guest() -> Result<(), CommandError> {
     assert!(matches!(
         infinite_loop.run(&CommandRequest {
             command: "test",
-            language: None,
-            selection: None,
-            target: None,
-            item: None,
-            file: None,
+            ..CommandRequest::default()
         }),
         Err(CommandError::Runtime(_))
     ));

@@ -39,6 +39,12 @@ pub(super) fn render(
         EditorAccess::EditSelection => {
             row = row.child(message("Reads and edits the selection when run.", cx));
         }
+        EditorAccess::ReadDocument => {
+            row = row.child(message("Reads the open document when run.", cx));
+        }
+        EditorAccess::EditDocument => {
+            row = row.child(message("Reads and edits the open document when run.", cx));
+        }
     }
     if expanded {
         // An offered update marks what it adds compared with the installed version.

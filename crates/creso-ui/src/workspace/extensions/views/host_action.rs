@@ -19,7 +19,7 @@ pub(super) fn resolve_in_project(root: &Path, raw: &str) -> Option<PathBuf> {
     {
         return None;
     }
-    let full = if path.is_absolute() {
+    let full = if path.is_absolute() || creso_ssh::is_remote(path) {
         path.to_path_buf()
     } else {
         root.join(path)
@@ -35,24 +35,14 @@ pub(super) fn run(
     window: &Window,
     cx: &mut Context<'_, CresoWorkspace>,
 ) {
-    let Some(root) = ws.explorer.root_path().map(Path::to_path_buf) else {
-        ws.set_error(format!("{}: no project is open", owner.extension));
-        return;
-    };
-    let (raw, input) = match action {
-        HostAction::OpenFile { path } => (path, None),
-        HostAction::EditorInput { path, input } => (path, Some(input)),
-    };
-    let Some(path) = resolve_in_project(&root, raw) else {
-        ws.set_error(format!(
-            "{}: the file is outside the project",
-            owner.extension
-        ));
-        return;
-    };
-    match input {
-        None => ws.open_file_at_location(path, 1, 1, window, cx),
-        Some(input) => {
+    match action {
+        HostAction::OpenFile { path } => {
+            open_file(ws, &owner.extension, path, (None, None), window, cx);
+        }
+        HostAction::EditorInput { path, input } => {
+            let Some(path) = project_file(ws, &owner.extension, path) else {
+                return;
+            };
             if let Err(message) =
                 run_extension_input(ws, &owner.extension, &path, input.clone(), cx)
             {
@@ -60,6 +50,39 @@ pub(super) fn run(
             }
         }
     }
+}
+
+/// Opens the project file `raw` for `extension` at a line and column counted from 1. Problems
+/// show in the status bar.
+pub(in crate::workspace::extensions) fn open_file(
+    ws: &mut CresoWorkspace,
+    extension: &str,
+    raw: &str,
+    (line, column): (Option<u32>, Option<u32>),
+    window: &Window,
+    cx: &Context<'_, CresoWorkspace>,
+) {
+    let position = |value: Option<u32>| {
+        value
+            .and_then(|value| usize::try_from(value).ok())
+            .unwrap_or(1)
+    };
+    if let Some(path) = project_file(ws, extension, raw) {
+        ws.open_file_at_location(path, position(line), position(column), window, cx);
+    }
+}
+
+/// `raw` as a file of the open project. Says in the status bar why it is none.
+fn project_file(ws: &mut CresoWorkspace, extension: &str, raw: &str) -> Option<PathBuf> {
+    let Some(root) = ws.explorer.root_path() else {
+        ws.set_error(format!("{extension}: no project is open"));
+        return None;
+    };
+    let path = resolve_in_project(root, raw);
+    if path.is_none() {
+        ws.set_error(format!("{extension}: the file is outside the project"));
+    }
+    path
 }
 
 #[cfg(test)]

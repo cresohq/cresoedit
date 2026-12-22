@@ -5,10 +5,10 @@ use tempfile::tempdir;
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
 
-use super::package::Package;
+use super::package::{Package, parse_manifest};
 use super::{
     AddonError, AddonKind, AddonRuntime, AddonStore, BUNDLED_COLOR_PICKER, COLOR_PICKER,
-    bundled_addons_dir,
+    InstalledAddon, bundled_addons_dir,
 };
 
 /// Recreate the first native release for migrations from same-version prototypes.
@@ -312,6 +312,7 @@ fn real_color_picker_package_reports_and_formats_colors() -> Result<(), Box<dyn 
     let info = DocumentInfo {
         path: "/theme.css".into(),
         language: "css".into(),
+        project: None,
     };
     let report = tools.open(7, &found.tool, &info, 1, &original.into(), None)?;
     let colors = report.colors.ok_or("expected colors")?;
@@ -492,4 +493,57 @@ fn the_windows_package_puts_the_color_picker_where_the_app_looks() {
     assert!(script.contains(r#""${APP_DIR}/addons/${COLOR_PICKER_ID}.zip""#));
     // The app itself sits next to the add-ons folder, where `bundled_addons_dir` looks.
     assert!(script.contains(r#""${CONSOLE_BINARY}" "${APP_DIR}/${BIN_NAME}.exe""#));
+}
+
+#[test]
+fn a_package_can_name_the_oldest_editor_it_works_with() -> Result<(), AddonError> {
+    let with = |version: &str| {
+        manifest().replace(
+            "api_version = 1",
+            &format!("api_version = 1\nmin_editor = \"{version}\""),
+        )
+    };
+    assert!(parse_manifest(&with("1.0.0"))?.incompatibility().is_none());
+    let error = parse_manifest(&with("999.0.0"))?
+        .check_compatibility()
+        .err()
+        .map(|error| error.to_string());
+    assert!(
+        error
+            .as_deref()
+            .is_some_and(|error| error.contains("999.0.0")),
+        "{error:?}"
+    );
+    assert!(parse_manifest(&with("soon")).is_err());
+    Ok(())
+}
+
+#[test]
+fn a_session_continues_only_for_the_same_enabled_build() -> Result<(), AddonError> {
+    let dir = tempdir()?;
+    let store = AddonStore {
+        directory: dir.path().to_owned(),
+        bundled_color: None,
+    };
+    let only = || -> Result<InstalledAddon, AddonError> {
+        let mut inventory = store.inventory()?;
+        inventory
+            .installed
+            .pop()
+            .ok_or(AddonError::Invalid("missing add-on"))
+    };
+    let install = |manifest: &str, plugin: &[u8]| {
+        store.install_archive(&archive(manifest, Some(("plugin", plugin)))?, None, true)
+    };
+    install(&manifest(), PROVIDER)?;
+    let first = only()?;
+    assert!(first.continues_as(&only()?));
+    // The same version with another executable.
+    install(&manifest(), b"#!/bin/sh\nexit 0\n")?;
+    let rebuilt = only()?;
+    assert!(!first.continues_as(&rebuilt));
+    store.set_enabled(COLOR_PICKER, false)?;
+    let disabled = only()?;
+    assert!(!rebuilt.continues_as(&disabled) && !disabled.continues_as(&rebuilt));
+    Ok(())
 }

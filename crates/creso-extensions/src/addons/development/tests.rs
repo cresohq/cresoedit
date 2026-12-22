@@ -62,11 +62,7 @@ fn run(addon: &InstalledAddon) -> Result<String, Box<dyn Error>> {
     };
     let request = CommandRequest {
         command: "hello",
-        language: None,
-        selection: None,
-        target: None,
-        item: None,
-        file: None,
+        ..CommandRequest::default()
     };
     match runtime.run(&request)? {
         CommandOutcome::Editor(CommandEffect::Message { text }) => Ok(text),

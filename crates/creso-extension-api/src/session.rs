@@ -5,11 +5,13 @@
 //! lines from its stdout. Every line holds one message of at most [`MAX_LINE`] bytes.
 //!
 //! 1. The host sends [`HostMessage::Hello`] with the protocol version, a purpose and the
-//!    capabilities it wants. The process answers [`ExtensionMessage::Ready`] with the same
-//!    version and the capabilities it supports from that list. Anything else ends the session.
+//!    capabilities it wants. The process answers [`ExtensionMessage::Ready`] with its own
+//!    version, which may be older, and the capabilities it supports from that list. Anything
+//!    else ends the session.
 //! 2. Requests carry a unique id, a method, a deadline and optionally a resource [`Handle`] and
 //!    revision. Every request gets exactly one answer: a result, an error or a cancellation.
-//!    The host may cancel a request at any time. A late answer to a cancelled request is ignored.
+//!    Answers may come in any order (see [`Context::defer`]). The host may cancel a request at
+//!    any time. A late answer to a cancelled request is ignored.
 //! 3. [`HostMessage::Release`] says that the host no longer uses a handle.
 //! 4. [`ExtensionMessage::Refresh`] asks the host to render a view again, at any time after
 //!    the handshake.
@@ -21,7 +23,9 @@
 //!    then arrives as [`crate::editors::Input::Answer`] on that document instead.
 //!    [`ExtensionMessage::Progress`] reports progress of a running request; the
 //!    host shows it until that request is answered or the session ends.
-//! 7. [`HostMessage::Shutdown`] or the end of stdin asks the process to exit. The host kills it
+//! 7. [`ExtensionMessage::Notify`] reports something without a request, for example problems a
+//!    language server found later. Its method is also the capability that allows it.
+//! 8. [`HostMessage::Shutdown`] or the end of stdin asks the process to exit. The host kills it
 //!    after a short grace period and never restarts it on its own.
 //!
 //! Use [`serve()`] from the extension's `main` to handle this exchange.
@@ -37,12 +41,19 @@ use serde_json::Value;
 use crate::settings::Settings;
 
 pub use encoded::Encoded;
-pub use serve::{Context, Incoming, Notifier, Reply, Service, serve, serve_io};
+pub use serve::{Context, Incoming, Notifier, Reply, Responder, Service, serve, serve_io};
 
-/// Session protocol version. The host and the extension must agree exactly.
+/// Session protocol version. The host also speaks the previous version.
 pub const VERSION: u32 = 1;
 /// Largest encoded message in bytes, without the line terminator.
 pub const MAX_LINE: usize = 4 * 1024 * 1024;
+/// Largest encoded [`ExtensionMessage::Notify`] in bytes.
+pub const MAX_NOTIFY: usize = 2 * 1024 * 1024;
+/// Most notifications per second. The host drops more.
+pub const MAX_NOTIFY_RATE: u32 = 100;
+/// Purpose of the one session a package has per window. It carries the package's views, custom
+/// editors, language tools and commands. Agent targets run in processes of their own.
+pub const PURPOSE: &str = "extension";
 /// Most capabilities one side may name in the handshake.
 pub const MAX_CAPABILITIES: usize = 32;
 /// Longest purpose, capability or method name in bytes.
@@ -66,7 +77,7 @@ pub enum HostMessage {
     Hello {
         /// Protocol version of the host.
         api_version: u32,
-        /// Why the host started the session, for example `documents`.
+        /// Why the host started the session: [`PURPOSE`], or `target.…` for an agent target.
         purpose: String,
         /// Capabilities the host wants, required ones first.
         capabilities: Vec<String>,
@@ -123,7 +134,7 @@ pub enum HostMessage {
 pub enum ExtensionMessage {
     /// Answer to [`HostMessage::Hello`].
     Ready {
-        /// Must equal the host's version.
+        /// Version of the extension, at most the host's.
         api_version: u32,
         /// Supported capabilities, a subset of the requested ones.
         capabilities: Vec<String>,
@@ -177,6 +188,21 @@ pub enum ExtensionMessage {
         #[serde(default)]
         cancellable: bool,
     },
+    /// Report something without a request. Not an answer. Only sent when the handshake agreed
+    /// on the capability named like `method`, because older hosts do not know this message.
+    Notify {
+        /// What is reported, for example `language.publish`.
+        method: String,
+        /// Resource it refers to.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        handle: Option<Handle>,
+        /// Version of that resource it was made from.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        revision: Option<u64>,
+        /// Method-specific content.
+        #[serde(default)]
+        params: Value,
+    },
 }
 
 /// Most progress updates per request and second that the host shows.
@@ -199,7 +225,8 @@ impl ExtensionMessage {
             Self::Ready { .. }
             | Self::Refresh { .. }
             | Self::Dialog { .. }
-            | Self::Progress { .. } => None,
+            | Self::Progress { .. }
+            | Self::Notify { .. } => None,
             Self::Result { id, .. } | Self::Error { id, .. } | Self::Cancelled { id } => Some(*id),
         }
     }

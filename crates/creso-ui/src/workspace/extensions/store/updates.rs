@@ -70,6 +70,7 @@ mod tests {
         for why in [
             Incompatibility::Retired,
             Incompatibility::NewerApi,
+            Incompatibility::NewerEditor,
             Incompatibility::OlderApi,
         ] {
             assert!(reason(why, false).contains("No compatible"));

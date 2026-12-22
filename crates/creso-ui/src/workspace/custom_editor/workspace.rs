@@ -42,7 +42,7 @@ pub(crate) fn answer_dialog(
     answer: creso_extension_api::dialog::Answer,
     cx: &mut gpui_kit::App,
 ) -> Result<(), creso_extension_api::dialog::Answer> {
-    if key.purpose != creso_extension_api::editors::PURPOSE {
+    if !key.is_package() {
         return Err(answer);
     }
     let Some(view) = ws.extensions.custom_editors.views().find(|view| {

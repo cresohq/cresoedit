@@ -13,7 +13,7 @@ use creso_extension_api::language::{
     self, Location, Locations, PositionParams, RenameParams, WorkspaceEdit, method,
 };
 
-use super::LanguageTools;
+use super::{Asked, LanguageTools};
 use crate::ExtensionError;
 use crate::session::CallOptions;
 
@@ -94,27 +94,22 @@ impl LanguageTools {
                 language::RENAME_CAPABILITY => tool.rename,
                 _ => false,
             });
-        declared
-            && state
-                .session
-                .as_ref()
-                .is_some_and(|session| session.supports(capability))
+        declared && open.session.supports(capability)
     }
 
-    /// Asks for definitions or references at `request.offset` while `keep_waiting` holds.
-    /// `text` is the document at the request's revision. `None` when the extension has no
-    /// answer. Blocks for at most the feature's deadline.
+    /// Asks for definitions or references at `request.offset`. `text` is the document at the
+    /// request's revision. `None` when the extension has no answer. The answer takes at most
+    /// the feature's deadline.
     ///
     /// # Errors
-    /// Fails when the document is not open, the tool does not offer the feature, on timeouts,
-    /// cancellation, error answers and invalid answers.
-    pub fn locate(
+    /// Fails when the document is not open, the tool does not offer the feature or the session
+    /// stopped.
+    pub fn ask_locations(
         &self,
         feature: Navigation,
         request: &PositionRequest,
         text: &Rope,
-        keep_waiting: impl Fn() -> bool,
-    ) -> Result<Option<Locations>, ExtensionError> {
+    ) -> Result<Asked<Option<Locations>>, ExtensionError> {
         if !self.offers(request.document, feature) {
             return Err(ExtensionError::Provider(
                 "The extension does not offer this command".into(),
@@ -131,29 +126,27 @@ impl LanguageTools {
             handle: Some(handle),
             revision: Some(request.revision),
         };
-        let params = serde_json::to_value(&params).map_err(ExtensionError::Request)?;
-        let value = session
-            .call(feature.method(), params, options)?
-            .wait_while(keep_waiting)?;
-        let answer: Option<Locations> = self.parse(value)?;
-        check_locations(answer, text).map_err(|reason| {
-            tracing::debug!(extension = %self.key.extension_id, %reason, "rejected locations");
-            ExtensionError::InvalidResponse
-        })
+        let text = text.clone();
+        self.ask(
+            &session,
+            feature.method(),
+            &params,
+            options,
+            move |answer| check_locations(answer, &text),
+        )
     }
 
     /// Asks the extension to rename the symbol at `request.offset` to `new_name`. `None` when
     /// there is nothing to rename. The edits are checked for limits and order; their ranges
-    /// are checked against each file's text when they are applied. Blocks.
+    /// are checked against each file's text when they are applied.
     ///
     /// # Errors
-    /// Fails for an invalid name, when the tool does not rename, on timeouts, error answers
-    /// (with the extension's message) and invalid answers.
-    pub fn rename(
+    /// Fails for an invalid name, when the tool does not rename or the session stopped.
+    pub fn ask_rename(
         &self,
         request: &PositionRequest,
         new_name: &str,
-    ) -> Result<Option<WorkspaceEdit>, ExtensionError> {
+    ) -> Result<Asked<Option<WorkspaceEdit>>, ExtensionError> {
         if !valid_new_name(new_name) {
             return Err(ExtensionError::Provider(
                 "Enter a name on one line, at most 256 bytes".into(),
@@ -176,15 +169,16 @@ impl LanguageTools {
             handle: Some(handle),
             revision: Some(request.revision),
         };
-        let answer: Option<WorkspaceEdit> =
-            self.call(&session, method::RENAME, &params, options)?;
-        if let Some(Err(reason)) = answer.as_ref().map(WorkspaceEdit::validate) {
-            tracing::debug!(extension = %self.key.extension_id, %reason, "rejected rename");
-            return Err(ExtensionError::Provider(format!(
-                "The extension returned an invalid rename: {reason}"
-            )));
-        }
-        Ok(answer)
+        self.ask(
+            &session,
+            method::RENAME,
+            &params,
+            options,
+            |answer: Option<WorkspaceEdit>| {
+                answer.as_ref().map_or(Ok(()), WorkspaceEdit::validate)?;
+                Ok(answer)
+            },
+        )
     }
 
     fn document_tool(&self, document: u64) -> Result<String, ExtensionError> {

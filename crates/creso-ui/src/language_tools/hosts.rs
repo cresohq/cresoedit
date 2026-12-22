@@ -1,17 +1,18 @@
-//! Starting and restarting the language tool host of one extension.
+//! The language tool host of one extension.
 
 use std::sync::Arc;
 
 use creso_core::DocumentId;
 use creso_extensions::addons::NativeExtension;
 use creso_extensions::language_tools::{LanguageToolContribution, LanguageTools};
+use creso_extensions::session::NotifySink;
 
-use super::worker::{self, Event};
+use super::worker::{self, Command, Event};
 use super::{Host, WorkspaceCx};
 use crate::workspace::CresoWorkspace;
 
-/// Whether a host should negotiate decorations: the setting is on and one of its tools
-/// declares `decorations`. Hosts without such a tool never restart for the setting.
+/// Whether a host asks for decorations: the setting is on and one of its tools declares
+/// `decorations`.
 pub(super) fn wants_decorations(tools: &[LanguageToolContribution], setting: bool) -> bool {
     setting && tools.iter().any(|tool| tool.decorations)
 }
@@ -25,7 +26,6 @@ pub(super) fn start(
     events: &async_channel::Sender<Event>,
     cx: &WorkspaceCx<'_>,
 ) -> Option<Host> {
-    let state = &ws.extensions.language_tools;
     let contributions = runtime.language_tools();
     let decorate = wants_decorations(contributions, ws.config.extension_decorations);
     let tools = match LanguageTools::new(
@@ -33,17 +33,25 @@ pub(super) fn start(
         id,
         runtime.session_program(),
         contributions,
-        Arc::clone(&state.registry),
+        Arc::clone(&ws.extensions.sessions),
     ) {
-        Ok(tools) => tools.with_decorations(decorate),
+        Ok(tools) => tools,
         Err(error) => {
             tracing::warn!(addon = %id, %error, "invalid language tools");
             return None;
         }
     };
+    tools.set_decorations(decorate);
     tools.set_hidden_decorations(ws.config.hidden_decoration_sets(id));
     let tools = Arc::new(tools);
     let (commands, queue) = async_channel::unbounded();
+    // Weak: the tools own the sink, and the queue ends with the host.
+    let published = commands.downgrade();
+    tools.on_notify(NotifySink::new(move |notification| {
+        if let Some(commands) = published.upgrade() {
+            let _ = commands.try_send(Command::Published(notification));
+        }
+    }));
     let worker = worker::spawn(
         Arc::clone(&tools),
         queue,
@@ -59,52 +67,27 @@ pub(super) fn start(
     })
 }
 
-/// Restarts the hosts whose decorations no longer match the setting, since decorations are
-/// agreed on in the handshake. Other hosts keep running untouched.
-pub(super) fn restart_changed_decorations(ws: &mut CresoWorkspace, cx: &mut WorkspaceCx<'_>) {
+/// Opens the documents of the hosts whose decorations no longer match the setting again, since
+/// an extension learns about decorations with each document. Other hosts are left alone.
+pub(super) fn apply_decorations_setting(ws: &mut CresoWorkspace, cx: &mut WorkspaceCx<'_>) {
     let setting = ws.config.extension_decorations;
-    let stale: Vec<usize> = ws
+    let changed: Vec<_> = ws
         .extensions
         .language_tools
         .hosts
         .iter()
-        .enumerate()
-        .filter(|(_, host)| {
-            host.tools.decorations_enabled()
-                != wants_decorations(host.runtime.language_tools(), setting)
+        .filter_map(|host| {
+            let wanted = wants_decorations(host.runtime.language_tools(), setting);
+            (host.tools.decorations_enabled() != wanted).then(|| (Arc::clone(&host.tools), wanted))
         })
-        .map(|(index, _)| index)
         .collect();
-    for index in stale {
-        restart(ws, index, cx);
-    }
-}
-
-/// Replaces the host at `index` with a fresh one and attaches its documents again.
-fn restart(ws: &mut CresoWorkspace, index: usize, cx: &mut WorkspaceCx<'_>) {
-    let state = &ws.extensions.language_tools;
-    let (Some(old), Some(events)) = (state.hosts.get(index), state.events.clone()) else {
-        return;
-    };
-    let (id, name, runtime) = (
-        old.tools.extension_id().to_owned(),
-        Arc::clone(&old.name),
-        Arc::clone(&old.runtime),
-    );
-    let old_tools = Arc::clone(&old.tools);
-    let documents = reattach_list(ws, &old_tools);
-    super::detach_host(ws, &old_tools, cx);
-    old_tools.stop();
-    ws.extensions.language_tools.registry.stop_extension(&id);
-    let Some(host) = start(ws, &id, &name, runtime, &events, cx) else {
-        ws.extensions.language_tools.hosts.remove(index);
-        return;
-    };
-    if let Some(slot) = ws.extensions.language_tools.hosts.get_mut(index) {
-        *slot = host;
-    }
-    for doc_id in documents {
-        super::attach(ws, doc_id, cx);
+    for (tools, wanted) in changed {
+        let documents = reattach_list(ws, &tools);
+        super::detach_host(ws, &tools, cx);
+        tools.set_decorations(wanted);
+        for doc_id in documents {
+            super::attach(ws, doc_id, cx);
+        }
     }
 }
 

@@ -1,9 +1,9 @@
 //! Custom editors of session extensions (`ui.editors`): file tabs whose content an extension
 //! supplies as rows.
 //!
-//! Opening a file with an editor starts (or reuses) one session per window and extension with
-//! purpose [`editors::PURPOSE`] and opens the file as a handle. Every open document keeps the
-//! session alive; closing the last one ends the process. All calls here block: run them on a
+//! Opening a file with an editor starts (or joins) the package's session of the window and
+//! opens the file as a handle. Every open document keeps the session alive; closing the last one
+//! ends the process unless another part of the extension uses it. All calls here block: run them on a
 //! background executor.
 
 use std::sync::{Arc, Mutex, PoisonError};
@@ -28,8 +28,7 @@ pub use text::{TextDelta, TextSync, validate_transaction};
 
 use crate::ExtensionError;
 use crate::session::{
-    CallOptions, ResourceHandle, Session, SessionConfig, SessionEnd, SessionKey, SessionProgram,
-    SessionRegistry,
+    CallOptions, ResourceHandle, Session, SessionEnd, SessionKey, SessionProgram, SessionRegistry,
 };
 
 /// Time allowed for opening, reloading and saving a file.
@@ -151,11 +150,7 @@ impl ExtensionEditors {
     ) -> Self {
         Self {
             recovery: false,
-            key: SessionKey {
-                window,
-                extension_id: extension_id.to_owned(),
-                purpose: editors::PURPOSE.to_owned(),
-            },
+            key: SessionKey::package(window, extension_id),
             program,
             editors: editors.to_vec(),
             registry,
@@ -208,13 +203,9 @@ impl ExtensionEditors {
         let Some(contribution) = self.editors.iter().find(|known| known.id == editor) else {
             return Err(ExtensionError::Provider(format!("Unknown editor {editor}")));
         };
-        let config = SessionConfig {
-            required: vec![editors::CAPABILITY.to_owned()],
-            ..SessionConfig::new(editors::PURPOSE)
-        };
         let session = self
             .registry
-            .acquire(&self.key, || Session::start(&self.program, &config))?;
+            .package(&self.key, &self.program, editors::CAPABILITY)?;
         let handle = session.open_handle()?;
         let document = OpenDocument {
             recovery: None,

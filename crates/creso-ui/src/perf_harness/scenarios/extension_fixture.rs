@@ -20,6 +20,8 @@ pub(super) enum Extension {
     /// The SDK `todo_lint` example: definitions, references, and rename on words.
     #[cfg(not(target_os = "linux"))]
     Navigation,
+    /// The SDK `text_tools` example: commands on the selection and the whole document.
+    TextTools,
     /// The SDK `data_browser` example: a million-row panel with detail and form.
     Panel,
 }
@@ -58,6 +60,12 @@ kind = "status"
                 "examples/todo_lint",
                 include_str!(
                     "../../../../../crates/creso-extension-api/examples/todo_lint/extension.toml"
+                ),
+            ),
+            Self::TextTools => (
+                "examples/text_tools",
+                include_str!(
+                    "../../../../../crates/creso-extension-api/examples/text_tools/extension.toml"
                 ),
             ),
             Self::Panel => (

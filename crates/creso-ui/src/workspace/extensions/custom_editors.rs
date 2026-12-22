@@ -1,5 +1,6 @@
 //! Which installed extensions offer custom editors (`ui.editors`).
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use creso_extensions::addons::AddonRuntime;
@@ -21,10 +22,15 @@ pub(in crate::workspace) fn needs_update(ws: &CresoWorkspace, id: &str) -> bool 
 }
 
 /// Replaces the offered editors after the add-on inventory changed. Starts no process, and
-/// does nothing while no extension offers editors.
-pub(in crate::workspace) fn rebuild(ws: &mut CresoWorkspace, cx: &mut App) {
+/// does nothing while no extension offers editors. `stopped` names the extensions whose sessions
+/// ended with the change.
+pub(in crate::workspace) fn rebuild(
+    ws: &mut CresoWorkspace,
+    stopped: &HashSet<String>,
+    cx: &mut App,
+) {
     let tabs = &ws.extensions.custom_editors;
-    let registry = tabs.registry();
+    let registry = &ws.extensions.sessions;
     let window = ws.window_id.as_u64();
     let providers: Vec<OfferedEditors> = ws
         .extensions
@@ -36,14 +42,13 @@ pub(in crate::workspace) fn rebuild(ws: &mut CresoWorkspace, cx: &mut App) {
             Some(AddonRuntime::Extension(runtime)) if !runtime.editors().is_empty() => {
                 Some(OfferedEditors {
                     name: addon.manifest.name.clone(),
-                    version: addon.manifest.version.to_string(),
                     editors: Arc::new(
                         ExtensionEditors::new(
                             window,
                             &addon.manifest.id,
                             runtime.session_program(),
                             runtime.editors(),
-                            Arc::clone(&registry),
+                            Arc::clone(registry),
                         )
                         .with_recovery(ws.config.extension_editor_recovery),
                     ),
@@ -55,5 +60,7 @@ pub(in crate::workspace) fn rebuild(ws: &mut CresoWorkspace, cx: &mut App) {
     if providers.is_empty() && !tabs.any() {
         return;
     }
-    ws.extensions.custom_editors.set_providers(providers, cx);
+    ws.extensions
+        .custom_editors
+        .set_providers(providers, stopped, cx);
 }

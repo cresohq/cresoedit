@@ -33,14 +33,12 @@ fn manifest() -> String {
     EXAMPLE.replace("macos-aarch64", &host_platform())
 }
 
-const fn request(command: &str) -> CommandRequest<'_> {
+fn request(command: &str) -> CommandRequest<'_> {
     CommandRequest {
         command,
         language: Some("rs"),
         selection: Some("hidden"),
-        target: None,
-        item: None,
-        file: None,
+        ..CommandRequest::default()
     }
 }
 
@@ -49,7 +47,7 @@ fn native_contributions_require_identity_platform_and_code() -> Result<(), Addon
     let text = manifest();
     assert_eq!(
         parse_manifest(&text)?.maximum_access(),
-        EditorAccess::EditSelection
+        EditorAccess::EditDocument
     );
     for invalid in [
         text.replace(&host_platform(), "missing"),
@@ -277,10 +275,10 @@ fn commands_and_answers_may_show_valid_dialogs() -> Result<(), Box<dyn Error>> {
         CommandOutcome::Dialog(_)
     ));
     assert!(matches!(
-        shows.answer("about", answer())?,
+        shows.answer(&request("about"), answer())?,
         CommandOutcome::Dialog(_)
     ));
-    assert!(shows.answer("undeclared", answer()).is_err());
+    assert!(shows.answer(&request("undeclared"), answer()).is_err());
     let invalid = plugin(empty)?;
     assert!(matches!(
         invalid.run(&request("about")),
@@ -288,8 +286,13 @@ fn commands_and_answers_may_show_valid_dialogs() -> Result<(), Box<dyn Error>> {
     ));
     let edits = plugin(r#"{"type":"replace_selection","text":"x"}"#)?;
     assert!(matches!(
-        edits.answer("uppercase", answer()),
+        edits.answer(&request("about"), answer()),
         Err(ExtensionError::InvalidResponse)
+    ));
+    // An answer may do what its command may do.
+    assert!(matches!(
+        edits.answer(&request("uppercase"), answer())?,
+        CommandOutcome::Editor(CommandEffect::ReplaceSelection { .. })
     ));
     Ok(())
 }

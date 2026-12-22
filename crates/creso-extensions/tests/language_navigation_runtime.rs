@@ -17,7 +17,7 @@ use creso_core::Rope;
 use creso_extension_api::language::{DecorationItems, TextScope};
 use creso_extensions::ExtensionError;
 use creso_extensions::language_tools::{
-    DocumentInfo, LanguageToolContribution, LanguageTools, Navigation, PositionRequest,
+    Asked, DocumentInfo, LanguageToolContribution, LanguageTools, Navigation, PositionRequest,
     group_by_file,
 };
 use creso_extensions::session::{SessionProgram, SessionRegistry};
@@ -30,7 +30,7 @@ fn tools(
 ) -> Result<LanguageTools, Box<dyn Error>> {
     extraction::isolate()?;
     let bytes = std::fs::read(env!("CARGO_BIN_EXE_creso-fake-language-extension"))?;
-    Ok(LanguageTools::new(
+    let tools = LanguageTools::new(
         5,
         "test.nav",
         SessionProgram::from_binary(bytes),
@@ -48,14 +48,16 @@ fn tools(
             decorations: true,
         }],
         Arc::clone(registry),
-    )?
-    .with_decorations(true))
+    )?;
+    tools.set_decorations(true);
+    Ok(tools)
 }
 
 fn info(path: &str) -> DocumentInfo {
     DocumentInfo {
         path: path.into(),
         language: "plain".into(),
+        project: None,
     }
 }
 
@@ -77,7 +79,8 @@ fn definitions_and_references_come_with_their_origin() -> TestResult {
     assert!(tools.offers_rename(1));
 
     let definition = tools
-        .locate(Navigation::Definition, &at(12), &text, || true)?
+        .ask_locations(Navigation::Definition, &at(12), &text)
+        .and_then(Asked::wait)?
         .ok_or("a definition")?;
     assert_eq!(definition.origin, Some(11..16));
     assert_eq!(definition.items.len(), 1);
@@ -87,7 +90,8 @@ fn definitions_and_references_come_with_their_origin() -> TestResult {
     );
 
     let references = tools
-        .locate(Navigation::References, &at(0), &text, || true)?
+        .ask_locations(Navigation::References, &at(0), &text)
+        .and_then(Asked::wait)?
         .ok_or("references")?;
     let groups = group_by_file(references.items);
     assert_eq!(
@@ -107,18 +111,23 @@ fn definitions_give_up_after_their_budget_and_empty_answers_are_none() -> TestRe
     let text = Rope::from("slow none");
     tools.open(1, "words", &info("/a.txt"), 1, &text, None)?;
     assert_eq!(
-        tools.locate(Navigation::Definition, &at(6), &text, || true)?,
+        tools
+            .ask_locations(Navigation::Definition, &at(6), &text)
+            .and_then(Asked::wait)?,
         None
     );
     let started = Instant::now();
-    let slow = tools.locate(Navigation::Definition, &at(1), &text, || true);
+    let slow = tools
+        .ask_locations(Navigation::Definition, &at(1), &text)
+        .and_then(Asked::wait);
     assert!(matches!(slow, Err(ExtensionError::Timeout)), "{slow:?}");
     assert!(started.elapsed() < Duration::from_millis(2_500));
     // A cancelled request stops waiting at once.
     let started = Instant::now();
     assert!(
         tools
-            .locate(Navigation::References, &at(1), &text, || false)
+            .ask_locations(Navigation::References, &at(1), &text)
+            .and_then(|asked| asked.wait_while(|| false))
             .is_err()
     );
     assert!(started.elapsed() < Duration::from_millis(1_000));
@@ -131,18 +140,26 @@ fn renames_carry_the_document_revision_and_extension_errors() -> TestResult {
     let tools = tools(&registry, true)?;
     let text = Rope::from("old x old");
     tools.open(1, "words", &info("/a.txt"), 1, &text, None)?;
-    let edit = tools.rename(&at(0), "new")?.ok_or("an edit")?;
+    let edit = tools
+        .ask_rename(&at(0), "new")
+        .and_then(Asked::wait)?
+        .ok_or("an edit")?;
     let first = edit.files.first().ok_or("the open file")?;
     assert_eq!(first.path, "/a.txt");
     assert_eq!(first.revision, Some(1));
     assert_eq!(first.edits.len(), 2);
     assert_eq!(edit.files.get(1).map(|file| file.revision), Some(None));
-    let failed = tools.rename(&at(0), "bad");
+    let failed = tools.ask_rename(&at(0), "bad").and_then(Asked::wait);
     assert!(
         matches!(&failed, Err(error) if error.to_string().contains("cannot rename here")),
         "{failed:?}"
     );
-    assert!(tools.rename(&at(0), "two\nlines").is_err());
+    assert!(
+        tools
+            .ask_rename(&at(0), "two\nlines")
+            .and_then(Asked::wait)
+            .is_err()
+    );
     Ok(())
 }
 
@@ -155,10 +172,11 @@ fn tools_without_navigation_are_not_asked() -> TestResult {
     assert!(!tools.offers(1, Navigation::References));
     assert!(
         tools
-            .locate(Navigation::Definition, &at(0), &text, || true)
+            .ask_locations(Navigation::Definition, &at(0), &text)
+            .and_then(Asked::wait)
             .is_err()
     );
-    assert!(tools.rename(&at(0), "x").is_err());
+    assert!(tools.ask_rename(&at(0), "x").and_then(Asked::wait).is_err());
     Ok(())
 }
 

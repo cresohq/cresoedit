@@ -8,6 +8,9 @@
 
 use std::time::{Duration, Instant};
 
+use creso_extension_api::extension::EVENT_CAPABILITY;
+use creso_extension_api::session::{MAX_LINE, MAX_NOTIFY, MAX_NOTIFY_RATE};
+
 /// Most refresh requests per second and extension, over all of its views. Each view is limited
 /// further to one render per 500 ms by [`crate::views::RefreshGate`].
 pub const MAX_REFRESHES_PER_SECOND: u32 = 20;
@@ -16,6 +19,16 @@ pub const MAX_EFFECTS_PER_SECOND: u32 = 50;
 /// Largest reply (the encoded line) that is delivered. A larger one fails its request with an
 /// error; above [`creso_extension_api::session::MAX_LINE`] the session stops.
 pub const MAX_REPLY: usize = 2 * 1024 * 1024;
+
+/// Largest answer to `method` in bytes. A command may return a whole document, which JSON makes
+/// longer, so it gets the full line.
+pub(super) fn reply_limit(method: &str) -> usize {
+    if method == EVENT_CAPABILITY {
+        MAX_LINE
+    } else {
+        MAX_REPLY
+    }
+}
 /// Time above a rate after which the session stops instead of dropping messages.
 pub const FLOOD_LIMIT: Duration = Duration::from_secs(10);
 /// Shortest time between two log entries of the same kind.
@@ -25,6 +38,8 @@ pub const LOG_INTERVAL: Duration = Duration::from_secs(60);
 pub(super) const REFRESH_FLOOD: &str = "refresh flood";
 /// Session end reason for a flood of dialogs and progress updates.
 pub(super) const EFFECT_FLOOD: &str = "effect flood";
+/// Session end reason for a flood of notifications.
+pub(super) const NOTIFY_FLOOD: &str = "notification flood";
 /// Session end reason for a reply above the protocol maximum.
 pub(super) const REPLY_TOO_LARGE: &str = "message too large";
 /// Session end reason for a full outgoing queue.
@@ -35,6 +50,7 @@ pub(super) fn notice(reason: &str) -> Option<&'static str> {
     match reason {
         REFRESH_FLOOD => Some("it kept requesting refreshes faster than allowed"),
         EFFECT_FLOOD => Some("it kept showing dialogs or progress faster than allowed"),
+        NOTIFY_FLOOD => Some("it kept reporting results faster than allowed"),
         REPLY_TOO_LARGE => Some("it sent a reply above the size limit"),
         QUEUE_OVERFLOW => Some("it stopped reading messages from the editor"),
         _ => None,
@@ -135,6 +151,8 @@ pub(super) struct Limits {
     refresh_log: Throttle,
     effects: Rate,
     effects_log: Throttle,
+    notifications: Rate,
+    notifications_log: Throttle,
     replies_log: Throttle,
 }
 
@@ -145,6 +163,8 @@ impl Default for Limits {
             refresh_log: Throttle::default(),
             effects: Rate::new(MAX_EFFECTS_PER_SECOND),
             effects_log: Throttle::default(),
+            notifications: Rate::new(MAX_NOTIFY_RATE),
+            notifications_log: Throttle::default(),
             replies_log: Throttle::default(),
         }
     }
@@ -179,11 +199,29 @@ impl Limits {
         (verdict, text)
     }
 
-    /// Log text for a reply above [`MAX_REPLY`], once per [`LOG_INTERVAL`].
+    /// Decides about a notification of `size` bytes on the wire.
+    pub(super) fn notification(&mut self, size: usize, now: Instant) -> (Verdict, Option<String>) {
+        let verdict = match self.notifications.admit(now) {
+            Verdict::Allow if size > MAX_NOTIFY => Verdict::Drop,
+            verdict => verdict,
+        };
+        let text = (verdict == Verdict::Drop)
+            .then(|| self.notifications_log.dropped(now))
+            .flatten()
+            .map(|count| {
+                format!(
+                    "Dropped {count} notification(s): more than {MAX_NOTIFY_RATE} per second or above {} KiB",
+                    MAX_NOTIFY / 1024
+                )
+            });
+        (verdict, text)
+    }
+
+    /// Log text for a reply above its limit, once per [`LOG_INTERVAL`].
     pub(super) fn oversized_reply(&mut self, now: Instant) -> Option<String> {
         self.replies_log
             .dropped(now)
-            .map(|count| format!("Refused {count} reply(ies) above {} KiB", MAX_REPLY / 1024))
+            .map(|count| format!("Refused {count} reply(ies) above the size limit"))
     }
 }
 
