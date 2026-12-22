@@ -140,10 +140,7 @@ impl ChatPersistenceTracker {
 ///
 /// The chats of an SSH project are stored on this computer, so they are there whether or not its
 /// host is connected.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "runs on the background executor"
-)]
+#[expect(clippy::disallowed_methods, reason = "runs on the background executor")]
 pub(super) fn workspace_dir_exists(cwd: &Path) -> bool {
     creso_ssh::is_remote(cwd) || cwd.is_dir()
 }

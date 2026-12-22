@@ -11,6 +11,7 @@ mod finish_run;
 mod fleet_view;
 mod follow;
 mod indicator;
+mod kept_work;
 mod label_choices;
 mod label_picker;
 mod limit_reset;

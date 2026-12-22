@@ -13,6 +13,7 @@ use creso_git::GitRepo;
 use creso_github::GhCli;
 use creso_pilot::{WORKING_LABEL, holds_work, plan_issue_restore};
 
+use super::kept_work::is_uncommitted;
 use super::ops::{REMOTE, git_lock, remove_worktree_dir};
 
 /// Inputs of [`prepare_issue`].
@@ -128,12 +129,7 @@ fn leftover(repo: &GitRepo, input: &Checkout) -> Leftover {
         let (Ok(status), Ok(ahead)) = (repo.status(), repo.commits_ahead_of(&upstream)) else {
             return Leftover::Work;
         };
-        let uncommitted = !(status.staged.is_empty()
-            && status.unstaged.is_empty()
-            && status.untracked.is_empty()
-            && status.conflicted.is_empty());
-        // A detached HEAD (for example a rebase the agent was stopped in) is always kept.
-        if status.detached || holds_work(uncommitted, ahead) {
+        if holds_work(is_uncommitted(&status), ahead) {
             return Leftover::Work;
         }
     }
@@ -204,4 +200,4 @@ fn make_room(repo: &GitRepo, input: &Checkout) -> Result<(), String> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

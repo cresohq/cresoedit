@@ -28,7 +28,7 @@ Nothing runs while the Pilot is not playing: no polling, no timers.
 2. **Prepare:** the issue gets `agent:working`, and the Pilot creates a worktree on a new branch `pilot/<number>-<title>` outside your project folder. Work an earlier run left behind is continued, never overwritten.
 3. **Work:** the first available provider runs in full-auto mode. The workflow prompt tells it to follow the project's rules (`AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING`, `README`), implement the issue with tests, run the checks, review its own diff, commit, and push.
 4. **Finish:** **Open a PR** (default) keeps the agent's pull request, or opens one if the agent pushed without one. **Merge into the base branch** merges once the checks pass, comments on the issue, and closes it; a merge conflict gets the agent one more turn to resolve it.
-5. **Clean up:** the worktree and local branch are removed, the result is recorded, and any remaining manual checks are added to the list.
+5. **Clean up:** the result is recorded, any remaining manual checks are added to the list, and the worktree and local branch are removed. When an issue ends blocked or failed, uncommitted changes and commits stay, and the next run of the issue continues on them.
 
 If the agent has a product question, it asks on the issue, sets `agent:blocked`, and the Pilot moves on. An issue that could not be finished gets `agent:failed` with a comment; put the pickup label back to retry it.
 

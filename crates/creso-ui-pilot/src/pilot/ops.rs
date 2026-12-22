@@ -11,7 +11,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use creso_agents::ProviderId;
 use creso_git::{GitErrorCode, GitRepo};
-use creso_github::{GhCli, IssueSummary, RepoInfo};
+use creso_github::{GhCli, IssueSummary, RepoInfo, detect_gh};
 use creso_pilot::{
     BLOCKED_LABEL, FAILED_LABEL, FinishFacts, FinishMode, FinishPlan, IssueResult,
     MergedRemoteBranch, Platform, QueueEntry, QueueLoadFailure, ResultKind, WORKING_LABEL,
@@ -19,9 +19,13 @@ use creso_pilot::{
     plan_finish, remote_branch_already_gone,
 };
 
+use super::kept_work::clean_up_unfinished;
 use super::project::now_secs;
 
 pub(super) const REMOTE: &str = "origin";
+
+/// Why a run could not deliver its work without `gh`.
+const GH_NOT_READY: &str = "The GitHub CLI (gh) is not signed in or could not be reached. The agent's work is kept: Retry continues it.";
 
 static GIT_LOCK: Mutex<()> = Mutex::new(());
 
@@ -92,7 +96,8 @@ fn base_fetch_error(base: &str, err: &str) -> String {
 /// Inputs of [`finish_issue`].
 pub(super) struct Finish {
     pub(super) project: PathBuf,
-    pub(super) gh: GhCli,
+    /// `None` when `gh` was not ready at the last check: [`finish_issue`] looks again.
+    pub(super) gh: Option<GhCli>,
     pub(super) issue: IssueSummary,
     pub(super) base: String,
     pub(super) branch: String,
@@ -107,7 +112,7 @@ pub(super) struct Finish {
 
 /// Result of [`finish_issue`].
 pub(super) enum FinishOutcome {
-    /// The issue ended (done, blocked, or failed) and its worktree was removed.
+    /// The issue ended (done, blocked, or failed).
     Done(Finished),
     /// Merging into the base branch conflicted: nothing was recorded, labeled, or removed.
     MergeConflict,
@@ -121,21 +126,33 @@ pub(super) struct Finished {
 }
 
 /// Checks the agent's work, opens the PR or merges, labels the issue, and removes the worktree.
-/// A merge conflict changes nothing, so the agent can resolve it in the same worktree.
+/// Work that was not delivered stays (see [`clean_up_unfinished`]). A merge conflict changes
+/// nothing, so the agent can resolve it in the same worktree.
 pub(super) fn finish_issue(input: &Finish) -> FinishOutcome {
+    let Some(gh) = input.gh.clone().or_else(|| signed_in_gh(&input.project)) else {
+        clean_up_unfinished(&input.project, &input.worktree, &input.branch, &input.base);
+        return FinishOutcome::Done(Finished {
+            result: result(
+                input,
+                ResultKind::Failed,
+                input.issue.url.clone(),
+                GH_NOT_READY.to_owned(),
+            ),
+            manual_test: None,
+        });
+    };
+    let gh = &gh;
     let report = parse_agent_report(&input.final_text);
     let number = input.issue.number;
     let worktree = GitRepo::discover(&input.worktree).ok();
     let upstream = format!("{REMOTE}/{}", input.base);
     let facts = FinishFacts {
         report: report.clone(),
-        blocked_label: input
-            .gh
+        blocked_label: gh
             .issue(number)
             .is_ok_and(|issue| issue.has_label(BLOCKED_LABEL)),
         finish: input.mode,
-        pr: input
-            .gh
+        pr: gh
             .prs_for_branch(&input.branch)
             .ok()
             .and_then(|prs| prs.into_iter().next())
@@ -149,9 +166,7 @@ pub(super) fn finish_issue(input: &Finish) -> FinishOutcome {
     let merging = plan == FinishPlan::MergeIntoBase;
     let outcome = match plan {
         FinishPlan::Blocked => {
-            let _ = input
-                .gh
-                .edit_issue_labels(number, &[BLOCKED_LABEL], &[WORKING_LABEL]);
+            let _ = gh.edit_issue_labels(number, &[BLOCKED_LABEL], &[WORKING_LABEL]);
             Ok((
                 ResultKind::Blocked,
                 input.issue.url.clone(),
@@ -159,7 +174,7 @@ pub(super) fn finish_issue(input: &Finish) -> FinishOutcome {
             ))
         }
         FinishPlan::PrExists { url, merged } => {
-            let _ = input.gh.edit_issue_labels(number, &[], &[WORKING_LABEL]);
+            let _ = gh.edit_issue_labels(number, &[], &[WORKING_LABEL]);
             let kind = if merged {
                 ResultKind::Merged
             } else {
@@ -168,9 +183,9 @@ pub(super) fn finish_issue(input: &Finish) -> FinishOutcome {
             Ok((kind, url, String::new()))
         }
         FinishPlan::PushAndOpenPr => {
-            open_pr(input, worktree.as_ref(), report.manual_test.as_deref())
+            open_pr(input, gh, worktree.as_ref(), report.manual_test.as_deref())
         }
-        FinishPlan::MergeIntoBase => match merge_into_base(input, worktree.as_ref()) {
+        FinishPlan::MergeIntoBase => match merge_into_base(input, gh, worktree.as_ref()) {
             Merge::Conflict => return FinishOutcome::MergeConflict,
             Merge::Done(outcome) => outcome,
         },
@@ -178,12 +193,14 @@ pub(super) fn finish_issue(input: &Finish) -> FinishOutcome {
     };
     let done = outcome.is_ok();
     let (kind, url, mut detail) = outcome.unwrap_or_else(|reason| {
-        mark_failed(&input.gh, number, &reason);
+        mark_failed(gh, number, &reason);
         (ResultKind::Failed, input.issue.url.clone(), reason)
     });
-    // A failed run keeps its local branch: a retry continues from its commits.
-    let branch = if done { input.branch.as_str() } else { "" };
-    cleanup(&input.project, &input.worktree, branch);
+    if done && kind != ResultKind::Blocked {
+        clean_up_delivered(&input.project, &input.worktree, &input.branch);
+    } else {
+        clean_up_unfinished(&input.project, &input.worktree, &input.branch, &input.base);
+    }
     if deletes_remote_branch(input.mode, merging && done, input.merged_remote_branch)
         && let Err(err) = delete_remote_issue_branch(&input.project, &input.branch)
     {
@@ -192,16 +209,7 @@ pub(super) fn finish_issue(input: &Finish) -> FinishOutcome {
         detail = format!("{detail} {err}");
     }
     FinishOutcome::Done(Finished {
-        result: IssueResult {
-            issue: number,
-            title: input.issue.title.clone(),
-            kind,
-            url: Some(url).filter(|url| !url.is_empty()),
-            detail,
-            provider: input.provider,
-            finished_at: now_secs(),
-            chat_id: input.chat_id.clone(),
-        },
+        result: result(input, kind, url, detail),
         manual_test: if done && kind != ResultKind::Blocked {
             report.manual_test
         } else {
@@ -210,9 +218,34 @@ pub(super) fn finish_issue(input: &Finish) -> FinishOutcome {
     })
 }
 
+fn result(input: &Finish, kind: ResultKind, url: String, detail: String) -> IssueResult {
+    IssueResult {
+        issue: input.issue.number,
+        title: input.issue.title.clone(),
+        kind,
+        url: Some(url).filter(|url| !url.is_empty()),
+        detail,
+        provider: input.provider,
+        finished_at: now_secs(),
+        chat_id: input.chat_id.clone(),
+    }
+}
+
+/// The GitHub CLI when it is signed in now. A check that ran while the network was down says it
+/// is not, so the end of a run never relies on the last one.
+fn signed_in_gh(project: &Path) -> Option<GhCli> {
+    let binary = detect_gh().ready_binary()?.to_path_buf();
+    Some(GhCli::new(binary, Some(project.to_path_buf())))
+}
+
 type Outcome = Result<(ResultKind, String, String), String>;
 
-fn open_pr(input: &Finish, worktree: Option<&GitRepo>, manual_test: Option<&str>) -> Outcome {
+fn open_pr(
+    input: &Finish,
+    gh: &GhCli,
+    worktree: Option<&GitRepo>,
+    manual_test: Option<&str>,
+) -> Outcome {
     let repo = worktree.ok_or_else(|| String::from("The worktree is gone."))?;
     repo.push_head_to(REMOTE, &input.branch)
         .map_err(|err| format!("Could not push {}: {err}", input.branch))?;
@@ -222,13 +255,10 @@ fn open_pr(input: &Finish, worktree: Option<&GitRepo>, manual_test: Option<&str>
         input.issue.number,
         manual_test.unwrap_or_default()
     );
-    let url = input
-        .gh
+    let url = gh
         .pr_create(&input.branch, &input.base, &input.issue.title, &body)
         .map_err(|err| format!("Could not open the PR: {err}"))?;
-    let _ = input
-        .gh
-        .edit_issue_labels(input.issue.number, &[], &[WORKING_LABEL]);
+    let _ = gh.edit_issue_labels(input.issue.number, &[], &[WORKING_LABEL]);
     Ok((ResultKind::PrOpen, url, String::new()))
 }
 
@@ -239,7 +269,7 @@ enum Merge {
     Conflict,
 }
 
-fn merge_into_base(input: &Finish, worktree: Option<&GitRepo>) -> Merge {
+fn merge_into_base(input: &Finish, gh: &GhCli, worktree: Option<&GitRepo>) -> Merge {
     let Some(repo) = worktree else {
         return Merge::Done(Err(String::from("The worktree is gone.")));
     };
@@ -248,7 +278,7 @@ fn merge_into_base(input: &Finish, worktree: Option<&GitRepo>) -> Merge {
         merge_and_push(repo, input)
     };
     match pushed {
-        Ok(()) => Merge::Done(Ok(merged(input))),
+        Ok(()) => Merge::Done(Ok(merged(input, gh))),
         Err(MergeError::Conflict) => Merge::Conflict,
         Err(MergeError::Other(reason)) => Merge::Done(Err(reason)),
     }
@@ -278,14 +308,14 @@ fn merge_and_push(repo: &GitRepo, input: &Finish) -> Result<(), MergeError> {
 }
 
 /// Closes the merged issue and describes the result.
-fn merged(input: &Finish) -> (ResultKind, String, String) {
+fn merged(input: &Finish, gh: &GhCli) -> (ResultKind, String, String) {
     let number = input.issue.number;
-    let _ = input.gh.issue_comment(
+    let _ = gh.issue_comment(
         number,
         &format!("Merged into `{}` by Creso Pilot.", input.base),
     );
-    let _ = input.gh.close_issue(number);
-    let _ = input.gh.edit_issue_labels(number, &[], &[WORKING_LABEL]);
+    let _ = gh.close_issue(number);
+    let _ = gh.edit_issue_labels(number, &[], &[WORKING_LABEL]);
     (
         ResultKind::Merged,
         input.issue.url.clone(),
@@ -305,7 +335,12 @@ pub(super) fn requeue_failed(gh: &GhCli, number: u64, pickup: &str) -> Result<()
             platform.label()
         ));
     }
-    gh.edit_issue_labels(number, &[pickup], &[FAILED_LABEL])
+    // A run that ended while `gh` was not ready still has the working label.
+    let ended: Vec<&str> = [FAILED_LABEL, WORKING_LABEL]
+        .into_iter()
+        .filter(|label| issue.has_label(label))
+        .collect();
+    gh.edit_issue_labels(number, &[pickup], &ended)
         .map_err(|err| format!("Could not queue #{number} again: {err}"))
 }
 
@@ -318,33 +353,19 @@ pub(super) fn mark_failed(gh: &GhCli, number: u64, reason: &str) {
     );
 }
 
-/// Gives the issue back to the queue (Stop / Pause while waiting) and removes the given worktree
-/// and branch; `None` keeps them for the next run to continue.
-pub(super) fn abort_issue(
-    gh: Option<&GhCli>,
-    project: &Path,
-    number: u64,
-    pickup: &str,
-    remove: Option<(&Path, &str)>,
-) {
-    if let Some(gh) = gh {
-        let _ = gh.edit_issue_labels(number, &[pickup], &[WORKING_LABEL]);
-    }
-    if let Some((worktree, branch)) = remove {
-        cleanup(project, worktree, branch);
-    }
+/// Gives the issue back to the queue (Stop / Pause while waiting).
+pub(super) fn requeue_stopped(gh: &GhCli, number: u64, pickup: &str) {
+    let _ = gh.edit_issue_labels(number, &[pickup], &[WORKING_LABEL]);
 }
 
-/// Removes the worktree and the local issue branch (it was pushed if it mattered).
-pub(super) fn cleanup(project: &Path, worktree: &Path, branch: &str) {
+/// Removes the worktree and the local issue branch of a run whose work is on the remote.
+fn clean_up_delivered(project: &Path, worktree: &Path, branch: &str) {
     let Ok(repo) = GitRepo::discover(project) else {
         return;
     };
     let _git = git_lock();
     remove_worktree_dir(&repo, worktree);
-    if !branch.is_empty() {
-        let _ = repo.delete_branch(branch, true);
-    }
+    let _ = repo.delete_branch(branch, true);
 }
 
 /// Deletes the merged issue branch on the remote. A branch that is not on the remote (never
