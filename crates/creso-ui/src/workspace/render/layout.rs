@@ -23,7 +23,11 @@ impl CresoWorkspace {
         crate::window_chrome::has_traffic_lights() && !is_fullscreen && !left_panel_visible
     }
 
-    fn render_center_column(&self, cx: &Context<'_, Self>) -> impl IntoElement {
+    fn render_center_column(
+        &self,
+        reserve_traffic_lights: bool,
+        cx: &Context<'_, Self>,
+    ) -> impl IntoElement {
         let mut center_column = div()
             .id("center-editor-terminal-col")
             .flex()
@@ -61,8 +65,12 @@ impl CresoWorkspace {
                 ),
             );
         } else if let Some(diff_view) = &self.git.active_diff {
-            center_column =
-                center_column.child(Self::render_diff_pane(diff_view, &self.git.diff_header, cx));
+            center_column = center_column.child(Self::render_diff_pane(
+                diff_view,
+                &self.git.diff_header,
+                reserve_traffic_lights,
+                cx,
+            ));
         } else {
             center_column = center_column.child(
                 div()
@@ -108,7 +116,7 @@ impl CresoWorkspace {
             None
         };
         self.mount_agent_panel(agent_layout, cx);
-        let center_column = self.render_center_column(cx);
+        let center_column = self.render_center_column(reserve_editor_traffic_lights, cx);
 
         let mut main_row = Self::render_workspace_row();
         let theme = cx.theme();
