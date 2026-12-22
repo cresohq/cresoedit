@@ -8,6 +8,8 @@
 #
 # Removes / caps:
 #   - target/debug/incremental when over CRESO_INCREMENTAL_MAX_GB (default 3)
+#   - builds of our own crates in target/debug/build older than CRESO_UNIT_MAX_AGE_HOURS
+#     (default 48); Cargo never removes them (prune-build-units.py)
 #   - target/doc
 #   - ~/Library/Caches/Sparkle_generate_appcast (stale app bundles)
 #   - target/release (+ release-tools) with --release, or when older than
@@ -21,6 +23,7 @@ target_dir="${CARGO_TARGET_DIR:-"$root_dir/target"}"
 sparkle_cache="${HOME}/Library/Caches/Sparkle_generate_appcast"
 
 incremental_max_gb="${CRESO_INCREMENTAL_MAX_GB:-3}"
+unit_max_age_hours="${CRESO_UNIT_MAX_AGE_HOURS:-48}"
 release_max_age_hours="${CRESO_RELEASE_MAX_AGE_HOURS:-36}"
 
 dry_run=0
@@ -40,6 +43,7 @@ Usage: prune-build-artifacts.sh [options]
 
 Env:
   CRESO_INCREMENTAL_MAX_GB     Cap for debug/incremental (default: 3)
+  CRESO_UNIT_MAX_AGE_HOURS     Remove builds of our own crates after this age (default: 48)
   CRESO_RELEASE_MAX_AGE_HOURS  Auto-prune release after this age (default: 36)
   CARGO_TARGET_DIR             Override target directory
 EOF
@@ -159,6 +163,16 @@ prune_tree() {
         else
             log "Keep ${name}debug/incremental ($(human_size "$incremental"); under ${incremental_max_gb}GiB cap)"
         fi
+    fi
+
+    local unit_args=(--max-age-hours "$unit_max_age_hours") units
+    if [ "$dry_run" -eq 1 ]; then
+        unit_args+=(--dry-run)
+    fi
+    units="$(python3 -I "$root_dir/scripts/prune-build-units.py" "${unit_args[@]}" "$tree")"
+    if [ "$units" -gt 0 ]; then
+        log "Outdated builds in ${name}debug/build older than ${unit_max_age_hours}h: ${units}"
+        actions=$((actions + 1))
     fi
 
     if remove_path "$tree/doc" "${name}doc"; then

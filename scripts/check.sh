@@ -161,6 +161,9 @@ lint_sources() {
     echo "==> Testing the release follow-up script"
     python3 -I scripts/test-release-followups.py
 
+    echo "==> Testing the build cache cleanup"
+    python3 -I scripts/test-prune-build-units.py
+
     echo "==> Testing the try-build script"
     python3 -I scripts/test-try-build.py
 

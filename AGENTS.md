@@ -157,7 +157,7 @@ A full debug or release `target/` is multi‑GB. Duplicate target trees (extra `
 - Never touch `dist/` (§6.1); bundle into `target/agent-bundle/` instead.
 - Only create a temporary build directory when isolation is truly required. Delete every directory **you** created after the run (**including on failure**), but only after confirming no other `cargo`/`rustc` process is using it (e.g. no matching `CARGO_TARGET_DIR` / cwd locks).
 - After finishing, remove obsolete test packages and reproducible Cargo intermediates you produced; never leave abandoned worktrees or extra target trees behind.
-- **Auto-prune:** `./scripts/prune-build-artifacts.sh` caps `target/debug/incremental` (default 3 GiB), drops `target/doc` (both also in every `target/pilot-*` slot folder), clears Sparkle appcast caches, and removes stale `target/release` (default after 36 h, or immediately with `--release`). `./scripts/check.sh` runs it at the end; a Cursor `stop` hook also runs it. If disk is tight mid-session, run it yourself (add `--release` after a release build).
+- **Auto-prune:** `./scripts/prune-build-artifacts.sh` caps `target/debug/incremental` (default 3 GiB), removes builds of our own crates in `target/debug/build` older than 48 h (Cargo never does), drops `target/doc` (all also in every `target/pilot-*` slot folder), clears Sparkle appcast caches, and removes stale `target/release` (default after 36 h, or immediately with `--release`). `./scripts/check.sh` runs it at the end; a Cursor `stop` hook also runs it. If disk is tight mid-session, run it yourself (add `--release` after a release build).
 
 ### 6.3 Release checklist
 
