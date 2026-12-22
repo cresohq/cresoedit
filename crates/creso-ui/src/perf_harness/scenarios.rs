@@ -45,6 +45,7 @@ mod extensions;
 #[cfg(not(target_os = "linux"))]
 mod file_mentions;
 mod focus;
+mod git_after_saves;
 #[cfg(not(target_os = "linux"))]
 mod hex_editor;
 mod language_tools;

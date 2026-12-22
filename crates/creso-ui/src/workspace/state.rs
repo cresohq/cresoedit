@@ -59,6 +59,7 @@ pub(crate) struct GitWorkspaceState {
     pub(crate) submodules: Vec<crate::git_panel::submodules::SubmoduleGitState>,
     pub(crate) worktree: git_worktree::GitWorktreeState,
     pub(crate) queue: git_queue::GitOpQueue<git_ops::GitQueuedJob>,
+    pub(crate) file_changes: git_ops::FileChangeRefresh,
     /// Commits submitted per repository that are still queued or running.
     pub(crate) pending_commits: git_pending_commit::PendingCommits,
     pub(crate) operation_status: Option<GitOperationStatus>,
@@ -100,6 +101,7 @@ impl GitWorkspaceState {
             submodules: Vec::new(),
             worktree: git_worktree::GitWorktreeState::default(),
             queue: git_queue::GitOpQueue::default(),
+            file_changes: git_ops::FileChangeRefresh::default(),
             pending_commits: git_pending_commit::PendingCommits::default(),
             operation_status: None,
             remote_cancel: None,

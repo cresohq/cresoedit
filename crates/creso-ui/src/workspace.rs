@@ -37,7 +37,7 @@ pub(crate) mod formatting;
 mod git_commit_history;
 mod git_diff;
 mod git_image_diff;
-mod git_ops;
+pub(crate) mod git_ops;
 pub(crate) mod git_pending_commit;
 pub(crate) mod git_profiles;
 mod git_queue;

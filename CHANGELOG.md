@@ -30,6 +30,7 @@ announcement start with these bullets.
 - A commit message typed while the previous commit was still running, for example during a slow hook, stays in the commit box. Before, it was cleared when that commit finished.
 - On macOS, the title of an open Git diff no longer hides under the window buttons when the sidebar is on the right.
 - Quick Open finds the actions that have no default shortcut and were missing after `>`: Toggle Autosave, Focus Other Split Pane, and Switch Sidebar Side.
+
 ### Performance
 
 - On macOS, project search, Replace All, the TODO list, and the symbol index read files with fewer threads, because macOS slows down when many threads open files at once. Searching a project with 30,000 files takes about a quarter of the time (626 → 170 ms) and building its symbol index about a third (355 → 113 ms), with far less CPU load.
@@ -39,6 +40,7 @@ announcement start with these bullets.
 - Saving a file no longer scans the whole project again for Quick Open.
 - Running Git costs less CPU on macOS and Linux: starting a process no longer copies CresoEdit's memory layout first.
 - A Git refresh starts one or two processes instead of ten while no branch, commit, or stash changed.
+- With Autosave on, typing uses far less CPU: Git refreshes for saved files run at most twice a second. In a project with 30,000 files, CresoEdit and Git together use less than a third of the CPU time per keystroke.
 
 ## 4.0.0
 
@@ -836,7 +838,6 @@ I've been living on Linux to catch and fix issues for you. Feedback welcome on G
 
 ### Performance
 
-
 - Clicking no longer redraws the whole window. A press and release on a button, a chat tab, or an empty spot in the Agent Dock now only redraws what shows the click (the pressed button and whatever the click changes), so clicks stay light in large windows with the editor, Explorer, and agent chat open side by side.
 
 ### Remote Companion
@@ -1046,7 +1047,6 @@ I've been living on Linux to catch and fix issues for you. Feedback welcome on G
 
 ### Performance
 
-
 - Typing in one split pane really no longer redraws the other panes. Typing with instant autosave also no longer redraws the workspace and the Git sidebar on every keystroke.
 - Typing with the Git sidebar open no longer redraws the sidebar on every keystroke; it redraws only when the Git state it shows changes.
 
@@ -1118,7 +1118,6 @@ I've been living on Linux to catch and fix issues for you. Feedback welcome on G
 
 ### Performance
 
-
 - Typing in the editor triggers fewer redraws of the open agent chat.
 - Scrolling the agent chat in the side dock no longer redraws the editor panes next to it, and typing or moving the cursor in one split pane no longer redraws the other panes.
 - Typing in the editor and scrolling the agent dock no longer redraw the sidebar, and scrolling the Explorer no longer redraws the editor.
@@ -1138,7 +1137,6 @@ I've been living on Linux to catch and fix issues for you. Feedback welcome on G
 - Automatic update checks now run every hour while CresoEdit is open (was every 4 hours).
 
 ### Performance
-
 
 - Updated the UI toolkit to gpui-kit 0.12, which brings editor fixes for code folding, hover popovers and IME input, and keeps screen-reader support fast in large files.
 - Scrolling files with very long lines (such as SQL dumps or minified bundles) stays smooth, even with a free-spinning mouse wheel. CresoEdit now lays out only the visible part of each long line instead of the whole line on every frame.
@@ -1179,7 +1177,6 @@ I've been living on Linux to catch and fix issues for you. Feedback welcome on G
 ## 1.4.0
 
 ### Performance
-
 
 - Keep typing and editing normally while the integrated terminal streams output. Terminal frames are prepared in the background, the terminal refreshes up to about 30 times per second, and plain text is drawn in runs.
 - In three 15-second `seq` runs on an Apple M3 Pro with the CresoEdit project open, the new build used about 383 MiB of macOS memory footprint under load, down from 427–428 MiB in 1.3.0. App CPU use fell from 109–110% to 105–106% of one core. Both builds processed about 22 million numbers in the final run.
