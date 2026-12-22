@@ -137,7 +137,8 @@ jobs:
           COMMIT: ${{ steps.submission.outputs.commit }}
         run: tools/scripts/check-submission-commit.sh "$REPOSITORY" "$COMMIT"
       # Native extensions ship one package per platform (macos-aarch64, linux-x86_64,
-      # linux-aarch64, windows-x86_64) in the same release; language add-ons are WebAssembly and build once.
+      # linux-aarch64, windows-x86_64) in the same release; language add-ons are WebAssembly and
+      # build once.
       # Linux runners are pinned to Ubuntu 24.04 (glibc 2.39) like the app packages in
       # linux-packages.yml: a newer runner would link against a glibc the app does not require.
       # Windows uses the runner of windows-packages.yml.
