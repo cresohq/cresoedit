@@ -363,11 +363,7 @@ impl CresoWorkspace {
         } else {
             String::new()
         };
-        let action = Action::List {
-            parent,
-            query,
-            page,
-        };
+        let action = Action::list(parent, query, page);
         self.request_extension(action, None, window, cx);
     }
 
@@ -491,7 +487,7 @@ impl CresoWorkspace {
         if let Some(doc_id) = existing {
             self.activate_open_tab(doc_id, window, cx);
         } else {
-            self.request_extension(Action::Open { id: id.into() }, None, window, cx);
+            self.request_extension(Action::open(id), None, window, cx);
         }
     }
 
@@ -527,11 +523,11 @@ impl CresoWorkspace {
         }
         let snapshot = doc.text_snapshot();
         let line_ending = doc.line_ending();
-        let action = Action::Save {
-            id: source.item_id.clone(),
-            revision: source.revision.clone(),
-            text: line_ending.encode(&doc.text()),
-        };
+        let action = Action::save(
+            source.item_id.clone(),
+            source.revision.clone(),
+            line_ending.encode(&doc.text()),
+        );
         cx.spawn_in(window, async move |this, cx| {
             let result = cx
                 .background_executor()

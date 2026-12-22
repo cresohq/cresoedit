@@ -39,6 +39,7 @@ pub const MAX_TABLE_CELL: usize = 256;
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum Tone {
     /// Normal text.
     #[default]
@@ -59,6 +60,7 @@ pub enum Tone {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum Icon {
     /// A file.
     File,
@@ -97,6 +99,7 @@ pub enum Icon {
 /// A button in the panel header.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[non_exhaustive]
 pub struct Action {
     /// Sent back in [`PanelEvent::Action`].
     pub id: String,
@@ -110,6 +113,7 @@ pub struct Action {
 /// A label and a value in the detail section.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[non_exhaustive]
 pub struct KeyValue {
     /// Dimmed name.
     pub key: String,
@@ -123,6 +127,7 @@ pub struct KeyValue {
 /// The detail section under the list, for example the selected row.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[non_exhaustive]
 pub struct Detail {
     /// Heading.
     #[serde(default)]
@@ -147,6 +152,7 @@ pub struct Detail {
 /// cell is allowed); a row may have fewer cells than there are columns.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[non_exhaustive]
 pub struct Table {
     /// Column titles, at least one.
     pub columns: Vec<String>,
@@ -158,6 +164,7 @@ pub struct Table {
 /// A form below the detail section. Fields are the fields of [dialogs](crate::dialog).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[non_exhaustive]
 pub struct Form {
     /// Heading.
     #[serde(default)]
@@ -172,6 +179,7 @@ pub struct Form {
 /// Everything about a panel except its rows.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[non_exhaustive]
 pub struct PanelModel {
     /// Header buttons.
     #[serde(default)]
@@ -199,6 +207,7 @@ pub struct PanelModel {
 /// One row of the list.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[non_exhaustive]
 pub struct Row {
     /// Stable id, unique in the page; sent back in [`PanelEvent::Select`].
     pub id: String,
@@ -218,6 +227,7 @@ pub struct Row {
 /// Parameters of [`super::method::PANEL_ROWS`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[non_exhaustive]
 pub struct RowsParams {
     /// Manifest id of the view.
     pub view: String,
@@ -233,6 +243,7 @@ pub struct RowsParams {
 /// Answer to [`super::method::PANEL_ROWS`].
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[non_exhaustive]
 pub struct Rows {
     /// The requested rows; fewer than `limit` only at the end of the list.
     pub rows: Vec<Row>,
@@ -243,6 +254,7 @@ pub struct Rows {
 /// Parameters of [`super::method::PANEL_EVENT`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[non_exhaustive]
 pub struct EventParams {
     /// Manifest id of the view.
     pub view: String,
@@ -254,18 +266,22 @@ pub struct EventParams {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "type", rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum PanelEvent {
     /// A row was picked (click, or Enter after arrow keys).
+    #[non_exhaustive]
     Select {
         /// Id of the row.
         row: String,
     },
     /// A header button was pressed.
+    #[non_exhaustive]
     Action {
         /// Id of the action.
         action: String,
     },
     /// The form was submitted; values are checked against the fields first.
+    #[non_exhaustive]
     Submit {
         /// One value per field id.
         values: BTreeMap<String, Value>,

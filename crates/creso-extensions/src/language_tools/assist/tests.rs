@@ -6,10 +6,7 @@ use creso_extension_api::language::{CompletionItem, Completions, Formatted};
 use super::{completion_items, cursor_line, formatted_text};
 
 fn edit(range: std::ops::Range<usize>, text: &str) -> Replacement {
-    Replacement {
-        range,
-        text: text.into(),
-    }
+    Replacement::new(range, text)
 }
 
 #[test]
@@ -19,16 +16,14 @@ fn completion_answers_are_checked_against_the_text() {
     assert_eq!(completion_items(None, offset, &text), Ok(Vec::new()));
     let mut item = CompletionItem::new("foo");
     item.replace = Some(offset - 2..offset);
-    let answer = Completions {
-        items: vec![item.clone()],
-    };
+    let answer = Completions::new(vec![item.clone()]);
     assert_eq!(
         completion_items(Some(answer), offset, &text),
         Ok(vec![item.clone()])
     );
     // "é" is two bytes: a range starting inside it is rejected.
     item.replace = Some(5..offset);
-    let answer = Completions { items: vec![item] };
+    let answer = Completions::new(vec![item]);
     assert!(completion_items(Some(answer), offset, &text).is_err());
 }
 

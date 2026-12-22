@@ -34,23 +34,15 @@ fn shared_buffer_mirrors_unsaved_changes_and_waits_for_host_acceptance()
         .layout
         .ok_or("no layout")?;
     assert_eq!((layout.rows, layout.columns.len()), (3, 2));
-    let selection = Selection {
-        cursor: Cell { row: 2, column: 1 },
-        anchor: Some(Cell { row: 1, column: 1 }),
-    };
+    let selection =
+        Selection::new(Cell { row: 2, column: 1 }).with_anchor(Cell { row: 1, column: 1 });
     let copy = || {
         doc.input(Input::Copy, selection, 10)
             .map(|effect| effect.clipboard)
     };
     let before = copy()?;
     let tx = doc
-        .input(
-            Input::Paste {
-                text: "007\n008".into(),
-            },
-            selection,
-            10,
-        )?
+        .input(Input::paste("007\n008"), selection, 10)?
         .transaction
         .ok_or("no transaction")?;
     assert_eq!(copy()?, before);
@@ -86,17 +78,8 @@ fn shared_buffer_mirrors_unsaved_changes_and_waits_for_host_acceptance()
     let token = doc.capture_view(selection, 1)?;
     let (restored, top) = doc.resume_view(&token)?;
     assert_eq!((restored.selection, top), (Some(selection), 1));
-    let block = Selection {
-        cursor: Cell { row: 47, column: 0 },
-        anchor: Some(Cell::default()),
-    };
-    let effect = doc.input(
-        Input::Paste {
-            text: "updated".into(),
-        },
-        block,
-        12,
-    )?;
+    let block = Selection::new(Cell { row: 47, column: 0 }).with_anchor(Cell::default());
+    let effect = doc.input(Input::paste("updated"), block, 12)?;
     let tx = effect.transaction.ok_or("missing chunked transaction")?;
     let original = Rope::from(wide.as_str());
     validate_transaction(&tx, 10, &original)?;
@@ -119,11 +102,7 @@ fn escaped_submission(
 ) -> Result<(), Box<dyn std::error::Error>> {
     // Even escaped controls can cross MAX_LINE in both directions.
     let controls = "\u{b}".repeat(1024 * 1024);
-    let params = Input::Submit {
-        id: "edit".into(),
-        text: controls.clone(),
-        backwards: false,
-    };
+    let params = Input::submit("edit", controls.clone(), false);
     let proposed = doc
         .input(params, Selection::default(), 10)?
         .transaction

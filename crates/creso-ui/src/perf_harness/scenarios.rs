@@ -380,14 +380,11 @@ fn scrolling_a_pdf(cx: &mut TestAppContext) {
             filled: true,
         })
         .collect();
-    let effect = Effect {
-        canvas: Some(CanvasUpdate {
-            overlays: Some(selection),
-            view_events: true,
-            ..CanvasUpdate::default()
-        }),
-        ..Effect::default()
-    };
+    let effect = Effect::new().with_canvas(
+        CanvasUpdate::new()
+            .with_overlays(selection)
+            .with_view_events(true),
+    );
     if let Some(view) = view {
         view.update(cx, |view, cx| view.apply_effect_for_perf(effect, cx));
     }
@@ -486,15 +483,7 @@ fn drag_effect(step: usize) -> creso_extensions::editors::Effect {
             tone: Tone::Accent,
         },
     ];
-    Effect {
-        canvas: Some(CanvasUpdate {
-            redraw: Vec::new(),
-            overlays: Some(overlays),
-            reveal: None,
-            ..CanvasUpdate::default()
-        }),
-        ..Effect::default()
-    }
+    Effect::new().with_canvas(CanvasUpdate::new().with_overlays(overlays))
 }
 
 /// Scrolls the editor down one step per frame.

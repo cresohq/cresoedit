@@ -79,11 +79,7 @@ pub(super) fn action(press: Press<'_>, own_navigation: bool, read_only: bool) ->
     if let Some(text) = typed
         && !(NAMED.contains(&key) && key != "space")
     {
-        return (!read_only).then(|| {
-            KeyAction::Send(Input::Text {
-                text: text.to_owned(),
-            })
-        });
+        return (!read_only).then(|| KeyAction::Send(Input::text(text.to_owned())));
     }
     if movement.is_none() && (!NAMED.contains(&key) || modifiers.control || modifiers.platform) {
         return None;
@@ -91,10 +87,7 @@ pub(super) fn action(press: Press<'_>, own_navigation: bool, read_only: bool) ->
     if read_only && EDITING.contains(&key) {
         return None;
     }
-    Some(KeyAction::Send(Input::Key {
-        key: key.to_owned(),
-        modifiers,
-    }))
+    Some(KeyAction::Send(Input::key(key.to_owned(), modifiers)))
 }
 
 #[cfg(test)]
@@ -123,7 +116,7 @@ mod tests {
         );
         assert!(matches!(
             action(down, true, false),
-            Some(KeyAction::Send(Input::Key { ref key, modifiers })) if key == "down" && modifiers.shift
+            Some(KeyAction::Send(Input::Key { ref key, modifiers, .. })) if key == "down" && modifiers.shift
         ));
         let mut end = press("end", None);
         end.modifiers.control = true;
@@ -143,11 +136,11 @@ mod tests {
     fn text_and_named_keys() {
         assert_eq!(
             action(press("a", Some("a")), false, false),
-            Some(KeyAction::Send(Input::Text { text: "a".into() }))
+            Some(KeyAction::Send(Input::text("a")))
         );
         assert_eq!(
             action(press("space", Some(" ")), false, false),
-            Some(KeyAction::Send(Input::Text { text: " ".into() }))
+            Some(KeyAction::Send(Input::text(" ")))
         );
         assert!(matches!(
             action(press("enter", Some("\n")), false, false),

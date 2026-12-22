@@ -127,7 +127,7 @@ fn unsupported_api_update_preserves_disabled_state() -> Result<(), AddonError> {
     };
     let old = manifest()
         .replace("api_version = 1", "api_version = 999")
-        .replace("2.0.1", "1.0.0");
+        .replace("2.0.2", "1.0.0");
     std::fs::write(
         store.marker(COLOR_PICKER, "zip"),
         archive(&old, Some(("plugin", PROVIDER)))?,
@@ -257,7 +257,7 @@ fn color_picker_one_is_retired_and_gives_way_to_the_bundled_copy() -> Result<(),
     let [addon] = inventory.installed.as_slice() else {
         return Err(AddonError::Invalid("expected the bundled Color Picker"));
     };
-    assert_eq!(addon.manifest.version.to_string(), "2.0.1");
+    assert_eq!(addon.manifest.version.to_string(), "2.0.2");
     assert!(is_color_extension(addon.runtime.as_ref()));
     assert!(installed.exists(), "nothing is deleted");
 
@@ -324,11 +324,7 @@ fn real_color_picker_package_reports_and_formats_colors() -> Result<(), Box<dyn 
         tools.format_color(
             7,
             1,
-            &creso_extension_api::language::FormatColorParams {
-                tool: found.tool.clone(),
-                literal: literal.into(),
-                rgba,
-            },
+            &creso_extension_api::language::FormatColorParams::new(&found.tool, literal, rgba),
         )
     };
     assert_eq!(format("#0f0", [255, 0, 0, 255])?.as_deref(), Some("#f00"));

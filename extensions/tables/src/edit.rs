@@ -39,13 +39,10 @@ impl Block {
 }
 
 fn select(row: usize, column: usize) -> Selection {
-    Selection {
-        cursor: Cell {
-            row: row as u64,
-            column: u16::try_from(column).unwrap_or_default(),
-        },
-        anchor: None,
-    }
+    Selection::new(Cell {
+        row: row as u64,
+        column: u16::try_from(column).unwrap_or_default(),
+    })
 }
 
 impl Grid {
@@ -63,20 +60,18 @@ impl Grid {
     }
 
     fn propose(&self, edits: Vec<TextEdit>) -> Effect {
-        let transaction = (!edits.is_empty()).then(|| Transaction {
-            revision: self.revision,
-            edits: edits
-                .into_iter()
-                .map(|edit| Replacement {
-                    range: edit.range,
-                    text: edit.text,
-                })
-                .collect(),
+        let transaction = (!edits.is_empty()).then(|| {
+            Transaction::new(
+                self.revision,
+                edits
+                    .into_iter()
+                    .map(|edit| Replacement::new(edit.range, edit.text))
+                    .collect(),
+            )
         });
-        Effect {
-            transaction,
-            ..Effect::default()
-        }
+        let mut effect = Effect::new();
+        effect.transaction = transaction;
+        effect
     }
 
     fn fill(&self, block: &Block, value: &str) -> Result<Effect, String> {
@@ -204,6 +199,7 @@ impl Grid {
                 id,
                 text,
                 backwards,
+                ..
             } if id == "find" => {
                 let rows: Vec<_> = (0..self.count()).filter_map(|i| self.source(i)).collect();
                 let found = table::find_cell(
@@ -216,21 +212,15 @@ impl Grid {
                     !backwards,
                 );
                 let result = found.map_or_else(Effect::default, |(r, c)| self.reveal(r, c));
-                Effect {
-                    prompt_message: Some(if found.is_some() {
-                        String::new()
-                    } else {
-                        "No results".into()
-                    }),
-                    ..result
-                }
+                result.with_prompt_message(if found.is_some() {
+                    String::new()
+                } else {
+                    "No results".into()
+                })
             }
             Input::Submit { id, text, .. } if id == "filter" => {
                 self.filter = text;
-                Effect {
-                    selection: Some(Selection::default()),
-                    ..self.refresh()
-                }
+                self.refresh().with_selection(Selection::default())
             }
             Input::Submit { id, text, .. } if id == "edit" => {
                 let record = if self.filter.is_empty() {
@@ -251,7 +241,7 @@ impl Grid {
                 let changes = CellChanges::from([(record, [(col, text)].into())]);
                 self.propose(table::set_cells(&self.table, &self.rope, &changes))
             }
-            Input::Command { id } => return self.command(&id, &block, row, col),
+            Input::Command { id, .. } => return self.command(&id, &block, row, col),
             Input::Copy | Input::Cut => {
                 block.check_size(0)?;
                 let values: Vec<Vec<_>> = block
@@ -274,11 +264,11 @@ impl Grid {
                 effect.clipboard = Some(table::block_to_tsv(&values));
                 effect
             }
-            Input::Paste { text } => return self.paste(&block, &text),
+            Input::Paste { text, .. } => return self.paste(&block, &text),
             Input::Key { key, .. } if matches!(key.as_str(), "delete" | "backspace") => {
                 self.fill(&block, "")?
             }
-            Input::Key { key, modifiers } if key == "tab" => {
+            Input::Key { key, modifiers, .. } if key == "tab" => {
                 let width = self.table.column_count().max(1);
                 let current = row * width + col;
                 let next = if modifiers.shift {

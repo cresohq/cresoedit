@@ -106,21 +106,13 @@ mod tests {
 
     #[test]
     fn problems_show_severity_message_rule_and_extension() {
-        let item = Diagnostic {
-            range: 0..1,
-            severity: Severity::Warning,
-            message: "Trailing whitespace".into(),
-            code: Some("trailing-whitespace".into()),
-            fixes: Vec::new(),
-        };
+        let item = Diagnostic::new(0..1, Severity::Warning, "Trailing whitespace")
+            .with_code("trailing-whitespace");
         assert_eq!(
             message(&item, "Lint"),
             "Warning: Trailing whitespace\nLint (trailing-whitespace)"
         );
-        let markdown = from_tool(ToolHover {
-            text: "**x**".into(),
-            markdown: true,
-        });
+        let markdown = from_tool(ToolHover::new("**x**").with_markdown(true));
         assert!(matches!(
             markdown.contents,
             HoverContents::Markup(MarkupContent {

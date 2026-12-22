@@ -1,16 +1,10 @@
-use creso_extensions::ui::panel::{Row, Tone};
+use creso_extensions::ui::panel::Row;
 
 use super::{MAX_PAGES, PAGE, PageCache, move_cursor};
 
 fn rows(first: usize, count: usize) -> Vec<Row> {
     (first..first + count)
-        .map(|index| Row {
-            id: index.to_string(),
-            title: format!("Row {index}"),
-            subtitle: None,
-            icon: None,
-            tone: Tone::Default,
-        })
+        .map(|index| Row::new(index.to_string(), format!("Row {index}")))
         .collect()
 }
 

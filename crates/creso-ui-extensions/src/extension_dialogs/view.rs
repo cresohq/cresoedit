@@ -25,12 +25,17 @@ pub enum Modal {
 }
 
 impl Modal {
-    /// `None` for notifications, which are not modal.
+    /// `None` for notifications, which are not modal, and for dialogs of newer SDK versions,
+    /// which this host cannot show.
     pub fn from_dialog(dialog: Dialog) -> Option<Self> {
         match dialog {
             Dialog::Pick(pick) => Some(Self::Pick(pick)),
             Dialog::Input(input) => Some(Self::Input(input)),
             Dialog::Notification(_) => None,
+            _ => {
+                tracing::warn!("ignored an extension dialog of an unsupported kind");
+                None
+            }
         }
     }
 }
@@ -301,7 +306,7 @@ impl DialogView {
                     .filter_map(|&index| body.pick.items.get(index))
                     .map(|item| item.id.clone())
                     .collect();
-                Response::Picked { ids }
+                Response::picked(ids)
             }
             Body::Form(body) => {
                 let entries: Vec<Entry> = body
@@ -315,7 +320,7 @@ impl DialogView {
                     })
                     .collect();
                 match model::submit(&body.input.fields, &entries) {
-                    Ok(values) => Response::Submitted { values },
+                    Ok(values) => Response::submitted(values),
                     Err(errors) => {
                         body.errors = errors;
                         cx.notify();
@@ -342,10 +347,7 @@ impl DialogView {
     }
 
     fn send(&self, response: Response) {
-        let answer = Answer {
-            token: self.token.clone(),
-            response,
-        };
+        let answer = Answer::new(self.token.clone(), response);
         let _ = self.messages.try_send(Message::Answer {
             origin: self.origin.clone(),
             answer,

@@ -143,10 +143,7 @@ mod tests {
     fn large_replies_use_only_existing_host_files() -> Result<(), Box<dyn std::error::Error>> {
         let file = tempfile::NamedTempFile::new()?;
         let path = file.path().to_owned();
-        let mut effect = Effect {
-            clipboard: Some("a".repeat(MAX_CLIPBOARD)),
-            ..Effect::default()
-        };
+        let mut effect = Effect::new().with_clipboard("a".repeat(MAX_CLIPBOARD));
         assert!(super::transfer_clipboard(&mut effect, path.to_str()).is_ok());
         assert!(effect.clipboard.is_none());
         assert_eq!(file.as_file().metadata()?.len(), MAX_CLIPBOARD as u64);

@@ -16,6 +16,8 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+mod build;
+
 /// Most items of a pick list.
 pub const MAX_ITEMS: usize = 1000;
 /// Most fields of an input form.
@@ -43,6 +45,7 @@ pub const MAX_DEFAULT_TEXT: usize = 64 * 1024;
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "kind", rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum Dialog {
     /// A searchable list to pick one or several items from.
     Pick(Pick),
@@ -57,6 +60,7 @@ pub enum Dialog {
 /// Since API 1.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[non_exhaustive]
 pub struct Pick {
     /// Returned unchanged with the answer.
     pub token: String,
@@ -77,6 +81,7 @@ pub struct Pick {
 /// Since API 1.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[non_exhaustive]
 pub struct PickItem {
     /// Stable id, returned when the item is picked.
     pub id: String,
@@ -92,6 +97,7 @@ pub struct PickItem {
 /// Since API 1.
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[non_exhaustive]
 pub struct Input {
     /// Returned unchanged with the answer.
     pub token: String,
@@ -106,6 +112,7 @@ pub struct Input {
 /// Since API 1.
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[non_exhaustive]
 pub struct Field {
     /// Key of the value in the answer.
     pub id: String,
@@ -129,6 +136,7 @@ pub struct Field {
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "type", rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum FieldKind {
     /// One line of text.
     Text {
@@ -162,6 +170,7 @@ pub enum FieldKind {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum Level {
     /// Neutral information.
     #[default]
@@ -177,6 +186,7 @@ pub enum Level {
 /// Since API 1.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[non_exhaustive]
 pub struct Notification {
     /// Returned unchanged with the answer. Required when there are buttons.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -196,6 +206,7 @@ pub struct Notification {
 /// Since API 1.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[non_exhaustive]
 pub struct Button {
     /// Returned when the button is pressed.
     pub id: String,
@@ -208,6 +219,7 @@ pub struct Button {
 /// Since API 1.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[non_exhaustive]
 pub struct Answer {
     /// The dialog's token, unchanged.
     pub token: String,
@@ -221,18 +233,22 @@ pub struct Answer {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "type", rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum Response {
     /// Ids of the picked items, in list order. One id unless the list allows several.
+    #[non_exhaustive]
     Picked {
         /// Picked item ids.
         ids: Vec<String>,
     },
     /// Values of a submitted form by field id: strings, numbers or booleans.
+    #[non_exhaustive]
     Submitted {
         /// One value per field.
         values: BTreeMap<String, Value>,
     },
     /// A notification button.
+    #[non_exhaustive]
     Button {
         /// Id of the button.
         id: String,

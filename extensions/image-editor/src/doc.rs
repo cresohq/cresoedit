@@ -154,14 +154,13 @@ impl ImageDoc {
     /// How the tab looks now.
     pub(crate) fn layout(&self) -> Layout {
         let size = self.size();
-        Layout {
-            recovery_format: self.recovery.then(|| RECOVERY_FORMAT.into()),
-            canvas: Some(Canvas::single(size.width, size.height)),
-            toolbar: self.toolbar(),
-            status: Some(self.status()),
-            dirty: self.is_dirty(),
-            ..Layout::default()
-        }
+        let mut layout = Layout::default()
+            .with_canvas(Canvas::single(size.width, size.height))
+            .with_toolbar(self.toolbar())
+            .with_status(self.status())
+            .with_dirty(self.is_dirty());
+        layout.recovery_format = self.recovery.then(|| RECOVERY_FORMAT.into());
+        layout
     }
 
     /// The status line: size, format and what the pointer does.
@@ -208,24 +207,17 @@ impl ImageDoc {
                 ),
             ],
             Mode::Crop { rect, .. } => vec![
-                Button {
-                    toggled: true,
-                    ..button("crop", "Crop", "Stop cropping")
-                },
-                Button {
-                    disabled: *rect == Rect::full(self.size()),
-                    ..button("apply-crop", "Apply Crop", "Keep the selected part (Enter)")
-                },
+                button("crop", "Crop", "Stop cropping").with_toggled(true),
+                button("apply-crop", "Apply Crop", "Keep the selected part (Enter)")
+                    .with_disabled(*rect == Rect::full(self.size())),
                 button("cancel", "Cancel", "Stop cropping (Escape)"),
             ],
             Mode::Annotate { .. } => {
-                let mut buttons = vec![Button {
-                    toggled: true,
-                    ..button("annotate", "Annotate", "Stop drawing")
-                }];
-                buttons.extend(AnnotationShape::ALL.into_iter().map(|shape| Button {
-                    toggled: shape == self.shape,
-                    ..button(shape.id(), shape.label(), "Shape to draw")
+                let mut buttons =
+                    vec![button("annotate", "Annotate", "Stop drawing").with_toggled(true)];
+                buttons.extend(AnnotationShape::ALL.into_iter().map(|shape| {
+                    button(shape.id(), shape.label(), "Shape to draw")
+                        .with_toggled(shape == self.shape)
                 }));
                 buttons.push(button(
                     "color",
@@ -240,34 +232,23 @@ impl ImageDoc {
     /// An effect after the pixels changed: everything is drawn again, and the size, toolbar and
     /// status follow.
     pub(crate) fn changed_effect(&self) -> Effect {
-        Effect {
-            layout: Some(self.layout()),
-            changed: Changed::All,
-            canvas: Some(crate::overlays::update(self)),
-            dirty: Some(self.is_dirty()),
-            ..Effect::default()
-        }
+        Effect::new()
+            .with_layout(self.layout())
+            .with_changed(Changed::All)
+            .with_canvas(crate::overlays::update(self))
+            .with_dirty(self.is_dirty())
     }
 
     /// An effect after only the mode, toolbar or overlays changed: no tile is drawn again.
     pub(crate) fn mode_effect(&self) -> Effect {
-        Effect {
-            layout: Some(self.layout()),
-            canvas: Some(crate::overlays::update(self)),
-            ..Effect::default()
-        }
+        Effect::new()
+            .with_layout(self.layout())
+            .with_canvas(crate::overlays::update(self))
     }
 }
 
 fn button(id: &str, label: &str, tooltip: &str) -> Button {
-    Button {
-        id: id.into(),
-        label: label.into(),
-        tooltip: Some(tooltip.into()),
-        toggled: false,
-        disabled: false,
-        prompt: None,
-    }
+    Button::new(id, label).with_tooltip(tooltip)
 }
 
 #[cfg(test)]

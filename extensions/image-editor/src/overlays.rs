@@ -12,12 +12,7 @@ const DRAFT_CIRCLE_STEPS: u32 = 48;
 
 /// An update that replaces the overlays with the ones the mode shows.
 pub(crate) fn update(doc: &ImageDoc) -> CanvasUpdate {
-    CanvasUpdate {
-        redraw: Vec::new(),
-        overlays: Some(shapes(doc)),
-        reveal: None,
-        ..CanvasUpdate::default()
-    }
+    CanvasUpdate::new().with_overlays(shapes(doc))
 }
 
 fn shapes(doc: &ImageDoc) -> Vec<Overlay> {
@@ -124,12 +119,7 @@ mod tests {
             shapes.last(),
             Some(Overlay::Label { text, .. }) if text == "400 × 300"
         ));
-        let update = CanvasUpdate {
-            redraw: Vec::new(),
-            overlays: Some(shapes),
-            reveal: None,
-            ..CanvasUpdate::default()
-        };
+        let update = CanvasUpdate::new().with_overlays(shapes);
         assert_eq!(update.validate(), Ok(()));
     }
 

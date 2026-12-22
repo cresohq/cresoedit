@@ -3,14 +3,7 @@ use crate::grid::display;
 use creso_extension_api::editors::{Prompt, Shortcut, Tool};
 
 fn button(id: &str, label: &str) -> Tool {
-    Tool {
-        id: id.into(),
-        label: display(label),
-        tooltip: None,
-        disabled: false,
-        toggled: false,
-        prompt: None,
-    }
+    Tool::new(id, display(label))
 }
 
 impl Book {
@@ -18,26 +11,16 @@ impl Book {
         let sheets = self.session.book().sheets();
         let mut tools = Vec::new();
         if sheets.len() > 5 {
-            tools.push(Tool {
-                disabled: self.active == 0,
-                ..button("prev", "‹")
-            });
+            tools.push(button("prev", "‹").with_disabled(self.active == 0));
             let label = sheets.get(self.active).map_or("Sheet", |sheet| &sheet.name);
-            tools.push(Tool {
-                prompt: Some(Prompt {
-                    placeholder: "Sheet number or name".into(),
-                    shortcut: None,
-                    keep_open: false,
-                }),
-                ..button(
+            tools.push(
+                button(
                     "sheet",
                     &format!("{}/{} {label}", self.active + 1, sheets.len()),
                 )
-            });
-            tools.push(Tool {
-                disabled: self.active + 1 == sheets.len(),
-                ..button("next", "›")
-            });
+                .with_prompt(Prompt::new("Sheet number or name")),
+            );
+            tools.push(button("next", "›").with_disabled(self.active + 1 == sheets.len()));
         } else {
             for (i, sheet) in sheets.iter().enumerate() {
                 let name = if sheet.hidden {
@@ -45,10 +28,7 @@ impl Book {
                 } else {
                     sheet.name.clone()
                 };
-                tools.push(Tool {
-                    toggled: self.active == i,
-                    ..button(&format!("sheet-{i}"), &name)
-                });
+                tools.push(button(&format!("sheet-{i}"), &name).with_toggled(self.active == i));
             }
         }
         let filtered = self.view.matches.is_some();
@@ -66,36 +46,29 @@ impl Book {
             ("goto", "Go to"),
         ] {
             let field = |placeholder: &str, shortcut| {
-                Some(Prompt {
-                    placeholder: placeholder.into(),
-                    shortcut: Some(shortcut),
-                    keep_open: false,
-                })
+                Some(Prompt::new(placeholder).with_shortcut(shortcut))
             };
-            tools.push(Tool {
-                prompt: match id {
-                    "edit" => field("Value or =formula", Shortcut::Edit),
-                    "filter" => field("Rows containing…", Shortcut::Find),
-                    "goto" => field("Cell address, e.g. C12", Shortcut::GoTo),
-                    _ => None,
-                },
-                disabled: match id {
-                    "filter" | "goto" => false,
-                    "edit" => locked || self.height() == 0,
-                    _ => locked || filtered,
-                },
-                toggled: id == "filter" && filtered,
-                tooltip: match id {
-                    "bold" => Some("Bold".into()),
-                    "italic" => Some("Italic".into()),
-                    "underline" => Some("Underline".into()),
-                    "asc" | "desc" => {
-                        Some("Sort selected rows, or all rows after the header".into())
-                    }
-                    _ => None,
-                },
-                ..button(id, label)
-            });
+            let mut tool = button(id, label);
+            tool.prompt = match id {
+                "edit" => field("Value or =formula", Shortcut::Edit),
+                "filter" => field("Rows containing…", Shortcut::Find),
+                "goto" => field("Cell address, e.g. C12", Shortcut::GoTo),
+                _ => None,
+            };
+            tool.disabled = match id {
+                "filter" | "goto" => false,
+                "edit" => locked || self.height() == 0,
+                _ => locked || filtered,
+            };
+            tool.toggled = id == "filter" && filtered;
+            tool.tooltip = match id {
+                "bold" => Some("Bold".into()),
+                "italic" => Some("Italic".into()),
+                "underline" => Some("Underline".into()),
+                "asc" | "desc" => Some("Sort selected rows, or all rows after the header".into()),
+                _ => None,
+            };
+            tools.push(tool);
         }
         if filtered {
             tools.push(button("clear", "Clear Filter"));

@@ -170,10 +170,7 @@ fn the_menu_target_reaches_the_command() -> Result<(), Box<dyn Error>> {
     };
     plugin.run(&CommandRequest {
         command: "about",
-        target: Some(Target {
-            path: "/p/notes".into(),
-            is_folder: true,
-        }),
+        target: Some(Target::new("/p/notes", true)),
         ..CommandRequest::default()
     })?;
     let request: serde_json::Value = serde_json::from_slice(&fs::read(&seen)?)?;
@@ -321,10 +318,7 @@ fn the_focused_file_reaches_only_commands_that_declare_it() -> Result<(), Box<dy
     ] {
         plugin.run(&CommandRequest {
             command,
-            file: Some(FocusedFile {
-                path: "/p/a.db".into(),
-                language: "plaintext".into(),
-            }),
+            file: Some(FocusedFile::new("/p/a.db", "plaintext")),
             ..CommandRequest::default()
         })?;
         let request: serde_json::Value = serde_json::from_slice(&fs::read(&seen)?)?;

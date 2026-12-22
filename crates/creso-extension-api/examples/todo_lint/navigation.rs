@@ -61,15 +61,9 @@ pub(super) fn locate(text: &str, position: &PositionParams, first: bool) -> Opti
     }
     let items = starts
         .into_iter()
-        .map(|at| Location {
-            path: position.path.clone(),
-            range: at..at + word.len(),
-        })
+        .map(|at| Location::new(position.path.clone(), at..at + word.len()))
         .collect();
-    Some(Locations {
-        items,
-        origin: Some(start..start + word.len()),
-    })
+    Some(Locations::new(items).with_origin(start..start + word.len()))
 }
 
 /// Edits that rename the word at the position in this file, for the text at `revision`.
@@ -81,18 +75,11 @@ pub(super) fn rename(
     let (_, word) = word_at(text, params.offset)?;
     let edits = occurrences(text, word)
         .into_iter()
-        .map(|at| Replacement {
-            range: at..at + word.len(),
-            text: params.new_name.clone(),
-        })
+        .map(|at| Replacement::new(at..at + word.len(), params.new_name.clone()))
         .collect();
-    Some(WorkspaceEdit {
-        files: vec![FileEdit {
-            path: params.path.clone(),
-            revision,
-            edits,
-        }],
-    })
+    let mut file = FileEdit::new(params.path.clone(), edits);
+    file.revision = revision;
+    Some(WorkspaceEdit::new(vec![file]))
 }
 
 /// A gutter flag on every line with a note, and the note's number after it.
@@ -103,43 +90,32 @@ pub(super) fn notes(text: &str) -> Vec<DecorationSet> {
     for (line, content) in text.split_inclusive('\n').enumerate() {
         for note in NOTES {
             for (at, _) in content.match_indices(note) {
-                hints.push(InlineHint {
-                    offset: start + at + note.len(),
-                    text: format!("#{}", hints.len() + 1),
-                    side: HintSide::After,
-                    tone: Tone::Muted,
-                    tooltip: Some(format!("Note {} of this file", hints.len() + 1)),
-                    id: None,
-                });
+                hints.push(
+                    InlineHint::new(
+                        start + at + note.len(),
+                        format!("#{}", hints.len() + 1),
+                        Tone::Muted,
+                    )
+                    .with_side(HintSide::After)
+                    .with_tooltip(format!("Note {} of this file", hints.len() + 1)),
+                );
                 if marks
                     .last()
                     .is_none_or(|mark: &GutterMark| mark.line != line)
                 {
-                    marks.push(GutterMark {
-                        line,
-                        icon: GutterIcon::Flag,
-                        tone: Tone::Warning,
-                        tooltip: Some(format!("{note} note")),
-                        id: None,
-                    });
+                    marks.push(
+                        GutterMark::new(line, GutterIcon::Flag, Tone::Warning)
+                            .with_tooltip(format!("{note} note")),
+                    );
                 }
             }
         }
         start += content.len();
     }
     vec![
-        DecorationSet {
-            id: NOTES_SET.into(),
-            title: Some("Note flags".into()),
-            command: None,
-            items: DecorationItems::Gutter(marks),
-        },
-        DecorationSet {
-            id: "note-numbers".into(),
-            title: Some("Note numbers".into()),
-            command: None,
-            items: DecorationItems::InlineHint(hints),
-        },
+        DecorationSet::new(NOTES_SET, DecorationItems::Gutter(marks)).with_title("Note flags"),
+        DecorationSet::new("note-numbers", DecorationItems::InlineHint(hints))
+            .with_title("Note numbers"),
     ]
 }
 
@@ -150,11 +126,7 @@ mod tests {
     use super::*;
 
     fn position(offset: usize) -> PositionParams {
-        PositionParams {
-            tool: "todo-lint".into(),
-            path: "/notes.md".into(),
-            offset,
-        }
+        PositionParams::new("todo-lint", "/notes.md", offset)
     }
 
     #[test]
@@ -177,12 +149,7 @@ mod tests {
 
     #[test]
     fn renames_every_occurrence_for_the_request_revision() -> Result<(), &'static str> {
-        let params = RenameParams {
-            tool: "todo-lint".into(),
-            path: "/notes.md".into(),
-            offset: 0,
-            new_name: "goal".into(),
-        };
+        let params = RenameParams::new("todo-lint", "/notes.md", 0, "goal");
         let edit = rename("plan, plan", &params, Some(4)).ok_or("an edit")?;
         assert_eq!(edit.validate(), Ok(()));
         let file = edit.files.first().ok_or("one file")?;

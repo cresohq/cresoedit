@@ -46,7 +46,7 @@ impl Queue {
                 *selection = *next;
                 return true;
             }
-            (Some(Edit(Input::Drag { cell })), Edit(Input::Drag { cell: next })) => {
+            (Some(Edit(Input::Drag { cell, .. })), Edit(Input::Drag { cell: next, .. })) => {
                 *cell = *next;
                 return true;
             }
@@ -146,12 +146,12 @@ mod tests {
     fn waiting_canvas_drags_keep_only_the_newest_point() {
         use creso_extensions::editors::{CanvasPoint, PointerAction};
         let pointer = |action, x| {
-            Edit(Input::Pointer {
+            Edit(Input::pointer(
                 action,
-                point: CanvasPoint { page: 0, x, y: 0.0 },
-                count: 0,
-                modifiers: creso_extensions::editors::Modifiers::default(),
-            })
+                CanvasPoint { page: 0, x, y: 0.0 },
+                0,
+                creso_extensions::editors::Modifiers::default(),
+            ))
         };
         let mut queue = Queue::default();
         for (action, x) in [

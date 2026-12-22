@@ -138,7 +138,7 @@ impl Drop for PendingCall {
         if state.pending.abandon(self.id) {
             // A full queue means the extension is not reading; it will answer the request
             // eventually, and that late answer is ignored.
-            let _ = state.send(&HostMessage::Cancel { id: self.id });
+            let _ = state.send(&HostMessage::cancel(self.id));
             // Its progress item goes now; a late answer no longer counts.
             let request = self.id;
             prompts::show(shared.prompts().accept(

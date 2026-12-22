@@ -116,11 +116,11 @@ impl LanguageTools {
             ));
         }
         let (session, handle, _) = self.document(request.document)?;
-        let params = PositionParams {
-            tool: self.document_tool(request.document)?,
-            path: self.document_path(request.document)?,
-            offset: request.offset,
-        };
+        let params = PositionParams::new(
+            self.document_tool(request.document)?,
+            self.document_path(request.document)?,
+            request.offset,
+        );
         let options = CallOptions {
             deadline: feature.deadline(),
             handle: Some(handle),
@@ -158,12 +158,12 @@ impl LanguageTools {
             ));
         }
         let (session, handle, _) = self.document(request.document)?;
-        let params = RenameParams {
-            tool: self.document_tool(request.document)?,
-            path: self.document_path(request.document)?,
-            offset: request.offset,
-            new_name: new_name.to_owned(),
-        };
+        let params = RenameParams::new(
+            self.document_tool(request.document)?,
+            self.document_path(request.document)?,
+            request.offset,
+            new_name,
+        );
         let options = CallOptions {
             deadline: RENAME_DEADLINE,
             handle: Some(handle),
@@ -254,10 +254,7 @@ mod tests {
     use super::*;
 
     fn location(path: &str, range: Range<usize>) -> Location {
-        Location {
-            path: path.into(),
-            range,
-        }
+        Location::new(path, range)
     }
 
     #[test]

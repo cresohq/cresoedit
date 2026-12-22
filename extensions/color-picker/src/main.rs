@@ -64,9 +64,7 @@ fn format_color(params: &FormatColorParams) -> Option<FormattedColor> {
     find_color_literals(literal)
         .into_iter()
         .find(|color| color.range == (0..literal.len()))
-        .map(|color| FormattedColor {
-            text: color.format_color(red, green, blue, alpha),
-        })
+        .map(|color| FormattedColor::new(color.format_color(red, green, blue, alpha)))
 }
 
 fn params<T: serde::de::DeserializeOwned>(request: &Incoming) -> Result<T, String> {

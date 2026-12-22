@@ -202,12 +202,7 @@ mod tests {
     use super::*;
 
     fn column(width: u16, gap: u8) -> Column {
-        Column {
-            title: String::new(),
-            width,
-            align: creso_extensions::editors::Align::Start,
-            gap,
-        }
+        Column::new(String::new(), width).with_gap(gap)
     }
 
     #[test]
@@ -252,10 +247,8 @@ mod tests {
         assert_eq!(visible(0, 2), 1..3);
         assert_eq!(visible(1, 3), 3..4);
         assert_eq!(visible(3, 0), 0..2);
-        let mut selection = creso_extensions::editors::Selection {
-            cursor: Cell { row: 4, column: 3 },
-            anchor: Some(Cell { row: 2, column: 1 }),
-        };
+        let mut selection = creso_extensions::editors::Selection::new(Cell { row: 4, column: 3 })
+            .with_anchor(Cell { row: 2, column: 1 });
         clamp_selection(&mut selection, 2, 1);
         assert_eq!(selection.cursor, Cell { row: 1, column: 0 });
         assert_eq!(selection.anchor, Some(selection.cursor));

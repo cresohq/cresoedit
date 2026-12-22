@@ -51,21 +51,8 @@ fn visible_tools_get_ranges_and_the_visible_lines() -> Result<(), &'static str> 
     let params = pending
         .take(2, Rope::from(text.as_str()), Some(4..9))
         .params(TextScope::Visible)?;
-    assert_eq!(
-        params.changes,
-        [Change {
-            range: 4..7,
-            new_len: 4,
-            text: None
-        }]
-    );
-    assert_eq!(
-        params.visible,
-        Some(Excerpt {
-            range: 4..9,
-            text: "TWO!\n".into()
-        })
-    );
+    assert_eq!(params.changes, [Change::new(4..7, 4)]);
+    assert_eq!(params.visible, Some(Excerpt::new(4..9, "TWO!\n")));
     // Scrolling alone sends only the new visible lines.
     pending.moved();
     assert!(!pending.is_empty());
@@ -90,14 +77,7 @@ fn too_many_edits_become_one_replacement() -> Result<(), &'static str> {
     assert_eq!(full.changes.len(), 0);
     assert_eq!(full.text.as_deref(), Some(text.as_str()));
     let visible = update.params(TextScope::Visible)?;
-    assert_eq!(
-        visible.changes,
-        [Change {
-            range: 0..5,
-            new_len: text.len(),
-            text: None
-        }]
-    );
+    assert_eq!(visible.changes, [Change::new(0..5, text.len())]);
     Ok(())
 }
 

@@ -33,6 +33,8 @@ pub(crate) enum JoplinError {
     Locked,
     #[error("This note is encrypted. Open Joplin and let it finish decrypting the note.")]
     Encrypted,
+    #[error("This sidebar action needs a newer version of the Joplin extension")]
+    UnsupportedAction,
 }
 
 pub(crate) struct Joplin {
@@ -293,10 +295,12 @@ fn folder_items(folders: Vec<Folder>, parent: Option<&str>) -> Option<Vec<Item>>
     Some(
         children
             .into_iter()
-            .map(|folder| Item {
-                id: folder.summary.id,
-                label: label(&folder.summary.title),
-                kind: ItemKind::Folder,
+            .map(|folder| {
+                Item::new(
+                    folder.summary.id,
+                    label(&folder.summary.title),
+                    ItemKind::Folder,
+                )
             })
             .collect(),
     )
@@ -313,11 +317,7 @@ fn find_children(folders: Vec<Folder>, id: &str) -> Option<Vec<Folder>> {
 }
 
 fn document_item(note: Summary) -> Item {
-    Item {
-        id: note.id,
-        label: label(&note.title),
-        kind: ItemKind::Document,
-    }
+    Item::new(note.id, label(&note.title), ItemKind::Document)
 }
 
 /// Longest label CresoEdit accepts, in UTF-8 bytes.
@@ -355,13 +355,13 @@ mod tests {
         ]}]"#;
         let roots = folder_items(serde_json::from_str(json)?, None).ok_or("missing roots")?;
         assert!(
-            matches!(roots.as_slice(), [Item { id, label, kind: ItemKind::Folder }]
+            matches!(roots.as_slice(), [Item { id, label, kind: ItemKind::Folder, .. }]
             if id == "parent" && label == "Work")
         );
         let leaves =
             folder_items(serde_json::from_str(json)?, Some("child")).ok_or("missing child")?;
         assert!(
-            matches!(leaves.as_slice(), [Item { id, label, kind: ItemKind::Folder }]
+            matches!(leaves.as_slice(), [Item { id, label, kind: ItemKind::Folder, .. }]
             if id == "leaf" && label == "Untitled")
         );
         assert!(
@@ -379,7 +379,7 @@ mod tests {
         assert!(page.has_more);
         let items: Vec<_> = page.items.into_iter().map(document_item).collect();
         assert!(
-            matches!(items.as_slice(), [Item { id, label, kind: ItemKind::Document }]
+            matches!(items.as_slice(), [Item { id, label, kind: ItemKind::Document, .. }]
             if id == "note" && label == "Café")
         );
 

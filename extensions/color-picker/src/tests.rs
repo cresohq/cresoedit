@@ -5,13 +5,10 @@ use serde_json::{Value, json};
 use super::{ColorPicker, format_color};
 
 fn request(method: &str, handle: Option<u64>, params: Value) -> Incoming {
-    Incoming {
-        id: 1,
-        method: method.into(),
-        handle: handle.map(Handle),
-        revision: None,
-        params,
-        deadline: std::time::Instant::now(),
+    let request = Incoming::new(1, method, params, std::time::Instant::now());
+    match handle {
+        Some(handle) => request.with_handle(Handle(handle)),
+        None => request,
     }
 }
 
@@ -57,12 +54,8 @@ fn opened_and_changed_files_report_their_colors() -> Result<(), String> {
 #[test]
 fn picked_colors_keep_the_literal_notation() {
     let format = |literal: &str, rgba| {
-        format_color(&FormatColorParams {
-            tool: "colors".into(),
-            literal: literal.into(),
-            rgba,
-        })
-        .map(|formatted| formatted.text)
+        format_color(&FormatColorParams::new("colors", literal, rgba))
+            .map(|formatted| formatted.text)
     };
     assert_eq!(
         format("#FFF", [0x11, 0x22, 0x33, 255]).as_deref(),

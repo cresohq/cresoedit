@@ -148,7 +148,7 @@ fn panels_page_their_rows_and_report_events() -> TestResult {
     assert!(views.panel_rows("panel", 0, 101, "").is_err());
     // Only panels take panel requests.
     assert!(views.panel_rows("count", 0, 10, "").is_err());
-    let activation = views.panel_event("panel", PanelEvent::Select { row: "3".into() })?;
+    let activation = views.panel_event("panel", PanelEvent::select("3"))?;
     assert!(activation.refresh);
     // Compare parsed JSON: the key order of the echoed event depends on whether
     // serde_json's `preserve_order` feature is unified into the build.

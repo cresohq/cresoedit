@@ -101,14 +101,10 @@ fn editors() -> std::io::Result<ExtensionEditors> {
 }
 
 fn command(id: &str) -> Input {
-    Input::Command { id: id.into() }
+    Input::command(id)
 }
 fn submit(id: &str, text: &str) -> Input {
-    Input::Submit {
-        id: id.into(),
-        text: text.into(),
-        backwards: false,
-    }
+    Input::submit(id, text, false)
 }
 
 #[test]
@@ -157,9 +153,7 @@ fn edits_and_undo_across_sheets_preserve_formulas_protection_and_macros() -> Tes
     send(submit("edit", "9"))?;
     assert!(send(command("row")).is_err());
     send(command("sheet-1"))?;
-    send(Input::Paste {
-        text: "Munich\tDE\nParis\tFR".into(),
-    })?;
+    send(Input::paste("Munich\tDE\nParis\tFR"))?;
     send(command("sheet-2"))?;
     assert!(send(submit("edit", "no")).is_err());
     send(Input::Undo)?;
@@ -209,9 +203,7 @@ fn restore_keeps_filtered_edits_formatting_and_undo_across_saved_sheets() -> Tes
     doc.save(Some(&copy.to_string_lossy()))?;
     let saved = std::fs::read(&copy)?;
     send(command("sheet-1"))?;
-    send(Input::Paste {
-        text: "Paris\nBonn".into(),
-    })?;
+    send(Input::paste("Paris\nBonn"))?;
     send(submit("filter", "Bonn"))?;
     send(submit("edit", "Berlin"))?;
     drop(doc);
@@ -267,7 +259,7 @@ fn wide_rows_span_protocol_frames_and_undo_keeps_a_valid_grid() -> TestResult {
     send(command("sheet-1"))?;
     let row = vec!["a long value across a wide row"; 257].join("\t");
     let text = vec![row; 64].join("\n");
-    send(Input::Paste { text })?;
+    send(Input::paste(text))?;
     let page = doc.rows(0, 64)?;
     assert_eq!(page.rows.len(), 64);
     assert!(page.rows.iter().all(|r| r.cells.len() == 256));
@@ -327,16 +319,7 @@ fn save_confirmation_tracks_each_disk_version_and_navigation_reaches_xfd() -> Te
             column: 255
         }
     );
-    assert!(
-        doc.input(
-            Input::Paste {
-                text: "1\t2".into()
-            },
-            last,
-            10
-        )
-        .is_err()
-    );
+    assert!(doc.input(Input::paste("1\t2"), last, 10).is_err());
     send(submit("goto", "A1"))?;
     assert_eq!(send(Input::Cut)?.clipboard.as_deref(), Some("4"));
     for data in ["outside", "another change"] {

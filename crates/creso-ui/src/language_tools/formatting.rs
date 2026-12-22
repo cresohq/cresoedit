@@ -100,14 +100,14 @@ pub(crate) fn send(
     let request = FormatRequest {
         document,
         revision,
-        params: FormatParams {
-            tool: formatter.tool,
-            path: input.path,
-            language: input.language.to_owned(),
-            text: input.text.to_string(),
-            tab_size: input.tab_size,
-            hard_tabs: input.hard_tabs,
-        },
+        params: FormatParams::new(
+            formatter.tool,
+            input.path,
+            input.language,
+            input.text.to_string(),
+            input.tab_size,
+            input.hard_tabs,
+        ),
         deadline: input.deadline,
     };
     let command = Command::Format {

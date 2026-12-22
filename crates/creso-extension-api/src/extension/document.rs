@@ -25,6 +25,7 @@ pub const MAX_OPEN_PATH: usize = 4_096;
 /// Since API 1.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[non_exhaustive]
 pub struct Document {
     /// Path of the file: a local path, or `ssh://host/path` in SSH projects. Absent for a file
     /// that was never saved.
@@ -39,6 +40,21 @@ pub struct Document {
 }
 
 impl Document {
+    /// An unsaved document with `text` and `selection`; add the path with
+    /// [`Document::with_path`].
+    pub fn new(
+        language: impl Into<String>,
+        text: impl Into<String>,
+        selection: Range<usize>,
+    ) -> Self {
+        Self {
+            path: None,
+            language: language.into(),
+            text: text.into(),
+            selection,
+        }
+    }
+
     /// The selected text, empty when there is only a cursor.
     pub fn selected(&self) -> &str {
         self.text.get(self.selection.clone()).unwrap_or_default()
@@ -56,6 +72,10 @@ impl Document {
             .trim_end_matches('\r')
     }
 }
+
+with!(Document {
+    with_path(path: some String),
+});
 
 /// Checks the edits of [`super::Effect::EditDocument`] against the `text` they were made for:
 /// sorted, disjoint, on character boundaries and within the limits. `selection` refers to the

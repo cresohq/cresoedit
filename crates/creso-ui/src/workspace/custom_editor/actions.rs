@@ -19,7 +19,7 @@ impl CustomEditorView {
             return;
         }
         if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
-            self.send(Input::Paste { text }, cx);
+            self.send(Input::paste(text), cx);
         }
     }
 
@@ -32,10 +32,8 @@ impl CustomEditorView {
             row: self.layout.rows.saturating_sub(1),
             column: u16::try_from(self.layout.columns.len().saturating_sub(1)).unwrap_or(0),
         };
-        self.selection = creso_extensions::editors::Selection {
-            cursor: last,
-            anchor: Some(creso_extensions::editors::Cell::default()),
-        };
+        self.selection = creso_extensions::editors::Selection::new(last)
+            .with_anchor(creso_extensions::editors::Cell::default());
         self.reveal_cursor();
         self.selection_moved(cx);
     }
@@ -66,13 +64,10 @@ impl CustomEditorView {
 }
 
 fn key(name: &str, shift: bool) -> Input {
-    Input::Key {
-        key: name.to_owned(),
-        modifiers: creso_extensions::editors::Modifiers {
-            shift,
-            ..Default::default()
-        },
-    }
+    Input::key(
+        name.to_owned(),
+        creso_extensions::editors::Modifiers::new().with_shift(shift),
+    )
 }
 
 /// Adds the grid's shortcut handlers to `base`.

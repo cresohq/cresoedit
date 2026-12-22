@@ -12,47 +12,41 @@ const GREETINGS: [(&str, &str); 3] = [("hello", "Hello"), ("hi", "Hi"), ("welcom
 /// The first step: the pick list.
 pub(crate) fn start() -> Effect {
     Effect::Dialog {
-        dialog: Dialog::Pick(Pick {
-            token: "pick".into(),
-            title: "Choose a greeting".into(),
-            placeholder: Some("Filter greetings…".into()),
-            items: GREETINGS
-                .iter()
-                .map(|(id, label)| PickItem {
-                    id: (*id).into(),
-                    label: (*label).into(),
-                    detail: None,
-                })
-                .collect(),
-            multiple: false,
-        }),
+        dialog: Dialog::Pick(
+            Pick::new(
+                "pick",
+                "Choose a greeting",
+                GREETINGS
+                    .iter()
+                    .map(|(id, label)| PickItem::new(*id, *label))
+                    .collect(),
+            )
+            .with_placeholder("Filter greetings…"),
+        ),
     }
 }
 
 fn form(greeting: &str, name: &str, error: Option<String>) -> Effect {
     Effect::Dialog {
-        dialog: Dialog::Input(Input {
-            token: format!("name:{greeting}"),
-            title: "Who do you want to greet?".into(),
-            fields: vec![
-                Field {
-                    id: "name".into(),
-                    label: "Name".into(),
-                    kind: FieldKind::Text {
-                        placeholder: Some("Ada".into()),
-                    },
-                    default: Some(json!(name)),
-                    error,
+        dialog: Dialog::Input(Input::new(
+            format!("name:{greeting}"),
+            "Who do you want to greet?",
+            vec![
+                {
+                    let mut field = Field::new(
+                        "name",
+                        "Name",
+                        FieldKind::Text {
+                            placeholder: Some("Ada".into()),
+                        },
+                    )
+                    .with_default(json!(name));
+                    field.error = error;
+                    field
                 },
-                Field {
-                    id: "loud".into(),
-                    label: "Shout".into(),
-                    kind: FieldKind::Checkbox,
-                    default: Some(json!(false)),
-                    error: None,
-                },
+                Field::new("loud", "Shout", FieldKind::Checkbox).with_default(json!(false)),
             ],
-        }),
+        )),
     }
 }
 
@@ -60,10 +54,10 @@ fn form(greeting: &str, name: &str, error: Option<String>) -> Effect {
 pub(crate) fn answer(answer: Answer) -> Effect {
     match (answer.token.split_once(':'), answer.response) {
         (_, Response::Cancelled) => Effect::None,
-        (None, Response::Picked { ids }) if answer.token == "pick" => {
+        (None, Response::Picked { ids, .. }) if answer.token == "pick" => {
             ids.first().map_or(Effect::None, |id| form(id, "", None))
         }
-        (Some(("name", greeting)), Response::Submitted { values }) => {
+        (Some(("name", greeting)), Response::Submitted { values, .. }) => {
             let name = values
                 .get("name")
                 .and_then(Value::as_str)
@@ -81,15 +75,12 @@ pub(crate) fn answer(answer: Answer) -> Effect {
                 text = text.to_uppercase();
             }
             Effect::Dialog {
-                dialog: Dialog::Notification(Notification {
-                    token: Some("again".into()),
-                    level: Level::Info,
-                    text,
-                    buttons: vec![Button {
-                        id: "again".into(),
-                        label: "Greet someone else".into(),
-                    }],
-                }),
+                dialog: Dialog::Notification(
+                    Notification::new(text)
+                        .with_token("again")
+                        .with_level(Level::Info)
+                        .with_buttons(vec![Button::new("again", "Greet someone else")]),
+                ),
             }
         }
         (None, Response::Button { .. }) if answer.token == "again" => start(),
@@ -106,10 +97,7 @@ mod tests {
     use super::*;
 
     fn reply(token: &str, response: Response) -> Effect {
-        answer(Answer {
-            token: token.into(),
-            response,
-        })
+        answer(Answer::new(token, response))
     }
 
     fn dialog(effect: Effect) -> Option<Dialog> {

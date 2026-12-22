@@ -258,13 +258,11 @@ Every answer can also be `Response::Cancelled` (Escape, a click outside, × on a
 
 ```rust
 Event::Command { id, .. } if id == "greet" => Effect::Dialog {
-    dialog: Dialog::Pick(Pick {
-        token: "pick".into(),
-        title: "Choose a greeting".into(),
-        placeholder: None,
-        items: vec![PickItem { id: "hello".into(), label: "Hello".into(), detail: None }],
-        multiple: false,
-    }),
+    dialog: Dialog::Pick(Pick::new(
+        "pick",
+        "Choose a greeting",
+        vec![PickItem::new("hello", "Hello")],
+    )),
 },
 Event::Answer { answer, .. } => match answer.response {
     Response::Picked { ids } => Effect::Message { text: format!("Picked {ids:?}") },
@@ -771,7 +769,7 @@ Settings of type `secret` work too: the value goes only to the agent that starts
 ```rust
 use creso_extension_api::mcp::{self, Tool, ToolResult};
 
-let tools = [Tool { name: "count_words".into(), description: "Counts words.".into(), input_schema: schema }];
+let tools = [Tool::new("count_words", "Counts words.", schema)];
 mcp::serve("word-tools", "1.0.0", &tools, |_name, arguments| ToolResult::text("3 words"))
 ```
 
@@ -805,7 +803,9 @@ The declaration is information, not a sandbox: native extensions run with your u
 
 The general extension API (`extension::VERSION`) and the session protocol (`session::VERSION`) are **stable from version 1 on** under the **N-1 rule**: a breaking change keeps an adapter for exactly the previous version (`N - 1`), and the next breaking change deletes it. Extensions built for the current version always take the direct path with no translation or extra allocation.
 
-The SDK crate has its own [semver](https://semver.org) version, independent of the app, and it describes the Rust API, not the protocol. A raised `extension::VERSION` or `session::VERSION` is always a new major release. A compatible protocol addition is a minor release when your code keeps compiling, and a major release when it changes the Rust API in a breaking way, for example a new field of a struct that can be built with a literal or a new variant of an enum without `#[non_exhaustive]`. CI compares the public API with the last version on crates.io (`cargo-semver-checks`) and fails when a breaking change comes without the matching version bump.
+The SDK crate has its own [semver](https://semver.org) version, independent of the app, and it describes the Rust API, not the protocol. A raised `extension::VERSION` or `session::VERSION` is always a new major release. A compatible protocol addition is a minor release: a new field of a non-exhaustive struct or a new variant of a non-exhaustive enum keeps your code compiling. Only changes to the fixed parts need a major release: the fields of variants your extension builds, the few types kept exhaustive, and removed, renamed or retyped items. CI compares the public API with the last version on crates.io (`cargo-semver-checks`) and fails when a breaking change comes without the matching version bump.
+
+**Building and matching SDK types.** The SDK's public structs and enums are `#[non_exhaustive]`, so later versions can add fields and variants in a minor release. Build structs with their constructors and `with_…` methods instead of struct literals, for example `Diagnostic::new(range, Severity::Warning, "Unused").with_code("unused")` or `editors::Effect::new().with_dirty(true)`; the fields stay public, so you can read them and assign them on an existing value. Patterns that take a struct apart need `..`, and a `match` on an SDK enum needs a `_` arm: answer an unknown event, input or action the way you answer one you do not handle. Variants CresoEdit sends, such as the events of `extension::Event` and the editor input of `editors::Input`, are non-exhaustive and may gain fields: match them with `..` and build them in tests with their constructors (`Event::command("id").with_selection(…)`, `editors::Input::key("enter", modifiers)`). Variants your extension builds, such as `extension::Effect::Message { text }`, keep their fields fixed: new data arrives as a new variant or as a field of a non-exhaustive struct. Small value types that are complete by nature stay exhaustive and can be built with literals: `editors::Cell`, `PageSize`, `CanvasPoint`, `Region`, `session::Handle` and `dialog::DialogError`, and the enums `language::Severity` and `decorations::HintSide`.
 
 `api_version` in `extension.toml` names the version of the general extension API (`kind = "extension"`, [`extension::VERSION`](../crates/creso-extension-api/src/extension.rs)) the package was built for.
 

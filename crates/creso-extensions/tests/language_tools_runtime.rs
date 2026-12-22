@@ -255,16 +255,7 @@ fn completion(path: &str, document: Option<u64>, text: &Rope) -> CompletionReque
     CompletionRequest {
         document,
         revision: 1,
-        params: CompleteParams {
-            tool: "todo".into(),
-            path: path.into(),
-            language: "plain".into(),
-            offset,
-            length: text.len(),
-            line_start,
-            line,
-            trigger: None,
-        },
+        params: CompleteParams::new("todo", path, "plain", offset, text.len(), line_start, line),
     }
 }
 
@@ -346,14 +337,7 @@ fn formatting_returns_the_new_text_or_nothing() -> TestResult {
     let request = |text: &str| FormatRequest {
         document: None,
         revision: 4,
-        params: FormatParams {
-            tool: "todo".into(),
-            path: "/a.txt".into(),
-            language: "plain".into(),
-            text: text.into(),
-            tab_size: 4,
-            hard_tabs: false,
-        },
+        params: FormatParams::new("todo", "/a.txt", "plain", text, 4, false),
         deadline: Duration::from_secs(5),
     };
     assert_eq!(
@@ -394,11 +378,7 @@ fn color_tools_report_colors_and_format_picked_ones() -> TestResult {
         tools.format_color(
             1,
             1,
-            &FormatColorParams {
-                tool: "colors".into(),
-                literal: literal.into(),
-                rgba: [1, 2, 3, 255],
-            },
+            &FormatColorParams::new("colors", literal, [1, 2, 3, 255]),
         )
     };
     assert_eq!(format("#abc")?.as_deref(), Some("#010203"));

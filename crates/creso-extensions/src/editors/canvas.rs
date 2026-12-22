@@ -99,15 +99,15 @@ impl OpenDocument {
         }
         let path = self.tiles.next_path()?;
         let _cleanup = RemoveOnDrop(path.clone());
-        let params = TileParams {
-            page: request.page,
-            scale: request.scale,
-            x: request.x,
-            y: request.y,
-            width: request.width,
-            height: request.height,
-            path: path.to_string_lossy().into_owned(),
-        };
+        let params = TileParams::new(
+            request.page,
+            request.scale,
+            request.x,
+            request.y,
+            request.width,
+            request.height,
+            path.to_string_lossy(),
+        );
         let tile: Tile = self.request(method::TILE, &params, QUICK_DEADLINE)?;
         let bytes = read_limited(&path)?;
         let bgra = decode(tile.format, &bytes, request.width, request.height).map_err(invalid)?;
@@ -151,6 +151,7 @@ pub fn decode(
             bytes.to_vec()
         }
         TileFormat::Png => decode_png(bytes, width, height)?,
+        _ => return Err("unsupported tile format"),
     };
     for pixel in pixels.as_chunks_mut::<4>().0 {
         pixel.swap(0, 2);

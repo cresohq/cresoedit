@@ -52,11 +52,7 @@ pub(crate) fn format_color(
     tools.send(Command::FormatColor {
         document: tools.document,
         revision: tools.diagnostics.revision(),
-        params: FormatColorParams {
-            tool: tools.tool.clone(),
-            literal,
-            rgba,
-        },
+        params: FormatColorParams::new(tools.tool.clone(), literal, rgba),
         reply,
     });
     Some((ColorToolRef(tools.document), receiver))

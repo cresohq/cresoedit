@@ -77,9 +77,7 @@ impl ImageEditor {
                 let bytes = tile::render(file.pixels(), &tile)
                     .ok_or_else(|| Reply::Error("Invalid tile".into()))?;
                 std::fs::write(&tile.path, bytes).map_err(|error| failed(&error))?;
-                Ok(reply(&Tile {
-                    format: TileFormat::Rgba,
-                }))
+                Ok(reply(&Tile::new(TileFormat::Rgba)))
             }
             method::INPUT => {
                 let outcome = file.input(params(request)?);

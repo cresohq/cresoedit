@@ -51,16 +51,17 @@ pub(crate) fn attach_fake_source(
         cx,
     );
     let problems = (0..text.lines_len().min(200))
-        .map(|row| Diagnostic {
-            range: text.line_start_offset(row)..text.line_end_offset(row),
-            severity: if row % 2 == 0 {
+        .map(|row| {
+            let severity = if row % 2 == 0 {
                 Severity::Warning
             } else {
                 Severity::Error
-            },
-            message: "Perf problem".into(),
-            code: None,
-            fixes: Vec::new(),
+            };
+            Diagnostic::new(
+                text.line_start_offset(row)..text.line_end_offset(row),
+                severity,
+                "Perf problem",
+            )
         })
         .collect();
     let revision = tools.diagnostics.revision();
@@ -122,10 +123,7 @@ pub(crate) fn attach_fake_colors(
     let colors = (1..text.lines_len().min(200))
         .map(|row| text.line_start_offset(row)..text.line_end_offset(row))
         .filter(|range| !range.is_empty())
-        .map(|range| ColorDecoration {
-            range: range.start..range.start + 1,
-            rgba: [200, 80, 40, 255],
-        })
+        .map(|range| ColorDecoration::new(range.start..range.start + 1, [200, 80, 40, 255]))
         .collect();
     let revision = tools.diagnostics.revision();
     tools.accept(revision, Report::colors(colors), false);
@@ -188,24 +186,13 @@ pub(crate) fn attach_fake_decorations(
         cx,
     );
     let rows = text.lines_len().min(3_000);
-    let set = |id: &str, items| DecorationSet {
-        id: id.into(),
-        title: None,
-        command: None,
-        items,
-    };
+    let set = |id: &str, items| DecorationSet::new(id, items);
     let sets = vec![
         set(
             "flags",
             DecorationItems::Gutter(
                 (0..rows)
-                    .map(|line| GutterMark {
-                        line,
-                        icon: GutterIcon::Flag,
-                        tone: Tone::Warning,
-                        tooltip: None,
-                        id: None,
-                    })
+                    .map(|line| GutterMark::new(line, GutterIcon::Flag, Tone::Warning))
                     .collect(),
             ),
         ),
@@ -216,10 +203,7 @@ pub(crate) fn attach_fake_decorations(
                     .step_by(3)
                     .map(|row| text.line_start_offset(row)..text.line_end_offset(row))
                     .filter(|range| !range.is_empty())
-                    .map(|range| Highlight {
-                        range,
-                        tone: Tone::Success,
-                    })
+                    .map(|range| Highlight::new(range, Tone::Success))
                     .collect(),
             ),
         ),
@@ -228,13 +212,9 @@ pub(crate) fn attach_fake_decorations(
             DecorationItems::InlineHint(
                 (1..rows)
                     .step_by(2)
-                    .map(|row| InlineHint {
-                        offset: text.line_end_offset(row),
-                        text: "hint".into(),
-                        side: HintSide::After,
-                        tone: Tone::Muted,
-                        tooltip: None,
-                        id: None,
+                    .map(|row| {
+                        InlineHint::new(text.line_end_offset(row), "hint", Tone::Muted)
+                            .with_side(HintSide::After)
                     })
                     .collect(),
             ),

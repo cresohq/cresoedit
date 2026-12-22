@@ -82,12 +82,7 @@ fn request(command: &str) -> CommandRequest<'_> {
     CommandRequest {
         command,
         project: Some("/project".into()),
-        document: Some(Document {
-            path: Some("/project/a.txt".into()),
-            language: "plain".into(),
-            text: "one two".into(),
-            selection: 4..7,
-        }),
+        document: Some(Document::new("plain", "one two", 4..7).with_path("/project/a.txt")),
         ..CommandRequest::default()
     }
 }
@@ -109,10 +104,7 @@ fn commands_and_answers_share_one_running_session() -> TestResult {
     // The session stays for the next command.
     assert!(registry.has_session(3, "third-party.session"));
     assert_eq!(message(extension.run(&request("read"))?)?, "2");
-    let answer = Answer {
-        token: "t".into(),
-        response: Reply::Cancelled,
-    };
+    let answer = Answer::new("t", Reply::Cancelled);
     assert_eq!(message(extension.answer(&request("plain"), answer)?)?, "3");
     // It also survives a reload of the extension list, which replaces the runtime.
     drop(extension);
@@ -150,10 +142,7 @@ fn an_answer_arrives_without_the_document_it_was_asked_for() -> TestResult {
         command: "edit",
         ..CommandRequest::default()
     };
-    let answer = Answer {
-        token: "t".into(),
-        response: Reply::Cancelled,
-    };
+    let answer = Answer::new("t", Reply::Cancelled);
     assert_eq!(message(extension.answer(&without, answer)?)?, "no document");
     Ok(())
 }

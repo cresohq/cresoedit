@@ -68,14 +68,11 @@ fn contribution(id: &str, text_buffer: bool, binary: bool, extension: &str) -> E
 }
 
 const fn at(row: u64, column: u16) -> Selection {
-    Selection {
-        cursor: Cell { row, column },
-        anchor: None,
-    }
+    Selection::new(Cell { row, column })
 }
 
 fn text_input(text: &str) -> Input {
-    Input::Text { text: text.into() }
+    Input::text(text)
 }
 
 /// Median round trip of a trivial input to an extension that does no work.
@@ -156,15 +153,7 @@ fn keystrokes() -> Result<Vec<Vec<Duration>>, Box<dyn Error>> {
         let selection = at(u64::try_from(n % 1_500)?, u16::try_from(n % 8)?);
         let letter = char::from(b'a' + u8::try_from(n % 26)?).to_string();
         let start = Instant::now();
-        let effect = doc.input(
-            Input::Submit {
-                id: "edit".into(),
-                text: letter,
-                backwards: false,
-            },
-            selection,
-            40,
-        )?;
+        let effect = doc.input(Input::submit("edit", letter, false), selection, 40)?;
         let tx = effect.transaction.ok_or("the edit made no transaction")?;
         let sync = apply(&tx, revision, &mut rope)?;
         revision += 1;
@@ -193,14 +182,9 @@ fn tables_throughput() -> Result<BTreeMap<&'static str, Duration>, Box<dyn Error
     let wide = csv(48, 96, 1024);
     let original = Rope::from(wide.as_str());
     doc.sync_text(1, &TextSync::Snapshot(original.clone()))?;
-    let block = Selection {
-        cursor: Cell { row: 47, column: 0 },
-        anchor: Some(Cell::default()),
-    };
+    let block = Selection::new(Cell { row: 47, column: 0 }).with_anchor(Cell::default());
     let mut times = BTreeMap::new();
-    let paste = Input::Paste {
-        text: "updated".into(),
-    };
+    let paste = Input::paste("updated");
     let mut transaction = None;
     times.insert(
         "text_transaction_4mib",
@@ -278,11 +262,7 @@ fn hex_throughput() -> Result<BTreeMap<&'static str, Duration>, Box<dyn Error>> 
         "hex_jump_to_end",
         timed(|| {
             doc.input(
-                Input::Submit {
-                    id: "goto".into(),
-                    text: format!("{:#x}", SPARSE_BYTES - 1),
-                    backwards: false,
-                },
+                Input::submit("goto", format!("{:#x}", SPARSE_BYTES - 1), false),
                 at(0, 0),
                 HEX_PAGE,
             )?;

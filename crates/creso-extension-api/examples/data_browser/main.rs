@@ -75,112 +75,88 @@ fn record_row(number: u64) -> Row {
         4 => (Icon::Clock, Tone::Warning),
         _ => (Icon::File, Tone::Default),
     };
-    Row {
-        id: number.to_string(),
-        title: format!("Record {number:07}"),
-        subtitle: STATES.get(state).map(|text| (*text).to_owned()),
-        icon: Some(icon),
-        tone,
-    }
+    let mut row = Row::new(number.to_string(), format!("Record {number:07}"))
+        .with_icon(icon)
+        .with_tone(tone);
+    row.subtitle = STATES.get(state).map(|text| (*text).to_owned());
+    row
 }
 
 fn pair(key: &str, value: String) -> KeyValue {
-    KeyValue {
-        key: key.into(),
-        value,
-        tone: Tone::Default,
-    }
+    KeyValue::new(key, value)
 }
 
 impl Browser {
     fn records_model(&self) -> PanelModel {
-        let detail = self.selected.map(|number| Detail {
-            title: Some(format!("Record {number:07}")),
-            text: Some("A synthetic record. Its fields follow from its number.".into()),
-            rows: vec![
-                pair("Id", number.to_string()),
-                pair(
-                    "State",
-                    STATES
-                        .get(state(number))
-                        .copied()
-                        .unwrap_or_default()
-                        .into(),
-                ),
-                pair(
-                    "Checksum",
-                    format!("{:06}", number.wrapping_mul(2_654_435_761) % 1_000_000),
-                ),
-            ],
-            ..Detail::default()
+        let detail = self.selected.map(|number| {
+            Detail::new()
+                .with_title(format!("Record {number:07}"))
+                .with_text("A synthetic record. Its fields follow from its number.")
+                .with_rows(vec![
+                    pair("Id", number.to_string()),
+                    pair(
+                        "State",
+                        STATES
+                            .get(state(number))
+                            .copied()
+                            .unwrap_or_default()
+                            .into(),
+                    ),
+                    pair(
+                        "Checksum",
+                        format!("{:06}", number.wrapping_mul(2_654_435_761) % 1_000_000),
+                    ),
+                ])
         });
-        PanelModel {
-            actions: vec![Action {
-                id: "reverse".into(),
-                label: if self.reversed {
-                    "Oldest first"
-                } else {
-                    "Newest first"
-                }
-                .into(),
-                icon: Some(Icon::Refresh),
-            }],
-            search: Some("Search by id".into()),
-            total: usize::try_from(RECORDS).unwrap_or(usize::MAX),
-            empty: None,
-            selected: self.selected.map(|number| number.to_string()),
-            detail,
-            form: None,
-        }
+        let label = if self.reversed {
+            "Oldest first"
+        } else {
+            "Newest first"
+        };
+        let mut model = PanelModel::new()
+            .with_actions(vec![Action::new("reverse", label).with_icon(Icon::Refresh)])
+            .with_search("Search by id")
+            .with_total(usize::try_from(RECORDS).unwrap_or(usize::MAX));
+        model.selected = self.selected.map(|number| number.to_string());
+        model.detail = detail;
+        model
     }
 
     fn tasks_model(&self) -> PanelModel {
         let detail = self
             .selected_task
             .and_then(|index| self.tasks.get(index))
-            .map(|task| Detail {
-                title: Some(task.title.clone()),
-                text: None,
-                rows: vec![
+            .map(|task| {
+                Detail::new().with_title(task.title.clone()).with_rows(vec![
                     pair("Priority", task.priority.clone()),
                     pair("Done", if task.done { "yes" } else { "no" }.into()),
-                ],
-                ..Detail::default()
+                ])
             });
-        PanelModel {
-            actions: vec![Action {
-                id: "clear".into(),
-                label: "Remove done tasks".into(),
-                icon: Some(Icon::Trash),
-            }],
-            search: None,
-            total: self.tasks.len(),
-            empty: Some("No tasks yet. Add one below.".into()),
-            selected: self.selected_task.map(|index| index.to_string()),
-            detail,
-            form: Some(Form {
-                title: Some("New task".into()),
-                submit: "Add".into(),
-                fields: vec![
-                    Field {
-                        id: "title".into(),
-                        label: "Title".into(),
-                        kind: FieldKind::Text { placeholder: None },
-                        default: None,
-                        error: None,
+        let form = Form::new(
+            "Add",
+            vec![
+                Field::new("title", "Title", FieldKind::Text { placeholder: None }),
+                Field::new(
+                    "priority",
+                    "Priority",
+                    FieldKind::Choice {
+                        options: vec!["low".into(), "normal".into(), "high".into()],
                     },
-                    Field {
-                        id: "priority".into(),
-                        label: "Priority".into(),
-                        kind: FieldKind::Choice {
-                            options: vec!["low".into(), "normal".into(), "high".into()],
-                        },
-                        default: Some(Value::from("normal")),
-                        error: None,
-                    },
-                ],
-            }),
-        }
+                )
+                .with_default("normal"),
+            ],
+        )
+        .with_title("New task");
+        let mut model = PanelModel::new()
+            .with_actions(vec![
+                Action::new("clear", "Remove done tasks").with_icon(Icon::Trash),
+            ])
+            .with_total(self.tasks.len())
+            .with_empty("No tasks yet. Add one below.")
+            .with_form(form);
+        model.selected = self.selected_task.map(|index| index.to_string());
+        model.detail = detail;
+        model
     }
 
     fn rows(&mut self, params: &RowsParams) -> Rows {
@@ -191,22 +167,18 @@ impl Browser {
                 .enumerate()
                 .skip(params.offset)
                 .take(params.limit)
-                .map(|(index, task)| Row {
-                    id: index.to_string(),
-                    title: task.title.clone(),
-                    subtitle: Some(task.priority.clone()),
-                    icon: Some(if task.done { Icon::Check } else { Icon::Clock }),
-                    tone: if task.done {
-                        Tone::Success
-                    } else {
-                        Tone::Default
-                    },
+                .map(|(index, task)| {
+                    Row::new(index.to_string(), task.title.clone())
+                        .with_subtitle(task.priority.clone())
+                        .with_icon(if task.done { Icon::Check } else { Icon::Clock })
+                        .with_tone(if task.done {
+                            Tone::Success
+                        } else {
+                            Tone::Default
+                        })
                 })
                 .collect();
-            return Rows {
-                rows,
-                total: self.tasks.len(),
-            };
+            return Rows::new(rows, self.tasks.len());
         }
         if params.query.is_empty() {
             // Without a search a row follows from its position: nothing is scanned.
@@ -223,7 +195,7 @@ impl Browser {
                     })
                 })
                 .collect();
-            return Rows { rows, total };
+            return Rows::new(rows, total);
         }
         let total = match &self.counted {
             Some((query, total)) if *query == params.query => *total,
@@ -238,17 +210,17 @@ impl Browser {
             .take(params.limit)
             .map(record_row)
             .collect();
-        Rows { rows, total }
+        Rows::new(rows, total)
     }
 
     fn event(&mut self, params: EventParams) -> Activation {
-        let refresh = |message: Option<&str>| Activation {
-            message: message.map(str::to_owned),
-            refresh: true,
-            ..Activation::default()
+        let refresh = |message: Option<&str>| {
+            let mut activation = Activation::new().with_refresh(true);
+            activation.message = message.map(str::to_owned);
+            activation
         };
         match (params.view.as_str(), params.event) {
-            ("records", PanelEvent::Select { row }) => {
+            ("records", PanelEvent::Select { row, .. }) => {
                 self.selected = row.parse().ok();
                 refresh(None)
             }
@@ -257,7 +229,7 @@ impl Browser {
                 self.counted = None;
                 refresh(Some("Order reversed"))
             }
-            ("tasks", PanelEvent::Select { row }) => {
+            ("tasks", PanelEvent::Select { row, .. }) => {
                 let index = row.parse::<usize>().ok();
                 if let Some(task) = index.and_then(|index| self.tasks.get_mut(index)) {
                     task.done = !task.done;
@@ -270,7 +242,7 @@ impl Browser {
                 self.selected_task = None;
                 refresh(Some("Removed the done tasks"))
             }
-            ("tasks", PanelEvent::Submit { values }) => {
+            ("tasks", PanelEvent::Submit { values, .. }) => {
                 let text = |key: &str| {
                     values
                         .get(key)
@@ -281,10 +253,7 @@ impl Browser {
                 };
                 let title = text("title");
                 if title.is_empty() || title.len() > ui::MAX_TEXT {
-                    return Activation {
-                        message: Some("A task needs a title".into()),
-                        ..Activation::default()
-                    };
+                    return Activation::new().with_message("A task needs a title");
                 }
                 self.tasks.push(Task {
                     title,

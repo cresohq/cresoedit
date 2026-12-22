@@ -176,9 +176,11 @@ fn scan(text: &str, range: Range<usize>) -> Vec<ColorDecoration> {
     text.get(range).map_or_else(Vec::new, |part| {
         find_color_literals(part)
             .into_iter()
-            .map(|color| ColorDecoration {
-                range: color.range.start + offset..color.range.end + offset,
-                rgba: [color.red, color.green, color.blue, color.alpha],
+            .map(|color| {
+                ColorDecoration::new(
+                    color.range.start + offset..color.range.end + offset,
+                    [color.red, color.green, color.blue, color.alpha],
+                )
             })
             .collect()
     })

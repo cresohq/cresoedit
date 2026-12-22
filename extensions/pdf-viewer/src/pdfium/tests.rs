@@ -179,13 +179,7 @@ fn saves_reordered_rotated_pages_with_highlights(
 }
 
 fn input(input: Input) -> InputParams {
-    InputParams {
-        input,
-        selection: Selection::default(),
-        visible_rows: 0,
-        view_page: Some(0),
-        clipboard_path: None,
-    }
+    InputParams::new(input, Selection::default()).with_view_page(0)
 }
 
 fn editor_saves_over_the_open_file(engine: PdfiumEngine, fixture: &Path) -> TestResult {
@@ -194,37 +188,22 @@ fn editor_saves_over_the_open_file(engine: PdfiumEngine, fixture: &Path) -> Test
     std::fs::copy(fixture, &path)?;
     let mut editor = PdfEditor::open(&engine, &path, false)?;
     // Double-click "Hello" (x ≈ 10..40, y ≈ 25..35), highlight it, delete page 3, save.
-    editor.input(input(Input::Pointer {
-        action: PointerAction::Down,
-        point: CanvasPoint {
+    editor.input(input(Input::pointer(
+        PointerAction::Down,
+        CanvasPoint {
             page: 0,
             x: 15.0,
             y: 30.0,
         },
-        count: 2,
-        modifiers: Modifiers::default(),
-    }));
+        2,
+        Modifiers::default(),
+    )));
     let copied = editor.input(input(Input::Copy));
     assert_eq!(copied.clipboard.as_deref(), Some("Hello"));
-    editor.input(input(Input::Command {
-        id: "highlight".into(),
-    }));
-    let tile = editor.tile(&TileParams {
-        page: 0,
-        scale: 2.0,
-        x: 0,
-        y: 0,
-        width: 256,
-        height: 128,
-        path: String::new(),
-    })?;
+    editor.input(input(Input::command("highlight")));
+    let tile = editor.tile(&TileParams::new(0, 2.0, 0, 0, 256, 128, ""))?;
     assert_eq!(tile.1.len(), 256 * 128 * 4);
-    editor.input(InputParams {
-        view_page: Some(2),
-        ..input(Input::Command {
-            id: "delete-pages".into(),
-        })
-    });
+    editor.input(input(Input::command("delete-pages")).with_view_page(2));
     editor.save(None)?;
     // The document still reads from its copy; a second save writes the same pages.
     editor.save(None)?;

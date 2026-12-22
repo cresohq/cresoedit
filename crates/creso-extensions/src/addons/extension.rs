@@ -167,15 +167,17 @@ impl NativeExtension {
             ExtensionError::Provider("An extension command is already running".into())
         })?;
         let (selection, document) = context(command, request)?;
-        let event = Event::Command {
-            id: command.id.clone(),
-            selection,
-            document,
-            target: request.target.clone(),
-            item: request.item.clone(),
-            file: request.file.clone().filter(|_| command.focused_file),
-            project: request.project.clone().filter(|_| command.project),
-        };
+        let mut event = Event::command(command.id.clone())
+            .with_selection(selection)
+            .with_document(document)
+            .with_target(request.target.clone())
+            .with_file(request.file.clone().filter(|_| command.focused_file));
+        if let Some(item) = &request.item {
+            event = event.with_item(item.clone());
+        }
+        if let Some(project) = request.project.as_ref().filter(|_| command.project) {
+            event = event.with_project(project.clone());
+        }
         self.finish(command, request, event)
     }
 
@@ -193,12 +195,9 @@ impl NativeExtension {
     ) -> Result<CommandOutcome, ExtensionError> {
         let command = self.command(request.command)?;
         let (selection, document) = context(command, request).unwrap_or_default();
-        let event = Event::Answer {
-            command: command.id.clone(),
-            answer,
-            selection,
-            document,
-        };
+        let event = Event::answer(command.id.clone(), answer)
+            .with_selection(selection)
+            .with_document(document);
         self.finish(command, request, event)
     }
 
@@ -284,9 +283,13 @@ impl NativeExtension {
             Action::List { .. } => |result: &Response| matches!(result, Response::List { .. }),
             Action::Open { .. } => |result: &Response| matches!(result, Response::Document { .. }),
             Action::Save { .. } => |result: &Response| matches!(result, Response::Saved { .. }),
+            _ => |_: &Response| false,
         };
         let secret = secret.map(creso_extension_api::extension::Secret::new);
-        match runner.invoke(Event::Documents { action, secret }, DOCUMENT_TIMEOUT)? {
+        match runner.invoke(
+            Event::documents(action).with_secret(secret),
+            DOCUMENT_TIMEOUT,
+        )? {
             Effect::Documents { response }
                 if expected(&response) && valid_document_response(&response) =>
             {
@@ -326,10 +329,7 @@ fn context(
         if text.len() > MAX_SELECTION {
             return Err(ExtensionError::InvalidResponse);
         }
-        Some(Selection {
-            language: language.to_owned(),
-            text: text.to_owned(),
-        })
+        Some(Selection::new(language, text))
     } else {
         None
     };
@@ -367,7 +367,8 @@ fn valid_document_response(response: &Response) -> bool {
             ..
         } => field(title) && field(language) && field(revision),
         Response::Saved { revision } => field(revision),
-        Response::Error { .. } => false,
+        // Errors, and responses of newer SDK versions, are no document response.
+        _ => false,
     }
 }
 
@@ -378,11 +379,7 @@ mod tests {
 
     #[test]
     fn listings_are_bounded_and_unambiguous() {
-        let item = Item {
-            id: "guide".into(),
-            label: "Guide".into(),
-            kind: ItemKind::Document,
-        };
+        let item = Item::new("guide", "Guide", ItemKind::Document);
         let valid = |items| {
             valid_document_response(&Response::List {
                 items,
@@ -392,11 +389,7 @@ mod tests {
         assert!(valid(vec![item.clone()]));
         assert!(!valid(vec![item.clone(), item]));
         let rows = (0..257)
-            .map(|id| Item {
-                id: id.to_string(),
-                label: "Document".into(),
-                kind: ItemKind::Document,
-            })
+            .map(|id| Item::new(id.to_string(), "Document", ItemKind::Document))
             .collect();
         assert!(!valid(rows));
         assert!(!valid_document_response(&Response::Saved {

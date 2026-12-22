@@ -84,7 +84,7 @@ The extension SDK, [`creso-extension-api`](../crates/creso-extension-api), is pu
 
 **The regular step.** After the release is published, the **Published Release** workflow checks whether the SDK version is on crates.io (`sdk-version`). When it is new, the `publish-sdk` job waits in the `crates-io` environment: open the run, check the version, and click **Approve and deploy**. It then runs `cargo publish` with a token from crates.io Trusted Publishing that expires after 30 minutes; the repository has no crates.io secret. When the version is already on crates.io, nothing happens and nothing asks for approval. **Re-run failed jobs** reuses the earlier answer of `sdk-version` and asks for approval again, but `publish-sdk` checks crates.io once more and skips the upload when the version arrived in the meantime. A failed upload blocks nothing else of the release: fix the cause and rerun the job.
 
-**One-time setup** (needs the maintainer's crates.io account; Trusted Publishing can only be added to a crate that exists):
+**One-time setup** (needs the maintainer's crates.io account; Trusted Publishing can only be added to a crate that exists). Still open: do it right after the first release that contains the non-exhaustive SDK types (#612). Until then, the `sdk-version` job of every published release shows a warning. The GitHub environment `crates-io` (step 4) exists already.
 
 1. Log in on [crates.io](https://crates.io) with GitHub, verify your email address, and create an API token with the `publish-new` scope that expires soon.
 2. On a clean checkout of the first release tag that contains the SDK version: `cargo publish --locked -p creso-extension-api` with `CARGO_REGISTRY_TOKEN` set to that token. Then revoke the token.

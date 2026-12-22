@@ -117,12 +117,12 @@ pub(super) fn launch(
     let host_version = config
         .api_version
         .min(creso_extension_api::session::VERSION);
-    let hello = HostMessage::Hello {
-        api_version: host_version,
-        purpose: config.purpose.clone(),
-        capabilities: requested.clone(),
+    let hello = HostMessage::hello(
+        host_version,
+        config.purpose.clone(),
+        requested.clone(),
         settings,
-    };
+    );
     shared.state().send(&hello).map_err(&abort)?;
     let answer = match ready.recv_timeout(config.handshake_timeout) {
         Ok(answer) => answer,
@@ -347,6 +347,7 @@ fn deliver(
             prompt(shared, Prompt::Progress(progress));
             return Ok(());
         }
+        _ => return Err("unsupported message"),
     };
     complete(shared, id, outcome)
 }

@@ -24,15 +24,12 @@ use creso_extension_api::editors::{
 };
 
 fn update(start: usize, end: usize, text: &str, revision: u64) -> TextUpdate {
-    TextUpdate {
+    TextUpdate::new(
         revision,
-        reset: revision == 1,
-        last: true,
-        edits: vec![Replacement {
-            range: start..end,
-            text: text.into(),
-        }],
-    }
+        revision == 1,
+        true,
+        vec![Replacement::new(start..end, text)],
+    )
 }
 
 fn grid(text: &str) -> Result<Grid, String> {
@@ -42,24 +39,12 @@ fn grid(text: &str) -> Result<Grid, String> {
 }
 
 fn input(row: u64, column: u16, input: Input) -> InputParams {
-    InputParams {
-        input,
-        selection: Selection {
-            cursor: Cell { row, column },
-            anchor: None,
-        },
-        visible_rows: 12,
-        view_page: None,
-        clipboard_path: None,
-    }
+    let selection = Selection::new(Cell { row, column });
+    InputParams::new(input, selection).with_visible_rows(12)
 }
 
 fn submit(id: &str, text: &str) -> Input {
-    Input::Submit {
-        id: id.into(),
-        text: text.into(),
-        backwards: false,
-    }
+    Input::submit(id, text, false)
 }
 
 #[test]
@@ -77,21 +62,9 @@ fn filter_and_find_preserve_source_row_numbers() -> Result<(), String> {
     let tx = effect.transaction.ok_or("missing change")?;
     assert_eq!(
         tx.edits,
-        vec![Replacement {
-            range: 33..41,
-            text: "\"Bonn, West\",003".into()
-        }]
+        vec![Replacement::new(33..41, "\"Bonn, West\",003")]
     );
-    assert!(
-        grid.input(input(
-            2,
-            0,
-            Input::Paste {
-                text: "a\nb".into()
-            }
-        ))
-        .is_err()
-    );
+    assert!(grid.input(input(2, 0, Input::paste("a\nb"))).is_err());
     Ok(())
 }
 
@@ -103,7 +76,7 @@ fn incremental_edit_invalidates_only_one_row_and_sort_keeps_header() -> Result<(
         grid.update(update(12, 17, "Zürich", 2))?.changed,
         Changed::Rows { start: 1, count: 1 }
     );
-    let effect = grid.input(input(1, 0, Input::Command { id: "asc".into() }))?;
+    let effect = grid.input(input(1, 0, Input::command("asc")))?;
     let tx = effect.transaction.ok_or("missing change")?;
     assert_eq!(tx.revision, 2);
     assert_eq!(
@@ -151,10 +124,7 @@ fn restores_filter_group_range_and_top_by_record() -> Result<(), String> {
     before.header = false;
     before.first_col = 256;
     before.input(input(0, 0, submit("filter", "bl")))?;
-    let selection = Selection {
-        cursor: Cell { row: 1, column: 0 },
-        anchor: Some(Cell::default()),
-    };
+    let selection = Selection::new(Cell { row: 1, column: 0 }).with_anchor(Cell::default());
     let token = before.capture((selection, 1))?;
     let (effect, top) = grid(&text)?.resume(&token)?;
     assert_eq!((effect.selection, top), (Some(selection), 1));
@@ -197,15 +167,12 @@ fn wide_text_tables_find_and_edit_source_columns_across_pages() -> Result<(), St
         tx.edits.first().ok_or("no edit")?.text,
         format!("{prefix}007,last")
     );
-    let back = grid.input(input(0, 0, Input::Command { id: "left".into() }))?;
+    let back = grid.input(input(0, 0, Input::command("left")))?;
     assert_eq!(back.selection.map(|s| s.cursor.column), Some(255));
     let next = grid.input(input(
         0,
         255,
-        Input::Key {
-            key: "tab".into(),
-            modifiers: creso_extension_api::editors::Modifiers::default(),
-        },
+        Input::key("tab", creso_extension_api::editors::Modifiers::default()),
     ))?;
     assert_eq!(next.selection.map(|s| s.cursor.column), Some(0));
     assert_eq!(
@@ -224,13 +191,7 @@ fn empty_file_accepts_first_edit_and_rejects_bad_offsets() -> Result<(), String>
         .input(input(0, 0, submit("edit", "first")))?
         .transaction
         .ok_or("missing insert")?;
-    assert_eq!(
-        tx.edits,
-        vec![Replacement {
-            range: 0..0,
-            text: "first".into()
-        }]
-    );
+    assert_eq!(tx.edits, vec![Replacement::new(0..0, "first")]);
     assert!(grid.update(update(1, 2, "", 2)).is_err());
     Ok(())
 }

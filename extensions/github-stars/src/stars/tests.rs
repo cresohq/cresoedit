@@ -39,14 +39,8 @@ fn script(dir: &Path, name: &str, body: &str) -> Result<PathBuf, Box<dyn Error>>
 
 fn project(root: &str) -> Vec<Event> {
     vec![
-        Event::Visibility {
-            view: VIEW.into(),
-            visible: true,
-        },
-        Event::Project {
-            root: Some(root.into()),
-            remote: false,
-        },
+        Event::visibility(VIEW, true),
+        Event::project(Some(root.into()), false),
     ]
 }
 
@@ -177,10 +171,7 @@ fn a_new_project_drops_the_old_badge_at_once() -> Result<(), Box<dyn Error>> {
         &refreshed,
         |model| matches!(model, ViewModel::Status { label, .. } if label == "★ 7"),
     )?;
-    stars.apply(vec![Event::Project {
-        root: None,
-        remote: false,
-    }]);
+    stars.apply(vec![Event::project(None, false)]);
     assert_eq!(stars.render(), ViewModel::Hidden);
     Ok(())
 }
@@ -191,10 +182,10 @@ fn an_unreachable_host_is_tried_again_later() {
     use crate::run::Cancel;
 
     let stars = Stars::default();
-    stars.apply(vec![Event::Project {
-        root: Some("ssh://dev-box/srv/app".into()),
-        remote: true,
-    }]);
+    stars.apply(vec![Event::project(
+        Some("ssh://dev-box/srv/app".into()),
+        true,
+    )]);
     let project = stars.state().project;
     stars.resolved(project, &Cancel::default(), &Remotes::Unreachable);
     let first = stars.state().retry;

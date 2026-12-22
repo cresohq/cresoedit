@@ -36,10 +36,7 @@ fn run_with(
         request(
             1,
             method::EVENTS,
-            serde_json::to_value(EventBatch {
-                events,
-                dropped: false,
-            })?,
+            serde_json::to_value(EventBatch::new(events))?,
         ),
     ];
     messages.extend(changed.map(|settings| HostMessage::SettingsChanged { settings }));

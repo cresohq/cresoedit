@@ -30,22 +30,19 @@ impl From<Effect> for Outcome {
 }
 
 fn message(error: &EditError) -> Effect {
-    Effect {
-        message: Some(error.to_string()),
-        ..Effect::default()
-    }
+    Effect::new().with_message(error.to_string())
 }
 
 impl ImageDoc {
     /// Handles one input.
     pub(crate) fn input(&mut self, params: InputParams) -> Outcome {
         match params.input {
-            Input::Command { id } => self.command(&id),
+            Input::Command { id, .. } => self.command(&id),
             Input::Key { key, .. } => self.key(&key).into(),
             Input::Pointer { action, point, .. } => self.pointer(action, point).into(),
             Input::Undo => self.history_step(false).into(),
             Input::Redo => self.history_step(true).into(),
-            Input::Answer { answer } => self.answer(&answer).into(),
+            Input::Answer { answer, .. } => self.answer(&answer).into(),
             _ => Outcome::default(),
         }
     }
@@ -172,8 +169,8 @@ impl ImageDoc {
     }
 
     fn answer(&mut self, answer: &Answer) -> Effect {
-        let Response::Submitted { values } = &answer.response else {
-            if let Response::Picked { ids } = &answer.response
+        let Response::Submitted { values, .. } = &answer.response else {
+            if let Response::Picked { ids, .. } = &answer.response
                 && answer.token == dialogs::COLOR
                 && let Some(color) = ids.first().and_then(|id| dialogs::picked_color(id))
             {
@@ -259,16 +256,14 @@ impl ImageDoc {
                 }
                 effect
             }
-            (Mode::View, _) => Effect::default(),
+            // View mode, and pointer actions of newer hosts.
+            _ => Effect::default(),
         }
     }
 
     /// Only the overlays changed (the shape that follows the pointer).
     fn overlay_effect(&self) -> Effect {
-        Effect {
-            canvas: Some(crate::overlays::update(self)),
-            ..Effect::default()
-        }
+        Effect::new().with_canvas(crate::overlays::update(self))
     }
 }
 

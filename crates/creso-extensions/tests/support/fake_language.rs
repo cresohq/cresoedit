@@ -69,10 +69,7 @@ fn report_for(path: &str, text: &str) -> Report {
             text.get(start + 1..start + 4)
                 .is_some_and(|digits| digits.chars().all(|c| c.is_ascii_hexdigit()))
         })
-        .map(|(start, _)| ColorDecoration {
-            range: start..start + 4,
-            rgba: [255, 255, 255, 255],
-        })
+        .map(|(start, _)| ColorDecoration::new(start..start + 4, [255, 255, 255, 255]))
         .collect();
     Report::colors(colors)
 }
@@ -84,7 +81,7 @@ fn format_color(params: &FormatColorParams) -> Option<FormattedColor> {
         literal if literal.starts_with('#') => format!("#{red:02x}{green:02x}{blue:02x}"),
         _ => return None,
     };
-    Some(FormattedColor { text })
+    Some(FormattedColor::new(text))
 }
 
 fn report(text: &str) -> Report {
@@ -94,18 +91,13 @@ fn report(text: &str) -> Report {
 fn report_with(text: &str, hide_todo: bool) -> Report {
     let diagnostics = text
         .match_indices("TODO")
-        .map(|(start, _)| Diagnostic {
-            range: start..start + 4,
-            severity: Severity::Warning,
-            message: "Unfinished work".into(),
-            code: Some("todo".into()),
-            fixes: vec![Fix {
-                title: "Mark as done".into(),
-                edits: vec![Replacement {
-                    range: start..start + 4,
-                    text: "DONE".into(),
-                }],
-            }],
+        .map(|(start, _)| {
+            Diagnostic::new(start..start + 4, Severity::Warning, "Unfinished work")
+                .with_code("todo")
+                .with_fixes(vec![Fix::new(
+                    "Mark as done",
+                    vec![Replacement::new(start..start + 4, "DONE")],
+                )])
         })
         .collect();
     let report = Report::new(diagnostics);
@@ -135,17 +127,17 @@ fn complete(params: &CompleteParams) -> Completions {
     let items = ["TODO", "DONE"]
         .into_iter()
         .filter(|label| label.starts_with(word))
-        .map(|label| CompletionItem {
-            detail: Some(format!(
-                "revision-free {}",
-                params.trigger.as_deref().unwrap_or("-")
-            )),
-            insert: Some(format!("{label}()")),
-            cursor: Some(label.len() + 1),
-            ..CompletionItem::new(label)
+        .map(|label| {
+            CompletionItem::new(label)
+                .with_detail(format!(
+                    "revision-free {}",
+                    params.trigger.as_deref().unwrap_or("-")
+                ))
+                .with_insert(format!("{label}()"))
+                .with_cursor(label.len() + 1)
         })
         .collect();
-    Completions { items }
+    Completions::new(items)
 }
 
 fn format(params: &FormatParams) -> Option<Formatted> {
@@ -217,10 +209,7 @@ impl Lint {
             }
             method::HOVER => {
                 let hover: HoverParams = params(request)?;
-                Ok(reply(&Some(Hover {
-                    text: format!("offset {}", hover.offset),
-                    markdown: false,
-                })))
+                Ok(reply(&Some(Hover::new(format!("offset {}", hover.offset)))))
             }
             _ => Err(Reply::Error("unknown method".into())),
         }
@@ -239,10 +228,7 @@ impl Service for Lint {
                 return Reply::Deferred;
             }
             if let Some(responder) = self.waiting.take() {
-                responder.reply(reply(&Some(Hover {
-                    text: "deferred".into(),
-                    markdown: false,
-                })));
+                responder.reply(reply(&Some(Hover::new("deferred"))));
             }
         }
         self.handle(&request).unwrap_or_else(|error| error)

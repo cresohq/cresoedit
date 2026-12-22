@@ -103,6 +103,8 @@ fn place_overlays(
                     });
                 }
             }
+            // Shapes of newer SDK versions are not drawn.
+            _ => {}
         }
     }
     (shapes, labels)

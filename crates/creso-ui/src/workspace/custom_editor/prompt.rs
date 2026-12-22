@@ -299,14 +299,7 @@ impl CustomEditorView {
         if !open.keep_open {
             self.close_prompt(window, cx);
         }
-        self.send(
-            Input::Submit {
-                id,
-                text,
-                backwards,
-            },
-            cx,
-        );
+        self.send(Input::submit(id, text, backwards), cx);
     }
 
     /// Closes the prompt and gives the grid the focus back.

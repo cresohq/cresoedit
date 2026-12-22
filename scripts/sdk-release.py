@@ -293,7 +293,10 @@ def main():
         return 0
     if command == "state":
         publish, message = publish_state(published_versions(), sdk_version())
-        print(message, file=sys.stderr)
+        # Before the first upload, a visible warning in the run keeps the manual step from being
+        # forgotten; otherwise a plain log line.
+        first_upload_missing = not publish and "first upload" in message
+        print(f"::warning::{message}" if first_upload_missing else message, file=sys.stderr)
         print(f"version={sdk_version()}")
         print(f"publish={'true' if publish else 'false'}")
         return 0

@@ -1959,7 +1959,7 @@ dependencies = [
 
 [[package]]
 name = "creso-color-picker"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "creso-extension-api",
  "num-traits",
@@ -2073,7 +2073,7 @@ dependencies = [
 
 [[package]]
 name = "creso-hex-editor"
-version = "1.0.3"
+version = "1.0.4"
 dependencies = [
  "creso-core",
  "creso-extension-api",
@@ -2278,7 +2278,7 @@ dependencies = [
 
 [[package]]
 name = "creso-tables"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "creso-core",
  "creso-extension-api",

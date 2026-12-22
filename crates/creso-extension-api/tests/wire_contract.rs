@@ -20,18 +20,11 @@ fn assert_wire<T: Serialize + DeserializeOwned>(
 fn target_messages_match_the_session_contract() -> Result<(), serde_json::Error> {
     use creso_extension_api::targets::{Phase, Prepared, Status};
     assert_wire(
-        &Prepared {
-            location: "ssh://vm/work".into(),
-            url: "ssh://vm/git".into(),
-            branch: "result".into(),
-        },
+        &Prepared::new("ssh://vm/work", "ssh://vm/git", "result"),
         &json!({"location":"ssh://vm/work","url":"ssh://vm/git","branch":"result"}),
     )?;
     assert_wire(
-        &Status {
-            state: Phase::Lost,
-            message: "offline".into(),
-        },
+        &Status::new(Phase::Lost, "offline"),
         &json!({"state":"lost","message":"offline"}),
     )
 }
@@ -39,38 +32,21 @@ fn target_messages_match_the_session_contract() -> Result<(), serde_json::Error>
 #[test]
 fn document_requests_keep_their_version_one_format() -> Result<(), serde_json::Error> {
     assert_eq!(protocol::VERSION, 1);
-    let list = Request {
-        action: Action::List {
-            parent: None,
-            query: "café".into(),
-            page: 2,
-        },
-        secret: None,
-    };
+    let list = Request::new(Action::list(None, "café", 2));
     assert_wire(
         &list,
         &json!({"action": {
             "type": "list", "parent": null, "query": "café", "page": 2
         }}),
     )?;
-    let open = Request {
-        action: Action::Open { id: "note".into() },
-        secret: Some("test-credential".into()),
-    };
+    let open = Request::new(Action::open("note")).with_secret("test-credential");
     assert_wire(
         &open,
         &json!({"action": {"type": "open", "id": "note"}, "secret": "test-credential"}),
     )?;
     assert!(!format!("{open:?}").contains("test-credential"));
     assert_wire(
-        &Request {
-            action: Action::Save {
-                id: "note".into(),
-                revision: "r1".into(),
-                text: "erste\nzweite\n".into(),
-            },
-            secret: None,
-        },
+        &Request::new(Action::save("note", "r1", "erste\nzweite\n")),
         &json!({"action": {
             "type": "save", "id": "note", "revision": "r1", "text": "erste\nzweite\n"
         }}),
@@ -82,16 +58,8 @@ fn document_responses_keep_their_version_one_format() -> Result<(), serde_json::
     assert_wire(
         &Response::List {
             items: vec![
-                Item {
-                    id: "folder".into(),
-                    label: "Notes".into(),
-                    kind: ItemKind::Folder,
-                },
-                Item {
-                    id: "note".into(),
-                    label: "Example".into(),
-                    kind: ItemKind::Document,
-                },
+                Item::new("folder", "Notes", ItemKind::Folder),
+                Item::new("note", "Example", ItemKind::Document),
             ],
             has_more: true,
         },
@@ -147,26 +115,14 @@ fn omitted_document_response_flags_default_to_false() -> Result<(), serde_json::
 #[test]
 fn language_tool_colors_use_the_documented_wire_format() -> Result<(), serde_json::Error> {
     assert_wire(
-        &Report::colors(vec![ColorDecoration {
-            range: 3..7,
-            rgba: [170, 187, 204, 255],
-        }]),
+        &Report::colors(vec![ColorDecoration::new(3..7, [170, 187, 204, 255])]),
         &json!({"colors": [{"range": {"start": 3, "end": 7}, "rgba": [170, 187, 204, 255]}]}),
     )?;
     assert_wire(
-        &FormatColorParams {
-            tool: "colors".into(),
-            literal: "#abc".into(),
-            rgba: [0, 1, 2, 255],
-        },
+        &FormatColorParams::new("colors", "#abc", [0, 1, 2, 255]),
         &json!({"tool": "colors", "literal": "#abc", "rgba": [0, 1, 2, 255]}),
     )?;
-    assert_wire(
-        &FormattedColor {
-            text: "#010203".into(),
-        },
-        &json!({"text": "#010203"}),
-    )?;
+    assert_wire(&FormattedColor::new("#010203"), &json!({"text": "#010203"}))?;
     assert_eq!(method::FORMAT_COLOR, "language.format-color");
     assert_eq!(COLORS_CAPABILITY, "language.colors");
     Ok(())
@@ -176,37 +132,28 @@ fn language_tool_colors_use_the_documented_wire_format() -> Result<(), serde_jso
 fn session_messages_keep_their_version_one_format() -> Result<(), serde_json::Error> {
     use creso_extension_api::session::{ExtensionMessage, Handle, HostMessage};
     assert_wire(
-        &HostMessage::Hello {
-            api_version: 1,
-            purpose: "documents".into(),
-            capabilities: vec!["words".into()],
-            settings: creso_extension_api::settings::Settings::new(),
-        },
+        &HostMessage::hello(
+            1,
+            "documents",
+            vec!["words".into()],
+            creso_extension_api::settings::Settings::new(),
+        ),
         &json!({"type": "hello", "api_version": 1, "purpose": "documents", "capabilities": ["words"]}),
     )?;
     let mut settings = creso_extension_api::settings::Settings::new();
     settings.insert("limit", json!(5));
     assert_wire(
-        &HostMessage::SettingsChanged { settings },
+        &HostMessage::settings_changed(settings),
         &json!({"type": "settings_changed", "settings": {"limit": 5}}),
     )?;
     assert_wire(
-        &HostMessage::Request {
-            id: 3,
-            method: "count".into(),
-            deadline_ms: 500,
-            handle: Some(Handle(9)),
-            revision: Some(2),
-            params: json!({"q": 1}),
-        },
+        &HostMessage::request(3, "count", 500, json!({"q": 1}))
+            .with_resource(Some(Handle(9)), Some(2)),
         &json!({"type": "request", "id": 3, "method": "count", "deadline_ms": 500, "handle": 9, "revision": 2, "params": {"q": 1}}),
     )?;
+    assert_wire(&HostMessage::cancel(3), &json!({"type": "cancel", "id": 3}))?;
     assert_wire(
-        &HostMessage::Cancel { id: 3 },
-        &json!({"type": "cancel", "id": 3}),
-    )?;
-    assert_wire(
-        &HostMessage::Release { handle: Handle(9) },
+        &HostMessage::release(Handle(9)),
         &json!({"type": "release", "handle": 9}),
     )?;
     assert_wire(&HostMessage::Shutdown, &json!({"type": "shutdown"}))?;
@@ -261,10 +208,7 @@ fn command_targets_are_optional_on_the_wire() -> Result<(), serde_json::Error> {
         json!({"type": "command", "id": "about", "selection": null})
     );
     assert_wire(
-        &Event::command("about").with_target(Target {
-            path: "/p/README.md".into(),
-            is_folder: false,
-        }),
+        &Event::command("about").with_target(Target::new("/p/README.md", false)),
         &json!({
             "type": "command",
             "id": "about",
@@ -274,18 +218,9 @@ fn command_targets_are_optional_on_the_wire() -> Result<(), serde_json::Error> {
     )?;
     // The focused file and the project are sent only to commands that ask for it.
     assert_wire(
-        &Event::Command {
-            id: "open".into(),
-            selection: None,
-            document: None,
-            target: None,
-            item: None,
-            file: Some(FocusedFile {
-                path: "/p/a.db".into(),
-                language: "plaintext".into(),
-            }),
-            project: Some("/p".into()),
-        },
+        &Event::command("open")
+            .with_file(FocusedFile::new("/p/a.db", "plaintext"))
+            .with_project("/p"),
         &json!({
             "type": "command",
             "id": "open",
@@ -311,53 +246,30 @@ fn navigation_and_decorations_use_the_documented_wire_format() -> Result<(), ser
         RenameParams, WorkspaceEdit,
     };
     assert_wire(
-        &Locations {
-            items: vec![Location {
-                path: "/p/a.rs".into(),
-                range: 4..9,
-            }],
-            origin: Some(1..3),
-        },
+        &Locations::new(vec![Location::new("/p/a.rs", 4..9)]).with_origin(1..3),
         &json!({"items": [{"path": "/p/a.rs", "range": {"start": 4, "end": 9}}],
                 "origin": {"start": 1, "end": 3}}),
     )?;
     assert_wire(
-        &RenameParams {
-            tool: "t".into(),
-            path: "/p/a.rs".into(),
-            offset: 2,
-            new_name: "total".into(),
-        },
+        &RenameParams::new("t", "/p/a.rs", 2, "total"),
         &json!({"tool": "t", "path": "/p/a.rs", "offset": 2, "new_name": "total"}),
     )?;
     assert_wire(
-        &WorkspaceEdit {
-            files: vec![FileEdit {
-                path: "/p/a.rs".into(),
-                revision: Some(3),
-                edits: vec![Replacement {
-                    range: 0..1,
-                    text: "x".into(),
-                }],
-            }],
-        },
+        &WorkspaceEdit::new(vec![
+            FileEdit::new("/p/a.rs", vec![Replacement::new(0..1, "x")]).with_revision(3),
+        ]),
         &json!({"files": [{"path": "/p/a.rs", "revision": 3,
                 "edits": [{"range": {"start": 0, "end": 1}, "text": "x"}]}]}),
     )?;
     assert_wire(
-        &Report::default().with_decorations(vec![DecorationSet {
-            id: "types".into(),
-            title: None,
-            command: None,
-            items: DecorationItems::InlineHint(vec![InlineHint {
-                offset: 5,
-                text: ": i32".into(),
-                side: HintSide::After,
-                tone: Tone::Muted,
-                tooltip: None,
-                id: Some("h1".into()),
-            }]),
-        }]),
+        &Report::default().with_decorations(vec![DecorationSet::new(
+            "types",
+            DecorationItems::InlineHint(vec![
+                InlineHint::new(5, ": i32", Tone::Muted)
+                    .with_side(HintSide::After)
+                    .with_id("h1"),
+            ]),
+        )]),
         &json!({"decorations": [{"id": "types", "kind": "inline_hint", "items": [
             {"offset": 5, "text": ": i32", "side": "after", "tone": "muted", "id": "h1"}]}]}),
     )?;

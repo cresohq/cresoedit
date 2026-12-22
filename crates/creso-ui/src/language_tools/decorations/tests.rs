@@ -11,23 +11,11 @@ use super::providers::{gutter_rows, hint_list};
 use super::{HighlightSpec, highlight_specs, icon_path};
 
 fn set(id: &str, items: DecorationItems) -> DecorationSet {
-    DecorationSet {
-        id: id.into(),
-        title: None,
-        command: None,
-        items,
-    }
+    DecorationSet::new(id, items)
 }
 
 fn hint(offset: usize, text: &str) -> InlineHint {
-    InlineHint {
-        offset,
-        text: text.into(),
-        side: HintSide::After,
-        tone: Tone::Muted,
-        tooltip: None,
-        id: None,
-    }
+    InlineHint::new(offset, text, Tone::Muted).with_side(HintSide::After)
 }
 
 fn model(text: &Rope, sets: Vec<DecorationSet>) -> DocumentDecorations {
@@ -48,13 +36,7 @@ fn only_gutter_icons_of_the_visible_rows_are_returned_one_per_row() {
     );
     let marks = (0..100)
         .flat_map(|line| {
-            [GutterIcon::Flag, GutterIcon::Star].map(|icon| GutterMark {
-                line,
-                icon,
-                tone: Tone::Info,
-                tooltip: None,
-                id: None,
-            })
+            [GutterIcon::Flag, GutterIcon::Star].map(|icon| GutterMark::new(line, icon, Tone::Info))
         })
         .collect();
     let model = model(&text, vec![set("g", DecorationItems::Gutter(marks))]);
@@ -102,18 +84,13 @@ fn highlights_and_underlines_keep_their_tone_and_style() {
         vec![
             set(
                 "bg",
-                DecorationItems::Background(vec![Highlight {
-                    range: 0..2,
-                    tone: Tone::Success,
-                }]),
+                DecorationItems::Background(vec![Highlight::new(0..2, Tone::Success)]),
             ),
             set(
                 "ul",
-                DecorationItems::Underline(vec![Underline {
-                    range: 3..5,
-                    tone: Tone::Error,
-                    style: UnderlineStyle::Dotted,
-                }]),
+                DecorationItems::Underline(vec![
+                    Underline::new(3..5, Tone::Error).with_style(UnderlineStyle::Dotted),
+                ]),
             ),
             set("hints", DecorationItems::InlineHint(vec![hint(1, "x")])),
         ],

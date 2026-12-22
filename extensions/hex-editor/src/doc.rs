@@ -93,19 +93,16 @@ impl HexDoc {
     /// The whole layout: size, columns, tools, status and cursor.
     pub(crate) fn layout(&self) -> Layout {
         let digits = offset_digits(self.len());
-        Layout {
-            recovery_format: self.recovery.then(|| "hex.v1".into()),
-            rows: row_count(self.len()),
-            columns: columns(),
-            row_header_width: u16::try_from(digits).unwrap_or(16),
-            toolbar: self.toolbar(),
-            status: Some(self.status()),
-            cursor: self.selection(),
-            dirty: self.buffer.is_dirty(),
-            own_navigation: true,
-            own_save_conflicts: true,
-            ..Layout::default()
-        }
+        let mut layout = Layout::new(row_count(self.len()), columns())
+            .with_row_header_width(u16::try_from(digits).unwrap_or(16))
+            .with_toolbar(self.toolbar())
+            .with_status(self.status())
+            .with_cursor(self.selection())
+            .with_dirty(self.buffer.is_dirty())
+            .with_own_navigation(true)
+            .with_own_save_conflicts(true);
+        layout.recovery_format = self.recovery.then(|| "hex.v1".into());
+        layout
     }
 
     fn toolbar(&self) -> Vec<Tool> {
@@ -127,18 +124,13 @@ impl HexDoc {
             "Find bytes, for example DE AD BE EF"
         };
         let mut tools = vec![
-            Tool {
-                id: tool::FIND.into(),
-                label: "Find".into(),
-                tooltip: Some("Search bytes or text (Enter: next, Shift+Enter: previous)".into()),
-                toggled: false,
-                disabled: false,
-                prompt: Some(Prompt {
-                    placeholder: find_placeholder.into(),
-                    shortcut: Some(Shortcut::Find),
-                    keep_open: true,
-                }),
-            },
+            Tool::new(tool::FIND, "Find")
+                .with_tooltip("Search bytes or text (Enter: next, Shift+Enter: previous)")
+                .with_prompt(
+                    Prompt::new(find_placeholder)
+                        .with_shortcut(Shortcut::Find)
+                        .with_keep_open(true),
+                ),
             toggle(
                 tool::TEXT_MODE,
                 "Text",
@@ -153,18 +145,11 @@ impl HexDoc {
                 self.search.match_case,
                 !self.search.text_mode,
             ),
-            Tool {
-                id: tool::GOTO.into(),
-                label: "Go to Offset".into(),
-                tooltip: Some("Jump to a decimal or hex (0x…) offset".into()),
-                toggled: false,
-                disabled: false,
-                prompt: Some(Prompt {
-                    placeholder: "Offset, for example 4096 or 0x1000".into(),
-                    shortcut: Some(Shortcut::GoTo),
-                    keep_open: false,
-                }),
-            },
+            Tool::new(tool::GOTO, "Go to Offset")
+                .with_tooltip("Jump to a decimal or hex (0x…) offset")
+                .with_prompt(
+                    Prompt::new("Offset, for example 4096 or 0x1000").with_shortcut(Shortcut::GoTo),
+                ),
             toggle(
                 tool::INSERT,
                 "Insert",
@@ -209,10 +194,7 @@ impl HexDoc {
     /// The cursor as the host draws it: the cell of its byte in the pane that types. The
     /// selection is painted through cell styles, so the host gets no anchor.
     pub(crate) fn selection(&self) -> Selection {
-        Selection {
-            cursor: cell_of(self.cursor.offset, self.cursor.pane),
-            anchor: None,
-        }
+        Selection::new(cell_of(self.cursor.offset, self.cursor.pane))
     }
 
     /// The match, if the bytes did not change since it was found.
@@ -265,10 +247,7 @@ impl HexDoc {
                 let part = bytes
                     .get(from..from.saturating_add(ROW.into()).min(bytes.len()))
                     .unwrap_or_default();
-                Row {
-                    header: Some(format!("{offset:0digits$X}")),
-                    cells: row_cells(offset, part, &marks),
-                }
+                Row::new(row_cells(offset, part, &marks)).with_header(format!("{offset:0digits$X}"))
             })
             .collect())
     }
@@ -291,27 +270,25 @@ fn row_cells(offset: u64, bytes: &[u8], marks: &Marks) -> Vec<CellText> {
         } else {
             None
         };
-        Style {
-            underline: marks
+        let mut style = Style::new().with_underline(
+            marks
                 .twin
                 .is_some_and(|(twin, typing)| twin == at && typing != pane),
-            color: dim.then_some(Tone::Muted),
-            background,
-            ..Style::default()
-        }
+        );
+        style.color = dim.then_some(Tone::Muted);
+        style.background = background;
+        style
     };
-    let hex = bytes.iter().zip(offset..).map(|(&byte, at)| CellText {
-        edit_text: None,
-        text: format!("{byte:02X}"),
-        style: style(at, HexPane::Hex, byte == 0),
+    let hex = bytes.iter().zip(offset..).map(|(&byte, at)| {
+        CellText::new(format!("{byte:02X}")).with_style(style(at, HexPane::Hex, byte == 0))
     });
     let text = bytes.iter().zip(offset..).map(|(&byte, at)| {
         let shown = printable(byte);
-        CellText {
-            edit_text: None,
-            text: shown.to_string(),
-            style: style(at, HexPane::Text, shown == '.' && byte != b'.'),
-        }
+        CellText::new(shown.to_string()).with_style(style(
+            at,
+            HexPane::Text,
+            shown == '.' && byte != b'.',
+        ))
     });
     // A short last row leaves the missing hex cells empty so the characters stay aligned.
     let padding = (bytes.len()..usize::from(ROW)).map(|_| CellText::plain(""));
@@ -319,35 +296,26 @@ fn row_cells(offset: u64, bytes: &[u8], marks: &Marks) -> Vec<CellText> {
 }
 
 fn columns() -> Vec<Column> {
-    let hex = (0..ROW).map(|index| Column {
-        title: format!("{index:02X}"),
-        width: 2,
-        align: Align::Start,
+    let hex = (0..ROW).map(|index| {
         // A wider gap after the eighth byte and before the characters.
-        gap: if index == ROW / 2 - 1 || index == ROW - 1 {
+        let gap = if index == ROW / 2 - 1 || index == ROW - 1 {
             2
         } else {
             1
-        },
+        };
+        Column::new(format!("{index:02X}"), 2)
+            .with_align(Align::Start)
+            .with_gap(gap)
     });
-    let text = (0..ROW).map(|index| Column {
-        title: format!("{index:X}"),
-        width: 1,
-        align: Align::Start,
-        gap: 0,
-    });
+    let text = (0..ROW).map(|index| Column::new(format!("{index:X}"), 1));
     hex.chain(text).collect()
 }
 
 fn toggle(id: &str, label: &str, tooltip: &str, toggled: bool, disabled: bool) -> Tool {
-    Tool {
-        id: id.into(),
-        label: label.into(),
-        tooltip: Some(tooltip.into()),
-        toggled,
-        disabled,
-        prompt: None,
-    }
+    Tool::new(id, label)
+        .with_tooltip(tooltip)
+        .with_toggled(toggled)
+        .with_disabled(disabled)
 }
 
 /// The cell of byte `offset` in `pane`.

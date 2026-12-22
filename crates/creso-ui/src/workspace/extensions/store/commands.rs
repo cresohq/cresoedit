@@ -248,8 +248,5 @@ fn set_status_label(ws: &mut CresoWorkspace, addon: &str, command: &str, label: 
 /// The focused file of the window, for commands that declare `focused_file`.
 fn focused_file(ws: &CresoWorkspace) -> Option<FocusedFile> {
     let file = views::window_context(ws).active_file?;
-    Some(FocusedFile {
-        path: file.path,
-        language: file.language,
-    })
+    Some(FocusedFile::new(file.path, file.language))
 }

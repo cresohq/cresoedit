@@ -72,8 +72,10 @@ pub struct Handle(pub u64);
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "type", rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum HostMessage {
     /// First message of every session.
+    #[non_exhaustive]
     Hello {
         /// Protocol version of the host.
         api_version: u32,
@@ -86,6 +88,7 @@ pub enum HostMessage {
         settings: Settings,
     },
     /// A request that expects exactly one answer with the same id.
+    #[non_exhaustive]
     Request {
         /// Unique and increasing within the session.
         id: u64,
@@ -104,21 +107,25 @@ pub enum HostMessage {
         params: Value,
     },
     /// Stop working on a request. Answer with [`ExtensionMessage::Cancelled`] unless already done.
+    #[non_exhaustive]
     Cancel {
         /// Id of the request.
         id: u64,
     },
     /// The user changed a setting. Replaces all earlier values; requests that follow use them.
+    #[non_exhaustive]
     SettingsChanged {
         /// The new effective values.
         settings: Settings,
     },
     /// The user answered a dialog the extension showed with [`ExtensionMessage::Dialog`].
+    #[non_exhaustive]
     Answer {
         /// The answer, with the dialog's token.
         answer: crate::dialog::Answer,
     },
     /// The host dropped a handle. Free everything that belongs to it.
+    #[non_exhaustive]
     Release {
         /// The released handle.
         handle: Handle,
@@ -131,6 +138,7 @@ pub enum HostMessage {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "type", rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum ExtensionMessage {
     /// Answer to [`HostMessage::Hello`].
     Ready {
@@ -216,6 +224,68 @@ pub fn valid_progress(title: &str, percent: Option<u8>) -> bool {
         && title.len() <= MAX_PROGRESS_TITLE
         && !title.chars().any(char::is_control)
         && percent.is_none_or(|percent| percent <= 100)
+}
+
+impl HostMessage {
+    /// [`HostMessage::Hello`] for `purpose`, asking for `capabilities`.
+    pub fn hello(
+        api_version: u32,
+        purpose: impl Into<String>,
+        capabilities: Vec<String>,
+        settings: Settings,
+    ) -> Self {
+        Self::Hello {
+            api_version,
+            purpose: purpose.into(),
+            capabilities,
+            settings,
+        }
+    }
+
+    /// [`HostMessage::Request`] `id` for `method`, without handle or revision.
+    pub fn request(id: u64, method: impl Into<String>, deadline_ms: u64, params: Value) -> Self {
+        Self::Request {
+            id,
+            method: method.into(),
+            deadline_ms,
+            handle: None,
+            revision: None,
+            params,
+        }
+    }
+
+    /// Adds the resource and its revision to a [`HostMessage::Request`].
+    #[must_use]
+    pub const fn with_resource(mut self, resource: Option<Handle>, version: Option<u64>) -> Self {
+        if let Self::Request {
+            handle, revision, ..
+        } = &mut self
+        {
+            *handle = resource;
+            *revision = version;
+        }
+        self
+    }
+
+    /// [`HostMessage::Cancel`] of the request `id`.
+    pub const fn cancel(id: u64) -> Self {
+        Self::Cancel { id }
+    }
+
+    /// [`HostMessage::SettingsChanged`] with the new `settings`.
+    pub const fn settings_changed(settings: Settings) -> Self {
+        Self::SettingsChanged { settings }
+    }
+
+    /// [`HostMessage::Answer`] to a dialog.
+    pub const fn answer(answer: crate::dialog::Answer) -> Self {
+        Self::Answer { answer }
+    }
+
+    /// [`HostMessage::Release`] of `handle`.
+    pub const fn release(handle: Handle) -> Self {
+        Self::Release { handle }
+    }
 }
 
 impl ExtensionMessage {

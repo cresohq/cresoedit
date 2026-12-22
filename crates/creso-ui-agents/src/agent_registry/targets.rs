@@ -152,12 +152,12 @@ impl Offer {
                 drop(handle);
             })
             .detach();
-        let params = Prepare {
-            id: self.target.id.clone(),
-            repository: repo.root().to_string_lossy().into_owned(),
-            base: base.clone(),
-            chat_id: chat_id.into(),
-        };
+        let params = Prepare::new(
+            self.target.id.clone(),
+            repo.root().to_string_lossy(),
+            base.clone(),
+            chat_id,
+        );
         let value = session
             .request(
                 "prepare",
@@ -205,10 +205,7 @@ impl Target {
     pub fn unavailable(binding: TargetBinding) -> Self {
         Self {
             binding,
-            status: Status {
-                state: Phase::Ended,
-                message: "Target not available".into(),
-            },
+            status: Status::new(Phase::Ended, "Target not available"),
             live: None,
             review: None,
         }
@@ -261,10 +258,7 @@ impl Target {
                         return Err(ReviewError::Git(message));
                     }
                     Ok(value) => value,
-                    Err(_) => Status {
-                        state: Phase::Lost,
-                        message,
-                    },
+                    Err(_) => Status::new(Phase::Lost, message),
                 },
             };
             if current.state != Phase::Ready {
@@ -303,15 +297,9 @@ impl Updates {
                     cx.background_executor()
                         .spawn(async move { status(&session, false) })
                         .await
-                        .unwrap_or_else(|message| Status {
-                            state: Phase::Lost,
-                            message,
-                        })
+                        .unwrap_or_else(|message| Status::new(Phase::Lost, message))
                 } else {
-                    Status {
-                        state: Phase::Ended,
-                        message: "Target disconnected".into(),
-                    }
+                    Status::new(Phase::Ended, "Target disconnected")
                 };
                 let ended = next.state == Phase::Ended;
                 let active = cx.update(|cx| {

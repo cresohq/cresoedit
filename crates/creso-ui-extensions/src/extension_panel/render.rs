@@ -21,7 +21,6 @@ const LOWER_MAX_HEIGHT_PX: f32 = 320.0;
 
 pub(super) const fn icon_name(icon: PanelIcon) -> IconName {
     match icon {
-        PanelIcon::File => IconName::File,
         PanelIcon::Text => IconName::FileText,
         PanelIcon::Folder => IconName::Folder,
         PanelIcon::Package => IconName::Package,
@@ -37,18 +36,21 @@ pub(super) const fn icon_name(icon: PanelIcon) -> IconName {
         PanelIcon::Play => IconName::Play,
         PanelIcon::Trash => IconName::Trash,
         PanelIcon::Edit => IconName::Pencil,
+        // The file icon, and icons of newer SDK versions.
+        _ => IconName::File,
     }
 }
 
 fn tone_color(tone: Tone, cx: &Context<'_, ExtensionPanel>) -> Hsla {
     let theme = cx.theme();
     match tone {
-        Tone::Default => theme.foreground,
         Tone::Muted => theme.muted_foreground,
         Tone::Info => theme.info,
         Tone::Success => theme.success,
         Tone::Warning => theme.warning,
         Tone::Error => theme.danger,
+        // The default tone, and tones of newer SDK versions.
+        _ => theme.foreground,
     }
 }
 
@@ -132,7 +134,7 @@ impl ExtensionPanel {
                 .ghost()
                 .xsmall()
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    this.send(panel::PanelEvent::Action { action: id.clone() }, cx);
+                    this.send(panel::PanelEvent::action(id.clone()), cx);
                 }));
             header = header.child(match action.icon {
                 Some(icon) => button

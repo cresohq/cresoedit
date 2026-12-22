@@ -442,12 +442,7 @@ fn dialogs_progress_and_answers_reach_both_sides() -> TestResult {
     assert!(
         matches!(prompt, Prompt::Dialog { dialog: Dialog::Pick(pick), handle: None } if pick.token == "choose")
     );
-    let answer = Answer {
-        token: "choose".into(),
-        response: Response::Picked {
-            ids: vec!["a".into()],
-        },
-    };
+    let answer = Answer::new("choose", Response::picked(vec!["a".into()]));
     registry.answer(&key, answer.clone())?;
     assert_eq!(
         session.request("answers", Value::Null, soon())?,

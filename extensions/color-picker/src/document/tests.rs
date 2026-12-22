@@ -14,16 +14,10 @@ fn ranges(document: &Document) -> Vec<Range<usize>> {
 /// Replaces `range` with `text` the way the host reports it.
 fn edit(document: &mut Document, range: Range<usize>, text: &str) -> Result<(), String> {
     let length = (document.text.len() + text.len()).saturating_sub(range.len());
-    document.apply(ChangedParams {
-        changes: vec![Change {
-            range,
-            new_len: text.len(),
-            text: Some(text.into()),
-        }],
+    document.apply(ChangedParams::new(
+        vec![Change::new(range, text.len()).with_text(text)],
         length,
-        text: None,
-        visible: None,
-    })
+    ))
 }
 
 #[test]
@@ -46,19 +40,9 @@ fn edits_rescan_their_lines_and_move_later_colors() -> Result<(), String> {
 #[test]
 fn whole_text_and_out_of_step_changes() -> Result<(), String> {
     let mut document = Document::new("#fff".into());
-    document.apply(ChangedParams {
-        changes: Vec::new(),
-        length: 8,
-        text: Some("x #abcde".into()),
-        visible: None,
-    })?;
+    document.apply(ChangedParams::new(Vec::new(), 8).with_text("x #abcde"))?;
     assert_eq!(ranges(&document).len(), 0);
-    let broken = ChangedParams {
-        changes: Vec::new(),
-        length: 3,
-        text: None,
-        visible: None,
-    };
+    let broken = ChangedParams::new(Vec::new(), 3);
     assert!(document.apply(broken).is_err());
     assert!(edit(&mut document, 7..20, "").is_err());
     Ok(())
@@ -80,23 +64,13 @@ fn large_files_get_no_colors_until_they_shrink() -> Result<(), String> {
 fn a_batch_that_crosses_the_limit_and_back_keeps_every_color() -> Result<(), String> {
     let mut document = Document::new("#fff\nx\n#000\n".into());
     let filler = "x".repeat(MAX_SCAN_BYTES);
-    document.apply(ChangedParams {
-        changes: vec![
-            Change {
-                range: 7..7,
-                new_len: filler.len(),
-                text: Some(filler.clone()),
-            },
-            Change {
-                range: 7..7 + filler.len(),
-                new_len: 0,
-                text: Some(String::new()),
-            },
+    document.apply(ChangedParams::new(
+        vec![
+            Change::new(7..7, filler.len()).with_text(filler.clone()),
+            Change::new(7..7 + filler.len(), 0).with_text(String::new()),
         ],
-        length: 12,
-        text: None,
-        visible: None,
-    })?;
+        12,
+    ))?;
     assert_eq!(ranges(&document), vec![0..4, 7..11]);
     Ok(())
 }

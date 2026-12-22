@@ -12,35 +12,26 @@ use crate::doc::tests::sample;
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 fn params(input: Input) -> InputParams {
-    InputParams {
-        input,
-        selection: Selection::default(),
-        visible_rows: 0,
-        view_page: None,
-        clipboard_path: None,
-    }
+    InputParams::new(input, Selection::default())
 }
 
 fn command(doc: &mut ImageDoc, id: &str) -> Outcome {
-    doc.input(params(Input::Command { id: id.into() }))
+    doc.input(params(Input::command(id)))
 }
 
 fn pointer(doc: &mut ImageDoc, action: PointerAction, x: f32, y: f32) -> Effect {
-    doc.input(params(Input::Pointer {
+    doc.input(params(Input::pointer(
         action,
-        point: CanvasPoint { page: 0, x, y },
-        count: 1,
-        modifiers: Modifiers::default(),
-    }))
+        CanvasPoint { page: 0, x, y },
+        1,
+        Modifiers::default(),
+    )))
     .effect
 }
 
 fn key(doc: &mut ImageDoc, name: &str) -> Effect {
-    doc.input(params(Input::Key {
-        key: name.into(),
-        modifiers: Modifiers::default(),
-    }))
-    .effect
+    doc.input(params(Input::key(name, Modifiers::default())))
+        .effect
 }
 
 fn overlays(effect: &Effect) -> Option<&Vec<Overlay>> {
@@ -143,12 +134,10 @@ fn resize_and_color_ask_through_dialogs_answered_as_input() -> TestResult {
     assert!(matches!(asked.dialog, Some(Dialog::Input(_))));
     let values: BTreeMap<String, Value> = [("scale".to_owned(), Value::from(50))].into();
     let resized = doc
-        .input(params(Input::Answer {
-            answer: Answer {
-                token: dialogs::RESIZE.into(),
-                response: Response::Submitted { values },
-            },
-        }))
+        .input(params(Input::answer(Answer::new(
+            dialogs::RESIZE,
+            Response::submitted(values),
+        ))))
         .effect;
     assert_eq!(resized.changed, Changed::All);
     assert_eq!(doc.size().width, 20);
@@ -160,14 +149,10 @@ fn resize_and_color_ask_through_dialogs_answered_as_input() -> TestResult {
         Some(Dialog::Pick(_))
     ));
     let picked = doc
-        .input(params(Input::Answer {
-            answer: Answer {
-                token: dialogs::COLOR.into(),
-                response: Response::Picked {
-                    ids: vec!["blue".into()],
-                },
-            },
-        }))
+        .input(params(Input::answer(Answer::new(
+            dialogs::COLOR,
+            Response::picked(vec!["blue".into()]),
+        ))))
         .effect;
     assert_eq!(doc.color, AnnotationColor::Blue);
     assert!(picked.layout.is_some_and(|layout| {
@@ -176,12 +161,10 @@ fn resize_and_color_ask_through_dialogs_answered_as_input() -> TestResult {
             .iter()
             .any(|tool| tool.label == "Color: Blue")
     }));
-    let cancelled = doc.input(params(Input::Answer {
-        answer: Answer {
-            token: dialogs::RESIZE.into(),
-            response: Response::Cancelled,
-        },
-    }));
+    let cancelled = doc.input(params(Input::answer(Answer::new(
+        dialogs::RESIZE,
+        Response::Cancelled,
+    ))));
     assert_eq!(cancelled.effect, Effect::default());
     Ok(())
 }
@@ -194,7 +177,7 @@ fn journal(doc: &mut ImageDoc, inputs: Vec<Input>) -> Vec<RestoreStep> {
             let params = params(input);
             match doc.input(params.clone()).effect.recovery {
                 Some(RecoveryAction::Record { context }) => {
-                    Some(RestoreStep::Edit { params, context })
+                    Some(RestoreStep::edit(params, context))
                 }
                 _ => None,
             }
@@ -206,27 +189,23 @@ fn journal(doc: &mut ImageDoc, inputs: Vec<Input>) -> Vec<RestoreStep> {
 fn recorded_edits_restore_the_same_unsaved_image() -> TestResult {
     let dir = tempfile::tempdir()?;
     let mut doc = open(dir.path())?;
-    let pointer_input = |action, x, y| Input::Pointer {
-        action,
-        point: CanvasPoint { page: 0, x, y },
-        count: 1,
-        modifiers: Modifiers::default(),
+    let pointer_input = |action, x, y| {
+        Input::pointer(
+            action,
+            CanvasPoint { page: 0, x, y },
+            1,
+            Modifiers::default(),
+        )
     };
     let steps = journal(
         &mut doc,
         vec![
-            Input::Command {
-                id: "rotate-left".into(),
-            },
-            Input::Command {
-                id: "annotate".into(),
-            },
+            Input::command("rotate-left"),
+            Input::command("annotate"),
             pointer_input(PointerAction::Down, 2.0, 2.0),
             pointer_input(PointerAction::Drag, 10.0, 30.0),
             pointer_input(PointerAction::Up, 12.0, 30.0),
-            Input::Command {
-                id: "flip-vertical".into(),
-            },
+            Input::command("flip-vertical"),
             Input::Undo,
             Input::Redo,
             Input::Undo,
@@ -235,22 +214,20 @@ fn recorded_edits_restore_the_same_unsaved_image() -> TestResult {
     // Rotate, the shape, flip, undo, redo, undo: navigation and drags are not recorded.
     assert_eq!(steps.len(), 6);
     let mut restored = open(dir.path())?;
-    restored.restore(RestoreParams { steps })?;
+    restored.restore(RestoreParams::new(steps))?;
     assert_eq!(restored.current().to_rgba8(), doc.current().to_rgba8());
     assert!(restored.layout().dirty);
     assert_eq!(restored.history.applied(), doc.history.applied());
     // Redo works after a restore, too.
     assert!(restored.redo()?);
     // An edit the format does not know is rejected.
-    let unknown = RestoreStep::Edit {
-        params: params(Input::Command { id: "x".into() }),
-        context: serde_json::json!({"type": "sharpen"}),
-    };
+    let unknown = RestoreStep::edit(
+        params(Input::command("x")),
+        serde_json::json!({"type": "sharpen"}),
+    );
     assert!(
         open(dir.path())?
-            .restore(RestoreParams {
-                steps: vec![unknown]
-            })
+            .restore(RestoreParams::new(vec![unknown]))
             .is_err()
     );
     Ok(())

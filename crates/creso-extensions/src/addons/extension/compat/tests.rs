@@ -64,14 +64,8 @@ fn version_1_recordings_round_trip() -> TestResult {
     let mut settings = Settings::new();
     settings.insert("limit", json!(3));
     let command = Event::command("upper")
-        .with_selection(Selection {
-            language: "rust".into(),
-            text: "hello".into(),
-        })
-        .with_target(Target {
-            path: "/project/src/main.rs".into(),
-            is_folder: false,
-        });
+        .with_selection(Selection::new("rust", "hello"))
+        .with_target(Target::new("/project/src/main.rs", false));
     let effect = replay(1, "command", command, settings)?;
     assert!(matches!(effect, Effect::ReplaceSelection { text } if text == "HELLO"));
 
@@ -82,15 +76,10 @@ fn version_1_recordings_round_trip() -> TestResult {
         ("name".into(), json!("notes")),
         ("public".into(), json!(true)),
     ]);
-    let answer = Event::Answer {
-        command: "rename".into(),
-        answer: Answer {
-            token: "step-1".into(),
-            response: dialog::Response::Submitted { values },
-        },
-        selection: None,
-        document: None,
-    };
+    let answer = Event::answer(
+        "rename",
+        Answer::new("step-1", dialog::Response::submitted(values)),
+    );
     let effect = replay(1, "answer", answer, Settings::new())?;
     let Effect::Dialog {
         dialog: Dialog::Notification(notification),
@@ -102,14 +91,8 @@ fn version_1_recordings_round_trip() -> TestResult {
     assert_eq!(notification.level, dialog::Level::Warning);
     assert_eq!(notification.buttons.len(), 1);
 
-    let list = Event::Documents {
-        action: Action::List {
-            parent: None,
-            query: "guide".into(),
-            page: 1,
-        },
-        secret: Some(Secret::new("token-123".into())),
-    };
+    let list = Event::documents(Action::list(None, "guide", 1))
+        .with_secret(Secret::new("token-123".into()));
     let effect = replay(1, "documents", list, Settings::new())?;
     assert!(matches!(
         effect,
@@ -117,14 +100,7 @@ fn version_1_recordings_round_trip() -> TestResult {
             if items.len() == 1 && items.first().is_some_and(|item| item.id == "guide")
     ));
 
-    let save = Event::Documents {
-        action: Action::Save {
-            id: "guide".into(),
-            revision: "r1".into(),
-            text: "# Guide\n".into(),
-        },
-        secret: None,
-    };
+    let save = Event::documents(Action::save("guide", "r1", "# Guide\n"));
     let effect = replay(1, "save_error", save, Settings::new())?;
     assert!(matches!(effect, Effect::Error { message } if message == "The guide is read-only"));
     Ok(())

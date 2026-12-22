@@ -12,6 +12,8 @@ Owner constant in code: `GITHUB_OWNER` in `crates/creso-extensions/src/addons/ca
 
 The extension API (`extension::VERSION`) and session protocol (`session::VERSION`) are stable from version 1 on under the **N-1 rule**: a breaking change bumps `VERSION` by one, keeps one adapter and fixtures (`compat/fixtures/v<N>/` or `compat/fixtures/session-v<N>/`) for the immediately preceding version (`VERSION - 1`), and deletes any older adapter (`OLDEST_EXTENSION_API` and `OLDEST_SESSION_API` follow `VERSION - 1`). Update and version every extension in `extensions/` in the same PR. Adapters live in `crates/creso-extensions/src/addons/extension/compat.rs` and `crates/creso-extensions/src/addons/extension/compat/session.rs`.
 
+SDK types are `#[non_exhaustive]`, so the host's matches on them end in `_` arms that the compiler no longer checks: when you add an SDK variant, search the host crates for `_ =>` arms on that enum and handle the new variant there.
+
 ## Workspace overview
 - `creso-core`: Pure Rust editor and domain logic (no UI dependencies).
 - `creso-projects`: Project manager, file-tree indexer, quick-open search, and file watcher.
@@ -169,7 +171,7 @@ An authorized stable app release follows [docs/releasing.md](docs/releasing.md) 
 5. Tag and push the release commit.
 6. The tag push starts the **App Release** workflow: it creates the draft and attaches the attested Linux and Windows packages and the signed macOS ZIP (built on `creso-mac`, which also signs the Windows setup program). Wait until it is green.
 7. Publish the draft.
-8. [After publishing](docs/releasing.md#after-publishing): the **Published Release** workflow publishes the Sparkle feed, rebuilds the website, updates the README download links and the Homebrew cask, and posts the announcement. Check that it is green; do failed steps by hand. Update the [AUR package](docs/releasing.md#update-the-aur-package) by hand.
+8. [After publishing](docs/releasing.md#after-publishing): while `creso-extension-api` is not on crates.io yet (`python3 -I scripts/sdk-release.py state` says so), do its first upload and the switch with the maintainer ([one-time setup](docs/releasing.md#publish-the-extension-sdk)); remove this sentence in the same change as the switch. Then the **Published Release** workflow publishes the Sparkle feed, rebuilds the website, updates the README download links and the Homebrew cask, and posts the announcement. Check that it is green; do failed steps by hand. Update the [AUR package](docs/releasing.md#update-the-aur-package) by hand.
 9. [Website](docs/releasing.md#update-the-website): end the report with the blog post and copy recommendation.
 
 ## 7. Autonomous issue work

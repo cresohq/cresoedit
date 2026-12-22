@@ -43,6 +43,7 @@ pub const MAX_LABEL: usize = 256;
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum Surface {
     /// Rows and columns of text ([`super::method::ROWS`]).
     #[default]
@@ -64,6 +65,7 @@ pub struct PageSize {
 /// The size of a canvas document: one page of `width × height`, or the listed `pages`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[non_exhaustive]
 pub struct Canvas {
     /// Width of a single-page document; leave `0` when listing `pages`.
     #[serde(default)]
@@ -135,6 +137,7 @@ impl Canvas {
 /// `page width × scale` pixels wide) to `path`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[non_exhaustive]
 pub struct TileParams {
     /// Page index from the top (`0` for a single page).
     pub page: u32,
@@ -155,6 +158,7 @@ pub struct TileParams {
 /// Answer to [`super::method::TILE`]: the format written to [`TileParams::path`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[non_exhaustive]
 pub struct Tile {
     /// How the pixels are stored.
     pub format: TileFormat,
@@ -164,6 +168,7 @@ pub struct Tile {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum TileFormat {
     /// A PNG image of exactly the requested size.
     Png,
@@ -189,6 +194,7 @@ pub struct CanvasPoint {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum PointerAction {
     /// The left button went down.
     Down,
@@ -236,6 +242,7 @@ impl Region {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "shape", rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum Overlay {
     /// A rectangle outline, or a translucent fill with an outline.
     Rect {
@@ -302,6 +309,7 @@ impl Eq for CanvasUpdate {}
 /// What changed on a canvas, in an [`super::Effect`].
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[non_exhaustive]
 pub struct CanvasUpdate {
     /// Regions whose tiles the host asks for again. Shown as they were until the new tiles
     /// arrive.

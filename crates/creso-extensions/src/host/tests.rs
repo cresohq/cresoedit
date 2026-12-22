@@ -28,12 +28,8 @@ credential_help = "Copy the token from Joplin."
     ))
 }
 
-const fn list() -> Action {
-    Action::List {
-        parent: None,
-        query: String::new(),
-        page: 1,
-    }
+fn list() -> Action {
+    Action::list(None, String::new(), 1)
 }
 
 /// Answers a listing only when the request carries `existing-token`.
@@ -115,14 +111,7 @@ fn discovers_and_runs_a_package_while_reporting_invalid_packages()
     let [extension] = catalog.extensions.as_slice() else {
         return Err("Expected one valid extension".into());
     };
-    let response = store.call(
-        extension,
-        Action::List {
-            parent: None,
-            query: String::new(),
-            page: 1,
-        },
-    )?;
+    let response = store.call(extension, Action::list(None, String::new(), 1))?;
     assert!(matches!(response, Response::List { items, has_more: false } if items.is_empty()));
     Ok(())
 }

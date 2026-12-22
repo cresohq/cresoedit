@@ -120,10 +120,6 @@ impl RowCache {
     pub(super) fn invalidate(&mut self, changed: Changed) -> Vec<Range<u64>> {
         match changed {
             Changed::Nothing => return Vec::new(),
-            Changed::All => {
-                self.pages.clear();
-                self.stale.clear();
-            }
             Changed::Rows { start, count } => {
                 let end = start.saturating_add(count.max(1));
                 if count <= PAGE {
@@ -136,6 +132,11 @@ impl RowCache {
                     self.pages.retain(|page, _| *page < first || *page > last);
                     self.stale.retain(|row| !(start..end).contains(row));
                 }
+            }
+            // Everything, and changes of newer SDK versions.
+            _ => {
+                self.pages.clear();
+                self.stale.clear();
             }
         }
         // Answers on their way may hold old rows of any page.
@@ -267,12 +268,12 @@ pub(super) fn navigate(
             column: last_column,
         },
     };
-    let anchor = if extend {
-        Some(selection.anchor.unwrap_or(selection.cursor))
+    let moved = Selection::new(cursor);
+    if extend {
+        moved.with_anchor(selection.anchor.unwrap_or(selection.cursor))
     } else {
-        None
-    };
-    Selection { cursor, anchor }
+        moved
+    }
 }
 
 /// Whether `cell` lies in the rectangle between the selection's anchor and cursor.

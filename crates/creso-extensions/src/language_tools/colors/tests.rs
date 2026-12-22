@@ -12,10 +12,7 @@ fn colors(ranges: &[(usize, usize)]) -> DocumentColors {
     colors.replace(
         ranges
             .iter()
-            .map(|&(start, end)| ColorDecoration {
-                range: start..end,
-                rgba: [0, 0, 0, 255],
-            })
+            .map(|&(start, end)| ColorDecoration::new(start..end, [0, 0, 0, 255]))
             .collect(),
     );
     colors

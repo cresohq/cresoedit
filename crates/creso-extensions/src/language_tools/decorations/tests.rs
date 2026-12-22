@@ -9,61 +9,47 @@ use proptest::prelude::*;
 use super::*;
 
 fn highlights(id: &str, ranges: &[Range<usize>]) -> DecorationSet {
-    DecorationSet {
-        id: id.into(),
-        title: None,
-        command: None,
-        items: DecorationItems::Background(
+    DecorationSet::new(
+        id,
+        DecorationItems::Background(
             ranges
                 .iter()
-                .map(|range| Highlight {
-                    range: range.clone(),
-                    tone: Tone::Info,
-                })
+                .map(|range| Highlight::new(range.clone(), Tone::Info))
                 .collect(),
         ),
-    }
+    )
 }
 
 fn hints(id: &str, offsets: &[usize]) -> DecorationSet {
-    DecorationSet {
-        id: id.into(),
-        title: Some("Types".into()),
-        command: Some("show".into()),
-        items: DecorationItems::InlineHint(
+    DecorationSet::new(
+        id,
+        DecorationItems::InlineHint(
             offsets
                 .iter()
-                .map(|offset| InlineHint {
-                    offset: *offset,
-                    text: ": u8".into(),
-                    side: HintSide::After,
-                    tone: Tone::Muted,
-                    tooltip: None,
-                    id: Some(format!("h{offset}")),
+                .map(|offset| {
+                    InlineHint::new(*offset, ": u8", Tone::Muted)
+                        .with_side(HintSide::After)
+                        .with_id(format!("h{offset}"))
                 })
                 .collect(),
         ),
-    }
+    )
+    .with_title("Types")
+    .with_command("show")
 }
 
 fn gutter(id: &str, lines: &[usize]) -> DecorationSet {
-    DecorationSet {
-        id: id.into(),
-        title: None,
-        command: None,
-        items: DecorationItems::Gutter(
+    DecorationSet::new(
+        id,
+        DecorationItems::Gutter(
             lines
                 .iter()
-                .map(|line| GutterMark {
-                    line: *line,
-                    icon: GutterIcon::Flag,
-                    tone: Tone::Warning,
-                    tooltip: Some("TODO".into()),
-                    id: None,
+                .map(|line| {
+                    GutterMark::new(*line, GutterIcon::Flag, Tone::Warning).with_tooltip("TODO")
                 })
                 .collect(),
         ),
-    }
+    )
 }
 
 fn ranges(set: &StoredSet) -> Vec<Range<usize>> {

@@ -87,12 +87,13 @@ impl Capture {
 
     /// The whole document. Copies the text, so call it off the UI thread.
     pub(super) fn document(&self) -> Option<Document> {
-        Some(Document {
-            path: self.path.clone(),
-            language: self.language.to_owned(),
-            text: self.text.as_ref()?.to_string(),
-            selection: self.range.clone(),
-        })
+        let mut document = Document::new(
+            self.language,
+            self.text.as_ref()?.to_string(),
+            self.range.clone(),
+        );
+        document.path.clone_from(&self.path);
+        Some(document)
     }
 
     /// The editor, while it still shows the text the command received.

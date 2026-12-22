@@ -672,7 +672,7 @@ fn color_picker_two_comes_from_the_language_tool_section_next_to_the_retired_one
     let [newest, old] = verified.releases.as_slice() else {
         return Err(AddonError::Invalid("expected both Color Picker releases"));
     };
-    assert_eq!(newest.manifest.version.to_string(), "2.0.1");
+    assert_eq!(newest.manifest.version.to_string(), "2.0.2");
     assert!(newest.manifest.compatible());
     assert!(
         newest

@@ -114,13 +114,10 @@ impl Grid {
             && let Some(row) = touched
             && (!self.header || row > 0)
         {
-            return Ok(Effect {
-                changed: Changed::Rows {
-                    start: row as u64,
-                    count: 1,
-                },
-                ..Effect::default()
-            });
+            return Ok(Effect::new().with_changed(Changed::Rows {
+                start: row as u64,
+                count: 1,
+            }));
         }
         Ok(self.refresh())
     }
@@ -148,11 +145,9 @@ impl Grid {
             ));
             shown
         });
-        Effect {
-            layout: Some(self.layout()),
-            changed: Changed::All,
-            ..Effect::default()
-        }
+        Effect::new()
+            .with_layout(self.layout())
+            .with_changed(Changed::All)
     }
 
     pub(crate) fn first_data(&self) -> usize {
@@ -186,28 +181,20 @@ impl Grid {
                 } else {
                     String::new()
                 };
-                Column {
-                    title: if name.is_empty() {
-                        format!("Column {}", column + 1)
-                    } else {
-                        name
-                    },
-                    width: 18,
-                    align: Align::Start,
-                    gap: 2,
-                }
+                let title = if name.is_empty() {
+                    format!("Column {}", column + 1)
+                } else {
+                    name
+                };
+                Column::new(title, 18).with_align(Align::Start).with_gap(2)
             })
             .collect();
-        Layout {
-            cell_text: true,
-            preserve_view: true,
-            columns,
-            rows: self.count().max(1) as u64,
-            row_header_width: 6,
-            toolbar: self.tools(),
-            status: Some(self.status()),
-            ..Layout::default()
-        }
+        Layout::new(self.count().max(1) as u64, columns)
+            .with_cell_text(true)
+            .with_preserve_view(true)
+            .with_row_header_width(6)
+            .with_toolbar(self.tools())
+            .with_status(self.status())
     }
 
     fn status(&self) -> String {
@@ -249,30 +236,26 @@ impl Grid {
                 continue;
             }
             let field = |placeholder: &str, shortcut| {
-                Some(Prompt {
-                    placeholder: placeholder.into(),
-                    shortcut,
-                    keep_open: id == "find",
-                })
+                let mut prompt = Prompt::new(placeholder).with_keep_open(id == "find");
+                prompt.shortcut = shortcut;
+                Some(prompt)
             };
-            tools.push(Tool {
-                id: id.into(),
-                label: label.into(),
-                tooltip: (id == "delimiter").then(|| "Choose the next delimiter".into()),
-                toggled: match id {
+            let mut tool = Tool::new(id, label)
+                .with_toggled(match id {
                     "header" => self.header,
                     "case" => self.match_case,
                     "filter" => !self.filter.is_empty(),
                     _ => false,
-                },
-                disabled: id == "clear" && self.filter.is_empty(),
-                prompt: match id {
-                    "edit" => field("Cell value", Some(Shortcut::Edit)),
-                    "find" => field("Find in visible rows", Some(Shortcut::Find)),
-                    "filter" => field("Rows containing…", None),
-                    _ => None,
-                },
-            });
+                })
+                .with_disabled(id == "clear" && self.filter.is_empty());
+            tool.tooltip = (id == "delimiter").then(|| "Choose the next delimiter".into());
+            tool.prompt = match id {
+                "edit" => field("Cell value", Some(Shortcut::Edit)),
+                "find" => field("Find in visible rows", Some(Shortcut::Find)),
+                "filter" => field("Rows containing…", None),
+                _ => None,
+            };
+            tools.push(tool);
         }
         tools
     }
@@ -288,10 +271,7 @@ impl Grid {
         let rows = (start..end)
             .map(|index| {
                 let Some(row) = self.source(index) else {
-                    return Row {
-                        header: None,
-                        cells: vec![],
-                    };
+                    return Row::new(vec![]);
                 };
                 let cells = self
                     .columns()
@@ -302,10 +282,7 @@ impl Grid {
                         cell
                     })
                     .collect();
-                Row {
-                    header: Some((row + 1).to_string()),
-                    cells,
-                }
+                Row::new(cells).with_header((row + 1).to_string())
             })
             .take_while(|row| {
                 let bytes = row
@@ -319,7 +296,7 @@ impl Grid {
                 true
             })
             .collect();
-        Rows { rows }
+        Rows::new(rows)
     }
 }
 

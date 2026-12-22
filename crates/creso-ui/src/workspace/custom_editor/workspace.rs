@@ -56,7 +56,7 @@ pub(crate) fn answer_dialog(
         return Err(answer);
     };
     view.clone().update(cx, |view, cx| {
-        view.send(creso_extensions::editors::Input::Answer { answer }, cx);
+        view.send(creso_extensions::editors::Input::answer(answer), cx);
     });
     Ok(())
 }

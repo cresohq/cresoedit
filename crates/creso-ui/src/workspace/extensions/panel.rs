@@ -228,7 +228,8 @@ impl CresoWorkspace {
             let folder = match item.kind {
                 ItemKind::Folder if parents.contains(&item.id.as_str()) => continue,
                 ItemKind::Folder => self.extensions.folders.get(&item.id),
-                ItemKind::Document => None,
+                // Documents, and kinds of newer SDK versions, open as documents.
+                _ => None,
             };
             let expanded = folder.filter(|folder| folder.expanded);
             let mut node = div()
@@ -293,11 +294,7 @@ impl CresoWorkspace {
         self.extensions
             .search
             .update(cx, |input, cx| input.clean(window, cx));
-        let action = Action::List {
-            parent: None,
-            query: String::new(),
-            page: 1,
-        };
+        let action = Action::list(None, String::new(), 1);
         self.request_extension(action, Some(secret), window, cx);
     }
 
@@ -322,7 +319,7 @@ impl CresoWorkspace {
         let icon = match (item.kind, expanded) {
             (ItemKind::Folder, true) => IconName::FolderOpen,
             (ItemKind::Folder, false) => IconName::Folder,
-            (ItemKind::Document, _) => IconName::FileText,
+            _ => IconName::FileText,
         };
         let disclosure = div()
             .w(rems(0.875))

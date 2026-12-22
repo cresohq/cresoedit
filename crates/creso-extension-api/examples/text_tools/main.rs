@@ -78,10 +78,7 @@ fn sort_lines(document: &Document) -> Effect {
         };
     }
     lines.sort_unstable();
-    let edit = Replacement {
-        range: range.start..range.start + body.len(),
-        text: lines.join("\n"),
-    };
+    let edit = Replacement::new(range.start..range.start + body.len(), lines.join("\n"));
     Effect::EditDocument {
         edits: vec![edit],
         selection: None,
@@ -94,15 +91,12 @@ fn reference(action: Action) -> Effect {
             query,
             parent,
             page,
+            ..
         } => {
             let visible =
                 parent.is_none() && page == 1 && "text tools guide".contains(&query.to_lowercase());
             let items = visible
-                .then(|| Item {
-                    id: "guide".into(),
-                    label: "Text Tools Guide".into(),
-                    kind: ItemKind::Document,
-                })
+                .then(|| Item::new("guide", "Text Tools Guide", ItemKind::Document))
                 .into_iter()
                 .collect();
             Response::List {
@@ -110,7 +104,7 @@ fn reference(action: Action) -> Effect {
                 has_more: false,
             }
         }
-        Action::Open { id } if id == "guide" => Response::Document {
+        Action::Open { id, .. } if id == "guide" => Response::Document {
             title: "Text Tools Guide".into(),
             language: "md".into(),
             text: "# Text Tools\n\nSelect some text, then click Count words in the status bar.\n"
@@ -127,6 +121,11 @@ fn reference(action: Action) -> Effect {
                 message: "Unknown document".into(),
             };
         }
+        _ => {
+            return Effect::Error {
+                message: "Unsupported sidebar action".into(),
+            };
+        }
     };
     Effect::Documents { response }
 }
@@ -136,21 +135,13 @@ mod tests {
     use super::*;
 
     fn sorted(text: &str, selection: std::ops::Range<usize>) -> Effect {
-        handle(Event::command("sort-lines").with_document(Document {
-            path: None,
-            language: "txt".into(),
-            text: text.into(),
-            selection,
-        }))
+        handle(Event::command("sort-lines").with_document(Document::new("txt", text, selection)))
     }
 
     #[test]
     fn sorts_the_document_or_the_selected_lines() {
         let edit = |range, text: &str| Effect::EditDocument {
-            edits: vec![Replacement {
-                range,
-                text: text.into(),
-            }],
+            edits: vec![Replacement::new(range, text)],
             selection: None,
         };
         assert_eq!(sorted("b\nc\na\n", 0..0), edit(0..5, "a\nb\nc"));
@@ -161,19 +152,13 @@ mod tests {
     #[test]
     fn commands_and_reference() {
         let command = |id: &str| {
-            handle(Event::command(id).with_selection(Selection {
-                language: "txt".into(),
-                text: "Grüße\tWelt".into(),
-            }))
+            handle(Event::command(id).with_selection(Selection::new("txt", "Grüße\tWelt")))
         };
         assert!(
             matches!(command("uppercase"), Effect::ReplaceSelection { text } if text == "GRÜSSE\tWELT")
         );
         assert!(matches!(command("count"), Effect::Status { label } if label == "2 words"));
-        let about = handle(Event::command("about").with_target(Target {
-            path: "/p/notes".into(),
-            is_folder: true,
-        }));
+        let about = handle(Event::command("about").with_target(Target::new("/p/notes", true)));
         assert!(
             matches!(about, Effect::Message { text } if text == "Text Tools was opened on the folder /p/notes.")
         );

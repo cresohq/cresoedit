@@ -19,27 +19,15 @@ fn file(dir: &Path, bytes: &[u8]) -> Result<(PathBuf, HexDoc)> {
 }
 
 fn send(doc: &mut HexDoc, input: Input) -> Effect {
-    doc.input(InputParams {
-        input,
-        selection: Selection::default(),
-        visible_rows: 10,
-        view_page: None,
-        clipboard_path: None,
-    })
+    doc.input(InputParams::new(input, Selection::default()).with_visible_rows(10))
 }
 
 fn key(name: &str, shift: bool) -> Input {
-    Input::Key {
-        key: name.into(),
-        modifiers: Modifiers {
-            shift,
-            ..Modifiers::default()
-        },
-    }
+    Input::key(name, Modifiers::new().with_shift(shift))
 }
 
 fn text(text: &str) -> Input {
-    Input::Text { text: text.into() }
+    Input::text(text)
 }
 
 fn contents(doc: &HexDoc) -> Result<Vec<u8>> {
@@ -164,26 +152,12 @@ fn copy_and_paste_use_hex_in_the_hex_pane() -> Result {
     assert_eq!(copied.clipboard.as_deref(), Some("DE AD BE EF"));
     send(
         &mut doc,
-        Input::Click {
-            cell: Cell { row: 0, column: 3 },
-            count: 1,
-            modifiers: Modifiers::default(),
-        },
+        Input::click(Cell { row: 0, column: 3 }, 1, Modifiers::default()),
     );
     send(&mut doc, key("insert", false));
-    send(
-        &mut doc,
-        Input::Paste {
-            text: "01 02".into(),
-        },
-    );
+    send(&mut doc, Input::paste("01 02"));
     assert_eq!(contents(&doc)?, b"\xDE\xAD\xBE\x01\x02\xEF");
-    let refused = send(
-        &mut doc,
-        Input::Paste {
-            text: "hello".into(),
-        },
-    );
+    let refused = send(&mut doc, Input::paste("hello"));
     assert!(refused.message.is_some());
     Ok(())
 }
@@ -193,37 +167,17 @@ fn find_wraps_and_go_to_jumps() -> Result {
     let dir = tempfile::tempdir()?;
     let (_, mut doc) = file(dir.path(), b"xxABxxABxx")?;
     let find = |doc: &mut HexDoc, text: &str, backwards| {
-        send(
-            doc,
-            Input::Submit {
-                id: tool::FIND.into(),
-                text: text.into(),
-                backwards,
-            },
-        )
-        .prompt_message
+        send(doc, Input::submit(tool::FIND, text, backwards)).prompt_message
     };
     assert_eq!(find(&mut doc, "41 42", false).as_deref(), Some("At 0x2"));
     assert_eq!(find(&mut doc, "41 42", false).as_deref(), Some("At 0x6"));
     assert_eq!(find(&mut doc, "41 42", false).as_deref(), Some("At 0x2"));
     assert_eq!(find(&mut doc, "41 42", true).as_deref(), Some("At 0x6"));
     assert!(find(&mut doc, "4", false).is_some_and(|message| message.contains("whole bytes")));
-    send(
-        &mut doc,
-        Input::Command {
-            id: tool::TEXT_MODE.into(),
-        },
-    );
+    send(&mut doc, Input::command(tool::TEXT_MODE));
     assert_eq!(find(&mut doc, "ab", false).as_deref(), Some("At 0x2"));
     assert_eq!(find(&mut doc, "zz", false).as_deref(), Some("No results"));
-    let goto = send(
-        &mut doc,
-        Input::Submit {
-            id: tool::GOTO.into(),
-            text: "0x9".into(),
-            backwards: false,
-        },
-    );
+    let goto = send(&mut doc, Input::submit(tool::GOTO, "0x9", false));
     assert_eq!(goto.prompt_message.as_deref(), Some(""));
     assert_eq!(doc.cursor.offset, 9);
     Ok(())
@@ -272,7 +226,7 @@ fn append_blocks_even_a_second_save_and_reload_requires_confirmation() -> Result
         assert!(doc.overwrite_next.is_none());
         assert_eq!(std::fs::read(&path)?, b"abcd");
     }
-    let command = |id: &str| Input::Command { id: id.into() };
+    let command = |id: &str| Input::command(id);
     send(&mut doc, command(tool::RELOAD));
     send(&mut doc, command(tool::CANCEL));
     send(&mut doc, command(tool::DISCARD));
@@ -290,7 +244,7 @@ fn append_blocks_even_a_second_save_and_reload_requires_confirmation() -> Result
 fn edits_cancel_reload_confirmation_and_failed_reload_preserves_edits() -> Result {
     let dir = tempfile::tempdir()?;
     let (path, mut doc) = file(dir.path(), b"abc")?;
-    let command = |id: &str| Input::Command { id: id.into() };
+    let command = |id: &str| Input::command(id);
     send(&mut doc, text("f"));
     send(&mut doc, command(tool::RELOAD));
     send(&mut doc, text("e"));
@@ -346,23 +300,11 @@ fn cut_refuses_oversized_or_lossy_clipboard_without_deleting_bytes() -> Result {
 fn drag_selects_across_rows_and_page_down_uses_viewport() -> Result {
     let dir = tempfile::tempdir()?;
     let (_, mut doc) = file(dir.path(), &[0; 512])?;
-    send(
-        &mut doc,
-        Input::Drag {
-            cell: Cell { row: 1, column: 2 },
-        },
-    );
+    send(&mut doc, Input::drag(Cell { row: 1, column: 2 }));
     assert_eq!(doc.cursor.selection(doc.len()), Some(0..19));
     send(&mut doc, key("pagedown", false));
     assert_eq!(doc.cursor.offset, 18 + 9 * 16);
-    let effect = send(
-        &mut doc,
-        Input::Submit {
-            id: tool::GOTO.into(),
-            text: "not an offset".into(),
-            backwards: false,
-        },
-    );
+    let effect = send(&mut doc, Input::submit(tool::GOTO, "not an offset", false));
     assert!(effect.message.is_some());
     Ok(())
 }
@@ -371,9 +313,7 @@ fn drag_selects_across_rows_and_page_down_uses_viewport() -> Result {
 fn pages_are_answered_as_compact_encoded_json() -> Result {
     let dir = tempfile::tempdir()?;
     let (_, doc) = file(dir.path(), &[0; 64])?;
-    let rows = creso_extension_api::editors::Rows {
-        rows: doc.rows(0, 4)?,
-    };
+    let rows = creso_extension_api::editors::Rows::new(doc.rows(0, 4)?);
     let creso_extension_api::session::Reply::Encoded(json) = crate::reply(&rows) else {
         return Err("expected an encoded reply".into());
     };

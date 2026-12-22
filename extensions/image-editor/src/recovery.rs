@@ -14,7 +14,9 @@ impl ImageDoc {
     pub(crate) fn restore(&mut self, batch: RestoreParams) -> Result<(), String> {
         for step in batch.steps {
             match step {
-                RestoreStep::Saved { path: Some(path) } => {
+                RestoreStep::Saved {
+                    path: Some(path), ..
+                } => {
                     self.file_bytes = std::fs::metadata(&path)
                         .map_err(|error| error.to_string())?
                         .len();
@@ -22,8 +24,10 @@ impl ImageDoc {
                     self.history.mark_saved();
                 }
                 // An older save, or one whose file changed since: no position matches the disk.
-                RestoreStep::Saved { path: None } => self.history.forget_saved(),
-                RestoreStep::Edit { params, context } => {
+                RestoreStep::Saved { path: None, .. } => self.history.forget_saved(),
+                RestoreStep::Edit {
+                    params, context, ..
+                } => {
                     let applied = match (&params.input, context.is_null()) {
                         (Input::Undo, true) => self.undo(),
                         (Input::Redo, true) => self.redo(),
@@ -38,6 +42,7 @@ impl ImageDoc {
                         return Err("Could not restore an image edit.".into());
                     }
                 }
+                _ => return Err("Unknown recovery step.".into()),
             }
         }
         self.mode = Mode::View;

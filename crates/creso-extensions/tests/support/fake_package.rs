@@ -20,28 +20,16 @@ fn reply(value: &impl serde::Serialize) -> Reply {
 impl Service for Package {
     fn call(&mut self, _context: &mut Context<'_>, request: Incoming) -> Reply {
         match request.method.as_str() {
-            editor::OPEN => reply(&Layout {
-                rows: 3,
-                columns: vec![Column {
-                    title: "A".into(),
-                    width: 10,
-                    align: editors::Align::Start,
-                    gap: 0,
-                }],
-                ..Layout::default()
-            }),
+            editor::OPEN => reply(&Layout::new(3, vec![Column::new("A", 10)])),
             editor::ROWS => {
                 let Ok(params) = serde_json::from_value::<RowsParams>(request.params) else {
                     return Reply::Error("bad rows".into());
                 };
                 let end = params.start.saturating_add(u64::from(params.count)).min(3);
                 let rows = (params.start..end)
-                    .map(|row| Row {
-                        header: None,
-                        cells: vec![CellText::plain(format!("row {row}"))],
-                    })
+                    .map(|row| Row::new(vec![CellText::plain(format!("row {row}"))]))
                     .collect();
-                reply(&Rows { rows })
+                reply(&Rows::new(rows))
             }
             view::EVENTS => Reply::Value(serde_json::Value::Null),
             view::RENDER => reply(&ViewModel::Status {
