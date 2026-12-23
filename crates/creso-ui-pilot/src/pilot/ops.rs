@@ -11,7 +11,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use creso_agents::ProviderId;
 use creso_git::{GitErrorCode, GitRepo};
-use creso_github::{GhCli, IssueSummary, RepoInfo, detect_gh};
+use creso_github::{GhCli, GhError, IssueSummary, RepoInfo, detect_gh};
 use creso_pilot::{
     BLOCKED_LABEL, FAILED_LABEL, FinishFacts, FinishMode, FinishPlan, IssueResult,
     MergedRemoteBranch, Platform, QueueEntry, QueueLoadFailure, ResultKind, WORKING_LABEL,
@@ -353,9 +353,9 @@ pub(super) fn mark_failed(gh: &GhCli, number: u64, reason: &str) {
     );
 }
 
-/// Gives the issue back to the queue (Stop / Pause while waiting).
-pub(super) fn requeue_stopped(gh: &GhCli, number: u64, pickup: &str) {
-    let _ = gh.edit_issue_labels(number, &[pickup], &[WORKING_LABEL]);
+/// Gives the issue back to the queue (Stop / Pause while waiting, or left behind by a crash).
+pub(super) fn requeue_stopped(gh: &GhCli, number: u64, pickup: &str) -> Result<(), GhError> {
+    gh.edit_issue_labels(number, &[pickup], &[WORKING_LABEL])
 }
 
 /// Removes the worktree and the local issue branch of a run whose work is on the remote.

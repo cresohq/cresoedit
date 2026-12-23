@@ -4,7 +4,8 @@
 //! workflow prompt), `manual-tests.md`, `results.json`, `results-archive.json` (archived
 //! results), `github.json` (PR view preferences), `routines.json` and `routine-worktrees/` (see
 //! [`crate::routine`]), `resume.json` (runs that continue on the next Play, see [`crate::resume`]),
-//! and `worktrees/`.
+//! `active-runs/` (issues each running CresoEdit works on, see [`mod@crate::active_runs`]), and
+//! `worktrees/`.
 
 use std::fmt::Write as _;
 use std::fs;

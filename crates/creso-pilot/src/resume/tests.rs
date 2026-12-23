@@ -11,6 +11,7 @@ use crate::PilotStore;
 
 fn run<'a>(chat_id: Option<&'a str>, limited: &'a [Option<String>]) -> StoppedRun<'a> {
     StoppedRun {
+        reason: STOPPED_REASON,
         chat_id,
         limited_chats: limited,
         interrupted: false,

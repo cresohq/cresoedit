@@ -25,6 +25,7 @@ announcement start with these bullets.
 - Agent chats in an SSH project are there again after a restart. Before, the project always opened without its chats, and the first new chat replaced the saved ones.
 - In SSH projects, **Reopen Closed Tab** and dragging a file from the Explorer into the editor work. Before, both did nothing.
 - Creso Pilot keeps what an agent worked on when an issue ends blocked or failed, or when you stop it before the agent starts: uncommitted changes and commits stay, and the next run continues on them. Before, the worktree was deleted, for example when the agent forgot to commit.
+- Issues Creso Pilot was working on when CresoEdit crashed or was closed are no longer stuck on `agent:working`: the Pilot page lists them under **Left behind**, and **Put back in queue** lets the next **Play** continue in the kept worktree and branch. Issues another machine or chat works on are left alone.
 - A Creso Pilot run that ends while the GitHub CLI cannot be reached is listed as failed with **Retry**. Before, it vanished from the list, and its worktree and branch were deleted with all commits.
 - In SSH projects, file links in agent chats and in the terminal open the file on the host. Before, a chat link said "Could not find linked path" and a terminal link did nothing.
 - A commit message typed while the previous commit was still running, for example during a slow hook, stays in the commit box. Before, it was cleared when that commit finished.

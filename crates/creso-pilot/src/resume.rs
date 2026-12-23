@@ -15,6 +15,9 @@ const RESUME_FILE: &str = "resume.json";
 /// Why a stopped run continues on the next Play (told to the agent).
 pub const STOPPED_REASON: &str = "The run was stopped by the user.";
 
+/// Why a run that CresoEdit left behind when it ended continues (told to the agent).
+pub const LEFT_BEHIND_REASON: &str = "CresoEdit ended while the run was in progress.";
+
 /// Why a run continues on work an earlier run left behind (told to the agent).
 pub const RETAINED_REASON: &str =
     "An earlier run left work in the worktree or on the issue branch, which was kept.";
@@ -30,9 +33,11 @@ pub struct ResumePoint {
     pub reason: String,
 }
 
-/// What Stop knows about a run.
+/// What is known about a run that ends before it is done.
 #[derive(Debug, Clone, Copy)]
 pub struct StoppedRun<'a> {
+    /// Why the run ends ([`STOPPED_REASON`], [`LEFT_BEHIND_REASON`]).
+    pub reason: &'a str,
     /// Chat the agent works in now.
     pub chat_id: Option<&'a str>,
     /// Per provider: its chat that a usage limit interrupted in this run.
@@ -66,7 +71,7 @@ pub fn stop_resume_point(run: &StoppedRun<'_>) -> Option<ResumePoint> {
     }
     (chat_id.is_some() || run.interrupted).then(|| ResumePoint {
         chat_id: chat_id.map(ToOwned::to_owned),
-        reason: String::from(STOPPED_REASON),
+        reason: run.reason.to_owned(),
     })
 }
 

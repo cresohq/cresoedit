@@ -2,9 +2,10 @@
 //!
 //! This crate holds everything that does not need the UI: per-project settings and storage,
 //! queue order, `Depends on #N` parsing and `platform:` labels, provider fallback and retry timing, continuing a chat after
-//! a usage limit, the coordinator that runs several issues at once (`fleet`), the lock that lets one run check at a time (`gate`), routines (prompts run on a schedule), the reason Play stopped right away, thinking levels, retrying failed issues, archiving results, workflow prompt placeholders, the manual test list, the agent's result report, and
+//! a usage limit, the record of active runs that outlives a crash (`active_runs`), the coordinator that runs several issues at once (`fleet`), the lock that lets one run check at a time (`gate`), routines (prompts run on a schedule), the reason Play stopped right away, thinking levels, retrying failed issues, archiving results, workflow prompt placeholders, the manual test list, the agent's result report, and
 //! desktop notifications. The UI drives the coordinator and runs agents, `gh`, and Git.
 
+pub mod active_runs;
 pub mod agent_settings;
 pub mod archive;
 pub mod continuation;
@@ -30,6 +31,7 @@ pub mod templates;
 pub mod thinking;
 pub mod turn_end;
 
+pub use active_runs::{ActiveRun, ReturnPlan, RunJournal, plan_return};
 pub use archive::{ArchiveOp, MAX_ARCHIVED, apply_archive_op, can_restore, waiting_on_user};
 pub use continuation::{ChatStart, NewChat, StartFacts, keeps_chat, plan_chat_start};
 pub use fallback::{
@@ -54,7 +56,8 @@ pub use prompt::{
 pub use queue::{Platform, QueueEntry, build_queue, other_platform, parse_dependencies};
 pub use restore::{IssueRestore, PilotWorktree, plan_issue_restore};
 pub use resume::{
-    RETAINED_REASON, ResumePoint, STOPPED_REASON, StoppedRun, holds_work, stop_resume_point,
+    LEFT_BEHIND_REASON, RETAINED_REASON, ResumePoint, STOPPED_REASON, StoppedRun, holds_work,
+    stop_resume_point,
 };
 pub use retry::retryable_failures;
 pub use settings::{

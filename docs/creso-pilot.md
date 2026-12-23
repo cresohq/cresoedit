@@ -106,6 +106,8 @@ Stopping a Pilot chat by hand in the agent panel stops that issue like its **Sto
 
 A stopped issue is marked **retry** in the queue and taken first. On the next **Play**, the agent continues the stopped chat (or, while none was working, a chat that waited for a usage limit) when that chat's provider is the one picked; otherwise a new chat starts in the kept worktree and is told to keep the work there. Pausing while an issue waits for a provider keeps it the same way.
 
+**After a crash.** Issues that were running when CresoEdit ended (a crash, a kill, or quitting without **Stop**) keep `agent:working`, so the queue leaves them out. The next start lists them under **LEFT BEHIND** in the Pilot view, without asking GitHub. **Put back in queue** first checks on GitHub that the label is still the one this run set: if it was removed, or removed and set again by another machine or a chat, nothing is changed and the view says why. Otherwise the pickup label replaces it, and the next **Play** continues like after **Stop**. An issue you label for pickup by hand leaves the list by itself. A second CresoEdit that is still running (for example a development build next to the installed app) keeps its own issues; they are never listed as left behind.
+
 A small indicator in the sidebar shows while the Pilot runs or is paused, with the number of running issues. Click it to open the Pilot view.
 
 ### Several issues at once
@@ -225,6 +227,7 @@ Nothing is written into your repository. Per project, CresoEdit keeps a folder u
 | `results-archive.json` | Archived results (the newest 500). |
 | `github.json` | Remembered merge method of the PR view. |
 | `resume.json` | Stopped and retried issues that continue their earlier run on the next Play (chat and reason). |
+| `active-runs/` | The issues each running CresoEdit works on, with a lock file per process. A record whose process ended names the issues left behind. |
 | `worktrees/`, `pr-worktrees/` | Temporary worktrees of running issues and of "Fix and merge" chats. |
 
 Your own templates are shared by all projects, in `templates.json` directly in the `pilot/` folder. So are the checks gate script (`creso-pilot-gate`) and its lock file (`checks.lock`).

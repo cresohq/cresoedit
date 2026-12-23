@@ -9,6 +9,7 @@ pub mod actions;
 pub mod cli;
 pub mod error;
 pub mod issues;
+pub mod label_events;
 pub mod labels;
 pub mod patch;
 pub mod pr;

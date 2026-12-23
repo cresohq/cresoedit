@@ -8,10 +8,13 @@
 
 use std::fs;
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::thread;
+use std::time::Duration;
 
 use creso_git::GitRepo;
 use creso_github::GhCli;
-use creso_pilot::{WORKING_LABEL, holds_work, plan_issue_restore};
+use creso_pilot::{RunJournal, WORKING_LABEL, holds_work, plan_issue_restore};
 
 use super::kept_work::is_uncommitted;
 use super::ops::{REMOTE, git_lock, remove_worktree_dir};
@@ -19,6 +22,10 @@ use super::ops::{REMOTE, git_lock, remove_worktree_dir};
 /// Inputs of [`prepare_issue`].
 pub(super) struct Prepare {
     pub(super) gh: GhCli,
+    /// Record of this process's runs, which learns who labeled the issue.
+    pub(super) journal: Arc<RunJournal>,
+    /// Link of the issue.
+    pub(super) url: String,
     pub(super) pickup: String,
     pub(super) checkout: Checkout,
 }
@@ -53,7 +60,35 @@ pub(super) fn prepare_issue(input: &Prepare) -> Result<Prepared, String> {
         .gh
         .edit_issue_labels(number, &[WORKING_LABEL], &[input.pickup.as_str()])
         .map_err(|err| err.to_string())?;
+    record_labeling(&input.gh, &input.journal, number, &input.url);
     prepare_checkout(&input.checkout)
+}
+
+/// How often the label event is looked up: GitHub may list it a moment after the edit.
+const LABELING_ATTEMPTS: u32 = 3;
+const LABELING_PAUSE: Duration = Duration::from_millis(500);
+
+/// Records which GitHub event labeled the issue for this run, so an issue left behind by a crash
+/// can be told apart from one someone else took since. The run goes on without it.
+#[expect(clippy::disallowed_methods, reason = "runs on the background executor")]
+pub(super) fn record_labeling(gh: &GhCli, journal: &RunJournal, number: u64, url: &str) {
+    for attempt in 1..=LABELING_ATTEMPTS {
+        match gh.labeling(number, url, WORKING_LABEL) {
+            Ok(Some(event)) => {
+                if let Err(err) = journal.set_labeling(number, event) {
+                    tracing::warn!(%err, issue = number, "Could not record the running Pilot issue");
+                }
+                return;
+            }
+            Ok(None) => tracing::debug!(issue = number, "The label event is not listed yet"),
+            Err(err) => {
+                tracing::warn!(%err, issue = number, "Could not look up the issue's label event");
+            }
+        }
+        if attempt < LABELING_ATTEMPTS {
+            thread::sleep(LABELING_PAUSE);
+        }
+    }
 }
 
 /// Creates the issue's worktree from the latest base branch, or continues the work an earlier

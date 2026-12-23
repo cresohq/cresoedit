@@ -43,6 +43,12 @@ If the agent has a product question, it asks on the issue, sets `agent:blocked`,
 
 A small indicator in the sidebar shows while the Pilot runs or is paused. The Remote Companion has a **Pilot** tab to start, pause, and stop it from your phone.
 
+### After a crash
+
+If CresoEdit ends while issues are running (a crash, a kill, or quitting without **Stop**), they keep the label `agent:working` and are not in the queue. After the next start, the Pilot view lists them under **LEFT BEHIND**. **Put back in queue** replaces `agent:working` with the pickup label, and the next **Play** continues in the kept worktree, branch, and chat. Nothing is put back without your click.
+
+Only issues this copy of CresoEdit was working on are listed. If another machine or chat has labeled the issue `agent:working` again since, or the issue is closed or no longer has that label, **Put back in queue** leaves its labels alone and says why.
+
 ## Providers and fallback
 
 Each provider entry has an account, a model, a thinking level, and a **priority** (0 is highest).
@@ -92,5 +98,6 @@ Pilot runs are full-auto: agents run commands with your user's permissions and p
 | "GitHub CLI (gh) is not installed / not signed in" | **Settings → Git & GitHub → Install… / Sign in…**, then **Check**. |
 | Play is disabled | Add a provider in **Settings → Creso Pilot** and make sure `gh` is signed in. |
 | The queue is empty | Check the pickup label, that the issues are open, and that `Depends on #N` issues are closed. |
+| An issue is stuck on `agent:working` after a crash | Open the Pilot view and press **Put back in queue** under **LEFT BEHIND**. If it is not listed there, another machine or chat set the label: once nobody works on the issue, put the pickup label back on GitHub. |
 | An issue keeps failing | Read the Pilot's comment on the issue and the run's chat, improve the issue text, and put the pickup label back. |
 | "Waiting for a provider" | All providers failed or hit their limits. Fix the sign-in or wait; **Retry now** tries at once. |

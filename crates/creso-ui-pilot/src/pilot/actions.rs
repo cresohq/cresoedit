@@ -6,9 +6,8 @@ use std::collections::BTreeMap;
 
 use creso_pilot::{
     DESKTOP_NOTIFICATIONS, FleetAction, FleetEvent, PilotProvider, PilotSettings, PromptContext,
-    ProviderAvailability, QueueEntry, QueueLoadFailure, RETAINED_REASON, StopReason, chat_title,
-    config_with_thinking, issue_branch_name, queue_stop_reason, send_desktop_notification,
-    worktree_path,
+    QueueEntry, QueueLoadFailure, RETAINED_REASON, StopReason, chat_title, config_with_thinking,
+    issue_branch_name, queue_stop_reason, send_desktop_notification, worktree_path,
 };
 use gpui_kit::{App, Context};
 
@@ -95,13 +94,10 @@ impl PilotProject {
             let result = task.await;
             let _ = this.update(cx, |pilot, cx| {
                 pilot.queue_loading = false;
-                // The pickup label changed while this ran: load again with the new one.
-                if pilot
-                    .settings
-                    .as_ref()
-                    .map_or("", PilotSettings::pickup_label)
-                    != loaded_label
-                {
+                // The pickup label changed while this ran, or an issue got it: load again.
+                let label = pilot.settings.as_ref().map(PilotSettings::pickup_label);
+                let outdated = label.unwrap_or_default() != loaded_label;
+                if std::mem::take(&mut pilot.left_behind.reload_queue) || outdated {
                     pilot.load_queue(pick, cx);
                     return;
                 }
@@ -111,6 +107,7 @@ impl PilotProject {
                 match result {
                     Ok((queue, repo)) => {
                         pilot.error = None;
+                        pilot.settle_left_behind(&queue, cx);
                         let queue = super::fleet_view::queue_without_runs(
                             queue,
                             |issue| pilot.retries.contains_key(&issue),
@@ -179,40 +176,25 @@ impl PilotProject {
         let base = ops::base_branch(settings.base_branch.as_deref(), self.repo.as_ref());
         let branch = issue_branch_name(number, &issue.title);
         let worktree = worktree_path(&self.store.worktrees_dir(), number);
-        let providers = settings.providers_for(number);
         let retry = self.retries.remove(&number);
         let title = chat_title(number, &issue.title);
-        let run = CurrentRun {
-            issue,
-            slot,
-            base: base.clone(),
-            branch: branch.clone(),
-            worktree: worktree.clone(),
-            started_at: now_secs(),
-            availability: vec![ProviderAvailability::Available; providers.len()],
-            blocks: vec![None; providers.len()],
-            limited_chats: vec![None; providers.len()],
-            tried: vec![false; providers.len()],
-            waiting_reason: None,
-            providers,
-            chat_id: None,
-            provider: None,
-            entry: None,
-            turn_started_at: 0,
-            last_failure: None,
-            interrupted: None,
-            final_text: String::new(),
-            prepare_error: None,
-            fail_reason: None,
-            retry: retry.clone(),
-        };
+        let url = issue.url.clone();
+        let mut run = CurrentRun::new(issue, slot, settings.providers_for(number));
+        run.base.clone_from(&base);
+        run.branch.clone_from(&branch);
+        run.worktree.clone_from(&worktree);
+        run.retry.clone_from(&retry);
         self.runs.insert(number, run);
         // Taken: saved again only when this run is stopped.
         if retry.is_some() {
             self.save_retries(cx);
         }
+        // On disk before the issue's labels change, so a crash never loses the issue.
+        let record = self.next_run_record();
         let input = prepare::Prepare {
             gh,
+            journal: self.left_behind.journal(),
+            url,
             pickup: settings.pickup_label().to_owned(),
             checkout: prepare::Checkout {
                 project: self.project.clone(),
@@ -227,6 +209,9 @@ impl PilotProject {
         let store = self.store.clone();
         let gate_on = settings.checks_one_at_a_time;
         let task = cx.background_executor().spawn(async move {
+            if let Some(record) = record {
+                record.write();
+            }
             // The workflow file may have been edited since the last issue.
             if gate_on {
                 install_gate_script();

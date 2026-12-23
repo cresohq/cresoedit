@@ -4,7 +4,8 @@
 //! keeps the worktree: the agent gets one chance to resolve it ([`super::agent_run`]).
 
 use creso_pilot::{
-    FleetEvent, IssueResult, ManualTestOp, ResultKind, StoppedRun, stop_resume_point,
+    FleetEvent, IssueResult, ManualTestOp, ResultKind, STOPPED_REASON, StoppedRun,
+    stop_resume_point,
 };
 use gpui_kit::Context;
 
@@ -189,6 +190,7 @@ impl PilotProject {
         // aborted retry) continues on the next Play, also after a restart: same chat, worktree
         // and branch kept.
         let resume = stop_resume_point(&StoppedRun {
+            reason: STOPPED_REASON,
             chat_id: run.chat_id.as_deref(),
             limited_chats: &run.limited_chats,
             interrupted: run.interrupted.is_some(),
@@ -201,7 +203,7 @@ impl PilotProject {
         }
         let task = cx.background_executor().spawn(async move {
             if let Some(gh) = gh {
-                ops::requeue_stopped(&gh, issue, &pickup);
+                let _ = ops::requeue_stopped(&gh, issue, &pickup);
             }
             if !keep {
                 clean_up_unfinished(&project, &run.worktree, &run.branch, &run.base);

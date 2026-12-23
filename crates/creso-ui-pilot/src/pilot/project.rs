@@ -19,6 +19,7 @@ use creso_pilot::{
 use gpui_kit::{Context, EventEmitter, Task};
 
 use super::archive::ArchiveState;
+use super::left_behind::LeftBehind;
 use super::manual_test_text::{ManualTestText, manual_test_texts};
 use super::retry::RetryRequest;
 use super::retry_timer::RetrySchedule;
@@ -74,6 +75,36 @@ pub(crate) struct CurrentRun {
     pub(crate) retry: Option<RetryRequest>,
 }
 
+impl CurrentRun {
+    /// A run that starts now, with nothing prepared or tried yet.
+    pub(super) fn new(issue: IssueSummary, slot: u8, providers: Vec<PilotProvider>) -> Self {
+        Self {
+            issue,
+            slot,
+            base: String::new(),
+            branch: String::new(),
+            worktree: PathBuf::new(),
+            started_at: now_secs(),
+            availability: vec![ProviderAvailability::Available; providers.len()],
+            blocks: vec![None; providers.len()],
+            limited_chats: vec![None; providers.len()],
+            tried: vec![false; providers.len()],
+            waiting_reason: None,
+            providers,
+            chat_id: None,
+            provider: None,
+            entry: None,
+            turn_started_at: 0,
+            last_failure: None,
+            interrupted: None,
+            final_text: String::new(),
+            prepare_error: None,
+            fail_reason: None,
+            retry: None,
+        }
+    }
+}
+
 /// Notifies remote observers that something visible changed.
 pub(crate) struct PilotChanged;
 
@@ -96,6 +127,8 @@ pub struct PilotProject {
     pub(crate) queue_loaded_at: Option<u64>,
     /// Issues in flight, by issue number (the coordinator's runs).
     pub(crate) runs: BTreeMap<u64, CurrentRun>,
+    /// Issues left behind by a CresoEdit that ended, and the record that finds this one's.
+    pub(crate) left_behind: LeftBehind,
     /// Usage limits any run hit, so no other run starts that account until it resets.
     pub(crate) limits: SharedLimits,
     pub(crate) results: Vec<IssueResult>,
@@ -171,6 +204,7 @@ impl PilotProject {
 
     pub(crate) fn new(project: PathBuf) -> Self {
         let store = PilotStore::for_project(&project);
+        let left_behind = LeftBehind::new(&store);
         Self {
             project,
             store,
@@ -183,6 +217,7 @@ impl PilotProject {
             queue_loading: false,
             queue_loaded_at: None,
             runs: BTreeMap::new(),
+            left_behind,
             limits: SharedLimits::default(),
             results: Vec::new(),
             archive: ArchiveState::NotLoaded,
@@ -210,6 +245,7 @@ impl PilotProject {
 
     /// Marks a visible change.
     pub(crate) fn changed(&mut self, cx: &mut Context<'_, Self>) {
+        self.record_runs(cx);
         self.revision = self.revision.wrapping_add(1);
         cx.emit(PilotChanged);
         cx.notify();
@@ -231,10 +267,11 @@ impl PilotProject {
                 store.load_manual_tests(),
                 store.load_workflow(),
                 store.load_resume_points(),
+                store.load_left_behind(),
             )
         });
         cx.spawn(async move |this, cx| {
-            let (settings, results, tests, workflow, resume) = task.await;
+            let (settings, results, tests, workflow, resume, left_behind) = task.await;
             let _ = this.update(cx, |pilot, cx| {
                 pilot.loading = false;
                 match settings {
@@ -255,6 +292,10 @@ impl PilotProject {
                         }
                     }
                     Err(err) => tracing::warn!(%err, "Could not read the Pilot resume points"),
+                }
+                match left_behind {
+                    Ok(issues) => pilot.left_behind.issues = issues,
+                    Err(err) => tracing::warn!(%err, "Could not read the ended Pilot runs"),
                 }
                 // The Pilot view is open and waited for the settings: show the queue now.
                 // Without a ready `gh` the load records why, so the reason is shown.

@@ -346,6 +346,7 @@ impl Render for PilotView {
         } else {
             body = body
                 .child(Self::render_runs(pilot, cx))
+                .children(Self::render_left_behind(pilot, cx))
                 .child(self.render_queue(pilot, cx))
                 .child(Self::render_results(pilot, cx))
                 .child(self.render_archive(pilot, cx))
