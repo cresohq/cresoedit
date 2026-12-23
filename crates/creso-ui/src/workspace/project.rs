@@ -511,6 +511,7 @@ impl CresoWorkspace {
                     let dirty = watcher.take_dirty();
                     let changes = watcher.take_explorer_changes();
                     let changed_paths = watcher.take_changed_paths();
+                    ws.git.file_changes.add_watched(&changed_paths);
                     let docs_dirty = dirty || external_dirty;
                     // `git init` / `git clone` touch `.git` (skipped by the dirty flag). Only
                     // rediscover with no repo and no discovery in flight (it clears `git_repo`).

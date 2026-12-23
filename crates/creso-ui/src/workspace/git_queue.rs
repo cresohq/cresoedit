@@ -39,6 +39,9 @@ pub(crate) enum GitUserJobKind {
 pub(crate) enum GitRefreshScope {
     /// Status, branches, identity, history, stashes and submodules.
     Full,
+    /// The same after only these files or folders changed, which Git answers much faster in a
+    /// large project.
+    Files(BTreeSet<PathBuf>),
     /// Only `git status` of these repository roots (after stage / unstage).
     Status(BTreeSet<PathBuf>),
 }
@@ -56,6 +59,10 @@ impl GitRefreshScope {
             (Self::Status(mut a), Self::Status(b)) => {
                 a.extend(b);
                 Self::Status(a)
+            }
+            (Self::Files(mut a), Self::Files(b)) => {
+                a.extend(b);
+                Self::Files(a)
             }
             _ => Self::Full,
         }

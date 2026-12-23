@@ -98,8 +98,10 @@ impl CresoWorkspace {
                         ws.refresh_git_with_remote_async(GitRemoteFetchScope::All, window, cx);
                     } else if should_upstream_fetch {
                         ws.refresh_git_with_remote_async(GitRemoteFetchScope::Upstream, window, cx);
-                    } else if should_refresh {
+                    } else if focus_refresh {
                         ws.refresh_git_async(window, cx);
+                    } else if should_refresh {
+                        file_changes::refresh_regularly(ws, window, cx);
                     }
 
                     (

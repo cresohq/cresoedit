@@ -7,6 +7,7 @@
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::{Duration, SystemTime};
 
 use creso_core::{AppConfig, AppMetadata, AppSession, EditorSession, WindowSession};
 use gpui_kit::{
@@ -478,10 +479,29 @@ fn write_project(project: &Path) -> PathBuf {
         &project.join("picture.ppm"),
         "P3\n% replaced by a fake canvas\n",
     );
+    // Git reads a file again and writes the index with every status while both are from the same
+    // second. That would depend on how fast a scenario boots.
+    for name in [
+        "src/main.rs",
+        "src/long.rs",
+        "README.md",
+        "paper.pdf",
+        "picture.ppm",
+    ] {
+        make_older(&project.join(name));
+    }
     git(project, &["init", "--quiet", "--initial-branch=main"]);
     git(project, &["add", "."]);
     git(project, &["commit", "--quiet", "--message", "Fixture"]);
     project.to_path_buf()
+}
+
+/// Dates a file one minute back.
+fn make_older(path: &Path) {
+    let modified = SystemTime::now() - Duration::from_secs(60);
+    let file = std::fs::File::options().write(true).open(path);
+    file.and_then(|file| file.set_modified(modified))
+        .unwrap_or_else(|err| panic!("{}: {err}", path.display()));
 }
 
 /// Writes config and session files so the app restores `files` in `project` on boot, with the

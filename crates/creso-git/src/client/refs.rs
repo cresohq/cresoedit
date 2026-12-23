@@ -86,7 +86,7 @@ pub(super) struct GitDirs {
     /// `HEAD` and the state of a merge or rebase; its own for every linked worktree.
     pub(super) own: PathBuf,
     /// Refs and config, shared by all worktrees.
-    common: PathBuf,
+    pub(super) common: PathBuf,
 }
 
 impl GitDirs {
@@ -125,13 +125,18 @@ impl GitDirs {
 struct RefsFingerprint(Vec<(PathBuf, Option<Stamp>)>);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Stamp {
+pub(super) struct Stamp {
     modified: Option<SystemTime>,
     len: u64,
     inode: u64,
 }
 
 impl Stamp {
+    /// The stamp of the file at `path`; `None` when there is none.
+    pub(super) fn read(path: &Path) -> Option<Self> {
+        fs::metadata(path).ok().as_ref().map(Self::of)
+    }
+
     fn of(metadata: &Metadata) -> Self {
         Self {
             modified: metadata.modified().ok(),
@@ -174,9 +179,7 @@ impl RefsFingerprint {
 }
 
 fn add_file(files: &mut Vec<(PathBuf, Option<Stamp>)>, path: PathBuf) {
-    let stamp = fs::metadata(&path)
-        .ok()
-        .map(|metadata| Stamp::of(&metadata));
+    let stamp = Stamp::read(&path);
     files.push((path, stamp));
 }
 

@@ -15,7 +15,9 @@ mod remote;
 pub use change_feed::{ChangeFeed, FeedBatch};
 
 use crate::ProjectError;
-use crate::skip::{is_atomic_save_temp_name, path_has_always_skipped_component};
+use crate::skip::{
+    is_always_skipped_entry_name, is_atomic_save_temp_name, path_has_always_skipped_component,
+};
 
 const MAX_PENDING_PATHS: usize = 4_096;
 
@@ -49,6 +51,21 @@ impl WatchRoots {
 
     fn is_ignored(&self, path: &Path) -> bool {
         path_has_always_skipped_component(self.relative(path).unwrap_or(path))
+    }
+
+    /// The outermost skipped folder `path` is in, unless it belongs to Git or to a save.
+    fn skipped_folder<'a>(&self, path: &'a Path) -> Option<&'a Path> {
+        let relative = self.relative(path)?;
+        let outside = relative
+            .components()
+            .take_while(|component| !is_always_skipped_entry_name(component.as_os_str()));
+        let depth = outside.count();
+        let name = relative.components().nth(depth)?.as_os_str();
+        if name == ".git" || is_atomic_save_temp_name(name) {
+            return None;
+        }
+        let below = relative.components().count().checked_sub(depth + 1)?;
+        path.ancestors().nth(below)
     }
 }
 
@@ -213,6 +230,7 @@ const fn is_listing_event(kind: EventKind) -> bool {
 pub struct ChangedPaths {
     paths: HashSet<PathBuf>,
     rescan: bool,
+    skipped: HashSet<PathBuf>,
 }
 
 impl ChangedPaths {
@@ -221,7 +239,7 @@ impl ChangedPaths {
     pub fn from_paths(paths: impl IntoIterator<Item = PathBuf>) -> Self {
         Self {
             paths: paths.into_iter().collect(),
-            rescan: false,
+            ..Self::default()
         }
     }
 
@@ -242,6 +260,13 @@ impl ChangedPaths {
     #[must_use]
     pub const fn paths(&self) -> &HashSet<PathBuf> {
         &self.paths
+    }
+
+    /// Folders like `dist` or `node_modules` in which something changed. They count as unchanged
+    /// everywhere else here, but Git may track files in them.
+    #[must_use]
+    pub const fn skipped_folders(&self) -> &HashSet<PathBuf> {
+        &self.skipped
     }
 
     /// Returns `true` if `path` (or any ancestor directory) was touched, or if a rescan is needed.
@@ -276,6 +301,12 @@ impl ChangedPaths {
         }
         for path in &event.paths {
             if roots.is_ignored(path) {
+                if let Some(folder) = roots.skipped_folder(path)
+                    && !self.skipped.contains(folder)
+                    && self.skipped.len() < MAX_PENDING_PATHS
+                {
+                    self.skipped.insert(folder.to_path_buf());
+                }
                 continue;
             }
             if affects_ignore_rules(path) {
