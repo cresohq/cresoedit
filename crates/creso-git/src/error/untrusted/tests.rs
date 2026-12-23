@@ -1,5 +1,7 @@
+#[cfg(unix)]
 use std::error::Error;
 use std::path::Path;
+#[cfg(unix)]
 use std::process::{Command, Output};
 
 use super::UntrustedRepository;
