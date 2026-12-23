@@ -25,9 +25,8 @@ pub(crate) struct TestPopupHost {
     pub(crate) places: bool,
     /// Where the host placed popups, by id, until GPUI asks.
     pub(crate) placements: FxHashMap<u64, (Bounds<Pixels>, Bounds<Pixels>)>,
-    /// CresoEdit patch: asked to show a popup, the host shows nothing and
-    /// has no room any more, as the X11 host when a popup window cannot get
-    /// a renderer (#589).
+    /// Asked to show a popup, the host shows nothing and has no room any
+    /// more, as the X11 host when a popup window cannot get a renderer.
     pub(crate) fails_presents: bool,
 }
 
@@ -41,22 +40,6 @@ pub(crate) fn set_room(window: &mut Window, room: Option<Bounds<Pixels>>) {
     if let Some(test_window) = window.platform_window.as_test() {
         test_window.0.lock().fast_popup_host.room = room;
     }
-}
-
-/// CresoEdit patch: the test platform's host of `window` fails to show the
-/// next popup and has no room from then on (#589).
-pub(crate) fn fail_presents(window: &mut Window) {
-    if let Some(test_window) = window.platform_window.as_test() {
-        test_window.0.lock().fast_popup_host.fails_presents = true;
-    }
-}
-
-/// CresoEdit patch: how many popups the test platform's host of `window` shows.
-pub(crate) fn shown_count(window: &mut Window) -> usize {
-    window
-        .platform_window
-        .as_test()
-        .map_or(0, |test_window| test_window.0.lock().fast_popup_host.shown.len())
 }
 
 /// Gives the test platform's host of `window` further screens, whose
@@ -78,6 +61,15 @@ pub(crate) fn place_popups(window: &mut Window) {
         let host = &mut state.fast_popup_host;
         host.places = true;
         host.room.get_or_insert_with(Bounds::default);
+    }
+}
+
+/// The test platform's host of `window` fails to show the next popup and
+/// has no room from then on.
+#[cfg(test)]
+pub(crate) fn fail_presents(window: &mut Window) {
+    if let Some(test_window) = window.platform_window.as_test() {
+        test_window.0.lock().fast_popup_host.fails_presents = true;
     }
 }
 

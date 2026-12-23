@@ -4,8 +4,8 @@ use crate::{
 };
 use gpui::{
     App, Background, ElementId, Hsla, InteractiveElement, IntoElement, ParentElement as _,
-    RenderOnce, SharedString, StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _,
-    px,
+    RenderOnce, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window,
+    div, prelude::FluentBuilder as _, px,
 };
 use gpui_base::{
     LayoutDirection, LogicalStyledExt as _, Switch as BaseSwitch, SwitchThumb, SwitchTrack, spring,
@@ -22,12 +22,11 @@ pub struct Switch {
     label: Option<Text>,
     /// The announced name, when the visible label is not it.
     accessibility_label: Option<SharedString>,
+    accessibility_id: Option<SharedString>,
     label_side: Side,
     on_click: Option<Rc<dyn Fn(&bool, &mut Window, &mut App)>>,
     size: Size,
     color: Option<Hsla>,
-    // CresoEdit patch: track color when unchecked (see `Self::unchecked_color`).
-    unchecked_color: Option<Hsla>,
     tooltip: ComponentTooltip,
     tab_stop: bool,
     tab_index: isize,
@@ -45,11 +44,11 @@ impl Switch {
             disabled: false,
             label: None,
             accessibility_label: None,
+            accessibility_id: None,
             on_click: None,
             label_side: Side::Right,
             size: Size::Medium,
             color: None,
-            unchecked_color: None,
             tooltip: ComponentTooltip::default(),
             tab_stop: true,
             tab_index: 0,
@@ -91,6 +90,12 @@ impl Switch {
         self
     }
 
+    /// Sets the author-provided identifier exposed to accessibility clients (AXIdentifier on macOS, AutomationId on Windows, AT-SPI id on Linux).
+    pub fn accessibility_id(mut self, id: impl Into<SharedString>) -> Self {
+        self.accessibility_id = Some(id.into());
+        self
+    }
+
     /// Alias for [`Self::on_change`]. The last callback registered with either name wins.
     pub fn on_click<F>(self, handler: F) -> Self
     where
@@ -117,14 +122,6 @@ impl Switch {
     /// Defaults to `cx.theme().primary`.
     pub fn color(mut self, color: impl Into<Hsla>) -> Self {
         self.color = Some(color.into());
-        self
-    }
-
-    /// CresoEdit patch: set the track color when unchecked, for a switch on a
-    /// surface where the theme's `switch.background` does not stand out.
-    /// Defaults to `cx.theme().switch`.
-    pub fn unchecked_color(mut self, color: impl Into<Hsla>) -> Self {
-        self.unchecked_color = Some(color.into());
         self
     }
 
@@ -205,11 +202,7 @@ impl RenderOnce for Switch {
             .color
             .map(Background::from)
             .unwrap_or(cx.theme().tokens.primary.into());
-        // CresoEdit patch: `unchecked_color`.
-        let unchecked_bg: Background = self
-            .unchecked_color
-            .map(Background::from)
-            .unwrap_or(cx.theme().tokens.switch.into());
+        let unchecked_bg: Background = cx.theme().tokens.switch.into();
         // GPUI's element opacity multiplies each primitive's alpha instead of
         // compositing the subtree as one group, so fading the whole control
         // would let the track show through the thumb. Fading the track alone
@@ -268,6 +261,7 @@ impl RenderOnce for Switch {
                 .when_some(accessibility_label, |this, label| {
                     this.accessibility_label(label)
                 })
+                .when_some(self.accessibility_id, |this, id| this.accessibility_id(id))
                 .when_some(on_click, |this, on_click| {
                     this.on_change(move |next, _, window, cx| on_click(&next, window, cx))
                 })
@@ -358,8 +352,8 @@ mod tests {
     use std::{cell::Cell, rc::Rc};
 
     use gpui::{
-        Context, KeyDownEvent, KeyUpEvent, Keystroke, Modifiers, Render,
-        StatefulInteractiveElement as _, TestAppContext, VisualTestContext, point,
+        Context, KeyDownEvent, KeyUpEvent, Keystroke, Modifiers, Render, TestAppContext,
+        VisualTestContext, point,
     };
 
     use super::*;

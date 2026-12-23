@@ -484,8 +484,7 @@ pub struct HighlightThemeStyle {
     pub editor_gutter_background: Option<Hsla>,
     #[serde(flatten)]
     pub status: StatusColors,
-    // CresoEdit patch: a `highlight` without `syntax` loads with no token colors (#598).
-    #[serde(rename = "syntax", default)]
+    #[serde(rename = "syntax")]
     pub syntax: SyntaxColors,
 }
 

@@ -43,14 +43,9 @@ use crate::{
 const CONTEXT: &'static str = "TextView";
 // Keep coalescing bounded so sustained streams still render intermediate updates.
 const MAX_COALESCED_UPDATES_PER_PARSE: usize = 64;
-/// The largest text a full replacement parses synchronously, so its first
-/// layout has the exact height. Larger text is parsed on the background
-/// executor and lays out empty until that parse lands
-/// ([`TextViewState::is_parsing`]).
-///
-/// CresoEdit patch: public, so a host can tell which documents measure short
-/// at first.
-pub const MAX_SYNC_FULL_REPLACE_BYTES: usize = 4 * 1024;
+// Preserve exact first-layout height for small documents while bounding the
+// amount of source parsed synchronously on the UI thread.
+const MAX_SYNC_FULL_REPLACE_BYTES: usize = 4 * 1024;
 // Repaint a streamed fade at about 30 fps, not at the display refresh rate.
 const STREAM_FADE_TICK: Duration = Duration::from_millis(33);
 
@@ -153,10 +148,21 @@ pub struct TextViewState {
     pub(super) link_hook: Option<std::sync::Arc<LinkFn>>,
     pub(super) link_tooltip: Option<std::sync::Arc<super::text_view::LinkTooltipFn>>,
     pub(super) hovered_link_tooltip: Option<(SharedString, gpui::AnyView)>,
+    pub(super) link_hover: Option<std::sync::Arc<super::text_view::LinkHoverFn>>,
     /// The link under the pointer and the rendering it is in. Two renderings
     /// of one document share a paragraph's state, so its key alone does not
     /// tell them apart; their bounds do.
     pub(super) link_tooltip_target: Option<((usize, Bounds<gpui::Pixels>), SharedString)>,
+    /// Whether the link under the pointer was painted under it this frame:
+    /// a painted view that leaves it unset has lost the link, as when it
+    /// scrolled out, and reports `None` to `link_hover`.
+    pub(super) link_hover_painted: bool,
+    /// Marks this frame's painting of the view, released in the first frame
+    /// that does not paint it, as when it is removed or scrolled out.
+    pub(super) link_hover_marker: Option<gpui::WeakEntity<super::text_view::LinkHoverMarker>>,
+    /// Reports `None` to `link_hover` when the marker of the view the
+    /// hovered link is in is released.
+    pub(super) link_hover_watch: Option<gpui::Subscription>,
     pub(super) task_toggle_handler: Option<std::sync::Arc<TaskToggleHandlerFn>>,
     pub(super) markdown_extensions: Arc<MarkdownExtensions>,
 
@@ -275,7 +281,11 @@ impl TextViewState {
             link_hook: None,
             link_tooltip: None,
             hovered_link_tooltip: None,
+            link_hover: None,
             link_tooltip_target: None,
+            link_hover_painted: false,
+            link_hover_marker: None,
+            link_hover_watch: None,
             task_toggle_handler: None,
             image_source: None,
             markdown_extensions: Arc::default(),
@@ -1215,6 +1225,24 @@ impl TextViewState {
         self.select_all(cx);
     }
 
+    /// Forgets the link under the pointer, which is no longer painted under
+    /// it, and reports `None` to `link_hover` after this paint.
+    pub(super) fn report_link_hover_gone(
+        &mut self,
+        window: gpui::AnyWindowHandle,
+        cx: &mut Context<Self>,
+    ) {
+        if self.link_tooltip_target.take().is_none() {
+            return;
+        }
+        self.link_hover_painted = false;
+        if let Some(hover) = self.link_hover.clone() {
+            cx.defer(move |cx| {
+                let _ = window.update(cx, |_, window, cx| hover(None, window, cx));
+            });
+        }
+    }
+
     pub(crate) fn is_selectable(&self) -> bool {
         self.selectable
     }
@@ -1223,6 +1251,13 @@ impl TextViewState {
     /// [`super::TextView`] sets its own cursor, then only mid-drag.
     pub(crate) fn shows_text_cursor(&self) -> bool {
         self.hover_cursor.is_none() || self.is_selecting
+    }
+
+    /// Whether the [`super::TextView`] asked for the text cursor
+    /// (`cursor_text`): it shows over its text, as a browser shows it, even
+    /// when the view is not selectable on its own.
+    pub(crate) fn text_cursor_requested(&self) -> bool {
+        self.hover_cursor == Some(gpui::CursorStyle::IBeam)
     }
 
     pub(crate) fn is_all_selected(&self) -> bool {
@@ -1431,7 +1466,6 @@ impl Render for TextViewState {
             foregrounds: Default::default(),
             reveal,
             body_font_size,
-            hit_testable: self.hit_testable,
         };
 
         let content = v_flex()

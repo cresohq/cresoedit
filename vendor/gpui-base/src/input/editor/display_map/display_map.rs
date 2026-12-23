@@ -48,8 +48,6 @@ pub struct DisplayMap {
     /// Counts the changes of the spacers, so that [`Self::version`] moves with
     /// them.
     spacers_version: usize,
-    /// CresoEdit patch: counts replacements and updates of the fold candidates.
-    fold_candidates_version: usize,
 }
 
 impl DisplayMap {
@@ -62,7 +60,6 @@ impl DisplayMap {
             spacers: Vec::new(),
             spacers_projected: None,
             spacers_version: 0,
-            fold_candidates_version: 0,
         }
     }
 
@@ -102,7 +99,8 @@ impl DisplayMap {
     }
 
     /// A number that changes whenever a buffer line may have taken different
-    /// display rows: an edit, a rewrap, a change of folds or of spacers.
+    /// display rows: an edit, a rewrap, a change of folds or of spacers. A wrap
+    /// width change rewraps over several frames, changing it on each.
     ///
     /// Compare versions for equality on the same map to invalidate cached
     /// queries. The counter can wrap; it is not a document revision or a count
@@ -301,7 +299,6 @@ impl DisplayMap {
 
     /// Set fold candidates (from tree-sitter/LSP)
     pub fn set_fold_candidates(&mut self, candidates: Vec<FoldRange>) {
-        self.fold_candidates_version = self.fold_candidates_version.wrapping_add(1);
         self.fold_map.set_candidates(candidates);
         self.fold_map
             .apply_initial_folds(&mut self.pending_initial_folds);
@@ -351,12 +348,6 @@ impl DisplayMap {
         self.pending_initial_folds.clear();
         self.fold_map.clear_folds();
         self.rebuild_fold_projection();
-    }
-
-    /// CresoEdit patch: a number that changes whenever the fold candidates
-    /// are replaced or updated after an edit. Compare for equality only.
-    pub fn fold_candidates_version(&self) -> usize {
-        self.fold_candidates_version
     }
 
     /// Get all fold candidates (the ranges that can be folded)
@@ -463,7 +454,6 @@ impl DisplayMap {
             .row;
 
         let new_candidates = extract_fold_ranges(edit_byte_range, new_text);
-        self.fold_candidates_version = self.fold_candidates_version.wrapping_add(1);
         self.fold_map
             .merge_candidates_for_edit(new_start_line, new_end_line, new_candidates);
     }
@@ -508,7 +498,6 @@ impl DisplayMap {
         for range in merged_bytes {
             new_candidates.extend(extract_fold_ranges(range, new_text));
         }
-        self.fold_candidates_version = self.fold_candidates_version.wrapping_add(1);
         self.fold_map
             .merge_candidates_for_edits(&merged_lines, new_candidates);
     }
@@ -563,6 +552,43 @@ impl DisplayMap {
     pub fn on_layout_changed(&mut self, wrap_width: Option<Pixels>, cx: &mut App) {
         self.wrap_map.on_layout_changed(wrap_width, cx);
         self.rebuild_fold_projection();
+    }
+
+    /// Take `wrap_width` as the width to wrap at, leaving the buffer lines whose breaks may
+    /// change to [`Self::wrap_stale_lines`]. Until then they keep their rows, as estimates.
+    pub(crate) fn begin_wrap_width(&mut self, wrap_width: Option<Pixels>, cx: &mut App) {
+        self.wrap_map.begin_wrap_width(wrap_width, cx);
+        self.rebuild_fold_projection();
+    }
+
+    /// Whether some buffer line still waits to be wrapped at the current width.
+    pub(crate) fn has_stale_lines(&self) -> bool {
+        self.wrap_map.wrapper().has_stale_rows()
+    }
+
+    /// Whether some buffer line of `lines` still waits to be wrapped at the current width.
+    pub(crate) fn has_stale_lines_in(&self, lines: Range<usize>) -> bool {
+        self.wrap_map.wrapper().has_stale_rows_in(lines)
+    }
+
+    /// Wrap at the current width the buffer lines of `lines` that wait for it, in order, until
+    /// `deadline` passes, one line at least. Returns the line to continue from: `lines.end`
+    /// once none of `lines` waits.
+    pub(crate) fn wrap_stale_lines(
+        &mut self,
+        lines: Range<usize>,
+        deadline: Option<web_time::Instant>,
+        cx: &mut App,
+    ) -> usize {
+        let version = self.wrap_map.wrapper().version();
+        let next = self.wrap_map.wrap_stale_rows(lines, deadline, cx);
+        if self.wrap_map.wrapper().version() != version {
+            // Rows moved in place: the total alone may not show it.
+            self.fold_map
+                .mark_dirty_with_wrap_count(self.wrap_map.wrap_row_count());
+            self.rebuild_fold_projection();
+        }
+        next
     }
 
     /// Set the wrapping indent for continuation lines.
@@ -747,6 +773,9 @@ impl DisplayMap {
     }
 
     /// Get the wrap row count (before folding)
+    ///
+    /// While lines wait to be wrapped after a wrap width change, their rows
+    /// are estimates and the count may change on the next frames.
     #[inline]
     pub fn wrap_row_count(&self) -> usize {
         self.wrap_map.wrap_row_count()

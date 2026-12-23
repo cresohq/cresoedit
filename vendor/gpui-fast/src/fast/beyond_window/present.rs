@@ -172,9 +172,9 @@ pub(crate) fn present_popups(window: &mut Window) -> Option<Vec<Range<usize>>> {
             },
             &moved,
         );
-        // CresoEdit patch: a platform that could not show the popup has no
-        // room for popups any more (X11 without a usable popup surface,
-        // #589); the frame is drawn again with the popup in the window.
+        // A host that could not show the popup may have no room for popups
+        // any more (X11 when the driver rejects a popup window's surface):
+        // the frame is then drawn again with the popup in the window.
         if !places {
             stale_room |= host.popup_room(at) != Some(popup_room);
         }

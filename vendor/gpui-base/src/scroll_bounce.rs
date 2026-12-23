@@ -196,8 +196,8 @@ impl ScrollBounce {
     }
 
     /// Own vertical scrolling using the shared input overscroll engine.
-    /// Precise pixel input can bounce; ordinary line-wheel input only scrolls
-    /// and cancels any existing displacement. Keep fixed chrome outside it.
+    /// Precise pixel input can bounce; discrete wheel input only scrolls and
+    /// cancels any existing displacement. Keep fixed chrome outside it.
     ///
     /// On by default. Turned off, the child scrolls itself and only its
     /// unused deltas stretch the edge; that needs input that emits `Ended`
@@ -771,7 +771,7 @@ impl Element for ScrollBounce {
                 let takes = takes_wheel(
                     &state,
                     event,
-                    event.delta.pixel_delta(window.line_height()),
+                    crate::event::wheel_pixels(event.delta, window.line_height(), bounds.size),
                     handle.offset().y,
                     max_scroll_extent(handle.as_ref()),
                     bounces && !claimed_around,
@@ -958,18 +958,23 @@ impl Element for ScrollBounce {
                 let Some(start) = take_scroll(hitbox, event, cx) else {
                     return;
                 };
-                let mut delta = event.delta.pixel_delta(window.line_height());
+                let mut delta =
+                    crate::event::wheel_pixels(event.delta, window.line_height(), bounds.size);
+                let precise = event.delta.precise();
                 let mut state = state.borrow_mut();
                 // This selected consumer applies the original phase and delta.
                 let _ = state.wheel_hold.take_end();
-                if start {
+                // Page steps are independent of any preceding trackpad gesture.
+                if precise || matches!(event.delta, ScrollDelta::Lines(_)) {
+                    if start {
+                        state
+                            .ongoing_scroll
+                            .lock_axis(&mut delta, TouchPhase::Started);
+                    }
                     state
                         .ongoing_scroll
-                        .lock_axis(&mut delta, TouchPhase::Started);
+                        .lock_axis(&mut delta, event.touch_phase);
                 }
-                state
-                    .ongoing_scroll
-                    .lock_axis(&mut delta, event.touch_phase);
                 let max = max_scroll_extent(handle.as_ref());
                 if max <= px(0.) {
                     state.overscroll.reset();
@@ -987,7 +992,6 @@ impl Element for ScrollBounce {
                 }
                 let now = cx.background_executor().now();
                 let before = handle.offset();
-                let precise = matches!(event.delta, ScrollDelta::Pixels(_));
                 let changed = if !bounces || !precise {
                     let displaced = state.overscroll.offset() != 0.;
                     state.overscroll.reset();
@@ -1081,11 +1085,6 @@ fn limit_throw(position: f32, speed: f32, omega: f32, max: f32) -> f32 {
     low
 }
 
-/// CresoEdit patch: how close to its limit a stretched edge counts as fully
-/// stretched, in pixels. Finger travel past that point is dropped (see
-/// [`Physics::pull`]).
-const SATURATED_STRETCH: f32 = 0.5;
-
 /// The stretch past an edge and its return, shared with the input's own
 /// scrolling.
 #[derive(Default)]
@@ -1143,34 +1142,15 @@ impl Physics {
             self.extent = extent.max(1.);
         }
         // Invert the curves so grabbing a returning edge is continuous.
-        self.position = self.travel_for(offset);
-        self.velocity = 0.;
-        self.dragging = true;
-        self.suppress_momentum = false;
-    }
-
-    /// The finger travel that stretches the edge to `offset` while dragging:
-    /// the inverse of [`Self::offset`].
-    fn travel_for(&self, offset: f32) -> f32 {
         let stretch = match self.motion.max_stretch {
             Some(max) => max * (offset / max).clamp(-0.999, 0.999).atanh(),
             None => offset,
         };
         let tracking = self.motion.tracking;
-        stretch / (tracking * (1. - stretch.abs() / self.extent).max(0.01))
-    }
-
-    /// The travel past which pushing further moves the edge by less than
-    /// [`SATURATED_STRETCH`]. A trackpad reports accelerated travel without
-    /// bound, so a long push against the end would otherwise have to be
-    /// pulled all the way back before the content moved again.
-    fn saturated_travel(&self) -> f32 {
-        let extent = self.extent.max(1.);
-        let limit = match self.motion.max_stretch {
-            Some(max) => max * (extent / max).tanh(),
-            None => extent,
-        };
-        self.travel_for((limit - SATURATED_STRETCH).max(0.)).abs()
+        self.position = stretch / (tracking * (1. - stretch.abs() / self.extent).max(0.01));
+        self.velocity = 0.;
+        self.dragging = true;
+        self.suppress_momentum = false;
     }
 
     /// Apply finger displacement. Return the part that crosses back into the list.
@@ -1181,9 +1161,7 @@ impl Physics {
             self.position = 0.;
             next
         } else {
-            // CresoEdit patch: travel that no longer moves the edge is not kept.
-            let cap = self.saturated_travel().max(previous.abs());
-            self.position = next.clamp(-cap, cap);
+            self.position = next;
             0.
         }
     }
@@ -1479,6 +1457,32 @@ mod tests {
         scroll_at(cx, 150., 0., TouchPhase::Ended);
         scroll_at(cx, 20., -50., TouchPhase::Moved);
         assert_eq!(areas.outer.offset().y, px(-50.));
+    }
+
+    #[cfg(feature = "gpui-fast")]
+    #[gpui::test]
+    fn page_wheel_uses_the_viewport_of_each_nested_scroll_owner(cx: &mut TestAppContext) {
+        let (areas, cx) = nested(cx, true);
+        let inner_origin = areas.inner.bounds().origin;
+        let page_down = |cx: &mut VisualTestContext| {
+            cx.simulate_event(ScrollEvent {
+                position: point(px(100.), px(150.)),
+                delta: ScrollDelta::Pages(point(0., -1.)),
+                ..Default::default()
+            });
+            draw(cx);
+        };
+
+        for offset in [-100., -200., -300.] {
+            page_down(cx);
+            assert_eq!(areas.inner.offset().y, px(offset));
+            assert_eq!(areas.outer.offset().y, px(0.));
+            assert_eq!(areas.inner.bounds().origin, inner_origin);
+        }
+
+        page_down(cx);
+        assert_eq!(areas.inner.offset().y, px(-300.));
+        assert_eq!(areas.outer.offset().y, px(-300.));
     }
 
     #[gpui::test]
@@ -1840,30 +1844,6 @@ mod tests {
         assert_eq!(scroll.pull(100.), 0.);
         assert!(scroll.offset() > 0. && scroll.offset() < 55.);
         assert_eq!(scroll.pull(-130.), -30.);
-        assert_eq!(scroll.offset(), 0.);
-    }
-
-    #[test]
-    fn travel_past_a_full_stretch_is_not_kept() {
-        let mut scroll = Physics::default();
-        scroll.begin(600.);
-        for _ in 0..1000 {
-            assert_eq!(scroll.pull(-100.), 0.);
-        }
-        let full = scroll.offset();
-        let limit = -scroll.motion.max_stretch().unwrap_or(600.);
-        assert!((full - limit).abs() <= SATURATED_STRETCH + 0.01, "{full}");
-        // Pulling back moves the edge at once and reaches the text long
-        // before the 100 000 px the finger pushed.
-        scroll.pull(100.);
-        assert!(scroll.offset() > full);
-        let mut back = 100.;
-        let mut crossed = 0.;
-        while crossed == 0. {
-            crossed = scroll.pull(100.);
-            back += 100.;
-        }
-        assert!(back < 3_000., "{back} px back");
         assert_eq!(scroll.offset(), 0.);
     }
 

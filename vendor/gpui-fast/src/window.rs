@@ -520,20 +520,15 @@ pub(crate) struct FocusRef {
 impl FocusId {
     /// Obtains whether the element associated with this handle is currently focused.
     pub fn is_focused(&self, window: &Window) -> bool {
-        // CresoEdit patch: record a per-focus-id read instead of forcing Window::focus to refresh.
-        crate::fast::dependencies::read_focus_id(window, *self);
         window.focus == Some(*self)
     }
 
     /// Obtains whether the element associated with this handle contains the focused
     /// element or is itself focused.
     pub fn contains_focused(&self, window: &Window, cx: &App) -> bool {
-        // CresoEdit patch: record a per-focus-id read instead of reading global focus.
-        crate::fast::dependencies::read_focus_id(window, *self);
         window
-            .focus
-            .filter(|id| FocusHandle::for_id(*id, &cx.focus_handles).is_some())
-            .is_some_and(|focused| self.contains(focused, window))
+            .focused(cx)
+            .is_some_and(|focused| self.contains(focused.id, window))
     }
 
     /// Obtains whether the element associated with this handle is contained within the
@@ -2302,16 +2297,6 @@ impl Window {
                 let force_render =
                     mem::take(&mut deferred_force_render) || request_frame_options.force_render;
 
-                let power_state = handle
-                    .update(&mut cx, |_, _, cx| (cx.thermal_state(), cx.power_mode()))
-                    .with_context(|| {
-                        format!(
-                            "reading power state for frame request for window {:?}",
-                            handle.window_id()
-                        )
-                    })
-                    .log_err();
-
                 // Keep presenting briefly after high-rate input to prevent display
                 // underclocking, but subject to the same power limits as redraws.
                 let high_rate_input = input_rate_tracker.borrow_mut().is_high_rate();
@@ -2324,6 +2309,12 @@ impl Window {
                     || high_rate_input;
                 let has_frame_demand =
                     has_demand_besides_animation || scene_animation_interval.get().is_some();
+
+                let power_state = crate::fast::misc::idle_frame_power::power_state(
+                    has_frame_demand,
+                    handle,
+                    &mut cx,
+                );
 
                 let should_throttle = !request_frame_options.require_presentation;
                 let inactive_without_high_rate_input =
@@ -3122,8 +3113,6 @@ impl Window {
 
     /// Obtain the currently focused [`FocusHandle`]. If no elements are focused, returns `None`.
     pub fn focused(&self, cx: &App) -> Option<FocusHandle> {
-        // CresoEdit patch: record an ambient focus read for views that query the focused handle.
-        crate::fast::dependencies::read_focus(self);
         self.focus
             .and_then(|id| FocusHandle::for_id(id, &cx.focus_handles))
     }
@@ -3145,21 +3134,13 @@ impl Window {
             return;
         }
 
-        let old_focus = self.focus;
-        let old_path = old_focus
-            .map(|id| self.rendered_frame.dispatch_tree.focus_path(id))
-            .unwrap_or_default();
-
         self.end_composition_before_focusing_native_view(handle.id, cx);
         self.focus = Some(handle.id);
         self.sync_native_view_focus();
         self.focus_generation = self.focus_generation.wrapping_add(1);
         self.clear_pending_keystrokes(cx);
 
-        let new_path = self.rendered_frame.dispatch_tree.focus_path(handle.id);
-        // CresoEdit patch: invalidate only views whose focus state changed instead of calling
-        // `self.refresh()`, which bypasses every retained view in the window.
-        self.notify_focus_changed(old_focus, self.focus, &old_path, &new_path, cx);
+        self.refresh();
     }
 
     /// Remove focus from all elements within this context's window.
@@ -3170,36 +3151,12 @@ impl Window {
             return;
         }
 
-        let old_focus = self.focus;
-        let old_path = old_focus
-            .map(|id| self.rendered_frame.dispatch_tree.focus_path(id))
-            .unwrap_or_default();
         if self.focus.is_some() {
             self.focus_generation = self.focus_generation.wrapping_add(1);
         }
         self.focus = None;
         self.sync_native_view_focus();
-        if old_focus.is_some() {
-            self.notify_focus_changed(old_focus, None, &old_path, &[], cx);
-        }
-    }
-
-    /// CresoEdit patch: stamps a focus change for retained subtrees and schedules a redraw
-    /// without setting `self.refreshing`, so unrelated cached views stay reused.
-    fn notify_focus_changed(
-        &mut self,
-        old_focus: Option<FocusId>,
-        new_focus: Option<FocusId>,
-        old_path: &[FocusId],
-        new_path: &[FocusId],
-        cx: &mut App,
-    ) {
-        cx.ambient_changed::<crate::fast::dependencies::ambient::Focus>();
-        self.retained_state
-            .note_focus_changed(old_focus, new_focus, old_path, new_path);
-        if self.invalidator.not_drawing() {
-            self.invalidator.set_dirty(true);
-        }
+        self.refresh();
     }
 
     /// Blur the window and don't allow anything in it to be focused again.
@@ -4272,16 +4229,6 @@ impl Window {
         self.mouse_position
     }
 
-    /// CresoEdit patch: re-reads the pointer position from the platform window.
-    ///
-    /// A native modal loop (the AppKit context menu) takes every mouse move while it runs, so
-    /// afterwards the window still hit tests at the position from before it, and hover styles
-    /// show on whatever row now lies there. Call this when such a loop returns, before the
-    /// redraw. Does not redraw by itself.
-    pub fn sync_mouse_position(&mut self) {
-        self.mouse_position = self.platform_window.mouse_position();
-    }
-
     /// Captures the pointer for the given hitbox. While captured, all mouse move and mouse up
     /// events will be routed to listeners that check this hitbox's `is_hovered` status,
     /// regardless of actual hit testing. This enables drag operations that continue
@@ -4511,13 +4458,11 @@ impl Window {
         self.invalidator.set_phase(DrawPhase::None);
         crate::fast::layers::hover_freeze::release_unhovered(self, cx);
         // Focus listeners may move focus (e.g. a dock forwarding focus to its active
-        // panel). `Window::focus` suppresses scheduling while a draw is in progress, so
+        // panel). `Window::focus` suppresses `refresh` while a draw is in progress, so
         // schedule another frame here to render the new focus state and dispatch the
         // resulting focus events.
         if self.focus != focus_before_listeners {
-            // CresoEdit patch: focus dependencies were already stamped by `Window::focus`;
-            // schedule a retained frame instead of bypassing every cached view.
-            self.invalidator.set_dirty(true);
+            self.refresh();
         }
         self.needs_present.set(true);
 
@@ -6558,9 +6503,7 @@ impl Window {
     /// This method should only be called as part of the prepaint phase of element drawing.
     pub fn set_focus_handle(&mut self, focus_handle: &FocusHandle, _: &App) {
         self.invalidator.debug_assert_prepaint();
-        // CresoEdit patch: splice already carries `next_frame.focus` for reused subtrees,
-        // so setting a focus handle does not need to record a focus dependency.
-        if self.focus == Some(focus_handle.id) {
+        if focus_handle.is_focused(self) {
             self.next_frame.focus = Some(focus_handle.id);
         }
         self.next_frame.dispatch_tree.set_focus_id(focus_handle.id);

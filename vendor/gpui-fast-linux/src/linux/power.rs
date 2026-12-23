@@ -85,10 +85,7 @@ pub(super) async fn monitor_power_mode(
     }
 }
 
-// CresoEdit patch: upstream 0.1.23 published without the `async-io`
-// dev-dependency required by `monitors_profiles_and_service_restarts`, which
-// prevents `cargo test --locked -p gpui-fast-linux --lib` from compiling.
-#[cfg(any())]
+#[cfg(test)]
 mod tests {
     use super::*;
     use anyhow::Context as _;

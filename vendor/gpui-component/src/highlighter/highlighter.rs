@@ -1575,15 +1575,13 @@ impl SyntaxHighlighter {
             edits
         };
 
-        // CresoEdit patch: do not eagerly parse `""` (or unwrap it) on every
-        // edit when there is no initial tree yet; pass `old_tree.as_ref()`
-        // directly so WASM grammars whose external scanner heap was reset
-        // never panic on a dummy empty parse.
-        let mut old_tree = self.tree.take();
-        if let Some(tree) = &mut old_tree {
-            for edit in edits {
-                tree.edit(edit);
-            }
+        let had_tree = self.tree.is_some();
+        let mut old_tree = self
+            .tree
+            .take()
+            .unwrap_or_else(|| self.parser.parse("", None).unwrap());
+        for edit in edits {
+            old_tree.edit(edit);
         }
 
         let mut timed_out = false;
@@ -1604,34 +1602,33 @@ impl SyntaxHighlighter {
         let options = ParseOptions::new().progress_callback(&mut progress);
         let new_tree = self.parser.parse_with_options(
             &mut move |offset, _| parse_input_bytes(text, offset),
-            old_tree.as_ref(),
+            Some(&old_tree),
             Some(options),
         );
 
-        let Some(new_tree) = new_tree.filter(|_| !timed_out) else {
+        if timed_out || new_tree.is_none() {
             // Reset the parser so the next edit does not attempt to resume this
             // cancelled parse on different text.
             self.parser.reset();
             // Restore the old tree so highlighting continues with stale data.
-            self.tree = old_tree;
+            self.tree = Some(old_tree);
             self.text = text.clone();
             return false;
-        };
+        }
 
-        let host_changed_ranges = if let Some(old_tree) = old_tree.as_ref()
-            && !edits_were_empty
-            && self.injections_query.is_some()
-        {
-            let changed = collect_changed_ranges(old_tree, &new_tree);
-            self.mark_dirty_injection_layers(&changed);
-            if !changed.is_empty() {
-                self.pending_dirty_ranges.extend(changed.iter().cloned());
-                merge_ranges(&mut self.pending_dirty_ranges);
-            }
-            changed
-        } else {
-            Vec::new()
-        };
+        let new_tree = new_tree.unwrap();
+        let host_changed_ranges =
+            if had_tree && !edits_were_empty && self.injections_query.is_some() {
+                let changed = collect_changed_ranges(&old_tree, &new_tree);
+                self.mark_dirty_injection_layers(&changed);
+                if !changed.is_empty() {
+                    self.pending_dirty_ranges.extend(changed.iter().cloned());
+                    merge_ranges(&mut self.pending_dirty_ranges);
+                }
+                changed
+            } else {
+                Vec::new()
+            };
 
         self.tree = Some(new_tree.clone());
         self.text = text.clone();

@@ -68,11 +68,6 @@ pub(super) fn show(
         let action = run_menu(view_ptr, &items, asset_source.as_ref(), position);
         let _ = cx.update(move |app| {
             let _ = handle.update(app, move |_, window, app| {
-                // CresoEdit patch: the tracking loop swallowed the mouse moves, so the window
-                // still hit tests at the right-click position. Read the real pointer before the
-                // action (which may insert rows under that stale position) and the redraw, or
-                // the row now there paints hovered (in the Explorer: looks selected).
-                window.sync_mouse_position();
                 if let Some(action) = action {
                     window.dispatch_action(action, app);
                 }

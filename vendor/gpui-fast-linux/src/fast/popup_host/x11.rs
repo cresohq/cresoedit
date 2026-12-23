@@ -57,9 +57,8 @@ struct Host {
     screens: Option<Option<Screens>>,
     scale: f32,
     root: xproto::Window,
-    /// CresoEdit patch: a popup window could not get a renderer (the driver
-    /// rejected its surface, #589), so the window has no room for popups and
-    /// they stay in it.
+    /// A popup window could not get a renderer (the driver rejected its
+    /// surface), so the window has no room for popups and they stay in it.
     no_popup_windows: bool,
 }
 
@@ -243,9 +242,9 @@ fn present(window: &X11Window, popup: &PopupFrame, scene: &Scene) -> anyhow::Res
             ) {
                 Ok(created) => created,
                 Err(error) => {
-                    // CresoEdit patch: popups stay in the window from now on;
-                    // `present_popups` asks for the room again after this and
-                    // draws the frame again with the popup inside (#589).
+                    // Popups stay in the window from now on; `present_popups`
+                    // asks for the room again after this and draws the frame
+                    // again with the popup inside.
                     HOSTS.with_borrow_mut(|hosts| {
                         hosts.entry(ptr.x_window).or_default().no_popup_windows = true;
                     });

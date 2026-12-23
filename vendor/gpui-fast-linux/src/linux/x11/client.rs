@@ -1876,12 +1876,10 @@ impl X11Client {
 
     pub(crate) fn write_to_clipboard(&self, item: gpui::ClipboardItem) {
         let mut state = self.0.borrow_mut();
-        // CresoEdit patch: copied files are offered next to the text.
         state
             .clipboard
-            .set_text_and_files(
+            .set_text(
                 std::borrow::Cow::Owned(item.text().unwrap_or_default()),
-                &item,
                 clipboard::ClipboardKind::Clipboard,
                 clipboard::WaitConfig::None,
             )

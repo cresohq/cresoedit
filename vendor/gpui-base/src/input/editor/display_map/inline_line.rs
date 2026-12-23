@@ -2,9 +2,8 @@
 use gpui::{App, Pixels, Point, ShapedLine, SharedString, TextAlign, Window, point, px};
 use std::{ops::Range, rc::Rc};
 
+use super::bidi_caret::BidiCaretMap;
 use super::cell_index::CellIndex;
-// CresoEdit patch: rows with inline hints.
-use super::hinted_line::{HintedLine, PlacedHint};
 
 pub(crate) struct InlineFragment {
     pub(crate) range: Range<usize>,
@@ -42,6 +41,9 @@ pub(crate) struct InputLine {
     pub(crate) width: Pixels,
     pub(crate) text: SharedString,
     content: Content,
+    /// Visual caret map for a shaped row with bidi text. `None` when logical
+    /// order and x agree, where GPUI's own lookups are exact.
+    bidi: Option<BidiCaretMap>,
 }
 // A shaped row is boxed: `ShapedLine` keeps its decoration runs inline, kilobytes
 // per row, and a long wrapped line lays out tens of thousands of unshaped rows
@@ -50,16 +52,16 @@ pub(crate) struct InputLine {
 enum Content {
     Text(Box<ShapedLine>),
     Inline(Vec<InlineFragment>),
-    /// CresoEdit patch: a shaped row with inline hints between its bytes.
-    Hinted(Box<HintedLine>),
 }
 impl From<ShapedLine> for InputLine {
     fn from(line: ShapedLine) -> Self {
+        let bidi = BidiCaretMap::new(&line, &line.text);
         Self {
             len: line.len,
             width: line.width,
             text: line.text.clone(),
             content: Content::Text(Box::new(line)),
+            bidi,
         }
     }
 }
@@ -71,6 +73,7 @@ impl InputLine {
             text,
             width,
             content: Content::Inline(fragments),
+            bidi: None,
         }
     }
     /// A long monospace line of which only `shaped` (covering `window`) was
@@ -119,26 +122,7 @@ impl InputLine {
             text: cells.text().clone(),
             width,
             content: Content::Inline(fragments),
-        }
-    }
-
-    /// CresoEdit patch: a shaped row with inline hints, each at a byte offset local to the row.
-    pub(crate) fn hinted(line: ShapedLine, hints: Vec<PlacedHint>, padding: Pixels) -> Self {
-        let line = HintedLine::new(line, hints, padding);
-        let text = line.text().clone();
-        Self {
-            len: text.len(),
-            width: line.width(),
-            text,
-            content: Content::Hinted(Box::new(line)),
-        }
-    }
-
-    /// CresoEdit patch: the x, width and id of each inline hint's box on this row.
-    pub(crate) fn hint_boxes(&self) -> Vec<(Pixels, Pixels, u64)> {
-        match &self.content {
-            Content::Hinted(line) => line.hint_boxes().collect(),
-            _ => Vec::new(),
+            bidi: None,
         }
     }
 
@@ -150,7 +134,7 @@ impl InputLine {
     /// Byte ranges of this row that are painted with shaped glyphs.
     pub(crate) fn shaped_ranges(&self) -> Vec<Range<usize>> {
         match &self.content {
-            Content::Text(_) | Content::Hinted(_) => vec![0..self.len],
+            Content::Text(_) => vec![0..self.len],
             Content::Inline(fragments) => fragments
                 .iter()
                 .filter(|f| f.text.is_some())
@@ -169,12 +153,15 @@ impl InputLine {
             width: px(0.),
             text: SharedString::default(),
             content: Content::Inline(Vec::new()),
+            bidi: None,
         }
     }
     pub(crate) fn x_for_index(&self, ix: usize) -> Pixels {
+        if let Some(bidi) = &self.bidi {
+            return bidi.x_for_index(ix);
+        }
         match &self.content {
             Content::Text(line) => line.x_for_index(ix),
-            Content::Hinted(line) => line.x_for_index(ix),
             Content::Inline(fragments) => {
                 for f in fragments {
                     if ix < f.range.end || (ix == f.range.start && f.caret_before) {
@@ -186,9 +173,11 @@ impl InputLine {
         }
     }
     pub(crate) fn closest_index_for_x(&self, x: Pixels) -> usize {
+        if let Some(bidi) = &self.bidi {
+            return bidi.closest_index_for_x(x);
+        }
         match &self.content {
             Content::Text(line) => line.closest_index_for_x(x),
-            Content::Hinted(line) => line.closest_index_for_x(x),
             Content::Inline(fragments) => {
                 for f in fragments {
                     if let Some(cells) = &f.cells
@@ -219,8 +208,11 @@ impl InputLine {
     /// Unlike [`Self::x_for_index`], an inlay at either end is outside them.
     pub(crate) fn x_range_for_chars(&self, range: Range<usize>) -> (Pixels, Pixels) {
         match &self.content {
-            Content::Text(line) => (line.x_for_index(range.start), line.x_for_index(range.end)),
-            Content::Hinted(line) => line.char_x_range(range.start, range.end - range.start),
+            Content::Text(_) => {
+                let start = self.x_for_index(range.start);
+                let end = self.x_for_index(range.end);
+                (start.min(end), start.max(end))
+            }
             Content::Inline(fragments) => fragments
                 .iter()
                 .find(|f| f.range.start <= range.start && range.start < f.range.end)
@@ -230,9 +222,11 @@ impl InputLine {
         }
     }
     pub(crate) fn index_for_x(&self, x: Pixels) -> Option<usize> {
+        if let Some(bidi) = &self.bidi {
+            return (x < bidi.width()).then(|| bidi.closest_index_for_x(x));
+        }
         match &self.content {
             Content::Text(line) => line.index_for_x(x),
-            Content::Hinted(line) => line.index_for_x(x),
             Content::Inline(_) => {
                 (x >= px(0.) && x <= self.width).then(|| self.closest_index_for_x(x))
             }
@@ -282,9 +276,6 @@ impl InputLine {
         };
         match &self.content {
             Content::Text(line) => paint(line, pos, align, width, window, cx),
-            // CresoEdit patch: hinted rows are only laid out in code editors, which paint left aligned.
-            Content::Hinted(line) if background => line.paint_background(pos, height, window, cx),
-            Content::Hinted(line) => line.paint(pos, height, window, cx),
             Content::Inline(fragments) => {
                 let remaining = (width.unwrap_or(self.width) - self.width).max(px(0.));
                 let offset = match align {

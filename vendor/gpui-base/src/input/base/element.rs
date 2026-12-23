@@ -18,7 +18,8 @@ use gpui::{
 };
 use ropey::Rope;
 use smallvec::SmallVec;
-use std::{collections::BTreeSet, ops::Range, rc::Rc};
+use std::{collections::BTreeSet, ops::Range, rc::Rc, time::Duration};
+use web_time::Instant;
 
 use crate::{
     Scrollbar, ScrollbarPlacement, Side,
@@ -34,8 +35,6 @@ use super::{
     GutterColumn, InputBaseState, PrepaintCaretGeometry, RangeDecorationStyle, TextDecoration,
     layout::{LastLayout, WhitespaceIndicators},
     mode::LayoutMode,
-    // CresoEdit patch: sticky scroll.
-    sticky_scroll::{StickyPaintFrame, StickyScrollLayout, layout_sticky_scroll},
     tab_stops::{expand_tabs, expanded_width, tab_stop_width},
 };
 
@@ -254,7 +253,151 @@ fn compose_decoration_collections<'a>(
     (!styles.is_empty()).then_some(styles)
 }
 
+/// How long a frame may spend wrapping after a wrap width change. The lines on screen are
+/// wrapped even past it, and the lines off screen one at least.
+const WRAP_BUDGET: Duration = Duration::from_millis(4);
+
+#[cfg(test)]
+thread_local! {
+    /// Replaces [`WRAP_BUDGET`] in tests; zero wraps one line off screen per frame.
+    static TEST_WRAP_BUDGET: std::cell::Cell<Option<Duration>> = const { std::cell::Cell::new(None) };
+}
+
+fn wrap_budget() -> Duration {
+    #[cfg(test)]
+    if let Some(budget) = TEST_WRAP_BUDGET.with(|budget| budget.get()) {
+        return budget;
+    }
+    WRAP_BUDGET
+}
+
+/// The text at the top of the viewport, to keep it there while rows above change.
+#[derive(Clone, Copy, Debug)]
+struct ScrollAnchor {
+    /// Buffer line and byte offset where the first visible row starts.
+    line: usize,
+    offset: usize,
+    /// How far the viewport is scrolled past the top of that row.
+    past_row_top: f64,
+}
+
 impl<M: InputModeKind> InputBaseState<M> {
+    /// The text at the top of the viewport, or `None` while an explicit scroll waits to be
+    /// applied: that scroll decides where the viewport goes.
+    fn scroll_anchor(&self, line_height: Pixels) -> Option<ScrollAnchor> {
+        if self.deferred_scroll_offset.is_some() || self.deferred_scroll_y_f64.is_some() {
+            return None;
+        }
+        let row_count = self.display_map.display_row_count();
+        if row_count == 0 {
+            return None;
+        }
+        let line_height = f64::from(f32::from(line_height));
+        let scroll_top = (-self.effective_scroll_y_f64()).max(0.);
+        let row = ((scroll_top / line_height).floor() as usize).min(row_count - 1);
+        let point = self
+            .display_map
+            .display_pos_to_buffer_pos(crate::input::DisplayPoint::new(row, 0));
+        Some(ScrollAnchor {
+            line: point.line,
+            offset: self.text.line_start_offset(point.line) + point.col,
+            past_row_top: scroll_top - row as f64 * line_height,
+        })
+    }
+
+    /// Scroll so that `anchor`'s text is at the top of the viewport again.
+    fn restore_scroll_anchor(&mut self, anchor: ScrollAnchor, line_height: Pixels) {
+        let line_height = f64::from(f32::from(line_height));
+        let row = self.display_map.offset_to_display_row(anchor.offset, false);
+        let y = -(row as f64 * line_height + anchor.past_row_top);
+        let delta = y - self.effective_scroll_y_f64();
+        if delta.abs() <= f64::EPSILON {
+            return;
+        }
+        let handle_y = px(y as f32);
+        self.scroll_y_f64 = y;
+        self.last_synced_handle_y.set(handle_y);
+        let x = self.scroll_handle.offset().x;
+        self.scroll_handle.set_offset(point(x, handle_y));
+        // The text didn't move, so a resize that owned the scroll still owns it.
+        if let Some(geometry) = self.prepaint_caret_geometry.as_mut() {
+            geometry.scroll_y_f64 += delta;
+        }
+    }
+
+    /// Wrap the text at `wrap_width` for this frame. The lines on screen are wrapped at once,
+    /// the others while what they left of [`WRAP_BUDGET`] lasts: first a screen below and
+    /// above, then the rest.
+    /// Lines not wrapped yet keep their old rows, and the text at the top of the viewport
+    /// stays there while rows above it change.
+    ///
+    /// An auto grow field wraps every line at once: its height depends on their rows.
+    fn wrap_for_frame(
+        &mut self,
+        wrap_width: Option<Pixels>,
+        width_changed: bool,
+        line_height: Pixels,
+        viewport_height: Pixels,
+        window: &mut Window,
+        cx: &mut gpui::Context<Self>,
+    ) {
+        if self.mode.is_auto_grow() || self.is_single_line() {
+            if width_changed {
+                self.display_map.on_layout_changed(wrap_width, cx);
+            }
+            return;
+        }
+        if !width_changed && !self.display_map.has_stale_lines() {
+            return;
+        }
+
+        // The budget counts the lines on screen too, so that a frame's wrapping stays near it.
+        let deadline = Instant::now() + wrap_budget();
+        let anchor = self.scroll_anchor(line_height);
+        if width_changed {
+            self.display_map.begin_wrap_width(wrap_width, cx);
+        }
+        if self.display_map.has_stale_lines() {
+            let line_count = self.display_map.buffer_line_count();
+            let first = anchor.map_or(0, |anchor| anchor.line);
+            // The anchor's line may start above the viewport.
+            let rows_above = anchor.map_or(0, |anchor| {
+                self.display_map
+                    .offset_to_display_row(anchor.offset, false)
+                    .saturating_sub(self.display_map.buffer_line_to_display_row(anchor.line))
+            });
+            let screen_rows = viewport_visible_lines(viewport_height, line_height) + 1;
+            let mut rows = 0;
+            let mut end = first;
+            while end < line_count && rows < rows_above + screen_rows {
+                self.display_map.wrap_stale_lines(end..end + 1, None, cx);
+                rows += self.display_map.visible_wrap_row_count_for_buffer_line(end);
+                end += 1;
+            }
+
+            let margin = (end - first).max(1);
+            for lines in [
+                end..(end + margin).min(line_count),
+                first.saturating_sub(margin)..first,
+                end..line_count,
+                0..first,
+            ] {
+                // A range cut short by the deadline ends the frame's wrapping; a range done
+                // gives way to the next. Every frame wraps a line at least.
+                let end = lines.end;
+                if self.display_map.wrap_stale_lines(lines, Some(deadline), cx) < end {
+                    break;
+                }
+            }
+            if self.display_map.has_stale_lines() {
+                window.request_animation_frame();
+            }
+        }
+        if let Some(anchor) = anchor {
+            self.restore_scroll_anchor(anchor, line_height);
+        }
+    }
+
     /// Give soft wrap the ranges that decorations draw in another weight or style than the
     /// font, so that a bold run wraps where it is drawn instead of running past the edge.
     /// Worked out again only when the text or the decorations changed.
@@ -757,6 +900,9 @@ pub(super) struct OverviewRulerRows {
 struct OverviewRulerKey {
     decorations: u64,
     document: u64,
+    /// The display map's rows version: rows move in place while a wrap width change is
+    /// wrapped over frames, with the totals and the width unchanged.
+    rows_version: usize,
     wrap_rows: usize,
     display_rows: usize,
     wrap_width: Option<Pixels>,
@@ -771,6 +917,7 @@ impl OverviewRulerKey {
     ) -> bool {
         self.decorations == state.extras.overview_ruler_revision()
             && self.document == state.document_revision
+            && self.rows_version == state.display_map.rows_version()
             && self.wrap_rows == state.display_map.wrap_row_count()
             && self.display_rows == state.display_map.display_row_count()
             && self.wrap_width == snapshot.wrap_width
@@ -827,6 +974,7 @@ fn layout_overview_ruler<M: InputModeKind>(
             key: Some(OverviewRulerKey {
                 decorations: state.extras.overview_ruler_revision(),
                 document: state.document_revision,
+                rows_version: state.display_map.rows_version(),
                 wrap_rows: state.display_map.wrap_row_count(),
                 display_rows: state.display_map.display_row_count(),
                 wrap_width: snapshot.wrap_width,
@@ -1243,15 +1391,10 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
                 if !hitbox.should_handle_scroll(window) {
                     return;
                 }
-                let line_height = state
-                    .read(cx)
-                    .last_layout
-                    .as_ref()
-                    .map_or(window.line_height(), |layout| layout.line_height);
-                let delta = event.delta.pixel_delta(line_height);
                 let now = cx.background_executor().now();
                 let claimed_around = crate::scroll_bounce::claimed_around(hitbox, window, cx);
                 let (takes, held) = state.update(cx, |state, cx| {
+                    let delta = state.wheel_pixels(event, window.line_height());
                     (
                         state.takes_scroll(event, delta, claimed_around, now, cx),
                         state.holds_scroll(event, now),
@@ -1455,11 +1598,6 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
                 input_height_f64,
                 f64::from(f32::from(top_bottom_margin)),
             );
-            // CresoEdit patch: keep the caret clear of the sticky scroll lines.
-            let pinned_height = line_height_f64 * state.sticky_hits.len() as f64;
-            if scroll_y + cursor_y_f64 < pinned_height {
-                scroll_y = pinned_height - cursor_y_f64;
-            }
             resize_reveal_owned = reveal_on_resize;
 
             if selection.reversed {
@@ -1509,11 +1647,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
             let line_first_display_row = state.display_map.buffer_line_to_display_row(row);
             if let Some(vi) = visible_buffer_lines.iter().position(|&bl| bl == row) {
                 let line = &lines[vi];
-                let line_start = last_layout
-                    .visible_line_byte_offsets
-                    .get(vi)
-                    .copied()
-                    .unwrap_or_default();
+                let line_start = last_layout.visible_line_byte_offsets[vi];
                 let local = offset.saturating_sub(line_start);
                 if let Some(pos) = line.position_for_index(local, last_layout, affinity) {
                     let sub_row = if f32::from(line_height) > 0.0 {
@@ -3328,8 +3462,6 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
         runs: &[TextRun],
         bg_segments: &[(Range<usize>, Hsla)],
         whitespace_indicators: Option<WhitespaceIndicators>,
-        // CresoEdit patch: the inline hints of the visible lines, `None` without any.
-        inline_hints: Option<&crate::input::inline_hints::LayoutHints>,
         window: &mut Window,
     ) -> Vec<LineLayout> {
         let is_single_line = state.is_single_line();
@@ -3448,7 +3580,6 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
 
             let mut wrapped_lines: SmallVec<[InputLine; 1]> = SmallVec::with_capacity(1);
             let mut line_has_background = false;
-            let mut hint_has_background = false;
             // One logical line can wrap into far more rows than the viewport shows. Rows away
             // from it keep their length unshaped, so offsets and row positions stay exact. The
             // first row is always shaped: continuation rows are indented by its glyphs.
@@ -3480,10 +3611,6 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
                 shaped_line
             };
             let line_start = display_text.line_start_offset(buffer_line);
-            // CresoEdit patch: the inline hints of this line, if any.
-            let line_hints = inline_hints
-                .map(|hints| (hints, hints.for_line(line_start, line_text.len())))
-                .filter(|(_, line_hints)| !line_hints.is_empty());
 
             for (row, range) in line_item.wrapped_lines.iter().enumerate() {
                 let near_viewport = row == 0
@@ -3500,31 +3627,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
                 let from = inlays.partition_point(|inlay| inlay.offset < line_start + range.start);
                 let to = inlays.partition_point(|inlay| inlay.offset < row_end);
                 if from == to {
-                    let shaped_line = shape(range, window);
-                    // CresoEdit patch: a row with inline hints opens a gap for each while
-                    // keeping the single full-row `ShapedLine` (preserving tab stops and shaping).
-                    if let Some((hints, line_hints)) = line_hints {
-                        let placed = hints.place_row(
-                            line_hints,
-                            line_start,
-                            &line_text,
-                            range.clone(),
-                            is_last,
-                            font_size,
-                            window,
-                        );
-                        if !placed.is_empty() {
-                            hint_has_background |=
-                                placed.iter().any(|hint| hint.background.is_some());
-                            wrapped_lines.push(InputLine::hinted(
-                                shaped_line,
-                                placed,
-                                crate::input::inline_hints::hint_padding(font_size),
-                            ));
-                            continue;
-                        }
-                    }
-                    wrapped_lines.push(InputLine::from(shaped_line));
+                    wrapped_lines.push(InputLine::from(shape(range, window)));
                     continue;
                 }
 
@@ -3601,7 +3704,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
             let line_layout = LineLayout::new()
                 .inline_lines(wrapped_lines)
                 .wrap_indent(wrap_indent)
-                .with_background(line_has_background || hint_has_background)
+                .with_background(line_has_background)
                 .with_whitespaces(whitespace_indicators.clone());
             lines.push(line_layout);
 
@@ -3740,25 +3843,10 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
             }
         };
         let Some(highlighter) = highlighter.as_mut() else {
-            // CresoEdit patch: application styles also apply without a highlighter (a
-            // language whose grammar is not installed). Without a highlighter there are no
-            // folds, so the visible lines are one contiguous range.
-            let base = state
-                .extras
-                .visible_style_provider()
-                .map(|provider| provider.styles(text, visible_byte_range.clone()))
-                .filter(|app_styles| !app_styles.is_empty())
-                .map(|app_styles| {
-                    combine_highlights(
-                        [(visible_byte_range.clone(), HighlightStyle::default())],
-                        app_styles,
-                    )
-                })
-                .unwrap_or_default();
             return (!state.masked)
                 .then(|| {
                     compose_decoration_collections(
-                        base,
+                        Vec::new(),
                         state.extras.decoration_layers().into_iter(),
                         visible_byte_range,
                     )
@@ -3771,9 +3859,6 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
         // clipped to these at the end so the resulting runs cover exactly the
         // visible (non-folded) lines' bytes.
         let mut group_ranges: Vec<Range<usize>> = Vec::new();
-        // CresoEdit patch: application styles, asked only for the highlighted groups.
-        let visible_style_provider = state.extras.visible_style_provider();
-        let mut app_styles: Vec<(Range<usize>, HighlightStyle)> = Vec::new();
 
         // Helper to flush a contiguous range of lines. These ranges are disjoint,
         // so appending avoids repeatedly cloning and recombining prior styles.
@@ -3789,9 +3874,6 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
                 let range_styles = if skip {
                     vec![(byte_start..byte_end, HighlightStyle::default())]
                 } else {
-                    if let Some(provider) = &visible_style_provider {
-                        app_styles.extend(provider.styles(text, byte_start..byte_end));
-                    }
                     highlighter.styles(
                         &(byte_start..byte_end),
                         state.editor_style.highlight_styles.as_ref(),
@@ -3844,13 +3926,11 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
         // result through the active highlight theme so it shares the same
         // colour vocabulary as the tree-sitter path. Empty Vec when no
         // provider is set, so composition leaves the syntax styles unchanged.
-        let mut custom_styles = state.extras.semantic_token_styles(
+        let custom_styles = state.extras.semantic_token_styles(
             text,
             &visible_byte_range,
             state.editor_style.highlight_styles.as_ref(),
         );
-        // CresoEdit patch: application styles override semantic tokens.
-        custom_styles.extend(app_styles);
 
         // hover definition style
         if let Some(hover_style) = M::hover_definition_style(self.state.read(cx), cx) {
@@ -3931,8 +4011,6 @@ pub(super) struct PrepaintState {
     /// First line of inline completion (painted after cursor on same line)
     ghost_first_line: Option<ShapedLine>,
     ghost_lines_height: Pixels,
-    /// CresoEdit patch: the pinned sticky scroll lines of this frame.
-    sticky_scroll: Option<StickyScrollLayout>,
 }
 
 impl PrepaintState {
@@ -4269,14 +4347,22 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
             .map(|l| l.wrapping_indent != wrapping_indent)
             .unwrap_or(true);
 
-        if wrap_width_changed || wrapping_indent_changed {
-            self.state.update(cx, |state, cx| {
-                state.display_map.on_layout_changed(wrap_width, cx);
-                state.display_map.set_wrapping_indent(wrapping_indent, cx);
-            });
-        }
-
         let line_height = window.line_height();
+        let viewport_height = bounds.size.height;
+        self.state.update(cx, |state, cx| {
+            state.wrap_for_frame(
+                wrap_width,
+                wrap_width_changed,
+                line_height,
+                viewport_height,
+                window,
+                cx,
+            );
+            if wrapping_indent_changed {
+                state.display_map.set_wrapping_indent(wrapping_indent, cx);
+            }
+        });
+
         let token_elements = self.measure_tokens(
             (text_width - RIGHT_MARGIN).max(px(1.)),
             line_height,
@@ -4289,6 +4375,24 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
         self.ask_for_spacers(cx);
         let (resolved_scroll_y_f64, reveal_on_resize, resize_reveal_owned) =
             self.resolve_vertical_scroll_f64(bounds.size, line_height, window, cx);
+        // A scroll can land on lines still waiting to be wrapped: wrap them before they are
+        // drawn. Their new rows can bring more lines into view, so look again, a few times
+        // at most: each pass wraps every waiting line on screen.
+        for _ in 0..4 {
+            let state = self.state.read(cx);
+            let (lines, ..) = self.calculate_visible_range(
+                &state,
+                line_height,
+                bounds.size.height,
+                resolved_scroll_y_f64,
+            );
+            if !state.display_map.has_stale_lines_in(lines.clone()) {
+                break;
+            }
+            self.state.update(cx, |state, cx| {
+                state.display_map.wrap_stale_lines(lines, None, cx);
+            });
+        }
         let state = self.state.read(cx);
 
         let (
@@ -4461,22 +4565,6 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
             .deferred_scroll_offset
             .map_or_else(|| state.scroll_handle.offset().x, |offset| offset.x);
         let text_window = Self::text_window(&state, scroll_x, text_width, window);
-        // CresoEdit patch: inline hints, asked for the visible lines of a code editor only.
-        let inline_hints = state
-            .extras
-            .inline_hint_provider()
-            .filter(|_| {
-                state.is_multi_line() && !state.masked && !state.tokens_visible() && !is_empty
-            })
-            .and_then(|provider| {
-                crate::input::inline_hints::LayoutHints::query(
-                    provider.as_ref(),
-                    &state.text,
-                    &last_layout.visible_buffer_lines,
-                    style.font(),
-                    cx,
-                )
-            });
         let mut lines = Self::layout_lines(
             &state,
             &display_text,
@@ -4487,7 +4575,6 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
             &runs,
             &document_colors,
             whitespace_indicators.clone(),
-            inline_hints.as_ref(),
             window,
         );
         // A text area starts each paragraph at the edge it reads from, the way
@@ -4715,7 +4802,6 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
                     &runs,
                     &document_colors,
                     whitespace_indicators,
-                    inline_hints.as_ref(),
                     window,
                 );
                 for line in &mut lines {
@@ -4876,17 +4962,6 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
         let line_decoration_layout =
             self.layout_line_decorations(original_x, &bounds, &last_layout, cx);
         let hitbox = window.insert_hitbox(input_bounds, HitboxBehavior::Normal);
-        // CresoEdit patch: sticky scroll lines, above the text's hitbox.
-        let sticky_scroll = layout_sticky_scroll(
-            self.state.read(cx),
-            &self.line_number_renderer,
-            input_bounds,
-            final_scroll_y_f64,
-            line_height,
-            &text_style,
-            window,
-            cx,
-        );
         self.request_reveal(
             input_bounds,
             &cursor_infos,
@@ -4957,11 +5032,6 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
                 )
             });
             state.last_layout = Some(last_layout.clone());
-            // CresoEdit patch: where the sticky scroll lines are, for clicks.
-            match sticky_scroll.as_ref() {
-                Some(sticky) => state.sticky_hits = sticky.hits(input_bounds, line_height),
-                None => state.sticky_hits.clear(),
-            }
             state.last_bounds = Some(bounds);
             state.last_cursor = Some(state.cursor());
             state.set_input_bounds(input_bounds, cx);
@@ -5007,7 +5077,6 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
             ghost_first_line,
             ghost_lines,
             ghost_lines_height,
-            sticky_scroll,
         }
     }
 
@@ -5173,10 +5242,9 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
             }
 
             // Paint indent guides
-            // CresoEdit patch: use the Explorer's guide color (0.65 opacity).
             if let Some(guides) = prepaint.indent_guides_path.take() {
                 if let Some(path) = guides.normal {
-                    window.paint_path(path, editor_style.border.opacity(0.65));
+                    window.paint_path(path, editor_style.border.opacity(0.85));
                 }
                 if let Some(path) = guides.active {
                     window.paint_path(path, editor_style.muted_foreground.opacity(0.6));
@@ -5409,31 +5477,6 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
                 }
             }
         });
-
-        // CresoEdit patch: sticky scroll lines over everything the text drew.
-        if let Some(sticky) = prepaint.sticky_scroll.as_ref() {
-            let folding = self.state.read(cx).mode.is_folding();
-            let layout = &prepaint.last_layout;
-            let number_x = |width: Pixels| line_number_x(layout, folding, width);
-            let frame = StickyPaintFrame {
-                viewport: input_bounds,
-                text_x: origin.x + layout.text_origin_x + scroll_offset,
-                gutter: if layout.line_number_width > px(0.) {
-                    gutter_bounds
-                } else {
-                    Bounds::default()
-                },
-                line_number_x: &number_x,
-                line_number_baseline_offset: prepaint.line_number_baseline_offset,
-                text_mask: text_mask.clone(),
-                background: editor_background,
-                gutter_background: editor_style
-                    .editor_gutter_background
-                    .unwrap_or(editor_background),
-                separator: editor_style.border,
-            };
-            sticky.paint(&self.state, &frame, line_height, window, cx);
-        }
 
         self.paint_mouse_listeners(&prepaint.hitbox, window, cx);
     }
@@ -6157,47 +6200,6 @@ mod tests {
             assert!(scrolled.start >= 39, "{scrolled:?}");
             assert_eq!(bands.asked.borrow().len(), 3);
             assert_eq!(bands.asked.borrow().last(), Some(&scrolled));
-        });
-    }
-
-    /// CresoEdit patch: records the ranges a visible-style provider is asked for.
-    #[derive(Clone, Default)]
-    struct RecordingStyles {
-        asked: Rc<std::cell::RefCell<Vec<Range<usize>>>>,
-    }
-
-    impl crate::input::VisibleStyleProvider for RecordingStyles {
-        fn styles(&self, _: &Rope, range: Range<usize>) -> Vec<(Range<usize>, HighlightStyle)> {
-            self.asked.borrow_mut().push(range.clone());
-            let style = HighlightStyle {
-                color: Some(gpui::red()),
-                ..Default::default()
-            };
-            vec![(range.start..range.start + 1, style)]
-        }
-    }
-
-    #[gpui::test]
-    fn visible_style_provider_is_asked_for_the_visible_lines_only(cx: &mut TestAppContext) {
-        let (editor, window) = decoration_editor(cx, &"(x)\n".repeat(100), false);
-        let mut cx = VisualTestContext::from_window(window.into(), cx);
-        let recorder = RecordingStyles::default();
-        cx.update(|window, cx| {
-            window.draw(cx).clear(cx);
-            editor.update(cx, |state, cx| {
-                state.set_visible_style_provider(Some(Rc::new(recorder.clone())), cx);
-            });
-            window.draw(cx).clear(cx);
-            let visible = editor.read(cx).visible_row_range().unwrap();
-            assert!(visible.end < 100, "{visible:?}");
-            let end = editor.read(cx).text().line_start_offset(visible.end);
-            let asked = recorder.asked.borrow().clone();
-            assert!(!asked.is_empty(), "the provider was not asked");
-            assert!(asked.iter().all(|range| range.end <= end), "{asked:?}");
-
-            editor.update(cx, |state, cx| state.set_visible_style_provider(None, cx));
-            window.draw(cx).clear(cx);
-            assert_eq!(recorder.asked.borrow().len(), asked.len());
         });
     }
 
@@ -7462,6 +7464,26 @@ mod tests {
 
         // Scrolling away while focused is left alone.
         list_state.scroll_to(ListOffset::default());
+        draw(&mut cx);
+        draw(&mut cx);
+        assert!(at_top());
+
+        // An input that stops being drawn while the window's focus stays with
+        // it, as an item scrolled out of a virtual list does, has not lost
+        // the focus to anything. Drawn again, it does not ask again.
+        cx.update(|_, cx| {
+            view.update(cx, |view, cx| {
+                view.show_input = false;
+                cx.notify();
+            });
+        });
+        draw(&mut cx);
+        cx.update(|_, cx| {
+            view.update(cx, |view, cx| {
+                view.show_input = true;
+                cx.notify();
+            });
+        });
         draw(&mut cx);
         draw(&mut cx);
         assert!(at_top());
@@ -9314,6 +9336,204 @@ mod tests {
         assert_ne!(wider, version);
     }
 
+    /// Prose long enough that a frame with no wrap budget leaves lines to wrap.
+    fn long_wrapped_editor(cx: &mut TestAppContext) -> (Entity<EditorState>, VisualTestContext) {
+        TEST_WRAP_BUDGET.with(|budget| budget.set(Some(Duration::ZERO)));
+        let text = (0..300)
+            .map(|line| format!("{line} {}", "some words to wrap ".repeat(1 + line % 5)))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let (editor, window) = decoration_editor(cx, &text, true);
+        let cx = VisualTestContext::from_window(window.into(), cx);
+        (editor, cx)
+    }
+
+    fn draw_frame(cx: &mut VisualTestContext) {
+        cx.update(|window, cx| {
+            window.refresh();
+            window.draw(cx).clear(cx);
+        });
+    }
+
+    /// Draw frames until no line waits to be wrapped; returns how many it took.
+    fn draw_until_wrapped(editor: &Entity<EditorState>, cx: &mut VisualTestContext) -> usize {
+        let mut frames = 0;
+        while cx.update(|_, cx| editor.read(cx).display_map.has_stale_lines()) {
+            frames += 1;
+            assert!(frames < 2000, "the wrap must finish");
+            draw_frame(cx);
+        }
+        frames
+    }
+
+    /// The rows of each buffer line, wrapped in full at the editor's current width.
+    fn fully_wrapped_rows(editor: &Entity<EditorState>, cx: &mut App) -> Vec<usize> {
+        let state = editor.read(cx);
+        let (font, font_size) = state.display_map.font();
+        let mut map = DisplayMap::new(font.clone(), font_size, state.display_map.wrap_width());
+        let tab_size = state.mode.tab_size().tab_size;
+        let wrapping_indent = state.wrapping_indent;
+        let text = state.text.clone();
+        map.set_tab_size(tab_size, cx);
+        map.set_wrapping_indent(wrapping_indent, cx);
+        map.ensure_text_prepared(&text, cx);
+        (0..map.buffer_line_count())
+            .map(|line| map.visible_wrap_row_count_for_buffer_line(line))
+            .collect()
+    }
+
+    fn rows_per_line(editor: &Entity<EditorState>, cx: &App) -> Vec<usize> {
+        let map = &editor.read(cx).display_map;
+        (0..map.buffer_line_count())
+            .map(|line| map.visible_wrap_row_count_for_buffer_line(line))
+            .collect()
+    }
+
+    /// After a width change, the lines on screen are wrapped for the new width in the frame
+    /// that draws them; the others follow over the next frames and end as a full wrap.
+    #[gpui::test]
+    fn a_width_change_wraps_the_visible_lines_first_and_the_rest_over_frames(
+        cx: &mut TestAppContext,
+    ) {
+        let (editor, mut cx) = long_wrapped_editor(cx);
+        draw_frame(&mut cx);
+        assert!(
+            cx.update(|_, cx| editor.read(cx).display_map.has_stale_lines()),
+            "the first layout leaves lines to wrap"
+        );
+        assert!(draw_until_wrapped(&editor, &mut cx) > 1);
+        cx.update(|_, cx| assert_eq!(rows_per_line(&editor, cx), fully_wrapped_rows(&editor, cx)));
+
+        cx.simulate_resize(size(px(330.), px(140.)));
+        draw_frame(&mut cx);
+        cx.update(|_, cx| {
+            let state = editor.read(cx);
+            assert!(
+                state.display_map.has_stale_lines(),
+                "lines off screen still wait"
+            );
+            let visible = state.last_layout.as_ref().unwrap().visible_range.clone();
+            let full = fully_wrapped_rows(&editor, cx);
+            let rows = rows_per_line(&editor, cx);
+            assert_eq!(rows[visible.clone()], full[visible]);
+        });
+
+        draw_until_wrapped(&editor, &mut cx);
+        cx.update(|_, cx| {
+            let full = fully_wrapped_rows(&editor, cx);
+            assert_eq!(rows_per_line(&editor, cx), full);
+            assert_eq!(
+                editor.read(cx).display_map.display_row_count(),
+                full.iter().sum::<usize>()
+            );
+        });
+    }
+
+    /// While the lines above the viewport are wrapped again, the text at its top stays there.
+    #[gpui::test]
+    fn the_text_at_the_top_stays_while_the_lines_above_are_wrapped(cx: &mut TestAppContext) {
+        let (editor, mut cx) = long_wrapped_editor(cx);
+        draw_frame(&mut cx);
+        draw_until_wrapped(&editor, &mut cx);
+
+        let line_height = cx.update(|_, cx| {
+            let state = editor.read(cx);
+            state.last_layout.as_ref().unwrap().line_height
+        });
+        cx.update(|_, cx| {
+            editor.update(cx, |state, cx| {
+                state.set_scroll_offset(point(px(0.), -line_height * 150.5), cx);
+            });
+        });
+        draw_frame(&mut cx);
+        let before = cx.update(|_, cx| editor.read(cx).scroll_anchor(line_height).unwrap());
+        // Where the text that was at the top is drawn: its row, and how far the viewport
+        // starts past that row's top.
+        let top = |cx: &mut VisualTestContext| {
+            cx.update(|_, cx| {
+                let state = editor.read(cx);
+                let line_height = f64::from(f32::from(line_height));
+                let row = state
+                    .display_map
+                    .offset_to_display_row(before.offset, false);
+                -state.effective_scroll_y_f64() - row as f64 * line_height
+            })
+        };
+        assert!((top(&mut cx) - before.past_row_top).abs() < 0.01);
+
+        cx.simulate_resize(size(px(330.), px(140.)));
+        let mut frames = 0;
+        loop {
+            draw_frame(&mut cx);
+            assert!(
+                (top(&mut cx) - before.past_row_top).abs() < 0.01,
+                "frame {frames}: the text moved by {}",
+                top(&mut cx) - before.past_row_top
+            );
+            frames += 1;
+            if !cx.update(|_, cx| editor.read(cx).display_map.has_stale_lines()) {
+                break;
+            }
+            assert!(frames < 2000);
+        }
+        let moved = cx.update(|_, cx| {
+            let map = &editor.read(cx).display_map;
+            map.offset_to_display_row(before.offset, false)
+        });
+        assert!(
+            moved < 150,
+            "the lines above take fewer rows at the wider width: {moved}"
+        );
+    }
+
+    /// Moving the caret through lines not wrapped yet goes through their estimated rows to
+    /// the end of the text, and each frame shows the caret on lines wrapped for it.
+    #[gpui::test]
+    fn the_caret_moves_through_lines_not_wrapped_yet(cx: &mut TestAppContext) {
+        use crate::input::{MoveDown, MovePageDown};
+
+        let (editor, mut cx) = long_wrapped_editor(cx);
+        draw_frame(&mut cx);
+        let last_line = cx.update(|_, cx| editor.read(cx).display_map.buffer_line_count() - 1);
+        let mut previous = 0;
+        let mut crossed_waiting_lines = false;
+        for step in 0.. {
+            assert!(step < 500, "the caret must reach the end");
+            let line = cx.update(|window, cx| {
+                editor.update(cx, |state, cx| {
+                    crossed_waiting_lines |= state.display_map.has_stale_lines();
+                    if step % 2 == 0 {
+                        state.page_down(&MovePageDown, window, cx);
+                    } else {
+                        state.down(&MoveDown, window, cx);
+                    }
+                    state.cursor_position().line as usize
+                })
+            });
+            assert!(
+                line >= previous,
+                "step {step}: back from {previous} to {line}"
+            );
+            previous = line;
+
+            draw_frame(&mut cx);
+            cx.update(|_, cx| {
+                let state = editor.read(cx);
+                let visible = state.last_layout.as_ref().unwrap().visible_range.clone();
+                assert!(
+                    visible.contains(&line),
+                    "step {step}: line {line} off screen"
+                );
+                let full = fully_wrapped_rows(&editor, cx);
+                assert_eq!(rows_per_line(&editor, cx)[visible.clone()], full[visible]);
+            });
+            if line == last_line {
+                break;
+            }
+        }
+        assert!(crossed_waiting_lines);
+    }
+
     #[gpui::test]
     fn custom_gutter_gaps_keep_reordered_columns_and_hit_testing_aligned(cx: &mut TestAppContext) {
         let (editor, window) = decoration_editor(cx, "a\n  b\nc", false);
@@ -9712,90 +9932,6 @@ mod tests {
         cx.update(|_, cx| assert!(editor.read(cx).display_map.is_folded_at(0)));
         cx.simulate_mouse_down(at, MouseButton::Left, gpui::Modifiers::default());
         cx.update(|_, cx| assert!(!editor.read(cx).display_map.is_folded_at(0)));
-    }
-
-    // CresoEdit patch: sticky scroll.
-    #[gpui::test]
-    fn sticky_scroll_asks_its_provider_and_a_click_goes_to_the_pinned_line(
-        cx: &mut TestAppContext,
-    ) {
-        use crate::input::{StickyLine, StickyScroll, StickyScrollProvider, StickyScrollQuery};
-
-        let text: String = (0..60).map(|i| format!("line {i}\n")).collect();
-        let (editor, window) = decoration_editor(cx, &text, false);
-        let mut cx = VisualTestContext::from_window(window.into(), cx);
-        let queries = Rc::new(std::cell::RefCell::new(Vec::new()));
-        let line_height = cx.update(|window, cx| {
-            editor.update(cx, |state, cx| {
-                state.apply_highlighter_fold_candidates(
-                    vec![FoldRange::new(0, 50), FoldRange::new(2, 40)],
-                    cx,
-                );
-            });
-            window.draw(cx).clear(cx);
-            assert!(editor.read(cx).sticky_hits.is_empty(), "off by default");
-
-            let recorded = queries.clone();
-            let provider: StickyScrollProvider = Rc::new(move |query: &StickyScrollQuery<'_>| {
-                recorded.borrow_mut().push((
-                    query.rows.to_vec(),
-                    query.scopes.len(),
-                    query.key.top_row,
-                ));
-                vec![
-                    StickyLine { line: 0, top: 0.0 },
-                    StickyLine { line: 2, top: 1.0 },
-                ]
-            });
-            let line_height = editor.read(cx).last_layout.as_ref().unwrap().line_height;
-            editor.update(cx, |state, cx| {
-                state.set_sticky_scroll(Some(StickyScroll::new(3, provider)), cx);
-                state.set_scroll_y_f64(-10.0 * f64::from(f32::from(line_height)), cx);
-            });
-            window.draw(cx).clear(cx);
-            window.draw(cx).clear(cx);
-            line_height
-        });
-
-        let (rows, scopes, top_row) = queries.borrow().last().cloned().unwrap();
-        assert_eq!(top_row, 10);
-        assert_eq!(
-            rows,
-            vec![10, 11, 12, 13, 14],
-            "max lines + 2 rows from the top"
-        );
-        assert_eq!(scopes, 2);
-
-        let target = cx.update(|_, cx| {
-            let state = editor.read(cx);
-            assert_eq!(state.sticky_hits.len(), 2);
-            let target = point(
-                state.input_bounds.origin.x + px(60.),
-                state.input_bounds.origin.y + line_height * 1.5,
-            );
-            assert_eq!(state.sticky_line_at(target), Some(2));
-            let below = point(target.x, state.input_bounds.origin.y + line_height * 3.5);
-            assert_eq!(state.sticky_line_at(below), None);
-            target
-        });
-        cx.simulate_mouse_down(target, MouseButton::Left, gpui::Modifiers::default());
-        cx.update(|window, cx| {
-            window.draw(cx).clear(cx);
-            let state = editor.read(cx);
-            assert_eq!(state.cursor_position().line, 2);
-            assert!(!state.selecting, "a press on a pinned line does not select");
-            // Line 2 sits in row 1, right below the pin of line 0.
-            let expected = -1.0 * f64::from(f32::from(line_height));
-            assert!((state.scroll_y_f64() - expected).abs() < 0.5);
-        });
-
-        cx.update(|window, cx| {
-            editor.update(cx, |state, cx| state.set_sticky_scroll(None, cx));
-            queries.borrow_mut().clear();
-            window.draw(cx).clear(cx);
-            assert!(queries.borrow().is_empty());
-            assert!(editor.read(cx).sticky_hits.is_empty());
-        });
     }
 
     #[gpui::test]
@@ -11273,12 +11409,10 @@ mod tests {
             (hit.unwrap(), selected)
         };
 
-        // CresoEdit patch: a right-click on the gutter keeps the selection.
-        cx.update(|_, cx| editor.update(cx, |state, cx| state.set_selected_range(5..7, cx)));
         let (hit, selected) = right_click(&mut cx, point(gutter, rows[1]));
         assert_eq!(hit_column(hit), Some(GutterColumn::LineNumbers));
         assert_eq!(hit.row, Some(1));
-        assert_eq!(selected, 5..7);
+        assert_eq!(selected, 4..4);
 
         let (hit, selected) = right_click(&mut cx, point(text, rows[2]));
         assert_eq!(hit.row, Some(2));
@@ -11912,6 +12046,43 @@ mod tests {
                         "the intercepted terminal must release the visible edge without another event"
                     );
                 }
+            }
+        }
+    }
+
+    /// Per-keystroke cost of a large editor while an accessibility client is
+    /// active (#4791). Run with `--ignored --nocapture` to print the timings.
+    #[gpui::test]
+    #[ignore]
+    fn typing_cost_with_an_accessibility_client(cx: &mut TestAppContext) {
+        for lines in [50usize, 500, 2_500, 5_000] {
+            let text: String = (0..lines)
+                .map(|i| format!("{i:06} {}\n", "lorem ipsum dolor sit amet ".repeat(4)))
+                .collect();
+            for a11y in [false, true] {
+                let (editor, window) = decoration_editor(cx, &text, false);
+                let mut cx = VisualTestContext::from_window(window.into(), cx);
+                if a11y {
+                    cx.simulate_accessibility_activation();
+                }
+                cx.update(|window, cx| {
+                    editor.update(cx, |state, _| {
+                        state.set_accessibility(crate::input::InputAccessibility::new(Some(
+                            gpui::Role::MultilineTextInput,
+                        )))
+                    });
+                    window.draw(cx).clear(cx);
+                    let start = std::time::Instant::now();
+                    for _ in 0..20 {
+                        editor.update(cx, |state, cx| state.insert("x", window, cx));
+                        window.draw(cx).clear(cx);
+                    }
+                    eprintln!(
+                        "#4791 bytes={} a11y={a11y} per_keystroke={:.2}ms",
+                        text.len(),
+                        start.elapsed().as_secs_f64() * 1000. / 20.
+                    );
+                });
             }
         }
     }
