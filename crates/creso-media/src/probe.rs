@@ -60,10 +60,7 @@ pub fn probe(path: &Path) -> Result<MediaInfo, MediaError> {
         .arg(input_arg(path))
         .stdin(std::process::Stdio::null())
         .output()
-        .map_err(|err| match err.kind() {
-            std::io::ErrorKind::NotFound => MediaError::ToolMissing,
-            _ => MediaError::Io(err),
-        })?;
+        .map_err(MediaError::from_spawn)?;
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         return Err(MediaError::Unreadable(reason_line(&stderr, path)));

@@ -12,6 +12,7 @@ mod args;
 mod audio;
 mod clock;
 mod geometry;
+pub mod install;
 mod player;
 mod probe;
 mod video;
@@ -52,6 +53,23 @@ pub enum MediaError {
     Io(#[from] std::io::Error),
 }
 
+impl MediaError {
+    /// Why a decoder process did not start.
+    fn from_spawn(err: std::io::Error) -> Self {
+        match err.kind() {
+            std::io::ErrorKind::NotFound => Self::ToolMissing,
+            _ => Self::Io(err),
+        }
+    }
+
+    /// Whether `FFmpeg` itself is missing, so installing it helps (rather than a problem with the
+    /// file or the system).
+    #[must_use]
+    pub const fn is_tool_missing(&self) -> bool {
+        matches!(self, Self::ToolMissing)
+    }
+}
+
 /// Size and modification time of `path`, to tell whether the file really changed. Blocking.
 pub fn file_stamp(path: &std::path::Path) -> Option<(u64, std::time::SystemTime)> {
     let metadata = std::fs::metadata(path).ok()?;
@@ -71,9 +89,22 @@ pub fn format_timestamp(position: Duration) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::io::{Error, ErrorKind};
     use std::time::Duration;
 
-    use super::format_timestamp;
+    use super::{MediaError, format_timestamp};
+
+    #[test]
+    fn only_a_program_that_is_not_there_counts_as_missing() {
+        assert!(MediaError::from_spawn(Error::from(ErrorKind::NotFound)).is_tool_missing());
+        for other in [
+            MediaError::from_spawn(Error::from(ErrorKind::PermissionDenied)),
+            MediaError::Unreadable(String::from("moov atom not found")),
+            MediaError::NoVideo,
+        ] {
+            assert!(!other.is_tool_missing(), "{other}");
+        }
+    }
 
     #[test]
     fn formats_minutes_and_hours() {

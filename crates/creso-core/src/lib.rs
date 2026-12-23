@@ -39,6 +39,7 @@ pub mod remote_settings;
 pub mod search_path;
 pub mod sharing;
 pub mod theme;
+pub mod tool_install;
 pub use font::resolve_mono_font;
 pub mod line_ops;
 pub mod line_range;

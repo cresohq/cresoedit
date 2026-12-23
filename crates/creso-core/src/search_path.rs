@@ -12,6 +12,9 @@
 //! build) still wins. Binaries are resolved in the same order, so a CLI the user's `PATH` selects
 //! wins over an older copy in an install folder.
 //!
+//! On Windows, folders added to the system's or the user's `PATH` after the app started come last
+//! (see `registry_path`).
+//!
 //! The result is cached for a short time; call [`invalidate`] after installing a tool.
 
 use std::env;
@@ -22,6 +25,8 @@ use std::sync::Arc;
 use std::time::Instant;
 
 mod cache;
+#[cfg(windows)]
+mod registry_path;
 
 /// The search path shared by every caller in the process.
 static CACHE: cache::Cache = cache::Cache::new();
@@ -123,6 +128,8 @@ fn enriched() -> cache::Enriched {
         let dirs = enriched_dirs_from(key.process_path.as_deref(), key.home.as_deref(), |dir| {
             dir.is_dir()
         });
+        #[cfg(windows)]
+        let dirs = with_later_dirs(dirs, registry_path::dirs());
         let joined =
             env::join_paths(&dirs).unwrap_or_else(|_| key.process_path.clone().unwrap_or_default());
         cache::Enriched {
@@ -130,6 +137,18 @@ fn enriched() -> cache::Enriched {
             joined,
         }
     })
+}
+
+/// `dirs` followed by the folders of `later` it does not list yet: what was added to `PATH` since
+/// the app started never hides a program found before.
+#[cfg(any(windows, test))]
+fn with_later_dirs(mut dirs: Vec<PathBuf>, later: Vec<PathBuf>) -> Vec<PathBuf> {
+    for dir in later {
+        if !dirs.contains(&dir) {
+            dirs.push(dir);
+        }
+    }
+    dirs
 }
 
 /// Sets `command`'s `PATH` to [`enriched_path`].

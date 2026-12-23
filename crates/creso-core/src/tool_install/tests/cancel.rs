@@ -6,7 +6,9 @@ use std::process::Command;
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use super::super::{InstallCancel, InstallError, Installer, RunningInstall, install_spec};
+use crate::formatter::install::install_spec;
+
+use super::super::{InstallCancel, InstallError, Installer, RunningInstall};
 use super::{run_install, run_installer, script};
 
 /// The cancel tests install with Homebrew through [`run_install`], which allows one Homebrew

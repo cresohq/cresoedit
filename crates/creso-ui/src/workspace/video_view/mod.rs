@@ -7,6 +7,7 @@
 //! player, which ends its processes.
 
 mod controls;
+mod ffmpeg_install;
 mod render;
 mod tabs;
 
@@ -14,10 +15,13 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use creso_media::{MediaInfo, Player, PlayerOptions, VideoFrame};
-use gpui_kit::{App, Context, FocusHandle, Focusable, RenderImage, Task};
+use creso_media::{MediaError, MediaInfo, Player, PlayerOptions, VideoFrame};
+use gpui_kit::{
+    App, AppContext as _, Context, Entity, FocusHandle, Focusable, RenderImage, Subscription, Task,
+};
 
 use controls::VisibilityWatch;
+use ffmpeg_install::{FfmpegInstall, FfmpegReady};
 pub(crate) use tabs::{VideoTabs, release_retired};
 
 use creso_ui_shared::actions::video_view::{
@@ -50,6 +54,9 @@ enum Phase {
     Probing,
     Ready(Arc<MediaInfo>),
     Failed(String),
+    /// `FFmpeg` is not installed: the tab offers to install it. Leaving this phase drops the
+    /// offer, which stops an install it runs.
+    MissingFfmpeg(Entity<FfmpegInstall>),
 }
 
 /// One video tab.
@@ -77,6 +84,8 @@ pub(crate) struct VideoView {
     stamp: Option<(u64, SystemTime)>,
     /// Ends a paused player after a while, so an idle tab holds no processes.
     release: Option<Task<()>>,
+    /// Starts the tab over once `FFmpeg` is installed (only while it is missing).
+    ffmpeg_ready: Option<Subscription>,
 }
 
 impl Focusable for VideoView {
@@ -105,6 +114,7 @@ impl VideoView {
             awaiting_frame: false,
             stamp: None,
             release: None,
+            ffmpeg_ready: None,
         }
     }
 
@@ -148,12 +158,25 @@ impl VideoView {
                         let autoplay = view.autoplay;
                         view.start_player(Duration::ZERO, autoplay, cx);
                     }
-                    Err(err) => view.phase = Phase::Failed(err.to_string()),
+                    Err(err) => view.fail(&err, cx),
                 }
                 cx.notify();
             });
         })
         .detach();
+    }
+
+    /// The video cannot be played: say why, or offer to install `FFmpeg` when that is what is
+    /// missing.
+    fn fail(&mut self, err: &MediaError, cx: &mut Context<'_, Self>) {
+        self.phase = if err.is_tool_missing() {
+            self.ffmpeg_ready = Some(cx.observe_global::<FfmpegReady>(Self::start_over));
+            let path = self.path.clone();
+            Phase::MissingFfmpeg(cx.new(|cx| FfmpegInstall::new(path, cx)))
+        } else {
+            Phase::Failed(err.to_string())
+        };
+        cx.notify();
     }
 
     /// Replaces the player with one starting at `start` (seeking restarts the decoder).
@@ -202,10 +225,7 @@ impl VideoView {
                         view.player = Some(player);
                         view.run_ticker(cx);
                     }
-                    Err(err) => {
-                        view.phase = Phase::Failed(err.to_string());
-                        cx.notify();
-                    }
+                    Err(err) => view.fail(&err, cx),
                 }
             });
         })
@@ -399,7 +419,8 @@ impl VideoView {
     /// The workspace reloaded the file from disk (it does that for every open file after a
     /// rescan, a checkout, or a pull): start over only when the file really changed.
     pub(crate) fn reload_from_disk(&mut self, cx: &mut Context<'_, Self>) {
-        if self.phase == Phase::Idle {
+        // Without FFmpeg nothing was read from the file, and starting over would stop an install.
+        if matches!(self.phase, Phase::Idle | Phase::MissingFfmpeg(_)) {
             return;
         }
         let path = self.path.clone();
@@ -423,6 +444,7 @@ impl VideoView {
         self.player = None;
         self.ticker = None;
         self.release = None;
+        self.ffmpeg_ready = None;
         self.awaiting_frame = false;
         self.stamp = None;
         self.transport = Transport::Paused;

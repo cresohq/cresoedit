@@ -76,10 +76,7 @@ impl AudioOutput {
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()
-            .map_err(|err| match err.kind() {
-                io::ErrorKind::NotFound => MediaError::ToolMissing,
-                _ => MediaError::Io(err),
-            })?;
+            .map_err(MediaError::from_spawn)?;
         let started = child
             .stdout
             .take()

@@ -8,8 +8,9 @@ mod view;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use creso_core::formatter::install::{
-    InstallCancel, InstallError, InstallSpec, find_program, install_spec, run_install,
+use creso_core::formatter::install::install_spec;
+use creso_core::tool_install::{
+    InstallCancel, InstallError, InstallSpec, find_program, run_install,
 };
 use gpui_kit::{Context, EventEmitter, FocusHandle, Focusable, Task};
 

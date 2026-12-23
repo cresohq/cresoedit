@@ -11,6 +11,7 @@ announcement start with these bullets.
 ### Changes
 
 - When Git refuses a repository because another user owns the folder or it is on a network share, the Git panel says so and shows the command that allows it, with a button to copy it. Before, it said "No Git repository in this project folder."
+- A video tab that cannot find FFmpeg offers **Install FFmpeg**: one click installs it with Homebrew (macOS, Linux) or WinGet (Windows), and the video loads by itself afterwards. Without either, the tab shows the command for your system, a download link, and **Retry**.
 - For extension authors: the release workflow of the extension template now also builds a Windows package.
 - For extension authors: the extension SDK is on crates.io (`cargo add creso-extension-api`), with its API on docs.rs. The extension template uses it from there.
 

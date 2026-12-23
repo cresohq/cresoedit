@@ -1,5 +1,7 @@
 //! The video tab's element tree: the picture, the control bar, and the error state.
 
+use std::path::PathBuf;
+
 use gpui_kit::assets::IconName;
 use gpui_kit::base::ElementExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -26,6 +28,7 @@ impl Render for VideoView {
         }
         let body = match &self.phase {
             Phase::Failed(message) => self.render_failure(message.clone(), cx),
+            Phase::MissingFfmpeg(install) => install.clone().into_any_element(),
             Phase::Ready(_) if self.image.is_some() => self.render_picture(cx),
             _ => message("Loading video…", cx),
         };
@@ -68,6 +71,14 @@ fn message(text: &'static str, cx: &Context<'_, VideoView>) -> AnyElement {
         .into_any_element()
 }
 
+/// The way out when the tab cannot play the file.
+pub(super) fn system_player_button(path: PathBuf) -> Button {
+    Button::new("video-open-system")
+        .small()
+        .label("Open in System Player")
+        .on_click(move |_, _, cx| cx.open_with_system(&path))
+}
+
 impl VideoView {
     fn render_picture(&self, cx: &Context<'_, Self>) -> AnyElement {
         let picture = self
@@ -88,7 +99,6 @@ impl VideoView {
     }
 
     fn render_failure(&self, message: String, cx: &Context<'_, Self>) -> AnyElement {
-        let path = self.path.clone();
         div()
             .flex()
             .flex_col()
@@ -99,12 +109,7 @@ impl VideoView {
             .text_sm()
             .text_color(cx.theme().muted_foreground)
             .child(div().max_w(px(480.0)).child(message))
-            .child(
-                Button::new("video-open-system")
-                    .small()
-                    .label("Open in System Player")
-                    .on_click(move |_, _, cx| cx.open_with_system(&path)),
-            )
+            .child(system_player_button(self.path.clone()))
             .into_any_element()
     }
 

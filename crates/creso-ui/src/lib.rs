@@ -48,6 +48,7 @@ mod github_actions;
 mod home_path;
 mod icon_pack_registry;
 mod inline_edit;
+mod install_prompt;
 mod language_addons;
 mod language_tools;
 mod launch;
