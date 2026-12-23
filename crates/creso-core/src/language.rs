@@ -123,8 +123,8 @@ impl LanguageId {
             match file_name {
                 "Cargo.lock" => return Self::Toml,
                 "composer.lock" => return Self::Json,
-                ".bashrc" | ".bash_profile" | ".bash_login" | ".bash_logout" => return Self::Shell,
-                ".zshrc" | ".zshenv" | ".zprofile" | ".zlogin" | ".zlogout" => return Self::Shell,
+                ".bashrc" | ".bash_profile" | ".bash_login" | ".bash_logout" | ".zshrc"
+                | ".zshenv" | ".zprofile" | ".zlogin" | ".zlogout" => return Self::Shell,
                 _ => {}
             }
             if let Some(language) = Self::from_named_build_file(file_name) {
