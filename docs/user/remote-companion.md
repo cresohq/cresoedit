@@ -7,7 +7,7 @@ The header uses the desktop app icon, including when it follows the desktop them
 ## What you can do from the phone
 
 - See every open project with live working and approval badges, and switch between them.
-- Follow chats live (replies, thinking, tool calls, plans), send messages, attach or paste images, and cancel a turn. Messages show when they were sent; the **Message Times** switch in the app's menu hides them.
+- Follow chats live (replies, thinking, tool calls, plans), send messages, attach or paste images, and cancel a turn. On a phone, **+** offers **Take photo** and **Choose images**. Messages show when they were sent; the **Message Times** switch in the app's menu hides them.
 - Approve or reject tool permissions and plans (turn off with **Allow remote approvals**).
 - Start new chats (provider, account, model), switch model, reasoning effort, or mode, and archive or restore chats.
 - Swipe a chat in the list to the left to archive it: a short swipe shows the **Archive** button, a long swipe archives at once. Tap the message that appears to undo it. A chat with running or waiting work asks first.

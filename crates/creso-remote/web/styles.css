@@ -1547,6 +1547,33 @@ button {
 }
 .composer-attach.is-disabled { opacity: 0.45; }
 
+/* "Take photo" / "Choose images" above the attach button on touch devices. */
+.composer { position: relative; }
+.attach-menu {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  z-index: 20;
+  min-width: 180px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-elevated);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  overflow: hidden;
+}
+.attach-menu-item {
+  display: block;
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 14px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+.attach-menu-item + .attach-menu-item { border-top: 1px solid var(--border); }
+.attach-menu-item:active { background: var(--surface-hover); }
+
 .composer-images {
   flex: 0 0 100%;
   display: flex;

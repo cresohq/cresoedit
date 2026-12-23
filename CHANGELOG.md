@@ -15,6 +15,7 @@ announcement start with these bullets.
 
 ### Fixes
 
+- Remote Companion: **+** in the message box now offers **Take photo** on phones and tablets. Before, Android only let you choose existing images.
 - Files with a few very long lines, such as HTML pages with embedded images, keep their syntax colors. Before, one line over 16 KB turned them off for the whole file; now only the very long lines stay uncolored. Minified bundles and files over 2 MB still open as plain text.
 
 ## 4.2.0

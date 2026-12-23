@@ -10,6 +10,7 @@ import {
   imagesPayload,
   mergeRestoredImages,
   needsReencode,
+  offersCamera,
   parseDataUrl,
   pendingImages,
   scaledSize,
@@ -91,4 +92,11 @@ test("a failed send restores its images before ones added meanwhile, up to the c
   const many = Array.from({ length: 6 }, () => image(4));
   assert.equal(mergeRestoredImages(sent, many).length, IMAGE_LIMITS.maxImages);
   assert.deepEqual(mergeRestoredImages(sent, many).slice(0, 2), sent);
+});
+
+test("only touch devices choose between camera and library", () => {
+  const media = (coarse) => (query) => ({ matches: query === "(pointer: coarse)" && coarse });
+  assert.equal(offersCamera(media(true)), true);
+  assert.equal(offersCamera(media(false)), false);
+  assert.equal(offersCamera(null), false);
 });
