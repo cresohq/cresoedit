@@ -13,6 +13,7 @@ use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, swit
 use gpui_kit::{AnyElement, Context, Div, IntoElement as _, ParentElement, Styled, div, px, rems};
 
 use super::SettingsModalState;
+use super::controls::ROW_TEXT_MIN_REMS;
 use super::section::{SettingsSection, settings_page, settings_query_matches};
 use crate::pilot::{ModelCatalog, live_catalog_menu};
 use crate::workspace::CresoWorkspace;
@@ -27,6 +28,9 @@ const KEYWORDS: &[&str] = &[
     "fast",
     "harness",
 ];
+
+/// Widest model button of an agent; a longer model id is cut off with an ellipsis.
+const MODEL_BUTTON_MAX_REMS: f32 = 14.0;
 
 pub(super) fn render_page(
     ws: &CresoWorkspace,
@@ -228,6 +232,7 @@ fn render_target(
         }));
     let title = div()
         .flex_1()
+        .flex_basis(rems(ROW_TEXT_MIN_REMS))
         .min_w(px(0.0))
         .flex()
         .flex_col()
@@ -252,6 +257,7 @@ fn render_target(
         .child(
             div()
                 .flex()
+                .flex_wrap()
                 .items_center()
                 .gap_2()
                 .child(switch)
@@ -311,6 +317,7 @@ fn model_menu(
     Button::new(("settings-delegation-model", index))
         .xsmall()
         .outline()
+        .max_w(rems(MODEL_BUTTON_MAX_REMS))
         .label(format!("{label} ▾"))
         .dropdown_menu(move |menu, window, cx| {
             live_catalog_menu(menu, Some(provider), window, cx, &fill)

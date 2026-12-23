@@ -138,6 +138,7 @@ fn formatter_choice(
         choice_button(key, id, name.to_string(), selected, cx)
     });
     h_flex()
+        .flex_wrap()
         .gap_1()
         .justify_end()
         .child(
@@ -163,6 +164,7 @@ fn choice_button(
         "settings-formatter-{language}-{id}"
     )))
     .small()
+    .max_w_full()
     .label(label)
     .selected(selected)
     .on_click(cx.listener(move |ws, _, _, cx| {

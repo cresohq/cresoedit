@@ -25,6 +25,10 @@ const KEYWORDS: &[&str] = &[
     "ollama", "local", "models", "offline", "host", "llm", "codex", "opencode", "claude",
 ];
 
+/// Widest line of the status: about the width of the host field and button above it, so that a
+/// long message wraps below them instead of widening the control.
+const STATUS_MAX_REMS: f32 = 17.5;
+
 pub(crate) struct OllamaForm {
     host_input: Entity<InputState>,
     status: ModelsStatus,
@@ -150,9 +154,16 @@ pub(crate) fn render_section(
                         div()
                             .flex()
                             .flex_row()
+                            .flex_wrap()
                             .items_center()
                             .gap_1p5()
-                            .child(div().w(rems(14.0)).child(Input::new(&form.host_input)))
+                            .max_w_full()
+                            .child(
+                                div()
+                                    .w(rems(14.0))
+                                    .max_w_full()
+                                    .child(Input::new(&form.host_input)),
+                            )
                             .child(
                                 Button::new("settings-ollama-apply-host")
                                     .small()
@@ -162,6 +173,7 @@ pub(crate) fn render_section(
                     )
                     .child(
                         div()
+                            .max_w(rems(STATUS_MAX_REMS))
                             .text_xs()
                             .text_color(status_color)
                             .child(form.status.describe()),

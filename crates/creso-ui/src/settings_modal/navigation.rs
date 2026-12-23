@@ -6,7 +6,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::{ActiveTheme, Icon, Sizable as _};
 use gpui_kit::{
     Context, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled,
-    div, prelude::FluentBuilder as _, px, rems,
+    div, prelude::FluentBuilder as _, px, relative, rems,
 };
 
 pub(super) const SETTINGS_CATEGORIES: &[(SettingsCategory, &str, &str)] = &[
@@ -113,6 +113,8 @@ pub(super) fn render_settings_category_nav(
         .flex()
         .flex_col()
         .w(rems(11.75))
+        // Leaves the page most of a small window at a large interface scale.
+        .max_w(relative(0.4))
         .flex_shrink_0()
         .gap_0p5()
         .pr_2()
