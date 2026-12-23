@@ -157,7 +157,7 @@ fn line_content_end(text: &Rope, row: usize) -> usize {
 /// `text[range]`, or `None` when the range is not inside the text on char boundaries (a target
 /// can be stale after an undo that did not report its edits; `try_slice` in this ropey beta still
 /// panics out of bounds).
-fn slice(text: &Rope, range: Range<usize>) -> Option<String> {
+pub(crate) fn slice(text: &Rope, range: Range<usize>) -> Option<String> {
     let on_boundary = |offset: usize| text.floor_char_boundary(offset) == offset;
     let valid = range.start <= range.end
         && range.end <= text.len()

@@ -28,8 +28,7 @@ use creso_ui_shared::render_span;
 use gpui_kit::component::{ActiveTheme, diff::DiffState, tooltip::Tooltip};
 use gpui_kit::{
     App, AppContext as _, Div, Entity, FontWeight, Image, InteractiveElement, ParentElement,
-    SharedString, StatefulInteractiveElement, Styled, Subscription, div,
-    prelude::FluentBuilder as _, px,
+    SharedString, StatefulInteractiveElement, Styled, div, prelude::FluentBuilder as _, px,
 };
 
 use self::model::GitRepoModel;
@@ -108,23 +107,18 @@ pub struct ActiveDiffView {
     pub rel_path: String,
     pub staged: bool,
     pub untracked: bool,
-    /// `true` when this view shows conflict markers (`DiffFile::parse_conflicts`).
-    pub is_conflict: bool,
     /// When set, this pane shows a historical commit (`git show`) rather than WT/index.
     pub commit_rev: Option<String>,
-    /// Fingerprint of the patch, conflict text, or image bytes currently shown (for live refresh).
+    /// Fingerprint of the patch or image bytes currently shown (for live refresh).
     pub content_fingerprint: u64,
-    /// Parsed unified-diff hunks for stage/unstage/discard (empty for conflicts/commits/images).
+    /// Parsed unified-diff hunks for stage/unstage/discard (empty for commits/images).
     pub hunks: Vec<DiffHunk>,
-    /// Encoding the file's text was decoded in; staged hunks and resolved conflicts are encoded
-    /// back in it.
+    /// Encoding the file's text was decoded in; staged hunks are encoded back in it.
     pub encoding: creso_core::TextEncoding,
-    /// Text / conflict diff state. Absent when [`Self::image`] is set.
+    /// Text diff state. Absent when [`Self::image`] is set.
     pub state: Option<Entity<DiffState>>,
     /// Raster image comparison pane (added / modified / deleted).
     pub image: Option<ActiveImageDiff>,
-    /// Keeps conflict-resolution subscription alive while the view is open.
-    pub conflict_subscription: Option<Subscription>,
 }
 
 /// Pending discard confirmation target inside the Git sidebar.

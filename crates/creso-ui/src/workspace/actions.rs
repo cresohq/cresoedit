@@ -142,6 +142,7 @@ impl CresoWorkspace {
             .on_action(cx.listener(|this, _: &RunSetupWizard, window, cx| {
                 this.open_onboarding_wizard(window, cx);
             }));
+        let root = super::merge_conflicts::with_actions(root, cx);
         super::fold_commands::with_fold_actions(root, cx)
     }
 

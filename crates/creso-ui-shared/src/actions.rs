@@ -14,6 +14,7 @@
 //! ever required.
 
 mod bindings;
+mod conflicts;
 pub mod custom_editor;
 mod custom_editor_bindings;
 mod defaults;
@@ -32,6 +33,10 @@ pub mod video_view;
 use gpui_kit::Keystroke;
 
 pub use self::bindings::SearchToggle;
+pub use self::conflicts::{
+    AcceptBothConflictSides, AcceptCurrentConflictSide, AcceptIncomingConflictSide, NextConflict,
+    PreviousConflict, ResolveAllConflictsWithAgent, ResolveConflictWithAgent,
+};
 pub use self::defaults::{default_keys, prebound_keys};
 pub use self::extension_keys::{ExtensionShortcut, RunExtensionCommand};
 pub use self::key_list::{

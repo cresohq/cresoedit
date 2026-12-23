@@ -106,6 +106,13 @@ macro_rules! motion {
     };
 }
 
+/// An editor command without a default key.
+macro_rules! unbound {
+    ($id:literal, $label:literal, $action:ident) => {
+        editor_spec($id, $label, &[], || Box::new(super::$action))
+    };
+}
+
 const LINE_START: &[&str] = &["secondary-left", "home", "ctrl-a"];
 const LINE_END: &[&str] = &["secondary-right", "end", "ctrl-e"];
 const DELETE_EOL: &[&str] = &["secondary-delete"];
@@ -404,6 +411,13 @@ pub const SHORTCUT_SPECS: &[ShortcutSpec] = &[
     editor_spec("rename_symbol", "Rename Symbol", &["f2"], || {
         Box::new(super::RenameSymbol)
     }),
+    unbound! { "next_conflict", "Next Conflict", NextConflict },
+    unbound! { "previous_conflict", "Previous Conflict", PreviousConflict },
+    unbound! { "accept_current", "Accept Current", AcceptCurrentConflictSide },
+    unbound! { "accept_incoming", "Accept Incoming", AcceptIncomingConflictSide },
+    unbound! { "accept_both", "Accept Both", AcceptBothConflictSides },
+    unbound! { "resolve_conflict", "Resolve Conflict with Agent", ResolveConflictWithAgent },
+    unbound! { "resolve_all_conflicts", "Resolve All Conflicts with Agent", ResolveAllConflictsWithAgent },
     editor_spec(
         "edit_color_at_cursor",
         "Edit Color Under Cursor",

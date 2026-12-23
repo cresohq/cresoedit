@@ -138,6 +138,13 @@ fn git_commands_share_git_prefix() {
             "Git: Show Sidebar",
             "Git: Switch Branch",
             "Git: Toggle Inline Blame",
+            "Git: Next Conflict",
+            "Git: Previous Conflict",
+            "Git: Accept Current",
+            "Git: Accept Incoming",
+            "Git: Accept Both",
+            "Git: Resolve Conflict with Agent",
+            "Git: Resolve All Conflicts with Agent",
         ]
     );
     for label in git_labels {

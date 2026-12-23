@@ -16,6 +16,7 @@ use targets::expected_disk_stamp;
 
 use crate::workspace::CresoWorkspace;
 use crate::workspace::git_worktree::CHANGED_ON_DISK_MESSAGE;
+use crate::workspace::merge_conflicts;
 
 impl CresoWorkspace {
     pub(in crate::workspace) fn save_document(
@@ -280,6 +281,8 @@ impl CresoWorkspace {
                 ws.saves.running.remove(&doc_id);
                 match io_result {
                     Ok((snapshot, saved_stamp, reloaded_cfg, canonical)) => {
+                        let text = (&snapshot, line_ending, encoding);
+                        merge_conflicts::saved(ws, doc_id, &target_path, text, window, cx);
                         ws.complete_document_save(
                             doc_id,
                             &target_path,

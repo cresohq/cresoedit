@@ -3,8 +3,7 @@
 use creso_core::AppConfig;
 use gpui_kit::{Context, Window};
 
-use crate::workspace::CresoWorkspace;
-use crate::workspace::fold_commands;
+use crate::workspace::{CresoWorkspace, fold_commands, merge_conflicts};
 
 pub(crate) struct PaletteCommand {
     pub(crate) label: &'static str,
@@ -143,6 +142,41 @@ const COMMANDS: &[PaletteCommand] = &[
         label: "Git: Toggle Inline Blame",
         keywords: "author history commit annotation",
         execute: CresoWorkspace::toggle_inline_blame,
+    },
+    PaletteCommand {
+        label: "Git: Next Conflict",
+        keywords: "merge conflict jump go to",
+        execute: merge_conflicts::next_conflict,
+    },
+    PaletteCommand {
+        label: "Git: Previous Conflict",
+        keywords: "merge conflict jump go to",
+        execute: merge_conflicts::previous_conflict,
+    },
+    PaletteCommand {
+        label: "Git: Accept Current",
+        keywords: "merge conflict resolve ours side",
+        execute: merge_conflicts::accept_current,
+    },
+    PaletteCommand {
+        label: "Git: Accept Incoming",
+        keywords: "merge conflict resolve theirs side",
+        execute: merge_conflicts::accept_incoming,
+    },
+    PaletteCommand {
+        label: "Git: Accept Both",
+        keywords: "merge conflict resolve sides",
+        execute: merge_conflicts::accept_both,
+    },
+    PaletteCommand {
+        label: "Git: Resolve Conflict with Agent",
+        keywords: "ai merge conflict",
+        execute: merge_conflicts::resolve_with_agent,
+    },
+    PaletteCommand {
+        label: "Git: Resolve All Conflicts with Agent",
+        keywords: "ai merge conflicts file",
+        execute: merge_conflicts::resolve_all_with_agent,
     },
     PaletteCommand {
         label: "Theme: Choose Color",

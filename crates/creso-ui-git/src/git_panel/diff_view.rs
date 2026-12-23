@@ -226,8 +226,6 @@ fn render_diff_title(
         "Image"
     } else if diff.commit_rev.is_some() {
         "Commit"
-    } else if diff.is_conflict {
-        "Conflict"
     } else {
         "Diff"
     };

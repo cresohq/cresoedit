@@ -72,21 +72,37 @@ impl GitRepo {
         Ok(!stages.is_empty() && !stages.contains(&side.stage()))
     }
 
-    /// Writes `content` into `rel_path` inside the worktree and stages the file.
+    /// Stages `content` (the encoded file) as the resolved version of the unmerged `rel_path`.
     ///
-    /// Used after interactive conflict resolution to persist the resolved text.
+    /// Takes the content itself instead of the file on disk, so a save that lands meanwhile
+    /// (for example after an undo) is never staged unchecked. Git's clean filters (line endings,
+    /// LFS) apply as with `git add`.
     ///
     /// # Errors
     ///
-    /// Returns [`GitError`] if the path escapes the repo, writing fails, or staging fails.
-    pub fn write_and_stage(
-        &self,
-        rel_path: &str,
-        content: impl AsRef<[u8]>,
-    ) -> Result<(), GitError> {
-        let full = self.resolve_inside_repo(rel_path)?;
-        super::remote::write_file(&full, content.as_ref())?;
-        self.stage_file(rel_path)?;
+    /// Returns [`GitError`] if the path is not in the index or Git cannot store the content.
+    pub fn stage_resolved(&self, rel_path: &str, content: &[u8]) -> Result<(), GitError> {
+        let listed = self.run_git(&[
+            "ls-files",
+            "--stage",
+            "-z",
+            "--full-name",
+            "--",
+            &literal_pathspec(rel_path),
+        ])?;
+        let Some(mode) = resolved_mode(&listed, rel_path) else {
+            return Err(GitError::custom(
+                "add",
+                format!("{rel_path} is not in the index any more."),
+                crate::GitErrorCode::Unknown,
+            ));
+        };
+        let path_arg = format!("--path={rel_path}");
+        let stored = self.run_git_stdin(&["hash-object", "-w", "--stdin", &path_arg], content)?;
+        let object = String::from_utf8_lossy(&stored).trim().to_owned();
+        let entry = format!("{mode},{object},{rel_path}");
+        // A merged entry replaces all unmerged entries of the path.
+        self.run_git(&["update-index", "--add", "--cacheinfo", &entry])?;
         Ok(())
     }
 
@@ -168,21 +184,42 @@ impl GitRepo {
     }
 }
 
-/// The index stages listed for `rel_path` in `git ls-files --unmerged -z` output
-/// (`<mode> <object> <stage>\t<path>\0`).
+/// The index stages listed for `rel_path` in `git ls-files --unmerged -z` output.
 fn unmerged_stages<'a>(listed: &'a [u8], rel_path: &str) -> Vec<&'a [u8]> {
-    listed
-        .split(|byte| *byte == 0)
-        .filter_map(|entry| {
-            let tab = entry.iter().position(|byte| *byte == b'\t')?;
-            let (info, path) = entry.split_at_checked(tab)?;
-            // A directory of the same name lists its own files.
-            if path.strip_prefix(b"\t")? != rel_path.as_bytes() {
-                return None;
-            }
-            info.rsplit(|byte| *byte == b' ').next()
-        })
+    index_entries(listed, rel_path)
+        .filter_map(|info| info.rsplit(|byte| *byte == b' ').next())
         .collect()
+}
+
+/// The `<mode> <object> <stage>` parts of the entries of `rel_path` in `git ls-files --stage -z`
+/// output (`<mode> <object> <stage>\t<path>\0`).
+fn index_entries<'a>(listed: &'a [u8], rel_path: &str) -> impl Iterator<Item = &'a [u8]> {
+    listed.split(|byte| *byte == 0).filter_map(move |entry| {
+        let tab = entry.iter().position(|byte| *byte == b'\t')?;
+        let (info, path) = entry.split_at_checked(tab)?;
+        // A directory of the same name lists its own files.
+        (path.strip_prefix(b"\t")? == rel_path.as_bytes()).then_some(info)
+    })
+}
+
+/// The file mode of the resolved `rel_path`: the one a side changed, otherwise ours.
+fn resolved_mode(listed: &[u8], rel_path: &str) -> Option<String> {
+    let (mut merged, mut base, mut ours, mut theirs) = (None, None, None, None);
+    for info in index_entries(listed, rel_path) {
+        let mut fields = info.split(|byte| *byte == b' ');
+        let mode = String::from_utf8_lossy(fields.next()?).into_owned();
+        match fields.nth(1)? {
+            b"1" => base = Some(mode),
+            b"2" => ours = Some(mode),
+            b"3" => theirs = Some(mode),
+            _ => merged = Some(mode),
+        }
+    }
+    if ours == base {
+        merged.or(theirs).or(ours)
+    } else {
+        merged.or(ours).or(theirs)
+    }
 }
 
 #[cfg(test)]

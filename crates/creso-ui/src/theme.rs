@@ -363,4 +363,4 @@ mod packages;
 pub(crate) use packages::{PackageKey, sync_package_themes};
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

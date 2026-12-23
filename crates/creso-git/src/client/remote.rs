@@ -155,21 +155,6 @@ pub(super) fn read_file(path: &Path) -> io::Result<Vec<u8>> {
     }
 }
 
-/// Saves a working-tree file, on the host for remote repositories.
-pub(super) fn write_file(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    if creso_ssh::is_remote(path) {
-        if let Some(parent) = path.parent() {
-            creso_ssh::ops::apply_entry_op(creso_ssh::ops::RemoteEntryOp::CreateDirAll(parent))?;
-        }
-        creso_ssh::ops::write(path, bytes)
-    } else {
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        std::fs::write(path, bytes)
-    }
-}
-
 /// Script that exits 0 when writing `full` stays inside `root` on the host: the target may not
 /// be a symlink, no dangling symlink may lie on the way, and the deepest existing folder must
 /// resolve (`pwd -P`) to a path under the resolved root.

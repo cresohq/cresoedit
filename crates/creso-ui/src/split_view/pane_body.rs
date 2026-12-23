@@ -1,6 +1,6 @@
 use crate::workspace::editor_context_menu::with_editor_context_menu;
 use crate::workspace::render_cx::RenderCx;
-use crate::workspace::{CresoWorkspace, navigation};
+use crate::workspace::{CresoWorkspace, merge_conflicts, navigation};
 use creso_core::{Document, DocumentId, PaneId};
 use gpui_kit::component::{
     ActiveTheme,
@@ -88,12 +88,17 @@ impl CresoWorkspace {
                             cx.stop_propagation();
                             return;
                         }
+                        if merge_conflicts::reject_from_editor(this, doc_id, window, cx) {
+                            cx.stop_propagation();
+                            return;
+                        }
                         crate::snippets::escape_snippet_session(this, doc_id, window, cx);
                         this.escape_occurrence_selection(doc_id, window, cx);
                     }))
                     .capture_action(cx.listener(move |this, action: &Enter, window, cx| {
                         if action.secondary
-                            && crate::inline_edit::accept_from_editor(this, doc_id, window, cx)
+                            && (crate::inline_edit::accept_from_editor(this, doc_id, window, cx)
+                                || merge_conflicts::accept_from_editor(this, doc_id, window, cx))
                         {
                             cx.stop_propagation();
                         }
@@ -142,21 +147,24 @@ impl CresoWorkspace {
                             .child(editor_area)
                             .children(crate::minimap::render_minimap(self, doc_id, cx)),
                     );
-                // The inline edit sits outside the body, so the body's editor shortcuts (copy
-                // and cut of the line, Esc) do not reach its prompt field.
-                match crate::inline_edit::render_overlay(self, doc_id, cx) {
-                    Some(overlay) => div()
-                        .relative()
-                        .flex()
-                        .flex_col()
-                        .flex_1()
-                        .min_h(px(0.0))
-                        .size_full()
-                        .child(body)
-                        .child(overlay)
-                        .into_any_element(),
-                    None => body.into_any_element(),
+                // These sit outside the body, so the body's editor shortcuts (copy and cut of the
+                // line, Esc) do not reach the prompt field of an inline edit.
+                let conflicts = merge_conflicts::render_overlay(self, doc_id, cx);
+                let inline_edit = crate::inline_edit::render_overlay(self, doc_id, cx);
+                if conflicts.is_none() && inline_edit.is_none() {
+                    return body.into_any_element();
                 }
+                div()
+                    .relative()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_h(px(0.0))
+                    .size_full()
+                    .child(body)
+                    .children(conflicts)
+                    .children(inline_edit)
+                    .into_any_element()
             },
         )
     }

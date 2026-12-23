@@ -21,7 +21,7 @@ Mac keyboards in Windows mode swap Cmd and Option, so the key labeled Cmd sends 
 
 - **Quick Open** (`⌘T` or `⌘P`) also takes `:42` (go to line), `@name` (symbol in this file), `#name` (symbol in the project), `!` (TODO markers), and `>` (commands).
 - **Go to Definition:** `⌘`-click (`Ctrl`-click on Linux) or `F12`.
-- **Edit with Agent** (`⌘⇧I`): `Enter` sends the instruction, `⌘Enter` (`Ctrl+Enter`) accepts the proposal, `Esc` rejects or cancels.
+- **Edit with Agent** (`⌘⇧I`): `Enter` sends the instruction, `⌘Enter` (`Ctrl+Enter`) accepts the proposal, `Esc` rejects or cancels. The last two also work on an agent's proposal for the merge conflict at the cursor.
 - **Agent message box:** `Enter` sends, `Shift+Enter` adds a line, `⌘Enter` (`Ctrl+Enter`) steers a message into the running turn, `/` opens skills and agent commands, `@` mentions files.
 - **Zoom:** `⌘+`, `⌘-`, and `⌘0` zoom the whole window (interface zoom), not only the editor text.
 
@@ -84,6 +84,13 @@ The tables below are generated from the app's shortcut list. **Id** is the actio
 | Go to Definition | `go_to_definition` | `F12` | `F12` |
 | Find References | `find_references` | `⇧F12` | `Shift+F12` |
 | Rename Symbol | `rename_symbol` | `F2` | `F2` |
+| Next Conflict | `next_conflict` | — | — |
+| Previous Conflict | `previous_conflict` | — | — |
+| Accept Current | `accept_current` | — | — |
+| Accept Incoming | `accept_incoming` | — | — |
+| Accept Both | `accept_both` | — | — |
+| Resolve Conflict with Agent | `resolve_conflict` | — | — |
+| Resolve All Conflicts with Agent | `resolve_all_conflicts` | — | — |
 | Edit Color Under Cursor | `edit_color_at_cursor` | `⌘⇧C` | `Ctrl+Shift+C` |
 | Trigger Suggest | `show_completions` | `⌃Space` | `Ctrl+Space` |
 | Find in File | `find_in_file` | `⌘F` | `Ctrl+F` |

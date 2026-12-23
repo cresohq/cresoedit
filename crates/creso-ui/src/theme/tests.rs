@@ -353,6 +353,22 @@ fn builtin_themes_keep_their_tab_status_bar_and_link_colors()
     Ok(())
 }
 
+/// Every built-in theme with its name, as the app applies it.
+pub(crate) fn builtin_themes() -> Result<Vec<(String, Theme)>, serde_json::Error> {
+    let mut themes = Vec::new();
+    for file in FILES {
+        let set: CustomThemeSet = serde_json::from_str(file)?;
+        for scheme in set.themes {
+            let config = Rc::new(scheme.config);
+            let mut theme = Theme::default();
+            theme.apply_config(&config);
+            chrome::apply_chrome_fallbacks(&mut theme, &config);
+            themes.push((config.name.to_string(), theme));
+        }
+    }
+    Ok(themes)
+}
+
 /// WCAG contrast ratio of two opaque colors.
 fn contrast(a: Hsla, b: Hsla) -> f32 {
     let luminance = |color: Hsla| {
@@ -375,22 +391,16 @@ fn contrast(a: Hsla, b: Hsla) -> f32 {
 
 #[test]
 fn builtin_primary_buttons_stay_readable() -> Result<(), Box<dyn std::error::Error>> {
-    for file in FILES {
-        let set: CustomThemeSet = serde_json::from_str(file)?;
-        for scheme in set.themes {
-            let config = Rc::new(scheme.config);
-            let mut theme = Theme::default();
-            theme.apply_config(&config);
-            let label = theme.button_primary_foreground;
-            // A press is brief, so it only has to meet the minimum for large text.
-            for (state, background, minimum) in [
-                ("normal", theme.button_primary, 4.0),
-                ("hover", theme.button_primary_hover, 4.0),
-                ("pressed", theme.button_primary_active, 3.0),
-            ] {
-                let ratio = contrast(background, label);
-                assert!(ratio >= minimum, "{}: {state} is {ratio:.2}", config.name);
-            }
+    for (name, theme) in builtin_themes()? {
+        let label = theme.button_primary_foreground;
+        // A press is brief, so it only has to meet the minimum for large text.
+        for (state, background, minimum) in [
+            ("normal", theme.button_primary, 4.0),
+            ("hover", theme.button_primary_hover, 4.0),
+            ("pressed", theme.button_primary_active, 3.0),
+        ] {
+            let ratio = contrast(background, label);
+            assert!(ratio >= minimum, "{name}: {state} is {ratio:.2}");
         }
     }
     Ok(())

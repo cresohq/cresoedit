@@ -62,11 +62,7 @@ fn live_diff_keeps_view_on_transient_errors_and_identical_content() {
         LiveDiffApply::Keep
     );
     assert_eq!(
-        live_diff_apply_decision(fingerprint, &LiveDiffRecompute::Patch(patch.clone())),
-        LiveDiffApply::Keep
-    );
-    assert_eq!(
-        live_diff_apply_decision(fingerprint, &LiveDiffRecompute::Conflict(patch)),
+        live_diff_apply_decision(fingerprint, &LiveDiffRecompute::Patch(patch)),
         LiveDiffApply::Keep
     );
 }
@@ -82,13 +78,6 @@ fn live_diff_closes_when_gone_and_replaces_when_content_changes() {
         live_diff_apply_decision(
             fingerprint,
             &LiveDiffRecompute::Patch(String::from("new patch"))
-        ),
-        LiveDiffApply::Replace
-    );
-    assert_eq!(
-        live_diff_apply_decision(
-            fingerprint,
-            &LiveDiffRecompute::Conflict(String::from("new conflict text"))
         ),
         LiveDiffApply::Replace
     );

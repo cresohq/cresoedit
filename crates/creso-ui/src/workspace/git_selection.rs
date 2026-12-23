@@ -205,7 +205,7 @@ impl CresoWorkspace {
         let is_staged = key.bucket == ChangeBucket::Staged;
         let is_untracked = key.bucket == ChangeBucket::Untracked;
         if key.bucket == ChangeBucket::Conflicted {
-            self.git_open_conflict_async(repo_root, key.path, window, cx);
+            super::merge_conflicts::open_conflict(self, &repo_root, &key.path, window, cx);
         } else {
             self.git_open_diff_async(repo_root, key.path, is_staged, is_untracked, window, cx);
         }

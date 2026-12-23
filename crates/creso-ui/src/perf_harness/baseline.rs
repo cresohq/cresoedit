@@ -21,7 +21,7 @@ pub(super) struct Deviation {
 }
 
 impl Deviation {
-    const fn is_regression(&self) -> bool {
+    pub(super) const fn is_regression(&self) -> bool {
         self.measured > self.expected
     }
 }

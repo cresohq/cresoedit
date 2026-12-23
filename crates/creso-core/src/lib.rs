@@ -44,6 +44,7 @@ pub use font::resolve_mono_font;
 pub mod line_ops;
 pub mod line_range;
 pub mod local_history_settings;
+pub mod merge_conflict;
 pub mod nav_history;
 pub mod session;
 pub mod snippets;
@@ -88,10 +89,10 @@ pub use indent_detect::{detect_indent_width, detect_rope_indent_width};
 pub use language::{ALL_LANGUAGES, LanguageId};
 pub use large_file::{
     MAX_COLOR_PREVIEW_BYTES, MAX_COMPLETION_ACTIVE_BYTES, MAX_COMPLETION_TAB_BYTES,
-    MAX_GUTTER_DIFF_BYTES, MAX_SELECTION_OCCURRENCE_BYTES, MAX_SELECTION_OCCURRENCES,
-    MAX_SYMBOL_NAVIGATION_BYTES, MAX_SYNTAX_HIGHLIGHT_BYTES, MAX_SYNTAX_HIGHLIGHT_LINE_BYTES,
-    MAX_URL_DECORATIONS, MAX_URL_SCAN_BYTES, exceeds_syntax_highlight_limits,
-    rope_exceeds_syntax_highlight_limits,
+    MAX_CONFLICT_SCAN_BYTES, MAX_GUTTER_DIFF_BYTES, MAX_SELECTION_OCCURRENCE_BYTES,
+    MAX_SELECTION_OCCURRENCES, MAX_SYMBOL_NAVIGATION_BYTES, MAX_SYNTAX_HIGHLIGHT_BYTES,
+    MAX_SYNTAX_HIGHLIGHT_LINE_BYTES, MAX_URL_DECORATIONS, MAX_URL_SCAN_BYTES,
+    exceeds_syntax_highlight_limits, rope_exceeds_syntax_highlight_limits,
 };
 pub use launch::{LaunchActivation, LaunchRequest};
 pub use layout::{

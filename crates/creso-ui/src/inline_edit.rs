@@ -7,12 +7,12 @@
 //! open buffer is ever changed.
 
 mod decorations;
-mod diff;
+pub(crate) mod diff;
 mod overlay;
-mod prompt;
+pub(crate) mod prompt;
 mod request;
-mod target;
-mod view;
+pub(crate) mod target;
+pub(crate) mod view;
 
 use std::rc::Rc;
 
@@ -29,6 +29,7 @@ pub(crate) use self::request::handle_result;
 use self::target::{BufferEdit, EditTarget, TargetText};
 use self::view::{InlineEditEvent, InlineEditView, Note, ViewModel, ViewPhase};
 use crate::agent_registry::AgentRegistry;
+use crate::workspace::editor_spacers::{EditorSpacers, SpacerLayer};
 use crate::workspace::{CresoWorkspace, EditorSlot};
 
 type WorkspaceCx<'a> = Context<'a, CresoWorkspace>;
@@ -106,10 +107,10 @@ impl InlineEdit {
     }
 
     /// Pushes the current state to the field and the editor's rows.
-    fn sync(&mut self, editor: &Entity<EditorState>, cx: &mut App) {
+    fn sync(&mut self, editor: &Entity<EditorState>, spacers: &EditorSpacers, cx: &mut App) {
         let model = self.view_model();
         self.view.update(cx, |view, cx| view.set_model(model, cx));
-        decorations::sync(self, editor, cx);
+        decorations::sync(self, editor, spacers, cx);
     }
 }
 
@@ -137,6 +138,7 @@ pub(crate) fn open(ws: &mut CresoWorkspace, window: &mut Window, cx: &mut Worksp
         return;
     }
     let editor = slot.state.clone();
+    let spacers = slot.spacers.clone();
     let (target, editable) = {
         let state = editor.read(cx);
         (
@@ -178,7 +180,7 @@ pub(crate) fn open(ws: &mut CresoWorkspace, window: &mut Window, cx: &mut Worksp
         ui_scale,
         _events: events,
     };
-    inline.sync(&editor, cx);
+    inline.sync(&editor, &spacers, cx);
     slot.inline_edit = Some(inline);
     view.update(cx, |view, cx| view.focus_input(window, cx));
     cx.notify();
@@ -234,11 +236,12 @@ fn update(
         return;
     };
     let editor = slot.state.clone();
+    let spacers = slot.spacers.clone();
     let Some(inline) = slot.inline_edit.as_mut() else {
         return;
     };
     change(inline, cx);
-    inline.sync(&editor, cx);
+    inline.sync(&editor, &spacers, cx);
     cx.notify();
 }
 
@@ -253,6 +256,7 @@ fn accept(
         return;
     };
     let editor = slot.state.clone();
+    let spacers = slot.spacers.clone();
     let Some(inline) = slot.inline_edit.as_mut() else {
         return;
     };
@@ -263,12 +267,12 @@ fn accept(
     let range = inline.target.range.clone();
     if !target::still_matches(editor.read(cx).text(), &inline.target, &proposal.snapshot) {
         inline.back_to_prompt(Some(stale_note()), cx);
-        inline.sync(&editor, cx);
+        inline.sync(&editor, &spacers, cx);
         cx.notify();
         return;
     }
     if let Some(inline) = slot.inline_edit.take() {
-        teardown(&inline, &editor, cx);
+        teardown(&inline, &editor, &spacers, cx);
     }
     editor.update(cx, |state, cx| {
         replace_range(state, range, &proposal.replacement, window, cx);
@@ -305,27 +309,33 @@ fn close(
         return;
     };
     let editor = slot.state.clone();
+    let spacers = slot.spacers.clone();
     let Some(inline) = slot.inline_edit.take() else {
         return;
     };
-    teardown(&inline, &editor, cx);
+    teardown(&inline, &editor, &spacers, cx);
     editor.update(cx, |state, cx| state.focus(window, cx));
     cx.notify();
 }
 
 /// Stops the request and removes the field's rows and decorations from the editor.
-fn teardown(inline: &InlineEdit, editor: &Entity<EditorState>, cx: &mut App) {
+fn teardown(
+    inline: &InlineEdit,
+    editor: &Entity<EditorState>,
+    spacers: &EditorSpacers,
+    cx: &mut App,
+) {
     if let Some(session) = inline.session() {
         AgentRegistry::discard_ephemeral_session(session, cx);
     }
     inline.decorations.dispose(cx);
-    editor.update(cx, |state, cx| state.set_spacer_provider(None, cx));
+    spacers.set(SpacerLayer::InlineEdit, Vec::new(), editor, cx);
 }
 
 /// Drops an inline edit whose editor is going away (the tab was closed).
 pub(crate) fn discard(slot: &mut EditorSlot, cx: &mut App) {
     if let Some(inline) = slot.inline_edit.take() {
-        teardown(&inline, &slot.state, cx);
+        teardown(&inline, &slot.state, &slot.spacers, cx);
     }
 }
 
@@ -375,6 +385,7 @@ fn proposal_shown_in_focused_editor(
 /// request or a shown proposal once its lines were edited.
 pub(crate) fn follow_edits(slot: &mut EditorSlot, edits: &[(InputEdit, Rope)], cx: &mut App) {
     let editor = slot.state.clone();
+    let spacers = slot.spacers.clone();
     let Some(inline) = slot.inline_edit.as_mut() else {
         return;
     };
@@ -400,16 +411,19 @@ pub(crate) fn follow_edits(slot: &mut EditorSlot, edits: &[(InputEdit, Rope)], c
     if stale {
         inline.back_to_prompt(Some(stale_note()), cx);
     }
-    inline.sync(&editor, cx);
+    inline.sync(&editor, &spacers, cx);
 }
 
 fn stale_note() -> Note {
     Note::error("The lines were edited in the meantime, so the proposal was discarded.")
 }
 
-/// The provider of an inline edit and its model: the Inline edit model only applies to the
+/// The provider of an inline edit or a conflict proposal and its model: the Inline edit model only applies to the
 /// Inline edit agent picked in Settings.
-fn provider_and_model(ws: &CresoWorkspace, cx: &App) -> Option<(ProviderId, Option<String>)> {
+pub(crate) fn provider_and_model(
+    ws: &CresoWorkspace,
+    cx: &App,
+) -> Option<(ProviderId, Option<String>)> {
     let provider = ws.resolve_oneshot_provider(&ws.config.inline_edit_agent, cx)?;
     let model = (ProviderId::parse(&ws.config.inline_edit_agent) == Some(provider))
         .then(|| ws.config.inline_edit_model.trim().to_owned())

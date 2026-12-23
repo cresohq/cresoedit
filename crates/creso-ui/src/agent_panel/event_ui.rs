@@ -10,8 +10,8 @@ use crate::git_panel::AiCommitGenState;
 use crate::workspace::CresoWorkspace;
 
 impl CresoWorkspace {
-    /// Receives the completed or failed result of a window-owned ephemeral turn: an inline edit
-    /// or an AI commit message.
+    /// Receives the completed or failed result of a window-owned ephemeral turn: an inline edit,
+    /// a proposal for a merge conflict, or an AI commit message.
     pub(crate) fn handle_ephemeral_result(
         &mut self,
         local_id: LocalSessionId,
@@ -19,6 +19,11 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         let Some(result) = crate::inline_edit::handle_result(self, local_id, result, cx) else {
+            return;
+        };
+        let Some(result) =
+            crate::workspace::merge_conflicts::handle_result(self, local_id, result, cx)
+        else {
             return;
         };
         if self.git.ai_commit_gen.session_id() != Some(local_id) {

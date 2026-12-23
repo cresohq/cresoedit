@@ -230,7 +230,7 @@ These are set in the Git panel's **More Actions** (`···`) menu.
 | Key | Default | Meaning |
 |---|---|---|
 | `commit_message_agent` | `""` | **Commit message agent**: provider id (`claude`, `codex`, …) that writes commit messages. Empty picks one: the only installed one, else the default agent. |
-| `inline_edit_agent` | `""` | **Inline edit agent** for Edit with Agent (`⌘⇧I`). Empty picks one like above. |
+| `inline_edit_agent` | `""` | **Inline edit agent** for Edit with Agent (`⌘⇧I`) and for resolving merge conflicts. Empty picks one like above. |
 | `inline_edit_model` | `""` | **Inline edit model**, used only with an inline edit agent set. Empty uses the provider's small fast model. |
 
 ### Agent layout

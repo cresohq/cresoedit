@@ -242,7 +242,7 @@ pub(crate) fn render_bar(
     )
 }
 
-pub(super) fn request_text(
+pub(crate) fn request_text(
     ws: &mut CresoWorkspace,
     id: DocumentId,
     window: &mut Window,

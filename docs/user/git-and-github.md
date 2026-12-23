@@ -12,7 +12,7 @@ The Windows gutter ignores LF versus CRLF differences when comparing the editor 
 
 Open it with `⌘⇧G` or the Git tab of the sidebar.
 
-- **Changes:** staged, modified, untracked, and conflicted files of the repository and its submodules. Click a file to open its diff; stage, unstage, or discard files. Right-click for **Copy Path**, **Copy Relative Path**, and **Reveal in Finder** (**Show in File Manager** on Linux). File labels show the path or only the name (`file_display`).
+- **Changes:** staged, modified, untracked, and conflicted files of the repository and its submodules. Click a file to open its diff, or a conflicted one to resolve it in the editor (see **Resolving conflicts** below); stage, unstage, or discard files. Right-click for **Copy Path**, **Copy Relative Path**, and **Reveal in Finder** (**Show in File Manager** on Linux). File labels show the path or only the name (`file_display`).
 - **Commit:** write a message or let an agent write it (the agent in `commit_message_agent`). Commit, Commit & Push, or Commit & Sync. With nothing staged, CresoEdit offers to commit all changes (Smart Commit, `git.suggest_smart_commit`). **Undo Last Commit** puts the commit's changes back into the staging area, also after a push (pushing again then needs a force push).
 - **Sync** pulls and pushes the current branch; **Publish** pushes a new branch. The status bar has the same button next to the branch (`git.enable_status_bar_sync`).
 - **More Actions** (`···`) has pull, push, fetch, stashes, and the panel's options (rebase on sync, auto stash, tags, force push, and others; see **Git panel options** in the `settings` topic). Force push is only offered with **Allow Force Push** on.
@@ -39,6 +39,24 @@ If you trust the folder, click **Copy Command** and run it in a terminal; for an
 
 - Gutter markers show added, changed, and deleted lines.
 - **Inline blame** shows author, date, and commit summary at the end of the cursor line (`git.inline_blame`, on by default; also in the Git panel's menu).
+
+## Resolving conflicts
+
+A merge, rebase, cherry-pick, or stash can leave conflicted files. Click one in the Git panel, or choose **Review next conflict** there: the file opens in the editor at its first conflict. In the code, both sides stand between the lines `<<<<<<<` and `>>>>>>>`, each with its own color. The names behind the markers say where a side comes from.
+
+Buttons above each conflict:
+
+- **Accept Current** keeps the lines below `<<<<<<<`, **Accept Incoming** the lines above `>>>>>>>`, and **Accept Both** the current lines followed by the incoming ones. In a merge, *current* is the branch you are on and *incoming* the one you merge. In a rebase it is the other way round: *current* is the branch you rebase onto.
+- **Resolve with Agent** lets an agent propose a resolution. It gets this conflict, the code around it, and the common base if the file contains one (`git config merge.conflictStyle zdiff3`), and it cannot use tools. **Cancel** stops it; you can keep working meanwhile. The proposed lines appear below the conflict. Nothing changes until you choose **Accept** (`⌘Enter`, `Ctrl+Enter`) or **Reject** (`Esc`). If you edit the conflict while the agent works on it, its result is discarded. The agent is the one for **Edit with Agent** (**Settings → Agents → Inline edit agent**).
+
+A choice replaces only that conflict and is one undo step, so `⌘Z` brings the conflict and its buttons back. You can also edit the lines by hand; the buttons disappear with the markers. A conflict with missing or nested markers has no buttons: fix the markers or edit it by hand.
+
+**When you save the file after resolving its last conflict** with a button or an accepted proposal, CresoEdit stages it. A file that still has conflict markers is never staged this way, also not by autosave. If you removed the last conflict by hand, stage the file yourself.
+
+These commands are in Quick Open after `>` and can get a key under **Settings → Keyboard Shortcuts**: **Next Conflict**, **Previous Conflict**, **Accept Current**, **Accept Incoming**, **Accept Both**, **Resolve Conflict with Agent**, and **Resolve All Conflicts with Agent**, which asks for a proposal for every open conflict of the file.
+
+- The buttons only appear in files Git lists as conflicted, in files up to 2 MB.
+- To take one side of the whole file, or when one side deleted it, use **Use Ours** or **Use Theirs** in the Git panel.
 
 ## Commit identities (Git profiles)
 

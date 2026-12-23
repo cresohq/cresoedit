@@ -123,6 +123,7 @@ Agents can answer questions about CresoEdit and, if you allow it, set it up for 
 
 - **AI commit messages** in the Git panel, written by the agent set in `commit_message_agent`.
 - **Edit with Agent** (`⌘⇧I`) for inline edits of a selection.
+- **Resolve with Agent** proposes how to resolve a single merge conflict in the editor (see the `git-and-github` topic).
 - **Pull request reviews** and **Fix and merge with agent** (see the `git-and-github` topic).
 - **Creso Pilot** turns GitHub issues into pull requests (see the `creso-pilot` topic); **Routines** run prompts on a schedule (see the `routines-and-tasks` topic).
 - **Archive** finished chats; archived chats can be searched and restored.

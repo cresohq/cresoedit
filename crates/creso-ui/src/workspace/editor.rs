@@ -75,7 +75,10 @@ pub(crate) struct EditorSlot {
     pub(crate) snippet_session: crate::snippets::SnippetSessionHandle,
     /// Restored scroll offset the editor applies at its first layout (see `session::editor_state`).
     pub(crate) restored_scroll_top: Option<u32>,
+    pub(crate) spacers: super::editor_spacers::EditorSpacers,
     pub(crate) inline_edit: Option<crate::inline_edit::InlineEdit>,
+    /// Buttons and tints of merge conflicts, while Git lists the file as conflicted.
+    pub(super) conflicts: Option<Box<super::merge_conflicts::FileConflicts>>,
     /// The extension language tool that follows this file, if one matches it.
     pub(crate) language: Option<crate::language_tools::EditorTools>,
     /// The color tool that follows this editor, while the color allowlist allows its file.
@@ -187,7 +190,9 @@ impl CresoWorkspace {
                 completion_dismiss: dismiss_guard,
                 snippet_session,
                 restored_scroll_top: None,
+                spacers: super::editor_spacers::EditorSpacers::default(),
                 inline_edit: None,
+                conflicts: None,
                 language: None,
                 color_tools: None,
                 _subscription: subscription,
@@ -204,6 +209,7 @@ impl CresoWorkspace {
         self.resolve_editorconfig(doc_id, window, cx);
         super::custom_editor::text_tabs::attach(self, doc_id, focus_editor, window, cx);
         crate::language_tools::attach(self, doc_id, cx);
+        super::merge_conflicts::attach(self, doc_id, window, cx);
     }
 
     fn subscribe_editor_changes(
@@ -262,6 +268,7 @@ impl CresoWorkspace {
                         .record_edit(rope_after, edit.start_byte, edit.new_end_byte);
                 }
                 crate::inline_edit::follow_edits(slot, event.edits(), cx);
+                super::merge_conflicts::follow_edits(slot, event.edits(), cx);
                 crate::language_tools::follow_edits(this, doc_id, event, cx);
             },
         )
@@ -332,6 +339,7 @@ impl CresoWorkspace {
         let preview_pinned = is_dirty && self.pin_edited_preview(doc_id, cx);
         self.schedule_editor_analysis(doc_id, updated_text, EDITOR_ANALYSIS_DEBOUNCE, window, cx);
         self.refresh_selection_occurrences(doc_id, cx);
+        super::merge_conflicts::text_edited(self, doc_id, window, cx);
         self.autosave_or_back_up(doc_id, window, cx);
         // The title (and session snapshot) only depend on the dirty marker, not on the text.
         if was_dirty != is_dirty {

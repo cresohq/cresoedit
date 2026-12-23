@@ -8,6 +8,10 @@ announcement start with these bullets.
 
 ## Unreleased
 
+### Features
+
+- Resolve merge conflicts in the editor: every conflict of a conflicted file has **Accept Current**, **Accept Incoming**, **Accept Both**, and **Resolve with Agent** above it, and its sides are tinted. The agent proposes a resolution for one conflict that you accept or reject; **Resolve All Conflicts with Agent** asks for all of them. Saving after the last one stages the file. Clicking a conflicted file in the Git panel now opens the editor instead of the read-only conflict view.
+
 ### Changes
 
 - When Git refuses a repository because another user owns the folder or it is on a network share, the Git panel says so and shows the command that allows it, with a button to copy it. Before, it said "No Git repository in this project folder."

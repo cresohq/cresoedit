@@ -203,6 +203,7 @@ impl CresoWorkspace {
                     ws.refresh_all_editor_blames(window, cx);
                     ws.bump_chat_changed_files_stats(window, cx);
                 }
+                super::merge_conflicts::sync_listed(ws, window, cx);
                 cx.notify();
             });
         })

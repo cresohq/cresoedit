@@ -630,7 +630,9 @@ impl CresoWorkspace {
 
                 match stat.map(diff_open_mode_for_stat) {
                     Some(ChatDiffOpenMode::Conflict) => {
-                        ws.git_open_conflict_async(repo_root, rel_path, window, cx);
+                        crate::workspace::merge_conflicts::open_conflict(
+                            ws, &repo_root, &rel_path, window, cx,
+                        );
                     }
                     Some(ChatDiffOpenMode::Untracked) => {
                         ws.git_open_diff_async(repo_root, rel_path, false, true, window, cx);

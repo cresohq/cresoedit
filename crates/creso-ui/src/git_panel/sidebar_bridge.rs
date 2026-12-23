@@ -45,7 +45,9 @@ fn dispatch_action(
         ContinueRebase(root) => ws.git_continue_rebase_async(root, window, cx),
         GenerateCommitMessage(root) => ws.git_generate_commit_message_async(root, window, cx),
         OpenCommit(root, rev, subject) => ws.git_open_commit_async(root, rev, subject, window, cx),
-        OpenConflict(root, path) => ws.git_open_conflict_async(root, path, window, cx),
+        OpenConflict(root, path) => {
+            crate::workspace::merge_conflicts::open_conflict(ws, &root, &path, window, cx);
+        }
         RequestDiscardRow(root, clicked) => ws.git_request_discard_row(root, clicked, cx),
         StageAll(root) => ws.git_stage_all_async(root, window, cx),
         StagePaths(root, paths) => ws.git_stage_paths_async(root, paths, window, cx),

@@ -110,7 +110,6 @@ pub struct ActiveDiffKey {
     pub rel_path: String,
     pub staged: bool,
     pub untracked: bool,
-    pub is_conflict: bool,
     pub commit_rev: Option<String>,
 }
 
@@ -121,21 +120,19 @@ impl ActiveDiffKey {
             rel_path: diff.rel_path.clone(),
             staged: diff.staged,
             untracked: diff.untracked,
-            is_conflict: diff.is_conflict,
             commit_rev: diff.commit_rev.clone(),
         }
     }
 
     /// Whether this diff shows the working-tree change at `rel_path` in `bucket`.
     pub fn shows_change(&self, repo_root: &Path, rel_path: &str, bucket: ChangeBucket) -> bool {
-        let is_conflict = bucket == ChangeBucket::Conflicted;
-        self.repo_root == repo_root
+        // A conflicted file opens in the editor, never as a diff.
+        bucket != ChangeBucket::Conflicted
+            && self.repo_root == repo_root
             && self.commit_rev.is_none()
             && self.rel_path == rel_path
-            && self.is_conflict == is_conflict
-            && (is_conflict
-                || (self.staged == (bucket == ChangeBucket::Staged)
-                    && self.untracked == (bucket == ChangeBucket::Untracked)))
+            && self.staged == (bucket == ChangeBucket::Staged)
+            && self.untracked == (bucket == ChangeBucket::Untracked)
     }
 
     /// Whether this diff shows the commit `hash` of the repository at `repo_root`.

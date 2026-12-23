@@ -5,7 +5,7 @@ use std::process::Command;
 
 use tempfile::{TempDir, tempdir};
 
-use super::unmerged_stages;
+use super::{resolved_mode, unmerged_stages};
 use crate::client::GitRepo;
 use crate::client::test_support::commit;
 
@@ -118,6 +118,76 @@ fn continued_merge_keeps_message_lines_that_start_like_comments() -> Result<(), 
     // Still a merge of both sides.
     assert!(git(temp.path(), &["rev-parse", "--verify", "HEAD^2"])?);
     Ok(())
+}
+
+fn staged(root: &Path, spec: &str) -> Result<String, Box<dyn Error>> {
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(["show", spec])
+        .output()?;
+    Ok(String::from_utf8(output.stdout)?)
+}
+
+#[test]
+fn staging_a_resolution_takes_the_given_content() -> Result<(), Box<dyn Error>> {
+    let (temp, repo) = conflicted_merge()?;
+    let on_disk = contents(temp.path());
+    repo.stage_resolved("both.txt", b"ours\r\ntheirs")?;
+    assert_eq!(staged(temp.path(), ":both.txt")?, "ours\r\ntheirs");
+    // Neither the file nor the other conflicts change.
+    assert_eq!(contents(temp.path()), on_disk);
+    let conflicted: Vec<String> = repo
+        .status()?
+        .conflicted
+        .into_iter()
+        .map(|entry| entry.path)
+        .collect();
+    assert_eq!(conflicted, ["they-deleted.txt", "we-deleted.txt"]);
+    // A second save of the same file.
+    repo.stage_resolved("both.txt", b"again\n")?;
+    assert_eq!(staged(temp.path(), ":both.txt")?, "again\n");
+    Ok(())
+}
+
+#[test]
+fn staging_a_resolution_applies_the_filters_of_the_path() -> Result<(), Box<dyn Error>> {
+    let (temp, repo) = conflicted_merge()?;
+    fs::write(temp.path().join(".gitattributes"), "*.txt text eol=crlf\n")?;
+    repo.stage_resolved("both.txt", b"ours\r\ntheirs\r\n")?;
+    assert_eq!(staged(temp.path(), ":both.txt")?, "ours\ntheirs\n");
+    Ok(())
+}
+
+#[test]
+fn staging_a_path_git_does_not_know_fails() -> Result<(), Box<dyn Error>> {
+    let (_temp, repo) = conflicted_merge()?;
+    assert!(repo.stage_resolved("new.txt", b"text").is_err());
+    assert!(repo.stage_resolved("../both.txt", b"text").is_err());
+    Ok(())
+}
+
+#[test]
+fn a_resolution_keeps_the_mode_a_side_changed() {
+    let mode = |listed: &[u8]| resolved_mode(listed, "a");
+    let (plain, executable) = (Some("100644".to_owned()), Some("100755".to_owned()));
+    assert_eq!(
+        mode(b"100644 aa 1\ta\x00100644 bb 2\ta\x00100755 cc 3\ta\x00"),
+        executable
+    );
+    assert_eq!(
+        mode(b"100644 aa 1\ta\x00100755 bb 2\ta\x00100644 cc 3\ta\x00"),
+        executable
+    );
+    assert_eq!(
+        mode(b"100755 aa 1\ta\x00100644 bb 2\ta\x00100755 cc 3\ta\x00"),
+        plain
+    );
+    // Added on both sides, only there on theirs, and resolved before.
+    assert_eq!(mode(b"100644 bb 2\ta\x00100755 cc 3\ta\x00"), plain);
+    assert_eq!(mode(b"100755 cc 3\ta\x00"), executable);
+    assert_eq!(mode(b"100755 cc 0\ta\x00"), executable);
+    assert_eq!(mode(b"100755 cc 0\ta/b\x00"), None);
 }
 
 #[test]

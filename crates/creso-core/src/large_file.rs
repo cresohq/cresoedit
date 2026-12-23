@@ -41,6 +41,9 @@ pub const MAX_COMPLETION_TAB_BYTES: usize = 1024 * 1024;
 /// Maximum document byte length eligible for live Git gutter/blame diffs (2 MiB).
 pub const MAX_GUTTER_DIFF_BYTES: usize = 2 * 1024 * 1024;
 
+/// Maximum document byte length scanned for Git conflict markers in the editor (2 MiB).
+pub const MAX_CONFLICT_SCAN_BYTES: usize = 2 * 1024 * 1024;
+
 /// Returns `true` when a document of `byte_len` and `max_line_bytes` should fall back to plain
 /// text rendering instead of Wasm Tree-sitter syntax highlighting.
 #[must_use]

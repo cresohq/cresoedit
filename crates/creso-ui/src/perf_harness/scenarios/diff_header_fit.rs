@@ -56,14 +56,12 @@ fn diff_header_keeps_its_buttons_reachable(cx: &TestAppContext) {
             rel_path: PATH.to_owned(),
             staged: false,
             untracked: false,
-            is_conflict: false,
             commit_rev: None,
             content_fingerprint: 0,
             hunks: creso_git::parse_unified_hunks(PATCH),
             encoding: creso_core::TextEncoding::Utf8,
             state: Some(state),
             image: None,
-            conflict_subscription: None,
         });
         cx.notify();
     });

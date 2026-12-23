@@ -615,6 +615,7 @@ impl CresoWorkspace {
         self.extensions.forget_document(doc_id);
         if let Some(mut slot) = self.editors.remove(&doc_id) {
             crate::inline_edit::discard(&mut slot, cx);
+            super::merge_conflicts::discard(&mut slot, cx);
         }
         self.forget_viewers(doc_id);
         self.git.worktree.stale_docs.remove(doc_id);

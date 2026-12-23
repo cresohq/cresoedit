@@ -72,14 +72,12 @@ pub(crate) fn show_parsed_diff(
         rel_path: title,
         staged: false,
         untracked: false,
-        is_conflict: false,
         commit_rev: Some(rev),
         content_fingerprint,
         hunks: Vec::new(),
         encoding: creso_core::TextEncoding::Utf8,
         state: Some(state),
         image: None,
-        conflict_subscription: None,
     });
 }
 

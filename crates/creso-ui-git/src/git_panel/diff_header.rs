@@ -92,17 +92,14 @@ pub enum DiffScope {
     Unstaged,
     Staged,
     Untracked,
-    Conflict,
     Commit,
 }
 
 impl DiffScope {
-    /// The scope of `diff`; a commit wins over a conflict, a conflict over the index state.
+    /// The scope of `diff`; a commit wins over the index state.
     pub const fn of(diff: &ActiveDiffView) -> Self {
         if diff.commit_rev.is_some() {
             Self::Commit
-        } else if diff.is_conflict {
-            Self::Conflict
         } else if diff.staged {
             Self::Staged
         } else if diff.untracked {
@@ -118,7 +115,6 @@ impl DiffScope {
             Self::Unstaged => "Unstaged",
             Self::Staged => "Staged",
             Self::Untracked => "Untracked",
-            Self::Conflict => "Conflict",
             Self::Commit => "Commit",
         }
     }
@@ -155,7 +151,6 @@ pub fn header_actions(kind: DiffHeaderKind) -> Vec<DiffHeaderAction> {
             actions.push(DiffHeaderAction::StageFile { staged });
         }
         DiffScope::Commit => actions.push(DiffHeaderAction::BranchFrom),
-        DiffScope::Conflict => {}
     }
     actions.push(DiffHeaderAction::OpenInEditor);
     actions

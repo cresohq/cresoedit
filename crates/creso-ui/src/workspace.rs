@@ -8,6 +8,7 @@ pub(crate) mod documents;
 mod editor;
 mod editor_commands;
 pub(crate) mod editor_context_menu;
+pub(crate) mod editor_spacers;
 pub(crate) mod editor_sync;
 mod editorconfig;
 mod encoding_menu;
@@ -52,6 +53,7 @@ pub(crate) use lifecycle::StartupNotice;
 #[cfg(test)]
 pub(crate) use session::editor_state;
 pub(crate) mod markdown_preview;
+pub(crate) mod merge_conflicts;
 mod modals;
 mod mono_width;
 pub(crate) mod navigation;

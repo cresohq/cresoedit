@@ -5,13 +5,12 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use gpui_kit::component::ActiveTheme as _;
-use gpui_kit::component::input::{
-    EditorState, LineDecoration, LineDecorationProvider, Spacer, SpacerProvider,
-};
+use gpui_kit::component::input::{EditorState, LineDecoration, LineDecorationProvider};
 use gpui_kit::{App, Entity};
 
-use super::diff::{BlockLayout, SpacerRows, prompt_rows};
+use super::diff::{BlockLayout, prompt_rows};
 use super::{InlineEdit, Phase};
+use crate::workspace::editor_spacers::{EditorSpacers, SpacerLayer};
 
 /// Tinted rows of an inline edit.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -43,25 +42,6 @@ pub(super) struct EditorRows {
     tint: TintedRows,
 }
 
-/// The blank rows of an inline edit.
-struct BlankRows(Vec<SpacerRows>);
-
-impl SpacerProvider for BlankRows {
-    fn spacers(&self, lines: Range<usize>, _: &App) -> Vec<Spacer> {
-        self.0
-            .iter()
-            .filter(|spacer| lines.contains(&spacer.row) && spacer.rows > 0)
-            .map(|spacer| {
-                if spacer.above {
-                    Spacer::above(spacer.row, spacer.rows)
-                } else {
-                    Spacer::below(spacer.row, spacer.rows)
-                }
-            })
-            .collect()
-    }
-}
-
 /// A provider that tints nothing, for a new collection.
 pub(super) fn empty() -> Rc<dyn LineDecorationProvider> {
     Rc::new(TintedRows {
@@ -71,7 +51,12 @@ pub(super) fn empty() -> Rc<dyn LineDecorationProvider> {
 }
 
 /// Gives `editor` the rows of `inline` when they changed since the last call.
-pub(super) fn sync(inline: &mut InlineEdit, editor: &Entity<EditorState>, cx: &mut App) {
+pub(super) fn sync(
+    inline: &mut InlineEdit,
+    editor: &Entity<EditorState>,
+    spacers: &EditorSpacers,
+    cx: &mut App,
+) {
     let (layout, tint) = {
         let state = editor.read(cx);
         let text = state.text();
@@ -105,8 +90,5 @@ pub(super) fn sync(inline: &mut InlineEdit, editor: &Entity<EditorState>, cx: &m
             .decorations
             .set_provider(Rc::new(rows.tint.clone()), cx);
     }
-    if previous.is_none_or(|p| p.layout != rows.layout) {
-        let spacers: Rc<dyn SpacerProvider> = Rc::new(BlankRows(rows.layout.spacers()));
-        editor.update(cx, |state, cx| state.set_spacer_provider(Some(spacers), cx));
-    }
+    spacers.set(SpacerLayer::InlineEdit, rows.layout.spacers(), editor, cx);
 }

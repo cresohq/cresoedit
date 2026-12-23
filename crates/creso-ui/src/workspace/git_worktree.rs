@@ -533,6 +533,7 @@ impl CresoWorkspace {
             self.schedule_editor_analysis(id, text, std::time::Duration::ZERO, window, cx);
         }
         self.refresh_editor_gutter_async(id, window, cx);
+        super::merge_conflicts::text_replaced(self, id, window, cx);
         crate::language_tools::text_replaced(self, id, cx);
         self.reset_bracket_colors(id, cx);
         if self.sync_markdown_previews_for_source(id, cx) {

@@ -18,6 +18,7 @@ use crate::workspace::CresoWorkspace;
 use crate::workspace::git_queue::{GitRefreshScope, GitUserJobKind, QueueDispatch};
 use crate::workspace::git_selection::ordered_git_keys;
 use crate::workspace::git_submodules::collect_submodule_snapshots;
+use crate::workspace::merge_conflicts;
 
 impl CresoWorkspace {
     /// Full remote refresh for the branch picker (root or submodule).
@@ -111,6 +112,7 @@ impl CresoWorkspace {
                         changed = true;
                     }
                     if changed {
+                        merge_conflicts::sync_listed(ws, window, cx);
                         cx.notify();
                     }
                 }
@@ -269,6 +271,7 @@ impl CresoWorkspace {
             self.bump_chat_changed_files_stats(window, cx);
         }
         if summary_changed || meta_changed || sub_changed {
+            merge_conflicts::sync_listed(self, window, cx);
             cx.notify();
         }
     }
@@ -399,6 +402,7 @@ impl CresoWorkspace {
                         ws.set_git_summary_for_root(&root, summary);
                     }
                     if changed {
+                        merge_conflicts::sync_listed(ws, window, cx);
                         ws.bump_chat_changed_files_stats(window, cx);
                         cx.notify();
                     }

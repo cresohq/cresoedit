@@ -11,24 +11,22 @@ use creso_git::{DiffHunk, GitError, GitErrorCode, GitRepo, HunkApplyMode, ImageD
 use super::super::git_image_diff::image_diff_content_fingerprint;
 use crate::git_panel::ActiveDiffView;
 
-/// Fingerprint of the patch or conflict text shown in the live diff pane.
+/// Fingerprint of the patch shown in the live diff pane.
 pub(crate) fn live_diff_content_fingerprint(content: &str) -> u64 {
     let mut hasher = DefaultHasher::new();
     content.hash(&mut hasher);
     hasher.finish()
 }
 
-/// Recomputed working-tree / index / conflict content for an open live diff.
+/// Recomputed working-tree / index content for an open live diff.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum LiveDiffRecompute {
     /// Transient read/diff failure — keep the current pane.
     Unavailable,
-    /// Path no longer differs (or conflict file disappeared).
+    /// Path no longer differs.
     Gone,
     /// Fresh unified diff patch for staged/unstaged/untracked views.
     Patch(String),
-    /// Fresh conflicted working-tree file text.
-    Conflict(String),
     /// Fresh before/after raster image bytes.
     Image(ImageDiffBytes),
 }
@@ -49,7 +47,7 @@ pub(crate) fn live_diff_apply_decision(
     match source {
         LiveDiffRecompute::Unavailable => LiveDiffApply::Keep,
         LiveDiffRecompute::Gone => LiveDiffApply::Close,
-        LiveDiffRecompute::Patch(content) | LiveDiffRecompute::Conflict(content) => {
+        LiveDiffRecompute::Patch(content) => {
             if live_diff_content_fingerprint(content) == current_fingerprint {
                 LiveDiffApply::Keep
             } else {
@@ -75,7 +73,6 @@ pub(super) struct LiveDiffTarget<'a> {
     pub(super) rel_path: &'a str,
     pub(super) staged: bool,
     pub(super) untracked: bool,
-    pub(super) is_conflict: bool,
 }
 
 /// Whether an [`ActiveDiffView`] still refers to the same live pane target.
@@ -85,7 +82,6 @@ pub(super) fn same_live_diff_target(diff: &ActiveDiffView, target: LiveDiffTarge
         && diff.rel_path == target.rel_path
         && diff.staged == target.staged
         && diff.untracked == target.untracked
-        && diff.is_conflict == target.is_conflict
 }
 
 /// Decodes Git's diff output (or an untracked file's content) for the diff pane: in `known`,

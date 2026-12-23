@@ -81,6 +81,8 @@ pub(crate) struct GitWorkspaceState {
     pub(crate) ai_commit_gen_repo: Option<PathBuf>,
     pub(crate) pending_ai_commit_text: Option<(Option<PathBuf>, String)>,
     pub(crate) active_diff: Option<ActiveDiffView>,
+    /// Conflicted file whose first conflict is shown once it is open.
+    pub(super) conflict_to_show: Option<PathBuf>,
     pub(crate) diff_request: DiffRequestGate,
     pub(crate) pending_discard: Option<PendingDiscard>,
     pub(crate) selected: HashSet<GitChangeKey>,
@@ -119,6 +121,7 @@ impl GitWorkspaceState {
             ai_commit_gen_repo: None,
             pending_ai_commit_text: None,
             active_diff: None,
+            conflict_to_show: None,
             diff_request: DiffRequestGate::default(),
             pending_discard: None,
             selected: HashSet::new(),

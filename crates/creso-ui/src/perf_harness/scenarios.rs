@@ -57,6 +57,8 @@ mod language_tools;
 // Not recorded in `perf-baseline-linux.json` yet (see `chat_tabs` above).
 #[cfg(not(target_os = "linux"))]
 mod line_commands;
+// Typing and scrolling must match the scenarios without conflicts; also checks the staging.
+mod merge_conflicts;
 mod navigation;
 // Setup wizard end-to-end flow; checks state, not render counts.
 mod onboarding;

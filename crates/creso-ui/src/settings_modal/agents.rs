@@ -96,7 +96,13 @@ impl CresoWorkspace {
         );
         section.row(
             "Inline edit agent",
-            &["edit with agent", "selection", "inline", "rewrite"],
+            &[
+                "edit with agent",
+                "selection",
+                "inline",
+                "rewrite",
+                "merge conflict",
+            ],
             |label| self.render_inline_edit_agent_setting_row(label, cx),
         );
         section.row(
@@ -292,7 +298,7 @@ impl CresoWorkspace {
         let resolved = self.resolve_oneshot_provider(current, cx);
         let hint = match (current.is_empty(), resolved) {
             (true, Some(provider)) => format!(
-                "Edit with Agent ({}) uses {} automatically",
+                "Edit with Agent ({}) and Resolve with Agent use {} automatically",
                 shortcut_text("{edit_with_agent}"),
                 provider.display_name()
             ),

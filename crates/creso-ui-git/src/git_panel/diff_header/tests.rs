@@ -103,14 +103,10 @@ fn diff_without_hunks_has_no_hunk_actions() {
 }
 
 #[test]
-fn commit_conflict_untracked_and_image_diffs() {
+fn commit_untracked_and_image_diffs() {
     assert_eq!(
         header_actions(text(DiffScope::Commit)),
         vec![ToggleMode { split: false }, BranchFrom, OpenInEditor]
-    );
-    assert_eq!(
-        header_actions(text(DiffScope::Conflict)),
-        vec![ToggleMode { split: false }, OpenInEditor]
     );
     assert_eq!(
         header_actions(text(DiffScope::Untracked)),

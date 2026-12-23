@@ -389,6 +389,29 @@ pub(super) fn swipe(position: Point<Pixels>, distance: f32) -> ScrollEvent {
     }
 }
 
+/// Checks that no view rendered more often than in the baseline of `scenario`, for a variation of
+/// it that must stay free. Records nothing: a baseline of its own would let it cost something.
+///
+/// # Panics
+///
+/// Panics with a report when a view rendered more often.
+pub(super) fn check_no_more_than(scenario: &str, counts: &Counts) {
+    if baseline::update_requested() {
+        return;
+    }
+    let expected = baseline::load(&baseline::baseline_path())
+        .unwrap_or_else(|err| panic!("could not read the render baseline: {err}"))
+        .remove(scenario)
+        .unwrap_or_default();
+    let mut deviations = baseline::compare(&expected, counts);
+    deviations.retain(Deviation::is_regression);
+    assert!(
+        deviations.is_empty(),
+        "{}",
+        baseline::report(scenario, &deviations)
+    );
+}
+
 /// Compares `counts` with the baseline for `scenario`, or records them in update mode.
 ///
 /// # Panics

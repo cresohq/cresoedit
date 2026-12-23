@@ -72,7 +72,7 @@ pub(crate) fn extract_replacement(reply: &str, original: &str) -> Result<String,
 
 /// The content of the first fenced code block (```` ``` ```` or `~~~`), up to its closing fence
 /// or the end of the text.
-fn fenced_block(text: &str) -> Option<String> {
+pub(crate) fn fenced_block(text: &str) -> Option<String> {
     let mut lines = text.split('\n');
     let (marker, run) = lines.by_ref().find_map(opening_fence)?;
     let mut body = Vec::new();
@@ -87,7 +87,7 @@ fn fenced_block(text: &str) -> Option<String> {
 }
 
 /// The fence character and its length when `line` opens a code block.
-fn opening_fence(line: &str) -> Option<(char, usize)> {
+pub(crate) fn opening_fence(line: &str) -> Option<(char, usize)> {
     let indent = line.len() - line.trim_start().len();
     if indent > 3 {
         return None;

@@ -3,6 +3,8 @@
 
 use std::ops::Range;
 
+use crate::workspace::editor_spacers::SpacerRows;
+
 /// Height of the prompt field block in logical pixels, before UI scaling.
 const PROMPT_BLOCK_PX: f32 = 58.0;
 /// Extra height while the block shows a note (an error or why a proposal was dropped).
@@ -78,14 +80,6 @@ pub(crate) struct BlockLayout {
     pub(crate) removed_rows: Range<usize>,
     pub(crate) added: AddedPlacement,
     pub(crate) added_rows: usize,
-}
-
-/// Blank rows the editor shows beside one buffer row.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct SpacerRows {
-    pub(crate) row: usize,
-    pub(crate) rows: usize,
-    pub(crate) above: bool,
 }
 
 impl BlockLayout {
