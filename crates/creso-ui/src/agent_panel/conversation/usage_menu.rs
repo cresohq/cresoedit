@@ -3,7 +3,7 @@
 use creso_agents::{LocalSessionId, UsageSnapshot, UsageWindow};
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::{
-    ActiveTheme, Icon, Sizable, Theme,
+    ActiveTheme, Icon, Sizable, Theme, ThemeStyled,
     button::{Button, ButtonVariants},
     popover::Popover,
 };
@@ -162,15 +162,22 @@ impl AgentPanelView {
             return None;
         }
         let refresh = refreshable.then(|| {
-            Button::new(("session-refresh-usage", local_id))
-                .xsmall()
-                .ghost()
-                .icon(Icon::new(LucideIcon::RefreshCw).xsmall())
-                .tooltip("Refresh usage & limits")
-                .on_click(self.workspace_listener(move |_, _, _, cx| {
-                    crate::agent_registry::AgentRegistry::refresh_usage(local_id, cx);
-                    cx.notify();
-                }))
+            let pressed = self.usage_refresh_pressed.clone();
+            // Capture runs before the popover sees the press as one outside it.
+            div()
+                .debug_selector(|| String::from("agent-usage-refresh"))
+                .capture_any_mouse_down(move |_, _, _| pressed.set(true))
+                .child(
+                    Button::new(("session-refresh-usage", local_id))
+                        .xsmall()
+                        .ghost()
+                        .icon(Icon::new(LucideIcon::RefreshCw).xsmall())
+                        .tooltip("Refresh usage & limits")
+                        .on_click(self.workspace_listener(move |_, _, _, cx| {
+                            crate::agent_registry::AgentRegistry::refresh_usage(local_id, cx);
+                            cx.notify();
+                        })),
+                )
         });
         Some(
             div()
@@ -209,16 +216,31 @@ impl AgentPanelView {
             .child(div().text_color(theme.muted_foreground).child(text));
         let focus = self.usage_menu_focus.clone();
         let panel = cx.weak_entity();
+        let refresh_pressed = self.usage_refresh_pressed.clone();
+        let reset_pressed = refresh_pressed.clone();
         Popover::new(("agent-usage-popover", local_id))
             .anchor(Anchor::BottomLeft)
             .track_focus(&focus)
+            // The surface below closes on presses outside it, except on the refresh button.
+            .appearance(false)
+            .overlay_closable(false)
+            .on_open_change(move |_, _, _| reset_pressed.set(false))
             .trigger(button)
             // Built only while the popover is open.
             .content(move |_, _, cx| {
                 let popover = cx.weak_entity();
+                let outside = popover.clone();
+                let refresh_pressed = refresh_pressed.clone();
                 div()
                     .debug_selector(|| String::from("agent-usage-menu"))
+                    .popover_style(cx)
+                    .p_3()
                     .track_focus(&focus)
+                    .on_mouse_down_out(move |_, window, cx| {
+                        if !refresh_pressed.replace(false) {
+                            let _ = outside.update(cx, |popover, cx| popover.dismiss(window, cx));
+                        }
+                    })
                     // The app binds `escape` to `DismissModal`, which wins over the popover's own.
                     .capture_action(move |_: &DismissModal, window, cx| {
                         cx.stop_propagation();

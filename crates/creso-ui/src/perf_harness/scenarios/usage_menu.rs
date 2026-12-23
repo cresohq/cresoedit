@@ -1,13 +1,15 @@
-//! The composer's usage button: a click lists all limits, Escape closes the list again.
+//! The composer's usage button: a click lists all limits, Escape or a click elsewhere closes the
+//! list again, and a press on the refresh button next to it leaves it open.
 
 use creso_agents::UsageWindow;
-use gpui_kit::{Modifiers, TestAppContext, VisualTestContext};
+use gpui_kit::{Modifiers, MouseButton, TestAppContext, VisualTestContext};
 
 use super::super::fixture::{Harness, OpenFile};
 use crate::agent_registry::AgentRegistry;
 
 const BUTTON: &str = "agent-usage-button";
 const MENU: &str = "agent-usage-menu";
+const REFRESH: &str = "agent-usage-refresh";
 
 #[gpui_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
@@ -38,6 +40,34 @@ fn a_click_lists_the_limits_and_escape_closes_them(cx: &TestAppContext) {
     assert!(is_shown(&mut window, MENU), "the click opened no list");
     let menu = window.debug_bounds(MENU).unwrap_or_default();
     assert!(menu.bottom() <= button.top(), "the list covers its button");
+
+    // Only the press: the release would read the limits from the network.
+    assert!(
+        is_shown(&mut window, REFRESH),
+        "the refresh button is missing"
+    );
+    let refresh = window.debug_bounds(REFRESH).unwrap_or_default();
+    window.simulate_mouse_down(refresh.center(), MouseButton::Left, Modifiers::default());
+    assert!(
+        is_shown(&mut window, MENU),
+        "the refresh button closed the list"
+    );
+
+    // A press anywhere else still closes it.
+    window.simulate_mouse_down(
+        menu.bottom_right() + gpui_kit::point(gpui_kit::px(40.), gpui_kit::px(-4.)),
+        MouseButton::Left,
+        Modifiers::default(),
+    );
+    assert!(
+        !is_shown(&mut window, MENU),
+        "a press outside left the list open"
+    );
+    window.simulate_click(button.center(), Modifiers::default());
+    assert!(
+        is_shown(&mut window, MENU),
+        "the second click opened no list"
+    );
 
     window.simulate_keystrokes("escape");
     assert!(!is_shown(&mut window, MENU), "Escape left the list open");

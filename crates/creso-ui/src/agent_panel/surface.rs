@@ -60,6 +60,9 @@ pub(crate) struct AgentPanelView {
     pub(super) file_menu: Entity<FileMenuView>,
     /// Focused while the composer's usage popover is open.
     pub(super) usage_menu_focus: FocusHandle,
+    /// Set by a press on the refresh button next to the usage popover, so that press does not
+    /// close the open popover.
+    pub(super) usage_refresh_pressed: std::rc::Rc<std::cell::Cell<bool>>,
     /// Chat, pull requests, or Creso Pilot in the fullscreen stage.
     pub(super) stage_views: super::stage::StageViews,
     /// Search results across the project's chats (see [`super::chat_search`]).
@@ -176,6 +179,7 @@ impl AgentPanelView {
             tab_strip,
             file_menu,
             usage_menu_focus: cx.focus_handle(),
+            usage_refresh_pressed: std::rc::Rc::default(),
             stage_views: super::stage::StageViews::default(),
             chat_search,
             chat_search_field,
