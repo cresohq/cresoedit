@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Builds the Linux packages of CresoEdit for this machine's architecture: an AppImage, a .deb and
-# a .tar.gz, each with a .sha256 file next to it. The AppImage also gets a .zsync file for
+# Builds the Linux packages of CresoEdit for this machine's architecture: an AppImage, a .deb,
+# a pacman package and a .tar.gz, each with a .sha256 file next to it. The AppImage also gets a .zsync file for
 # AppImageUpdate.
 #
 # The in-app updater (crates/creso-update) relies on the file names and on the layout written
@@ -24,8 +24,8 @@ ICON_SOURCE="${ROOT_DIR}/assets/branding/app-icons/creso-sand.png"
 ICON_SIZES=(16 24 32 48 64 128 256 512)
 
 # Keyboard libraries that not every desktop installs. The AppImage and the archive carry their own
-# copies in lib/cresoedit/lib, where the rpath of the binary finds them. The .deb depends on the
-# system packages instead.
+# copies in lib/cresoedit/lib, where the rpath of the binary finds them. The .deb and the pacman
+# package depend on the system packages instead.
 BUNDLED_LIBRARIES=(libxkbcommon.so.0 libxkbcommon-x11.so.0 libxcb-xkb.so.1)
 # Their license texts are in packaging/linux/licenses and go into the same packages.
 # DT_RPATH (not RUNPATH), so the copies also find each other.
@@ -51,14 +51,14 @@ usage() {
 Usage: $0 [--out <dir>] [--formats <list>] [--binary <file>]
 
   --out <dir>          Where the packages go (default: dist/linux).
-  --formats <list>     Comma-separated: appimage, deb, tar.gz (default: all three).
+  --formats <list>     Comma-separated: appimage, deb, pacman, tar.gz (default: all four).
   --binary <file>      Package this binary instead of building the release binary. It must be
                        linked with "-C ${RPATH_LINK_ARG}".
 EOF
 }
 
 OUT_DIR="${ROOT_DIR}/dist/linux"
-FORMATS="appimage,deb,tar.gz"
+FORMATS="appimage,deb,pacman,tar.gz"
 BINARY=""
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -71,7 +71,7 @@ while [ $# -gt 0 ]; do
 done
 for format in ${FORMATS//,/ }; do
     case "${format}" in
-        appimage | deb | tar.gz) ;;
+        appimage | deb | pacman | tar.gz) ;;
         *) echo "Unknown format: ${format}" >&2; exit 2 ;;
     esac
 done
@@ -98,6 +98,7 @@ need() {
 }
 need cargo python3 tar sha256sum ldd
 if wants deb; then need ar md5sum; fi
+if wants pacman; then need bsdtar gzip zstd; fi
 if wants appimage; then need curl; fi
 if command -v magick >/dev/null 2>&1; then
     IMAGEMAGICK=(magick)
@@ -214,7 +215,7 @@ for size in "${ICON_SIZES[@]}"; do
         "${ICONS_DIR}/${size}x${size}/apps/${BIN_NAME}.png"
 done
 
-# Fills a prefix (usr/ in the .deb and the AppImage, cresoedit/ in the archive):
+# Fills a prefix (usr/ in the .deb, the pacman package and the AppImage, cresoedit/ in the archive):
 #   bin/cresoedit -> ../lib/cresoedit/cresoedit
 #   lib/cresoedit/   the binary, its data, and the marker that tells the updater the package kind
 #   share/           desktop entry, icons, AppStream metadata, license and notices
@@ -311,6 +312,55 @@ EOF
     write_checksum "${name}"
 }
 
+# A pacman package without makepkg, which only exists on Arch. Its marker says `system`: CresoEdit
+# then only tells about updates, because pacman owns the files.
+build_pacman() {
+    local version="${APP_VERSION}-1"
+    local name="${BIN_NAME}-${version}-${ARCH}.pkg.tar.zst"
+    local root="${STAGE_DIR}/pacman" build_date
+    build_date="${SOURCE_DATE_EPOCH:-$(date +%s)}"
+    echo "==> Packing ${name}..."
+    assemble_prefix "${root}/usr" "system" no
+    install -Dm644 "${ROOT_DIR}/LICENSE" "${root}/usr/share/licenses/${BIN_NAME}/LICENSE"
+    cat >"${root}/.PKGINFO" <<EOF
+pkgname = ${BIN_NAME}
+pkgbase = ${BIN_NAME}
+xdata = pkgtype=pkg
+pkgver = ${version}
+pkgdesc = GPU-rendered code editor with coding agents side by side
+url = https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}
+builddate = ${build_date}
+packager = CresoEdit <cresohq@users.noreply.github.com>
+size = $(du -sb --apparent-size "${root}/usr" | cut -f1)
+arch = ${ARCH}
+license = GPL-3.0-or-later
+depend = glibc>=${GLIBC_VERSION}
+depend = gcc-libs
+depend = alsa-lib
+depend = libxcb
+depend = libxkbcommon
+depend = libxkbcommon-x11
+depend = wayland
+depend = vulkan-icd-loader
+optdepend = ffmpeg: video playback
+optdepend = git: Git integration
+optdepend = github-cli: pull requests and issues
+optdepend = libnotify: desktop notifications
+optdepend = xdg-desktop-portal: file dialogs
+EOF
+    # One time for all files, so that `pacman -Qkk` finds the times .MTREE names.
+    find "${root}" -exec touch --no-dereference --date="@${build_date}" {} +
+    (cd "${root}" && find .PKGINFO usr -print0 | LC_ALL=C sort -z \
+        | LC_ALL=C bsdtar -cnf - --format=mtree --uid 0 --gid 0 \
+            --options='!all,use-set,type,uid,gid,mode,time,size,sha256,link' \
+            --null --files-from - | gzip -9n >.MTREE)
+    touch --date="@${build_date}" "${root}/.MTREE"
+    # pacman reads the metadata from the front of the archive.
+    tar -C "${root}" --sort=name --owner=root:0 --group=root:0 -cf - .PKGINFO .MTREE usr \
+        | zstd -q -19 -T0 -f -o "${OUT_DIR}/${name}"
+    write_checksum "${name}"
+}
+
 # Downloads a pinned file once and refuses one with another checksum.
 fetch_pinned() {
     local url="$1" sha256="$2" file="$3"
@@ -388,6 +438,7 @@ GLIBC_VERSION="$(getconf GNU_LIBC_VERSION | awk '{ print $2 }')"
 
 if wants tar.gz; then build_tarball; fi
 if wants deb; then build_deb; fi
+if wants pacman; then build_pacman; fi
 if wants appimage; then build_appimage; fi
 
 rm -rf "${STAGE_DIR}"
