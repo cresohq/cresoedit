@@ -137,26 +137,7 @@ pub(super) fn toast_model(phase: &UpdatePhase, facts: &ToastFacts<'_>) -> Option
             format!("Restart CresoEdit to use version {version}."),
             vec![later, ("Restart", UpdateAction::Restart)],
         ),
-        // Arch has no installer that opens package files, so only the command helps.
-        (UpdatePhase::InstallerReady, Offer::Pacman) => model(
-            "Update downloaded",
-            facts.command.map_or_else(
-                || String::from("Install the package with pacman -U."),
-                |command| format!("Install it in a terminal: {command}"),
-            ),
-            vec![later, ("Copy Command", UpdateAction::CopyInstallCommand)],
-        ),
-        (UpdatePhase::InstallerReady, _) => model(
-            "Update downloaded",
-            facts.command.map_or_else(
-                || String::from("Open the package with the system's installer."),
-                |command| format!("Open it with the system's installer, or run: {command}"),
-            ),
-            vec![
-                ("Copy Command", UpdateAction::CopyInstallCommand),
-                ("Open Installer", UpdateAction::OpenInstaller),
-            ],
-        ),
+        (UpdatePhase::InstallerReady, _) => downloaded_model(facts),
         (UpdatePhase::UpToDate, _) => model(
             "You are up to date",
             format!("CresoEdit {} is the latest version.", facts.current),
@@ -178,6 +159,35 @@ pub(super) fn toast_model(phase: &UpdatePhase, facts: &ToastFacts<'_>) -> Option
             vec![("OK", UpdateAction::Dismiss)],
         ),
     })
+}
+
+/// The toast for a downloaded package that the system has to install.
+fn downloaded_model(facts: &ToastFacts<'_>) -> ToastModel {
+    let copy = ("Copy Command", UpdateAction::CopyInstallCommand);
+    // Arch has no installer that opens package files, so only the command helps.
+    let (detail, actions) = if facts.offer == Offer::Pacman {
+        (
+            facts.command.map_or_else(
+                || String::from("Install the package with pacman -U."),
+                |command| format!("Install it in a terminal: {command}"),
+            ),
+            vec![("Later", UpdateAction::Dismiss), copy],
+        )
+    } else {
+        (
+            facts.command.map_or_else(
+                || String::from("Open the package with the system's installer."),
+                |command| format!("Open it with the system's installer, or run: {command}"),
+            ),
+            vec![copy, ("Open Installer", UpdateAction::OpenInstaller)],
+        )
+    };
+    ToastModel {
+        title: "Update downloaded",
+        detail,
+        busy: false,
+        actions,
+    }
 }
 
 /// App-update toast card (caller positions it in the corner stack).
