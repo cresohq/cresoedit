@@ -1,3 +1,4 @@
+use super::controls::button_group;
 use super::section::SettingsSection;
 use crate::workspace::CresoWorkspace;
 use creso_core::{DEFAULT_SIDEBAR_WIDTH, SidebarPosition};
@@ -33,10 +34,7 @@ impl CresoWorkspace {
         self.render_setting_row(
             label,
             "Choose which side of the editor shows the sidebar",
-            div()
-                .flex()
-                .flex_row()
-                .gap_1()
+            button_group()
                 .child(Self::render_pill_choice(
                     "settings-sidebar-left",
                     "Left",

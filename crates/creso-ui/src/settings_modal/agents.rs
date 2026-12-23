@@ -1,3 +1,4 @@
+use super::controls::button_group;
 use super::section::SettingsSection;
 use super::{agent_picker, chat_tips, handoff_files, message_times, routines};
 use crate::actions::shortcut_text;
@@ -374,23 +375,20 @@ impl CresoWorkspace {
             (false, "settings-chat-tabs-expanded", "Expanded"),
         ]
         .into_iter()
-        .fold(
-            div().flex().flex_row().gap_1(),
-            |row, (choice, id, label)| {
-                row.child(Self::render_pill_choice(
-                    id,
-                    label,
-                    compact == choice,
-                    cx,
-                    move |this, _, cx| {
-                        if this.config.agent_chat_tabs_compact != choice {
-                            this.toggle_agent_chat_tabs_compact(cx);
-                            cx.notify();
-                        }
-                    },
-                ))
-            },
-        );
+        .fold(button_group(), |row, (choice, id, label)| {
+            row.child(Self::render_pill_choice(
+                id,
+                label,
+                compact == choice,
+                cx,
+                move |this, _, cx| {
+                    if this.config.agent_chat_tabs_compact != choice {
+                        this.toggle_agent_chat_tabs_compact(cx);
+                        cx.notify();
+                    }
+                },
+            ))
+        });
         self.render_setting_row(
             label,
             "Compact keeps the Agent Dock's chat tabs on one row that scrolls sideways",
@@ -407,18 +405,15 @@ impl CresoWorkspace {
             (ClockFormat::TwentyFourHour, "settings-clock-24h", "24-hour"),
         ]
         .into_iter()
-        .fold(
-            div().flex().flex_row().gap_1(),
-            |row, (format, id, label)| {
-                row.child(Self::render_pill_choice(
-                    id,
-                    label,
-                    current == format,
-                    cx,
-                    move |this, _, cx| this.set_clock_format(format, cx),
-                ))
-            },
-        );
+        .fold(button_group(), |row, (format, id, label)| {
+            row.child(Self::render_pill_choice(
+                id,
+                label,
+                current == format,
+                cx,
+                move |this, _, cx| this.set_clock_format(format, cx),
+            ))
+        });
         self.render_setting_row(
             label,
             "Times of archived agent chats; System follows your OS time format",
@@ -578,7 +573,7 @@ impl CresoWorkspace {
             || String::from("Used for pull requests and Creso Pilot. Not checked yet."),
             GhStatus::describe,
         );
-        let mut controls = div().flex().flex_row().gap_1();
+        let mut controls = button_group();
         match status {
             Some(GhStatus::Missing) => {
                 controls = controls.child(

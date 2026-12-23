@@ -1,8 +1,9 @@
+use super::controls::button_group;
 use super::section::SettingsSection;
 use crate::workspace::CresoWorkspace;
 use creso_core::icon_pack::FolderIconStyle;
 use gpui_kit::component::ActiveTheme;
-use gpui_kit::{Context, Div, ParentElement, Styled, div};
+use gpui_kit::{Context, Div, ParentElement};
 
 impl CresoWorkspace {
     pub(super) fn render_settings_icons(&self, query: &str, cx: &Context<'_, Self>) -> Option<Div> {
@@ -35,7 +36,7 @@ impl CresoWorkspace {
     }
 
     fn render_folder_icons_row(&self, label: &'static str, cx: &Context<'_, Self>) -> Div {
-        let mut styles = div().flex().gap_1();
+        let mut styles = button_group();
         for (style, id, label) in [
             (FolderIconStyle::Uniform, "uniform-folders", "Uniform"),
             (

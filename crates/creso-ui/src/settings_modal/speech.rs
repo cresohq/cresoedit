@@ -1,4 +1,4 @@
-use super::controls::setting_field;
+use super::controls::{setting_field, setting_row_layout};
 use super::section::{SettingsSection, settings_page};
 use crate::speech_models::{SpeechModelState, SpeechModels};
 use crate::workspace::CresoWorkspace;
@@ -11,7 +11,7 @@ use gpui_kit::component::{
 };
 use gpui_kit::{
     AppContext as _, Context, Div, Entity, IntoElement, ParentElement, Styled, Subscription,
-    Window, div, px,
+    Window, div,
 };
 
 impl CresoWorkspace {
@@ -76,8 +76,10 @@ impl CresoWorkspace {
                 let model_id = spec.id;
                 div()
                     .flex()
+                    .flex_wrap()
                     .items_center()
                     .gap_2()
+                    .max_w_full()
                     .child(
                         Button::new(format!("settings-speech-use-{}", spec.id))
                             .small()
@@ -180,33 +182,23 @@ impl CresoWorkspace {
         let action = Self::model_action(spec, &status, is_active, cx);
 
         let theme = cx.theme();
+        let text = div()
+            .flex()
+            .flex_col()
+            .gap_0p5()
+            .child(div().text_xs().text_color(theme.foreground).child(title))
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(theme.muted_foreground)
+                    .child(blurb),
+            );
         let mut row = div().flex().flex_col().gap_2().child(
-            div()
-                .flex()
-                .flex_row()
-                .items_center()
-                .justify_between()
-                .gap_3()
+            setting_row_layout(text, action)
                 .px_2p5()
                 .py_1p5()
                 .rounded_md()
-                .bg(theme.sidebar)
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .flex_1()
-                        .min_w(px(0.0))
-                        .gap_0p5()
-                        .child(div().text_xs().text_color(theme.foreground).child(title))
-                        .child(
-                            div()
-                                .text_xs()
-                                .text_color(theme.muted_foreground)
-                                .child(blurb),
-                        ),
-                )
-                .child(div().flex_shrink_0().child(action)),
+                .bg(theme.sidebar),
         );
         if let SpeechModelState::Failed(message) | SpeechModelState::RemovalFailed(message) = status
         {

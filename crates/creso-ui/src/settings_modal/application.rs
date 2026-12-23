@@ -1,8 +1,9 @@
+use super::controls::button_group;
 use super::section::{SettingsSection, settings_page};
 use crate::workspace::CresoWorkspace;
 use creso_core::LogLevel;
 use gpui_kit::component::{ActiveTheme, Sizable, button::Button};
-use gpui_kit::{ClipboardItem, Context, Div, ParentElement, Styled, div};
+use gpui_kit::{ClipboardItem, Context, Div, ParentElement, Styled};
 
 impl CresoWorkspace {
     pub(super) fn render_settings_application(
@@ -72,11 +73,8 @@ impl CresoWorkspace {
             "\"cresoedit\" command",
             &["install", "uninstall", "usr local bin", "open from terminal"],
             |label| {
-                let actions = div()
-                    .flex()
-                    .flex_row()
+                let actions = button_group()
                     .items_center()
-                    .gap_1()
                     .child(Self::render_step_button(
                         "settings-install-shell-command",
                         "Install…",
@@ -122,11 +120,8 @@ impl CresoWorkspace {
             "Copy settings",
             &["shareable", "all", "don't share", "paste"],
             |label| {
-                let actions = div()
-                    .flex()
-                    .flex_row()
+                let actions = button_group()
                     .items_center()
-                    .gap_1()
                     .child(Self::render_step_button(
                         "settings-copy-shareable-config",
                         "Copy shareable",
@@ -182,20 +177,17 @@ impl CresoWorkspace {
             (LogLevel::Trace, "settings-log-level-trace", "Trace"),
         ]
         .into_iter()
-        .fold(
-            div().flex().flex_row().gap_1(),
-            |row, (level, id, label)| {
-                row.child(Self::render_pill_choice(
-                    id,
-                    label,
-                    current == level,
-                    cx,
-                    move |this, _, cx| {
-                        this.set_log_level(level, cx);
-                    },
-                ))
-            },
-        );
+        .fold(button_group(), |row, (level, id, label)| {
+            row.child(Self::render_pill_choice(
+                id,
+                label,
+                current == level,
+                cx,
+                move |this, _, cx| {
+                    this.set_log_level(level, cx);
+                },
+            ))
+        });
         self.render_setting_row(
             label,
             "Choose the detail recorded in logs. Changes apply on restart.",

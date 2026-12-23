@@ -1,3 +1,4 @@
+use super::controls::button_group;
 use super::section::SettingsSection;
 use crate::workspace::CresoWorkspace;
 use creso_core::APP_VERSION;
@@ -78,7 +79,7 @@ impl CresoWorkspace {
                 );
                 let pending = crate::updater::pending_action(cx);
 
-                let mut actions = div().flex().flex_row().items_center().gap_1();
+                let mut actions = button_group().items_center();
                 if !busy {
                     actions = actions.child(Self::render_step_button(
                         "settings-check-updates",

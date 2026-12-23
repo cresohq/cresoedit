@@ -225,6 +225,12 @@ pub(crate) fn setting_row_layout(
         .child(div().flex_shrink_0().max_w_full().child(control))
 }
 
+/// A group of buttons next to each other (such as [`CresoWorkspace::render_pill_choice`]
+/// choices) that wraps onto more lines instead of running past its row.
+pub(super) fn button_group() -> Div {
+    div().flex().flex_row().flex_wrap().gap_1().max_w_full()
+}
+
 /// A text field of a settings row: `width_rems` wide, or as wide as the row when that is less.
 pub(super) fn setting_field(width_rems: f32, input: impl IntoElement) -> Div {
     div().w(rems(width_rems)).max_w_full().child(input)
@@ -241,6 +247,24 @@ pub(super) fn setting_field_with_button(field: Div, button: impl IntoElement) ->
         .max_w_full()
         .child(field)
         .child(button)
+}
+
+/// The footer of Settings: `open` on the left and `done` on the right. When both do not fit on
+/// one line, `done` moves below `open` and stays on the right. Neither is wider than the footer:
+/// text that does not fit wraps.
+pub(super) fn settings_footer_layout(
+    open: impl IntoElement + Styled,
+    done: impl IntoElement + Styled,
+) -> Div {
+    div()
+        .flex()
+        .flex_row()
+        .flex_wrap()
+        .items_center()
+        .justify_between()
+        .gap_2()
+        .child(open.max_w_full())
+        .child(done.ml_auto().max_w_full())
 }
 
 #[cfg(test)]

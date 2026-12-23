@@ -5,6 +5,7 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{ActiveTheme, Sizable};
 use gpui_kit::{Context, Div, ParentElement, Styled, div};
 
+use super::controls::button_group;
 use super::section::{SettingsSection, settings_page};
 use crate::actions::{SHORTCUT_SPECS, format_shortcut_display, primary_key};
 use crate::tasks::{ProjectTasks, TasksLoad};
@@ -39,10 +40,7 @@ pub(super) fn render_settings_tasks(
         ws.render_setting_row(
             label,
             format!("{path} · Copy the path to reuse the file in another project"),
-            div()
-                .flex()
-                .flex_row()
-                .gap_1()
+            button_group()
                 .child(
                     Button::new("settings-tasks-open")
                         .small()

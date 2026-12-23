@@ -1,3 +1,4 @@
+use super::controls::button_group;
 use super::{SettingsModalState, settings_query_matches};
 use crate::actions::{
     KeyStyle, SHORTCUT_SPECS, ShortcutSpec, effective_keys, keystroke_to_binding_string,
@@ -316,10 +317,7 @@ impl CresoWorkspace {
         let style_row = self.render_setting_row(
             "Shortcut style",
             "Use the usual Linux shortcuts on Ctrl, or the macOS layout with the Super key in place of Cmd",
-            div()
-                .flex()
-                .flex_row()
-                .gap_1()
+            button_group()
                 .child(pill("settings-shortcut-style-linux", ShortcutStyle::Linux))
                 .child(pill("settings-shortcut-style-macos", ShortcutStyle::Macos)),
             cx,
@@ -356,10 +354,7 @@ impl CresoWorkspace {
             "Keymap preset",
             "Emacs adds C-f, C-b, C-n, C-p, M-f, M-b, C-a, C-e, C-v, M-v, M-<, M->, C-k, C-x C-s, \
              C-x o, and M-x. Your own key changes stay when you switch.",
-            div()
-                .flex()
-                .flex_row()
-                .gap_1()
+            button_group()
                 .child(pill("settings-keymap-preset-default", KeymapPreset::Default))
                 .child(pill("settings-keymap-preset-emacs", KeymapPreset::Emacs)),
             cx,
