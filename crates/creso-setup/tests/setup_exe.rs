@@ -210,6 +210,69 @@ fn an_update_waits_for_the_running_app_then_installs_restarts_and_reports() -> T
     Ok(())
 }
 
+/// Without `--quiet` setup asks both questions, Enter says yes on a new install, and CresoEdit
+/// starts from the sandbox. The package's app is `ping` (it exits at once without arguments), or
+/// no program at all.
+#[test]
+fn enter_turns_both_integrations_on_and_starts_the_app() -> TestResult {
+    let system = std::env::var_os("SystemRoot").ok_or("SystemRoot is not set")?;
+    let ping = fs::read(Path::new(&system).join(r"System32\PING.EXE"))?;
+    let temp = tempfile::tempdir()?;
+    let setup = setup_exe_with_app(temp.path(), &ping)?;
+    let answer = |setup: &Path, sandbox: &Path, text: &str| -> Result<_, Box<dyn Error>> {
+        let mut child = Command::new(setup)
+            .args(["install", "--sandbox"])
+            .arg(sandbox)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()?;
+        if let Some(mut stdin) = child.stdin.take() {
+            stdin.write_all(text.as_bytes())?;
+        }
+        let output = child.wait_with_output()?;
+        let text = [output.stdout, output.stderr].concat();
+        Ok((
+            output.status.success(),
+            String::from_utf8_lossy(&text).into_owned(),
+        ))
+    };
+    let choices = |sandbox: &Path| -> Result<(bool, bool), Box<dyn Error>> {
+        let dir = sandbox.join(r"LocalAppData\Programs\CresoEdit");
+        let record: serde_json::Value =
+            serde_json::from_slice(&fs::read(dir.join("install.json"))?)?;
+        Ok((record["explorer"] == true, record["path"] == true))
+    };
+
+    let sandbox = temp.path().join("yes");
+    let (ok, out) = answer(&setup, &sandbox, "\n\n")?;
+    assert!(ok && out.matches("[Y/n]").count() == 2, "{out}");
+    assert!(!out.contains("Could not start"), "{out}");
+    assert_eq!(choices(&sandbox)?, (true, true));
+
+    let sandbox = temp.path().join("no");
+    let (ok, out) = answer(&setup, &sandbox, "n\nno\n")?;
+    assert!(ok, "{out}");
+    assert_eq!(choices(&sandbox)?, (false, false));
+    let (ok, out) = answer(&setup, &sandbox, "\n\n")?;
+    assert!(ok && out.matches("[y/N]").count() == 2, "{out}");
+    assert_eq!(choices(&sandbox)?, (false, false));
+
+    // A start that fails is a warning: the install itself worked.
+    let broken = setup_exe_with_app(temp.path(), b"not a program")?;
+    let (ok, out) = answer(&broken, &temp.path().join("broken"), "\n\n")?;
+    assert!(ok && out.contains("Could not start"), "{out}");
+    let quiet = run(&broken, &["install", "--quiet"], &temp.path().join("quiet"))?;
+    assert_eq!(quiet, (true, String::new()), "--quiet starts nothing");
+    let launched = run(
+        &broken,
+        &["install", "--quiet", "--launch"],
+        &temp.path().join("launched"),
+    )?;
+    assert!(launched.0 && launched.1.contains("Could not start"));
+    Ok(())
+}
+
 #[test]
 fn a_setup_program_without_package_installs_nothing() -> TestResult {
     let temp = tempfile::tempdir()?;

@@ -5,6 +5,7 @@
 //! Everything it creates outside the install folder (the Start menu shortcut, the uninstall entry,
 //! and the opt-in Explorer menu and `PATH` entry) is recorded in the folder's [`Manifest`], and
 //! upgrade and uninstall only remove what that record names and still points at this install.
+//! Folders an interrupted run left next to the install folder go with the next run (`leftovers`).
 //! User data (`%APPDATA%\cresoedit`) is never touched.
 //!
 //! [`Locations::sandbox`] moves every location, including the registry ([`FileRegistry`]), into
@@ -14,6 +15,7 @@ mod error;
 mod files;
 mod install;
 mod integration;
+mod leftovers;
 mod locations;
 mod manifest;
 mod path_env;
