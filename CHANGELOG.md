@@ -14,6 +14,7 @@ announcement start with these bullets.
 
 ### Fixes
 
+- Dictation no longer adds lines nobody said, such as "Copyright WDR 2020", to the end of the text. Whisper learned them from subtitled TV programs.
 - On macOS, the level bars no longer freeze for seconds and then jump while you dictate. The cause also held back other work while anything on screen was animated, such as agent output; it now arrives without that delay.
 
 ## 4.1.0
