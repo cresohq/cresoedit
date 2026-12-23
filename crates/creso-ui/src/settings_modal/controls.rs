@@ -205,7 +205,10 @@ impl CresoWorkspace {
 ///
 /// The text keeps at least [`ROW_TEXT_MIN_REMS`]. A control that does not fit next to it moves
 /// below it and is at most as wide as the row, so that long text inside the control wraps.
-fn setting_row_layout(text: Div, control: impl IntoElement) -> Div {
+pub(crate) fn setting_row_layout(
+    text: impl IntoElement + Styled,
+    control: impl IntoElement,
+) -> Div {
     div()
         .flex()
         .flex_row()
@@ -220,6 +223,24 @@ fn setting_row_layout(text: Div, control: impl IntoElement) -> Div {
                 .min_w(px(0.0)),
         )
         .child(div().flex_shrink_0().max_w_full().child(control))
+}
+
+/// A text field of a settings row: `width_rems` wide, or as wide as the row when that is less.
+pub(super) fn setting_field(width_rems: f32, input: impl IntoElement) -> Div {
+    div().w(rems(width_rems)).max_w_full().child(input)
+}
+
+/// A [`setting_field`] with its button, which moves below the field when both do not fit.
+pub(super) fn setting_field_with_button(field: Div, button: impl IntoElement) -> Div {
+    div()
+        .flex()
+        .flex_row()
+        .flex_wrap()
+        .items_center()
+        .gap_1p5()
+        .max_w_full()
+        .child(field)
+        .child(button)
 }
 
 #[cfg(test)]

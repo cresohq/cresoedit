@@ -21,6 +21,7 @@ mod key_state;
 use self::key_state::{KeyState, KeyTone, REMOVE_DETAIL};
 use super::account_login::agent_settings_mut;
 use crate::modals::ActiveModal;
+use crate::settings_modal::setting_row_layout;
 use crate::workspace::CresoWorkspace;
 
 /// The provider whose API key the Claude Code card manages.
@@ -205,35 +206,35 @@ pub(super) fn render_api_key_block(
                  can switch in its account menu.",
             ))
             .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap_1p5()
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w(px(0.0))
-                            .child(Input::new(&form.input).small()),
-                    )
-                    .child(
-                        Button::new("claude-api-key-set")
-                            .small()
-                            .label(state.confirm_label())
-                            .disabled(busy)
-                            .on_click(cx.listener(|ws, _, window, cx| set_api_key(ws, window, cx))),
-                    )
-                    .children(state.can_remove().then(|| {
-                        Button::new("claude-api-key-remove")
-                            .small()
-                            .danger()
-                            .outline()
-                            .label("Remove key")
-                            .disabled(busy)
-                            .on_click(
-                                cx.listener(|ws, _, window, cx| remove_api_key(ws, window, cx)),
-                            )
-                    })),
+                setting_row_layout(
+                    div().child(Input::new(&form.input).small()),
+                    div()
+                        .flex()
+                        .flex_row()
+                        .flex_wrap()
+                        .gap_1p5()
+                        .child(
+                            Button::new("claude-api-key-set")
+                                .small()
+                                .label(state.confirm_label())
+                                .disabled(busy)
+                                .on_click(
+                                    cx.listener(|ws, _, window, cx| set_api_key(ws, window, cx)),
+                                ),
+                        )
+                        .children(state.can_remove().then(|| {
+                            Button::new("claude-api-key-remove")
+                                .small()
+                                .danger()
+                                .outline()
+                                .label("Remove key")
+                                .disabled(busy)
+                                .on_click(
+                                    cx.listener(|ws, _, window, cx| remove_api_key(ws, window, cx)),
+                                )
+                        })),
+                )
+                .gap_x_1p5(),
             )
             .children(
                 form.error
@@ -285,6 +286,10 @@ pub(super) fn use_api_key_switch(
     Some(
         Switch::new(("profile-api-key", (profile.provider as usize) * 100 + idx))
             .small()
+            // In a very narrow card the label is cut off instead of leaving the row.
+            .min_w(px(0.0))
+            .whitespace_nowrap()
+            .text_ellipsis()
             .checked(profile.use_api_key)
             .unchecked_color(track)
             .label("Use API key")

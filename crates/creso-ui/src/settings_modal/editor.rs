@@ -1,4 +1,5 @@
 use super::SettingsModalState;
+use super::controls::setting_field;
 use super::section::{SettingsSection, settings_page};
 use crate::actions::shortcut_text;
 use crate::workspace::CresoWorkspace;
@@ -169,9 +170,7 @@ impl CresoWorkspace {
                 self.render_setting_row(
                     label,
                     "Keep soft wrap enabled for these extensions even when off (comma-separated)",
-                    div()
-                        .w(rems(11.0))
-                        .child(Input::new(&settings.wrap_extensions_input)),
+                    setting_field(11.0, Input::new(&settings.wrap_extensions_input)),
                     cx,
                 )
             },
@@ -361,9 +360,7 @@ impl CresoWorkspace {
                 self.render_setting_row(
                     label,
                     "Limit inline color previews to these extensions (comma-separated; empty = all files)",
-                    div()
-                        .w(rems(11.0))
-                        .child(Input::new(&settings.color_picker_extensions_input)),
+                    setting_field(11.0, Input::new(&settings.color_picker_extensions_input)),
                     cx,
                 )
             },

@@ -11,6 +11,7 @@ use gpui_kit::{
 use crate::agent_panel::{CliTaskProgress, account_login, api_key};
 use crate::agent_registry::SharedCliState;
 use crate::settings_modal::section::{SettingsSection, settings_page};
+use crate::settings_modal::setting_row_layout;
 use crate::workspace::CresoWorkspace;
 
 mod account_hint;
@@ -99,64 +100,58 @@ impl CresoWorkspace {
             String::from("Expand a provider to manage accounts and view installation details.")
         };
 
-        div()
-            .flex()
-            .flex_row()
-            .items_center()
-            .justify_between()
-            .gap_2()
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .child(
-                        div()
-                            .text_xs()
-                            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                            .text_color(fg)
-                            .child("Agent CLIs"),
-                    )
-                    .child(div().text_xs().text_color(muted).child(subtitle)),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .gap_1p5()
-                    .child(
-                        div()
-                            .id("settings-agents-refresh-all")
-                            .px_2()
-                            .py_1()
-                            .rounded_sm()
-                            .bg(theme.secondary)
-                            .border_1()
-                            .border_color(theme.border)
-                            .text_xs()
-                            .text_color(fg)
-                            .cursor_pointer()
-                            .hover(move |s| s.bg(hover_bg))
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.refresh_cli_statuses_async(cx);
-                            }))
-                            .child(if detecting { "Checking…" } else { "Re-check" }),
-                    )
-                    .child(
-                        div()
-                            .id("settings-agents-update-all")
-                            .px_2()
-                            .py_1()
-                            .rounded_sm()
-                            .bg(theme.primary)
-                            .text_xs()
-                            .text_color(theme.primary_foreground)
-                            .cursor_pointer()
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.update_all_installed_clis(cx);
-                            }))
-                            .child(update_all_label),
-                    ),
-            )
+        setting_row_layout(
+            div()
+                .flex()
+                .flex_col()
+                .child(
+                    div()
+                        .text_xs()
+                        .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                        .text_color(fg)
+                        .child("Agent CLIs"),
+                )
+                .child(div().text_xs().text_color(muted).child(subtitle)),
+            div()
+                .flex()
+                .flex_row()
+                .flex_wrap()
+                .gap_1p5()
+                .child(
+                    div()
+                        .id("settings-agents-refresh-all")
+                        .px_2()
+                        .py_1()
+                        .rounded_sm()
+                        .bg(theme.secondary)
+                        .border_1()
+                        .border_color(theme.border)
+                        .text_xs()
+                        .text_color(fg)
+                        .cursor_pointer()
+                        .hover(move |s| s.bg(hover_bg))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.refresh_cli_statuses_async(cx);
+                        }))
+                        .child(if detecting { "Checking…" } else { "Re-check" }),
+                )
+                .child(
+                    div()
+                        .id("settings-agents-update-all")
+                        .px_2()
+                        .py_1()
+                        .rounded_sm()
+                        .bg(theme.primary)
+                        .text_xs()
+                        .text_color(theme.primary_foreground)
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.update_all_installed_clis(cx);
+                        }))
+                        .child(update_all_label),
+                ),
+        )
+        .gap_x_2()
     }
 
     fn render_provider_cli_actions(
@@ -198,6 +193,7 @@ impl CresoWorkspace {
             let update_btn = if needs_update {
                 div()
                     .id(("settings-cli-update", provider as usize))
+                    .min_w(px(0.0))
                     .px_2()
                     .py_1()
                     .rounded_sm()
@@ -212,6 +208,7 @@ impl CresoWorkspace {
             } else {
                 div()
                     .id(("settings-cli-update", provider as usize))
+                    .min_w(px(0.0))
                     .px_2()
                     .py_1()
                     .rounded_sm()
@@ -231,6 +228,7 @@ impl CresoWorkspace {
                 .children(enabled.then(|| {
                     div()
                         .id(("settings-cli-launch", provider as usize))
+                        .min_w(px(0.0))
                         .px_2()
                         .py_1()
                         .rounded_sm()
@@ -249,6 +247,7 @@ impl CresoWorkspace {
             row.child(
                 div()
                     .id(("settings-cli-install", provider as usize))
+                    .min_w(px(0.0))
                     .px_2p5()
                     .py_1()
                     .rounded_sm()
@@ -387,32 +386,23 @@ impl CresoWorkspace {
 
         if let Some(input_entity) = self.agent_state(cx).new_profile_inputs.get(&provider) {
             block = block.child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap_1p5()
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w(px(0.0))
-                            .child(Input::new(input_entity)),
-                    )
-                    .child(
-                        div()
-                            .id(("profile-add-btn", provider as usize))
-                            .px_2()
-                            .py_1()
-                            .rounded_sm()
-                            .bg(theme.primary)
-                            .text_xs()
-                            .text_color(theme.primary_foreground)
-                            .cursor_pointer()
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                this.add_agent_profile(provider, window, cx);
-                            }))
-                            .child("+ Add Account"),
-                    ),
+                setting_row_layout(
+                    div().child(Input::new(input_entity)),
+                    div()
+                        .id(("profile-add-btn", provider as usize))
+                        .px_2()
+                        .py_1()
+                        .rounded_sm()
+                        .bg(theme.primary)
+                        .text_xs()
+                        .text_color(theme.primary_foreground)
+                        .cursor_pointer()
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.add_agent_profile(provider, window, cx);
+                        }))
+                        .child("+ Add Account"),
+                )
+                .gap_x_1p5(),
             );
         }
 
@@ -440,46 +430,39 @@ impl CresoWorkspace {
             })
             .to_owned();
 
-        div()
-            .flex()
-            .flex_row()
-            .items_center()
-            .justify_between()
-            .px_2()
-            .py_1()
-            .rounded_sm()
-            .bg(if is_active {
-                theme.tab_active
-            } else {
-                theme.background
-            })
-            .border_1()
-            .border_color(if is_active {
-                theme.primary
-            } else {
-                theme.border
-            })
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .child(
-                        div()
-                            .text_xs()
-                            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                            .text_color(fg)
-                            .child(if is_active {
-                                format!("● {} (Active)", profile.label)
-                            } else {
-                                profile.label.clone()
-                            }),
-                    )
-                    .child(div().text_xs().text_color(muted).child(hint))
-                    .children(reset_credits::credits_lines(provider, profile, cx)),
-            )
-            .child(Self::render_isolated_profile_actions(
-                provider, idx, profile, is_active, installed, cx,
-            ))
+        setting_row_layout(
+            div()
+                .flex()
+                .flex_col()
+                .child(
+                    div()
+                        .text_xs()
+                        .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                        .text_color(fg)
+                        .child(if is_active {
+                            format!("● {} (Active)", profile.label)
+                        } else {
+                            profile.label.clone()
+                        }),
+                )
+                .child(div().text_xs().text_color(muted).child(hint))
+                .children(reset_credits::credits_lines(provider, profile, cx)),
+            Self::render_isolated_profile_actions(provider, idx, profile, is_active, installed, cx),
+        )
+        .px_2()
+        .py_1()
+        .rounded_sm()
+        .bg(if is_active {
+            theme.tab_active
+        } else {
+            theme.background
+        })
+        .border_1()
+        .border_color(if is_active {
+            theme.primary
+        } else {
+            theme.border
+        })
     }
 
     fn render_isolated_profile_actions(
@@ -501,6 +484,7 @@ impl CresoWorkspace {
         let mut row_actions = div()
             .flex()
             .flex_row()
+            .flex_wrap()
             .items_center()
             .gap_1()
             .children(super::api_key::use_api_key_switch(idx, profile, cx))
