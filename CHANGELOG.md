@@ -8,6 +8,16 @@ announcement start with these bullets.
 
 ## Unreleased
 
+## 4.2.0
+
+### Highlights
+
+- **More room on Linux and Windows:** the separate title bar row is gone, so the editor, sidebar, and agent dock start right at the top of the window.
+- **A cleaner message box in agent chats:** the usage limits moved into the box with a popup for every limit, and the thinking level and planned-message clock sit next to the approval menu.
+- **Dictation keeps your text:** what you type or attach while it records stays, and Whisper no longer adds lines nobody said.
+- **Windows setup in two presses of Enter**, with the Explorer menu and `PATH` entries on by default and CresoEdit opening afterwards.
+- Thanks to @docfallingapart for reporting!
+
 ### Changes
 
 - The message box in agent chats moved down to the bottom edge: the usage line below it is gone. The 5-hour limit now stands at the top left of the box, next to its refresh button; click it for all limits with their reset times, the context, tokens, and plan. Another limit takes its place when it is fuller and at least 70% used.
