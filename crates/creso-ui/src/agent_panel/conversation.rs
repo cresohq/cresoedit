@@ -8,6 +8,7 @@ mod changed_files;
 mod chip_preview_dialog;
 mod composer;
 mod delegation;
+mod dictation;
 mod dormant_options;
 mod example_prompts;
 mod formatting;

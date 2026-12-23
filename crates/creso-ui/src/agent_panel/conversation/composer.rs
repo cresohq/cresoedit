@@ -5,22 +5,19 @@ use crate::actions::{AGENT_COMPOSER_CONTEXT, SteerAgentPrompt};
 use crate::agent_panel::AgentSessionRef;
 use crate::agent_panel::file_picker::with_file_menu;
 use crate::agent_panel::{AgentPanelView, surface::AgentPanelEvent};
-use crate::speech_models::{DictationModel, SpeechModelState, SpeechModels};
 use crate::workspace::CresoWorkspace;
 use creso_agents::claude_mode::is_claude_mode_option;
 use creso_agents::{AgentRunState, ConfigOption, LocalSessionId};
-use creso_speech::SPEECH_MODELS;
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::{
     ActiveTheme, Disableable, Icon, Selectable, Sizable,
     button::{Button, ButtonVariants},
     input::{Enter, Escape, Input, MoveDown, MoveUp, Paste, Textarea, TextareaState},
     menu::{DropdownMenu, PopupMenuItem},
-    speech::{SpeechState, SpeechStatus},
 };
 use gpui_kit::{
     Context, Div, Entity, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, StyleRefinement, Styled, WeakEntity, div, px, rems,
+    StatefulInteractiveElement, Styled, WeakEntity, div, px, rems,
 };
 
 /// Options with more choices than this threshold open the searchable & scrollable overlay picker.
@@ -34,63 +31,34 @@ impl AgentPanelView {
     ) -> Div {
         let theme = cx.theme();
         let local_id = session.state.local_id;
-        let is_busy = session.state.run_state.is_busy();
-        let queues_behind_another_prompt = is_busy
-            && (session.state.run_state != AgentRunState::Connecting
-                || !session.state.prompt_queue.is_empty());
-
-        let controls_left = self.render_composer_left_controls(session, cx);
-
-        let planned_enabled = self.state.config.planned_messages_enabled;
-        let schedule_active = self.state.schedule_picker.is_some();
-        let mut controls_right = div()
-            .flex()
-            .flex_row()
-            .items_center()
-            .gap_1()
-            .child(self.render_dictation_controls(cx));
-        if planned_enabled {
-            controls_right = controls_right.child(self.render_schedule_clock_button(local_id));
-        }
-        controls_right = controls_right.child(
-            Button::new(("agent-send-queue-btn", local_id))
-                .xsmall()
-                .icon(Icon::new(LucideIcon::ArrowUp).xsmall())
-                .disabled(session.state.send_blocked())
-                .tooltip({
-                    if self.speech_ui.status.is_active() {
-                        String::from("Stop, transcribe, and send")
-                    } else if schedule_active {
-                        String::from("Schedule prompt (Enter)")
-                    } else if queues_behind_another_prompt {
-                        String::from("Queue prompt (Enter)")
-                    } else {
-                        String::from("Send prompt (Enter)")
-                    }
-                })
-                .on_click(self.workspace_listener(move |this, _, window, cx| {
-                    if !this.handle_skill_enter(false, window, cx) {
-                        this.send_agent_prompt(local_id, false, window, cx);
-                    }
-                })),
-        );
-
-        let waiting_usage_limit = session.state.usage_limit_continue.is_some();
-        if is_busy || waiting_usage_limit {
-            controls_right = controls_right.child(
-                Button::new(("agent-stop-turn-btn", local_id))
-                    .xsmall()
-                    .icon(Icon::new(LucideIcon::Square).xsmall())
-                    .tooltip(if is_busy {
-                        "Stop turn"
-                    } else {
-                        "Cancel automatic continue"
-                    })
-                    .on_click(self.workspace_listener(move |this, _, _, cx| {
-                        this.cancel_agent_turn(local_id, cx);
-                    })),
-            );
-        }
+        let controls = if self.speech_ui.status.is_active() {
+            self.render_recording_bar(cx)
+                .child(self.render_send_button(session))
+                .children(self.render_stop_turn_button(session))
+        } else {
+            let mut controls_right = div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap_1()
+                .child(self.render_dictation_controls(cx));
+            if self.state.config.planned_messages_enabled {
+                controls_right = controls_right.child(self.render_schedule_clock_button(local_id));
+            }
+            div()
+                .flex()
+                .flex_row()
+                .flex_wrap()
+                .items_center()
+                .justify_between()
+                .gap_1()
+                .child(self.render_composer_left_controls(session, cx))
+                .child(
+                    controls_right
+                        .child(self.render_send_button(session))
+                        .children(self.render_stop_turn_button(session)),
+                )
+        };
 
         let has_inline_tokens = !self.state.prompt_input.read(cx).tokens().is_empty();
         div()
@@ -112,17 +80,52 @@ impl AgentPanelView {
                     .child(message.clone())
             }))
             .children(self.render_composer_schedule_editor(cx))
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .flex_wrap()
-                    .items_center()
-                    .justify_between()
-                    .gap_1()
-                    .child(controls_left)
-                    .child(controls_right),
-            )
+            .child(controls)
+    }
+
+    fn render_send_button(&self, session: AgentSessionRef<'_>) -> Button {
+        let local_id = session.state.local_id;
+        let queues_behind_another_prompt = session.state.run_state.is_busy()
+            && (session.state.run_state != AgentRunState::Connecting
+                || !session.state.prompt_queue.is_empty());
+        let tooltip = if self.speech_ui.status.is_active() {
+            "Stop, transcribe, and send"
+        } else if self.state.schedule_picker.is_some() {
+            "Schedule prompt (Enter)"
+        } else if queues_behind_another_prompt {
+            "Queue prompt (Enter)"
+        } else {
+            "Send prompt (Enter)"
+        };
+        Button::new(("agent-send-queue-btn", local_id))
+            .xsmall()
+            .icon(Icon::new(LucideIcon::ArrowUp).xsmall())
+            .disabled(session.state.send_blocked())
+            .tooltip(tooltip)
+            .on_click(self.workspace_listener(move |this, _, window, cx| {
+                if !this.handle_skill_enter(false, window, cx) {
+                    this.send_agent_prompt(local_id, false, window, cx);
+                }
+            }))
+    }
+
+    /// Stops the running turn, or the automatic continue that waits for a usage limit.
+    fn render_stop_turn_button(&self, session: AgentSessionRef<'_>) -> Option<Button> {
+        let local_id = session.state.local_id;
+        let is_busy = session.state.run_state.is_busy();
+        (is_busy || session.state.usage_limit_continue.is_some()).then(|| {
+            Button::new(("agent-stop-turn-btn", local_id))
+                .xsmall()
+                .icon(Icon::new(LucideIcon::Square).xsmall())
+                .tooltip(if is_busy {
+                    "Stop turn"
+                } else {
+                    "Cancel automatic continue"
+                })
+                .on_click(self.workspace_listener(move |this, _, _, cx| {
+                    this.cancel_agent_turn(local_id, cx);
+                }))
+        })
     }
 
     fn render_composer_left_controls(
@@ -311,122 +314,6 @@ impl AgentPanelView {
         Textarea::new(state)
             .text_size(font_size)
             .line_height(font_size * 1.4)
-    }
-
-    fn render_dictation_controls(&self, cx: &Context<'_, Self>) -> Div {
-        let model = cx
-            .global::<SpeechModels>()
-            .dictation_model(&self.state.config.speech_model);
-        // Use the mirrored snapshot — never `speech_state.read` here, or level
-        // ticks / waveform animation frames dirty the whole panel and flicker hover.
-        let status = self.speech_ui.status;
-        let capturing = status.is_capturing();
-        let (icon, label) = if status == SpeechStatus::Stopping {
-            (LucideIcon::RefreshCw, "Transcribing…")
-        } else if status == SpeechStatus::Connecting {
-            // Whisper reports `Recording` once the microphone delivers audio.
-            (LucideIcon::Square, "Starting microphone…")
-        } else if capturing {
-            (LucideIcon::Square, "Stop and transcribe")
-        } else {
-            let label = match model {
-                DictationModel::Missing => "Download a Whisper model in Settings",
-                DictationModel::Downloading => "Downloading the Whisper model…",
-                DictationModel::Ready(_) | DictationModel::Checking => "Start dictation",
-            };
-            (LucideIcon::Mic, label)
-        };
-        let mut controls = div().flex().items_center().gap_1().child(
-            Button::new("agent-dictation-record")
-                .xsmall()
-                .ghost()
-                .icon(Icon::new(icon).xsmall())
-                .tooltip(label)
-                .accessibility_label(label)
-                .loading(status == SpeechStatus::Stopping)
-                .on_click({
-                    let workspace = self.workspace.clone();
-                    move |_, window, cx| {
-                        let _ = workspace.update(cx, |this, cx| {
-                            this.toggle_dictation(window, cx);
-                        });
-                    }
-                }),
-        );
-        if capturing {
-            // Must be `.cached` with a definite size: the agent panel itself is
-            // cached, and GPUI only splices nested dirty views without rebuilding
-            // the panel when those nested views are cached too. Without this,
-            // waveform animation frames rebuild the whole fullscreen composer
-            // and hover/tooltips flicker.
-            controls = controls.child(
-                self.dictation_waveform.clone().cached(
-                    StyleRefinement::default()
-                        .w(px(120.))
-                        .h(px(12.))
-                        .flex_shrink_0(),
-                ),
-            );
-        }
-        if status.is_active() {
-            let speech = self.state.speech_state.clone();
-            controls = controls.child(
-                Button::new("agent-dictation-cancel")
-                    .xsmall()
-                    .ghost()
-                    .icon(Icon::new(LucideIcon::X).xsmall())
-                    .tooltip("Discard dictation")
-                    .accessibility_label("Discard dictation")
-                    .on_click(move |_, _, cx| speech.update(cx, SpeechState::cancel)),
-            );
-        } else {
-            let model = match model {
-                DictationModel::Ready(id) => id,
-                _ => &self.state.config.speech_model,
-            };
-            controls = controls.child(self.render_dictation_model_menu(model));
-        }
-        controls
-    }
-
-    fn render_dictation_model_menu(&self, active_model: &str) -> impl IntoElement {
-        let workspace = self.workspace.clone();
-        let active_model = active_model.to_owned();
-        let model_label = SPEECH_MODELS
-            .iter()
-            .find(|spec| spec.id == active_model)
-            .map_or("Model", |spec| spec.label);
-        Button::new("agent-dictation-model")
-            .xsmall()
-            .ghost()
-            .label(model_label)
-            .tooltip("Choose Whisper model")
-            .dropdown_menu(move |mut menu, _, cx| {
-                for spec in SPEECH_MODELS {
-                    let workspace = workspace.clone();
-                    let checked = spec.id == active_model;
-                    let label = match cx.global::<SpeechModels>().status(spec.id) {
-                        SpeechModelState::Installed => {
-                            format!("{} · {}", spec.label, spec.size_label())
-                        }
-                        SpeechModelState::Checking => spec.label.to_owned(),
-                        _ => format!("{} · Download in Settings", spec.label),
-                    };
-                    menu = menu.item(PopupMenuItem::new(label).checked(checked).on_click(
-                        move |_, window, cx| {
-                            let _ = workspace.update(cx, |this, cx| {
-                                this.choose_local_speech_model(spec.id, window, cx);
-                            });
-                        },
-                    ));
-                }
-                menu
-            })
-            .on_open_change(|open, _, cx| {
-                if *open {
-                    drop(SpeechModels::ensure_probed(cx));
-                }
-            })
     }
 
     fn render_context_chips_row(

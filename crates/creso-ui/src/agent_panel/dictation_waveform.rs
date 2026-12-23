@@ -6,37 +6,69 @@
 //! splice only this subtree. Without caching, nested dirty views force the
 //! panel to rebuild and composer hover/tooltips flicker.
 
-use gpui_kit::component::Sizable;
+use std::time::Instant;
+
+use creso_media::format_timestamp;
 use gpui_kit::component::speech::{SpeechState, SpeechStatus, SpeechWaveform};
+use gpui_kit::component::{ActiveTheme, Sizable};
 use gpui_kit::{Context, Entity, IntoElement, ParentElement, Render, Styled, Window, div};
 
-/// Renders the liquid waveform for the shared [`SpeechState`].
+/// Renders the scrolling level bars and the recorded time for the shared [`SpeechState`].
 pub(super) struct DictationWaveformView {
     speech: Entity<SpeechState>,
+    /// When the microphone started delivering audio.
+    recording_since: Option<Instant>,
 }
 
 impl DictationWaveformView {
     pub(super) const fn new(speech: Entity<SpeechState>) -> Self {
-        Self { speech }
+        Self {
+            speech,
+            recording_since: None,
+        }
     }
 
     pub(super) fn set_speech(&mut self, speech: Entity<SpeechState>, cx: &mut Context<'_, Self>) {
         self.speech = speech;
+        self.recording_since = None;
+        cx.notify();
+    }
+
+    /// Starts the clock with the recording and resets it afterwards.
+    pub(super) fn set_status(&mut self, status: SpeechStatus, cx: &mut Context<'_, Self>) {
+        self.recording_since = (status == SpeechStatus::Recording).then(Instant::now);
         cx.notify();
     }
 }
 
 impl Render for DictationWaveformView {
-    fn render(&mut self, _window: &mut Window, _cx: &mut Context<'_, Self>) -> impl IntoElement {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         render_span!("DictationWaveformView");
+        let elapsed = self.recording_since.map_or_default(|since| since.elapsed());
         // Layout size comes from the parent's `.cached(...)` style; fill it.
         // SpeechWaveform reads `speech` under this view's identity.
-        div().size_full().child(
-            SpeechWaveform::new(&self.speech)
-                .liquid()
-                .xsmall()
-                .size_full(),
-        )
+        div()
+            .size_full()
+            .flex()
+            .items_center()
+            .gap_2()
+            .px_1()
+            .child(
+                // `small` keeps the bars thin and close together; the height is the row's.
+                SpeechWaveform::new(&self.speech)
+                    .small()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full(),
+            )
+            .child(
+                div()
+                    .flex_shrink_0()
+                    .text_xs()
+                    .font_family(cx.theme().mono_font_family.clone())
+                    .text_color(cx.theme().muted_foreground)
+                    .child(format_timestamp(elapsed)),
+            )
     }
 }
 

@@ -193,6 +193,9 @@ impl AgentPanelView {
             let (next, changed) = speech_ui_after_notify(panel.speech_ui, speech.read(cx));
             if changed {
                 panel.speech_ui = next;
+                panel
+                    .dictation_waveform
+                    .update(cx, |waveform, cx| waveform.set_status(next.status, cx));
                 cx.notify();
             }
         })

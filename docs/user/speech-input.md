@@ -1,8 +1,10 @@
 # Speech input
 
-Dictate a prompt into an agent chat instead of typing it. Click the microphone in the chat's message box, speak, and click again to stop; the text lands in the message box for you to edit and send. A Whisper model on your computer does the transcription, so dictation works offline, on every platform.
+Dictate a prompt into an agent chat instead of typing it. Click the microphone in the chat's message box, speak, and click the check mark to stop; the text lands in the message box for you to edit and send. A Whisper model on your computer does the transcription, so dictation works offline, on every platform.
 
-The button says **Starting microphone…** until the microphone delivers sound; start speaking once the waveform moves. After you click stop, it keeps listening for a moment so your last word is not cut off.
+While you dictate, the bottom row of the message box turns into a recording bar: **✕** discards the dictation, the bars show how loud you are, the clock shows how long you have been recording, the check mark stops and transcribes, and the send button stops, transcribes, and sends. The model and approval menus are back when the text is there.
+
+The bar says **Starting microphone…** until the microphone delivers sound; start speaking once the bars move. After you click the check mark, it keeps listening for a moment so your last word is not cut off.
 
 ## Whisper models
 

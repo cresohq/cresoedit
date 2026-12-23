@@ -16,6 +16,7 @@ announcement start with these bullets.
 
 ### Changes
 
+- Dictation has a clearer recording bar: while you speak, the bottom row of the message box shows level bars across its whole width, the recorded time, and buttons to discard, finish, or send right away. Before, a tiny wave was squeezed in next to the microphone.
 - When Git refuses a repository because another user owns the folder or it is on a network share, the Git panel says so and shows the command that allows it, with a button to copy it. Before, it said "No Git repository in this project folder."
 - A video tab that cannot find FFmpeg offers **Install FFmpeg**: one click installs it with Homebrew (macOS, Linux) or WinGet (Windows), and the video loads by itself afterwards. Without either, the tab shows the command for your system, a download link, and **Retry**.
 - Updated the UI toolkit to GPUI Kit 1.1 and GPUI Fast 0.1.24: IME input is committed when a field loses focus, Enter in a dialog goes to the focused control first, notifications and popups stay above dialogs, scrolling long lists and chats takes less CPU, and Wayland touchpads without wheel notches scroll smoothly.
