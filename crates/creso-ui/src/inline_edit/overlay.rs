@@ -81,7 +81,7 @@ pub(crate) fn render_overlay(
             Phase::Proposal(proposal) => Some(proposal.added.clone()),
             Phase::Prompt | Phase::Working { .. } => None,
         },
-        font_family: ws.config.editor_font_family.clone().into(),
+        font_family: theme.mono_font_family.clone(),
         font_size: px(ws.config.font_size * ws.config.ui_scale),
         text_color: theme.foreground,
         added_background: theme.success.opacity(0.18),
