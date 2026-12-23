@@ -23,6 +23,7 @@ announcement start with these bullets.
 
 ### Fixes
 
+- Linux: a `.tar.gz` install starts from the launcher even when `~/.local/bin` is not in the `PATH` of the desktop session. Start CresoEdit once from a terminal; it then writes its full path into its menu entry. Thanks @docfallingapart for reporting (#660).
 - Remote Companion: **+** in the message box now offers **Take photo** on phones and tablets. Before, Android only let you choose existing images.
 - Image and SVG previews zoom where the pointer is instead of always in the middle, and drag to move an enlarged image. The mouse wheel now zooms in when you scroll up; it was the wrong way round.
 - Files with a few very long lines, such as HTML pages with embedded images, keep their syntax colors. Before, one line over 16 KB turned them off for the whole file; now only the very long lines stay uncolored. Minified bundles and files over 2 MB still open as plain text.

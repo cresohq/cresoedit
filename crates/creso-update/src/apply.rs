@@ -89,6 +89,7 @@ pub fn apply_update(
                 .and_then(|()| replace_payload(&archive, &staging, payload));
             let _ = fs::remove_dir_all(&staging);
             result?;
+            crate::menu_entry::repair_menu_entry(installation);
             info!(version = %update.version, "Replaced the installed files");
             Ok(Installed::Replaced {
                 restart: payload.join(BINARY_NAME),

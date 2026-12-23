@@ -11,6 +11,7 @@ mod apply;
 mod checksum;
 mod download;
 mod install;
+mod menu_entry;
 mod rehearsal;
 mod release;
 mod schedule;
@@ -22,6 +23,7 @@ use std::path::PathBuf;
 
 pub use apply::{Installed, apply_update};
 pub use install::{Arch, Installation, PackageKind};
+pub use menu_entry::repair_menu_entry;
 pub use release::{
     Asset, AvailableUpdate, Package, Release, available_update, fetch_latest_release,
 };

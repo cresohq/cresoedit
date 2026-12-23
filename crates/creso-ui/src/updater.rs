@@ -167,6 +167,15 @@ pub(crate) fn register(cx: &mut App) {
         report_setup_outcome(cx);
         cx.on_app_quit(start_setup_on_quit).detach();
     }
+    if cfg!(target_os = "linux") {
+        cx.background_executor()
+            .spawn(async {
+                if let Some(installation) = linux::installation() {
+                    creso_update::repair_menu_entry(&installation);
+                }
+            })
+            .detach();
+    }
     cx.on_action(|_: &CheckForUpdates, cx| start_check(cx, CheckKind::Manual));
     if cfg!(target_os = "macos") {
         schedule_automatic_check(cx);
