@@ -13,7 +13,7 @@ announcement start with these bullets.
 - Sound files (`.mp3`, `.wav`, `.flac`, `.ogg`, `.oga`, `.opus`, `.m4a`, `.aac`, `.aif`, `.aiff`, `.wma`) now open in their own tab and play there, with the same controls and keys as videos. Before, they could not be opened. The sound keeps playing while you work in another tab; pause it or close its tab to stop it. Like videos, this needs FFmpeg.
 ### Features
 
-- Releases include a pacman package (`.pkg.tar.zst`) for Arch-based systems on x86_64 and aarch64. Install and update it with `sudo pacman -U`; CresoEdit tells you about new versions and leaves the files to pacman. Thanks @docfallingapart for reporting (#657).
+- Releases include a pacman package (`.pkg.tar.zst`) for Arch-based systems on x86_64 and aarch64. Install it with `sudo pacman -U`. For updates, CresoEdit downloads the new package and gives you the command that installs it. Thanks @docfallingapart for reporting (#657).
 
 ### Changes
 

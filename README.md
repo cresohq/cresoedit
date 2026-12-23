@@ -281,7 +281,7 @@ CresoEdit runs natively on Linux under Wayland and X11, on x86_64 and aarch64. E
 | --- | --- |
 | [`CresoEdit-4.2.0-x86_64.AppImage`](https://github.com/cresohq/cresoedit/releases/download/v4.2.0/CresoEdit-4.2.0-x86_64.AppImage) | `chmod +x CresoEdit-*.AppImage`, then run it |
 | [`cresoedit_4.2.0_amd64.deb`](https://github.com/cresohq/cresoedit/releases/download/v4.2.0/cresoedit_4.2.0_amd64.deb) | `sudo apt install ./cresoedit_*.deb` (Debian, Ubuntu, and relatives) |
-| `cresoedit-…-x86_64.pkg.tar.zst` from the [release page](https://github.com/cresohq/cresoedit/releases/latest) (in releases after 4.2.0) | `sudo pacman -U ./cresoedit-*.pkg.tar.zst` (Arch, Omarchy, and relatives) |
+| `cresoedit-…-x86_64.pkg.tar.zst` from the [release page](https://github.com/cresohq/cresoedit/releases/latest) (in releases after 4.2.0) | `sudo pacman -U ./<downloaded file>` (Arch, Omarchy, and relatives) |
 | [`cresoedit-4.2.0-linux-x86_64.tar.gz`](https://github.com/cresohq/cresoedit/releases/download/v4.2.0/cresoedit-4.2.0-linux-x86_64.tar.gz) | `tar -xzf cresoedit-*.tar.gz -C ~/.local --strip-components=1` puts `cresoedit` into `~/.local/bin` and adds it to the application menu |
 
 On aarch64, download [`CresoEdit-4.2.0-aarch64.AppImage`](https://github.com/cresohq/cresoedit/releases/download/v4.2.0/CresoEdit-4.2.0-aarch64.AppImage), [`cresoedit_4.2.0_arm64.deb`](https://github.com/cresohq/cresoedit/releases/download/v4.2.0/cresoedit_4.2.0_arm64.deb), or [`cresoedit-4.2.0-linux-aarch64.tar.gz`](https://github.com/cresohq/cresoedit/releases/download/v4.2.0/cresoedit-4.2.0-linux-aarch64.tar.gz). The aarch64 pacman package and the checksums are on the [release page](https://github.com/cresohq/cresoedit/releases/latest).
@@ -300,7 +300,7 @@ With the macOS style, the Super key acts as Cmd. Mac keyboards that switch betwe
 
 Desktops bind many Super shortcuts themselves (KDE Plasma: `Super+I` System Settings, `Super+P` displays, `Super+E` Dolphin, `Super+L` lock, `Super+V` clipboard, …), and those win over CresoEdit's. Move them in the desktop's shortcut settings, or turn on **Capture desktop shortcuts** under **Settings → Keyboard Shortcuts** (shown with the macOS style, off by default): on Wayland, while a CresoEdit window is focused, the desktop sends it every key combination, `Super+Tab` included. Click another window to get the desktop shortcuts back (GNOME also restores them with `Super+Esc`). The setting needs Wayland and a compositor that supports it; under X11 it is disabled.
 
-CresoEdit looks for a new release once a day (turn it off under **Settings → Application → Updates**); check manually with **Check for Updates…** in the window menu. An AppImage or `.tar.gz` install downloads the update, verifies its checksum, replaces itself, and offers a restart. A `.deb` install downloads the new package for the system's installer. For a pacman install, CresoEdit tells you about a new release; download its package and install it with `pacman -U` again.
+CresoEdit looks for a new release once a day (turn it off under **Settings → Application → Updates**); check manually with **Check for Updates…** in the window menu. An AppImage or `.tar.gz` install downloads the update, verifies its checksum, replaces itself, and offers a restart. A `.deb` install downloads the new package for the system's installer. A pacman install downloads the new package and shows the `pacman -U` command that installs it.
 
 ### Windows
 

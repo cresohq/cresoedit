@@ -30,6 +30,16 @@ fn package_names_match_the_release_script() -> Result<(), Box<dyn Error>> {
         ),
         (PackageKind::Deb, Arch::X86_64, "cresoedit_2.3.0_amd64.deb"),
         (PackageKind::Deb, Arch::Aarch64, "cresoedit_2.3.0_arm64.deb"),
+        (
+            PackageKind::Pacman,
+            Arch::X86_64,
+            "cresoedit-2.3.0-1-x86_64.pkg.tar.zst",
+        ),
+        (
+            PackageKind::Pacman,
+            Arch::Aarch64,
+            "cresoedit-2.3.0-1-aarch64.pkg.tar.zst",
+        ),
     ] {
         assert_eq!(kind.asset_name(&version, arch).as_deref(), Some(name));
     }
@@ -62,6 +72,11 @@ fn the_marker_next_to_the_binary_names_the_package() -> Result<(), Box<dyn Error
             Some((PackageKind::Tarball, payload.clone())),
         ),
         ("deb", None, Some((PackageKind::Deb, payload.clone()))),
+        (
+            "pacman\n",
+            None,
+            Some((PackageKind::Pacman, payload.clone())),
+        ),
         (
             "system\n",
             Some(image),
@@ -167,6 +182,7 @@ fn only_the_windows_setup_needs_a_signature_and_exists_for_x86_64_only() {
         PackageKind::AppImage,
         PackageKind::Tarball,
         PackageKind::Deb,
+        PackageKind::Pacman,
         PackageKind::System,
     ] {
         assert!(!kind.is_signed());

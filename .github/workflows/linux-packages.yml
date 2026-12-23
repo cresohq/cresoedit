@@ -108,7 +108,7 @@ jobs:
           if grep -q 'build_pacman' ../../scripts/package-linux.sh; then
             package="$(echo ./cresoedit-*-${{ matrix.arch }}.pkg.tar.zst)"
             bsdtar -xOf "$package" .PKGINFO | grep -qx "arch = ${{ matrix.arch }}"
-            test "$(bsdtar -xOf "$package" usr/lib/cresoedit/package-kind)" = "system"
+            test "$(bsdtar -xOf "$package" usr/lib/cresoedit/package-kind)" = "pacman"
             # Arch has no official container image for aarch64.
             if [ "${{ matrix.arch }}" = "x86_64" ]; then
               docker run --rm -v "$PWD:/pkg:ro" -w /pkg archlinux:latest bash -euo pipefail -c '

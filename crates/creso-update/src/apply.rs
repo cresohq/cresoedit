@@ -32,7 +32,7 @@ pub enum Installed {
     },
     /// The package was downloaded and verified. The system's installer has to install it.
     Downloaded {
-        /// The downloaded `.deb` file.
+        /// The downloaded `.deb` or pacman package.
         package: PathBuf,
     },
     /// Windows: the setup program was downloaded and its checksum and signature verified. It
@@ -48,7 +48,7 @@ pub enum Installed {
 /// - `AppImage`: the file is replaced.
 /// - `.tar.gz`: the folder with the binary (`lib/cresoedit`) is replaced, and the desktop entry
 ///   and icons beside it are refreshed. Other files in the same prefix are not touched.
-/// - `.deb`: the package is saved to `downloads` for the system's installer.
+/// - `.deb` and pacman package: it is saved to `downloads` for the system's installer.
 /// - A distribution package: nothing is done; its package manager updates it.
 /// - The Windows setup program: it is saved to `downloads` once its checksum and its signature
 ///   by the pinned release key match. Nothing is installed yet.
@@ -96,7 +96,7 @@ pub fn apply_update(
         }
         // Its files belong to the package manager; the release has no package for it anyway.
         PackageKind::System => Err(UpdateError::NoPackage),
-        PackageKind::Deb => {
+        PackageKind::Deb | PackageKind::Pacman => {
             fs::create_dir_all(downloads)?;
             let file = downloads.join(&package.asset.name);
             fetch_verified(package, &file)?;

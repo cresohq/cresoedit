@@ -20,7 +20,7 @@ pub(crate) enum UpdateAction {
     Restart,
     /// Open the downloaded `.deb` with the system's installer.
     OpenInstaller,
-    /// Copy the command that installs the downloaded `.deb`.
+    /// Copy the command that installs the downloaded package.
     CopyInstallCommand,
     /// Open the release page in the browser.
     OpenReleasePage,
@@ -45,7 +45,7 @@ pub(super) struct ToastFacts<'a> {
     pub(super) version: Option<&'a str>,
     /// Version that is running.
     pub(super) current: &'a str,
-    /// Command that installs the downloaded `.deb`.
+    /// Command that installs the downloaded package.
     pub(super) command: Option<&'a str>,
 }
 
@@ -98,6 +98,11 @@ pub(super) fn toast_model(phase: &UpdatePhase, facts: &ToastFacts<'_>) -> Option
             format!("CresoEdit {version} is available as a .deb package."),
             vec![later, ("Download", UpdateAction::Install)],
         ),
+        (UpdatePhase::Available, Offer::Pacman) => model(
+            "Update available",
+            format!("CresoEdit {version} is available as a pacman package."),
+            vec![later, ("Download", UpdateAction::Install)],
+        ),
         (UpdatePhase::Available, Offer::PackageManager) => model(
             "Update available",
             format!("CresoEdit {version} is available. Update it with your package manager."),
@@ -131,6 +136,15 @@ pub(super) fn toast_model(phase: &UpdatePhase, facts: &ToastFacts<'_>) -> Option
             "Update installed",
             format!("Restart CresoEdit to use version {version}."),
             vec![later, ("Restart", UpdateAction::Restart)],
+        ),
+        // Arch has no installer that opens package files, so only the command helps.
+        (UpdatePhase::InstallerReady, Offer::Pacman) => model(
+            "Update downloaded",
+            facts.command.map_or_else(
+                || String::from("Install the package with pacman -U."),
+                |command| format!("Install it in a terminal: {command}"),
+            ),
+            vec![later, ("Copy Command", UpdateAction::CopyInstallCommand)],
         ),
         (UpdatePhase::InstallerReady, _) => model(
             "Update downloaded",

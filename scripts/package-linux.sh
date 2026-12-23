@@ -312,15 +312,15 @@ EOF
     write_checksum "${name}"
 }
 
-# A pacman package without makepkg, which only exists on Arch. Its marker says `system`: CresoEdit
-# then only tells about updates, because pacman owns the files.
+# A pacman package without makepkg, which only exists on Arch. pacman owns the
+# files: CresoEdit downloads an update and shows the command that installs it.
 build_pacman() {
     local version="${APP_VERSION}-1"
     local name="${BIN_NAME}-${version}-${ARCH}.pkg.tar.zst"
     local root="${STAGE_DIR}/pacman" build_date
     build_date="${SOURCE_DATE_EPOCH:-$(date +%s)}"
     echo "==> Packing ${name}..."
-    assemble_prefix "${root}/usr" "system" no
+    assemble_prefix "${root}/usr" "pacman" no
     install -Dm644 "${ROOT_DIR}/LICENSE" "${root}/usr/share/licenses/${BIN_NAME}/LICENSE"
     cat >"${root}/.PKGINFO" <<EOF
 pkgname = ${BIN_NAME}
