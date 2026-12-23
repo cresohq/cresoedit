@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use notify::event::{CreateKind, DataChange, EventAttributes, Flag, ModifyKind, RenameMode};
 use notify::{Event, EventKind};
 
-use super::{ExplorerChanges, ProjectWatcher, WatchRoots, is_relevant_tree_event};
+use super::{ChangedPaths, ExplorerChanges, ProjectWatcher, WatchRoots, is_relevant_tree_event};
 
 fn roots() -> WatchRoots {
     WatchRoots {
@@ -222,6 +222,29 @@ fn changed_paths_tracks_concrete_files_and_filters_ignored_paths() {
     assert!(changes.affects_path(Path::new("/repo/src/main.rs")));
     assert!(!changes.affects_path(Path::new("/repo/src/other.rs")));
     assert_eq!(changes.paths().len(), 1);
+}
+
+#[test]
+fn changed_paths_name_the_outermost_skipped_folder_only() {
+    let mut changes = ChangedPaths::default();
+    let kind = EventKind::Modify(ModifyKind::Data(DataChange::Any));
+    for path in [
+        "/repo/web/dist/node_modules/a.js",
+        "/repo/web/dist/index.js",
+        "/repo/.DS_Store",
+        "/repo/target",
+        "/repo/.git/index",
+        "/repo/.git/build/x",
+        "/repo/src/.main.rs.creso-tmp-1234-999",
+    ] {
+        changes.record(&roots(), &Event::new(kind).add_path(PathBuf::from(path)));
+    }
+    assert!(changes.is_empty());
+    let folders = ["/repo/web/dist", "/repo/.DS_Store", "/repo/target"];
+    assert_eq!(
+        changes.skipped_folders(),
+        &folders.map(PathBuf::from).into()
+    );
 }
 
 #[test]

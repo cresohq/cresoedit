@@ -58,6 +58,7 @@ announcement start with these bullets.
 - Running Git costs less CPU on macOS and Linux: starting a process no longer copies CresoEdit's memory layout first.
 - A Git refresh starts one or two processes instead of ten while no branch, commit, or stash changed.
 - With Autosave on, typing uses far less CPU: Git refreshes for saved files run at most twice a second. In a project with 30,000 files, CresoEdit and Git together use less than a third of the CPU time per keystroke.
+- After a file is saved or changed on disk, Git checks only that file instead of the whole project. In a project with 100,000 files, the Git status is there after 10 instead of 150 ms and takes a fraction of the CPU time. The regular check while the Git panel is open is also much cheaper in large projects.
 
 ## 4.0.0
 

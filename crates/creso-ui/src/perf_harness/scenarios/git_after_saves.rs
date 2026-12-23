@@ -25,9 +25,11 @@ fn saves_in_a_row_all_reach_the_git_status(cx: &TestAppContext) {
     };
     assert_eq!(untracked(cx), 0);
     for saved in 1..=4 {
-        let written = std::fs::write(project.join(format!("{saved}.txt")), "text\n");
+        let path = project.join(format!("{saved}.txt"));
+        let written = std::fs::write(&path, "text\n");
         assert!(written.is_ok(), "{written:?}");
         harness.update_workspace(cx, |ws, window, cx| {
+            ws.git.file_changes.add(&path);
             refresh_after_file_change(ws, window, cx);
         });
         if saved == 1 {
