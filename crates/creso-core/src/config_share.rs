@@ -97,6 +97,7 @@ struct ShareableConfig<'a> {
     agent_setup_mcp_servers: bool,
     agent_file_mentions: bool,
     agent_message_times: bool,
+    agent_chat_tips: bool,
     github_post_agent_reviews: bool,
     agent_fullscreen_split: bool,
     agent_chat_tabs_compact: bool,
@@ -172,6 +173,9 @@ struct LocalConfig<'a> {
     /// SSH host names depend on the machine's SSH config.
     #[serde(skip_serializing_if = "<[String]>::is_empty")]
     remote_helper_declined: &'a [String],
+    /// Which tips this user saw on this machine.
+    #[serde(skip_serializing_if = "crate::chat_tips::ChatTipsProgress::is_default")]
+    chat_tips: &'a crate::chat_tips::ChatTipsProgress,
 }
 
 impl<'a> ShareableConfig<'a> {
@@ -232,6 +236,7 @@ impl<'a> ShareableConfig<'a> {
             agent_setup_mcp_servers: config.agent_setup_mcp_servers,
             agent_file_mentions: config.agent_file_mentions,
             agent_message_times: config.agent_message_times,
+            agent_chat_tips: config.agent_chat_tips,
             github_post_agent_reviews: config.github_post_agent_reviews,
             agent_fullscreen_split: config.agent_fullscreen_split,
             agent_chat_tabs_compact: config.agent_chat_tabs_compact,
@@ -287,6 +292,7 @@ impl<'a> LocalConfig<'a> {
             user_mcp_servers: &config.user_mcp_servers,
             agent_delegation: &config.agent_delegation,
             remote_helper_declined: &config.remote_helper_declined,
+            chat_tips: &config.chat_tips,
         }
     }
 }

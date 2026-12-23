@@ -14,6 +14,8 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+use crate::chat_tips::ChatTipsProgress;
+
 mod extension_lists;
 mod extension_settings;
 mod extension_status;
@@ -252,6 +254,11 @@ pub struct AppConfig {
     pub agent_file_mentions: bool,
     /// Whether agent chat messages show the time they were sent next to the author.
     pub agent_message_times: bool,
+    /// Whether a new agent chat may show a tip: a prompt to try, at most one a day.
+    pub agent_chat_tips: bool,
+    /// Which chat tips were shown already.
+    #[serde(default, skip_serializing_if = "ChatTipsProgress::is_default")]
+    pub chat_tips: ChatTipsProgress,
     /// Whether a PR review by an agent posts its findings to the pull request through `gh`.
     pub github_post_agent_reviews: bool,
     /// Characters of a chat title shown in agent chat tab tooltips before cutting with `…`.
@@ -432,6 +439,8 @@ impl Default for AppConfig {
             agent_setup_mcp_servers: false,
             agent_file_mentions: true,
             agent_message_times: true,
+            agent_chat_tips: true,
+            chat_tips: ChatTipsProgress::default(),
             github_post_agent_reviews: true,
             agent_tooltip_title_chars: DEFAULT_AGENT_TOOLTIP_TITLE_CHARS,
             clock_format: ClockFormat::System,

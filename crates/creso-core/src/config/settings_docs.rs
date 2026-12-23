@@ -18,6 +18,7 @@ const STRUCT_TABLES: &[&str] = &[
     "local_history",
     "remote",
     "agent_delegation",
+    "chat_tips",
 ];
 
 /// Tables keyed by user data (action ids, folders, names), documented as one key.
@@ -44,6 +45,10 @@ fn populated() -> AppConfig {
         capture_desktop_shortcuts: true,
         speech_locale: Some(String::from("en-US")),
         remote_helper_declined: vec![String::from("host")],
+        chat_tips: crate::chat_tips::ChatTipsProgress {
+            last_day: String::from("2026-12-23"),
+            seen: vec![String::from("theme")],
+        },
         ..AppConfig::default()
     };
     config.keybindings.insert(

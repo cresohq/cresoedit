@@ -22,18 +22,18 @@ pub(super) struct AgentPanelConfig {
     pub(super) chat_tabs: ChatTabsLayout,
     pub(super) undo_changes: UndoChanges,
     pub(super) delegation: DelegationSwitch,
-    /// Whether empty chats suggest asking about CresoEdit (the built-in MCP server is on).
-    pub(super) agent_help: AgentHelp,
+    /// Whether new chats may show a tip (the Tips in new chats setting).
+    pub(super) chat_tips: ChatTips,
 }
 
-/// Whether empty chats show example questions about CresoEdit.
+/// Whether new chats may show a tip.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum AgentHelp {
+pub(super) enum ChatTips {
     Shown,
     Hidden,
 }
 
-impl AgentHelp {
+impl ChatTips {
     pub(super) const fn is_shown(self) -> bool {
         matches!(self, Self::Shown)
     }
@@ -164,10 +164,10 @@ impl From<&AppConfig> for AgentPanelConfig {
             } else {
                 DelegationSwitch::Hidden
             },
-            agent_help: if config.cresoedit_mcp_server {
-                AgentHelp::Shown
+            chat_tips: if config.agent_chat_tips {
+                ChatTips::Shown
             } else {
-                AgentHelp::Hidden
+                ChatTips::Hidden
             },
         }
     }
@@ -232,8 +232,8 @@ mod tests {
                 .settings()
                 .is_some()
         );
-        assert!(AgentPanelConfig::from(&config).agent_help.is_shown());
-        config.cresoedit_mcp_server = false;
-        assert!(!AgentPanelConfig::from(&config).agent_help.is_shown());
+        assert!(AgentPanelConfig::from(&config).chat_tips.is_shown());
+        config.agent_chat_tips = false;
+        assert!(!AgentPanelConfig::from(&config).chat_tips.is_shown());
     }
 }

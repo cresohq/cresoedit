@@ -123,7 +123,7 @@ impl CresoWorkspace {
         exit::shows_on_start(completed).then(|| {
             ActiveModal::Onboarding(Box::new(OnboardingState::new(
                 cfg!(target_os = "macos"),
-                (true, false),
+                prefill::FIRST_RUN_AGENT_ACCESS,
                 false,
                 None,
                 window,

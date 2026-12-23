@@ -213,6 +213,9 @@ These are set in the Git panel's **More Actions** (`···`) menu.
 | `agent_tooltip_title_chars` | `64` | **Chat tooltip length**: characters of a chat title in tab tooltips, 16–256. |
 | `agent_chat_tabs_compact` | `false` | **Chat tabs**: one row that scrolls sideways (`true`) instead of wrapping onto several lines. |
 | `agent_message_times` | `true` | **Message times**: chat messages show when they were sent next to the author (only the time for today, otherwise **Yesterday** or the date), using the clock format below. |
+| `agent_chat_tips` | `true` | **Tips in new chats**: at most once a day, a new chat shows a prompt to try above the message box, such as creating a theme. Each tip shows once, and tips for features that are off are left out. |
+| `chat_tips.last_day` | none | Day the last tip was shown. |
+| `chat_tips.seen` | none | Tips you have already seen. Remove the `chat_tips` entry to see them again. |
 | `clock_format` | `"system"` | **Clock format** of times of day: `"system"`, `"twelve_hour"`, or `"twenty_four_hour"`. |
 | `agent_file_mentions` | `true` | **File menu on @**: typing `@` in the message box opens a menu of project files and folders. |
 

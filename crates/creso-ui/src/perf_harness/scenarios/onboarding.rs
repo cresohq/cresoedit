@@ -22,6 +22,16 @@ fn active_step(harness: &Harness, cx: &TestAppContext) -> Option<OnboardingStep>
     })
 }
 
+/// The wizard's checkboxes for the MCP server and for proposing changes.
+fn agent_access(harness: &Harness, cx: &TestAppContext) -> Option<(bool, bool)> {
+    harness.read_workspace(cx, |workspace, _| match &workspace.modal.active {
+        Some(ActiveModal::Onboarding(state)) => {
+            Some((state.enable_cresoedit_mcp, state.enable_agent_setup))
+        }
+        _ => None,
+    })
+}
+
 #[gpui_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn onboarding_wizard_walks_all_steps_lazily_and_reruns_safely(cx: &mut TestAppContext) {
@@ -43,6 +53,9 @@ fn onboarding_wizard_walks_all_steps_lazily_and_reruns_safely(cx: &mut TestAppCo
     // Backdrop dismiss must leave the first-run wizard open (#95).
     harness.update_workspace(cx, CresoWorkspace::dismiss_modal);
     assert_eq!(active_step(&harness, cx), Some(OnboardingStep::Welcome));
+
+    // Both agent checkboxes start checked on a first run.
+    assert_eq!(agent_access(&harness, cx), Some((true, true)));
 
     // CLI probing must NOT have started while still on Welcome (#309).
     let cli_started_early = harness.read_workspace(cx, |_, cx| {

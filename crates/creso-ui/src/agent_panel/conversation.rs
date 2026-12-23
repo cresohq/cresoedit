@@ -5,12 +5,12 @@ mod approval_control;
 mod attachments;
 mod background;
 mod changed_files;
+mod chat_tip;
 mod chip_preview_dialog;
 mod composer;
 mod delegation;
 mod dictation;
 mod dormant_options;
-mod example_prompts;
 mod formatting;
 mod markdown;
 mod messages;
@@ -28,6 +28,9 @@ mod user_markdown;
 
 pub(super) use background::background_accent;
 pub(super) use changed_files::ChatFileStatsCache;
+#[cfg(all(test, not(target_os = "linux")))]
+pub(crate) use chat_tip::show_chat_tip;
+pub(super) use chat_tip::{ShownTip, start_empty_chat};
 pub(super) use dormant_options::{PickerChoices, PickerResolutionInput, resolve_picker_choices};
 pub(crate) use markdown::{linkify_markdown_urls, open_agent_markdown_link};
 pub(super) use timeline::{Timeline, TimelineView};
@@ -126,8 +129,8 @@ impl AgentPanelView {
             root = root.child(changed_files);
         }
 
-        if let Some(examples) = self.render_example_prompts(session) {
-            root = root.child(examples);
+        if let Some(tip) = self.render_chat_tip(session, cx) {
+            root = root.child(tip);
         }
         root = root.child(self.render_session_composer(session, cx));
 

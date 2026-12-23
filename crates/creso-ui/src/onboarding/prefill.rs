@@ -6,6 +6,10 @@ use std::path::Path;
 use creso_agents::{AgentProfilesConfig, ProviderId};
 use creso_core::{AppConfig, ShortcutStyle};
 
+/// Whether the CresoEdit MCP server and "Let agents propose changes to CresoEdit" start checked
+/// on a first run.
+pub(crate) const FIRST_RUN_AGENT_ACCESS: (bool, bool) = (true, true);
+
 /// Initial wizard values derived from existing configuration and installed extensions.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[expect(
@@ -29,7 +33,7 @@ pub(crate) struct OnboardingPrefill {
     pub(crate) install_shell_command: bool,
     /// Whether the built-in read-only CresoEdit MCP server checkbox starts checked.
     pub(crate) enable_cresoedit_mcp: bool,
-    /// Whether "Let agents propose changes to CresoEdit" starts checked (off on a first run).
+    /// Whether "Let agents propose changes to CresoEdit" starts checked.
     pub(crate) enable_agent_setup: bool,
     /// Whether the wizard was opened manually by an existing user (**Help → Run Setup Again**).
     pub(crate) is_rerun: bool,
@@ -53,6 +57,12 @@ impl OnboardingPrefill {
                 .filter(|name| !name.is_empty())
                 .map_or_else(|| path.display().to_string(), ToOwned::to_owned)
         });
+        // A re-run keeps the existing choices.
+        let (enable_cresoedit_mcp, enable_agent_setup) = if is_rerun {
+            (config.cresoedit_mcp_server, config.agent_setup_changes)
+        } else {
+            FIRST_RUN_AGENT_ACCESS
+        };
         Self {
             shortcut_style: config.shortcut_style,
             theme_id: config.theme_id.clone(),
@@ -63,10 +73,8 @@ impl OnboardingPrefill {
             // Only pre-check the shell-command install on a fresh macOS first run so re-running
             // setup does not unexpectedly ask for an administrator password.
             install_shell_command: is_macos && !is_rerun,
-            // Preselected on for a fresh first run; preserve the existing choice on re-run.
-            enable_cresoedit_mcp: !is_rerun || config.cresoedit_mcp_server,
-            // Off by default; a re-run keeps the existing choice.
-            enable_agent_setup: is_rerun && config.agent_setup_changes,
+            enable_cresoedit_mcp,
+            enable_agent_setup,
             is_rerun,
         }
     }
@@ -100,7 +108,7 @@ mod tests {
             OnboardingPrefill::from_state(&config, &agents, BTreeSet::new(), None, false, true);
         assert!(mac.install_shell_command);
         assert!(mac.enable_cresoedit_mcp);
-        assert!(!mac.enable_agent_setup);
+        assert!(mac.enable_agent_setup);
         assert!(!mac.is_rerun);
 
         let linux =

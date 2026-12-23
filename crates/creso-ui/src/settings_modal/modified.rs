@@ -124,6 +124,7 @@ preferences! {
     clock_format => "Clock format",
     agent_file_mentions => "File menu on @",
     agent_message_times => "Message times",
+    agent_chat_tips => "Tips in new chats",
     agent_delegation.enabled => "Let chats delegate to other agents",
     agent_delegation.max_parallel => "Parallel subagents",
     agent_delegation.timeout_minutes => "Time limit",

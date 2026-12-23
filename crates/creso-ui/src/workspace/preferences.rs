@@ -104,7 +104,7 @@ impl CresoWorkspace {
         self.editor_syntax_key(doc.language())
     }
 
-    pub(super) fn language_installed(&self, language: LanguageId) -> bool {
+    pub(crate) fn language_installed(&self, language: LanguageId) -> bool {
         AddonSpec::for_language(language)
             .is_none_or(|spec| self.installed_languages.contains_key(spec.id))
     }

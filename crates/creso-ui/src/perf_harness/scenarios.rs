@@ -15,6 +15,8 @@ mod chat_search;
 mod chat_tab_fit;
 #[cfg(not(target_os = "linux"))]
 mod chat_tabs;
+#[cfg(not(target_os = "linux"))]
+mod chat_tips;
 // Checks that editing restarts the delay and that cancellation protects unsaved work.
 mod autosave;
 // The commit box while a commit runs; checks state, not render counts.

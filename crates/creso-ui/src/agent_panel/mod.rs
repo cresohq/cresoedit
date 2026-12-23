@@ -69,6 +69,8 @@ pub(crate) use archive_preview::open_chat_search_hit;
 pub(crate) use chat_search::ChatSearchTarget;
 pub(crate) use cli_toast::CliUpdateLater;
 pub(crate) use conversation::open_agent_markdown_link;
+#[cfg(all(test, not(target_os = "linux")))]
+pub(crate) use conversation::show_chat_tip;
 pub(crate) use events::mark_exited;
 use input::CapturedEditorCopy;
 pub(crate) use option_picker::ActiveOptionPicker;
@@ -92,6 +94,8 @@ pub(crate) struct AgentPanelState {
     pub(crate) attached_cwd: Option<PathBuf>,
     /// Stable chat ID (`StoredChat::id`) currently selected in this window's Agent Dock / Fullscreen.
     pub(crate) active_chat_id: Option<String>,
+    /// The tip in a new chat of this window.
+    chat_tip: Option<conversation::ShownTip>,
     /// Per-chat window-local UI state (timelines, expanded cards, inline edits, opened plan docs).
     pub(crate) ui_by_chat: HashMap<String, SessionViewUi>,
     /// Monotonic counter bumped whenever Git status refreshes so per-chat numstats revalidate.
@@ -156,6 +160,7 @@ impl AgentPanelState {
             profiles: cx.global::<SharedAgentProfiles>().config.clone(),
             attached_cwd: None,
             active_chat_id: None,
+            chat_tip: None,
             ui_by_chat: HashMap::new(),
             git_stats_epoch: 0,
             inline_attachment_seq: 0,

@@ -5,6 +5,8 @@ mod agent_setup;
 mod agents;
 mod appearance;
 mod application;
+mod chat_tips;
+pub(crate) use chat_tips::set_chat_tips;
 mod controls;
 pub(crate) use controls::setting_row_layout;
 mod custom_servers;

@@ -185,7 +185,7 @@ impl CresoWorkspace {
             super::targets::pick_target(self, provider, offers, window, cx);
             return;
         }
-        self.start_selected_chat(provider, ChatStart::default(), window, cx);
+        super::conversation::start_empty_chat(self, provider, window, cx);
     }
 
     pub(super) fn start_selected_chat(

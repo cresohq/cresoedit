@@ -37,7 +37,7 @@ pub(super) fn pick_target(
         if index == 0 {
             let _ = this.update_in(cx, |ws, window, cx| {
                 if ws.bound_agent_cwd(cx) == cwd {
-                    ws.start_selected_chat(provider, ChatStart::default(), window, cx);
+                    super::conversation::start_empty_chat(ws, provider, window, cx);
                 }
             });
             return;

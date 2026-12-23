@@ -116,6 +116,9 @@ impl AgentPanelView {
                     if panel.state.skill_command_error.take().is_some() {
                         cx.notify();
                     }
+                    if !draft.is_empty() && panel.state.chat_tip.take().is_some() {
+                        cx.notify();
+                    }
                 }
                 InputEvent::PressEnter {
                     secondary: false,
