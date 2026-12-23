@@ -14,6 +14,7 @@ mod inline_object;
 mod inline_virtual_tests;
 mod markdown_ext;
 mod node;
+mod offscreen_blocks;
 mod range_highlight;
 pub(crate) mod selection;
 mod selection_adapter;

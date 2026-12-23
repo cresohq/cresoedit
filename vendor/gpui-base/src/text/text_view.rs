@@ -302,6 +302,7 @@ pub struct TextView {
     selection_format: SelectionFormat,
     scrollable: bool,
     max_lines: Option<usize>,
+    skip_offscreen_blocks: bool,
     code_block_actions: Option<Arc<CodeBlockActionsFn>>,
     code_block_highlighter: Option<Arc<CodeBlockHighlighterFn>>,
     table_actions: Option<Arc<TableActionsFn>>,
@@ -357,6 +358,7 @@ impl TextView {
             selection_format: SelectionFormat::default(),
             scrollable: false,
             max_lines: None,
+            skip_offscreen_blocks: false,
             code_block_actions: None,
             code_block_highlighter: None,
             table_actions: None,
@@ -389,6 +391,7 @@ impl TextView {
             selection_format: SelectionFormat::default(),
             scrollable: false,
             max_lines: None,
+            skip_offscreen_blocks: false,
             code_block_actions: None,
             code_block_highlighter: None,
             table_actions: None,
@@ -421,6 +424,7 @@ impl TextView {
             selection_format: SelectionFormat::default(),
             scrollable: false,
             max_lines: None,
+            skip_offscreen_blocks: false,
             code_block_actions: None,
             code_block_highlighter: None,
             table_actions: None,
@@ -548,6 +552,17 @@ impl TextView {
     /// Ignored when [`Self::scrollable`] is set.
     pub fn max_lines(mut self, max_lines: usize) -> Self {
         self.max_lines = Some(max_lines);
+        self
+    }
+
+    /// CresoEdit patch: whether blocks out of view only take up their space, default false.
+    ///
+    /// For a view that fits its content in a row of a [`gpui::list`] and keeps growing (a
+    /// streamed answer): each update would lay out and paint the whole document again. A block's
+    /// height is remembered once it was laid out, until its text, the row's width, or the text
+    /// style changes. Every block is drawn while text is selected, so copying is unaffected.
+    pub fn skip_offscreen_blocks(mut self, skip: bool) -> Self {
+        self.skip_offscreen_blocks = skip;
         self
     }
 
@@ -1035,6 +1050,7 @@ impl Element for TextView {
             state.selection_format = self.selection_format;
             state.scrollable = self.scrollable;
             state.max_lines = max_lines;
+            state.skip_offscreen_blocks = self.skip_offscreen_blocks;
             if let Some(text_view_style) = text_view_style {
                 state.text_view_style = text_view_style;
             }

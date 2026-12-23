@@ -22,6 +22,7 @@ announcement start with these bullets.
 - For extension authors: the extension SDK is on crates.io (`cargo add creso-extension-api`), with its API on docs.rs. The extension template uses it from there.
 
 ### Fixes
+- The lines an agent proposes in **Edit with Agent** are drawn in the editor's font, also when the font from the settings is not installed. Before, they appeared in the interface font.
 - **Use Ours** and **Use Theirs** now also work when one side deleted the file: the file is removed or kept as chosen. Before, Git's error "does not have our version" appeared and the conflict stayed, also for the other selected files.
 - **Continue Merge** no longer leaves Git's "# Conflicts:" list in the message of the merge commit.
 - **Stage Hunk**, **Unstage Hunk**, and **Discard Hunk** work for deleted and new files: staging the hunk of a deleted file stages the deletion instead of an empty file, unstaging the hunk of a new file makes it untracked again, and discarding a deletion brings the file back instead of failing.
@@ -50,6 +51,7 @@ announcement start with these bullets.
 - No more short stutter when the symbol index of a large project is rebuilt.
 - The symbol index takes about a quarter less memory.
 - Long agent chats use less CPU while an answer streams: the list of changed files no longer processes every earlier edit again for each frame.
+- Long answers no longer slow down while they stream: only the part in view is laid out for each new piece of text. An answer that has been streaming for 45 seconds takes about a quarter of the work it took before.
 - Saving a file no longer scans the whole project again for Quick Open.
 - Running Git costs less CPU on macOS and Linux: starting a process no longer copies CresoEdit's memory layout first.
 - A Git refresh starts one or two processes instead of ten while no branch, commit, or stash changed.

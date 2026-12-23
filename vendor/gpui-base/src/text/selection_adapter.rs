@@ -518,6 +518,16 @@ impl TextViewSelectionAdapter {
         self.selection.snapshot(cx).is_some()
     }
 
+    /// CresoEdit patch: whether text is being selected or is selected; a click leaves an empty
+    /// range, which selects nothing.
+    pub(super) fn has_selected_range(&self, cx: &App) -> bool {
+        self.selection.snapshot(cx).is_some_and(|snapshot| {
+            snapshot.is_selecting()
+                || snapshot.coverage() != crate::TextSelectionCoverage::Bounded
+                || snapshot.anchor() != snapshot.cursor()
+        })
+    }
+
     #[cfg(test)]
     pub(super) fn text_bounds(&self) -> Vec<Bounds<Pixels>> {
         self.frame.borrow().text_bounds.clone()
