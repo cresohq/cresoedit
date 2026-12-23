@@ -16,6 +16,7 @@ pub(crate) fn git_panel_model(ws: &CresoWorkspace) -> GitPanelModel {
             .map(|sub| sub.rel_path.clone())
             .collect(),
         has_project: ws.explorer.tree.is_some(),
+        untrusted: git.untrusted.clone(),
         git_settings: ws.config.git.clone(),
         file_display: ws.config.file_display,
         icons: ws.file_icons(),

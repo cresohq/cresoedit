@@ -46,6 +46,8 @@ mod extensions;
 mod file_mentions;
 mod focus;
 mod git_after_saves;
+// The Git panel for a repository Git refuses to open; checks state, not render counts.
+mod git_untrusted;
 #[cfg(not(target_os = "linux"))]
 mod hex_editor;
 mod language_tools;
