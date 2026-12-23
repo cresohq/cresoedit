@@ -14,6 +14,7 @@ announcement start with these bullets.
 
 ### Changes
 
+- A chat whose agent only has background tasks or a wake-up left now shows **Background** instead of "Idle" in the Remote Companion, and the status bar on the desktop counts such chats. Other agents see it as `background` too, so they no longer take the chat for finished.
 - The message box in agent chats always shows the 5-hour limit when the account has one. Before, the weekly limit took its place once it was fuller and at least 70% used. Click it to see all limits, as before.
 - Remote Companion shows the 5-hour limit, provider, and account of an open chat in one row: the limit on the left, provider and account on the right. Tap the limit to see all limits and when they reset.
 

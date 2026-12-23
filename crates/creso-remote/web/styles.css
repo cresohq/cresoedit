@@ -635,6 +635,7 @@ button {
 .status-pill.connecting { background: var(--ok-soft); color: var(--ok); }
 .status-pill.waiting_for_approval { background: var(--warn-soft); color: var(--warn); }
 .status-pill.error { background: var(--danger-soft); color: var(--danger); }
+.status-pill.background { background: var(--accent-soft); color: var(--accent); }
 .status-pill.idle { background: var(--surface-elevated); color: var(--text-muted); }
 
 /* Floating New Chat Button (sits cleanly above bottom nav) */

@@ -112,6 +112,8 @@ Permission and plan requests appear in the chat; you can also answer them from y
 
 When Claude schedules a wake-up or starts background work, its chat keeps running and shows when it wakes up or what still runs. The wake-up time is the one Claude names for its wake-up, shown in your local time. **Stop** next to the wake-up time cancels it. Switching projects does not end that work.
 
+While only such work is left, the chat's status is **Background** instead of Ready or Idle, also in the Remote Companion. The status bar then shows how many chats work in the background, for example `✦ AI (1 background)`, unless another chat is working or needs an approval.
+
 ## Subagents and delegation
 
 Each subagent has a card in the chat with its role, task, status, tool calls and answer. To let a chat delegate to other providers, accounts or models, open **Settings → AI → Delegation**. Delegation starts off.

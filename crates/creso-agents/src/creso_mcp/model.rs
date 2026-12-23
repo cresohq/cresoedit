@@ -22,6 +22,8 @@ pub enum AgentStatus {
     Working,
     /// Paused waiting for user approval or plan review.
     WaitingForApproval,
+    /// Finished its turn, but background tasks still run or a wake-up is pending.
+    Background,
     /// Idle or finished its last turn.
     Idle,
     /// Last turn or connection ended with an error.
@@ -35,15 +37,19 @@ impl AgentStatus {
         match self {
             Self::Working => "working",
             Self::WaitingForApproval => "waiting_for_approval",
+            Self::Background => "background",
             Self::Idle => "idle",
             Self::Failed => "failed",
         }
     }
 
-    /// Returns `true` when the agent is currently running or waiting for approval.
+    /// Returns `true` when the agent is running, also in the background, or waiting for approval.
     #[must_use]
     pub const fn is_active(self) -> bool {
-        matches!(self, Self::Working | Self::WaitingForApproval)
+        matches!(
+            self,
+            Self::Working | Self::WaitingForApproval | Self::Background
+        )
     }
 }
 

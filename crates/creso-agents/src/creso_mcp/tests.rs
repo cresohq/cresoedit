@@ -602,3 +602,27 @@ fn caps_diagnostics_and_edited_files_safely() {
         Some(&json!(12))
     );
 }
+
+#[test]
+fn chats_working_in_the_background_stay_listed_as_active() {
+    let repo = PathBuf::from("/nonexistent/creso-background");
+    let now = 1_765_880_000_u64;
+    let stale = now - INACTIVE_AGENT_MAX_AGE_SECS - 1;
+    let agents = [
+        make_test_agent("busy", AgentStatus::Background, &repo, &repo, stale),
+        make_test_agent("done", AgentStatus::Idle, &repo, &repo, stale),
+    ];
+    let caller = CallerIdentity {
+        chat_id: String::from("self-1"),
+        project_root: repo.clone(),
+        cwd: repo,
+        access: super::ToolAccess::INSPECT,
+    };
+    let output = filter_and_format_agents(&agents, &caller, now);
+    assert_eq!(output.pointer("/agents/0/chat_id"), Some(&json!("busy")));
+    assert_eq!(
+        output.pointer("/agents/0/status"),
+        Some(&json!("background"))
+    );
+    assert_eq!(output.pointer("/agents/1"), None);
+}

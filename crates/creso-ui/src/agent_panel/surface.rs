@@ -18,7 +18,7 @@ use super::dictation_waveform::{DictationWaveformView, SpeechUiSnapshot, speech_
 use super::file_picker::FileMenuView;
 use super::tab_strip::ChatTabStripView;
 use super::{AgentPanelState, AgentSessionRef, AgentSessionState};
-use crate::agent_registry::{AgentRegistry, SharedCliState, WorkspaceAgentRuntime};
+use crate::agent_registry::{AgentRegistry, SharedCliState, StatusCounts, WorkspaceAgentRuntime};
 use crate::window_frame::{HeldCorners, WindowFrame};
 use crate::workspace::CresoWorkspace;
 
@@ -448,20 +448,24 @@ impl CresoWorkspace {
     }
 }
 
-/// The status bar displays approvals before working turns, then the open chat count.
+/// The status bar displays approvals before working turns, then chats that only work in the
+/// background, then the open chat count.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum AgentStatusBadge {
     Idle(usize),
+    Background(usize),
     Working(usize),
     Approval(usize),
 }
 
 impl AgentStatusBadge {
-    const fn new((working, approvals): (usize, usize), chats: usize) -> Self {
-        if approvals > 0 {
-            Self::Approval(approvals)
-        } else if working > 0 {
-            Self::Working(working)
+    const fn new(counts: StatusCounts, chats: usize) -> Self {
+        if counts.approvals > 0 {
+            Self::Approval(counts.approvals)
+        } else if counts.working > 0 {
+            Self::Working(counts.working)
+        } else if counts.background > 0 {
+            Self::Background(counts.background)
         } else {
             Self::Idle(chats)
         }
@@ -470,22 +474,21 @@ impl AgentStatusBadge {
 
 #[cfg(test)]
 mod tests {
-    use super::AgentStatusBadge;
+    use super::{AgentStatusBadge, StatusCounts};
 
     #[test]
-    fn badge_tracks_only_counts_displayed_in_the_status_bar() {
-        assert_eq!(
-            AgentStatusBadge::new((1, 0), 2),
-            AgentStatusBadge::Working(1)
-        );
-        assert_eq!(
-            AgentStatusBadge::new((1, 0), 3),
-            AgentStatusBadge::Working(1)
-        );
-        assert_eq!(
-            AgentStatusBadge::new((1, 2), 3),
-            AgentStatusBadge::Approval(2)
-        );
-        assert_eq!(AgentStatusBadge::new((0, 0), 3), AgentStatusBadge::Idle(3));
+    fn badge_shows_the_most_urgent_status() {
+        let badge = |approvals, working, background| {
+            let counts = StatusCounts {
+                approvals,
+                working,
+                background,
+            };
+            AgentStatusBadge::new(counts, 3)
+        };
+        assert_eq!(badge(2, 1, 1), AgentStatusBadge::Approval(2));
+        assert_eq!(badge(0, 1, 2), AgentStatusBadge::Working(1));
+        assert_eq!(badge(0, 0, 2), AgentStatusBadge::Background(2));
+        assert_eq!(badge(0, 0, 0), AgentStatusBadge::Idle(3));
     }
 }

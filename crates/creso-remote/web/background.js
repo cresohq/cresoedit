@@ -176,3 +176,22 @@ export function buildBackgroundBadge(summary) {
   if (count > 0) badge.append(el("span", "", String(count)));
   return badge;
 }
+
+/** Whether a chat is between turns while its agent still runs tasks or waits for a wake-up. */
+function worksInBackground(summary) {
+  return Number(summary.background_task_count) > 0 || Boolean(summary.background_wakeup);
+}
+
+/** Status pill of a chat: its style (`kind`) and label. */
+export function runStatus(summary, needsApproval) {
+  if (needsApproval) return { kind: "waiting_for_approval", label: "Approval" };
+  if (summary.usage_limit_continue_at_secs != null) {
+    return { kind: "waiting_for_approval", label: "Waiting" };
+  }
+  const kind = summary.run_state || "idle";
+  if (kind === "idle" && worksInBackground(summary)) {
+    return { kind: "background", label: "Background" };
+  }
+  const labels = { working: "Working", connecting: "Starting", error: "Error" };
+  return { kind, label: labels[kind] || "Idle" };
+}

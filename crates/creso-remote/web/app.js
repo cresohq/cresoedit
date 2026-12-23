@@ -1,5 +1,5 @@
 import { api, RemoteSocket } from "/api.js";
-import { buildBackgroundBadge, fillBackgroundSlot } from "/background.js";
+import { buildBackgroundBadge, fillBackgroundSlot, runStatus } from "/background.js";
 import {
   isModelOption,
   isThoughtOption,
@@ -964,7 +964,7 @@ function renderChatList(container, chats, isArchive) {
     const top = el("div", "chat-card-top");
     top.append(el("div", "chat-card-title", chat.title || "Untitled chat"));
     if (!isArchive) {
-      top.append(buildRunStatePill(chat.run_state, needsApproval, waitingUsageLimit));
+      top.append(buildRunStatePill(chat, needsApproval));
     }
 
     const meta = el("div", "chat-card-meta");
@@ -1238,13 +1238,7 @@ function renderChatInto(container, showBackButton) {
 
   const actions = el("div", "top-bar-actions");
   if (!isArchived) {
-    actions.append(
-      buildRunStatePill(
-        summary.run_state,
-        needsApproval,
-        summary.usage_limit_continue_at_secs != null,
-      ),
-    );
+    actions.append(buildRunStatePill(summary, needsApproval));
     const optBtn = el("button", "icon-btn");
     optBtn.append(svgIcon("sliders"));
     optBtn.title = "Model & Options";
@@ -1443,13 +1437,7 @@ function renderChatTimelineOnly() {
   const pill = document.querySelector(".top-bar .status-pill");
   if (pill) {
     const needsApproval = Boolean(detail.pending_permission || detail.pending_plan);
-    pill.replaceWith(
-      buildRunStatePill(
-        detail.summary.run_state,
-        needsApproval,
-        detail.summary.usage_limit_continue_at_secs != null,
-      ),
-    );
+    pill.replaceWith(buildRunStatePill(detail.summary, needsApproval));
   }
   const subtitle = document.querySelector(".top-bar-subtitle");
   if (subtitle) {
@@ -2921,25 +2909,9 @@ function updateConnDot() {
   }
 }
 
-function buildRunStatePill(runState, needsApproval, waitingUsageLimit = false) {
-  const effective = needsApproval
-    ? "waiting_for_approval"
-    : waitingUsageLimit
-      ? "waiting_for_approval"
-      : runState || "idle";
-  const label =
-    needsApproval
-      ? "Approval"
-      : waitingUsageLimit
-        ? "Waiting"
-        : effective === "working"
-          ? "Working"
-          : effective === "connecting"
-            ? "Starting"
-            : effective === "error"
-              ? "Error"
-              : "Idle";
-  const pill = el("span", `status-pill ${effective}`);
+function buildRunStatePill(summary, needsApproval) {
+  const { kind, label } = runStatus(summary, needsApproval);
+  const pill = el("span", `status-pill ${kind}`);
   pill.append(el("span", "status-dot"), el("span", "", label));
   return pill;
 }

@@ -194,6 +194,7 @@ impl StatusBarView {
 
         let ai_status_label = match model.agent_badge {
             AgentStatusBadge::Approval(count) => format!("✦ AI ({count}!)"),
+            AgentStatusBadge::Background(count) => format!("✦ AI ({count} background)"),
             AgentStatusBadge::Working(count) | AgentStatusBadge::Idle(count) if count > 0 => {
                 format!("✦ AI ({count})")
             }
@@ -202,6 +203,7 @@ impl StatusBarView {
         let ai_color = match model.agent_badge {
             AgentStatusBadge::Approval(_) => theme.warning,
             AgentStatusBadge::Working(_) => theme.primary,
+            AgentStatusBadge::Background(_) => theme.info,
             AgentStatusBadge::Idle(_) if model.agent_visible => theme.primary,
             AgentStatusBadge::Idle(_) => theme.muted_foreground,
         };

@@ -57,7 +57,7 @@ pub use cli_cache::SharedCliState;
 pub use ephemeral::{EphemeralFailure, EphemeralRequest, EphemeralResult};
 pub use events::sanitize_ai_commit_message;
 use persistence::ChatPersistenceTracker;
-pub use runtime::{StoreLoadState, WorkspaceAgentRuntime, normalize_workspace_path};
+pub use runtime::{StatusCounts, StoreLoadState, WorkspaceAgentRuntime, normalize_workspace_path};
 pub use snapshot::{build_workspace_snapshot, hash_workspace_remote_state};
 pub use turn_activity::TurnActivity;
 pub use unattended::{TurnEnd, UnattendedChat};

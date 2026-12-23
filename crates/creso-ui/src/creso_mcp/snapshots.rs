@@ -39,6 +39,7 @@ fn agent_registry_revision(reg: &AgentRegistry) -> u64 {
             session.provider.hash(&mut hasher);
             session.selected_model.hash(&mut hasher);
             std::mem::discriminant(&session.run_state).hash(&mut hasher);
+            session.has_background_work().hash(&mut hasher);
             session.cwd.hash(&mut hasher);
             session.ephemeral.hash(&mut hasher);
             session.opened_at_ms.hash(&mut hasher);
@@ -107,7 +108,7 @@ fn build_agents_snapshot(reg: &AgentRegistry) -> Arc<[AgentSnapshotEntry]> {
         for session in &rt.sessions {
             seen.insert(session.chat_id.as_str());
             let stored = rt.chat_store.chats.iter().find(|c| c.id == session.chat_id);
-            let status = map_run_state(session.run_state);
+            let status = map_run_state(session.run_state, session.has_background_work());
             let stored_updated = stored.map_or(0, |chat| chat.updated_at_secs);
             let opened_secs = session.opened_at_ms / 1000;
             // Do not bake `now_secs` into the cached snapshot; `filter_and_format_agents` applies
@@ -163,10 +164,11 @@ fn build_agents_snapshot(reg: &AgentRegistry) -> Arc<[AgentSnapshotEntry]> {
     Arc::from(entries)
 }
 
-const fn map_run_state(state: AgentRunState) -> AgentStatus {
+const fn map_run_state(state: AgentRunState, background: bool) -> AgentStatus {
     match state {
         AgentRunState::Connecting | AgentRunState::Working => AgentStatus::Working,
         AgentRunState::WaitingForApproval => AgentStatus::WaitingForApproval,
+        AgentRunState::Idle if background => AgentStatus::Background,
         AgentRunState::Idle => AgentStatus::Idle,
         AgentRunState::Error => AgentStatus::Failed,
     }
