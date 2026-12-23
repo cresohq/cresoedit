@@ -22,6 +22,7 @@ announcement start with these bullets.
 - For extension authors: the extension SDK is on crates.io (`cargo add creso-extension-api`), with its API on docs.rs. The extension template uses it from there.
 
 ### Fixes
+- Terminal tabs stay with their project. Switching projects with the terminal open shows the new project's tabs, or a new shell in its folder; the other project's terminals and tasks keep running and are there again when you switch back. Before, the old project's terminal stayed on screen, in the wrong folder.
 - The lines an agent proposes in **Edit with Agent** are drawn in the editor's font, also when the font from the settings is not installed. Before, they appeared in the interface font.
 - **Use Ours** and **Use Theirs** now also work when one side deleted the file: the file is removed or kept as chosen. Before, Git's error "does not have our version" appeared and the conflict stayed, also for the other selected files.
 - **Continue Merge** no longer leaves Git's "# Conflicts:" list in the message of the merge commit.

@@ -89,7 +89,7 @@ impl TerminalView {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        self.layout = layout;
+        self.set_layout(layout);
         self.visible = true;
         self.refresh_char_width(window, cx);
         let grid = self.estimate_grid(window);
@@ -120,7 +120,8 @@ impl TerminalView {
         }
         match spawn_follower(&followed.output_file, grid, self.layout.terminal.scrollback) {
             Ok(session) => {
-                let id = self.push_tab(followed.name.clone(), session, None, grid);
+                let project = self.layout.project_root.clone();
+                let id = self.push_tab(followed.name.clone(), session, None, grid, project);
                 let watch = Self::watch_task_end(id, ended, cx);
                 if let Some(tab) = self.tabs.iter_mut().find(|tab| tab.id == id) {
                     tab.follow = Some(FollowState {

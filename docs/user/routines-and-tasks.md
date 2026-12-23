@@ -54,6 +54,8 @@ Environments switch named sets of environment variables per project, such as Sta
 
 The integrated terminal (`⌘Y`, `Ctrl+J` on Linux) has tabs, find (`⌘F`, `Ctrl+Shift+F` on Linux), and follows the theme. Choose the shell, font size, and scrollback under **Settings → Terminal** (see the `settings` topic). In SSH projects, terminals and tasks run on the remote host.
 
+Terminal tabs belong to the project they were opened in. When you switch projects in a window, the panel shows the tabs of the new project, or opens a shell in its folder if it has none. Terminals and tasks of the other project keep running in the background and are there again when you switch back. Closing the window ends them.
+
 ### Windows terminals and tasks
 
 Press Ctrl+J for the terminal or Ctrl+Alt+R for the task picker. Under **Settings → Terminal → Shell**, choose the executable for Command Prompt (CMD) or PowerShell. The selection applies to new terminals and task launches. Leave it empty to keep the default: terminals start PowerShell (PowerShell 7 if it is installed under Program Files, otherwise the Windows PowerShell that comes with Windows), and tasks run in Command Prompt, so commands joined with `&&` work. A SHELL variable set by Git Bash is ignored. Existing tabs keep their shell.
