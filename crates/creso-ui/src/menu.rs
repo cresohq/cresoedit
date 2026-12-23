@@ -1,5 +1,5 @@
 //! The application menus (`CresoEdit`, `File`, `Edit`, `View`, `Window`, `Help`): the native menu
-//! bar on macOS and the menu of the in-window menu button on Linux.
+//! bar on macOS and the menu of the in-window menu button on Linux and Windows.
 
 use creso_core::APP_NAME;
 use gpui_kit::base::input::{AddCursorAbove, AddCursorBelow};
@@ -25,7 +25,7 @@ pub(crate) fn install_app_menus(cx: &App) {
     cx.set_menus(app_menus());
 }
 
-/// Every app menu as one menu for the in-window menu button (Linux): the menus of the menu bar
+/// Every app menu as one menu for the in-window menu button (Linux, Windows): the menus of the menu bar
 /// as submenus, then the application menu's own entries.
 pub(crate) fn compact_app_menu() -> NativeMenu {
     NativeMenu::from(Menu::new(APP_NAME).items(compact_menu_items(app_menus())))

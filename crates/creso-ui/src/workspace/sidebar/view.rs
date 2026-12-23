@@ -28,13 +28,15 @@ use crate::extension_panel::ExtensionPanel;
 use crate::git_panel::{GitPanelView, SidebarTab, git_panel_model, sidebar_host};
 use crate::pilot::{PilotHub, PilotIndicator, PilotProject};
 use crate::sidebar::{ExplorerModel, FilesView, OutlineView};
-use crate::window_chrome::{has_traffic_lights, left_panel_drag_strip};
+use crate::window_chrome::panel_strip;
+use crate::window_frame::WindowFrame;
 use crate::workspace::CresoWorkspace;
 use crate::workspace::extensions::views::active_extension_panel;
 use crate::workspace::focus_fallback::SIDEBAR_CONTEXT;
 
 pub(crate) struct SidebarView {
     workspace: WeakEntity<CresoWorkspace>,
+    frame: Entity<WindowFrame>,
     chrome: Option<SidebarChrome>,
     body: Entity<SidebarBodyView>,
     /// The Explorer, which renders from a pushed model instead of the workspace.
@@ -53,7 +55,10 @@ pub(crate) struct SidebarView {
 }
 
 impl SidebarView {
-    pub(crate) fn create(cx: &mut Context<'_, CresoWorkspace>) -> Entity<Self> {
+    pub(crate) fn create(
+        frame: Entity<WindowFrame>,
+        cx: &mut Context<'_, CresoWorkspace>,
+    ) -> Entity<Self> {
         let workspace = cx.weak_entity();
         let body = cx.new(|_| SidebarBodyView {
             workspace: workspace.clone(),
@@ -63,6 +68,7 @@ impl SidebarView {
         let outline = cx.new(|_| OutlineView::new(workspace.clone()));
         cx.new(|_| Self {
             workspace,
+            frame,
             chrome: None,
             body,
             files,
@@ -265,9 +271,13 @@ impl Render for SidebarView {
             return div().into_any_element();
         };
         let theme = cx.theme();
-        let reserve_left_drag_strip = has_traffic_lights()
-            && !window.is_fullscreen()
-            && chrome.position == SidebarPosition::Left;
+        let strip = panel_strip(
+            "sidebar-window-drag-strip",
+            chrome.position,
+            window.is_fullscreen(),
+            &self.frame,
+            cx,
+        );
         let mut container = div()
             // Lets hiding the sidebar tell whether it held the focus.
             .key_context(SIDEBAR_CONTEXT)
@@ -280,7 +290,7 @@ impl Render for SidebarView {
             .border_color(theme.border)
             .px_2p5()
             .pb_2p5()
-            .pt(if reserve_left_drag_strip {
+            .pt(if strip.is_some() {
                 px(0.0)
             } else {
                 px(8.0)
@@ -290,10 +300,8 @@ impl Render for SidebarView {
             SidebarPosition::Right => container.border_l_1(),
             SidebarPosition::Left => container.border_r_1(),
         };
-        if reserve_left_drag_strip {
-            container = container.child(left_panel_drag_strip("sidebar-window-drag-strip"));
-        }
         container
+            .children(strip)
             .child(self.render_tab_switcher(chrome))
             .children(self.pilot.clone())
             // Its slot is the height the switcher leaves; the cache does not stretch the body.

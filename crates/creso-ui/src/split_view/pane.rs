@@ -1,5 +1,6 @@
 use super::{DragBadgeView, DraggedEditorTab, DraggedSidebarFiles};
-use crate::window_chrome::{traffic_light_drag_spacer, window_drag_flex_fill};
+use crate::window_chrome::{has_traffic_lights, left_corner, right_corner, window_drag_flex_fill};
+use crate::window_frame::HeldCorners;
 use crate::workspace::{CresoWorkspace, render_cx::RenderCx};
 use creso_core::{Document, DocumentId, DropZone, EditorPane, LanguageId, PaneId};
 use gpui_kit::component::InteractiveElementExt as _;
@@ -12,6 +13,9 @@ use gpui_kit::{
     MouseButton, MouseDownEvent, ParentElement, Point, ScrollHandle, Stateful,
     StatefulInteractiveElement, Styled, div, prelude::FluentBuilder as _, px, relative, rems,
 };
+
+/// Height of a pane's tab bar.
+pub(crate) const TAB_BAR_REMS: f32 = 1.85;
 
 /// Horizontal scroll step (logical pixels) when clicking the tab-bar `‹` / `›` buttons.
 const TAB_SCROLL_STEP_PX: f32 = 180.0;
@@ -51,7 +55,7 @@ impl CresoWorkspace {
     pub(super) fn render_editor_pane(
         &self,
         pane: &EditorPane,
-        reserve_top_left_traffic_lights: bool,
+        corners: HeldCorners,
         duplicate: bool,
         cx: &RenderCx<'_>,
     ) -> AnyElement {
@@ -127,13 +131,7 @@ impl CresoWorkspace {
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.focus_pane(pane_id, window, cx);
             }))
-            .child(self.render_pane_tab_bar(
-                pane,
-                is_focused,
-                multi_pane,
-                reserve_top_left_traffic_lights,
-                cx,
-            ))
+            .child(self.render_pane_tab_bar(pane, is_focused, multi_pane, corners, cx))
             .child(content_area)
             .into_any_element()
     }
@@ -171,7 +169,7 @@ impl CresoWorkspace {
         pane: &EditorPane,
         is_focused: bool,
         multi_pane: bool,
-        reserve_top_left_traffic_lights: bool,
+        corners: HeldCorners,
         cx: &RenderCx<'_>,
     ) -> impl IntoElement {
         let theme = cx.theme();
@@ -191,7 +189,7 @@ impl CresoWorkspace {
             .flex_row()
             .items_stretch()
             .justify_between()
-            .h(rems(1.85))
+            .h(rems(TAB_BAR_REMS))
             .w_full()
             .bg(theme.tab_bar)
             .border_b_1()
@@ -201,15 +199,16 @@ impl CresoWorkspace {
                 theme.border
             });
         bar = Self::attach_tab_bar_drops(bar, pane_id, cx);
-        if reserve_top_left_traffic_lights {
-            bar = bar.child(traffic_light_drag_spacer());
-        }
-        bar.child(tab_strip).child(self.render_pane_header_actions(
-            pane,
-            multi_pane,
-            &scroll_handle,
-            cx,
-        ))
+        bar.children(left_corner(corners.left, &self.status.window_frame, cx))
+            .child(tab_strip)
+            .child(
+                self.render_pane_header_actions(pane, multi_pane, &scroll_handle, cx)
+                    // In a narrow pane the window buttons matter more.
+                    .when(corners.right && !has_traffic_lights(), |actions| {
+                        actions.min_w_0().overflow_hidden()
+                    }),
+            )
+            .children(right_corner(corners.right, &self.status.window_frame, cx))
     }
 
     fn render_scrollable_tab_strip(

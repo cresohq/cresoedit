@@ -19,12 +19,13 @@ use super::file_picker::FileMenuView;
 use super::tab_strip::ChatTabStripView;
 use super::{AgentPanelState, AgentSessionRef, AgentSessionState};
 use crate::agent_registry::{AgentRegistry, SharedCliState, WorkspaceAgentRuntime};
+use crate::window_frame::{HeldCorners, WindowFrame};
 use crate::workspace::CresoWorkspace;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum AgentPanelLayout {
     Dock { window_fullscreen: bool },
-    Fullscreen { reserve_traffic_lights: bool },
+    Fullscreen { corners: HeldCorners },
 }
 
 pub(super) enum AgentPanelEvent {
@@ -38,6 +39,7 @@ pub(super) enum AgentPanelEvent {
 pub(crate) struct AgentPanelView {
     pub(super) state: AgentPanelState,
     pub(super) workspace: WeakEntity<CresoWorkspace>,
+    pub(super) window_frame: Entity<WindowFrame>,
     layout: Option<AgentPanelLayout>,
     /// The collapsed fullscreen chat sidebar is peeking out as a hover overlay.
     pub(super) rail_peek: bool,
@@ -100,6 +102,7 @@ impl AgentPanelView {
     fn new(
         state: AgentPanelState,
         workspace: WeakEntity<CresoWorkspace>,
+        window_frame: Entity<WindowFrame>,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Self {
@@ -169,6 +172,7 @@ impl AgentPanelView {
         Self {
             state,
             workspace,
+            window_frame,
             layout: None,
             rail_peek: false,
             rail_scroll: super::fullscreen_rail::RailScroll::default(),
@@ -366,10 +370,8 @@ impl Render for AgentPanelView {
             Some(AgentPanelLayout::Dock { window_fullscreen }) => self
                 .render_agent_dock(window_fullscreen, cx)
                 .into_any_element(),
-            Some(AgentPanelLayout::Fullscreen {
-                reserve_traffic_lights,
-            }) => self
-                .render_agent_fullscreen_view(reserve_traffic_lights, window.rem_size(), cx)
+            Some(AgentPanelLayout::Fullscreen { corners }) => self
+                .render_agent_fullscreen_view(corners, window.rem_size(), cx)
                 .into_any_element(),
             None => gpui_kit::div().into_any_element(),
         }
@@ -393,13 +395,15 @@ impl CresoWorkspace {
 
     pub(crate) fn create_agent_panel(
         config: &AppConfig,
+        window_frame: &Entity<WindowFrame>,
         subscriptions: &mut Vec<gpui_kit::Subscription>,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Entity<AgentPanelView> {
         let state = AgentPanelState::new(config, window, cx);
         let workspace = cx.weak_entity();
-        let panel = cx.new(|cx| AgentPanelView::new(state, workspace, window, cx));
+        let panel =
+            cx.new(|cx| AgentPanelView::new(state, workspace, window_frame.clone(), window, cx));
         subscriptions.push(cx.subscribe_in(
             &panel,
             window,

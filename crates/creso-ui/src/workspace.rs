@@ -240,14 +240,6 @@ impl Render for CresoWorkspace {
         .size_full()
         .bg(bg_canvas)
         .text_color(text_primary)
-        .children(self.status.title_bar.clone().map(|bar| {
-            bar.cached(
-                gpui_kit::StyleRefinement::default()
-                    .h(gpui_kit::rems(crate::title_bar::TITLE_BAR_REMS))
-                    .w_full()
-                    .flex_shrink_0(),
-            )
-        }))
         .child(self.render_main_horizontal_area(is_fullscreen, cx))
         .child(
             self.status.view.clone().cached(
@@ -265,6 +257,8 @@ impl Render for CresoWorkspace {
         if let Some(picker) = &self.modal.agent_option_picker {
             root = root.child(self.render_agent_option_picker_overlay(picker, cx));
         }
+
+        root = root.children(self.render_buttons_above_modal(cx));
 
         if let Some(stack) = self.render_corner_toasts(cx) {
             root = root.child(stack);

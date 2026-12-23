@@ -82,7 +82,7 @@ pub(crate) use settings_view::{
 };
 pub(crate) use state::{AgentSessionState, CliTaskProgress};
 pub(crate) use surface::{AgentPanelLayout, AgentPanelView, AgentStatusBadge};
-pub(crate) use view::{AgentSessionRef, SessionViewUi};
+pub(crate) use view::{AGENT_BAR_REMS, AgentSessionRef, SessionViewUi};
 
 use state::SpeechCancelMode;
 

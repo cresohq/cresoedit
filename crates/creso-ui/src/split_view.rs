@@ -22,8 +22,9 @@ use gpui_kit::{
 use crate::workspace::CresoWorkspace;
 use crate::workspace::render_cx::RenderCx;
 use layout::split_ratio_at;
+pub(crate) use pane::TAB_BAR_REMS;
 pub(crate) use pane_view::PaneView;
-use pane_view::{shown_in_earlier_pane, top_left_pane};
+use pane_view::{shown_in_earlier_pane, top_left_pane, top_right_pane};
 
 /// Drag payload emitted when dragging one or more files from the sidebar explorer.
 ///
@@ -87,12 +88,13 @@ impl CresoWorkspace {
             return div().size_full().into_any_element();
         };
         let root = self.layout.root();
-        let reserve_traffic_lights =
-            self.reserve_editor_traffic_lights(is_fullscreen) && top_left_pane(root) == pane_id;
+        let mut corners = self.center_corners(is_fullscreen);
+        corners.left &= top_left_pane(root) == pane_id;
+        corners.right &= top_right_pane(root) == pane_id;
         let duplicate = pane
             .active_doc
             .is_some_and(|doc| shown_in_earlier_pane(root, pane_id, doc));
-        self.render_editor_pane(pane, reserve_traffic_lights, duplicate, cx)
+        self.render_editor_pane(pane, corners, duplicate, cx)
     }
 
     /// Renders the recursive split-pane tree. Each pane is its own retained [`PaneView`].

@@ -26,11 +26,12 @@ use gpui_kit::component::{
 use gpui_kit::{
     Anchor, AnyElement, App, Bounds, Div, Entity, EntityId, Image, InteractiveElement, IntoElement,
     ObjectFit, ParentElement, Pixels, SharedString, Stateful, StatefulInteractiveElement, Styled,
-    StyledImage, TextRun, WeakEntity, Window, black, canvas, div, img, px, relative, rems,
+    StyledImage, TextRun, WeakEntity, Window, black, canvas, div, img, prelude::FluentBuilder as _,
+    px, relative, rems,
 };
 
 /// Height of the header row.
-const HEADER_HEIGHT: f32 = 36.0;
+pub const HEADER_HEIGHT: f32 = 36.0;
 
 /// A diff revision, used to reject a stale menu action after a live refresh.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -134,6 +135,7 @@ fn render_diff_header(
     diff: &ActiveDiffView,
     measure: &Rc<RefCell<DiffHeaderMeasure>>,
     host: &(impl Fn(DiffPaneAction, &mut Window, &mut App) + Clone + 'static),
+    title_drag: Option<AnyElement>,
     cx: &App,
 ) -> Div {
     let theme = cx.theme();
@@ -199,7 +201,13 @@ fn render_diff_header(
         .min_w(px(0.0))
         .h_full()
         .px_3()
-        .child(render_diff_title(diff, scope, heading_text, muted_text))
+        .child(render_diff_title(
+            diff,
+            scope,
+            heading_text,
+            muted_text,
+            title_drag,
+        ))
         .child(buttons)
         .child(close)
         .child(
@@ -215,12 +223,13 @@ fn render_diff_header(
 }
 
 /// `Diff: <path>` and the scope label, truncated to the space the buttons leave. The full
-/// path is in the tooltip.
+/// path is in the tooltip. `drag` lies above all of it and is as high as the header.
 fn render_diff_title(
     diff: &ActiveDiffView,
     scope: DiffScope,
     heading_text: gpui_kit::Hsla,
     muted_text: gpui_kit::Hsla,
+    drag: Option<AnyElement>,
 ) -> impl IntoElement {
     let title_prefix = if diff.image.is_some() {
         "Image"
@@ -259,14 +268,31 @@ fn render_diff_title(
                 .text_color(muted_text)
                 .child(scope.label()),
         )
+        .when_some(drag, |title, drag| title.relative().h_full().child(drag))
 }
 
-/// `leading` fills the start of the header row when something else covers that corner, such as
-/// the window buttons on macOS.
+/// What the window adds to the header row of a diff.
+pub struct DiffHeaderChrome {
+    /// The start of the row in the top-left window corner: room for the traffic lights on macOS,
+    /// elsewhere the app menu button.
+    pub leading: Option<AnyElement>,
+    /// Covers the title and the empty space after it, to move the window.
+    pub title_drag: Option<AnyElement>,
+    /// The end of the row in the top-right window corner: the window buttons.
+    pub trailing: Option<AnyElement>,
+}
+
+impl std::fmt::Debug for DiffHeaderChrome {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DiffHeaderChrome").finish_non_exhaustive()
+    }
+}
+
+/// Renders the header row and the diff below it.
 pub fn render_diff_pane(
     diff: &ActiveDiffView,
     header_measure: &Rc<RefCell<DiffHeaderMeasure>>,
-    leading: Option<AnyElement>,
+    chrome: DiffHeaderChrome,
     host: &(impl Fn(DiffPaneAction, &mut Window, &mut App) + Clone + 'static),
     cx: &App,
 ) -> Div {
@@ -279,8 +305,15 @@ pub fn render_diff_pane(
         .bg(cx.theme().sidebar)
         .border_b_1()
         .border_color(cx.theme().border)
-        .children(leading)
-        .child(render_diff_header(diff, header_measure, host, cx));
+        .children(chrome.leading)
+        .child(render_diff_header(
+            diff,
+            header_measure,
+            host,
+            chrome.title_drag,
+            cx,
+        ))
+        .children(chrome.trailing);
     let body = match (&diff.image, &diff.state) {
         (Some(image), _) => render_image_diff_body(image, cx),
         (None, Some(state)) => div().flex_1().min_h(px(0.0)).size_full().child(

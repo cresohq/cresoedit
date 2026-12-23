@@ -60,6 +60,31 @@ fn env_value<'a>(env: &'a [(String, String)], name: &str) -> Option<&'a str> {
         .map(|(_, value)| value.as_str())
 }
 
+/// Reads one request with its body. Closing a connection with unread data resets it on Windows,
+/// and the client loses the answer.
+fn read_request(stream: &mut std::net::TcpStream) -> String {
+    let mut request = Vec::new();
+    let mut chunk = [0_u8; 2048];
+    loop {
+        let text = String::from_utf8_lossy(&request).to_lowercase();
+        if let Some((head, body)) = text.split_once("\r\n\r\n") {
+            let length = head
+                .lines()
+                .find_map(|line| line.strip_prefix("content-length:"))
+                .and_then(|length| length.trim().parse().ok())
+                .unwrap_or(0);
+            if body.len() >= length {
+                break;
+            }
+        }
+        match stream.read(&mut chunk) {
+            Ok(read) if read > 0 => request.extend(chunk.iter().take(read)),
+            _ => break,
+        }
+    }
+    String::from_utf8_lossy(&request).into_owned()
+}
+
 /// Serves the `answers` (status line and body) one connection each and returns the base URL and
 /// the requests it got.
 fn serve(
@@ -73,10 +98,7 @@ fn serve(
             let Ok((mut stream, _)) = listener.accept() else {
                 return;
             };
-            let mut request = [0_u8; 2048];
-            let read = stream.read(&mut request).unwrap_or(0);
-            let text = String::from_utf8_lossy(request.get(..read).unwrap_or_default());
-            let _ = tx.send(text.into_owned());
+            let _ = tx.send(read_request(&mut stream));
             let length = body.len();
             let _ = stream.write_all(
                 format!("HTTP/1.1 {status}\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n{body}")
