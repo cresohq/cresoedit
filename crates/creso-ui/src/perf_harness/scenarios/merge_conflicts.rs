@@ -66,12 +66,20 @@ fn settle(cx: &TestAppContext) {
 }
 
 impl Conflicted {
+    /// A window with autosave off, so that the scenario decides when the file is saved.
     fn boot(scenario: &str, cx: &TestAppContext) -> Self {
+        Self::boot_with_autosave(scenario, false, cx)
+    }
+
+    /// `autosave` on keeps the default settings of `typing_single_pane`, whose counts the typing
+    /// scenario must not exceed: with autosave off, the window title gains the unsaved marker on
+    /// the first key, which the Linux and Windows title bar draws once more.
+    fn boot_with_autosave(scenario: &str, autosave: bool, cx: &TestAppContext) -> Self {
         let harness = Harness::boot_with(
             scenario,
             OpenFile::Main,
             |config| {
-                config.autosave = false;
+                config.autosave = autosave;
                 config.preview_tabs = false;
             },
             cx,
@@ -147,7 +155,7 @@ fn without_bars(mut counts: Counts) -> Counts {
 #[gpui_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn typing_in_a_conflicted_file(cx: &mut TestAppContext) {
-    let conflicted = Conflicted::boot("typing_in_a_conflicted_file", cx);
+    let conflicted = Conflicted::boot_with_autosave("typing_in_a_conflicted_file", true, cx);
     let harness = &conflicted.harness;
     harness.update_focused_editor(cx, |state, window, cx| {
         state.set_cursor_position(Position::new(0, 0), window, cx);
