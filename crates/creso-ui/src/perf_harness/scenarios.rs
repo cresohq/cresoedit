@@ -257,6 +257,11 @@ fn typing_with_minimap(cx: &mut TestAppContext) {
         cx,
     );
     let revision_before = settle_minimap(&harness, cx);
+    // Autosave writes the file during the measurement. When the system reports that write depends
+    // on how busy the machine is, and so would the counts.
+    harness.update_workspace(cx, |workspace, _, _| {
+        workspace.explorer.drop_watcher_for_perf();
+    });
     let counts = harness.measure(cx, |cx, window| {
         type_characters(cx, window);
         cx.executor().advance_clock(MINIMAP_SETTLE);

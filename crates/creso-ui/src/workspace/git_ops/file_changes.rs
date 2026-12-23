@@ -108,7 +108,8 @@ pub(crate) fn refresh_after_file_change(
     if state.waiting.is_some() {
         return;
     }
-    let now = Instant::now();
+    // The clock of the timer below, which does not follow real time in tests.
+    let now = cx.background_executor().now();
     let Some(wait) = wait(state.started, now) else {
         refresh(ws, window, cx);
         return;
@@ -124,7 +125,7 @@ pub(crate) fn refresh_after_file_change(
 
 fn refresh(ws: &mut CresoWorkspace, window: &Window, cx: &Context<'_, CresoWorkspace>) {
     let state = &mut ws.git.file_changes;
-    state.started = Some(Instant::now());
+    state.started = Some(cx.background_executor().now());
     let scope = state.files.take_scope();
     if matches!(scope, GitRefreshScope::Files(_)) && state.full_refresh.is_none() {
         state.full_refresh = Some(cx.spawn_in(window, async move |this, cx| {
