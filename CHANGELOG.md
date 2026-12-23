@@ -8,6 +8,16 @@ announcement start with these bullets.
 
 ## Unreleased
 
+## 4.1.0
+
+### Highlights
+
+- **Resolve merge conflicts in the editor:** accept a side with one click above each conflict, or let an agent propose the resolution.
+- **Run chats on your own server:** LM Studio, llama.cpp, vLLM, and other OpenAI-compatible servers work with Codex, OpenCode, GitHub Copilot, and Qwen Code.
+- **One `AGENTS.md` for everything:** your global instructions reach every new agent chat, in all projects and with every provider.
+- **Much faster in large projects:** project search takes about a quarter of the time, Git checks only the files that changed, and long chat answers no longer slow down while they stream.
+- A tidier message box in agent chats, with a clear recording bar while you dictate.
+
 ### Features
 
 - Resolve merge conflicts in the editor: every conflict of a conflicted file has **Accept Current**, **Accept Incoming**, **Accept Both**, and **Resolve with Agent** above it, and its sides are tinted. The agent proposes a resolution for one conflict that you accept or reject; **Resolve All Conflicts with Agent** asks for all of them. Saving after the last one stages the file. Clicking a conflicted file in the Git panel now opens the editor instead of the read-only conflict view.
@@ -28,6 +38,7 @@ announcement start with these bullets.
 - For extension authors: the extension SDK is on crates.io (`cargo add creso-extension-api`), with its API on docs.rs. The extension template uses it from there.
 
 ### Fixes
+
 - The first start with a folder (`cresoedit <folder> [file]`, without a saved session) opens one window with that project. Before, an extra empty window often opened next to it.
 - Terminal tabs stay with their project. Switching projects with the terminal open shows the new project's tabs, or a new shell in its folder; the other project's terminals and tasks keep running and are there again when you switch back. Before, the old project's terminal stayed on screen, in the wrong folder.
 - The lines an agent proposes in **Edit with Agent** are drawn in the editor's font, also when the font from the settings is not installed. Before, they appeared in the interface font.

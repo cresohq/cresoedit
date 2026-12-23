@@ -26,7 +26,7 @@ needed; it needs Python 3.11 or newer):
 
 ```sh
 cargo build --release
-curl -fsSLO https://raw.githubusercontent.com/cresohq/cresoedit/v4.0.0/scripts/package-addon.py
+curl -fsSLO https://raw.githubusercontent.com/cresohq/cresoedit/v4.1.0/scripts/package-addon.py
 python3 package-addon.py extension.toml packages --native target/release/creso-hello
 ```
 
