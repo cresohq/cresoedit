@@ -15,6 +15,7 @@ CresoEdit checks for new releases on its own and installs them when you agree. T
 - **AppImage and `.tar.gz` installs** download the update, verify its checksum, replace themselves, and offer a restart (**Restart to finish the update**).
 - **AppImage managers** such as AppManager, Gear Lever, and AppImageUpdate recognize the CresoEdit AppImage and can update it themselves. They download only the parts that changed (from the `.zsync` file on each release). Updating from inside CresoEdit keeps working alongside them.
 - **`.deb` installs** download the new package for your system's installer; install it with `sudo apt install ./cresoedit_*.deb`.
+- **pacman installs** (Arch-based systems, `.pkg.tar.zst`) download the new package to your downloads folder and verify its checksum. **Copy Command** copies the `sudo pacman -U …` command that installs it; run it in a terminal, then restart CresoEdit. `pacman -Syu` does not update CresoEdit, as it is not in a pacman repository.
 
 ## Windows
 
