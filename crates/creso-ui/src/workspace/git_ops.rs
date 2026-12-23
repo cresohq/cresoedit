@@ -48,7 +48,8 @@ pub(crate) enum GitRemoteFetchScope {
 impl CresoWorkspace {
     pub(super) fn schedule_git_auto_refresh(window: &Window, cx: &Context<'_, Self>) {
         cx.spawn_in(window, async move |this, cx| {
-            let now = Instant::now();
+            // The clock of the timer below, which does not follow real time in tests.
+            let now = cx.background_executor().now();
             let mut last_status_refresh =
                 now.checked_sub(GIT_STATUS_REFRESH_VISIBLE).unwrap_or(now);
             // Eligible right away so the Sync button shows incoming commits soon after open.
@@ -61,6 +62,8 @@ impl CresoWorkspace {
 
             loop {
                 cx.background_executor().timer(GIT_AUTO_REFRESH_TICK).await;
+                let now = cx.background_executor().now();
+                let since = |last: Instant| now.saturating_duration_since(last);
                 let state = this.update_in(cx, |ws, window, cx| {
                     let git_visible =
                         ws.config.sidebar_visible && ws.sidebar_tab == SidebarTab::Git;
@@ -84,15 +87,15 @@ impl CresoWorkspace {
                     // runs strictly on `fetch_interval` when an upstream exists so clicking in the
                     // Git sidebar never stalls interactive actions on a network fetch.
                     let should_full_fetch = policy.full_fetch
-                        && last_full_fetch_refresh.elapsed() >= GIT_FULL_FETCH_REFRESH;
+                        && since(last_full_fetch_refresh) >= GIT_FULL_FETCH_REFRESH;
                     let should_upstream_fetch = !should_full_fetch
                         && policy
                             .fetch_interval
-                            .is_some_and(|interval| last_fetch_refresh.elapsed() >= interval);
+                            .is_some_and(|interval| since(last_fetch_refresh) >= interval);
                     let should_fetch = should_full_fetch || should_upstream_fetch;
                     let should_refresh = should_fetch
                         || focus_refresh
-                        || last_status_refresh.elapsed() >= policy.status_interval;
+                        || since(last_status_refresh) >= policy.status_interval;
 
                     if should_full_fetch {
                         ws.refresh_git_with_remote_async(GitRemoteFetchScope::All, window, cx);
@@ -117,13 +120,13 @@ impl CresoWorkspace {
                 };
                 was_focused = is_focused;
                 if refreshed {
-                    last_status_refresh = Instant::now();
+                    last_status_refresh = now;
                 }
                 if fetched {
-                    last_fetch_refresh = Instant::now();
+                    last_fetch_refresh = now;
                 }
                 if full_fetched {
-                    last_full_fetch_refresh = Instant::now();
+                    last_full_fetch_refresh = now;
                 }
             }
         })

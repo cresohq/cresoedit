@@ -243,6 +243,12 @@ impl ExplorerWorkspaceState {
     pub(crate) fn root_path(&self) -> Option<&std::path::Path> {
         self.tree.as_ref().map(|tree| tree.root_path.as_path())
     }
+
+    /// Stops the system's file events, which arrive in real time, for render counts.
+    #[cfg(test)]
+    pub(crate) fn drop_watcher_for_perf(&mut self) {
+        self.watcher = None;
+    }
 }
 
 pub(crate) struct ModalWorkspaceState {
