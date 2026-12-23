@@ -217,6 +217,18 @@ fn status_refreshes_merge_roots_and_full_wins() {
 }
 
 #[test]
+fn changed_files_merge_and_other_refreshes_cover_them() {
+    let files = |paths: &[&str]| GitRefreshScope::Files(paths.iter().map(PathBuf::from).collect());
+    assert_eq!(files(&["/a"]).merge(files(&["/b"])), files(&["/a", "/b"]));
+    assert_eq!(files(&["/a"]).merge(status(&["/"])), GitRefreshScope::Full);
+    assert_eq!(status(&["/"]).merge(files(&["/a"])), GitRefreshScope::Full);
+    assert_eq!(
+        GitRefreshScope::Full.merge(files(&["/a"])),
+        GitRefreshScope::Full
+    );
+}
+
+#[test]
 fn snapshot_started_before_an_optimistic_stage_is_stale() {
     let mut queue: GitOpQueue<&str> = GitOpQueue::default();
     let generation = queue.generation();

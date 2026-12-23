@@ -83,6 +83,8 @@ pub struct GitRepo {
     stall_timeout: Duration,
     /// What the refs looked like when last read, see [`Self::refs_overview`].
     refs: refs::RefsCache,
+    /// The last status, see [`Self::status_after_changes`].
+    status_cache: status::StatusCache,
 }
 
 impl GitRepo {
@@ -126,6 +128,7 @@ impl GitRepo {
             cancel: None,
             stall_timeout: NETWORK_STALL_TIMEOUT,
             refs: refs::RefsCache::default(),
+            status_cache: status::StatusCache::default(),
         })
     }
 

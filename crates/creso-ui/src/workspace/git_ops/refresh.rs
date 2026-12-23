@@ -150,12 +150,22 @@ impl CresoWorkspace {
         cx: &Context<'_, Self>,
     ) {
         match scope {
-            GitRefreshScope::Full => self.spawn_git_status_refresh(window, cx),
+            GitRefreshScope::Full => self.spawn_git_status_refresh(None, window, cx),
+            GitRefreshScope::Files(files) => {
+                self.spawn_git_status_refresh(Some(files), window, cx);
+            }
             GitRefreshScope::Status(roots) => self.spawn_git_status_only_refresh(roots, window, cx),
         }
     }
 
-    pub(super) fn spawn_git_status_refresh(&self, window: &Window, cx: &Context<'_, Self>) {
+    /// Reloads everything the Git panel shows. With `changed`, only these files were written
+    /// since the last refresh.
+    fn spawn_git_status_refresh(
+        &self,
+        changed: Option<BTreeSet<PathBuf>>,
+        window: &Window,
+        cx: &Context<'_, Self>,
+    ) {
         let queue_gen = self.git.queue.generation();
         let Some(repo) = self.git.repo.clone() else {
             cx.spawn_in(window, async move |this, cx| {
@@ -167,6 +177,7 @@ impl CresoWorkspace {
             return;
         };
         let epoch = self.git.queue.snapshot_epoch();
+        let changed = changed.zip(super::file_changes::watched_root(self));
 
         let root = repo.root().to_path_buf();
         let known_submodules: Vec<GitRepo> = self
@@ -179,7 +190,10 @@ impl CresoWorkspace {
             let result = cx
                 .background_executor()
                 .spawn(async move {
-                    let summary = repo.status();
+                    let summary = changed.map_or_else(
+                        || repo.status(),
+                        |(files, watched)| repo.status_after_changes(&watched, &files),
+                    );
                     let refs = repo.refs_overview();
                     let identity = repo.identity().ok();
                     let submodules = collect_submodule_snapshots(

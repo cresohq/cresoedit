@@ -1,6 +1,10 @@
+mod changed;
+
 use super::GitRepo;
 use super::refs::GitDirs;
 use std::path::{Path, PathBuf};
+
+pub(super) use changed::StatusCache;
 
 use crate::parser::parse_porcelain_v2_z;
 use crate::{GitError, RepoSummary};
@@ -12,8 +16,23 @@ impl GitRepo {
     ///
     /// Returns [`GitError`] if `git status` fails.
     pub fn status(&self) -> Result<RepoSummary, GitError> {
-        let stdout = self.run_git(&["status", "--porcelain=v2", "--branch", "-z", "-uall"])?;
-        let mut summary = parse_porcelain_v2_z(self.root.clone(), &stdout);
+        let reading = self.status_cache.begin(&self.root);
+        match self.run_git(&["status", "--porcelain=v2", "--branch", "-z", "-uall"]) {
+            Ok(stdout) => {
+                let summary = self.parse_status(&stdout);
+                self.status_cache.finish(reading, &stdout, &summary);
+                Ok(summary)
+            }
+            Err(err) => {
+                self.status_cache.forget();
+                Err(err)
+            }
+        }
+    }
+
+    /// The summary of a `git status` output, with a merge or rebase in progress.
+    fn parse_status(&self, stdout: &[u8]) -> RepoSummary {
+        let mut summary = parse_porcelain_v2_z(self.root.clone(), stdout);
         // This runs after every save, so a local repository is checked without starting Git again.
         if let Some(dirs) = GitDirs::of(&self.root) {
             let exists = |name: &str| dirs.own.join(name).exists();
@@ -24,7 +43,7 @@ impl GitRepo {
             summary.in_rebase =
                 self.git_path_exists("rebase-merge") || self.git_path_exists("rebase-apply");
         }
-        Ok(summary)
+        summary
     }
 
     /// Returns `true` when `git rev-parse -q --verify <rev>` succeeds.

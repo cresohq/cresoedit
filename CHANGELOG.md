@@ -49,6 +49,18 @@ announcement start with these bullets.
 
 ### Performance
 
+Measured on a MacBook Pro with M3 Pro. Small projects gain less, because they were fast before.
+
+| | Before | Now |
+|---|---|---|
+| Project search, 30,000 files | 626 ms | 170 ms |
+| Building the symbol index, 30,000 files | 355 ms | 113 ms |
+| Memory after opening a project, 30,000 files | 112 MiB | 95 MiB |
+| CPU time per key with Autosave on, 30,000 files | 510 ms | 161 ms |
+| Work while a long chat answer streams | 100% | 26% |
+| Git status after a save, 100,000 files | 154 ms | 11 ms |
+| CPU time per regular check with the Git panel open, 100,000 files | 1,133 ms | 12 ms |
+
 - On macOS, project search, Replace All, the TODO list, and the symbol index read files with fewer threads, because macOS slows down when many threads open files at once. Searching a project with 30,000 files takes about a quarter of the time (626 → 170 ms) and building its symbol index about a third (355 → 113 ms), with far less CPU load.
 - No more short stutter when the symbol index of a large project is rebuilt.
 - The symbol index takes about a quarter less memory.
@@ -59,6 +71,7 @@ announcement start with these bullets.
 - A Git refresh starts one or two processes instead of ten while no branch, commit, or stash changed.
 - With Autosave on, typing uses far less CPU: Git refreshes for saved files run at most twice a second. In a project with 30,000 files, CresoEdit and Git together use less than a third of the CPU time per keystroke.
 - On Linux, CresoEdit opens its window much sooner when the graphics driver has not cached its shaders yet (the first start, or after a driver update): about 160 instead of 300 ms on our test machine. The shaders now compile at the same time instead of one after another, and once per graphics card instead of again for every window, menu, and popup.
+- After a file is saved or changed on disk, Git checks only that file instead of the whole project. In a project with 100,000 files, the Git status is there after 10 instead of 150 ms and takes a fraction of the CPU time. The regular check while the Git panel is open is also much cheaper in large projects.
 
 ## 4.0.0
 

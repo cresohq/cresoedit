@@ -2039,6 +2039,7 @@ version = "4.0.0"
 dependencies = [
  "creso-core",
  "creso-ssh",
+ "proptest",
  "rustix",
  "similar",
  "tempfile",
