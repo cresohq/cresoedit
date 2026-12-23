@@ -1,5 +1,5 @@
 use super::SettingsModalState;
-use super::controls::setting_field;
+use super::controls::{button_group, setting_field};
 use super::section::{SettingsSection, settings_page};
 use crate::local_history::{
     self, ClearScope, LocalHistoryUsage, ROWS, SECTION_KEYWORDS, SECTION_TITLE,
@@ -46,7 +46,7 @@ impl CresoWorkspace {
             self.render_setting_row(
                 label,
                 "When autosave is on, save each edit, wait for a pause, or save when the editor loses focus",
-                div().flex().gap_1()
+                button_group()
                     .child(choice("autosave-immediate", "Immediate", AutosaveTiming::Immediate))
                     .child(choice("autosave-delay", "After 1 s", AutosaveTiming::AfterDelay))
                     .child(choice("autosave-focus", "On focus loss", AutosaveTiming::FocusLoss)),
@@ -110,10 +110,7 @@ impl CresoWorkspace {
         self.render_setting_row(
             label,
             "Show the full relative path or only the file name in Git and Project Search",
-            div()
-                .flex()
-                .flex_row()
-                .gap_1()
+            button_group()
                 .child(Self::render_pill_choice(
                     "settings-file-display-path",
                     "Relative path",
@@ -216,10 +213,7 @@ impl CresoWorkspace {
 
     fn render_clear_buttons(&self, cx: &Context<'_, Self>) -> Div {
         let has_project = self.explorer.root_path().is_some();
-        div()
-            .flex()
-            .flex_row()
-            .gap_1()
+        button_group()
             .child(
                 Button::new("settings-local-history-clear-project")
                     .small()

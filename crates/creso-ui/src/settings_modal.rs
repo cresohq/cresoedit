@@ -477,45 +477,37 @@ impl CresoWorkspace {
         let btn_hover = theme.secondary_hover;
         let btn_text = theme.secondary_foreground;
 
-        div()
-            .flex()
-            .flex_row()
-            .items_center()
-            .justify_between()
+        let open = div()
+            .id("settings-open-toml")
+            .px_3()
+            .py_1()
+            .rounded_md()
+            .cursor_pointer()
+            .bg(btn_surface)
+            .text_xs()
+            .text_color(btn_text)
+            .hover(move |s| s.bg(btn_hover))
+            .on_click(cx.listener(|this, _, window, cx| {
+                this.open_settings_file_from_modal(window, cx);
+            }))
+            .child("Open config.toml in editor");
+        let done = div()
+            .id("settings-done-btn")
+            .px_3()
+            .py_1()
+            .rounded_md()
+            .cursor_pointer()
+            .bg(theme.primary)
+            .text_xs()
+            .text_color(theme.primary_foreground)
+            .on_click(cx.listener(|this, _, window, cx| {
+                this.dismiss_modal(window, cx);
+            }))
+            .child("Done (Esc)");
+        controls::settings_footer_layout(open, done)
             .flex_shrink_0()
             .pt_2()
             .border_t_1()
             .border_color(theme.border)
-            .child(
-                div()
-                    .id("settings-open-toml")
-                    .px_3()
-                    .py_1()
-                    .rounded_md()
-                    .cursor_pointer()
-                    .bg(btn_surface)
-                    .text_xs()
-                    .text_color(btn_text)
-                    .hover(move |s| s.bg(btn_hover))
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.open_settings_file_from_modal(window, cx);
-                    }))
-                    .child("Open config.toml in editor"),
-            )
-            .child(
-                div()
-                    .id("settings-done-btn")
-                    .px_3()
-                    .py_1()
-                    .rounded_md()
-                    .cursor_pointer()
-                    .bg(theme.primary)
-                    .text_xs()
-                    .text_color(theme.primary_foreground)
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.dismiss_modal(window, cx);
-                    }))
-                    .child("Done (Esc)"),
-            )
     }
 }

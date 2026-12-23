@@ -1,5 +1,5 @@
 use super::SettingsModalState;
-use super::controls::setting_field;
+use super::controls::{button_group, setting_field};
 use super::section::{SettingsSection, settings_page};
 use crate::actions::shortcut_text;
 use crate::workspace::CresoWorkspace;
@@ -467,10 +467,7 @@ impl CresoWorkspace {
         self.render_setting_row(
             label,
             "Place the image / SVG preview bar above or below the content",
-            div()
-                .flex()
-                .flex_row()
-                .gap_1()
+            button_group()
                 .child(Self::render_pill_choice(
                     "settings-image-toolbar-top",
                     "Top",
@@ -510,9 +507,7 @@ impl CresoWorkspace {
                 self.render_setting_row(
                     label,
                     "Use spaces or tabs unless .editorconfig sets the indentation style",
-                    div()
-                        .flex()
-                        .gap_1()
+                    button_group()
                         .child(choice("settings-indent-spaces", "Spaces", false))
                         .child(choice("settings-indent-tabs", "Tabs", true)),
                     cx,
@@ -531,10 +526,7 @@ impl CresoWorkspace {
         self.render_setting_row(
             label,
             "Columns per indentation level",
-            div()
-                .flex()
-                .flex_row()
-                .gap_1()
+            button_group()
                 .child(Self::render_pill_choice(
                     "settings-tab-2",
                     "2",
