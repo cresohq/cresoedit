@@ -1,4 +1,5 @@
 use super::SettingsModalState;
+use super::controls::setting_field;
 use super::section::{SettingsSection, settings_page};
 use crate::local_history::{
     self, ClearScope, LocalHistoryUsage, ROWS, SECTION_KEYWORDS, SECTION_TITLE,
@@ -90,9 +91,7 @@ impl CresoWorkspace {
             self.render_setting_row(
                 label,
                 "Words that ! in Quick Open finds in comments, Markdown, and text files (comma-separated, case-sensitive)",
-                div()
-                    .w(rems(11.0))
-                    .child(Input::new(&settings.todo_markers_input)),
+                setting_field(11.0, Input::new(&settings.todo_markers_input)),
                 cx,
             )
         });

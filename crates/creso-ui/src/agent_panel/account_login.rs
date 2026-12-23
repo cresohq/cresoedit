@@ -9,11 +9,11 @@ use gpui_kit::component::{
 };
 use gpui_kit::{
     AppContext as _, Context, Div, Entity, ParentElement as _, Styled as _, Subscription, Window,
-    div, px,
+    div,
 };
 
 use crate::modals::ActiveModal;
-use crate::settings_modal::SettingsModalState;
+use crate::settings_modal::{SettingsModalState, setting_row_layout};
 use crate::workspace::CresoWorkspace;
 
 pub(crate) struct AccountCodeForm {
@@ -86,33 +86,31 @@ pub(super) fn render_account_code_form(
         .as_ref()
         .filter(|form| !form.sender.is_closed())?;
     Some(
-        div()
-            .flex()
-            .flex_row()
-            .items_center()
-            .gap_2()
-            .child(
-                div()
-                    .flex_1()
-                    .min_w(px(0.0))
-                    .child(Input::new(&form.input).small()),
-            )
-            .child(
-                Button::new("submit-account-code")
-                    .small()
-                    .label("Continue")
-                    .on_click(cx.listener(|ws, _, _, cx| submit_account_code(ws, cx))),
-            )
-            .child(
-                Button::new("cancel-account-code")
-                    .small()
-                    .label("Cancel")
-                    .on_click(cx.listener(|ws, _, _, cx| {
-                        if let Some(settings) = agent_settings_mut(ws) {
-                            settings.account_code_form = None;
-                            cx.notify();
-                        }
-                    })),
-            ),
+        setting_row_layout(
+            div().child(Input::new(&form.input).small()),
+            div()
+                .flex()
+                .flex_row()
+                .flex_wrap()
+                .gap_2()
+                .child(
+                    Button::new("submit-account-code")
+                        .small()
+                        .label("Continue")
+                        .on_click(cx.listener(|ws, _, _, cx| submit_account_code(ws, cx))),
+                )
+                .child(
+                    Button::new("cancel-account-code")
+                        .small()
+                        .label("Cancel")
+                        .on_click(cx.listener(|ws, _, _, cx| {
+                            if let Some(settings) = agent_settings_mut(ws) {
+                                settings.account_code_form = None;
+                                cx.notify();
+                            }
+                        })),
+                ),
+        )
+        .gap_x_2(),
     )
 }

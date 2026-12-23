@@ -18,16 +18,14 @@ use gpui_kit::component::{
     input::{Input, InputEvent, InputState},
     menu::{DropdownMenu, PopupMenuItem},
 };
-use gpui_kit::{
-    AppContext, Context, Div, Entity, IntoElement, ParentElement, Styled, Subscription, Window,
-    div, rems,
-};
+use gpui_kit::{AppContext, Context, Div, Entity, IntoElement, Subscription, Window};
 
 use self::devices::render_remote_devices_card;
 use self::firewall::{REMOTE_SERVER_KEYWORDS, render_remote_firewall_banner};
 use self::pairing::render_remote_pairing_card;
 use self::status::render_remote_status_banner;
 use super::SettingsModalState;
+use super::controls::{setting_field, setting_field_with_button};
 use super::section::{SettingsSection, settings_page};
 use crate::remote_bridge::RemoteService;
 use crate::workspace::CresoWorkspace;
@@ -271,24 +269,15 @@ impl CresoWorkspace {
         self.render_setting_row(
             label,
             "TCP port for the companion HTTP & WebSocket server (default 4789).",
-            div()
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap_1p5()
-                .child(
-                    div()
-                        .w(rems(6.0))
-                        .child(Input::new(&settings.remote_port_input)),
-                )
-                .child(
-                    Button::new("settings-remote-apply-port")
-                        .small()
-                        .label("Apply")
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.apply_remote_inputs(cx);
-                        })),
-                ),
+            setting_field_with_button(
+                setting_field(6.0, Input::new(&settings.remote_port_input)),
+                Button::new("settings-remote-apply-port")
+                    .small()
+                    .label("Apply")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.apply_remote_inputs(cx);
+                    })),
+            ),
             cx,
         )
     }
@@ -302,24 +291,15 @@ impl CresoWorkspace {
         self.render_setting_row(
             label,
             "Optional override for QR codes when exposed via nginx HTTPS or Tailscale (e.g. https://creso.example.com). Leave empty for direct LAN access.",
-            div()
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap_1p5()
-                .child(
-                    div()
-                        .w(rems(14.0))
-                        .child(Input::new(&settings.remote_public_url_input)),
-                )
-                .child(
-                    Button::new("settings-remote-apply-url")
-                        .small()
-                        .label("Apply")
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.apply_remote_inputs(cx);
-                        })),
-                ),
+            setting_field_with_button(
+                setting_field(14.0, Input::new(&settings.remote_public_url_input)),
+                Button::new("settings-remote-apply-url")
+                    .small()
+                    .label("Apply")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.apply_remote_inputs(cx);
+                    })),
+            ),
             cx,
         )
     }

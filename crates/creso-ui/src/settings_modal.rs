@@ -6,6 +6,7 @@ mod agents;
 mod appearance;
 mod application;
 mod controls;
+pub(crate) use controls::setting_row_layout;
 mod custom_servers;
 mod delegation;
 mod editor;

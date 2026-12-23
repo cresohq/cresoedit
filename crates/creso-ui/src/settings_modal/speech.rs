@@ -1,3 +1,4 @@
+use super::controls::setting_field;
 use super::section::{SettingsSection, settings_page};
 use crate::speech_models::{SpeechModelState, SpeechModels};
 use crate::workspace::CresoWorkspace;
@@ -10,7 +11,7 @@ use gpui_kit::component::{
 };
 use gpui_kit::{
     AppContext as _, Context, Div, Entity, IntoElement, ParentElement, Styled, Subscription,
-    Window, div, px, rems,
+    Window, div, px,
 };
 
 impl CresoWorkspace {
@@ -138,9 +139,7 @@ impl CresoWorkspace {
                 self.render_setting_row(
                     label,
                     "Names and technical terms Whisper should expect (comma-separated)",
-                    div()
-                        .w(rems(14.0))
-                        .child(Input::new(&settings.speech_vocabulary_input)),
+                    setting_field(14.0, Input::new(&settings.speech_vocabulary_input)),
                     cx,
                 )
             },

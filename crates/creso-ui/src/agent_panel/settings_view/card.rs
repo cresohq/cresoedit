@@ -4,7 +4,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::{ActiveTheme, Icon, Sizable};
 use gpui_kit::{
     App, Context, Div, Hsla, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder as _, px,
+    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder as _, px, rems,
 };
 
 use super::DETECTING_LABEL;
@@ -13,6 +13,7 @@ use super::status_badge::{cli_command_preview, format_cli_status_badge};
 use crate::agent_panel::{CliTaskProgress, account_login, api_key, provider_icon};
 use crate::agent_registry::SharedCliState;
 use crate::modals::ActiveModal;
+use crate::settings_modal::setting_row_layout;
 use crate::workspace::CresoWorkspace;
 
 /// Status line and dot color of a provider card.
@@ -51,7 +52,7 @@ fn provider_summary(
     status: Option<&CliStatus>,
     task: Option<&CliTaskProgress>,
     cx: &Context<'_, CresoWorkspace>,
-) -> impl IntoElement + use<> {
+) -> impl IntoElement + Styled + use<> {
     let theme = cx.theme();
     let muted = theme.muted_foreground;
     let (badge, color) = provider_card_status(provider, status, task, cx);
@@ -59,8 +60,7 @@ fn provider_summary(
     div()
         .id(("settings-provider-details", provider as usize))
         .flex()
-        .flex_1()
-        .min_w(px(0.0))
+        .flex_wrap()
         .items_center()
         .gap_1p5()
         .rounded_sm()
@@ -88,28 +88,61 @@ fn provider_summary(
                 )
         })
         .child(provider_icon(provider))
+        .child(summary_text(
+            provider.display_name(),
+            provider.protocol_label(),
+            badge,
+            color,
+            muted,
+        ))
+}
+
+/// Width the text of a card keeps next to the provider icon; a narrower card puts it below.
+const SUMMARY_TEXT_MIN_REMS: f32 = 6.0;
+
+/// Name, protocol, and status of a provider. In a narrow card, the protocol moves below the name.
+fn summary_text(
+    name: &'static str,
+    protocol: &'static str,
+    status: String,
+    dot: Hsla,
+    muted: Hsla,
+) -> Div {
+    let name = div()
+        .flex()
+        .items_center()
+        .gap_1p5()
+        .min_w(px(0.0))
+        .child(div().size(px(7.0)).flex_shrink_0().rounded_full().bg(dot))
+        .child(
+            div()
+                .min_w(px(0.0))
+                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                .child(name),
+        );
+    div()
+        .flex()
+        .flex_col()
+        .flex_1()
+        .flex_basis(rems(SUMMARY_TEXT_MIN_REMS))
+        .min_w(px(0.0))
+        .gap_0p5()
+        .text_xs()
         .child(
             div()
                 .flex()
-                .flex_col()
-                .min_w(px(0.0))
-                .gap_0p5()
-                .text_xs()
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap_1p5()
-                        .child(div().size(px(7.0)).rounded_full().bg(color))
-                        .child(
-                            div()
-                                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                                .child(provider.display_name()),
-                        )
-                        .child(div().text_color(muted).child(provider.protocol_label())),
-                )
-                .child(div().text_color(muted).child(badge)),
+                .flex_wrap()
+                .items_center()
+                .gap_x_1p5()
+                .child(name)
+                .child(div().min_w(px(0.0)).text_color(muted).child(protocol)),
         )
+        .child(div().text_color(muted).child(status))
+}
+
+/// Places the switch and buttons of a card right of its summary, or below it in a narrow card.
+fn card_header(summary: impl IntoElement + Styled, actions: Div) -> Div {
+    setting_row_layout(summary, actions).gap_x_2()
 }
 
 const fn show_task_log(task: &CliTaskProgress, expanded: bool) -> bool {
@@ -148,14 +181,10 @@ pub(super) fn render_provider_settings_card(
                 theme.border
             },
         )
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap_2()
-                .child(summary)
-                .child(ws.render_provider_cli_actions(provider, status, running, cx)),
-        );
+        .child(card_header(
+            summary,
+            ws.render_provider_cli_actions(provider, status, running, cx),
+        ));
 
     if expanded {
         let can_sign_in = status.is_some_and(CliStatus::is_installed)
@@ -191,21 +220,4 @@ pub(super) fn render_provider_settings_card(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{CliTaskProgress, show_task_log};
-
-    #[test]
-    fn collapsed_cards_keep_errors_and_running_logs_visible() {
-        let mut task = CliTaskProgress::default();
-        assert!(!show_task_log(&task, true));
-        task.running = true;
-        task.logs.push(String::from("Sign in to continue"));
-        assert!(show_task_log(&task, false));
-        task.running = false;
-        task.last_result = Some((false, String::from("Failed")));
-        assert!(show_task_log(&task, false));
-        task.last_result = Some((true, String::from("Done")));
-        assert!(!show_task_log(&task, false));
-        assert!(show_task_log(&task, true));
-    }
-}
+mod tests;
