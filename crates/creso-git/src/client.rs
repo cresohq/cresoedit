@@ -27,7 +27,7 @@ use std::time::Duration;
 
 use tracing::{debug, warn};
 
-use crate::GitError;
+use crate::{GitError, UntrustedRepository};
 
 pub use refs::RefsOverview;
 pub use watch::{GitCancelToken, NETWORK_STALL_TIMEOUT, NETWORK_TOTAL_TIMEOUT};
@@ -61,6 +61,18 @@ fn git_output(command: Command) -> Result<std::process::Output, GitError> {
     Ok(remote::prepare(command)?.output_without_input()?)
 }
 
+/// Why `git rev-parse --show-toplevel` failed in `path`, from its untranslated error output.
+fn discover_error(path: &Path, stderr: &str) -> GitError {
+    if let Some(untrusted) = UntrustedRepository::from_stderr(path, stderr) {
+        return GitError::Untrusted(untrusted);
+    }
+    let no_working_tree = ["not a git repository", "must be run in a work tree"];
+    if no_working_tree.iter().any(|text| stderr.contains(text)) {
+        return GitError::NotARepository(path.to_path_buf());
+    }
+    GitError::command_failed(&["rev-parse", "--show-toplevel"], "", stderr)
+}
+
 /// Handle to a discovered Git repository working tree.
 #[derive(Debug, Clone)]
 pub struct GitRepo {
@@ -78,17 +90,24 @@ impl GitRepo {
     ///
     /// # Errors
     ///
-    /// Returns [`GitError::NotARepository`] if `path` is not inside a Git working tree.
+    /// Returns [`GitError::NotARepository`] if `path` is not inside a Git working tree,
+    /// [`GitError::Untrusted`] if Git refuses the repository because of who owns the folder, and
+    /// another error if Git could not look (a missing folder, a lost SSH connection).
     pub fn discover(path: &Path) -> Result<Self, GitError> {
         let mut command = new_git_command();
         command
             .arg("-C")
             .arg(path)
+            // The reason for a refusal is read from the untranslated message.
+            .env("LC_ALL", "C")
             .args(["rev-parse", "--show-toplevel"]);
         let output = git_output(command)?;
 
         if !output.status.success() {
-            return Err(GitError::NotARepository(path.to_path_buf()));
+            return Err(discover_error(
+                path,
+                &String::from_utf8_lossy(&output.stderr),
+            ));
         }
 
         let raw = String::from_utf8_lossy(&output.stdout).trim().to_owned();
@@ -270,6 +289,8 @@ fn git_path(rel: &Path) -> String {
     out
 }
 
+#[cfg(test)]
+mod discover_tests;
 #[cfg(test)]
 mod hook_path_tests;
 #[cfg(test)]

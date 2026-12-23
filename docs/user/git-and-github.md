@@ -21,6 +21,16 @@ Open it with `⌘⇧G` or the Git tab of the sidebar.
 
 CresoEdit fetches the upstream branch in the background: every five minutes while the Git panel is hidden, every minute while it is visible, and every 20 seconds while it is focused.
 
+### "Git does not trust this folder yet"
+
+Git does not open a repository when another user owns its folder, which is also common on network shares (`\\server\share\…`). The Git panel then shows the command that allows this folder, for example:
+
+```bash
+git config --global --add safe.directory /srv/project
+```
+
+If you trust the folder, click **Copy Command** and run it in a terminal; for an SSH project, in a terminal on its host. On Windows use PowerShell or Git Bash, because CMD keeps the quotes around the path. The panel shows the repository a few seconds later, without a restart. CresoEdit never changes your global Git configuration itself.
+
 ## Branches
 
 **Git: Switch Branch** (`⌘⇧B`) opens the branch switcher: search branches, see each one's last commit, switch, or create a **New branch**. The status bar shows the current branch and the number of changes.

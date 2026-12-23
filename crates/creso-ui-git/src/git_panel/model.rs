@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use creso_core::{FileDisplay, GitSettings};
-use creso_git::{CommitNode, RepoSummary, StashEntry};
+use creso_git::{CommitNode, RepoSummary, StashEntry, UntrustedRepository};
 use gpui_kit::component::input::TextareaState;
 use gpui_kit::{App, Entity, FocusHandle};
 
@@ -31,6 +31,8 @@ pub struct GitPanelModel {
     pub submodule_paths: Vec<String>,
     /// A project folder is open (picks the empty-state message).
     pub has_project: bool,
+    /// The project has a repository, but Git refuses to open it.
+    pub untrusted: Option<Arc<UntrustedRepository>>,
     pub git_settings: GitSettings,
     pub file_display: FileDisplay,
     pub icons: FileIcons,

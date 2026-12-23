@@ -4,6 +4,7 @@ mod file_changes;
 mod policy;
 mod refresh;
 mod remote_fetch;
+mod untrusted;
 
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -137,6 +138,10 @@ impl CresoWorkspace {
         self.git.discover_epoch = self.git.discover_epoch.wrapping_add(1).max(1);
         let discover_epoch = self.git.discover_epoch;
         self.git.clear_repository();
+        // Looking again at the same folder keeps the notice until the result is known.
+        self.git
+            .untrusted
+            .take_if(|untrusted| untrusted.path != root_path);
 
         let project_root = root_path.to_path_buf();
         let probe_path = project_root.clone();
@@ -147,7 +152,7 @@ impl CresoWorkspace {
             let discovered = cx
                 .background_executor()
                 .spawn(async move {
-                    let repo = GitRepo::discover(&probe_path).ok()?;
+                    let repo = GitRepo::discover(&probe_path)?;
                     let root_key = repo.root().to_string_lossy().to_string();
                     if let Some(profile) = bindings
                         .get(&root_key)
@@ -165,7 +170,7 @@ impl CresoWorkspace {
                         &bindings,
                         &[],
                     );
-                    Some((repo, summary, refs, identity, submodules))
+                    Ok((repo, summary, refs, identity, submodules))
                 })
                 .await;
 
@@ -178,7 +183,8 @@ impl CresoWorkspace {
                 if ws.explorer.tree.as_ref().map(|tree| &tree.root_path) != Some(&project_root) {
                     return;
                 }
-                if let Some((repo, summary, refs, identity, submodules)) = discovered {
+                untrusted::update_notice(&mut ws.git.untrusted, &discovered);
+                if let Ok((repo, summary, refs, identity, submodules)) = discovered {
                     if previous_repo
                         .as_ref()
                         .is_none_or(|old| old.root() != repo.root())

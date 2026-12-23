@@ -49,10 +49,7 @@ impl VideoDecoder {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
-            .map_err(|err| match err.kind() {
-                io::ErrorKind::NotFound => MediaError::ToolMissing,
-                _ => MediaError::Io(err),
-            })?;
+            .map_err(MediaError::from_spawn)?;
         let started = (|| {
             let stdout = child.stdout.take().ok_or_else(|| missing_pipe("stdout"))?;
             let stderr = child.stderr.take().ok_or_else(|| missing_pipe("stderr"))?;

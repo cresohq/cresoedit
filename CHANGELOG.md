@@ -10,6 +10,8 @@ announcement start with these bullets.
 
 ### Changes
 
+- When Git refuses a repository because another user owns the folder or it is on a network share, the Git panel says so and shows the command that allows it, with a button to copy it. Before, it said "No Git repository in this project folder."
+- A video tab that cannot find FFmpeg offers **Install FFmpeg**: one click installs it with Homebrew (macOS, Linux) or WinGet (Windows), and the video loads by itself afterwards. Without either, the tab shows the command for your system, a download link, and **Retry**.
 - For extension authors: the release workflow of the extension template now also builds a Windows package.
 - For extension authors: the extension SDK is on crates.io (`cargo add creso-extension-api`), with its API on docs.rs. The extension template uses it from there.
 
@@ -31,6 +33,7 @@ announcement start with these bullets.
 - A commit message typed while the previous commit was still running, for example during a slow hook, stays in the commit box. Before, it was cleared when that commit finished.
 - On macOS, the title of an open Git diff no longer hides under the window buttons when the sidebar is on the right.
 - Quick Open finds the actions that have no default shortcut and were missing after `>`: Toggle Autosave, Focus Other Split Pane, and Switch Sidebar Side.
+- A Joplin note (or another extension's document) that is open in several windows is updated in all of them when you save it in one. Before, the other windows kept the old text, and saving there reported a conflict. Unsaved edits in another window stay as they are.
 
 ### Performance
 

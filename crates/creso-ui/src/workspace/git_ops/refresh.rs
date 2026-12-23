@@ -132,6 +132,7 @@ impl CresoWorkspace {
         cx: &Context<'_, Self>,
     ) {
         if self.git.repo.is_none() {
+            super::untrusted::recheck(self, window, cx);
             return;
         }
         if let Some(scope) = self.git.queue.request_refresh(scope) {

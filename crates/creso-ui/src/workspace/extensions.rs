@@ -6,7 +6,11 @@ pub(super) mod custom_editors;
 pub(super) mod dialogs;
 pub(super) use broadcast::watch_inventory;
 mod request;
+mod saved_documents;
 use request::ExtensionRequest;
+#[cfg(all(test, unix))]
+pub(crate) use saved_documents::hooks as saved_document_hooks;
+pub(super) use saved_documents::watch_saved_documents;
 mod panel;
 mod sessions;
 pub(crate) mod settings_sync;
@@ -23,13 +27,14 @@ pub(crate) mod views;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use creso_core::{Document, DocumentId, LanguageId, LineEnding};
 use creso_extensions::protocol::{Action, Item, Response};
 use creso_extensions::{Catalog, Extension, ExtensionError, ExtensionStore};
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::{
-    AnyElement, App, AppContext, Context, Entity, Focusable as _, IntoElement as _,
+    AnyElement, App, AppContext, AsyncApp, Context, Entity, Focusable as _, IntoElement as _,
     StyleRefinement, Styled as _, Subscription, Window,
 };
 
@@ -85,9 +90,9 @@ pub(crate) struct ExtensionSidebar {
     pub(super) custom_editors: super::custom_editor::CustomEditorTabs,
     /// The sessions of this window: one per extension, shared by its views, editors, language
     /// tools and commands.
-    pub(crate) sessions: std::sync::Arc<creso_extensions::session::SessionRegistry>,
+    pub(crate) sessions: Arc<creso_extensions::session::SessionRegistry>,
     /// Dedicated session registry for agent chat targets.
-    targets: std::sync::Arc<creso_extensions::session::SessionRegistry>,
+    targets: Arc<creso_extensions::session::SessionRegistry>,
     /// Status items and sidebar trees of session extensions.
     pub(super) views: views::ExtensionViews,
     /// Dialogs, toasts and progress that extensions show in this window.
@@ -113,8 +118,8 @@ impl ExtensionSidebar {
                 .placeholder("Authorization token")
                 .masked(true)
         });
-        let sessions = std::sync::Arc::new(creso_extensions::session::SessionRegistry::default());
-        let targets = std::sync::Arc::new(creso_extensions::session::SessionRegistry::default());
+        let sessions = Arc::new(creso_extensions::session::SessionRegistry::default());
+        let targets = Arc::new(creso_extensions::session::SessionRegistry::default());
         Self {
             catalog: Catalog::default(),
             addons: store::Addons::new(window, cx),
@@ -523,11 +528,13 @@ impl CresoWorkspace {
         }
         let snapshot = doc.text_snapshot();
         let line_ending = doc.line_ending();
+        let text: Arc<str> = doc.text().into();
         let action = Action::save(
             source.item_id.clone(),
             source.revision.clone(),
-            line_ending.encode(&doc.text()),
+            line_ending.encode(&text),
         );
+        let sent = saved_documents::SentDocument::new(source, text, line_ending);
         cx.spawn_in(window, async move |this, cx| {
             let result = cx
                 .background_executor()
@@ -540,6 +547,10 @@ impl CresoWorkspace {
                     }
                 })
                 .await;
+            // Also when this tab closed meanwhile: the extension has the new text.
+            if let Ok(revision) = result.as_ref().cloned() {
+                AsyncApp::update(cx, |cx| saved_documents::announce(sent, revision, cx));
+            }
             let _ = this.update_in(cx, |ws, window, cx| {
                 ws.finish_extension_save(doc_id, snapshot, line_ending, result, window, cx);
             });

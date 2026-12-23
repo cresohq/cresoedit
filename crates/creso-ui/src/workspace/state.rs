@@ -51,6 +51,8 @@ impl DiffRequestGate {
 
 pub(crate) struct GitWorkspaceState {
     pub(crate) repo: Option<GitRepo>,
+    /// Set while the project's repository exists but Git refuses to open it.
+    pub(crate) untrusted: Option<std::sync::Arc<creso_git::UntrustedRepository>>,
     /// Monotonic id for the in-flight [`super::CresoWorkspace::discover_and_refresh_git`] task (0 = idle).
     pub(crate) discover_epoch: u64,
     /// Shared so periodic consumers (Remote Companion sync) clone a pointer, not every entry.
@@ -95,6 +97,7 @@ impl GitWorkspaceState {
     pub(super) fn new(commit_input: Entity<TextareaState>) -> Self {
         Self {
             repo: None,
+            untrusted: None,
             discover_epoch: 0,
             summary: None,
             branches: Vec::new(),

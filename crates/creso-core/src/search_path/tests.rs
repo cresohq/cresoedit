@@ -3,7 +3,7 @@ use std::error::Error;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-use super::{HOME_BIN_DIRS, OS_BIN_DIRS, SYSTEM_BIN_DIRS, enriched_dirs_from};
+use super::{HOME_BIN_DIRS, OS_BIN_DIRS, SYSTEM_BIN_DIRS, enriched_dirs_from, with_later_dirs};
 #[cfg(unix)]
 use super::{command, find_executable};
 
@@ -47,6 +47,12 @@ fn install_folders_already_on_path_keep_the_users_position() -> Result<(), Box<d
         paths(&["/usr/local/bin", "/usr/bin", "/opt/homebrew/bin"])
     );
     Ok(())
+}
+
+#[test]
+fn folders_added_to_the_path_later_come_last_and_once() {
+    let dirs = with_later_dirs(paths(&["/a", "/b"]), paths(&["/c", "/a", "/c"]));
+    assert_eq!(dirs, paths(&["/a", "/b", "/c"]));
 }
 
 #[test]

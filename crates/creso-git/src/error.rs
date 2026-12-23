@@ -1,9 +1,13 @@
 //! Domain error types and VS Code / Cursor-compatible Git error classification.
 
+mod untrusted;
+
 use std::fmt;
 use std::path::PathBuf;
 
 use thiserror::Error;
+
+pub use untrusted::UntrustedRepository;
 
 /// Structured Git failure category parsed from `git` stdout/stderr.
 ///
@@ -212,6 +216,13 @@ pub enum GitError {
     /// The given directory is not inside a Git working tree.
     #[error("not a git repository: {0}")]
     NotARepository(PathBuf),
+    /// There is a repository, but Git refuses to open it because of who owns the folder.
+    #[error(
+        "Git does not trust this folder yet: another user owns it, or it is on a network share. \
+         To allow it, run: {}",
+        .0.trust_command
+    )]
+    Untrusted(UntrustedRepository),
     /// A commit message was empty or whitespace-only.
     #[error("commit message must not be empty")]
     EmptyCommitMessage,
@@ -310,6 +321,7 @@ impl GitError {
             Self::EmptyCommitMessage => GitErrorCode::EmptyCommitMessage,
             Self::CommandFailed { code, .. } => *code,
             Self::NotARepository(_)
+            | Self::Untrusted(_)
             | Self::InvalidBranchName(_)
             | Self::NothingToUndo
             | Self::CannotUndoRootCommit

@@ -4,6 +4,7 @@ mod changes;
 mod commit;
 pub mod diff_header;
 pub mod diff_view;
+mod empty_state;
 pub mod force_push;
 mod header;
 mod history;
@@ -354,25 +355,9 @@ impl ChangeBucket {
 impl GitPanelCx<'_> {
     fn render_git_panel(&self, cx: &App) -> Div {
         render_span!("render_git_panel");
-        let theme = cx.theme();
-        let muted_color = theme.muted_foreground;
-
         let views = self.model.shown_repos(cx);
         let content = views.first().map_or_else(
-            || {
-                div().flex().flex_col().flex_1().gap_2().child(
-                    div()
-                        .text_xs()
-                        .text_color(muted_color)
-                        .child(if self.model.has_project {
-                            SharedString::from("No Git repository in this project folder.")
-                        } else {
-                            creso_ui_shared::actions::shortcut_text(
-                                "Open a project with {open_folder} or drag in a folder to use Git.",
-                            )
-                        }),
-                )
-            },
+            || self.render_no_repository(cx),
             |first| {
                 if views.len() == 1 {
                     self.render_git_repo_body(first, false, cx)

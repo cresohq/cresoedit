@@ -4,14 +4,14 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::{ActiveTheme, Disableable as _, Sizable};
 use gpui_kit::{
-    ClipboardItem, Context, Div, FontWeight, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, Render, StatefulInteractiveElement, Styled, Window, div, px,
+    Context, Div, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement, Render,
+    StatefulInteractiveElement, Styled, Window, div, px,
 };
 
 use super::{FormatterInstall, InstallPhase};
+use crate::install_prompt::{command_box, output_box};
 
 const CARD_WIDTH_PX: f32 = 480.0;
-const OUTPUT_MAX_HEIGHT_PX: f32 = 160.0;
 
 impl Render for FormatterInstall {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
@@ -87,21 +87,13 @@ impl FormatterInstall {
         };
         body = body
             .child(div().text_color(muted).child(status))
-            .child(Self::render_command(spec.command_line(), cx));
+            .child(command_box(
+                "formatter-install-copy",
+                spec.command_line(),
+                cx,
+            ));
         if let InstallPhase::Failed(output) = &self.phase {
-            body = body.child(
-                div()
-                    .id("formatter-install-output")
-                    .max_h(px(OUTPUT_MAX_HEIGHT_PX))
-                    .overflow_y_scroll()
-                    .p_2()
-                    .rounded_md()
-                    .bg(theme.secondary)
-                    .text_color(theme.danger)
-                    .font_family(theme.mono_font_family.clone())
-                    .whitespace_normal()
-                    .child(output.clone()),
-            );
+            body = body.child(output_box("formatter-install-output", output.clone(), cx));
         }
         if matches!(self.phase, InstallPhase::Manual | InstallPhase::Failed(_)) {
             let url = spec.docs_url;
@@ -116,37 +108,6 @@ impl FormatterInstall {
             );
         }
         body
-    }
-
-    /// The install command in a code box, with a button to copy it.
-    fn render_command(command: String, cx: &Context<'_, Self>) -> Div {
-        let theme = cx.theme();
-        let copied = command.clone();
-        div()
-            .flex()
-            .flex_row()
-            .items_center()
-            .justify_between()
-            .gap_2()
-            .pl_2()
-            .pr_1()
-            .py_1()
-            .rounded_md()
-            .bg(theme.secondary)
-            .child(
-                div()
-                    .font_family(theme.mono_font_family.clone())
-                    .child(command),
-            )
-            .child(
-                Button::new("formatter-install-copy")
-                    .xsmall()
-                    .ghost()
-                    .label("Copy")
-                    .on_click(move |_, _, cx| {
-                        cx.write_to_clipboard(ClipboardItem::new_string(copied.clone()));
-                    }),
-            )
     }
 
     fn render_footer(&self, cx: &Context<'_, Self>) -> Div {
