@@ -796,13 +796,14 @@ button {
 
 .tool-group > summary::-webkit-details-marker { display: none; }
 
-/* Subagents: their own cards, apart from the "N tool calls" group. */
-.subagent-card {
+/* Subagents: their own cards, apart from the "N tool calls" group.
+   Two classes each, so the .collapsible rules further down do not win. */
+.collapsible.subagent-card {
   border-color: var(--subagent);
   background: var(--subagent-soft);
 }
 
-.subagent-card > summary {
+.collapsible.subagent-card > summary {
   flex-direction: column;
   align-items: stretch;
   gap: 2px;
@@ -810,14 +811,30 @@ button {
 
 .subagent-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 2px 6px;
   min-width: 0;
 }
 
-.subagent-head .tool-desc {
+.subagent-head .tool-name {
   flex: 1;
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The task gets its own line: next to the name, a phone has no room for it. */
+.subagent-head .tool-desc {
+  order: 1;
+  flex: 0 0 100%;
+  padding-left: 22px;
+  color: var(--text);
+}
+
+.subagent-head .tool-desc:empty {
+  display: none;
 }
 
 .subagent-status {
@@ -858,7 +875,7 @@ button {
   white-space: nowrap;
 }
 
-.subagent-body {
+.collapsible-body.subagent-body {
   display: flex;
   flex-direction: column;
   gap: 6px;

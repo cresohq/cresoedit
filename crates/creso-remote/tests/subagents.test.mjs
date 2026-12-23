@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import {
@@ -82,4 +83,15 @@ test("activity names the subagent's latest call", () => {
 test("generic launch titles are skipped while looking for the task", () => {
   const generic = { ...launch("s", "Running", { label: "", task: "agent" }), summary: "Count files" };
   assert.equal(subagentHeading(generic, []).detail, "Count files");
+});
+
+test("the card's styles win over the collapsible rules after them", () => {
+  const css = readFileSync(new URL("../web/styles.css", import.meta.url), "utf8");
+  for (const selector of [
+    ".collapsible.subagent-card",
+    ".collapsible.subagent-card > summary",
+    ".collapsible-body.subagent-body",
+  ]) {
+    assert.ok(css.includes(`\n${selector} {`), selector);
+  }
 });

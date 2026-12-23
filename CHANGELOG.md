@@ -39,6 +39,7 @@ announcement start with these bullets.
 - Quick Open finds the actions that have no default shortcut and were missing after `>`: Toggle Autosave, Focus Other Split Pane, and Switch Sidebar Side.
 - A Joplin note (or another extension's document) that is open in several windows is updated in all of them when you save it in one. Before, the other windows kept the old text, and saving there reported a conflict. Unsaved edits in another window stay as they are.
 - The **Ollama host** row in **Settings → Providers** stays readable when the server cannot be reached. Before, its text showed one character per line. Long model, theme, font, icon pack, and formatter names no longer squeeze their settings rows either, and Settings leaves its pages more room in a small window with a large interface zoom.
+- On the phone, the status of a subagent (**Running**, **Done**) is no longer cut off at the edge of its card, its task has its own line, and the card has its own color as in the app.
 
 ### Performance
 
