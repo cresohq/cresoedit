@@ -2,11 +2,10 @@
 
 use creso_agents::LocalSessionId;
 use creso_speech::{SpeechLanguage, SpeechModelSpec, model_path, model_spec};
-use gpui_kit::component::input::InputContent;
 use gpui_kit::component::speech::{SpeechEvent, SpeechState};
 use gpui_kit::{AppContext, Context, Entity, Subscription, Window};
 
-use super::inline_attachments::with_preserved_tokens;
+use super::dictation_text::insert_transcript;
 use super::{AgentPanelState, SpeechCancelMode};
 use crate::speech_models::{DictationModel, SpeechModelState, SpeechModels};
 use crate::whisper_recognizer::{
@@ -204,8 +203,6 @@ impl CresoWorkspace {
     ) {
         match event {
             SpeechEvent::Started => {
-                let speech_prefix = self.agent_state(cx).prompt_input.read(cx).content();
-                self.update_agent_state(cx, |agents| agents.speech_prefix = speech_prefix);
                 self.set_info("Recording… stop to transcribe.");
             }
             // Whisper only commits on stop; keep the prompt stable while recording.
@@ -220,23 +217,15 @@ impl CresoWorkspace {
             }
             SpeechEvent::Cancelled => {
                 self.update_agent_state(cx, |agents| agents.speech_send_after_final = None);
-                let restore = self.update_agent_state(cx, |agents| {
-                    std::mem::replace(&mut agents.speech_prefix, InputContent::new(""))
-                });
                 let mode = self.update_agent_state(cx, |agents| {
                     std::mem::take(&mut agents.speech_cancel_mode)
                 });
-                if mode == SpeechCancelMode::RestorePrompt {
-                    self.agent_state(cx)
-                        .prompt_input
-                        .clone()
-                        .update(cx, |input, cx| input.set_value(restore, window, cx));
+                if mode == SpeechCancelMode::Discard {
                     self.set_info("Dictation discarded.");
                 }
             }
             SpeechEvent::Error(err) => {
                 self.update_agent_state(cx, |agents| agents.speech_send_after_final = None);
-                self.update_agent_state(cx, |agents| agents.speech_prefix = InputContent::new(""));
                 self.set_error(format!("Dictation failed: {err}"));
             }
         }
@@ -249,17 +238,14 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let combined = dictation_text(self.agent_state(cx).speech_prefix.text().as_ref(), text);
-        let content = with_preserved_tokens(&self.agent_state(cx).speech_prefix, combined);
         self.agent_state(cx)
             .prompt_input
             .clone()
-            .update(cx, |input, cx| input.set_value(content, window, cx));
-        self.update_agent_state(cx, |agents| agents.speech_prefix = InputContent::new(""));
+            .update(cx, |input, cx| insert_transcript(input, text, window, cx));
         self.set_info("Dictation added.");
     }
 
-    /// Ends an in-progress dictation without restoring the prompt prefix.
+    /// Ends an in-progress dictation without its transcript.
     ///
     /// Send/queue already captured the dictated text; leaving the mic open would
     /// keep recording into a cleared input.
@@ -273,7 +259,6 @@ impl CresoWorkspace {
         {
             return;
         }
-        self.update_agent_state(cx, |agents| agents.speech_prefix = InputContent::new(""));
         self.update_agent_state(cx, |agents| {
             agents.speech_cancel_mode = SpeechCancelMode::KeepForSend;
         });
@@ -315,28 +300,9 @@ pub(super) fn persisted_speech_locale(raw: Option<&str>) -> Option<&'static str>
     }
 }
 
-fn dictation_text(prefix: &str, transcript: &str) -> String {
-    let transcript = transcript.trim();
-    if transcript.is_empty() {
-        prefix.to_owned()
-    } else if prefix.is_empty() || prefix.ends_with(char::is_whitespace) {
-        format!("{prefix}{transcript}")
-    } else {
-        format!("{prefix} {transcript}")
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn appends_dictation_without_altering_the_existing_prefix() {
-        assert_eq!(dictation_text("Before", "   "), "Before");
-        assert_eq!(dictation_text("", " Hello "), "Hello");
-        assert_eq!(dictation_text("Before", " Hello "), "Before Hello");
-        assert_eq!(dictation_text("Before\n", " Hello "), "Before\nHello");
-    }
 
     #[test]
     fn restores_only_supported_system_locales() {

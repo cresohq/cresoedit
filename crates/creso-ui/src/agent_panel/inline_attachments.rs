@@ -205,20 +205,6 @@ pub(super) fn build_input_content_from_attachments(
     (content, registry, header_attachments)
 }
 
-/// Preserves existing inline tokens when dictation appends text to `prefix`.
-pub(super) fn with_preserved_tokens(prefix: &InputContent, combined: String) -> InputContent {
-    let mut content = InputContent::new(combined);
-    for span in prefix.tokens() {
-        if let Ok(updated) = content
-            .clone()
-            .with_token(span.range(), span.token().clone())
-        {
-            content = updated;
-        }
-    }
-    content
-}
-
 /// Splits a sent chat message into header chips and ordered body blocks with inline chips in place.
 pub(super) fn layout_message_with_inline_attachments<'a>(
     text: &'a str,

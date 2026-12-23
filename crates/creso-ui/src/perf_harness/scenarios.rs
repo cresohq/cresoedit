@@ -23,6 +23,10 @@ mod autosave;
 mod commit_box;
 mod config_notice;
 mod delegation;
+// Dictating into the message field; checks the text, not render counts. Uses the chat hooks of
+// `chat_tabs`.
+#[cfg(not(target_os = "linux"))]
+mod dictation;
 // Not recorded in `perf-baseline-linux.json` yet (see `chat_tabs` above).
 #[cfg(not(target_os = "linux"))]
 mod dock_resize;
