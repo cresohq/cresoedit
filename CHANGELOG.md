@@ -49,6 +49,18 @@ announcement start with these bullets.
 
 ### Performance
 
+Measured on a MacBook Pro with M3 Pro. Small projects gain less, because they were fast before.
+
+| | Before | Now |
+|---|---|---|
+| Project search, 30,000 files | 626 ms | 170 ms |
+| Building the symbol index, 30,000 files | 355 ms | 113 ms |
+| Memory after opening a project, 30,000 files | 112 MiB | 95 MiB |
+| CPU time per key with Autosave on, 30,000 files | 510 ms | 161 ms |
+| Work while a long chat answer streams | 100% | 26% |
+| Git status after a save, 100,000 files | 154 ms | 11 ms |
+| CPU time per regular check with the Git panel open, 100,000 files | 1,133 ms | 12 ms |
+
 - On macOS, project search, Replace All, the TODO list, and the symbol index read files with fewer threads, because macOS slows down when many threads open files at once. Searching a project with 30,000 files takes about a quarter of the time (626 → 170 ms) and building its symbol index about a third (355 → 113 ms), with far less CPU load.
 - No more short stutter when the symbol index of a large project is rebuilt.
 - The symbol index takes about a quarter less memory.
