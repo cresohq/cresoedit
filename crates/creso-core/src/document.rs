@@ -567,11 +567,18 @@ impl Document {
         self.rope.len()
     }
 
-    /// Returns `true` when this document exceeds byte-size or line-length limits for Wasm
-    /// Tree-sitter syntax highlighting (such as huge SQL dumps or minified bundles).
+    /// Returns `true` when this document is in large-file mode (see
+    /// [`crate::rope_exceeds_syntax_highlight_limits`]).
     #[must_use]
     pub fn exceeds_syntax_highlight_limits(&self) -> bool {
         crate::rope_exceeds_syntax_highlight_limits(&self.rope)
+    }
+
+    /// Returns `true` when the document gets syntax highlighting (see
+    /// [`crate::rope_allows_syntax_highlighting`]).
+    #[must_use]
+    pub fn allows_syntax_highlighting(&self) -> bool {
+        crate::rope_allows_syntax_highlighting(&self.rope)
     }
 
     /// Returns a reference to the underlying [`Rope`] buffer.

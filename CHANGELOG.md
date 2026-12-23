@@ -12,6 +12,10 @@ announcement start with these bullets.
 
 - The message box in agent chats always shows the 5-hour limit when the account has one. Before, the weekly limit took its place once it was fuller and at least 70% used. Click it to see all limits, as before.
 
+### Fixes
+
+- Files with a few very long lines, such as HTML pages with embedded images, keep their syntax colors. Before, one line over 16 KB turned them off for the whole file; now only the very long lines stay uncolored. Minified bundles and files over 2 MB still open as plain text.
+
 ## 4.2.0
 
 ### Highlights

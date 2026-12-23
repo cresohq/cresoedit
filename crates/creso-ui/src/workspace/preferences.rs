@@ -69,10 +69,10 @@ impl CresoWorkspace {
             return;
         };
         let syntax = self.editor_syntax_key_for_doc(doc);
-        let previous_syntax = if doc.exceeds_syntax_highlight_limits() {
-            LanguageId::PlainText.syntax_key()
-        } else {
+        let previous_syntax = if doc.allows_syntax_highlighting() {
             self.editor_syntax_key(previous_language)
+        } else {
+            LanguageId::PlainText.syntax_key()
         };
         let wrap = self.effective_soft_wrap_for_doc(doc_id);
         slot.soft_wrap.set(wrap);
@@ -98,7 +98,7 @@ impl CresoWorkspace {
     }
 
     pub(super) fn editor_syntax_key_for_doc(&self, doc: &Document) -> &'static str {
-        if doc.exceeds_syntax_highlight_limits() {
+        if !doc.allows_syntax_highlighting() {
             return LanguageId::PlainText.syntax_key();
         }
         self.editor_syntax_key(doc.language())

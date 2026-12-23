@@ -93,7 +93,8 @@ pub use large_file::{
     MAX_CONFLICT_SCAN_BYTES, MAX_GUTTER_DIFF_BYTES, MAX_SELECTION_OCCURRENCE_BYTES,
     MAX_SELECTION_OCCURRENCES, MAX_SYMBOL_NAVIGATION_BYTES, MAX_SYNTAX_HIGHLIGHT_BYTES,
     MAX_SYNTAX_HIGHLIGHT_LINE_BYTES, MAX_URL_DECORATIONS, MAX_URL_SCAN_BYTES,
-    exceeds_syntax_highlight_limits, rope_exceeds_syntax_highlight_limits,
+    exceeds_syntax_highlight_limits, rope_allows_syntax_highlighting,
+    rope_exceeds_syntax_highlight_limits,
 };
 pub use launch::{LaunchActivation, LaunchRequest};
 pub use layout::{

@@ -54,7 +54,7 @@ The first-run setup asks for your default coding agent (and installs missing age
 - Autosave is on by default; see `autosave` in the `settings` topic.
 - On Windows, a save keeps the file's own permissions, its creation date, and extra data Windows attaches to it (such as the "downloaded from the internet" mark). If a save fails halfway, the previous version stays in place. On drives where Windows cannot replace files (some network shares), CresoEdit writes into the existing file instead; if the connection breaks during such a save, save again. New files, new folders, and renamed entries cannot use names Windows reserves (such as `nul`, `con`, or `com1`, also with an extension) or the characters `< > : " | ? *`.
 - On Windows, CresoEdit asks before overwriting a read-only file and preserves its read-only attribute. If another program blocks replacement, the status bar reports the file as locked and the tab keeps your changes. Try saving again after the other program releases the file. When your permissions do not allow the save (for example a folder you may not change), the status bar reports "Access is denied" instead.
-- Previews for Markdown, images, SVG, and PDF; videos play through the system `ffmpeg` (see [Videos](#videos)). Large files (multi-megabyte logs, SQL dumps, minified bundles) open and scroll smoothly.
+- Previews for Markdown, images, SVG, and PDF; videos play through the system `ffmpeg` (see [Videos](#videos)). Large files (multi-megabyte logs, SQL dumps, minified bundles) open and scroll smoothly. Files over 2 MB and minified bundles are shown without syntax colors; in other files only very long lines (such as an image embedded in HTML) stay uncolored.
 
 ## Videos
 
