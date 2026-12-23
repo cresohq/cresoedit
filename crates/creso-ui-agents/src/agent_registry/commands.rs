@@ -288,7 +288,8 @@ impl AgentRegistry {
         let ChatProfile::Use(profile) =
             profiles.resolve_chat_profile(provider, profile_id.as_deref())
         else {
-            Self::record_connect_error(&canonical_cwd, local_id, missing_profile_notice(), cx);
+            let notice = missing_profile_notice(&profiles, provider, profile_id.as_deref());
+            Self::record_connect_error(&canonical_cwd, local_id, notice, cx);
             return local_id;
         };
         // The chat's own "Use API key" choice reaches the CLI through its launch environment.

@@ -122,7 +122,8 @@ pub(super) fn claude_env(chat: &CustomServerChat, model: &str) -> Vec<(String, S
     // it would compact after every message.
     if let Some(tokens) = context.and_then(|model| model.context_window) {
         set("CLAUDE_CODE_MAX_CONTEXT_TOKENS", &tokens.to_string());
-        let answer = (tokens / 8).min(32_000);
+        let share = if tokens < 64_000 { 8 } else { 4 };
+        let answer = (tokens / share).min(32_000);
         set("CLAUDE_CODE_MAX_OUTPUT_TOKENS", &answer.to_string());
     }
     env

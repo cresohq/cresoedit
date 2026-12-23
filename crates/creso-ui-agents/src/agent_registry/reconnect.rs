@@ -13,11 +13,26 @@ use gpui_kit::{App, BorrowAppContext};
 use super::AgentRegistry;
 
 /// Shown instead of connecting a chat whose account profile no longer exists.
-pub(super) fn missing_profile_notice() -> String {
-    String::from(
-        "The account profile this chat used is gone. Pick an account in the account menu at \
-         the top of the chat to continue; the conversation so far will be sent with your next \
-         message.",
+pub(super) fn missing_profile_notice(
+    profiles: &AgentProfilesConfig,
+    provider: ProviderId,
+    profile_id: Option<&str>,
+) -> String {
+    let reason = profiles
+        .unsupported_custom_server(provider, profile_id)
+        .map_or_else(
+            || String::from("The account profile this chat used is gone."),
+            |server| {
+                format!(
+                    "“{}” does not have the API {} needs (see Settings → Providers).",
+                    server.name,
+                    provider.display_name()
+                )
+            },
+        );
+    format!(
+        "{reason} Pick an account in the account menu at the top of the chat to continue; the \
+         conversation so far will be sent with your next message."
     )
 }
 
@@ -92,7 +107,11 @@ impl AgentRegistry {
             let ChatProfile::Use(Some(profile)) =
                 profiles.resolve_chat_profile(session.provider, session.profile_id.as_deref())
             else {
-                return Err(missing_profile_notice());
+                return Err(missing_profile_notice(
+                    &profiles,
+                    session.provider,
+                    session.profile_id.as_deref(),
+                ));
             };
             if !session.choose_api_key(profile, use_api_key) {
                 return Ok(None);

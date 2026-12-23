@@ -247,8 +247,23 @@ impl AgentProfilesConfig {
         self.profile_by_id(profile_id?)?.custom_server.as_ref()
     }
 
-    /// Whether `profile_id` names `provider`'s profile for a model server while that profile
-    /// does not exist (the server was removed, or Ollama is off).
+    /// The custom server behind `provider`'s profile `profile_id` when that profile is not
+    /// offered because the server lacks the API the agent needs. A chat on it stays there, so
+    /// that its conversation never moves from the user's own server to a cloud account unasked.
+    pub fn unsupported_custom_server(
+        &self,
+        provider: ProviderId,
+        profile_id: Option<&str>,
+    ) -> Option<&CustomServer> {
+        let profile_id = profile_id?;
+        self.custom_servers.iter().find(|server| {
+            !server.supports(provider)
+                && custom_server_profile_id(provider, &server.id) == profile_id
+        })
+    }
+
+    /// Whether `profile_id` names `provider`'s profile for a model server that is gone (the
+    /// server was removed, or Ollama is off).
     pub fn has_vanished_server_profile(
         &self,
         provider: ProviderId,
@@ -256,6 +271,9 @@ impl AgentProfilesConfig {
     ) -> bool {
         is_server_profile_id(provider, profile_id)
             && profile_id.is_some_and(|id| self.profile_by_id(id).is_none())
+            && self
+                .unsupported_custom_server(provider, profile_id)
+                .is_none()
     }
 
     /// What a chat of `provider` in `cwd` starts with after switching from the profile

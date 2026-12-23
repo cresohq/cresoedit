@@ -321,6 +321,7 @@ impl AgentProfilesConfig {
     /// have one account, so they keep using the active profile. So does a chat on a
     /// model server's profile after the server was removed (or Ollama turned off): it shares the CLI's
     /// account location, so the active profile does not start a different conversation store.
+    /// A chat on a server that still exists but lacks the agent's API is missing its profile.
     pub fn resolve_chat_profile(
         &self,
         provider: ProviderId,
@@ -335,6 +336,12 @@ impl AgentProfilesConfig {
             .find(|p| p.provider == provider && p.id == profile_id)
         {
             Some(profile) => ChatProfile::Use(Some(profile)),
+            None if self
+                .unsupported_custom_server(provider, Some(profile_id))
+                .is_some() =>
+            {
+                ChatProfile::Missing
+            }
             None if provider.supports_isolated_profiles()
                 && !servers::is_server_profile_id(provider, Some(profile_id)) =>
             {

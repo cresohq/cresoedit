@@ -229,8 +229,9 @@ impl AgentRegistry {
                 reg.dormant_seq = id.saturating_add(1);
                 id
             });
+            let notice = missing_profile_notice(&profiles, provider, stored.profile_id.as_deref());
             let mut session = AgentSessionState::from_stored(local_id, stored, false);
-            session.last_error = Some(missing_profile_notice());
+            session.last_error = Some(notice);
             session.run_state = AgentRunState::Error;
             return Ok(ArchiveReturn::Dormant(session));
         };
