@@ -1,16 +1,25 @@
 use crate::workspace::render_cx::RenderCx;
+use std::cell::Cell;
 use std::path::PathBuf;
+use std::rc::Rc;
 
 use crate::preview_toolbar::{PreviewToolbar, ZoomControls};
 use crate::workspace::{CresoWorkspace, ImageViewMode, ImageViewerState};
 use creso_core::{Document, DocumentId, ImageToolbarPosition, PaneId, format_image_size_label};
+use gpui_kit::base::ElementExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::{ActiveTheme, Selectable, Sizable};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, Context, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ObjectFit,
-    ParentElement, PinchEvent, ScrollDelta, ScrollEvent, StatefulInteractiveElement, Styled,
-    StyledImage, div, img, px, relative,
+    AnyElement, Bounds, Context, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, ObjectFit, ParentElement, PinchEvent, Pixels, Point, ScrollEvent,
+    Styled, StyledImage, div, img, px, relative,
 };
+
+/// Pixels per line of a line-based scroll wheel.
+const SCROLL_LINE: f32 = 40.0;
+/// Share of the preview area a fitted image fills; the rest is its margin.
+const IMAGE_SHARE: f32 = 0.96;
 
 impl CresoWorkspace {
     pub(crate) fn zoom_image_in(&mut self, doc_id: DocumentId, cx: &mut Context<'_, Self>) {
@@ -23,17 +32,16 @@ impl CresoWorkspace {
         cx.notify();
     }
 
-    pub(crate) fn adjust_image_zoom(
+    /// Applies pointer input to the image's view and redraws only when it changed something.
+    fn update_image_view(
         &mut self,
         doc_id: DocumentId,
-        delta: f32,
         cx: &mut Context<'_, Self>,
+        change: impl FnOnce(&mut ImageViewerState) -> bool,
     ) {
-        self.image_viewers
-            .entry(doc_id)
-            .or_default()
-            .adjust_zoom(delta);
-        cx.notify();
+        if change(self.image_viewers.entry(doc_id).or_default()) {
+            cx.notify();
+        }
     }
 
     pub(crate) fn reset_image_zoom(&mut self, doc_id: DocumentId, cx: &mut Context<'_, Self>) {
@@ -57,7 +65,7 @@ impl CresoWorkspace {
         let body = if show_code {
             self.render_text_editor_body(pane_id, doc_id, cx)
         } else {
-            self.render_image_preview_canvas(doc_id, zoom, cx)
+            self.render_image_preview_canvas(doc_id, cx)
         };
         let toolbar = self.render_image_toolbar(doc_id, is_svg, show_code, zoom, cx);
 
@@ -180,12 +188,7 @@ impl CresoWorkspace {
             .collect()
     }
 
-    fn render_image_preview_canvas(
-        &self,
-        doc_id: DocumentId,
-        zoom: f32,
-        cx: &RenderCx<'_>,
-    ) -> AnyElement {
+    fn render_image_preview_canvas(&self, doc_id: DocumentId, cx: &RenderCx<'_>) -> AnyElement {
         let theme = cx.theme();
         let Some(path) = self
             .tabs
@@ -203,85 +206,109 @@ impl CresoWorkspace {
                 .into_any_element();
         };
 
-        let zoom = if zoom.is_finite() && zoom > 0.0 {
-            zoom
-        } else {
-            1.0
-        };
-        // Frame is at least the viewport so zoom-out stays centered; when zoomed in it grows
-        // and the scroll parent flex-centers it so the initial view is middle, not top-left.
-        let frame_scale = zoom.max(1.0);
-        let image_scale = zoom / frame_scale;
-        let image = fitted_image(path, doc_id, image_scale);
+        let (zoom, pan) = self
+            .image_viewers
+            .get(&doc_id)
+            .map_or((1.0, (0.0, 0.0)), |viewer| (viewer.zoom, viewer.pan));
+        // Written when this element is laid out, read by its own listeners.
+        let area = Rc::new(Cell::new(Bounds::default()));
+        let measured = area.clone();
+        let (scroll_area, pinch_area, press_area) = (area.clone(), area.clone(), area.clone());
 
         div()
-            .id(("image-preview-scroll", doc_id.raw()))
-            .flex()
-            .items_center()
-            .justify_center()
+            .id(("image-preview-area", doc_id.raw()))
+            .debug_selector(|| "image-preview-area".into())
+            .relative()
             .flex_1()
             .min_h(px(0.0))
             .size_full()
-            .overflow_scroll()
+            .overflow_hidden()
+            .when(zoom > 1.0, Styled::cursor_grab)
             .on_scroll(cx.listener(move |this, event: &ScrollEvent, _, cx| {
-                let delta = match event.delta {
-                    // Scroll up / wheel away → zoom in (negative y on macOS-style deltas).
-                    ScrollDelta::Lines(pt) | ScrollDelta::Pages(pt) if pt.y < 0.0 => {
-                        ImageViewerState::ZOOM_STEP
+                cx.stop_propagation();
+                let area = scroll_area.get();
+                let delta = event.delta.pixel_delta(px(SCROLL_LINE));
+                this.update_image_view(doc_id, cx, |view| {
+                    if delta.x.abs() > delta.y.abs() {
+                        view.pan_by(delta.x / area.size.width, 0.0)
+                    } else {
+                        view.zoom_by_scroll(f32::from(delta.y), fraction_of(area, event.position))
                     }
-                    ScrollDelta::Lines(pt) | ScrollDelta::Pages(pt) if pt.y > 0.0 => {
-                        -ImageViewerState::ZOOM_STEP
-                    }
-                    ScrollDelta::Lines(_) | ScrollDelta::Pages(_) => 0.0,
-                    // Trackpad: ~80px of travel ≈ one toolbar step.
-                    ScrollDelta::Pixels(pt) => {
-                        let pixels = f32::from(pt.y);
-                        if pixels.abs() < 1.0 {
-                            0.0
-                        } else {
-                            -pixels / 320.0
-                        }
-                    }
-                };
-                if delta != 0.0 {
-                    this.adjust_image_zoom(doc_id, delta, cx);
-                    cx.stop_propagation();
-                }
+                });
             }))
             .on_pinch(cx.listener(move |this, event: &PinchEvent, _, cx| {
-                // PinchEvent.delta is a fractional scale change (e.g. 0.1 ≈ +10%).
-                let delta = event.delta
-                    * this
-                        .image_viewers
-                        .get(&doc_id)
-                        .map_or(1.0, |viewer| viewer.zoom);
-                if delta != 0.0 {
-                    this.adjust_image_zoom(doc_id, delta, cx);
-                    cx.stop_propagation();
-                }
+                cx.stop_propagation();
+                let anchor = fraction_of(pinch_area.get(), event.position);
+                this.update_image_view(doc_id, cx, |view| {
+                    // The delta is a fractional scale change (0.1 = +10%).
+                    view.zoom_to(view.zoom * (1.0 + event.delta), anchor)
+                });
             }))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, event: &MouseDownEvent, _, _| {
+                    let at = fraction_of(press_area.get(), event.position);
+                    this.image_viewers.entry(doc_id).or_default().start_drag(at);
+                }),
+            )
+            .on_mouse_move(cx.listener(move |this, event: &MouseMoveEvent, _, cx| {
+                let at = fraction_of(area.get(), event.position);
+                this.update_image_view(doc_id, cx, |view| {
+                    if event.pressed_button == Some(MouseButton::Left) {
+                        view.drag_to(at)
+                    } else {
+                        // Released outside the window.
+                        view.end_drag();
+                        false
+                    }
+                });
+            }))
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(move |this, _: &MouseUpEvent, _, _| this.end_image_drag(doc_id)),
+            )
+            .on_mouse_up_out(
+                MouseButton::Left,
+                cx.listener(move |this, _: &MouseUpEvent, _, _| this.end_image_drag(doc_id)),
+            )
             .child(
                 div()
+                    .absolute()
+                    .left(relative((1.0 - zoom) / 2.0 + pan.0))
+                    .top(relative((1.0 - zoom) / 2.0 + pan.1))
+                    .w(relative(zoom))
+                    .h(relative(zoom))
                     .flex()
                     .items_center()
                     .justify_center()
-                    .flex_shrink_0()
-                    .w(relative(frame_scale))
-                    .h(relative(frame_scale))
-                    .min_w(relative(frame_scale))
-                    .min_h(relative(frame_scale))
-                    .p_4()
-                    .child(image),
+                    .child(fitted_image(path, doc_id)),
             )
+            .on_prepaint(move |bounds, _, _| measured.set(bounds))
             .into_any_element()
+    }
+
+    fn end_image_drag(&mut self, doc_id: DocumentId) {
+        if let Some(viewer) = self.image_viewers.get_mut(&doc_id) {
+            viewer.end_drag();
+        }
     }
 }
 
-fn fitted_image(path: PathBuf, doc_id: DocumentId, scale: f32) -> AnyElement {
+/// `position` (a window point) as a fraction of `area`; not finite before the first layout.
+fn fraction_of(area: Bounds<Pixels>, position: Point<Pixels>) -> (f32, f32) {
+    (
+        (position.x - area.origin.x) / area.size.width,
+        (position.y - area.origin.y) / area.size.height,
+    )
+}
+
+/// The margin scales with the zoom, so the point under the pointer stays exactly in place.
+fn fitted_image(path: PathBuf, doc_id: DocumentId) -> AnyElement {
     img(path)
         .id(("image-preview", doc_id.raw()))
+        .debug_selector(|| "image-preview".into())
         .object_fit(ObjectFit::Contain)
-        .w(relative(scale))
-        .h(relative(scale))
+        .w(relative(IMAGE_SHARE))
+        .h(relative(IMAGE_SHARE))
         .into_any_element()
 }

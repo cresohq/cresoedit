@@ -61,6 +61,8 @@ mod git_open_at_change;
 mod git_untrusted;
 #[cfg(not(target_os = "linux"))]
 mod hex_editor;
+// Mouse zoom and dragging in image tabs; checks the layout, not render counts.
+mod image_preview;
 mod language_tools;
 // Not recorded in `perf-baseline-linux.json` yet (see `chat_tabs` above).
 #[cfg(not(target_os = "linux"))]
