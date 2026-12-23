@@ -3,19 +3,21 @@
 use std::{cell::RefCell, rc::Rc};
 
 use gpui_kit::component::diff::DiffLineRange;
-use gpui_kit::{App, Context, Div, IntoElement as _, Window};
+use gpui_kit::{App, Context, Div, Entity, IntoElement, Window};
 
 use super::ActiveDiffView;
 use super::diff_header::{DiffHeaderAction, DiffHeaderMeasure};
-use crate::window_chrome::traffic_light_drag_spacer;
+use crate::window_chrome::{diff_title_drag, left_corner, right_corner};
+use crate::window_frame::{HeldCorners, WindowFrame};
 use crate::workspace::CresoWorkspace;
-use creso_ui_git::git_panel::diff_view::{self, DiffPaneAction, DiffVersion};
+use creso_ui_git::git_panel::diff_view::{self, DiffHeaderChrome, DiffPaneAction, DiffVersion};
 
 impl CresoWorkspace {
     pub(crate) fn render_diff_pane(
         diff: &ActiveDiffView,
         header_measure: &Rc<RefCell<DiffHeaderMeasure>>,
-        reserve_traffic_lights: bool,
+        corners: HeldCorners,
+        frame: &Entity<WindowFrame>,
         cx: &Context<'_, Self>,
     ) -> Div {
         let workspace = cx.weak_entity();
@@ -51,9 +53,12 @@ impl CresoWorkspace {
                 }
             });
         };
-        let leading =
-            reserve_traffic_lights.then(|| traffic_light_drag_spacer().into_any_element());
-        diff_view::render_diff_pane(diff, header_measure, leading, &host, cx)
+        let chrome = DiffHeaderChrome {
+            leading: left_corner(corners.left, frame, cx).map(IntoElement::into_any_element),
+            title_drag: diff_title_drag().map(IntoElement::into_any_element),
+            trailing: right_corner(corners.right, frame, cx).map(IntoElement::into_any_element),
+        };
+        diff_view::render_diff_pane(diff, header_measure, chrome, &host, cx)
     }
 
     /// Runs a header action on the diff that is open.

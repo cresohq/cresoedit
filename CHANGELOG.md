@@ -14,6 +14,7 @@ announcement start with these bullets.
 - In agent chats, the thinking level and the clock for planned messages now sit next to the approval menu above the message, and the Whisper model menu next to the microphone is gone (choose the model under **Settings → Speech**). The usage popup no longer cuts off long reset times and stays open while you refresh the limits.
 - The button that stops a dictation and transcribes it is a red square instead of a check mark, which looked as if it would send the message.
 - Windows setup is done after two presses of Enter: **Open with CresoEdit** in the Explorer menu and `cresoedit` in the `PATH` are now on unless you answer `n`, CresoEdit opens by itself, and the setup window closes. An upgrade keeps your earlier answers. `--no-launch` leaves CresoEdit closed, and `--quiet` still asks, turns on, and opens nothing unless you add `--explorer`, `--path`, or `--launch`.
+- On Linux and Windows, the separate title bar row is gone: the editor, the sidebar, and the agent dock start right at the top of the window. The app menu button sits in the top-left corner and the window buttons, where your desktop does not provide them, in the top-right corner. Move the window by the empty space next to the tabs or above a side panel; double-click it to maximize.
 
 ### Fixes
 

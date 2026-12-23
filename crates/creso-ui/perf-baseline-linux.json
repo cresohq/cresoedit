@@ -13,8 +13,7 @@
     "render_active_modal": 12,
     "render_file_tree_section": 1,
     "render_split_editor_tree": 12,
-    "status_bar": 2,
-    "title_bar": 1
+    "status_bar": 2
   },
   "moving_the_cursor": {
     "AgentPanelView": 1,
@@ -26,8 +25,7 @@
     "render_active_modal": 1,
     "render_file_tree_section": 1,
     "render_split_editor_tree": 1,
-    "status_bar": 1,
-    "title_bar": 1
+    "status_bar": 1
   },
   "moving_the_cursor_with_outline": {
     "AgentPanelView": 1,
@@ -38,64 +36,42 @@
     "editor_pane": 51,
     "render_active_modal": 1,
     "render_split_editor_tree": 1,
-    "status_bar": 1,
-    "title_bar": 1
+    "status_bar": 1
   },
   "scrolling_a_canvas": {
-    "CresoWorkspace": 1,
-    "CustomEditorView": 50,
-    "render_active_modal": 1,
-    "render_split_editor_tree": 1,
-    "title_bar": 1
+    "AgentPanelView": 1,
+    "CustomEditorView": 50
   },
   "scrolling_a_pdf": {
-    "CresoWorkspace": 1,
-    "CustomEditorView": 50,
-    "render_active_modal": 1,
-    "render_split_editor_tree": 1,
-    "title_bar": 1
+    "AgentPanelView": 1,
+    "CustomEditorView": 50
   },
   "scrolling_extension_grid": {
-    "CresoWorkspace": 1,
-    "CustomEditorView": 20,
-    "render_active_modal": 1,
-    "render_split_editor_tree": 1,
-    "title_bar": 1
+    "AgentPanelView": 1,
+    "CustomEditorView": 20
   },
   "scrolling_extension_panel": {
     "ExtensionPanel": 45
   },
   "scrolling_the_editor": {
-    "CresoWorkspace": 1,
+    "AgentPanelView": 1,
     "PaneView": 50,
-    "editor_pane": 50,
-    "render_active_modal": 1,
-    "render_split_editor_tree": 1,
-    "title_bar": 1
+    "editor_pane": 50
   },
   "scrolling_with_bracket_colors": {
-    "CresoWorkspace": 1,
+    "AgentPanelView": 1,
     "PaneView": 50,
-    "editor_pane": 50,
-    "render_active_modal": 1,
-    "render_split_editor_tree": 1,
-    "title_bar": 1
+    "editor_pane": 50
   },
   "scrolling_with_minimap": {
-    "CresoWorkspace": 1,
+    "AgentPanelView": 1,
     "PaneView": 50,
-    "editor_pane": 50,
-    "render_active_modal": 1,
-    "render_split_editor_tree": 1,
-    "title_bar": 1
+    "editor_pane": 50
   },
   "scrolling_with_sticky_scroll": {
-    "CresoWorkspace": 1,
+    "AgentPanelView": 1,
     "PaneView": 50,
-    "editor_pane": 50,
-    "render_active_modal": 1,
-    "render_split_editor_tree": 1,
-    "title_bar": 1
+    "editor_pane": 50
   },
   "typing_single_pane": {
     "AgentPanelView": 2,
@@ -107,8 +83,7 @@
     "render_active_modal": 3,
     "render_file_tree_section": 1,
     "render_split_editor_tree": 3,
-    "status_bar": 3,
-    "title_bar": 1
+    "status_bar": 3
   },
   "typing_split_panes": {
     "AgentPanelView": 2,
@@ -120,8 +95,7 @@
     "render_active_modal": 3,
     "render_file_tree_section": 1,
     "render_split_editor_tree": 3,
-    "status_bar": 3,
-    "title_bar": 2
+    "status_bar": 3
   },
   "typing_status_extension": {
     "AgentPanelView": 2,
@@ -133,8 +107,7 @@
     "render_active_modal": 3,
     "render_file_tree_section": 1,
     "render_split_editor_tree": 3,
-    "status_bar": 53,
-    "title_bar": 1
+    "status_bar": 53
   },
   "typing_unused_extension": {
     "AgentPanelView": 2,
@@ -146,8 +119,7 @@
     "render_active_modal": 3,
     "render_file_tree_section": 1,
     "render_split_editor_tree": 3,
-    "status_bar": 3,
-    "title_bar": 1
+    "status_bar": 3
   },
   "typing_with_bracket_colors": {
     "AgentPanelView": 2,
@@ -159,8 +131,7 @@
     "render_active_modal": 3,
     "render_file_tree_section": 1,
     "render_split_editor_tree": 3,
-    "status_bar": 3,
-    "title_bar": 1
+    "status_bar": 3
   },
   "typing_with_git_sidebar": {
     "AgentPanelView": 2,
@@ -172,8 +143,7 @@
     "render_active_modal": 3,
     "render_git_panel": 2,
     "render_split_editor_tree": 3,
-    "status_bar": 3,
-    "title_bar": 1
+    "status_bar": 3
   },
   "typing_with_minimap": {
     "AgentPanelView": 2,
@@ -185,8 +155,7 @@
     "render_active_modal": 4,
     "render_file_tree_section": 1,
     "render_split_editor_tree": 4,
-    "status_bar": 3,
-    "title_bar": 1
+    "status_bar": 3
   },
   "typing_with_outline_sidebar": {
     "AgentPanelView": 2,
@@ -197,8 +166,7 @@
     "editor_pane": 103,
     "render_active_modal": 3,
     "render_split_editor_tree": 3,
-    "status_bar": 3,
-    "title_bar": 1
+    "status_bar": 3
   },
   "typing_with_sticky_scroll": {
     "AgentPanelView": 2,
@@ -210,7 +178,6 @@
     "render_active_modal": 3,
     "render_file_tree_section": 1,
     "render_split_editor_tree": 3,
-    "status_bar": 3,
-    "title_bar": 1
+    "status_bar": 3
   }
 }

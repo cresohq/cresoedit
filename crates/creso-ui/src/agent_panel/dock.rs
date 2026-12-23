@@ -23,11 +23,11 @@ use crate::agent_panel::tab_strip::ChatTabStripView;
 use crate::agent_panel::tab_strip::tab_box::TabBox;
 use crate::agent_registry::SharedCliState;
 use crate::split_view::{DraggedEditorTab, DraggedSidebarFiles};
-use crate::window_chrome::{has_traffic_lights, left_panel_drag_strip};
+use crate::window_chrome::panel_strip;
 
 impl AgentPanelView {
-    /// Renders the collapsible AI Agent Dock opposite the primary sidebar, respecting macOS
-    /// traffic lights when the dock is on the left edge.
+    /// Renders the collapsible AI Agent Dock opposite the primary sidebar, leaving
+    /// room for what the window has in its corner.
     pub(crate) fn render_agent_dock(
         &self,
         is_fullscreen: bool,
@@ -36,8 +36,13 @@ impl AgentPanelView {
         let theme = cx.theme();
         let dock_side = self.state.config.dock_side;
 
-        let reserve_left_drag_strip =
-            has_traffic_lights() && !is_fullscreen && dock_side == SidebarPosition::Left;
+        let strip = panel_strip(
+            "agent-dock-window-drag-strip",
+            dock_side,
+            is_fullscreen,
+            &self.window_frame,
+            cx,
+        );
 
         let mut container = div()
             .id("agent-dock-panel")
@@ -52,11 +57,7 @@ impl AgentPanelView {
             .border_color(theme.border)
             .px_2p5()
             .pb_2p5()
-            .pt(if reserve_left_drag_strip {
-                px(0.0)
-            } else {
-                px(8.0)
-            })
+            .pt(if strip.is_some() { px(0.0) } else { px(8.0) })
             .gap_2()
             .on_drop::<DraggedSidebarFiles>(self.workspace_listener(
                 |this, drag: &DraggedSidebarFiles, window, cx| {
@@ -79,11 +80,7 @@ impl AgentPanelView {
             SidebarPosition::Right => container.border_l_1(),
         };
 
-        if reserve_left_drag_strip {
-            container = container.child(left_panel_drag_strip("agent-dock-window-drag-strip"));
-        }
-
-        container = container.child(self.render_dock_header(cx));
+        container = container.children(strip).child(self.render_dock_header(cx));
         let visible_sessions = self.visible_agent_sessions(cx);
         if !visible_sessions.is_empty() {
             container = container.child(self.render_dock_session_tabs(cx));

@@ -82,7 +82,6 @@ mod tasks;
 mod terminal_panel;
 mod theme;
 mod theme_picker;
-mod title_bar;
 mod todo_explorer;
 mod ui_scale;
 mod unsaved_backups;
@@ -92,6 +91,7 @@ mod user_error;
 mod vendor_patch_tests;
 mod whisper_recognizer;
 mod window_chrome;
+mod window_frame;
 mod workspace;
 mod workspace_profiles;
 

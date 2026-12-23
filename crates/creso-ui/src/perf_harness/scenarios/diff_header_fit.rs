@@ -48,7 +48,8 @@ fn diff_header_keeps_its_buttons_reachable(cx: &TestAppContext) {
         let files = DiffFile::parse(PATCH).unwrap_or_default();
         let state = cx.new(|cx| DiffState::new(files, cx));
         workspace.agent_fullscreen_open = false;
-        // Nothing but the diff is at the left edge, where macOS draws the window buttons.
+        // Nothing but the diff is at the left edge, where macOS draws the window buttons
+        // and the app menu button sits elsewhere.
         workspace.config.agent_dock_visible = false;
         workspace.config.sidebar_position = SidebarPosition::Right;
         workspace.git.active_diff = Some(ActiveDiffView {
@@ -78,10 +79,25 @@ fn diff_header_keeps_its_buttons_reachable(cx: &TestAppContext) {
         let header = window_cx.debug_bounds("diff-header");
         assert!(header.is_some(), "no diff header at window width {width}");
         let header = header.unwrap_or_default();
+        let corner = if has_traffic_lights() {
+            TRAFFIC_LIGHT_INSET
+        } else {
+            window_cx
+                .debug_bounds("app-menu-button")
+                .map_or(f32::INFINITY, |menu| f32::from(menu.right()))
+        };
         assert!(
-            !has_traffic_lights() || f32::from(header.left()) >= TRAFFIC_LIGHT_INSET - EPSILON,
-            "the title is under the window buttons ({header:?})"
+            f32::from(header.left()) >= corner - EPSILON,
+            "the title is under the traffic lights or the menu button ({header:?})"
         );
+        // On macOS the room of the traffic lights moves the window.
+        let drag = window_cx.debug_bounds("diff-title-drag");
+        assert_eq!(drag.is_none(), has_traffic_lights(), "at width {width}");
+        if let (Some(drag), Some(title)) = (drag, window_cx.debug_bounds("diff-header-title")) {
+            assert_eq!(drag, title, "the title does not move the window");
+            let missing = f32::from(header.size.height - drag.size.height);
+            assert!(missing < 1.5, "{missing} px of the header do not");
+        }
         let close = window_cx.debug_bounds("diff-close-btn");
         let more = window_cx.debug_bounds("diff-header-more");
         let inline: Vec<Bounds<Pixels>> = ACTIONS

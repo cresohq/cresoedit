@@ -83,6 +83,9 @@ mod shortcuts;
 mod terminal_find;
 mod terminal_projects;
 mod todo_explorer;
+// What sits in the upper window corners; a layout check without render counts.
+#[cfg(not(target_os = "macos"))]
+mod top_corners;
 // Turn-undo conflict modal flow; checks state and rendering, not render counts.
 mod turn_undo_modal;
 // The composer's usage popover; checks state, not render counts. Uses the chat hooks of

@@ -4,28 +4,92 @@ use creso_core::{AppConfig, SidebarPosition};
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::{
     Axis, Context, Div, DragMoveEvent, InteractiveElement, IntoElement, ParentElement,
-    StyleRefinement, Styled, div, px,
+    StyleRefinement, Styled, div, px, rems,
 };
 
 use super::CresoWorkspace;
-use crate::agent_panel::AgentPanelLayout;
+use crate::agent_panel::{AGENT_BAR_REMS, AgentPanelLayout};
 use crate::resize_handle::{ResizeCallbacks, resize_handle, resized};
+use crate::split_view::TAB_BAR_REMS;
+use crate::window_chrome::{
+    buttons_above_modal, has_traffic_lights, left_corner, panel_strip_height, right_corner,
+};
+use crate::window_frame::{CornerRows, HeldCorners, TopRow};
+use creso_ui_git::git_panel::diff_view::HEADER_HEIGHT as DIFF_HEADER_HEIGHT;
 use creso_ui_shared::drag::TerminalResizeDrag;
 
 impl CresoWorkspace {
-    /// Whether the editor's top-left corner sits under the macOS window controls: no left panel
-    /// (sidebar or agent dock) covers that corner and the window is not fullscreen.
-    pub(crate) fn reserve_editor_traffic_lights(&self, is_fullscreen: bool) -> bool {
-        let show_agent_dock = self.config.agent_dock_visible && !self.agent_fullscreen_open;
-        let left_panel_visible = (self.config.sidebar_visible
-            && self.config.sidebar_position == SidebarPosition::Left)
-            || (show_agent_dock && self.config.agent_dock_position() == SidebarPosition::Left);
-        crate::window_chrome::has_traffic_lights() && !is_fullscreen && !left_panel_visible
+    /// The upper window corners the bar above the center area holds: those no side panel covers.
+    /// macOS hides the traffic lights of a fullscreen window, so its left corner is free then.
+    pub(crate) fn center_corners(&self, is_fullscreen: bool) -> HeldCorners {
+        let mut corners = CornerRows::of(&self.config, self.agent_fullscreen_open).center();
+        if has_traffic_lights() {
+            corners.left &= !is_fullscreen;
+        } else if self.dirty_guard_shown() {
+            // The banner above the center area holds them instead.
+            corners = HeldCorners::default();
+        }
+        corners
+    }
+
+    /// Whether the banner that asks about unsaved changes covers the top of the center area.
+    fn dirty_guard_shown(&self) -> bool {
+        self.modal
+            .pending_close
+            .is_some_and(|id| self.tabs.document(id).is_some())
+    }
+
+    /// `banner` as the top row of the center area. Where the window has no title bar, it holds the
+    /// upper corners the bar below it would hold; the traffic lights just lie over it.
+    fn banner_row(&self, banner: Div, cx: &Context<'_, Self>) -> Div {
+        if has_traffic_lights() {
+            return banner;
+        }
+        let corners = CornerRows::of(&self.config, self.agent_fullscreen_open).center();
+        let height = rems(TAB_BAR_REMS);
+        div()
+            .flex()
+            .flex_row()
+            .w_full()
+            .flex_shrink_0()
+            .bg(cx.theme().secondary)
+            .children(
+                left_corner(corners.left, &self.status.window_frame, cx)
+                    .map(|corner| corner.h(height)),
+            )
+            .child(banner.flex_1().min_w_0())
+            .children(
+                right_corner(corners.right, &self.status.window_frame, cx)
+                    .map(|corner| corner.h(height)),
+            )
+    }
+
+    /// The window buttons above an open modal, if the app draws them.
+    pub(in crate::workspace) fn render_buttons_above_modal(
+        &self,
+        cx: &Context<'_, Self>,
+    ) -> Option<Div> {
+        if self.modal.active.is_none() && self.modal.agent_option_picker.is_none() {
+            return None;
+        }
+        let rows = CornerRows::of(&self.config, self.agent_fullscreen_open);
+        let height = |row| match row {
+            TopRow::Panel => panel_strip_height(),
+            TopRow::Center if self.dirty_guard_shown() => rems(TAB_BAR_REMS).into(),
+            TopRow::Center if self.agent_fullscreen_open => rems(AGENT_BAR_REMS).into(),
+            TopRow::Center if self.git.active_diff.is_some() => px(DIFF_HEADER_HEIGHT).into(),
+            TopRow::Center => rems(TAB_BAR_REMS).into(),
+        };
+        buttons_above_modal(
+            (height(rows.left), height(rows.right)),
+            &self.status.window_frame,
+            cx,
+        )
     }
 
     fn render_center_column(
         &self,
-        reserve_traffic_lights: bool,
+        corners: HeldCorners,
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
         let mut center_column = div()
@@ -52,7 +116,7 @@ impl CresoWorkspace {
         if let Some(pending_id) = self.modal.pending_close
             && let Some(banner) = self.render_dirty_guard_banner(pending_id, cx)
         {
-            center_column = center_column.child(banner);
+            center_column = center_column.child(self.banner_row(banner, cx));
         }
 
         if self.agent_fullscreen_open {
@@ -68,7 +132,8 @@ impl CresoWorkspace {
             center_column = center_column.child(Self::render_diff_pane(
                 diff_view,
                 &self.git.diff_header,
-                reserve_traffic_lights,
+                corners,
+                &self.status.window_frame,
                 cx,
             ));
         } else {
@@ -103,11 +168,9 @@ impl CresoWorkspace {
     ) -> impl IntoElement {
         let show_agent_dock = self.config.agent_dock_visible && !self.agent_fullscreen_open;
         let agent_dock_side = self.config.agent_dock_position();
-        let reserve_editor_traffic_lights = self.reserve_editor_traffic_lights(is_fullscreen);
+        let corners = self.center_corners(is_fullscreen);
         let agent_layout = if self.agent_fullscreen_open {
-            Some(AgentPanelLayout::Fullscreen {
-                reserve_traffic_lights: reserve_editor_traffic_lights,
-            })
+            Some(AgentPanelLayout::Fullscreen { corners })
         } else if show_agent_dock {
             Some(AgentPanelLayout::Dock {
                 window_fullscreen: is_fullscreen,
@@ -116,7 +179,7 @@ impl CresoWorkspace {
             None
         };
         self.mount_agent_panel(agent_layout, cx);
-        let center_column = self.render_center_column(reserve_editor_traffic_lights, cx);
+        let center_column = self.render_center_column(corners, cx);
 
         let mut main_row = Self::render_workspace_row();
         let theme = cx.theme();

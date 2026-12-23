@@ -3,8 +3,7 @@
 #
 # Boots the workspace in headless GPUI test windows, replays typing, cursor and scroll
 # scenarios, and compares the renders per view with crates/creso-ui/perf-baseline.json
-# (perf-baseline-linux.json on Linux and perf-baseline-windows.json on Windows, which also draw
-# the window's own title bar).
+# (perf-baseline-linux.json on Linux and perf-baseline-windows.json on Windows).
 #
 #   ./scripts/perf-check.sh            compare with the baseline
 #   ./scripts/perf-check.sh --update   record the current counts as the new baseline
