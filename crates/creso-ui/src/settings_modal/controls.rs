@@ -7,8 +7,11 @@ use gpui_kit::component::{
 };
 use gpui_kit::{
     Context, Div, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement,
-    Styled, Window, div, px,
+    Styled, Window, div, px, rems,
 };
+
+/// Width the text of a settings row keeps next to the control.
+pub(super) const ROW_TEXT_MIN_REMS: f32 = 10.0;
 
 impl CresoWorkspace {
     pub(super) fn choice_menu(
@@ -105,37 +108,27 @@ impl CresoWorkspace {
     ) -> Div {
         let theme = cx.theme();
         let _ = self;
-        div()
+        let text = div()
             .flex()
-            .flex_row()
-            .items_center()
-            .justify_between()
-            .gap_3()
+            .flex_col()
+            .gap_0p5()
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(theme.foreground)
+                    .child(title.into()),
+            )
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(theme.muted_foreground)
+                    .child(description.into()),
+            );
+        setting_row_layout(text, control)
             .px_2p5()
             .py_1p5()
             .rounded_md()
             .bg(theme.sidebar)
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .min_w(px(0.0))
-                    .gap_0p5()
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(theme.foreground)
-                            .child(title.into()),
-                    )
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(theme.muted_foreground)
-                            .child(description.into()),
-                    ),
-            )
-            .child(div().flex_shrink_0().child(control))
     }
 
     pub(super) fn render_pill_choice<F>(
@@ -207,3 +200,27 @@ impl CresoWorkspace {
             .child(label)
     }
 }
+
+/// Places the text of a settings row on the left and its control on the right.
+///
+/// The text keeps at least [`ROW_TEXT_MIN_REMS`]. A control that does not fit next to it moves
+/// below it and is at most as wide as the row, so that long text inside the control wraps.
+fn setting_row_layout(text: Div, control: impl IntoElement) -> Div {
+    div()
+        .flex()
+        .flex_row()
+        .flex_wrap()
+        .items_center()
+        .justify_between()
+        .gap_x_3()
+        .gap_y_1p5()
+        .child(
+            text.flex_1()
+                .flex_basis(rems(ROW_TEXT_MIN_REMS))
+                .min_w(px(0.0)),
+        )
+        .child(div().flex_shrink_0().max_w_full().child(control))
+}
+
+#[cfg(test)]
+mod tests;

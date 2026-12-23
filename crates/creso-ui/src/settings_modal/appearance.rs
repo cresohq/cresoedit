@@ -6,7 +6,7 @@ use creso_core::app_icon::{AppIconChoice, LEGACY_ICON_ID};
 use gpui_kit::component::{ActiveTheme, Sizable, button::Button};
 use gpui_kit::{
     Context, Div, ElementId, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, div, img, rems,
+    StatefulInteractiveElement, Styled, div, img, px, rems,
 };
 
 impl CresoWorkspace {
@@ -147,7 +147,7 @@ impl CresoWorkspace {
                 .items_center()
                 .gap_2()
                 .children(self.app_icon_image(rems(1.75)))
-                .child(div().text_xs().child(name))
+                .child(div().min_w(px(0.0)).text_xs().child(name))
                 .child(
                     Button::new("settings-change-app-icon")
                         .small()
