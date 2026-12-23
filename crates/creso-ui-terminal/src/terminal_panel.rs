@@ -13,6 +13,7 @@ mod keymap;
 mod measure;
 mod mouse;
 mod mouse_report;
+mod project_tabs;
 mod row;
 mod run_state;
 mod task_tabs;
@@ -116,6 +117,8 @@ pub(super) struct TerminalTab {
     id: u64,
     label: String,
     session: Arc<TerminalSession>,
+    /// The project the tab was opened in; it is only shown there.
+    project: Option<PathBuf>,
     frame: Option<frames::TerminalFrame>,
     last_grid: (u16, u16),
     /// The saved task this tab runs (`None` for interactive shells).
@@ -131,8 +134,11 @@ pub struct TerminalView {
     host: TerminalHost,
     visible: bool,
     pub(super) layout: TerminalLayoutProps,
+    /// Tabs of every project opened in this window (see [`Self::project_tabs`]).
     pub(super) tabs: Vec<TerminalTab>,
+    /// The shown tab (`None` when the active project has no tabs).
     pub(super) active_tab_id: Option<u64>,
+    last_active: project_tabs::LastActiveTabs,
     next_tab_id: u64,
     pub(super) focus_handle: FocusHandle,
     poll_task: Option<Task<()>>,
@@ -185,6 +191,7 @@ impl TerminalView {
             layout: TerminalLayoutProps::default(),
             tabs: Vec::new(),
             active_tab_id: None,
+            last_active: project_tabs::LastActiveTabs::default(),
             next_tab_id: 1,
             focus_handle: cx.focus_handle(),
             poll_task: None,
@@ -249,9 +256,9 @@ impl TerminalView {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        self.layout = layout;
+        self.set_layout(layout);
         self.visible = true;
-        if self.tabs.is_empty() {
+        if self.active_tab_id.is_none() {
             self.spawn_new_tab(window, cx);
         } else {
             self.sync_grid_size(window, cx);
@@ -277,11 +284,12 @@ impl TerminalView {
         cx: &mut Context<'_, Self>,
     ) {
         let layout_changed = self.layout != layout;
-        if layout_changed {
-            self.layout = layout;
-        }
+        let project_changed = layout_changed && self.set_layout(layout);
         if !self.visible {
             return;
+        }
+        if project_changed {
+            self.ensure_project_tab(window, cx);
         }
         let resized = self.sync_grid_size(window, cx);
         if layout_changed || resized {
@@ -306,7 +314,7 @@ impl TerminalView {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        self.layout = layout;
+        self.set_layout(layout);
         self.visible = true;
         let _ = self.spawn_new_tab_at(Some(cwd), window, cx);
     }
@@ -337,38 +345,12 @@ impl TerminalView {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> bool {
-        let cwd = cwd
-            .or_else(|| self.layout.project_root.clone())
-            .or_else(|| std::env::current_dir().ok());
-        self.refresh_char_width(window, cx);
-        let (rows, cols) = self.estimate_grid(window);
-        self.error = None;
-
-        let env = self
-            .layout
-            .project_root
-            .as_deref()
-            .map_or_else(Vec::new, |root| (self.host.shell_environment)(cx, root));
-        let spawned = match TerminalSession::spawn_shell(
-            cwd.as_deref(),
-            rows,
-            cols,
-            &env,
-            &self.layout.shell,
-            self.layout.terminal.scrollback,
-        ) {
-            Ok(session) => {
-                let id = self.push_tab(String::from("Terminal"), session, None, (rows, cols));
-                self.activate_new_session(id, window, cx);
-                true
-            }
-            Err(err) => {
-                self.report_spawn_error(&err, cx);
-                false
-            }
-        };
+        let spawned = self.spawn_shell(cwd, window, cx);
+        if let Some(id) = spawned {
+            self.activate_new_session(id, window, cx);
+        }
         cx.notify();
-        spawned
+        spawned.is_some()
     }
 
     fn push_tab(
@@ -377,6 +359,7 @@ impl TerminalView {
         session: TerminalSession,
         task: Option<TaskRun>,
         last_grid: (u16, u16),
+        project: Option<PathBuf>,
     ) -> u64 {
         let id = self.next_tab_id;
         self.next_tab_id += 1;
@@ -384,6 +367,7 @@ impl TerminalView {
             id,
             label,
             session: Arc::new(session),
+            project,
             frame: None,
             last_grid,
             task,
@@ -453,14 +437,21 @@ impl TerminalView {
     }
 
     /// Kills and removes a terminal tab (dropping its [`TerminalSession`] terminates the shell).
-    /// Emits [`TerminalViewEvent::HideRequested`] when the last session is closed.
+    /// Emits [`TerminalViewEvent::HideRequested`] when the project's last session is closed.
     pub(super) fn kill_tab(
         &mut self,
         tab_id: u64,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        match remove_tab_from_list(&mut self.tabs, &mut self.active_tab_id, tab_id, |t| t.id) {
+        let project = self.layout.project_root.as_deref();
+        match remove_tab_from_list(
+            &mut self.tabs,
+            &mut self.active_tab_id,
+            tab_id,
+            |t| t.id,
+            |t| t.belongs_to(project),
+        ) {
             TabRemoval::NotFound => return,
             TabRemoval::HidLastTab => {
                 self.clear_selection();
@@ -670,18 +661,20 @@ fn remove_tab_from_list<T>(
     active_tab_id: &mut Option<u64>,
     tab_id: u64,
     id_of: impl Fn(&T) -> u64,
+    is_shown: impl Fn(&T) -> bool,
 ) -> TabRemoval {
     let Some(pos) = tabs.iter().position(|t| id_of(t) == tab_id) else {
         return TabRemoval::NotFound;
     };
     let removed = tabs.remove(pos);
     drop(removed);
-    if tabs.is_empty() {
+    let shown_before = tabs.iter().take(pos).filter(|t| is_shown(t)).count();
+    let shown: Vec<u64> = tabs.iter().filter(|t| is_shown(t)).map(id_of).collect();
+    if shown.is_empty() {
         *active_tab_id = None;
         TabRemoval::HidLastTab
     } else if *active_tab_id == Some(tab_id) {
-        let next_idx = pos.min(tabs.len().saturating_sub(1));
-        *active_tab_id = tabs.get(next_idx).map(id_of);
+        *active_tab_id = shown.get(shown_before).or_else(|| shown.last()).copied();
         TabRemoval::SelectedNext
     } else {
         TabRemoval::KeptActive

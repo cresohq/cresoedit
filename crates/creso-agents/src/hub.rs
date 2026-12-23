@@ -150,8 +150,9 @@ pub struct SessionLaunchSpec {
     pub restore_cwd: Option<CwdRestore>,
     /// MCP servers the agent starts for this session; ignored by oneshot sessions.
     pub mcp_servers: Vec<crate::McpServer>,
-    /// Extra system instructions (CresoEdit's delegation guidance): appended to Claude's system
-    /// prompt and Codex's developer instructions; other providers ignore it.
+    /// Extra system instructions (CresoEdit's delegation guidance, and the user's global
+    /// `AGENTS.md` once the session starts): appended to Claude's system prompt and Codex's
+    /// developer instructions; other providers get it with the first message of a new session.
     pub system_instructions: Option<String>,
 }
 
@@ -162,6 +163,8 @@ pub struct AgentHub {
     sessions: BTreeMap<LocalSessionId, LiveSession>,
     /// Process groups of closed sessions whose helpers quitting still stops.
     leftovers: LeftoverGroups,
+    /// The user's global `AGENTS.md`, read by every session that starts.
+    global_instructions: Option<PathBuf>,
     event_tx: Sender<AgentEvent>,
     event_rx: Receiver<AgentEvent>,
 }
@@ -180,9 +183,18 @@ impl AgentHub {
             next_id: AtomicU64::new(1),
             sessions: BTreeMap::new(),
             leftovers: LeftoverGroups::default(),
+            global_instructions: None,
             event_tx,
             event_rx,
         }
+    }
+
+    /// Gives every session started from now on (except oneshot turns) the instructions in the
+    /// file at `path`. The file may be missing.
+    #[must_use]
+    pub fn with_global_instructions(mut self, path: PathBuf) -> Self {
+        self.global_instructions = Some(path);
+        self
     }
 
     /// Returns a cloneable receiver for all events across all concurrent agent sessions.
@@ -197,7 +209,10 @@ impl AgentHub {
     ///
     /// Returns [`AgentError::Io`] if the worker thread cannot be spawned or
     /// [`AgentError::Unsupported`] if the requested access cannot be enforced.
-    pub fn spawn_session(&mut self, spec: SessionLaunchSpec) -> Result<LocalSessionId, AgentError> {
+    pub fn spawn_session(
+        &mut self,
+        mut spec: SessionLaunchSpec,
+    ) -> Result<LocalSessionId, AgentError> {
         if spec.access == SessionAccess::ReadOnly && !spec.provider.supports_read_only() {
             return Err(AgentError::Unsupported(format!(
                 "{} cannot run read-only",
@@ -210,6 +225,7 @@ impl AgentHub {
         let provider = spec.provider;
         let processes = ProcessOwner::default();
         let owner = processes.clone();
+        let global_instructions = self.global_instructions.clone();
 
         thread::Builder::new()
             .name(format!("creso-agent-{}-{local_id}", provider.as_str()))
@@ -221,6 +237,9 @@ impl AgentHub {
                         exit_code: None,
                     });
                     return;
+                }
+                if let Some(path) = global_instructions {
+                    crate::global_instructions::add_to(&mut spec, &path);
                 }
                 run_provider_session(provider, local_id, &spec, &owner, &cmd_rx, &event_tx);
             })?;

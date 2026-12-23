@@ -27,6 +27,7 @@ fn navigation_commands_match_names_and_aliases() {
         (">onboarding", "Help: Run Setup Again"),
         (">Skills", "Skills: Open Settings"),
         (">saved prompts", "Skills: Open Settings"),
+        (">agents.md", "Agents: Open Global Instructions (AGENTS.md)"),
         (">project", "Projects: Show Sidebar"),
         (">git", "Git: Show Sidebar"),
         (">search", "Search: Find in Project"),

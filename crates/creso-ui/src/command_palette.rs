@@ -35,6 +35,11 @@ const COMMANDS: &[PaletteCommand] = &[
         execute: CresoWorkspace::open_skills_settings,
     },
     PaletteCommand {
+        label: "Agents: Open Global Instructions (AGENTS.md)",
+        keywords: "rules system prompt claude.md custom chat",
+        execute: crate::settings_modal::global_instructions::open,
+    },
+    PaletteCommand {
         label: "Snippets: Configure Snippets",
         keywords: "user snippet file templates placeholders",
         execute: crate::snippets::configure_snippets,

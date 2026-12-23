@@ -15,6 +15,7 @@ mod extensions;
 mod files;
 mod font;
 mod git;
+pub(crate) mod global_instructions;
 mod handoff_files;
 mod icons;
 mod keybindings;
@@ -411,6 +412,7 @@ impl CresoWorkspace {
             SettingsCategory::Git => git::render_settings_git(self, query, cx),
             SettingsCategory::Agents => section::settings_page([
                 self.render_agent_preferences(query, cx),
+                global_instructions::render_section(self, query, cx),
                 agent_setup::render_section(self, query, cx),
             ]),
             SettingsCategory::Delegation => delegation::render_page(self, settings, query, cx),

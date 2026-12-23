@@ -73,6 +73,7 @@ mod session_restore;
 mod settings_file;
 mod shortcuts;
 mod terminal_find;
+mod terminal_projects;
 mod todo_explorer;
 // Turn-undo conflict modal flow; checks state and rendering, not render counts.
 mod turn_undo_modal;

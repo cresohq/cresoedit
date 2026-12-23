@@ -8,6 +8,8 @@ use super::*;
 #[cfg(unix)]
 mod close;
 #[cfg(unix)]
+mod global_instructions;
+#[cfg(unix)]
 mod quit;
 #[cfg(unix)]
 mod resume;

@@ -3,6 +3,7 @@
 use creso_terminal::TerminalSession;
 use gpui_kit::{Context, Window};
 
+use std::path::PathBuf;
 use std::time::Duration;
 
 use super::{TerminalLayoutProps, TerminalTab, TerminalView, TerminalViewEvent};
@@ -51,7 +52,7 @@ impl TerminalView {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        self.layout = layout;
+        self.set_layout(layout);
         self.visible = true;
         self.restart_task(run, window, cx);
     }
@@ -66,6 +67,8 @@ impl TerminalView {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        // The user may switch projects while the previous run is still stopping.
+        let project = self.layout.project_root.clone();
         let running = self
             .tabs
             .iter()
@@ -73,7 +76,7 @@ impl TerminalView {
             .map(|tab| std::sync::Arc::clone(&tab.session))
             .filter(|session| session.is_alive());
         let Some(previous) = running else {
-            self.start_task_session(run, window, cx);
+            self.start_task_session(run, project, window, cx);
             return;
         };
         previous.terminate();
@@ -85,7 +88,7 @@ impl TerminalView {
                 cx.background_executor().timer(STOP_WAIT_STEP).await;
             }
             let _ = this.update_in(cx, |view, window, cx| {
-                view.start_task_session(run, window, cx);
+                view.start_task_session(run, project, window, cx);
             });
         })
         .detach();
@@ -94,6 +97,7 @@ impl TerminalView {
     fn start_task_session(
         &mut self,
         run: TaskRun,
+        project: Option<PathBuf>,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
@@ -117,20 +121,25 @@ impl TerminalView {
             self.layout.terminal.scrollback,
         ) {
             Ok(session) => {
-                let id = match existing.and_then(|index| self.tabs.get_mut(index)) {
-                    Some(tab) => {
-                        // Dropping the old session reaps its process off this thread.
-                        tab.session = std::sync::Arc::new(session);
-                        tab.frame = None;
-                        tab.last_grid = grid;
-                        tab.label.clone_from(&run.name);
-                        tab.task = Some(run);
-                        tab.shown_alive = true;
-                        tab.id
-                    }
-                    None => self.push_tab(run.name.clone(), session, Some(run), grid),
+                let id = if let Some(tab) = existing.and_then(|index| self.tabs.get_mut(index)) {
+                    // Dropping the old session reaps its process off this thread.
+                    tab.session = std::sync::Arc::new(session);
+                    tab.frame = None;
+                    tab.last_grid = grid;
+                    tab.label.clone_from(&run.name);
+                    tab.task = Some(run);
+                    tab.shown_alive = true;
+                    tab.id
+                } else {
+                    let label = run.name.clone();
+                    self.push_tab(label, session, Some(run), grid, project.clone())
                 };
-                self.activate_new_session(id, window, cx);
+                match project {
+                    Some(project) if self.layout.project_root.as_ref() != Some(&project) => {
+                        self.last_active.remember(&project, id);
+                    }
+                    _ => self.activate_new_session(id, window, cx),
+                }
             }
             Err(err) => self.report_spawn_error(&err, cx),
         }

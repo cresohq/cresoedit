@@ -19,6 +19,7 @@ use super::AcpSession;
 use super::claude_mode::start_claude_mode;
 use super::load::{LoadContext, LoadEnd, LoadReplay, load_exit_message, wait_for_load};
 use crate::cli_manager::probe_cursor_models;
+use crate::creso_mcp::delegation::system_prompt_channel;
 use crate::hub::SessionLaunchSpec;
 use crate::oneshot::oneshot_model_choice;
 use crate::protocol::jsonrpc::JsonRpcProcess;
@@ -141,6 +142,20 @@ pub(super) fn initialize_acp_session(
     if let Some(title) = replay.title.as_deref().or_else(|| acp_title(&session_val)) {
         let _ = event_tx.send_blocking(acp_title_event(local_id, &remote_session_id, title));
     }
+    report_replay(local_id, &mut replay, event_tx);
+
+    let session = AcpSession {
+        remote_id: remote_session_id,
+        supports_images,
+        supports_steering,
+        claude_mode,
+        first_message_context: first_message_context(spec, loaded),
+    };
+    Ok((session, replay))
+}
+
+/// Reports the agent's commands and open requests that arrived while the session opened.
+fn report_replay(local_id: LocalSessionId, replay: &mut LoadReplay, event_tx: &Sender<AgentEvent>) {
     if let Some(commands) = replay.commands.take() {
         let _ = event_tx.send_blocking(AgentEvent::CommandsUpdated {
             local_id,
@@ -150,14 +165,15 @@ pub(super) fn initialize_acp_session(
     for event in replay.unanswered_request_events(local_id) {
         let _ = event_tx.send_blocking(event);
     }
+}
 
-    let session = AcpSession {
-        remote_id: remote_session_id,
-        supports_images,
-        supports_steering,
-        claude_mode,
-    };
-    Ok((session, replay))
+/// The system instructions the first message has to carry: those of a new session whose agent has
+/// no system prompt channel. A loaded session has them in its history.
+fn first_message_context(spec: &SessionLaunchSpec, loaded: bool) -> Option<String> {
+    if loaded || system_prompt_channel(spec.provider) {
+        return None;
+    }
+    spec.system_instructions.clone()
 }
 
 /// Error shown when the agent could not open a session, with a sign-in hint when it needs one.

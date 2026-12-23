@@ -68,6 +68,19 @@ Run chats on models you serve yourself, on this computer or in your network. Cre
 - **Dictation:** the microphone in the message box (see the `speech-input` topic).
 - The chat header also switches the model, thinking level (reasoning effort), and mode the provider offers (for Claude Code, its mode is set by the approval menu; see Approvals).
 
+## Global instructions
+
+CresoEdit has one global `AGENTS.md` for instructions that should apply everywhere, such as the language of answers or your commit style. Open it with **Settings → Agents → Instructions → Open AGENTS.md** or `>Global Instructions` in Quick Open, write plain Markdown, and save.
+
+- **Where it applies:** every new chat in every project and with every provider, and also Creso Pilot, routines, and subagents. AI commit messages, Edit with Agent, and Resolve with Agent do not get it.
+- **With project files:** the agent still reads the project's own `AGENTS.md` or `CLAUDE.md`. It is told that the project's instructions win where the two conflict.
+- **How the agent gets it:** Claude Code and Codex get it in their system prompt, other providers with the first message of a new chat. It is not shown in the chat.
+- **Changes** apply to chats started afterwards. A running chat keeps what it started with; Claude Code and Codex chats also pick changes up when they reconnect.
+- **Turning it off:** leave the file empty.
+- **Limit:** agents get the first 32 KiB.
+
+The file is `instructions/AGENTS.md` next to `config.toml`. CresoEdit does not read or change `~/.claude/CLAUDE.md` or `~/.codex/AGENTS.md`; Claude Code and Codex still use those themselves.
+
 ## Approvals
 
 Each chat has an approval mode:

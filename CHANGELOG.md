@@ -11,6 +11,7 @@ announcement start with these bullets.
 ### Features
 
 - Resolve merge conflicts in the editor: every conflict of a conflicted file has **Accept Current**, **Accept Incoming**, **Accept Both**, and **Resolve with Agent** above it, and its sides are tinted. The agent proposes a resolution for one conflict that you accept or reject; **Resolve All Conflicts with Agent** asks for all of them. Saving after the last one stages the file. Clicking a conflicted file in the Git panel now opens the editor instead of the read-only conflict view.
+- Global agent instructions: one `AGENTS.md` that every new agent chat gets, in all projects and with every provider, also in Creso Pilot, routines, and subagents. Open it with **Settings → Agents → Open AGENTS.md** or `>Global Instructions` in Quick Open.
 - Run chats on your own OpenAI-compatible server, such as LM Studio, llama.cpp, Unsloth, or vLLM: **Settings → Providers → Custom servers** adds servers with an address and an optional API key and shows whether they answer and which models they offer. Codex, OpenCode, GitHub Copilot, and Qwen Code then list the server as an account and its models in the model picker. Codex needs a server with the Responses API (`/v1/responses`).
 
 ### Changes
@@ -22,6 +23,7 @@ announcement start with these bullets.
 - For extension authors: the extension SDK is on crates.io (`cargo add creso-extension-api`), with its API on docs.rs. The extension template uses it from there.
 
 ### Fixes
+- Terminal tabs stay with their project. Switching projects with the terminal open shows the new project's tabs, or a new shell in its folder; the other project's terminals and tasks keep running and are there again when you switch back. Before, the old project's terminal stayed on screen, in the wrong folder.
 - The lines an agent proposes in **Edit with Agent** are drawn in the editor's font, also when the font from the settings is not installed. Before, they appeared in the interface font.
 - **Use Ours** and **Use Theirs** now also work when one side deleted the file: the file is removed or kept as chosen. Before, Git's error "does not have our version" appeared and the conflict stayed, also for the other selected files.
 - **Continue Merge** no longer leaves Git's "# Conflicts:" list in the message of the merge commit.

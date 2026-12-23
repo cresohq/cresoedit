@@ -317,6 +317,8 @@ impl CresoWorkspace {
         }
         self.update_window_title(window, cx);
         crate::workspace_profiles::apply_assigned(self, root_path, window, cx);
+        // After the profile, which may hide the terminal: shows this project's tabs.
+        self.sync_terminal_grid_size(window, cx);
         cx.notify();
     }
 

@@ -106,7 +106,8 @@ impl AgentRegistry {
     /// Initializes the global [`AgentRegistry`] during app bootstrap and pre-registers any
     /// projects pinned for always-available Remote Companion access.
     pub fn init(pinned_projects: &[PathBuf], cx: &mut App) {
-        let hub = AgentHub::new();
+        let hub =
+            AgentHub::new().with_global_instructions(creso_core::paths::global_instructions_path());
         let rx = hub.event_receiver();
 
         let pump_task = cx.spawn(async move |cx| {

@@ -14,6 +14,10 @@ pub use relocate::{
     repair_worktree_links_below,
 };
 
+/// The user's global agent instructions in [`app_support_dir`]. In a folder of their own: on macOS
+/// the Pilot worktrees are below the support directory, and agents that also read the `AGENTS.md`
+/// of parent folders would otherwise get the text twice.
+const GLOBAL_INSTRUCTIONS: [&str; 2] = ["instructions", "AGENTS.md"];
 /// Directory name under the platform config/data root.
 const APP_DIR_NAME: &str = "cresoedit";
 /// Subdirectory for rotating application logs and crash reports.
@@ -114,6 +118,29 @@ pub fn runtime_dir() -> PathBuf {
 #[must_use]
 pub fn downloads_dir() -> PathBuf {
     dirs::download_dir().unwrap_or_else(|| app_data_dir().join("downloads"))
+}
+
+/// Path of the global `AGENTS.md`, whose text every agent chat gets in every project.
+#[must_use]
+pub fn global_instructions_path() -> PathBuf {
+    let mut path = app_support_dir();
+    path.extend(GLOBAL_INSTRUCTIONS);
+    path
+}
+
+/// Creates an empty file at `path` with its folders, unless there already is one.
+///
+/// # Errors
+///
+/// Returns I/O errors from creating the folders or the file.
+pub fn create_file_if_missing(path: &Path) -> io::Result<()> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    match OpenOptions::new().write(true).create_new(true).open(path) {
+        Err(error) if error.kind() != io::ErrorKind::AlreadyExists => Err(error),
+        _ => Ok(()),
+    }
 }
 
 /// Path of the multi-window session (`session.toml`) in [`app_state_dir`].
@@ -290,6 +317,18 @@ mod tests {
             .duration_since(UNIX_EPOCH)
             .map_or(0, |d| d.as_nanos());
         std::env::temp_dir().join(format!("creso-core-paths-{nonce}"))
+    }
+
+    #[test]
+    fn create_file_if_missing_keeps_an_existing_file() -> Result<(), Box<dyn std::error::Error>> {
+        let base = tempfile::tempdir()?;
+        let path = base.path().join("instructions").join("AGENTS.md");
+        super::create_file_if_missing(&path)?;
+        assert_eq!(fs::read_to_string(&path)?, "");
+        fs::write(&path, "Answer in German.")?;
+        super::create_file_if_missing(&path)?;
+        assert_eq!(fs::read_to_string(&path)?, "Answer in German.");
+        Ok(())
     }
 
     #[test]

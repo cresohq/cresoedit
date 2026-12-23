@@ -27,6 +27,7 @@ use super::subagents::{Route, SubagentRouter};
 use super::transport::spawn;
 use crate::claude_mode::ClaudeModeSync;
 use crate::credentials::turn_error;
+use crate::creso_mcp::delegation::prompt_with_context;
 use crate::hub::{SessionCommand, SessionLaunchSpec, format_prompt_with_attachments};
 use crate::protocol::jsonrpc::{IncomingRpc, JsonRpcProcess};
 use crate::protocol::owner::{ProcessOwner, launch_owned};
@@ -50,6 +51,8 @@ struct AcpSession {
     supports_steering: bool,
     /// Claude Code's permission mode as set from the approval mode, for Claude chats.
     claude_mode: Option<ClaudeModeSync>,
+    /// System instructions for the first message, when the agent takes them no other way.
+    first_message_context: Option<String>,
 }
 
 #[derive(Default)]
@@ -79,6 +82,8 @@ struct AcpEventLoopState {
     claude_mode: Option<ClaudeModeSync>,
     /// MCP tool names of open tool calls, for permission requests that leave them out.
     announced_tools: AnnouncedTools,
+    /// Hidden context the next message still has to carry.
+    pending_context: Option<String>,
 }
 
 /// Runs a complete ACP session lifecycle on a dedicated background thread.
@@ -173,6 +178,7 @@ fn run_acp_event_loop(
         grok_tasks: GrokTaskTracker::for_provider(spec.provider),
         subagents: SubagentRouter::for_provider(spec.provider),
         claude_mode: session.claude_mode.clone(),
+        pending_context: session.first_message_context.clone(),
         ..AcpEventLoopState::default()
     };
     state
@@ -293,7 +299,13 @@ fn handle_acp_command(
             if let Some(sync) = state.claude_mode.as_mut() {
                 sync.new_turn();
             }
-            let sent = acp_prompt_content(&prompt, &attachments, session.supports_images).and_then(
+            // A slash command cannot carry the context; it then waits for the next message.
+            let with_context = state
+                .pending_context
+                .as_deref()
+                .and_then(|context| prompt_with_context(&prompt, context));
+            let wire = with_context.as_deref().unwrap_or(&prompt);
+            let sent = acp_prompt_content(wire, &attachments, session.supports_images).and_then(
                 |content| {
                     rpc.send_ordered(
                         "session/prompt",
@@ -303,6 +315,9 @@ fn handle_acp_command(
             );
             match sent {
                 Ok(id) => {
+                    if with_context.is_some() {
+                        state.pending_context = None;
+                    }
                     state.prompts_in_flight.insert(id);
                 }
                 Err(err) => report_acp_turn_error(local_id, &err, event_tx),

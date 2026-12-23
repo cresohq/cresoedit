@@ -132,3 +132,24 @@ fn open_config_from_settings_reuses_its_tab(cx: &TestAppContext) {
     assert_editor_shows_config(&harness, cx);
     assert_eq!(config_tabs(&harness, cx), 1, "config.toml opened twice");
 }
+
+#[gpui_kit::test]
+#[ignore = "run through scripts/perf-check.sh"]
+fn global_instructions_open_as_an_empty_file(cx: &TestAppContext) {
+    let harness = Harness::boot("open_global_instructions", OpenFile::Main, cx);
+    let path = creso_core::paths::global_instructions_path();
+    harness.update_workspace(cx, |workspace, window, cx| {
+        crate::settings_modal::global_instructions::open(workspace, window, cx);
+    });
+    let active = harness.read_workspace(cx, |workspace, _| {
+        workspace
+            .active_focused_doc_id()
+            .and_then(|id| workspace.tabs.document(id))
+            .and_then(|doc| doc.path())
+            .map(Path::to_path_buf)
+    });
+    assert_eq!(active.as_deref(), Some(path.as_path()));
+    #[expect(clippy::disallowed_methods, reason = "reads the sandbox HOME")]
+    let text = std::fs::read_to_string(&path).ok();
+    assert_eq!(text.as_deref(), Some(""));
+}

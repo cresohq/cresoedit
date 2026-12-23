@@ -83,7 +83,7 @@ impl TerminalView {
             .overflow_hidden()
             .gap_1();
 
-        for tab in &self.tabs {
+        for tab in self.project_tabs() {
             tab_strip = tab_strip.child(Self::render_terminal_session_tab(
                 tab.id,
                 tab.display_label(),
