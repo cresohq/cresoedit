@@ -99,7 +99,12 @@ pub const ADDONS: &[AddonSpec] = &[
     ),
     AddonSpec::new("rust", "Rust", ".rs", &["rust"]),
     AddonSpec::new("scss", "SCSS", ".scss", &["scss"]),
-    AddonSpec::new("bash", "Shell", ".sh, .bash, .bashrc", &["bash"]),
+    AddonSpec::new(
+        "bash",
+        "Shell",
+        ".sh, .bash, .zsh, .fish, .bashrc, .zshrc",
+        &["bash"],
+    ),
     AddonSpec::new("sql", "SQL", ".sql", &["sql"]),
     AddonSpec::new("swift", "Swift", ".swift", &["swift"]),
     AddonSpec::new("hcl", "Terraform / HCL", ".tf, .tfvars, .hcl", &["hcl"]),

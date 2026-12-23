@@ -123,7 +123,8 @@ impl LanguageId {
             match file_name {
                 "Cargo.lock" => return Self::Toml,
                 "composer.lock" => return Self::Json,
-                ".bashrc" | ".bash_profile" | ".bash_login" | ".bash_logout" => return Self::Shell,
+                ".bashrc" | ".bash_profile" | ".bash_login" | ".bash_logout" | ".zshrc"
+                | ".zshenv" | ".zprofile" | ".zlogin" | ".zlogout" => return Self::Shell,
                 _ => {}
             }
             if let Some(language) = Self::from_named_build_file(file_name) {
@@ -148,7 +149,7 @@ impl LanguageId {
             "php" | "php3" | "php4" | "php5" | "phtml" => Self::Php,
             "py" | "pyi" => Self::Python,
             "go" => Self::Go,
-            "sh" | "bash" => Self::Shell,
+            "sh" | "bash" | "zsh" | "zsh-theme" | "fish" => Self::Shell,
             "sql" => Self::Sql,
             "json" | "jsonc" => Self::Json,
             "toml" => Self::Toml,
@@ -192,7 +193,7 @@ impl LanguageId {
             "php" => Self::Php,
             "python" => Self::Python,
             "go" => Self::Go,
-            "shellscript" | "shell" | "sh" | "bash" => Self::Shell,
+            "shellscript" | "shell" | "sh" | "bash" | "zsh" | "fish" => Self::Shell,
             "sql" => Self::Sql,
             "json" | "jsonc" => Self::Json,
             "toml" => Self::Toml,
