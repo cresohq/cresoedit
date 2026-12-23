@@ -96,8 +96,8 @@ pub(super) fn acp_session_params(
     params
 }
 
-/// Appends `instructions` (CresoEdit's delegation guidance) to a Claude session's system prompt
-/// in `params` from [`acp_session_params`]. Other providers have no such channel here.
+/// Appends `instructions` (the launch spec's system instructions) to a Claude session's system
+/// prompt in `params` from [`acp_session_params`]. Other providers have no such channel here.
 pub(super) fn append_system_instructions(
     params: &mut Value,
     provider: ProviderId,

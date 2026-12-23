@@ -1,5 +1,4 @@
 use super::CresoWorkspace;
-use super::session::RestoredTabs;
 
 use crate::actions::{
     ImageToolbarBottom, ImageToolbarTop, ShowLocalHistory, TogglePreviewTabs, ToggleTabCloseButton,
@@ -366,43 +365,17 @@ impl CresoWorkspace {
     /// Opens `config.toml` as the active tab, writing the current settings first when the file
     /// does not exist yet.
     pub(crate) fn open_settings_file(&self, window: &Window, cx: &Context<'_, Self>) {
-        let config_path = AppConfig::default_config_path();
         let snapshot = self.config.clone();
-        cx.spawn_in(window, async move |this, cx| {
-            let ensure_res = cx
-                .background_executor()
-                .spawn(
-                    #[expect(
-                        clippy::disallowed_methods,
-                        reason = "runs on the background executor"
-                    )]
-                    async move {
-                        if !config_path.exists() {
-                            snapshot.save_to(&config_path)?;
-                        }
-                        Ok::<PathBuf, creso_core::CoreError>(config_path)
-                    },
-                )
-                .await;
-
-            let _ = this.update_in(cx, |ws, window, cx| match ensure_res {
-                Ok(path) => {
-                    ws.git.clear_active_diff();
-                    // Opening it as the active tab leaves the fullscreen AI workspace (e.g.
-                    // Creso Pilot) and focuses the editor; a failed load keeps the view and
-                    // reports the error in the status bar.
-                    let restore = RestoredTabs::plain(vec![path.clone()], Some(path));
-                    ws.open_paths_with_active_async(restore, window, cx);
-                    ws.set_info("Opened config.toml (save to apply changes)");
-                    cx.notify();
-                }
-                Err(err) => {
-                    ws.set_error(format!("Could not open config.toml: {err}"));
-                    cx.notify();
-                }
-            });
-        })
-        .detach();
+        let prepare = move || {
+            let path = AppConfig::default_config_path();
+            #[expect(clippy::disallowed_methods, reason = "runs on the background executor")]
+            if !path.exists() {
+                snapshot.save_to(&path)?;
+            }
+            Ok::<PathBuf, creso_core::CoreError>(path)
+        };
+        let opened = "Opened config.toml (save to apply changes)";
+        super::support_file::open("config.toml", opened, prepare, window, cx);
     }
 
     pub(crate) fn commit_theme(

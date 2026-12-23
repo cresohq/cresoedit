@@ -42,7 +42,7 @@ The first-run setup asks for your default coding agent (and installs missing age
 | `@name` | a symbol in the current file |
 | `#name` | a symbol anywhere in the project |
 | `!` | `TODO`, `FIXME`, and `HACK` markers in the project |
-| `>` | commands, for example `>Settings`, `>Skills`, `>Environment`, or `>Workspace Profile: Use …` |
+| `>` | commands, for example `>Settings`, `>Skills`, `>Global Instructions`, `>Environment`, or `>Workspace Profile: Use …` |
 
 ## Editing
 

@@ -69,6 +69,7 @@ pub(crate) mod search_history;
 mod select_all_occurrences;
 mod selection_occurrences;
 pub(crate) mod sidebar;
+pub(crate) mod support_file;
 mod tab_selection;
 mod toasts;
 mod unsaved;

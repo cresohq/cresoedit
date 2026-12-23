@@ -146,10 +146,15 @@ pub fn strip_note(prompt: &str) -> &str {
 /// arguments the note would change (the note then waits for the next message).
 #[must_use]
 pub fn prompt_with_note(prompt: &str, note: &DelegationNote) -> Option<String> {
+    prompt_with_context(prompt, note.text())
+}
+
+/// [`prompt_with_note`] for any hidden `context`.
+pub(crate) fn prompt_with_context(prompt: &str, context: &str) -> Option<String> {
     if prompt.trim_start().starts_with('/') {
         return None;
     }
-    Some(format!("{NOTE_OPEN}{}{NOTE_CLOSE}{prompt}", note.text()))
+    Some(format!("{NOTE_OPEN}{context}{NOTE_CLOSE}{prompt}"))
 }
 
 #[cfg(test)]

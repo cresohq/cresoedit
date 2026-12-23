@@ -140,6 +140,7 @@ fn approval_changes_and_plan_exits_set_claudes_mode() -> Result<(), Box<dyn std:
         supports_images: false,
         supports_steering: false,
         claude_mode: Some(sync),
+        first_message_context: None,
     };
     let (cmd_tx, cmd_rx) = async_channel::unbounded();
     let (event_tx, events) = async_channel::unbounded();

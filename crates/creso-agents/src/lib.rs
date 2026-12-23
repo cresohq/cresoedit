@@ -11,6 +11,7 @@ pub mod creso_mcp;
 pub mod custom_server;
 pub mod error;
 pub mod events;
+mod global_instructions;
 pub mod hub;
 mod image_attachment;
 mod lossy_lines;

@@ -171,6 +171,7 @@ IFS= read -r next"#;
         supports_images: false,
         supports_steering: false,
         claude_mode: None,
+        first_message_context: None,
     };
     let (cmd_tx, cmd_rx) = async_channel::unbounded();
     let (event_tx, events) = async_channel::unbounded();
@@ -248,6 +249,7 @@ IFS= read -r next"#;
         supports_images: false,
         supports_steering: false,
         claude_mode: None,
+        first_message_context: None,
     };
     let (cmd_tx, cmd_rx) = async_channel::unbounded();
     let (event_tx, events) = async_channel::unbounded();
@@ -336,6 +338,7 @@ IFS= read -r next"#;
         supports_images: false,
         supports_steering: true,
         claude_mode: None,
+        first_message_context: None,
     };
     let (cmd_tx, cmd_rx) = async_channel::unbounded();
     let (event_tx, events) = async_channel::unbounded();

@@ -193,3 +193,24 @@ fn threads_add_mcp_servers_except_oneshot_ones() {
             .is_some_and(|config| !config.keys().any(|key| key.starts_with("mcp_servers")))
     );
 }
+
+#[test]
+fn developer_instructions_keep_the_users_own_and_add_ours() {
+    let effective = json!({"config": {"developer_instructions": "Own."}});
+    let text = |access, extra| policy::developer_instructions(&effective, access, extra);
+
+    let chat = text(SessionAccess::Interactive, Some("Global.")).unwrap_or_default();
+    assert!(chat.starts_with("Own.\n\nPrefer apply_patch"), "{chat}");
+    assert!(chat.ends_with("\n\nGlobal."), "{chat}");
+
+    // A read-only subagent gets the global instructions, but nothing about editing.
+    assert_eq!(
+        text(SessionAccess::ReadOnly, Some("Global.")).as_deref(),
+        Some("Own.\n\nGlobal.")
+    );
+    assert_eq!(text(SessionAccess::ReadOnly, None), None);
+    assert_eq!(
+        policy::developer_instructions(&Value::Null, SessionAccess::Interactive, None),
+        None
+    );
+}

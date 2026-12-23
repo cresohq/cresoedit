@@ -36,8 +36,6 @@ use policy::{
 };
 
 const CODEX_INIT_TIMEOUT: Duration = Duration::from_secs(20);
-const REWIND_INSTRUCTIONS: &str = "Prefer apply_patch for direct changes to workspace files, including simple appends. CresoEdit uses the resulting file edit records to restore files when rewinding a message. Use shell commands when the task calls for them, such as running a formatter or generator.";
-
 struct CodexSessionState {
     thread_id: String,
     models: Vec<ModelInfo>,
@@ -381,28 +379,23 @@ fn open_or_resume_codex_thread(
             &codex_config_read_params(&spec.cwd),
             Duration::from_secs(3),
         );
-        if spec.access == SessionAccess::ReadOnly {
-            let effective = match effective {
-                Ok(result) => result,
-                Err(error) => return (Err(error), None),
-            };
-            params.insert(String::from("config"), policy::read_only_config(&effective));
-        } else if let Ok(effective) = effective
-            && let Some(config) = effective.get("config").and_then(Value::as_object)
-        {
-            let instructions = config
-                .get("developer_instructions")
-                .and_then(Value::as_str)
-                .filter(|value| !value.trim().is_empty())
-                .map_or_else(
-                    || REWIND_INSTRUCTIONS.to_owned(),
-                    |configured| format!("{configured}\n\n{REWIND_INSTRUCTIONS}"),
-                );
-            let instructions = match spec.system_instructions.as_deref() {
-                Some(extra) if !extra.trim().is_empty() => format!("{instructions}\n\n{extra}"),
-                _ => instructions,
-            };
-            params.insert(String::from("developerInstructions"), json!(instructions));
+        let effective = match effective {
+            Ok(result) => Some(result),
+            Err(error) if spec.access == SessionAccess::ReadOnly => return (Err(error), None),
+            Err(error) => {
+                // Setting them anyway would replace the user's own developer instructions.
+                warn!(%error, "Could not read the Codex config; starting without CresoEdit's instructions");
+                None
+            }
+        };
+        if let Some(effective) = effective {
+            if spec.access == SessionAccess::ReadOnly {
+                params.insert(String::from("config"), policy::read_only_config(&effective));
+            }
+            let extra = spec.system_instructions.as_deref();
+            if let Some(text) = policy::developer_instructions(&effective, spec.access, extra) {
+                params.insert(String::from("developerInstructions"), json!(text));
+            }
         }
     }
     codex_resume_id(spec).map_or_else(
