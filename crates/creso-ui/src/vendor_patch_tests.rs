@@ -11,7 +11,8 @@
 //! closes. `overscroll_return` covers how far a list stretched past its end has to be pulled
 //! back before it scrolls again, `speech_levels` how high the dictation waveform draws a quiet
 //! or loud microphone, and `speech_tail` the moment a dictation keeps recording after it is
-//! stopped. `offscreen_blocks` covers the long chat answers
+//! stopped. `overdue_tasks` covers tasks that a busy macOS run loop leaves waiting while a window
+//! animates. `offscreen_blocks` covers the long chat answers
 //! of which only the blocks in view are laid out.
 #![expect(
     clippy::panic,
@@ -25,6 +26,7 @@ mod highlighter_timeout;
 mod menu_scroll;
 mod native_menu_pointer;
 mod offscreen_blocks;
+mod overdue_tasks;
 mod overscroll_return;
 mod scroll_state;
 mod speech_levels;

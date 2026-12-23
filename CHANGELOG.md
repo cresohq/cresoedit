@@ -8,6 +8,10 @@ announcement start with these bullets.
 
 ## Unreleased
 
+### Fixes
+
+- On macOS, the level bars no longer freeze for seconds and then jump while you dictate. The cause also held back other work while anything on screen was animated, such as agent output; it now arrives without that delay.
+
 ## 4.1.0
 
 ### Highlights

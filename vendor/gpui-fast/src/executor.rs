@@ -23,6 +23,8 @@ pub struct BackgroundExecutor {
 pub struct ForegroundExecutor {
     inner: gpui_scheduler::LocalExecutor,
     dispatcher: Arc<dyn PlatformDispatcher>,
+    // CresoEdit patch: see `fast::misc::overdue_tasks`.
+    overdue_tasks: Option<Arc<crate::fast::misc::overdue_tasks::OverdueTasks>>,
     #[cfg(feature = "profiler")]
     foreground_runnables: Option<crate::profiler::journal::ForegroundRunnableCounter>,
 }
@@ -323,6 +325,7 @@ impl ForegroundExecutor {
                     test.session_id(),
                 ),
                 dispatcher,
+                overdue_tasks: None,
                 #[cfg(feature = "profiler")]
                 foreground_runnables: None,
             };
@@ -332,9 +335,18 @@ impl ForegroundExecutor {
         Self {
             inner: platform_scheduler.foreground_executor(),
             dispatcher,
+            overdue_tasks: platform_scheduler.overdue_tasks.clone(),
             #[cfg(feature = "profiler")]
             foreground_runnables: Some(platform_scheduler.foreground_runnable_counter()),
         }
+    }
+
+    /// CresoEdit patch: runs the tasks that waited for the main thread since
+    /// before the last call, and returns whether any did. Windows call it
+    /// before each frame; see `fast::misc::overdue_tasks`.
+    #[doc(hidden)]
+    pub fn run_overdue_tasks(&self) -> bool {
+        self.overdue_tasks.as_ref().is_some_and(|tasks| tasks.run())
     }
 
     /// Enqueues the given Task to run on the main thread.

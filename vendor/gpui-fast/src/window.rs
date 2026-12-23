@@ -2296,6 +2296,13 @@ impl Window {
                     profiler::journal::record_reentrant_frame_skipped(window_id, clock.now());
                     return;
                 }
+                // CresoEdit patch: tasks the run loop left waiting for frames run
+                // first, and may close this window.
+                if cx.foreground_executor().run_overdue_tasks()
+                    && handle.update(&mut cx, |_, _, _| ()).is_err()
+                {
+                    return;
+                }
                 // Take the deferred flag first: `||` short-circuits, and leaving
                 // the flag set when this request already forces a render would
                 // force a second, redundant render on the next frame.
