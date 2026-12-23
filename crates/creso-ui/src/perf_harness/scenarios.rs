@@ -30,6 +30,9 @@ mod diff_header_fit;
 mod environments;
 // Commands that edit the document; checks state, not render counts.
 mod extension_commands;
+// A note open in two windows; checks state, not render counts. The provider is a script.
+#[cfg(unix)]
+mod extension_documents;
 mod extension_fixture;
 // The scenarios below, up to `extensions`, are not recorded in `perf-baseline-linux.json` yet:
 // record them on Linux with `./scripts/perf-check.sh --update`, then drop these `cfg`s and the

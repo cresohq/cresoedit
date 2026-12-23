@@ -158,6 +158,18 @@ impl CresoWorkspace {
         );
     }
 
+    /// The text shown by the open preview of `source_id`.
+    #[cfg(all(test, unix))]
+    pub(super) fn previewed_text(
+        &self,
+        source_id: DocumentId,
+        cx: &gpui_kit::App,
+    ) -> Option<String> {
+        let preview = self.markdown_preview_for_source(source_id)?;
+        let view = &self.markdown_previews.get(&preview)?.view;
+        Some(view.read(cx).rendered_text().as_str().to_owned())
+    }
+
     fn markdown_preview_for_source(&self, source_id: DocumentId) -> Option<DocumentId> {
         self.markdown_previews
             .iter()
