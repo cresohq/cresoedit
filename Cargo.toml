@@ -40,6 +40,7 @@ exclude = [
     "vendor/gpui-component",
     "vendor/gpui-fast",
     "vendor/gpui-fast-linux",
+    "vendor/gpui-fast-wgpu",
     "vendor/gpui-fast-windows",
 ]
 
@@ -186,4 +187,5 @@ gpui-base = { path = "vendor/gpui-base" }
 gpui-component = { path = "vendor/gpui-component" }
 gpui-fast = { path = "vendor/gpui-fast" }
 gpui-fast-linux = { path = "vendor/gpui-fast-linux" }
+gpui-fast-wgpu = { path = "vendor/gpui-fast-wgpu" }
 gpui-fast-windows = { path = "vendor/gpui-fast-windows" }
