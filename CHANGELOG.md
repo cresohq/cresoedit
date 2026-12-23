@@ -8,6 +8,10 @@ announcement start with these bullets.
 
 ## Unreleased
 
+### New
+
+- Sound files (`.mp3`, `.wav`, `.flac`, `.ogg`, `.oga`, `.opus`, `.m4a`, `.aac`, `.aif`, `.aiff`, `.wma`) now open in their own tab and play there, with the same controls and keys as videos. Before, they could not be opened. The sound keeps playing while you work in another tab; pause it or close its tab to stop it. Like videos, this needs FFmpeg.
+
 ### Changes
 
 - The message box in agent chats always shows the 5-hour limit when the account has one. Before, the weekly limit took its place once it was fuller and at least 70% used. Click it to see all limits, as before.

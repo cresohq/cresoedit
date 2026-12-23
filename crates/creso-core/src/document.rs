@@ -249,7 +249,9 @@ impl Document {
             FileKind::Image => return Self::from_image_file(id, path),
             // No built-in tab: an extension editor opens it like any binary file.
             FileKind::Pdf => return Err(CoreError::Decode(DecodeError::Binary)),
-            FileKind::Video => return Self::from_video_file(id, path),
+            kind @ (FileKind::Video | FileKind::Audio) => {
+                return Self::from_viewer_file(id, path, kind);
+            }
             FileKind::Custom => return Self::from_custom_file(id, path),
         }
 
@@ -327,15 +329,6 @@ impl Document {
         doc.pixel_size = pixel_size;
         doc.resolve_canonical_path();
         Ok(doc)
-    }
-
-    /// Opens a video by path only; the video tab decodes it.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`CoreError::Io`] if the path is not a readable regular file.
-    pub fn from_video_file(id: DocumentId, path: PathBuf) -> Result<Self, CoreError> {
-        Self::from_viewer_file(id, path, FileKind::Video)
     }
 
     /// A document of `kind` without a text buffer, for a viewer that reads the file itself.
@@ -437,6 +430,11 @@ impl Document {
     /// Returns `true` for video documents, which have no text buffer.
     pub const fn is_video(&self) -> bool {
         self.kind.is_video()
+    }
+
+    /// Returns `true` for videos and sound files, which the media player shows.
+    pub const fn is_media(&self) -> bool {
+        self.kind.is_media()
     }
 
     /// Returns `true` for files shown by an extension's custom editor.
@@ -667,11 +665,11 @@ impl Document {
     }
 }
 
-/// Images, PDFs, and videos on SSH hosts open as files only once they can be streamed.
+/// Images, PDFs, videos, and sound files on SSH hosts open as files only once they can be streamed.
 fn remote_preview_unsupported() -> std::io::Error {
     std::io::Error::new(
         std::io::ErrorKind::Unsupported,
-        "images, PDFs, and videos cannot be previewed over SSH yet",
+        "images, PDFs, videos, and sound files cannot be previewed over SSH yet",
     )
 }
 

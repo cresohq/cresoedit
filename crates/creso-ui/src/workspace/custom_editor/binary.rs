@@ -44,7 +44,7 @@ impl HintExtension {
     }
 }
 
-/// Creates the view of a video or custom editor tab. `false` for every other kind of tab.
+/// Creates the view of a video, sound, or custom editor tab. `false` for every other kind of tab.
 pub(crate) fn attach_viewer_tab(
     ws: &mut CresoWorkspace,
     doc_id: DocumentId,
@@ -55,7 +55,7 @@ pub(crate) fn attach_viewer_tab(
     let Some(doc) = ws.tabs.document(doc_id) else {
         return false;
     };
-    if doc.is_video() {
+    if doc.is_media() {
         ws.attach_video_view(doc_id, focus, window, cx);
         true
     } else if doc.is_custom() {

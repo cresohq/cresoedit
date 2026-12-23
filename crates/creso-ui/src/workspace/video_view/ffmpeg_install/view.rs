@@ -38,7 +38,7 @@ impl Render for FfmpegInstall {
                     .text_color(theme.foreground)
                     .child("FFmpeg is not installed"),
             )
-            .child("CresoEdit plays videos with ffmpeg and ffprobe, which were not found on this computer.")
+            .child("CresoEdit plays videos and sound with ffmpeg and ffprobe, which were not found on this computer.")
             .child(self.status());
         if let InstallPhase::Failed(output) = self.state.phase() {
             card = card.child(output_box("ffmpeg-install-output", output.clone(), cx));

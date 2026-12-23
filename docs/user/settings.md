@@ -72,7 +72,7 @@ This page lists every setting with its key in `config.toml` and its default. Def
 | Key | Default | Meaning |
 |---|---|---|
 | `image_toolbar_position` | `"top"` | **Preview toolbar position** of image and SVG previews: `"top"` or `"bottom"`. |
-| `autoplay_videos` | `false` | **Autoplay videos**: a video tab starts playing as soon as it is shown. Video needs `ffmpeg`; the tab offers to install it when it is missing. |
+| `autoplay_videos` | `false` | **Autoplay videos**: a video tab starts playing as soon as it is shown. Sound files always wait for Play. Video needs `ffmpeg`; the tab offers to install it when it is missing. |
 | `extension_editor_recovery` | `false` | **Recover unsaved edits**: keep edits in extension editor tabs (Hex Editor, Creso Tables, Image Editor) in memory in case the extension stops. Applies to newly opened tabs. |
 
 Language packs are managed under **Editor → Manage language extensions**, which opens the Extensions sidebar filtered to `type:language`.

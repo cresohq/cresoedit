@@ -10,7 +10,7 @@ CresoEdit is a native code editor for macOS (Apple Silicon, macOS 13 or later), 
   - **Setup** (`cresoedit-X.Y.Z-windows-x86_64-setup.exe`) installs for your Windows user into `%LOCALAPPDATA%\Programs\CresoEdit`, adds a Start menu entry, and lists CresoEdit under **Installed apps** in Windows Settings. It asks two questions: whether to add **Open with CresoEdit** to the Explorer menu of files and folders, and whether to add `cresoedit` to your `PATH` for terminals. Press Enter for yes, or type `n`. When you install over an earlier version, Enter keeps what you chose then. Afterwards CresoEdit opens and the setup window closes; it stays open only if there is an error or a warning to read. `--no-launch` installs without opening CresoEdit. Without questions: `cresoedit-…-setup.exe --quiet` leaves both off and opens nothing, unless you add `--explorer`, `--path`, or `--launch` (see `--help`).
     Setup uses the Windows registry for your user account only. It still uses Windows PowerShell for Start menu shortcuts and to notify Explorer of environment changes.
   - **Portable ZIP** (`cresoedit-X.Y.Z-windows-x86_64.zip`): a folder to unpack anywhere. Start `CresoEdit\cresoedit.exe`. To use `cresoedit` in a terminal, add the `CresoEdit\bin` folder to your `PATH` yourself. The ZIP changes nothing outside its folder.
-- Optional tools: `git` for the Git panel, `gh` (GitHub CLI) for pull requests and Creso Pilot, `ffmpeg` for video playback (a video tab [offers to install it](#videos)), and the agent CLIs you want to use.
+- Optional tools: `git` for the Git panel, `gh` (GitHub CLI) for pull requests and Creso Pilot, `ffmpeg` for video and sound playback (the tab [offers to install it](#videos-and-sound-files)), and the agent CLIs you want to use.
 
 ## First start
 
@@ -54,16 +54,18 @@ The first-run setup asks for your default coding agent (and installs missing age
 - Autosave is on by default; see `autosave` in the `settings` topic.
 - On Windows, a save keeps the file's own permissions, its creation date, and extra data Windows attaches to it (such as the "downloaded from the internet" mark). If a save fails halfway, the previous version stays in place. On drives where Windows cannot replace files (some network shares), CresoEdit writes into the existing file instead; if the connection breaks during such a save, save again. New files, new folders, and renamed entries cannot use names Windows reserves (such as `nul`, `con`, or `com1`, also with an extension) or the characters `< > : " | ? *`.
 - On Windows, CresoEdit asks before overwriting a read-only file and preserves its read-only attribute. If another program blocks replacement, the status bar reports the file as locked and the tab keeps your changes. Try saving again after the other program releases the file. When your permissions do not allow the save (for example a folder you may not change), the status bar reports "Access is denied" instead.
-- Previews for Markdown, images, SVG, and PDF; videos play through the system `ffmpeg` (see [Videos](#videos)). Large files (multi-megabyte logs, SQL dumps, minified bundles) open and scroll smoothly. Files over 2 MB and minified bundles are shown without syntax colors; in other files only very long lines (such as an image embedded in HTML) stay uncolored.
+- Previews for Markdown, images, SVG, and PDF; videos and sound files play through the system `ffmpeg` (see [Videos and sound files](#videos-and-sound-files)). Large files (multi-megabyte logs, SQL dumps, minified bundles) open and scroll smoothly. Files over 2 MB and minified bundles are shown without syntax colors; in other files only very long lines (such as an image embedded in HTML) stay uncolored.
 
-## Videos
+## Videos and sound files
 
-Video tabs play through `ffmpeg` and `ffprobe` on your computer. When they are not installed, the tab shows how to get them:
+Videos (`.mp4`, `.m4v`, `.webm`, `.mov`, `.mkv`) and sound files (`.mp3`, `.wav`, `.flac`, `.ogg`, `.oga`, `.opus`, `.m4a`, `.aac`, `.aif`, `.aiff`, `.wma`) open in a tab with Play/Pause, a seek bar, and Mute. With the tab focused, `Space` or `K` plays and pauses, `←`/`→` jump 5 seconds, and `M` mutes. A video pauses when you switch to another tab; a sound file keeps playing until you pause it or close its tab. They cannot be played from SSH projects yet.
 
-- With Homebrew (macOS, Linux) or WinGet (Windows), **Install FFmpeg** runs the shown command (`brew install ffmpeg`, or `winget install --id Gyan.FFmpeg -e --source winget` with the agreements accepted). It can take a few minutes; **Cancel** or closing the tab stops it. Afterwards every open video tab that was waiting for FFmpeg loads by itself, without a restart. If the install fails, the tab shows the end of the output and **Try Again**.
+These tabs play through `ffmpeg` and `ffprobe` on your computer. When they are not installed, the tab shows how to get them:
+
+- With Homebrew (macOS, Linux) or WinGet (Windows), **Install FFmpeg** runs the shown command (`brew install ffmpeg`, or `winget install --id Gyan.FFmpeg -e --source winget` with the agreements accepted). It can take a few minutes; **Cancel** or closing the tab stops it. Afterwards every open tab that was waiting for FFmpeg loads by itself, without a restart. If the install fails, the tab shows the end of the output and **Try Again**.
 - Without them, the tab shows the command for your system to copy (for example `sudo apt install ffmpeg`, `sudo dnf install ffmpeg`, or `sudo pacman -S ffmpeg`) and a link to FFmpeg's download page. CresoEdit never runs `sudo` itself. Choose **Retry** once FFmpeg is installed.
 
-**Open in System Player** opens the video in your default player instead. To start videos as soon as their tab is shown, turn on `autoplay_videos` (see the `settings` topic).
+**Open in System Player** opens the file in your default player instead. To start videos as soon as their tab is shown, turn on `autoplay_videos` (see the `settings` topic). Sound files always wait for Play.
 
 ## Themes and look
 

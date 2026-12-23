@@ -1,15 +1,18 @@
-//! Video tabs: each open video is its own GPUI entity ([`VideoView`]) that plays the file
-//! through [`creso_media`] (the system `ffmpeg`).
+//! Media tabs: each open video or sound file is its own GPUI entity ([`VideoView`]) that plays
+//! the file through [`creso_media`] (the system `ffmpeg`).
 //!
 //! Nothing starts until the tab is first drawn. Probing and starting the decoder run on the
 //! background executor; a playback timer runs only while the video plays (or waits for its
-//! first frame) and stops when the tab is paused, hidden, or closed. Closing the tab drops the
+//! first frame) and stops when the tab is paused, hidden, or closed (a sound file keeps
+//! playing while hidden, and decodes nothing before Play). Closing the tab drops the
 //! player, which ends its processes.
 
 mod controls;
 mod ffmpeg_install;
 mod render;
 mod tabs;
+#[cfg(test)]
+mod tests;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -31,6 +34,9 @@ use creso_ui_shared::actions::video_view::{
 /// Shortest and longest wait between playback ticks.
 const MIN_TICK: Duration = Duration::from_millis(8);
 const MAX_TICK: Duration = Duration::from_millis(20);
+
+/// Wait between playback ticks of a file without a picture.
+const SOUND_TICK: Duration = Duration::from_millis(100);
 
 /// How long a paused player keeps its processes before it is released (Play restarts it at the
 /// same position).
@@ -59,7 +65,7 @@ enum Phase {
     MissingFfmpeg(Entity<FfmpegInstall>),
 }
 
-/// One video tab.
+/// One video or sound tab.
 pub(crate) struct VideoView {
     path: PathBuf,
     focus: FocusHandle,
@@ -78,7 +84,8 @@ pub(crate) struct VideoView {
     bar: std::rc::Rc<std::cell::Cell<(f32, f32)>>,
     ticker: Option<Task<()>>,
     visibility: VisibilityWatch,
-    /// The current player has not shown its first frame yet (the timer keeps running).
+    /// The current player is starting or has not shown its first frame yet (the timer keeps
+    /// running).
     awaiting_frame: bool,
     /// Size and modification time of the file when it was probed.
     stamp: Option<(u64, SystemTime)>,
@@ -133,6 +140,11 @@ impl VideoView {
         self.info().and_then(|info| info.duration)
     }
 
+    /// Whether the file has sound but no picture.
+    fn sound_only(&self) -> bool {
+        self.info().is_some_and(|info| info.video.is_none())
+    }
+
     /// Reads the file's streams in the background (first draw, or after a reload).
     fn start_probe(&mut self, cx: &Context<'_, Self>) {
         if self.phase != Phase::Idle {
@@ -154,8 +166,9 @@ impl VideoView {
                 view.stamp = stamp;
                 match result {
                     Ok(info) => {
+                        // The setting is about videos: a sound file waits for Play.
+                        let autoplay = view.autoplay && info.video.is_some();
                         view.phase = Phase::Ready(Arc::new(info));
-                        let autoplay = view.autoplay;
                         view.start_player(Duration::ZERO, autoplay, cx);
                     }
                     Err(err) => view.fail(&err, cx),
@@ -166,7 +179,7 @@ impl VideoView {
         .detach();
     }
 
-    /// The video cannot be played: say why, or offer to install `FFmpeg` when that is what is
+    /// The file cannot be played: say why, or offer to install `FFmpeg` when that is what is
     /// missing.
     fn fail(&mut self, err: &MediaError, cx: &mut Context<'_, Self>) {
         self.phase = if err.is_tool_missing() {
@@ -187,7 +200,6 @@ impl VideoView {
         self.player = None;
         self.ticker = None;
         self.release = None;
-        self.awaiting_frame = true;
         self.generation += 1;
         self.transport = if playing {
             Transport::Playing
@@ -195,6 +207,11 @@ impl VideoView {
             Transport::Paused
         };
         self.position = start;
+        // A paused sound file has nothing to show, so it needs no decoder before Play.
+        self.awaiting_frame = playing || info.video.is_some();
+        if !self.awaiting_frame {
+            return;
+        }
         let generation = self.generation;
         let options = PlayerOptions {
             start,
@@ -222,6 +239,7 @@ impl VideoView {
                                 player.pause();
                             }
                         }
+                        view.awaiting_frame = player.fps().is_some();
                         view.player = Some(player);
                         view.run_ticker(cx);
                     }
@@ -235,7 +253,9 @@ impl VideoView {
     /// Polls the player until it is paused with a picture shown.
     fn run_ticker(&mut self, cx: &Context<'_, Self>) {
         let interval = self.player.as_ref().map_or(MAX_TICK, |player| {
-            Duration::from_secs_f64(0.5 / player.fps()).clamp(MIN_TICK, MAX_TICK)
+            player.fps().map_or(SOUND_TICK, |fps| {
+                Duration::from_secs_f64(0.5 / fps).clamp(MIN_TICK, MAX_TICK)
+            })
         });
         self.visibility = VisibilityWatch::default();
         self.ticker = Some(cx.spawn(async move |this, cx| {
@@ -270,6 +290,8 @@ impl VideoView {
             self.show_frame(frame, cx);
         }
         let playing = self.playing();
+        let sound_only = self.sound_only();
+        let duration = self.duration();
         let Some(player) = self.player.as_mut() else {
             return false;
         };
@@ -280,13 +302,21 @@ impl VideoView {
         }
         if playing {
             let position = player.position();
-            changed |= position.as_secs() != self.position.as_secs();
-            self.position = position;
+            if sound_only {
+                // No frames redraw the seek bar, so its own movement does.
+                changed = controls::bar_moved(self.position, position, duration);
+                if changed {
+                    self.position = position;
+                }
+            } else {
+                changed |= position.as_secs() != self.position.as_secs();
+                self.position = position;
+            }
         }
         if changed {
             cx.notify();
         }
-        if playing && self.visibility.tick(changed) {
+        if playing && !sound_only && self.visibility.tick(changed) {
             self.pause(cx);
             return false;
         }
@@ -315,7 +345,9 @@ impl VideoView {
 
     /// The decoder ran out: the end of the file, or a file it could not decode.
     fn finish(&mut self, failure: Option<String>, cx: &mut Context<'_, Self>) {
-        if self.image.is_none() {
+        if let Some(reason) = failure.as_deref().filter(|_| self.sound_only()) {
+            self.phase = Phase::Failed(format!("This file cannot be played: {reason}."));
+        } else if self.image.is_none() && !self.sound_only() {
             let reason = failure.unwrap_or_else(|| String::from("The video has no frames."));
             self.phase = Phase::Failed(format!("FFmpeg cannot play this file: {reason}"));
         } else {

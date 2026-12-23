@@ -50,7 +50,7 @@ impl CresoWorkspace {
                     );
                 }
 
-                if self.tabs.document(doc_id).is_some_and(Document::is_video) {
+                if self.tabs.document(doc_id).is_some_and(Document::is_media) {
                     return self.render_video_document(doc_id);
                 }
 

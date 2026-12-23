@@ -52,7 +52,7 @@ Every color is a `#RRGGBB` string, or `#RRGGBBAA` with an alpha value (`#e08a4b3
 | `tab.active.background` | The active editor tab. |
 | `tab.foreground`, `tab.active.foreground` | Titles of inactive and active editor tabs. Default to `muted.foreground` and `foreground`. The active tab of a pane without focus uses `tab.foreground`. |
 | `status_bar.background` | The status bar. Defaults to `sidebar.background`. |
-| `title_bar.background` | The control bar of the video player. CresoEdit has no title bar: the top of the window uses `tab_bar.background` and `sidebar.background`. |
+| `title_bar.background` | The control bar of the video and sound player. CresoEdit has no title bar: the top of the window uses `tab_bar.background` and `sidebar.background`. |
 | `selection.background` | Text selection; use a color with alpha so the text stays readable. |
 | `caret` | Text cursor. |
 | `ring` | Focus ring, and the active tab marker without `active_tab_accent`. |

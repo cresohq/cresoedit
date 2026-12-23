@@ -1,9 +1,10 @@
-//! Local video playback for CresoEdit's video tabs, without UI.
+//! Local video and sound playback for CresoEdit's media tabs, without UI.
 //!
 //! Decoding goes through the system `ffmpeg` and `ffprobe` binaries, so no codec ships inside
 //! the app. [`probe()`] reads a file's streams; a [`Player`] runs one `ffmpeg` process for the
 //! picture (raw BGRA frames on a pipe) and one for the sound (PCM played with `rodio`), keeps a
 //! clock, and hands out the frame that is due. Seeking starts new processes at the new position.
+//! A file without a picture plays its sound alone.
 //!
 //! Everything here blocks or spawns threads: call it off the UI thread, except the cheap
 //! [`Player`] methods documented as non-blocking.
@@ -36,18 +37,18 @@ pub const MAX_FPS: f64 = 60.0;
 /// Frame rate used when the file does not state one.
 pub const DEFAULT_FPS: f64 = 30.0;
 
-/// Why a video cannot be played.
+/// Why a file cannot be played.
 #[derive(Debug, thiserror::Error)]
 pub enum MediaError {
     /// `ffmpeg` or `ffprobe` is not installed (or not on the search path).
-    #[error("FFmpeg is not installed. Video playback needs `ffmpeg` and `ffprobe` on the PATH.")]
+    #[error("FFmpeg is not installed. Playback needs `ffmpeg` and `ffprobe` on the PATH.")]
     ToolMissing,
     /// `ffprobe` could not read the file.
     #[error("FFmpeg cannot read this file: {0}")]
     Unreadable(String),
-    /// The file has no picture to show.
-    #[error("This file has no video stream.")]
-    NoVideo,
+    /// The file has neither a picture nor sound.
+    #[error("This file has no picture or sound.")]
+    NoStreams,
     /// Starting or talking to a process failed.
     #[error("{0}")]
     Io(#[from] std::io::Error),
@@ -100,7 +101,7 @@ mod tests {
         for other in [
             MediaError::from_spawn(Error::from(ErrorKind::PermissionDenied)),
             MediaError::Unreadable(String::from("moov atom not found")),
-            MediaError::NoVideo,
+            MediaError::NoStreams,
         ] {
             assert!(!other.is_tool_missing(), "{other}");
         }

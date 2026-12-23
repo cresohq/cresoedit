@@ -1,4 +1,4 @@
-//! The video tab's element tree: the picture, the control bar, and the error state.
+//! The media tab's element tree: the picture (or the name of a sound file), the control bar, and the error state.
 
 use std::path::PathBuf;
 
@@ -30,7 +30,8 @@ impl Render for VideoView {
             Phase::Failed(message) => self.render_failure(message.clone(), cx),
             Phase::MissingFfmpeg(install) => install.clone().into_any_element(),
             Phase::Ready(_) if self.image.is_some() => self.render_picture(cx),
-            _ => message("Loading video…", cx),
+            Phase::Ready(info) if info.video.is_none() => self.render_sound(cx),
+            _ => message("Loading…", cx),
         };
         let controls = matches!(self.phase, Phase::Ready(_)).then(|| self.render_controls(cx));
         let focus = self.focus.clone();
@@ -94,6 +95,31 @@ impl VideoView {
             .justify_center()
             .bg(gpui_kit::black())
             .children(picture)
+            .on_click(cx.listener(|this, _, _, cx| this.toggle_play(cx)))
+            .into_any_element()
+    }
+
+    /// What a sound file shows where a video has its picture.
+    fn render_sound(&self, cx: &Context<'_, Self>) -> AnyElement {
+        let theme = cx.theme();
+        let name = self
+            .path
+            .file_name()
+            .map_or_default(|name| name.to_string_lossy().into_owned());
+        div()
+            .id("video-sound")
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h(px(0.0))
+            .gap_3()
+            .p_4()
+            .items_center()
+            .justify_center()
+            .text_sm()
+            .text_color(theme.muted_foreground)
+            .child(Icon::new(IconName::Volume2).size(px(48.0)))
+            .child(div().max_w_full().truncate().child(name))
             .on_click(cx.listener(|this, _, _, cx| this.toggle_play(cx)))
             .into_any_element()
     }

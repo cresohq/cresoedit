@@ -38,6 +38,8 @@ pub(crate) struct AudioProgress {
     samples: AtomicU64,
     /// The sound ended, or no audio device could be opened.
     finished: AtomicBool,
+    /// No audio device could be opened.
+    no_device: AtomicBool,
 }
 
 impl AudioProgress {
@@ -51,6 +53,10 @@ impl AudioProgress {
 
     pub(crate) fn finished(&self) -> bool {
         self.finished.load(Ordering::Relaxed)
+    }
+
+    pub(crate) fn no_device(&self) -> bool {
+        self.no_device.load(Ordering::Relaxed)
     }
 }
 
@@ -159,7 +165,8 @@ fn run_output(
     let (_stream, sink) = match opened {
         Ok(opened) => opened,
         Err(err) => {
-            warn!(%err, "no audio output; the video plays without sound");
+            warn!(%err, "no audio output");
+            progress.no_device.store(true, Ordering::Relaxed);
             progress.finished.store(true, Ordering::Relaxed);
             return;
         }
