@@ -97,7 +97,7 @@ The last releases were spent on performance. A new feature must not give any of 
 
 ## 5. Definition of done
 A task is complete only when:
-1. `./scripts/check.sh` passes with **0 Rust warnings** **for the agent's own changes** (see §5.1):
+1. `./scripts/check.sh` (for a small change: `--small`, see below) passes with **0 Rust warnings** **for the agent's own changes** (see §5.1):
    - `cargo fmt --all -- --check`
    - `cargo clippy --locked --workspace --all-targets -- -D warnings`
    - Rust tests: `cargo nextest run --locked --workspace` plus the doctests (`cargo test --doc`); without `cargo-nextest`, `cargo test --locked --workspace`
@@ -128,6 +128,13 @@ A task is complete only when:
    `CRESO_UPDATE_DOCS=1 cargo test -p creso-ui-shared shortcut_docs`).
 
 **Quick checks while working:** `./scripts/check.sh --changed` runs the source checks plus Clippy, rustdoc, and tests only for the packages your change touches and every package that depends on them (`scripts/check-scope.py`), and the render-count, JavaScript, and `cargo-deny` checks only when they are affected. Use it during implementation and after review fixes. It ends with `QUICK CHECKS PASSED (not a merge gate …)`: the full `./scripts/check.sh` still has to pass once on the final state.
+
+**Small changes:** `./scripts/check.sh --small` replaces the full check, also as the merge gate, and ends with `SMALL CHANGE CHECKS PASSED.` It runs the source checks plus Clippy, rustdoc, and tests of the one package you changed, without its dependents (and the render counts for `creso-ui`). Use it, and do not run the full check or `--changed`, when all of this holds:
+- The change stays inside one package and does not touch manifests, `vendor/`, or the extension SDK (the script refuses those).
+- No public item that other crates use changes its signature or its meaning.
+- It is small and easy to oversee: a text, an icon, a color, a list entry, or a fix in one function with its tests.
+
+Do not use it for concurrency, file writes and other data-loss risks, security, protocols, or saved formats. The full check still runs on `main` before every release.
 
 **No code, no checks:** A change without code (Markdown, changelog, or version records such as `extensions/released.toml`) needs no `check.sh` run, neither the full one nor `--changed`. Code is everything that is built, run, or read by the app: Rust, scripts, workflows, manifests, assets, and configuration.
 
@@ -199,7 +206,7 @@ Creso Pilot runs unattended work: it starts one agent per `agent:ready` issue an
 2. Post a short plan as an issue comment: files and modules, approach, settings, expected performance impact.
 3. Implement it with tests (§4), a changelog entry, and the matching `docs/user/` update (§5). Stay inside the issue's scope; open a new issue (without `agent:ready`) for anything else you find. Check your work with `./scripts/check.sh --changed` (§5) until it passes.
 4. Review your own diff against `origin/main` with a fresh reviewer (the `code-review` skill or a separate review agent). Fix every confirmed finding and run `./scripts/check.sh --changed` again.
-5. Commit, then run the full `./scripts/check.sh` **once** until it ends with `CHECKS PASSED.` (fix failures, commit, and rerun). Do not run the full check before the review: it would only have to run again. A branch made from `main` has no "other agent's" failures: if `main` itself is red, comment on the issue, label it `agent:blocked`, and stop.
+5. Commit, then run the full `./scripts/check.sh` **once** (for a small change `--small` instead, §5) until it ends with `CHECKS PASSED.` (fix failures, commit, and rerun). Do not run the full check before the review: it would only have to run again. A branch made from `main` has no "other agent's" failures: if `main` itself is red, comment on the issue, label it `agent:blocked`, and stop.
 6. Open a PR titled like a commit and starting with `Closes #<issue>`. The body covers what changed, new settings and their defaults, performance numbers (§3.3), risk, what you verified, and any remaining manual checks (§7.3).
 7. Do not wait for CI. GitHub's macOS runners are often not assigned for a long time, so the local `./scripts/check.sh` on the final, fully committed branch is the merge gate. CI still runs on the PR for information: if a job has already failed when you look, fix it. Then merge (§7.3).
 8. Afterwards, remove the worktree and the local branch. The next issue starts from the new `origin/main`.
@@ -208,7 +215,7 @@ Creso Pilot runs unattended work: it starts one agent per `agent:ready` issue an
 Never push to `main` directly in autonomous mode, and never sign, release, or publish builds (§6.1). Test builds are fine and expected (§7.3).
 
 ### 7.3 Merge or hand over
-**Merge it yourself** (`gh pr merge --squash --delete-branch`) when all of these hold: `check.sh` passed locally on the final commit with no uncommitted changes, no CI job has failed (pending jobs do not block), the review left no open findings, and your own test in the app (below) found nothing open. A remaining human check alone does not block merging. Exception: Creso Pilot set to "Open a pull request" never merges (its prompt says so); in its "Merge into the base branch" mode CresoEdit merges for you.
+**Merge it yourself** (`gh pr merge --squash --delete-branch`) when all of these hold: `check.sh` (for a small change `--small`, §5) passed locally on the final commit with no uncommitted changes, no CI job has failed (pending jobs do not block), the review left no open findings, and your own test in the app (below) found nothing open. A remaining human check alone does not block merging. Exception: Creso Pilot set to "Open a pull request" never merges (its prompt says so); in its "Merge into the base branch" mode CresoEdit merges for you.
 
 **Test it yourself first.** Before you merge or hand anything over, build the app (§6.1), start it with a throwaway config, and walk through the steps a person would: drive it with the `run` skill or computer use, take screenshots, and compare against `main` where behavior should be unchanged. Fix what you find. Write in the PR which steps you checked yourself and how.
 

@@ -262,9 +262,10 @@ check_dependencies() {
 # Quick check while working on a change: the source checks, then Clippy, rustdoc, and tests only
 # for the packages the change touches plus every package that depends on them (see
 # scripts/check-scope.py). Not a merge gate: run the full check once before merging.
+# `quick --small` leaves out the dependents and is the merge gate for small changes (AGENTS.md §5).
 quick() {
     local scope
-    scope="$(python3 scripts/check-scope.py)"
+    scope="$(python3 scripts/check-scope.py "$@")"
     eval "${scope}"
     echo "==> Scope: ${REASON}"
     lint_sources
@@ -313,6 +314,12 @@ if [ "${1:-}" = "--changed" ]; then
     exit 0
 fi
 
+if [ "${1:-}" = "--small" ]; then
+    quick --small
+    echo "SMALL CHANGE CHECKS PASSED."
+    exit 0
+fi
+
 case "${1:-all}" in
     all)
         lint
@@ -322,7 +329,7 @@ case "${1:-all}" in
     lint) lint ;;
     test) test_workspace ;;
     *)
-        echo "Usage: $0 [all|lint|test|--changed]" >&2
+        echo "Usage: $0 [all|lint|test|--changed|--small]" >&2
         exit 2
         ;;
 esac

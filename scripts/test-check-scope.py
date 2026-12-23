@@ -117,6 +117,29 @@ class ScopeTests(unittest.TestCase):
         self.assertEqual(result["PACKAGES"], "creso-app creso-ui")
         self.assertEqual(result["LIBS"], "creso-ui")
 
+    def test_small_change_checks_only_its_own_package(self):
+        files = ["crates/creso-git/src/status.rs", "CHANGELOG.md"]
+        self.assertIsNone(check_scope.small_refusal(files, METADATA))
+        result = check_scope.scope(files, METADATA, small=True)
+        self.assertEqual(result["PACKAGES"], "creso-git")
+        self.assertEqual(result["LIBS"], "creso-git")
+        self.assertEqual(result["PERF"], "0")
+
+    def test_small_change_in_the_ui_still_counts_renders(self):
+        result = check_scope.scope(["crates/creso-ui/src/lib.rs"], METADATA, small=True)
+        self.assertEqual(result["PACKAGES"], "creso-ui")
+        self.assertEqual(result["PERF"], "1")
+
+    def test_changes_that_reach_further_are_not_small(self):
+        for files in (
+            ["Cargo.lock"],
+            ["vendor/gpui-fast/src/a.rs"],
+            ["crates/creso-git/Cargo.toml"],
+            ["crates/creso-extension-api/src/lib.rs"],
+            ["crates/creso-git/src/a.rs", "crates/creso-core/src/a.rs"],
+        ):
+            self.assertIsNotNone(check_scope.small_refusal(files, METADATA), files)
+
     def test_deepest_package_folder_owns_a_file(self):
         dirs = {"outer": "crates/outer", "inner": "crates/outer/inner"}
         self.assertEqual(
