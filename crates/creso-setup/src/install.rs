@@ -7,10 +7,11 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::files::{
-    empty_folders, is_missing_or_empty, move_empty_folder, move_file, remove_empty_folders,
-    remove_listed, walk,
+    IN_USE_ATTEMPTS, IN_USE_PAUSE, empty_folders, is_in_use, is_missing_or_empty,
+    move_empty_folder, move_file, remove_empty_folders, walk,
 };
 use crate::integration::{self, Changes, Integrations};
+use crate::leftovers::{self, discard_staging, remove_recorded};
 use crate::{
     APP_EXE, APP_FOLDER, Locations, MANIFEST_NAME, Manifest, Payload, Registry, SetupError, Shell,
     UNINSTALLER,
@@ -139,6 +140,7 @@ pub fn install(
 ) -> Result<Installed, SetupError> {
     let locations = &options.locations;
     let _lock = Lock::take(locations)?;
+    leftovers::remove_staging(locations, shell);
     let install_dir = &locations.install_dir;
     let old = check_existing(install_dir, options)?;
     if let Some(old) = &old {
@@ -161,13 +163,11 @@ pub fn install(
     let manifest = match stage(payload, &staging, &options.version, wanted) {
         Ok(manifest) => manifest,
         Err(err) => {
-            // The staging folder is this run's own: everything in it came from the package.
-            remove_listed(&staging, &walk(&staging).unwrap_or_default());
-            remove_empty_folders(&staging);
+            discard_staging(&staging);
             return Err(err);
         }
     };
-    let backup = swap_in(locations, &staging, &manifest, old.is_some())?;
+    let backup = swap_in(locations, &staging, old.is_some())?;
     let mut run = Run {
         locations,
         backup: backup.as_deref(),
@@ -180,15 +180,25 @@ pub fn install(
     if let Err(cause) = run.finish(registry, shell, old.as_ref(), options, wanted) {
         return Err(run.roll_back(registry, cause));
     }
-    let left_behind = match (&backup, &old) {
+    let mut left_behind = match (&backup, &old) {
         (Some(backup), Some(old)) => clean_backup(backup, old, &run.kept),
         _ => Vec::new(),
     };
+    let mut kept = run.kept;
+    leftovers::remove_replaced(locations, shell, backup.as_deref(), |folder, record| {
+        let mut moved = Vec::new();
+        // The install is done; a file that cannot be moved now leaves the folder to the next run.
+        match move_user_files(folder, install_dir, record, &mut moved) {
+            Ok(()) => left_behind.extend(clean_backup(folder, record, &moved)),
+            Err(err) => tracing::warn!("{err}"),
+        }
+        kept.append(&mut moved);
+    });
     Ok(Installed {
         version: options.version.clone(),
         previous: old.map(|old| old.version),
         integrations: wanted,
-        kept: run.kept,
+        kept,
         left_behind,
     })
 }
@@ -272,7 +282,7 @@ impl Run<'_> {
                     ));
                 }
             }
-            if !remove_listed(&failed_dir, &self.manifest.files).is_empty() {
+            if !remove_recorded(&failed_dir, &self.manifest.files).is_empty() {
                 tracing::warn!(
                     "parts of the new version stay in {}; delete that folder by hand",
                     failed_dir.display()
@@ -306,11 +316,16 @@ fn restore_file(path: &Path, before: Option<&[u8]>) -> io::Result<()> {
 /// expect, or the folder itself when it cannot be read.
 fn clean_backup(backup: &Path, old: &Manifest, kept: &[String]) -> Vec<PathBuf> {
     // Moved names are gone already; listing them only clears the folders on their way.
-    let mut left = remove_listed(backup, &[old.files.as_slice(), kept].concat());
+    let mut left = remove_recorded(backup, &[old.files.as_slice(), kept].concat());
     if fs::symlink_metadata(backup).is_ok() {
         match walk(backup) {
             Ok(names) if !names.is_empty() => {
+                // The record stays with files that could not be deleted, for the next run.
+                let kept_record = !left.is_empty();
                 for name in names {
+                    if kept_record && name == MANIFEST_NAME {
+                        continue;
+                    }
                     let path = backup.join(name);
                     if !left.contains(&path) {
                         left.push(path);
@@ -388,18 +403,13 @@ fn stage(
 fn swap_in(
     locations: &Locations,
     staging: &Path,
-    manifest: &Manifest,
     has_old: bool,
 ) -> Result<Option<PathBuf>, SetupError> {
     let install_dir = &locations.install_dir;
-    let discard_staging = || {
-        remove_listed(staging, &manifest.files);
-        remove_empty_folders(staging);
-    };
     let backup = if has_old {
         let backup = unique_sibling(locations, "old");
         if let Err(err) = rename_folder(install_dir, &backup) {
-            discard_staging();
+            discard_staging(staging);
             return Err(if is_in_use(&err) {
                 SetupError::InUse(install_dir.clone())
             } else {
@@ -413,21 +423,23 @@ fn swap_in(
         None
     };
     if let Err(err) = rename_folder(staging, install_dir) {
-        discard_staging();
         let cause = SetupError::io("Could not move", staging, err);
-        if let Some(backup) = &backup
-            && let Err(back) = rename_folder(backup, install_dir)
-        {
-            return Err(SetupError::RollbackIncomplete {
+        // The previous version first: deleting the staged files can take a few seconds.
+        let back = backup
+            .as_ref()
+            .map_or(Ok(()), |backup| rename_folder(backup, install_dir));
+        discard_staging(staging);
+        return Err(match (back, &backup) {
+            (Err(back), Some(backup)) => SetupError::RollbackIncomplete {
                 cause: Box::new(cause),
                 detail: format!(
                     "the previous version stays in {} ({back}); rename it to {}",
                     backup.display(),
                     install_dir.display()
                 ),
-            });
-        }
-        return Err(cause);
+            },
+            _ => cause,
+        });
     }
     Ok(backup)
 }
@@ -439,22 +451,13 @@ fn rename_folder(from: &Path, to: &Path) -> io::Result<()> {
     let mut attempt = 0;
     loop {
         match fs::rename(from, to) {
-            Err(err) if is_in_use(&err) && attempt < RENAME_ATTEMPTS => {
+            Err(err) if is_in_use(&err) && attempt < IN_USE_ATTEMPTS => {
                 attempt += 1;
-                std::thread::sleep(RENAME_PAUSE);
+                std::thread::sleep(IN_USE_PAUSE);
             }
             result => return result,
         }
     }
-}
-
-/// How often [`rename_folder`] retries, and how long it waits in between (3 seconds in all).
-const RENAME_ATTEMPTS: u32 = 15;
-const RENAME_PAUSE: std::time::Duration = std::time::Duration::from_millis(200);
-
-/// A rename of a folder with an open or running file fails with "access denied" or "in use".
-fn is_in_use(err: &io::Error) -> bool {
-    err.kind() == io::ErrorKind::PermissionDenied || matches!(err.raw_os_error(), Some(5 | 32 | 33))
 }
 
 /// Moves files the old record does not name (added by the user or the app) and empty folders

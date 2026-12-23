@@ -11,12 +11,14 @@ announcement start with these bullets.
 ### Changes
 
 - The button that stops a dictation and transcribes it is a red square instead of a check mark, which looked as if it would send the message.
+- Windows setup is done after two presses of Enter: **Open with CresoEdit** in the Explorer menu and `cresoedit` in the `PATH` are now on unless you answer `n`, CresoEdit opens by itself, and the setup window closes. An upgrade keeps your earlier answers. `--no-launch` leaves CresoEdit closed, and `--quiet` still asks, turns on, and opens nothing unless you add `--explorer`, `--path`, or `--launch`.
 
 ### Fixes
 
 - Dictation no longer adds lines nobody said, such as "Copyright WDR 2020", to the end of the text. Whisper learned them from subtitled TV programs.
 - Zsh and fish files (`.zshrc`, `.zshenv`, `.zsh`, `config.fish`, and others) are highlighted as shell scripts instead of shown as plain text. Format Document leaves them alone, because not every `shfmt` version can read them. Thanks @docfallingapart for reporting (#651).
 - On macOS, the level bars no longer freeze for seconds and then jump while you dictate. The cause also held back other work while anything on screen was animated, such as agent output; it now arrives without that delay.
+- Windows setup no longer leaves a `CresoEdit.setup-new-…` folder in `%LOCALAPPDATA%\Programs` when it has to stop, for example because CresoEdit is still running. The next setup or update also removes such folders from earlier runs.
 
 ## 4.1.0
 

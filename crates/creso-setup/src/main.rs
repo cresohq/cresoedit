@@ -5,125 +5,17 @@ use std::io::{self, BufRead as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use cli::{Action, Args, Command, Outcome, default_answer, parse};
 use creso_setup::{
-    FileRegistry, InstallOptions, Locations, Manifest, Payload, Registry, SETUP_VERSION,
-    SetupError, SystemShell, UpdateOutcome, failure, finish_update, install, uninstall, update,
-    write_outcome,
+    FileRegistry, InstallOptions, Installed, Locations, Manifest, Payload, Registry, SETUP_VERSION,
+    SetupError, Shell, SystemShell, UpdateOutcome, failure, finish_update, install, uninstall,
+    update, write_outcome,
 };
+
+mod cli;
 
 /// How long update mode waits for CresoEdit to exit, in one-second steps.
 const UPDATE_WAIT_SECONDS: u32 = 60;
-
-const USAGE: &str = "\
-CresoEdit Setup
-
-Usage:
-  cresoedit-setup [install] [options]   Install or upgrade CresoEdit for the current user
-  uninstall.exe uninstall [options]     Remove CresoEdit (user data in %APPDATA%\\cresoedit stays)
-
-Install options:
-  --explorer / --no-explorer   Add or remove \"Open with CresoEdit\" in the Explorer menu
-  --path / --no-path           Add or remove CresoEdit's bin folder in your PATH
-  --allow-downgrade            Install over a newer version
-Both integrations are off unless you turn them on; an upgrade keeps your earlier choice.
-
-Update options (CresoEdit starts these itself):
-  --update                     Upgrade the existing install once CresoEdit has exited; implies
-                               --quiet and never installs fresh or downgrades
-  --restart                    Start CresoEdit afterwards (the previous version if the update failed)
-  --result <file>              Write the outcome as JSON for CresoEdit to show
-
-Common options:
-  --quiet                      Ask nothing, print only errors and warnings
-  --pause                      Wait for Enter before closing (implied without arguments)
-  --sandbox <dir>              Put everything, including a registry file, into <dir> (for tests)
-  --version, --help
-";
-
-/// The command line.
-#[derive(Debug, Default)]
-struct Args {
-    action: Action,
-    explorer: Option<bool>,
-    path: Option<bool>,
-    allow_downgrade: bool,
-    quiet: bool,
-    pause: bool,
-    sandbox: Option<PathBuf>,
-    update: UpdateArgs,
-}
-
-/// The options of update mode.
-#[derive(Debug, Default)]
-struct UpdateArgs {
-    /// `--update`.
-    enabled: bool,
-    /// `--restart`.
-    restart: bool,
-    /// `--result <file>`.
-    result: Option<PathBuf>,
-}
-
-/// Whether to install or uninstall.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-enum Action {
-    #[default]
-    Install,
-    Uninstall,
-}
-
-/// What `main` does.
-enum Command {
-    Run(Args),
-    Print(&'static str),
-}
-
-fn parse(args: impl IntoIterator<Item = String>) -> Result<Command, String> {
-    let mut args = args.into_iter().peekable();
-    // Started by a double-click: keep the console window open to show the result.
-    let mut parsed = Args {
-        pause: args.peek().is_none(),
-        ..Args::default()
-    };
-    while let Some(arg) = args.next() {
-        match arg.as_str() {
-            "install" => parsed.action = Action::Install,
-            "uninstall" => parsed.action = Action::Uninstall,
-            "--explorer" => parsed.explorer = Some(true),
-            "--no-explorer" => parsed.explorer = Some(false),
-            "--path" => parsed.path = Some(true),
-            "--no-path" => parsed.path = Some(false),
-            "--allow-downgrade" => parsed.allow_downgrade = true,
-            "--quiet" | "/S" => parsed.quiet = true,
-            "--pause" => parsed.pause = true,
-            "--sandbox" => {
-                parsed.sandbox = Some(args.next().ok_or("--sandbox needs a folder")?.into());
-            }
-            "--update" => {
-                parsed.update.enabled = true;
-                parsed.quiet = true;
-            }
-            "--restart" => parsed.update.restart = true,
-            "--result" => {
-                parsed.update.result = Some(args.next().ok_or("--result needs a file")?.into());
-            }
-            "--version" => return Ok(Command::Print(SETUP_VERSION)),
-            "--help" | "-h" | "/?" => return Ok(Command::Print(USAGE)),
-            other => return Err(format!("Unknown argument {other}. See --help.")),
-        }
-    }
-    let update = &parsed.update;
-    if (update.restart || update.result.is_some()) && !update.enabled {
-        return Err("--restart and --result need --update. See --help.".into());
-    }
-    if update.enabled && parsed.action == Action::Uninstall {
-        return Err("--update only installs. See --help.".into());
-    }
-    if update.enabled {
-        parsed.pause = false;
-    }
-    Ok(Command::Run(parsed))
-}
 
 fn main() -> ExitCode {
     let mut out = io::stdout().lock();
@@ -153,14 +45,11 @@ fn main() -> ExitCode {
     // The uninstaller deletes itself only once nothing else is left to do, after the pause too:
     // a console still waiting for Enter keeps the file open.
     let mut self_delete = None;
-    let code = match run(&args, &mut out, &mut self_delete) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(err) => {
-            let _ = writeln!(io::stderr(), "{err}");
-            ExitCode::FAILURE
-        }
-    };
-    if args.pause && !args.quiet {
+    let outcome = run(&args, &mut out, &mut self_delete).unwrap_or_else(|err| {
+        let _ = writeln!(io::stderr(), "{err}");
+        Outcome::Failed
+    });
+    if args.waits_for_enter(outcome) {
         let _ = write!(out, "Press Enter to close.");
         let _ = out.flush();
         let _ = io::stdin().lock().read_line(&mut String::new());
@@ -168,7 +57,11 @@ fn main() -> ExitCode {
     if let Some(file) = self_delete {
         delete_after_exit(&file);
     }
-    code
+    if outcome == Outcome::Failed {
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
+    }
 }
 
 fn locations(args: &Args) -> Result<Locations, SetupError> {
@@ -210,9 +103,9 @@ fn run(
     args: &Args,
     out: &mut impl io::Write,
     self_delete: &mut Option<PathBuf>,
-) -> Result<(), SetupError> {
+) -> Result<Outcome, SetupError> {
     if args.update.enabled {
-        return run_update(args);
+        return run_update(args).map(|()| Outcome::Done);
     }
     let locations = locations(args)?;
     let mut registry = registry(&locations)?;
@@ -244,7 +137,7 @@ fn run(
             // The record, the uninstaller, and the Installed apps entry stay for another try.
             return Err(SetupError::InUse(first.clone()));
         }
-        return Ok(());
+        return Ok(Outcome::Done);
     }
     let mut payload = Payload::open(&exe)?;
     let previous = Manifest::read(&locations.install_dir).ok().flatten();
@@ -258,34 +151,39 @@ fn run(
     if !args.quiet {
         let before = previous.as_ref();
         if options.explorer.is_none() {
-            let default = before.is_some_and(|old| old.explorer);
-            options.explorer = Some(ask(
+            let default = default_answer(before, |old| old.explorer);
+            options.explorer = ask(
                 out,
                 "Add \"Open with CresoEdit\" to the Explorer menu?",
                 default,
-            ));
+            );
         }
         if options.path.is_none() {
-            let default = before.is_some_and(|old| old.path);
-            options.path = Some(ask(
-                out,
-                "Add CresoEdit to your PATH for terminals?",
-                default,
-            ));
+            let default = default_answer(before, |old| old.path);
+            options.path = ask(out, "Add CresoEdit to your PATH for terminals?", default);
         }
     }
     let done = install(&mut payload, &options, registry.as_mut(), &SystemShell)?;
-    let verb = match &done.previous {
-        Some(previous) => format!("upgraded from {previous} to {}", done.version),
-        None => format!("{} installed", done.version),
-    };
+    Ok(finish(args, out, &done, &options.locations, &SystemShell))
+}
+
+/// Prints what the install did and starts CresoEdit if `args` say so. A start that fails is only
+/// a warning: the install itself worked.
+fn finish(
+    args: &Args,
+    out: &mut impl io::Write,
+    done: &Installed,
+    locations: &Locations,
+    shell: &dyn Shell,
+) -> Outcome {
+    let verb = done.previous.as_ref().map_or_else(
+        || format!("{} installed", done.version),
+        |previous| format!("upgraded from {previous} to {}", done.version),
+    );
     say(
         args,
         out,
-        &format!(
-            "CresoEdit {verb} in {}.",
-            options.locations.install_dir.display()
-        ),
+        &format!("CresoEdit {verb} in {}.", locations.install_dir.display()),
     );
     for name in &done.kept {
         say(args, out, &format!("Kept your file {name}"));
@@ -298,7 +196,21 @@ fn run(
             file.display()
         );
     }
-    Ok(())
+    let outcome = if done.kept.is_empty() && done.left_behind.is_empty() {
+        Outcome::Done
+    } else {
+        Outcome::Warned
+    };
+    if args.starts_app(outcome)
+        && let Err(err) = shell.open_shortcut(&locations.shortcut())
+    {
+        let _ = writeln!(
+            io::stderr(),
+            "Could not start CresoEdit: {err}. Start it from the Start menu."
+        );
+        return Outcome::Warned;
+    }
+    outcome
 }
 
 /// `--update`: waits for CresoEdit to exit, upgrades, reports to `--result`, and restarts it.
@@ -371,20 +283,21 @@ fn say(args: &Args, out: &mut impl io::Write, line: &str) {
     }
 }
 
-/// A yes/no question; Enter (or no console input) keeps `default`.
-fn ask(out: &mut impl io::Write, question: &str, default: bool) -> bool {
+/// A yes/no question; Enter means `default`. `None` without console input: nobody has answered.
+fn ask(out: &mut impl io::Write, question: &str, default: bool) -> Option<bool> {
     let hint = if default { "[Y/n]" } else { "[y/N]" };
     let _ = write!(out, "{question} {hint} ");
     let _ = out.flush();
     let mut answer = String::new();
-    if io::stdin().lock().read_line(&mut answer).is_err() {
-        return default;
+    let read = io::stdin().lock().read_line(&mut answer);
+    if !read.is_ok_and(|bytes| bytes > 0) {
+        return None;
     }
-    match answer.trim().to_ascii_lowercase().as_str() {
+    Some(match answer.trim().to_ascii_lowercase().as_str() {
         "y" | "yes" => true,
         "n" | "no" => false,
         _ => default,
-    }
+    })
 }
 
 /// How often the cleanup tries to delete the uninstaller, about a second apart. Setup itself
@@ -454,44 +367,73 @@ fn delete_after_exit(file: &Path) {
 
 #[cfg(test)]
 mod tests {
-    use super::{Action, Command, parse, self_delete_line};
+    use std::cell::RefCell;
+    use std::path::{Path, PathBuf};
 
-    fn args(line: &str) -> Result<Command, String> {
-        parse(line.split_whitespace().map(str::to_owned))
+    use creso_setup::{Installed, Integrations, Locations, SetupError, Shell};
+
+    use super::cli::{Command, Outcome, parse};
+    use super::{finish, self_delete_line};
+
+    /// Records the shortcuts it was asked to open; with `fail` it refuses.
+    #[derive(Default)]
+    struct Opener {
+        opened: RefCell<Vec<PathBuf>>,
+        fail: bool,
+    }
+
+    impl Shell for Opener {
+        fn create_shortcut(&self, _: &Path, _: &Path, _: &Path) -> Result<(), SetupError> {
+            Ok(())
+        }
+        fn shortcut_target(&self, _: &Path) -> Option<PathBuf> {
+            None
+        }
+        fn in_use(&self, _: &Path) -> bool {
+            false
+        }
+        fn start(&self, _: &Path) -> std::io::Result<()> {
+            Ok(())
+        }
+        fn open_shortcut(&self, link: &Path) -> std::io::Result<()> {
+            self.opened.borrow_mut().push(link.to_path_buf());
+            if self.fail {
+                return Err(std::io::Error::other("refused by the test"));
+            }
+            Ok(())
+        }
     }
 
     #[test]
-    fn integrations_stay_unset_unless_named() -> Result<(), String> {
-        let Command::Run(plain) = args("install --quiet")? else {
-            return Err("expected a run".into());
+    fn a_finished_install_opens_the_shortcut_and_a_failed_start_is_a_warning() -> Result<(), String>
+    {
+        let locations = Locations::sandbox(Path::new("root"));
+        let mut done = Installed {
+            version: "4.1.1".into(),
+            previous: None,
+            integrations: Integrations::default(),
+            kept: Vec::new(),
+            left_behind: Vec::new(),
         };
-        assert_eq!(
-            (plain.explorer, plain.path, plain.action),
-            (None, None, Action::Install)
-        );
-        let Command::Run(chosen) = args("--explorer --no-path --sandbox C:\\t")? else {
-            return Err("expected a run".into());
+        let run = |line: &str, done: &Installed, shell: &Opener| {
+            let Command::Run(args) = parse(line.split_whitespace().map(str::to_owned))? else {
+                return Err("expected a run".to_owned());
+            };
+            Ok(finish(&args, &mut Vec::new(), done, &locations, shell))
         };
-        assert_eq!((chosen.explorer, chosen.path), (Some(true), Some(false)));
-        let Command::Run(removal) = args("uninstall")? else {
-            return Err("expected a run".into());
+        let shell = Opener::default();
+        assert_eq!(run("install", &done, &shell)?, Outcome::Done);
+        assert_eq!(shell.opened.take(), [locations.shortcut()]);
+        assert_eq!(run("--quiet", &done, &shell)?, Outcome::Done);
+        assert_eq!(shell.opened.take(), Vec::<PathBuf>::new());
+        let broken = Opener {
+            fail: true,
+            ..Opener::default()
         };
-        assert_eq!(removal.action, Action::Uninstall);
-        assert!(!removal.pause, "a command line keeps the console as it is");
-        let Command::Run(clicked) = args("")? else {
-            return Err("expected a run".into());
-        };
-        assert!(clicked.pause, "a double-click start waits before closing");
-        assert!(args("--sandbox").is_err());
-        let Command::Run(update) = args("install --update --restart --result C:\\r.json")? else {
-            return Err("expected a run".into());
-        };
-        assert!(update.update.enabled && update.update.restart && update.quiet && !update.pause);
-        assert_eq!(update.update.result, Some("C:\\r.json".into()));
-        assert!(args("--restart").is_err());
-        assert!(args("uninstall --update").is_err());
-        assert!(args("--update --result").is_err());
-        assert!(args("--bogus").is_err());
+        assert_eq!(run("install", &done, &broken)?, Outcome::Warned);
+        done.kept.push("notes.txt".into());
+        assert_eq!(run("install", &done, &shell)?, Outcome::Warned);
+        assert_eq!(shell.opened.take(), [locations.shortcut()]);
         Ok(())
     }
 

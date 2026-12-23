@@ -23,6 +23,16 @@ pub(crate) fn plain_relative(name: &str) -> Option<PathBuf> {
         .then(|| path.to_path_buf())
 }
 
+/// Deleting or renaming fails with "access denied" or "in use" while a file is open or running.
+pub(crate) fn is_in_use(err: &io::Error) -> bool {
+    err.kind() == io::ErrorKind::PermissionDenied || matches!(err.raw_os_error(), Some(5 | 32 | 33))
+}
+
+/// How often setup retries while a file is in use, and how long it waits in between (3 seconds in
+/// all). Virus scanners open freshly written programs for a moment.
+pub(crate) const IN_USE_ATTEMPTS: u32 = 15;
+pub(crate) const IN_USE_PAUSE: std::time::Duration = std::time::Duration::from_millis(200);
+
 /// Every file below `dir`, relative and with `/` separators, sorted. Links and junctions count as
 /// files (they are listed, not entered).
 pub(crate) fn walk(dir: &Path) -> io::Result<Vec<String>> {
@@ -55,6 +65,21 @@ fn walk_into(dir: &Path, prefix: &str, found: &mut Vec<String>) -> io::Result<()
 /// `dir` itself if it is empty. Other folders stay, even empty ones. Returns the files that could
 /// not be deleted; names that could leave `dir` are skipped.
 pub(crate) fn remove_listed(dir: &Path, files: &[String]) -> Vec<PathBuf> {
+    warn_left(try_remove_listed(dir, files))
+}
+
+/// Warns about files that could not be deleted and returns their paths.
+pub(crate) fn warn_left(left: Vec<(PathBuf, io::Error)>) -> Vec<PathBuf> {
+    left.into_iter()
+        .map(|(path, err)| {
+            tracing::warn!("could not delete {}: {err}", path.display());
+            path
+        })
+        .collect()
+}
+
+/// [`remove_listed`] with the reason for each file that stays, and without a warning about it.
+pub(crate) fn try_remove_listed(dir: &Path, files: &[String]) -> Vec<(PathBuf, io::Error)> {
     let mut failed = Vec::new();
     let mut folders = BTreeSet::new();
     for name in files {
@@ -76,10 +101,7 @@ pub(crate) fn remove_listed(dir: &Path, files: &[String]) -> Vec<PathBuf> {
         match fs::remove_file(&path) {
             Ok(()) => {}
             Err(err) if err.kind() == io::ErrorKind::NotFound => {}
-            Err(err) => {
-                tracing::warn!("could not delete {}: {err}", path.display());
-                failed.push(path);
-            }
+            Err(err) => failed.push((path, err)),
         }
     }
     // Deepest first; `remove_dir` fails, as wanted, on a folder with anything left in it.
