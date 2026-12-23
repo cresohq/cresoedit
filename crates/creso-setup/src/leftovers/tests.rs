@@ -4,7 +4,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use super::{is_setup_folder, remove_recorded, remove_replaced, remove_staging, retry_in_use};
+use super::{is_setup_folder, remove_recorded, remove_replaced, retry_in_use};
 use crate::files::IN_USE_ATTEMPTS;
 use crate::test_support::{FakeShell, setup_exe};
 use crate::{
@@ -187,7 +187,7 @@ fn a_linked_staging_folder_is_not_followed() -> TestResult {
     let locations = Locations::sandbox(temp.path());
     let target = sibling(&locations, "Elsewhere", &["mine.txt"])?;
     std::os::unix::fs::symlink(&target, locations.parent().join("CresoEdit.setup-new-1-2"))?;
-    remove_staging(&locations, &FakeShell::default());
+    super::remove_staging(&locations, &FakeShell::default());
     assert!(target.join("mine.txt").is_file());
     Ok(())
 }

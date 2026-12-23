@@ -239,9 +239,8 @@ fn enter_turns_both_integrations_on_and_starts_the_app() -> TestResult {
     };
     let choices = |sandbox: &Path| -> Result<(bool, bool), Box<dyn Error>> {
         let dir = sandbox.join(r"LocalAppData\Programs\CresoEdit");
-        let record: serde_json::Value =
-            serde_json::from_slice(&fs::read(dir.join("install.json"))?)?;
-        Ok((record["explorer"] == true, record["path"] == true))
+        let record = creso_setup::Manifest::read(&dir)?.ok_or("no install record")?;
+        Ok((record.explorer, record.path))
     };
 
     let sandbox = temp.path().join("yes");
