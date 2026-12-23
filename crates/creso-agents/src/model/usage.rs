@@ -1,5 +1,3 @@
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use num_traits::{AsPrimitive, ToPrimitive};
 use serde::{Deserialize, Serialize};
 
@@ -17,7 +15,7 @@ pub struct UsageWindow {
 }
 
 impl UsageWindow {
-    /// Returns a compact short window tag (`"5h"`, `"7d"`, `"Opus 7d"`, etc.) for the chat footer.
+    /// Returns a compact short window tag (`"5h"`, `"7d"`, `"Opus 7d"`, etc.) for the message box.
     pub fn short_label(&self) -> &str {
         let trimmed = self.label.trim();
         let stripped = trimmed
@@ -37,13 +35,8 @@ impl UsageWindow {
         parse_reset_epoch_secs(self.reset_at.as_deref()?.trim())
     }
 
-    /// Formats the remaining time until this quota window resets (e.g. `"2h 14m"`, `"3d 6h"`).
-    pub fn format_reset_countdown(&self) -> Option<String> {
-        let now_secs = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs();
-        self.format_reset_countdown_from(now_secs)
-    }
-
-    /// Formats the remaining reset duration relative to `now_epoch_secs` (testable pure helper).
+    /// Formats the time left from `now_epoch_secs` until this quota window resets (e.g.
+    /// `"2h 14m"`, `"3d 6h"`).
     pub fn format_reset_countdown_from(&self, now_epoch_secs: u64) -> Option<String> {
         let raw = self.reset_at.as_deref()?.trim();
         if raw.is_empty() {

@@ -238,7 +238,7 @@ impl AgentPanelView {
             .h_full()
             .px_6()
             .py_3()
-            .child(self.render_agent_conversation(active_session, false, cx))
+            .child(self.render_agent_conversation(active_session, cx))
     }
 }
 

@@ -1,0 +1,278 @@
+//! The usage display at the top left of the composer: one limit, and all of them in a popover.
+
+use creso_agents::{LocalSessionId, UsageSnapshot, UsageWindow};
+use gpui_kit::assets::IconName as LucideIcon;
+use gpui_kit::component::{
+    ActiveTheme, Icon, Sizable, Theme,
+    button::{Button, ButtonVariants},
+    popover::Popover,
+};
+use gpui_kit::{
+    Anchor, App, Context, Div, Hsla, InteractiveElement, IntoElement, ParentElement, Styled, div,
+    px, relative,
+};
+
+use crate::actions::DismissModal;
+use crate::agent_panel::{AgentPanelView, AgentSessionRef};
+
+/// Limits are yellow from here, and may take the place of the 5-hour limit.
+const WARNING_PERCENT: f32 = 70.0;
+const CRITICAL_PERCENT: f32 = 90.0;
+/// The context window joins the limit in the composer from here.
+const CONTEXT_NOTICE_PERCENT: f32 = 80.0;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum UsageLevel {
+    Normal,
+    Warning,
+    Critical,
+}
+
+impl UsageLevel {
+    fn of(percent: f32) -> Self {
+        if percent >= CRITICAL_PERCENT {
+            Self::Critical
+        } else if percent >= WARNING_PERCENT {
+            Self::Warning
+        } else {
+            Self::Normal
+        }
+    }
+
+    fn color(self, theme: &Theme) -> Hsla {
+        match self {
+            Self::Normal => theme.success,
+            Self::Warning => theme.warning,
+            Self::Critical => theme.danger,
+        }
+    }
+}
+
+/// The limit shown in the composer: the 5-hour one (or the provider's first), unless another
+/// limit is fuller and close to running out.
+fn headline_window(windows: &[UsageWindow]) -> Option<&UsageWindow> {
+    let usual = windows
+        .iter()
+        .find(|window| window.short_label() == "5h")
+        .or_else(|| windows.first())?;
+    let fullest = windows
+        .iter()
+        .max_by(|a, b| a.used_percent.total_cmp(&b.used_percent))?;
+    let takes_over =
+        fullest.used_percent >= WARNING_PERCENT && fullest.used_percent > usual.used_percent;
+    Some(if takes_over { fullest } else { usual })
+}
+
+/// Text of the composer's usage button, with a colored dot when it names a percentage.
+fn usage_summary(usage: &UsageSnapshot) -> Option<(Option<UsageLevel>, String)> {
+    let context = usage.context_fill_percent();
+    if let Some(window) = headline_window(&usage.quota_windows) {
+        let mut text = format!("{} {:.0}%", window.short_label(), window.used_percent);
+        if let Some(percent) = context.filter(|percent| *percent >= CONTEXT_NOTICE_PERCENT) {
+            text = format!("{text} · {percent:.0}% ctx");
+        }
+        return Some((Some(UsageLevel::of(window.used_percent)), text));
+    }
+    if let Some(percent) = context {
+        return Some((Some(UsageLevel::of(percent)), format!("{percent:.0}% ctx")));
+    }
+    let tokens = usage.total_tokens();
+    if tokens > 0 {
+        return Some((
+            None,
+            format!("{} tok", UsageSnapshot::format_tokens(tokens)),
+        ));
+    }
+    usage.plan_label.clone().map(|plan| (None, plan))
+}
+
+/// One line of the popover, with a bar when it has a percentage.
+#[derive(Debug, Clone, PartialEq)]
+struct UsageRow {
+    label: String,
+    value: String,
+    percent: Option<f32>,
+}
+
+fn usage_rows(usage: &UsageSnapshot, now_epoch_secs: u64) -> Vec<UsageRow> {
+    let mut rows: Vec<UsageRow> = usage
+        .quota_windows
+        .iter()
+        .map(|window| {
+            let percent = window.used_percent;
+            let value = match window.format_reset_countdown_from(now_epoch_secs) {
+                Some(reset) if reset == "now" => format!("{percent:.0}% · resets now"),
+                Some(reset) => format!("{percent:.0}% · resets in {reset}"),
+                None => format!("{percent:.0}%"),
+            };
+            UsageRow {
+                label: window.short_label().to_owned(),
+                value,
+                percent: Some(percent),
+            }
+        })
+        .collect();
+    if let Some(percent) = usage.context_fill_percent() {
+        rows.push(UsageRow {
+            label: String::from("Context"),
+            value: format!("{percent:.0}%"),
+            percent: Some(percent),
+        });
+    }
+    let tokens = usage.total_tokens();
+    if tokens > 0 {
+        let total = UsageSnapshot::format_tokens(tokens);
+        let value = if usage.input_tokens == 0 && usage.output_tokens == 0 {
+            total
+        } else {
+            format!(
+                "{total} ({} in, {} out)",
+                UsageSnapshot::format_tokens(usage.input_tokens),
+                UsageSnapshot::format_tokens(usage.output_tokens)
+            )
+        };
+        rows.push(UsageRow {
+            label: String::from("Tokens"),
+            value,
+            percent: None,
+        });
+    }
+    if let Some(plan) = &usage.plan_label {
+        rows.push(UsageRow {
+            label: String::from("Plan"),
+            value: plan.clone(),
+            percent: None,
+        });
+    }
+    rows
+}
+
+impl AgentPanelView {
+    /// The usage button with its popover, and the button that reads the limits again. `None` for
+    /// a chat that has nothing to show and no limits to read.
+    pub(super) fn render_usage_control(
+        &self,
+        session: AgentSessionRef<'_>,
+        cx: &Context<'_, Self>,
+    ) -> Option<Div> {
+        let local_id = session.state.local_id;
+        let summary = usage_summary(&session.state.usage);
+        let refreshable = session.state.provider.supports_quota();
+        if summary.is_none() && !refreshable {
+            return None;
+        }
+        let refresh = refreshable.then(|| {
+            Button::new(("session-refresh-usage", local_id))
+                .xsmall()
+                .ghost()
+                .icon(Icon::new(LucideIcon::RefreshCw).xsmall())
+                .tooltip("Refresh usage & limits")
+                .on_click(self.workspace_listener(move |_, _, _, cx| {
+                    crate::agent_registry::AgentRegistry::refresh_usage(local_id, cx);
+                    cx.notify();
+                }))
+        });
+        Some(
+            div()
+                .flex()
+                .flex_row()
+                .flex_shrink_0()
+                .items_center()
+                .children(
+                    summary.map(|(level, text)| self.usage_popover(local_id, level, text, cx)),
+                )
+                .children(refresh),
+        )
+    }
+
+    fn usage_popover(
+        &self,
+        local_id: LocalSessionId,
+        level: Option<UsageLevel>,
+        text: String,
+        cx: &Context<'_, Self>,
+    ) -> impl IntoElement + use<> {
+        let theme = cx.theme();
+        let dot = level.map(|level| {
+            div()
+                .flex_shrink_0()
+                .size(px(5.0))
+                .rounded_full()
+                .bg(level.color(theme))
+        });
+        let button = Button::new(("agent-usage-button", local_id))
+            .debug_selector(|| String::from("agent-usage-button"))
+            .xsmall()
+            .ghost()
+            .tooltip("Show usage & limits")
+            .children(dot)
+            .child(div().text_color(theme.muted_foreground).child(text));
+        let focus = self.usage_menu_focus.clone();
+        let panel = cx.weak_entity();
+        Popover::new(("agent-usage-popover", local_id))
+            .anchor(Anchor::BottomLeft)
+            .track_focus(&focus)
+            .trigger(button)
+            // Built only while the popover is open.
+            .content(move |_, _, cx| {
+                let popover = cx.weak_entity();
+                div()
+                    .debug_selector(|| String::from("agent-usage-menu"))
+                    .track_focus(&focus)
+                    // The app binds `escape` to `DismissModal`, which wins over the popover's own.
+                    .capture_action(move |_: &DismissModal, window, cx| {
+                        cx.stop_propagation();
+                        let _ = popover.update(cx, |popover, cx| popover.dismiss(window, cx));
+                    })
+                    .children(panel.upgrade().and_then(|panel| {
+                        let session = panel.read(cx).runtime(cx)?.session(local_id)?;
+                        Some(render_usage_rows(&session.usage, cx))
+                    }))
+            })
+    }
+}
+
+fn render_usage_rows(usage: &UsageSnapshot, cx: &App) -> Div {
+    let theme = cx.theme();
+    let now = u64::try_from(jiff::Timestamp::now().as_second()).unwrap_or_default();
+    div()
+        .flex()
+        .flex_col()
+        .gap_2()
+        .w(px(240.0))
+        .text_xs()
+        .children(usage_rows(usage, now).into_iter().map(|row| {
+            let bar = row.percent.map(|percent| {
+                div()
+                    .h(px(4.0))
+                    .w_full()
+                    .rounded_full()
+                    .overflow_hidden()
+                    .bg(theme.border)
+                    .child(
+                        div()
+                            .h_full()
+                            .w(relative((percent / 100.0).clamp(0.0, 1.0)))
+                            .rounded_full()
+                            .bg(UsageLevel::of(percent).color(theme)),
+                    )
+            });
+            div()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .justify_between()
+                        .gap_2()
+                        .child(div().text_color(theme.foreground).child(row.label))
+                        .child(div().text_color(theme.muted_foreground).child(row.value)),
+                )
+                .children(bar)
+        }))
+}
+
+#[cfg(test)]
+mod tests;

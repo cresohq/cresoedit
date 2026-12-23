@@ -103,7 +103,7 @@ impl AgentPanelView {
         if let Some(active_id) = self.active_agent_session_id(cx)
             && let Some(session) = self.agent_session_ref(active_id, cx)
         {
-            container.child(self.render_agent_conversation(session, true, cx))
+            container.child(self.render_agent_conversation(session, cx))
         } else {
             container.child(self.render_dock_launcher(cx))
         }

@@ -313,9 +313,9 @@ impl AgentPanelView {
             .line_height(font_size * 1.4)
     }
 
-    /// The row above the prompt: attached context on the left, the approval menu on the right.
-    /// Files and tabs are attached by drag and drop or with the attach shortcut, so the row
-    /// needs no button of its own and is left out when it would be empty.
+    /// The row above the prompt: usage and pasted images on the left, the approval menu on the
+    /// right. Files and tabs become tokens in the prompt itself. The row is left out when it
+    /// would be empty.
     fn render_context_chips_row(
         &self,
         session: AgentSessionRef<'_>,
@@ -331,7 +331,12 @@ impl AgentPanelView {
             .supports_tool_approval()
             .then(|| self.render_approval_control(session));
         let attaching = !session.state.pending_image_pastes.is_empty();
-        if approval.is_none() && !attaching && session.state.attachments.is_empty() {
+        let usage = self.render_usage_control(session, cx);
+        if usage.is_none()
+            && approval.is_none()
+            && !attaching
+            && session.state.attachments.is_empty()
+        {
             return None;
         }
 
@@ -376,6 +381,7 @@ impl AgentPanelView {
                 .items_start()
                 .justify_between()
                 .gap_1()
+                .children(usage)
                 .child(chips)
                 .children(approval.map(|approval| div().flex_shrink_0().child(approval))),
         )

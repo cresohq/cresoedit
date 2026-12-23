@@ -85,6 +85,10 @@ mod terminal_projects;
 mod todo_explorer;
 // Turn-undo conflict modal flow; checks state and rendering, not render counts.
 mod turn_undo_modal;
+// The composer's usage popover; checks state, not render counts. Uses the chat hooks of
+// `chat_tabs`.
+#[cfg(not(target_os = "linux"))]
+mod usage_menu;
 #[cfg(not(target_os = "linux"))]
 mod workbook;
 // Workspace Profiles; checks state, not render counts.

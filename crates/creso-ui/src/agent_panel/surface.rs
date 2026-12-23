@@ -5,8 +5,8 @@ use std::path::PathBuf;
 use creso_agents::{ArchivedChat, LocalSessionId, ProviderId};
 use creso_core::AppConfig;
 use gpui_kit::{
-    App, AppContext as _, Context, Entity, EntityId, EventEmitter, IntoElement, Render,
-    Subscription, WeakEntity, Window,
+    App, AppContext as _, Context, Entity, EntityId, EventEmitter, FocusHandle, IntoElement,
+    Render, Subscription, WeakEntity, Window,
 };
 
 use gpui_kit::component::input::InputEvent;
@@ -58,6 +58,8 @@ pub(crate) struct AgentPanelView {
     pub(super) tab_strip: Entity<ChatTabStripView>,
     /// The composer's `@` menu; it notifies only itself while its query changes.
     pub(super) file_menu: Entity<FileMenuView>,
+    /// Focused while the composer's usage popover is open.
+    pub(super) usage_menu_focus: FocusHandle,
     /// Chat, pull requests, or Creso Pilot in the fullscreen stage.
     pub(super) stage_views: super::stage::StageViews,
     /// Search results across the project's chats (see [`super::chat_search`]).
@@ -173,6 +175,7 @@ impl AgentPanelView {
             clock,
             tab_strip,
             file_menu,
+            usage_menu_focus: cx.focus_handle(),
             stage_views: super::stage::StageViews::default(),
             chat_search,
             chat_search_field,

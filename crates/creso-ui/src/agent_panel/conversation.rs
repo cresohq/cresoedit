@@ -25,6 +25,7 @@ mod subagents;
 mod timeline;
 mod tools;
 mod usage_limit;
+mod usage_menu;
 mod user_markdown;
 
 pub(super) use background::background_accent;
@@ -43,10 +44,9 @@ use crate::selectable_markdown::selectable_markdown_view;
 use crate::split_view::{DraggedEditorTab, DraggedSidebarFiles};
 use std::time::SystemTime;
 
-use creso_agents::{AgentRunState, ProviderId, UsageSnapshot, is_workspace_trust_error};
-use gpui_kit::assets::IconName as LucideIcon;
+use creso_agents::{AgentRunState, ProviderId, is_workspace_trust_error};
 use gpui_kit::component::{
-    ActiveTheme, Icon, Sizable,
+    ActiveTheme, Sizable,
     button::{Button, ButtonVariants},
     menu::{DropdownMenu, PopupMenuItem},
 };
@@ -60,7 +60,6 @@ impl AgentPanelView {
     pub(crate) fn render_agent_conversation(
         &self,
         session: AgentSessionRef<'_>,
-        compact: bool,
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
         render_span!("render_agent_conversation");
@@ -133,13 +132,7 @@ impl AgentPanelView {
         if let Some(tip) = self.render_chat_tip(session, cx) {
             root = root.child(tip);
         }
-        root = root.child(self.render_session_composer(session, cx));
-
-        if let Some(footer) = self.render_usage_footer(session, compact, cx) {
-            root = root.child(footer);
-        }
-
-        root
+        root.child(self.render_session_composer(session, cx))
     }
 
     fn render_session_meta_strip(
@@ -312,103 +305,6 @@ impl AgentPanelView {
                 }))
                 .into_any_element()
         }
-    }
-
-    /// Compact, unobtrusive 1-line limits & token footer rendered directly beneath the composer.
-    fn render_usage_footer(
-        &self,
-        session: AgentSessionRef<'_>,
-        compact: bool,
-        cx: &Context<'_, Self>,
-    ) -> Option<Div> {
-        let theme = cx.theme();
-        let muted = theme.muted_foreground;
-        let local_id = session.state.local_id;
-        let usage = &session.state.usage;
-
-        let total_num = usage.total_tokens();
-        let has_tokens = total_num > 0 || usage.context_fill_percent().is_some();
-        let has_limits = !usage.quota_windows.is_empty();
-        if !has_tokens && !has_limits && !session.state.provider.supports_quota() {
-            return None;
-        }
-
-        let mut left = div()
-            .flex()
-            .flex_row()
-            .flex_wrap()
-            .items_center()
-            .gap_2()
-            .min_w(px(0.0));
-
-        for win in &usage.quota_windows {
-            let dot_color = if win.used_percent >= 90.0 {
-                theme.danger
-            } else if win.used_percent >= 70.0 {
-                theme.warning
-            } else {
-                theme.success
-            };
-            let reset_part = win
-                .format_reset_countdown()
-                .map_or_else(String::new, |r| format!(" ({r})"));
-            let label = format!("{} {:.0}%{reset_part}", win.short_label(), win.used_percent);
-            left = left.child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap_1()
-                    .text_xs()
-                    .text_color(muted)
-                    .child(div().w(px(5.0)).h(px(5.0)).rounded_full().bg(dot_color))
-                    .child(label),
-            );
-        }
-
-        if has_tokens {
-            let total = UsageSnapshot::format_tokens(total_num);
-            let ctx_suffix = usage
-                .context_fill_percent()
-                .map_or_else(String::new, |pct| format!(" · {pct:.0}% ctx"));
-            let token_text = if compact || (usage.input_tokens == 0 && usage.output_tokens == 0) {
-                format!("{total} tok{ctx_suffix}")
-            } else {
-                format!(
-                    "{total} tok ({}/{}) {ctx_suffix}",
-                    UsageSnapshot::format_tokens(usage.input_tokens),
-                    UsageSnapshot::format_tokens(usage.output_tokens)
-                )
-            };
-            left = left.child(div().text_xs().text_color(muted).child(token_text));
-        } else if !has_limits && let Some(plan) = &usage.plan_label {
-            left = left.child(div().text_xs().text_color(muted).child(plan.clone()));
-        }
-
-        let mut row = div()
-            .flex()
-            .flex_row()
-            .items_center()
-            .justify_between()
-            .gap_1()
-            .px_1()
-            .child(left);
-
-        if session.state.provider.supports_quota() {
-            row = row.child(
-                Button::new(("session-refresh-usage", local_id))
-                    .xsmall()
-                    .ghost()
-                    .icon(Icon::new(LucideIcon::RefreshCw).xsmall())
-                    .tooltip("Refresh usage & limits")
-                    .on_click(self.workspace_listener(move |_this, _, _, cx| {
-                        crate::agent_registry::AgentRegistry::refresh_usage(local_id, cx);
-                        cx.notify();
-                    })),
-            );
-        }
-
-        Some(row)
     }
 
     fn render_session_error_banner(
