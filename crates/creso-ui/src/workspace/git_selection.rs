@@ -653,7 +653,11 @@ impl CresoWorkspace {
         else {
             return;
         };
-        self.open_git_file_in_editor(&repo_root, &key.path, window, cx);
+        if key.bucket == ChangeBucket::Conflicted {
+            super::merge_conflicts::open_conflict(self, &repo_root, &key.path, window, cx);
+        } else {
+            self.open_git_file_in_editor(&repo_root, &key.path, window, cx);
+        }
     }
 }
 

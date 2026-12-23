@@ -335,7 +335,7 @@ impl GitPanelCx<'_> {
                     .on_click(self.listener(move |this, _, window, cx| {
                         cx.stop_propagation();
                         this.dispatch(
-                            GitPanelAction::OpenGitFileInEditor(&root_open, &rel_open),
+                            GitPanelAction::OpenConflict(root_open.clone(), rel_open.clone()),
                             window,
                             cx,
                         );

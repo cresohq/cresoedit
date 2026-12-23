@@ -1,5 +1,6 @@
 //! Git diffs, hunk apply, and editor gutter marks.
 
+mod first_change;
 mod gutter;
 mod live;
 
@@ -398,8 +399,8 @@ impl CresoWorkspace {
         self.focus_active_editor(window, cx);
         cx.notify();
     }
-    /// Opens a file from Git in the editor, or reveals & expands a directory/submodule folder in
-    /// the Files Explorer sidebar.
+    /// Opens a file from Git in the editor at its first change, or reveals & expands a
+    /// directory/submodule folder in the Files Explorer sidebar.
     pub(crate) fn open_git_file_in_editor(
         &mut self,
         repo_root: &Path,
@@ -416,8 +417,12 @@ impl CresoWorkspace {
             self.reveal_folder_in_explorer(&full, cx);
             return;
         }
-        self.git.clear_active_diff();
-        self.preview_file(full, true, None, window, cx);
+        if self.git.conflict_to_show.as_ref() == Some(&full) {
+            // Shown at its first conflict once the file is scanned.
+            self.preview_file(full, true, None, window, cx);
+        } else {
+            first_change::open_at_first_change(self, full, window, cx);
+        }
     }
     pub(crate) fn git_open_commit_async(
         &mut self,

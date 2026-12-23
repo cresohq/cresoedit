@@ -87,6 +87,7 @@ impl CresoWorkspace {
                 } else {
                     false
                 };
+                super::first_change::show_requested(ws, doc_id, !stale, window, cx);
                 if stale && let Some(slot) = ws.editors.get(&doc_id) {
                     let text = slot.state.read(cx).text().clone();
                     ws.schedule_editor_analysis(

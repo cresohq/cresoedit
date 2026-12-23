@@ -16,6 +16,7 @@ announcement start with these bullets.
 
 ### Changes
 
+- **Open** in the Git panel and **Open in Editor** in a diff show the file at its first change instead of at the top, and a conflicted file at its first conflict.
 - Dictation has a clearer recording bar: while you speak, the bottom row of the message box shows level bars across its whole width, the recorded time, and buttons to discard, finish, or send right away. Before, a tiny wave was squeezed in next to the microphone.
 - New chats no longer always show the same two example questions. Instead, at most once a day, one tip shows something CresoEdit can do, such as creating a theme, a routine, or an extension. Each tip appears only once and only if the features it needs are on. **×** or **Settings → Agents → Tips in new chats** turns them off.
 - The setup wizard now preselects **Let agents propose changes to CresoEdit**, so a chat can set things up for you from the start. You still confirm every change.

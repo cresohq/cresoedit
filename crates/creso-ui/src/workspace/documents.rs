@@ -82,6 +82,7 @@ impl CresoWorkspace {
         // AI Agents fullscreen workspace so the editor is visible again.
         self.agent_fullscreen_open = false;
         self.git.clear_active_diff();
+        self.git.change_to_show = None;
         // Cancel any in-flight browse so a stale load cannot re-open a dropped preview.
         self.preview_request = self.preview_request.wrapping_add(1);
 

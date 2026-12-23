@@ -51,6 +51,8 @@ mod extensions;
 mod file_mentions;
 mod focus;
 mod git_after_saves;
+// **Open** in the Git panel; checks the caret, not render counts.
+mod git_open_at_change;
 // The Git panel for a repository Git refuses to open; checks state, not render counts.
 mod git_untrusted;
 #[cfg(not(target_os = "linux"))]
