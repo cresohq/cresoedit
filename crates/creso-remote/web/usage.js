@@ -1,4 +1,4 @@
-// Usage limits of the agent accounts: the line above an open chat (`detail.usage_limits`) and
+// Usage limits of the agent accounts: the button above an open chat (`detail.usage_limits`) and
 // the Usage sheet with every account (`GET /api/v1/usage`). The host answers at once and marks
 // accounts it still reads as `refreshing`; the sheet asks again only while it is open and shows
 // such an account.
@@ -47,18 +47,23 @@ export function resetText(limit, now) {
   return `Resets ${left === "now" ? "now" : `in ${left}`} · ${day}${time}`;
 }
 
-/** One entry of the chat line: ["5h 62%", " (2h 14m)"]; the second part is empty when unknown. */
-export function limitParts(limit, now) {
-  const left = limit.resets_at == null ? "" : ` (${formatCountdown(limit.resets_at, now)})`;
-  return [`${limit.short_label} ${Math.round(limit.used_percent)}%`, left];
+/**
+ * The limit shown above a chat, like in the desktop message box: always the 5-hour one when the
+ * account has it. Otherwise the first, unless another limit is fuller and at least 70% used.
+ */
+export function headlineLimit(limits) {
+  const fiveHours = limits.find((limit) => limit.short_label === "5h");
+  if (fiveHours || limits.length === 0) return fiveHours ?? null;
+  const [first] = limits;
+  const fullest = limits.reduce((best, limit) =>
+    limit.used_percent > best.used_percent ? limit : best,
+  );
+  return usageLevel(fullest.used_percent) === "ok" ? first : fullest;
 }
 
-/** Index of the most used limit: the one whose reset stays visible on a narrow phone. */
-export function tightestLimit(limits) {
-  return limits.reduce(
-    (best, limit, index) => (limit.used_percent > limits[best].used_percent ? index : best),
-    0,
-  );
+/** Text of the button above a chat: "5h 62%". */
+export function limitText(limit) {
+  return `${limit.short_label} ${Math.round(limit.used_percent)}%`;
 }
 
 /** "Updated just now", "Updated 2 min ago", "Updated 3 h ago"; `null` without data. */
@@ -90,7 +95,10 @@ export function groupAccounts(accounts) {
 
 const lines = new WeakMap(); // slot -> { detail, ui, button, key, timer }
 
-/** Fills `slot` with the chat's limits; it stays empty for archived chats and without limits. */
+/**
+ * Fills `slot` with the chat's main limit; a tap opens the Usage sheet. It stays empty for
+ * archived chats and without limits.
+ */
 export function fillUsageLine(slot, detail, ui) {
   const line = lines.get(slot) || { button: null, key: "", timer: null };
   line.detail = detail;
@@ -100,8 +108,8 @@ export function fillUsageLine(slot, detail, ui) {
 }
 
 /**
- * Draws the line. The button stays the same element while a chat streams, and its content is
- * replaced only when the text changes, so an update never swallows a tap or the focus.
+ * Draws the button. It stays the same element while a chat streams, and its content is replaced
+ * only when the text changes, so an update never swallows a tap or the focus.
  */
 function drawLine(slot, line) {
   const { detail, ui } = line;
@@ -115,37 +123,22 @@ function drawLine(slot, line) {
     return;
   }
   const now = nowSecs();
-  const entries = limits.map((raw) => {
-    const limit = currentLimit(raw, now);
-    return { level: usageLevel(limit.used_percent), parts: limitParts(limit, now), limit };
-  });
-  const tightest = tightestLimit(entries.map((entry) => entry.limit));
-  const key = JSON.stringify([tightest, entries.map(({ level, parts }) => [level, parts])]);
+  const limit = headlineLimit(limits.map((raw) => currentLimit(raw, now)));
+  const level = usageLevel(limit.used_percent);
+  const text = limitText(limit);
+  const key = `${level} ${text}`;
   if (key === line.key) return;
   line.key = key;
 
   if (!line.button) {
-    line.button = ui.el("button", "usage-line");
+    line.button = ui.el("button");
     line.button.type = "button";
     line.button.title = "Usage Limits";
     line.button.addEventListener("click", () => openUsageSheet(line.ui));
     slot.replaceChildren(line.button);
   }
-  const { button } = line;
-  const items = entries.map(({ level, parts: [used, left] }, index) => {
-    const main = index === tightest ? " tightest" : "";
-    const item = ui.el("span", `usage-line-item ${level}${main}`);
-    const text = ui.el("span", "", used);
-    if (left) text.append(ui.el("span", "usage-line-left", left));
-    item.append(ui.el("span", "usage-dot"), text);
-    return item;
-  });
-  button.replaceChildren(...items);
-  button.classList.remove("compact");
-  // Too long for this screen: keep every percentage and only the tightest limit's reset time.
-  requestAnimationFrame(() => {
-    if (button.scrollWidth > button.clientWidth) button.classList.add("compact");
-  });
+  line.button.className = `usage-line ${level}`;
+  line.button.replaceChildren(ui.el("span", "usage-dot"), ui.el("span", "", text));
   line.timer ??= setInterval(() => {
     if (slot.isConnected) {
       drawLine(slot, line);

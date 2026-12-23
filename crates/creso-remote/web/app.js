@@ -1279,17 +1279,17 @@ function renderChatInto(container, showBackButton) {
   topBar.append(left, actions);
   container.append(topBar);
 
-  // Provider and account controls (empty for archived chats and older hosts)
-  const switchSlot = el("div");
-  switchSlot.id = "chat-switch-slot";
-  fillSwitchSlot(switchSlot, detail, switchUi(workspaceId, chatId));
-  container.append(switchSlot);
-
-  // Usage limits of the chat's account (empty when it has none)
+  // One row: usage limit of the chat's account on the left (empty when it has none), provider and
+  // account controls on the right (empty for archived chats and older hosts)
+  const infoBar = el("div", "chat-info-bar");
   const usageSlot = el("div");
   usageSlot.id = "chat-usage-slot";
   fillUsageLine(usageSlot, detail, usageUi());
-  container.append(usageSlot);
+  const switchSlot = el("div");
+  switchSlot.id = "chat-switch-slot";
+  fillSwitchSlot(switchSlot, detail, switchUi(workspaceId, chatId));
+  infoBar.append(usageSlot, switchSlot);
+  container.append(infoBar);
 
   // Messages Container with Scroll Tracking + Jump-to-Bottom Button
   const timelineWrap = el("div", "chat-timeline-wrap");

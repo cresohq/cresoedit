@@ -2069,16 +2069,41 @@ button {
   color: var(--accent);
 }
 
-/* Provider and account controls of an open chat */
+/* Row above an open chat: usage limit on the left, provider and account on the right */
+.chat-info-bar {
+  display: flex;
+  flex-shrink: 0;
+  align-items: stretch;
+  background: var(--surface);
+}
+
+.chat-info-bar:has(> :not(:empty)) { border-bottom: 1px solid var(--border); }
+
+#chat-usage-slot {
+  display: flex;
+  flex-shrink: 0;
+}
+
+#chat-switch-slot {
+  flex: 1;
+  min-width: 0;
+}
+
 .chat-switch-bar {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 6px;
   padding: 6px 14px;
-  background: var(--surface);
-  border-bottom: 1px solid var(--border);
   font-size: 12.5px;
+}
+
+.chat-switch-chip,
+.chat-switch-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .chat-switch-chip {
@@ -2133,33 +2158,21 @@ button {
   color: var(--text-muted);
 }
 
-/* Usage limits: line above an open chat and the Usage sheet */
+/* Usage limits: button above an open chat and the Usage sheet */
 .usage-line {
-  display: flex;
-  width: 100%;
-  min-height: 32px;
-  align-items: center;
-  gap: 12px;
-  padding: 4px 14px;
-  overflow: hidden;
-  white-space: nowrap;
-  border-bottom: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text-muted);
-  font-size: 12px;
-}
-
-.usage-line-item {
   display: inline-flex;
+  min-height: 44px;
   align-items: center;
-  gap: 5px;
-  flex-shrink: 0;
+  gap: 6px;
+  padding: 4px 14px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  white-space: nowrap;
 }
 
-.usage-line-item.warn { color: var(--warn); }
-.usage-line-item.danger { color: var(--danger); font-weight: 600; }
-
-.usage-line.compact .usage-line-item:not(.tightest) .usage-line-left { display: none; }
+.usage-line.warn { color: var(--warn); }
+.usage-line.danger { color: var(--danger); font-weight: 600; }
 
 .usage-dot {
   width: 6px;
@@ -2168,9 +2181,9 @@ button {
   background: var(--ok);
 }
 
-.usage-line-item.warn .usage-dot,
+.usage-line.warn .usage-dot,
 .usage-bar.warn .usage-bar-fill { background: var(--warn); }
-.usage-line-item.danger .usage-dot,
+.usage-line.danger .usage-dot,
 .usage-bar.danger .usage-bar-fill { background: var(--danger); }
 
 .usage-body,

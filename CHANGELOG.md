@@ -11,6 +11,7 @@ announcement start with these bullets.
 ### Changes
 
 - The message box in agent chats always shows the 5-hour limit when the account has one. Before, the weekly limit took its place once it was fuller and at least 70% used. Click it to see all limits, as before.
+- Remote Companion shows the 5-hour limit, provider, and account of an open chat in one row: the limit on the left, provider and account on the right. Tap the limit to see all limits and when they reset.
 
 ### Fixes
 

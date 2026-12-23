@@ -8,9 +8,9 @@ import {
   fillUsageLine,
   formatCountdown,
   groupAccounts,
-  limitParts,
+  headlineLimit,
+  limitText,
   resetText,
-  tightestLimit,
   usageLevel,
 } from "../web/usage.js";
 
@@ -35,20 +35,32 @@ test("countdowns use the desktop's format", () => {
   assert.deepEqual(texts, ["now", "45m", "2h", "2h 14m", "1d", "3d 6h", "now"]);
 });
 
-test("the chat line names window, share, and time left", () => {
-  assert.deepEqual(limitParts(limit, now), ["5h 62%", " (2h 14m)"]);
-  assert.deepEqual(limitParts({ ...limit, resets_at: null }, now), ["5h 62%", ""]);
+test("the chat button names window and share", () => {
+  assert.equal(limitText(limit), "5h 62%");
+});
+
+test("the chat button always shows the 5-hour limit when there is one", () => {
+  const week = { short_label: "7d", used_percent: 100 };
+  assert.equal(headlineLimit([week, limit]), limit);
+});
+
+test("without a 5-hour limit a fuller one takes over from 70%", () => {
+  const headline = (month, week) =>
+    headlineLimit([
+      { short_label: "Monthly", used_percent: month },
+      { short_label: "7d", used_percent: week },
+    ]).short_label;
+  assert.equal(headline(10, 69.9), "Monthly");
+  assert.equal(headline(10, 70), "7d");
+  assert.equal(headline(95, 80), "Monthly");
+  assert.equal(headline(80, 80), "Monthly");
+  assert.equal(headlineLimit([]), null);
 });
 
 test("a window is empty again once its reset has passed", () => {
   assert.equal(currentLimit(limit, now), limit);
   const elapsed = currentLimit(limit, limit.resets_at);
-  assert.deepEqual(limitParts(elapsed, limit.resets_at), ["5h 0%", ""]);
-});
-
-test("the most used limit keeps its reset time on a narrow phone", () => {
-  assert.equal(tightestLimit([{ used_percent: 62 }, { used_percent: 91 }, { used_percent: 74 }]), 1);
-  assert.equal(tightestLimit([{ used_percent: 5 }]), 0);
+  assert.equal(limitText(elapsed), "5h 0%");
 });
 
 test("the reset shows the local clock time and the day when it is not today", () => {
@@ -87,10 +99,8 @@ test("accounts are grouped by provider in the host's order", () => {
   ]);
 });
 
-test("the chat line keeps its button while a chat streams", (t) => {
+test("the chat button stays the same element while a chat streams", (t) => {
   t.mock.method(globalThis, "setInterval", () => 1);
-  globalThis.requestAnimationFrame = () => {};
-  t.after(() => delete globalThis.requestAnimationFrame);
   let draws = 0;
   const el = () => ({
     children: [],
