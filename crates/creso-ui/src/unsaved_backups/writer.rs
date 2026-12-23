@@ -33,6 +33,11 @@ pub(crate) enum Job {
         project: Option<PathBuf>,
         reply: async_channel::Sender<Adopted>,
     },
+    /// Replies whether `project` has slots that no open window owns, without taking them.
+    HasUnowned {
+        project: Option<PathBuf>,
+        reply: async_channel::Sender<bool>,
+    },
     /// Replies once every earlier job is done.
     Flush(async_channel::Sender<()>),
 }
@@ -92,6 +97,9 @@ impl Writer {
                     }
                 }
             }
+            Job::HasUnowned { project, reply } => {
+                let _ = reply.try_send(self.has_unowned(project.as_ref()));
+            }
             Job::Flush(reply) => {
                 let _ = reply.try_send(());
             }
@@ -132,6 +140,12 @@ impl Writer {
                 Err(err) => warn!(?err, "Could not remove an adopted unsaved backup"),
             }
         }
+    }
+
+    fn has_unowned(&self, project: Option<&PathBuf>) -> bool {
+        self.slots
+            .iter()
+            .any(|(id, slot_project)| slot_project.as_ref() == project && !self.owned.contains(id))
     }
 
     fn adopt(&mut self, project: Option<&PathBuf>) -> Adopted {

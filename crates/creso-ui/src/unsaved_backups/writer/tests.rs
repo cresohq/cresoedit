@@ -147,3 +147,35 @@ fn a_failed_write_rewrites_every_text_and_keeps_adopted_slots() -> TestResult {
     assert!(!root.join(old.as_str()).exists());
     Ok(())
 }
+
+fn has_unowned(writer: &mut Writer, project: Option<&Path>) -> Result<bool, Box<dyn Error>> {
+    let (reply, answer) = async_channel::bounded(1);
+    writer.handle(Job::HasUnowned {
+        project: project.map(Path::to_path_buf),
+        reply,
+    });
+    Ok(answer.try_recv()?)
+}
+
+#[test]
+fn unowned_slots_are_reported_without_being_adopted() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path().join("unsaved");
+    let mut last_run = Writer::open(UnsavedStore::new(root.clone()), SystemTime::now());
+    last_run.handle(sync(
+        &SlotId::generate(),
+        None,
+        vec![buffer("Untitled-1", "one")],
+    ));
+
+    let mut writer = Writer::open(UnsavedStore::new(root), SystemTime::now());
+    assert!(!has_unowned(&mut writer, Some(Path::new("/work/app")))?);
+    assert!(has_unowned(&mut writer, None)?);
+    assert!(has_unowned(&mut writer, None)?, "asking takes nothing over");
+    assert_eq!(adopt(&mut writer, None)?.slots.len(), 1);
+    assert!(
+        !has_unowned(&mut writer, None)?,
+        "the adopting window owns it"
+    );
+    Ok(())
+}

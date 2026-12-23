@@ -29,6 +29,37 @@ pub(super) fn unreadable_notice(paths: &[PathBuf]) -> Option<String> {
     })
 }
 
+/// What startup opens once the windows of the saved session are open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FirstWindow {
+    /// The saved session brought windows back; a launch with paths uses them.
+    Restored,
+    /// Startup opens a window itself (the last active project, or an empty one): nothing came
+    /// back and the launch names no paths, or unsaved tabs without a project wait for a window.
+    Fallback,
+    /// Nothing came back and the launch names paths: the launch opens the only window. An empty
+    /// window opened before it would not count as free while it still looks for unsaved tabs, and
+    /// the launch would often open a second window next to it.
+    FromLaunch,
+}
+
+/// Decides [`FirstWindow`] from the number of `restored` windows, whether the launch of this
+/// process names paths, and whether backups of unsaved tabs without a project wait for a window
+/// (`unsaved_without_project`; only asked when nothing came back and the launch names paths).
+pub(crate) const fn first_window(
+    restored: usize,
+    launch_has_paths: bool,
+    unsaved_without_project: bool,
+) -> FirstWindow {
+    if restored > 0 {
+        FirstWindow::Restored
+    } else if launch_has_paths && !unsaved_without_project {
+        FirstWindow::FromLaunch
+    } else {
+        FirstWindow::Fallback
+    }
+}
+
 /// What a launch needs to know about an open window.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct OpenWindow {

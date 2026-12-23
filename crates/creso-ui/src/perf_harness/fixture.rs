@@ -180,6 +180,7 @@ impl Harness {
             crate::app_state::bootstrap(
                 AppMetadata::current(),
                 creso_core::AppConfig::load_default_or_default(),
+                false,
                 cx,
             )
             .detach();

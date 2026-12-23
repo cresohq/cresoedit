@@ -103,6 +103,18 @@ impl UnsavedBackups {
         Some(answer)
     }
 
+    /// Answers whether `project` (`None`: buffers without a project) has backups that no open
+    /// window owns, without taking them over. `None` without a writer.
+    pub(crate) fn has_unowned(
+        project: Option<PathBuf>,
+        cx: &App,
+    ) -> Option<async_channel::Receiver<bool>> {
+        cx.try_global::<Self>()?;
+        let (reply, answer) = async_channel::bounded(1);
+        Self::send(Job::HasUnowned { project, reply }, cx);
+        Some(answer)
+    }
+
     /// Resolves once every backup sent so far is written, or after [`FLUSH_TIMEOUT`].
     pub(crate) fn flushed(cx: &App) -> async_channel::Receiver<()> {
         let (reply, answer) = async_channel::bounded(2);
