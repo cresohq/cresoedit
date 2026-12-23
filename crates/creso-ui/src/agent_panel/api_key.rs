@@ -277,7 +277,7 @@ pub(super) fn use_api_key_switch(
     profile
         .provider
         .api_key_env_var()
-        .filter(|_| !profile.is_ollama())?;
+        .filter(|_| !profile.is_model_server())?;
     let profile_id = profile.id.clone();
     // The thumb has the row's background color, so the theme's faint track alone hid the
     // switch while off.

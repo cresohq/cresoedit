@@ -31,8 +31,32 @@ CresoEdit runs the agent CLIs you already use (Claude Code, Codex, and others) i
 - Agents find your installed tools like in a terminal: Homebrew, `~/.local/bin`, `~/.cargo/bin`, and similar folders come before the tools of the operating system, also when CresoEdit was started from the Dock. Folders you set in `PATH` yourself keep their order.
 - Claude Code can run on an Anthropic API key stored in **Settings → Providers**. The key is kept in a private credential file, never in `config.toml`, and is not sent to SSH hosts. A chat can switch between the account sign-in and the key from the account menu at the top of the chat.
 - **Local models** under **Settings → Providers** sets up Ollama.
+- **Custom servers** under **Settings → Providers** run chats on your own OpenAI-compatible server, such as LM Studio, llama.cpp, Unsloth, or vLLM (see Custom servers below).
 - **Usage-limit resets (Codex):** OpenAI sometimes gives Codex accounts free resets of their usage limit (for example as a gift or through referrals). Expand **OpenAI Codex** in **Settings → Providers**: an account with resets shows how many it has (for example "2 resets available") and when the first one expires. **Reset limit** asks you to confirm, then redeems one reset for that account only. Chats waiting on that account's limit continue right away, and so does a Creso Pilot run waiting for it. If the account has not hit a limit, nothing is used ("No limit to reset right now"). Resets are never redeemed automatically. Claude Code has no such option in CresoEdit: its free resets exist only on claude.ai and in Claude Desktop.
 - Switch the provider or account of a chat from its header and keep the same tab: the next message carries recent history, and the new agent also learns which files the chat already changed (`handoff_changed_files`). Both switches wait until the current turn finishes and no approval is pending. Earlier replies keep the name of the agent that wrote them; replies saved by older CresoEdit versions show the chat's provider until its first switch. The Remote Companion offers the same controls.
+
+## Custom servers
+
+Run chats on models you serve yourself, on this computer or in your network. CresoEdit does not run models: start the server first.
+
+1. In **Settings → Providers → Custom servers**, click **+ LM Studio**, **+ llama.cpp**, or **+ Other server**. The first two fill in the server's default address (`http://127.0.0.1:1234/v1` and `http://127.0.0.1:8080/v1`). `/v1` is added when the address has no path.
+2. Enter an API key if the server asks for one, and click **Save server**. The row then shows the server's models and the agents that can use it, or why it cannot be used. **Check again** repeats the check, **Edit** changes or removes the server. You can add several.
+3. In a chat of a supported agent, pick the server from the account menu at the top. The model picker lists the server's models.
+
+| Agent | Works with |
+|---|---|
+| OpenCode, GitHub Copilot, Qwen Code | Servers with the chat completions API (`/v1/chat/completions`), which is practically every one |
+| Codex | Servers that also have the Responses API (`/v1/responses`), such as current versions of LM Studio, llama.cpp, Unsloth, and vLLM. Without it, the server is not offered in Codex chats. |
+| Pi | Not from CresoEdit: Pi reads servers from its own `models.json` |
+| Claude Code, Cursor, Antigravity, Grok | Not available |
+
+- **Model:** the model has to support tool calls, or the agent cannot read or change files (llama.cpp may need `--jinja` for that).
+- **Context size:** agents send long instructions. Give the model a context of at least 32,000 tokens (llama.cpp: `-c 32768`; LM Studio: **Context Length** when loading the model). CresoEdit tells the agent the size when the server reports it.
+- **Codex and chat templates:** some models refuse the system messages Codex sends during a chat, for example Qwen3.5 on llama.cpp ("System message must be at the beginning" in the server's log). The chat then says that the server could not answer. Pick another model, or use one of the other agents with it.
+- **API key:** kept in a private credential file, never in `config.toml` or `agents.json`, and deleted with the server. The agent gets it through its environment.
+- The agents' own configuration files are not changed.
+- Servers are not available in SSH projects, because the agent runs on the host there.
+- Without a custom server, CresoEdit does nothing for this feature. Configured servers are asked only when you open **Settings → Providers**, list their models, or start a chat on them.
 
 ## Writing messages
 

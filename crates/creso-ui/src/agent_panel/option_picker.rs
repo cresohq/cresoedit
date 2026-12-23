@@ -110,17 +110,21 @@ impl CresoWorkspace {
         let session_opt = session.config_options.iter().find(|o| {
             o.id == picker.option_id || (picker.option_id == "model" && o.is_model_option())
         });
-        let needs_catalog = session_opt.is_none_or(|o| o.choices.is_empty())
+        let profiles = &self.agent_state(cx).profiles;
+        let server = profiles.profile_custom_server(session.profile_id.as_deref());
+        let needs_catalog = server.is_none()
+            && session_opt.is_none_or(|o| o.choices.is_empty())
             && (picker.option_id == "model"
                 || session_opt.is_some_and(ConfigOption::is_model_option));
         let catalog = needs_catalog.then(|| ModelCatalog::menu(session.provider, cx));
-        let preferred_model = needs_catalog
-            .then(|| {
-                self.agent_state(cx)
-                    .profiles
-                    .preferred_model_for_workspace(&session.cwd, session.provider)
-            })
-            .flatten();
+        let preferred_model = server.map_or_else(
+            || {
+                needs_catalog
+                    .then(|| profiles.preferred_model_for_workspace(&session.cwd, session.provider))
+                    .flatten()
+            },
+            |server| server.model.as_deref(),
+        );
         resolve_picker_choices(&PickerResolutionInput {
             option_id: &picker.option_id,
             provider: session.provider,
@@ -304,8 +308,14 @@ impl CresoWorkspace {
                 has_choices,
             )
         });
+        // Only the chat's server knows its models: such a chat connects to list them.
+        let on_custom_server = self.agent_session(local_id, cx).is_some_and(|session| {
+            let profiles = &self.agent_state(cx).profiles;
+            let profile_id = session.profile_id.as_deref();
+            profiles.profile_custom_server(profile_id).is_some()
+        });
         let local_id = match session_info {
-            Some((provider, false, run_state, true, false)) => {
+            Some((provider, false, run_state, true, false)) if !on_custom_server => {
                 // Dormant chat without a live model list yet: reuse already-known models or run
                 // the lightweight provider probe once without starting a full chat subprocess.
                 if run_state != AgentRunState::Connecting
@@ -320,7 +330,7 @@ impl CresoWorkspace {
                 }
                 local_id
             }
-            Some((_, false, _, false, false)) => self.ensure_agent_session_connected(local_id, cx),
+            Some((_, false, _, _, false)) => self.ensure_agent_session_connected(local_id, cx),
             _ => local_id,
         };
         self.modal

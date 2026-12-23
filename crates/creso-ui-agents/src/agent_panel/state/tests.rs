@@ -132,6 +132,7 @@ fn account_switch_marks_history_handoff_and_round_trips_through_store() {
         is_default: false,
         use_api_key: false,
         ollama: None,
+        custom_server: None,
     };
     session.adopt_switched_account(9, &profile);
     assert_eq!(session.local_id, 9);

@@ -21,6 +21,7 @@ fn profile_for(provider: ProviderId, id: &str) -> AccountProfile {
         is_default: false,
         use_api_key: false,
         ollama: None,
+        custom_server: None,
     }
 }
 

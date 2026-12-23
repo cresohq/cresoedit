@@ -201,7 +201,7 @@ These are set in the Git panel's **More Actions** (`···`) menu.
 
 ## Providers
 
-**Settings → Providers** lists the agent CLIs (Codex, Claude Code, Cursor, OpenCode, Pi, GitHub Copilot, Qwen Code, Antigravity, Grok). Install, update, turn on or off, and expand a provider to manage its accounts, sign in, and see where it is installed. Claude Code can store an Anthropic API key here. **Local models** sets up Ollama. Provider state is kept outside `config.toml`.
+**Settings → Providers** lists the agent CLIs (Codex, Claude Code, Cursor, OpenCode, Pi, GitHub Copilot, Qwen Code, Antigravity, Grok). Install, update, turn on or off, and expand a provider to manage its accounts, sign in, and see where it is installed. Claude Code can store an Anthropic API key here. **Local models** sets up Ollama. **Custom servers** adds your own OpenAI-compatible servers, such as LM Studio or llama.cpp, as accounts of Codex, OpenCode, GitHub Copilot, and Qwen Code (see the `agents` topic). Provider state is kept outside `config.toml`.
 
 ## Agents
 

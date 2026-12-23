@@ -329,7 +329,7 @@ impl AgentRegistry {
                 if !cx.has_global::<Self>() {
                     return;
                 }
-                let left_ollama = reconnect::leave_vanished_ollama_profiles(&mut loaded.chats, cx);
+                let left_server = reconnect::leave_vanished_server_profiles(&mut loaded.chats, cx);
                 let (resume_queues, newly_added_ids) = cx.update_global::<Self, _>(|reg, cx| {
                     let mut next_dormant = reg.dormant_seq;
                     let mut newly_added_ids = Vec::new();
@@ -343,7 +343,7 @@ impl AgentRegistry {
                             let id = next_dormant;
                             next_dormant = next_dormant.saturating_add(1);
                             id
-                        }) || left_ollama;
+                        }) || left_server;
                         for s in rt.sessions.iter().skip(before_len) {
                             newly_added_ids.push(s.local_id);
                         }

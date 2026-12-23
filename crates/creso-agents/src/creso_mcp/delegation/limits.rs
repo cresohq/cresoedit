@@ -29,7 +29,7 @@ impl LimitAccount {
     #[must_use]
     pub fn of_target(target: &ResolvedTarget) -> Option<Self> {
         match &target.profile {
-            Some(profile) if profile.is_ollama() || profile.uses_api_key() => None,
+            Some(profile) if profile.is_model_server() || profile.uses_api_key() => None,
             profile => Some(Self {
                 provider: target.provider,
                 profile_id: profile.as_ref().map(|profile| profile.id.clone()),

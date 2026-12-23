@@ -23,14 +23,14 @@ pub(super) fn missing_profile_notice() -> String {
 
 /// Moves loaded chats whose Ollama profile is gone (the setting was turned off) to their
 /// provider's active profile. Returns whether any chat changed.
-pub(super) fn leave_vanished_ollama_profiles(chats: &mut [StoredChat], cx: &App) -> bool {
+pub(super) fn leave_vanished_server_profiles(chats: &mut [StoredChat], cx: &App) -> bool {
     let Some(profiles) = cx.try_global::<SharedAgentProfiles>() else {
         return false;
     };
     // Every chat has to be checked, so this does not stop at the first one that moved.
     let mut changed = false;
     for chat in chats {
-        changed |= profiles.config.leave_vanished_ollama_profile(chat);
+        changed |= profiles.config.leave_vanished_server_profile(chat);
     }
     changed
 }
@@ -133,7 +133,7 @@ impl AgentRegistry {
 
     /// Moves a dormant chat whose Ollama profile is gone to its provider's active profile before
     /// it connects, and saves the change.
-    pub(super) fn leave_vanished_ollama_profile(
+    pub(super) fn leave_vanished_server_profile(
         canonical_cwd: &Path,
         local_id: LocalSessionId,
         profiles: &AgentProfilesConfig,
@@ -144,7 +144,7 @@ impl AgentRegistry {
                 .workspaces
                 .get_mut(canonical_cwd)
                 .and_then(|rt| rt.session_mut(local_id))
-                .is_some_and(|s| !s.hub_connected && s.leave_vanished_ollama_profile(profiles));
+                .is_some_and(|s| !s.hub_connected && s.leave_vanished_server_profile(profiles));
             if moved {
                 reg.persist_live_session_inner(canonical_cwd, local_id, cx);
             }

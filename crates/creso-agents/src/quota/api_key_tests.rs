@@ -18,6 +18,7 @@ fn api_key_chats_skip_subscription_quota() {
         is_default: false,
         use_api_key,
         ollama: None,
+        custom_server: None,
     };
     let spec = |use_api_key| QuotaProbeSpec {
         provider: ProviderId::Claude,

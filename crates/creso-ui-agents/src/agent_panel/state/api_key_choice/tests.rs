@@ -14,6 +14,7 @@ fn profile(provider: ProviderId, use_api_key: bool) -> AccountProfile {
         is_default: false,
         use_api_key,
         ollama: None,
+        custom_server: None,
     }
 }
 

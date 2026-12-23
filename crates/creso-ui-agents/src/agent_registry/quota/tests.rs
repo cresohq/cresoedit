@@ -18,6 +18,7 @@ fn make_profile(id: &str, provider: ProviderId) -> AccountProfile {
         is_default: id.ends_with("default"),
         use_api_key: false,
         ollama: None,
+        custom_server: None,
     }
 }
 

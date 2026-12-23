@@ -7,7 +7,7 @@ fn ollama_ids(config: &AgentProfilesConfig) -> Vec<String> {
     config
         .profiles
         .iter()
-        .filter(|profile| profile.is_ollama())
+        .filter(|profile| profile.is_model_server())
         .map(|profile| profile.id.clone())
         .collect()
 }
@@ -32,8 +32,8 @@ fn on_adds_one_ollama_profile_per_provider() {
     assert_eq!(ollama_ids(&config), expected);
     assert!(config.has_profile_choice(ProviderId::OpenCode));
     assert!(!config.has_profile_choice(ProviderId::Pi));
-    assert!(config.is_ollama_profile(Some("opencode:ollama")));
-    assert!(!config.is_ollama_profile(Some("opencode-default")));
+    assert!(config.is_server_profile(Some("opencode:ollama")));
+    assert!(!config.is_server_profile(Some("opencode-default")));
 
     let profile = config.profile_by_id("claude:ollama");
     assert_eq!(profile.map(|p| p.label.as_str()), Some("Ollama"));
@@ -73,7 +73,7 @@ fn host_and_last_model_reach_the_profiles() {
     config.set_ollama_enabled(true);
     assert!(config.set_ollama_host(" gpu-box:11434/ "));
     assert!(!config.set_ollama_host("gpu-box:11434/"));
-    config.remember_ollama_model(ProviderId::OpenCode, "ollama/qwen3:4b");
+    config.remember_server_model(Some("opencode:ollama"), "ollama/qwen3:4b");
     assert_eq!(config.ollama.last_model.as_deref(), Some("qwen3:4b"));
     let backend = config
         .profile_by_id("codex:ollama")

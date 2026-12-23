@@ -235,6 +235,7 @@ impl CresoWorkspace {
             account_code_form: None,
             api_key_form: None,
             ollama_form: None,
+            custom_servers: crate::settings_modal::CustomServerSettings::default(),
             skills: SkillSettings::default(),
             mcp_servers: crate::settings_modal::McpServerSettings::default(),
             role_editor: None,

@@ -514,3 +514,22 @@ fn a_changed_delegation_choice_reconnects_only_an_idle_chat() {
     session.mcp.delegate_wanted = true;
     assert!(!delegation_restart_due(&session, true));
 }
+
+#[test]
+fn a_moved_custom_server_ends_follow_ups() -> Result<(), Box<dyn std::error::Error>> {
+    let mut profiles = creso_agents::AgentProfilesConfig::default();
+    let id = profiles.save_custom_server(None, "Workstation", "10.0.0.5:8000")?;
+    let on_server = |profiles: &creso_agents::AgentProfilesConfig| {
+        let profile_id = creso_agents::custom_server_profile_id(ProviderId::Codex, &id);
+        let mut target = target();
+        target.profile = profiles.profile_by_id(&profile_id).cloned();
+        target
+    };
+    let before = on_server(&profiles);
+    assert!(before.profile.is_some());
+    profiles.save_custom_server(Some(&id), "Renamed", "10.0.0.5:8000")?;
+    assert!(super::same_account(&before, &on_server(&profiles)));
+    profiles.save_custom_server(Some(&id), "Renamed", "10.0.0.6:8000")?;
+    assert!(!super::same_account(&before, &on_server(&profiles)));
+    Ok(())
+}

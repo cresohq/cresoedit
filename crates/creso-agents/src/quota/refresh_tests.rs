@@ -120,6 +120,7 @@ exit 0
             is_default: false,
             use_api_key: false,
             ollama: None,
+            custom_server: None,
         }),
         extra_env: vec![
             (String::from("STATE_FILE"), state_file.display().to_string()),
@@ -221,6 +222,7 @@ exit 0
             is_default: false,
             use_api_key: false,
             ollama: None,
+            custom_server: None,
         }),
         cwd: dir.path().to_path_buf(),
         resume_remote_id: None,

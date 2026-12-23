@@ -240,7 +240,7 @@ fn codex_accounts(cx: &App) -> Vec<AccountProfile> {
                 .config
                 .profiles_for(ProviderId::Codex)
                 .into_iter()
-                .filter(|profile| !profile.is_ollama() && !profile.uses_api_key())
+                .filter(|profile| !profile.is_model_server() && !profile.uses_api_key())
                 .cloned()
                 .collect()
         })

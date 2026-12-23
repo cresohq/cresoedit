@@ -193,6 +193,7 @@ printf '%s\n' '{"loggedIn":true,"email":"direct@example.com"}'
         is_default: true,
         use_api_key: false,
         ollama: None,
+        custom_server: None,
     };
     assert_eq!(
         probe_account_hint(ProviderId::Claude, &adapter, &profile, dir.path())?.as_deref(),
@@ -205,6 +206,7 @@ printf '%s\n' '{"loggedIn":true,"email":"direct@example.com"}'
     let api_key = AccountProfile {
         use_api_key: true,
         ollama: None,
+        custom_server: None,
         ..profile
     };
     assert_eq!(

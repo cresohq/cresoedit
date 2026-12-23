@@ -20,10 +20,10 @@ use super::claude_mode::start_claude_mode;
 use super::load::{LoadContext, LoadEnd, LoadReplay, load_exit_message, wait_for_load};
 use crate::cli_manager::probe_cursor_models;
 use crate::hub::SessionLaunchSpec;
-use crate::ollama::OllamaChat;
 use crate::oneshot::oneshot_model_choice;
 use crate::protocol::jsonrpc::JsonRpcProcess;
 use crate::protocol::transport::SessionInput;
+use crate::server_chat::ServerChat;
 use crate::{
     AgentError, AgentEvent, ConfigOption, ConfigOptionChoice, LocalSessionId, ModelInfo, ProviderId,
 };
@@ -49,7 +49,7 @@ pub(super) fn initialize_acp_session(
     local_id: LocalSessionId,
     spec: &SessionLaunchSpec,
     rpc: &JsonRpcProcess,
-    (inputs, ollama): (&Receiver<SessionInput>, Option<&OllamaChat>),
+    (inputs, server): (&Receiver<SessionInput>, Option<&ServerChat>),
     event_tx: &Sender<AgentEvent>,
 ) -> Result<(AcpSession, LoadReplay), SetupFailure> {
     let failed = SetupFailure::Failed { exit_code: None };
@@ -98,7 +98,7 @@ pub(super) fn initialize_acp_session(
         .unwrap_or_else(|| String::from("default"));
 
     let (mut models, mut config_options) = resolve_initial_models_and_options(spec, &session_val);
-    if let Some(chat) = ollama {
+    if let Some(chat) = server {
         models = chat.agent_models();
         chat.restrict_options(&mut config_options);
     }
@@ -109,6 +109,10 @@ pub(super) fn initialize_acp_session(
         &mut config_options,
         &spec.initial_config,
     );
+    // Both answers above can list the agent's own cloud models again.
+    if let Some(chat) = server.filter(|chat| chat.custom_server().is_some()) {
+        chat.restrict_options(&mut config_options);
+    }
     let (claude_mode, mode_error) =
         start_claude_mode(spec, &remote_session_id, rpc, &mut config_options);
     let supports_images = init_res
@@ -124,10 +128,9 @@ pub(super) fn initialize_acp_session(
         remote_session_id: remote_session_id.clone(),
         models,
         config_options,
-        account_label: match ollama {
-            Some(_) => Some(OllamaChat::account_label()),
-            None => spec.profile.as_ref().and_then(|p| p.account_hint.clone()),
-        },
+        account_label: server
+            .map(ServerChat::account_label)
+            .or_else(|| spec.profile.as_ref()?.account_hint.clone()),
         supports_images,
         supports_steering,
         resume_failed: failed_acp_resume(spec, loaded),

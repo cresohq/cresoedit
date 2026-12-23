@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 use super::ProviderId;
+use crate::custom_server::CustomServerBackend;
 use crate::ollama::OllamaBackend;
 
 /// A named account profile for a provider (isolated config dir for Codex, Cursor, and Claude Code; single active
@@ -30,6 +31,10 @@ pub struct AccountProfile {
     /// other profile. Such profiles are derived from the Ollama setting and never saved.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ollama: Option<OllamaBackend>,
+    /// The custom server of a server's profile (see [`crate::custom_server`]); `None` for every
+    /// other profile. Such profiles are derived from the server list and never saved.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub custom_server: Option<CustomServerBackend>,
 }
 
 impl AccountProfile {
@@ -40,7 +45,7 @@ impl AccountProfile {
 
     /// Whether chats on this profile can run on the stored API key instead of its sign-in.
     pub const fn supports_api_key(&self) -> bool {
-        self.provider.api_key_env_var().is_some() && self.ollama.is_none()
+        self.provider.api_key_env_var().is_some() && !self.is_model_server()
     }
 
     /// This profile as one chat runs it: `choice` is the chat's own "Use API key" pick and
@@ -61,15 +66,22 @@ impl AccountProfile {
         profile
     }
 
-    /// Whether this is a built-in Ollama profile.
-    pub const fn is_ollama(&self) -> bool {
-        self.ollama.is_some()
+    /// Whether chats on this profile run on the user's own model server: the built-in Ollama
+    /// profiles and those of custom servers.
+    pub const fn is_model_server(&self) -> bool {
+        self.ollama.is_some() || self.custom_server.is_some()
+    }
+
+    /// Address of the model server this profile runs on, if it is one's.
+    pub fn server_url(&self) -> Option<&str> {
+        let ollama = self.ollama.as_ref().map(|backend| backend.host.as_str());
+        ollama.or_else(|| Some(self.custom_server.as_ref()?.base_url.as_str()))
     }
 
     /// Whether chats on this profile have no subscription account: no sign-in checks, usage
-    /// windows, or quota probes (API-key and Ollama chats).
+    /// windows, or quota probes (API-key and model server chats).
     pub const fn skips_account_usage(&self) -> bool {
-        self.uses_api_key() || self.is_ollama()
+        self.uses_api_key() || self.is_model_server()
     }
 }
 

@@ -6,11 +6,12 @@ use serde_json::{Value, json};
 use tracing::debug;
 
 use super::super::mapping::{name_field, thread_name};
-use super::super::transport::{initialize_codex_client, spawn};
+use super::super::transport::{initialize_codex_client, spawn_chat};
 use super::CodexSessionState;
 use crate::hub::SessionLaunchSpec;
 use crate::protocol::jsonrpc::{IncomingRpc, JsonRpcProcess};
 use crate::protocol::owner::ProcessOwner;
+use crate::server_chat::ServerChat;
 use crate::{AgentError, AgentEvent, LocalSessionId, clamp_chat_title};
 
 const RPC_TIMEOUT: Duration = Duration::from_secs(8);
@@ -49,10 +50,22 @@ pub(super) fn generate_async(
         .iter()
         .find(|model| model.id == "gpt-5.6-luna")
         .map_or_else(|| state.selected_model.clone(), |model| model.id.clone());
+    // The title must come from the chat's own server: the prompt may not leave it.
+    let server = state.server.clone().map(|mut server| {
+        server.model.clone_from(&model);
+        server
+    });
     if let Err(error) = thread::Builder::new()
         .name(format!("creso-codex-title-{local_id}"))
         .spawn(move || {
-            match generate_or_read_name(&rpc, &owner, &thread_id, &spec, &model, &prompt) {
+            match generate_or_read_name(
+                &rpc,
+                &owner,
+                &thread_id,
+                &spec,
+                server.as_ref(),
+                (&model, &prompt),
+            ) {
                 Ok(name) => emit(local_id, &thread_id, &name, &events),
                 Err(error) => debug!(%error, "Codex chat title unavailable"),
             }
@@ -67,13 +80,14 @@ fn generate_or_read_name(
     owner: &ProcessOwner,
     thread_id: &str,
     spec: &SessionLaunchSpec,
-    model: &str,
-    prompt: &str,
+    server: Option<&ServerChat>,
+    (model, prompt): (&str, &str),
 ) -> Result<String, AgentError> {
     if let Ok(Some(name)) = read_name(rpc, thread_id) {
         return Ok(name);
     }
-    let (helper, incoming) = spawn(&spec.binary, &spec.cwd, spec.profile.as_ref(), &[])?;
+    let (helper, incoming) =
+        spawn_chat(&spec.binary, &spec.cwd, spec.profile.as_ref(), &[], server)?;
     if !owner.adopt(&helper) {
         return Err(AgentError::ProcessExited(String::from(
             "the chat was closed",

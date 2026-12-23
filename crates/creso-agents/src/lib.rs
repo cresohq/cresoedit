@@ -8,6 +8,7 @@ pub mod claude_mode;
 pub mod cli_manager;
 pub mod credentials;
 pub mod creso_mcp;
+pub mod custom_server;
 pub mod error;
 pub mod events;
 pub mod hub;
@@ -24,6 +25,8 @@ mod protocol;
 mod quota;
 mod remote;
 mod rewind;
+mod server_chat;
+mod server_http;
 #[cfg(all(test, unix))]
 mod test_support;
 mod workspace_trust;
@@ -42,6 +45,11 @@ pub use cli_manager::{
     update_shell_command,
 };
 pub use credentials::{API_KEY_ACCOUNT_LABEL, ApiKey, CredentialStore};
+pub use custom_server::{
+    CUSTOM_SERVER_PROVIDERS, CustomServer, CustomServerBackend, LLAMA_CPP_BASE_URL,
+    LM_STUDIO_BASE_URL, ServerCheck, ServerModel, check_server, custom_server_profile_id,
+    normalize_base_url, supports_custom_server,
+};
 pub use error::AgentError;
 pub use events::{AgentEvent, CliTaskEvent, LocalSessionId, SteerOutcome};
 pub use hub::{

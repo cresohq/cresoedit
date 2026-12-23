@@ -299,6 +299,7 @@ for raw in sys.stdin:
         is_default: false,
         use_api_key: false,
         ollama: None,
+        custom_server: None,
     };
     let local_id = hub.spawn_session(SessionLaunchSpec {
         provider: ProviderId::Antigravity,

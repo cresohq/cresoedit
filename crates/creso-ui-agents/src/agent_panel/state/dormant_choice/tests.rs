@@ -111,3 +111,22 @@ fn model_change_clears_levels_the_new_model_lacks() {
     session.drop_unoffered_thinking(&[low_only]);
     assert_eq!(session.thought_config_overrides().len(), 0);
 }
+
+#[test]
+fn a_chat_lists_only_the_models_it_knows() {
+    let mut session = dormant();
+    assert!(session.is_unoffered_model("model", "gpt-5"));
+    assert!(!session.is_unoffered_model("reasoning_effort", "high"));
+    let mut model = effort("qwen3-4b");
+    model.id = "model_id".into();
+    model.category = Some("model".into());
+    model.choices.push(ConfigOptionChoice {
+        value: "qwen3-4b".into(),
+        label: String::new(),
+    });
+    session.config_options.push(model);
+    for option in ["model", "model_id"] {
+        assert!(!session.is_unoffered_model(option, " qwen3-4b "));
+        assert!(session.is_unoffered_model(option, "gpt-5"));
+    }
+}
