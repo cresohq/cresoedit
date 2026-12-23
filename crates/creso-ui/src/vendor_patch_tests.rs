@@ -10,7 +10,8 @@
 //! checked item, and `native_menu_pointer` the pointer that a native menu re-reads when it
 //! closes. `overscroll_return` covers how far a list stretched
 //! past its end has to be pulled back before it scrolls again, and `speech_tail` the moment a
-//! dictation keeps recording after it is stopped.
+//! dictation keeps recording after it is stopped. `offscreen_blocks` covers the long chat answers
+//! of which only the blocks in view are laid out.
 #![expect(
     clippy::panic,
     reason = "a test fails when its window or elements are missing"
@@ -22,6 +23,7 @@ mod gutter_menu;
 mod highlighter_timeout;
 mod menu_scroll;
 mod native_menu_pointer;
+mod offscreen_blocks;
 mod overscroll_return;
 mod scroll_state;
 mod speech_tail;

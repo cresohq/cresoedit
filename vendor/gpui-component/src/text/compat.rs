@@ -151,6 +151,13 @@ impl TextView {
         self.inner = self.inner.max_lines(value);
         self
     }
+
+    /// CresoEdit patch: whether blocks out of view only take up their space; see
+    /// [`gpui_base::TextView::skip_offscreen_blocks`].
+    pub fn skip_offscreen_blocks(mut self, skip: bool) -> Self {
+        self.inner = self.inner.skip_offscreen_blocks(skip);
+        self
+    }
     /// Renders an element in the corner of every fenced code block.
     pub fn code_block_actions<F, E>(mut self, f: F) -> Self
     where

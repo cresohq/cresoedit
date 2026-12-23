@@ -51,6 +51,7 @@ announcement start with these bullets.
 - No more short stutter when the symbol index of a large project is rebuilt.
 - The symbol index takes about a quarter less memory.
 - Long agent chats use less CPU while an answer streams: the list of changed files no longer processes every earlier edit again for each frame.
+- Long answers no longer slow down while they stream: only the part in view is laid out for each new piece of text. An answer that has been streaming for 45 seconds takes about a quarter of the work it took before.
 - Saving a file no longer scans the whole project again for Quick Open.
 - Running Git costs less CPU on macOS and Linux: starting a process no longer copies CresoEdit's memory layout first.
 - A Git refresh starts one or two processes instead of ten while no branch, commit, or stash changed.
