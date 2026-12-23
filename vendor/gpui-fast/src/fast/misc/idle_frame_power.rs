@@ -5,8 +5,6 @@
 //! asks the system for the thermal state and power mode on each one. Only a
 //! frame with demand is paced by them, so an idle tick skips both queries.
 
-use std::cell::Cell;
-
 use anyhow::Context as _;
 use gpui_util::ResultExt as _;
 
@@ -34,7 +32,9 @@ pub(crate) fn power_state(
 }
 
 /// Counts a thermal state query on the test platform.
+// CresoEdit patch: `Cell` is only used here; imported at the top it warned in
+// every build without `test-support`.
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) fn count_query(queries: &Cell<usize>) {
+pub(crate) fn count_query(queries: &std::cell::Cell<usize>) {
     queries.set(queries.get() + 1);
 }
