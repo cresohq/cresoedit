@@ -123,6 +123,12 @@ pub struct WgpuSurfaceConfig {
     pub preferred_present_mode: Option<wgpu::PresentMode>,
 }
 
+/// CresoEdit patch: the shader modules pipelines are built from (`fast::pipeline_cache`).
+pub(crate) struct WgpuShaderModules {
+    main: wgpu::ShaderModule,
+    subpixel: Option<wgpu::ShaderModule>,
+}
+
 pub(crate) struct WgpuPipelines {
     pub(crate) quads: wgpu::RenderPipeline,
     pub(crate) opaque_quads: wgpu::RenderPipeline,
@@ -199,7 +205,8 @@ pub(crate) enum InstanceData {
 pub(crate) struct WgpuResources {
     pub(crate) device: Arc<wgpu::Device>,
     pub(crate) queue: Arc<wgpu::Queue>,
-    pub(crate) pipelines: WgpuPipelines,
+    /// CresoEdit patch: shared with the other renderers on the device (`fast::pipeline_cache`).
+    pub(crate) pipelines: Arc<WgpuPipelines>,
     pub(crate) bind_group_layouts: WgpuBindGroupLayouts,
     pub(crate) atlas_sampler: wgpu::Sampler,
     atlas_texture_bind_groups: FxHashMap<AtlasTextureId, CachedTextureBindGroup>,
@@ -215,6 +222,7 @@ struct CachedTextureBindGroup {
 
 pub(crate) struct WgpuRendererCore {
     pub(crate) fast_dynamic_textures: crate::fast::dynamic_textures::TextureStore,
+    fast_pipelines: crate::fast::pipeline_cache::SharedPipelines,
     pub(crate) resources: WgpuResources,
     pub(crate) atlas: Arc<WgpuAtlas>,
     pub(crate) gamma_offset: u64,
@@ -786,6 +794,9 @@ impl WgpuRendererCore {
         )
     }
 
+    /// CresoEdit patch: renderers take their pipelines from `fast::pipeline_cache`; tests
+    /// build them directly.
+    #[cfg(test)]
     pub(crate) fn create_pipelines(
         device: &wgpu::Device,
         layouts: &WgpuBindGroupLayouts,
@@ -794,6 +805,18 @@ impl WgpuRendererCore {
         dual_source_blending: bool,
         uses_texture_instance_data: bool,
     ) -> WgpuPipelines {
+        let modules =
+            Self::create_shader_modules(device, dual_source_blending, uses_texture_instance_data);
+        Self::create_pipelines_with_modules(device, layouts, &modules, surface_format, alpha_mode)
+    }
+
+    /// CresoEdit patch: the shader modules on their own, so that the pipelines for another
+    /// alpha mode reuse them (`fast::pipeline_cache`).
+    pub(crate) fn create_shader_modules(
+        device: &wgpu::Device,
+        dual_source_blending: bool,
+        uses_texture_instance_data: bool,
+    ) -> WgpuShaderModules {
         // Diagnostic guard: verify the device actually has
         // DUAL_SOURCE_BLENDING. We have a crash report (ZED-5G1) where a
         // feature mismatch caused a wgpu-hal abort, but we haven't
@@ -821,20 +844,34 @@ impl WgpuRendererCore {
         } else {
             (STORAGE_BUFFER_SHADERS, SUBPIXEL_STORAGE_BUFFER_SHADERS)
         };
-        let shader_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("gpui_shaders"),
-            source: crate::fast::rounded_clip::shader_source(shader_source),
-        });
+        // CresoEdit patch: naga translates both modules at once (see `fast::parallel`).
+        let mut sources = vec![("gpui_shaders", shader_source)];
+        if dual_source_blending {
+            sources.push(("gpui_subpixel_shaders", subpixel_shader_source));
+        }
+        let mut modules = crate::fast::parallel::map(&sources, |&(label, source)| {
+            device.create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: Some(label),
+                source: crate::fast::rounded_clip::shader_source(source),
+            })
+        })
+        .into_iter();
+        let main = modules
+            .next()
+            .expect("the main shader module is always built");
+        let subpixel = modules.next();
+        WgpuShaderModules { main, subpixel }
+    }
 
-        let subpixel_shader_module = if dual_source_blending {
-            Some(device.create_shader_module(wgpu::ShaderModuleDescriptor {
-                label: Some("gpui_subpixel_shaders"),
-                source: crate::fast::rounded_clip::shader_source(subpixel_shader_source),
-            }))
-        } else {
-            None
-        };
-
+    pub(crate) fn create_pipelines_with_modules(
+        device: &wgpu::Device,
+        layouts: &WgpuBindGroupLayouts,
+        modules: &WgpuShaderModules,
+        surface_format: wgpu::TextureFormat,
+        alpha_mode: wgpu::CompositeAlphaMode,
+    ) -> WgpuPipelines {
+        let shader_module = &modules.main;
+        let subpixel_shader_module = &modules.subpixel;
         let premultiplied_alpha = alpha_mode == wgpu::CompositeAlphaMode::PreMultiplied;
         let blend_mode = if premultiplied_alpha {
             wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING
@@ -904,90 +941,28 @@ impl WgpuRendererCore {
             })
         };
 
-        let quads = create_pipeline(
-            "quads",
-            "vs_quad",
-            "fs_quad",
-            &layouts.globals,
-            &layouts.instances,
-            None,
-            wgpu::PrimitiveTopology::TriangleStrip,
-            &[Some(color_target.clone())],
-            false,
-            &shader_module,
-        );
-
-        let opaque_quads = create_pipeline(
-            "opaque_quads",
-            "vs_opaque_quad",
-            "fs_opaque_quad",
-            &layouts.globals,
-            &layouts.instances,
-            None,
-            wgpu::PrimitiveTopology::TriangleStrip,
-            &[Some(wgpu::ColorTargetState {
-                format: surface_format,
-                blend: None,
-                write_mask: wgpu::ColorWrites::ALL,
-            })],
-            true,
-            &shader_module,
-        );
-
-        let shadows = create_pipeline(
-            "shadows",
-            "vs_shadow",
-            "fs_shadow",
-            &layouts.globals,
-            &layouts.instances,
-            None,
-            wgpu::PrimitiveTopology::TriangleStrip,
-            &[Some(color_target.clone())],
-            false,
-            &shader_module,
-        );
-
-        let path_tiles = create_pipeline(
-            "path_tiles",
-            "vs_path_tile",
-            "fs_path_tile",
-            &layouts.globals,
-            &layouts.path_tiles,
-            None,
-            wgpu::PrimitiveTopology::TriangleStrip,
-            &[Some(color_target.clone())],
-            false,
-            &shader_module,
-        );
-
-        let underlines = create_pipeline(
-            "underlines",
-            "vs_underline",
-            "fs_underline",
-            &layouts.globals,
-            &layouts.instances,
-            None,
-            wgpu::PrimitiveTopology::TriangleStrip,
-            &[Some(color_target.clone())],
-            false,
-            &shader_module,
-        );
-
-        let mono_sprites = create_pipeline(
-            "mono_sprites",
-            "vs_mono_sprite",
-            "fs_mono_sprite",
-            &layouts.globals,
-            &layouts.instances,
-            Some(&layouts.texture),
-            wgpu::PrimitiveTopology::TriangleStrip,
-            &[Some(color_target.clone())],
-            false,
-            &shader_module,
-        );
-
-        let subpixel_sprites = if let Some(subpixel_module) = &subpixel_shader_module {
-            let subpixel_blend = wgpu::BlendState {
+        // CresoEdit patch: the driver compiles each pipeline as it is created, which takes
+        // most of the time before the first frame with a cold shader cache. The pipelines
+        // are independent, so they compile on threads of their own (see `fast::parallel`).
+        struct PipelineSpec<'a> {
+            name: &'static str,
+            vs_entry: &'static str,
+            fs_entry: &'static str,
+            data_layout: &'a wgpu::BindGroupLayout,
+            texture_layout: Option<&'a wgpu::BindGroupLayout>,
+            color_targets: &'a [Option<wgpu::ColorTargetState>],
+            depth_write_enabled: bool,
+            module: &'a wgpu::ShaderModule,
+        }
+        let blended_targets = [Some(color_target)];
+        let opaque_targets = [Some(wgpu::ColorTargetState {
+            format: surface_format,
+            blend: None,
+            write_mask: wgpu::ColorWrites::ALL,
+        })];
+        let subpixel_targets = [Some(wgpu::ColorTargetState {
+            format: surface_format,
+            blend: Some(wgpu::BlendState {
                 color: wgpu::BlendComponent {
                     src_factor: wgpu::BlendFactor::Src1,
                     dst_factor: wgpu::BlendFactor::OneMinusSrc1,
@@ -998,64 +973,115 @@ impl WgpuRendererCore {
                     dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
                     operation: wgpu::BlendOperation::Add,
                 },
-            };
-
-            Some(create_pipeline(
-                "subpixel_sprites",
+            }),
+            write_mask: wgpu::ColorWrites::COLOR,
+        })];
+        let spec = |name, vs_entry, fs_entry, data_layout, texture_layout| PipelineSpec {
+            name,
+            vs_entry,
+            fs_entry,
+            data_layout,
+            texture_layout,
+            color_targets: &blended_targets,
+            depth_write_enabled: false,
+            module: shader_module,
+        };
+        let mut specs = vec![
+            spec("quads", "vs_quad", "fs_quad", &layouts.instances, None),
+            PipelineSpec {
+                color_targets: &opaque_targets,
+                depth_write_enabled: true,
+                ..spec(
+                    "opaque_quads",
+                    "vs_opaque_quad",
+                    "fs_opaque_quad",
+                    &layouts.instances,
+                    None,
+                )
+            },
+            spec(
+                "shadows",
+                "vs_shadow",
+                "fs_shadow",
+                &layouts.instances,
+                None,
+            ),
+            spec(
+                "path_tiles",
+                "vs_path_tile",
+                "fs_path_tile",
+                &layouts.path_tiles,
+                None,
+            ),
+            spec(
+                "underlines",
+                "vs_underline",
+                "fs_underline",
+                &layouts.instances,
+                None,
+            ),
+            spec(
+                "mono_sprites",
                 "vs_mono_sprite",
-                "fs_subpixel_sprite",
-                &layouts.globals,
+                "fs_mono_sprite",
                 &layouts.instances,
                 Some(&layouts.texture),
+            ),
+            spec(
+                "poly_sprites",
+                "vs_poly_sprite",
+                "fs_poly_sprite",
+                &layouts.instances,
+                Some(&layouts.texture),
+            ),
+            spec(
+                "surfaces",
+                "vs_surface",
+                "fs_surface",
+                &layouts.surfaces,
+                None,
+            ),
+        ];
+        if let Some(subpixel_module) = subpixel_shader_module {
+            specs.push(PipelineSpec {
+                color_targets: &subpixel_targets,
+                module: subpixel_module,
+                ..spec(
+                    "subpixel_sprites",
+                    "vs_mono_sprite",
+                    "fs_subpixel_sprite",
+                    &layouts.instances,
+                    Some(&layouts.texture),
+                )
+            });
+        }
+        let mut pipelines = crate::fast::parallel::map(&specs, |spec| {
+            create_pipeline(
+                spec.name,
+                spec.vs_entry,
+                spec.fs_entry,
+                &layouts.globals,
+                spec.data_layout,
+                spec.texture_layout,
                 wgpu::PrimitiveTopology::TriangleStrip,
-                &[Some(wgpu::ColorTargetState {
-                    format: surface_format,
-                    blend: Some(subpixel_blend),
-                    write_mask: wgpu::ColorWrites::COLOR,
-                })],
-                false,
-                subpixel_module,
-            ))
-        } else {
-            None
-        };
-
-        let poly_sprites = create_pipeline(
-            "poly_sprites",
-            "vs_poly_sprite",
-            "fs_poly_sprite",
-            &layouts.globals,
-            &layouts.instances,
-            Some(&layouts.texture),
-            wgpu::PrimitiveTopology::TriangleStrip,
-            &[Some(color_target.clone())],
-            false,
-            &shader_module,
-        );
-
-        let surfaces = create_pipeline(
-            "surfaces",
-            "vs_surface",
-            "fs_surface",
-            &layouts.globals,
-            &layouts.surfaces,
-            None,
-            wgpu::PrimitiveTopology::TriangleStrip,
-            &[Some(color_target)],
-            false,
-            &shader_module,
-        );
+                spec.color_targets,
+                spec.depth_write_enabled,
+                spec.module,
+            )
+        })
+        .into_iter();
+        let mut next = || pipelines.next().expect("one pipeline per spec");
 
         WgpuPipelines {
-            quads,
-            opaque_quads,
-            shadows,
-            path_tiles,
-            underlines,
-            mono_sprites,
-            subpixel_sprites,
-            poly_sprites,
-            surfaces,
+            quads: next(),
+            opaque_quads: next(),
+            shadows: next(),
+            path_tiles: next(),
+            underlines: next(),
+            mono_sprites: next(),
+            poly_sprites: next(),
+            surfaces: next(),
+            subpixel_sprites: subpixel_shader_module.as_ref().map(|_| next()),
             premultiplied_alpha,
         }
     }
@@ -1261,7 +1287,9 @@ impl WgpuRendererCore {
         let dual_source_blending = context.supports_dual_source_blending();
         let bind_group_layouts =
             Self::create_bind_group_layouts(&device, uses_texture_instance_data);
-        let pipelines = Self::create_pipelines(
+        let fast_pipelines = context.fast_pipelines.clone();
+        let pipelines = Self::shared_pipelines(
+            &fast_pipelines,
             &device,
             &bind_group_layouts,
             target_format,
@@ -1378,7 +1406,46 @@ impl WgpuRendererCore {
             fast_dynamic_textures: crate::fast::dynamic_textures::TextureStore::clone(
                 &context.fast_dynamic_textures,
             ),
+            fast_pipelines,
         }
+    }
+
+    /// CresoEdit patch: the device's pipelines for this target, built only by the first
+    /// renderer that needs them (`fast::pipeline_cache`).
+    fn shared_pipelines(
+        cache: &crate::fast::pipeline_cache::SharedPipelines,
+        device: &wgpu::Device,
+        layouts: &WgpuBindGroupLayouts,
+        surface_format: wgpu::TextureFormat,
+        alpha_mode: wgpu::CompositeAlphaMode,
+        dual_source_blending: bool,
+        uses_texture_instance_data: bool,
+    ) -> Arc<WgpuPipelines> {
+        let key = crate::fast::pipeline_cache::PipelineKey {
+            surface_format,
+            alpha_mode,
+            dual_source_blending,
+            uses_texture_instance_data,
+        };
+        cache.pipelines.get_or_build(key, || {
+            let modules = cache.modules.get_or_build(
+                (dual_source_blending, uses_texture_instance_data),
+                || {
+                    Self::create_shader_modules(
+                        device,
+                        dual_source_blending,
+                        uses_texture_instance_data,
+                    )
+                },
+            );
+            Self::create_pipelines_with_modules(
+                device,
+                layouts,
+                &modules,
+                surface_format,
+                alpha_mode,
+            )
+        })
     }
 
     pub(crate) fn resources(&self) -> &WgpuResources {
@@ -1390,7 +1457,8 @@ impl WgpuRendererCore {
         surface_format: wgpu::TextureFormat,
         alpha_mode: wgpu::CompositeAlphaMode,
     ) {
-        self.resources.pipelines = Self::create_pipelines(
+        self.resources.pipelines = Self::shared_pipelines(
+            &self.fast_pipelines,
             &self.resources.device,
             &self.resources.bind_group_layouts,
             surface_format,

@@ -13,6 +13,8 @@ use wgpu::TextureFormat;
 #[derive(Clone)]
 pub struct WgpuContext {
     pub(crate) fast_dynamic_textures: crate::fast::dynamic_textures::TextureStore,
+    /// CresoEdit patch: pipelines shared by every renderer on this device.
+    pub(crate) fast_pipelines: crate::fast::pipeline_cache::SharedPipelines,
     pub instance: wgpu::Instance,
     pub adapter: wgpu::Adapter,
     pub device: Arc<wgpu::Device>,
@@ -313,6 +315,7 @@ impl WgpuContext {
             color_texture_format,
             errors,
             fast_dynamic_textures: crate::fast::dynamic_textures::TextureStore::default(),
+            fast_pipelines: Default::default(),
         }
     }
 
@@ -425,6 +428,7 @@ impl WgpuContext {
             color_texture_format,
             errors,
             fast_dynamic_textures: crate::fast::dynamic_textures::TextureStore::default(),
+            fast_pipelines: Default::default(),
         };
         Ok(PreparedWebGraphics { context, surface })
     }

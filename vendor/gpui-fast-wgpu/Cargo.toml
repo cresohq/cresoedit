@@ -76,8 +76,9 @@ optional = true
 default-features = false
 package = "zed-font-kit"
 
+# CresoEdit patch: exact version, released in lockstep with the vendored core.
 [dependencies.gpui]
-version = "^0.1.24"
+version = "=0.1.24"
 default-features = false
 package = "gpui-fast"
 

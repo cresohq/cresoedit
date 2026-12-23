@@ -27,7 +27,7 @@ fn texture_renderer() -> crate::wgpu_renderer::WgpuHeadlessRenderer {
         device.limits().max_texture_dimension_2d,
     );
     core.resources.bind_group_layouts = layouts;
-    core.resources.pipelines = pipelines;
+    core.resources.pipelines = std::sync::Arc::new(pipelines);
     core.resources.instance_data = instances;
     core.instance_data_capacity = capacity;
     core.instance_data_alignment = 16;

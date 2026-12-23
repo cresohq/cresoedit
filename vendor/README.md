@@ -190,12 +190,31 @@ is not used" otherwise). Copy the new release over `vendor/gpui-fast-linux` (wit
 `.cargo-ok`, `.cargo_vcs_info.json`, `Cargo.toml.orig`), commit it unmodified, then re-apply the
 files above. Pin its `gpui-fast-*` requirements to the new exact version again.
 
-## `gpui-fast-wgpu` (no longer vendored)
+## `gpui-fast-wgpu` 0.1.24 (`longbridge/gpui-fast`, Apache-2.0)
 
-Vendored for 0.1.23 with the checked surface configuration and the present-mode fallback (#589).
-Both are upstream since 0.1.24 (`src/fast/surface_config.rs`, `clamp_present_mode`;
-longbridge/gpui-fast#266, #292), so the crate comes from crates.io again. The `gpui-fast-linux`
-pin keeps it on the vendored core's version.
+The wgpu renderer of GPUI (library crate name `gpui_renderer_wgpu`). Vendored for 0.1.23 with the
+checked surface configuration and the present-mode fallback (#589), which are upstream since
+0.1.24; vendored again for faster startup on Linux (#627). Files that differ from the published
+crate:
+
+| File | Change |
+|---|---|
+| `Cargo.toml` (`gpui`) | `gpui-fast` is required as `=0.1.24` instead of `^0.1.24`, like the siblings (#261). |
+| `src/fast/parallel.rs` (new), `src/wgpu_renderer.rs` (`create_shader_modules`, `create_pipelines_with_modules`) | The two shader modules and the nine render pipelines are created on scoped threads of their own (`fast::parallel::map`) instead of one after another. The driver compiles a pipeline while `create_render_pipeline` runs; with a cold shader cache (first start, driver update, and every launch of the editor bench, which uses a fresh `XDG_CACHE_HOME`) that took ~180 ms before the first frame on Intel/Mesa and now takes ~50 ms, the time of the slowest pipeline (#627). *Not proposed upstream.* |
+| `src/fast/pipeline_cache.rs` (new), `src/wgpu_context.rs` (`fast_pipelines`), `src/wgpu_renderer.rs` (`shared_pipelines`, `WgpuResources::pipelines` is an `Arc`), `src/fast/layers/rounded_clip_texture_tests.rs` | Shader modules and pipelines are built once per device and key (surface format, alpha mode, dual-source blending, texture instance data) and shared by every renderer of the context: the window, its composition surfaces, popups, and the window again after its alpha mode changes (Wayland windows start transparent and turn opaque once the compositor draws the decorations, which translated the shaders again before the first frame). wgpu deduplicates bind group layouts with the same entries, so one renderer's pipelines accept another's bind groups. A recovered device gets a new context and so an empty cache (#627). *Not proposed upstream.* |
+
+**Testing:** the crate's own suite needs files from its upstream repository and does not build
+here. `fast::parallel` and `fast::pipeline_cache` have unit tests that need no GPU
+(`rustc --edition 2024 --test vendor/gpui-fast-wgpu/src/fast/parallel.rs`). To see the effect,
+start a release build on Linux with `RUST_LOG=gpui_renderer_wgpu=debug` and a fresh
+`XDG_CACHE_HOME`: "Building GPU objects" appears once per alpha mode, not once per window or menu,
+and the window appears ~130 ms sooner than with the published crate.
+
+**Upgrading:** the vendored copy must have exactly the version `gpui-fast-linux` asks for
+(`./scripts/check.sh` fails with "vendor/gpui-fast-wgpu is not used" otherwise). Copy the new
+release over `vendor/gpui-fast-wgpu` (without `Cargo.lock`, `.cargo-ok`, `.cargo_vcs_info.json`,
+`Cargo.toml.orig`), commit it unmodified, then re-apply the rows above and pin its `gpui-fast`
+requirement to the new exact version again. Delete the crate once upstream has both rows.
 
 ## Upgrading `gpui-kit` / `gpui-base` (checklist)
 
