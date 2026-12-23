@@ -30,6 +30,7 @@ use crate::{
         editor_host::CaretAffinity,
         format, hit_test,
         node::{self, NodeContext},
+        offscreen_blocks::{LayoutContext, SharedBlockHeights},
         range_highlight::{
             LeafRemap, PendingReveal, RangeHighlightFrame, RenderedIndex, RevealRequest,
         },
@@ -133,6 +134,9 @@ pub struct TextViewState {
     pub(super) selection_format: SelectionFormat,
     pub(super) scrollable: bool,
     pub(super) max_lines: Option<usize>,
+    /// CresoEdit patch: see [`super::TextView::skip_offscreen_blocks`].
+    pub(super) skip_offscreen_blocks: bool,
+    block_heights: SharedBlockHeights,
     /// Line spans reported by `Inline` during prepaint (collected only while
     /// [`Self::max_lines`] is set); cleared by `TextView` at each frame start.
     pub(super) line_spans: Arc<Mutex<Vec<LineSpan>>>,
@@ -268,6 +272,8 @@ impl TextViewState {
             selection_format: SelectionFormat::default(),
             scrollable: false,
             max_lines: None,
+            skip_offscreen_blocks: false,
+            block_heights: SharedBlockHeights::default(),
             line_spans: Arc::default(),
             clamped: false,
             // Measure all blocks (not just visible ones) so the scrollbar
@@ -636,6 +642,7 @@ impl TextViewState {
                     );
                     self.parsed_content = content;
                     self.parsed_error = None;
+                    self.block_heights.borrow_mut().clear();
                     self.invalidate_measured_heights();
                     if !self.is_selecting {
                         self.reset_selection_and_adapter(cx);
@@ -702,6 +709,13 @@ impl TextViewState {
                 // rather than consuming its fade with the earlier chunk.
                 if parsed_update.revision < self.revision {
                     self.stream_fade.note_extend(content.document.source.len());
+                }
+                if append {
+                    // The last block was parsed again with the new text; those before it stayed.
+                    let unchanged = self.parsed_content.document.blocks.len().saturating_sub(1);
+                    self.block_heights.borrow_mut().truncate(unchanged);
+                } else {
+                    self.block_heights.borrow_mut().clear();
                 }
                 self.parsed_content = content;
                 self.parsed_error = None;
@@ -1425,6 +1439,38 @@ impl TextViewState {
     }
 }
 
+impl TextViewState {
+    /// CresoEdit patch: the remembered block heights this frame may lay the document out with, or
+    /// `None` when it needs every block: something reads the blocks out of view (a selection, hit
+    /// testing, a reveal, Tab from a focused control of a block), they keep state of their own while
+    /// drawn (scrollable code), or the width they get is not known yet.
+    fn prepare_block_heights(
+        &self,
+        window: &Window,
+        cx: &Context<Self>,
+    ) -> Option<SharedBlockHeights> {
+        let style = &self.text_view_style;
+        let needs_every_block = !self.skip_offscreen_blocks
+            || self.scrollable
+            || self.max_lines.is_some()
+            || self.hit_testable
+            || self.is_selecting
+            || self.pending_reveal.is_some()
+            || self.has_view_selection()
+            || (self.focus_handle.contains_focused(window, cx)
+                && !self.focus_handle.is_focused(window))
+            || matches!(style.code_block().overflow.y, Some(gpui::Overflow::Scroll))
+            || matches!(style.table().overflow.x, Some(gpui::Overflow::Scroll))
+            || self.selection_adapter.has_selected_range(cx);
+        if needs_every_block {
+            return None;
+        }
+        let context = LayoutContext::new(style, self.code_block_actions.is_some(), window, cx)?;
+        self.block_heights.borrow_mut().prepare(context);
+        Some(self.block_heights.clone())
+    }
+}
+
 impl Render for TextViewState {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let typography = (window.text_style(), window.rem_size());
@@ -1473,12 +1519,20 @@ impl Render for TextViewState {
             body_font_size,
         };
 
+        let block_heights = self.prepare_block_heights(window, cx);
         let content = v_flex()
             .w_full()
             // Clamped content must keep its natural height: stretching it to
             // the capped box would hide the overflow the clamp has to measure.
             .when(self.max_lines.is_none(), |this| this.h_full())
             .map(|this| match &self.parsed_error {
+                None if block_heights.is_some() => {
+                    this.children(block_heights.map(|heights| {
+                        self.parsed_content
+                            .document
+                            .render_root_in_view(heights, &node_cx, window, cx)
+                    }))
+                }
                 None => this.child(self.parsed_content.document.render_root(
                     if self.scrollable {
                         Some(self.list_state.clone())

@@ -75,13 +75,14 @@ pub fn selectable_markdown_view(
     with_markdown_actions(TextView::markdown(id, markdown), open_link, copied)
 }
 
-/// [`selectable_markdown_view`] of a state its owner keeps (and sets the text of) itself.
+/// [`selectable_markdown_view`] of a state its owner keeps (and sets the text of) itself: the long
+/// and the streamed bodies of a chat, of which only the blocks in view are laid out.
 pub fn selectable_markdown_state_view(
     state: &Entity<TextViewState>,
     open_link: impl Fn(&str, &mut Window, &mut App) + Send + Sync + 'static,
     copied: impl Fn(&mut App) + Clone + Send + Sync + 'static,
 ) -> TextView {
-    with_markdown_actions(TextView::new(state), open_link, copied)
+    with_markdown_actions(TextView::new(state), open_link, copied).skip_offscreen_blocks(true)
 }
 
 fn with_markdown_actions(

@@ -2,7 +2,7 @@
 //! The path of keys from the root of the element tree that matches an element to the layout node it had last frame.
 
 use crate::{
-    AnyElement, App, AvailableSpace, ElementId, Pixels, SharedString, Size, Window,
+    AnyElement, App, AvailableSpace, ElementId, LayoutId, Pixels, SharedString, Size, Style, Window,
     fast::stats::FramePhaseTimes,
 };
 use gpui_util::collections::FxHasher;
@@ -27,6 +27,8 @@ pub(crate) struct WindowLayout {
     prepaint_scope: u64,
     /// How long each phase of the frame took. See [`FramePhaseTimes`].
     pub(crate) phase_times: FramePhaseTimes,
+    /// CresoEdit patch: see [`Window::list_row_width`].
+    list_row_width: Option<Pixels>,
 }
 
 impl Default for WindowLayout {
@@ -36,6 +38,7 @@ impl Default for WindowLayout {
             root_index: 0,
             prepaint_scope: LAYOUT_ROOT_SEED,
             phase_times: FramePhaseTimes::default(),
+            list_row_width: None,
         }
     }
 }
@@ -285,6 +288,12 @@ pub(crate) fn layout_as_list_item(
     cx: &mut App,
 ) -> Size<Pixels> {
     let start = crate::fast::layers::lists::row_layout_start(window);
+    // CresoEdit patch: rows ask for their width while they are built.
+    let row_width = match available_space.width {
+        AvailableSpace::Definite(width) => Some(width),
+        AvailableSpace::MinContent | AvailableSpace::MaxContent => None,
+    };
+    let outer_row_width = mem::replace(&mut window.fast_layout.list_row_width, row_width);
     let size = crate::fast::layout::laying_out_list_row(window, |window| {
         if element.0.fast_element_id().is_some() {
             return element.layout_as_root(available_space, window, cx);
@@ -293,6 +302,49 @@ pub(crate) fn layout_as_list_item(
             element.layout_as_root(available_space, window, cx)
         })
     });
+    window.fast_layout.list_row_width = outer_row_width;
     crate::fast::layers::lists::note_row_layout(window, index, start);
     size
+}
+
+// CresoEdit patch: what a list row needs to leave out the parts of itself that are out of view.
+impl Window {
+    /// The width of the `list` row being laid out, or `None` outside of one and for a row laid out
+    /// without a definite width.
+    ///
+    /// Reading it records nothing: an element that depends on it requests its layout with
+    /// [`Self::request_unretained_layout`], so the view around it is built again with its row.
+    pub fn list_row_width(&self) -> Option<Pixels> {
+        self.fast_layout.list_row_width
+    }
+
+    /// Like [`Self::request_layout`] without children, for a node that is gone at the end of the
+    /// frame. A view holding one is never laid out again from its last frame's nodes.
+    pub fn request_unretained_layout(&mut self, style: Style, cx: &mut App) -> LayoutId {
+        self.invalidator.debug_assert_prepaint();
+        let rem_size = self.rem_size();
+        let scale_factor = self.scale_factor();
+        cx.layout_id_buffer.clear();
+        self.layout_engine.as_mut().unwrap().request_layout(
+            None,
+            &style,
+            rem_size,
+            scale_factor,
+            &[],
+        )
+    }
+
+    /// Lays out `element` as a root during prepaint. Its nodes are kept between frames by `index`
+    /// among the roots its parent lays out this way, whichever of them it lays out.
+    pub fn layout_as_keyed_root(
+        &mut self,
+        element: &mut AnyElement,
+        index: usize,
+        available_space: Size<AvailableSpace>,
+        cx: &mut App,
+    ) -> Size<Pixels> {
+        self.with_list_item_layout_key(index, |window| {
+            element.layout_as_root(available_space, window, cx)
+        })
+    }
 }
