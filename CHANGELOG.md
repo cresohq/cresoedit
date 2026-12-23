@@ -8,6 +8,10 @@ announcement start with these bullets.
 
 ## Unreleased
 
+### Changes
+
+- The button that stops a dictation and transcribes it is a red square instead of a check mark, which looked as if it would send the message.
+
 ### Fixes
 
 - On macOS, the level bars no longer freeze for seconds and then jump while you dictate. The cause also held back other work while anything on screen was animated, such as agent output; it now arrives without that delay.

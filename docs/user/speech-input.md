@@ -1,10 +1,10 @@
 # Speech input
 
-Dictate a prompt into an agent chat instead of typing it. Click the microphone in the chat's message box, speak, and click the check mark to stop; the text lands in the message box for you to edit and send. A Whisper model on your computer does the transcription, so dictation works offline, on every platform.
+Dictate a prompt into an agent chat instead of typing it. Click the microphone in the chat's message box, speak, and click the red square to stop; the text lands in the message box for you to edit and send. A Whisper model on your computer does the transcription, so dictation works offline, on every platform.
 
-While you dictate, the bottom row of the message box turns into a recording bar: the bars show how loud you are (scaled to your microphone, so your loudest words reach the top even with a quiet headset), the clock shows how long you have been recording, and on the right **✕** discards the dictation, the check mark stops and transcribes, and the send button stops, transcribes, and sends. The model menus are back when the text is there; the approval menu above the message stays.
+While you dictate, the bottom row of the message box turns into a recording bar: the bars show how loud you are (scaled to your microphone, so your loudest words reach the top even with a quiet headset), the clock shows how long you have been recording, and on the right **✕** discards the dictation, the red square stops and transcribes without sending, and the send button stops, transcribes, and sends. The model menus are back when the text is there; the approval menu above the message stays.
 
-The bar says **Starting microphone…** until the microphone delivers sound; start speaking once the bars move. After you click the check mark, it keeps listening for a moment so your last word is not cut off.
+The bar says **Starting microphone…** until the microphone delivers sound; start speaking once the bars move. After you click the red square, it keeps listening for a moment so your last word is not cut off.
 
 ## Whisper models
 

@@ -35,7 +35,7 @@ impl AgentPanelView {
             .flex()
             .items_center()
             .gap_1()
-            .child(self.render_dictation_toggle(LucideIcon::Mic, label))
+            .child(self.render_dictation_toggle(Icon::new(LucideIcon::Mic), label))
             .child(self.render_dictation_model_menu(model))
     }
 
@@ -84,17 +84,21 @@ impl AgentPanelView {
                 .on_click(move |_, _, cx| speech.update(cx, SpeechState::cancel)),
         )
         .child(
-            self.render_dictation_toggle(LucideIcon::Check, label)
-                .loading(status == SpeechStatus::Stopping),
+            // Red, because the square that stops the agent's turn can be in the same row.
+            self.render_dictation_toggle(
+                Icon::new(LucideIcon::Square).text_color(cx.theme().danger),
+                label,
+            )
+            .loading(status == SpeechStatus::Stopping),
         )
     }
 
-    fn render_dictation_toggle(&self, icon: LucideIcon, label: &'static str) -> Button {
+    fn render_dictation_toggle(&self, icon: Icon, label: &'static str) -> Button {
         let workspace = self.workspace.clone();
         Button::new("agent-dictation-record")
             .xsmall()
             .ghost()
-            .icon(Icon::new(icon).xsmall())
+            .icon(icon.xsmall())
             .tooltip(label)
             .accessibility_label(label)
             .on_click(move |_, window, cx| {
