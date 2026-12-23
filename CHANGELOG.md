@@ -8,6 +8,10 @@ announcement start with these bullets.
 
 ## Unreleased
 
+### Changes
+
+- The message box in agent chats always shows the 5-hour limit when the account has one. Before, the weekly limit took its place once it was fuller and at least 70% used. Click it to see all limits, as before.
+
 ## 4.2.0
 
 ### Highlights

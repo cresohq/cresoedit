@@ -36,12 +36,18 @@ fn first_limit_is_shown_without_a_five_hour_limit() {
 }
 
 #[test]
-fn a_fuller_limit_takes_over_from_seventy_percent() {
-    let with_week = |five_hours, week| [window("5h Window", five_hours), window("7d Limit", week)];
-    assert_eq!(headline(&with_week(10.0, 69.9)), Some("5h"));
-    assert_eq!(headline(&with_week(10.0, 70.0)), Some("7d"));
-    assert_eq!(headline(&with_week(95.0, 80.0)), Some("5h"));
-    assert_eq!(headline(&with_week(80.0, 80.0)), Some("5h"));
+fn five_hour_limit_stays_when_another_limit_is_fuller() {
+    let windows = [window("7d Limit", 100.0), window("5h Window", 0.0)];
+    assert_eq!(headline(&windows), Some("5h"));
+}
+
+#[test]
+fn without_a_five_hour_limit_a_fuller_one_takes_over_from_seventy_percent() {
+    let limits = |month, week| [window("Monthly Limit", month), window("7d Limit", week)];
+    assert_eq!(headline(&limits(10.0, 69.9)), Some("Monthly"));
+    assert_eq!(headline(&limits(10.0, 70.0)), Some("7d"));
+    assert_eq!(headline(&limits(95.0, 80.0)), Some("Monthly"));
+    assert_eq!(headline(&limits(80.0, 80.0)), Some("Monthly"));
 }
 
 #[test]

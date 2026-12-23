@@ -15,7 +15,7 @@ use gpui_kit::{
 use crate::actions::DismissModal;
 use crate::agent_panel::{AgentPanelView, AgentSessionRef};
 
-/// Limits are yellow from here, and may take the place of the 5-hour limit.
+/// Limits are yellow from here. Without a 5-hour limit, one may also take the first one's place.
 const WARNING_PERCENT: f32 = 70.0;
 const CRITICAL_PERCENT: f32 = 90.0;
 /// The context window joins the limit in the composer from here.
@@ -48,19 +48,19 @@ impl UsageLevel {
     }
 }
 
-/// The limit shown in the composer: the 5-hour one (or the provider's first), unless another
-/// limit is fuller and close to running out.
+/// The limit shown in the composer: always the 5-hour one when the provider has it. Otherwise the
+/// provider's first, unless another limit is fuller and close to running out.
 fn headline_window(windows: &[UsageWindow]) -> Option<&UsageWindow> {
-    let usual = windows
-        .iter()
-        .find(|window| window.short_label() == "5h")
-        .or_else(|| windows.first())?;
+    if let Some(five_hours) = windows.iter().find(|window| window.short_label() == "5h") {
+        return Some(five_hours);
+    }
+    let first = windows.first()?;
     let fullest = windows
         .iter()
         .max_by(|a, b| a.used_percent.total_cmp(&b.used_percent))?;
     let takes_over =
-        fullest.used_percent >= WARNING_PERCENT && fullest.used_percent > usual.used_percent;
-    Some(if takes_over { fullest } else { usual })
+        fullest.used_percent >= WARNING_PERCENT && fullest.used_percent > first.used_percent;
+    Some(if takes_over { fullest } else { first })
 }
 
 /// Text of the composer's usage button, with a colored dot when it names a percentage.
