@@ -11,7 +11,7 @@ use creso_agents::creso_mcp::delegation::DelegationNote;
 use creso_agents::{
     AgentRunState, ApprovalMode, ChatMessageRole, ChatProfile, ContextAttachment,
     HandoffFileChange, LocalSessionId, PlanDecision, ProviderId, SessionLaunchSpec,
-    clamp_chat_title, format_history_handoff,
+    clamp_chat_title, custom_server_model_needs_restart, format_history_handoff,
 };
 use gpui_kit::{App, BorrowAppContext};
 use tracing::info;
@@ -593,10 +593,10 @@ impl AgentRegistry {
             }
             res
         });
-        // Codex learns a custom server's context size only when it starts: the next message
-        // starts it again for the picked model.
+        // Some agents learn the model's context size and what their background tasks run on only
+        // when they start: the next message starts them again for the picked model.
         if is_model
-            && provider == Some(ProviderId::Codex)
+            && provider.is_some_and(custom_server_model_needs_restart)
             && Self::custom_server_profile(profile_id.as_deref(), cx).is_some()
         {
             Self::park_session_if_auto_parkable(local_id, cx);

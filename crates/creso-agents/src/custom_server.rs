@@ -1,5 +1,5 @@
 //! The user's own OpenAI-compatible servers (LM Studio, llama.cpp's `llama-server`, Unsloth,
-//! vLLM, …) for Codex, `OpenCode`, GitHub Copilot, and Qwen Code chats.
+//! vLLM, …) for Codex, Claude Code, `OpenCode`, GitHub Copilot, and Qwen Code chats.
 //!
 //! Every server set up in Settings → Providers adds an account profile to each of these
 //! providers (see [`crate::AgentProfilesConfig::ensure_defaults`]). A chat on such a profile
@@ -30,10 +30,11 @@ pub const LLAMA_CPP_BASE_URL: &str = "http://127.0.0.1:8080/v1";
 /// Providers that can run on a custom server.
 ///
 /// The others offer no way to point them at one
-/// without changing their own configuration files (Grok, Pi), have no custom servers (Cursor,
-/// Antigravity), or need an Anthropic-compatible API (Claude Code).
-pub const CUSTOM_SERVER_PROVIDERS: [ProviderId; 4] = [
+/// without changing their own configuration files (Grok, Pi) or have no custom servers (Cursor,
+/// Antigravity).
+pub const CUSTOM_SERVER_PROVIDERS: [ProviderId; 5] = [
     ProviderId::Codex,
+    ProviderId::Claude,
     ProviderId::OpenCode,
     ProviderId::Copilot,
     ProviderId::Qwen,
@@ -43,14 +44,21 @@ pub const CUSTOM_SERVER_PROVIDERS: [ProviderId; 4] = [
 pub const fn supports_custom_server(provider: ProviderId) -> bool {
     matches!(
         provider,
-        ProviderId::Codex | ProviderId::OpenCode | ProviderId::Copilot | ProviderId::Qwen
+        ProviderId::Codex
+            | ProviderId::Claude
+            | ProviderId::OpenCode
+            | ProviderId::Copilot
+            | ProviderId::Qwen
     )
 }
 
-/// Whether `provider` only talks to the Responses API (`/v1/responses`). The other providers
-/// use chat completions, which every OpenAI-compatible server has.
-const fn needs_responses_api(provider: ProviderId) -> bool {
-    matches!(provider, ProviderId::Codex)
+/// Whether a chat of `provider` on a custom server has to start its agent again after a model
+/// change.
+///
+/// Codex learns the model's context size only at its start, Claude Code also the model of its
+/// background tasks and subagents.
+pub const fn custom_server_model_needs_restart(provider: ProviderId) -> bool {
+    matches!(provider, ProviderId::Codex | ProviderId::Claude)
 }
 
 /// Profile ID of `provider`'s profile for the server `server_id`. The `:` never appears in the
@@ -82,17 +90,26 @@ pub struct CustomServer {
     /// Whether the server offers the Responses API, once a check found out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub responses_api: Option<bool>,
+    /// Whether the server offers the Anthropic Messages API, once a check found out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub messages_api: Option<bool>,
     /// Model last picked in a chat on this server; new chats start on it while it exists.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_model: Option<String>,
 }
 
 impl CustomServer {
-    /// Whether chats of `provider` can run on this server. A server without the Responses API
-    /// offers no Codex account; one that was never checked gets the benefit of the doubt.
+    /// Whether chats of `provider` can run on this server. Codex only talks to the Responses
+    /// API and Claude Code to the Anthropic Messages API; the others use chat completions, which
+    /// every OpenAI-compatible server has. An API nobody checked for yet gets the benefit of the
+    /// doubt.
     pub fn supports(&self, provider: ProviderId) -> bool {
-        supports_custom_server(provider)
-            && !(needs_responses_api(provider) && self.responses_api == Some(false))
+        let needed_api = match provider {
+            ProviderId::Codex => self.responses_api,
+            ProviderId::Claude => self.messages_api,
+            _ => None,
+        };
+        supports_custom_server(provider) && needed_api != Some(false)
     }
 
     /// What the account profiles of this server need to know.

@@ -1,7 +1,9 @@
 use std::error::Error;
 
 use crate::custom_server::{CUSTOM_SERVER_PROVIDERS, custom_server_profile_id};
-use crate::{AccountProfile, AgentError, AgentProfilesConfig, ChatProfile, ProviderId};
+use crate::{
+    AccountProfile, AgentError, AgentProfilesConfig, ChatProfile, ProviderId, ServerCheck,
+};
 
 const URL: &str = "http://127.0.0.1:1234";
 
@@ -81,14 +83,75 @@ fn names_are_unique_and_ids_stay_when_a_server_is_renamed() -> Result<(), AgentE
     Ok(())
 }
 
+fn check(responses_api: Option<bool>, messages_api: Option<bool>) -> ServerCheck {
+    ServerCheck {
+        models: Vec::new(),
+        responses_api,
+        messages_api,
+    }
+}
+
+#[test]
+fn a_server_without_the_messages_api_has_no_claude_account() -> Result<(), AgentError> {
+    let mut config = AgentProfilesConfig::default();
+    let id = config.save_custom_server(None, "Box", URL)?;
+    let base_url = "http://127.0.0.1:1234/v1";
+    assert!(config.profile_by_id("claude:server-box").is_some());
+    assert!(config.set_custom_server_apis(&id, base_url, &check(Some(true), Some(false))));
+    assert!(config.profile_by_id("claude:server-box").is_none());
+    assert!(config.profile_by_id("codex:server-box").is_some());
+
+    // A check that could not tell keeps what an earlier one found.
+    assert!(!config.set_custom_server_apis(&id, base_url, &check(None, None)));
+    assert!(config.profile_by_id("claude:server-box").is_none());
+
+    // The server was updated and has it now.
+    assert!(config.set_custom_server_apis(&id, base_url, &check(None, Some(true))));
+    assert!(config.profile_by_id("claude:server-box").is_some());
+    Ok(())
+}
+
+#[test]
+fn servers_saved_before_claude_could_use_them_get_an_account() -> Result<(), Box<dyn Error>> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("agents.json");
+    AgentProfilesConfig::default().save_to(&path)?;
+    let mut saved: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path)?)?;
+    let root = saved.as_object_mut().ok_or("expected an object")?;
+    root.insert(
+        String::from("custom_servers"),
+        serde_json::json!([{
+            "id": "box",
+            "name": "Box",
+            "base_url": "http://127.0.0.1:1234/v1",
+            "responses_api": false,
+            "last_model": "qwen3-4b",
+        }]),
+    );
+    std::fs::write(&path, saved.to_string())?;
+
+    let config = AgentProfilesConfig::load_from(&path);
+    let server = config.custom_server("box").ok_or("expected the server")?;
+    assert_eq!(server.messages_api, None);
+    assert_eq!(server.responses_api, Some(false));
+    assert!(config.profile_by_id("codex:server-box").is_none());
+    let claude = config.profile_by_id("claude:server-box");
+    assert_eq!(
+        claude.and_then(|p| p.custom_server.as_ref()?.model.as_deref()),
+        Some("qwen3-4b")
+    );
+    Ok(())
+}
+
 #[test]
 fn a_server_without_the_responses_api_has_no_codex_account() -> Result<(), AgentError> {
     let mut config = AgentProfilesConfig::default();
     let id = config.save_custom_server(None, "Box", URL)?;
     let base_url = "http://127.0.0.1:1234/v1";
-    assert!(!config.set_custom_server_responses(&id, "http://old/v1", false));
-    assert!(config.set_custom_server_responses(&id, base_url, false));
-    assert!(!config.set_custom_server_responses(&id, base_url, false));
+    let found = check(Some(false), None);
+    assert!(!config.set_custom_server_apis(&id, "http://old/v1", &found));
+    assert!(config.set_custom_server_apis(&id, base_url, &found));
+    assert!(!config.set_custom_server_apis(&id, base_url, &found));
     assert!(config.profile_by_id("codex:server-box").is_none());
     assert!(config.profile_by_id("qwen:server-box").is_some());
 

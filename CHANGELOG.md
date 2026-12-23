@@ -14,6 +14,7 @@ announcement start with these bullets.
 ### Features
 
 - Releases include a pacman package (`.pkg.tar.zst`) for Arch-based systems on x86_64 and aarch64. Install it with `sudo pacman -U`. For updates, CresoEdit downloads the new package and gives you the command that installs it. Thanks @docfallingapart for reporting (#657).
+- Claude Code chats run on your own model server too, when it has an Anthropic-compatible API (`/v1/messages`), such as LM Studio 0.4.1 or newer, llama.cpp, and vLLM. Servers you already set up under **Settings → Providers → Custom servers** appear as Claude Code accounts without adding them again; the page shows when a server lacks the API. Your Anthropic sign-in and API key are never sent to the server.
 
 ### Changes
 

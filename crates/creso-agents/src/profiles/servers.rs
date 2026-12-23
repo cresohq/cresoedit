@@ -13,7 +13,7 @@ use crate::ollama::launch::model_from_option_value;
 use crate::ollama::{ollama_profile_id, supports_ollama};
 use crate::{
     AccountProfile, AgentError, ChatMessageRole, CustomServer, OLLAMA_PROFILE_LABEL, ProviderId,
-    StoredChat,
+    ServerCheck, StoredChat,
 };
 
 /// Longest server name; it shows in account menus.
@@ -85,6 +85,7 @@ impl AgentProfilesConfig {
             if server.base_url != base_url {
                 server.base_url = base_url;
                 server.responses_api = None;
+                server.messages_api = None;
             }
             server.name = name;
             server.id.clone()
@@ -96,6 +97,7 @@ impl AgentProfilesConfig {
                 base_url,
                 has_api_key: false,
                 responses_api: None,
+                messages_api: None,
                 last_model: None,
             });
             id
@@ -158,18 +160,25 @@ impl AgentProfilesConfig {
         })
     }
 
-    /// Records whether the custom server `id` offers the Responses API, as a check of
-    /// `base_url` found. Returns whether that changed.
-    pub fn set_custom_server_responses(
+    /// Records which APIs the custom server `id` offers, as `check` of `base_url` found. What
+    /// the check could not tell stays as it was. Returns whether anything changed.
+    pub fn set_custom_server_apis(
         &mut self,
         id: &str,
         base_url: &str,
-        responses_api: bool,
+        check: &ServerCheck,
     ) -> bool {
-        let responses_api = Some(responses_api);
         self.update_custom_server(id, |server| {
-            server.base_url == base_url
-                && std::mem::replace(&mut server.responses_api, responses_api) != responses_api
+            if server.base_url != base_url {
+                return false;
+            }
+            let found = (
+                check.responses_api.or(server.responses_api),
+                check.messages_api.or(server.messages_api),
+            );
+            let before = (server.responses_api, server.messages_api);
+            (server.responses_api, server.messages_api) = found;
+            found != before
         })
     }
 
