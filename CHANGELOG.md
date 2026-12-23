@@ -8,11 +8,20 @@ announcement start with these bullets.
 
 ## Unreleased
 
-### New
+## 4.3.0
 
-- Sound files (`.mp3`, `.wav`, `.flac`, `.ogg`, `.oga`, `.opus`, `.m4a`, `.aac`, `.aif`, `.aiff`, `.wma`) now open in their own tab and play there, with the same controls and keys as videos. Before, they could not be opened. The sound keeps playing while you work in another tab; pause it or close its tab to stop it. Like videos, this needs FFmpeg.
+### Highlights
+
+- **Claude Code on your own models:** Claude Code chats run on custom servers such as LM Studio and llama.cpp, without sending your Anthropic sign-in or key there.
+- **Sound files play in a tab**, with the same controls and keys as videos.
+- **A pacman package** for Arch-based Linux systems on x86_64 and aarch64.
+- **Better image previews:** they zoom at the pointer, and you drag to move an enlarged image.
+- **Remote Companion** takes photos from the **+** button and shows when an agent only works in the background.
+- Thanks to @docfallingapart for reporting!
+
 ### Features
 
+- Sound files (`.mp3`, `.wav`, `.flac`, `.ogg`, `.oga`, `.opus`, `.m4a`, `.aac`, `.aif`, `.aiff`, `.wma`) now open in their own tab and play there, with the same controls and keys as videos. Before, they could not be opened. The sound keeps playing while you work in another tab; pause it or close its tab to stop it. Like videos, this needs FFmpeg.
 - Releases include a pacman package (`.pkg.tar.zst`) for Arch-based systems on x86_64 and aarch64. Install it with `sudo pacman -U`. For updates, CresoEdit downloads the new package and gives you the command that installs it. Thanks @docfallingapart for reporting (#657).
 - Claude Code chats run on your own model server too, when it has an Anthropic-compatible API (`/v1/messages`), such as LM Studio 0.4.1 or newer, llama.cpp, and vLLM. Servers you already set up under **Settings → Providers → Custom servers** appear as Claude Code accounts without adding them again; the page shows when a server lacks the API. Your Anthropic sign-in and API key are never sent to the server.
 
