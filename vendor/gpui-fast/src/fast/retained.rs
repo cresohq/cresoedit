@@ -307,6 +307,9 @@ pub(crate) struct RetainedState {
     /// When [`crate::TextSystem::add_fonts`] bumps it, retained subtrees and
     /// scroll layers cannot be reused from earlier frames.
     pub(crate) font_generation: Option<usize>,
+    /// CresoEdit patch: per-focus-id version counters so moving focus only
+    /// rebuilds retained subtrees whose own focus state changed.
+    focus_versions: RefCell<FxHashMap<crate::FocusId, crate::fast::dependencies::StateVersion>>,
 }
 
 impl RetainedState {
@@ -329,6 +332,64 @@ impl RetainedState {
             render_writes: FxHashMap::default(),
             installed_input_focus: None,
             font_generation: None,
+            focus_versions: RefCell::new(FxHashMap::default()),
+        }
+    }
+
+    /// CresoEdit patch: returns the version counter for `id`.
+    pub(crate) fn focus_version(
+        &self,
+        id: crate::FocusId,
+    ) -> crate::fast::dependencies::StateVersion {
+        self.focus_versions
+            .borrow_mut()
+            .entry(id)
+            .or_default()
+            .clone()
+    }
+
+    /// CresoEdit patch: bumps the version of every focus id whose `is_focused`
+    /// or `contains_focused` result may have changed when focus moved from `old`
+    /// (`old_path`) to `new` (`new_path`).
+    pub(crate) fn note_focus_changed(
+        &self,
+        old: Option<crate::FocusId>,
+        new: Option<crate::FocusId>,
+        old_path: &[crate::FocusId],
+        new_path: &[crate::FocusId],
+    ) {
+        let mut versions = self.focus_versions.borrow_mut();
+        if let Some(id) = old
+            && let Some(version) = versions.get(&id)
+        {
+            version.bump();
+        }
+        if let Some(id) = new
+            && new != old
+            && let Some(version) = versions.get(&id)
+        {
+            version.bump();
+        }
+        for &id in old_path {
+            if Some(id) != old
+                && Some(id) != new
+                && !new_path.contains(&id)
+                && let Some(version) = versions.get(&id)
+            {
+                version.bump();
+            }
+        }
+        for &id in new_path {
+            if Some(id) != old
+                && Some(id) != new
+                && !old_path.contains(&id)
+                && let Some(version) = versions.get(&id)
+            {
+                version.bump();
+            }
+        }
+        if versions.len() > 256 {
+            versions.retain(|_, version| !version.is_unshared());
         }
     }
 

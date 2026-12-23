@@ -260,7 +260,7 @@ impl InputModeKind for EditorMode {
         window: &mut Window,
         cx: &mut gpui::Context<InputBaseState<Self>>,
     ) {
-        state.handle_hover_definition(offset, window, cx);
+        state.handle_hover_definition(offset, false, window, cx);
     }
 
     fn on_mouse_move(
@@ -449,6 +449,18 @@ impl crate::input::InputExtras for super::EditorExtras {
 
     fn spacer_provider(&self) -> Option<std::rc::Rc<dyn super::SpacerProvider>> {
         self.spacer_provider.clone()
+    }
+
+    // CresoEdit patch: application styles for the visible lines.
+    fn visible_style_provider(
+        &self,
+    ) -> Option<std::rc::Rc<dyn crate::input::VisibleStyleProvider>> {
+        self.visible_style_provider.clone()
+    }
+
+    // CresoEdit patch: inline hints.
+    fn inline_hint_provider(&self) -> Option<std::rc::Rc<dyn crate::input::InlineHintProvider>> {
+        self.inline_hint_provider.clone()
     }
 
     fn semantic_token_styles(

@@ -15,7 +15,7 @@ use std::{
 
 use gpui::{Pixels, px};
 
-use super::monospace::{MonospaceWidths, TABLE_CHARS, is_printable_ascii};
+use super::monospace::{MonospaceWidths, is_printable_ascii};
 use crate::input::tab_stops::next_tab_stop;
 
 #[cfg(test)]
@@ -29,6 +29,16 @@ const MAX_CHECKED_LINES: usize = 1 << 20;
 
 /// How far a character's eight-fold run may differ from eight times its single advance, in pixels.
 const ADVANCE_TOLERANCE: f64 = 0.01;
+
+/// CresoEdit patch: the monospace table entry the advance of one printable ASCII character is read
+/// from, divided by this count.
+///
+/// Long enough that the `f32` rounding of the position divides away (about 1e-6px per character),
+/// and short enough to stay clear of the drift cosmic-text (Linux) shows inside one very long
+/// word: from about 2048 characters its positions run ahead, so the advance read from the last
+/// entry (4096) was 6e-5 too wide. Every summed line then missed the line check and was shaped
+/// prefix by prefix at every new wrap width.
+const ASCII_ADVANCE_CHARS: usize = 256;
 
 /// Copies of a new character shaped in a row to measure it.
 const RUN_CHARS: usize = 8;
@@ -104,8 +114,8 @@ impl CharWidths {
             return None;
         }
         if self.ascii.is_none() {
-            let table = monospace.width(TABLE_CHARS)?;
-            self.ascii = Some(f64::from(f32::from(table)) / TABLE_CHARS as f64);
+            let table = monospace.width(ASCII_ADVANCE_CHARS)?;
+            self.ascii = Some(f64::from(f32::from(table)) / ASCII_ADVANCE_CHARS as f64);
         }
         let ascii_and_tabs = self.fill_prefix(line, shaped, glyph_starts)?;
         let passed = if ascii_and_tabs {

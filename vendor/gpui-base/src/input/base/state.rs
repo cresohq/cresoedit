@@ -618,6 +618,9 @@ pub struct InputBaseState<M: InputModeKind> {
     /// What paints in place of Base's editor scrollbar, when a consumer
     /// supplies its own.
     pub(super) scrollbar_renderer: Option<crate::input::EditorScrollbarRenderer>,
+    /// CresoEdit patch: sticky scroll, and where its lines were last painted.
+    pub(super) sticky_scroll: Option<super::sticky_scroll::StickyScroll>,
+    pub(super) sticky_hits: Vec<super::sticky_scroll::StickyHit>,
 
     /// The mask pattern for formatting the input text
     pub(crate) mask_pattern: MaskPattern,
@@ -827,6 +830,17 @@ impl InputPresentation {
 
 impl<M: InputModeKind> EventEmitter<InputEvent> for InputBaseState<M> {}
 impl<M: InputModeKind> EventEmitter<InputEditsEvent> for InputBaseState<M> {}
+
+/// CresoEdit patch: whether a right-click landed on the gutter rather than the text.
+fn is_gutter_hit(hit: Option<InputHit>) -> bool {
+    matches!(
+        hit,
+        Some(InputHit {
+            area: InputHitArea::Gutter { .. },
+            ..
+        })
+    )
+}
 
 impl<M: InputModeKind> InputBaseState<M> {
     #[doc(hidden)]
@@ -1179,6 +1193,8 @@ impl<M: InputModeKind> InputBaseState<M> {
             accessibility: None,
             a11y_text_cache: None,
             scrollbar_renderer: None,
+            sticky_scroll: None,
+            sticky_hits: Vec::new(),
             diagnostic_popover: None,
             spelling: None,
             context_menu_handler: None,
@@ -1300,6 +1316,23 @@ impl<M: InputModeKind> InputBaseState<M> {
     /// Install a default adapter without replacing an application-provided one.
     pub fn ensure_highlighter_factory(&mut self, factory: InputHighlighterFactory) {
         self.mode.ensure_highlighter_factory(factory);
+    }
+
+    /// CresoEdit patch: syntax style runs for `range`, resolved with the editor's style
+    /// resolver, for overviews drawn outside the editor (the minimap).
+    ///
+    /// `None` until the code-editor highlighter exists (it is created on first layout) or while
+    /// it is borrowed by painting. Without syntax support the runs carry default styles.
+    pub fn syntax_styles(
+        &self,
+        range: &Range<usize>,
+    ) -> Option<Vec<(Range<usize>, gpui::HighlightStyle)>> {
+        let LayoutMode::CodeEditor { highlighter, .. } = &self.mode else {
+            return None;
+        };
+        let highlighter = highlighter.try_borrow().ok()?;
+        let highlighter = highlighter.as_ref()?;
+        Some(highlighter.styles(range, self.editor_style.highlight_styles.as_ref()))
     }
 
     pub fn set_editor_style(&mut self, style: InputEditorStyle) {
@@ -1824,6 +1857,25 @@ impl<M: InputModeKind> InputBaseState<M> {
         }
         // Note: We can't call display_map.set_text here because it needs cx.
         // The text will be set during prepare_if_need in element.rs
+        self._pending_update = true;
+        self
+    }
+
+    /// CresoEdit patch: set the default value from an existing [`Rope`] in O(1).
+    ///
+    /// The editor shares the rope's chunks with the caller (for example the document model of an
+    /// open file), so opening a large file keeps one copy of its text in memory. Inputs that
+    /// normalize their text (single-line fields, number masks) fall back to [`Self::default_value`].
+    pub fn default_rope(mut self, rope: Rope) -> Self {
+        let normalizes = self.is_single_line()
+            || matches!(self.mask_pattern, MaskPattern::Number { .. });
+        if normalizes {
+            return self.default_value(rope.to_string());
+        }
+        self.text = rope;
+        if let Some(diagnostics) = self.mode.diagnostics_mut() {
+            diagnostics.reset(&self.text)
+        }
         self._pending_update = true;
         self
     }
@@ -2364,6 +2416,18 @@ impl<M: InputModeKind> InputBaseState<M> {
         {
             return None;
         }
+        self.auto_close_pair_at(range.start, text)
+    }
+
+    /// CresoEdit patch: the language rules of [`Self::auto_close_target`] for a
+    /// collapsed cursor at `offset`, also used for the empty cursors of a
+    /// selection wrap.
+    pub(super) fn auto_close_pair_at(
+        &self,
+        offset: usize,
+        text: &str,
+    ) -> Option<(usize, SharedString)> {
+        let range = offset..offset;
         let rules = self.mode.language_config()?;
         if self
             .text
@@ -2834,11 +2898,14 @@ impl<M: InputModeKind> InputBaseState<M> {
 
         self.context_menu_offset = Some(offset);
         self.context_menu_hit = hit;
-        if !self.active_selection().contains(offset) {
+        // CresoEdit patch: a right-click on the gutter keeps the selection and
+        // asks for no definition hover at the start of the row.
+        let on_gutter = is_gutter_hit(hit);
+        if !on_gutter && !self.active_selection().contains(offset) {
             self.move_to(offset, None, cx);
         }
 
-        if self.is_code_editor() {
+        if self.is_code_editor() && !on_gutter {
             M::on_hover_definition(self, offset, window, cx);
         }
 
@@ -3106,7 +3173,8 @@ impl<M: InputModeKind> InputBaseState<M> {
         if event.button == MouseButton::Right {
             if self.enable_context_menu {
                 let hit = self.hit_test(event.position);
-                if !self.active_selection().contains(offset) {
+                // CresoEdit patch: a right-click on the gutter keeps the selection.
+                if !is_gutter_hit(hit) && !self.active_selection().contains(offset) {
                     self.move_to(offset, None, cx);
                 }
                 self.pending_context_menu = Some((event.position, offset, hit));
@@ -3658,6 +3726,11 @@ impl<M: InputModeKind> InputBaseState<M> {
             f64::from(f32::from(bounds.size.height)),
             f64::from(f32::from(edge_height)),
         );
+        // CresoEdit patch: keep the target clear of the sticky scroll lines.
+        let pinned_height = line_height_f64 * self.sticky_hits.len() as f64;
+        if target_y_f64 + row_offset_y_f64 < pinned_height {
+            target_y_f64 = pinned_height - row_offset_y_f64;
+        }
 
         // Avoid necessary scroll, when it was already in the correct position.
         if direction == Some(MoveDirection::Up) {
@@ -5276,6 +5349,31 @@ impl<M: InputModeKind> InputBaseState<M> {
         self.silent_replace_text = false;
     }
 
+    /// CresoEdit patch: applies `edits` (`(byte range in the current text,
+    /// replacement)`, disjoint) as one undo step, for a host view that edits
+    /// the text while the editor itself is not on screen (the CSV table).
+    pub fn apply_edits(
+        &mut self,
+        edits: &[(Range<usize>, String)],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // Never merged with typing before or after it.
+        self.undo_manager.set_pending_intent(EditIntent::Atomic);
+        self.replace_text_in_ranges(edits, window, cx);
+    }
+
+    /// CresoEdit patch: undoes the last change without the `Undo` action
+    /// reaching the editor (its host view has the focus).
+    pub fn undo_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.replay_history(true, window, cx);
+    }
+
+    /// CresoEdit patch: redoes the last undone change, like [`Self::undo_edit`].
+    pub fn redo_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.replay_history(false, window, cx);
+    }
+
     /// Apply a batch of edits as one atomic history transaction.
     ///
     /// `edits` are `(byte range in the current pre-edit document, replacement)`
@@ -5809,6 +5907,11 @@ impl<M: InputModeKind> EntityInputHandler for InputBaseState<M> {
         }
 
         if self.is_multi_line() {
+            // CresoEdit patch: typing an opener with a selection wraps it.
+            if let Some(closer) = self.surround_closer(range_utf16.is_some(), &range, new_text) {
+                self.surround_selections(new_text, &closer, window, cx);
+                return;
+            }
             let multi_cursor = range_utf16.is_none()
                 && self.ime_marked_range.is_none()
                 && !self.selections.is_single();
@@ -11639,6 +11742,136 @@ mod tests {
         assert_eq!(events[1].edits()[0].1.to_string(), "hello!?");
     }
 
+    /// CresoEdit patch: `apply_edits` records several edits as one undo step,
+    /// and `undo_edit` / `redo_edit` replay it without the actions.
+    #[gpui::test]
+    fn apply_edits_is_one_undo_step_and_replays_without_focus(cx: &mut TestAppContext) {
+        let input_view = InputView::build(cx, |state| state);
+        let mut cx = VisualTestContext::from_window(input_view.window_handle.into(), cx);
+        let input = input_view.input;
+
+        cx.update(|window, cx| {
+            input.update(cx, |state, cx| {
+                state.set_value("a,b,c", window, cx);
+                state.apply_edits(
+                    &[(0..1, "x".to_string()), (4..5, "\"z\"".to_string())],
+                    window,
+                    cx,
+                );
+                assert_eq!(state.value(), "x,b,\"z\"");
+                // A single insertion is its own step too, not merged like typing.
+                state.apply_edits(&[(1..1, "y".to_string())], window, cx);
+                state.apply_edits(&[(2..2, "y".to_string())], window, cx);
+                state.undo_edit(window, cx);
+                assert_eq!(state.value(), "xy,b,\"z\"");
+                state.undo_edit(window, cx);
+                assert_eq!(state.value(), "x,b,\"z\"");
+                state.undo_edit(window, cx);
+                assert_eq!(state.value(), "a,b,c");
+                state.redo_edit(window, cx);
+                assert_eq!(state.value(), "x,b,\"z\"");
+            });
+        });
+    }
+
+    /// CresoEdit patch: a host insert handler replaces the completed range with its
+    /// text in one edit and one undo step, then sets its selections.
+    #[gpui::test]
+    fn completion_insert_handler_expands_in_one_undo_step(cx: &mut TestAppContext) {
+        use crate::input::{CompletionInsertion, EditorState};
+
+        cx.update(crate::init);
+        let mut editor = None;
+        let window = cx.open_window(size(px(400.), px(100.)), |window, cx| {
+            editor = Some(cx.new(|cx| EditorState::new(window, cx).default_value("  fo x")));
+            gpui::EmptyView
+        });
+        let editor = editor.unwrap();
+        let observed = Rc::new(std::cell::RefCell::new(Vec::<InputEditsEvent>::new()));
+        let seen = observed.clone();
+        let _subscription = cx.update(|cx| {
+            cx.subscribe(&editor, move |_, event: &InputEditsEvent, _| {
+                seen.borrow_mut().push(event.clone());
+            })
+        });
+        window
+            .update(cx, |_, window, cx| {
+                editor.update(cx, |state, cx| {
+                    state.extras.lsp.completion_insert_handler =
+                        Some(Rc::new(|item, range, _| {
+                            assert_eq!(range, 2..4);
+                            (item.label == "fo").then(|| CompletionInsertion {
+                                text: "for a in b {\n  }".into(),
+                                range: None,
+                                selections: vec![6..7, 11..12],
+                            })
+                        }));
+                    let item = lsp_types::CompletionItem {
+                        label: "fo".into(),
+                        ..Default::default()
+                    };
+                    state.insert_completion(&item, 2..4, window, cx);
+                    assert_eq!(state.value(), "  for a in b {\n  } x");
+                    let mut selected: Vec<Range<usize>> =
+                        state.selections.iter().map(|sel| (*sel).into()).collect();
+                    selected.sort_by_key(|range| range.start);
+                    assert_eq!(selected, vec![6..7, 11..12]);
+                    state.undo(&Undo, window, cx);
+                    assert_eq!(state.value(), "  fo x");
+                });
+            })
+            .unwrap();
+        cx.run_until_parked();
+        let events = observed.borrow();
+        let first = &events[0].edits()[0].0;
+        assert_eq!(
+            (first.start_byte, first.old_end_byte, first.new_end_byte),
+            (2, 4, 2 + "for a in b {\n  }".len())
+        );
+    }
+
+    /// CresoEdit patch: a host insertion may replace its own range instead of
+    /// the completed one; an invalid range falls back to the completed range.
+    #[gpui::test]
+    fn completion_insert_handler_replaces_its_own_range(cx: &mut TestAppContext) {
+        use crate::input::{CompletionInsertion, EditorState};
+
+        cx.update(crate::init);
+        let mut editor = None;
+        let window = cx.open_window(size(px(400.), px(100.)), |window, cx| {
+            editor = Some(cx.new(|cx| EditorState::new(window, cx).default_value("a.fo x")));
+            gpui::EmptyView
+        });
+        let editor = editor.unwrap();
+        window
+            .update(cx, |_, window, cx| {
+                editor.update(cx, |state, cx| {
+                    state.extras.lsp.completion_insert_handler =
+                        Some(Rc::new(|item, _, _| {
+                            Some(CompletionInsertion {
+                                text: "foo()".into(),
+                                range: Some(if item.label == "ok" { 0..4 } else { 2..99 }),
+                                selections: vec![4..4],
+                            })
+                        }));
+                    let ok = lsp_types::CompletionItem {
+                        label: "ok".into(),
+                        ..Default::default()
+                    };
+                    state.insert_completion(&ok, 2..4, window, cx);
+                    assert_eq!(state.value(), "foo() x");
+                    state.undo(&Undo, window, cx);
+                    let bad = lsp_types::CompletionItem {
+                        label: "bad".into(),
+                        ..Default::default()
+                    };
+                    state.insert_completion(&bad, 2..4, window, cx);
+                    assert_eq!(state.value(), "a.foo() x");
+                });
+            })
+            .unwrap();
+    }
+
     #[gpui::test]
     fn input_edits_event_replays_ime_commit(cx: &mut TestAppContext) {
         let view = InputView::build_textarea(cx, |state| state.default_value(""));
@@ -13208,6 +13441,198 @@ mod tests {
             assert!(!state.selecting);
             assert_eq!(state.selected_value(), selected);
         });
+    }
+
+    // CresoEdit patch: fixture for pointer-based navigation between two links.
+    struct TestLinks;
+
+    impl crate::input::DefinitionProvider for TestLinks {
+        fn immediate_definition(
+            &self,
+            text: &Rope,
+            offset: usize,
+        ) -> Option<lsp_types::LocationLink> {
+            let (url, range) = match offset {
+                0..=20 => ("https://first.example", 0..21),
+                22..=43 => ("https://second.example", 22..44),
+                _ => return None,
+            };
+            Some(lsp_types::LocationLink {
+                origin_selection_range: Some(lsp_types::Range::new(
+                    text.offset_to_position(range.start),
+                    text.offset_to_position(range.end),
+                )),
+                target_uri: url.parse().unwrap(),
+                target_range: lsp_types::Range::default(),
+                target_selection_range: lsp_types::Range::default(),
+            })
+        }
+
+        fn definitions(
+            &self,
+            text: &Rope,
+            offset: usize,
+            _: &mut Window,
+            _: &mut App,
+        ) -> gpui::Task<anyhow::Result<Vec<lsp_types::LocationLink>>> {
+            let locations = self.immediate_definition(text, offset).into_iter().collect();
+            gpui::Task::ready(Ok(locations))
+        }
+    }
+
+    impl crate::input::HoverProvider for TestLinks {
+        fn hover(
+            &self,
+            _: &Rope,
+            _: usize,
+            _: &mut Window,
+            _: &mut App,
+        ) -> gpui::Task<anyhow::Result<Option<lsp_types::Hover>>> {
+            gpui::Task::ready(Ok(None))
+        }
+
+        fn definition_hover_tooltip(
+            &self,
+            link: &lsp_types::LocationLink,
+            _: &App,
+        ) -> Option<lsp_types::Hover> {
+            Some(lsp_types::Hover {
+                contents: lsp_types::HoverContents::Scalar(lsp_types::MarkedString::String(
+                    link.target_uri.as_str().to_owned(),
+                )),
+                range: link.origin_selection_range,
+            })
+        }
+    }
+
+    fn secondary_modifier(cx: &App) -> gpui::Modifiers {
+        let mac = cx.platform_info().is_mac();
+        gpui::Modifiers {
+            platform: mac,
+            control: !mac,
+            ..Default::default()
+        }
+    }
+
+    #[gpui::test]
+    fn modifier_hover_tooltip_follows_the_pointer_between_links(cx: &mut TestAppContext) {
+        cx.update(crate::init);
+        let view = InputView::<EditorMode>::new(cx);
+        let mut cx = VisualTestContext::from_window(view.window_handle.into(), cx);
+        cx.update(|_, cx| {
+            view.input.update(cx, |state, _| {
+                state.lsp_mut().definition_provider = Some(Rc::new(TestLinks));
+                state.lsp_mut().hover_provider = Some(Rc::new(TestLinks));
+            });
+        });
+        setup_cursors(
+            &mut cx,
+            &view.input,
+            "https://fi|rst.example\nhttps://second.example",
+        );
+        let modifiers = cx.update(|_, cx| secondary_modifier(cx));
+
+        for (target, expected) in [(7..9, 0..21), (30..33, 22..44), (7..9, 0..21)] {
+            let point = view.input.read_with(&cx, |state, _| {
+                state.range_to_bounds(&target).unwrap().center()
+            });
+            cx.simulate_mouse_move(point, None, modifiers);
+            cx.run_until_parked();
+            view.input.read_with(&cx, |state, _| {
+                assert_eq!(state.hover_tooltip().unwrap().symbol_range, expected);
+                assert!(state.extras.hover_definition.is_same(target.start));
+            });
+        }
+    }
+
+    // CresoEdit patch: modifier-hover keeps working after the window lost focus.
+    #[gpui::test]
+    fn modifier_hover_follows_links_while_the_window_is_inactive(cx: &mut TestAppContext) {
+        cx.update(crate::init);
+        let view = InputView::<EditorMode>::new(cx);
+        let mut cx = VisualTestContext::from_window(view.window_handle.into(), cx);
+        let shown = Rc::new(std::cell::RefCell::new(Vec::new()));
+        cx.update(|_, cx| {
+            view.input.update(cx, |state, _| {
+                state.lsp_mut().definition_provider = Some(Rc::new(TestLinks));
+                state.lsp_mut().hover_provider = Some(Rc::new(TestLinks));
+                let shown = shown.clone();
+                state.lsp_mut().show_document = Some(Rc::new(move |params, _, _| {
+                    shown.borrow_mut().push(params.uri.as_str().to_owned());
+                    true
+                }));
+            });
+        });
+        setup_cursors(
+            &mut cx,
+            &view.input,
+            "https://fi|rst.example\nhttps://second.example",
+        );
+        let held = cx.update(|_, cx| secondary_modifier(cx));
+        let center = |cx: &mut VisualTestContext, range: Range<usize>| {
+            view.input
+                .read_with(cx, |state, _| state.range_to_bounds(&range).unwrap().center())
+        };
+
+        // Cmd-click the first link; the browser takes focus while Cmd stays held.
+        let first = center(&mut cx, 7..9);
+        cx.simulate_mouse_down(first, MouseButton::Left, held);
+        cx.simulate_mouse_up(first, MouseButton::Left, held);
+        crate::input::lsp::set_test_current_modifiers(Some(held));
+        cx.deactivate_window();
+
+        // macOS delivers the mouse moves without the held modifier.
+        let second = center(&mut cx, 30..33);
+        cx.simulate_mouse_move(second, None, gpui::Modifiers::default());
+        cx.run_until_parked();
+        view.input.read_with(&cx, |state, _| {
+            assert!(state.extras.hover_definition.is_same(30));
+            assert_eq!(state.hover_tooltip().unwrap().symbol_range, 22..44);
+        });
+        cx.simulate_mouse_down(second, MouseButton::Left, gpui::Modifiers::default());
+        cx.simulate_mouse_up(second, MouseButton::Left, gpui::Modifiers::default());
+        assert_eq!(
+            *shown.borrow(),
+            ["https://first.example", "https://second.example"]
+        );
+
+        // Releasing Cmd while another app is active removes the highlight on the next move.
+        crate::input::lsp::set_test_current_modifiers(Some(gpui::Modifiers::default()));
+        cx.simulate_mouse_move(first, None, gpui::Modifiers::default());
+        cx.run_until_parked();
+        view.input.read_with(&cx, |state, _| {
+            assert!(state.extras.hover_definition.is_empty());
+        });
+        crate::input::lsp::set_test_current_modifiers(None);
+    }
+
+    #[gpui::test]
+    fn modifier_click_navigates_at_the_pointer_without_hover(cx: &mut TestAppContext) {
+        cx.update(crate::init);
+        let view = InputView::<EditorMode>::new(cx);
+        let mut cx = VisualTestContext::from_window(view.window_handle.into(), cx);
+        let shown = Rc::new(std::cell::RefCell::new(Vec::new()));
+        cx.update(|_, cx| {
+            view.input.update(cx, |state, _| {
+                state.lsp_mut().definition_provider = Some(Rc::new(TestLinks));
+                let shown = shown.clone();
+                state.lsp_mut().show_document = Some(Rc::new(move |params, _, _| {
+                    shown.borrow_mut().push(params.uri.as_str().to_owned());
+                    true
+                }));
+            });
+        });
+        let spec = "https://fi|rst.example\nhttps://second.example";
+        setup_cursors(&mut cx, &view.input, spec);
+        let point = view.input.read_with(&cx, |state, _| {
+            state.range_to_bounds(&(30..33)).unwrap().center()
+        });
+        let modifiers = cx.update(|_, cx| secondary_modifier(cx));
+        cx.simulate_mouse_down(point, MouseButton::Left, modifiers);
+        cx.simulate_mouse_up(point, MouseButton::Left, modifiers);
+
+        assert_eq!(*shown.borrow(), ["https://second.example"]);
+        assert_cursors(&mut cx, &view.input, spec);
     }
 
     #[gpui::test]
@@ -16474,6 +16899,291 @@ mod tests {
             "first Escape on an empty input should close the dialog"
         );
     }
+
+    /// CresoEdit patch: typing an opener wraps the selection (`surround.rs`).
+    mod surround_selection {
+        use super::*;
+
+        fn editor(cx: &mut TestAppContext, language: &'static str) -> InputView<EditorMode> {
+            InputView::build_with(cx, move |window, cx| {
+                crate::input::EditorState::new(window, cx)
+                    .language(language)
+                    .surround_selection(true)
+            })
+        }
+
+        fn setup(
+            cx: &mut VisualTestContext,
+            input: &Entity<InputBaseState<EditorMode>>,
+            text: &str,
+            ranges: &[Range<usize>],
+        ) {
+            cx.update(|window, cx| {
+                input.update(cx, |state, cx| {
+                    state.set_value(text, window, cx);
+                    let selections = ranges
+                        .iter()
+                        .map(|r| {
+                            CursorSelection::new(state.selections.generate_id(), r.start, r.end)
+                        })
+                        .collect();
+                    state.selections.replace_all(selections);
+                });
+            });
+        }
+
+        fn type_text(
+            cx: &mut VisualTestContext,
+            input: &Entity<InputBaseState<EditorMode>>,
+            text: &str,
+        ) {
+            cx.update(|window, cx| {
+                input.update(cx, |state, cx| {
+                    state.replace_text_in_range(None, text, window, cx)
+                });
+            });
+        }
+
+        #[track_caller]
+        fn assert_state(
+            cx: &mut VisualTestContext,
+            input: &Entity<InputBaseState<EditorMode>>,
+            text: &str,
+            ranges: &[Range<usize>],
+        ) {
+            let (actual, mut selections) = input.read_with(cx, |state, _| {
+                (
+                    state.text.to_string(),
+                    state
+                        .selections
+                        .iter()
+                        .map(|s| s.start..s.end)
+                        .collect::<Vec<_>>(),
+                )
+            });
+            selections.sort_by_key(|r| r.start);
+            assert_eq!(actual, text);
+            assert_eq!(selections, ranges);
+        }
+
+        #[gpui::test]
+        fn wraps_a_selection_and_keeps_it_selected(cx: &mut TestAppContext) {
+            let view = editor(cx, "sql");
+            let mut cx = VisualTestContext::from_window(view.window_handle.into(), cx);
+            setup(&mut cx, &view.input, "say hello", &[4..9]);
+            type_text(&mut cx, &view.input, "\"");
+            assert_state(&mut cx, &view.input, "say \"hello\"", &[5..10]);
+            type_text(&mut cx, &view.input, "\"");
+            assert_state(&mut cx, &view.input, "say \"\"hello\"\"", &[6..11]);
+        }
+
+        #[gpui::test]
+        fn another_opener_nests(cx: &mut TestAppContext) {
+            let view = editor(cx, "sql");
+            let mut cx = VisualTestContext::from_window(view.window_handle.into(), cx);
+            setup(&mut cx, &view.input, "text", &[0..4]);
+            type_text(&mut cx, &view.input, "(");
+            type_text(&mut cx, &view.input, "\"");
+            assert_state(&mut cx, &view.input, "(\"text\")", &[2..6]);
+        }
+
+        #[gpui::test]
+        fn keeps_a_reversed_selection_reversed(cx: &mut TestAppContext) {
+            let view = editor(cx, "sql");
+            let mut cx = VisualTestContext::from_window(view.window_handle.into(), cx);
+            setup(&mut cx, &view.input, "text", &[0..4]);
+            view.input.update(&mut cx, |state, _| {
+                state.active_selection_mut().reversed = true;
+            });
+            type_text(&mut cx, &view.input, "[");
+            assert_state(&mut cx, &view.input, "[text]", &[1..5]);
+            view.input.read_with(&cx, |state, _| {
+                assert!(state.active_selection().reversed);
+                assert_eq!(state.cursor(), 1);
+            });
+        }
+
+        #[gpui::test]
+        fn wraps_every_selection_and_closes_empty_cursors(cx: &mut TestAppContext) {
+            let view = editor(cx, "sql");
+            let mut cx = VisualTestContext::from_window(view.window_handle.into(), cx);
+            // A selection, a cursor before whitespace (auto-closes) and a
+            // cursor before a word (does not).
+            setup(&mut cx, &view.input, "foo bar baz", &[0..3, 3..3, 8..8]);
+            type_text(&mut cx, &view.input, "(");
+            // `foo` and the cursor right after it touch, so they merge into
+            // one selection first.
+            assert_state(&mut cx, &view.input, "(foo) bar (baz", &[1..4, 11..11]);
+
+            setup(&mut cx, &view.input, "foo bar ", &[0..3, 8..8, 4..7]);
+            type_text(&mut cx, &view.input, "{");
+            assert_state(
+                &mut cx,
+                &view.input,
+                "{foo} {bar} {}",
+                &[1..4, 7..10, 13..13],
+            );
+            // The automatic closer is skipped over like any other.
+            cx.update(|window, cx| {
+                view.input.update(cx, |state, cx| {
+                    let id = state.selections.generate_id();
+                    state
+                        .selections
+                        .replace_all(vec![CursorSelection::new(id, 13, 13)]);
+                    state.replace_text_in_range(None, "}", window, cx);
+                });
+            });
+            assert_state(&mut cx, &view.input, "{foo} {bar} {}", &[14..14]);
+        }
+
+        #[gpui::test]
+        fn wraps_a_multi_line_selection_as_is(cx: &mut TestAppContext) {
+            let view = editor(cx, "sql");
+            let mut cx = VisualTestContext::from_window(view.window_handle.into(), cx);
+            setup(&mut cx, &view.input, "one\n  two\nthree", &[2..8]);
+            type_text(&mut cx, &view.input, "'");
+            assert_state(&mut cx, &view.input, "on'e\n  tw'o\nthree", &[3..9]);
+        }
+
+        #[gpui::test]
+        fn one_undo_reverts_the_whole_wrap(cx: &mut TestAppContext) {
+            let view = editor(cx, "sql");
+            let mut cx = VisualTestContext::from_window(view.window_handle.into(), cx);
+            setup(&mut cx, &view.input, "ab cd", &[0..2, 3..5]);
+            type_text(&mut cx, &view.input, "\"");
+            assert_state(&mut cx, &view.input, "\"ab\" \"cd\"", &[1..3, 6..8]);
+            cx.update(|window, cx| {
+                view.input
+                    .update(cx, |state, cx| state.undo(&Undo, window, cx));
+            });
+            assert_state(&mut cx, &view.input, "ab cd", &[0..2, 3..5]);
+            cx.update(|window, cx| {
+                view.input
+                    .update(cx, |state, cx| state.redo(&Redo, window, cx));
+            });
+            assert_state(&mut cx, &view.input, "\"ab\" \"cd\"", &[1..3, 6..8]);
+        }
+
+        #[gpui::test]
+        fn typing_after_a_wrap_is_its_own_undo_step(cx: &mut TestAppContext) {
+            let view = editor(cx, "sql");
+            let mut cx = VisualTestContext::from_window(view.window_handle.into(), cx);
+            setup(&mut cx, &view.input, "ab", &[2..2]);
+            type_text(&mut cx, &view.input, "c");
+            cx.update(|window, cx| {
+                view.input.update(cx, |state, cx| {
+                    let id = state.selections.generate_id();
+                    state
+                        .selections
+                        .replace_all(vec![CursorSelection::new(id, 0, 3)]);
+                    state.replace_text_in_range(None, "(", window, cx);
+                    state.undo(&Undo, window, cx);
+                });
+            });
+            assert_state(&mut cx, &view.input, "abc", &[0..3]);
+        }
+
+        #[gpui::test]
+        fn closers_and_other_characters_replace_the_selection(cx: &mut TestAppContext) {
+            let view = editor(cx, "sql");
+            let mut cx = VisualTestContext::from_window(view.window_handle.into(), cx);
+            for text in [")", "]", "}", "x", "ab"] {
+                setup(&mut cx, &view.input, "say hello", &[4..9]);
+                type_text(&mut cx, &view.input, text);
+                let expected = format!("say {text}");
+                assert_state(
+                    &mut cx,
+                    &view.input,
+                    &expected,
+                    &[expected.len()..expected.len()],
+                );
+            }
+        }
+
+        #[gpui::test]
+        fn silent_and_composed_input_never_wraps(cx: &mut TestAppContext) {
+            let view = editor(cx, "sql");
+            let mut cx = VisualTestContext::from_window(view.window_handle.into(), cx);
+            setup(&mut cx, &view.input, "say hello", &[4..9]);
+            cx.update(|window, cx| {
+                view.input.update(cx, |state, cx| {
+                    state.replace_text_in_range_silent(None, "(", window, cx);
+                });
+            });
+            assert_state(&mut cx, &view.input, "say (", &[5..5]);
+
+            setup(&mut cx, &view.input, "say hello", &[4..9]);
+            cx.update(|window, cx| {
+                view.input.update(cx, |state, cx| {
+                    state.replace_and_mark_text_in_range(None, "\"", None, window, cx);
+                    state.replace_text_in_range(None, "\"", window, cx);
+                });
+            });
+            assert_state(&mut cx, &view.input, "say \"", &[5..5]);
+        }
+
+        #[gpui::test]
+        fn an_explicit_range_wraps_only_when_it_is_the_selection(cx: &mut TestAppContext) {
+            let view = editor(cx, "sql");
+            let mut cx = VisualTestContext::from_window(view.window_handle.into(), cx);
+            setup(&mut cx, &view.input, "say hello", &[4..9]);
+            cx.update(|window, cx| {
+                view.input.update(cx, |state, cx| {
+                    state.replace_text_in_range(Some(4..9), "(", window, cx);
+                });
+            });
+            assert_state(&mut cx, &view.input, "say (hello)", &[5..10]);
+
+            setup(&mut cx, &view.input, "say hello", &[4..9]);
+            cx.update(|window, cx| {
+                view.input.update(cx, |state, cx| {
+                    state.replace_text_in_range(Some(0..3), "(", window, cx);
+                });
+            });
+            view.input.read_with(&cx, |state, _| {
+                assert_eq!(state.text.to_string(), "( hello");
+            });
+        }
+
+        #[gpui::test]
+        fn works_with_the_default_pairs_and_inside_comments(cx: &mut TestAppContext) {
+            for language in ["text", "markdown"] {
+                let view = editor(cx, language);
+                let mut cx = VisualTestContext::from_window(view.window_handle.into(), cx);
+                for (open, close) in [("\"", "\""), ("'", "'"), ("(", ")"), ("[", "]"), ("{", "}")]
+                {
+                    setup(&mut cx, &view.input, "x", &[0..1]);
+                    type_text(&mut cx, &view.input, open);
+                    assert_state(&mut cx, &view.input, &format!("{open}x{close}"), &[1..2]);
+                }
+            }
+
+            let view = editor(cx, "sql");
+            let mut cx = VisualTestContext::from_window(view.window_handle.into(), cx);
+            cx.update(|_, cx| set_test_syntax_provider(std::rc::Rc::new(CommentAllProvider), cx));
+            setup(&mut cx, &view.input, "-- note", &[3..7]);
+            type_text(&mut cx, &view.input, "\"");
+            assert_state(&mut cx, &view.input, "-- \"note\"", &[4..8]);
+        }
+
+        #[gpui::test]
+        fn turned_off_replaces_the_selection(cx: &mut TestAppContext) {
+            let view = InputView::<EditorMode>::new(cx);
+            let mut cx = VisualTestContext::from_window(view.window_handle.into(), cx);
+            setup(&mut cx, &view.input, "say hello", &[4..9]);
+            type_text(&mut cx, &view.input, "\"");
+            assert_state(&mut cx, &view.input, "say \"", &[5..5]);
+
+            view.input.update(&mut cx, |state, _| {
+                state.set_surround_selection(true);
+                assert!(state.surround_selection_enabled());
+                state.set_surround_selection(false);
+            });
+            setup(&mut cx, &view.input, "say hello", &[4..9]);
+            type_text(&mut cx, &view.input, "(");
+            assert_state(&mut cx, &view.input, "say (", &[5..5]);
+        }
+    }
 }
 
 /// Methods that only a single-line input offers.
@@ -17124,6 +17834,24 @@ impl InputBaseState<crate::input::EditorMode> {
     pub fn set_auto_close(&mut self, auto_close: bool, _: &mut Window, cx: &mut Context<Self>) {
         self.mode.set_auto_close(auto_close);
         cx.notify();
+    }
+
+    /// CresoEdit patch: wrap non-empty selections in a pair when its opener is
+    /// typed, instead of replacing them. Default: false
+    pub fn surround_selection(mut self, enabled: bool) -> Self {
+        self.mode.set_surround_selection(enabled);
+        self
+    }
+
+    /// CresoEdit patch: set selection wrapping at runtime. Changes nothing that
+    /// is drawn, so it does not notify.
+    pub fn set_surround_selection(&mut self, enabled: bool) {
+        self.mode.set_surround_selection(enabled);
+    }
+
+    /// Whether typing an opener wraps the selection.
+    pub fn surround_selection_enabled(&self) -> bool {
+        self.mode.is_surround_selection()
     }
 
     /// Set enable/disable smart indent on Enter.

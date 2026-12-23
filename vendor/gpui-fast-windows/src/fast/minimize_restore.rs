@@ -64,6 +64,8 @@ pub(crate) fn on_restored(window: &WindowsWindowInner, wparam: WPARAM) -> Option
             .callbacks
             .request_frame
             .set(current.or(Some(saved)));
+        // CresoEdit patch: a wake while iconic leaves the pending flag set.
+        window.state.fast_frame_request.start();
     }
     window.state.fast_frame_request.resume_deferred();
     Some(true)

@@ -19,6 +19,30 @@ pub trait HoverProvider {
         _window: &mut Window,
         _cx: &mut App,
     ) -> Task<Result<Option<lsp_types::Hover>>>;
+
+    // CresoEdit patch: let a host render brief hints in its tooltip layer.
+    /// Return true to render this mouse hover as a host-managed tooltip.
+    fn use_hover_tooltip(&self, _hover: &lsp_types::Hover) -> bool {
+        false
+    }
+
+    // CresoEdit patch: reuse the modifier-hover destination to build a compact hint.
+    /// Returns a host-managed tooltip for a definition reached by modifier-hover.
+    fn definition_hover_tooltip(
+        &self,
+        _location: &lsp_types::LocationLink,
+        _cx: &App,
+    ) -> Option<lsp_types::Hover> {
+        None
+    }
+
+    // CresoEdit patch: cheap hints (links) show without the mouse delay.
+    /// Returns a hover that is known at once, shown without the mouse delay.
+    ///
+    /// Called on every mouse move to a new position, so it must be cheap.
+    fn immediate_hover(&self, _text: &Rope, _offset: usize, _cx: &App) -> Option<lsp_types::Hover> {
+        None
+    }
 }
 
 impl InputBaseState<EditorMode> {
@@ -43,8 +67,16 @@ impl InputBaseState<EditorMode> {
             }
         }
 
-        let text = self.text.clone();
         let symbol_range = self.text.word_range(offset).unwrap_or(offset..offset);
+        // CresoEdit patch: cheap hints (links) show without the mouse delay.
+        if let Some(hover) = provider.immediate_hover(&self.text, offset, cx) {
+            self.extras.lsp._hover_task = Task::ready(Ok(()));
+            let tooltip = provider.use_hover_tooltip(&hover);
+            self.apply_hover_result(Some(hover), symbol_range, tooltip, cx);
+            return;
+        }
+
+        let text = self.text.clone();
         let editor = cx.entity();
         let should_delay = self.extras.hover_popover.is_none();
         // Ask the provider only after the delay: every mouse move replaces this
@@ -60,9 +92,12 @@ impl InputBaseState<EditorMode> {
                 provider.hover(&text, offset, window, cx)
             })?;
             let result = task.await?;
+            let tooltip = result
+                .as_ref()
+                .is_some_and(|hover| provider.use_hover_tooltip(hover));
 
             _ = editor.update(cx, |editor, cx| {
-                editor.apply_hover_result(result, symbol_range, cx);
+                editor.apply_hover_result(result, symbol_range, tooltip, cx);
             });
 
             Ok(())
@@ -71,10 +106,11 @@ impl InputBaseState<EditorMode> {
 
     /// Show the provider's answer anchored to `symbol_range`, or close the
     /// popover when there is none. The answer's own range takes precedence.
-    fn apply_hover_result(
+    pub(super) fn apply_hover_result(
         &mut self,
         result: Option<lsp_types::Hover>,
         mut symbol_range: std::ops::Range<usize>,
+        tooltip: bool,
         cx: &mut Context<Self>,
     ) {
         match result {
@@ -87,6 +123,7 @@ impl InputBaseState<EditorMode> {
                 self.extras.hover_popover = Some(HoverPopoverState {
                     symbol_range,
                     hover,
+                    tooltip,
                 });
             }
             None => {
@@ -146,7 +183,7 @@ impl InputBaseState<EditorMode> {
                 {
                     return;
                 }
-                editor.apply_hover_result(result, symbol_range, cx);
+                editor.apply_hover_result(result, symbol_range, false, cx);
             })?;
             Ok(())
         });
@@ -179,7 +216,7 @@ impl InputBaseState<EditorMode> {
             return;
         }
         if modifiers.secondary(cx) {
-            self.handle_hover_definition(offset, window, cx);
+            self.handle_hover_definition(offset, true, window, cx);
         } else {
             // Repaint only when the definition underline goes away; the hover
             // and definition results notify when they arrive.

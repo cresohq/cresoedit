@@ -515,6 +515,23 @@ mod tests {
         }
     }
 
+    // CresoEdit patch: a hidden HWND consumes the worker wake but not the request.
+    #[test]
+    fn showing_a_window_rearms_an_unconsumed_frame() {
+        let wake = Arc::new(FrameWake::default());
+        let request = FrameRequest::new(wake.clone());
+        request.start();
+        assert!(wake.wait(&AtomicBool::new(false), true));
+        request.request();
+        assert!(!*wake.pending.lock());
+        request.start();
+        assert!(*wake.pending.lock());
+        assert!(wake.wait(&AtomicBool::new(false), true));
+        assert!(request.take());
+        request.request();
+        assert!(*wake.pending.lock());
+    }
+
     #[test]
     fn requests_coalesce_without_invalidating_other_windows() {
         let wake = Arc::new(FrameWake::default());

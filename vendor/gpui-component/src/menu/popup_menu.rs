@@ -555,6 +555,16 @@ impl PopupMenu {
         self
     }
 
+    /// CresoEdit patch: whether a scrollable menu opens scrolled to its first
+    /// checked item, the way a picker opens on its current value. Default is
+    /// `true`. Turn it off for command menus that also hold checked toggles,
+    /// so they open at their first command. Public builder for upstream's
+    /// `pub(crate)` `set_opens_on_checked_item`.
+    pub fn scroll_to_checked(mut self, scroll_to_checked: bool) -> Self {
+        self.set_opens_on_checked_item(scroll_to_checked);
+        self
+    }
+
     /// Set the side to show check icon, default is `Side::Left`.
     pub fn check_side(mut self, side: Side) -> Self {
         self.check_side = side;
@@ -1500,6 +1510,7 @@ impl PopupMenu {
                     }))
                 })
                 .disabled(*disabled)
+                .when(*disabled, |this| this.opacity(DISABLED_ITEM_OPACITY))
                 .child(
                     h_flex()
                         .flex_row_dir(cx)
@@ -1543,6 +1554,7 @@ impl PopupMenu {
                     }))
                 })
                 .disabled(*disabled)
+                .when(*disabled, |this| this.opacity(DISABLED_ITEM_OPACITY))
                 .danger(*danger)
                 .h(item_height)
                 .gap_x_1()
@@ -1614,6 +1626,7 @@ impl PopupMenu {
                 })
                 .selected(selected)
                 .disabled(*disabled)
+                .when(*disabled, |this| this.opacity(DISABLED_ITEM_OPACITY))
                 .items_start()
                 .child(
                     h_flex()
@@ -1721,6 +1734,11 @@ struct RenderOptions {
     check_side: Side,
     radius: Pixels,
 }
+
+/// CresoEdit patch: how strongly a disabled item (and its icon and key binding) is drawn.
+/// `muted_foreground` alone equals `foreground` in many themes (e.g. Creso One Dark), so a
+/// disabled item looked exactly like an enabled one.
+const DISABLED_ITEM_OPACITY: f32 = 0.5;
 
 fn danger_text_color(danger: bool, disabled: bool, theme: &crate::Theme) -> Option<gpui::Hsla> {
     danger.then(|| {

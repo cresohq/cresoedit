@@ -15,7 +15,7 @@ Delete a vendored crate only when **every** row of its table below is either in 
 or no longer used by CresoEdit. A patch that only exists here (marked *local only* or *not
 proposed upstream*) has to be re-applied, not dropped.
 
-## `gpui-base` 1.0.0 (`longbridge/gpui-kit`, Apache-2.0)
+## `gpui-base` 1.1.0 (`longbridge/gpui-kit`, Apache-2.0)
 
 Files that differ from the published crate:
 
@@ -34,7 +34,7 @@ Files that differ from the published crate:
 | `src/input/base/surround.rs` (new), `src/input/base/state.rs`, `src/input/base/mode.rs`, `src/input/mod.rs` | Surround selection: with `surround_selection` / `set_surround_selection` on (off by default), typing the opener of a closing pair from the language config with a non-empty selection wraps every selection in the pair and keeps it selected inside; empty cursors in the same keystroke get the usual automatic closing. One undo step. Silent replacements, IME composition, and explicit ranges other than the selection never wrap. `auto_close_target` is split so `auto_close_pair_at` checks the pairing rules at any offset. Tests: `state::tests::surround_selection`. *Not proposed upstream.* |
 | `src/input/editor/display_map/text_wrapper/char_widths.rs`, `src/input/editor/display_map/text_wrapper/char_widths/tests.rs` | `CharWidths` reads the ASCII advance from the table entry for 256 characters (`ASCII_ADVANCE_CHARS`) instead of the last one: cosmic-text's drift inside the 4096-character run made it 6e-5 too wide, so on Linux every line with a non-ASCII character missed the line check and was shaped prefix by prefix. Test: `the_ascii_advance_ignores_a_table_that_drifts_at_its_end`. *Local follow-up to #4572/#4573.* |
 | `src/input/editor/display_map/text_wrapper/monospace.rs`, `src/input/editor/display_map/text_wrapper/monospace/tests.rs` | `MonospaceWidths::detect` scales `same_width` by the character count (one `f32::EPSILON` of the width per character, at least 16) for the printable line's glyph starts as well as the line widths, because cosmic-text on Linux drifts inside one 4096-character word (2.1 px in DejaVu Sans Mono) and was rejecting every monospace font on Linux. Test: `a_run_that_drifts_inside_one_long_word_is_accepted`. *Local follow-up to #4572.* |
-| `src/input/editor/inline_hints.rs` (new), `src/input/editor/inline_hints/tests.rs` (new), `src/input/editor/display_map/hinted_line.rs` (new), `src/input/editor/display_map/{inline_line.rs,mod.rs}`, `src/input/base/{element.rs,kind.rs}`, `src/input/editor/mod.rs`, `src/input/mod.rs` | Inline hints: `EditorState::set_inline_hint_provider` takes an `InlineHintProvider` that is asked during layout, once per run of contiguous visible lines, for `InlineHint`s (display-only text at a buffer byte offset, `After` or `Before` the text there, with a color, an optional rounded background and an app id). Coexists with upstream's `Lsp::inlay_hint_provider`: a row with CresoEdit inline hints keeps its single full-row `ShapedLine` (on the `from == to` path), so tab stops (measured by `expand_tabs` from line start), ligatures and kerning are unchanged; `InputLine::Hinted` shifts x coordinates by preceding hint widths (`x_for_index`, `closest_index_for_x`, `index_for_x`, `width`) and paints runs clipped with `with_content_mask`. A click inside a hint resolves to its offset; `inline_hint_at` hit-tests the last layout's hint boxes. Tests: `inline_hints::tests`. *Not proposed upstream.* |
+| `src/input/editor/inline_hints.rs` (new), `src/input/editor/inline_hints/tests.rs` (new), `src/input/editor/display_map/hinted_line.rs` (new), `src/input/editor/display_map/{inline_line.rs,mod.rs}`, `src/input/base/{element.rs,kind.rs}`, `src/input/editor/mod.rs`, `src/input/mod.rs` | Inline hints: `EditorState::set_inline_hint_provider` takes an `InlineHintProvider` that is asked during layout, once per run of contiguous visible lines, for `InlineHint`s (display-only text at a buffer byte offset, `After` or `Before` the text there, with a color, an optional rounded background and an app id). Coexists with upstream's `Lsp::inlay_hint_provider`: a row with CresoEdit inline hints keeps its single full-row `ShapedLine` (on the `from == to` path), so tab stops (measured by `expand_tabs` from line start), ligatures and kerning are unchanged; `InputLine::Hinted` shifts x coordinates by preceding hint widths (`x_for_index`, `closest_index_for_x`, `index_for_x`, `width`) and paints runs clipped with `with_content_mask`. A click inside a hint resolves to its offset; `inline_hint_at` hit-tests the last layout's hint boxes. Hinted rows keep the logical caret lookups and skip upstream's right-to-left `BidiCaretMap` (1.1.0, #4792), because hint widths shift x. Tests: `inline_hints::tests`. *Not proposed upstream.* |
 | `src/input/base/element.rs` (test) | Gutter right-click test (`a_right_click_on_the_gutter_tells_the_menu_its_row`, companion to `vendor_patch_tests::gutter_menu`). |
 | `src/text/node.rs` (`table_cell_padding_x`, `device_ceil`, `table_column_max_width`, `render_table`), `src/text/node/table_fit_tests.rs` (new), `src/text/inline.rs` (test-only `record_painted_lines`) | Markdown table columns are sized with the cell padding the cell really draws: `px_3` resolved with the window's `rem_size` (instead of a fixed 24 px), each side rounded up to a device pixel as layout rounds it, plus the content rounded up to a device pixel and one device pixel of slack. Narrow columns (`**#157**`, short numbers and headers) no longer wrap mid-token at zoom levels other than 100% (#502). Tests: `table_fit_tests`. *Not proposed upstream.* |
 | `src/text/node.rs` (`code_block_top_padding`), `src/text/node/code_block_actions_tests.rs` (new) | A code block with custom `code_block_actions` reserves `2rem` of top padding (the actions' `top_2` offset, one `xsmall` control row, and a small gap) instead of the plain `14px`, so the actions in the top-right corner never cover the first code line, at every `rem_size` and also in `Overflow::Scroll` blocks (#504). Test: `the_first_code_line_starts_below_the_actions`. *Not proposed upstream.* |
@@ -54,30 +54,32 @@ tolerance (#4572).
 CARGO_TARGET_DIR="$PWD/target" cargo test --manifest-path vendor/gpui-base/Cargo.toml --features test-support --lib
 ```
 
-## `gpui-fast` 0.1.23 (`longbridge/gpui-fast`, Apache-2.0)
+## `gpui-fast` 0.1.24 (`longbridge/gpui-fast`, Apache-2.0)
 
 GPUI with the retained (`gpui-fast`) renderer. Files that differ from the published crate:
 
 | File | Change |
 |---|---|
-| `Cargo.toml` (`gpui_macros`, `gpui_scheduler`) | `gpui-fast-macros` and `gpui-fast-scheduler` are required as `=0.1.23` instead of `^0.1.23`. The family is released in lockstep, and these two do not depend on `gpui-fast`, so a plain `cargo update` moved them to a newer release than the vendored core (#261). |
+| `Cargo.toml` (`gpui_macros`, `gpui_scheduler`) | `gpui-fast-macros` and `gpui-fast-scheduler` are required as `=0.1.24` instead of `^0.1.24`. The family is released in lockstep, and these two do not depend on `gpui-fast`, so a plain `cargo update` moved them to a newer release than the vendored core (#261). |
 | `src/window/prompts.rs` (`FallbackPromptRenderer`) | The title and detail of the drawn prompt (Linux confirm dialogs) wrap inside the card instead of running past its right edge (`min_w_0` on both text boxes; #286, #312). *Not proposed upstream.* |
-| `src/fast/splice.rs`, `src/fast/layers/invalidate.rs` (`forget_states_read_only_in_gaps`, `offset_read_outside_gaps_changed`, `OffsetReads::forget_changed_unless`) | Two related splicing fixes: (1) A view drawn from the last frame around nested views that are built again no longer keeps a scroll/list state or offset read as it was before when only those nested views read it; it takes the fresh version from this frame's gaps so later frames do not rebuild the outer view (`SidebarView` 1 instead of 0 in scroll scenarios). (2) Upstream 0.1.23 (#257) rejected splicing on any ancestor whose `record.dependencies` contained *any* scroll-offset read (`read_an_offset`), which disabled splicing for `CresoWorkspace` whenever any editor or list was open. Instead, splicing checks `offset_read_changed` on `record.own_dependencies` before building gaps and verifies after gaps run that no offset read outside the gaps changed (aborting the splice or requesting a repair frame if one did). *Local only.* |
-| `src/window.rs`, `src/fast/dependencies.rs`, `src/fast/retained.rs` (`focus`, `blur`, `is_focused`, `contains_focused`, `focused`, `set_focus_handle`) | Moving or clearing focus no longer calls `window.refresh()`. Instead `is_focused` and `contains_focused` record a per-`FocusId` `StateVersion` (and `Window::focused` records `ambient::Focus`), and `Window::focus`/`Window::blur` bump only the old/new focus IDs and the focus-path difference, scheduling a normal retained redraw so unrelated cached views stay reused (#454). *Not proposed upstream.* |
+| `src/fast/splice.rs` (`splice_paint`) | A spliced view records what its gaps read while they are painted and adds it to its aggregate dependencies, as painting the view around them does. Without it, a gap that reads a state in paint (the per-`FocusId` reads of the focus patch below, for the caret) counted more reads than the aggregate, upstream's `states_outside_gaps` (#289) refused every later splice, and `CresoWorkspace` was built on every keystroke and scroll (typing scenarios 53 instead of 3). Tests: all typing/scroll scenarios in `./scripts/perf-check.sh`. *Local only.* |
+| `src/window.rs`, `src/fast/dependencies.rs`, `src/fast/retained.rs` (`focus`, `blur`, `is_focused`, `contains_focused`, `focused`, `set_focus_handle`) | Moving or clearing focus no longer calls `window.refresh()`. Instead `is_focused` and `contains_focused` record a per-`FocusId` `StateVersion` (and `Window::focused` records `ambient::Focus`), and `Window::focus`/`Window::blur` bump only the old/new focus IDs and the focus-path difference, scheduling a normal retained redraw so unrelated cached views stay reused (#454). The focus reads go into the state read log as `StateRead`s (`AmbientReads::note_state`). *Not proposed upstream.* |
 | `src/window.rs` (`Window::sync_mouse_position`) | Public method that re-reads the pointer position from the platform window. The macOS native menu (`vendor/gpui-component`) calls it when its AppKit tracking loop returns, because that loop takes the mouse moves and the window kept hit testing at the right-click position. Test: `vendor_patch_tests::native_menu_pointer`. *Not proposed upstream.* |
-| `src/fast/beyond_window/present.rs` (`present_popups`), `src/fast/beyond_window/test_host.rs`, `src/fast/beyond_window/mod.rs` (`simulate_popup_windows_failing`, `simulated_popups_shown`, `simulate_present`) | After showing a popup, `present_popups` asks the host for the room again: a host that could not show it (X11 when the driver rejects the popup window's surface, see `gpui-fast-linux`) has none any more, and the frame is drawn again at once with the popup inside the window instead of leaving it unshown (#589). The test platform's host can simulate that, and tests can present a frame. Test: `vendor_patch_tests::popup_fallback`. *Not proposed upstream.* |
 
-**Dropped in 0.1.23 (now upstream):** press-redraw patch in `src/elements/div.rs` (#246, now
-upstream in `src/fast/press.rs`).
+**Dropped in 0.1.24 (now upstream):** the splice offset-read and gap state patches in
+`src/fast/splice.rs` / `src/fast/layers/invalidate.rs` (upstream #274 declines a splice only when a
+copied offset changed, #289 keeps state reads across splices), and the popup fallback in
+`src/fast/beyond_window/` with its test-only `Window` methods (longbridge/gpui-fast#292, tested
+upstream in `src/fast/tests/beyond_window.rs`). **Dropped in 0.1.23:** press-redraw patch in
+`src/elements/div.rs` (#246, now upstream in `src/fast/press.rs`).
 
 **Testing:** the crate's own suite needs files from its upstream repository and does not build
 here. Press handling is covered by `crates/creso-ui/src/vendor_patch_tests.rs` and the
 `paging_the_chat_tabs` / `clicking_beside_the_chat_tab_arrow` render-count scenarios, the scroll
-state and splice offset-read patches by `crates/creso-ui/src/vendor_patch_tests/scroll_state.rs`
-and all typing/scroll scenarios, and the focus invalidation patch by
+state across splices by `crates/creso-ui/src/vendor_patch_tests/scroll_state.rs`, the
+`splice_paint` patch by all typing/scroll scenarios, and the focus invalidation patch by
 `crates/creso-ui/src/vendor_patch_tests/focus_retained.rs` and the `editing_extension_grid` /
-`editing_an_xlsx_sheet` / `focus` scenarios, and the popup fallback by
-`crates/creso-ui/src/vendor_patch_tests/popup_fallback.rs`:
+`editing_an_xlsx_sheet` / `focus` scenarios:
 
 ```bash
 cargo test --locked -p creso-ui --lib vendor_patch_tests
@@ -92,7 +94,7 @@ re-apply the hunks marked `CresoEdit patch`. Pin the `gpui-fast-*` requirements 
 the new exact version again (`./scripts/check.sh` fails with "the gpui-fast crates in Cargo.lock
 have mixed versions" when a sibling drifts).
 
-## `gpui-component` 1.0.0 (`longbridge/gpui-kit`, Apache-2.0)
+## `gpui-component` 1.1.0 (`longbridge/gpui-kit`, Apache-2.0)
 
 Files that differ from the published crate:
 
@@ -100,15 +102,16 @@ Files that differ from the published crate:
 |---|---|
 | `src/switch.rs` (`Switch::unchecked_color`) | Optional track color for an unchecked switch, so a switch on a row whose background equals the thumb (`switch.thumb.background` is `background`) still shows its track and thumb when off. Used by the "Use API key" switch on the Claude account rows (#519). *Not proposed upstream.* |
 | `src/menu/popup_menu.rs` (`render_item`, `DISABLED_ITEM_OPACITY`) | A disabled item (with its icon and key binding) is drawn at half opacity. Before, only its text took `muted_foreground`, which equals `foreground` in many themes (Creso One Dark), so disabled items in the drawn menus (the Linux context menus) looked enabled (#299, #300). *Not proposed upstream.* |
-| `src/menu/popup_menu.rs` (`PopupMenu::scroll_to_checked`) | Opt-out (default on) for upstream's scroll to the first checked item when a scrollable menu opens. The Git panel's More Actions menu turns it off: its checked rows are setting toggles, so it opened scrolled past Sync / Pull (#527). Pickers keep opening on their value. Test: `vendor_patch_tests::menu_scroll`. *Not proposed upstream.* |
+| `src/menu/popup_menu.rs` (`PopupMenu::scroll_to_checked`) | Public builder (default on) for upstream's `pub(crate)` `set_opens_on_checked_item` (1.1.0), which decides whether a scrollable menu opens on its first checked item. The Git panel's More Actions menu turns it off: its checked rows are setting toggles, so it opened scrolled past Sync / Pull (#527). Pickers keep opening on their value. Test: `vendor_patch_tests::menu_scroll`. *Not proposed upstream.* |
 | `src/highlighter/highlighter.rs` (`SyntaxHighlighter::update_edits`) | Avoids calling `self.parser.parse("", None).unwrap()` when `self.tree` is `None` (passes `old_tree.as_ref()` directly while keeping upstream's `self.parser.reset()` and incremental injection invalidation). After a timed-out initial synchronous parse, `self.tree` is `None`; forcing a dummy parse before the real edit could panic or confuse WASM external scanners. Tests: `vendor_patch_tests::highlighter_timeout`, `language_addons::tests::wasm_grammar_recovers_after_timed_out_parse`. *Not proposed upstream.* |
 | `src/highlighter/registry.rs`, `src/highlighter/wasm_stub.rs` (`HighlightThemeStyle::syntax`) | `syntax` has a serde default, so a theme whose `highlight` has no `syntax` object loads with no token colors instead of being skipped (#598). Test: `theme::tests::highlight_without_syntax_loads`. *Not proposed upstream.* |
-| `src/tooltip.rs` (`managed_tooltip_with`) | Only reads `window.mouse_position()` in `on_prepaint` when the tooltip trigger's bounds actually changed (`last != bounds`). Upstream 1.0.0 read `window.mouse_position()` unconditionally on every prepaint, which recorded an `ambient::Pointer` dependency on every retained or cached view containing a tooltip (`SidebarView`, `AgentPanelView`, `FilesView`, `status_bar`), forcing all of them to rebuild whenever the pointer moved. Test: `vendor_patch_tests::moving_the_pointer_does_not_rebuild_a_view_with_a_tooltip` and the scroll scenarios in `./scripts/perf-check.sh`. *Local only.* |
 | `src/speech/state.rs` (`SpeechState::stop_tail`, `finish_capture`, `Session::in_tail`) | Optional tail (default none): after `stop` the microphone keeps recording for the tail before the recognizer finishes, and audio in that time still reaches it. The status is `Stopping` during the tail; `cancel` ends it at once. Local Whisper dictation uses 300 ms, so a word still fading out when the user stops is not cut off. Test: `vendor_patch_tests::speech_tail`. *Not proposed upstream.* |
 | `src/native_menu/macos.rs` (`show`) | Calls `Window::sync_mouse_position` (patch in `vendor/gpui-fast`) when the menu closes, before dispatching the chosen action. Otherwise the row that moved under the old right-click position (e.g. after Explorer → Duplicate inserted rows above it) painted hovered, which looks like a selected row. Test: `vendor_patch_tests::native_menu_pointer`. *Not proposed upstream.* |
 
-**Dropped in 1.0.0 (now upstream):** tooltip-press notification patch in `src/root.rs` (#4475) and
-the `self.parser.reset()` timeout-reset part of `src/highlighter/highlighter.rs`.
+**Dropped in 1.1.0 (now upstream):** the `src/tooltip.rs` patch that reads the pointer only when
+the trigger's bounds changed, and the scroll-to-checked switch itself (now upstream's
+`opens_on_checked_item`). **Dropped in 1.0.0:** tooltip-press notification patch in `src/root.rs`
+(#4475) and the `self.parser.reset()` timeout-reset part of `src/highlighter/highlighter.rs`.
 
 **Testing:** as for `gpui-fast` above (`cargo test --locked -p creso-ui --lib vendor_patch_tests`
 and `./scripts/perf-check.sh`).
@@ -117,14 +120,14 @@ and `./scripts/perf-check.sh`).
 (see the checklist below). Copy the new release over `vendor/gpui-component` (without the files
 listed at the top), commit it unmodified, then re-apply the hunks marked `CresoEdit patch`.
 
-## `gpui-fast-linux` 0.1.23 (`longbridge/gpui-fast`, Apache-2.0)
+## `gpui-fast-linux` 0.1.24 (`longbridge/gpui-fast`, Apache-2.0)
 
 The Linux platform layer of GPUI (Wayland and X11; library crate name `gpui_platform_linux` as of
 0.1.23). Files that differ from the published crate:
 
 | File | Change |
 |---|---|
-| `Cargo.toml` (`gpui`, `gpui_renderer_wgpu`) | `gpui-fast` and `gpui-fast-wgpu` are required as `=0.1.23` instead of `^0.1.23`, like the siblings in `vendor/gpui-fast` (#261). |
+| `Cargo.toml` (`gpui`, `gpui_renderer_wgpu`) | `gpui-fast` and `gpui-fast-wgpu` are required as `=0.1.24` instead of `^0.1.24`, like the siblings in `vendor/gpui-fast` (#261). |
 | `src/linux/file_list.rs` (new) | Parses the clipboard formats of copied files (`text/uri-list`, `x-special/gnome-copied-files`) into `ExternalPaths` and adds them to a clipboard item; builds the same formats from the `ExternalPaths` of a written item (`offered_mime_types`, `encode`: percent-encoded `file://` URIs, the GNOME format with the `copy` verb). Unit tests. |
 | `src/linux/wayland/clipboard.rs` | `Clipboard::read` adds the copied files after the text or image (`DataOffer::read_file_list`). `Clipboard::send` answers a file list mime type with the encoded files instead of the text. |
 | `src/linux/wayland/client.rs` | `write_to_clipboard` offers the file list mime types before the text ones when the item holds `ExternalPaths`. |
@@ -139,9 +142,8 @@ The Linux platform layer of GPUI (Wayland and X11; library crate name `gpui_plat
 | `src/linux/wayland/window.rs` (`activate`), `src/linux/wayland/client.rs` (`consume_startup_activation_token`) | `activate` passes a pending external token to `xdg_activation_v1.activate` instead of requesting a new token; a new toplevel without a startup token of its own uses a pending one. |
 | `src/linux/x11/window.rs` (`activate`) | `_NET_ACTIVE_WINDOW` carries the time from a pending startup id instead of `CurrentTime`. |
 | `src/linux/wayland.rs`, `src/linux.rs`, `src/gpui_platform_linux.rs` | Module registration and the `external_activation` / `keyboard_shortcuts_inhibit` exports. |
-| `src/fast/popup_host/x11.rs` (`Host::no_popup_windows`) | When a popup window cannot get a renderer (the driver rejects its surface, see `gpui-fast-wgpu`), the window stops asking for popup windows: `popup_room` returns `None` from then on, so menus and submenus are drawn inside the window, as on X11 without a compositing manager. Upstream crashed instead (#589). Test: `vendor_patch_tests::popup_fallback` (through `gpui-fast`'s test host). *Not proposed upstream.* |
 | `src/linux/wayland/early_modifiers.rs` (new), `src/linux/wayland/client.rs` (`wl_keyboard` `Keymap`, `Modifiers`, `Key`; `apply_modifier_mask`), `src/linux/wayland.rs` | Keyboard events before the first keymap no longer unwrap the missing `keymap_state` and crash. A `Modifiers` event keeps its mask (`EarlyModifiers`) and the `Keymap` event applies it, so modifiers and Caps Lock are right at once and the focused window gets a `ModifiersChanged`; a `Key` event is dropped. Seen on headless sway after `wtype` created virtual keyboards (#610). Tests: `early_modifiers.rs`, `client::tests::early_modifiers_apply_to_the_keymap_that_arrives` (real xkb state). *Not proposed upstream.* |
-| `src/linux/power.rs` | Disables the upstream `mod tests` (`#[cfg(any())]`) because upstream 0.1.23 was published without the `async-io` dev-dependency that `monitors_profiles_and_service_restarts` imports, which otherwise prevents `cargo test --locked -p gpui-fast-linux --lib` from compiling. |
+| `src/linux/power.rs` | Disables the upstream `mod tests` (`#[cfg(any())]`) because upstream 0.1.23 and 0.1.24 were published without the `async-io` dev-dependency that `monitors_profiles_and_service_restarts` imports, which otherwise prevents `cargo test --locked -p gpui-fast-linux --lib` from compiling. |
 
 **Why (clipboard):** upstream reads only text and images from the clipboard. A file manager offers
 copied files as a file list; under Wayland, Qt file managers (Dolphin) offer nothing else, so
@@ -187,35 +189,12 @@ is not used" otherwise). Copy the new release over `vendor/gpui-fast-linux` (wit
 `.cargo-ok`, `.cargo_vcs_info.json`, `Cargo.toml.orig`), commit it unmodified, then re-apply the
 files above. Pin its `gpui-fast-*` requirements to the new exact version again.
 
-## `gpui-fast-wgpu` 0.1.23 (`longbridge/gpui-fast`, Apache-2.0)
+## `gpui-fast-wgpu` (no longer vendored)
 
-The wgpu renderer of GPUI (library crate name `gpui_renderer_wgpu`). Files that differ from the
-published crate:
-
-| File | Change |
-|---|---|
-| `Cargo.toml` (`gpui`) | `gpui-fast` is required as `=0.1.23` instead of `^0.1.23`, like the siblings (#261). |
-| `src/wgpu_renderer.rs` (`configure_surface_checked`, `new_internal`, `replace_surface`, `replace_with_surface`, `supported_present_mode`) | A renderer for a further surface (a second window, an X11 popup or overlay window, a Wayland popup) configures its surface inside a validation / out-of-memory error scope and returns the error when the driver rejects the configuration. Upstream configured it unchecked, as only the first window's surface is tested during adapter selection; wgpu then left the surface unconfigured and panicked in the first `get_current_texture` ("Surface is not configured for presentation"), which crashed CresoEdit on opening a submenu on some X11 drivers (#589). `replace_surface` leaves the renderer without a surface on that error. |
-| `src/fast/composition.rs` (`replace_surface_sharing_context`) | A renderer moved to a new surface keeps the preferred present mode (`Mailbox` for X11 popup windows) only when that surface supports it, else `Fifo`, as a new renderer does; upstream set it unconditionally, which the driver rejects where `Mailbox` is missing (#589). |
-
-**Why:** the X11 popup host (`vendor/gpui-fast-linux`) needs an error it can fall back on (menus
-inside the window) instead of a renderer that panics on its first frame.
-
-**Testing:** the crate's own suite needs files from its upstream repository
-(`gpui/src/fast/rounded_clip_fixtures.rs`) and does not build here. The fallback it enables is
-covered by `vendor_patch_tests::popup_fallback`. By hand, under X11 with a compositing manager (or
-XWayland): open the main menu and move through every submenu several times (each submenu is a
-popup window, and closed ones hand their renderer to the next); no errors in the log. To check the
-error path, make `configure_surface_checked` fail (for example with `width: 0`) in a throwaway
-build: submenus then open inside the window and the log says "popups stay in the window".
-
-**Upstream:** the present-mode part is upstream since longbridge/gpui-fast#266 (`clamp_present_mode`); the checked configuration and the popup fallback (this crate, `gpui-fast-linux`, `gpui-fast`) are proposed in longbridge/gpui-fast#292. Once a release has both, delete `vendor/gpui-fast-wgpu` and the matching rows in the `gpui-fast` and `gpui-fast-linux` tables.
-
-**Upgrading:** the vendored copy must have exactly the version `gpui-fast-linux` asks for
-(`./scripts/check.sh` fails with "vendor/gpui-fast-wgpu is not used" otherwise). Copy the new
-release over `vendor/gpui-fast-wgpu` (without `Cargo.lock`, `.cargo-ok`, `.cargo_vcs_info.json`,
-`Cargo.toml.orig`), commit it unmodified, then re-apply the hunks marked `CresoEdit patch` and pin
-its `gpui-fast` requirement to the new exact version again.
+Vendored for 0.1.23 with the checked surface configuration and the present-mode fallback (#589).
+Both are upstream since 0.1.24 (`src/fast/surface_config.rs`, `clamp_present_mode`;
+longbridge/gpui-fast#266, #292), so the crate comes from crates.io again. The `gpui-fast-linux`
+pin keeps it on the vendored core's version.
 
 ## Upgrading `gpui-kit` / `gpui-base` (checklist)
 
@@ -230,7 +209,7 @@ its `gpui-fast` requirement to the new exact version again.
    `completion_insert_handler`, `InlineHintProvider`, `apply_edits` / `undo_edit` / `redo_edit`,
    gutter right-click selection preservation, and the host-managed hover tooltips and immediate
    links. Removing an API patch breaks the build at its callers; removing a behavior patch
-   (`char_widths.rs`, `monospace.rs`, `tooltip.rs`, `splice.rs`) only shows up as slower drawing or
+   (`char_widths.rs`, `monospace.rs`, `splice.rs`) only shows up as slower drawing or
    render-count regressions, so check those against the release's source and `./scripts/perf-check.sh`.
 2. **Re-vendor:** copy the new release over `vendor/gpui-base` (without `Cargo.lock`,
    `.cargo-ok`, `.cargo_vcs_info.json`, `Cargo.toml.orig`) and commit that copy unmodified first,
@@ -262,7 +241,7 @@ its `gpui-fast` requirement to the new exact version again.
      saving a CRLF file and diffing the result on disk, Linux clipboard/activation/shortcut
      inhibition, and macOS modifier-hover/modifier-click from an inactive window.
 
-## `gpui-fast-windows` 0.1.23 (`longbridge/gpui-fast`, Apache-2.0)
+## `gpui-fast-windows` 0.1.24 (`longbridge/gpui-fast`, Apache-2.0)
 
 | File | Change |
 |---|---|

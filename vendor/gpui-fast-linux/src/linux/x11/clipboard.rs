@@ -79,7 +79,9 @@ x11rb::atom_manager! {
         TEXT_MIME_UNKNOWN: b"text/plain",
 
         // HTML: b"text/html",
-        // URI_LIST: b"text/uri-list",
+        // CresoEdit patch: files copied in a file manager.
+        URI_LIST: b"text/uri-list",
+        GNOME_COPIED_FILES: b"x-special/gnome-copied-files",
 
         PNG__MIME: ImageFormat::mime_type(ImageFormat::Png ).as_bytes(),
         JPEG_MIME: ImageFormat::mime_type(ImageFormat::Jpeg).as_bytes(),
@@ -281,6 +283,28 @@ impl Inner {
         }
 
         Ok(())
+    }
+
+    // CresoEdit patch: the files another program copied, when it offers them as a file list.
+    // It asks the owner for its formats on a connection of its own, so `read` below stays as
+    // upstream has it.
+    fn read_file_list(&self, selection: ClipboardKind) -> Option<gpui::ExternalPaths> {
+        if self.is_owner(selection).unwrap_or(true) {
+            return None;
+        }
+        let reader = XContext::new(&self.display).ok()?;
+        let targets = self
+            .read_single(&reader, selection, self.atoms.TARGETS)
+            .ok()?;
+        if targets.format != self.atoms.ATOM {
+            return None;
+        }
+        let available = Self::parse_formats(&targets.bytes);
+        let format = [self.atoms.URI_LIST, self.atoms.GNOME_COPIED_FILES]
+            .into_iter()
+            .find(|format| available.contains(format))?;
+        let data = self.read_single(&reader, selection, format).ok()?;
+        crate::linux::file_list::parse(&data.bytes)
     }
 
     /// `formats` must be a slice of atoms, where each atom represents a target format.
@@ -995,6 +1019,27 @@ impl Clipboard {
         self.inner.write(data, selection, wait)
     }
 
+    // CresoEdit patch: copied files next to the text, so file managers can paste them.
+    pub(crate) fn set_text_and_files(
+        &self,
+        message: Cow<'_, str>,
+        item: &ClipboardItem,
+        selection: ClipboardKind,
+        wait: WaitConfig,
+    ) -> Result<()> {
+        let mut data = vec![ClipboardData {
+            bytes: message.into_owned().into_bytes(),
+            format: self.inner.atoms.UTF8_STRING,
+        }];
+        let formats = [self.inner.atoms.URI_LIST, self.inner.atoms.GNOME_COPIED_FILES];
+        for (mime_type, format) in crate::linux::file_list::MIME_TYPES.into_iter().zip(formats) {
+            if let Some(bytes) = crate::linux::file_list::encode(item, mime_type) {
+                data.push(ClipboardData { bytes, format });
+            }
+        }
+        self.inner.write(data, selection, wait)
+    }
+
     fn image_format_atom(&self, format: ImageFormat) -> Atom {
         match format {
             ImageFormat::Png => self.inner.atoms.PNG__MIME,
@@ -1024,7 +1069,17 @@ impl Clipboard {
         self.inner.write(data, selection, wait)
     }
 
+    // CresoEdit patch: copied files are added as `ExternalPaths` after the text or image.
     pub(crate) fn get_any(&self, selection: ClipboardKind) -> Result<ClipboardItem> {
+        let files = self.inner.read_file_list(selection);
+        let item = self.get_text_or_image(selection);
+        if files.is_none() {
+            return item;
+        }
+        crate::linux::file_list::with_files(item.ok(), files).ok_or(Error::ContentNotAvailable)
+    }
+
+    fn get_text_or_image(&self, selection: ClipboardKind) -> Result<ClipboardItem> {
         let image_entries = ImageFormat::iter()
             .map(|format| (self.image_format_atom(format), format))
             .collect::<Vec<_>>();

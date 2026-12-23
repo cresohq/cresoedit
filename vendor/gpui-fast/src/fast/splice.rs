@@ -1360,6 +1360,12 @@ impl Window {
         let start = self.paint_index();
         let mut segments: Vec<(PaintIndex, PaintIndex)> = Vec::with_capacity(gaps.len() + 1);
         let mut cursor = paint_range.start.clone();
+        // CresoEdit patch: what the gaps read while they are painted belongs to
+        // this view's aggregate, as it does when the view is painted around
+        // them. Without it, a gap that reads a state while painting (a focus
+        // read for the caret) counts more reads than the aggregate, and
+        // `states_outside_gaps` refuses every later splice.
+        let gap_reads = cx.begin_recording_dependencies();
         for gap in gaps.iter_mut() {
             let gap_record = &self.rendered_frame.retained.records[gap.record];
             let gap_range = gap_record.paint_range.clone();
@@ -1397,6 +1403,7 @@ impl Window {
         segments.push((cursor.clone(), self.paint_index()));
         self.reuse_paint(cursor..paint_range.end);
         let end = self.paint_index();
+        let gap_reads = cx.finish_recording_dependencies(gap_reads);
 
         // The records copied along with it land where their stretch did.
         let mut copied_hovers: Vec<(HitboxId, bool)> = Vec::new();
@@ -1434,7 +1441,8 @@ impl Window {
             .with_own_writes(writes_before, writes_now);
         record.dependencies = record
             .dependencies
-            .with_own_writes(writes_before, writes_now);
+            .with_own_writes(writes_before, writes_now)
+            .union(&gap_reads.all);
         record.paint_range = start..end;
         record.paint = PaintStatus::Painted { source: None };
         record.hover_dependencies = hovers.into();

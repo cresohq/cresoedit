@@ -7,9 +7,8 @@
 //! the scroll state of a list inside a cached view, `gutter_menu` the gutter right-click of
 //! `vendor/gpui-base`, `highlighter_timeout` Tree-sitter parser recovery after a timed-out
 //! synchronous parse in `vendor/gpui-component`, `menu_scroll` whether a popup menu opens on its
-//! checked item, `native_menu_pointer` the pointer that a
-//! native menu re-reads when it closes, and `popup_fallback` a menu that stays in the window when
-//! its popup window cannot be shown (#589). `overscroll_return` covers how far a list stretched
+//! checked item, and `native_menu_pointer` the pointer that a native menu re-reads when it
+//! closes. `overscroll_return` covers how far a list stretched
 //! past its end has to be pulled back before it scrolls again, and `speech_tail` the moment a
 //! dictation keeps recording after it is stopped.
 #![expect(
@@ -24,7 +23,6 @@ mod highlighter_timeout;
 mod menu_scroll;
 mod native_menu_pointer;
 mod overscroll_return;
-mod popup_fallback;
 mod scroll_state;
 mod speech_tail;
 

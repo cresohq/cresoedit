@@ -403,6 +403,9 @@ impl WindowsWindowInner {
         unsafe {
             let _ = ShowWindow(self.hwnd, show);
         }
+        // CresoEdit patch: the registration wake can run before ShowWindow.
+        // Re-arm even if that hidden window still has a pending frame.
+        self.state.fast_frame_request.start();
     }
 
     pub(crate) fn system_settings(&self) -> &WindowsSystemSettings {

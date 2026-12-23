@@ -219,6 +219,9 @@ pub(crate) fn recovery_finished() {
     }
 }
 fn dump() {
+    // CresoEdit patch: use the pinned GPUI re-export for this test-only dependency.
+    use gpui::private::serde_json;
+
     let trace = state().lock();
     let value = serde_json::json!({"presents_us_status_dcomp":trace.presents,"inputs_us":trace.inputs,"renderer_recovery_times_us":trace.recovered,"device_errors":trace.device_errors,"checkpoints":trace.checkpoints,"phase":PHASE.load(Ordering::SeqCst)});
     if let Some(path) = std::env::var_os("GPUI_NATIVE_TEST_LOG") {

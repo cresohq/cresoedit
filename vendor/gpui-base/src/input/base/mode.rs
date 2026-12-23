@@ -46,6 +46,8 @@ pub(crate) enum LayoutMode {
         line_number: bool,
         language: Box<EditorLanguage>,
         indent_guides: bool,
+        /// CresoEdit patch: guide step in columns; `None` uses the tab size.
+        indent_guide_size: Option<usize>,
         folding: bool,
         active_line_only_when_focused: bool,
         highlighter: Rc<RefCell<Option<Box<dyn InputHighlighter>>>>,
@@ -54,6 +56,8 @@ pub(crate) enum LayoutMode {
         /// Automatic delimiter ranges, adjusted with document edits.
         auto_closed_pairs: super::auto_close::AutoClosedPairs,
         auto_close: bool,
+        /// CresoEdit patch: typing an opener with a selection wraps it.
+        surround_selection: bool,
         smart_indent: bool,
     },
 }
@@ -86,11 +90,13 @@ impl LayoutMode {
             highlighter_factory: None,
             line_number: true,
             indent_guides: true,
+            indent_guide_size: None,
             folding: true,
             active_line_only_when_focused: false,
             diagnostics: DiagnosticSet::new(&Rope::new()),
             auto_closed_pairs: Default::default(),
             auto_close: true,
+            surround_selection: false,
             smart_indent: true,
         }
     }
@@ -165,6 +171,26 @@ impl LayoutMode {
     pub(super) fn set_auto_close(&mut self, enabled: bool) {
         if let Self::CodeEditor { auto_close, .. } = self {
             *auto_close = enabled;
+        }
+    }
+
+    /// CresoEdit patch: whether typing an opener wraps the selection.
+    pub(super) fn is_surround_selection(&self) -> bool {
+        matches!(
+            self,
+            Self::CodeEditor {
+                surround_selection: true,
+                ..
+            }
+        )
+    }
+
+    pub(super) fn set_surround_selection(&mut self, enabled: bool) {
+        if let Self::CodeEditor {
+            surround_selection, ..
+        } = self
+        {
+            *surround_selection = enabled;
         }
     }
 
@@ -467,6 +493,7 @@ mod tests {
         let mode = LayoutMode::CodeEditor {
             line_number: false,
             indent_guides: false,
+            indent_guide_size: None,
             folding: false,
             active_line_only_when_focused: true,
             rows: 0,
@@ -477,6 +504,7 @@ mod tests {
             diagnostics: DiagnosticSet::new(&Rope::new()),
             auto_closed_pairs: Default::default(),
             auto_close: false,
+            surround_selection: false,
             smart_indent: false,
         };
         assert_eq!(mode.line_number(), false);
