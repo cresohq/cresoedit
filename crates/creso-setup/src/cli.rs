@@ -20,7 +20,7 @@ Install options:
   --path / --no-path           Add or remove CresoEdit's bin folder in your PATH
   --allow-downgrade            Install over a newer version
   --launch / --no-launch       Start CresoEdit afterwards or not (default: start it, except with
-                               --quiet)
+                               --quiet or --sandbox)
 Without these options setup asks about both integrations; Enter means yes, or your earlier choice
 on an upgrade. With --quiet they stay off, or as they were.
 
@@ -34,7 +34,8 @@ Common options:
   --quiet                      Ask nothing, print only errors and warnings
   --pause                      Wait for Enter before closing (without arguments, setup waits only
                                after an error or a warning)
-  --sandbox <dir>              Put everything, including a registry file, into <dir> (for tests)
+  --sandbox <dir>              Put everything, including a registry file, into <dir> (for tests);
+                               CresoEdit started from there still uses your real settings
   --version, --help
 ";
 
@@ -103,12 +104,15 @@ pub(crate) enum Outcome {
 
 impl Args {
     /// Whether to start CresoEdit now: after an install or upgrade that worked, by default only
-    /// when setup was not told to be quiet.
+    /// when setup was not told to be quiet. Not for a sandbox: CresoEdit itself has none and
+    /// would open the user's real settings and chats.
     pub(crate) fn starts_app(&self, outcome: Outcome) -> bool {
         self.action == Action::Install
             && !self.update.enabled
             && outcome != Outcome::Failed
-            && self.launch.unwrap_or(!self.quiet)
+            && self
+                .launch
+                .unwrap_or_else(|| !self.quiet && self.sandbox.is_none())
     }
 
     /// Whether to wait for Enter before the console window closes.

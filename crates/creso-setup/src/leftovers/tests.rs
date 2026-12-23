@@ -193,7 +193,7 @@ fn a_linked_staging_folder_is_not_followed() -> TestResult {
 }
 
 #[test]
-fn a_replaced_version_goes_after_a_successful_install_but_user_files_stay() -> TestResult {
+fn a_replaced_version_goes_after_a_successful_install_and_user_files_move() -> TestResult {
     let temp = tempfile::tempdir()?;
     let root = temp.path();
     let locations = Locations::sandbox(root);
@@ -220,9 +220,16 @@ fn a_replaced_version_goes_after_a_successful_install_but_user_files_stay() -> T
     assert!(old.join("cresoedit.exe").is_file() && failed.join("cresoedit.exe").is_file());
 
     shell.fail_shortcut.set(false);
-    run(root, "3.6.0", &shell)?;
-    assert!(!old.exists() && !failed.exists());
-    assert_eq!(crate::files::walk(&mixed)?, ["notes.txt"]);
+    let done = run(root, "3.6.0", &shell)?;
+    assert!(!old.exists() && !failed.exists() && !mixed.exists());
+    assert_eq!(done.kept, ["notes.txt"]);
+    assert_eq!(done.left_behind, Vec::<PathBuf>::new());
+    let moved = locations.install_dir.join("notes.txt");
+    assert_eq!(
+        fs::read_to_string(moved)?,
+        "mine",
+        "files the user added move into the install"
+    );
     assert!(
         unknown.join("cresoedit.exe").is_file(),
         "without a record nothing is known to belong to setup"
@@ -238,10 +245,15 @@ fn the_backup_of_this_run_is_left_to_it() -> TestResult {
     let names = ["cresoedit.exe", MANIFEST_NAME];
     let current = sibling(&locations, "CresoEdit.setup-old-1-2", &names)?;
     record(&current, &names)?;
-    remove_replaced(&locations, &FakeShell::default(), Some(&current));
-    assert!(current.join("cresoedit.exe").is_file());
-    remove_replaced(&locations, &FakeShell::default(), None);
-    assert!(!current.exists());
+    let cleaned = |current: Option<&Path>| {
+        let mut seen = Vec::new();
+        remove_replaced(&locations, &FakeShell::default(), current, |dir, record| {
+            seen.push((dir.to_path_buf(), record.version.clone()));
+        });
+        seen
+    };
+    assert_eq!(cleaned(Some(&current)), []);
+    assert_eq!(cleaned(None), [(current, "3.5.0".to_owned())]);
     Ok(())
 }
 

@@ -81,6 +81,8 @@ fn a_run_starts_cresoedit_and_keeps_the_console_open_only_when_needed() -> Resul
         ("install", Failed, false, false),
         ("--no-launch", Done, false, false),
         ("--launch", Failed, false, false),
+        ("--sandbox C:\\t", Done, false, false),
+        ("--sandbox C:\\t --launch", Done, true, false),
         ("--pause", Done, true, true),
         ("--pause --no-launch", Done, false, true),
         ("--pause", Failed, false, true),

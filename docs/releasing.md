@@ -189,7 +189,7 @@ Both programs carry the icon (`packaging/windows/cresoedit.ico`, made from the b
 
 ### Setup program
 
-The setup program installs into `%LOCALAPPDATA%\Programs\CresoEdit` without admin rights. It stages the new files in a sibling folder, renames the old install aside and the new one into place, and only then writes the registry, so a failed step restores the previous install and registry values (`RolledBack`). Upgrades refuse while a file of the install is open, refuse foreign folders without an `install.json` record and downgrades (unless `--allow-downgrade`), and move files the user added into the new install. Each run also removes `CresoEdit.setup-new-…` folders that an earlier run could not delete, and after a successful install the recorded files in old `setup-old-…` and `setup-failed-…` folders, unless one of their files is in use. Uninstall deletes only files the record names, then empty folders, and removes only registry entries that still point at that folder. It never deletes a folder with its contents, and it never touches `%APPDATA%\cresoedit`. It writes, all under `HKEY_CURRENT_USER`:
+The setup program installs into `%LOCALAPPDATA%\Programs\CresoEdit` without admin rights. It stages the new files in a sibling folder, renames the old install aside and the new one into place, and only then writes the registry, so a failed step restores the previous install and registry values (`RolledBack`). Upgrades refuse while a file of the install is open, refuse foreign folders without an `install.json` record and downgrades (unless `--allow-downgrade`), and move files the user added into the new install. Each run also removes `CresoEdit.setup-new-…` folders that an earlier run could not delete, and after a successful install old `setup-old-…` and `setup-failed-…` folders (files the user added move into the install first), unless one of their files is in use. An interactive run then opens the Start menu shortcut through Explorer, so CresoEdit gets the user's normal rights and the new `PATH`. Uninstall deletes only files the record names, then empty folders, and removes only registry entries that still point at that folder. It never deletes a folder with its contents, and it never touches `%APPDATA%\cresoedit`. It writes, all under `HKEY_CURRENT_USER`:
 
 | What | Where | When |
 | --- | --- | --- |
@@ -198,7 +198,7 @@ The setup program installs into `%LOCALAPPDATA%\Programs\CresoEdit` without admi
 | Explorer menu | `Software\Classes\{*,Directory,Directory\Background}\shell\CresoEdit` | `--explorer` or yes at the prompt |
 | `PATH` entry | `<install>\bin` appended to `Environment\Path`, other entries kept as written | `--path` or yes at the prompt |
 
-Try it without touching your profile with `--sandbox <dir>`: everything, including a `registry.json` in place of the registry, then goes into `<dir>`. `cargo test -p creso-setup` runs the real program this way (`tests/setup_exe.rs`).
+Try it without touching your profile with `--sandbox <dir>`: everything, including a `registry.json` in place of the registry, then goes into `<dir>`. CresoEdit does not start from a sandbox unless you add `--launch`; it would open your real settings and chats. `cargo test -p creso-setup` runs the real program this way (`tests/setup_exe.rs`).
 
 ### First release with Windows packages
 

@@ -7,9 +7,9 @@ use std::process::ExitCode;
 
 use cli::{Action, Args, Command, Outcome, default_answer, parse};
 use creso_setup::{
-    APP_EXE, FileRegistry, InstallOptions, Installed, Locations, Manifest, Payload, Registry,
-    SETUP_VERSION, SetupError, Shell, SystemShell, UpdateOutcome, failure, finish_update, install,
-    uninstall, update, write_outcome,
+    FileRegistry, InstallOptions, Installed, Locations, Manifest, Payload, Registry, SETUP_VERSION,
+    SetupError, Shell, SystemShell, UpdateOutcome, failure, finish_update, install, uninstall,
+    update, write_outcome,
 };
 
 mod cli;
@@ -152,24 +152,19 @@ fn run(
         let before = previous.as_ref();
         if options.explorer.is_none() {
             let default = default_answer(before, |old| old.explorer);
-            options.explorer = Some(ask(
+            options.explorer = ask(
                 out,
                 "Add \"Open with CresoEdit\" to the Explorer menu?",
                 default,
-            ));
+            );
         }
         if options.path.is_none() {
             let default = default_answer(before, |old| old.path);
-            options.path = Some(ask(
-                out,
-                "Add CresoEdit to your PATH for terminals?",
-                default,
-            ));
+            options.path = ask(out, "Add CresoEdit to your PATH for terminals?", default);
         }
     }
     let done = install(&mut payload, &options, registry.as_mut(), &SystemShell)?;
-    let install_dir = &options.locations.install_dir;
-    Ok(finish(args, out, &done, install_dir, &SystemShell))
+    Ok(finish(args, out, &done, &options.locations, &SystemShell))
 }
 
 /// Prints what the install did and starts CresoEdit if `args` say so. A start that fails is only
@@ -178,7 +173,7 @@ fn finish(
     args: &Args,
     out: &mut impl io::Write,
     done: &Installed,
-    install_dir: &Path,
+    locations: &Locations,
     shell: &dyn Shell,
 ) -> Outcome {
     let verb = done.previous.as_ref().map_or_else(
@@ -188,7 +183,7 @@ fn finish(
     say(
         args,
         out,
-        &format!("CresoEdit {verb} in {}.", install_dir.display()),
+        &format!("CresoEdit {verb} in {}.", locations.install_dir.display()),
     );
     for name in &done.kept {
         say(args, out, &format!("Kept your file {name}"));
@@ -206,16 +201,14 @@ fn finish(
     } else {
         Outcome::Warned
     };
-    if args.starts_app(outcome) {
-        let program = install_dir.join(APP_EXE);
-        if let Err(err) = shell.start(&program) {
-            let _ = writeln!(
-                io::stderr(),
-                "Could not start {}: {err}. Start CresoEdit from the Start menu.",
-                program.display()
-            );
-            return Outcome::Warned;
-        }
+    if args.starts_app(outcome)
+        && let Err(err) = shell.open_shortcut(&locations.shortcut())
+    {
+        let _ = writeln!(
+            io::stderr(),
+            "Could not start CresoEdit: {err}. Start it from the Start menu."
+        );
+        return Outcome::Warned;
     }
     outcome
 }
@@ -290,20 +283,21 @@ fn say(args: &Args, out: &mut impl io::Write, line: &str) {
     }
 }
 
-/// A yes/no question; Enter (or no console input) keeps `default`.
-fn ask(out: &mut impl io::Write, question: &str, default: bool) -> bool {
+/// A yes/no question; Enter means `default`. `None` without console input: nobody has answered.
+fn ask(out: &mut impl io::Write, question: &str, default: bool) -> Option<bool> {
     let hint = if default { "[Y/n]" } else { "[y/N]" };
     let _ = write!(out, "{question} {hint} ");
     let _ = out.flush();
     let mut answer = String::new();
-    if io::stdin().lock().read_line(&mut answer).is_err() {
-        return default;
+    let read = io::stdin().lock().read_line(&mut answer);
+    if !read.is_ok_and(|bytes| bytes > 0) {
+        return None;
     }
-    match answer.trim().to_ascii_lowercase().as_str() {
+    Some(match answer.trim().to_ascii_lowercase().as_str() {
         "y" | "yes" => true,
         "n" | "no" => false,
         _ => default,
-    }
+    })
 }
 
 /// How often the cleanup tries to delete the uninstaller, about a second apart. Setup itself
@@ -373,7 +367,75 @@ fn delete_after_exit(file: &Path) {
 
 #[cfg(test)]
 mod tests {
-    use super::self_delete_line;
+    use std::cell::RefCell;
+    use std::path::{Path, PathBuf};
+
+    use creso_setup::{Installed, Integrations, Locations, SetupError, Shell};
+
+    use super::cli::{Command, Outcome, parse};
+    use super::{finish, self_delete_line};
+
+    /// Records the shortcuts it was asked to open; with `fail` it refuses.
+    #[derive(Default)]
+    struct Opener {
+        opened: RefCell<Vec<PathBuf>>,
+        fail: bool,
+    }
+
+    impl Shell for Opener {
+        fn create_shortcut(&self, _: &Path, _: &Path, _: &Path) -> Result<(), SetupError> {
+            Ok(())
+        }
+        fn shortcut_target(&self, _: &Path) -> Option<PathBuf> {
+            None
+        }
+        fn in_use(&self, _: &Path) -> bool {
+            false
+        }
+        fn start(&self, _: &Path) -> std::io::Result<()> {
+            Ok(())
+        }
+        fn open_shortcut(&self, link: &Path) -> std::io::Result<()> {
+            self.opened.borrow_mut().push(link.to_path_buf());
+            if self.fail {
+                return Err(std::io::Error::other("refused by the test"));
+            }
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_finished_install_opens_the_shortcut_and_a_failed_start_is_a_warning() -> Result<(), String>
+    {
+        let locations = Locations::sandbox(Path::new("root"));
+        let mut done = Installed {
+            version: "4.1.1".into(),
+            previous: None,
+            integrations: Integrations::default(),
+            kept: Vec::new(),
+            left_behind: Vec::new(),
+        };
+        let run = |line: &str, done: &Installed, shell: &Opener| {
+            let Command::Run(args) = parse(line.split_whitespace().map(str::to_owned))? else {
+                return Err("expected a run".to_owned());
+            };
+            Ok(finish(&args, &mut Vec::new(), done, &locations, shell))
+        };
+        let shell = Opener::default();
+        assert_eq!(run("install", &done, &shell)?, Outcome::Done);
+        assert_eq!(shell.opened.take(), [locations.shortcut()]);
+        assert_eq!(run("--quiet", &done, &shell)?, Outcome::Done);
+        assert_eq!(shell.opened.take(), Vec::<PathBuf>::new());
+        let broken = Opener {
+            fail: true,
+            ..Opener::default()
+        };
+        assert_eq!(run("install", &done, &broken)?, Outcome::Warned);
+        done.kept.push("notes.txt".into());
+        assert_eq!(run("install", &done, &shell)?, Outcome::Warned);
+        assert_eq!(shell.opened.take(), [locations.shortcut()]);
+        Ok(())
+    }
 
     #[test]
     fn the_uninstaller_is_deleted_by_retrying_until_it_has_exited() {

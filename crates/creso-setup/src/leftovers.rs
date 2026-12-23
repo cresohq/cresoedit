@@ -10,7 +10,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::files::{
-    IN_USE_ATTEMPTS, IN_USE_PAUSE, is_in_use, plain_relative, remove_empty_folders,
+    IN_USE_ATTEMPTS, IN_USE_PAUSE, is_in_use, plain_relative, remove_empty_folders, remove_listed,
     try_remove_listed, walk, warn_left,
 };
 use crate::{APP_FOLDER, Locations, MANIFEST_NAME, Manifest, Shell};
@@ -48,17 +48,13 @@ fn retry_in_use(
 /// Deletes the files a record names, the record itself last and only once the others are gone, so
 /// that a later run still knows what is setup's own. Returns the files that stay.
 pub(crate) fn remove_recorded(dir: &Path, files: &[String]) -> Vec<PathBuf> {
-    warn_left(try_remove_recorded(dir, files))
-}
-
-fn try_remove_recorded(dir: &Path, files: &[String]) -> Vec<(PathBuf, io::Error)> {
     let (record, others): (Vec<String>, Vec<String>) = files
         .iter()
         .cloned()
         .partition(|name| name.eq_ignore_ascii_case(MANIFEST_NAME));
-    let failed = try_remove_listed(dir, &others);
+    let failed = remove_listed(dir, &others);
     if failed.is_empty() {
-        try_remove_listed(dir, &record)
+        remove_listed(dir, &record)
     } else {
         failed
     }
@@ -78,8 +74,14 @@ pub(crate) fn remove_staging(locations: &Locations, shell: &dyn Shell) {
 
 /// Removes what earlier runs left of replaced and failed versions, except `current`, the backup
 /// this run has dealt with. Only for after a successful install: until then such a folder may
-/// hold the only working version. Files its install record does not name are the user's and stay.
-pub(crate) fn remove_replaced(locations: &Locations, shell: &dyn Shell, current: Option<&Path>) {
+/// hold the only working version. `clean` moves the user's files out of the folder and deletes
+/// those its install record names, as for the backup of this run.
+pub(crate) fn remove_replaced(
+    locations: &Locations,
+    shell: &dyn Shell,
+    current: Option<&Path>,
+    mut clean: impl FnMut(&Path, &Manifest),
+) {
     let old = siblings(locations, "old");
     let failed = siblings(locations, "failed");
     for dir in old.into_iter().chain(failed) {
@@ -90,8 +92,7 @@ pub(crate) fn remove_replaced(locations: &Locations, shell: &dyn Shell, current:
             continue;
         };
         if !in_use(&dir, &record.files, shell) {
-            // What stays now is tried again by the next run; nothing for the user to do.
-            try_remove_recorded(&dir, &record.files);
+            clean(&dir, &record);
         }
     }
 }

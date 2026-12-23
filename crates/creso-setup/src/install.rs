@@ -180,16 +180,25 @@ pub fn install(
     if let Err(cause) = run.finish(registry, shell, old.as_ref(), options, wanted) {
         return Err(run.roll_back(registry, cause));
     }
-    let left_behind = match (&backup, &old) {
+    let mut left_behind = match (&backup, &old) {
         (Some(backup), Some(old)) => clean_backup(backup, old, &run.kept),
         _ => Vec::new(),
     };
-    leftovers::remove_replaced(locations, shell, backup.as_deref());
+    let mut kept = run.kept;
+    leftovers::remove_replaced(locations, shell, backup.as_deref(), |folder, record| {
+        let mut moved = Vec::new();
+        // The install is done; a file that cannot be moved now leaves the folder to the next run.
+        match move_user_files(folder, install_dir, record, &mut moved) {
+            Ok(()) => left_behind.extend(clean_backup(folder, record, &moved)),
+            Err(err) => tracing::warn!("{err}"),
+        }
+        kept.append(&mut moved);
+    });
     Ok(Installed {
         version: options.version.clone(),
         previous: old.map(|old| old.version),
         integrations: wanted,
-        kept: run.kept,
+        kept,
         left_behind,
     })
 }
