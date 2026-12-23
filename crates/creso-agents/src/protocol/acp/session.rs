@@ -28,11 +28,11 @@ use super::transport::spawn;
 use crate::claude_mode::ClaudeModeSync;
 use crate::credentials::turn_error;
 use crate::hub::{SessionCommand, SessionLaunchSpec, format_prompt_with_attachments};
-use crate::ollama::OllamaChat;
 use crate::protocol::jsonrpc::{IncomingRpc, JsonRpcProcess};
 use crate::protocol::owner::{ProcessOwner, launch_owned};
 use crate::protocol::transport::{SessionInput, multiplex_session_input};
 use crate::quota::AcpQuotaRefresher;
+use crate::server_chat::ServerChat;
 use crate::{
     AgentError, AgentEvent, AgentProfilesConfig, ContextAttachment, LocalSessionId, SteerOutcome,
     UsageSnapshot,
@@ -73,8 +73,8 @@ struct AcpEventLoopState {
     steers: HashMap<u64, u64>,
     /// Subagent launches and the links to their work.
     subagents: SubagentRouter,
-    /// The chat runs on Ollama: its model picker keeps to the installed models.
-    ollama: Option<OllamaChat>,
+    /// The model server the chat runs on: its model picker keeps to the server's models.
+    server: Option<ServerChat>,
     /// Claude Code's permission mode, for Claude chats.
     claude_mode: Option<ClaudeModeSync>,
     /// MCP tool names of open tool calls, for permission requests that leave them out.
@@ -89,11 +89,19 @@ pub(crate) fn run_acp_session(
     cmd_rx: &Receiver<SessionCommand>,
     event_tx: &Sender<AgentEvent>,
 ) {
-    let Ok(ollama) = crate::ollama::prepare_or_report(local_id, spec, event_tx) else {
+    let Ok(server) = crate::server_chat::prepare_or_report(local_id, spec, event_tx) else {
         return;
     };
-    let patched = ollama.as_ref().map(|chat| chat.launch_spec(spec));
-    let spec = patched.as_ref().unwrap_or(spec);
+    let patched = match server
+        .as_ref()
+        .map(|chat| chat.launch_spec(spec))
+        .transpose()
+    {
+        Ok(patched) => patched,
+        Err(err) => return crate::server_chat::report_failure(local_id, &err, event_tx),
+    };
+    // The settings file next to the patched spec has to outlive the agent.
+    let spec = patched.as_ref().map_or(spec, |(patched, _file)| patched);
     let what = format!("{} via ACP", spec.provider.display_name());
     let profile = spec.profile.as_ref();
     let launch = || {
@@ -111,7 +119,7 @@ pub(crate) fn run_acp_session(
             spec,
             &rpc,
             incoming_rx,
-            (cmd_rx, ollama),
+            (cmd_rx, server),
             event_tx,
         );
     }
@@ -123,12 +131,12 @@ fn serve_acp_session(
     spec: &SessionLaunchSpec,
     rpc: &JsonRpcProcess,
     incoming_rx: Receiver<IncomingRpc>,
-    (cmd_rx, ollama): (&Receiver<SessionCommand>, Option<OllamaChat>),
+    (cmd_rx, server): (&Receiver<SessionCommand>, Option<ServerChat>),
     event_tx: &Sender<AgentEvent>,
 ) {
     // Read from the start: a restored chat answers the agent and sees it exit while it loads.
     let mux_rx = multiplex_session_input("acp", local_id, cmd_rx, incoming_rx);
-    let opened = initialize_acp_session(local_id, spec, rpc, (&mux_rx, ollama.as_ref()), event_tx);
+    let opened = initialize_acp_session(local_id, spec, rpc, (&mux_rx, server.as_ref()), event_tx);
     let (session, replay) = match opened {
         Ok(opened) => opened,
         Err(failure) => {
@@ -144,7 +152,7 @@ fn serve_acp_session(
             return;
         }
     };
-    let replay = (replay, ollama);
+    let replay = (replay, server);
     run_acp_event_loop(local_id, spec, &session, rpc, replay, &mux_rx, event_tx);
 }
 
@@ -154,13 +162,13 @@ fn run_acp_event_loop(
     spec: &SessionLaunchSpec,
     session: &AcpSession,
     rpc: &JsonRpcProcess,
-    (replay, ollama): (LoadReplay, Option<OllamaChat>),
+    (replay, server): (LoadReplay, Option<ServerChat>),
     mux_rx: &mpsc::Receiver<SessionInput>,
     event_tx: &Sender<AgentEvent>,
 ) {
     let mut state = AcpEventLoopState {
         pending_permissions: replay.pending_requests,
-        ollama,
+        server,
         shell_tasks: ShellTaskTracker::for_provider(spec.provider),
         grok_tasks: GrokTaskTracker::for_provider(spec.provider),
         subagents: SubagentRouter::for_provider(spec.provider),
@@ -550,7 +558,7 @@ fn handle_acp_notification(
                         if let Some(sync) = state.claude_mode.as_mut() {
                             sync.observe(options);
                         }
-                        if let Some(chat) = &state.ollama {
+                        if let Some(chat) = &state.server {
                             chat.restrict_update(options);
                         }
                     }

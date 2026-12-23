@@ -66,7 +66,7 @@ impl AgentProfilesConfig {
                 "profile '{profile_id}' does not exist"
             )));
         };
-        if profile.provider.api_key_env_var().is_none() || profile.is_ollama() {
+        if profile.provider.api_key_env_var().is_none() || profile.is_model_server() {
             return Err(AgentError::Unsupported(format!(
                 "{} does not use an API key from CresoEdit",
                 profile.provider.display_name()

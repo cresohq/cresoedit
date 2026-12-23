@@ -14,6 +14,18 @@ pub enum DormantChoice {
 }
 
 impl AgentSessionState {
+    /// Whether `option_id = value` picks a model the chat does not list. A chat that was never
+    /// connected lists none.
+    pub(crate) fn is_unoffered_model(&self, option_id: &str, value: &str) -> bool {
+        let option = self
+            .config_options
+            .iter()
+            .find(|o| o.id == option_id || (option_id == "model" && o.is_model_option()));
+        option.map_or(option_id == "model", |option| {
+            option.is_model_option() && !option.choices.iter().any(|c| c.value == value.trim())
+        })
+    }
+
     /// Records `option_id = value` on a chat that is not connected. `known` holds the thought
     /// options the provider reported for the chat's model. `None` when the chat is connected,
     /// the value is empty, or the option is neither the model nor a known thinking level.

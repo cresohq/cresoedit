@@ -1,5 +1,7 @@
-//! Provider API keys stored in CresoEdit's private credential folder
-//! (`agent-credentials/<provider>/api-key`), never in `agents.json` or other config files.
+//! API keys stored in CresoEdit's private credential folder.
+//!
+//! They never go into `agents.json` or other config files. The folder holds those of providers (`agent-credentials/<provider>/api-key`) and those of custom
+//! servers (`agent-credentials/server-<id>/api-key`).
 
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -77,6 +79,54 @@ impl CredentialStore {
                 provider.display_name()
             )))
         }
+    }
+
+    /// The folder of the custom server `id`. IDs come from `agents.json`, so anything that could
+    /// leave the credential folder is refused.
+    fn server_folder(&self, id: &str) -> Result<PathBuf, AgentError> {
+        let is_plain = |c: char| c.is_ascii_alphanumeric() || c == '-';
+        if id.is_empty() || !id.chars().all(is_plain) {
+            return Err(AgentError::CustomServer(String::from(
+                "The server has an invalid ID; remove it and add it again.",
+            )));
+        }
+        Ok(self.root.join(format!("server-{id}")))
+    }
+
+    /// The stored key of the custom server `id`, or `None` when it has none.
+    ///
+    /// # Errors
+    /// Fails for unreadable or invalid files.
+    pub fn read_server(&self, id: &str) -> Result<Option<ApiKey>, AgentError> {
+        private_file::read(&self.server_folder(id)?.join(API_KEY_FILE))?
+            .map(|value| {
+                ApiKey::new(&value).map_err(|_| {
+                    AgentError::CustomServer(String::from(
+                        "The server's stored API key is unreadable; set it again in Settings → Providers.",
+                    ))
+                })
+            })
+            .transpose()
+    }
+
+    /// Stores the key of the custom server `id`, replacing an earlier one atomically. The file
+    /// is readable by the user only.
+    ///
+    /// # Errors
+    /// Fails when the file cannot be written.
+    pub fn store_server(&self, id: &str, key: &ApiKey) -> Result<(), AgentError> {
+        let folder = self.server_folder(id)?;
+        private_file::write(&folder, API_KEY_FILE, key.expose().as_bytes())?;
+        Ok(())
+    }
+
+    /// Deletes the key of the custom server `id`. Succeeds when none was stored.
+    ///
+    /// # Errors
+    /// Fails when the file cannot be deleted.
+    pub fn clear_server(&self, id: &str) -> Result<(), AgentError> {
+        private_file::remove(&self.server_folder(id)?.join(API_KEY_FILE))?;
+        Ok(())
     }
 
     /// The stored key of `provider`, or `None` when the user set none.

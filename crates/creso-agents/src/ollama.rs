@@ -7,14 +7,12 @@
 //! off.
 
 pub(crate) mod launch;
-mod session;
 mod tags;
 
 use serde::{Deserialize, Serialize};
 
 use crate::ProviderId;
 
-pub(crate) use session::{OllamaChat, prepare_or_report};
 pub use tags::{fetch_ollama_models, parse_ollama_tags};
 
 /// Host of a local Ollama server.

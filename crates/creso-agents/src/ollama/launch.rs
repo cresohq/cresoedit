@@ -16,19 +16,17 @@ const PLACEHOLDER_KEY: &str = "ollama";
 
 /// `codex app-server` arguments after `app-server` that select the Ollama provider at `host`.
 pub(crate) fn codex_args(host: &str) -> Vec<String> {
-    let provider = CODEX_PROVIDER_ID;
-    let base_url = format!("{host}/v1/");
+    codex_provider_args(CODEX_PROVIDER_ID, "Ollama", &format!("{host}/v1/"))
+}
+
+/// `codex app-server` arguments that define the provider `id` (shown as `name`) at `base_url`
+/// and select it. Codex only talks to the Responses API of a provider.
+pub(crate) fn codex_provider_args(id: &str, name: &str, base_url: &str) -> Vec<String> {
     [
-        format!("model_provider={}", toml_string(provider)),
-        format!("model_providers.{provider}.name={}", toml_string("Ollama")),
-        format!(
-            "model_providers.{provider}.base_url={}",
-            toml_string(&base_url)
-        ),
-        format!(
-            "model_providers.{provider}.wire_api={}",
-            toml_string("responses")
-        ),
+        format!("model_provider={}", toml_string(id)),
+        format!("model_providers.{id}.name={}", toml_string(name)),
+        format!("model_providers.{id}.base_url={}", toml_string(base_url)),
+        format!("model_providers.{id}.wire_api={}", toml_string("responses")),
     ]
     .into_iter()
     .flat_map(|value| [String::from("-c"), value])
@@ -127,7 +125,7 @@ fn claude_env(host: &str, model: &str, models: &[ModelInfo]) -> Vec<(String, Str
 }
 
 /// `value` as a TOML basic string, so a host cannot break out of the `-c` override.
-fn toml_string(value: &str) -> String {
+pub(crate) fn toml_string(value: &str) -> String {
     let mut out = String::with_capacity(value.len() + 2);
     out.push('"');
     for ch in value.chars() {

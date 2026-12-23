@@ -7,9 +7,10 @@
 mod foreign;
 mod launch_env;
 mod ollama;
+mod servers;
 mod storage;
 
-pub use ollama::ChatStartOptions;
+pub use servers::ChatStartOptions;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -18,7 +19,10 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use tracing::warn;
 
-use crate::{ALL_PROVIDERS, AccountProfile, AgentError, ApprovalMode, OllamaSettings, ProviderId};
+use crate::{
+    ALL_PROVIDERS, AccountProfile, AgentError, ApprovalMode, CustomServer, OllamaSettings,
+    ProviderId,
+};
 
 /// Filename stored inside CresoEdit's platform config directory.
 const AGENTS_CONFIG_FILE: &str = "agents.json";
@@ -96,6 +100,9 @@ pub struct AgentProfilesConfig {
     /// Local Ollama models for Codex, `OpenCode`, and Claude Code chats (off by default).
     #[serde(default, skip_serializing_if = "OllamaSettings::is_default")]
     pub ollama: OllamaSettings,
+    /// The user's own OpenAI-compatible servers (none by default).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub custom_servers: Vec<CustomServer>,
     /// Entries of providers unknown to this build, written back unchanged on save.
     #[serde(skip)]
     foreign: serde_json::Value,
@@ -120,6 +127,7 @@ impl Default for AgentProfilesConfig {
             preferred_config: BTreeMap::new(),
             workspace_prefs: BTreeMap::new(),
             ollama: OllamaSettings::default(),
+            custom_servers: Vec::new(),
             foreign: serde_json::Value::Null,
         };
         config.ensure_defaults();
@@ -197,8 +205,10 @@ impl AgentProfilesConfig {
     pub fn save_to(&self, path: &Path) -> Result<(), AgentError> {
         let mut normalized = self.clone();
         normalized.schema_version = SCHEMA_VERSION;
-        // Built-in Ollama profiles follow the setting; they are added again on load.
-        normalized.profiles.retain(|profile| !profile.is_ollama());
+        // Model server profiles follow their settings; they are added again on load.
+        normalized
+            .profiles
+            .retain(|profile| !profile.is_model_server());
         let serialized = if self.foreign.is_null() {
             serde_json::to_string_pretty(&normalized)?
         } else {
@@ -222,6 +232,7 @@ impl AgentProfilesConfig {
     /// Ensures every built-in provider has at least one default profile and a valid active pointer.
     pub fn ensure_defaults(&mut self) {
         self.sync_ollama_profiles();
+        self.sync_custom_server_profiles();
         for provider in ALL_PROVIDERS {
             let default_id = default_profile_id(provider);
             if !self
@@ -238,6 +249,7 @@ impl AgentProfilesConfig {
                     is_default: true,
                     use_api_key: false,
                     ollama: None,
+                    custom_server: None,
                 });
             }
 
@@ -306,8 +318,8 @@ impl AgentProfilesConfig {
     ///
     /// A chat without a stored profile uses the active one. A stored profile that is gone is
     /// [`ChatProfile::Missing`] for providers with isolated accounts; providers without them only
-    /// have one account, so they keep using the active profile. So does a chat on the built-in
-    /// Ollama profile after the Ollama setting was turned off: that profile shares the CLI's
+    /// have one account, so they keep using the active profile. So does a chat on a
+    /// model server's profile after the server was removed (or Ollama turned off): it shares the CLI's
     /// account location, so the active profile does not start a different conversation store.
     pub fn resolve_chat_profile(
         &self,
@@ -324,7 +336,7 @@ impl AgentProfilesConfig {
         {
             Some(profile) => ChatProfile::Use(Some(profile)),
             None if provider.supports_isolated_profiles()
-                && !ollama::is_ollama_profile_id(provider, Some(profile_id)) =>
+                && !servers::is_server_profile_id(provider, Some(profile_id)) =>
             {
                 ChatProfile::Missing
             }
@@ -382,6 +394,7 @@ impl AgentProfilesConfig {
             is_default: false,
             use_api_key: false,
             ollama: None,
+            custom_server: None,
         };
         self.profiles.push(profile.clone());
         self.active_profiles.insert(provider, candidate_id);
@@ -428,7 +441,7 @@ impl AgentProfilesConfig {
                 "profile index out of range",
             )));
         };
-        if profile.is_default || profile.is_ollama() {
+        if profile.is_default || profile.is_model_server() {
             return Err(AgentError::InvalidProfile(String::from(
                 "cannot delete a built-in profile",
             )));

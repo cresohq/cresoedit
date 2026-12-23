@@ -174,7 +174,7 @@ pub(super) fn profile(
     let existing = ctx
         .profiles
         .profile_by_id(id)
-        .filter(|profile| !profile.is_ollama())
+        .filter(|profile| !profile.is_model_server())
         .ok_or_else(|| format!("There is no account `{id}`."))?;
     let make_active = active == &Some(true);
     if label.is_none() && !make_active {

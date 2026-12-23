@@ -55,6 +55,18 @@ pub(super) fn composer_fallback_options(
         return None;
     }
     let provider = session.provider;
+    // The catalog and the workspace's defaults name cloud models; a custom server's models are
+    // known once the chat is connected.
+    if let Some(server) = profiles.profile_custom_server(session.profile_id.as_deref()) {
+        return fallback_composer_options(
+            &session.config_options,
+            session.selected_model.as_deref(),
+            server.model.as_deref(),
+            &BTreeMap::new(),
+            &[],
+            &[],
+        );
+    }
     let preferred_model = profiles.preferred_model_for_workspace(&session.cwd, provider);
     let preferred_config = profiles.preferred_config_for_workspace(&session.cwd, provider);
     let effective_model =

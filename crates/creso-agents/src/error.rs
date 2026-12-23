@@ -50,6 +50,10 @@ pub enum AgentError {
     /// A chat on Ollama cannot start (server unreachable, no models); the message is for the chat.
     #[error("{0}")]
     Ollama(String),
+    /// A custom server cannot be set up or used (invalid address, unreachable, refused key, no
+    /// models); the message is for the user.
+    #[error("{0}")]
+    CustomServer(String),
     /// Operation is not supported by this provider or active backend.
     #[error("unsupported operation: {0}")]
     Unsupported(String),

@@ -72,6 +72,7 @@ impl CresoWorkspace {
         settings_page([
             providers.finish(cx.theme().muted_foreground),
             crate::settings_modal::render_ollama_section(self, query, cx),
+            crate::settings_modal::render_custom_servers_section(self, query, cx),
         ])
     }
 
@@ -430,9 +431,7 @@ impl CresoWorkspace {
         let fg = theme.foreground;
         let muted = theme.muted_foreground;
         let hint = profile
-            .ollama
-            .as_ref()
-            .map(|backend| backend.host.as_str())
+            .server_url()
             .or(profile.account_hint.as_deref())
             .unwrap_or(if profile.is_default {
                 "Standard CLI directory"
@@ -526,8 +525,8 @@ impl CresoWorkspace {
                     .child("Use"),
             );
         }
-        // The built-in Ollama account has no sign-in and is removed by turning Ollama off.
-        if profile.is_ollama() {
+        // The account of a model server has no sign-in and goes away with its server.
+        if profile.is_model_server() {
             return row_actions;
         }
         row_actions = row_actions.child(

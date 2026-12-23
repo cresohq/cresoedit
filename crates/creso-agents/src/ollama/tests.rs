@@ -1,8 +1,8 @@
 use serde_json::{Value, json};
 
 use super::launch::{acp_env, codex_args, codex_env, model_from_option_value, model_option_value};
-use super::session::{OllamaChat, pick_model};
 use super::{DEFAULT_OLLAMA_HOST, OllamaSettings, normalize_host, parse_ollama_tags};
+use crate::server_chat::{ChatServer, ServerChat, pick_model, prepare_chat, prepare_or_report};
 use crate::{ConfigOption, ConfigOptionChoice, ModelInfo, ProviderId};
 
 const HOST: &str = "http://127.0.0.1:11434";
@@ -16,10 +16,10 @@ fn model(name: &str) -> ModelInfo {
     }
 }
 
-fn chat(provider: ProviderId) -> OllamaChat {
-    OllamaChat {
+fn chat(provider: ProviderId) -> ServerChat {
+    ServerChat {
         provider,
-        host: HOST.to_owned(),
+        server: ChatServer::Ollama(HOST.to_owned()),
         models: vec![model("qwen3:4b"), model("llama3.2")],
         model: String::from("qwen3:4b"),
     }
@@ -181,8 +181,8 @@ fn model_option_values_round_trip() {
 #[test]
 fn picks_the_requested_then_remembered_then_first_installed_model() {
     let models = [model("qwen3:4b"), model("llama3.2")];
-    let pick =
-        |requested, remembered| pick_model(ProviderId::OpenCode, requested, remembered, &models);
+    let name_of = |value: &str| model_from_option_value(ProviderId::OpenCode, value);
+    let pick = |requested, remembered| pick_model(name_of, requested, remembered, &models);
     assert_eq!(
         pick(Some("ollama/llama3.2"), None).as_deref(),
         Some("llama3.2")
@@ -196,7 +196,7 @@ fn picks_the_requested_then_remembered_then_first_installed_model() {
         Some("qwen3:4b")
     );
     assert_eq!(pick(None, None).as_deref(), Some("qwen3:4b"));
-    assert_eq!(pick_model(ProviderId::Claude, Some("x"), None, &[]), None);
+    assert_eq!(pick_model(name_of, Some("x"), None, &[]), None);
 }
 
 fn option(current: &str, values: &[&str]) -> ConfigOption {
@@ -272,7 +272,7 @@ fn model_picker_lists_installed_models_when_the_agent_offers_none() {
 }
 
 #[test]
-fn launch_spec_adds_the_environment_and_the_model() {
+fn launch_spec_adds_the_environment_and_the_model() -> Result<(), crate::AgentError> {
     let spec = crate::hub::SessionLaunchSpec {
         provider: ProviderId::Claude,
         binary: std::path::PathBuf::from("claude-agent-acp"),
@@ -293,7 +293,8 @@ fn launch_spec_adds_the_environment_and_the_model() {
         mcp_servers: Vec::new(),
         system_instructions: None,
     };
-    let patched = chat(ProviderId::Claude).launch_spec(&spec);
+    let (patched, file) = chat(ProviderId::Claude).launch_spec(&spec)?;
+    assert!(file.is_none());
     assert_eq!(patched.initial_model.as_deref(), Some("qwen3:4b"));
     assert_eq!(
         env_value(&patched.extra_env, "CARGO_TARGET_DIR"),
@@ -309,6 +310,7 @@ fn launch_spec_adds_the_environment_and_the_model() {
         .filter(|(name, _)| name == "ANTHROPIC_MODEL")
         .count();
     assert_eq!(models, 1);
+    Ok(())
 }
 
 /// Serves one HTTP response on a local port and returns the host.
@@ -392,7 +394,7 @@ fn an_unreachable_server_ends_the_chat_with_a_clear_error() -> Result<(), Box<dy
         system_instructions: None,
     };
     let (tx, rx) = async_channel::unbounded();
-    assert!(super::prepare_or_report(4, &spec, &tx).is_err());
+    assert!(prepare_or_report(4, &spec, &tx).is_err());
     let first = rx.try_recv()?;
     assert!(matches!(
         first,
@@ -409,7 +411,7 @@ fn an_unreachable_server_ends_the_chat_with_a_clear_error() -> Result<(), Box<dy
     // Chats on other profiles never ask Ollama.
     let mut cloud = spec;
     cloud.profile = config.profile_by_id("codex-default").cloned();
-    assert!(matches!(super::prepare_or_report(4, &cloud, &tx), Ok(None)));
+    assert!(matches!(prepare_or_report(4, &cloud, &tx), Ok(None)));
     assert!(rx.try_recv().is_err());
     Ok(())
 }
@@ -459,8 +461,6 @@ fn ssh_projects_cannot_use_the_ollama_account() {
         mcp_servers: Vec::new(),
         system_instructions: None,
     };
-    let err = super::session::prepare_chat(&spec)
-        .err()
-        .map(|e| e.to_string());
+    let err = prepare_chat(&spec, None).err().map(|e| e.to_string());
     assert!(err.is_some_and(|msg| msg.contains("not available in SSH projects")));
 }

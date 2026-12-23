@@ -69,7 +69,7 @@ impl ModelCatalog {
         // The catalog lists the cloud models; Ollama chats list their own models.
         let profile = profiles
             .active_profile(provider)
-            .filter(|profile| !profile.is_ollama())
+            .filter(|profile| !profile.is_model_server())
             .or_else(|| {
                 profiles
                     .profiles_for(provider)
@@ -158,7 +158,7 @@ impl ModelCatalog {
             .flat_map(|runtime| runtime.sessions.iter())
             .filter(|session| session.provider == provider)
             .filter(|session| {
-                profiles.is_none_or(|p| !p.is_ollama_profile(session.profile_id.as_deref()))
+                profiles.is_none_or(|p| !p.is_server_profile(session.profile_id.as_deref()))
             })
             .map(|session| (session.config_options.as_slice(), session.models.as_slice()));
         let choices = model_choices(std::iter::once((&[][..], models)).chain(sessions));

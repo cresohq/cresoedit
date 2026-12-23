@@ -12,8 +12,8 @@ use creso_agents::creso_mcp::delegation::{
     DelegateRequest, DelegationOutcome, DelegationStatus, ResolvedTarget, TOOL_DELEGATE_TASK,
 };
 use creso_agents::{
-    ChatMessage, ChatMessageRole, LocalSessionId, PermissionRequest, SubagentInfo, SubagentState,
-    ToolCallInfo, ToolCallStatus, collect_chat_edited_files,
+    AccountProfile, ChatMessage, ChatMessageRole, LocalSessionId, PermissionRequest, SubagentInfo,
+    SubagentState, ToolCallInfo, ToolCallStatus, collect_chat_edited_files,
 };
 
 /// Launch ids CresoEdit makes when the delegating agent's own tool call is not in the chat.
@@ -214,9 +214,17 @@ pub(super) fn same_account(before: &ResolvedTarget, after: &ResolvedTarget) -> b
                     && a.config_dir == b.config_dir
                     && a.uses_api_key() == b.uses_api_key()
                     && a.ollama == b.ollama
+                    && custom_server_access(a) == custom_server_access(b)
             }
             _ => false,
         }
+}
+
+/// Address of the custom server `profile` runs on and whether it has a key: a server keeps its
+/// profile when these change in Settings.
+fn custom_server_access(profile: &AccountProfile) -> Option<(&str, bool)> {
+    let server = profile.custom_server.as_ref()?;
+    Some((&server.base_url, server.has_api_key))
 }
 
 /// Subagent details of a delegated run's block.

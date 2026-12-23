@@ -206,7 +206,7 @@ impl AgentRegistry {
         {
             return Err(String::from("Archived chat is no longer available."));
         }
-        profiles.leave_vanished_ollama_profile(&mut stored);
+        profiles.leave_vanished_server_profile(&mut stored);
         if stored.target.is_some() {
             let id = cx.update_global::<Self, _>(|reg, _| {
                 let id = reg.dormant_seq;

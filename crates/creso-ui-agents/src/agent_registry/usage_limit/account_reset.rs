@@ -116,7 +116,7 @@ pub(crate) fn chat_account(
     else {
         return None;
     };
-    (!profile.is_ollama() && !session.uses_api_key(profile)).then(|| profile.id.clone())
+    (!profile.is_model_server() && !session.uses_api_key(profile)).then(|| profile.id.clone())
 }
 
 /// Moves the pending `continue` of every chat that waits on `account` to `now`. Returns how many

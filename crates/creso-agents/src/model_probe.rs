@@ -7,12 +7,13 @@ use std::path::{Path, PathBuf};
 
 use tracing::warn;
 
+use crate::custom_server::{self, CustomServerChat, supports_custom_server};
 use crate::ollama::launch::model_option_value;
 use crate::protocol::acp::probe_acp_models;
 use crate::protocol::codex::probe_codex_models;
 use crate::{
-    AccountProfile, AgentError, ConfigOption, ModelInfo, ProviderId, fetch_ollama_models,
-    supports_ollama,
+    AccountProfile, AgentError, ConfigOption, CredentialStore, ModelInfo, ProviderId,
+    fetch_ollama_models, supports_ollama,
 };
 
 #[cfg(test)]
@@ -136,6 +137,14 @@ pub fn probe_models(
     {
         return probe_ollama_models(provider, &backend.host);
     }
+    if let Some(backend) = profile.and_then(|p| p.custom_server.as_ref())
+        && supports_custom_server(provider)
+    {
+        let store = CredentialStore::for_user();
+        let models = CustomServerChat::connect(backend, store.as_ref())?.model_infos();
+        let id = |model: &str| custom_server::model_option_value(provider, model);
+        return Ok(named_models(models, id));
+    }
     let dir = probe_dir(dirs::cache_dir().as_deref())?;
     let cwd = dir.path();
     match provider {
@@ -146,15 +155,21 @@ pub fn probe_models(
 
 /// The models installed on the Ollama server at `host`, as `provider`'s chats name them.
 fn probe_ollama_models(provider: ProviderId, host: &str) -> Result<ProbedModels, AgentError> {
-    let models = fetch_ollama_models(host)?
+    let id = |model: &str| model_option_value(provider, model);
+    Ok(named_models(fetch_ollama_models(host)?, id))
+}
+
+/// The models of a server with the IDs `id_of` gives them.
+fn named_models(models: Vec<ModelInfo>, id_of: impl Fn(&str) -> String) -> ProbedModels {
+    let models = models
         .into_iter()
         .map(|info| ModelInfo {
-            id: model_option_value(provider, &info.id),
+            id: id_of(&info.id),
             ..info
         })
         .collect();
-    Ok(ProbedModels {
+    ProbedModels {
         models,
         thought_options: Vec::new(),
-    })
+    }
 }

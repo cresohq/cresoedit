@@ -69,8 +69,8 @@ impl AgentSessionState {
     /// Moves a chat whose Ollama profile is gone (the setting was turned off) to its provider's
     /// active profile and the workspace's preferred model; its next message starts a fresh
     /// session with the conversation so far. Returns whether the chat changed.
-    pub fn leave_vanished_ollama_profile(&mut self, profiles: &AgentProfilesConfig) -> bool {
-        if !profiles.has_vanished_ollama_profile(self.provider, self.profile_id.as_deref()) {
+    pub fn leave_vanished_server_profile(&mut self, profiles: &AgentProfilesConfig) -> bool {
+        if !profiles.has_vanished_server_profile(self.provider, self.profile_id.as_deref()) {
             return false;
         }
         let profile = profiles.active_profile(self.provider);

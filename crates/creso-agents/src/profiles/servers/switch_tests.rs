@@ -56,7 +56,7 @@ fn leaving_ollama_starts_on_the_preferred_model_and_config() -> Result<(), Box<d
 }
 
 #[test]
-fn leaving_a_vanished_ollama_profile_also_starts_fresh() -> Result<(), Box<dyn Error>> {
+fn leaving_a_vanished_server_profile_also_starts_fresh() -> Result<(), Box<dyn Error>> {
     let mut config = config_with_preferences();
     config.set_ollama_enabled(false);
     let to = profile(&config, "codex-default")?;
@@ -106,20 +106,20 @@ fn switching_between_cloud_accounts_keeps_the_chat_values() -> Result<(), Box<dy
 }
 
 #[test]
-fn a_vanished_ollama_profile_resolves_to_the_active_profile() {
+fn a_vanished_server_profile_resolves_to_the_active_profile() {
     let mut config = AgentProfilesConfig::default();
     config.set_ollama_enabled(true);
     config.set_ollama_enabled(false);
     for provider in [ProviderId::Codex, ProviderId::Claude, ProviderId::OpenCode] {
         let id = crate::ollama_profile_id(provider);
-        assert!(config.has_vanished_ollama_profile(provider, Some(&id)));
+        assert!(config.has_vanished_server_profile(provider, Some(&id)));
         assert_eq!(
             config.resolve_chat_profile(provider, Some(&id)),
             ChatProfile::Use(config.active_profile(provider))
         );
     }
     // Another provider's Ollama ID or a removed isolated profile stays missing.
-    assert!(!config.has_vanished_ollama_profile(ProviderId::Codex, Some("claude:ollama")));
+    assert!(!config.has_vanished_server_profile(ProviderId::Codex, Some("claude:ollama")));
     assert_eq!(
         config.resolve_chat_profile(ProviderId::Codex, Some("claude:ollama")),
         ChatProfile::Missing
@@ -170,14 +170,14 @@ fn ollama_chat(provider: ProviderId, messages: Vec<Arc<ChatMessage>>) -> StoredC
 }
 
 #[test]
-fn a_stored_chat_leaves_its_vanished_ollama_profile() {
+fn a_stored_chat_leaves_its_vanished_server_profile() {
     let mut config = AgentProfilesConfig::default();
     config.set_preferred_model(ProviderId::OpenCode, "anthropic/sonnet");
     let mut chat = ollama_chat(
         ProviderId::OpenCode,
         vec![message(ChatMessageRole::User, "Hello")],
     );
-    assert!(config.leave_vanished_ollama_profile(&mut chat));
+    assert!(config.leave_vanished_server_profile(&mut chat));
     assert_eq!(chat.profile_id.as_deref(), Some("opencode-default"));
     assert_eq!(chat.profile_label, "Default");
     assert_eq!(chat.model_id.as_deref(), Some("anthropic/sonnet"));
@@ -185,7 +185,7 @@ fn a_stored_chat_leaves_its_vanished_ollama_profile() {
     assert_eq!(chat.previous_remote_session_id.as_deref(), Some("remote-1"));
     assert!(chat.needs_history_handoff);
     // Done once: the chat now uses a profile that exists.
-    assert!(!config.leave_vanished_ollama_profile(&mut chat));
+    assert!(!config.leave_vanished_server_profile(&mut chat));
 }
 
 #[test]
@@ -195,7 +195,7 @@ fn a_chat_without_conversation_needs_no_handoff() {
         ProviderId::Codex,
         vec![message(ChatMessageRole::System, "Switched")],
     );
-    assert!(config.leave_vanished_ollama_profile(&mut chat));
+    assert!(config.leave_vanished_server_profile(&mut chat));
     assert_eq!(chat.model_id, None);
     assert!(!chat.needs_history_handoff);
 }
@@ -206,10 +206,41 @@ fn a_chat_on_an_existing_profile_stays_as_it_is() {
     config.set_ollama_enabled(true);
     let mut chat = ollama_chat(ProviderId::Claude, Vec::new());
     let before = chat.clone();
-    assert!(!config.leave_vanished_ollama_profile(&mut chat));
+    assert!(!config.leave_vanished_server_profile(&mut chat));
     assert_eq!(chat, before);
 
     let config = AgentProfilesConfig::default();
     chat.profile_id = Some(String::from("claude-default"));
-    assert!(!config.leave_vanished_ollama_profile(&mut chat));
+    assert!(!config.leave_vanished_server_profile(&mut chat));
+}
+
+#[test]
+fn models_do_not_carry_over_between_servers() -> Result<(), Box<dyn Error>> {
+    let mut config = config_with_preferences();
+    config.save_custom_server(None, "One", "one:1234")?;
+    config.save_custom_server(None, "Two", "two:1234")?;
+    let provider = ProviderId::Codex;
+    let switch = |from: &str, to: &str| -> Result<ChatStartOptions, Box<dyn Error>> {
+        let to = profile(&config, to)?;
+        let current = start("local", "low");
+        Ok(config.account_switch_start(Path::new(CWD), provider, Some(from), &to, current))
+    };
+    for (from, to) in [
+        ("codex:server-one", "codex:server-two"),
+        ("codex:ollama", "codex:server-one"),
+        ("codex-default", "codex:server-one"),
+    ] {
+        assert_eq!(switch(from, to)?.model, None, "{from} → {to}");
+    }
+    assert_eq!(
+        switch("codex:server-one", "codex:server-one")?,
+        start("local", "low")
+    );
+    assert_eq!(
+        switch("codex:server-one", "codex-default")?
+            .model
+            .as_deref(),
+        config.preferred_model_for_workspace(Path::new(CWD), provider)
+    );
+    Ok(())
 }

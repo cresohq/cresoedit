@@ -57,7 +57,7 @@ impl ResolvedTarget {
             return Some(INSTALL.to_owned());
         };
         let profile = self.profile.as_ref();
-        if profile.is_some_and(AccountProfile::is_ollama) {
+        if profile.is_some_and(AccountProfile::is_model_server) {
             return None;
         }
         if profile.is_some_and(AccountProfile::uses_api_key) {

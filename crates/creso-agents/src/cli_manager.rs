@@ -382,7 +382,7 @@ pub fn probe_account_hint(
     profile: &AccountProfile,
     cwd: &Path,
 ) -> Result<Option<String>, String> {
-    if profile.is_ollama() {
+    if profile.is_model_server() {
         return Ok(None);
     }
     match provider {

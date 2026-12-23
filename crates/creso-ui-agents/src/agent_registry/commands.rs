@@ -252,7 +252,7 @@ impl AgentRegistry {
         let canonical_cwd = normalize_workspace_path(cwd);
         Self::close_if_delegation_changed(&canonical_cwd, local_id, cx);
         let profiles = cx.global::<SharedAgentProfiles>().config.clone();
-        Self::leave_vanished_ollama_profile(&canonical_cwd, local_id, &profiles, cx);
+        Self::leave_vanished_server_profile(&canonical_cwd, local_id, &profiles, cx);
         let Some(info) = Self::dormant_connect_info(&canonical_cwd, local_id, &profiles, cx) else {
             return local_id;
         };
@@ -593,6 +593,14 @@ impl AgentRegistry {
             }
             res
         });
+        // Codex learns a custom server's context size only when it starts: the next message
+        // starts it again for the picked model.
+        if is_model
+            && provider == Some(ProviderId::Codex)
+            && Self::custom_server_profile(profile_id.as_deref(), cx).is_some()
+        {
+            Self::park_session_if_auto_parkable(local_id, cx);
+        }
         Self::notify_workspace_windows(&canonical_cwd, cx);
         res
     }

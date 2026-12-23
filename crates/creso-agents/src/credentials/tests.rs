@@ -113,3 +113,34 @@ fn rejected_keys_get_a_clear_error_only_when_the_key_was_sent() {
         AgentError::Protocol(message) if message == "Internal error"
     ));
 }
+
+#[test]
+fn server_keys_live_in_their_own_private_files() -> Result<(), Box<dyn Error>> {
+    let dir = tempfile::tempdir()?;
+    let store = CredentialStore::new(dir.path());
+    assert_eq!(store.read_server("lm-studio")?, None);
+    store.store_server("lm-studio", &ApiKey::new(KEY)?)?;
+    assert_eq!(store.read_server("lm-studio")?, Some(ApiKey::new(KEY)?));
+    assert_eq!(store.read_server("other")?, None);
+    let file = dir
+        .path()
+        .join("agent-credentials/server-lm-studio/api-key");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(
+            std::fs::metadata(&file)?.permissions().mode() & 0o777,
+            0o600
+        );
+    }
+    std::fs::write(&file, "a\nb")?;
+    assert!(store.read_server("lm-studio").is_err());
+    store.clear_server("lm-studio")?;
+    store.clear_server("lm-studio")?;
+    assert!(!file.exists());
+    for id in ["", "..", "a/b", "../claude"] {
+        assert!(store.read_server(id).is_err(), "{id}");
+        assert!(store.store_server(id, &ApiKey::new(KEY)?).is_err(), "{id}");
+    }
+    Ok(())
+}

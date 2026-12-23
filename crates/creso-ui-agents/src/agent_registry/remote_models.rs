@@ -44,10 +44,32 @@ impl AgentRegistry {
             );
             return;
         }
+        if Self::is_foreign_server_model(cwd, local_id, &option_id, &value, cx) {
+            // The Companion offered the agent's cloud models: connect the chat to show its own.
+            Self::ensure_session_connected(cwd, local_id, cx);
+            return;
+        }
         if !Self::choose_option_while_dormant(cwd, local_id, &option_id, &value, cx) {
             let live_id = Self::ensure_session_connected(cwd, local_id, cx);
             let _ = Self::set_config_option(cwd, live_id, option_id, value, cx);
         }
+    }
+
+    /// Whether `value` picks a model for a chat on a custom server that the chat does not offer.
+    /// Before the first connection it offers none, as only the server knows its models.
+    fn is_foreign_server_model(
+        cwd: &Path,
+        local_id: LocalSessionId,
+        option_id: &str,
+        value: &str,
+        cx: &App,
+    ) -> bool {
+        cx.global::<Self>()
+            .workspaces
+            .get(&normalize_workspace_path(cwd))
+            .and_then(|rt| rt.session(local_id))
+            .filter(|s| Self::custom_server_profile(s.profile_id.as_deref(), cx).is_some())
+            .is_some_and(|s| s.is_unoffered_model(option_id, value))
     }
 
     fn is_claude_chat(cwd: &Path, local_id: LocalSessionId, cx: &App) -> bool {

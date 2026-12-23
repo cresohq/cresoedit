@@ -6,6 +6,7 @@ mod agents;
 mod appearance;
 mod application;
 mod controls;
+mod custom_servers;
 mod delegation;
 mod editor;
 mod environments;
@@ -27,6 +28,9 @@ mod terminal;
 use navigation::SETTINGS_CATEGORIES;
 mod ollama;
 mod pilot;
+pub(crate) use custom_servers::{
+    CustomServerSettings, render_section as render_custom_servers_section,
+};
 pub(crate) use ollama::render_section as render_ollama_section;
 mod profiles;
 mod remote;
@@ -100,6 +104,8 @@ pub(crate) struct SettingsModalState {
     pub(crate) api_key_form: Option<crate::agent_panel::ApiKeyForm>,
     /// Settings → Providers Ollama host field and model status, created when that page opens.
     pub(crate) ollama_form: Option<ollama::OllamaForm>,
+    /// Settings → Providers custom servers: their status and the editor.
+    pub(crate) custom_servers: CustomServerSettings,
     pub(crate) skills: SkillSettings,
     /// Settings → MCP Servers editor.
     pub(crate) mcp_servers: McpServerSettings,
@@ -155,6 +161,7 @@ pub(crate) fn page_opened(
         SettingsCategory::Providers => {
             crate::agent_registry::SharedCliState::ensure_all_detected(cx);
             ollama::open_settings_page(ws, window, cx);
+            custom_servers::open_settings_page(ws, cx);
         }
         SettingsCategory::Extensions => {
             crate::extension_settings::open_settings_page(ws, window, cx);
@@ -219,6 +226,9 @@ fn prepare_search(
     }
     if ollama::section_visible(&query) {
         ollama::open_settings_page(ws, window, cx);
+    }
+    if custom_servers::section_visible(&query) {
+        custom_servers::open_settings_page(ws, cx);
     }
 }
 

@@ -176,6 +176,7 @@ print(json.dumps({
         is_default: false,
         use_api_key: false,
         ollama: None,
+        custom_server: None,
     };
     let parked_id = 42_424;
     let base_usage = UsageSnapshot {

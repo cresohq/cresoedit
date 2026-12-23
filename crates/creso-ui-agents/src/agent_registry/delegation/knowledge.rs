@@ -87,7 +87,9 @@ fn session_account(
     profiles: &AgentProfilesConfig,
 ) -> Option<LimitAccount> {
     match profiles.resolve_chat_profile(session.provider, session.profile_id.as_deref()) {
-        ChatProfile::Use(Some(profile)) if profile.is_ollama() || session.uses_api_key(profile) => {
+        ChatProfile::Use(Some(profile))
+            if profile.is_model_server() || session.uses_api_key(profile) =>
+        {
             None
         }
         ChatProfile::Use(profile) => Some(LimitAccount {

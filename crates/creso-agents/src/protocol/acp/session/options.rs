@@ -21,7 +21,7 @@ pub(super) fn set_acp_config_option(
     (option_id, value): (&str, &str),
     event_tx: &Sender<AgentEvent>,
 ) {
-    if let Some(chat) = state.ollama.as_mut().filter(|_| option_id == "model") {
+    if let Some(chat) = state.server.as_mut().filter(|_| option_id == "model") {
         chat.select(value);
     }
     let primary = rpc.call(
@@ -50,7 +50,7 @@ pub(super) fn set_acp_config_option(
     match res {
         Ok(val) => {
             let mut updated = parse_acp_config_options(&val);
-            if let Some(chat) = &state.ollama {
+            if let Some(chat) = &state.server {
                 chat.restrict_update(&mut updated);
             }
             if let Some(sync) = state.claude_mode.as_mut() {

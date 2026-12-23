@@ -139,7 +139,7 @@ pub(super) fn resync_claude_mode(
         Ok(updated) if updated.is_empty() => sync.applied(value),
         Ok(mut updated) => {
             sync.observe_answer(&updated);
-            if let Some(chat) = &state.ollama {
+            if let Some(chat) = &state.server {
                 chat.restrict_update(&mut updated);
             }
             let _ = event_tx.send_blocking(AgentEvent::ConfigOptionsUpdated {

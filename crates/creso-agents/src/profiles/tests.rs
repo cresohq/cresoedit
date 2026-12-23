@@ -613,6 +613,7 @@ fn chat_profile_resolution_reports_missing_profiles() {
         is_default: false,
         use_api_key: false,
         ollama: None,
+        custom_server: None,
     };
     config.profiles.push(private.clone());
 
