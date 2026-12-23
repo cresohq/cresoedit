@@ -46,6 +46,16 @@ const ATTACK: f32 = 0.85;
 /// fall back smoothly.
 const RELEASE: f32 = 0.3;
 
+/// The loudest recent level that is shown at full height, at least: a quieter
+/// microphone is scaled up until its peaks reach the top (about -32 dBFS and
+/// louder fill the waveform), while a louder one is not cut off. Kept high
+/// enough that the noise just above [`NOISE_FLOOR`] stays a low ripple.
+const MIN_PEAK: f32 = 0.36;
+
+/// How much of the recent peak is kept per level once the input gets quieter:
+/// about half after 11 s, so one loud word does not flatten the bars for long.
+const PEAK_DECAY: f32 = 0.995;
+
 /// Turns a stream of PCM into smoothed input levels, one per
 /// [`LEVEL_INTERVAL`] of audio, carrying partial intervals across pushes.
 pub(super) struct LevelMeter {
@@ -54,6 +64,9 @@ pub(super) struct LevelMeter {
     sum: f64,
     count: usize,
     smoothed: f32,
+    /// The loudest recent smoothed level, decaying by [`PEAK_DECAY`]; levels
+    /// are stored relative to it (see [`MIN_PEAK`]).
+    peak: f32,
     levels: VecDeque<f32>,
     /// Levels recorded since the reset, including those dropped from history.
     recorded: u64,
@@ -72,6 +85,7 @@ impl LevelMeter {
             sum: 0.,
             count: 0,
             smoothed: 0.,
+            peak: 0.,
             levels: VecDeque::with_capacity(LEVEL_HISTORY),
             recorded: 0,
             anchor: None,
@@ -105,7 +119,9 @@ impl LevelMeter {
                 if self.levels.len() == LEVEL_HISTORY {
                     self.levels.pop_front();
                 }
-                self.levels.push_back(self.smoothed);
+                self.peak = (self.peak * PEAK_DECAY).max(self.smoothed);
+                self.levels
+                    .push_back(normalize(self.smoothed, self.peak));
                 self.sum = 0.;
                 self.count = 0;
                 self.recorded += 1;
@@ -190,6 +206,12 @@ pub(super) fn level_of_rms(rms: f64) -> f32 {
     }
     let db = 20. * rms.log10();
     ((db + 50.) / 50.).clamp(0., 1.) as f32
+}
+
+/// `level` relative to the recent `peak`, never scaled by more than
+/// `1 / MIN_PEAK`.
+fn normalize(level: f32, peak: f32) -> f32 {
+    (level / peak.max(MIN_PEAK)).clamp(0., 1.)
 }
 
 fn gate(level: f32) -> f32 {

@@ -14,6 +14,7 @@ gpui_kit::assets::icon_assets!(
     MinimalAssets,
     [
         Bookmark,
+        Brain,
         Bug,
         CalendarClock,
         Circle,
@@ -40,6 +41,8 @@ gpui_kit::assets::icon_assets!(
         Plug,
         Puzzle,
         Regex,
+        SlidersHorizontal,
+        Sparkles,
         Terminal,
         Trash,
         Volume2,
@@ -48,6 +51,7 @@ gpui_kit::assets::icon_assets!(
         WholeWord,
         Workflow,
         X,
+        Zap,
     ]
 );
 

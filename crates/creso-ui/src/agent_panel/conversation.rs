@@ -14,6 +14,7 @@ mod dormant_options;
 mod formatting;
 mod markdown;
 mod messages;
+mod option_controls;
 mod permission;
 mod plans;
 mod providers;

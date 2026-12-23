@@ -1,10 +1,11 @@
 use super::attachments::{inline_token_icons, render_attachment_chip, render_inline_token};
 use super::chip_preview_dialog::composer_token_click;
 use super::dormant_options::{composer_fallback_options, option_button_label};
+use super::option_controls::{compact_choice_label, option_icon};
 use crate::actions::{AGENT_COMPOSER_CONTEXT, SteerAgentPrompt};
+use crate::agent_panel::AgentPanelView;
 use crate::agent_panel::AgentSessionRef;
 use crate::agent_panel::file_picker::with_file_menu;
-use crate::agent_panel::{AgentPanelView, surface::AgentPanelEvent};
 use crate::workspace::CresoWorkspace;
 use creso_agents::claude_mode::is_claude_mode_option;
 use creso_agents::{AgentRunState, ConfigOption, LocalSessionId};
@@ -60,7 +61,6 @@ impl AgentPanelView {
                 )
         };
 
-        let has_inline_tokens = !self.state.prompt_input.read(cx).tokens().is_empty();
         div()
             .flex()
             .flex_col()
@@ -70,7 +70,7 @@ impl AgentPanelView {
             .bg(theme.tab_bar)
             .border_1()
             .border_color(theme.border)
-            .child(self.render_context_chips_row(session, has_inline_tokens, cx))
+            .children(self.render_context_chips_row(session, cx))
             .children(self.render_skill_picker(cx))
             .child(self.render_prompt_field(local_id, cx))
             .children(self.state.skill_command_error.as_ref().map(|message| {
@@ -146,9 +146,6 @@ impl AgentPanelView {
                 controls =
                     controls.child(self.render_config_option_control(local_id, opt_idx, opt));
             }
-        }
-        if provider.supports_tool_approval() {
-            controls = controls.child(self.render_approval_control(session));
         }
         controls
     }
@@ -316,39 +313,38 @@ impl AgentPanelView {
             .line_height(font_size * 1.4)
     }
 
+    /// The row above the prompt: attached context on the left, the approval menu on the right.
+    /// Files and tabs are attached by drag and drop or with the attach shortcut, so the row
+    /// needs no button of its own and is left out when it would be empty.
     fn render_context_chips_row(
         &self,
         session: AgentSessionRef<'_>,
-        has_inline_tokens: bool,
         cx: &Context<'_, Self>,
-    ) -> Div {
+    ) -> Option<Div> {
         let theme = cx.theme();
         let fg = theme.foreground;
         let muted = theme.muted_foreground;
         let local_id = session.state.local_id;
+        let approval = session
+            .state
+            .provider
+            .supports_tool_approval()
+            .then(|| self.render_approval_control(session));
+        let attaching = !session.state.pending_image_pastes.is_empty();
+        if approval.is_none() && !attaching && session.state.attachments.is_empty() {
+            return None;
+        }
 
-        let mut attach_row = div()
+        let mut chips = div()
             .flex()
             .flex_row()
             .flex_wrap()
+            .flex_1()
+            .min_w(px(0.0))
             .items_center()
-            .gap_1()
-            .child(
-                Button::new(("attach-ctx-btn", local_id))
-                    .xsmall()
-                    .ghost()
-                    .icon(Icon::new(LucideIcon::Plus).xsmall())
-                    .label("Context")
-                    .tooltip(crate::actions::shortcut_text(
-                        "Attach file, editor, or terminal selection ({attach_selection_to_agent}) — or drag & drop files/tabs here",
-                    ))
-                    .on_click(cx.listener(|_, _, _, cx| {
-                        cx.emit(AgentPanelEvent::RequestAttachActiveTab);
-                    })),
-            );
-
+            .gap_1();
         for (idx, chip) in session.state.attachments.iter().enumerate() {
-            attach_row = attach_row.child(
+            chips = chips.child(
                 div()
                     .id(("remove-chip-btn", (local_id << 8) ^ (idx as u64)))
                     .cursor_pointer()
@@ -370,19 +366,19 @@ impl AgentPanelView {
                     .child(render_attachment_chip(chip, theme.secondary, fg, true)),
             );
         }
-
-        if !session.state.pending_image_pastes.is_empty() {
-            attach_row =
-                attach_row.child(div().text_xs().text_color(muted).child("Attaching image…"));
-        } else if session.state.attachments.is_empty() && !has_inline_tokens {
-            attach_row = attach_row.child(
-                div()
-                    .text_xs()
-                    .text_color(muted)
-                    .child("Drop files or tabs to attach"),
-            );
+        if attaching {
+            chips = chips.child(div().text_xs().text_color(muted).child("Attaching image…"));
         }
-        attach_row
+        Some(
+            div()
+                .flex()
+                .flex_row()
+                .items_start()
+                .justify_between()
+                .gap_1()
+                .child(chips)
+                .children(approval.map(|approval| div().flex_shrink_0().child(approval))),
+        )
     }
 
     /// Uses the searchable & scrollable overlay picker for large lists (e.g. Cursor models),
@@ -394,14 +390,20 @@ impl AgentPanelView {
         opt: &ConfigOption,
     ) -> impl IntoElement {
         let current_value = opt.current_value.clone();
-        let button_label = format!("{} ▾", option_button_label(opt));
+        let button_label = format!("{} ▾", compact_choice_label(option_button_label(opt)));
+        let icon = option_icon(opt).map(|icon| Icon::new(icon).xsmall());
         let option_id = opt.id.clone();
         let opt_label = opt.label.clone();
 
         if opt.choices.len() > SEARCHABLE_PICKER_THRESHOLD || opt.is_model_option() {
-            return Button::new(("agent-opt-picker-btn", (local_id << 8) ^ (opt_idx as u64)))
-                .xsmall()
-                .ghost()
+            let mut button =
+                Button::new(("agent-opt-picker-btn", (local_id << 8) ^ (opt_idx as u64)))
+                    .xsmall()
+                    .ghost();
+            if let Some(icon) = icon {
+                button = button.icon(icon);
+            }
+            return button
                 .label(button_label)
                 .tooltip(format!("Choose {} (searchable)", opt.label))
                 .on_click(self.workspace_listener(move |this, _, window, cx| {
@@ -423,9 +425,13 @@ impl AgentPanelView {
             .collect();
         let workspace = self.workspace.clone();
 
-        Button::new(("agent-opt-menu", (local_id << 8) ^ (opt_idx as u64)))
+        let mut button = Button::new(("agent-opt-menu", (local_id << 8) ^ (opt_idx as u64)))
             .xsmall()
-            .ghost()
+            .ghost();
+        if let Some(icon) = icon {
+            button = button.icon(icon);
+        }
+        button
             .label(button_label)
             .tooltip(opt.label.clone())
             .dropdown_menu(move |mut menu, _, _| {

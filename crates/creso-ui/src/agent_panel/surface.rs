@@ -30,7 +30,6 @@ pub(crate) enum AgentPanelLayout {
 pub(super) enum AgentPanelEvent {
     OpenFile(PathBuf),
     OpenGitDiff(PathBuf),
-    RequestAttachActiveTab,
     RefreshChangedFiles,
     SendPrompt(LocalSessionId),
     ToggleFullscreen,
@@ -403,9 +402,6 @@ impl CresoWorkspace {
                 }
                 AgentPanelEvent::OpenGitDiff(path) => {
                     this.open_agent_edited_file_diff(path.clone(), window, cx);
-                }
-                AgentPanelEvent::RequestAttachActiveTab => {
-                    this.attach_active_editor_context_to_agent(window, cx);
                 }
                 AgentPanelEvent::RefreshChangedFiles => {
                     this.refresh_active_chat_changed_files_stats(false, window, cx);

@@ -39,21 +39,14 @@ impl AgentPanelView {
             .child(self.render_dictation_model_menu(model))
     }
 
-    /// Discard, live waveform with the recorded time, and finish. The caller adds the send button.
+    /// Live waveform with the recorded time, then discard and finish next to each other on the
+    /// right, where the send button follows (the caller adds it).
     pub(super) fn render_recording_bar(&self, cx: &Context<'_, Self>) -> Div {
         // Use the mirrored snapshot — never `speech_state.read` here, or level
         // ticks / waveform animation frames dirty the whole panel and flicker hover.
         let status = self.speech_ui.status;
         let speech = self.state.speech_state.clone();
-        let bar = div().flex().flex_row().items_center().gap_1().child(
-            Button::new("agent-dictation-cancel")
-                .xsmall()
-                .ghost()
-                .icon(Icon::new(LucideIcon::X).xsmall())
-                .tooltip("Discard dictation")
-                .accessibility_label("Discard dictation")
-                .on_click(move |_, _, cx| speech.update(cx, SpeechState::cancel)),
-        );
+        let bar = div().flex().flex_row().items_center().gap_1();
         let (bar, label) = match status {
             // Must be `.cached` with a definite size: the agent panel itself is
             // cached, and GPUI only splices nested dirty views without rebuilding
@@ -82,6 +75,15 @@ impl AgentPanelView {
             ),
         };
         bar.child(
+            Button::new("agent-dictation-cancel")
+                .xsmall()
+                .ghost()
+                .icon(Icon::new(LucideIcon::X).xsmall())
+                .tooltip("Discard dictation")
+                .accessibility_label("Discard dictation")
+                .on_click(move |_, _, cx| speech.update(cx, SpeechState::cancel)),
+        )
+        .child(
             self.render_dictation_toggle(LucideIcon::Check, label)
                 .loading(status == SpeechStatus::Stopping),
         )

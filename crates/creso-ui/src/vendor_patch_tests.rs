@@ -8,9 +8,10 @@
 //! `vendor/gpui-base`, `highlighter_timeout` Tree-sitter parser recovery after a timed-out
 //! synchronous parse in `vendor/gpui-component`, `menu_scroll` whether a popup menu opens on its
 //! checked item, and `native_menu_pointer` the pointer that a native menu re-reads when it
-//! closes. `overscroll_return` covers how far a list stretched
-//! past its end has to be pulled back before it scrolls again, and `speech_tail` the moment a
-//! dictation keeps recording after it is stopped. `offscreen_blocks` covers the long chat answers
+//! closes. `overscroll_return` covers how far a list stretched past its end has to be pulled
+//! back before it scrolls again, `speech_levels` how high the dictation waveform draws a quiet
+//! or loud microphone, and `speech_tail` the moment a dictation keeps recording after it is
+//! stopped. `offscreen_blocks` covers the long chat answers
 //! of which only the blocks in view are laid out.
 #![expect(
     clippy::panic,
@@ -26,6 +27,7 @@ mod native_menu_pointer;
 mod offscreen_blocks;
 mod overscroll_return;
 mod scroll_state;
+mod speech_levels;
 mod speech_tail;
 
 use std::cell::{Cell, RefCell};

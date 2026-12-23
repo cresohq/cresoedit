@@ -6,7 +6,7 @@ CresoEdit runs the agent CLIs you already use (Claude Code, Codex, and others) i
 
 - **Agent dock** (`⌘L`): chats next to your code, on the side opposite the sidebar. Its chat tabs wrap onto several lines or scroll in one row (`agent_chat_tabs_compact`).
 - **Full-window AI workspace** (`⌘I`): the agent gets the whole window. Its left rail lists your chats and has the entries **Pull requests**, **Actions**, **Creso Pilot** (`⌘⌥P`), and **Routines**. It can show two chats side by side.
-- **Attach the current file or selection** to the chat with `⌘⇧L`.
+- **Attach the current file or selection** to the chat with `⌘⇧L`, or drag files and tabs onto the message box. Attached items appear above the message; click one to remove it.
 - Several chats can run at the same time, in one project or across projects.
 
 ## Providers and accounts
@@ -66,7 +66,7 @@ Run chats on models you serve yourself, on this computer or in your network. Cre
 - **Planned messages:** the clock in the message box sends a message at a time you pick, for example after a usage limit resets. Planned messages are sent while CresoEdit runs, even with the project's window closed, and survive a restart (`planned_messages_enabled`).
 - **Continue after usage limit:** a chat that hit its usage limit sends `continue` on its own when the limit resets (`continue_after_usage_limit`). It also continues right away when you redeem a reset for its Codex account, or when Codex lifts the limit early: while a chat waits, CresoEdit checks the account's limits about every 15 minutes (nothing is checked while no chat waits).
 - **Dictation:** the microphone in the message box (see the `speech-input` topic).
-- The chat header also switches the model, thinking level (reasoning effort), and mode the provider offers (for Claude Code, its mode is set by the approval menu; see Approvals).
+- The row under the message switches the model, thinking level (reasoning effort), and the other options the provider offers, such as Claude Code's fast mode (for Claude Code, its mode is set by the approval menu; see Approvals). Each option except the model shows an icon in front of its value (a brain for the thinking level, a bolt for speed); hover it for its name.
 
 ## Global instructions
 
@@ -83,7 +83,7 @@ The file is `instructions/AGENTS.md` next to `config.toml`. CresoEdit does not r
 
 ## Approvals
 
-Each chat has an approval mode:
+Each chat has an approval mode, set in the menu at the top right of the message box:
 
 | Mode | What the agent may do |
 |---|---|
