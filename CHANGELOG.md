@@ -11,6 +11,7 @@ announcement start with these bullets.
 ### Changes
 
 - The message box in agent chats moved down to the bottom edge: the usage line below it is gone. The 5-hour limit now stands at the top left of the box, next to its refresh button; click it for all limits with their reset times, the context, tokens, and plan. Another limit takes its place when it is fuller and at least 70% used.
+- In agent chats, the thinking level and the clock for planned messages now sit next to the approval menu above the message, and the Whisper model menu next to the microphone is gone (choose the model under **Settings → Speech**). The usage popup no longer cuts off long reset times.
 - The button that stops a dictation and transcribes it is a red square instead of a check mark, which looked as if it would send the message.
 - Windows setup is done after two presses of Enter: **Open with CresoEdit** in the Explorer menu and `cresoedit` in the `PATH` are now on unless you answer `n`, CresoEdit opens by itself, and the setup window closes. An upgrade keeps your earlier answers. `--no-launch` leaves CresoEdit closed, and `--quiet` still asks, turns on, and opens nothing unless you add `--explorer`, `--path`, or `--launch`.
 

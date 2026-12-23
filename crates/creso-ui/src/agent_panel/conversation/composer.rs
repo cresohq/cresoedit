@@ -37,15 +37,12 @@ impl AgentPanelView {
                 .child(self.render_send_button(session))
                 .children(self.render_stop_turn_button(session))
         } else {
-            let mut controls_right = div()
+            let controls_right = div()
                 .flex()
                 .flex_row()
                 .items_center()
                 .gap_1()
                 .child(self.render_dictation_controls(cx));
-            if self.state.config.planned_messages_enabled {
-                controls_right = controls_right.child(self.render_schedule_clock_button(local_id));
-            }
             div()
                 .flex()
                 .flex_row()
@@ -142,7 +139,8 @@ impl AgentPanelView {
         let provider = session.state.provider;
         for (opt_idx, opt) in config_options.iter().enumerate() {
             // Claude's own mode follows the approval dropdown, which also offers plan mode.
-            if !is_claude_mode_option(provider, opt) {
+            // Effort stands next to that dropdown in the row above the prompt.
+            if !is_claude_mode_option(provider, opt) && !opt.is_thought_option() {
                 controls =
                     controls.child(self.render_config_option_control(local_id, opt_idx, opt));
             }
@@ -313,8 +311,8 @@ impl AgentPanelView {
             .line_height(font_size * 1.4)
     }
 
-    /// The row above the prompt: usage and pasted images on the left, the approval menu on the
-    /// right. Files and tabs become tokens in the prompt itself. The row is left out when it
+    /// The row above the prompt: usage and pasted images on the left; effort, the approval menu,
+    /// and the schedule button on the right. Files and tabs become tokens in the prompt itself. The row is left out when it
     /// would be empty.
     fn render_context_chips_row(
         &self,
@@ -325,11 +323,7 @@ impl AgentPanelView {
         let fg = theme.foreground;
         let muted = theme.muted_foreground;
         let local_id = session.state.local_id;
-        let approval = session
-            .state
-            .provider
-            .supports_tool_approval()
-            .then(|| self.render_approval_control(session));
+        let approval = self.render_approval_group(session, cx);
         let attaching = !session.state.pending_image_pastes.is_empty();
         let usage = self.render_usage_control(session, cx);
         if usage.is_none()
@@ -383,7 +377,51 @@ impl AgentPanelView {
                 .gap_1()
                 .children(usage)
                 .child(chips)
-                .children(approval.map(|approval| div().flex_shrink_0().child(approval))),
+                .children(approval),
+        )
+    }
+
+    /// Effort, the approval dropdown, and the button that plans the message for later, side by
+    /// side at the right of the row above the prompt. `None` when none of them applies.
+    fn render_approval_group(
+        &self,
+        session: AgentSessionRef<'_>,
+        cx: &Context<'_, Self>,
+    ) -> Option<Div> {
+        let local_id = session.state.local_id;
+        let fallback_options = composer_fallback_options(session.state, &self.state.profiles, cx);
+        let config_options = fallback_options
+            .as_deref()
+            .unwrap_or(&session.state.config_options);
+        let effort: Vec<_> = config_options
+            .iter()
+            .enumerate()
+            .filter(|(_, opt)| opt.is_thought_option())
+            .map(|(opt_idx, opt)| self.render_config_option_control(local_id, opt_idx, opt))
+            .collect();
+        let approval = session
+            .state
+            .provider
+            .supports_tool_approval()
+            .then(|| self.render_approval_control(session));
+        let schedule = self
+            .state
+            .config
+            .planned_messages_enabled
+            .then(|| self.render_schedule_clock_button(local_id));
+        if effort.is_empty() && approval.is_none() && schedule.is_none() {
+            return None;
+        }
+        Some(
+            div()
+                .flex()
+                .flex_row()
+                .flex_shrink_0()
+                .items_center()
+                .gap_1()
+                .children(effort)
+                .children(approval)
+                .children(schedule),
         )
     }
 

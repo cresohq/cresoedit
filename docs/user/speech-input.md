@@ -8,7 +8,7 @@ The bar says **Starting microphone…** until the microphone delivers sound; sta
 
 ## Whisper models
 
-Dictation needs one downloaded model. Get it in the **Dictate your prompts** step of the first-run setup or under **Settings → Speech → Whisper models**. Without a model, the microphone opens that page. If the selected model is not downloaded but another one is, dictation uses the downloaded one.
+Dictation needs one downloaded model. Get it in the **Dictate your prompts** step of the first-run setup or under **Settings → Speech → Whisper models**. The model is chosen there too; the message box only has the microphone. Without a model, the microphone opens that page. If the selected model is not downloaded but another one is, dictation uses the downloaded one.
 
 Models are downloaded from Hugging Face, checked against a built-in checksum, and loaded only when you dictate. They are stored in `speech-models` inside the CresoEdit data folder (`~/Library/Application Support/cresoedit` on macOS, `~/.local/share/cresoedit` on Linux, `%APPDATA%\cresoedit` on Windows).
 

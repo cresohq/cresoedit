@@ -7,7 +7,7 @@ use gpui_kit::{AppContext, Context, Entity, Subscription, Window};
 
 use super::dictation_text::insert_transcript;
 use super::{AgentPanelState, SpeechCancelMode};
-use crate::speech_models::{DictationModel, SpeechModelState, SpeechModels};
+use crate::speech_models::{DictationModel, SpeechModels};
 use crate::whisper_recognizer::{
     WHISPER_STOP_TAIL, WHISPER_STOP_TIMEOUT, WhisperDictation, WhisperRecognizer,
 };
@@ -170,22 +170,6 @@ impl CresoWorkspace {
                 self.open_speech_settings(window, cx);
                 self.set_info("Download a Whisper model to dictate.");
             }
-        }
-    }
-
-    /// Makes `model_id` the dictation model, or opens Settings to download it.
-    pub(crate) fn choose_local_speech_model(
-        &mut self,
-        model_id: &'static str,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        match cx.global::<SpeechModels>().status(model_id) {
-            SpeechModelState::Installed => self.set_speech_model(model_id, window, cx),
-            // The menu started the disk check when it opened; it lands within
-            // milliseconds, so a click this early only happens on a stalled disk.
-            SpeechModelState::Checking => {}
-            _ => self.open_speech_settings(window, cx),
         }
     }
 

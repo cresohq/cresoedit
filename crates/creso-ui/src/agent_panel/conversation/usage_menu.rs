@@ -239,7 +239,7 @@ fn render_usage_rows(usage: &UsageSnapshot, cx: &App) -> Div {
         .flex()
         .flex_col()
         .gap_2()
-        .w(px(240.0))
+        .min_w(px(240.0))
         .text_xs()
         .children(usage_rows(usage, now).into_iter().map(|row| {
             let bar = row.percent.map(|percent| {
@@ -266,9 +266,21 @@ fn render_usage_rows(usage: &UsageSnapshot, cx: &App) -> Div {
                         .flex()
                         .flex_row()
                         .justify_between()
-                        .gap_2()
-                        .child(div().text_color(theme.foreground).child(row.label))
-                        .child(div().text_color(theme.muted_foreground).child(row.value)),
+                        .gap_4()
+                        .child(
+                            div()
+                                .flex_shrink_0()
+                                .whitespace_nowrap()
+                                .text_color(theme.foreground)
+                                .child(row.label),
+                        )
+                        .child(
+                            div()
+                                .flex_shrink_0()
+                                .whitespace_nowrap()
+                                .text_color(theme.muted_foreground)
+                                .child(row.value),
+                        ),
                 )
                 .children(bar)
         }))
