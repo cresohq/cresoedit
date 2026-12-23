@@ -72,6 +72,11 @@ pub(super) fn formatter_command(
         LanguageId::Json => (web_tool(), "untitled.json"),
         _ => return Err(FormatError::Unsupported(language.display_name())),
     };
+    if tool == "shfmt"
+        && let Some(dialect) = path.and_then(unformatted_shell_dialect)
+    {
+        return Err(FormatError::Unsupported(dialect));
+    }
     let filename = stdin_filename(language, tool, path, default_name);
 
     let local = match tool {
@@ -173,6 +178,30 @@ fn is_allowed(
 ///
 /// Falls back to `default_name` when the buffer has no path or its file kind does not
 /// match the manually selected language.
+/// The shell dialect of `path` when shfmt cannot format it.
+///
+/// Zsh and fish files are highlighted as Shell. shfmt has no fish support, and versions before
+/// 3.13 read Zsh as Bash: they reject valid files or rewrite code that means something else in Zsh.
+fn unformatted_shell_dialect(path: &Path) -> Option<&'static str> {
+    let extension = path.extension().and_then(OsStr::to_str).unwrap_or_default();
+    if extension.eq_ignore_ascii_case("fish") {
+        return Some("fish");
+    }
+    let is_zsh = ["zsh", "zsh-theme"]
+        .iter()
+        .any(|zsh| extension.eq_ignore_ascii_case(zsh))
+        || path
+            .file_name()
+            .and_then(OsStr::to_str)
+            .is_some_and(|name| {
+                matches!(
+                    name,
+                    ".zshrc" | ".zshenv" | ".zprofile" | ".zlogin" | ".zlogout"
+                )
+            });
+    is_zsh.then_some("Zsh")
+}
+
 fn stdin_filename(
     language: LanguageId,
     tool: &str,

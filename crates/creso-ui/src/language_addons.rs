@@ -405,7 +405,7 @@ fn new_parser() -> Result<Parser, GrammarError> {
 const fn aliases(key: &str) -> &'static [&'static str] {
     // Used by embedded languages such as Markdown code fences.
     match key.as_bytes() {
-        b"bash" => &["sh", "shell"],
+        b"bash" => &["sh", "shell", "zsh", "fish"],
         b"cpp" => &["c++", "cc", "cxx"],
         b"csharp" => &["c#", "cs", "c_sharp"],
         b"css" => &["pcss", "postcss"],
