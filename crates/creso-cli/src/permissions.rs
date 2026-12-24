@@ -1,0 +1,123 @@
+//! Permission prompt formatting and safe user-decision parsing.
+//!
+//! By default, `creso` never silently approves any permission request.
+
+use std::fmt::Write as _;
+
+use creso_agents::{PermissionOption, PermissionOptionKind, PermissionRequest};
+
+/// Parsed user response to a [`PermissionRequest`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum PermissionReply {
+    /// Reply with the chosen protocol option ID.
+    OptionId(String),
+    /// Explicitly deny/cancel the request.
+    Deny,
+}
+
+/// Formats a [`PermissionRequest`] for plain-text terminal display.
+pub(crate) fn format_permission_prompt(request: &PermissionRequest) -> String {
+    let mut out = String::new();
+    let _ = writeln!(out, "\n[permission required] {}", request.title);
+    if let Some(tool) = request.tool_name.as_deref().filter(|s| !s.is_empty()) {
+        let _ = writeln!(out, "  tool: {tool}");
+    }
+    if let Some(cmd) = request.command.as_deref().filter(|s| !s.is_empty()) {
+        let _ = writeln!(out, "  command: {cmd}");
+    }
+    if let Some(path) = &request.file_path {
+        let _ = writeln!(out, "  path: {}", path.display());
+    }
+    if let Some(server) = request.mcp_server.as_deref().filter(|s| !s.is_empty()) {
+        let _ = writeln!(out, "  mcp server: {server}");
+    }
+    if request.crosses_sandbox_boundary {
+        let _ = writeln!(
+            out,
+            "  warning: requests access outside the sandbox boundary"
+        );
+    }
+    if !request.detail.trim().is_empty() {
+        let _ = writeln!(out, "  detail: {}", request.detail.trim());
+    }
+    for (idx, option) in request.options.iter().enumerate() {
+        let kind = option_kind_label(option.kind);
+        let _ = writeln!(out, "  [{}] {} ({kind})", idx + 1, option.label);
+    }
+    let _ = write!(out, "Choose option number or 'n' to deny (default: deny): ");
+    out
+}
+
+/// Parses a user's line of input for a pending permission prompt.
+///
+/// Never silently approves: empty input and explicit deny words return [`PermissionReply::Deny`],
+/// `"y"`/`"yes"` only match an `AllowOnce` option, and unrecognized input returns `None` so the
+/// caller re-prompts instead of approving.
+pub(crate) fn parse_permission_choice(
+    input: &str,
+    options: &[PermissionOption],
+) -> Option<PermissionReply> {
+    let trimmed = input.trim();
+    if trimmed.is_empty() {
+        return Some(PermissionReply::Deny);
+    }
+
+    let lower = trimmed.to_ascii_lowercase();
+    if matches!(lower.as_str(), "n" | "no" | "d" | "deny" | "reject") {
+        return Some(PermissionReply::Deny);
+    }
+
+    if let Ok(number) = trimmed.parse::<usize>()
+        && let Some(index) = number.checked_sub(1)
+        && let Some(option) = options.get(index)
+    {
+        return Some(PermissionReply::OptionId(option.option_id.clone()));
+    }
+
+    if let Some(option) = options.iter().find(|opt| opt.option_id == trimmed) {
+        return Some(PermissionReply::OptionId(option.option_id.clone()));
+    }
+
+    if matches!(lower.as_str(), "y" | "yes") {
+        let allow_once = options
+            .iter()
+            .filter(|opt| opt.kind == PermissionOptionKind::AllowOnce)
+            .collect::<Vec<_>>();
+        if let [only] = allow_once.as_slice() {
+            return Some(PermissionReply::OptionId(only.option_id.clone()));
+        }
+    }
+
+    None
+}
+
+/// Returns the option ID to send when denying a permission request.
+///
+/// Prefers the first `RejectOnce` option when supplied by the provider; otherwise returns an
+/// empty string, which cancels/denies the request in `AgentHub::respond_permission`.
+pub(crate) fn deny_option_id(options: &[PermissionOption]) -> String {
+    options
+        .iter()
+        .find(|opt| opt.kind == PermissionOptionKind::RejectOnce)
+        .map_or_default(|opt| opt.option_id.clone())
+}
+
+/// Resolves a [`PermissionReply`] into the wire `option_id` for `AgentHub::respond_permission`.
+pub(crate) fn reply_option_id(reply: PermissionReply, options: &[PermissionOption]) -> String {
+    match reply {
+        PermissionReply::OptionId(id) => id,
+        PermissionReply::Deny => deny_option_id(options),
+    }
+}
+
+const fn option_kind_label(kind: PermissionOptionKind) -> &'static str {
+    match kind {
+        PermissionOptionKind::AllowOnce => "allow once",
+        PermissionOptionKind::AllowAlways => "allow always",
+        PermissionOptionKind::RejectOnce => "reject once",
+        PermissionOptionKind::RejectAlways => "reject always",
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -1,0 +1,22 @@
+[package]
+name = "creso-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+rust-version.workspace = true
+description = "Headless CLI for CresoEdit agent sessions (no GPUI or UI dependencies)"
+
+[[bin]]
+name = "creso"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+creso-agents.workspace = true
+creso-core.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

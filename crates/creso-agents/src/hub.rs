@@ -156,6 +156,45 @@ pub struct SessionLaunchSpec {
     pub system_instructions: Option<String>,
 }
 
+impl SessionLaunchSpec {
+    /// Builds a launch spec for a new interactive session using workspace/profile defaults.
+    pub fn interactive(
+        provider: ProviderId,
+        binary: PathBuf,
+        profile: Option<AccountProfile>,
+        cwd: PathBuf,
+        requested_model: Option<String>,
+        profiles: &crate::AgentProfilesConfig,
+    ) -> Self {
+        let initial_model = requested_model
+            .filter(|model| !model.trim().is_empty())
+            .or_else(|| {
+                profiles
+                    .preferred_model_for_workspace(&cwd, provider)
+                    .map(ToOwned::to_owned)
+            });
+        let initial_config = profiles.preferred_config_for_workspace(&cwd, provider);
+        let approval_mode = profiles.approval_mode_for_workspace(&cwd);
+        Self {
+            provider,
+            binary,
+            profile,
+            cwd,
+            resume_remote_id: None,
+            initial_model,
+            initial_config,
+            approval_mode,
+            codex_network_access: profiles.codex_network_access,
+            oneshot_text: false,
+            access: SessionAccess::Interactive,
+            extra_env: Vec::new(),
+            restore_cwd: None,
+            mcp_servers: Vec::new(),
+            system_instructions: None,
+        }
+    }
+}
+
 /// Pure-Rust coordinator managing any number of concurrent agent subprocesses.
 #[derive(Debug)]
 pub struct AgentHub {

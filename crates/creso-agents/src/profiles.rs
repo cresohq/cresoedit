@@ -197,6 +197,28 @@ impl AgentProfilesConfig {
         Self::load_from(&Self::default_path())
     }
 
+    /// Loads configuration from `path` strictly read-only, falling back to defaults if missing,
+    /// unreadable, or invalid without creating backups or writing to disk.
+    pub fn load_read_only_from(path: &Path) -> Self {
+        let mut config = storage::read_only(path).map_or_else(Self::default, |raw| {
+            Self::parse(&raw).unwrap_or_else(|err| {
+                warn!(
+                    path = %path.display(),
+                    error = %err,
+                    "Failed to parse agents.json; using defaults"
+                );
+                Self::default()
+            })
+        });
+        config.ensure_defaults();
+        config
+    }
+
+    /// Loads configuration from the platform default path strictly read-only.
+    pub fn load_read_only_default() -> Self {
+        Self::load_read_only_from(&Self::default_path())
+    }
+
     /// Persists the configuration atomically to `path`.
     ///
     /// # Errors

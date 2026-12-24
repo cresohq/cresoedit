@@ -643,3 +643,49 @@ fn codex_offers_skills_and_runs_slash_commands() -> Result<(), Box<dyn std::erro
     assert_eq!(tools, ["Compact conversation"]);
     Ok(())
 }
+
+#[test]
+fn interactive_launch_spec_applies_workspace_defaults_and_override() {
+    let mut profiles = crate::AgentProfilesConfig::default();
+    let cwd = PathBuf::from("/tmp/creso-interactive-spec");
+    profiles.set_preferred_model_for_workspace(&cwd, ProviderId::Codex, "gpt-5.4");
+    profiles.set_preferred_config_for_workspace(
+        &cwd,
+        ProviderId::Codex,
+        "reasoning_effort",
+        "high",
+    );
+    profiles.set_approval_mode_for_workspace(&cwd, ApprovalMode::Auto);
+    profiles.codex_network_access = false;
+
+    let defaulted = SessionLaunchSpec::interactive(
+        ProviderId::Codex,
+        PathBuf::from("/usr/bin/codex"),
+        None,
+        cwd.clone(),
+        None,
+        &profiles,
+    );
+    assert_eq!(defaulted.initial_model.as_deref(), Some("gpt-5.4"));
+    assert_eq!(
+        defaulted
+            .initial_config
+            .get("reasoning_effort")
+            .map(String::as_str),
+        Some("high")
+    );
+    assert_eq!(defaulted.approval_mode, ApprovalMode::Auto);
+    assert!(!defaulted.codex_network_access);
+    assert_eq!(defaulted.access, SessionAccess::Interactive);
+    assert!(defaulted.resume_remote_id.is_none());
+
+    let overridden = SessionLaunchSpec::interactive(
+        ProviderId::Codex,
+        PathBuf::from("/usr/bin/codex"),
+        None,
+        cwd,
+        Some(String::from("gpt-5.4-mini")),
+        &profiles,
+    );
+    assert_eq!(overridden.initial_model.as_deref(), Some("gpt-5.4-mini"));
+}
