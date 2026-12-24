@@ -22,7 +22,7 @@ Platform code is chosen at compile time. Unix behavior does not change; Linux an
 
 ## Known limits
 
-- No Authenticode signature: SmartScreen asks before the first start. In-app updates have their own minisign signature check with the pinned release key (#561).
+- No Authenticode signature: SmartScreen asks before the first start, and Smart App Control on Windows 11 can block the setup program and the app with no way to allow them ([code signing policy](code-signing-policy.md)). In-app updates have their own minisign signature check with the pinned release key (#561).
 - The verified setup program waits in the user's own `%LOCALAPPDATA%\cresoedit\updates` until the restart; a program running as the same user could swap it in that time. The signature protects the download, not the user's own account.
 - An update waits up to a minute for every `cresoedit.exe` from the install to exit, including the MCP bridge an agent CLI started and SSH askpass helpers. If one keeps running, setup keeps the current version and the next start reports why.
 - When the quit after **Restart and Install** is cancelled (a dialog about unsaved viewer edits), the update installs at the next quit instead.

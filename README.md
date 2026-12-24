@@ -316,6 +316,8 @@ CresoEdit runs natively on Windows x64. Neither download needs admin rights or a
 
 The packages have no Windows publisher certificate, so SmartScreen may show **Windows protected your PC** at the first start: choose **More info → Run anyway**.
 
+**Smart App Control**, which is often on by default on newer Windows 11 PCs, can block CresoEdit completely, without a **Run anyway** button. Windows has no exception for single apps: CresoEdit then runs only with Smart App Control turned off (**Windows Security → App & browser control → Smart App Control settings**), which lowers the protection for every app on the PC. On an up-to-date Windows 11 you can turn it on again later without reinstalling. If you are not sure, leave it on ([code signing policy](docs/code-signing-policy.md)).
+
 Install [Git for Windows](https://git-scm.com/downloads/win) to use the Git panel, the [GitHub CLI](https://cli.github.com) for pull requests and Creso Pilot, and `ffmpeg` to play videos. Terminals start PowerShell; choose another shell under **Settings → Terminal → Shell**.
 
 CresoEdit looks for a new release once a day (turn it off under **Settings → Application → Updates**); check manually with **Check for Updates…** in the window menu. A setup install downloads the update, verifies its signature, and installs it with **Restart and Install**. For the portable ZIP, replace the unpacked folder.
@@ -383,6 +385,10 @@ cargo install --locked cargo-deny --version 0.22.2
 Bug reports, fixes, and new language packs are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md); the detailed code rules are in [AGENTS.md](AGENTS.md). Report security problems privately as described in [SECURITY.md](SECURITY.md).
 
 Maintainers: local app bundles, signed releases, and Sparkle updates are documented in [docs/releasing.md](docs/releasing.md).
+
+## Code signing policy
+
+The Windows packages are not signed yet. Signing through [SignPath.io](https://about.signpath.io) with a certificate by the [SignPath Foundation](https://signpath.org) is planned; the [code signing policy](docs/code-signing-policy.md) says what will be signed, who approves it, and what the app sends over the network.
 
 ## License
 
