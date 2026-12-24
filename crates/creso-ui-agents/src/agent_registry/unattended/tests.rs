@@ -53,6 +53,10 @@ fn watched_chat_waits_for_its_delegated_runs_and_queued_wake() {
     session.delegation.wake = Some("Done".into());
     assert!(!done(&session));
     session.delegation.wake = None;
+    // A queued prompt goes out once the agent runs on the picked model.
+    session.model_restart.holds_queue = true;
+    assert!(!done(&session));
+    session.model_restart.holds_queue = false;
     assert!(done(&session));
 }
 

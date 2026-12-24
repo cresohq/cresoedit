@@ -11,7 +11,7 @@ use creso_agents::creso_mcp::delegation::DelegationNote;
 use creso_agents::{
     AgentRunState, ApprovalMode, ChatMessageRole, ChatProfile, ContextAttachment,
     HandoffFileChange, LocalSessionId, PlanDecision, ProviderId, SessionLaunchSpec,
-    clamp_chat_title, custom_server_model_needs_restart, format_history_handoff,
+    clamp_chat_title, format_history_handoff,
 };
 use gpui_kit::{App, BorrowAppContext};
 use tracing::info;
@@ -250,7 +250,7 @@ impl AgentRegistry {
         SharedCliState::ensure_detected(cx);
 
         let canonical_cwd = normalize_workspace_path(cwd);
-        Self::close_if_delegation_changed(&canonical_cwd, local_id, cx);
+        Self::close_if_restart_due(&canonical_cwd, local_id, cx);
         let profiles = cx.global::<SharedAgentProfiles>().config.clone();
         Self::leave_vanished_server_profile(&canonical_cwd, local_id, &profiles, cx);
         let Some(info) = Self::dormant_connect_info(&canonical_cwd, local_id, &profiles, cx) else {
@@ -595,12 +595,19 @@ impl AgentRegistry {
             res
         });
         // Some agents learn the model's context size and what their background tasks run on only
-        // when they start: the next message starts them again for the picked model.
+        // when they start: the next message starts them again for the picked model. Stopping the
+        // agent right here would fail the change it is still applying.
         if is_model
-            && provider.is_some_and(custom_server_model_needs_restart)
-            && Self::custom_server_profile(profile_id.as_deref(), cx).is_some()
+            && provider.is_some_and(|provider| {
+                cx.try_global::<SharedAgentProfiles>().is_some_and(|p| {
+                    p.config
+                        .model_change_needs_restart(provider, profile_id.as_deref())
+                })
+            })
         {
-            Self::park_session_if_auto_parkable(local_id, cx);
+            Self::with_session_mut(&canonical_cwd, local_id, false, cx, |s| {
+                s.restart_for_model(selected_model);
+            });
         }
         Self::notify_workspace_windows(&canonical_cwd, cx);
         res

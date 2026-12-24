@@ -48,8 +48,8 @@ pub use cli_manager::{
 pub use credentials::{API_KEY_ACCOUNT_LABEL, ApiKey, CredentialStore};
 pub use custom_server::{
     CUSTOM_SERVER_PROVIDERS, CustomServer, CustomServerBackend, LLAMA_CPP_BASE_URL,
-    LM_STUDIO_BASE_URL, ServerCheck, ServerModel, check_server, custom_server_model_needs_restart,
-    custom_server_profile_id, normalize_base_url, supports_custom_server,
+    LM_STUDIO_BASE_URL, ServerCheck, ServerModel, check_server, custom_server_profile_id,
+    normalize_base_url, supports_custom_server,
 };
 pub use error::AgentError;
 pub use events::{AgentEvent, CliTaskEvent, LocalSessionId, SteerOutcome};

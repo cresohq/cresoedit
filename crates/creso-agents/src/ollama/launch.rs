@@ -109,6 +109,11 @@ fn claude_env(host: &str, model: &str, models: &[ModelInfo]) -> Vec<(String, Str
 /// gets `token` as its key. Besides what `ollama launch claude` sets, `ANTHROPIC_MODEL` replaces
 /// its `--model` flag (the ACP adapter starts Claude Code itself), and `CLAUDE_MODEL_CONFIG`
 /// lists the server's models so the adapter's model picker offers them.
+///
+/// Claude Code applies the `env` block and the `apiKeyHelper` of the user's and the project's
+/// settings after its own environment, so without `CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST` they
+/// could send the chat to another address, or the user's own key to this server. The variables
+/// set to nothing do the same when `CresoEdit` itself inherited them.
 pub(crate) fn claude_server_env<'a>(
     root: &str,
     token: &str,
@@ -127,8 +132,24 @@ pub(crate) fn claude_server_env<'a>(
         ("ANTHROPIC_DEFAULT_OPUS_MODEL", model),
         ("ANTHROPIC_DEFAULT_SONNET_MODEL", model),
         ("ANTHROPIC_DEFAULT_HAIKU_MODEL", model),
+        ("ANTHROPIC_DEFAULT_FABLE_MODEL", model),
         ("CLAUDE_CODE_SUBAGENT_MODEL", model),
+        ("CLAUDE_CODE_WORKFLOW_SUBAGENT_MODEL", model),
+        // Subagent definitions can name a cloud model.
+        ("CLAUDE_CODE_SUBAGENT_MODEL_FORCE", "1"),
         ("CLAUDE_MODEL_CONFIG", model_config.as_str()),
+        ("CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST", "1"),
+        ("ANTHROPIC_CUSTOM_HEADERS", ""),
+        ("ANTHROPIC_DEFAULT_MODEL", ""),
+        // Older versions prefer it to the Haiku model for background tasks.
+        ("ANTHROPIC_SMALL_FAST_MODEL", ""),
+        ("CLAUDE_CODE_OAUTH_TOKEN", ""),
+        ("CLAUDE_CODE_USE_ANTHROPIC_AWS", ""),
+        ("CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD", ""),
+        ("CLAUDE_CODE_USE_BEDROCK", ""),
+        ("CLAUDE_CODE_USE_FOUNDRY", ""),
+        ("CLAUDE_CODE_USE_MANTLE", ""),
+        ("CLAUDE_CODE_USE_VERTEX", ""),
     ]
     .into_iter()
     .map(|(name, value)| (name.to_owned(), value.to_owned()))

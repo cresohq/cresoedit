@@ -242,6 +242,23 @@ impl AgentProfilesConfig {
             .is_some_and(AccountProfile::is_model_server)
     }
 
+    /// Whether a chat of `provider` on the profile `profile_id` has to start its agent again
+    /// after a model change.
+    ///
+    /// Claude Code learns the model of its background tasks and subagents only at its start.
+    /// On a custom server, it and Codex also learn the model's context size only then.
+    pub fn model_change_needs_restart(
+        &self,
+        provider: ProviderId,
+        profile_id: Option<&str>,
+    ) -> bool {
+        match provider {
+            ProviderId::Claude => self.is_server_profile(profile_id),
+            ProviderId::Codex => self.profile_custom_server(profile_id).is_some(),
+            _ => false,
+        }
+    }
+
     /// The custom server the profile `profile_id` runs on, if it is one's.
     pub fn profile_custom_server(&self, profile_id: Option<&str>) -> Option<&CustomServerBackend> {
         self.profile_by_id(profile_id?)?.custom_server.as_ref()

@@ -519,6 +519,8 @@ fn write_user_files(
         agent_dock_visible: true,
         // Scenarios that measure the minimap turn it on in `configure`.
         minimap: false,
+        // Never update the CLIs of the machine the scenarios run on.
+        auto_update_agent_clis: false,
         ..AppConfig::default()
     };
     configure(&mut config);

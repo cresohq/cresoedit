@@ -84,11 +84,8 @@ pub(super) fn codex_args(chat: &CustomServerChat, model: &str) -> Vec<String> {
     args
 }
 
-/// Claude Code environment. Claude Code applies the `env` block and the `apiKeyHelper` of the
-/// user's and the project's settings after its own environment, so without
-/// `CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST` they could send the chat to another address, or the
-/// user's own key to this server. The variables set to nothing do the same when `CresoEdit`
-/// itself inherited them.
+/// Claude Code environment: what every chat on a model server gets (see [`claude_server_env`]),
+/// plus the model's context size.
 pub(super) fn claude_env(chat: &CustomServerChat, model: &str) -> Vec<(String, String)> {
     let key = chat
         .key
@@ -97,22 +94,6 @@ pub(super) fn claude_env(chat: &CustomServerChat, model: &str) -> Vec<(String, S
     let models = chat.models.iter().map(|model| model.id.as_str()).collect();
     let mut env = claude_server_env(anthropic_root(&chat.base_url), key, model, models);
     let mut set = |name: &str, value: &str| env.push((name.to_owned(), value.to_owned()));
-    set("CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST", "1");
-    for name in [
-        "ANTHROPIC_CUSTOM_HEADERS",
-        "CLAUDE_CODE_OAUTH_TOKEN",
-        "CLAUDE_CODE_USE_ANTHROPIC_AWS",
-        "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD",
-        "CLAUDE_CODE_USE_BEDROCK",
-        "CLAUDE_CODE_USE_FOUNDRY",
-        "CLAUDE_CODE_USE_MANTLE",
-        "CLAUDE_CODE_USE_VERTEX",
-    ] {
-        set(name, "");
-    }
-    set("ANTHROPIC_DEFAULT_FABLE_MODEL", model);
-    // Subagent definitions can name a cloud model.
-    set("CLAUDE_CODE_SUBAGENT_MODEL_FORCE", "1");
     // Without it, some versions start every request differently, and the server has to read the
     // whole conversation again.
     set("CLAUDE_CODE_ATTRIBUTION_HEADER", "0");

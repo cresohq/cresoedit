@@ -4,6 +4,7 @@ mod api_key_choice;
 mod cli_task;
 mod dormant_choice;
 pub mod handoff_files;
+mod model_restart;
 mod permissions;
 mod queue;
 mod session_switch;
@@ -11,6 +12,7 @@ mod steering;
 
 pub use cli_task::CliTaskProgress;
 pub use dormant_choice::DormantChoice;
+pub use model_restart::ModelRestart;
 pub use steering::SteeredTurn;
 
 use std::collections::{BTreeMap, HashSet, VecDeque};
@@ -121,6 +123,8 @@ pub struct AgentSessionState {
     pub mcp: crate::host::SessionMcp,
     /// The enabled MCP servers changed since this session started.
     pub mcp_changed: bool,
+    /// A picked model the agent only applies fully after a restart.
+    pub model_restart: ModelRestart,
     /// Delegation to other agents: this chat's own switch, or the run a hidden session does.
     pub delegation: crate::agent_registry::delegation::SessionDelegation,
 }
@@ -214,6 +218,7 @@ impl AgentSessionState {
             opened_at_ms: now_epoch_ms(),
             mcp: crate::host::SessionMcp::default(),
             mcp_changed: false,
+            model_restart: ModelRestart::default(),
             delegation: crate::agent_registry::delegation::SessionDelegation::default(),
         }
     }
@@ -291,6 +296,7 @@ impl AgentSessionState {
             opened_at_ms: stored.opened_at_ms,
             mcp: crate::host::SessionMcp::default(),
             mcp_changed: false,
+            model_restart: ModelRestart::default(),
             delegation: crate::agent_registry::delegation::SessionDelegation::enabled(
                 stored.delegation.is_on(),
             ),
@@ -341,6 +347,7 @@ impl AgentSessionState {
 
     /// Keeps the profile change after a failed reconnect so the next retry uses the new account.
     pub fn mark_account_switch_failed(&mut self, profile: &AccountProfile, err: &str) {
+        self.model_restart = ModelRestart::default();
         self.apply_profile(Some(profile));
         self.forget_remote_session();
         self.hub_connected = false;
@@ -544,6 +551,7 @@ impl AgentSessionState {
     /// Marks the UI session as dormant after its hub subprocess has been closed.
     pub fn mark_parked(&mut self) {
         self.hub_connected = false;
+        self.settle_model_restart();
         self.turn_started_at = None;
         // The CLI process took its background work and wake-up timer with it.
         self.background.clear();

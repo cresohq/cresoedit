@@ -143,7 +143,9 @@ fn claude_gets_the_ollama_launch_environment() -> Result<(), serde_json::Error> 
         "ANTHROPIC_DEFAULT_OPUS_MODEL",
         "ANTHROPIC_DEFAULT_SONNET_MODEL",
         "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+        "ANTHROPIC_DEFAULT_FABLE_MODEL",
         "CLAUDE_CODE_SUBAGENT_MODEL",
+        "CLAUDE_CODE_WORKFLOW_SUBAGENT_MODEL",
     ] {
         assert_eq!(env_value(&env, name), Some("qwen3:4b"), "{name}");
     }
@@ -151,6 +153,67 @@ fn claude_gets_the_ollama_launch_environment() -> Result<(), serde_json::Error> 
         serde_json::from_str(env_value(&env, "CLAUDE_MODEL_CONFIG").unwrap_or_default())?;
     assert_eq!(config, json!({ "availableModels": ["qwen3:4b"] }));
     assert_eq!(acp_env(ProviderId::Cursor, HOST, "qwen3:4b", &[]), []);
+    Ok(())
+}
+
+#[test]
+fn claude_never_uses_the_users_own_anthropic_settings() -> Result<(), crate::AgentError> {
+    const OWN: &str = "the-users-own";
+    let mut spec = crate::hub::SessionLaunchSpec {
+        provider: ProviderId::Claude,
+        binary: std::path::PathBuf::from("/nonexistent/agent"),
+        profile: None,
+        cwd: std::path::PathBuf::from("/tmp"),
+        resume_remote_id: None,
+        initial_model: None,
+        initial_config: std::collections::BTreeMap::new(),
+        approval_mode: crate::ApprovalMode::Ask,
+        codex_network_access: true,
+        oneshot_text: false,
+        access: crate::SessionAccess::Interactive,
+        extra_env: Vec::new(),
+        restore_cwd: None,
+        mcp_servers: Vec::new(),
+        system_instructions: None,
+    };
+    let inherited = [
+        "ANTHROPIC_BASE_URL",
+        "ANTHROPIC_API_KEY",
+        "ANTHROPIC_AUTH_TOKEN",
+        "ANTHROPIC_CUSTOM_HEADERS",
+        "ANTHROPIC_MODEL",
+        "ANTHROPIC_SMALL_FAST_MODEL",
+        "ANTHROPIC_DEFAULT_OPUS_MODEL",
+        "ANTHROPIC_DEFAULT_SONNET_MODEL",
+        "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+        "ANTHROPIC_DEFAULT_FABLE_MODEL",
+        "ANTHROPIC_DEFAULT_MODEL",
+        "CLAUDE_CODE_SUBAGENT_MODEL",
+        "CLAUDE_CODE_WORKFLOW_SUBAGENT_MODEL",
+        "CLAUDE_CODE_OAUTH_TOKEN",
+        "CLAUDE_CODE_USE_BEDROCK",
+        "CLAUDE_CODE_USE_VERTEX",
+    ];
+    for name in inherited {
+        spec.extra_env.push((name.to_owned(), OWN.to_owned()));
+    }
+    let (patched, _) = chat(ProviderId::Claude).launch_spec(&spec)?;
+    let env = &patched.extra_env;
+    assert!(!env.iter().any(|(_, value)| value == OWN));
+    // Each one is set, so the value CresoEdit's own process inherited does not apply either.
+    for name in inherited {
+        assert!(env_value(env, name).is_some(), "{name}");
+    }
+    // Makes Claude Code ignore the `env` block and `apiKeyHelper` of its settings files.
+    assert_eq!(
+        env_value(env, "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST"),
+        Some("1")
+    );
+    // Subagents run on the chat's model, whatever their definition names.
+    assert_eq!(
+        env_value(env, "CLAUDE_CODE_SUBAGENT_MODEL_FORCE"),
+        Some("1")
+    );
     Ok(())
 }
 
