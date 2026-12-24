@@ -28,6 +28,8 @@ README_FILES = (
     "CresoEdit-{v}-aarch64.AppImage",
     "cresoedit_{v}_amd64.deb",
     "cresoedit_{v}_arm64.deb",
+    "cresoedit-{v}-1-x86_64.pkg.tar.zst",
+    "cresoedit-{v}-1-aarch64.pkg.tar.zst",
     "cresoedit-{v}-linux-x86_64.tar.gz",
     "cresoedit-{v}-linux-aarch64.tar.gz",
     "cresoedit-{v}-windows-x86_64-setup.exe",
