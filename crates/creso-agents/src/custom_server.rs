@@ -52,15 +52,6 @@ pub const fn supports_custom_server(provider: ProviderId) -> bool {
     )
 }
 
-/// Whether a chat of `provider` on a custom server has to start its agent again after a model
-/// change.
-///
-/// Codex learns the model's context size only at its start, Claude Code also the model of its
-/// background tasks and subagents.
-pub const fn custom_server_model_needs_restart(provider: ProviderId) -> bool {
-    matches!(provider, ProviderId::Codex | ProviderId::Claude)
-}
-
 /// Profile ID of `provider`'s profile for the server `server_id`. The `:` never appears in the
 /// IDs of profiles users add, so the two cannot collide.
 pub fn custom_server_profile_id(provider: ProviderId, server_id: &str) -> String {

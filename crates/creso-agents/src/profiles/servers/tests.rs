@@ -42,6 +42,15 @@ fn every_server_adds_a_profile_per_agent() -> Result<(), AgentError> {
     );
     assert!(profile.is_some_and(|p| p.is_model_server() && p.skips_account_usage()));
     assert!(config.is_server_profile(Some("codex:server-lm-studio")));
+    for (provider, id, restarts) in [
+        (ProviderId::Codex, "codex:server-lm-studio", true),
+        (ProviderId::Claude, "claude:server-lm-studio", true),
+        (ProviderId::OpenCode, "opencode:server-lm-studio", false),
+        (ProviderId::Codex, "codex-default", false),
+    ] {
+        let needed = config.model_change_needs_restart(provider, Some(id));
+        assert_eq!(needed, restarts, "{id}");
+    }
     assert!(config.has_profile_choice(ProviderId::OpenCode));
     assert!(!config.has_profile_choice(ProviderId::Pi));
 

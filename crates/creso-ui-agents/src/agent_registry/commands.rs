@@ -11,7 +11,7 @@ use creso_agents::creso_mcp::delegation::DelegationNote;
 use creso_agents::{
     AgentRunState, ApprovalMode, ChatMessageRole, ChatProfile, ContextAttachment,
     HandoffFileChange, LocalSessionId, PlanDecision, ProviderId, SessionLaunchSpec,
-    clamp_chat_title, custom_server_model_needs_restart, format_history_handoff,
+    clamp_chat_title, format_history_handoff,
 };
 use gpui_kit::{App, BorrowAppContext};
 use tracing::info;
@@ -597,8 +597,12 @@ impl AgentRegistry {
         // Some agents learn the model's context size and what their background tasks run on only
         // when they start: the next message starts them again for the picked model.
         if is_model
-            && provider.is_some_and(custom_server_model_needs_restart)
-            && Self::custom_server_profile(profile_id.as_deref(), cx).is_some()
+            && provider.is_some_and(|provider| {
+                cx.try_global::<SharedAgentProfiles>().is_some_and(|p| {
+                    p.config
+                        .model_change_needs_restart(provider, profile_id.as_deref())
+                })
+            })
         {
             Self::park_session_if_auto_parkable(local_id, cx);
         }

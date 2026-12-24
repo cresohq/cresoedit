@@ -18,6 +18,10 @@ Merry Christmas! Thank you to everyone who used CresoEdit, reported bugs, sent i
 - **New Claude models arrive faster:** Claude Code now installs the newest `claude-agent-acp` release from GitHub, checked against the SHA-256 GitHub publishes for it, so new Claude Code versions and models no longer wait for a CresoEdit release. Without a connection to GitHub, CresoEdit installs the release built into it (now 0.119.2).
 - **OpenCode** now shows when a newer version is available, and updates like the other agent CLIs.
 
+### Fixes
+
+- Claude Code chats on Ollama always go to Ollama. Before, an address, key, custom headers, or model in Claude Code's own settings took over, so such a chat could end up at another server or send your Anthropic key to Ollama. Subagents now also run on the chat's model when their definition names a cloud model.
+
 ## 4.3.0
 
 ### Highlights
