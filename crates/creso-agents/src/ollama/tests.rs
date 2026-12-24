@@ -144,7 +144,6 @@ fn claude_gets_the_ollama_launch_environment() -> Result<(), serde_json::Error> 
         "ANTHROPIC_DEFAULT_SONNET_MODEL",
         "ANTHROPIC_DEFAULT_HAIKU_MODEL",
         "ANTHROPIC_DEFAULT_FABLE_MODEL",
-        "ANTHROPIC_DEFAULT_MODEL",
         "CLAUDE_CODE_SUBAGENT_MODEL",
         "CLAUDE_CODE_WORKFLOW_SUBAGENT_MODEL",
     ] {

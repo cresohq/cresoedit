@@ -133,7 +133,6 @@ pub(crate) fn claude_server_env<'a>(
         ("ANTHROPIC_DEFAULT_SONNET_MODEL", model),
         ("ANTHROPIC_DEFAULT_HAIKU_MODEL", model),
         ("ANTHROPIC_DEFAULT_FABLE_MODEL", model),
-        ("ANTHROPIC_DEFAULT_MODEL", model),
         ("CLAUDE_CODE_SUBAGENT_MODEL", model),
         ("CLAUDE_CODE_WORKFLOW_SUBAGENT_MODEL", model),
         // Subagent definitions can name a cloud model.
@@ -141,6 +140,7 @@ pub(crate) fn claude_server_env<'a>(
         ("CLAUDE_MODEL_CONFIG", model_config.as_str()),
         ("CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST", "1"),
         ("ANTHROPIC_CUSTOM_HEADERS", ""),
+        ("ANTHROPIC_DEFAULT_MODEL", ""),
         // Older versions prefer it to the Haiku model for background tasks.
         ("ANTHROPIC_SMALL_FAST_MODEL", ""),
         ("CLAUDE_CODE_OAUTH_TOKEN", ""),
