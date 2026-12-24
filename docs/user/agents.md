@@ -27,7 +27,7 @@ CresoEdit runs the agent CLIs you already use (Claude Code, Codex, and others) i
 
 - Expand a provider to sign in, add accounts (isolated profiles), update it, and see where it is installed. **Update All** updates every CLI. **Install** first shows what will run and asks you to confirm (for example "Install GitHub Copilot?").
 - On Windows, CresoEdit finds agent CLIs only as `.exe` files. **Install** for Claude Code puts the adapter and its bundled `claude.exe` in `~/.local/share/claude-agent-acp` and runs it from there. For Codex, Antigravity, and Grok Build it runs the official PowerShell installer. CresoEdit cannot install the other CLIs on Windows: install a version with an `.exe` yourself and restart CresoEdit.
-- CresoEdit checks the CLIs the first time you use an agent feature and every four hours after that; nothing runs at startup if you do not use agents.
+- CresoEdit checks the CLIs the first time you use an agent feature and every four hours after that, and installs newer versions on its own (`auto_update_agent_clis`, see the `updates` topic); nothing runs at startup if you do not use agents.
 - Agents find your installed tools like in a terminal: Homebrew, `~/.local/bin`, `~/.cargo/bin`, and similar folders come before the tools of the operating system, also when CresoEdit was started from the Dock. Folders you set in `PATH` yourself keep their order.
 - Claude Code can run on an Anthropic API key stored in **Settings → Providers**. The key is kept in a private credential file, never in `config.toml`, and is not sent to SSH hosts. A chat can switch between the account sign-in and the key from the account menu at the top of the chat.
 - **Local models** under **Settings → Providers** sets up Ollama.

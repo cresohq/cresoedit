@@ -8,6 +8,16 @@ announcement start with these bullets.
 
 ## Unreleased
 
+### Note from the maintainer
+
+Merry Christmas! Thank you to everyone who used CresoEdit, reported bugs, sent ideas, and contributed. Your feedback shaped every release.
+
+### Changes
+
+- **Agent CLIs stay up to date on their own:** when the regular check finds a newer version of Claude Code, Codex, or another agent CLI, CresoEdit installs it right away and says so in a short notice. New chats use the new version; open chats keep running. Turn it off under **Settings → Application → Updates → Update agent CLIs automatically** (`auto_update_agent_clis`); then the update toast offers them as before.
+- **New Claude models arrive faster:** Claude Code now installs the newest `claude-agent-acp` release from GitHub, checked against the SHA-256 GitHub publishes for it, so new Claude Code versions and models no longer wait for a CresoEdit release. Without a connection to GitHub, CresoEdit installs the release built into it (now 0.119.2).
+- **OpenCode** now shows when a newer version is available, and updates like the other agent CLIs.
+
 ## 4.3.0
 
 ### Highlights

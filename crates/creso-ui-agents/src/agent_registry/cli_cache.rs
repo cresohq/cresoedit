@@ -22,7 +22,7 @@ use super::AgentRegistry;
 use super::cli_detection::{CliDetection, DetectionScope, wanted_providers};
 use super::snapshot::resolve_provider_binary_from_cache;
 use crate::agent_panel::CliTaskProgress;
-use crate::host::AgentHost;
+use crate::host::{self, AgentHost};
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 
 /// Periodic background CLI re-probe interval so long-running sessions notice updates.
@@ -50,6 +50,9 @@ pub struct SharedCliState {
     _pump_task: Task<()>,
     /// Periodic re-probe, started by the first detection run.
     refresh_task: Option<Task<()>>,
+    /// Versions already updated to automatically, so a failed or ineffective update of the
+    /// same version is not retried after every probe.
+    auto_update_attempts: BTreeSet<(ProviderId, String)>,
 }
 
 impl std::fmt::Debug for SharedCliState {
@@ -86,6 +89,7 @@ impl SharedCliState {
             cli_task_tx,
             _pump_task: pump_task,
             refresh_task: None,
+            auto_update_attempts: BTreeSet::new(),
         });
     }
 
@@ -346,8 +350,36 @@ impl SharedCliState {
                 });
             }
         }
+        Self::auto_update_outdated(cx);
         Self::start_run(next, cx);
         notify_all_windows(cx);
+    }
+
+    /// Updates enabled, outdated CLIs without asking while `auto_update_agent_clis` is on.
+    ///
+    /// Each newer version is tried once per provider and session; the next newer version is
+    /// tried again.
+    fn auto_update_outdated(cx: &mut App) {
+        if !host::config(cx).is_none_or(|config| config.auto_update_agent_clis) {
+            return;
+        }
+        let Some(profiles) = cx
+            .try_global::<SharedAgentProfiles>()
+            .map(|shared| shared.config.clone())
+        else {
+            return;
+        };
+        let targets = cx.update_global::<Self, _>(|state, _| {
+            let outdated = outdated_enabled_clis(&state.cli_statuses, &profiles);
+            new_auto_update_targets(
+                outdated,
+                &state.cli_statuses,
+                &mut state.auto_update_attempts,
+            )
+        });
+        for provider in targets {
+            Self::update_cli(provider, cx);
+        }
     }
 
     /// Starts the official standalone CLI installer for `provider`.
@@ -514,6 +546,25 @@ fn notify_all_windows(cx: &mut App) {
     }
 }
 
+/// The `outdated` providers whose newest version was not updated to automatically before,
+/// recorded in `attempts` as tried.
+fn new_auto_update_targets(
+    outdated: Vec<ProviderId>,
+    statuses: &BTreeMap<ProviderId, CliStatus>,
+    attempts: &mut BTreeSet<(ProviderId, String)>,
+) -> Vec<ProviderId> {
+    outdated
+        .into_iter()
+        .filter(|provider| {
+            let latest = statuses
+                .get(provider)
+                .and_then(|status| status.latest_version.clone())
+                .unwrap_or_default();
+            attempts.insert((*provider, latest))
+        })
+        .collect()
+}
+
 /// Enabled providers whose installed CLI can be updated in-app and reports a newer version.
 fn outdated_enabled_clis(
     statuses: &BTreeMap<ProviderId, CliStatus>,
@@ -531,12 +582,12 @@ fn outdated_enabled_clis(
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
+    use std::collections::{BTreeMap, BTreeSet};
     use std::path::PathBuf;
 
     use creso_agents::{AgentProfilesConfig, CliStatus, ProviderId};
 
-    use super::outdated_enabled_clis;
+    use super::{new_auto_update_targets, outdated_enabled_clis};
 
     fn outdated(provider: ProviderId) -> CliStatus {
         CliStatus {
@@ -567,6 +618,33 @@ mod tests {
         assert_eq!(
             outdated_enabled_clis(&statuses, &profiles),
             vec![ProviderId::Codex]
+        );
+    }
+
+    #[test]
+    fn each_new_version_is_updated_to_automatically_once() {
+        let mut statuses: BTreeMap<_, _> = [ProviderId::Claude, ProviderId::Codex]
+            .into_iter()
+            .map(|p| (p, outdated(p)))
+            .collect();
+        let mut attempts = BTreeSet::new();
+        let both = vec![ProviderId::Claude, ProviderId::Codex];
+        assert_eq!(
+            new_auto_update_targets(both.clone(), &statuses, &mut attempts),
+            both
+        );
+        // Still outdated after the update (failed): not tried again for the same version.
+        assert_eq!(
+            new_auto_update_targets(both.clone(), &statuses, &mut attempts),
+            Vec::new()
+        );
+        // A newer release appears: tried again.
+        if let Some(status) = statuses.get_mut(&ProviderId::Claude) {
+            status.latest_version = Some("3.0.0".into());
+        }
+        assert_eq!(
+            new_auto_update_targets(both, &statuses, &mut attempts),
+            vec![ProviderId::Claude]
         );
     }
 }

@@ -140,6 +140,7 @@ pub const PROTECTED_KEYS: &[&str] = &[
     "agent_delegation",
     "auto_check_updates",
     "auto_check_extension_updates",
+    "auto_update_agent_clis",
     "cresoedit_mcp_server",
     "agent_setup_changes",
     "agent_setup_mcp_servers",

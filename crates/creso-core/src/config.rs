@@ -324,6 +324,9 @@ pub struct AppConfig {
     pub auto_check_updates: bool,
     /// Whether each start compares installed catalog extensions with the signed catalog.
     pub auto_check_extension_updates: bool,
+    /// Whether outdated agent CLIs (Settings → Providers) are updated without asking whenever
+    /// a CLI check finds a newer version (after first use, then every four hours).
+    pub auto_update_agent_clis: bool,
     /// Preferred agent provider id for AI commit messages (`claude`, `codex`, …).
     ///
     /// Empty means auto-pick: the only installed+enabled provider, else the Agents default.
@@ -470,6 +473,7 @@ impl Default for AppConfig {
             file_display: FileDisplay::Path,
             auto_check_updates: true,
             auto_check_extension_updates: true,
+            auto_update_agent_clis: true,
             commit_message_agent: String::new(),
             inline_edit_agent: String::new(),
             inline_edit_model: String::new(),

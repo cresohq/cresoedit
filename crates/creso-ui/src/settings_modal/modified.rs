@@ -134,6 +134,7 @@ preferences! {
     handoff_changed_files => "Tell the new agent which files were already changed",
     auto_check_updates => "Check for updates automatically",
     auto_check_extension_updates => "Check extensions for updates automatically",
+    auto_update_agent_clis => "Update agent CLIs automatically",
 }
 
 pub(super) fn search_label(query: &str) -> Option<&'static str> {

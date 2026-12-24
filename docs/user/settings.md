@@ -308,6 +308,7 @@ Under **Roles**, choose **Add role** to define a name, a one-line description an
 | Key | Default | Meaning |
 |---|---|---|
 | `auto_check_updates` | `true` | **Check for updates automatically**: hourly while open on macOS, at most once a day on Linux. |
+| `auto_update_agent_clis` | `true` | **Update agent CLIs automatically**: installs new versions of Claude Code, Codex, and the other agent CLIs as soon as the four-hourly check finds them. Off: a toast offers the updates instead. |
 | `log_level` | `"info"` | **Log level**: `"error"`, `"warn"`, `"info"`, `"debug"`, or `"trace"`. Applies at the next start; `CRESO_LOG` or `RUST_LOG` override it. |
 
 The page also has **Report a Bug…**, **Terminal Command** (installs the `cresoedit` command on macOS), and the **Config** copy buttons.

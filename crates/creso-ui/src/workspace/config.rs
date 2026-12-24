@@ -32,6 +32,17 @@ impl CresoWorkspace {
         cx.notify();
     }
 
+    pub(crate) fn toggle_auto_update_agent_clis(&mut self, cx: &mut Context<'_, Self>) {
+        self.config.auto_update_agent_clis = !self.config.auto_update_agent_clis;
+        self.persist_config_async(cx);
+        self.set_info(if self.config.auto_update_agent_clis {
+            "Automatic agent CLI updates: On"
+        } else {
+            "Automatic agent CLI updates: Off"
+        });
+        cx.notify();
+    }
+
     fn replace_config(&mut self, next: AppConfig, window: &Window, cx: &mut Context<'_, Self>) {
         let changed = self.config.extension_editor_recovery != next.extension_editor_recovery;
         let autosave_changed = self.config.autosave != next.autosave

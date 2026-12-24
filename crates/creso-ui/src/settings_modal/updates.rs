@@ -49,6 +49,20 @@ impl CresoWorkspace {
         );
 
         section.row(
+            "Update agent CLIs automatically",
+            &[
+                "agent",
+                "provider",
+                "cli",
+                "claude",
+                "codex",
+                "models",
+                "automatic updates",
+            ],
+            |label| self.render_auto_update_agent_clis_row(label, cx),
+        );
+
+        section.row(
             "Update status",
             &[
                 "check now",
@@ -102,5 +116,25 @@ impl CresoWorkspace {
         );
 
         section.finish(cx.theme().muted_foreground)
+    }
+
+    fn render_auto_update_agent_clis_row(
+        &self,
+        label: &'static str,
+        cx: &Context<'_, Self>,
+    ) -> Div {
+        self.render_setting_row(
+            label,
+            "Install new versions of Claude Code, Codex, and the other agent CLIs as soon as \
+             they come out (checked every four hours)",
+            Self::render_switch(
+                "settings-auto-update-agent-clis",
+                label,
+                self.config.auto_update_agent_clis,
+                cx,
+                |this, _, cx| this.toggle_auto_update_agent_clis(cx),
+            ),
+            cx,
+        )
     }
 }

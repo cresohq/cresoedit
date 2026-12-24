@@ -21,7 +21,7 @@ pub(super) mod publish;
 pub(super) mod release;
 
 use super::download_verify::{verify_file_or_delete, verify_sha256};
-use release::{CLAUDE_ACP_VERSION, current_release_asset};
+use release::resolve_current_release;
 
 /// Detail shown when the standalone `claude` CLI is installed but the ACP adapter is missing.
 pub const CLAUDE_CLI_DETECTED_DETAIL: &str =
@@ -133,7 +133,7 @@ fn emit_log(tx: &Sender<CliTaskEvent>, line: impl Into<String>) {
 }
 
 fn run_standalone_install(tx: &Sender<CliTaskEvent>) -> Result<(), String> {
-    let release = current_release_asset().ok_or_else(|| {
+    let release = resolve_current_release().ok_or_else(|| {
         format!(
             "No standalone claude-agent-acp release for {}/{}; install via npm instead.",
             env::consts::OS,
@@ -158,18 +158,21 @@ fn run_standalone_install(tx: &Sender<CliTaskEvent>) -> Result<(), String> {
 
     let staging = tempfile::tempdir_in(&share_parent)
         .map_err(|err| format!("Failed to create staging directory: {err}"))?;
-    let asset = release.name;
+    let asset = release.name.as_str();
     let archive_path = staging.path().join(asset);
-    let url = release.url();
+    let url = release.url.as_str();
 
     emit_log(
         tx,
-        format!("Downloading claude-agent-acp {CLAUDE_ACP_VERSION} from {url}"),
+        format!(
+            "Downloading claude-agent-acp {} from {url}",
+            release.version
+        ),
     );
-    download_to_file(&url, &archive_path)?;
+    download_to_file(url, &archive_path)?;
     emit_log(tx, format!("Verifying SHA-256 {}…", release.sha256));
     verify_file_or_delete(&archive_path, |file| {
-        verify_sha256(file, Some(release.sha256))
+        verify_sha256(file, Some(release.sha256.as_str()))
     })?;
 
     emit_log(tx, format!("Extracting {asset}…"));
