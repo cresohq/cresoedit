@@ -340,7 +340,6 @@ impl AgentSessionState {
         self.local_id = live_id;
         self.apply_profile(Some(profile));
         self.reset_for_fresh_session();
-        self.model_restart = ModelRestart::default();
         self.hub_connected = true;
         self.run_state = AgentRunState::Connecting;
         self.turn_started_at = Some(Instant::now());
@@ -348,6 +347,7 @@ impl AgentSessionState {
 
     /// Keeps the profile change after a failed reconnect so the next retry uses the new account.
     pub fn mark_account_switch_failed(&mut self, profile: &AccountProfile, err: &str) {
+        self.model_restart = ModelRestart::default();
         self.apply_profile(Some(profile));
         self.forget_remote_session();
         self.hub_connected = false;

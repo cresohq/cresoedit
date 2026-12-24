@@ -57,3 +57,14 @@ fn a_stopped_agent_needs_no_restart() {
     session.hub_connected = true;
     assert!(!session.is_model_restart_due());
 }
+
+#[test]
+fn another_provider_does_not_get_the_old_pick() {
+    let mut session = connected();
+    session.restart_for_model(Some("large".into()));
+    session.adopt_switched_provider(8, ProviderId::Codex, None, Some("codex-model".into()));
+    session.hub_connected = true;
+    assert!(!session.is_model_restart_due());
+    session.mark_parked();
+    assert_eq!(session.selected_model.as_deref(), Some("codex-model"));
+}

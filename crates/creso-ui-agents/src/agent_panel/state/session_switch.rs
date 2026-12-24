@@ -47,6 +47,7 @@ impl AgentSessionState {
 
     pub(super) fn reset_for_fresh_session(&mut self) {
         self.forget_remote_session();
+        self.model_restart = super::ModelRestart::default();
         self.supports_images = None;
         self.supports_steering = false;
         self.requeue_pending_steers();
