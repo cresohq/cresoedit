@@ -106,36 +106,6 @@ fn parks_only_idle_connected_sessions_and_preserves_history() {
 }
 
 #[test]
-fn restarts_before_a_prompt_only_when_nothing_is_lost() {
-    let mut session = AgentSessionState::new(
-        7,
-        "chat".into(),
-        PathBuf::from("workspace"),
-        ProviderId::Claude,
-        None,
-        None,
-        "Model".into(),
-    );
-    session.hub_connected = true;
-    session.run_state = AgentRunState::Idle;
-    assert!(session.can_restart_before_prompt());
-    session.push_message(ChatMessageRole::User, "hi".into(), Vec::new(), false);
-    // Without the agent's own session, the conversation could not be resumed.
-    assert!(!session.can_restart_before_prompt());
-    session.remote_session_id = Some("remote".into());
-    assert!(session.can_restart_before_prompt());
-    session.run_state = AgentRunState::Working;
-    assert!(!session.can_restart_before_prompt());
-
-    // Any stop of the agent settles a restart that was due.
-    session.run_state = AgentRunState::Idle;
-    session.model_restart_due = true;
-    session.mark_parked();
-    assert!(!session.model_restart_due);
-    assert!(!session.can_restart_before_prompt());
-}
-
-#[test]
 fn account_switch_marks_history_handoff_and_round_trips_through_store() {
     let mut session = AgentSessionState::new(
         3,

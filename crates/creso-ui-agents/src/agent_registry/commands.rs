@@ -606,7 +606,7 @@ impl AgentRegistry {
             })
         {
             Self::with_session_mut(&canonical_cwd, local_id, false, cx, |s| {
-                s.model_restart_due = s.hub_connected;
+                s.restart_for_model(selected_model);
             });
         }
         Self::notify_workspace_windows(&canonical_cwd, cx);

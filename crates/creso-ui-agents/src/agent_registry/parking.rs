@@ -78,18 +78,21 @@ impl AgentRegistry {
         local_id: LocalSessionId,
         cx: &mut App,
     ) -> bool {
-        let due = cx
-            .global::<Self>()
-            .workspaces
-            .get(canonical_cwd)
-            .and_then(|rt| rt.session(local_id))
-            .is_some_and(|s| s.model_restart_due && s.can_restart_before_prompt());
+        let due = Self::with_session_mut(canonical_cwd, local_id, false, cx, |s| {
+            s.model_restart.holds_queue = s.is_model_restart_due();
+            s.model_restart.holds_queue
+        }) == Some(true);
         if due {
             // The restart gives the session a new ID, and the caller may still handle the end of
             // the turn under the old one.
             let cwd = canonical_cwd.to_path_buf();
             cx.defer(move |cx| {
                 Self::ensure_session_connected(&cwd, local_id, cx);
+                // Only a chat that could not start again still has the old ID.
+                Self::with_session_mut(&cwd, local_id, false, cx, |s| {
+                    s.model_restart.holds_queue = false;
+                });
+                Self::fire_turn_watcher(&cwd, local_id, None, false, cx);
             });
         }
         due

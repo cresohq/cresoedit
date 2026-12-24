@@ -160,8 +160,7 @@ impl AgentRegistry {
             let chat_id = runtime
                 .session(local_id)
                 .filter(|session| {
-                    model::delegation_restart_due(session, active)
-                        || (session.model_restart_due && session.can_restart_before_prompt())
+                    model::delegation_restart_due(session, active) || session.is_model_restart_due()
                 })?
                 .chat_id
                 .clone();

@@ -536,6 +536,7 @@ fn turn_end_of(
     }
     let failed = error.is_some() || session.run_state == AgentRunState::Error;
     let waiting = session.run_state.is_busy()
+        || session.model_restart.holds_queue
         || session.background.keeps_alive(now)
         || session.delegation.active > 0
         || session.delegation.wake.is_some();

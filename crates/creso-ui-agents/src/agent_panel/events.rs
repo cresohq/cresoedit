@@ -490,6 +490,7 @@ fn note_user_stop(session: &mut AgentSessionState) {
 
 pub fn mark_exited(session: &mut AgentSessionState) {
     session.hub_connected = false;
+    session.settle_model_restart();
     session.send_now = None;
     // Background work and wake-ups end with the CLI process.
     session.background.clear();
