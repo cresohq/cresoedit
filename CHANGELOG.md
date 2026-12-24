@@ -21,6 +21,7 @@ Merry Christmas! Thank you to everyone who used CresoEdit, reported bugs, sent i
 ### Fixes
 
 - Claude Code chats on Ollama always go to Ollama. Before, an address, key, custom headers, or model in Claude Code's own settings took over, so such a chat could end up at another server or send your Anthropic key to Ollama. Subagents now also run on the chat's model when their definition names a cloud model.
+- Claude Code and Codex chats on custom servers: picking another model in an idle chat no longer fails with "Failed to update option 'model'", and a message queued during a turn runs on the model you picked meanwhile, including its subagents.
 
 ## 4.3.0
 
