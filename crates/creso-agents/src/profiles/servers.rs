@@ -13,7 +13,7 @@ use crate::ollama::launch::model_from_option_value;
 use crate::ollama::{ollama_profile_id, supports_ollama};
 use crate::{
     AccountProfile, AgentError, ChatMessageRole, CustomServer, OLLAMA_PROFILE_LABEL, ProviderId,
-    StoredChat,
+    ServerCheck, StoredChat,
 };
 
 /// Longest server name; it shows in account menus.
@@ -85,6 +85,7 @@ impl AgentProfilesConfig {
             if server.base_url != base_url {
                 server.base_url = base_url;
                 server.responses_api = None;
+                server.messages_api = None;
             }
             server.name = name;
             server.id.clone()
@@ -96,6 +97,7 @@ impl AgentProfilesConfig {
                 base_url,
                 has_api_key: false,
                 responses_api: None,
+                messages_api: None,
                 last_model: None,
             });
             id
@@ -158,18 +160,25 @@ impl AgentProfilesConfig {
         })
     }
 
-    /// Records whether the custom server `id` offers the Responses API, as a check of
-    /// `base_url` found. Returns whether that changed.
-    pub fn set_custom_server_responses(
+    /// Records which APIs the custom server `id` offers, as `check` of `base_url` found. What
+    /// the check could not tell stays as it was. Returns whether anything changed.
+    pub fn set_custom_server_apis(
         &mut self,
         id: &str,
         base_url: &str,
-        responses_api: bool,
+        check: &ServerCheck,
     ) -> bool {
-        let responses_api = Some(responses_api);
         self.update_custom_server(id, |server| {
-            server.base_url == base_url
-                && std::mem::replace(&mut server.responses_api, responses_api) != responses_api
+            if server.base_url != base_url {
+                return false;
+            }
+            let found = (
+                check.responses_api.or(server.responses_api),
+                check.messages_api.or(server.messages_api),
+            );
+            let before = (server.responses_api, server.messages_api);
+            (server.responses_api, server.messages_api) = found;
+            found != before
         })
     }
 
@@ -238,8 +247,23 @@ impl AgentProfilesConfig {
         self.profile_by_id(profile_id?)?.custom_server.as_ref()
     }
 
-    /// Whether `profile_id` names `provider`'s profile for a model server while that profile
-    /// does not exist (the server was removed, or Ollama is off).
+    /// The custom server behind `provider`'s profile `profile_id` when that profile is not
+    /// offered because the server lacks the API the agent needs. A chat on it stays there, so
+    /// that its conversation never moves from the user's own server to a cloud account unasked.
+    pub fn unsupported_custom_server(
+        &self,
+        provider: ProviderId,
+        profile_id: Option<&str>,
+    ) -> Option<&CustomServer> {
+        let profile_id = profile_id?;
+        self.custom_servers.iter().find(|server| {
+            !server.supports(provider)
+                && custom_server_profile_id(provider, &server.id) == profile_id
+        })
+    }
+
+    /// Whether `profile_id` names `provider`'s profile for a model server that is gone (the
+    /// server was removed, or Ollama is off).
     pub fn has_vanished_server_profile(
         &self,
         provider: ProviderId,
@@ -247,6 +271,9 @@ impl AgentProfilesConfig {
     ) -> bool {
         is_server_profile_id(provider, profile_id)
             && profile_id.is_some_and(|id| self.profile_by_id(id).is_none())
+            && self
+                .unsupported_custom_server(provider, profile_id)
+                .is_none()
     }
 
     /// What a chat of `provider` in `cwd` starts with after switching from the profile

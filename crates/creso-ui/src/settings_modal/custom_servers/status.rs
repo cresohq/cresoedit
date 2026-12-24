@@ -46,17 +46,37 @@ impl ServerStatus {
     }
 }
 
-/// Which agents get an account for a server, given whether it has the Responses API.
-pub(super) const fn agents_line(responses_api: Option<bool>) -> &'static str {
-    match responses_api {
-        Some(true) => "Codex, OpenCode, GitHub Copilot, and Qwen Code can use this server.",
-        Some(false) => {
-            "OpenCode, GitHub Copilot, and Qwen Code can use this server. Codex cannot: it needs the Responses API (/v1/responses), which this server does not have."
-        }
-        None => {
-            "OpenCode, GitHub Copilot, and Qwen Code can use this server, and Codex if it has the Responses API (/v1/responses)."
-        }
-    }
+/// Which agents get an account for a server and why the others do not, given whether it has the
+/// Responses API and the Anthropic Messages API.
+pub(super) fn agents_line(responses_api: Option<bool>, messages_api: Option<bool>) -> String {
+    let needs = [
+        ("Codex", responses_api, "the Responses API (/v1/responses)"),
+        (
+            "Claude Code",
+            messages_api,
+            "the Anthropic Messages API (/v1/messages)",
+        ),
+    ];
+    let mut able: Vec<&str> = needs
+        .iter()
+        .filter(|(_, api, _)| *api == Some(true))
+        .map(|(agent, ..)| *agent)
+        .collect();
+    able.extend(["OpenCode", "GitHub Copilot"]);
+    let can = format!("{}, and Qwen Code can use this server.", able.join(", "));
+    let others = needs
+        .into_iter()
+        .filter_map(|(agent, api, name)| match api {
+            Some(true) => None,
+            Some(false) => Some(format!(
+                "{agent} cannot: it needs {name}, which this server does not have."
+            )),
+            None => Some(format!("{agent} can if it has {name}.")),
+        });
+    std::iter::once(can)
+        .chain(others)
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 #[cfg(test)]
@@ -75,6 +95,7 @@ mod tests {
                 })
                 .collect(),
             responses_api: None,
+            messages_api: None,
         })
     }
 
@@ -96,9 +117,17 @@ mod tests {
     }
 
     #[test]
-    fn says_when_codex_cannot_use_the_server() {
-        assert!(agents_line(Some(true)).starts_with("Codex, OpenCode"));
-        assert!(agents_line(Some(false)).contains("Codex cannot"));
-        assert!(agents_line(None).contains("Codex if"));
+    fn says_which_agents_cannot_use_the_server_and_why() {
+        assert_eq!(
+            agents_line(Some(true), Some(true)),
+            "Codex, Claude Code, OpenCode, GitHub Copilot, and Qwen Code can use this server."
+        );
+        let neither = agents_line(Some(false), Some(false));
+        assert!(neither.starts_with("OpenCode, GitHub Copilot, and Qwen Code can"));
+        assert!(neither.contains("Codex cannot: it needs the Responses API (/v1/responses)"));
+        assert!(neither.contains("Claude Code cannot: it needs the Anthropic Messages API"));
+        let unknown = agents_line(Some(true), None);
+        assert!(unknown.starts_with("Codex, OpenCode"));
+        assert!(unknown.contains("Claude Code can if it has the Anthropic Messages API"));
     }
 }

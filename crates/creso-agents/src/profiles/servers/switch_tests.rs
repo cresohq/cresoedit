@@ -126,6 +126,39 @@ fn a_vanished_server_profile_resolves_to_the_active_profile() {
     );
 }
 
+#[test]
+fn a_chat_never_leaves_a_server_that_lacks_the_api_for_the_cloud() -> Result<(), Box<dyn Error>> {
+    let mut config = AgentProfilesConfig::default();
+    let id = config.save_custom_server(None, "Box", "box:1234")?;
+    let check = crate::ServerCheck {
+        models: Vec::new(),
+        responses_api: Some(false),
+        messages_api: Some(false),
+    };
+    config.set_custom_server_apis(&id, "http://box:1234/v1", &check);
+    for provider in [ProviderId::Claude, ProviderId::Codex] {
+        let profile_id = crate::custom_server_profile_id(provider, &id);
+        let profile = Some(profile_id.as_str());
+        assert!(config.profile_by_id(&profile_id).is_none());
+        assert!(!config.has_vanished_server_profile(provider, profile));
+        assert_eq!(
+            config.resolve_chat_profile(provider, profile),
+            ChatProfile::Missing
+        );
+        assert_eq!(
+            config
+                .unsupported_custom_server(provider, profile)
+                .map(|server| server.name.as_str()),
+            Some("Box")
+        );
+    }
+
+    // Removing the server is the user's own decision and moves its chats, as before.
+    config.remove_custom_server(&id);
+    assert!(config.has_vanished_server_profile(ProviderId::Claude, Some("claude:server-box")));
+    Ok(())
+}
+
 fn message(role: ChatMessageRole, text: &str) -> Arc<ChatMessage> {
     Arc::new(ChatMessage {
         id: 1,

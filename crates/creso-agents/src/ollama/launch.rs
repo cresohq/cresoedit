@@ -99,18 +99,29 @@ fn opencode_env(host: &str, model: &str, models: &[ModelInfo]) -> Vec<(String, S
     vec![(String::from("OPENCODE_CONFIG_CONTENT"), config.to_string())]
 }
 
-/// Claude Code environment. Besides what `ollama launch claude` sets, `ANTHROPIC_MODEL` replaces
-/// its `--model` flag (the ACP adapter starts Claude Code itself), and `CLAUDE_MODEL_CONFIG`
-/// lists the installed models so the adapter's model picker offers them.
+/// Claude Code environment on Ollama at `host`.
 fn claude_env(host: &str, model: &str, models: &[ModelInfo]) -> Vec<(String, String)> {
-    let mut available: Vec<&str> = models.iter().map(|info| info.id.as_str()).collect();
+    let models = models.iter().map(|info| info.id.as_str()).collect();
+    claude_server_env(host, PLACEHOLDER_KEY, model, models)
+}
+
+/// Claude Code environment on the server at `root` (the address before `/v1/messages`), which
+/// gets `token` as its key. Besides what `ollama launch claude` sets, `ANTHROPIC_MODEL` replaces
+/// its `--model` flag (the ACP adapter starts Claude Code itself), and `CLAUDE_MODEL_CONFIG`
+/// lists the server's models so the adapter's model picker offers them.
+pub(crate) fn claude_server_env<'a>(
+    root: &str,
+    token: &str,
+    model: &'a str,
+    mut available: Vec<&'a str>,
+) -> Vec<(String, String)> {
     if !available.contains(&model) {
         available.insert(0, model);
     }
     let model_config = json!({ "availableModels": available }).to_string();
     [
-        ("ANTHROPIC_BASE_URL", host),
-        ("ANTHROPIC_AUTH_TOKEN", PLACEHOLDER_KEY),
+        ("ANTHROPIC_BASE_URL", root),
+        ("ANTHROPIC_AUTH_TOKEN", token),
         ("ANTHROPIC_API_KEY", ""),
         ("ANTHROPIC_MODEL", model),
         ("ANTHROPIC_DEFAULT_OPUS_MODEL", model),

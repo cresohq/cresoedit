@@ -47,11 +47,13 @@ Run chats on models you serve yourself, on this computer or in your network. Cre
 |---|---|
 | OpenCode, GitHub Copilot, Qwen Code | Servers with the chat completions API (`/v1/chat/completions`), which is practically every one |
 | Codex | Servers that also have the Responses API (`/v1/responses`), such as current versions of LM Studio, llama.cpp, Unsloth, and vLLM. Without it, the server is not offered in Codex chats. |
+| Claude Code | Servers that also have the Anthropic Messages API (`/v1/messages`), such as LM Studio 0.4.1 or newer, llama.cpp, and vLLM. Without it, the server is not offered in Claude Code chats, and a chat already on it stays there with a notice instead of moving to another account. |
 | Pi | Not from CresoEdit: Pi reads servers from its own `models.json` |
-| Claude Code, Cursor, Antigravity, Grok | Not available |
+| Cursor, Antigravity, Grok | Not available |
 
 - **Model:** the model has to support tool calls, or the agent cannot read or change files (llama.cpp may need `--jinja` for that).
 - **Context size:** agents send long instructions. Give the model a context of at least 32,000 tokens (llama.cpp: `-c 32768`; LM Studio: **Context Length** when loading the model). CresoEdit tells the agent the size when the server reports it.
+- **Claude Code:** its instructions alone take more than 10,000 tokens, so 64,000 or more work better. When the server does not report the size (LM Studio does not), Claude Code cannot tell when the context is full: send `/compact` or start a new chat before that. Background tasks and subagents use the model of the chat, also when a subagent's definition names another one. After you pick another model, the agent starts again with your next message (during a running turn, once it has finished). Your Anthropic sign-in and API key, and the addresses, keys, and custom headers in Claude Code's own settings, are not used in these chats. With llama.cpp, the answer of a model that thinks first can appear twice: llama.cpp ends the thinking block late, and Claude Code's adapter then sends the text again.
 - **Codex and chat templates:** some models refuse the system messages Codex sends during a chat, for example Qwen3.5 on llama.cpp ("System message must be at the beginning" in the server's log). The chat then says that the server could not answer. Pick another model, or use one of the other agents with it.
 - **API key:** kept in a private credential file, never in `config.toml` or `agents.json`, and deleted with the server. The agent gets it through its environment.
 - The agents' own configuration files are not changed.

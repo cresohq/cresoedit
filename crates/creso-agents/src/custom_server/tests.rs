@@ -4,7 +4,8 @@ use std::io::{Read as _, Write as _};
 use serde_json::{Value, json};
 
 use super::launch::{KEY_VAR, print_key_command, qwen_settings};
-use super::models::responses_support;
+use super::models::endpoint_support;
+use super::url::anthropic_root;
 use super::{
     CUSTOM_SERVER_PROVIDERS, CustomServerChat, LLAMA_CPP_BASE_URL, LM_STUDIO_BASE_URL, ServerModel,
     check_server, codex_server_error, model_from_option_value, model_option_value,
@@ -129,6 +130,7 @@ fn addresses_become_base_urls() -> Result<(), crate::AgentError> {
         ("127.0.0.1:1234/v1/models/", URL),
         ("http://127.0.0.1:1234/v1/responses", URL),
         ("127.0.0.1:1234/completions", URL),
+        ("127.0.0.1:1234/v1/messages", URL),
         ("Workstation.local:8080", "http://workstation.local:8080/v1"),
         ("https://ai.example.com", "https://ai.example.com/v1"),
         ("https://example.com/API/v1", "https://example.com/API/v1"),
@@ -208,42 +210,56 @@ fn parses_the_model_lists_of_known_servers() {
 }
 
 #[test]
-fn the_answer_to_an_empty_request_tells_whether_responses_exist() {
+fn the_answer_to_an_empty_request_tells_whether_an_endpoint_exists() {
     let missing_input = r#"{"error":{"message":"'input' is required"}}"#;
-    assert_eq!(responses_support(400, missing_input), Some(true));
-    assert_eq!(responses_support(422, "{}"), Some(true));
-    assert_eq!(responses_support(200, "{}"), Some(true));
+    assert_eq!(endpoint_support(400, missing_input), Some(true));
+    assert_eq!(endpoint_support(422, "{}"), Some(true));
+    assert_eq!(endpoint_support(200, "{}"), Some(true));
     let unknown = r#"{"error":"Unexpected endpoint or method. (POST /v1/responses)"}"#;
-    assert_eq!(responses_support(200, unknown), Some(false));
+    assert_eq!(endpoint_support(200, unknown), Some(false));
     let not_found = r#"{"error":{"message":"File Not Found"}}"#;
-    assert_eq!(responses_support(404, not_found), Some(false));
+    assert_eq!(endpoint_support(404, not_found), Some(false));
     let no_model = r#"{"error":{"message":"The model `` does not exist."}}"#;
-    assert_eq!(responses_support(404, no_model), Some(true));
-    assert_eq!(responses_support(405, ""), Some(false));
-    assert_eq!(responses_support(401, ""), None);
-    assert_eq!(responses_support(500, ""), None);
+    assert_eq!(endpoint_support(404, no_model), Some(true));
+    assert_eq!(endpoint_support(405, ""), Some(false));
+    assert_eq!(endpoint_support(401, ""), None);
+    let llama_cpp = r#"{"error":{"code":500,"message":"'messages' is required"}}"#;
+    assert_eq!(endpoint_support(500, llama_cpp), Some(true));
+    assert_eq!(endpoint_support(500, ""), None);
 }
 
 #[test]
-fn a_check_sends_the_key_and_finds_models_and_responses() -> Result<(), Box<dyn Error>> {
+fn a_check_sends_the_key_and_finds_models_and_apis() -> Result<(), Box<dyn Error>> {
     let models = r#"{"data":[{"id":"qwen3-4b"}]}"#;
     let (url, requests) = serve(vec![
         ("200 OK", models),
         ("400 Bad Request", r#"{"error":{}}"#),
+        ("422 Unprocessable Entity", r#"{"type":"error"}"#),
     ])?;
     let check = check_server("Box", &url, Some(&ApiKey::new(KEY)?))?;
     assert_eq!(check.models.len(), 1);
     assert_eq!(check.responses_api, Some(true));
+    assert_eq!(check.messages_api, Some(true));
     let list = requests.recv()?.to_lowercase();
     assert!(list.starts_with("get /v1/models "), "{list}");
     assert!(list.contains("authorization: bearer sk-very-secret"));
     let probe = requests.recv()?.to_lowercase();
     assert!(probe.starts_with("post /v1/responses "), "{probe}");
     assert!(probe.contains("authorization: bearer sk-very-secret"));
+    let probe = requests.recv()?.to_lowercase();
+    assert!(probe.starts_with("post /v1/messages "), "{probe}");
+    assert!(probe.contains("authorization: bearer sk-very-secret"));
 
-    let (url, requests) = serve(vec![("200 OK", models), ("404 Not Found", "{}")])?;
+    // LM Studio before 0.4.1 answers the unknown endpoint with status 200.
+    let unknown = r#"{"error":"Unexpected endpoint or method. (POST /v1/messages)"}"#;
+    let (url, requests) = serve(vec![
+        ("200 OK", models),
+        ("404 Not Found", "{}"),
+        ("200 OK", unknown),
+    ])?;
     let check = check_server("Box", &url, None)?;
     assert_eq!(check.responses_api, Some(false));
+    assert_eq!(check.messages_api, Some(false));
     assert!(!requests.recv()?.to_lowercase().contains("authorization"));
     Ok(())
 }
@@ -335,6 +351,102 @@ fn codex_gets_a_responses_provider_that_names_the_key_variable() -> Result<(), B
     assert!(!args.iter().any(|arg| arg.contains("model_context_window")));
     assert_eq!(keyless.codex_env(), Vec::new());
     Ok(())
+}
+
+#[test]
+fn claude_gets_the_server_root_and_only_the_servers_key() -> Result<(), Box<dyn Error>> {
+    let (env, file) = server(Some(KEY))?.acp_env(ProviderId::Claude, "openai/gpt-oss-20b", &[])?;
+    assert!(file.is_none());
+    // Claude Code appends `/v1/messages` itself.
+    assert_eq!(
+        env_value(&env, "ANTHROPIC_BASE_URL"),
+        Some("http://127.0.0.1:1234")
+    );
+    assert_eq!(env_value(&env, "ANTHROPIC_AUTH_TOKEN"), Some(KEY));
+    // Nothing else holds the key.
+    let holders = env.iter().filter(|(_, value)| value.contains(KEY)).count();
+    assert_eq!(holders, 1);
+    for name in [
+        "ANTHROPIC_MODEL",
+        "ANTHROPIC_DEFAULT_OPUS_MODEL",
+        "ANTHROPIC_DEFAULT_SONNET_MODEL",
+        "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+        "ANTHROPIC_DEFAULT_FABLE_MODEL",
+        "CLAUDE_CODE_SUBAGENT_MODEL",
+    ] {
+        assert_eq!(env_value(&env, name), Some("openai/gpt-oss-20b"), "{name}");
+    }
+    assert_eq!(
+        env_value(&env, "CLAUDE_CODE_SUBAGENT_MODEL_FORCE"),
+        Some("1")
+    );
+    assert_eq!(
+        env_value(&env, "CLAUDE_CODE_MAX_CONTEXT_TOKENS"),
+        Some("32768")
+    );
+    assert_eq!(
+        env_value(&env, "CLAUDE_CODE_MAX_OUTPUT_TOKENS"),
+        Some("4096")
+    );
+    let offered: Value =
+        serde_json::from_str(env_value(&env, "CLAUDE_MODEL_CONFIG").unwrap_or_default())?;
+    assert_eq!(
+        offered,
+        json!({ "availableModels": ["openai/gpt-oss-20b", "qwen3-4b"] })
+    );
+
+    let (env, _) = server(None)?.acp_env(ProviderId::Claude, "qwen3-4b", &[])?;
+    // Without any token, Claude Code would use the user's own sign-in.
+    assert_eq!(env_value(&env, "ANTHROPIC_AUTH_TOKEN"), Some("none"));
+    assert_eq!(env_value(&env, "CLAUDE_CODE_MAX_CONTEXT_TOKENS"), None);
+    assert_eq!(env_value(&env, "CLAUDE_CODE_MAX_OUTPUT_TOKENS"), None);
+    Ok(())
+}
+
+#[test]
+fn claude_never_uses_the_users_own_sign_in_or_address() -> Result<(), Box<dyn Error>> {
+    let server = server(None)?;
+    let chat = ServerChat {
+        provider: ProviderId::Claude,
+        models: server.model_infos(),
+        model: String::from("qwen3-4b"),
+        server: ChatServer::Custom(server),
+    };
+    let mut spec = spec(ProviderId::Claude, "/tmp");
+    let secrets = [
+        "ANTHROPIC_API_KEY",
+        "ANTHROPIC_AUTH_TOKEN",
+        "ANTHROPIC_CUSTOM_HEADERS",
+        "CLAUDE_CODE_OAUTH_TOKEN",
+    ];
+    for name in secrets {
+        spec.extra_env.push((name.to_owned(), KEY.to_owned()));
+    }
+    spec.extra_env
+        .push((String::from("CLAUDE_CODE_USE_BEDROCK"), String::from("1")));
+    let (patched, _) = chat.launch_spec(&spec)?;
+    let env = &patched.extra_env;
+    assert!(!env.iter().any(|(_, value)| value.contains(KEY)));
+    for name in ["ANTHROPIC_API_KEY", "CLAUDE_CODE_USE_BEDROCK"] {
+        assert_eq!(env_value(env, name), Some(""), "{name}");
+    }
+    // Makes Claude Code ignore the keys and addresses in the user's settings files.
+    assert_eq!(
+        env_value(env, "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST"),
+        Some("1")
+    );
+    Ok(())
+}
+
+#[test]
+fn claude_keeps_the_path_before_v1() {
+    for (base_url, root) in [
+        ("https://example.com/api/v1", "https://example.com/api"),
+        ("http://box:8000/v1", "http://box:8000"),
+        ("http://box/openai", "http://box/openai"),
+    ] {
+        assert_eq!(anthropic_root(base_url), root);
+    }
 }
 
 #[test]

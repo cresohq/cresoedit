@@ -33,6 +33,7 @@ const KEYWORDS: &[&str] = &[
     "server",
     "openai",
     "compatible",
+    "anthropic",
     "lm studio",
     "lmstudio",
     "llama.cpp",
@@ -119,10 +120,9 @@ fn check(ws: &mut CresoWorkspace, server: CustomServer, cx: &Context<'_, CresoWo
             .await;
         let _ = this.update(cx, |ws, cx| {
             if let Ok(check) = &result
-                && let Some(responses) = check.responses_api
                 && ws.update_agent_state(cx, |agents| {
                     let profiles = &mut agents.profiles;
-                    profiles.set_custom_server_responses(&server.id, &server.base_url, responses)
+                    profiles.set_custom_server_apis(&server.id, &server.base_url, check)
                 })
             {
                 ws.persist_agent_profiles_async(cx);
@@ -363,7 +363,7 @@ pub(crate) fn render_section(
     let muted = theme.muted_foreground;
     let mut card = div().flex().flex_col().gap_2().child(
         div().text_xs().text_color(muted).child(
-            "Run chats on your own OpenAI-compatible server, such as LM Studio, llama.cpp's llama-server, Unsloth, or vLLM. Every server becomes an account of Codex, OpenCode, GitHub Copilot, and Qwen Code. Codex needs a server with the Responses API (/v1/responses). Claude Code, Cursor, Antigravity, and Grok cannot use one; Pi reads servers from its own models.json.",
+            "Run chats on your own OpenAI-compatible server, such as LM Studio, llama.cpp's llama-server, Unsloth, or vLLM. Every server becomes an account of Codex, Claude Code, OpenCode, GitHub Copilot, and Qwen Code. Codex needs a server with the Responses API (/v1/responses), Claude Code one with the Anthropic Messages API (/v1/messages). Cursor, Antigravity, and Grok cannot use one; Pi reads servers from its own models.json.",
         ),
     );
     let state = &settings.custom_servers;
@@ -445,7 +445,9 @@ fn render_row(
             line(status.describe().into())
                 .when(status.is_failed(), |line| line.text_color(theme.danger))
         }))
-        .child(line(agents_line(server.responses_api).into()))
+        .child(line(
+            agents_line(server.responses_api, server.messages_api).into(),
+        ))
 }
 
 fn render_editor(editor: &ServerEditor, cx: &Context<'_, CresoWorkspace>) -> Div {

@@ -1,7 +1,9 @@
-//! What a server offers: its models (`GET /v1/models`) and whether it has the Responses API.
+//! What a server offers: its models (`GET /v1/models`) and whether it has the Responses API and
+//! the Anthropic Messages API.
 
 use serde_json::Value;
 
+use super::url::anthropic_root;
 use crate::{AgentError, ApiKey, server_http};
 
 /// A model a server offers.
@@ -20,11 +22,14 @@ pub struct ServerCheck {
     pub models: Vec<ServerModel>,
     /// Whether the server has the Responses API; `None` when its answer did not tell.
     pub responses_api: Option<bool>,
+    /// Whether the server has the Anthropic Messages API; `None` when its answer did not tell.
+    pub messages_api: Option<bool>,
 }
 
 /// Lists the models of the server `name` at `base_url` (a normalized base URL) and finds out
-/// whether it has the Responses API, without generating anything. Blocking: call it off the UI
-/// thread.
+/// which APIs it has, without generating anything.
+///
+/// Blocking: call it off the UI thread.
 ///
 /// # Errors
 ///
@@ -36,14 +41,15 @@ pub fn check_server(
 ) -> Result<ServerCheck, AgentError> {
     let models = fetch_server_models(name, base_url, key)?;
     // A request without a model and input is refused right away by servers that know the endpoint.
-    let answer = server_http::post_json(
-        &format!("{base_url}/responses"),
-        key.map(ApiKey::expose),
-        "{}",
-    );
+    let has_endpoint = |url: &str| {
+        let (status, body) = server_http::post_json(url, key.map(ApiKey::expose), "{}")?;
+        endpoint_support(status, &body)
+    };
     Ok(ServerCheck {
         models,
-        responses_api: answer.and_then(|(status, body)| responses_support(status, &body)),
+        responses_api: has_endpoint(&format!("{base_url}/responses")),
+        // The address Claude Code asks.
+        messages_api: has_endpoint(&format!("{}/v1/messages", anthropic_root(base_url))),
     })
 }
 
@@ -136,14 +142,16 @@ fn context_window(entry: &Value) -> Option<u32> {
         .find_map(|tokens| u32::try_from(tokens).ok().filter(|&tokens| tokens > 0))
 }
 
-/// Whether the answer to an empty `POST /v1/responses` shows that the server knows the endpoint;
+/// Whether the answer to an empty `POST` to an endpoint shows that the server knows the endpoint;
 /// `None` when it does not tell (for example a refused key).
-pub(super) fn responses_support(status: u16, body: &str) -> Option<bool> {
+pub(super) fn endpoint_support(status: u16, body: &str) -> Option<bool> {
     let body = body.to_lowercase();
     match status {
         // LM Studio answers unknown endpoints with 200 and this error.
         200..300 => Some(!body.contains("unexpected endpoint")),
         400 | 422 => Some(true),
+        // llama.cpp answers `/v1/messages` with 500 and "'messages' is required".
+        500 if body.contains("is required") => Some(true),
         // Some servers answer 404 to a model they do not have.
         404 => Some(body.contains("model")),
         405 | 501 => Some(false),

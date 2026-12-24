@@ -2,8 +2,8 @@
 //! configuration files alone and passes the API key only through the environment: arguments and
 //! settings name the variable that holds it.
 //!
-//! Checked with Codex 0.179 (Responses API only), `OpenCode` 2.4, GitHub Copilot CLI 1.0.129,
-//! and Qwen Code 0.29 (chat completions).
+//! Checked with Codex 0.179 (Responses API only), Claude Code 2.1.354 (Anthropic Messages API
+//! only), `OpenCode` 2.4, GitHub Copilot CLI 1.0.129, and Qwen Code 0.29 (chat completions).
 
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -11,8 +11,9 @@ use std::path::{Path, PathBuf};
 use serde_json::{Map, Value, json};
 use tempfile::TempPath;
 
+use super::url::anthropic_root;
 use super::{CustomServerChat, ServerModel};
-use crate::ollama::launch::codex_provider_args;
+use crate::ollama::launch::{claude_server_env, codex_provider_args};
 use crate::{AgentError, ProviderId};
 
 /// Environment of an agent on a server, plus the temporary settings file it names, which has to
@@ -23,7 +24,8 @@ pub(super) type ServerEnv = (Vec<(String, String)>, Option<TempPath>);
 pub(super) const PROVIDER_ID: &str = "cresoedit-server";
 /// Variable that carries the server's API key.
 pub(super) const KEY_VAR: &str = "CRESOEDIT_SERVER_API_KEY";
-/// What Qwen Code gets for a server without a key: it refuses to start on an empty variable.
+/// What Qwen Code and Claude Code get for a server without a key: Qwen Code refuses to start on
+/// an empty variable, and Claude Code would use the user's own sign-in.
 const PLACEHOLDER_KEY: &str = "none";
 /// Qwen Code's ID of the OpenAI-compatible protocol, part of its model option values.
 const QWEN_AUTH_TYPE: &str = "openai";
@@ -80,6 +82,51 @@ pub(super) fn codex_args(chat: &CustomServerChat, model: &str) -> Vec<String> {
         set(format!("model_context_window={tokens}"));
     }
     args
+}
+
+/// Claude Code environment. Claude Code applies the `env` block and the `apiKeyHelper` of the
+/// user's and the project's settings after its own environment, so without
+/// `CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST` they could send the chat to another address, or the
+/// user's own key to this server. The variables set to nothing do the same when `CresoEdit`
+/// itself inherited them.
+pub(super) fn claude_env(chat: &CustomServerChat, model: &str) -> Vec<(String, String)> {
+    let key = chat
+        .key
+        .as_ref()
+        .map_or(PLACEHOLDER_KEY, |key| key.expose());
+    let models = chat.models.iter().map(|model| model.id.as_str()).collect();
+    let mut env = claude_server_env(anthropic_root(&chat.base_url), key, model, models);
+    let mut set = |name: &str, value: &str| env.push((name.to_owned(), value.to_owned()));
+    set("CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST", "1");
+    for name in [
+        "ANTHROPIC_CUSTOM_HEADERS",
+        "CLAUDE_CODE_OAUTH_TOKEN",
+        "CLAUDE_CODE_USE_ANTHROPIC_AWS",
+        "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD",
+        "CLAUDE_CODE_USE_BEDROCK",
+        "CLAUDE_CODE_USE_FOUNDRY",
+        "CLAUDE_CODE_USE_MANTLE",
+        "CLAUDE_CODE_USE_VERTEX",
+    ] {
+        set(name, "");
+    }
+    set("ANTHROPIC_DEFAULT_FABLE_MODEL", model);
+    // Subagent definitions can name a cloud model.
+    set("CLAUDE_CODE_SUBAGENT_MODEL_FORCE", "1");
+    // Without it, some versions start every request differently, and the server has to read the
+    // whole conversation again.
+    set("CLAUDE_CODE_ATTRIBUTION_HEADER", "0");
+    let context = chat.models.iter().find(|m| m.id == model);
+    // Claude Code assumes a large window for models it does not know and never compacts in time.
+    // It keeps room for an answer of up to 32,000 tokens, which leaves nothing of a small window:
+    // it would compact after every message.
+    if let Some(tokens) = context.and_then(|model| model.context_window) {
+        set("CLAUDE_CODE_MAX_CONTEXT_TOKENS", &tokens.to_string());
+        let share = if tokens < 64_000 { 8 } else { 4 };
+        let answer = (tokens / share).min(32_000);
+        set("CLAUDE_CODE_MAX_OUTPUT_TOKENS", &answer.to_string());
+    }
+    env
 }
 
 /// `OPENCODE_CONFIG_CONTENT` defining the server with its models. `OpenCode` merges it over the

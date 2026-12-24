@@ -83,6 +83,7 @@ impl CustomServerChat {
         inherited: &[(String, String)],
     ) -> Result<ServerEnv, AgentError> {
         match provider {
+            ProviderId::Claude => Ok((launch::claude_env(self, model), None)),
             ProviderId::OpenCode => Ok((launch::opencode_env(self, model), None)),
             ProviderId::Copilot => launch::copilot_env(self, model),
             ProviderId::Qwen => launch::qwen_env(self, model, inherited),
