@@ -260,7 +260,7 @@ brew install --cask cresohq/tap/cresoedit
 
 **Manual download**
 
-1. Download [`CresoEdit-v4.3.0-macOS-arm64.zip`](https://github.com/cresohq/cresoedit/releases/download/v4.3.0/CresoEdit-v4.3.0-macOS-arm64.zip) from the [latest release](https://github.com/cresohq/cresoedit/releases/latest).
+1. Download [`CresoEdit-v4.4.0-macOS-arm64.zip`](https://github.com/cresohq/cresoedit/releases/download/v4.4.0/CresoEdit-v4.4.0-macOS-arm64.zip) from the [latest release](https://github.com/cresohq/cresoedit/releases/latest).
 2. Unzip it and move `CresoEdit.app` to **Applications**.
 3. Open the app in Finder. Release builds are signed with an Apple Developer ID certificate and notarized by Apple.
 
@@ -280,12 +280,12 @@ CresoEdit runs natively on Linux under Wayland and X11, on x86_64 and aarch64. E
 
 | Package | Install |
 | --- | --- |
-| [`CresoEdit-4.3.0-x86_64.AppImage`](https://github.com/cresohq/cresoedit/releases/download/v4.3.0/CresoEdit-4.3.0-x86_64.AppImage) | `chmod +x CresoEdit-*.AppImage`, then run it |
-| [`cresoedit_4.3.0_amd64.deb`](https://github.com/cresohq/cresoedit/releases/download/v4.3.0/cresoedit_4.3.0_amd64.deb) | `sudo apt install ./cresoedit_*.deb` (Debian, Ubuntu, and relatives) |
-| [`cresoedit-4.3.0-1-x86_64.pkg.tar.zst`](https://github.com/cresohq/cresoedit/releases/download/v4.3.0/cresoedit-4.3.0-1-x86_64.pkg.tar.zst) | `sudo pacman -U ./cresoedit-*.pkg.tar.zst` (Arch, Omarchy, and relatives) |
-| [`cresoedit-4.3.0-linux-x86_64.tar.gz`](https://github.com/cresohq/cresoedit/releases/download/v4.3.0/cresoedit-4.3.0-linux-x86_64.tar.gz) | `tar -xzf cresoedit-*.tar.gz -C ~/.local --strip-components=1` puts `cresoedit` into `~/.local/bin` and adds it to the application menu. Start it once with `~/.local/bin/cresoedit` (quit a running CresoEdit first): it writes its full path into the menu entry, so the launcher finds it. Use the full path in your own keybinds, too |
+| [`CresoEdit-4.4.0-x86_64.AppImage`](https://github.com/cresohq/cresoedit/releases/download/v4.4.0/CresoEdit-4.4.0-x86_64.AppImage) | `chmod +x CresoEdit-*.AppImage`, then run it |
+| [`cresoedit_4.4.0_amd64.deb`](https://github.com/cresohq/cresoedit/releases/download/v4.4.0/cresoedit_4.4.0_amd64.deb) | `sudo apt install ./cresoedit_*.deb` (Debian, Ubuntu, and relatives) |
+| [`cresoedit-4.4.0-1-x86_64.pkg.tar.zst`](https://github.com/cresohq/cresoedit/releases/download/v4.4.0/cresoedit-4.4.0-1-x86_64.pkg.tar.zst) | `sudo pacman -U ./cresoedit-*.pkg.tar.zst` (Arch, Omarchy, and relatives) |
+| [`cresoedit-4.4.0-linux-x86_64.tar.gz`](https://github.com/cresohq/cresoedit/releases/download/v4.4.0/cresoedit-4.4.0-linux-x86_64.tar.gz) | `tar -xzf cresoedit-*.tar.gz -C ~/.local --strip-components=1` puts `cresoedit` into `~/.local/bin` and adds it to the application menu. Start it once with `~/.local/bin/cresoedit` (quit a running CresoEdit first): it writes its full path into the menu entry, so the launcher finds it. Use the full path in your own keybinds, too |
 
-On aarch64, download [`CresoEdit-4.3.0-aarch64.AppImage`](https://github.com/cresohq/cresoedit/releases/download/v4.3.0/CresoEdit-4.3.0-aarch64.AppImage), [`cresoedit_4.3.0_arm64.deb`](https://github.com/cresohq/cresoedit/releases/download/v4.3.0/cresoedit_4.3.0_arm64.deb), [`cresoedit-4.3.0-1-aarch64.pkg.tar.zst`](https://github.com/cresohq/cresoedit/releases/download/v4.3.0/cresoedit-4.3.0-1-aarch64.pkg.tar.zst), or [`cresoedit-4.3.0-linux-aarch64.tar.gz`](https://github.com/cresohq/cresoedit/releases/download/v4.3.0/cresoedit-4.3.0-linux-aarch64.tar.gz). The checksums are on the [release page](https://github.com/cresohq/cresoedit/releases/latest).
+On aarch64, download [`CresoEdit-4.4.0-aarch64.AppImage`](https://github.com/cresohq/cresoedit/releases/download/v4.4.0/CresoEdit-4.4.0-aarch64.AppImage), [`cresoedit_4.4.0_arm64.deb`](https://github.com/cresohq/cresoedit/releases/download/v4.4.0/cresoedit_4.4.0_arm64.deb), [`cresoedit-4.4.0-1-aarch64.pkg.tar.zst`](https://github.com/cresohq/cresoedit/releases/download/v4.4.0/cresoedit-4.4.0-1-aarch64.pkg.tar.zst), or [`cresoedit-4.4.0-linux-aarch64.tar.gz`](https://github.com/cresohq/cresoedit/releases/download/v4.4.0/cresoedit-4.4.0-linux-aarch64.tar.gz). The checksums are on the [release page](https://github.com/cresohq/cresoedit/releases/latest).
 
 The packages need glibc 2.39 or later (for example Ubuntu 24.04, Debian 13, Fedora 40, or a current Arch) and a graphics driver with Vulkan or OpenGL ES. Install `ffmpeg` from your distribution to play videos.
 
@@ -311,8 +311,8 @@ CresoEdit runs natively on Windows x64. Neither download needs admin rights or a
 
 | Package | Install |
 | --- | --- |
-| [`cresoedit-4.3.0-windows-x86_64-setup.exe`](https://github.com/cresohq/cresoedit/releases/download/v4.3.0/cresoedit-4.3.0-windows-x86_64-setup.exe) | Run it. It installs CresoEdit for your Windows user, adds a Start menu entry, and asks before it adds **Open with CresoEdit** to the Explorer menu or `cresoedit` to your `PATH` |
-| [`cresoedit-4.3.0-windows-x86_64.zip`](https://github.com/cresohq/cresoedit/releases/download/v4.3.0/cresoedit-4.3.0-windows-x86_64.zip) | Portable: unpack it anywhere and start `CresoEdit\cresoedit.exe` |
+| [`cresoedit-4.4.0-windows-x86_64-setup.exe`](https://github.com/cresohq/cresoedit/releases/download/v4.4.0/cresoedit-4.4.0-windows-x86_64-setup.exe) | Run it. It installs CresoEdit for your Windows user, adds a Start menu entry, and asks before it adds **Open with CresoEdit** to the Explorer menu or `cresoedit` to your `PATH` |
+| [`cresoedit-4.4.0-windows-x86_64.zip`](https://github.com/cresohq/cresoedit/releases/download/v4.4.0/cresoedit-4.4.0-windows-x86_64.zip) | Portable: unpack it anywhere and start `CresoEdit\cresoedit.exe` |
 
 The packages have no Windows publisher certificate, so SmartScreen may show **Windows protected your PC** at the first start: choose **More info → Run anyway**.
 
