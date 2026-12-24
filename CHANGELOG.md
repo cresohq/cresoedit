@@ -8,9 +8,18 @@ announcement start with these bullets.
 
 ## Unreleased
 
+## 4.4.0
+
 ### Note from the maintainer
 
 Merry Christmas! Thank you to everyone who used CresoEdit, reported bugs, sent ideas, and contributed. Your feedback shaped every release.
+
+### Highlights
+
+- **Agent CLIs stay up to date on their own:** CresoEdit installs new versions of Claude Code, Codex, and the other agent CLIs as soon as it finds them. You can turn this off in the settings.
+- **New Claude models arrive faster**, without waiting for a CresoEdit release.
+- **Claude Code on Ollama stays on Ollama:** your own Anthropic address, key, and model settings no longer take over, and your key is never sent there.
+- **Switching models on your own servers** works reliably in Claude Code chats, for queued messages and subagents too.
 
 ### Changes
 
