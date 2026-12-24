@@ -250,7 +250,7 @@ impl AgentRegistry {
         SharedCliState::ensure_detected(cx);
 
         let canonical_cwd = normalize_workspace_path(cwd);
-        Self::close_if_delegation_changed(&canonical_cwd, local_id, cx);
+        Self::close_if_restart_due(&canonical_cwd, local_id, cx);
         let profiles = cx.global::<SharedAgentProfiles>().config.clone();
         Self::leave_vanished_server_profile(&canonical_cwd, local_id, &profiles, cx);
         let Some(info) = Self::dormant_connect_info(&canonical_cwd, local_id, &profiles, cx) else {
@@ -595,7 +595,8 @@ impl AgentRegistry {
             res
         });
         // Some agents learn the model's context size and what their background tasks run on only
-        // when they start: the next message starts them again for the picked model.
+        // when they start: the next message starts them again for the picked model. Stopping the
+        // agent right here would fail the change it is still applying.
         if is_model
             && provider.is_some_and(|provider| {
                 cx.try_global::<SharedAgentProfiles>().is_some_and(|p| {
@@ -604,7 +605,9 @@ impl AgentRegistry {
                 })
             })
         {
-            Self::park_session_if_auto_parkable(local_id, cx);
+            Self::with_session_mut(&canonical_cwd, local_id, false, cx, |s| {
+                s.model_restart_due = s.hub_connected;
+            });
         }
         Self::notify_workspace_windows(&canonical_cwd, cx);
         res

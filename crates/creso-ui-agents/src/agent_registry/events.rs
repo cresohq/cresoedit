@@ -633,7 +633,9 @@ impl AgentRegistry {
             return;
         }
 
-        if Self::start_handoff_files(canonical_cwd, local_id, &item.attachments, cx) {
+        if Self::restart_before_queue(canonical_cwd, local_id, cx)
+            || Self::start_handoff_files(canonical_cwd, local_id, &item.attachments, cx)
+        {
             return;
         }
         Self::with_session_mut(canonical_cwd, local_id, false, cx, |s| s.send_now = None);

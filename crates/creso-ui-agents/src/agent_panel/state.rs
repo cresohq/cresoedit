@@ -121,6 +121,8 @@ pub struct AgentSessionState {
     pub mcp: crate::host::SessionMcp,
     /// The enabled MCP servers changed since this session started.
     pub mcp_changed: bool,
+    /// The agent only applies the picked model fully after a restart, due before the next prompt.
+    pub model_restart_due: bool,
     /// Delegation to other agents: this chat's own switch, or the run a hidden session does.
     pub delegation: crate::agent_registry::delegation::SessionDelegation,
 }
@@ -214,6 +216,7 @@ impl AgentSessionState {
             opened_at_ms: now_epoch_ms(),
             mcp: crate::host::SessionMcp::default(),
             mcp_changed: false,
+            model_restart_due: false,
             delegation: crate::agent_registry::delegation::SessionDelegation::default(),
         }
     }
@@ -291,6 +294,7 @@ impl AgentSessionState {
             opened_at_ms: stored.opened_at_ms,
             mcp: crate::host::SessionMcp::default(),
             mcp_changed: false,
+            model_restart_due: false,
             delegation: crate::agent_registry::delegation::SessionDelegation::enabled(
                 stored.delegation.is_on(),
             ),
@@ -334,6 +338,7 @@ impl AgentSessionState {
         self.local_id = live_id;
         self.apply_profile(Some(profile));
         self.reset_for_fresh_session();
+        self.model_restart_due = false;
         self.hub_connected = true;
         self.run_state = AgentRunState::Connecting;
         self.turn_started_at = Some(Instant::now());
@@ -505,6 +510,15 @@ impl AgentSessionState {
             && !self.background.keeps_alive(SystemTime::now())
     }
 
+    /// Idle and connected, and starting the CLI again before the next prompt loses nothing.
+    pub fn can_restart_before_prompt(&self) -> bool {
+        !self.ephemeral
+            && self.can_park_subprocess()
+            && self.pending_permission.is_none()
+            && self.pending_plan.is_none()
+            && (self.remote_session_id.is_some() || self.messages.is_empty())
+    }
+
     /// Idle, but the agent still runs background tasks or waits for a wake-up.
     pub fn has_background_work(&self) -> bool {
         self.run_state == AgentRunState::Idle && self.background.keeps_alive(SystemTime::now())
@@ -544,6 +558,7 @@ impl AgentSessionState {
     /// Marks the UI session as dormant after its hub subprocess has been closed.
     pub fn mark_parked(&mut self) {
         self.hub_connected = false;
+        self.model_restart_due = false;
         self.turn_started_at = None;
         // The CLI process took its background work and wake-up timer with it.
         self.background.clear();

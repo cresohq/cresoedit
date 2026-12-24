@@ -1,7 +1,7 @@
 //! Parking idle agent CLI subprocesses: the chat stays, its process is closed until the next
 //! prompt reconnects it.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use creso_agents::LocalSessionId;
 use gpui_kit::{App, BorrowAppContext};
@@ -69,5 +69,29 @@ impl AgentRegistry {
             }
             Self::notify_workspace_windows(&cwd, cx);
         }
+    }
+
+    /// Before a queued prompt goes to the running agent of `local_id`: starts the agent again
+    /// when the picked model needs it. The queue continues once the agent is connected.
+    pub(super) fn restart_before_queue(
+        canonical_cwd: &Path,
+        local_id: LocalSessionId,
+        cx: &mut App,
+    ) -> bool {
+        let due = cx
+            .global::<Self>()
+            .workspaces
+            .get(canonical_cwd)
+            .and_then(|rt| rt.session(local_id))
+            .is_some_and(|s| s.model_restart_due && s.can_restart_before_prompt());
+        if due {
+            // The restart gives the session a new ID, and the caller may still handle the end of
+            // the turn under the old one.
+            let cwd = canonical_cwd.to_path_buf();
+            cx.defer(move |cx| {
+                Self::ensure_session_connected(&cwd, local_id, cx);
+            });
+        }
+        due
     }
 }

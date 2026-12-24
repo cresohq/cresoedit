@@ -204,6 +204,7 @@ impl AgentRegistry {
                     s.apply_profile(profile);
                     s.set_mcp(mcp);
                     s.hub_connected = true;
+                    s.model_restart_due = false;
                     s.run_state = AgentRunState::Connecting;
                     s.turn_started_at = Some(Instant::now());
                     s.last_error = None;
