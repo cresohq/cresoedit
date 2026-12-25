@@ -85,11 +85,18 @@ fn reveal_step(revealed: Option<&str>, chat: Option<&str>, index: Option<usize>)
 
 /// Background and border of a chat row. A selected row gets the list selection surface; the
 /// shown chat keeps its primary border (and, in the row, the bold title) either way.
-pub(super) fn row_colors(is_active: bool, selected: bool, theme: &Theme) -> (Hsla, Hsla) {
+pub(super) fn row_colors(
+    is_active: bool,
+    selected: bool,
+    marked: bool,
+    theme: &Theme,
+) -> (Hsla, Hsla) {
     let bg = if selected {
         theme.sidebar_accent
     } else if is_active {
         theme.primary.opacity(0.28)
+    } else if marked {
+        theme.warning.opacity(0.16)
     } else {
         theme.transparent
     };
@@ -101,6 +108,18 @@ pub(super) fn row_colors(is_active: bool, selected: bool, theme: &Theme) -> (Hsl
         theme.transparent
     };
     (bg, border)
+}
+
+/// The line at the left edge of a marked chat's row. It lies over the row's padding, so a mark never
+/// changes the row's size, and stays visible on the active and selected backgrounds.
+pub(super) fn mark_line(color: Hsla) -> Div {
+    div()
+        .absolute()
+        .left_0()
+        .top_0()
+        .bottom_0()
+        .w(px(3.0))
+        .bg(color)
 }
 
 impl AgentPanelView {

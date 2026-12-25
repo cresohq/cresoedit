@@ -11,6 +11,7 @@ mod new_chat;
 mod prompt;
 mod queue;
 mod schedule;
+mod summary;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -45,6 +46,7 @@ pub use queue::{
     ScheduledPromptDto,
 };
 pub use schedule::{SchedulePromptError, SchedulePromptReply, SchedulePromptRequest};
+pub use summary::{ChatSummaryDto, SetChatMarkedRequest};
 
 /// Protocol schema version exposed by `/api/v1`.
 pub const API_VERSION: u32 = 1;
@@ -173,56 +175,6 @@ impl From<AgentRunState> for RemoteRunState {
             AgentRunState::Error => Self::Error,
         }
     }
-}
-
-/// Summary row for an active or archived chat inside a workspace.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ChatSummaryDto {
-    /// Stable CresoEdit chat identifier (`StoredChat::id`).
-    pub chat_id: String,
-    /// Owning workspace ID.
-    pub workspace_id: String,
-    /// Provider owning this conversation.
-    pub provider: ProviderId,
-    /// Display label of the provider.
-    pub provider_label: String,
-    /// Account profile label.
-    pub profile_label: String,
-    /// Human-readable chat title.
-    pub title: String,
-    /// Active model ID, if selected.
-    pub selected_model: Option<String>,
-    /// Current lifecycle state (`idle` for archived chats).
-    pub run_state: RemoteRunState,
-    /// Whether this chat has a pending permission request.
-    pub has_pending_permission: bool,
-    /// Whether this chat has a pending plan approval request.
-    pub has_pending_plan: bool,
-    /// Whether this chat is archived.
-    pub archived: bool,
-    /// Number of messages currently in this chat.
-    pub message_count: usize,
-    /// Last update timestamp (UNIX seconds).
-    pub updated_at_secs: u64,
-    /// Last error string if `run_state == Error`.
-    pub last_error: Option<String>,
-    /// Number of background tasks the agent still runs (`0` when none or for older hosts).
-    #[serde(default, skip_serializing_if = "is_zero")]
-    pub background_task_count: usize,
-    /// Wake-up the agent scheduled for itself, while it is pending.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub background_wakeup: Option<BackgroundWakeupDto>,
-    /// Unix timestamp (seconds) when the host will send `continue` after a usage limit resets.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub usage_limit_continue_at_secs: Option<u64>,
-}
-
-#[expect(
-    clippy::trivially_copy_pass_by_ref,
-    reason = "serde's skip_serializing_if passes the field by reference"
-)]
-const fn is_zero(count: &usize) -> bool {
-    *count == 0
 }
 
 /// Full detail payload for a single chat (active or archived).
@@ -667,6 +619,15 @@ pub enum RemoteCommand {
         workspace_id: String,
         /// Active chat ID.
         chat_id: String,
+    },
+    /// Mark an active chat to come back to it, or clear its mark.
+    SetChatMarked {
+        /// Target workspace ID.
+        workspace_id: String,
+        /// Active chat ID.
+        chat_id: String,
+        /// The wanted state.
+        marked: bool,
     },
     /// Refresh Git status for the target workspace.
     RefreshGit {

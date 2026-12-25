@@ -522,13 +522,36 @@ button {
   box-shadow: 0 0 0 1px var(--warn-soft);
 }
 
-/* Swipe a chat card to the left to archive it (`swipe_archive.js`) */
+/* Marked to come back to: an edge line that also shows on selected and waiting cards */
+.chat-card.marked {
+  background: linear-gradient(var(--warn-soft), var(--warn-soft)), var(--surface);
+  box-shadow: inset 4px 0 0 var(--warn);
+}
+
+.chat-card.marked.selected {
+  background: var(--accent-soft);
+}
+
+.chat-card.marked.needs-approval {
+  box-shadow: inset 4px 0 0 var(--warn), 0 0 0 1px var(--warn-soft);
+}
+
+.icon-btn.marked {
+  color: var(--warn);
+}
+
+.icon-btn.marked .ui-icon {
+  fill: currentColor;
+}
+
+/* Swipe a chat card to the left to archive it, to the right to mark it (`swipe_archive.js`) */
 .swipe-row {
   position: relative;
   border-radius: var(--radius-md);
 }
 
-.swipe-row.revealed {
+.swipe-row.revealed,
+.swipe-row.revealed-mark {
   overflow: hidden;
 }
 
@@ -557,7 +580,13 @@ button {
   transition: width 0.2s ease-out;
 }
 
-.swipe-row.revealed > .swipe-action {
+.swipe-mark {
+  inset: 0 auto 0 0;
+  background: var(--warn);
+}
+
+.swipe-row.revealed > .swipe-archive,
+.swipe-row.revealed-mark > .swipe-mark {
   visibility: visible;
 }
 

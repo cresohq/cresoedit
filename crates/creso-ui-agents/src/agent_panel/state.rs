@@ -63,6 +63,8 @@ pub struct AgentSessionState {
     pub title: String,
     /// User renamed this chat; ignore subsequent provider title updates.
     pub title_locked: bool,
+    /// The user marked this chat to come back to it.
+    pub marked: bool,
     pub run_state: AgentRunState,
     pub selected_model: Option<String>,
     pub models: Vec<ModelInfo>,
@@ -179,6 +181,7 @@ impl AgentSessionState {
             hub_connected: true,
             title,
             title_locked: false,
+            marked: false,
             run_state: AgentRunState::Connecting,
             selected_model: initial_model,
             models: Vec::new(),
@@ -251,6 +254,7 @@ impl AgentSessionState {
             hub_connected,
             title: stored.title,
             title_locked: stored.title_locked,
+            marked: stored.marked,
             run_state: if hub_connected {
                 AgentRunState::Connecting
             } else {
@@ -443,6 +447,7 @@ impl AgentSessionState {
             model_id: self.selected_model.clone(),
             title: self.title.clone(),
             title_locked: self.title_locked,
+            marked: self.marked,
             target: self.target.as_ref().map(|t| t.binding.clone()),
             cwd: self.cwd.clone(),
             messages,

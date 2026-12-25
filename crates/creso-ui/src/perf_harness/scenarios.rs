@@ -9,6 +9,8 @@
 // on `OpenFile::Large` in `fixture.rs`.
 // Uses the chat hooks of `chat_tabs`, which `perf-baseline-linux.json` does not cover yet.
 #[cfg(not(target_os = "linux"))]
+mod chat_mark;
+#[cfg(not(target_os = "linux"))]
 mod chat_search;
 // Uses the chat hooks of `chat_tabs`; a layout check without render counts.
 #[cfg(not(target_os = "linux"))]

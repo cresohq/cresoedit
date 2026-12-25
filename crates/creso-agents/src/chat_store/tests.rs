@@ -1,4 +1,5 @@
 mod foreign;
+mod mark;
 
 use super::*;
 use crate::ChatMessageRole;
@@ -17,6 +18,7 @@ fn sample_chat(id: &str, title: &str, cwd: &Path, archived: bool) -> StoredChat 
         model_id: Some(String::from("gemini-3-pro")),
         title: title.to_owned(),
         title_locked: false,
+        marked: false,
         cwd: cwd.to_path_buf(),
         messages: vec![Arc::new(ChatMessage {
             id: 1,

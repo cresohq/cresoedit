@@ -104,6 +104,8 @@ gpui_kit::actions!(
         #[derive(Eq)]
         ArchiveAgentChat,
         #[derive(Eq)]
+        ToggleAgentChatMark,
+        #[derive(Eq)]
         OpenCresoPilot,
         #[derive(Eq)]
         AttachSelectionToAgent,

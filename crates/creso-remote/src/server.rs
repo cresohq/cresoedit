@@ -3,6 +3,7 @@
 mod background;
 mod chat_detail;
 mod chat_switch;
+mod mark;
 mod new_chat;
 mod origin;
 mod prompt;
@@ -43,7 +44,7 @@ use crate::qr::{detect_lan_ipv4, resolve_access_url};
 use crate::state::RemoteBridge;
 use crate::ws::run_ws_session;
 use background::{handle_cancel_wakeup, handle_stop_background_task};
-use chat_detail::{handle_archive_chat, handle_chat_detail, handle_restore_chat};
+use chat_detail::handle_chat_detail;
 use new_chat::{handle_create_chat, handle_provider_models};
 use origin::{normalize_origin, origin_allowed, require_same_origin};
 use prompt::handle_send_prompt;
@@ -390,14 +391,7 @@ fn build_router(state: AppRouterState) -> Router {
             "/api/v1/workspaces/{workspace_id}/chats/{chat_id}/config",
             post(handle_set_config_option),
         )
-        .route(
-            "/api/v1/workspaces/{workspace_id}/chats/{chat_id}/restore",
-            post(handle_restore_chat),
-        )
-        .route(
-            "/api/v1/workspaces/{workspace_id}/chats/{chat_id}/archive",
-            post(handle_archive_chat),
-        )
+        .merge(chat_detail::list_action_routes())
         .route(
             "/api/v1/workspaces/{workspace_id}/providers/{provider}/models",
             get(handle_provider_models),

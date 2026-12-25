@@ -1,10 +1,11 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
+use axum::routing::post;
+use axum::{Json, Router};
 use serde_json::json;
 use tracing::warn;
 
@@ -16,6 +17,23 @@ use crate::protocol::{ArchiveRestoreReply, ChatDetailDto, RemoteCommand};
 
 #[cfg(test)]
 mod tests;
+
+/// Routes of the actions a chat offers in the Companion's list: archive, restore, and mark.
+pub(super) fn list_action_routes() -> Router<Arc<AppRouterState>> {
+    Router::new()
+        .route(
+            "/api/v1/workspaces/{workspace_id}/chats/{chat_id}/restore",
+            post(handle_restore_chat),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/chats/{chat_id}/archive",
+            post(handle_archive_chat),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/chats/{chat_id}/mark",
+            post(super::mark::handle_mark_chat),
+        )
+}
 
 pub(super) async fn handle_chat_detail(
     State(state): State<Arc<AppRouterState>>,
@@ -82,7 +100,7 @@ pub(super) async fn handle_chat_detail(
     }
 }
 
-pub(super) async fn handle_restore_chat(
+async fn handle_restore_chat(
     State(state): State<Arc<AppRouterState>>,
     headers: HeaderMap,
     Path((workspace_id, chat_id)): Path<(String, String)>,
@@ -126,7 +144,7 @@ pub(super) async fn handle_restore_chat(
     (status, Json(json!({ "error": error }))).into_response()
 }
 
-pub(super) async fn handle_archive_chat(
+async fn handle_archive_chat(
     State(state): State<Arc<AppRouterState>>,
     headers: HeaderMap,
     Path((workspace_id, chat_id)): Path<(String, String)>,

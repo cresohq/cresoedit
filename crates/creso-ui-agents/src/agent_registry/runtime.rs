@@ -397,6 +397,11 @@ impl WorkspaceAgentRuntime {
                     session.title_locked = stored.title_locked;
                 }
                 session.title.clone_from(&stored.title);
+                // The open chat was made from the stored one, so its mark is the newer one.
+                if stored.marked != session.marked {
+                    stored.marked = session.marked;
+                    changed = true;
+                }
             } else {
                 if !has_title {
                     session.title = self.chat_store.next_chat_title();

@@ -142,10 +142,11 @@ impl AgentRegistry {
                 Self::restore_remote_archive(cwd, &chat_id, reply, cx);
             }
             RemoteCommand::ArchiveChat { chat_id, .. } => {
-                if let Some(local_id) = Self::find_local_id_by_chat_id(cwd, &chat_id, cx) {
-                    let _ = Self::archive_session(cwd, local_id, cx);
-                }
+                Self::archive_remote_chat(cwd, &chat_id, cx);
             }
+            RemoteCommand::SetChatMarked {
+                chat_id, marked, ..
+            } => Self::mark_remote_chat(cwd, &chat_id, marked, cx),
             RemoteCommand::ListProviderModels {
                 provider, reply, ..
             } => Self::reply_provider_models(cwd, provider, reply, cx),
@@ -207,6 +208,12 @@ impl AgentRegistry {
                 chat_id, prompt_id, ..
             } => Self::remove_remote_scheduled_prompt(cwd, &chat_id, prompt_id, cx),
             other => warn!(?other, "Not a queued prompt command"),
+        }
+    }
+
+    fn archive_remote_chat(cwd: &Path, chat_id: &str, cx: &mut App) {
+        if let Some(local_id) = Self::find_local_id_by_chat_id(cwd, chat_id, cx) {
+            let _ = Self::archive_session(cwd, local_id, cx);
         }
     }
 
@@ -460,6 +467,7 @@ fn remote_command_workspace_id(cmd: &RemoteCommand) -> &str {
         | RemoteCommand::ListProviderModels { workspace_id, .. }
         | RemoteCommand::RestoreArchivedChat { workspace_id, .. }
         | RemoteCommand::ArchiveChat { workspace_id, .. }
+        | RemoteCommand::SetChatMarked { workspace_id, .. }
         | RemoteCommand::RefreshGit { workspace_id }
         | RemoteCommand::PilotControl { workspace_id, .. } => workspace_id,
         RemoteCommand::ReadAccountUsage { .. } => "",

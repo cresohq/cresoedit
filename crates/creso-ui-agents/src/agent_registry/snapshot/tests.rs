@@ -27,6 +27,7 @@ fn dummy_chat(id: &str, updated_at_secs: u64) -> ChatDetailDto {
             provider_label: String::from("Codex"),
             profile_label: String::from("Default"),
             title: id.to_owned(),
+            marked: false,
             selected_model: None,
             run_state: RemoteRunState::Idle,
             has_pending_permission: false,

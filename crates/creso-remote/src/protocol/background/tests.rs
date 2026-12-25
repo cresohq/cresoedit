@@ -36,6 +36,7 @@ fn chat(
             provider_label: String::from("Claude Code"),
             profile_label: String::new(),
             title: String::from("Build"),
+            marked: false,
             selected_model: None,
             run_state: RemoteRunState::Idle,
             has_pending_permission: false,
