@@ -7,9 +7,10 @@ use web_time::Instant;
 /// racing past.
 pub(super) const LEVEL_INTERVAL: Duration = Duration::from_millis(80);
 
-/// How many recent levels are kept: enough to fill a wide waveform (about
-/// twenty seconds of audio).
-pub(super) const LEVEL_HISTORY: usize = 256;
+/// How many recent levels are kept: enough to fill a waveform that spans a
+/// maximized window on a 5K or ultrawide display (about 7 000 px at the 7 px
+/// pitch of small bars, 80 seconds of audio).
+pub(super) const LEVEL_HISTORY: usize = 1024;
 
 /// How far behind the newest level the waveform's playhead runs, in levels.
 /// Levels arrive in uneven bursts as the audio device hands over its buffers.

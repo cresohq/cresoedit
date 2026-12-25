@@ -1,7 +1,8 @@
 //! Tests of the level scaling patch in `vendor/gpui-component` (`speech/level.rs`).
 //!
 //! The dictation waveform scales its bars to the loudest recent level, so a quiet headset
-//! microphone fills the waveform while you speak instead of barely moving it.
+//! microphone fills the waveform while you speak instead of barely moving it. It also keeps
+//! enough levels to fill the row of a fullscreen chat on a wide display.
 
 use std::time::Duration;
 
@@ -53,4 +54,17 @@ fn silence_stays_flat(cx: &mut TestAppContext) {
     // -60 dBFS room noise, below the noise floor.
     push_samples(&input, tone(32, 10), cx);
     assert!(levels(&state, cx).iter().all(|level| *level == 0.0));
+}
+
+#[gpui_kit::test]
+fn a_long_dictation_fills_a_wide_fullscreen_composer(cx: &mut TestAppContext) {
+    /// Bar and gap of the composer's small waveform, in logical pixels.
+    const PITCH: usize = 7;
+    /// A maximized window on a 5K display at 100 % scaling.
+    const WIDEST: usize = 5_120;
+
+    let (state, _, input) = started(Duration::ZERO, cx);
+    push_samples(&input, tone(582, WIDEST / PITCH + 1), cx);
+    let drawn = levels(&state, cx).len() * PITCH;
+    assert!(drawn >= WIDEST, "{drawn}");
 }
