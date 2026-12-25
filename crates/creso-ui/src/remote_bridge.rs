@@ -20,6 +20,7 @@ use tracing::{info, warn};
 
 use crate::agent_registry::AgentRegistry;
 use crate::app_state::AppState;
+use crate::keep_awake::KeepAwake;
 use crate::workspace::CresoWorkspace;
 use lifecycle::{ServerLifecycleCmd, ServerLifecycleEvent, spawn_lifecycle_worker};
 
@@ -214,6 +215,7 @@ impl RemoteService {
             svc.command_task = Some(command_task);
             svc.retry_task = None;
         });
+        KeepAwake::set_companion_serving(true, cx);
         sync_all_workspaces_if_needed(true, cx);
         Self::sync_themes(cx);
         Self::notify_all_windows(cx);
@@ -371,6 +373,7 @@ impl RemoteService {
                     svc.retry_task.take(),
                 )
             });
+        KeepAwake::set_companion_serving(false, cx);
         drop(retry_task);
         drop(sync_task);
         drop(command_task);

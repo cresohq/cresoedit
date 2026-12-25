@@ -80,7 +80,8 @@ pub(crate) fn update_and_persist_config(origin_window: WindowId, config: AppConf
     .detach();
 }
 
-/// Applies the app-wide services of `config` (Remote Companion, routines, the MCP server).
+/// Applies the app-wide services of `config` (Remote Companion, routines, keeping the
+/// computer awake, the MCP server).
 pub(super) fn apply_app_services(config: &AppConfig, cx: &mut App) {
     crate::remote_bridge::RemoteService::apply_config(&config.remote, cx);
     crate::remote_bridge::RemoteService::set_planned_messages_enabled(
@@ -88,6 +89,7 @@ pub(super) fn apply_app_services(config: &AppConfig, cx: &mut App) {
         cx,
     );
     crate::routines::RoutinesHub::apply_setting(config.routines_enabled, cx);
+    crate::keep_awake::KeepAwake::apply_setting(config.keep_awake, cx);
     crate::creso_mcp::apply_setting(crate::creso_mcp::groups_from_config(config), cx);
 }
 

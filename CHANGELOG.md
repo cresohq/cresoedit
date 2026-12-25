@@ -8,6 +8,7 @@ announcement start with these bullets.
 
 ## Unreleased
 
+- **Keep computer awake:** on external power, the computer no longer goes to sleep on its own while agents, routines, or Creso Pilot work, or while the Remote Companion is on. The display still turns off. On Linux this depends on the desktop. Change it under **Settings → Application → Power**.
 - **Mark chats to come back to:** right-click a chat tab and choose **Mark Chat** to highlight it in the agent dock and the AI workspace. In the Remote Companion, swipe a chat from left to right. The mark shows on both and stays until you remove it.
 - **Dictation in a wide chat:** the waveform now fills the whole row in the fullscreen chat instead of ending partway on wide windows.
 - **Remote Companion on slow connections:** replies now stream without falling behind on mobile data or a weak upload. CresoEdit sends the phone only what is new in the open chat instead of every running chat in full several times a second, and compresses what it loads. Before, long chats could lag far behind until you closed and reopened them.

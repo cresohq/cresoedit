@@ -26,6 +26,7 @@ pub mod git_settings;
 pub mod icon_pack;
 pub mod image_size;
 pub mod indent_detect;
+pub mod keep_awake;
 pub mod language;
 pub mod language_addons;
 pub mod large_file;

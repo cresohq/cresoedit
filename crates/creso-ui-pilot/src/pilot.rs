@@ -92,6 +92,13 @@ impl PilotHub {
             .map_or_default(|hub| hub.projects.values().cloned().collect())
     }
 
+    /// Every project's runner, without copying the list.
+    pub(crate) fn projects(cx: &App) -> impl Iterator<Item = &Entity<PilotProject>> {
+        cx.try_global::<Self>()
+            .into_iter()
+            .flat_map(|hub| hub.projects.values())
+    }
+
     /// The project's runner if it exists.
     pub fn get(project: &Path, cx: &App) -> Option<Entity<PilotProject>> {
         cx.try_global::<Self>()?.projects.get(project).cloned()

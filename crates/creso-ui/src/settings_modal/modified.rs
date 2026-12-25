@@ -132,6 +132,7 @@ preferences! {
     planned_messages_enabled => "Planned messages",
     continue_after_usage_limit => "Continue after usage limit",
     handoff_changed_files => "Tell the new agent which files were already changed",
+    keep_awake => "Keep computer awake",
     auto_check_updates => "Check for updates automatically",
     auto_check_extension_updates => "Check extensions for updates automatically",
     auto_update_agent_clis => "Update agent CLIs automatically",

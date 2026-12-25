@@ -127,7 +127,12 @@ pub const SECTIONS: &[SettingsSection] = &[
     },
     SettingsSection {
         id: "application",
-        keys: &["log_level", "shortcut_style", "capture_desktop_shortcuts"],
+        keys: &[
+            "keep_awake",
+            "log_level",
+            "shortcut_style",
+            "capture_desktop_shortcuts",
+        ],
     },
 ];
 

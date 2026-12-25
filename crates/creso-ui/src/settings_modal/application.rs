@@ -2,8 +2,14 @@ use super::controls::button_group;
 use super::section::{SettingsSection, settings_page};
 use crate::workspace::CresoWorkspace;
 use creso_core::LogLevel;
+use creso_core::keep_awake::KeepAwakeMode;
 use gpui_kit::component::{ActiveTheme, Sizable, button::Button};
 use gpui_kit::{ClipboardItem, Context, Div, ParentElement, Styled};
+
+#[cfg(not(target_os = "linux"))]
+const KEEP_AWAKE_INFO: &str = "Stops the computer from going to sleep on its own. Needs external power; on battery it sleeps as usual. The display still turns off, and a closed laptop without an external display still sleeps.";
+#[cfg(target_os = "linux")]
+const KEEP_AWAKE_INFO: &str = "Stops the computer from going to sleep on its own, if the desktop supports it (KDE Plasma, Xfce, systemd-logind). Needs external power; on battery it sleeps as usual. A closed laptop without an external display still sleeps.";
 
 impl CresoWorkspace {
     pub(super) fn render_settings_application(
@@ -43,8 +49,64 @@ impl CresoWorkspace {
             self.render_settings_updates_section(query, cx),
             self.render_settings_terminal_command_section(query, cx),
             self.render_settings_config_share_section(query, cx),
+            self.render_settings_power_section(query, cx),
             diagnostics.finish(cx.theme().muted_foreground),
         ])
+    }
+
+    fn render_settings_power_section(&self, query: &str, cx: &Context<'_, Self>) -> Option<Div> {
+        let mut section = SettingsSection::new(
+            "Power",
+            query,
+            &[
+                "energy",
+                "sleep",
+                "battery",
+                "caffeinate",
+                "standby",
+                "remote",
+            ],
+        );
+        section.row(
+            "Keep computer awake",
+            &["sleep", "idle", "overnight", "lid", "companion", "phone"],
+            |label| self.render_keep_awake_row(label, cx),
+        );
+        section.finish(cx.theme().muted_foreground)
+    }
+
+    fn render_keep_awake_row(&self, label: &'static str, cx: &Context<'_, Self>) -> Div {
+        let current = self.config.keep_awake;
+        let choices = [
+            (KeepAwakeMode::Off, "settings-keep-awake-off", "Off"),
+            (
+                KeepAwakeMode::Agents,
+                "settings-keep-awake-agents",
+                "While agents or Creso Pilot work",
+            ),
+            (
+                KeepAwakeMode::AgentsAndRemote,
+                "settings-keep-awake-remote",
+                "While agents or Creso Pilot work, or Remote Companion is on",
+            ),
+        ]
+        .into_iter()
+        .fold(button_group().flex_wrap(), |row, (mode, id, label)| {
+            row.child(Self::render_pill_choice(
+                id,
+                label,
+                current == mode,
+                cx,
+                move |this, _, cx| this.set_keep_awake(mode, cx),
+            ))
+        });
+        self.render_setting_row(label, KEEP_AWAKE_INFO, choices, cx)
+    }
+
+    fn set_keep_awake(&mut self, mode: KeepAwakeMode, cx: &mut Context<'_, Self>) {
+        self.config.keep_awake = mode;
+        self.persist_config_async(cx);
+        cx.notify();
     }
 
     /// macOS: installs or removes the `cresoedit` command (see [`crate::shell_command`]). The
