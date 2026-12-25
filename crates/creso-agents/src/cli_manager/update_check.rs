@@ -8,9 +8,7 @@ use std::time::Duration;
 use serde::Deserialize;
 use tracing::debug;
 
-#[cfg(test)]
-use super::claude_install::release::CLAUDE_ACP_VERSION;
-use super::claude_install::release::latest_known_version;
+use super::claude_install::release::resolve_release;
 use super::run_probe_command;
 use crate::{CliStatus, InstallMethod, ProviderId};
 
@@ -52,12 +50,9 @@ pub(super) fn enrich_update_availability(status: &mut CliStatus) {
         ProviderId::Claude if status.install_method == Some(InstallMethod::Npm) => {
             probe_npm_adapter_update(CLAUDE_ACP_LATEST_URL, status.version.as_deref())
         }
-        // The standalone installer installs the newest GitHub release (the pinned one offline),
-        // so it is compared with exactly what an update would install.
-        ProviderId::Claude => Ok(finish_remote_update_check(
-            status.version.as_deref(),
-            latest_known_version(),
-        )),
+        // Compared with exactly what an update would install.
+        ProviderId::Claude => resolve_release(status.version.as_deref())
+            .map(|release| finish_remote_update_check(status.version.as_deref(), release.version)),
         ProviderId::Pi => probe_npm_adapter_update(PI_ACP_LATEST_URL, status.version.as_deref()),
         ProviderId::Copilot => {
             probe_npm_adapter_update(COPILOT_LATEST_URL, status.version.as_deref())
@@ -358,34 +353,5 @@ mod tests {
         assert_eq!(about.latest_status.as_deref(), Some("update_available"));
         assert_eq!(about.latest_version.as_deref(), Some("2026.11.28-abcdef0"));
         Ok(())
-    }
-
-    #[test]
-    fn standalone_claude_compares_with_the_newest_release_or_the_pinned_one() {
-        use crate::{CliStatus, InstallMethod, ProviderId};
-
-        let status = |version: &str| CliStatus {
-            provider: ProviderId::Claude,
-            binary_path: Some(std::path::PathBuf::from("/nonexistent/claude-agent-acp")),
-            version: Some(version.to_owned()),
-            latest_version: None,
-            update_available: None,
-            install_method: Some(InstallMethod::Standalone),
-            healthy: true,
-            detail: None,
-        };
-        // Online this is the newest GitHub release, offline the pinned one: never older.
-        let mut old = status("0.1.0");
-        super::enrich_update_availability(&mut old);
-        let latest = old.latest_version.clone().unwrap_or_default();
-        assert!(
-            !super::version_is_newer(super::CLAUDE_ACP_VERSION, &latest),
-            "{latest}"
-        );
-        assert_eq!(old.update_available, Some(true));
-
-        let mut newest = status(&latest);
-        super::enrich_update_availability(&mut newest);
-        assert_eq!(newest.update_available, Some(false));
     }
 }

@@ -6,7 +6,8 @@
 //! therefore reach users without a CresoEdit release.
 //!
 //! The release pinned below, with its built-in hashes, is the fallback when the GitHub API
-//! cannot be reached or returns nothing usable (offline, rate limit). Raising it now and then
+//! cannot be reached or returns nothing usable (offline, rate limit) and no newer version is
+//! installed. Raising it now and then
 //! keeps that fallback fresh:
 //! 1. Set the version in [`claude_acp_version!`] to the new release (without the leading `v`).
 //! 2. Replace every hash in [`release_asset`] with the matching `digest` printed by
@@ -14,7 +15,8 @@
 //! 3. Run the tests: they check that the version, the URLs, and the table agree.
 
 use std::io::Read as _;
-use std::time::Duration;
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::Deserialize;
 
@@ -54,6 +56,9 @@ const LATEST_RELEASE_API: &str =
 
 /// Time allowed for the GitHub API lookup.
 const API_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// How long an answer of the GitHub API is reused without asking again.
+const LATEST_FRESH: Duration = Duration::from_mins(10);
 
 /// Upper bound on the API response (release notes included).
 const MAX_API_BYTES: u64 = 4 * 1024 * 1024;
@@ -179,18 +184,84 @@ pub(in crate::cli_manager) fn current_release_asset() -> Option<ReleaseAsset> {
     )
 }
 
-/// The release to install on this platform: the newest one on GitHub, or the pinned release
-/// when GitHub cannot be asked. `None` when no archive is published for this platform.
-#[must_use]
-pub(in crate::cli_manager) fn resolve_current_release() -> Option<ResolvedRelease> {
-    let name = current_asset_name()?;
+/// The newest release GitHub reported, with the time of the answer.
+static LATEST: Mutex<Option<(Instant, ResolvedRelease)>> = Mutex::new(None);
+
+/// The release to install on this platform, for an adapter that is `installed` (its version) or
+/// missing (`None`).
+///
+/// This is the newest release on GitHub. When GitHub cannot be asked, the pinned release takes
+/// its place, but only if that is a step forward: reinstalling the version that is already there
+/// would look like an update that did nothing.
+///
+/// # Errors
+///
+/// Returns why there is nothing to install, as a message for the user.
+pub(in crate::cli_manager) fn resolve_release(
+    installed: Option<&str>,
+) -> Result<ResolvedRelease, String> {
+    let name = current_asset_name().ok_or_else(|| {
+        format!(
+            "No standalone claude-agent-acp release for {}/{}; install via npm instead.",
+            std::env::consts::OS,
+            std::env::consts::ARCH
+        )
+    })?;
+    let latest = latest_release(&LATEST, || fetch_latest_release(name));
+    if let Err(err) = &latest {
+        tracing::warn!(error = %err, "claude-agent-acp latest release lookup failed");
+    }
     let pinned = current_release_asset().map(ResolvedRelease::from);
-    match fetch_latest_release(name) {
-        Ok(latest) => Some(newer_of(latest, pinned)),
-        Err(err) => {
-            tracing::debug!(error = %err, "claude-agent-acp latest release lookup failed");
-            pinned
+    choose_release(latest, pinned, installed)
+}
+
+/// Forgets the remembered release, so the next lookup asks GitHub again. For downloads that
+/// failed: the release's files may have been replaced since.
+pub(super) fn forget_latest_release() {
+    *LATEST.lock().unwrap_or_else(PoisonError::into_inner) = None;
+}
+
+/// The answer in `cache` while it is fresh, otherwise that of `fetch`.
+///
+/// One update asks several times (check, install, check of the result), and GitHub allows only
+/// 60 anonymous requests per hour and address. Reusing the answer also installs exactly the
+/// version that was offered. When `fetch` fails, an older answer still counts.
+fn latest_release(
+    cache: &Mutex<Option<(Instant, ResolvedRelease)>>,
+    fetch: impl FnOnce() -> Result<ResolvedRelease, String>,
+) -> Result<ResolvedRelease, String> {
+    let known = cache.lock().unwrap_or_else(PoisonError::into_inner).clone();
+    let known = match known {
+        Some((asked, release)) if asked.elapsed() < LATEST_FRESH => return Ok(release),
+        known => known.map(|(_, release)| release),
+    };
+    match (fetch(), known) {
+        (Ok(release), _) => {
+            *cache.lock().unwrap_or_else(PoisonError::into_inner) =
+                Some((Instant::now(), release.clone()));
+            Ok(release)
         }
+        (Err(err), Some(release)) => {
+            tracing::debug!(error = %err, "using the last known claude-agent-acp release");
+            Ok(release)
+        }
+        (Err(err), None) => Err(err),
+    }
+}
+
+/// Picks between the `latest` lookup and the `pinned` release; see [`resolve_release`].
+fn choose_release(
+    latest: Result<ResolvedRelease, String>,
+    pinned: Option<ResolvedRelease>,
+    installed: Option<&str>,
+) -> Result<ResolvedRelease, String> {
+    match latest {
+        Ok(latest) => Ok(newer_of(latest, pinned)),
+        Err(err) => pinned
+            .filter(|pinned| {
+                installed.is_none_or(|installed| version_is_newer(&pinned.version, installed))
+            })
+            .ok_or(err),
     }
 }
 
@@ -200,12 +271,6 @@ fn newer_of(latest: ResolvedRelease, pinned: Option<ResolvedRelease>) -> Resolve
         Some(pinned) if version_is_newer(&pinned.version, &latest.version) => pinned,
         _ => latest,
     }
-}
-
-/// Newest stable version on GitHub, falling back to the pinned one.
-#[must_use]
-pub(in crate::cli_manager) fn latest_known_version() -> String {
-    resolve_current_release().map_or_else(|| String::from(CLAUDE_ACP_VERSION), |r| r.version)
 }
 
 #[derive(Debug, Deserialize)]
@@ -231,6 +296,7 @@ fn fetch_latest_release(asset: &str) -> Result<ResolvedRelease, String> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .https_only(true)
         .timeout_global(Some(API_TIMEOUT))
+        .http_status_as_error(false)
         .build()
         .into();
     let mut response = agent
@@ -238,7 +304,20 @@ fn fetch_latest_release(asset: &str) -> Result<ResolvedRelease, String> {
         .header("User-Agent", "CresoEdit")
         .header("Accept", "application/vnd.github+json")
         .call()
-        .map_err(|err| format!("GET {LATEST_RELEASE_API}: {err}"))?;
+        .map_err(|err| format!("Could not ask GitHub for the newest version: {err}"))?;
+    let status = response.status().as_u16();
+    if status != 200 {
+        let header = |name: &str| response.headers().get(name)?.to_str().ok();
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |elapsed| elapsed.as_secs());
+        return Err(lookup_status_error(
+            status,
+            header("x-ratelimit-remaining"),
+            header("x-ratelimit-reset"),
+            now,
+        ));
+    }
     let mut body = String::new();
     response
         .body_mut()
@@ -247,6 +326,30 @@ fn fetch_latest_release(asset: &str) -> Result<ResolvedRelease, String> {
         .read_to_string(&mut body)
         .map_err(|err| format!("read {LATEST_RELEASE_API}: {err}"))?;
     parse_latest_release(&body, asset)
+}
+
+/// Explains an unsuccessful GitHub API answer, naming the request limit when that is the reason.
+///
+/// `remaining` and `reset` (Unix seconds) are GitHub's rate-limit headers, `now` is Unix seconds.
+fn lookup_status_error(
+    status: u16,
+    remaining: Option<&str>,
+    reset: Option<&str>,
+    now: u64,
+) -> String {
+    let limited = status == 429 || (status == 403 && remaining == Some("0"));
+    if !limited {
+        return format!("Could not ask GitHub for the newest version (HTTP {status}).");
+    }
+    let minutes = reset
+        .and_then(|reset| reset.parse::<u64>().ok())
+        .map(|reset| reset.saturating_sub(now).div_ceil(60).max(1));
+    let retry = match minutes {
+        Some(1) => String::from("in a minute"),
+        Some(minutes) => format!("in {minutes} minutes"),
+        None => String::from("later"),
+    };
+    format!("GitHub's hourly request limit for your network is used up. Try again {retry}.")
 }
 
 /// Reads the version and the archive `asset` (with its SHA-256) from a GitHub release JSON.
@@ -293,68 +396,4 @@ pub(in crate::cli_manager) fn parse_latest_release(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{CLAUDE_ACP_VERSION, ResolvedRelease, newer_of, parse_latest_release};
-
-    const ASSET: &str = "claude-agent-acp-linux-x64.tar.gz";
-    const HASH: &str = "ab2a823c1f5d6c724b2fdea075ee8c7998f4a0507357d574c94f01cd71d36979";
-
-    fn release_json(tag: &str, digest: &str) -> String {
-        format!(
-            r#"{{"tag_name":"{tag}","draft":false,"prerelease":false,"body":"notes",
-                "assets":[{{"name":"other.zip","digest":"sha256:{HASH}"}},
-                          {{"name":"{ASSET}","digest":"{digest}"}}]}}"#
-        )
-    }
-
-    #[test]
-    fn reads_version_url_and_hash_of_the_platform_asset() -> Result<(), String> {
-        let release = parse_latest_release(
-            &release_json("v1.2.3", &format!("sha256:{}", HASH.to_uppercase())),
-            ASSET,
-        )?;
-        assert_eq!(
-            release,
-            ResolvedRelease {
-                version: String::from("1.2.3"),
-                name: String::from(ASSET),
-                url: format!(
-                    "https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v1.2.3/{ASSET}"
-                ),
-                sha256: String::from(HASH),
-            }
-        );
-        Ok(())
-    }
-
-    #[test]
-    fn refuses_releases_without_a_usable_hash_or_tag() {
-        let ok_digest = format!("sha256:{HASH}");
-        assert!(parse_latest_release(&release_json("v1.2.3", "md5:abc"), ASSET).is_err());
-        assert!(parse_latest_release(&release_json("v1.2.3", "sha256:abc"), ASSET).is_err());
-        assert!(parse_latest_release(&release_json("v1.2.3", &ok_digest), "missing.zip").is_err());
-        assert!(parse_latest_release(&release_json("v../../x", &ok_digest), ASSET).is_err());
-        assert!(parse_latest_release(&release_json("latest", &ok_digest), ASSET).is_err());
-        let prerelease = release_json("v1.2.3", &ok_digest)
-            .replace(r#""prerelease":false"#, r#""prerelease":true"#);
-        assert!(parse_latest_release(&prerelease, ASSET).is_err());
-        assert!(parse_latest_release("<html>", ASSET).is_err());
-    }
-
-    #[test]
-    fn never_installs_an_older_release_than_the_pinned_one() -> Result<(), String> {
-        let pinned = ResolvedRelease {
-            version: String::from(CLAUDE_ACP_VERSION),
-            name: String::from(ASSET),
-            url: String::from("pinned"),
-            sha256: String::from(HASH),
-        };
-        let older =
-            parse_latest_release(&release_json("v0.0.1", &format!("sha256:{HASH}")), ASSET)?;
-        assert_eq!(newer_of(older, Some(pinned.clone())), pinned);
-        let newer =
-            parse_latest_release(&release_json("v999.0.0", &format!("sha256:{HASH}")), ASSET)?;
-        assert_eq!(newer_of(newer.clone(), Some(pinned)), newer);
-        Ok(())
-    }
-}
+mod tests;

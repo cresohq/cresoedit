@@ -17,11 +17,12 @@ use async_channel::Sender;
 use super::detect_cli_after_task;
 use crate::{CliTaskEvent, ProviderId};
 
+pub(super) mod installed;
 pub(super) mod publish;
 pub(super) mod release;
 
 use super::download_verify::{verify_file_or_delete, verify_sha256};
-use release::resolve_current_release;
+use release::{forget_latest_release, resolve_release};
 
 /// Detail shown when the standalone `claude` CLI is installed but the ACP adapter is missing.
 pub const CLAUDE_CLI_DETECTED_DETAIL: &str =
@@ -85,7 +86,10 @@ const MAX_ARCHIVE_BYTES: u64 = 512 * 1024 * 1024;
 
 /// Spawns a background thread that downloads and installs the standalone `claude-agent-acp`
 /// release into `~/.local/share/claude-agent-acp/` and symlinks `~/.local/bin/claude-agent-acp`.
+///
+/// `installed` is the version an update replaces, `None` for a new install.
 pub(super) fn spawn_standalone_install(
+    installed: Option<String>,
     custom_override: Option<PathBuf>,
     labels: (&'static str, &'static str),
     tx: Sender<CliTaskEvent>,
@@ -94,7 +98,7 @@ pub(super) fn spawn_standalone_install(
         .name(String::from("creso-cli-claude-install"))
         .spawn(move || {
             let (ok_prefix, err_prefix) = labels;
-            let outcome = run_standalone_install(&tx);
+            let outcome = run_standalone_install(installed.as_deref(), &tx);
             let status = detect_cli_after_task(ProviderId::Claude, custom_override.as_deref());
             match outcome {
                 Ok(()) => {
@@ -132,14 +136,11 @@ fn emit_log(tx: &Sender<CliTaskEvent>, line: impl Into<String>) {
     });
 }
 
-fn run_standalone_install(tx: &Sender<CliTaskEvent>) -> Result<(), String> {
-    let release = resolve_current_release().ok_or_else(|| {
-        format!(
-            "No standalone claude-agent-acp release for {}/{}; install via npm instead.",
-            env::consts::OS,
-            env::consts::ARCH
-        )
-    })?;
+fn run_standalone_install(
+    installed: Option<&str>,
+    tx: &Sender<CliTaskEvent>,
+) -> Result<(), String> {
+    let release = resolve_release(installed)?;
     let home = dirs::home_dir()
         .ok_or_else(|| String::from("Could not determine home directory for installation."))?;
     let install_dir = standalone_install_dir(&home);
@@ -169,15 +170,19 @@ fn run_standalone_install(tx: &Sender<CliTaskEvent>) -> Result<(), String> {
             release.version
         ),
     );
-    download_to_file(url, &archive_path)?;
-    emit_log(tx, format!("Verifying SHA-256 {}…", release.sha256));
-    verify_file_or_delete(&archive_path, |file| {
-        verify_sha256(file, Some(release.sha256.as_str()))
-    })?;
+    download_to_file(url, &archive_path)
+        .and_then(|()| {
+            emit_log(tx, format!("Verifying SHA-256 {}…", release.sha256));
+            verify_file_or_delete(&archive_path, |file| {
+                verify_sha256(file, Some(release.sha256.as_str()))
+            })
+        })
+        .inspect_err(|_| forget_latest_release())?;
 
     emit_log(tx, format!("Extracting {asset}…"));
     let installed_bin = install_from_archive(
         &archive_path,
+        &release.version,
         asset,
         &share_parent,
         bin_dir.as_deref(),
@@ -217,10 +222,11 @@ fn download_to_file(url: &str, dest: &Path) -> Result<(), String> {
 }
 
 /// Extracts `archive_path`, verifies `claude-agent-acp` and its sibling `claude` executable,
-/// atomically installs them under `share_parent/claude-agent-acp`, and symlinks
-/// `bin_dir/claude-agent-acp` (no link without a `bin_dir`).
+/// atomically installs them with a record of `version` under `share_parent/claude-agent-acp`,
+/// and symlinks `bin_dir/claude-agent-acp` (no link without a `bin_dir`).
 pub(super) fn install_from_archive(
     archive_path: &Path,
+    version: &str,
     asset_name: &str,
     share_parent: &Path,
     bin_dir: Option<&Path>,
@@ -241,6 +247,7 @@ pub(super) fn install_from_archive(
     }
     publish::set_executable(&adapter_bin)?;
     publish::set_executable(&bundled_claude)?;
+    installed::record(&adapter_bin, version)?;
 
     publish::publish_staged_install(&publish::StagedInstall {
         name: "claude-agent-acp",

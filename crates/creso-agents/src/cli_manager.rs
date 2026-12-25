@@ -111,7 +111,13 @@ fn probe_detected_cli(
                 .as_deref()
                 .and_then(|line| binary_identity::foreign_version_detail(provider, line));
             foreign.map_or_else(
-                || (version, true, None),
+                || {
+                    (
+                        installed_version(provider, &binary_path, version),
+                        true,
+                        None,
+                    )
+                },
                 |foreign| (None, false, Some(foreign.to_owned())),
             )
         }
@@ -132,6 +138,19 @@ fn probe_detected_cli(
         enrich_update_availability(&mut status);
     }
     status
+}
+
+/// The version of a working CLI: the release CresoEdit installed when it recorded one, otherwise
+/// what the CLI `reported`.
+fn installed_version(
+    provider: ProviderId,
+    binary: &Path,
+    reported: Option<String>,
+) -> Option<String> {
+    (provider == ProviderId::Claude)
+        .then(|| claude_install::installed::recorded_version(binary))
+        .flatten()
+        .or(reported)
 }
 
 fn probe_cli_version(provider: ProviderId, binary: &Path) -> Result<Option<String>, String> {
@@ -257,6 +276,7 @@ pub fn spawn_install_cli(
 ) {
     if provider == ProviderId::Claude {
         claude_install::spawn_standalone_install(
+            None,
             custom_override,
             ("Installed", "Install failed"),
             tx,
@@ -289,7 +309,12 @@ pub fn spawn_update_cli(
     if provider == ProviderId::Claude
         && current_status.and_then(|s| s.install_method) != Some(InstallMethod::Npm)
     {
-        claude_install::spawn_standalone_install(custom_override, ("Updated", "Update failed"), tx);
+        claude_install::spawn_standalone_install(
+            current_status.and_then(|status| status.version.clone()),
+            custom_override,
+            ("Updated", "Update failed"),
+            tx,
+        );
         return;
     }
     if provider == ProviderId::Pi
