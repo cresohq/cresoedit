@@ -1,4 +1,5 @@
-//! What a panel asks the host to do: open a file, or run an input in one of its own editor tabs.
+//! What a panel asks the host to do: open a file or a web page, or run an input in one of its
+//! own editor tabs.
 
 use std::path::{Component, Path, PathBuf};
 
@@ -49,6 +50,7 @@ pub(super) fn run(
                 ws.set_info(format!("{}: {message}", owner.extension));
             }
         }
+        HostAction::OpenUrl { url } => cx.open_url(url),
         _ => {
             tracing::warn!(extension = %owner.extension, "ignored an unsupported panel action");
             ws.set_info(format!(

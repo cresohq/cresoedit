@@ -3,7 +3,7 @@
 //! The repository is found from the project's Git remotes the way `gh` picks it, locally or
 //! over SSH for remote projects. The count comes from one `gh api` call and is refreshed every
 //! ten minutes while the status item is visible. The editor starts this program only while the
-//! item is shown and stops it when the item is hidden.
+//! item is shown and stops it when the item is hidden. A click opens the repository on GitHub.
 
 mod badge;
 mod cache;
@@ -14,7 +14,7 @@ mod stars;
 mod tracker;
 
 use creso_extension_api::session::{self, Context, Incoming, Notifier, Reply, Service};
-use creso_extension_api::ui::{self, Activation, EventBatch, RenderParams, method};
+use creso_extension_api::ui::{self, EventBatch, RenderParams, method};
 use serde_json::Value;
 
 use crate::fetch::Tools;
@@ -23,10 +23,15 @@ use crate::stars::Stars;
 #[derive(Default)]
 struct Extension {
     stars: Stars,
+    /// Whether this CresoEdit opens web pages for extensions.
+    opens_urls: bool,
 }
 
 impl Service for Extension {
-    fn start(&mut self, _purpose: &str, _capabilities: &[String], notifier: Notifier) {
+    fn start(&mut self, _purpose: &str, capabilities: &[String], notifier: Notifier) {
+        self.opens_urls = capabilities
+            .iter()
+            .any(|name| name == ui::OPEN_URL_CAPABILITY);
         self.stars
             .start(Tools::from_path(), cache::default_path(), move || {
                 notifier.refresh(stars::VIEW);
@@ -47,11 +52,7 @@ impl Service for Extension {
                 Ok(params) => Reply::Error(format!("Unknown view {}", params.view)),
                 Err(error) => Reply::Error(error.to_string()),
             },
-            method::ACTIVATE => {
-                let mut activation = Activation::new();
-                activation.message = self.stars.describe();
-                to_reply(&activation)
-            }
+            method::ACTIVATE => to_reply(&self.stars.activate(self.opens_urls)),
             other => Reply::Error(format!("Unknown method {other}")),
         }
     }
@@ -62,5 +63,8 @@ fn to_reply(value: &impl serde::Serialize) -> Reply {
 }
 
 fn main() -> std::io::Result<()> {
-    session::serve(&[ui::CAPABILITY], Extension::default())
+    session::serve(
+        &[ui::CAPABILITY, ui::OPEN_URL_CAPABILITY],
+        Extension::default(),
+    )
 }

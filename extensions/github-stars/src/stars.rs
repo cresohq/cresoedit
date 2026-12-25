@@ -10,7 +10,7 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use creso_extension_api::ui::{Event, ViewModel};
+use creso_extension_api::ui::{Activation, Event, HostAction, ViewModel};
 
 use crate::badge::StarsBadge;
 use crate::cache;
@@ -147,12 +147,20 @@ impl Stars {
             })
     }
 
-    /// The tooltip text, for the message after a click.
-    pub(crate) fn describe(&self) -> Option<String> {
-        match self.render() {
-            ViewModel::Status { tooltip, .. } => tooltip,
-            _ => None,
+    /// The answer to a click: opens the repository's page, or shows the tooltip text in a
+    /// CresoEdit that cannot open pages for extensions (4.4.0 and older).
+    pub(crate) fn activate(&self, opens_urls: bool) -> Activation {
+        let mut activation = Activation::new();
+        if opens_urls {
+            activation.action = self
+                .state()
+                .tracker
+                .repo()
+                .map(|repo| HostAction::OpenUrl { url: repo.url() });
+        } else if let ViewModel::Status { tooltip, .. } = self.render() {
+            activation.message = tooltip;
         }
+        activation
     }
 
     fn next_job(&self) -> Job {

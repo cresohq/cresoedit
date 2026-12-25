@@ -13,6 +13,8 @@ announcement start with these bullets.
 - **Dictation in a wide chat:** the waveform now fills the whole row in the fullscreen chat instead of ending partway on wide windows.
 - **Remote Companion on slow connections:** replies now stream without falling behind on mobile data or a weak upload. CresoEdit sends the phone only what is new in the open chat instead of every running chat in full several times a second, and compresses what it loads. Before, long chats could lag far behind until you closed and reopened them.
 - **Fish files are highlighted to the end:** `.fish` files such as `config.fish` now have their own **Fish** language pack. Before, they used the Shell pack, which lost its way at the first `function … end` block. Install **Fish** from **Extensions → Languages**; the Shell pack no longer colors fish files. Thanks @docfallingapart for reporting (#673).
+- **GitHub Stars:** click the star count in the status bar to open the repository on GitHub. Update the extension to 1.1.0 to use it.
+- For extension authors: status items, trees, and panels can open a web page in the browser with the new `open_url` action.
 
 ## 4.4.0
 

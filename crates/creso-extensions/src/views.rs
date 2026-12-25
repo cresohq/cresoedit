@@ -17,7 +17,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use creso_extension_api::ui::{
-    self, ActivateParams, Activation, Event, RenderParams, Topic, ViewModel, method,
+    self, ActivateParams, Activation, Event, HostAction, RenderParams, Topic, ViewModel, method,
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -350,7 +350,7 @@ impl LiveViews {
         let mut params = ActivateParams::new(view);
         params.item = item.map(str::to_owned);
         let activation: Activation = self.request(method::ACTIVATE, &params)?;
-        if activation.action.is_some() || activation.validate().is_err() {
+        if !is_click_answer(&activation) {
             return Err(ExtensionError::InvalidResponse);
         }
         Ok(activation)
@@ -453,6 +453,13 @@ impl LiveViews {
         state.session = Some(Arc::clone(&session));
         Ok(Some(session))
     }
+}
+
+/// Whether `activation` may answer a click on a status item or tree row: within the limits, and
+/// with no action but opening a web page.
+fn is_click_answer(activation: &Activation) -> bool {
+    matches!(activation.action, None | Some(HostAction::OpenUrl { .. }))
+        && activation.validate().is_ok()
 }
 
 fn project_event(context: &WindowContext) -> Event {

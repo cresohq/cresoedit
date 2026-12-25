@@ -13,8 +13,9 @@ use crate::ExtensionError;
 use crate::addons::AddonManifest;
 
 /// Everything this editor can use when the extension supports it.
-const CAPABILITIES: [&str; 13] = [
+const CAPABILITIES: [&str; 14] = [
     ui::CAPABILITY,
+    ui::OPEN_URL_CAPABILITY,
     editors::CAPABILITY,
     EVENT_CAPABILITY,
     language::CAPABILITY,

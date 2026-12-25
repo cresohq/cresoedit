@@ -37,7 +37,7 @@ Formatting also needs the file's language pack. When it is missing, Format Docum
 | **Creso Tables** | CSV and TSV files in an editable grid with sorting, filters, and search, and Excel workbooks (`.xlsx`, `.xlsm`) with sheets, formatting, and formulas. |
 | **Hex Editor** | Binary files with offsets, hex bytes, and text side by side; overwrite or insert bytes, search, and jump to an offset. Huge files open at once. Files that are mostly null bytes, such as zero-filled or sparse images, count as binary and open here instead of as text. |
 | **Image Editor** | Crop, rotate, flip, annotate, resize, and compress images. |
-| **GitHub Stars** | The star count of the project's GitHub repository in the status bar (through `gh`). |
+| **GitHub Stars** | The star count of the project's GitHub repository in the status bar (through `gh`). Click it to open the repository in your browser. |
 | **Joplin** | Connects to the Web Clipper service of Joplin Desktop. A note that is open in several windows follows the window that saves it. A window with unsaved edits keeps them, and saving them reports a conflict instead of overwriting the other version. |
 
 On Windows, native extensions need a Windows package (`windows-x86_64`); the catalog marks extensions without one as **Not available on this platform**. The extensions from CresoEdit itself have one. A community extension may be published without one. The Windows package (`cresoedit-X.Y.Z-windows-x86_64.zip`) ships Color Picker in its `addons` folder; a development build does not. The PDF Viewer keeps its copy of PDFium as `creso-pdfium-<hash>.dll` in your temporary folder and reuses it on later starts.
