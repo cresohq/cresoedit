@@ -8,14 +8,30 @@ announcement start with these bullets.
 
 ## Unreleased
 
+## 4.5.0
+
+### Highlights
+
+- **Keep your computer awake while agents work:** on external power, CresoEdit prevents automatic sleep while agents, routines, Creso Pilot, or the Remote Companion are active.
+- **Mark chats to come back to:** highlight important chats from the tab menu on the desktop or by swiping right in the Remote Companion.
+- **One-click missing language packs:** opening a file without syntax highlighting now offers to install its language pack right away, including a new **Fish** pack.
+- **Faster Remote Companion on slow connections:** long chats stream only what changed instead of resending every running chat in full.
+- **Clickable GitHub Stars & `open_url` for extensions:** click the star count in the status bar to open the repository on GitHub.
+- Thanks to @docfallingapart for reporting!
+
+### Features
+
 - **Keep computer awake:** on external power, the computer no longer goes to sleep on its own while agents, routines, or Creso Pilot work, or while the Remote Companion is on. The display still turns off. On Linux this depends on the desktop. Change it under **Settings → Application → Power**.
 - **Mark chats to come back to:** right-click a chat tab and choose **Mark Chat** to highlight it in the agent dock and the AI workspace. In the Remote Companion, swipe a chat from left to right. The mark shows on both and stays until you remove it.
-- **Dictation in a wide chat:** the waveform now fills the whole row in the fullscreen chat instead of ending partway on wide windows.
-- **Remote Companion on slow connections:** replies now stream without falling behind on mobile data or a weak upload. CresoEdit sends the phone only what is new in the open chat instead of every running chat in full several times a second, and compresses what it loads. Before, long chats could lag far behind until you closed and reopened them.
 - **Missing language packs are offered when you need them:** opening a file without syntax highlighting now shows a small toast that installs its language pack with one click. Choose **Don't ask again** for a language, or turn it off under **Settings → Editor → Suggest missing language packs** (`suggest_language_packs`).
 - **Fish files are highlighted to the end:** `.fish` files such as `config.fish` now have their own **Fish** language pack. Before, they used the Shell pack, which lost its way at the first `function … end` block. Install **Fish** from **Extensions → Languages**; the Shell pack no longer colors fish files. Thanks @docfallingapart for reporting (#673).
 - **GitHub Stars:** click the star count in the status bar to open the repository on GitHub. Update the extension to 1.1.0 to use it.
 - For extension authors: status items, trees, and panels can open a web page in the browser with the new `open_url` action.
+
+### Fixes
+
+- **Remote Companion on slow connections:** replies now stream without falling behind on mobile data or a weak upload. CresoEdit sends the phone only what is new in the open chat instead of every running chat in full several times a second, and compresses what it loads. Before, long chats could lag far behind until you closed and reopened them.
+- **Dictation in a wide chat:** the waveform now fills the whole row in the fullscreen chat instead of ending partway on wide windows.
 - **Claude Code updates that changed nothing:** when GitHub could not be asked for the newest version, **Update** downloaded the version you already had and reported success. It now keeps your version and says why, for example that GitHub's hourly request limit is used up and when to try again. CresoEdit also asks GitHub less often.
 
 ## 4.4.0

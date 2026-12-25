@@ -7,13 +7,14 @@ A native extension is a ZIP containing `extension.toml` and an executable named 
 ## Which SDK version
 
 <!-- sdk-dependency:start -->
-The SDK is the [`creso-extension-api`](https://crates.io/crates/creso-extension-api) crate on crates.io, with its API on [docs.rs](https://docs.rs/creso-extension-api). Add it with `cargo add creso-extension-api`, or as the template does: `creso-extension-api = "1.0.0"`. You need no checkout of the app. The SDK has its own version, independent of the app; [Compatibility](#compatibility) says how it relates to the protocol versions. Features marked **After v4.4.0** are documented here but are in no SDK version on crates.io yet: to use one, depend on a commit of `main` with `creso-extension-api = { git = "https://github.com/cresohq/cresoedit", rev = "<sha>" }`, and move back to a crates.io version once one contains it. Git dependencies on a CresoEdit release tag keep working.
+The SDK is the [`creso-extension-api`](https://crates.io/crates/creso-extension-api) crate on crates.io, with its API on [docs.rs](https://docs.rs/creso-extension-api). Add it with `cargo add creso-extension-api`, or as the template does: `creso-extension-api = "1.0.0"`. You need no checkout of the app. The SDK has its own version, independent of the app; [Compatibility](#compatibility) says how it relates to the protocol versions. Features marked **After v4.5.0** are documented here but are in no SDK version on crates.io yet: to use one, depend on a commit of `main` with `creso-extension-api = { git = "https://github.com/cresohq/cresoedit", rev = "<sha>" }`, and move back to a crates.io version once one contains it. Git dependencies on a CresoEdit release tag keep working.
 
 The packager (`package-addon.py`) comes from a CresoEdit release tag. Take it from the release that published your SDK version or a newer one:
 
 | SDK version | CresoEdit release |
 | --- | --- |
 | 1.0.0 | v4.0.0 |
+| 1.1.0 | v4.5.0 |
 <!-- sdk-dependency:end -->
 
 The SDK (the `creso-extension-api` crate), its examples and the [template](../crates/creso-extension-api/template) are licensed under `MIT OR Apache-2.0`, unlike CresoEdit itself (GPL-3.0-or-later), so your extension can use any license. The crate [README](../crates/creso-extension-api/README.md) has a minimal extension and the supported Rust version.
@@ -149,7 +150,7 @@ Build and package it from the new project directory. The packager is one Python 
 
 ```sh
 cargo build --release
-curl -fsSLO https://raw.githubusercontent.com/cresohq/cresoedit/v4.4.0/scripts/package-addon.py
+curl -fsSLO https://raw.githubusercontent.com/cresohq/cresoedit/v4.5.0/scripts/package-addon.py
 python3 package-addon.py extension.toml packages --native target/release/my-extension
 ```
 
@@ -422,7 +423,7 @@ After an event, answer with `refresh: true` when the model or the rows changed. 
 |---|---|---|
 | `open_file` | `path` | Opens the file in an editor tab. |
 | `editor_input` | `path`, `input` | Runs `input` in the open [custom editor](#custom-editors) tab of the same extension that shows the file `path`, as if the user had pressed it. Only `Input::Command { id }` (a toolbar command) and `Input::Submit { id, text, backwards }` (a toolbar prompt) are accepted, with ids and texts of up to 1024 bytes. |
-| `open_url` | `url` | **After v4.4.0.** Opens a web page in the user's browser. `url` is a complete `https://` address of up to 2048 bytes in printable ASCII; anything else is a protocol error. |
+| `open_url` | `url` | Opens a web page in the user's browser. `url` is a complete `https://` address of up to 2048 bytes in printable ASCII; anything else is a protocol error. |
 
 `path` is absolute or relative to the project folder, up to 1024 bytes, and must stay inside the project: paths with `..` and files outside the folder are refused with a message in the status bar, and nothing is opened. Without an open project nothing happens; a panel learns the folder from the `project` event. For `editor_input` CresoEdit looks for a tab of the extension that sent the answer with exactly that path: a tab of another extension is never touched, and without a matching, loaded tab the user only sees a short message. The answer to `ui.activate` (status items and trees) may only carry `open_url`; any other action there is a protocol error. The panel and the tab share your `Service`, but only the host changes what the tab shows, so use `editor_input` to drive it.
 
