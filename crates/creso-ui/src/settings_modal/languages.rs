@@ -23,6 +23,24 @@ impl CresoWorkspace {
         section.row("Manage language extensions", &[], |label| {
             self.render_language_extensions_row(label, cx)
         });
+        section.row(
+            "Suggest missing language packs",
+            &["install", "prompt", "toast", "don't ask again"],
+            |label| {
+                self.render_setting_row(
+                    label,
+                    "Offer to install the language pack when you open a file that needs it; turning this on also asks again about languages you dismissed",
+                    Self::render_switch(
+                        "settings-suggest-language-packs",
+                        label,
+                        self.config.suggest_language_packs,
+                        cx,
+                        |ws, _, cx| crate::workspace::language_prompt::toggle_suggestions(ws, cx),
+                    ),
+                    cx,
+                )
+            },
+        );
         section.finish(cx.theme().muted_foreground)
     }
 

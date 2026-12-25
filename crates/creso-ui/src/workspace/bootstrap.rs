@@ -154,6 +154,7 @@ impl CresoWorkspace {
                 agent_option_picker_input,
                 _agent_option_picker_sub: agent_option_picker_sub,
                 cli_update_toast_dismissed: false,
+                language_prompts: super::language_prompt::LanguagePrompts::default(),
                 pending_close: None,
                 active: Self::initial_onboarding_modal(onboarding_completed, window, cx),
                 explorer_prompt: None,

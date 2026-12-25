@@ -257,6 +257,8 @@ pub(crate) struct ModalWorkspaceState {
     pub(super) _agent_option_picker_sub: Subscription,
     /// The CLI update toast was closed with **Update** in this window for this run.
     pub(crate) cli_update_toast_dismissed: bool,
+    /// Missing language packs this window no longer offers.
+    pub(crate) language_prompts: super::language_prompt::LanguagePrompts,
     pub(crate) pending_close: Option<DocumentId>,
     pub(crate) active: Option<ActiveModal>,
     pub(crate) explorer_prompt: Option<ExplorerPrompt>,

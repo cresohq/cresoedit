@@ -91,6 +91,7 @@ pub const SECTIONS: &[SettingsSection] = &[
         keys: &[
             "format_on_save",
             "formatters",
+            "suggest_language_packs",
             "extension_language_tools",
             "extension_decorations",
         ],
@@ -171,6 +172,7 @@ pub const INTERNAL_KEYS: &[&str] = &[
     "last_light_theme",
     "extension_decorations_hidden",
     "formatter_prompts_dismissed",
+    "language_prompts_dismissed",
     "remote_helper_declined",
     "chat_tips",
     "sidebar_width",

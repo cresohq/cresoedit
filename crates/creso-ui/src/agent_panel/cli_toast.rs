@@ -2,11 +2,12 @@ use creso_agents::ProviderId;
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::{
     Context, Div, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    StatefulInteractiveElement, Styled, div, px, relative, rems,
+    StatefulInteractiveElement, Styled, div, px, rems,
 };
 
 use crate::agent_registry::SharedCliState;
 use crate::workspace::CresoWorkspace;
+use crate::workspace::toast_card::TOAST_WIDTH_REMS;
 
 mod later;
 
@@ -96,8 +97,7 @@ impl CresoWorkspace {
             div()
                 .id("cli-update-toast")
                 .occlude()
-                .w(rems(20.0))
-                .max_w(relative(0.92))
+                .w(rems(TOAST_WIDTH_REMS))
                 .flex()
                 .flex_col()
                 .gap_2()

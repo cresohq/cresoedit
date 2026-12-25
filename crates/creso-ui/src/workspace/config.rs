@@ -47,6 +47,10 @@ impl CresoWorkspace {
         let changed = self.config.extension_editor_recovery != next.extension_editor_recovery;
         let autosave_changed = self.config.autosave != next.autosave
             || self.config.autosave_timing != next.autosave_timing;
+        self.modal.language_prompts.setting_changed(
+            self.config.suggest_language_packs,
+            next.suggest_language_packs,
+        );
         self.config = next;
         if autosave_changed {
             self.reschedule_autosaves(window, cx);

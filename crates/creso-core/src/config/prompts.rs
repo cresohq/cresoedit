@@ -1,5 +1,5 @@
-//! Questions the user answered with "don't ask again": missing formatters on save and the
-//! watcher helper on SSH hosts.
+//! Questions the user answered with "don't ask again": missing formatters on save, missing
+//! language packs, and the watcher helper on SSH hosts.
 
 use super::AppConfig;
 
@@ -33,6 +33,18 @@ impl AppConfig {
         changed
     }
 
+    /// Whether the language pack `id` is no longer offered ("Don't ask again").
+    pub fn language_prompt_dismissed(&self, id: &str) -> bool {
+        self.language_prompts_dismissed
+            .iter()
+            .any(|dismissed| dismissed == id)
+    }
+
+    /// Stops offering the language pack `id`. Returns whether the list changed.
+    pub fn dismiss_language_prompt(&mut self, id: &str) -> bool {
+        remember(&mut self.language_prompts_dismissed, id)
+    }
+
     /// Whether the user declined installing the watcher helper on SSH `host`.
     pub fn remote_helper_declined(&self, host: &str) -> bool {
         self.remote_helper_declined
@@ -59,6 +71,21 @@ impl AppConfig {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dismissed_language_packs_survive_a_restart() -> Result<(), Box<dyn std::error::Error>> {
+        let old: AppConfig = toml::from_str("")?;
+        assert!(old.suggest_language_packs);
+        assert!(!old.language_prompt_dismissed("fish"));
+
+        let mut config = old;
+        assert!(config.dismiss_language_prompt("fish"));
+        assert!(!config.dismiss_language_prompt("fish"));
+        let loaded: AppConfig = toml::from_str(&toml::to_string(&config)?)?;
+        assert!(loaded.language_prompt_dismissed("fish"));
+        assert!(!loaded.language_prompt_dismissed("rust"));
+        Ok(())
+    }
 
     #[test]
     fn declined_helpers_are_remembered_per_host() {

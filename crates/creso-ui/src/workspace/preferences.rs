@@ -113,6 +113,9 @@ impl CresoWorkspace {
         let installed = cx.global::<LanguageAddons>().installed();
         if self.installed_languages != installed {
             let previous = std::mem::replace(&mut self.installed_languages, installed);
+            self.modal
+                .language_prompts
+                .hide_removed(&previous, &self.installed_languages);
             for doc in self.tabs.documents() {
                 let language = doc.language();
                 if let Some(spec) = AddonSpec::for_language(language)

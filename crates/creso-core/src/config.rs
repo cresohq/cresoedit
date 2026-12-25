@@ -215,6 +215,10 @@ pub struct AppConfig {
     /// Formatter tools whose "not installed" prompt was turned off for Format on save
     /// ("Don't show again"). Saves skip formatting silently for them.
     pub formatter_prompts_dismissed: Vec<String>,
+    /// Whether opening a file offers its language pack when that is not installed.
+    pub suggest_language_packs: bool,
+    /// Language pack IDs the user answered with "Don't ask again".
+    pub language_prompts_dismissed: Vec<String>,
     /// Per language key: the formatter the user picked, `builtin` or `<extension>/<tool>`
     /// (see [`crate::formatter::choice`]). Languages without an entry use the default.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -427,6 +431,8 @@ impl Default for AppConfig {
             autosave_timing: AutosaveTiming::default(),
             format_on_save: false,
             formatter_prompts_dismissed: Vec::new(),
+            suggest_language_packs: true,
+            language_prompts_dismissed: Vec::new(),
             formatters: BTreeMap::new(),
             remote_helper_declined: Vec::new(),
             sidebar_position: SidebarPosition::Right,

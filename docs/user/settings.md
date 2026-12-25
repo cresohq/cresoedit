@@ -38,6 +38,8 @@ This page lists every setting with its key in `config.toml` and its default. Def
 | `soft_wrap_extensions` | `["md", "txt"]` | **Always wrap file extensions**: files with these extensions wrap even with `soft_wrap` off. |
 | `format_on_save` | `false` | **Format on save**: explicit saves (`⌘S`, Save & Close) run the formatter first. Autosave never formats. |
 | `formatter_prompts_dismissed` | `[]` | **Missing formatter prompts**: formatters whose "not installed" prompt you turned off with "Don't show again"; saves skip them silently. |
+| `suggest_language_packs` | `true` | **Suggest missing language packs**: opening a file whose language pack is not installed shows a corner toast that offers to install it. Turning on the switch in Settings also clears `language_prompts_dismissed`. |
+| `language_prompts_dismissed` | `[]` | Language packs you answered with **Don't ask again** in that toast. |
 | `formatters` | none | **Formatters**: the formatter picked per language, `"builtin"` or `"<extension>/<tool>"`, for example `formatters = { rust = "builtin" }`. Languages without an entry use the default. |
 | `local_formatters` | none | Per project folder: whether the project's own formatter (for example `node_modules/.bin/prettier`) may run. Asked the first time. |
 | `show_whitespace` | `false` | **Show whitespace**: faint markers for spaces and tabs. |

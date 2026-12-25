@@ -3,11 +3,12 @@
 use gpui_kit::component::{ActiveTheme, Sizable, spinner::Spinner};
 use gpui_kit::{
     App, Div, FontWeight, Hsla, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    StatefulInteractiveElement, Styled, div, px, relative, rems,
+    StatefulInteractiveElement, Styled, div, px, rems,
 };
 
 use super::linux::Offer;
 use super::{UpdatePhase, UpdateState, run_action};
+use crate::workspace::toast_card::TOAST_WIDTH_REMS;
 
 /// Something the user can do from the toast or the settings row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -204,8 +205,7 @@ pub(crate) fn render_toast_card(cx: &App) -> Option<impl IntoElement> {
     let mut card = div()
         .id("update-toast")
         .occlude()
-        .w(rems(20.0))
-        .max_w(relative(0.92))
+        .w(rems(TOAST_WIDTH_REMS))
         .flex()
         .flex_col()
         .gap_2()

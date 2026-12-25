@@ -87,6 +87,7 @@ preferences! {
     bracket_pair_colors => "Bracket pair colors",
     surround_selection => "Surround selection with quotes and brackets",
     snippets => "Snippets in completion",
+    suggest_language_packs => "Suggest missing language packs",
     extension_language_tools => "Extension language tools",
     extension_decorations => "Extension decorations",
     preview_tabs => "Preview tabs",
