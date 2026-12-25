@@ -17,7 +17,6 @@ use async_channel::Sender;
 use super::detect_cli_after_task;
 use crate::{CliTaskEvent, ProviderId};
 
-pub(super) mod installed;
 pub(super) mod publish;
 pub(super) mod release;
 
@@ -182,7 +181,6 @@ fn run_standalone_install(
     emit_log(tx, format!("Extracting {asset}…"));
     let installed_bin = install_from_archive(
         &archive_path,
-        &release.version,
         asset,
         &share_parent,
         bin_dir.as_deref(),
@@ -222,11 +220,10 @@ fn download_to_file(url: &str, dest: &Path) -> Result<(), String> {
 }
 
 /// Extracts `archive_path`, verifies `claude-agent-acp` and its sibling `claude` executable,
-/// atomically installs them with a record of `version` under `share_parent/claude-agent-acp`,
-/// and symlinks `bin_dir/claude-agent-acp` (no link without a `bin_dir`).
+/// atomically installs them under `share_parent/claude-agent-acp`, and symlinks
+/// `bin_dir/claude-agent-acp` (no link without a `bin_dir`).
 pub(super) fn install_from_archive(
     archive_path: &Path,
-    version: &str,
     asset_name: &str,
     share_parent: &Path,
     bin_dir: Option<&Path>,
@@ -247,7 +244,6 @@ pub(super) fn install_from_archive(
     }
     publish::set_executable(&adapter_bin)?;
     publish::set_executable(&bundled_claude)?;
-    installed::record(&adapter_bin, version)?;
 
     publish::publish_staged_install(&publish::StagedInstall {
         name: "claude-agent-acp",

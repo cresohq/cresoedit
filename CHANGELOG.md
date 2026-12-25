@@ -16,7 +16,6 @@ announcement start with these bullets.
 - **GitHub Stars:** click the star count in the status bar to open the repository on GitHub. Update the extension to 1.1.0 to use it.
 - For extension authors: status items, trees, and panels can open a web page in the browser with the new `open_url` action.
 - **Claude Code updates that changed nothing:** when GitHub could not be asked for the newest version, **Update** downloaded the version you already had and reported success. It now keeps your version and says why, for example that GitHub's hourly request limit is used up and when to try again. CresoEdit also asks GitHub less often.
-- Claude Code 0.120.0 no longer shows up as 0.119.2 and is no longer offered again after you installed it. That release reports the wrong version, so CresoEdit now remembers which one it installed.
 
 ## 4.4.0
 

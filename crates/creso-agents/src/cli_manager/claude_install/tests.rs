@@ -160,7 +160,6 @@ fn extracts_and_replaces_standalone_claude_acp_install() -> Result<(), Box<dyn E
     let staging1 = tempfile::tempdir_in(&share_parent)?;
     let installed = install_from_archive(
         &archive_v1,
-        "1.0.0",
         "claude-agent-acp-linux-x64.tar.gz",
         &share_parent,
         Some(&bin_dir),
@@ -176,7 +175,6 @@ fn extracts_and_replaces_standalone_claude_acp_install() -> Result<(), Box<dyn E
     let staging2 = tempfile::tempdir_in(&share_parent)?;
     let updated = install_from_archive(
         &archive_v2,
-        "2.0.0",
         "claude-agent-acp-linux-x64.tar.gz",
         &share_parent,
         Some(&bin_dir),
@@ -184,10 +182,6 @@ fn extracts_and_replaces_standalone_claude_acp_install() -> Result<(), Box<dyn E
     )?;
     drop(staging2);
     assert_eq!(updated, installed);
-    assert_eq!(
-        super::installed::recorded_version(&updated).as_deref(),
-        Some("2.0.0")
-    );
     assert_eq!(
         fs::canonicalize(&updated)?,
         fs::canonicalize(share_parent.join("claude-agent-acp/claude-agent-acp"))?
@@ -213,7 +207,6 @@ fn update_rolls_back_previous_claude_install_when_link_path_is_a_directory()
     let staging1 = tempfile::tempdir_in(&share_parent)?;
     let installed = install_from_archive(
         &archive_v1,
-        "1.0.0",
         "claude-agent-acp-linux-x64.tar.gz",
         &share_parent,
         Some(&bin_dir),
@@ -230,7 +223,6 @@ fn update_rolls_back_previous_claude_install_when_link_path_is_a_directory()
     let staging2 = tempfile::tempdir_in(&share_parent)?;
     let outcome = install_from_archive(
         &archive_v2,
-        "2.0.0",
         "claude-agent-acp-linux-x64.tar.gz",
         &share_parent,
         Some(&bin_dir),
@@ -266,7 +258,6 @@ fn update_preserves_previous_claude_install_when_link_staging_fails() -> Result<
     let staging1 = tempfile::tempdir_in(&share_parent)?;
     let installed = install_from_archive(
         &archive_v1,
-        "1.0.0",
         "claude-agent-acp-linux-x64.tar.gz",
         &share_parent,
         Some(&bin_dir),
@@ -282,7 +273,6 @@ fn update_preserves_previous_claude_install_when_link_staging_fails() -> Result<
     let staging2 = tempfile::tempdir_in(&share_parent)?;
     let outcome = install_from_archive(
         &archive_v2,
-        "2.0.0",
         "claude-agent-acp-linux-x64.tar.gz",
         &share_parent,
         Some(&blocked_bin),
