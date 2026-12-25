@@ -50,7 +50,7 @@ pub use protocol::{
     QueuedPromptEditError, QueuedPromptEditReply, RemoteCommand, RemoteRunState,
     RemoteServerStatus, RespondPermissionRequest, RespondPlanRequest, SchedulePromptError,
     SchedulePromptReply, SchedulePromptRequest, ScheduledPromptDto, SendPromptError,
-    SendPromptReply, SendPromptRequest, ServerEvent, SetConfigOptionRequest,
+    SendPromptReply, SendPromptRequest, ServerEvent, SetChatMarkedRequest, SetConfigOptionRequest,
     StopBackgroundTaskRequest, SwitchChatAccountRequest, SwitchChatProviderRequest,
     ThemeListResponse, ThinkingOptionDto, WorkspaceChatsResponse, WorkspaceOverviewDto,
     WorkspaceSnapshot, is_hex_color, workspace_id_for_path,

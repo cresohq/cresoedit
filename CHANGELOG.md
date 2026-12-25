@@ -8,6 +8,8 @@ announcement start with these bullets.
 
 ## Unreleased
 
+- **Mark chats to come back to:** right-click a chat tab and choose **Mark Chat** to highlight it in the agent dock and the AI workspace. In the Remote Companion, swipe a chat from left to right. The mark shows on both and stays until you remove it.
+
 ## 4.4.0
 
 ### Note from the maintainer

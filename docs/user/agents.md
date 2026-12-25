@@ -168,5 +168,6 @@ Agents can answer questions about CresoEdit and, if you allow it, set it up for 
 - **Resolve with Agent** proposes how to resolve a single merge conflict in the editor (see the `git-and-github` topic).
 - **Pull request reviews** and **Fix and merge with agent** (see the `git-and-github` topic).
 - **Creso Pilot** turns GitHub issues into pull requests (see the `creso-pilot` topic); **Routines** run prompts on a schedule (see the `routines-and-tasks` topic).
+- **Mark a chat** to come back to it: right-click its tab and choose **Mark Chat**. It is highlighted in the dock, the AI workspace, and the Remote Companion until you choose **Remove Mark**, also after a restart or after archiving and restoring it.
 - **Archive** finished chats; archived chats can be searched and restored.
 - **Message times** next to each message's author: only the time for today, otherwise **Yesterday** or the date. Turn them off under **Settings → Agents → Chat → Message times** (`agent_message_times`). Messages saved before this feature have no time.

@@ -19,6 +19,7 @@ pub mod desktop;
 mod ephemeral;
 pub mod events;
 pub mod image_paste;
+mod mark;
 pub mod open_order;
 mod parking;
 pub mod persistence;

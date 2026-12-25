@@ -299,12 +299,14 @@ impl AgentPanelView {
             session.activity_label(),
             self.state.config.tooltip_title_chars,
         );
-        let (bg, border) = super::fullscreen_rail::row_colors(is_active, selected, theme);
+        let (bg, border) =
+            super::fullscreen_rail::row_colors(is_active, selected, session.marked, theme);
         // Same outer width in both states, so switching chats never re-wraps the strip.
         let tab_box = TabBox::new(is_active, f32::from(rem));
 
         div()
             .id((tab_id, local_id))
+            .relative()
             .flex()
             .items_center()
             .gap_1p5()
@@ -333,6 +335,7 @@ impl AgentPanelView {
                 }),
             )
             .tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx))
+            .when(session.marked, |tab| tab.child(super::fullscreen_rail::mark_line(theme.warning)))
             .child(provider_icon(session.provider))
             .child(
                 div()

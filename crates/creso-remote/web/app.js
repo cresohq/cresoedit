@@ -36,7 +36,7 @@ import { buildThemePicker } from "/theme_picker.js";
 import { messageAuthor } from "/message_author.js";
 import { MESSAGE_TIMES_KEY, formatMessageTime, messageTimesEnabled } from "/message_time.js";
 import { attachPlanToolbar } from "/schedule.js";
-import { archiveNeedsConfirm, deferWhileSwiping, swipeToArchive } from "/swipe_archive.js";
+import { archiveNeedsConfirm, deferWhileSwiping, swipeableChat } from "/swipe_archive.js";
 import {
   isLikelyRepeat,
   isRefillOfSent,
@@ -957,7 +957,7 @@ function renderChatList(container, chats, isArchive) {
       state.openChat.chatId === chat.chat_id;
     const card = el(
       "button",
-      `chat-card${needsApproval ? " needs-approval" : ""}${isSelected ? " selected" : ""}`,
+      `chat-card${needsApproval ? " needs-approval" : ""}${isSelected ? " selected" : ""}${chat.marked && !isArchive ? " marked" : ""}`,
     );
 
     const waitingUsageLimit = !isArchive && chat.usage_limit_continue_at_secs != null;
@@ -996,14 +996,58 @@ function renderChatList(container, chats, isArchive) {
     }
     const confirmFirst = archiveNeedsConfirm(chat);
     container.append(
-      swipeToArchive(card, {
+      swipeableChat(card, {
         key: `${chat.workspace_id}\n${chat.chat_id}`,
         icon: svgIcon("archive"),
         confirmFirst,
         onArchive: () => (confirmFirst ? confirmArchiveFromList(chat) : archiveFromList(chat)),
+        // Hosts that cannot mark chats do not send the field.
+        mark:
+          typeof chat.marked === "boolean"
+            ? {
+                icon: svgIcon("bookmark"),
+                label: chat.marked ? "Remove mark" : "Mark",
+                onMark: () => setChatMarked(chat.workspace_id, chat.chat_id, !chat.marked),
+              }
+            : null,
       }),
     );
   }
+}
+
+/** Shows a chat's mark in the list and the open chat. */
+function showChatMarked(workspaceId, chatId, marked) {
+  const data = state.chatsByWs.get(workspaceId);
+  if (data) {
+    const active = data.active.map((c) => (c.chat_id === chatId ? { ...c, marked } : c));
+    state.chatsByWs.set(workspaceId, { ...data, active });
+  }
+  const open = state.openChat;
+  if (open?.detail && open.workspaceId === workspaceId && open.chatId === chatId) {
+    open.detail = { ...open.detail, summary: { ...open.detail.summary, marked } };
+    updateMarkButton(open.detail.summary);
+  }
+  if (isDesktopLayout() || !open) renderHomePreservingScroll();
+}
+
+/** Marks a chat to come back to it, or removes the mark: shown at once, undone when it fails. */
+async function setChatMarked(workspaceId, chatId, marked) {
+  showChatMarked(workspaceId, chatId, marked);
+  try {
+    await api.setChatMarked(workspaceId, chatId, marked);
+  } catch (err) {
+    showChatMarked(workspaceId, chatId, !marked);
+    showToast(err.message || "Could not change the mark", "error");
+  }
+}
+
+/** `button` is passed while the chat is built, because it is not in the document yet. */
+function updateMarkButton(summary, button = document.getElementById("chat-mark-btn")) {
+  if (!button) return;
+  const label = summary.marked ? "Remove Mark" : "Mark Chat";
+  button.classList.toggle("marked", summary.marked);
+  button.title = label;
+  button.setAttribute("aria-label", label);
 }
 
 function confirmArchiveFromList(chat) {
@@ -1248,6 +1292,18 @@ function renderChatInto(container, showBackButton) {
     );
     actions.append(optBtn);
 
+    if (typeof summary.marked === "boolean") {
+      const markBtn = el("button", "icon-btn");
+      markBtn.id = "chat-mark-btn";
+      markBtn.append(svgIcon("bookmark"));
+      updateMarkButton(summary, markBtn);
+      markBtn.addEventListener("click", () => {
+        const current = state.openChat?.detail?.summary;
+        if (current) setChatMarked(workspaceId, chatId, !current.marked);
+      });
+      actions.append(markBtn);
+    }
+
     const archBtn = el("button", "icon-btn");
     archBtn.append(svgIcon("archive"));
     archBtn.title = "Archive Chat";
@@ -1408,6 +1464,7 @@ function renderChatTimelineOnly() {
   }
   const prevScroll = timeline.scrollTop;
   fillChatTimeline(timeline, detail);
+  updateMarkButton(detail.summary);
 
   const approvalSlot = document.getElementById("chat-approval-slot");
   if (approvalSlot) fillApprovalSlot(approvalSlot, workspaceId, chatId, detail);
@@ -3128,6 +3185,8 @@ function svgIcon(name, className = "ui-icon") {
     add("rect", { x: "2", y: "4", width: "20", height: "5", rx: "1" });
     add("path", { d: "M4 9v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9" });
     add("path", { d: "M10 13h4" });
+  } else if (name === "bookmark") {
+    add("path", { d: "M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" });
   } else if (name === "git") {
     add("line", { x1: "6", y1: "3", x2: "6", y2: "15" });
     add("circle", { cx: "18", cy: "6", r: "3" });

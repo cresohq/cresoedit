@@ -10,7 +10,7 @@ use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::native_menu::NativeMenu;
 use gpui_kit::{App, AppContext, ClickEvent, Context, Focusable as _, Pixels, Point, Window};
 
-use crate::actions::{ArchiveAgentChat, RenameAgentChat};
+use crate::actions::{ArchiveAgentChat, RenameAgentChat, ToggleAgentChatMark};
 use crate::agent_registry::archive_restore::RESTORE_CANCELLED;
 use crate::agent_registry::{AgentRegistry, ChatStart, EphemeralRequest, normalize_workspace_path};
 use crate::git_panel::AiCommitGenState;
@@ -234,7 +234,7 @@ impl CresoWorkspace {
         cx.notify();
     }
 
-    /// Opens the native context menu for an agent chat tab (Rename / Archive).
+    /// Opens the native context menu for an agent chat tab (Rename / Mark / Archive).
     pub(crate) fn open_agent_session_context_menu(
         &self,
         local_id: LocalSessionId,
@@ -242,14 +242,19 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if self.agent_session(local_id, cx).is_none() {
+        let Some(marked) = self
+            .agent_session(local_id, cx)
+            .map(|session| session.marked)
+        else {
             return;
-        }
+        };
+        let mark_label = if marked { "Remove Mark" } else { "Mark Chat" };
         self.update_agent_state(cx, |agents| agents.context_menu_session = Some(local_id));
         self.select_agent_session(local_id, window, cx);
         self.focus_handle(cx).focus(window, cx);
         NativeMenu::new()
             .menu("Rename Chat", Box::new(RenameAgentChat))
+            .menu(mark_label, Box::new(ToggleAgentChatMark))
             .separator()
             .menu("Archive Chat", Box::new(ArchiveAgentChat))
             .show(position, window, cx);
@@ -326,6 +331,23 @@ impl CresoWorkspace {
         self.dismiss_modal(window, cx);
         self.focus_agent_prompt_if_visible(window, cx);
         cx.notify();
+    }
+
+    /// Marks the chat targeted by the context menu (or the active chat), or removes its mark.
+    pub(crate) fn toggle_context_menu_agent_chat_mark(&self, cx: &mut Context<'_, Self>) {
+        let local_id = self
+            .update_agent_state(cx, |agents| agents.context_menu_session.take())
+            .or_else(|| self.active_agent_session_id(cx));
+        let Some(local_id) = local_id else {
+            return;
+        };
+        let Some(marked) = self
+            .agent_session(local_id, cx)
+            .map(|session| session.marked)
+        else {
+            return;
+        };
+        AgentRegistry::set_chat_marked(&self.bound_agent_cwd(cx), local_id, !marked, cx);
     }
 
     /// Archives the chat targeted by the context menu (or the active chat).

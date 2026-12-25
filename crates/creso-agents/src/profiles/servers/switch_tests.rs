@@ -189,6 +189,7 @@ fn ollama_chat(provider: ProviderId, messages: Vec<Arc<ChatMessage>>) -> StoredC
         model_id: Some(String::from("ollama/qwen3:0.6b")),
         title: String::from("Chat"),
         title_locked: false,
+        marked: false,
         cwd: Path::new(CWD).to_path_buf(),
         messages,
         usage: UsageSnapshot::default(),

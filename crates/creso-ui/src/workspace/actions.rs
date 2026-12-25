@@ -11,9 +11,9 @@ use super::CresoWorkspace;
 use crate::actions::{
     ArchiveAgentChat, AttachSelectionToAgent, DuplicateLineDown, DuplicateLineUp, EditWithAgent,
     MinimizeWindow, OpenCresoPilot, OpenFile, OpenFolder, RefreshExplorer, RenameAgentChat,
-    ReopenClosedTab, ReportBug, RunSetupWizard, ShowLocalHistory, ToggleAgentDock,
-    ToggleAgentFullscreen, ToggleFullscreen, ToggleLineComment, ToggleMinimap, ZoomWindow,
-    shortcut_text,
+    ReopenClosedTab, ReportBug, RunSetupWizard, ShowLocalHistory, ToggleAgentChatMark,
+    ToggleAgentDock, ToggleAgentFullscreen, ToggleFullscreen, ToggleLineComment, ToggleMinimap,
+    ZoomWindow, shortcut_text,
 };
 
 impl CresoWorkspace {
@@ -77,6 +77,9 @@ impl CresoWorkspace {
             }))
             .on_action(cx.listener(|this, _: &ArchiveAgentChat, _, cx| {
                 this.archive_context_menu_agent_chat(cx);
+            }))
+            .on_action(cx.listener(|this, _: &ToggleAgentChatMark, _, cx| {
+                this.toggle_context_menu_agent_chat_mark(cx);
             }))
             .on_action(cx.listener(|this, _: &AttachSelectionToAgent, window, cx| {
                 this.attach_active_editor_context_to_agent(window, cx);

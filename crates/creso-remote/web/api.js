@@ -195,6 +195,12 @@ export const api = {
       { method: "POST" },
     );
   },
+  setChatMarked(workspaceId, chatId, marked) {
+    return requestJson(
+      `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/chats/${encodeURIComponent(chatId)}/mark`,
+      { method: "POST", body: { marked } },
+    );
+  },
   workspaceGit(workspaceId) {
     return requestJson(`/api/v1/workspaces/${encodeURIComponent(workspaceId)}/git`);
   },
