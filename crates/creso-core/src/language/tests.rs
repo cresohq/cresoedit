@@ -24,7 +24,7 @@ fn detects_supported_file_types() {
         (".zlogout", LanguageId::Shell),
         ("themes/robbyrussell.zsh-theme", LanguageId::Shell),
         ("functions/prompt.zsh", LanguageId::Shell),
-        (".config/fish/config.fish", LanguageId::Shell),
+        (".config/fish/config.fish", LanguageId::Fish),
         ("migrations/001.SQL", LanguageId::Sql),
         ("package.json", LanguageId::Json),
         ("tsconfig.jsonc", LanguageId::Json),

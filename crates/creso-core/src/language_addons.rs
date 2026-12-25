@@ -64,6 +64,7 @@ pub const ADDONS: &[AddonSpec] = &[
         "Dockerfile, Containerfile, .dockerfile",
         &["dockerfile"],
     ),
+    AddonSpec::new("fish", "Fish", ".fish", &["fish"]),
     AddonSpec::new("go", "Go", ".go", &["go"]),
     AddonSpec::new("html", "HTML", ".html, .htm, .svg", &["html"]),
     AddonSpec::new("java", "Java", ".java", &["java"]),
@@ -102,7 +103,7 @@ pub const ADDONS: &[AddonSpec] = &[
     AddonSpec::new(
         "bash",
         "Shell",
-        ".sh, .bash, .zsh, .fish, .bashrc, .zshrc",
+        ".sh, .bash, .zsh, .bashrc, .zshrc",
         &["bash"],
     ),
     AddonSpec::new("sql", "SQL", ".sql", &["sql"]),

@@ -12,6 +12,7 @@ announcement start with these bullets.
 - **Mark chats to come back to:** right-click a chat tab and choose **Mark Chat** to highlight it in the agent dock and the AI workspace. In the Remote Companion, swipe a chat from left to right. The mark shows on both and stays until you remove it.
 - **Dictation in a wide chat:** the waveform now fills the whole row in the fullscreen chat instead of ending partway on wide windows.
 - **Remote Companion on slow connections:** replies now stream without falling behind on mobile data or a weak upload. CresoEdit sends the phone only what is new in the open chat instead of every running chat in full several times a second, and compresses what it loads. Before, long chats could lag far behind until you closed and reopened them.
+- **Fish files are highlighted to the end:** `.fish` files such as `config.fish` now have their own **Fish** language pack. Before, they used the Shell pack, which lost its way at the first `function … end` block. Install **Fish** from **Extensions → Languages**; the Shell pack no longer colors fish files. Thanks @docfallingapart for reporting (#673).
 
 ## 4.4.0
 

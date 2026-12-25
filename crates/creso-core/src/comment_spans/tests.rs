@@ -63,6 +63,11 @@ fn shell_and_markup_have_comment_rules() -> Result<(), String> {
         comments(&mut shell, "echo $# 'a # b' # HACK"),
         vec![vec!["# HACK".to_owned()]]
     );
+    let mut fish = CommentScanner::for_language(LanguageId::Fish).ok_or("no fish rules")?;
+    assert_eq!(
+        comments(&mut fish, "bind '#' \"# no\" # TODO"),
+        vec![vec!["# TODO".to_owned()]]
+    );
     let mut html = CommentScanner::for_language(LanguageId::Html).ok_or("no html rules")?;
     assert_eq!(
         comments(&mut html, "<p>Don't TODO</p> <!-- TODO: x -->"),

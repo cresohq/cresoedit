@@ -433,6 +433,7 @@ pub const fn is_symbol_indexable_language(language: LanguageId) -> bool {
             | LanguageId::Lua
             | LanguageId::Zig
             | LanguageId::Shell
+            | LanguageId::Fish
     )
 }
 

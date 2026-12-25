@@ -210,7 +210,10 @@ impl RestoredBuffer {
             self.changed_on_disk || !readable || self.base_fingerprint != Some(on_disk);
         document.sync_content(&self.text);
         document.set_line_ending(self.line_ending);
-        document.set_language(self.language);
+        // Before Fish was its own language, backups of fish files said Shell.
+        if document.language() != LanguageId::Fish || self.language != LanguageId::Shell {
+            document.set_language(self.language);
+        }
         RestoredDocument {
             document,
             changed_on_disk,

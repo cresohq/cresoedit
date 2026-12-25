@@ -16,6 +16,15 @@ from urllib.request import urlopen
 import zipfile
 
 
+# After 3.7.0: fish 4 `{ … }` blocks, `^` in words, and `NAME=value command`. crates.io only has
+# 3.6.0, which reads the lines after them wrong.
+FISH_REVISION = "b7f1d682941e0c62dfcd6bf9ef481638351bab16"
+
+# Grammars built from a pinned upstream commit instead of a crate: repository and commit.
+GIT_SOURCES = {
+    "fish": ("https://github.com/ram02z/tree-sitter-fish", FISH_REVISION),
+}
+
 # Grammar key, source subdirectory, and optional GPUI query directory.
 PACKAGES = {
     "bash": ("bash-0.23.3", [("bash", ".", None)]),
@@ -25,6 +34,7 @@ PACKAGES = {
     "csharp": ("c-sharp-0.23.1", [("csharp", ".", None)]),
     "css": ("css-0.23.2", [("css", ".", None)]),
     "dockerfile": ("dockerfile-0.2.0", [("dockerfile", ".", None)]),
+    "fish": (f"fish-{FISH_REVISION}", [("fish", ".", None)]),
     "go": ("go-0.23.4", [("go", ".", None)]),
     "hcl": ("hcl-1.1.0", [("hcl", ".", None)]),
     "html": ("html-0.23.2", [("html", ".", "html")]),
@@ -76,8 +86,11 @@ def source_license(source, repository, revision, filename="LICENSE"):
 
 def package_files(ident, crate, grammars, registry, gpui, tmp, version):
     source = registry / f"tree-sitter-{crate}"
-    repository = tomllib.loads((source / "Cargo.toml").read_text())["package"]["repository"]
-    revision = json.loads((source / ".cargo_vcs_info.json").read_text())["git"]["sha1"]
+    if ident in GIT_SOURCES:
+        repository, revision = GIT_SOURCES[ident]
+    else:
+        repository = tomllib.loads((source / "Cargo.toml").read_text())["package"]["repository"]
+        revision = json.loads((source / ".cargo_vcs_info.json").read_text())["git"]["sha1"]
     manifest = {"schema": 1, "id": ident, "version": version}
     license_revision, license_name = LICENSE_SOURCES.get(
         ident, (revision, "LICENSE.md" if ident == "lua" else "LICENSE")
@@ -144,10 +157,15 @@ def package_files(ident, crate, grammars, registry, gpui, tmp, version):
 
 
 def fetch_crate(spec, directory):
-    if (directory / spec).is_dir():
-        return
     name, _ = spec.rsplit("-", 1)
-    with urlopen(f"https://static.crates.io/crates/{name}/{spec}.crate", timeout=30) as response:
+    fetch_archive(f"https://static.crates.io/crates/{name}/{spec}.crate", spec, directory)
+
+
+def fetch_archive(url, folder, directory):
+    """Unpacks a `.tar.gz` whose files are all in `folder`, unless it is already there."""
+    if (directory / folder).is_dir():
+        return
+    with urlopen(url, timeout=30) as response:
         archive = io.BytesIO(response.read())
     with tarfile.open(fileobj=archive, mode="r:gz") as members:
         members.extractall(directory, filter="data")
@@ -156,7 +174,11 @@ def fetch_crate(spec, directory):
 def fetch_sources(ident, directory):
     directory.mkdir(parents=True, exist_ok=True)
     crate, grammars = PACKAGES[ident]
-    fetch_crate(f"tree-sitter-{crate}", directory)
+    if ident in GIT_SOURCES:
+        repository, revision = GIT_SOURCES[ident]
+        fetch_archive(f"{repository}/archive/{revision}.tar.gz", f"tree-sitter-{crate}", directory)
+    else:
+        fetch_crate(f"tree-sitter-{crate}", directory)
     if ident == "cpp":
         fetch_crate("tree-sitter-c-0.24.1", directory)
     if any(query_dir for _, _, query_dir in grammars):

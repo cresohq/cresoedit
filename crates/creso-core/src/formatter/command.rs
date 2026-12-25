@@ -176,8 +176,9 @@ fn is_allowed(
 
 /// The shell dialect of `path` when shfmt cannot format it.
 ///
-/// Zsh and fish files are highlighted as Shell. shfmt has no fish support, and versions before
-/// 3.13 read Zsh as Bash: they reject valid files or rewrite code that means something else in Zsh.
+/// Zsh files are highlighted as Shell, but shfmt versions before 3.13 read Zsh as Bash: they reject
+/// valid files or rewrite code that means something else in Zsh. Fish files only get here when the
+/// user picked Shell for them by hand; shfmt has no fish support.
 fn unformatted_shell_dialect(path: &Path) -> Option<&'static str> {
     let extension = path.extension().and_then(OsStr::to_str).unwrap_or_default();
     if extension.eq_ignore_ascii_case("fish") {

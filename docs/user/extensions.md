@@ -24,7 +24,7 @@ Native extensions run with your user's permissions. Only install extensions you 
 
 Tree-sitter language packs add syntax highlighting to open files as soon as you install them. **Settings → Editor → Manage language extensions** opens the Extensions sidebar filtered to language packs. Grammars load only when a file needs them.
 
-The Shell language pack also covers Zsh and fish files such as `.zshrc` and `config.fish`. It uses the Bash grammar, so syntax that only exists in Zsh or fish can be colored incompletely. Format Document works on `sh` and Bash files only.
+The Shell language pack also covers Zsh files such as `.zshrc`. It uses the Bash grammar, so syntax that only exists in Zsh can be colored incompletely. Fish files such as `config.fish` have their own Fish language pack. Format Document works on `sh` and Bash files only.
 
 Formatting also needs the file's language pack. When it is missing, Format Document says "Install Rust from Extensions → Languages to format this file" (for a Rust file) with a **Show in Extensions** link that opens the Extensions sidebar at that language; Format on save saves without formatting and notes the same.
 

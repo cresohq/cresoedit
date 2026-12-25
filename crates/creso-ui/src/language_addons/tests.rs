@@ -36,6 +36,20 @@ fn signed_catalog_downloads_language_extension() -> Result<(), Box<dyn std::erro
     Ok(())
 }
 
+/// Run before an app release: a pack that is not published yet cannot be installed.
+#[test]
+#[ignore = "downloads the signed public extension catalog"]
+fn signed_catalog_has_every_language_pack() -> Result<(), Box<dyn std::error::Error>> {
+    let catalog = super::StoreCatalog::fetch()?;
+    let missing: Vec<_> = ADDONS
+        .iter()
+        .filter(|spec| catalog.language_release(spec.id).is_none())
+        .map(|spec| spec.id)
+        .collect();
+    assert!(missing.is_empty(), "not in the catalog: {missing:?}");
+    Ok(())
+}
+
 /// Registers every `<id>.zip` in `CRESO_ADDON_DIR` and returns the grammar keys it loaded.
 ///
 /// The directory may hold all language archives (`scripts/package-language-addons.py` without
@@ -135,6 +149,48 @@ fn release_archives_load_and_highlight() -> Result<(), Box<dyn std::error::Error
         assert!(highlighter.tree().is_some(), "{key}");
     }
     Ok(())
+}
+
+/// The Bash grammar lost its way at the first `function … end` block of a fish file (#673).
+#[test]
+#[ignore = "requires the generated release archives in CRESO_ADDON_DIR"]
+fn release_archives_highlight_a_whole_fish_config() -> Result<(), Box<dyn std::error::Error>> {
+    if !load_release_archives()?.contains(&"fish") {
+        return Ok(());
+    }
+    let source = include_str!("fixtures/config.fish");
+    let mut highlighter = SyntaxHighlighter::new("fish");
+    assert!(highlighter.update(None, &source.into(), None));
+    let tree = highlighter.tree().ok_or("no syntax tree")?;
+    assert!(
+        !tree.root_node().has_error(),
+        "{}",
+        tree.root_node().to_sexp()
+    );
+
+    let mut start = 0;
+    for (index, line) in source.split_inclusive('\n').enumerate() {
+        let range = start..start + line.trim_end().len();
+        start += line.len();
+        if range.is_empty() {
+            continue;
+        }
+        assert!(
+            highlighter
+                .styles(&range, &TestColors)
+                .iter()
+                .any(|(_, style)| style.color.is_some()),
+            "line {} has no colors: {line}",
+            index + 1
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn fish_code_fences_do_not_use_the_bash_grammar() {
+    assert!(!super::aliases("bash").contains(&"fish"));
+    assert!(ADDONS.iter().any(|spec| spec.keys == ["fish"]));
 }
 
 #[test]

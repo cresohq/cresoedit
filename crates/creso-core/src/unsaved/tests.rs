@@ -148,6 +148,32 @@ fn a_file_that_never_existed_restores_as_unsaved_new_file() -> TestResult {
 }
 
 #[test]
+fn a_fish_file_backed_up_as_shell_restores_as_fish() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    for (name, stored, expected) in [
+        ("config.fish", LanguageId::Shell, LanguageId::Fish),
+        ("config.fish", LanguageId::PlainText, LanguageId::PlainText),
+        ("notes.txt", LanguageId::Shell, LanguageId::Shell),
+    ] {
+        let file = dir.path().join(name);
+        fs::write(&file, "echo a\n")?;
+        let mut edited = edited_file(&file, "echo b\n")?;
+        edited.set_language(stored);
+        let store = store(dir.path());
+        let slot = SlotId::generate();
+        store.write_slot(&slot, None, &[BufferBackup::of(&edited, "d1".into(), true)])?;
+        let restored = store
+            .read_slot(&slot)?
+            .into_iter()
+            .next()
+            .ok_or("no buffer")?
+            .into_document(DocumentId::new(3));
+        assert_eq!(restored.document.language(), expected, "{name}");
+    }
+    Ok(())
+}
+
+#[test]
 fn unchanged_texts_are_kept_and_closed_buffers_removed() -> TestResult {
     let dir = tempfile::tempdir()?;
     let store = store(dir.path());
