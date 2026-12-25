@@ -85,6 +85,7 @@ pub const fn snippet_language_id(language: LanguageId) -> &'static str {
         LanguageId::Python => "python",
         LanguageId::Go => "go",
         LanguageId::Shell => "shellscript",
+        LanguageId::Fish => "fish",
         LanguageId::Sql => "sql",
         LanguageId::Json => "json",
         LanguageId::Toml => "toml",

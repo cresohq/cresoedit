@@ -21,8 +21,10 @@ pub enum LanguageId {
     Python,
     /// Go (`.go`).
     Go,
-    /// Shell scripts (`.sh`, `.bash`) and Bash startup files.
+    /// Shell scripts (`.sh`, `.bash`, `.zsh`) and Bash and Zsh startup files.
     Shell,
+    /// Fish shell scripts (`.fish`), whose `function … end` blocks are not valid Bash.
+    Fish,
     /// SQL (`.sql`).
     Sql,
     /// JSON / JSONC (`.json`, `.jsonc`).
@@ -89,6 +91,7 @@ pub const ALL_LANGUAGES: &[LanguageId] = &[
     LanguageId::Python,
     LanguageId::Go,
     LanguageId::Shell,
+    LanguageId::Fish,
     LanguageId::Sql,
     LanguageId::Json,
     LanguageId::Toml,
@@ -149,7 +152,8 @@ impl LanguageId {
             "php" | "php3" | "php4" | "php5" | "phtml" => Self::Php,
             "py" | "pyi" => Self::Python,
             "go" => Self::Go,
-            "sh" | "bash" | "zsh" | "zsh-theme" | "fish" => Self::Shell,
+            "sh" | "bash" | "zsh" | "zsh-theme" => Self::Shell,
+            "fish" => Self::Fish,
             "sql" => Self::Sql,
             "json" | "jsonc" => Self::Json,
             "toml" => Self::Toml,
@@ -193,7 +197,8 @@ impl LanguageId {
             "php" => Self::Php,
             "python" => Self::Python,
             "go" => Self::Go,
-            "shellscript" | "shell" | "sh" | "bash" | "zsh" | "fish" => Self::Shell,
+            "shellscript" | "shell" | "sh" | "bash" | "zsh" => Self::Shell,
+            "fish" => Self::Fish,
             "sql" => Self::Sql,
             "json" | "jsonc" => Self::Json,
             "toml" => Self::Toml,
@@ -256,6 +261,7 @@ impl LanguageId {
             Self::Python => "Python",
             Self::Go => "Go",
             Self::Shell => "Shell",
+            Self::Fish => "Fish",
             Self::Sql => "SQL",
             Self::Json => "JSON",
             Self::Toml => "TOML",
@@ -295,6 +301,7 @@ impl LanguageId {
             Self::Python => "python",
             Self::Go => "go",
             Self::Shell => "bash",
+            Self::Fish => "fish",
             Self::Sql => "sql",
             Self::Json => "json",
             Self::Toml => "toml",

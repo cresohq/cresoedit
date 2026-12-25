@@ -12,4 +12,4 @@ Publish a language through [Publish Extension](https://github.com/cresohq/cresoe
 python3 scripts/package-language-addons.py /path/to/cargo-registry-sources target/extensions --language python --version 1.0.1
 ```
 
-Add `--fetch-sources` to download the pinned grammar sources into the input directory. The output contains the ZIP and its release metadata for the shared signed catalog.
+Add `--fetch-sources` to download the pinned grammar sources into the input directory. Fish is not built from a crate but from a pinned upstream commit, so it always needs this once. The output contains the ZIP and its release metadata for the shared signed catalog.

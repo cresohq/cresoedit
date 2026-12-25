@@ -146,7 +146,7 @@ fn vscode_ids_map_to_languages() {
         ("javascriptreact", LanguageId::Jsx),
         ("shellscript", LanguageId::Shell),
         ("zsh", LanguageId::Shell),
-        ("fish", LanguageId::Shell),
+        ("fish", LanguageId::Fish),
         ("cpp", LanguageId::Cpp),
         ("csharp", LanguageId::CSharp),
         ("jsonc", LanguageId::Json),

@@ -51,6 +51,12 @@ The **App Release** workflow refuses to create a draft while the release commit 
 extension, and so do `./scripts/build-macos-release.sh`, the **Linux Packages** workflow for a
 release tag, and the **Published Release** workflow before it publishes the feed.
 
+A new language pack (an entry in `ADDONS` in `crates/creso-core/src/language_addons.rs`) also has
+to be in the catalog before the app release, or users cannot install it. The list above does not
+cover language packs; check them with
+`cargo test --locked -p creso-ui --lib -- --ignored signed_catalog_has_every_language_pack` and
+publish missing ones with **Publish Extension** (package: the language ID, such as `fish`).
+
 The publishing workflow records each first-party version and build commit in
 `extensions/released.toml`. For initial setup, sync the [caller workflow](../extensions/download-repo/.github/workflows/publish-extension.yml)
 to the add-ons repository and set its `CRESO_RELEASE_RECORD_TOKEN` secret to a fine-grained

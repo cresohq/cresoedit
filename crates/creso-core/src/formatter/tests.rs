@@ -72,6 +72,10 @@ fn does_not_run_shfmt_on_zsh_and_fish_files() {
             "path={path}"
         );
     }
+    assert!(matches!(
+        formatter_command(LanguageId::Fish, Some(Path::new("config.fish")), None, None),
+        Err(FormatError::Unsupported("Fish"))
+    ));
 }
 
 #[test]
