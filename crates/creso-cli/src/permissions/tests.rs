@@ -1,10 +1,13 @@
 use std::path::PathBuf;
 
-use creso_agents::{PermissionOption, PermissionOptionKind, PermissionRequest};
+use creso_agents::{
+    AgentPlan, PermissionOption, PermissionOptionKind, PermissionRequest, PlanDecision, PlanPhase,
+    PlanTodo, PlanTodoStatus,
+};
 
 use super::{
-    PermissionReply, deny_option_id, format_permission_prompt, parse_permission_choice,
-    reply_option_id,
+    PermissionReply, deny_option_id, format_permission_prompt, format_plan_prompt,
+    parse_permission_choice, reply_option_id,
 };
 
 fn sample_options() -> Vec<PermissionOption> {
@@ -81,23 +84,53 @@ fn numeric_and_id_selection_work_and_unknown_reprompts() {
 }
 
 #[test]
-fn formatter_includes_context_and_sandbox_warning() {
+fn formatter_includes_context_queued_count_and_sanitizes_escapes() {
     let req = PermissionRequest {
         request_id: String::from("req-1"),
-        title: String::from("Run shell command"),
-        detail: String::from("Deletes temp output"),
+        title: String::from("Run \x1b[31mshell\x1b[0m command"),
+        detail: String::from("Deletes temp output\x1b[2J"),
         tool_name: Some(String::from("run_command")),
-        command: Some(String::from("rm -rf tmp")),
+        command: Some(String::from("rm -rf tmp\necho safe")),
         file_path: Some(PathBuf::from("/tmp/example")),
         crosses_sandbox_boundary: true,
         mcp_server: None,
         options: sample_options(),
     };
-    let rendered = format_permission_prompt(&req);
-    assert!(rendered.contains("Run shell command"));
-    assert!(rendered.contains("run_command"));
-    assert!(rendered.contains("rm -rf tmp"));
+    let rendered = format_permission_prompt(&req, 2);
+    assert!(rendered.contains("Run shell command (2 more queued)"));
+    assert!(!rendered.contains('\x1b'));
+    assert!(rendered.contains("rm -rf tmp\\necho safe"));
+    assert!(rendered.contains("Deletes temp output"));
     assert!(rendered.contains("sandbox boundary"));
     assert!(rendered.contains("[1] Allow once (allow once)"));
     assert!(rendered.contains("default: deny"));
+}
+
+#[test]
+fn plan_formatter_includes_overview_markdown_and_phases() {
+    let plan = AgentPlan {
+        request_id: String::from("plan-1"),
+        tool_call_id: String::from("tc-1"),
+        name: Some(String::from("Refactor CLI")),
+        overview: Some(String::from("Split permissions and events")),
+        plan_markdown: String::from("## Steps\n1. Queue prompts\x1b[31m\n2. Sanitize"),
+        todos: Vec::new(),
+        phases: vec![PlanPhase {
+            name: String::from("Phase 1"),
+            todos: vec![PlanTodo {
+                id: String::from("t1"),
+                content: String::from("Add queue tests"),
+                status: PlanTodoStatus::Pending,
+            }],
+        }],
+        decision: PlanDecision::Pending,
+    };
+    let rendered = format_plan_prompt(&plan);
+    assert!(rendered.contains("[plan approval required] Refactor CLI"));
+    assert!(rendered.contains("overview: Split permissions and events"));
+    assert!(rendered.contains("## Steps\n1. Queue prompts\n2. Sanitize"));
+    assert!(rendered.contains("Phase: Phase 1"));
+    assert!(rendered.contains("- [Pending] Add queue tests"));
+    assert!(rendered.contains("Accept plan? [y/N]: "));
+    assert!(!rendered.contains('\x1b'));
 }

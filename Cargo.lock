@@ -1961,8 +1961,10 @@ dependencies = [
 name = "creso-cli"
 version = "4.0.0"
 dependencies = [
+ "async-signal",
  "creso-agents",
  "creso-core",
+ "futures-util",
  "tempfile",
 ]
 

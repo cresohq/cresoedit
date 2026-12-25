@@ -1,10 +1,12 @@
-//! Permission prompt formatting and safe user-decision parsing.
+//! Permission and plan prompt formatting and safe user-decision parsing.
 //!
 //! By default, `creso` never silently approves any permission request.
 
 use std::fmt::Write as _;
 
-use creso_agents::{PermissionOption, PermissionOptionKind, PermissionRequest};
+use creso_agents::{AgentPlan, PermissionOption, PermissionOptionKind, PermissionRequest};
+
+use crate::sanitize::{sanitize_line, sanitize_multiline};
 
 /// Parsed user response to a [`PermissionRequest`].
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -15,21 +17,34 @@ pub(crate) enum PermissionReply {
     Deny,
 }
 
-/// Formats a [`PermissionRequest`] for plain-text terminal display.
-pub(crate) fn format_permission_prompt(request: &PermissionRequest) -> String {
+/// Formats a [`PermissionRequest`] for plain-text terminal display with all untrusted fields
+/// sanitized against ANSI escape codes and control characters.
+pub(crate) fn format_permission_prompt(request: &PermissionRequest, queued: usize) -> String {
     let mut out = String::new();
-    let _ = writeln!(out, "\n[permission required] {}", request.title);
+    let title = sanitize_line(&request.title);
+    if queued > 0 {
+        let _ = writeln!(
+            out,
+            "\n[permission required] {title} ({queued} more queued)"
+        );
+    } else {
+        let _ = writeln!(out, "\n[permission required] {title}");
+    }
     if let Some(tool) = request.tool_name.as_deref().filter(|s| !s.is_empty()) {
-        let _ = writeln!(out, "  tool: {tool}");
+        let _ = writeln!(out, "  tool: {}", sanitize_line(tool));
     }
     if let Some(cmd) = request.command.as_deref().filter(|s| !s.is_empty()) {
-        let _ = writeln!(out, "  command: {cmd}");
+        let _ = writeln!(out, "  command: {}", sanitize_line(cmd));
     }
     if let Some(path) = &request.file_path {
-        let _ = writeln!(out, "  path: {}", path.display());
+        let _ = writeln!(
+            out,
+            "  path: {}",
+            sanitize_line(&path.display().to_string())
+        );
     }
     if let Some(server) = request.mcp_server.as_deref().filter(|s| !s.is_empty()) {
-        let _ = writeln!(out, "  mcp server: {server}");
+        let _ = writeln!(out, "  mcp server: {}", sanitize_line(server));
     }
     if request.crosses_sandbox_boundary {
         let _ = writeln!(
@@ -38,13 +53,73 @@ pub(crate) fn format_permission_prompt(request: &PermissionRequest) -> String {
         );
     }
     if !request.detail.trim().is_empty() {
-        let _ = writeln!(out, "  detail: {}", request.detail.trim());
+        let _ = writeln!(
+            out,
+            "  detail: {}",
+            sanitize_multiline(request.detail.trim())
+        );
     }
     for (idx, option) in request.options.iter().enumerate() {
         let kind = option_kind_label(option.kind);
-        let _ = writeln!(out, "  [{}] {} ({kind})", idx + 1, option.label);
+        let _ = writeln!(
+            out,
+            "  [{}] {} ({kind})",
+            idx + 1,
+            sanitize_line(&option.label)
+        );
     }
     let _ = write!(out, "Choose option number or 'n' to deny (default: deny): ");
+    out
+}
+
+/// Formats an [`AgentPlan`] including its overview, markdown body, and checklist for plain-text
+/// approval review.
+pub(crate) fn format_plan_prompt(plan: &AgentPlan) -> String {
+    let mut out = String::new();
+    let title = plan
+        .name
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map_or_else(|| String::from("Plan"), sanitize_line);
+    let _ = writeln!(out, "\n[plan approval required] {title}");
+    if let Some(overview) = plan
+        .overview
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        let _ = writeln!(out, "  overview: {}", sanitize_multiline(overview));
+    }
+    let body = plan.plan_markdown.trim();
+    if !body.is_empty() {
+        let _ = writeln!(out, "\n{}", sanitize_multiline(body));
+    }
+    if !plan.phases.is_empty() {
+        let _ = writeln!(out);
+        for phase in &plan.phases {
+            let _ = writeln!(out, "Phase: {}", sanitize_line(&phase.name));
+            for todo in &phase.todos {
+                let _ = writeln!(
+                    out,
+                    "  - [{}] {}",
+                    todo.status.display_name(),
+                    sanitize_line(&todo.content)
+                );
+            }
+        }
+    } else if !plan.todos.is_empty() {
+        let _ = writeln!(out);
+        for todo in &plan.todos {
+            let _ = writeln!(
+                out,
+                "- [{}] {}",
+                todo.status.display_name(),
+                sanitize_line(&todo.content)
+            );
+        }
+    }
+    let _ = write!(out, "\nAccept plan? [y/N]: ");
     out
 }
 

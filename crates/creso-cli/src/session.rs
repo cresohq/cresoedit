@@ -1,17 +1,23 @@
-//! Interactive chat loop connecting `AgentHub` events and stdin commands.
+//! Interactive chat loop connecting `AgentHub` events, stdin commands, and termination signals.
 
 use std::io::{BufRead, Write};
-use std::sync::mpsc;
+use std::sync::{Arc, mpsc};
+use std::task::{Context, Poll, Wake, Waker};
 use std::thread;
 
+use async_signal::{Signal, Signals};
 use creso_agents::{AgentEvent, AgentHub, LocalSessionId, SessionLaunchSpec};
+use futures_util::StreamExt as _;
 
 use crate::events::{CliSessionState, handle_event};
-use crate::permissions::{deny_option_id, parse_permission_choice, reply_option_id};
+use crate::permissions::{
+    deny_option_id, format_permission_prompt, parse_permission_choice, reply_option_id,
+};
 
 enum LoopMessage {
     Agent(Box<AgentEvent>),
     Input(String),
+    Signal,
     Eof,
 }
 
@@ -61,8 +67,8 @@ enum InputOutcome {
     Quit,
 }
 
-/// Starts a session in `spec.cwd`, streams replies, surfaces permission prompts, supports
-/// `/cancel` and `/quit`, and shuts down cleanly on exit.
+/// Starts a session in `spec.cwd`, loads global `AGENTS.md`, streams sanitized replies, queues
+/// parallel permission prompts, handles `/cancel`, `/quit`, and Ctrl+C, and shuts down cleanly.
 pub(crate) fn run_chat<R>(
     spec: SessionLaunchSpec,
     stdin: R,
@@ -78,7 +84,8 @@ where
         .initial_model
         .clone()
         .unwrap_or_else(|| String::from("default"));
-    let mut hub = AgentHub::new();
+    let mut hub =
+        AgentHub::new().with_global_instructions(creso_core::paths::global_instructions_path());
     let local_id = hub
         .spawn_session(spec)
         .map_err(|spawn_err| format!("failed to start {provider_name}: {spawn_err}"))?;
@@ -90,6 +97,7 @@ where
     let _ = out.flush();
 
     let (tx, rx) = mpsc::channel();
+    spawn_signal_listener(tx.clone());
     spawn_event_forwarder(&hub, tx.clone());
     spawn_stdin_reader(stdin, tx);
 
@@ -98,6 +106,7 @@ where
         hub: &hub,
         local_id,
     };
+    let mut user_quit = false;
 
     while let Ok(msg) = rx.recv() {
         match msg {
@@ -112,14 +121,30 @@ where
             }
             LoopMessage::Input(line) => {
                 if handle_input_line(&mut state, &line, &control, out, err) == InputOutcome::Quit {
+                    user_quit = true;
                     break;
                 }
             }
-            LoopMessage::Eof => break,
+            LoopMessage::Signal => {
+                user_quit = true;
+                let _ = writeln!(out, "\n[interrupted — shutting down]");
+                let _ = out.flush();
+                if state.turn_active {
+                    let _ = control.cancel_turn();
+                }
+                break;
+            }
+            LoopMessage::Eof => {
+                user_quit = true;
+                break;
+            }
         }
     }
 
     hub.shutdown_all();
+    if !user_quit && let Some(reason) = state.failure {
+        return Err(reason);
+    }
     Ok(())
 }
 
@@ -159,6 +184,45 @@ fn spawn_stdin_reader<R: BufRead + Send + 'static>(mut stdin: R, tx: mpsc::Sende
         });
 }
 
+fn spawn_signal_listener(tx: mpsc::Sender<LoopMessage>) {
+    #[cfg(unix)]
+    let watched = [Signal::Term, Signal::Int];
+    #[cfg(not(unix))]
+    let watched = [Signal::Int];
+
+    let Ok(mut signals) = Signals::new(watched) else {
+        return;
+    };
+    let _ = thread::Builder::new()
+        .name(String::from("creso-cli-signals"))
+        .spawn(move || {
+            let waker = Waker::from(Arc::new(ThreadUnparker(thread::current())));
+            let mut cx = Context::from_waker(&waker);
+            loop {
+                match signals.poll_next_unpin(&mut cx) {
+                    Poll::Ready(Some(Ok(_))) => {
+                        let _ = tx.send(LoopMessage::Signal);
+                        break;
+                    }
+                    Poll::Ready(Some(Err(_)) | None) => break,
+                    Poll::Pending => thread::park(),
+                }
+            }
+        });
+}
+
+struct ThreadUnparker(thread::Thread);
+
+impl Wake for ThreadUnparker {
+    fn wake(self: Arc<Self>) {
+        self.0.unpark();
+    }
+
+    fn wake_by_ref(self: &Arc<Self>) {
+        self.0.unpark();
+    }
+}
+
 fn handle_input_line(
     state: &mut CliSessionState,
     line: &str,
@@ -175,7 +239,7 @@ fn handle_input_line(
     }
 
     if trimmed == "/cancel" {
-        if let Some(request) = state.pending_permission.take() {
+        while let Some(request) = state.pop_permission() {
             let deny_id = deny_option_id(&request.options);
             let _ = control.respond_permission(request.request_id, deny_id);
         }
@@ -199,9 +263,17 @@ fn handle_input_line(
             return InputOutcome::Continue;
         };
         let option_id = reply_option_id(reply, &request.options);
-        state.pending_permission = None;
+        state.pop_permission();
         if let Err(msg) = control.respond_permission(request.request_id, option_id) {
             let _ = writeln!(err, "error: failed to send permission reply: {msg}");
+        }
+        if let Some(next) = &state.pending_permission {
+            let _ = write!(
+                out,
+                "{}",
+                format_permission_prompt(next, state.queued_permission_count())
+            );
+            let _ = out.flush();
         }
         return InputOutcome::Continue;
     }

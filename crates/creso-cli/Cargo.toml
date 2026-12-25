@@ -15,8 +15,10 @@ path = "src/main.rs"
 workspace = true
 
 [dependencies]
+async-signal.workspace = true
 creso-agents.workspace = true
 creso-core.workspace = true
+futures-util.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
