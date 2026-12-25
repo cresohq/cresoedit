@@ -1,0 +1,116 @@
+<p align="center">
+  <img src="docs/media/cresoedit-paper.webp" width="96" height="96" alt="CresoEdit 应用图标">
+</p>
+
+<h1 align="center">CresoEdit</h1>
+
+<p align="center"><a href="README.md">English</a> · <strong>简体中文</strong></p>
+
+<p align="center"><strong>一个编辑器，多个 AI 智能体。</strong></p>
+
+<p align="center">
+  在适用于 Linux、macOS 和 Windows 的原生代码编辑器中，同时使用 Claude Code 和 Codex。<br>
+  查看每个智能体的改动，撤销单条回复的修改，或者让 Creso Pilot 把 GitHub issue 变成 pull request。
+</p>
+
+<p align="center">
+  <strong><a href="https://edit.creso.dev/download/#linux">下载 Linux 版</a></strong>
+  · <strong><a href="https://edit.creso.dev/download/#mac">下载 macOS 版</a></strong>
+  · <strong><a href="https://edit.creso.dev/download/#windows">下载 Windows 版</a></strong>
+  · <a href="https://edit.creso.dev">官网</a>
+  · <a href="https://github.com/cresohq/cresoedit/discussions">讨论区</a>
+</p>
+
+> **CresoEdit 的界面和文档目前只有英文。** 想要简体中文界面？请到 [#676](https://github.com/cresohq/cresoedit/issues/676) 点 👍 投票。
+>
+> 本页是[英文 README](README.md) 的精简版。如果内容有出入，以英文版为准。
+
+![CresoEdit 主窗口：左侧是智能体对话，中间是 Rust 代码，右侧是项目文件列表。](docs/media/workspace.webp)
+
+## 为什么选择 CresoEdit？
+
+- **真正的原生应用。** 使用 Rust 和 [GPUI](https://www.gpui.rs/) 编写，由 GPU 渲染。不用 Electron，不用 WebView，也不是 VS Code 的分支。
+- **使用你自己的智能体。** 在同一个对话界面中使用九种智能体 CLI，可以在对话中途切换服务商或账号，并继续使用已有的订阅。
+- **从 issue 到 pull request。** Creso Pilot 会处理带有 `agent:ready` 标签的 issue，并为每个 issue 提交 pull request，或直接合并到基础分支。
+- **保持流畅。** 文件读写、索引、搜索和 Git 操作都在后台运行，语法高亮按需加载。
+- **本地优先，开源。** 没有遥测，采用 GPL-3.0 许可证。
+
+## 主要功能
+
+### 智能体
+
+按 `⌘L`（Linux 和 Windows：`Ctrl+L`）在代码旁边打开对话，按 `⌘I`（`Ctrl+I`）让智能体使用整个窗口。
+
+支持的智能体：OpenAI Codex、Claude Code、Google Antigravity、Cursor Agent、OpenCode、Pi、GitHub Copilot、Qwen Code 和 xAI Grok Build。可以在 **Settings → Providers** 中安装、更新和启用。可用的模型和账号功能取决于各个服务商。
+
+- 查看对话改动过的所有文件，并撤销单条消息的修改。
+- 通过 **Settings → Providers → Custom servers** 连接 LM Studio、llama.cpp 等服务器，使用自己的模型；同一页面的 **Local models** 可以设置 Ollama。
+- 定时发送消息，或按计划运行提示词。
+- 下载 Whisper 模型后，可以离线语音输入。
+
+### Creso Pilot
+
+给 issue 加上标签，按下 **Play**，每个 issue 都会在独立的 Git worktree 中处理，你可以实时查看过程。如果某个智能体达到用量上限，下一个会接着处理。此功能需要 GitHub CLI（`gh`）。详见 [Creso Pilot 指南](docs/creso-pilot.md)（英文）。
+
+![Creso Pilot 界面，队列中有三个 agent:ready issue。](docs/media/creso-pilot.webp)
+
+### 编辑器
+
+- 快速打开文件、多光标、代码折叠、代码片段、保存时格式化、分屏和小地图。
+- 无需语言服务器即可跳转到定义。
+- 内置 Git：暂存、提交、同步、切换分支和行内 blame。
+- 内置终端和项目任务。
+- 通过 SSH 编辑远程项目，终端、搜索、Git 和智能体都在远程主机上运行。
+- 19 个内置主题，也可以创建自己的主题。
+- 通过扩展添加语言支持、表格编辑器、PDF 查看器等功能。
+
+### Remote Companion
+
+用手机扫描二维码完成配对，就可以查看智能体的回复、批准操作和开始新对话。此功能默认关闭，在你自己的网络中运行。详见 [Remote Companion 指南](docs/remote-companion.md)（英文）。
+
+## 安装
+
+安装包可以从[下载页面](https://edit.creso.dev/download/)或 [GitHub Releases](https://github.com/cresohq/cresoedit/releases/latest) 获取。
+
+### macOS
+
+需要 Apple 芯片和 macOS 13 或更高版本。
+
+```sh
+brew install --cask cresohq/tap/cresoedit
+```
+
+也可以下载 ZIP 文件，解压后把 `CresoEdit.app` 移到“应用程序”文件夹。
+
+### Linux
+
+支持 x86_64 和 aarch64，以及 Wayland 和 X11。需要 glibc 2.39 或更高版本，以及支持 Vulkan 或 OpenGL ES 的显卡驱动。
+
+| 安装包 | 安装方法 |
+| --- | --- |
+| AppImage | 运行 `chmod +x CresoEdit-*.AppImage`，然后启动该文件 |
+| `.deb`（Debian、Ubuntu 等） | `sudo apt install ./cresoedit_*.deb` |
+| `.pkg.tar.zst`（Arch 等） | `sudo pacman -U ./cresoedit-*.pkg.tar.zst` |
+| `.tar.gz` | `tar -xzf cresoedit-*.tar.gz -C ~/.local --strip-components=1`，然后运行 `~/.local/bin/cresoedit` |
+
+### Windows（预览版）
+
+支持 Windows x64。可以使用安装程序（`setup.exe`），也可以使用免安装的 ZIP，两者都不需要管理员权限。
+
+安装包目前没有发布者证书，因此 SmartScreen 可能会显示警告。Windows 11 的智能应用控制（Smart App Control）可能会完全阻止 CresoEdit 运行。关闭它会降低整台电脑的保护，如果不确定，请保持开启。更多说明见[英文 README](README.md#windows)。
+
+使用 Git 面板需要安装 [Git for Windows](https://git-scm.com/downloads/win)。
+
+## 隐私
+
+CresoEdit **没有遥测或数据分析**，崩溃报告只保存在你的电脑上。检查更新、下载扩展、使用智能体等功能需要联网；发送给智能体的消息会由对应的 CLI 发送到你选择的服务商。所有网络连接都列在[英文 README](README.md#privacy) 中。
+
+## 反馈与参与
+
+- 遇到问题，包括中文输入法、中文显示或换行问题，请[提交 issue](https://github.com/cresohq/cresoedit/issues/new)，中文或英文都可以。请注明操作系统、CresoEdit 版本和使用的输入法。
+- 其他问题和想法可以发到[讨论区](https://github.com/cresohq/cresoedit/discussions)。
+- 参与开发或从源码构建，请阅读 [CONTRIBUTING.md](CONTRIBUTING.md)（英文）。
+
+## 许可证
+
+CresoEdit 是自由软件，采用 [GNU 通用公共许可证第 3 版或更高版本](LICENSE)。扩展 SDK 采用 MIT 或 Apache-2.0 许可证，可任选其一。
