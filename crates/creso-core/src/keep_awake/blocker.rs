@@ -12,6 +12,10 @@ use super::{PowerSource, system};
 /// How often a computer with a battery looks whether it is still plugged in.
 const POWER_CHECK_INTERVAL: Duration = Duration::from_secs(30);
 
+/// How often taking the block is tried before giving up, [`POWER_CHECK_INTERVAL`] apart. Right
+/// after login the service that offers it may not run yet.
+const MAX_ATTEMPTS: u32 = 10;
+
 /// Whether a failure was already logged as a warning in this process.
 static WARNED: AtomicBool = AtomicBool::new(false);
 
@@ -57,6 +61,7 @@ fn hold_until_stopped<B, P: Display, E: Display>(
     mut block: impl FnMut() -> Result<B, E>,
 ) {
     let mut held = None;
+    let mut failed_attempts = 0;
     loop {
         let source = power()
             .inspect_err(|err| warn_once("Could not read the power source", err))
@@ -70,15 +75,19 @@ fn hold_until_stopped<B, P: Display, E: Display>(
                 Ok(taken) => {
                     tracing::info!("Keeping the computer awake");
                     held = Some(taken);
+                    failed_attempts = 0;
                 }
                 Err(err) => {
                     warn_once("Could not keep the computer awake", &err);
-                    return;
+                    failed_attempts += 1;
+                    if failed_attempts == MAX_ATTEMPTS {
+                        return;
+                    }
                 }
             }
         }
         // Without a battery the power source cannot change.
-        if source == Some(PowerSource::NoBattery) {
+        if source == Some(PowerSource::NoBattery) && held.is_some() {
             let _ = stopped.recv();
             break;
         }

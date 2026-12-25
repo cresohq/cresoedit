@@ -5,7 +5,7 @@
 //! and the Companion's start and stop. Nothing is followed with the setting off, or while the
 //! Companion alone keeps the computer awake.
 
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use creso_core::keep_awake::{KeepAwakeMode, SleepBlocker};
 use creso_ui_pilot::activity;
@@ -13,6 +13,10 @@ use gpui_kit::{App, BorrowAppContext, Global, Subscription, Task};
 use tracing::warn;
 
 use crate::agent_registry::{AgentRegistry, AgentWork};
+
+/// Longest wait before a wake-up's end is compared with the clock again. Timers do not count time
+/// while the computer sleeps, so an end that passed meanwhile is noticed within this interval.
+const MAX_WAIT: Duration = Duration::from_mins(10);
 
 /// App-wide state of the setting. Quitting needs no cleanup: the block ends with the process.
 #[derive(Default)]
@@ -110,7 +114,10 @@ impl KeepAwake {
             return;
         }
         let timer = end.map(|end| {
-            let wait = end.duration_since(SystemTime::now()).unwrap_or_default();
+            let wait = end
+                .duration_since(SystemTime::now())
+                .unwrap_or_default()
+                .min(MAX_WAIT);
             let task = cx.spawn(async move |cx| {
                 cx.background_executor().timer(wait).await;
                 cx.update(|cx| {

@@ -2,7 +2,7 @@ use std::cell::{Cell, RefCell};
 use std::sync::mpsc;
 use std::time::Duration;
 
-use super::{PowerSource, hold_until_stopped};
+use super::{MAX_ATTEMPTS, PowerSource, hold_until_stopped};
 
 /// Counts how many blocks are held.
 struct Held<'a>(&'a Cell<usize>);
@@ -77,18 +77,41 @@ fn an_unknown_power_source_lets_the_computer_sleep() {
 }
 
 #[test]
-fn a_system_that_cannot_block_sleep_is_asked_once() {
+fn a_system_that_cannot_block_sleep_is_not_asked_forever() {
     // Kept open: the loop must end on its own.
     let (_stop, stopped) = mpsc::channel();
     let mut asked = 0;
     hold_until_stopped(
         &stopped,
         Duration::from_millis(1),
-        || Ok::<_, &str>(PowerSource::External),
+        || Ok::<_, &str>(PowerSource::NoBattery),
         || {
             asked += 1;
             Err::<(), _>("not supported")
         },
     );
-    assert_eq!(asked, 1);
+    assert_eq!(asked, MAX_ATTEMPTS);
+}
+
+#[test]
+fn a_service_that_starts_later_is_asked_again() {
+    let (stop, stopped) = mpsc::channel::<()>();
+    let mut stop = Some(stop);
+    let mut asked = 0;
+    let mut taken = false;
+    hold_until_stopped(
+        &stopped,
+        Duration::from_millis(1),
+        || Ok::<_, &str>(PowerSource::NoBattery),
+        || {
+            asked += 1;
+            if asked < 3 {
+                return Err("not running yet");
+            }
+            taken = true;
+            drop(stop.take());
+            Ok(())
+        },
+    );
+    assert!(taken);
 }

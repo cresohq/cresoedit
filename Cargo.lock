@@ -1991,6 +1991,7 @@ dependencies = [
  "wait-timeout",
  "widestring",
  "winapi-util",
+ "windows 0.62.2",
  "winsafe",
  "xattr",
  "zbus 5.19.0",
