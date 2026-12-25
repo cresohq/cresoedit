@@ -121,12 +121,29 @@ If a program that is not CresoEdit uses the port, Settings → Remote shows the 
 The web app talks to CresoEdit over two channels under `/api/v1`. Each command exists on exactly one of them.
 
 - **REST (`/api/v1/...`)** carries pairing, logout, and everything that reads or changes chats: listing projects and chats, chat details, sending a prompt, cancelling a turn, answering permission and plan prompts, switching model or other runtime options, creating, archiving, and restoring chats, queued and scheduled messages, provider models, the Git overview, and the routines list (`GET /api/v1/workspaces/{workspace_id}/routines`, read-only; `404` while Routines are off). Approvals are checked here, against **Allow approvals from remote devices**.
-- **WebSocket (`/api/v1/ws`)** carries the live event stream from CresoEdit to the browser (`resync`, chat, project, Git, Pilot, routines, and setting updates, notification hints). `routines_updated` carries a project's whole routines list, or `null` when Routines were turned off. The browser sends only three commands over it:
+- **WebSocket (`/api/v1/ws`)** carries the live event stream from CresoEdit to the browser (`resync`, chat, project, Git, Pilot, routines, and setting updates, notification hints). `routines_updated` carries a project's whole routines list, or `null` when Routines were turned off. The browser sends only these commands over it:
   - `ping`, answered with `pong` to check that the connection is alive.
   - `refresh_git`, to reload a project's Git status at once.
   - `pilot_control`, to control Creso Pilot. `action` is `play`, `pause`, `stop`, `refresh` (reload the queue from GitHub while the Pilot is idle or paused), or `refresh_if_stale` (the same, but only when the queue is older than 60 seconds; sent when the Pilot screen opens). The Pilot overview in `pilot_updated` reports `queue_loading`, `queue_loaded_at` (Unix seconds), and `error` (what the desktop's Pilot view shows, for example why the queue could not be loaded). A desktop that does not know an action answers with `command_error`.
 
+  - `watch_chat`, `confirm_chat`, and `unwatch_chat`, to follow the open chat (see below).
+
   Any other command is answered with a `command_error` event; the connection stays open.
+
+### Live updates of the open chat
+
+A chat can be megabytes long, so CresoEdit sends only what changed, and only for the chat the browser has open:
+
+1. The browser connects to `/api/v1/ws?chat_deltas=1`. The `resync` event answers with `chat_deltas: true`.
+2. It loads the chat with `GET …/chats/{chat_id}?live=1`. For active chats the reply contains `live_base`, the ID of exactly this state.
+3. It sends `watch_chat` with a number of its choice (`watch`), `workspace_id`, `chat_id`, and `base` (the `live_base`). When CresoEdit no longer has that state, the first update carries the whole chat.
+4. Each `chat_delta` event has `watch`, `seq`, and a `patch` to the chat detail (format: `crates/creso-remote/src/live/patch.rs`). The browser answers with `confirm_chat` (`watch`, `seq`).
+
+At most three updates are unconfirmed at a time. On a slow connection the next one waits and then carries everything that happened meanwhile, so the phone never works through outdated states. For these clients, `workspace_chats_changed` leaves out `archived` and `providers` when they did not change.
+
+A client that connects without `chat_deltas` gets a `chat_updated` event with the whole chat on every change of any chat.
+
+API responses and the web app's text files are compressed with gzip when the client accepts it.
 
 ---
 

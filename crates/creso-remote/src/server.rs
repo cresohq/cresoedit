@@ -3,6 +3,7 @@
 mod background;
 mod chat_detail;
 mod chat_switch;
+mod compress;
 mod mark;
 mod new_chat;
 mod origin;
@@ -22,7 +23,7 @@ use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use axum::extract::ws::WebSocketUpgrade;
-use axum::extract::{DefaultBodyLimit, Path, State};
+use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, patch, post};
@@ -411,6 +412,7 @@ fn build_router(state: AppRouterState) -> Router {
             state.clone(),
             require_same_origin,
         ))
+        .layer(axum::middleware::from_fn(compress::compress_response))
         .with_state(state)
 }
 
@@ -561,8 +563,16 @@ async fn handle_workspace_git(
     Json(git).into_response()
 }
 
+/// Query of the WebSocket route.
+#[derive(Debug, serde::Deserialize)]
+struct WsQuery {
+    /// Present when the client follows its open chat itself (`watch_chat`).
+    chat_deltas: Option<String>,
+}
+
 async fn handle_ws(
     State(state): State<Arc<AppRouterState>>,
+    Query(query): Query<WsQuery>,
     headers: HeaderMap,
     ws: WebSocketUpgrade,
 ) -> Response {
@@ -575,7 +585,8 @@ async fn handle_ws(
     };
     let bridge = state.bridge.clone();
     let shutdown = state.shutdown.clone();
-    ws.on_upgrade(move |socket| run_ws_session(socket, bridge, device, shutdown))
+    let chat_deltas = query.chat_deltas.is_some();
+    ws.on_upgrade(move |socket| run_ws_session(socket, bridge, device, chat_deltas, shutdown))
 }
 
 async fn handle_static(State(state): State<Arc<AppRouterState>>, uri: Uri) -> Response {

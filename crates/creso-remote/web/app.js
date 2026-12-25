@@ -12,6 +12,7 @@ import {
   saveChoice,
   thinkingLevels,
 } from "/chat_choice.js";
+import { LiveChat } from "/chat_live.js";
 import { autoScrollAfterScroll, jumpButtonHidden, pinToBottom } from "/chat_scroll.js";
 import { fillSwitchSlot } from "/chat_switch.js";
 import {
@@ -99,6 +100,7 @@ const socket = new RemoteSocket({
     updateConnDot();
   },
 });
+const liveChat = new LiveChat((command) => socket.send(command));
 
 applyEffectiveTheme();
 systemColorQuery.addEventListener("change", () => {
@@ -197,9 +199,14 @@ async function loadWorkspaceData(wsId) {
 
 async function openChatView(workspaceId, chatId) {
   try {
-    const detail = await api.chatDetail(workspaceId, chatId);
+    const { detail, base } = await api.chatDetail(workspaceId, chatId);
+    // Opened from a message of another project: its lists may not be loaded yet.
+    if (state.selectedWorkspaceId !== workspaceId) {
+      loadWorkspaceData(workspaceId).then(renderHomePreservingScroll);
+    }
     state.selectedWorkspaceId = workspaceId;
     state.openChat = { workspaceId, chatId, detail };
+    liveChat.follow(workspaceId, chatId, detail, base);
     state.chatAutoScroll = true;
     state.lastChatScrollTop = 0;
     state.expandedDetails.clear();
@@ -242,7 +249,7 @@ async function resyncAfterReconnect() {
   const seq = ++state.resyncSeq;
   const open = state.openChat;
   const chatRevision = state.openChatRevision;
-  const [me, detail] = await Promise.all([
+  const [me, loaded] = await Promise.all([
     api.me().catch(() => null),
     open ? api.chatDetail(open.workspaceId, open.chatId).catch(() => null) : null,
     loadWorkspaceData(state.selectedWorkspaceId),
@@ -257,10 +264,12 @@ async function resyncAfterReconnect() {
   const sameChat =
     current && open && current.workspaceId === open.workspaceId && current.chatId === open.chatId;
   // A live `chat_updated` that arrived during the request is newer than this snapshot.
+  const unchanged = sameChat && state.openChatRevision === chatRevision;
+  const detail = loaded?.detail;
+  if (unchanged) liveChat.follow(open.workspaceId, open.chatId, detail, loaded?.base);
   const freshDetail =
     detail &&
-    sameChat &&
-    state.openChatRevision === chatRevision &&
+    unchanged &&
     JSON.stringify(detail) !== JSON.stringify(current.detail);
   if (freshDetail) current.detail = detail;
   // Re-render only on a real change, so the scroll position stays put otherwise.
@@ -276,6 +285,7 @@ function handleServerEvent(ev) {
   switch (ev.type) {
     case "resync": {
       state.pilotOpenedFor = null;
+      liveChat.supported = Boolean(ev.chat_deltas);
       state.workspaces = ev.workspaces || [];
       ensureValidWorkspaceSelection();
       resyncAfterReconnect();
@@ -300,7 +310,7 @@ function handleServerEvent(ev) {
       state.chatsByWs.set(ev.workspace_id, {
         ...prev,
         active: ev.active || [],
-        archived: ev.archived || [],
+        archived: ev.archived || prev.archived || [], // absent: unchanged
         providers: ev.providers || prev.providers || [],
       });
       if (state.pendingOpenNewChatWs === ev.workspace_id) {
@@ -316,6 +326,16 @@ function handleServerEvent(ev) {
       }
       break;
     }
+    case "chat_delta": {
+      const detail = liveChat.receive(ev, state.openChat);
+      if (detail) {
+        state.openChat.detail = detail;
+        state.openChatRevision += 1;
+        renderChatTimelineOnly();
+      }
+      break;
+    }
+    // Hosts without `chat_deltas` send every changed chat in full.
     case "chat_updated": {
       if (
         state.openChat &&
@@ -2365,7 +2385,7 @@ async function removeQueuedPromptFromChat(chat, promptId) {
   refreshQueueActions(chat, wasConnecting);
   try {
     await api.removeQueuedPrompt(chat.workspaceId, chat.chatId, promptId);
-    dropQueuedPromptLocally(chat.detail, promptId);
+    chat.detail = withoutQueuedPrompt(chat.detail, promptId);
   } catch (err) {
     showToast(err.message, "error");
   } finally {
@@ -2376,12 +2396,18 @@ async function removeQueuedPromptFromChat(chat, promptId) {
 
 // Hides a removed message until the next chat update confirms it. `queued_prompts` mirrors
 // `queue_items` and must shrink with it, or its text-only fallback rows would show instead.
-function dropQueuedPromptLocally(detail, promptId) {
+// Returns a copy: live updates build on the unchanged detail.
+function withoutQueuedPrompt(detail, promptId) {
   const index = detail.queue_items?.findIndex((item) => item.id === promptId) ?? -1;
-  if (index < 0) return;
-  detail.queue_items.splice(index, 1);
-  detail.queued_prompts?.splice(index, 1);
-  if (detail.connecting_prompt_id === promptId) detail.connecting_prompt_id = null;
+  if (index < 0) return detail;
+  const others = (list) => list?.filter((_, i) => i !== index);
+  return {
+    ...detail,
+    queue_items: others(detail.queue_items),
+    queued_prompts: others(detail.queued_prompts),
+    connecting_prompt_id:
+      detail.connecting_prompt_id === promptId ? null : detail.connecting_prompt_id,
+  };
 }
 
 // The "Connecting to agent…" prompt lives in the timeline, the rest of the queue in its strip.

@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
 
 use async_channel::{Receiver, Sender};
 use tokio::sync::{broadcast, watch};
@@ -48,6 +48,9 @@ struct RemoteBridgeInner {
     themes: RwLock<Arc<Vec<HostThemeDto>>>,
     connected_clients: AtomicUsize,
     event_tx: broadcast::Sender<ServerEvent>,
+    /// Bumped on every chat sync, so sessions update the chat their client has open.
+    chat_changes: watch::Sender<u64>,
+    live_bases: Mutex<live::LiveBases>,
     /// Bumped after devices were revoked, so open WebSocket sessions re-check their device.
     revocations: watch::Sender<u64>,
     cmd_tx: Sender<RemoteCommand>,
@@ -77,6 +80,8 @@ impl RemoteBridge {
                 themes: RwLock::new(Arc::new(Vec::new())),
                 connected_clients: AtomicUsize::new(0),
                 event_tx,
+                chat_changes: watch::Sender::new(0),
+                live_bases: Mutex::default(),
                 revocations: watch::Sender::new(0),
                 cmd_tx,
                 cmd_rx,
@@ -215,6 +220,7 @@ impl RemoteBridge {
             if let Ok(mut guard) = self.inner.workspaces.write() {
                 *guard = next;
             }
+            self.signal_chat_changes();
             return;
         }
 
@@ -230,6 +236,7 @@ impl RemoteBridge {
             (overviews_changed, next_overviews, events)
         };
 
+        self.signal_chat_changes();
         for event in events {
             self.broadcast(event);
         }
@@ -254,6 +261,7 @@ impl RemoteBridge {
             guard.clear();
         }
         self.clear_routines();
+        self.clear_live_bases();
     }
 
     /// Returns overviews for all currently open and pinned workspaces (open windows first).
@@ -522,8 +530,9 @@ fn diff_workspace_chat_lists(
         events.push(ServerEvent::WorkspaceChatsChanged {
             workspace_id: ws_id.to_owned(),
             active: next_active,
-            archived: next_archived,
-            providers: next_ws.providers.clone(),
+            archived: Some(next_archived),
+            providers: Some(next_ws.providers.clone()),
+            only_active_changed: !archived_changed && !providers_changed,
         });
     }
 }
@@ -648,6 +657,7 @@ fn build_notification_hint(
 
 mod devices;
 mod host_theme;
+mod live;
 mod routines;
 #[cfg(test)]
 mod tests;

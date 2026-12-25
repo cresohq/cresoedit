@@ -304,10 +304,23 @@ pub enum ServerEvent {
     Resync {
         /// Current list of open workspaces.
         workspaces: Vec<WorkspaceOverviewDto>,
+        /// The server understands [`ClientWsCommand::WatchChat`].
+        #[serde(default)]
+        chat_deltas: bool,
     },
     /// Reply to [`ClientWsCommand::Ping`]; proves the socket is still alive.
     Pong,
-    /// A specific chat's live state or messages changed.
+    /// What changed in the chat this client follows ([`ClientWsCommand::WatchChat`]).
+    ChatDelta {
+        /// The client's number of the watch this update belongs to.
+        watch: u64,
+        /// Number of the update within the watch, for [`ClientWsCommand::ConfirmChat`].
+        seq: u64,
+        /// Patch to the chat detail the client has (format: `live/patch.rs`).
+        patch: serde_json::Value,
+    },
+    /// A specific chat's live state or messages changed. Only for clients that connected without
+    /// `chat_deltas`; the others follow their open chat with [`ServerEvent::ChatDelta`].
     ChatUpdated {
         /// Owning workspace ID.
         workspace_id: String,
@@ -320,10 +333,15 @@ pub enum ServerEvent {
         workspace_id: String,
         /// Current active summaries.
         active: Vec<ChatSummaryDto>,
-        /// Current archived summaries.
-        archived: Vec<ChatSummaryDto>,
-        /// Currently enabled providers & profiles for creating new chats.
-        providers: Vec<ProviderOptionDto>,
+        /// Current archived summaries (absent: unchanged, only sent to `chat_deltas` clients).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        archived: Option<Vec<ChatSummaryDto>>,
+        /// Currently enabled providers & profiles for creating new chats (absent: unchanged).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        providers: Option<Vec<ProviderOptionDto>>,
+        /// Whether only `active` differs from the last event.
+        #[serde(skip)]
+        only_active_changed: bool,
     },
     /// Lightweight Git status changed for a workspace.
     GitUpdated {
@@ -401,6 +419,28 @@ pub enum ClientWsCommand {
         workspace_id: String,
         /// What to do.
         action: crate::pilot::PilotControl,
+    },
+    /// Follow the chat the client has open, instead of the one followed before.
+    WatchChat {
+        /// Client-chosen number, repeated in every update.
+        watch: u64,
+        /// Owning workspace ID.
+        workspace_id: String,
+        /// Chat ID.
+        chat_id: String,
+        /// `live_base` of the chat detail the client loaded; without it the first update carries
+        /// the whole chat.
+        #[serde(default)]
+        base: Option<String>,
+    },
+    /// The client has no chat open any more.
+    UnwatchChat,
+    /// The client applied an update. Without it the server stops sending after a few.
+    ConfirmChat {
+        /// `watch` of the update.
+        watch: u64,
+        /// `seq` of the update.
+        seq: u64,
     },
 }
 

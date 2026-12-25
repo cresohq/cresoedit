@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
@@ -13,7 +13,9 @@ use super::{
     AppRouterState, authenticate, dispatch_command, not_found_response, shutting_down_response,
     unauthorized_response,
 };
+use crate::live::SentChat;
 use crate::protocol::{ArchiveRestoreReply, ChatDetailDto, RemoteCommand};
+use crate::state::RemoteBridge;
 
 #[cfg(test)]
 mod tests;
@@ -35,16 +37,48 @@ pub(super) fn list_action_routes() -> Router<Arc<AppRouterState>> {
         )
 }
 
+/// Query of the chat detail route.
+#[derive(Debug, serde::Deserialize)]
+pub(super) struct ChatDetailQuery {
+    /// Present when the client goes on to follow the chat over the WebSocket.
+    live: Option<String>,
+}
+
+/// A chat detail with the ID to follow it from (`watch_chat`).
+#[derive(Debug, serde::Serialize)]
+struct LiveChatDetail {
+    #[serde(flatten)]
+    detail: ChatDetailDto,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    live_base: Option<String>,
+}
+
+fn active_detail_response(
+    bridge: &RemoteBridge,
+    workspace_id: &str,
+    chat_id: &str,
+    query: &ChatDetailQuery,
+) -> Option<Response> {
+    let detail = bridge.active_chat_detail(workspace_id, chat_id)?;
+    let live_base = query
+        .live
+        .as_ref()
+        .and_then(|_| SentChat::new(detail.clone()).ok())
+        .and_then(|chat| bridge.remember_live_base(workspace_id, chat_id, chat));
+    Some(Json(LiveChatDetail { detail, live_base }).into_response())
+}
+
 pub(super) async fn handle_chat_detail(
     State(state): State<Arc<AppRouterState>>,
     headers: HeaderMap,
     Path((workspace_id, chat_id)): Path<(String, String)>,
+    Query(query): Query<ChatDetailQuery>,
 ) -> Response {
     if authenticate(&state.bridge, &headers).is_none() {
         return unauthorized_response();
     }
-    if let Some(detail) = state.bridge.active_chat_detail(&workspace_id, &chat_id) {
-        return Json(detail).into_response();
+    if let Some(resp) = active_detail_response(&state.bridge, &workspace_id, &chat_id, &query) {
+        return resp;
     }
     let Some((cwd, chat)) = state.bridge.archived_chat(&workspace_id, &chat_id) else {
         return not_found_response("Chat not found");
@@ -57,8 +91,8 @@ pub(super) async fn handle_chat_detail(
         () = state.wait_for_shutdown() => return shutting_down_response(),
         loaded = tokio::task::spawn_blocking(move || source.load_for_workspace(&cwd)) => loaded,
     };
-    if let Some(detail) = state.bridge.active_chat_detail(&workspace_id, &chat_id) {
-        return Json(detail).into_response();
+    if let Some(resp) = active_detail_response(&state.bridge, &workspace_id, &chat_id, &query) {
+        return resp;
     }
     if !state
         .bridge

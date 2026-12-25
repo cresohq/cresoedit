@@ -12,6 +12,7 @@ mod firewall;
 mod git_dto;
 mod handover;
 mod host_name;
+mod live;
 mod pilot;
 mod protocol;
 mod qr;

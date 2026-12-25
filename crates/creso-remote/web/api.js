@@ -62,10 +62,12 @@ export const api = {
   workspaceChats(workspaceId) {
     return requestJson(`/api/v1/workspaces/${encodeURIComponent(workspaceId)}/chats`);
   },
-  chatDetail(workspaceId, chatId) {
-    return requestJson(
-      `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/chats/${encodeURIComponent(chatId)}`,
+  /** The chat, and the `base` to follow its changes from (`null` for archived chats). */
+  async chatDetail(workspaceId, chatId) {
+    const { live_base: base = null, ...detail } = await requestJson(
+      `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/chats/${encodeURIComponent(chatId)}?live=1`,
     );
+    return { detail, base };
   },
   createChat(workspaceId, payload) {
     return requestJson(`/api/v1/workspaces/${encodeURIComponent(workspaceId)}/chats`, {
@@ -321,7 +323,7 @@ export class RemoteSocket {
   openSocket() {
     if (this.closed) return;
     const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
-    const url = `${proto}//${window.location.host}/api/v1/ws`;
+    const url = `${proto}//${window.location.host}/api/v1/ws?chat_deltas=1`;
     this.onStatus("reconnecting");
 
     const ws = new WebSocket(url);
