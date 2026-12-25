@@ -83,7 +83,7 @@ impl CresoWorkspace {
                 let enabled = self.config.remote.enabled;
                 self.render_setting_row(
                     label,
-                    "Serve the mobile web companion for active chats, approvals, models, archive, and Git status. Uses zero resources when off.",
+                    "Serve the mobile web companion for active chats, approvals, models, archive, and Git status. Uses zero resources when off. Whether the computer stays awake meanwhile: Settings → Application → Keep computer awake.",
                     Self::render_switch(
                         "settings-remote-enabled",
                         label,

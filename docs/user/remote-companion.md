@@ -53,6 +53,18 @@ Pairing codes expire after two minutes and work once. Each device gets its own t
 - **nginx or another HTTPS reverse proxy:** forward to `http://127.0.0.1:4789` with WebSocket upgrade headers (`Upgrade`, `Connection "upgrade"`) and long read timeouts, then set **Public URL**.
 - Over HTTPS, Safari on iOS and Chrome on Android offer **Add to Home Screen** to install the Companion as an app.
 
+## Keeping the computer awake
+
+The phone only reaches a computer that is awake. By default CresoEdit keeps it awake while the Companion is on, as long as it runs on external power; on macOS, Windows, and KDE Plasma you do not need to change any system setting. Change this under **Settings → Application → Keep computer awake**, see [Keep computer awake](settings.md#keep-computer-awake).
+
+What a new Mac does on its own:
+
+- With the lid open or as a desktop Mac, it goes to sleep some time after the display turns off. CresoEdit prevents this; the display still turns off.
+- With the lid closed and no external display, it sleeps at once, also on external power. CresoEdit cannot prevent this: leave the lid open.
+- With the lid closed, external power, and an external display, it keeps running like a desktop Mac, so CresoEdit keeps it awake.
+
+On battery the computer sleeps as usual, and a sleeping computer cannot be woken from the phone.
+
 ## Linux firewall
 
 Many Linux distributions block incoming connections. If the QR code opens a page that hangs, allow the port: `sudo ufw allow 4789/tcp`, or `sudo firewall-cmd --add-port=4789/tcp --permanent && sudo firewall-cmd --reload`. In LAN mode, **Settings → Remote** detects an active `ufw` or `firewalld` and shows the command to copy with a **Recheck** button.

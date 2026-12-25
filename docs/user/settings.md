@@ -309,6 +309,22 @@ Under **Roles**, choose **Add role** to define a name, a one-line description an
 |---|---|---|
 | `auto_check_updates` | `true` | **Check for updates automatically**: hourly while open on macOS, at most once a day on Linux. |
 | `auto_update_agent_clis` | `true` | **Update agent CLIs automatically**: installs new versions of Claude Code, Codex, and the other agent CLIs as soon as the four-hourly check finds them. Off: a toast offers the updates instead. |
+| `keep_awake` | `"agents_and_remote"` | **Keep computer awake** (under **Power**): `"off"`, `"agents"` (**While agents or Creso Pilot work**), or `"agents_and_remote"` (**While agents or Creso Pilot work, or Remote Companion is on**). Stops the computer from going to sleep on its own, only on external power. See below. |
 | `log_level` | `"info"` | **Log level**: `"error"`, `"warn"`, `"info"`, `"debug"`, or `"trace"`. Applies at the next start; `CRESO_LOG` or `RUST_LOG` override it. |
 
 The page also has **Report a Bug…**, **Terminal Command** (installs the `cresoedit` command on macOS), and the **Config** copy buttons.
+
+### Keep computer awake
+
+With the default, the computer does not go to sleep on its own while there is something to do:
+
+- An agent works in any project, with or without an open window: a turn runs or waits for your approval, background tasks run, or the agent waits for a wake-up it scheduled. A chat that is only open does not count.
+- A routine runs, or Creso Pilot is on, also while it waits, for example for a usage limit to reset. A paused Pilot counts only until its running issues are finished.
+- The Remote Companion is on. The computer then stays awake as long as CresoEdit runs, so you can reach it from your phone at any time. When several CresoEdit processes have it on, the one that serves it does this.
+
+It needs external power: on battery the computer sleeps as usual, and CresoEdit notices within half a minute when you plug in or unplug. The display still turns off and locks as usual, and you can always put the computer to sleep yourself. A closed laptop without an external display still sleeps; no app can reliably prevent that.
+
+On Linux this works where the desktop has a power manager that can be asked (KDE Plasma, Xfce), and where systemd-logind suspends the idle computer itself (`IdleAction=suspend` in `logind.conf`). Elsewhere CresoEdit notes in its log that it cannot keep the computer awake, and you change the desktop's own setting:
+
+- **GNOME:** turn off **Automatic Suspend** for **When Plugged In** under **Settings → Power**.
+- **Hyprland with `hypridle`:** let the rule that suspends do so only on battery: `on-timeout = systemd-ac-power || systemctl suspend`. CresoEdit does not block `hypridle`, because that would also stop it from locking the screen.

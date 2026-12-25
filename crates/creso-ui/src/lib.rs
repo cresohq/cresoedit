@@ -49,6 +49,7 @@ mod home_path;
 mod icon_pack_registry;
 mod inline_edit;
 mod install_prompt;
+mod keep_awake;
 mod language_addons;
 mod language_tools;
 mod launch;

@@ -27,10 +27,24 @@ zip.workspace = true
 rustix = { workspace = true, features = ["fs"] }
 xattr.workspace = true
 
+[target.'cfg(any(target_os = "macos", windows))'.dependencies]
+# Keep computer awake: a safe wrapper around the systems' sleep block.
+keepawake = "0.6"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# Keep computer awake: whether the Mac is plugged in.
+starship-battery = "0.12"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Keep computer awake: the logind inhibitor lock. Already in the tree through GPUI.
+zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
+
 [target.'cfg(windows)'.dependencies]
 getrandom.workspace = true
 interprocess = { version = "2.4", default-features = false }
 widestring = "1"
+# Keep computer awake: whether the computer is plugged in.
+windows = { version = "0.62", features = ["System_Power"] }
 winapi-util = "0.1"
 winsafe = { version = "0.0.29", default-features = false, features = ["advapi", "kernel", "user"] }
 

@@ -40,6 +40,7 @@ pub mod targets;
 mod turn_activity;
 pub mod unattended;
 pub mod usage_limit;
+mod work;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -62,6 +63,7 @@ pub use runtime::{StatusCounts, StoreLoadState, WorkspaceAgentRuntime, normalize
 pub use snapshot::{build_workspace_snapshot, hash_workspace_remote_state};
 pub use turn_activity::TurnActivity;
 pub use unattended::{TurnEnd, UnattendedChat};
+pub use work::AgentWork;
 
 /// Most queued agent events handled per UI-thread turn before yielding to the event loop, so
 /// scrolling, dragging, and typing stay responsive under heavy multi-window streaming bursts.

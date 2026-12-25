@@ -7,6 +7,7 @@
     )
 )]
 
+pub mod activity;
 pub mod automation;
 mod host;
 pub mod pilot;

@@ -127,6 +127,7 @@ struct ShareableConfig<'a> {
     #[serde(skip_serializing_if = "PromptSkills::is_empty")]
     prompt_skills: &'a PromptSkills,
     log_level: LogLevel,
+    keep_awake: crate::keep_awake::KeepAwakeMode,
 }
 
 /// Identities, absolute paths, remote companion, onboarding, and per-window layout.
@@ -265,6 +266,7 @@ impl<'a> ShareableConfig<'a> {
             inline_edit_model: config.inline_edit_model.as_str(),
             prompt_skills: &config.prompt_skills,
             log_level: config.log_level,
+            keep_awake: config.keep_awake,
         }
     }
 }

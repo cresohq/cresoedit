@@ -244,6 +244,8 @@ fn init_app_services(cx: &mut App) {
     crate::agent_registry::host::install(cx);
     crate::pilot::automation::install(cx);
     crate::agent_registry::AgentRegistry::init(&initial_remote_config.pinned_projects, cx);
+    let keep_awake = cx.global::<AppState>().config.keep_awake;
+    crate::keep_awake::KeepAwake::init(keep_awake, cx);
     crate::remote_bridge::RemoteService::init(&initial_remote_config, cx);
     crate::remote_bridge::RemoteService::set_planned_messages_enabled(planned_messages, cx);
     let routines = cx.global::<AppState>().config.routines_enabled;
