@@ -132,11 +132,10 @@ impl RoutinesView {
             .gap_1()
             .p_3()
             .child(title)
-            .child(
-                div()
-                    .text_sm()
-                    .child(routine.schedule.describe(self.twelve_hour)),
-            )
+            .child(div().text_sm().child(super::describe::describe(
+                &routine.schedule,
+                self.twelve_hour,
+            )))
             .child(
                 div()
                     .text_xs()
@@ -236,7 +235,7 @@ impl RoutinesView {
                     .label(if history_open {
                         tr!("routines.routines.hide_runs")
                     } else {
-                        tr!("routines.routines.runs_2")
+                        tr!("routines.routines.show_runs")
                     })
                     .disabled(routine.history.is_empty())
                     .on_click(Self::with_id(&id, cx, |view, id, _, cx| {

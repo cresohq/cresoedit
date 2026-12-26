@@ -134,12 +134,15 @@ pub(crate) fn report(plan: &RenamePlan, failures: &[(String, String)]) -> (Strin
             .files
             .iter()
             .any(|file| matches!(file.target, Target::Editor { .. }));
-        let note = if open {
-            tr!("language_tools.apply.open_files_are_not_saved")
+        let text = if open {
+            tr!(
+                "language_tools.apply.changed_open_files_are_not_saved",
+                changed
+            )
         } else {
-            "."
+            tr!("language_tools.apply.changed", changed)
         };
-        return (format!("{changed}{note}"), false);
+        return (text, false);
     }
     let failed: Vec<String> = failures
         .iter()

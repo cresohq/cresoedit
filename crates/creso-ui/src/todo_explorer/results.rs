@@ -109,7 +109,7 @@ impl MarkerResults {
 /// `TODO, FIXME, or HACK`.
 fn marker_names(markers: &MarkerSet) -> String {
     match markers.words() {
-        [] => String::from("marker"),
+        [] => String::from(tr!("app.results.marker")),
         [one] => one.to_string(),
         [first, second] => tr!("app.results.or_2", first, second),
         [rest @ .., last] => {

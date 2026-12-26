@@ -1,0 +1,365 @@
+[app_state]
+open_project_folder_in_new_cresoedit = "在新的 CresoEdit 窗口中打开项目文件夹"
+
+[bug_report]
+add_diagnostics = "添加诊断信息"
+bug_report = "问题报告"
+copy_report = "复制报告"
+diagnostics_added = "已添加诊断信息"
+edit_your_report_below_and_review = "在下方编辑报告，公开发布前请检查要分享的内容。"
+no_diagnostics_found = "未找到诊断信息"
+open_github_issue = "打开 GitHub Issue"
+reading_logs = "正在读取日志…"
+report_a_bug = "报告问题"
+report_a_crash = "报告崩溃"
+report_a_crash_2 = "报告崩溃…"
+report_copied_paste_it_into_the = "报告已复制。请将其粘贴到 GitHub Issue 的正文中。"
+
+[choices]
+none_keep_the_current_setup = "不使用（保留当前设置）"
+save_or_manage_profiles = "{prefix}保存或管理配置…"
+use = "{prefix}{is_none}{none_label}"
+use_2 = "{prefix}{is_active}使用 {profile}"
+workspace_profile = "工作区配置："
+
+[color_preview]
+hex = "十六进制"
+no_color_extension_follows_this_file = "此文件已没有对应的颜色扩展"
+no_color_under_cursor = "光标处没有颜色"
+the_color_could_not_be_changed = "文档已被编辑，无法更改颜色"
+the_extension_could_not_format_this = "扩展无法格式化此颜色"
+the_extension_stopped = "扩展已停止"
+
+[command_palette]
+agents_open_global_instructions_agents = "智能体：打开全局指令（AGENTS.md）"
+creso_pilot_open = "Creso Pilot：打开"
+editor_edit_with_agent = "编辑器：用智能体编辑"
+editor_find_references = "编辑器：查找引用"
+editor_focus_other_split_pane = "编辑器：聚焦另一个拆分窗格"
+editor_fold = "编辑器：折叠"
+editor_fold_all = "编辑器：全部折叠"
+editor_rename_symbol = "编辑器：重命名符号"
+editor_select_all_occurrences = "编辑器：选择所有匹配项"
+editor_toggle_autosave = "编辑器：切换自动保存"
+editor_toggle_minimap = "编辑器：切换缩略图"
+editor_toggle_show_whitespace = "编辑器：切换显示空白字符"
+editor_toggle_split = "编辑器：切换拆分"
+editor_unfold = "编辑器：展开"
+editor_unfold_all = "编辑器：全部展开"
+files_collapse_all_folders = "文件：折叠所有文件夹"
+files_show_explorer = "文件：显示资源管理器"
+files_show_local_history = "文件：显示本地历史"
+git_accept_both = "Git：保留双方更改"
+git_accept_current = "Git：采用当前更改"
+git_accept_incoming = "Git：采用传入的更改"
+git_next_conflict = "Git：下一个冲突"
+git_previous_conflict = "Git：上一个冲突"
+git_resolve_all_conflicts_with_agent = "Git：用智能体解决所有冲突"
+git_resolve_conflict_with_agent = "Git：用智能体解决冲突"
+git_show_sidebar = "Git：显示侧边栏"
+git_switch_branch = "Git：切换分支"
+git_toggle_inline_blame = "Git：切换行内追溯"
+help_report_a_bug = "帮助：报告问题"
+help_run_setup_again = "帮助：重新运行设置向导"
+navigation_go_back = "导航：后退"
+navigation_go_forward = "导航：前进"
+outline_show_sidebar = "大纲：显示侧边栏"
+problems_show = "问题：显示"
+projects_open_folder = "项目：打开文件夹"
+projects_show_sidebar = "项目：显示侧边栏"
+remote_connect_to_ssh_host = "远程：连接到 SSH 主机…"
+remote_disconnect = "远程：断开连接"
+remote_install_watch_helper = "远程：安装监视助手"
+remote_reconnect = "远程：重新连接"
+routines_open = "例行任务：打开"
+search_find_in_file = "搜索：在文件中查找"
+search_find_in_project = "搜索：在项目中查找"
+settings_open = "设置：打开"
+shell_command_install_cresoedit = "Shell 命令：安装“cresoedit”命令"
+shell_command_uninstall_cresoedit = "Shell 命令：卸载“cresoedit”命令"
+skills_open_settings = "技能：打开设置"
+snippets_configure_snippets = "代码片段：配置代码片段"
+tabs_reopen_closed_tab = "标签页：重新打开已关闭的标签页"
+tasks_run_task = "任务：运行任务"
+terminal_find = "终端：查找"
+terminal_toggle = "终端：切换"
+theme_choose_color = "主题：选择颜色主题"
+toggle_extension_editor_text = "切换扩展编辑器 / 文本"
+view_switch_sidebar_side = "视图：切换侧边栏位置"
+
+[completion]
+snippet = "代码片段 · {summary}"
+
+[configure]
+could_not_open_the_snippet_file = "无法打开代码片段文件：{err}"
+
+[desktop_shortcuts]
+capture_desktop_shortcuts = "捕获桌面快捷键"
+not_available_your_desktop_does_not = "不可用：你的桌面环境不允许应用捕获其快捷键。"
+onboarding_hint = "Super 键用作 Cmd。如果 Mac 键盘上的 Cmd 表现为 Alt，请将键盘切换到 macOS 模式，或在键盘设置中打开“交换 Alt 和 Super”。桌面环境分配给 Super 的快捷键优先，除非你在“设置 → 快捷键”中打开“捕获桌面快捷键”。"
+settings_hint = "Super 键用作 Cmd。如果 Mac 键盘上的 Cmd 表现为 Alt，请将键盘切换到 macOS 模式，或在键盘设置中打开“交换 Alt 和 Super”。桌面环境分配给 Super 的快捷键优先，除非打开下方的“捕获桌面快捷键”。"
+wayland_only_this_x11_session_cannot = "仅支持 Wayland：此 X11 会话无法将桌面快捷键传递给应用。"
+while_cresoedit_is_focused_it_gets = "CresoEdit 获得焦点时会接收所有按键组合，包括 Super+Tab 等桌面快捷键。单击其他窗口即可交还给桌面（在 GNOME 中也可按 Super+Esc）。"
+
+[editor]
+profile_name = "配置名称"
+
+[editor_urls]
+click = "⌘单击"
+ctrl_click = "Ctrl+单击"
+open = "打开（{shortcut}）"
+
+[editor_view]
+active = "当前"
+click_again_to_remove = "再次单击以移除"
+more = "更多 ▾"
+no_profile_for_it_keeps_its = "{scope}没有使用配置，保留其当前设置。"
+no_profiles_yet_arrange_the_panels = "还没有配置。按你的喜好调整面板、主题、字体和快捷键，然后保存为配置。"
+profile_of = "{scope}的配置：{name}"
+reapply = "重新应用"
+remove = "移除…"
+save_current_setup_as_profile = "将当前设置保存为配置"
+save_profile = "保存配置"
+save_the_current_setup_as_a = "将当前设置保存为配置"
+this_project = "此项目"
+this_window = "此窗口"
+update_from_current = "用当前设置更新"
+use = "使用"
+use_no_profile = "不使用配置"
+
+[file_find]
+find = "查找"
+replace = "替换"
+
+[formatter_install]
+cancelling = "正在取消…"
+dont_show_again = "不再显示"
+files_are_formatted_with_but_it = "{language} 文件使用 {tool} 格式化，但在此计算机上未找到该工具。"
+how_to_install = "如何安装 {package}"
+install_and_format_again = "请安装 {tool}，然后重新格式化。"
+install_with = "使用 {installer} 安装 {package}："
+installed = "已安装 {package}。"
+installing = "正在安装…"
+installing_with_this_can_take_a = "正在使用 {installer} 安装 {package}。这可能需要一分钟…"
+is_not_installed = "未安装 {tool}"
+looking_for = "正在查找 {installer}…"
+stopping = "正在停止 {installer}…"
+the_install_failed = "安装失败："
+was_not_found_install_with_this = "未找到 {installer}。请使用此命令安装 {package}，然后重新格式化："
+
+[image_preview]
+code = "代码"
+edit_in = "在 {choice} 中编辑"
+image = "图像"
+image_path_unavailable = "图像路径不可用。"
+preview = "预览"
+reset_zoom_to_fit = "将缩放重置为适合窗口"
+
+[inline_edit]
+accept = "接受（{accept_key}）"
+cancel = "取消  {escape}"
+close = "关闭（{escape}）"
+describe_the_change = "描述要做的更改…"
+describe_the_code_to_write_here = "描述要在此处编写的代码…"
+edit_with_agent_this_file_is = "用智能体编辑：此文件是只读的。"
+editing_with = "正在用 {agent} 编辑…"
+enter_to_send_esc_to_close = "{agent} · Enter 发送 · Esc 关闭"
+enter_to_send_esc_to_close_2 = "Enter 发送 · Esc 关闭"
+proposes_lines_to_accept_to_reject = "{agent} 建议更改 +{added} −{removed} 行 · {accept_key} 接受 · {shortcut_text} 拒绝 · Enter 重试"
+reject = "拒绝（{escape}）"
+stopped = "已停止。"
+the_lines_were_edited_in_the = "这些行在此期间已被编辑，因此建议已被放弃。"
+
+[menu]
+actual_size_100 = "实际大小（100%）"
+add_cursor_above = "在上方添加光标"
+add_cursor_below = "在下方添加光标"
+attach_selection_to_ai_agent = "将所选内容附加到 AI 智能体"
+check_for_updates = "检查更新…"
+close_tab = "关闭标签页"
+close_window = "关闭窗口"
+color_theme = "颜色主题…"
+connect_to_ssh_host = "连接到 SSH 主机…"
+duplicate_line_down = "向下复制行"
+duplicate_line_up = "向上复制行"
+edit_with_agent = "用智能体编辑…"
+find_file_in_repository = "在仓库中查找文件…"
+find_in_file = "在文件中查找…"
+find_in_project = "在项目中查找…"
+format_document = "格式化文档"
+git_branches = "Git 分支…"
+go_back = "后退"
+go_forward = "前进"
+help = "帮助"
+install_cresoedit_command = "安装“cresoedit”命令…"
+move_line_down = "向下移动行"
+move_line_up = "向上移动行"
+new_file = "新建文件"
+new_window = "新建窗口"
+open_file = "打开文件…"
+open_project_folder = "打开项目文件夹…"
+open_project_folder_in_new_window = "在新窗口中打开项目文件夹…"
+project_manager = "项目管理器…"
+quit = "退出 {app_name}"
+reopen_closed_tab = "重新打开已关闭的标签页"
+report_a_bug = "报告问题…"
+run_setup_again = "重新运行设置向导"
+save_as = "另存为…"
+select_all = "全选"
+select_all_occurrences = "选择所有匹配项"
+select_next_occurrence = "选择下一个匹配项"
+services = "服务"
+settings = "设置…"
+switch_light_dark_theme = "切换浅色/深色主题"
+switch_sidebar_side = "切换侧边栏位置"
+toggle_ai_agent_dock = "切换 AI 智能体面板"
+toggle_autosave = "切换自动保存"
+toggle_full_screen = "切换全屏"
+toggle_fullscreen_ai_workspace = "切换全屏 AI 工作区"
+toggle_git_panel = "切换 Git 面板"
+toggle_line_comment = "切换行注释"
+toggle_minimap = "切换缩略图"
+toggle_outline = "切换大纲"
+toggle_show_whitespace = "切换显示空白字符"
+toggle_sidebar = "切换侧边栏"
+toggle_soft_wrap = "切换自动换行"
+toggle_split_view = "切换拆分视图"
+toggle_terminal = "切换终端"
+uninstall_cresoedit_command = "卸载“cresoedit”命令…"
+view = "视图"
+window = "窗口"
+zoom = "缩放"
+zoom_in = "放大"
+zoom_out = "缩小"
+
+[pane]
+open_here = "在此处打开"
+split_above = "向上拆分"
+split_below = "向下拆分"
+split_left = "向左拆分"
+split_right = "向右拆分"
+
+[pane_body]
+is_already_active_in_another_pane = "“{title}”已在另一个窗格中处于活动状态。"
+
+[plan]
+cannot_open_and_more_they_do = "无法打开 {first} 及另外 {count} 个路径：它们不存在或无法读取"
+cannot_open_it_does_not_exist = "无法打开 {first}：它不存在或无法读取"
+
+[preview_toolbar]
+zoom_in = "放大"
+zoom_out = "缩小"
+
+[projects_panel]
+always_available_via_remote_companion = "始终可通过 Remote Companion 访问（单击以取消）"
+click_new_window_pin_remove = "{click}单击 / ↗ 新窗口 · ★ 固定 · × 移除"
+keep_available_via_remote_companion = "保持可通过 Remote Companion 访问"
+missing = "（缺失）{root_path}"
+no_matching_projects = "没有匹配的项目。"
+no_saved_projects_yet_add_a = "还没有保存的项目。添加文件夹，或将文件夹拖入窗口。"
+open_project_folder = "打开项目文件夹（{open_folder}）"
+projects = "项目（{toggle_project_manager}）"
+
+[quick_open_query]
+go_to_line = "转到第 {clamped_line} 行"
+line_col_of = "第 {clamped_line} 行，第 {column} 列，共 {max_lines} 行"
+line_of = "第 {clamped_line} 行，共 {max_lines} 行"
+
+[registry]
+workspace_profiles_are_still_loading = "工作区配置仍在加载。"
+
+[request]
+inline_edit = "行内编辑"
+no_agent_available_install_one_in = "没有可用的智能体：请在“设置 → 提供商”中安装一个，或在“设置 → 智能体”中选择行内编辑智能体。"
+the_agent_exited_before_finishing = "智能体在完成之前已退出。"
+the_agent_proposed_no_change = "智能体没有建议任何更改。"
+the_agent_returned_no_answer = "智能体没有返回回答。"
+the_selection_is_too_large_for = "所选内容过大，无法用智能体编辑（最多 64 KB）。"
+
+[results]
+marker = "标记"
+no_markers_in_this_project = "此项目中没有 {names} 标记。"
+no_markers_match_this_filter = "没有与此筛选条件匹配的标记。"
+only_the_first_markers_of_the = "仅列出项目中的前 {max_markers} 个标记。"
+or = "{head} 或 {last}"
+or_2 = "{first} 或 {second}"
+searching_the_project_for = "正在项目中搜索 {names}…"
+showing_of_markers_type_to_narrow = "显示 {shown} 个标记，共 {total} 个。输入内容以缩小范围。"
+still_searching = "仍在搜索…"
+
+[search_panel]
+enter_a_search_term = "输入搜索词"
+files_to_exclude = "排除的文件"
+files_to_include = "包含的文件"
+gitignore_is_off_click_to_hide = ".gitignore 已关闭。单击以隐藏被忽略的文件。"
+gitignore_is_on_click_to_show = ".gitignore 已启用。单击以显示被忽略的文件。"
+line = "第 {line_number} 行"
+matches = { other = "{count} 个匹配项" }
+matches_limit_reached = "{count}+ 个匹配项（已达上限）"
+no_matches = "没有匹配项"
+open_a_project_with_or_drag = "使用 {open_folder} 打开项目，或拖入文件夹以搜索其中的文件。"
+project_search = "项目搜索（{focus_project_search}）"
+replace_all_matches_for_this_search = "替换此搜索的所有匹配项？（已显示 {files}+ 个文件中的 {matches}+ 个匹配项）"
+replace_matches_across_files = "替换 {files} 个文件中的 {matches} 个匹配项？"
+searching = "正在搜索…"
+searching_matches_so_far = { other = "正在搜索…（目前有 {count} 个匹配项）" }
+
+[search_toggle]
+match_case = "区分大小写"
+match_whole_word = "全字匹配"
+use_regular_expression = "使用正则表达式"
+
+[selectable_markdown]
+copied_code_to_clipboard = "已将代码复制到剪贴板。"
+
+[settings]
+todo_fixme_hack = "TODO, FIXME, HACK"
+
+[shared]
+file = "文件"
+minimize = "最小化"
+replace_all = "全部替换"
+show_or_hide_replace = "显示或隐藏替换"
+workspace_profiles_could_not_be_read = "无法读取工作区配置：{err}"
+
+[shell_command]
+could_not_install_the_cresoedit = "无法安装“cresoedit”命令：{err}"
+could_not_remove_the_cresoedit_command = "无法移除“cresoedit”命令：{err}"
+installed_the_cresoedit_command_in_run = "已将“cresoedit”命令安装到 {command_path}。在终端中运行“cresoedit .”即可打开终端所在的文件夹。"
+removed = "已移除 {command_path}。"
+the_cresoedit_command_is_not_installed = "未安装“cresoedit”命令。"
+the_cresoedit_command_was_not_changed = "“cresoedit”命令未更改。"
+the_macos_shell_command_installer_is = "macOS Shell 命令安装程序在 Windows 上不可用。"
+
+[symbol_navigation]
+definitions_enter_esc = "{count} 个定义 · ↑↓ Enter · Esc"
+go_to_definition = "转到定义 — {symbol}"
+more = " (+{len})"
+
+[theme]
+extension = "扩展"
+user = "用户"
+
+[theme_picker]
+find_a_color_theme = "查找颜色主题…"
+no_matching_color_themes = "没有匹配的颜色主题"
+preview_apply_esc_cancel = "↑ ↓ 预览   ↵ 应用   Esc 取消"
+
+[todo_explorer]
+no_description = "无描述"
+open_a_project_to_find_its = "打开项目以查找其中的标记。"
+type_to_search_this_project_for = "输入内容以在此项目中搜索标记。"
+
+[window_chrome]
+maximize = "最大化"
+menu = "菜单"
+restore = "还原"
+
+[workspace_profiles]
+no_workspace_profile_this_window_keeps = "不使用工作区配置：此窗口保留其当前设置。"
+removed_profile_windows_that_used_it = "已移除配置“{profile}”。使用它的窗口保留其当前设置。"
+saved_the_current_setup_as_profile = "已将当前设置保存为配置“{name}”。"
+switched_to_profile_open_tabs = "已切换到配置“{profile}”。打开的标签页、终端和智能体对话均已保留。"
+the_profiles_theme_is_not_installed = "该配置的主题“{theme}”未安装；已保留当前主题。"
+this_profile_no_longer_exists = "此配置已不存在。"
+updated_profile_from_the_current_setup = "已用当前设置更新配置“{name}”。"

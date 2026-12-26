@@ -86,13 +86,40 @@ impl Confirm {
                 operation,
                 repo,
                 run,
-            } => operation.confirmation(repo, run),
+            } => operation_question(*operation, repo, run),
             Self::Dispatch {
                 repo,
                 workflow,
                 request,
             } => dispatch_question(repo, workflow, request),
         }
+    }
+}
+
+/// "Cancel CI run #42 (attempt 1, push on main @ 0123456) in o/r?"
+fn operation_question(operation: RunOperation, repo: &str, run: &WorkflowRun) -> String {
+    let run = tr!(
+        "git.github_actions.run",
+        workflow = run.workflow_name,
+        number = run.number,
+        attempt = run.attempt,
+        event = run.event,
+        branch = run.branch,
+        sha = run.short_sha()
+    );
+    match operation {
+        RunOperation::RerunFailed => tr!("git.github_actions.ask_rerun_failed", run, repo),
+        RunOperation::RerunAll => tr!("git.github_actions.ask_rerun_all", run, repo),
+        RunOperation::Cancel => tr!("git.github_actions.ask_cancel", run, repo),
+    }
+}
+
+/// Result line after GitHub accepted the request.
+pub(crate) fn operation_requested(operation: RunOperation, number: u64) -> String {
+    match operation {
+        RunOperation::RerunFailed => tr!("git.github_actions.requested_rerun_failed", number),
+        RunOperation::RerunAll => tr!("git.github_actions.requested_rerun_all", number),
+        RunOperation::Cancel => tr!("git.github_actions.requested_cancel", number),
     }
 }
 

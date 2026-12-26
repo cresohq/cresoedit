@@ -13,12 +13,12 @@ impl CresoWorkspace {
         cx: &Context<'_, Self>,
     ) -> Option<Div> {
         let mut section = SettingsSection::new(
-            tr!("settings.shared.updates"),
+            tr_key!("settings.shared.updates"),
             query,
             &["update", "sparkle"],
         );
         section.row(
-            tr!("settings.updates.current_version"),
+            tr_key!("settings.updates.current_version"),
             &["release", "cresoedit"],
             |label| {
                 self.render_setting_row(
@@ -34,7 +34,7 @@ impl CresoWorkspace {
         );
 
         section.row(
-            tr!("settings.shared.check_for_updates_automatically"),
+            tr_key!("settings.shared.check_for_updates_automatically"),
             &["auto check", "automatic updates"],
             |label| {
                 let auto = self.config.auto_check_updates;
@@ -58,7 +58,7 @@ impl CresoWorkspace {
         );
 
         section.row(
-            tr!("settings.shared.update_agent_clis_automatically"),
+            tr_key!("settings.shared.update_agent_clis_automatically"),
             &[
                 "agent",
                 "provider",
@@ -72,7 +72,7 @@ impl CresoWorkspace {
         );
 
         section.row(
-            tr!("settings.updates.update_status"),
+            tr_key!("settings.updates.update_status"),
             &[
                 "check now",
                 "check for updates",

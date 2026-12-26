@@ -28,15 +28,18 @@ pub(super) fn render_settings_profiles(
     cx: &Context<'_, CresoWorkspace>,
 ) -> Option<Div> {
     let muted = cx.theme().muted_foreground;
-    let mut section =
-        SettingsSection::new(tr!("settings.shared.workspace_profiles"), query, KEYWORDS);
+    let mut section = SettingsSection::new(
+        tr_key!("settings.shared.workspace_profiles"),
+        query,
+        KEYWORDS,
+    );
     match &settings.profiles {
         Some(editor) if section.query().is_empty() && query.is_empty() => {
             section.child(div().text_xs().text_color(muted).child(ABOUT.text()));
             section.child(editor.clone());
         }
         _ => section.row(
-            tr!("settings.profiles.manage_workspace_profiles"),
+            tr_key!("settings.profiles.manage_workspace_profiles"),
             KEYWORDS,
             |label| {
                 ws.render_setting_row(

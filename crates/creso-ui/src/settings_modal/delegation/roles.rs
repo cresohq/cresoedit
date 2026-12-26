@@ -82,7 +82,7 @@ pub(super) fn render_section(
     query: &str,
     cx: &Context<'_, CresoWorkspace>,
 ) -> Option<Div> {
-    let mut section = SettingsSection::new(tr!("settings.roles.roles"), query, super::KEYWORDS);
+    let mut section = SettingsSection::new(tr_key!("settings.roles.roles"), query, super::KEYWORDS);
     let roles = &ws.config.agent_delegation.roles;
     if !settings_query_matches(
         section.query(),

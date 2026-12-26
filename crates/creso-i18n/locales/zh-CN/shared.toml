@@ -1,0 +1,38 @@
+[clock_format]
+today = "今天 {time}"
+yesterday = "昨天 {time}"
+
+[dates]
+day_month = "%-m 月 %-d 日"
+day_month_year = "%Y 年 %-m 月 %-d 日"
+month_day = "%-m 月 %-d 日"
+month_day_year = "%Y 年 %-m 月 %-d 日"
+short_month_day_year = "%Y 年 %-m 月 %-d 日"
+weekday_day_month = "%-m 月 %-d 日 {weekday}"
+weekday_month_day = "%-m 月 %-d 日 {weekday}"
+
+[documentation]
+docs = "文档"
+how_creso_pilot_and_the_pull = "Creso Pilot 和拉取请求视图的工作方式"
+
+[file_find]
+close_esc = "关闭（Esc）"
+next_match = "下一个匹配项"
+previous_match = "上一个匹配项"
+
+[selectable_markdown]
+copy_code = "复制代码"
+
+[user_error]
+agent = "智能体：{detail}"
+agent_operation_failed = "智能体操作失败。"
+extension = "扩展：{detail}"
+extension_operation_failed = "扩展操作失败。"
+file = "文件：{detail}"
+file_operation_failed = "文件操作失败。"
+git = "Git：{detail}"
+git_operation_failed = "Git 操作失败。"
+project = "项目：{detail}"
+project_operation_failed = "项目操作失败。"
+terminal = "终端：{detail}"
+terminal_operation_failed = "终端操作失败。"

@@ -7,18 +7,23 @@ use gpui_kit::{Context, Div, ParentElement};
 
 impl CresoWorkspace {
     pub(super) fn render_settings_icons(&self, query: &str, cx: &Context<'_, Self>) -> Option<Div> {
-        let mut section =
-            SettingsSection::new(tr!("settings.icons.file_folder_icons"), query, &["icons"]);
-        section.row(tr!("settings.shared.icon_pack"), &["file icons"], |label| {
-            self.render_icon_pack_row(label, cx)
-        });
+        let mut section = SettingsSection::new(
+            tr_key!("settings.icons.file_folder_icons"),
+            query,
+            &["icons"],
+        );
         section.row(
-            tr!("settings.shared.folder_icons"),
+            tr_key!("settings.shared.icon_pack"),
+            &["file icons"],
+            |label| self.render_icon_pack_row(label, cx),
+        );
+        section.row(
+            tr_key!("settings.shared.folder_icons"),
             &["semantic", "folder type"],
             |label| self.render_folder_icons_row(label, cx),
         );
         section.row(
-            tr!("settings.icons.open_icon_packs_folder"),
+            tr_key!("settings.icons.open_icon_packs_folder"),
             &["icon directory"],
             |label| Self::directory_button("icon-packs", label, cx),
         );

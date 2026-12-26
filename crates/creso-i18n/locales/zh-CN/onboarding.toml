@@ -1,0 +1,105 @@
+[agents]
+agent_dock_beside_code = "代码旁的智能体面板"
+ask_a_chat_to_set_up = "可以让对话帮你调整设置、快捷键、扩展或例行任务；在你应用之前不会有任何更改。"
+checking = "正在检查…"
+choose_your_coding_agents = "选择你的编码智能体"
+color_theme_picker = "颜色主题选择器"
+find_file_quick_open = "查找文件 / 快速打开"
+fullscreen_ai_workspace = "全屏 AI 工作区"
+installed_2 = "已安装 · {version}"
+installing = "正在安装…"
+let_agents_propose_changes_to = "让智能体提议更改 CresoEdit 的配置（每项更改都由你确认）"
+let_agents_see_the_editor_and = "让智能体查看编辑器和其他智能体（CresoEdit MCP 服务器）"
+log_in_via_settings = "在设置中登录"
+not_installed = "未安装"
+open_project_folder = "打开项目文件夹"
+read_only_context_so_parallel_agents = "提供只读上下文，让并行工作的智能体了解你打开的文件、诊断信息以及其他智能体正在编辑的文件，避免互相干扰。智能体还可以回答有关 CresoEdit 用法的问题。"
+select_the_agents_you_want_to = "选择要使用的智能体，只有选中的才会启用。你可以随时在“设置 → 提供商”中更改，也可以在那里登录。对话可以显示在代码旁（{toggle_agent_dock}）或全屏显示（{toggle_agent_fullscreen}）。"
+toggle_sidebar = "切换侧边栏"
+toggle_terminal = "切换终端"
+useful_shortcuts = "常用快捷键"
+
+[dictation]
+dictate_your_prompts = "语音输入提示词"
+optional_download_a_whisper_model_to = "可选：下载 Whisper 模型，用语音与智能体交流。模型在你的计算机上离线运行。下载会在你继续设置时进行，之后可以在“设置 → 语音”中更改。"
+
+[extensions]
+choose_any_official_extensions_to = "选择要在设置完成后于后台安装的官方扩展。默认不选中任何扩展。"
+extension_will_download_and_install_in = { other = "完成设置后，将在后台下载并安装 {count} 个扩展。" }
+install_later_in_extensions = "稍后在“扩展”中安装"
+loading_official_extensions_from_the = "正在从已签名的目录加载官方扩展…"
+no_additional_official_extensions_are = "目前没有适用于此平台的其他官方扩展。"
+no_connection_to_the_extension_catalog = "无法连接到扩展目录"
+optional_official_extensions = "可选的官方扩展"
+you_appear_to_be_offline_or = "你可能处于离线状态，或者无法访问扩展目录。你可以稍后在“扩展”中安装官方扩展。"
+
+[footer]
+get_started = "开始使用"
+skip_for_now = "暂时跳过"
+
+[git_identity]
+checking_git_configuration = "正在检查 Git 配置…"
+confirm_the_name_and_email_git = "确认 Git 提交时使用的姓名和邮箱，或保存一个 CresoEdit Git 身份。你可以随时跳过此步骤。"
+create_a_cresoedit_git_profile = "创建 CresoEdit Git 身份"
+create_a_cresoedit_git_profile_below = "在下方创建 CresoEdit Git 身份，或稍后再配置 Git。"
+git_commit_identity = "Git 提交身份"
+git_identity_for_commits = "用于提交的 Git 身份"
+no_git_identity_configured_yet = "尚未配置 Git 身份"
+profile = "身份：{profile_label}"
+profile_label_e_g_work_optional = "身份名称（例如“工作”，可选）"
+save_as_profile = "保存为 Git 身份"
+save_profile = "保存身份"
+saved_cresoedit_git_profiles = "已保存的 CresoEdit Git 身份"
+saved_profile = "已保存身份“{resolved_label}”"
+saved_profile_2 = "已保存身份“{label}”"
+
+[good_to_know]
+agent_help_is_on_new_chats = "智能体帮助已开启：新对话可以回答有关 CresoEdit 的问题"
+ask_an_agent_chat_how_anything = "在智能体对话中询问 CresoEdit 的任何用法，或让它帮你配置（设置、快捷键、扩展、例行任务）。每项更改都需要你确认。"
+ask_your_agent = "询问智能体"
+creso_pilot = "Creso Pilot"
+enable_remote_companion = "启用 Remote Companion…"
+every_file_version_seen_on_disk = "磁盘上出现过的每个文件版本都会保存在本地，你可以恢复较早的版本，或撤销智能体一整轮的更改。"
+good_to_know = "实用提示"
+if_cresoedit_helps_your_workflow_a = "如果 CresoEdit 对你有帮助，欢迎为 cresohq/cresoedit 点一颗 Star，这对我们意义重大。"
+local_history = "本地历史"
+local_history_settings = "本地历史设置…"
+open_agent_chat = "打开智能体对话…"
+open_settings = "打开设置…"
+pair_your_phone_to_drive_agent = "与手机配对，通过局域网或安全隧道操控智能体对话和工作区。"
+queue_github_issues_for_autonomous = "将 GitHub Issue 加入队列，由编码智能体自主运行，支持提供商故障切换和工作树。"
+remote_companion = "Remote Companion"
+settings_detail = "配置主题、快捷键、Git 身份、智能体、扩展和 Remote Companion（{open_settings}）。"
+star_on_github = "在 GitHub 上点 Star"
+turn_on_agent_help = "开启智能体帮助…"
+what_is_creso_pilot = "什么是 Creso Pilot？"
+
+[onboarding]
+choose_a_folder_to_start_editing = "选择一个文件夹即可开始编辑。你可以随时按 {open_folder} 打开其他项目。"
+current_project = "当前项目：{name}"
+native_linux_editing_your_choice_of = "原生 Linux 编辑体验，编码智能体由你选择。"
+native_mac_editing_your_choice_of = "原生 Mac 编辑体验，编码智能体由你选择。"
+native_windows_editing_your_choice_of = "原生 Windows 编辑体验，编码智能体由你选择。"
+open_a_project = "打开项目"
+open_another_folder = "打开其他文件夹…"
+open_project_folder = "打开项目文件夹"
+pick_a_color_theme = "选择颜色主题"
+skip = "跳过"
+step_of = "第 {number} 步，共 {step_count} 步"
+to_preview_click_to_select_change = "↑ ↓ 预览 · 单击选择 · 之后可随时按 {open_theme_picker} 更改。"
+welcome_to = "欢迎使用 {metadata}"
+
+[shared]
+installed = "已安装"
+settings = "设置"
+
+[shortcut_style]
+choose_your_shortcuts = "选择快捷键风格"
+for_mac_keyboards_and_habits_your = "适合 Mac 键盘和使用习惯。桌面环境可能会占用部分 Super 快捷键。"
+or_click_to_choose_change_anytime = "↑ ↓ 或单击选择 · 之后可随时在“设置 → 快捷键”中更改。"
+saves_copies_finds_a_file_quits = "{label} 保存 · {label_2} 复制 · {label_3} 查找文件 · {label_4} 退出。{note}"
+the_terminal_copies_and_pastes_with = "终端使用 Ctrl+Shift+C / Ctrl+Shift+V 复制和粘贴。"
+
+[terminal_command]
+install_the_cresoedit_terminal_command = "安装“cresoedit”终端命令"
+open_files_and_folders_with_cresoedit = "使用“cresoedit .”打开文件和文件夹。完成设置时，macOS 会要求输入密码。之后可以在“设置 → 应用”中更改。"

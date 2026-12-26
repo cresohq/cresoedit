@@ -25,8 +25,13 @@ pub(super) fn format_cli_status_badge(
     if let Some(st) = status
         && st.is_installed()
     {
-        let ver = st.version.as_deref().unwrap_or("installed");
-        let method = st.install_method.map_or("", InstallMethod::display_name);
+        let ver = st
+            .version
+            .as_deref()
+            .unwrap_or_else(|| tr!("agents.status_badge.installed"));
+        let method = st
+            .install_method
+            .map_or("", |method| creso_i18n::library_text(method.display_name()));
         let base = if method.is_empty() {
             ver.to_owned()
         } else {

@@ -5,8 +5,10 @@ TOML file per area of the app (`git.toml`, `settings.toml`, …). English (`en`)
 defines the keys, and a language that lacks a key shows the English text. The files are compiled
 into the app, so a lookup costs one array access and nothing is read at startup.
 
-English is the only language that ships so far. Which one comes next is decided in
-[#676](https://github.com/cresohq/cresoedit/issues/676).
+Simplified Chinese (`zh-CN`) ships as a beta: agents translated it and no native speaker has
+checked every text yet. Its terms and style are in
+[GLOSSARY.md](../crates/creso-i18n/locales/zh-CN/GLOSSARY.md). To correct a text, edit its line in
+`locales/zh-CN/` and open a pull request; no Rust is needed.
 
 ## Add a language
 
@@ -22,8 +24,8 @@ English is the only language that ships so far. Which one comes next is decided 
 3. Translate the values. Leave out what you do not translate: it stays English.
 4. Run `cargo test -p creso-i18n`. The build names every key or placeholder that English does not have.
 
-No other code changes: with a second language, **Settings → Application → Language** appears. The
-choice is saved as `language` in `config.toml`.
+No other code changes: the language appears under **Settings → Application → Language**. The choice
+is saved as `language` in `config.toml`.
 
 ## Rules for translators
 
@@ -51,7 +53,8 @@ Never write a text the user reads as a literal. Add it to `locales/en/<area>.tom
 
 An unknown key or a wrong placeholder does not compile. Name keys `<area>.<section>.<text>`; a text
 several sections share goes into `<area>.shared` or `common`. Write whole sentences with
-placeholders instead of joining parts: other languages order words differently.
+placeholders instead of joining parts: other languages order words differently. Add the text to
+every other language in the same change, and translate it again when its English meaning changes.
 
 **Stays English, as a literal:** prompts and tool answers for agents, comments and pull requests on
 GitHub, log messages, identifiers, key contexts, and values that are saved or compared. This
@@ -62,7 +65,8 @@ a language file. Compare it with its key: `Key::matches` and, for a text with va
 `Key::matches_with` know every language.
 
 `scripts/check-ui-texts.py` (part of `check.sh`) reports new literals that look like interface text,
-and keys no code uses. List a literal that must stay in `scripts/ui-texts-allowlist.txt`.
+keys no code uses, and texts a language lacks (a warning only). List a literal that must stay in
+`scripts/ui-texts-allowlist.txt`.
 
 ## Find untranslated texts
 
@@ -77,3 +81,6 @@ text comes from somewhere else.
 - Texts already written, such as notices in a chat or a placeholder in an open field, keep the
   language they were created in until they are created again.
 - Extensions bring their own texts.
+- The Remote Companion page is English.
+- On macOS, the list of open windows that the system adds to the menu **Window** is missing in a
+  translated menu bar, because the UI framework only recognizes the English title.

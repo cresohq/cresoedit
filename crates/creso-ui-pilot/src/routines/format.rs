@@ -1,27 +1,13 @@
 //! Words for the routines list: when a run happens, and how a run ended.
 
-use creso_pilot::routine::calendar::{CivilDate, TimeOfDay, Weekday};
+use creso_pilot::routine::calendar::{CivilDate, TimeOfDay};
 use creso_pilot::routine::{Routine, RunRecord, RunResult};
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 
+use super::describe::date_label;
+use creso_ui_shared::dates;
 use creso_ui_shared::view_helpers::Tone;
-
-/// Short month names.
-const MONTHS: [creso_i18n::Key; 12] = [
-    tr_key!("routines.routines.jan"),
-    tr_key!("routines.routines.feb"),
-    tr_key!("routines.routines.mar"),
-    tr_key!("routines.routines.apr"),
-    tr_key!("routines.routines.may"),
-    tr_key!("routines.routines.jun"),
-    tr_key!("routines.routines.jul"),
-    tr_key!("routines.routines.aug"),
-    tr_key!("routines.routines.sep"),
-    tr_key!("routines.routines.oct"),
-    tr_key!("routines.routines.nov"),
-    tr_key!("routines.routines.dec"),
-];
 
 /// `Today 08:00`, `Tomorrow 08:00`, `Yesterday 08:00`, `Mon, Dec 14 08:00`, or with the year when
 /// it differs from `now`'s (`Jan 4, 2028 08:00`).
@@ -32,18 +18,14 @@ pub(super) fn when_label(at: i64, now: i64, tz: &TimeZone, twelve_hour: bool) ->
     let today = local_parts(now, tz).map(|(date, _)| date);
     let time = time.label(twelve_hour);
     let offset = today.map(|today| date.epoch_day() - today.epoch_day());
-    let month = MONTHS
-        .get(usize::from(date.month.saturating_sub(1)))
-        .map_or("?", |month| month.text());
     match offset {
         Some(0) => tr!("routines.routines.today", time),
         Some(1) => tr!("routines.routines.tomorrow", time),
         Some(-1) => tr!("routines.routines.yesterday", time),
         _ if today.is_some_and(|today| today.year == date.year) => {
-            let weekday = Weekday::short(date.weekday());
-            format!("{weekday}, {month} {} {time}", date.day)
+            format!("{} {time}", date_label(date, dates::weekday_month_day))
         }
-        _ => format!("{month} {}, {} {time}", date.day, date.year),
+        _ => format!("{} {time}", date_label(date, dates::short_month_day_year)),
     }
 }
 

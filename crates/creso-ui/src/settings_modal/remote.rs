@@ -76,12 +76,12 @@ impl CresoWorkspace {
         let status = RemoteService::status(cx);
 
         let mut server = SettingsSection::new(
-            tr!("settings.shared.remote_companion"),
+            tr_key!("settings.shared.remote_companion"),
             query,
             REMOTE_SERVER_KEYWORDS,
         );
         server.row(
-            tr!("settings.remote.enable_remote_companion"),
+            tr_key!("settings.remote.enable_remote_companion"),
             &["remote server", "mobile", "phone", "toggle"],
             |label| {
                 let enabled = self.config.remote.enabled;
@@ -112,24 +112,24 @@ impl CresoWorkspace {
             }
         }
         let mut pairing = SettingsSection::new(
-            tr!("settings.remote.pair_a_phone_or_browser"),
+            tr_key!("settings.remote.pair_a_phone_or_browser"),
             query,
             &["qr", "pair", "code", "phone", "connect", "setup", "guide"],
         );
         pairing.row(
-            tr!("settings.remote.connect_a_mobile_device"),
+            tr_key!("settings.remote.connect_a_mobile_device"),
             &["qr code", "pair", "phone"],
             |_| render_remote_pairing_card(&status, cx),
         );
 
         let devices = RemoteService::list_devices(cx);
         let mut paired = SettingsSection::new(
-            tr!("settings.remote.paired_devices_2"),
+            tr_key!("settings.remote.paired_devices_2"),
             query,
             &["devices", "revoke", "token", "security"],
         );
         paired.row(
-            tr!("settings.remote.paired_devices"),
+            tr_key!("settings.remote.paired_devices"),
             &["revoke", "disconnect"],
             |_| {
                 render_remote_devices_card(
@@ -157,7 +157,7 @@ impl CresoWorkspace {
     ) -> Option<Div> {
         let muted = cx.theme().muted_foreground;
         let mut network = SettingsSection::new(
-            tr!("settings.remote.network_security"),
+            tr_key!("settings.remote.network_security"),
             query,
             &[
                 "network",
@@ -174,17 +174,17 @@ impl CresoWorkspace {
             ],
         );
         network.row(
-            tr!("settings.remote.network_access"),
+            tr_key!("settings.remote.network_access"),
             &["lan", "wifi", "localhost", "nginx", "proxy", "bind"],
             |label| self.render_remote_bind_mode_row(label, cx),
         );
         network.row(
-            tr!("settings.remote.server_port"),
+            tr_key!("settings.remote.server_port"),
             &["port", "4789", "tcp"],
             |label| self.render_remote_port_row(label, settings, cx),
         );
         network.row(
-            tr!("settings.remote.public_url_optional"),
+            tr_key!("settings.remote.public_url_optional"),
             &[
                 "domain",
                 "https",
@@ -196,7 +196,7 @@ impl CresoWorkspace {
             |label| self.render_remote_public_url_row(label, settings, cx),
         );
         network.row(
-            tr!("settings.remote.allow_remote_approvals"),
+            tr_key!("settings.remote.allow_remote_approvals"),
             &["permissions", "plans", "security", "read only"],
             |label| {
                 let allow = self.config.remote.allow_approvals;
@@ -215,7 +215,7 @@ impl CresoWorkspace {
             },
         );
         network.row(
-            tr!("settings.remote.setup_guide"),
+            tr_key!("settings.remote.setup_guide"),
             &["readme", "github", "docs", "nginx", "https", "pwa", "help"],
             |label| {
                 self.render_setting_row(

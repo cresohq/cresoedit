@@ -2,6 +2,7 @@
 
 import importlib.util
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -58,6 +59,22 @@ class KeyTests(unittest.TestCase):
     def test_lists_nested_keys_and_plural_forms_as_one_key(self):
         table = {"a": {"title": "T", "files": {"one": "{count} file", "other": "{count} files"}}}
         self.assertEqual([key for key, _ in audit.keys(table, "git")], ["git.a.title", "git.a.files"])
+
+
+class LanguageTests(unittest.TestCase):
+    def test_names_the_texts_a_language_lacks(self):
+        with tempfile.TemporaryDirectory() as folder:
+            locales = Path(folder)
+            for code, source in (
+                ("en", 'save = "Save"\n[a]\nfiles = { one = "{count} file", other = "{count} files" }\n'),
+                ("xx", 'save = "S"\n'),
+                ("yy", 'save = "S"\n[a]\nfiles = { other = "{count}" }\n'),
+            ):
+                (locales / code).mkdir()
+                (locales / code / "common.toml").write_text(source, encoding="utf-8")
+            self.assertEqual(
+                list(audit.untranslated(locales)), [("xx", ["common.a.files"]), ("yy", [])]
+            )
 
 
 if __name__ == "__main__":

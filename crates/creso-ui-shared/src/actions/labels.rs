@@ -6,7 +6,7 @@
 //!
 //! Template placeholders:
 //! - `{quick_open}`: the label of the first key of the shortcut with that catalog id. When it is
-//!   unbound, an enclosing ` (…)` is dropped; elsewhere it reads `Unbound`.
+//!   unbound, an enclosing ` (…)` or `（…）` is dropped; elsewhere it reads `Unbound`.
 //! - `{key:secondary-z}`: the label of a fixed binding.
 //! - `{click}`: the modifier of a command click (`⌘`, `Ctrl+`), written directly before `Click`.
 
@@ -98,6 +98,16 @@ fn spec_label(
     Some(style::format_binding(&binding, style))
 }
 
+/// When a placeholder stands alone in brackets (` (…)`, or the full-width `（…）` of Chinese):
+/// the length of the text before them and the rest after them.
+fn without_brackets<'a>(before: &str, after: &'a str) -> Option<(usize, &'a str)> {
+    [(" (", ")"), ("（", "）")]
+        .iter()
+        .find_map(|(open, close)| {
+            Some((before.strip_suffix(open)?.len(), after.strip_prefix(close)?))
+        })
+}
+
 /// Expands the placeholders of `template` (see the module docs).
 pub(super) fn render_template(
     template: &str,
@@ -121,10 +131,10 @@ pub(super) fn render_template(
             out.push_str(&style::format_binding(binding, style));
         } else if let Some(label) = spec_label(name, style, keymap_preset, overrides) {
             out.push_str(&label);
-        } else if out.ends_with(" (") && rest.starts_with(')') {
+        } else if let Some((label, tail)) = without_brackets(&out, rest) {
             // "Toggle Sidebar ({toggle_sidebar})" without a shortcut is just "Toggle Sidebar".
-            out.truncate(out.len() - 2);
-            rest = rest.get(1..).unwrap_or_default();
+            out.truncate(label);
+            rest = tail;
         } else {
             out.push_str(tr!("shortcuts.labels.unbound"));
         }

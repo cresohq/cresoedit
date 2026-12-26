@@ -22,14 +22,18 @@ pub(super) fn render_settings_pilot(
     let muted = cx.theme().muted_foreground;
     let mut section = SettingsSection::new("Creso Pilot", query, KEYWORDS);
     if crate::environments::active_root(ws).is_none() {
-        section.row(tr!("settings.pilot.pilot_settings"), KEYWORDS, |label| {
-            ws.render_setting_row(
-                label,
-                tr!("settings.pilot.open_a_project_folder_to_set"),
-                div(),
-                cx,
-            )
-        });
+        section.row(
+            tr_key!("settings.pilot.pilot_settings"),
+            KEYWORDS,
+            |label| {
+                ws.render_setting_row(
+                    label,
+                    tr!("settings.pilot.open_a_project_folder_to_set"),
+                    div(),
+                    cx,
+                )
+            },
+        );
         return settings_page([section.finish(muted)]);
     }
     match &settings.pilot {

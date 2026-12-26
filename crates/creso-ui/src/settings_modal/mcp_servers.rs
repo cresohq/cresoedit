@@ -287,7 +287,7 @@ pub(super) fn render_section(
     cx: &Context<'_, CresoWorkspace>,
 ) -> Option<Div> {
     let mut section = SettingsSection::new(
-        tr!("settings.mcp_servers.mcp_servers"),
+        tr_key!("settings.mcp_servers.mcp_servers"),
         query,
         SECTION_KEYWORDS,
     );

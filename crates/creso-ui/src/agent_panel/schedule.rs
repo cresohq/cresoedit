@@ -100,7 +100,10 @@ fn format_schedule_label_relative(when: &ZonedDateTime, now: &ZonedDateTime) -> 
     } else if when_day.as_ref() == tomorrow.as_ref() {
         tr!("agents.schedule.tomorrow", time)
     } else {
-        format!("{} {time}", when.strftime("%a %d %b"))
+        format!(
+            "{} {time}",
+            creso_ui_shared::dates::weekday_day_month(when.date())
+        )
     }
 }
 

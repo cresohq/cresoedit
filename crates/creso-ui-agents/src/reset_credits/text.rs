@@ -159,7 +159,7 @@ fn format_date(unix_secs: u64, tz: &TimeZone) -> Option<String> {
     let zoned = Timestamp::from_second(secs)
         .ok()?
         .to_zoned_datetime(tz.clone());
-    Some(zoned.strftime("%b %-d, %Y").to_string())
+    Some(creso_ui_shared::dates::short_month_day_year(zoned.date()))
 }
 
 #[cfg(test)]

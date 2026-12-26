@@ -8,9 +8,9 @@ pub(super) fn render_settings_git(
     query: &str,
     cx: &Context<'_, CresoWorkspace>,
 ) -> Option<Div> {
-    let mut git = SettingsSection::new(tr!("settings.git.git"), query, &[]);
+    let mut git = SettingsSection::new(tr_key!("settings.git.git"), query, &[]);
     git.row(
-        tr!("settings.git.git_profiles"),
+        tr_key!("settings.git.git_profiles"),
         &["git identity", "user.name", "user.email", "commit author"],
         |label| {
             ws.render_setting_row(
@@ -30,7 +30,7 @@ pub(super) fn render_settings_git(
         },
     );
     git.row(
-        tr!("settings.shared.git_inline_blame"),
+        tr_key!("settings.shared.git_inline_blame"),
         &["git", "blame", "author", "history", "commit"],
         |label| {
             let inline_blame = ws.config.git.inline_blame;

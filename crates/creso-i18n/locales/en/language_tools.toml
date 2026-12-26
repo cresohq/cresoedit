@@ -1,7 +1,8 @@
 [apply]
+changed = "{changed}."
 changed_on_disk_since_the_preview = "changed on disk since the preview"
+changed_open_files_are_not_saved = "{changed}. Open files are not saved."
 could_not_write = "{changed}; could not write {failed}"
-open_files_are_not_saved = ". Open files are not saved."
 renamed = { one = "Renamed {count} occurrence in {files}", other = "Renamed {count} occurrences in {files}" }
 the_edits_do_not_fit = "the edits do not fit"
 the_file_is_read_only = "the file is read-only"

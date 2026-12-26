@@ -9,7 +9,7 @@ use tracing::warn;
 
 use super::LocalHistory;
 use crate::modals::ActiveModal;
-use crate::settings_modal::section::settings_query_matches;
+use crate::settings_modal::section::{settings_names_match, settings_query_matches};
 use crate::workspace::CresoWorkspace;
 
 /// Title of the Settings page that holds the section.
@@ -90,11 +90,10 @@ impl LocalHistoryUsage {
 /// Whether the Local History section is shown for the Settings search `query`.
 pub(crate) fn local_history_section_visible(query: &str) -> bool {
     let query = query.trim().to_lowercase();
-    settings_query_matches(&query, &[PAGE_TITLE.text(), SECTION_TITLE.text()])
+    settings_names_match(&query, &[PAGE_TITLE, SECTION_TITLE])
         || settings_query_matches(&query, SECTION_KEYWORDS)
         || ROWS.iter().any(|(label, keywords)| {
-            settings_query_matches(&query, &[label.text()])
-                || settings_query_matches(&query, keywords)
+            settings_names_match(&query, &[*label]) || settings_query_matches(&query, keywords)
         })
 }
 

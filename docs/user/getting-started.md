@@ -71,7 +71,7 @@ These tabs play through `ffmpeg` and `ffprobe` on your computer. When they are n
 
 ## Themes and look
 
-19 built-in themes. Preview and pick one with `⌘⇧K`; switch between your light and dark theme with `⌘⇧T`. Put your own theme JSON in **Settings → Appearance → Open themes folder**; CresoEdit picks up changes to that folder. The file format, including editor and syntax colors, is in the `themes` topic. Zoom the whole window with `⌘+`, `⌘-`, and `⌘0`.
+19 built-in themes. Preview and pick one with `⌘⇧K`; switch between your light and dark theme with `⌘⇧T`. Put your own theme JSON in **Settings → Appearance → Open themes folder**; CresoEdit picks up changes to that folder. The file format, including editor and syntax colors, is in the `themes` topic. The interface is also available in Simplified Chinese (Beta): choose it under **Settings → Application → Language**. Zoom the whole window with `⌘+`, `⌘-`, and `⌘0`.
 
 ## Where CresoEdit keeps its files
 

@@ -4,6 +4,8 @@ use std::sync::OnceLock;
 
 use creso_core::ClockFormat;
 
+use crate::dates;
+
 /// `true` when `format` shows a 12-hour clock, asking the OS for [`ClockFormat::System`].
 pub fn is_12_hour(format: ClockFormat) -> bool {
     match format {
@@ -94,9 +96,9 @@ pub fn day_and_time_label(secs: u64, now: &jiff::ZonedDateTime, twelve_hour: boo
     } else if today.yesterday().is_ok_and(|yesterday| day == yesterday) {
         tr!("shared.clock_format.yesterday", time)
     } else if day.year() == today.year() {
-        format!("{} {time}", at.strftime("%d %b"))
+        format!("{} {time}", dates::day_month(day))
     } else {
-        format!("{} {time}", at.strftime("%d %b %Y"))
+        format!("{} {time}", dates::day_month_year(day))
     }
 }
 

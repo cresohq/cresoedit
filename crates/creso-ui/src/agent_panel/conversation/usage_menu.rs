@@ -160,7 +160,7 @@ fn usage_rows(usage: &UsageSnapshot, now_epoch_secs: u64) -> Vec<UsageRow> {
     }
     if let Some(plan) = &usage.plan_label {
         rows.push(UsageRow {
-            label: String::from(tr!("agents.shared.plan")),
+            label: String::from(tr!("agents.usage_menu.plan")),
             value: plan.clone(),
             percent: None,
         });

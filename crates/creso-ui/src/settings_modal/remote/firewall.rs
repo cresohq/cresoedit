@@ -8,7 +8,7 @@ use gpui_kit::component::{ActiveTheme, Sizable, button::Button};
 use gpui_kit::{ClipboardItem, Context, Div, ParentElement, Styled, div, px, rgb};
 
 use crate::modals::ActiveModal;
-use crate::settings_modal::section::settings_query_matches;
+use crate::settings_modal::section::{settings_names_match, settings_query_matches};
 use crate::workspace::CresoWorkspace;
 
 /// Monotonic ticket so stale background firewall checks cannot overwrite newer results.
@@ -48,11 +48,11 @@ pub(crate) enum RemoteFirewallState {
 /// Whether the Remote Companion section (and its Linux firewall banner) is visible for `query`.
 pub(crate) fn remote_firewall_section_visible(query: &str) -> bool {
     let query = query.trim().to_lowercase();
-    settings_query_matches(
+    settings_names_match(
         &query,
         &[
-            tr!("settings.shared.remote"),
-            tr!("settings.shared.remote_companion"),
+            tr_key!("settings.shared.remote"),
+            tr_key!("settings.shared.remote_companion"),
         ],
     ) || settings_query_matches(&query, REMOTE_SERVER_KEYWORDS)
 }

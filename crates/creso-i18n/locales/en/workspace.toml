@@ -167,13 +167,14 @@ show_in_file_manager = "Show in File Manager"
 
 [plan]
 and_more = "and {rest} more"
-closing_the_window = "closing the window"
 discard_delete = "Discard & Delete"
 has_changes_that_are_not_saved = "“{name}” has changes that are not saved."
-save_changes_before = "Save changes before {action}?"
+save_changes_before_closing_the_window = "Save changes before closing the window?"
+save_changes_before_deleting = "Save changes before deleting?"
+save_changes_before_quitting = "Save changes before quitting?"
+save_changes_before_switching_projects = "Save changes before switching projects?"
 save_delete = "Save & Delete"
 save_writes_them_before_the_delete = "Save writes them before the delete, so Undo brings them back. If you discard them, they are lost."
-switching_projects = "switching projects"
 these_files_have_changes_that_are = "These files have changes that are not saved:"
 they_cannot_be_restored_later_if = "They cannot be restored later: if you discard them, they are lost."
 

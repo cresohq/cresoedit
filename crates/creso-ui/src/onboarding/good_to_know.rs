@@ -148,7 +148,25 @@ pub(super) fn render_step(
         );
     }
 
-    let star_row = div()
+    div()
+        .flex()
+        .flex_col()
+        .gap_3()
+        .child(
+            div()
+                .text_lg()
+                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                .text_color(theme.foreground)
+                .child(tr!("onboarding.good_to_know.good_to_know")),
+        )
+        .child(list)
+        .child(star_row(cx))
+        .children(cfg!(target_os = "macos").then(|| terminal_command::render(install_command, cx)))
+}
+
+fn star_row(cx: &Context<'_, CresoWorkspace>) -> Div {
+    let theme = cx.theme();
+    div()
         .flex()
         .flex_row()
         .items_center()
@@ -157,6 +175,8 @@ pub(super) fn render_step(
         .pt_1()
         .child(
             div()
+                .flex_1()
+                .min_w_0()
                 .text_xs()
                 .text_color(theme.muted_foreground)
                 .child(tr!(
@@ -179,22 +199,7 @@ pub(super) fn render_step(
                     cx.open_url(ONBOARDING_GITHUB_URL);
                 })
                 .child(tr!("onboarding.good_to_know.star_on_github")),
-        );
-
-    div()
-        .flex()
-        .flex_col()
-        .gap_3()
-        .child(
-            div()
-                .text_lg()
-                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                .text_color(theme.foreground)
-                .child(tr!("onboarding.good_to_know.good_to_know")),
         )
-        .child(list)
-        .child(star_row)
-        .children(cfg!(target_os = "macos").then(|| terminal_command::render(install_command, cx)))
 }
 
 fn run_action(

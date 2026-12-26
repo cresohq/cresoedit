@@ -61,7 +61,10 @@ impl CresoWorkspace {
                 .iter()
                 .map(|provider| provider.display_name())
                 .collect();
-            format!("{}.", names.join(", "))
+            tr!(
+                "agents.cli_toast.names",
+                names = names.join(tr!("common.list_separator"))
+            )
         }
     }
 

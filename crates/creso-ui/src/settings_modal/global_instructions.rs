@@ -14,12 +14,12 @@ pub(super) fn render_section(
     cx: &Context<'_, CresoWorkspace>,
 ) -> Option<Div> {
     let mut section = SettingsSection::new(
-        tr!("settings.global_instructions.instructions"),
+        tr_key!("settings.global_instructions.instructions"),
         query,
         &["preferences"],
     );
     section.row(
-        tr!("settings.global_instructions.global_instructions"),
+        tr_key!("settings.global_instructions.global_instructions"),
         &[
             "agents.md",
             "claude.md",

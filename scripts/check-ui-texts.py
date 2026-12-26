@@ -3,7 +3,7 @@
 A string literal in a UI crate counts as interface text when it reads like prose or is passed to a
 method that shows it. Write it as `tr!("area.section.name")` instead (docs/translating.md), or list
 it in scripts/ui-texts-allowlist.txt when no user reads it: `file<TAB>text`, or `file<TAB>*` for a
-file that writes only such texts (the file may be a pattern). Also rejects keys nothing uses.
+file that writes only such texts (the file may be a pattern). Also rejects keys nothing uses, and warns about texts a language lacks.
 """
 
 import argparse
@@ -124,10 +124,18 @@ def keys(table, prefix):
             yield key, value
 
 
-def english_texts():
-    for path in sorted((LOCALES / "en").glob("*.toml")):
+def language_texts(locales, code):
+    for path in sorted((locales / code).glob("*.toml")):
         if path.stem != "language":
             yield from keys(tomllib.loads(path.read_text(encoding="utf-8")), path.stem)
+
+
+def untranslated(locales):
+    """Yields each language with the keys it lacks. The app shows those texts in English."""
+    english = [key for key, _ in language_texts(locales, "en")]
+    for folder in sorted(path for path in locales.iterdir() if path.is_dir() and path.name != "en"):
+        translated = {key for key, _ in language_texts(locales, folder.name)}
+        yield folder.name, [key for key in english if key not in translated]
 
 
 def unused_keys(root):
@@ -137,7 +145,7 @@ def unused_keys(root):
         (ui if path.relative_to(root).parts[1].startswith("creso-ui") else library).append(source)
     used = set(re.findall(r'"([a-z_]+(?:\.[a-z0-9_]+)+)"', "\n".join(ui)))
     library_source = "\n".join(library)
-    for key, text in english_texts():
+    for key, text in language_texts(LOCALES, "en"):
         if key.startswith("library."):
             # Labels of the library crates are looked up by their English text.
             if f'"{text}"' not in library_source:
@@ -167,7 +175,10 @@ def main():
     if failures:
         print("\n".join(failures), file=sys.stderr)
         raise SystemExit("Interface texts belong in crates/creso-i18n/locales (docs/translating.md).")
-    print(f"{sum(1 for _ in english_texts())} interface texts, {len(allowed)} allowed literals.")
+    for code, missing in untranslated(LOCALES):
+        if missing:
+            print(f"WARN: locales/{code} lacks {len(missing)} texts, shown in English: {', '.join(missing[:20])}")
+    print(f"{sum(1 for _ in language_texts(LOCALES, 'en'))} interface texts, {len(allowed)} allowed literals.")
 
 
 if __name__ == "__main__":

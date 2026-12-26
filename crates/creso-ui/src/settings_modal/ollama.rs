@@ -16,7 +16,7 @@ use gpui_kit::{
 };
 
 use super::SettingsModalState;
-use super::section::{SettingsSection, settings_query_matches};
+use super::section::{SettingsSection, settings_names_match, settings_query_matches};
 use crate::modals::ActiveModal;
 use crate::workspace::CresoWorkspace;
 
@@ -78,12 +78,12 @@ impl ModelsStatus {
 pub(super) fn section_visible(query: &str) -> bool {
     let query = query.trim().to_lowercase();
     !query.is_empty()
-        && (settings_query_matches(
+        && (settings_names_match(
             &query,
             &[
-                tr!("settings.shared.providers"),
-                tr!("settings.ollama.local_models"),
-                tr!("settings.ollama.ollama_host"),
+                tr_key!("settings.shared.providers"),
+                tr_key!("settings.ollama.local_models"),
+                tr_key!("settings.ollama.ollama_host"),
             ],
         ) || settings_query_matches(&query, KEYWORDS))
 }
@@ -124,11 +124,12 @@ pub(crate) fn render_section(
     query: &str,
     cx: &Context<'_, CresoWorkspace>,
 ) -> Option<Div> {
-    let mut section = SettingsSection::new(tr!("settings.ollama.local_models"), query, KEYWORDS);
+    let mut section =
+        SettingsSection::new(tr_key!("settings.ollama.local_models"), query, KEYWORDS);
     let settings = &ws.agent_state(cx).profiles.ollama;
     let enabled = settings.enabled;
     section.row(
-        tr!("settings.ollama.ollama"),
+        tr_key!("settings.ollama.ollama"),
         &["ollama", "local models"],
         |label| {
             let switch = Switch::new("settings-ollama-enabled")
@@ -146,7 +147,7 @@ pub(crate) fn render_section(
     );
     if enabled && let Some(form) = ollama_form(ws) {
         section.row(
-            tr!("settings.ollama.ollama_host"),
+            tr_key!("settings.ollama.ollama_host"),
             &["ollama", "host", "url", "server"],
             |label| {
                 let theme = cx.theme();

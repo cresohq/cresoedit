@@ -22,7 +22,7 @@ use gpui_kit::{
 };
 
 use self::status::{ServerStatus, agents_line};
-use super::section::{SettingsSection, settings_query_matches};
+use super::section::{SettingsSection, settings_names_match, settings_query_matches};
 use crate::modals::ActiveModal;
 use crate::workspace::CresoWorkspace;
 
@@ -83,7 +83,7 @@ struct ServerEditor {
 pub(super) fn section_visible(query: &str) -> bool {
     let query = query.trim().to_lowercase();
     !query.is_empty()
-        && (settings_query_matches(&query, &[tr!("settings.shared.providers"), TITLE.text()])
+        && (settings_names_match(&query, &[tr_key!("settings.shared.providers"), TITLE])
             || settings_query_matches(&query, KEYWORDS))
 }
 
@@ -355,7 +355,7 @@ pub(crate) fn render_section(
     let Some(ActiveModal::Settings(settings)) = ws.modal.active.as_ref() else {
         return None;
     };
-    let mut section = SettingsSection::new(TITLE.text(), query, KEYWORDS);
+    let mut section = SettingsSection::new(TITLE, query, KEYWORDS);
     let servers = &ws.agent_state(cx).profiles.custom_servers;
     let matches = section.query().is_empty()
         || servers

@@ -12,10 +12,8 @@ installing_2 = "Installing {name} ({step}/{total})…"
 some_extensions_failed_to_install_open = "Some extensions failed to install — open Extensions for details."
 
 [binary]
-hex_editor = "hex editor"
 looks_binary_and_cannot_open_as = "“{name}” looks binary and cannot open as text."
 needs_an_extension_that_opens_pdfs = "“{name}” needs an extension that opens PDFs."
-pdf_viewer = "pdf viewer"
 show_hex_editor = "Show Hex Editor"
 show_pdf_viewer = "Show PDF Viewer"
 

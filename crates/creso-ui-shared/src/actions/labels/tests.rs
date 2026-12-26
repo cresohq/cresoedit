@@ -101,6 +101,10 @@ fn unbound_shortcuts_leave_no_empty_parentheses() {
     );
     // Unknown ids read as unbound instead of leaking the placeholder.
     assert_eq!(render("Run ({no_such_shortcut})", KeyStyle::Mac), "Run");
+    assert_eq!(
+        render("运行（{no_such_shortcut}）。", KeyStyle::Mac),
+        "运行。"
+    );
 }
 
 #[test]

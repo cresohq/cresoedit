@@ -129,22 +129,6 @@ fn operations_are_offered_only_for_eligible_runs() -> Result<(), Box<dyn Error>>
 }
 
 #[test]
-fn confirmation_names_repository_and_run() -> Result<(), Box<dyn Error>> {
-    let runs = parse_run_list(RUN_LIST)?;
-    let run = runs.first().ok_or("missing run")?;
-    assert_eq!(
-        RunOperation::RerunFailed.confirmation("o/r", run),
-        "Rerun the failed jobs of CI run #42 (attempt 1, push on main @ 0123456) in o/r?"
-    );
-    assert!(
-        RunOperation::Cancel
-            .confirmation("o/r", run)
-            .starts_with("Cancel CI run #42")
-    );
-    Ok(())
-}
-
-#[test]
 fn builds_cli_arguments_with_explicit_repository() {
     assert_eq!(
         run_list_args("o/r").get(..6),

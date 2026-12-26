@@ -1,0 +1,24 @@
+[picker]
+run_a_task = "运行任务…"
+this_task_was_renamed_or_removed = "此任务已在任务文件中被重命名或移除。"
+
+[picker_view]
+add_task = "添加任务"
+confirm_delete = "确认删除"
+could_not_read_the_tasks_file = "无法读取任务文件：{err}"
+edit_task = "编辑任务"
+enter_to_run_esc = "↑↓ · Enter 运行 · Esc"
+enter_to_save_esc_to_go = "Enter 保存 · Esc 返回"
+loading_tasks = "正在加载任务…"
+no_task_matches_the_filter = "没有与筛选条件匹配的任务。"
+no_tasks_yet_add_one_to = "还没有任务。添加一个任务来运行 cargo test 或 npm run dev 之类的命令。"
+open_a_project_folder_to_save = "打开项目文件夹后即可保存和运行任务。"
+open_tasks_file = "打开任务文件"
+run_task = "运行任务"
+
+[tasks]
+copied_tasks_file_path = "已复制任务文件路径"
+could_not_open_the_tasks_file = "无法打开任务文件：{err}"
+could_not_save_tasks = "无法保存任务：{err}"
+open_a_project_folder_to_edit = "打开项目文件夹后即可编辑其任务。"
+opened_tasks_file_run_task_reloads = "已打开任务文件（“运行任务”会重新加载该文件）"

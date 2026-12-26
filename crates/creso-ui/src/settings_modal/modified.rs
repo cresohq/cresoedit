@@ -166,7 +166,7 @@ pub(super) fn render_modified_settings(
     let mut found = false;
     for pref in PREFERENCES {
         if !(pref.changed)(&ws.config, &defaults)
-            || !settings_query_matches(query, &[pref.key, pref.title.text()])
+            || !settings_query_matches(query, &[pref.key, pref.title.text(), pref.title.english()])
         {
             continue;
         }
