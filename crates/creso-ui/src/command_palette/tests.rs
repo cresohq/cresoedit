@@ -4,7 +4,7 @@ use creso_core::AppConfig;
 
 fn matching(query: &str) -> Option<Vec<&'static str>> {
     matching_commands(query, &AppConfig::default())
-        .map(|commands| commands.map(|command| command.label).collect())
+        .map(|commands| commands.map(|command| command.label.text()).collect())
 }
 
 #[test]
@@ -114,7 +114,7 @@ fn every_action_without_a_default_key_is_a_command() {
             continue;
         }
         assert_ne!(
-            matching(&format!(">{}", spec.label)),
+            matching(&format!(">{}", spec.label.text())),
             Some(Vec::new()),
             "no command for {}",
             spec.id
@@ -127,11 +127,11 @@ fn git_commands_share_git_prefix() {
     let git_labels: Vec<_> = COMMANDS
         .iter()
         .filter(|command| {
-            command.label.to_ascii_lowercase().contains("git")
+            command.label.text().to_ascii_lowercase().contains("git")
                 || command.keywords.contains("scm")
                 || command.keywords.contains("checkout")
         })
-        .map(|command| command.label)
+        .map(|command| command.label.text())
         .collect();
     assert_eq!(
         git_labels,
@@ -160,7 +160,7 @@ fn git_commands_share_git_prefix() {
 fn the_view_toggle_is_offered_only_for_shared_text_editors() {
     let labels = |query, on| -> Vec<_> {
         matching_text_view_commands(query, on)
-            .map(|command| command.label)
+            .map(|command| command.label.text())
             .collect()
     };
     assert_eq!(labels(">table", true), ["Toggle Extension Editor / Text"]);

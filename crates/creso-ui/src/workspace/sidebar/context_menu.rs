@@ -38,36 +38,39 @@ impl CresoWorkspace {
 
         let count = self.explorer.selected_tree_paths.len().max(1);
         let copy_label = if count > 1 {
-            format!("Copy ({count} items)")
+            tr!("explorer.context_menu.copy_items", count)
         } else {
-            String::from("Copy")
+            String::from(tr!("common.copy"))
         };
         let duplicate_label = if count > 1 {
-            format!("Duplicate ({count} items)")
+            tr!("explorer.context_menu.duplicate_items", count)
         } else {
-            String::from("Duplicate")
+            String::from(tr!("explorer.context_menu.duplicate"))
         };
         let delete_label = if count > 1 {
-            format!("Delete ({count} items)")
+            tr!("explorer.context_menu.delete_items", count)
         } else {
-            String::from("Delete")
+            String::from(tr!("common.delete"))
         };
 
         let mut menu = NativeMenu::new();
         if count == 1 && self.explorer_path_is_dir(path) {
             menu = menu
-                .menu("New File", Box::new(SidebarNewFile))
-                .menu("New Folder", Box::new(SidebarNewFolder))
+                .menu(tr!("explorer.shared.new_file"), Box::new(SidebarNewFile))
+                .menu(
+                    tr!("explorer.shared.new_folder"),
+                    Box::new(SidebarNewFolder),
+                )
                 .separator();
         }
         menu = menu
             .menu(copy_label, Box::new(SidebarCopySelected))
-            .menu("Paste", Box::new(SidebarPasteFiles))
+            .menu(tr!("common.paste"), Box::new(SidebarPasteFiles))
             .menu(duplicate_label, Box::new(SidebarDuplicateSelected));
         if count == 1 {
             menu = menu
                 .separator()
-                .menu("Rename", Box::new(SidebarRenameSelected));
+                .menu(tr!("common.rename"), Box::new(SidebarRenameSelected));
             if !self.explorer_path_is_dir(path) {
                 let (label, disabled) =
                     crate::local_history::menu_entry(self.config.local_history.enabled);
@@ -85,10 +88,13 @@ impl CresoWorkspace {
         menu = super::super::path_clipboard::add_path_items(menu.separator())
             .separator()
             .menu(
-                "Open in Integrated Terminal",
+                tr!("explorer.context_menu.open_in_integrated_terminal"),
                 Box::new(OpenIntegratedTerminal),
             )
-            .menu("Open in External Terminal", Box::new(OpenExternalTerminal))
+            .menu(
+                tr!("explorer.context_menu.open_in_external_terminal"),
+                Box::new(OpenExternalTerminal),
+            )
             .separator()
             .menu(delete_label, Box::new(SidebarDeleteSelected));
         menu.show(position, window, cx);

@@ -72,7 +72,7 @@ impl StatusNotice {
             },
             StartupNotice::Crash => Self {
                 level: StatusLevel::Crash,
-                message: String::from("CresoEdit recovered from a crash."),
+                message: String::from(tr!("workspace.lifecycle.cresoedit_recovered_from_a_crash")),
             },
         }
     }
@@ -90,7 +90,10 @@ fn clear_missing_restored_project(
     }
     *pending_project_path = None;
     pending_restore.tabs.clear();
-    Some(format!("Project folder not found: {}", missing.display()))
+    Some(tr!(
+        "workspace.lifecycle.project_folder_not_found",
+        missing = missing.display()
+    ))
 }
 
 impl CresoWorkspace {
@@ -355,9 +358,9 @@ impl CresoWorkspace {
         }
         self.config.log_level = level;
         self.persist_config_async(cx);
-        self.set_info(format!(
-            "Log level set to {}. Restart CresoEdit to apply.",
-            level.display_name()
+        self.set_info(tr!(
+            "workspace.lifecycle.log_level_set_to_restart_cresoedit",
+            level = creso_i18n::library_text(level.display_name())
         ));
         cx.notify();
     }
@@ -402,7 +405,9 @@ impl CresoWorkspace {
         if self.unsaved.asking {
             // Answer the open dialog first: show it instead of doing nothing.
             window.activate_window();
-            self.set_info("Answer the open dialog about unsaved changes first.");
+            self.set_info(tr!(
+                "workspace.lifecycle.answer_the_open_dialog_about_unsaved"
+            ));
             cx.notify();
             return Task::ready(false);
         }
@@ -416,7 +421,7 @@ impl CresoWorkspace {
         let (save, discard) = save_decision_buttons(reason);
         let answer = ConfirmDialog::new("save-before-leaving", title)
             .detail(detail)
-            .secondary("Cancel")
+            .secondary(tr!("common.cancel"))
             .danger(discard)
             .primary(save)
             .open(window, cx);
@@ -446,7 +451,9 @@ impl CresoWorkspace {
                     }
                     if progress == SaveProgress::Failed && polls >= MAX_SAVE_POLLS {
                         let _ = this.update(cx, |ws, cx| {
-                            ws.set_error("Saving took too long. Nothing was closed.");
+                            ws.set_error(tr!(
+                                "workspace.lifecycle.saving_took_too_long_nothing_was"
+                            ));
                             cx.notify();
                         });
                     }

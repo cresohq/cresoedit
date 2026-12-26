@@ -206,9 +206,9 @@ pub(super) fn pump_next(
     };
     let Some(catalog) = ws.extensions.addons.catalog.as_ref().map(Arc::clone) else {
         ws.extensions.addons.batch.queue.clear();
-        ws.extensions.addons.batch.errors.push(String::from(
-            "Extension catalog is not loaded; install extensions from the Extensions sidebar.",
-        ));
+        ws.extensions.addons.batch.errors.push(String::from(tr!(
+            "extensions.batch.extension_catalog_is_not_loaded"
+        )));
         finish_batch(ws, cx);
         return;
     };
@@ -218,9 +218,9 @@ pub(super) fn pump_next(
     let step = ws.extensions.addons.batch.completed + 1;
     let total = ws.extensions.addons.batch.total.max(step);
     let label = if total > 1 {
-        format!("Installing {name} ({step}/{total})…")
+        tr!("extensions.batch.installing_2", name, step, total)
     } else {
-        format!("Installing {name}…")
+        tr!("extensions.batch.installing", name)
     };
     ws.extensions.addons.batch.active = Some((id, name));
     ws.extensions.addons.preparing = Some(label.clone());
@@ -234,17 +234,15 @@ fn finish_batch(ws: &mut CresoWorkspace, cx: &mut Context<'_, CresoWorkspace>) {
     match ws.extensions.addons.batch.take_summary() {
         BatchSummary::Nothing => return,
         BatchSummary::Installed(total) => {
-            let msg = if total == 1 {
-                String::from("Installed 1 extension.")
-            } else {
-                format!("Installed {total} extensions.")
-            };
+            let msg = tr_n!("extensions.batch.installed_extensions", total);
             ws.extensions.addons.notice = Some(msg.clone());
             ws.set_info(msg);
         }
         BatchSummary::Failed(joined) => {
             ws.extensions.addons.local_error = Some(joined);
-            ws.set_error("Some extensions failed to install — open Extensions for details.");
+            ws.set_error(tr!(
+                "extensions.batch.some_extensions_failed_to_install_open"
+            ));
         }
     }
     cx.notify();

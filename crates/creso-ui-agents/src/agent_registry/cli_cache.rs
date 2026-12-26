@@ -399,7 +399,10 @@ impl SharedCliState {
                 return false;
             }
             entry.running = true;
-            entry.action_label = format!("Installing {}…", provider.display_name());
+            entry.action_label = tr!(
+                "agents.cli_cache.installing",
+                provider = provider.display_name()
+            );
             entry.logs.clear();
             entry.last_result = None;
             spawn_install_cli(provider, custom, state.cli_task_tx.clone());
@@ -429,7 +432,10 @@ impl SharedCliState {
                 return false;
             }
             entry.running = true;
-            entry.action_label = format!("Updating {}…", provider.display_name());
+            entry.action_label = tr!(
+                "agents.cli_cache.updating",
+                provider = provider.display_name()
+            );
             entry.logs.clear();
             entry.last_result = None;
             spawn_update_cli(provider, status.as_ref(), custom, state.cli_task_tx.clone());
@@ -451,7 +457,9 @@ impl SharedCliState {
         cx: &mut App,
     ) -> Result<Option<AccountLogin>, String> {
         if !cx.has_global::<Self>() || !cx.has_global::<SharedAgentProfiles>() {
-            return Err(String::from("CLI service unavailable."));
+            return Err(String::from(tr!(
+                "agents.cli_cache.cli_service_unavailable"
+            )));
         }
         let profiles = cx.global::<SharedAgentProfiles>().config.clone();
         let custom = profiles.custom_binaries.get(&provider).cloned();
@@ -460,9 +468,9 @@ impl SharedCliState {
                 .then(|| cx.global::<Self>().claude_cli_path.clone())
                 .flatten()
         }) else {
-            return Err(format!(
-                "{} CLI is not installed yet.",
-                provider.display_name()
+            return Err(tr!(
+                "agents.shared.cli_is_not_installed_yet",
+                provider = provider.display_name()
             ));
         };
         let profile = profile_id
@@ -479,7 +487,10 @@ impl SharedCliState {
             let login = spawn_account_login(provider, &binary, profile.as_ref(), custom, tx)
                 .map_err(|err| err.to_string())?;
             entry.running = true;
-            entry.action_label = format!("Signing into {}…", provider.display_name());
+            entry.action_label = tr!(
+                "agents.cli_cache.signing_into",
+                provider = provider.display_name()
+            );
             entry.login_profile_id = profile.as_ref().map(|p| p.id.clone());
             entry.logs.clear();
             entry.last_result = None;

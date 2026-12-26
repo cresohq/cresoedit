@@ -27,26 +27,38 @@ pub(super) fn render_settings_extensions(
     cx: &Context<'_, CresoWorkspace>,
 ) -> Option<Div> {
     let muted = cx.theme().muted_foreground;
-    let mut section = SettingsSection::new("Extension settings", query, KEYWORDS);
+    let mut section = SettingsSection::new(
+        tr!("settings.extensions.extension_settings"),
+        query,
+        KEYWORDS,
+    );
     match &settings.extensions {
         Some(editor) if section.query().is_empty() => section.child(editor.clone()),
-        _ => section.row("Extension settings", KEYWORDS, |label| {
-            ws.render_setting_row(
-                label,
-                "Settings, secrets and MCP servers that installed extensions declare",
-                div(),
-                cx,
-            )
-        }),
+        _ => section.row(
+            tr!("settings.extensions.extension_settings"),
+            KEYWORDS,
+            |label| {
+                ws.render_setting_row(
+                    label,
+                    tr!("settings.extensions.settings_secrets_and_mcp_servers_that"),
+                    div(),
+                    cx,
+                )
+            },
+        ),
     }
-    let mut updates = SettingsSection::new("Updates", query, &["extension", "update"]);
+    let mut updates = SettingsSection::new(
+        tr!("settings.shared.updates"),
+        query,
+        &["extension", "update"],
+    );
     updates.row(
-        "Check extensions for updates automatically",
+        tr!("settings.shared.check_extensions_for_updates"),
         &["auto check", "automatic updates", "update all", "catalog"],
         |label| {
             ws.render_setting_row(
                 label,
-                "Look for newer extension versions once on each start and show a toast",
+                tr!("settings.extensions.look_for_newer_extension_versions_once"),
                 CresoWorkspace::render_switch(
                     "settings-auto-check-extension-updates",
                     label,

@@ -28,8 +28,9 @@ impl CresoWorkspace {
     ) {
         let prefix = initial_prefix.to_owned();
         let input = cx.new(|cx| {
-            let state = InputState::new(window, cx)
-                .placeholder("Files, :line, @symbol, #project symbol, !todo, or >command…");
+            let state = InputState::new(window, cx).placeholder(tr!(
+                "workspace.modals.files_line_symbol_project_symbol_todo"
+            ));
             if prefix.is_empty() {
                 state
             } else {
@@ -406,7 +407,9 @@ impl CresoWorkspace {
             files: false,
             directories: true,
             multiple: false,
-            prompt: Some(SharedString::from("Open project folder in CresoEdit")),
+            prompt: Some(SharedString::from(tr!(
+                "workspace.modals.open_project_folder_in_cresoedit"
+            ))),
         });
 
         cx.spawn_in(window, async move |this, cx| {
@@ -416,7 +419,7 @@ impl CresoWorkspace {
                 Ok(Err(err)) => {
                     warn!(?err, "Native folder dialog failed");
                     let _ = this.update(cx, |ws, cx| {
-                        ws.set_error(format!("Folder dialog failed: {err}"));
+                        ws.set_error(tr!("workspace.modals.folder_dialog_failed", err));
                         cx.notify();
                     });
                     return;
@@ -438,7 +441,9 @@ impl CresoWorkspace {
             files: true,
             directories: false,
             multiple: true,
-            prompt: Some(SharedString::from("Open files in CresoEdit")),
+            prompt: Some(SharedString::from(tr!(
+                "workspace.modals.open_files_in_cresoedit"
+            ))),
         });
 
         cx.spawn_in(window, async move |this, cx| {
@@ -448,7 +453,7 @@ impl CresoWorkspace {
                 Ok(Err(err)) => {
                     warn!(?err, "Native open file dialog returned an error");
                     let _ = this.update(cx, |ws, cx| {
-                        ws.set_error(format!("File dialog failed: {err}"));
+                        ws.set_error(tr!("workspace.modals.file_dialog_failed", err));
                         cx.notify();
                     });
                     return;

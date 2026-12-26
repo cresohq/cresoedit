@@ -10,8 +10,8 @@ use creso_agents::{
 use gpui_kit::{App, BorrowAppContext};
 
 use super::archive_restore::{
-    RESTORE_CANCELLED, RestorePrompt, RestoreStep, answer_permission, answer_plan, restore_prompt,
-    step_restore,
+    CLI_NOT_INSTALLED, RESTORE_CANCELLED, RestorePrompt, RestoreStep, answer_permission,
+    answer_plan, restore_prompt, step_restore,
 };
 use super::reconnect::missing_profile_notice;
 use super::{AgentRegistry, SharedCliState, normalize_workspace_path};
@@ -54,7 +54,7 @@ impl AgentRegistry {
         for &local_id in local_ids {
             // Clear any waiting continue first so non-Pilot turn watchers fire on close.
             Self::clear_usage_limit_continue(&canonical_cwd, local_id, cx);
-            let closed = Some(String::from("The chat was closed."));
+            let closed = Some(String::from(tr!("agents.archive.the_chat_was_closed")));
             Self::fire_turn_watcher(&canonical_cwd, local_id, closed, false, cx);
         }
         let archived_titles = cx.update_global::<Self, _>(|reg, cx| {
@@ -122,7 +122,12 @@ impl AgentRegistry {
             .try_global::<SharedAgentProfiles>()
             .map(|p| p.config.clone())
         else {
-            done(Err(String::from("Agent registry unavailable.")), cx);
+            done(
+                Err(String::from(tr!(
+                    "agents.shared.agent_registry_unavailable"
+                ))),
+                cx,
+            );
             return;
         };
         let Some(entry) = cx
@@ -134,7 +139,10 @@ impl AgentRegistry {
             })
             .cloned()
         else {
-            done(Err(String::from("Archived chat not found.")), cx);
+            done(
+                Err(String::from(tr!("agents.shared.archived_chat_not_found"))),
+                cx,
+            );
             return;
         };
 
@@ -145,7 +153,9 @@ impl AgentRegistry {
         });
         if !started {
             done(
-                Err(String::from("This chat is already being restored.")),
+                Err(String::from(tr!(
+                    "agents.archive.this_chat_is_already_being_restored"
+                ))),
                 cx,
             );
             return;
@@ -158,7 +168,7 @@ impl AgentRegistry {
                 .background_executor()
                 .spawn(async move { load_entry.load_for_workspace(&load_cwd) })
                 .await
-                .map_err(|err| format!("Failed to load archived chat: {err}"));
+                .map_err(|err| tr!("agents.archive.failed_to_load_archived_chat", err));
             cx.update(|cx| {
                 let result =
                     result.and_then(|stored| Self::connect_archived_chat(&cwd, &entry, stored, cx));
@@ -198,13 +208,15 @@ impl AgentRegistry {
         let profiles = cx
             .try_global::<SharedAgentProfiles>()
             .map(|profiles| profiles.config.clone())
-            .ok_or_else(|| String::from("Agent profiles unavailable."))?;
+            .ok_or_else(|| String::from(tr!("agents.shared.agent_profiles_unavailable")))?;
         if !cx
             .try_global::<Self>()
             .is_some_and(|reg| reg.is_current_archive(cwd, entry))
             || !profiles.is_provider_enabled(stored.provider)
         {
-            return Err(String::from("Archived chat is no longer available."));
+            return Err(String::from(tr!(
+                "agents.archive.archived_chat_is_no_longer_available"
+            )));
         }
         profiles.leave_vanished_server_profile(&mut stored);
         if stored.target.is_some() {
@@ -219,7 +231,7 @@ impl AgentRegistry {
         }
         let provider = stored.provider;
         let binary = SharedCliState::resolve_binary(provider, &profiles, cx)
-            .ok_or_else(|| format!("{} CLI is not installed yet.", provider.display_name()))?;
+            .ok_or_else(|| CLI_NOT_INSTALLED.format(&[("provider", &provider.display_name())]))?;
         let ChatProfile::Use(profile) =
             profiles.resolve_chat_profile(provider, stored.profile_id.as_deref())
         else {
@@ -261,7 +273,7 @@ impl AgentRegistry {
             .update_global::<Self, _>(|reg, _| reg.hub.spawn_session(spec))
             .map_err(|err| {
                 crate::host::revoke_chat(cwd, &stored.id, cx);
-                format!("Failed to resume archived chat: {err}")
+                tr!("agents.archive.failed_to_resume_archived_chat", err)
             })?;
         let mut session = AgentSessionState::from_stored(local_id, stored, true);
         session.apply_profile(profile.as_ref());
@@ -280,10 +292,14 @@ impl AgentRegistry {
         session.opened_at_ms = super::open_order::now_epoch_ms();
         let result = cx.update_global::<Self, _>(|reg, _| {
             let Some(rt) = reg.workspaces.get_mut(cwd) else {
-                return Err(String::from("Archived chat is no longer available."));
+                return Err(String::from(tr!(
+                    "agents.archive.archived_chat_is_no_longer_available"
+                )));
             };
             if !rt.chat_store.restore(entry, session.to_stored_chat(false)) {
-                return Err(String::from("Archived chat is no longer available."));
+                return Err(String::from(tr!(
+                    "agents.archive.archived_chat_is_no_longer_available"
+                )));
             }
             reg.session_index.insert(session.local_id, cwd.clone());
             rt.sessions.push(session);
@@ -368,7 +384,9 @@ impl AgentRegistry {
                 rt.sessions.push(session);
                 Ok(entry.id.clone())
             } else {
-                Err(String::from("Archived chat is no longer available."))
+                Err(String::from(tr!(
+                    "agents.archive.archived_chat_is_no_longer_available"
+                )))
             };
             if result.is_err() {
                 reg.close_hub_session(local_id);
@@ -466,7 +484,7 @@ impl AgentRegistry {
             Self::finish_archive_connection(
                 &cwd,
                 local_id,
-                Some(String::from(RESTORE_CANCELLED)),
+                Some(String::from(RESTORE_CANCELLED.text())),
                 cx,
             );
         }

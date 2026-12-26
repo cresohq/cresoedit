@@ -7,11 +7,19 @@ use creso_agents::{
 };
 
 use super::{
-    RestorePrompt, RestoreStep, answer_permission, answer_plan, restore_prompt, step_restore,
+    CLI_NOT_INSTALLED, RestorePrompt, RestoreStep, answer_permission, answer_plan, is_cli_missing,
+    restore_prompt, step_restore,
 };
 use crate::agent_panel::AgentSessionState;
 
 const ID: u64 = 7;
+
+#[test]
+fn a_missing_cli_is_told_apart_from_other_errors() {
+    let err = CLI_NOT_INSTALLED.format(&[("provider", &ProviderId::Codex.display_name())]);
+    assert!(is_cli_missing(&err), "{err}");
+    assert!(!is_cli_missing("Restoring timed out"));
+}
 
 fn restoring_session() -> AgentSessionState {
     let mut session = AgentSessionState::new(

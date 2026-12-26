@@ -25,7 +25,7 @@ use creso_ui_shared::actions::DismissModal;
 use creso_ui_shared::view_helpers::muted;
 
 /// Shown in the select when the variables do not come from a template.
-const CUSTOM_LABEL: &str = "Custom";
+const CUSTOM_LABEL: creso_i18n::Key = tr_key!("pilot.settings_templates.custom");
 
 /// What the name input is for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -97,7 +97,7 @@ pub(super) fn select_label(
     builtins: &[EnvTemplate],
     user: &UserTemplates,
 ) -> String {
-    template_label(settings, builtins, user).unwrap_or_else(|| String::from(CUSTOM_LABEL))
+    template_label(settings, builtins, user).unwrap_or_else(|| String::from(CUSTOM_LABEL.text()))
 }
 
 /// The own template the form is linked to, if it still exists.
@@ -154,7 +154,13 @@ impl PilotSettingsEditor {
             .w_full()
             .child(Self::template_menu(form, &user, templates.is_loading(), cx));
         if let Some(err) = templates.load_error.as_ref() {
-            control = control.child(muted(format!("Could not read your templates: {err}"), cx));
+            control = control.child(muted(
+                tr!(
+                    "pilot.settings_templates.could_not_read_your_templates",
+                    err
+                ),
+                cx,
+            ));
         }
         if let Some(input) = state.name_input.as_ref() {
             control = control.child(Self::name_input_row(input, cx));
@@ -188,7 +194,9 @@ impl PilotSettingsEditor {
             .xsmall()
             .outline()
             .label(format!("{label} ▾"))
-            .tooltip("Copies the template's variables into the field below")
+            .tooltip(tr!(
+                "pilot.settings_templates.copies_the_templates_variables_into"
+            ))
             .dropdown_menu(move |mut menu, _, _| {
                 let mut own_started = false;
                 for choice in &choices {
@@ -210,7 +218,10 @@ impl PilotSettingsEditor {
                     );
                 }
                 if loading {
-                    menu = menu.item(PopupMenuItem::new("Loading your templates…").disabled(true));
+                    menu = menu.item(
+                        PopupMenuItem::new(tr!("pilot.settings_templates.loading_your_templates"))
+                            .disabled(true),
+                    );
                 }
                 menu
             })
@@ -225,7 +236,7 @@ impl PilotSettingsEditor {
                 Button::new("pilot-template-save-as")
                     .xsmall()
                     .ghost()
-                    .label("Save as template…")
+                    .label(tr!("pilot.settings_templates.save_as_template"))
                     .on_click(cx.listener(|view, _, window, cx| {
                         view.start_name_edit(NameEdit::SaveAs, window, cx);
                     })),
@@ -238,7 +249,7 @@ impl PilotSettingsEditor {
                     Button::new("pilot-template-update")
                         .xsmall()
                         .ghost()
-                        .label("Update template")
+                        .label(tr!("pilot.settings_templates.update_template"))
                         .on_click(cx.listener(move |view, _, _, cx| {
                             view.overwrite_template(update_id.clone(), cx);
                         })),
@@ -250,7 +261,7 @@ impl PilotSettingsEditor {
                     Button::new("pilot-template-rename")
                         .xsmall()
                         .ghost()
-                        .label("Rename…")
+                        .label(tr!("pilot.settings_templates.rename"))
                         .on_click(cx.listener(move |view, _, window, cx| {
                             view.start_name_edit(NameEdit::Rename(rename_id.clone()), window, cx);
                         })),
@@ -259,7 +270,7 @@ impl PilotSettingsEditor {
                     Button::new("pilot-template-delete")
                         .xsmall()
                         .ghost()
-                        .label("Delete template")
+                        .label(tr!("pilot.settings_templates.delete_template"))
                         .on_click(cx.listener(move |view, _, _, cx| {
                             let id = id.clone();
                             view.edit_draft(|f| f.template.confirm_delete = Some(id), cx);
@@ -271,9 +282,9 @@ impl PilotSettingsEditor {
 
     fn name_input_row(input: &NameInput, cx: &Context<'_, Self>) -> Div {
         let confirm = if input.kind == NameEdit::SaveAs {
-            "Save"
+            tr!("common.save")
         } else {
-            "Rename"
+            tr!("common.rename")
         };
         div()
             // The app binds `escape` to `DismissModal`, which would close Settings.
@@ -290,7 +301,7 @@ impl PilotSettingsEditor {
                 Button::new("pilot-template-name-cancel")
                     .xsmall()
                     .ghost()
-                    .label("Cancel")
+                    .label(tr!("common.cancel"))
                     .on_click(cx.listener(|view, _, _, cx| view.cancel_name_edit(cx))),
             )
             .child(
@@ -319,14 +330,14 @@ impl PilotSettingsEditor {
             .items_center()
             .gap_2()
             .child(muted(
-                "Delete this template for every project? Variables already copied stay.",
+                tr!("pilot.settings_templates.delete_this_template_for_every_project"),
                 cx,
             ))
             .child(
                 Button::new("pilot-template-delete-cancel")
                     .xsmall()
                     .ghost()
-                    .label("Cancel")
+                    .label(tr!("common.cancel"))
                     .on_click(cx.listener(|view, _, _, cx| {
                         view.edit_draft(|f| f.template.confirm_delete = None, cx);
                     })),
@@ -335,7 +346,7 @@ impl PilotSettingsEditor {
                 Button::new("pilot-template-delete-ok")
                     .xsmall()
                     .danger()
-                    .label("Delete")
+                    .label(tr!("common.delete"))
                     .on_click(cx.listener(move |view, _, _, cx| {
                         view.delete_template(id.clone(), cx);
                     })),
@@ -377,7 +388,9 @@ impl PilotSettingsEditor {
                 .find(|t| &t.id == id)
                 .map_or_else(String::new, |t| t.name),
         };
-        let input = cx.new(|cx| InputState::new(window, cx).placeholder("Template name"));
+        let input = cx.new(|cx| {
+            InputState::new(window, cx).placeholder(tr!("pilot.settings_templates.template_name"))
+        });
         input.update(cx, |input, cx| {
             input.set_value(initial, window, cx);
             input.focus(window, cx);

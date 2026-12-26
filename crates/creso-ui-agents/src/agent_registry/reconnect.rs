@@ -21,19 +21,16 @@ pub(super) fn missing_profile_notice(
     let reason = profiles
         .unsupported_custom_server(provider, profile_id)
         .map_or_else(
-            || String::from("The account profile this chat used is gone."),
+            || String::from(tr!("agents.reconnect.the_account_profile_this_chat_used")),
             |server| {
-                format!(
-                    "“{}” does not have the API {} needs (see Settings → Providers).",
-                    server.name,
-                    provider.display_name()
+                tr!(
+                    "agents.reconnect.does_not_have_the_api_needs",
+                    server = server.name,
+                    provider = provider.display_name()
                 )
             },
         );
-    format!(
-        "{reason} Pick an account in the account menu at the top of the chat to continue; the \
-         conversation so far will be sent with your next message."
-    )
+    tr!("agents.reconnect.pick_an_account_in_the_account", reason)
 }
 
 /// Moves loaded chats whose Ollama profile is gone (the setting was turned off) to their
@@ -86,10 +83,14 @@ impl AgentRegistry {
             .try_global::<SharedAgentProfiles>()
             .map(|p| p.config.clone())
         else {
-            return Err(String::from("Agent profiles unavailable."));
+            return Err(String::from(tr!(
+                "agents.shared.agent_profiles_unavailable"
+            )));
         };
         if !cx.has_global::<Self>() {
-            return Err(String::from("Agent registry unavailable."));
+            return Err(String::from(tr!(
+                "agents.shared.agent_registry_unavailable"
+            )));
         }
         let canonical = super::normalize_workspace_path(cwd);
         let chat_id = cx.update_global::<Self, _>(|reg, cx| {
@@ -97,12 +98,12 @@ impl AgentRegistry {
                 .workspaces
                 .get_mut(&canonical)
                 .and_then(|rt| rt.session_mut(local_id))
-                .ok_or_else(|| String::from("This chat is no longer open."))?;
+                .ok_or_else(|| String::from(tr!("agents.shared.this_chat_is_no_longer_open")))?;
             // The same moments a chat may change provider: between turns, nothing pending.
             if !session.can_switch_provider() {
-                return Err(String::from(
-                    "Wait until the current turn finishes, then switch again.",
-                ));
+                return Err(String::from(tr!(
+                    "agents.shared.wait_until_the_current_turn_finishes"
+                )));
             }
             let ChatProfile::Use(Some(profile)) =
                 profiles.resolve_chat_profile(session.provider, session.profile_id.as_deref())
@@ -118,13 +119,13 @@ impl AgentRegistry {
             }
             if session.has_handoff_history() {
                 let mode = if use_api_key {
-                    "the stored API key"
+                    tr!("agents.reconnect.the_stored_api_key")
                 } else {
-                    "the account's sign-in"
+                    tr!("agents.reconnect.the_accounts_sign_in")
                 };
                 session.push_message(
                     ChatMessageRole::System,
-                    format!("This chat now runs on {mode}."),
+                    tr!("agents.reconnect.this_chat_now_runs_on", mode),
                     Vec::new(),
                     false,
                 );
@@ -219,9 +220,10 @@ impl AgentRegistry {
                     && let Some(s) = rt.session_mut(local_id)
                 {
                     failed_chat_id = Some(s.chat_id.clone());
-                    s.last_error = Some(format!(
-                        "Failed to reconnect {}: {err}",
-                        provider.display_name()
+                    s.last_error = Some(tr!(
+                        "agents.reconnect.failed_to_reconnect",
+                        provider = provider.display_name(),
+                        err
                     ));
                     s.run_state = AgentRunState::Error;
                 }

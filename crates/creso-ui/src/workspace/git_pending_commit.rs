@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use crate::git_panel::GitOperationStatus;
 
 /// Panel notice for a commit that waits behind another Git job.
-const WAITING_TO_COMMIT: &str = "Waiting to commit…";
+const WAITING_TO_COMMIT: creso_i18n::Key = tr_key!("git.git_pending_commit.waiting_to_commit");
 
 /// Pending commits per repository root, tagged with the Git queue generation they were queued in.
 #[derive(Debug, Default)]
@@ -58,7 +58,7 @@ pub(crate) fn panel_status(
 ) -> Option<GitOperationStatus> {
     match status {
         Some(status) if status.is_running() => Some(status.clone()),
-        _ if commit_pending => Some(GitOperationStatus::Queued(WAITING_TO_COMMIT)),
+        _ if commit_pending => Some(GitOperationStatus::Queued(WAITING_TO_COMMIT.text())),
         other => other.cloned(),
     }
 }

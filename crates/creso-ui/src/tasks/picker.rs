@@ -58,7 +58,8 @@ impl TaskPicker {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Self {
-        let filter = cx.new(|cx| InputState::new(window, cx).placeholder("Run a task…"));
+        let filter =
+            cx.new(|cx| InputState::new(window, cx).placeholder(tr!("tasks.picker.run_a_task")));
         let filter_sub = cx.subscribe_in(
             &filter,
             window,
@@ -223,7 +224,7 @@ impl TaskPicker {
             .map(|name| current.iter().position(|task| &task.name == name));
         if editing == Some(None) {
             if let Some(form) = &mut self.form {
-                form.error = Some("This task was renamed or removed in the tasks file.".to_owned());
+                form.error = Some(tr!("tasks.picker.this_task_was_renamed_or_removed").to_owned());
             }
             cx.notify();
             return;

@@ -27,9 +27,9 @@ impl PilotView {
                 .flex()
                 .flex_col()
                 .gap_1()
-                .child(section_title("LEFT BEHIND", cx))
+                .child(section_title(tr!("pilot.view_left_behind.left_behind"), cx))
                 .child(muted(
-                    "CresoEdit ended while it worked on these issues. Work in their worktrees and branches was kept.",
+                    tr!("pilot.view_left_behind.cresoedit_ended_while_it_worked_on"),
                     cx,
                 ))
                 .children(rows),
@@ -57,7 +57,10 @@ impl PilotView {
                     .child(format!("#{issue} {}", run.title)),
             )
             .child(muted(
-                format!("started {}", format_unix_time(run.started_at)),
+                tr!(
+                    "pilot.view_left_behind.started",
+                    unix_time = format_unix_time(run.started_at)
+                ),
                 cx,
             ))
             .child(
@@ -72,11 +75,11 @@ impl PilotView {
                     .xsmall()
                     .icon(Icon::new(LucideIcon::RefreshCw).xsmall())
                     .label(if returning {
-                        "Putting back…"
+                        tr!("pilot.view_left_behind.putting_back")
                     } else {
-                        "Put back in queue"
+                        tr!("pilot.view_left_behind.put_back_in_queue")
                     })
-                    .tooltip("Queue again, first in line: the next Play continues the kept work")
+                    .tooltip(tr!("pilot.view_left_behind.queue_again_first_in_line_the"))
                     .disabled(returning)
                     .on_click(cx.listener(move |view, _, _, cx| {
                         view.pilot

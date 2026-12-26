@@ -18,8 +18,8 @@ use crate::actions::{
 use crate::workspace::documents::PreviewCaret;
 use crate::workspace::{CresoWorkspace, ImageViewMode, custom_editor, navigation};
 
-const NO_CONFLICTS: &str = "This file has no merge conflicts to resolve.";
-const NOT_IN_CONFLICT: &str = "Put the cursor into a merge conflict first.";
+const NO_CONFLICTS: creso_i18n::Key = tr_key!("git.commands.this_file_has_no_merge_conflicts");
+const NOT_IN_CONFLICT: creso_i18n::Key = tr_key!("git.commands.put_the_cursor_into_a_merge");
 
 pub(crate) fn with_actions(root: Div, cx: &Context<'_, CresoWorkspace>) -> Div {
     root.on_action(cx.listener(|ws, _: &NextConflict, window, cx| next_conflict(ws, window, cx)))
@@ -102,7 +102,7 @@ pub(crate) fn resolve_all_with_agent(
         Some((doc_id, _)) => {
             agent::resolve_all(ws, doc_id, cx);
         }
-        None => tell(ws, NO_CONFLICTS, cx),
+        None => tell(ws, NO_CONFLICTS.text(), cx),
     }
 }
 
@@ -131,7 +131,7 @@ fn run_at_cursor(
     cx: &mut WorkspaceCx<'_>,
 ) {
     let Some((doc_id, conflicts)) = conflicts_in_focused_file(ws) else {
-        tell(ws, NO_CONFLICTS, cx);
+        tell(ws, NO_CONFLICTS.text(), cx);
         return;
     };
     let key = conflicts
@@ -140,7 +140,7 @@ fn run_at_cursor(
         .map(|block| block.key);
     match key {
         Some(key) => run_bar_action(ws, doc_id, key, action, window, cx),
-        None => tell(ws, NOT_IN_CONFLICT, cx),
+        None => tell(ws, NOT_IN_CONFLICT.text(), cx),
     }
 }
 
@@ -151,7 +151,7 @@ fn go_to(
     pick: impl FnOnce(&Blocks, usize) -> Option<&Block>,
 ) {
     let Some((doc_id, conflicts)) = conflicts_in_focused_file(ws) else {
-        tell(ws, NO_CONFLICTS, cx);
+        tell(ws, NO_CONFLICTS.text(), cx);
         return;
     };
     let target =

@@ -55,8 +55,17 @@ impl TerminalTab {
     pub(super) fn follow_hint(&self) -> Option<String> {
         let follow = self.follow.as_ref()?;
         Some(follow.ended.map_or_else(
-            || String::from("Following background command (read-only)"),
-            |ending| format!("Background command {}", ending.verb()),
+            || {
+                String::from(tr!(
+                    "terminal.follow_tabs.following_background_command_read_only"
+                ))
+            },
+            |ending| {
+                tr!(
+                    "terminal.follow_tabs.background_command",
+                    verb = ending.verb()
+                )
+            },
         ))
     }
 

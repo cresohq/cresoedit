@@ -153,7 +153,7 @@ fn snippet_items(snippets: &[Snippet], language: LanguageId, prefix: &str) -> Ve
             CompletionItem {
                 label: matched.prefix.to_owned(),
                 kind: Some(CompletionItemKind::SNIPPET),
-                detail: Some(format!("Snippet · {summary}")),
+                detail: Some(tr!("app.completion.snippet", summary)),
                 insert_text: Some(matched.snippet.body.clone()),
                 insert_text_format: Some(InsertTextFormat::SNIPPET),
                 ..Default::default()

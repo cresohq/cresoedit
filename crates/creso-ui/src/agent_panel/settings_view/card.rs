@@ -31,7 +31,7 @@ fn provider_card_status(
             .try_global::<SharedCliState>()
             .is_none_or(|cli| cli.is_pending(provider));
     if pending {
-        return (String::from(DETECTING_LABEL), theme.muted_foreground);
+        return (String::from(DETECTING_LABEL.text()), theme.muted_foreground);
     }
     let color = if running {
         theme.primary
@@ -194,7 +194,7 @@ pub(super) fn render_provider_settings_card(
             .children(api_key::render_api_key_block(ws, provider, cx))
             .child(ws.render_provider_accounts_block(provider, can_sign_in, cx));
         if provider == ProviderId::Codex {
-            card = card.child(ws.render_codex_network_setting_row(CODEX_NETWORK_LABEL, cx));
+            card = card.child(ws.render_codex_network_setting_row(CODEX_NETWORK_LABEL.text(), cx));
         }
         card = card.child(
             div()
@@ -207,7 +207,7 @@ pub(super) fn render_provider_settings_card(
                 div()
                     .text_xs()
                     .text_color(muted)
-                    .child(format!("Binary: {}", bin.display())),
+                    .child(tr!("agents.card.binary", bin = bin.display())),
             );
         }
     }

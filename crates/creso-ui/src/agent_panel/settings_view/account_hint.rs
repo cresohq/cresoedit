@@ -26,7 +26,11 @@ pub(super) fn render_single_account_switch_block(
             .flex()
             .flex_col()
             .text_xs()
-            .child(div().text_color(theme.foreground).child("Account"))
+            .child(
+                div()
+                    .text_color(theme.foreground)
+                    .child(tr!("agents.shared.account")),
+            )
             .child(
                 div()
                     .text_color(theme.muted_foreground)
@@ -35,7 +39,7 @@ pub(super) fn render_single_account_switch_block(
         Button::new(("settings-agy-switch-account", provider as usize))
             .small()
             .disabled(!installed || running)
-            .label("Sign In with Google")
+            .label(tr!("agents.account_hint.sign_in_with_google"))
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.trigger_agent_account_login(provider, None, window, cx);
             })),
@@ -47,17 +51,17 @@ pub(super) fn render_single_account_switch_block(
 
 /// Shown when the account has no hint of its own: the CLI then uses the sign-in it keeps itself,
 /// in the Keychain on macOS and in its own files elsewhere.
-const SYSTEM_SIGN_IN_HINT: &str = if cfg!(target_os = "macos") {
-    "Uses macOS Keychain sign-in"
+const SYSTEM_SIGN_IN_HINT: creso_i18n::Key = if cfg!(target_os = "macos") {
+    tr_key!("agents.account_hint.uses_macos_keychain_sign_in")
 } else {
-    "Uses the sign-in saved by the CLI"
+    tr_key!("agents.account_hint.uses_the_sign_in_saved_by")
 };
 
 /// The hint of `profile`, or the platform's default wording.
 pub(super) fn account_hint(profile: Option<&AccountProfile>) -> &str {
     profile
         .and_then(|profile| profile.account_hint.as_deref())
-        .unwrap_or(SYSTEM_SIGN_IN_HINT)
+        .unwrap_or_else(|| SYSTEM_SIGN_IN_HINT.text())
 }
 
 #[cfg(test)]
@@ -66,9 +70,9 @@ mod tests {
 
     #[test]
     fn the_default_names_the_keychain_only_on_macos() {
-        assert_eq!(account_hint(None), SYSTEM_SIGN_IN_HINT);
+        assert_eq!(account_hint(None), SYSTEM_SIGN_IN_HINT.text());
         assert_eq!(
-            SYSTEM_SIGN_IN_HINT.contains("Keychain"),
+            SYSTEM_SIGN_IN_HINT.text().contains("Keychain"),
             cfg!(target_os = "macos")
         );
     }

@@ -491,9 +491,9 @@ pub(crate) fn toggle_setting(ws: &mut CresoWorkspace, cx: &mut WorkspaceCx<'_>) 
     rebuild(ws, cx);
     ws.persist_config_async(cx);
     ws.set_info(if ws.config.extension_language_tools {
-        "Extension language tools: On"
+        tr!("language_tools.language_tools.extension_language_tools_on")
     } else {
-        "Extension language tools: Off"
+        tr!("language_tools.language_tools.extension_language_tools_off")
     });
     cx.notify();
 }

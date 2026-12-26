@@ -17,39 +17,39 @@ pub(super) fn add_rows(
     cx: &Context<'_, CresoWorkspace>,
 ) {
     text.row(
-            "Extension language tools",
-            &[
-                "extension",
-                "language",
-                "lint",
-                "linter",
-                "problems",
-                "diagnostics",
-                "spell",
-                "quick fix",
-                "hover",
-                "completion",
-                "format",
-                "color",
-            ],
-            |label| {
-                let enabled = ws.config.extension_language_tools;
-                ws.render_setting_row(
+        tr!("settings.shared.extension_language_tools"),
+        &[
+            "extension",
+            "language",
+            "lint",
+            "linter",
+            "problems",
+            "diagnostics",
+            "spell",
+            "quick fix",
+            "hover",
+            "completion",
+            "format",
+            "color",
+        ],
+        |label| {
+            let enabled = ws.config.extension_language_tools;
+            ws.render_setting_row(
+                label,
+                tr!("settings.language_tools.let_installed_extensions_check_open"),
+                CresoWorkspace::render_switch(
+                    "settings-extension-language-tools",
                     label,
-                    "Let installed extensions check open files and offer problems, hover text, quick fixes, completions, formatting, and color swatches",
-                    CresoWorkspace::render_switch(
-                        "settings-extension-language-tools",
-                        label,
-                        enabled,
-                        cx,
-                        |this, _, cx| crate::language_tools::toggle_setting(this, cx),
-                    ),
+                    enabled,
                     cx,
-                )
-            },
-        );
+                    |this, _, cx| crate::language_tools::toggle_setting(this, cx),
+                ),
+                cx,
+            )
+        },
+    );
     text.row(
-        "Extension decorations",
+        tr!("settings.shared.extension_decorations"),
         &[
             "extension",
             "decoration",
@@ -66,7 +66,7 @@ pub(super) fn add_rows(
             let enabled = ws.config.extension_decorations;
             ws.render_setting_row(
                 label,
-                "Let extension language tools add gutter icons, highlights, underlines, and inline hints to the editor",
+                tr!("settings.language_tools.let_extension_language_tools_add"),
                 CresoWorkspace::render_switch(
                     "settings-extension-decorations",
                     label,
@@ -92,7 +92,7 @@ pub(super) fn add_formatter_rows(
         return;
     }
     text.row(
-        "Formatters",
+        tr!("settings.language_tools.formatters"),
         &[
             "formatter",
             "format document",
@@ -105,7 +105,7 @@ pub(super) fn add_formatter_rows(
                 .map(|(language, options)| formatter_choice(ws, language, &options, cx));
             ws.render_setting_row(
                 label,
-                "Which formatter Format Document and Format on save use for each language",
+                tr!("settings.language_tools.which_formatter_format_document_and"),
                 v_flex().gap_1().children(rows),
                 cx,
             )

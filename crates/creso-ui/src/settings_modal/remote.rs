@@ -75,15 +75,19 @@ impl CresoWorkspace {
         let muted = cx.theme().muted_foreground;
         let status = RemoteService::status(cx);
 
-        let mut server = SettingsSection::new("Remote Companion", query, REMOTE_SERVER_KEYWORDS);
+        let mut server = SettingsSection::new(
+            tr!("settings.shared.remote_companion"),
+            query,
+            REMOTE_SERVER_KEYWORDS,
+        );
         server.row(
-            "Enable Remote Companion",
+            tr!("settings.remote.enable_remote_companion"),
             &["remote server", "mobile", "phone", "toggle"],
             |label| {
                 let enabled = self.config.remote.enabled;
                 self.render_setting_row(
                     label,
-                    "Serve the mobile web companion for active chats, approvals, models, archive, and Git status. Uses zero resources when off. Whether the computer stays awake meanwhile: Settings → Application → Keep computer awake.",
+                    tr!("settings.remote.serve_the_mobile_web_companion_for"),
                     Self::render_switch(
                         "settings-remote-enabled",
                         label,
@@ -108,29 +112,33 @@ impl CresoWorkspace {
             }
         }
         let mut pairing = SettingsSection::new(
-            "Pair a Phone or Browser",
+            tr!("settings.remote.pair_a_phone_or_browser"),
             query,
             &["qr", "pair", "code", "phone", "connect", "setup", "guide"],
         );
         pairing.row(
-            "Connect a mobile device",
+            tr!("settings.remote.connect_a_mobile_device"),
             &["qr code", "pair", "phone"],
             |_| render_remote_pairing_card(&status, cx),
         );
 
         let devices = RemoteService::list_devices(cx);
         let mut paired = SettingsSection::new(
-            "Paired Devices",
+            tr!("settings.remote.paired_devices_2"),
             query,
             &["devices", "revoke", "token", "security"],
         );
-        paired.row("Paired devices", &["revoke", "disconnect"], |_| {
-            render_remote_devices_card(
-                &devices,
-                matches!(status, creso_remote::RemoteServerStatus::Standby),
-                cx,
-            )
-        });
+        paired.row(
+            tr!("settings.remote.paired_devices"),
+            &["revoke", "disconnect"],
+            |_| {
+                render_remote_devices_card(
+                    &devices,
+                    matches!(status, creso_remote::RemoteServerStatus::Standby),
+                    cx,
+                )
+            },
+        );
 
         settings_page([
             server.finish(muted),
@@ -149,7 +157,7 @@ impl CresoWorkspace {
     ) -> Option<Div> {
         let muted = cx.theme().muted_foreground;
         let mut network = SettingsSection::new(
-            "Network & Security",
+            tr!("settings.remote.network_security"),
             query,
             &[
                 "network",
@@ -166,15 +174,17 @@ impl CresoWorkspace {
             ],
         );
         network.row(
-            "Network access",
+            tr!("settings.remote.network_access"),
             &["lan", "wifi", "localhost", "nginx", "proxy", "bind"],
             |label| self.render_remote_bind_mode_row(label, cx),
         );
-        network.row("Server port", &["port", "4789", "tcp"], |label| {
-            self.render_remote_port_row(label, settings, cx)
-        });
         network.row(
-            "Public URL (optional)",
+            tr!("settings.remote.server_port"),
+            &["port", "4789", "tcp"],
+            |label| self.render_remote_port_row(label, settings, cx),
+        );
+        network.row(
+            tr!("settings.remote.public_url_optional"),
             &[
                 "domain",
                 "https",
@@ -186,13 +196,13 @@ impl CresoWorkspace {
             |label| self.render_remote_public_url_row(label, settings, cx),
         );
         network.row(
-            "Allow remote approvals",
+            tr!("settings.remote.allow_remote_approvals"),
             &["permissions", "plans", "security", "read only"],
             |label| {
                 let allow = self.config.remote.allow_approvals;
                 self.render_setting_row(
                     label,
-                    "Allow paired phones to approve or reject agent tool permissions and plans.",
+                    tr!("settings.remote.allow_paired_phones_to_approve_or"),
                     Self::render_switch(
                         "settings-remote-allow-approvals",
                         label,
@@ -205,15 +215,15 @@ impl CresoWorkspace {
             },
         );
         network.row(
-            "Setup guide",
+            tr!("settings.remote.setup_guide"),
             &["readme", "github", "docs", "nginx", "https", "pwa", "help"],
             |label| {
                 self.render_setting_row(
                     label,
-                    "Step-by-step instructions for home Wi-Fi, nginx HTTPS (full-screen PWA install), and Tailscale.",
+                    tr!("settings.remote.step_by_step_instructions_for_home"),
                     Button::new("settings-remote-open-guide")
                         .small()
-                        .label("Open Guide on GitHub ↗")
+                        .label(tr!("settings.remote.open_guide_on_github"))
                         .on_click(cx.listener(|_, _, _, cx| {
                             cx.open_url(REMOTE_GUIDE_URL);
                         })),
@@ -229,15 +239,18 @@ impl CresoWorkspace {
         let workspace = cx.weak_entity();
         self.render_setting_row(
             label,
-            "LAN lets phones on your Wi-Fi connect directly. Localhost Only restricts listening to 127.0.0.1 for nginx or Tailscale Serve.",
+            tr!("settings.remote.lan_lets_phones_on_your_wi"),
             Button::new("settings-remote-bind-mode")
                 .small()
-                .label(format!("{} ▾", mode.display_name()))
+                .label(format!(
+                    "{} ▾",
+                    creso_i18n::library_text(mode.display_name())
+                ))
                 .dropdown_menu(move |menu, _, _| {
                     let ws_lan = workspace.clone();
                     let ws_local = workspace.clone();
                     menu.item(
-                        PopupMenuItem::new("Local Network (LAN) — 0.0.0.0")
+                        PopupMenuItem::new(tr!("settings.remote.local_network_lan_0_0_0"))
                             .checked(mode == RemoteBindMode::Lan)
                             .on_click(move |_, _, cx| {
                                 let _ = ws_lan.update(cx, |this, cx| {
@@ -246,13 +259,15 @@ impl CresoWorkspace {
                             }),
                     )
                     .item(
-                        PopupMenuItem::new("Localhost Only (Reverse Proxy) — 127.0.0.1")
-                            .checked(mode == RemoteBindMode::Localhost)
-                            .on_click(move |_, _, cx| {
-                                let _ = ws_local.update(cx, |this, cx| {
-                                    this.set_remote_bind_mode(RemoteBindMode::Localhost, cx);
-                                });
-                            }),
+                        PopupMenuItem::new(tr!(
+                            "settings.remote.localhost_only_reverse_proxy_127_0"
+                        ))
+                        .checked(mode == RemoteBindMode::Localhost)
+                        .on_click(move |_, _, cx| {
+                            let _ = ws_local.update(cx, |this, cx| {
+                                this.set_remote_bind_mode(RemoteBindMode::Localhost, cx);
+                            });
+                        }),
                     )
                 })
                 .into_any_element(),
@@ -268,12 +283,12 @@ impl CresoWorkspace {
     ) -> Div {
         self.render_setting_row(
             label,
-            "TCP port for the companion HTTP & WebSocket server (default 4789).",
+            tr!("settings.remote.tcp_port_for_the_companion_http"),
             setting_field_with_button(
                 setting_field(6.0, Input::new(&settings.remote_port_input)),
                 Button::new("settings-remote-apply-port")
                     .small()
-                    .label("Apply")
+                    .label(tr!("settings.shared.apply"))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.apply_remote_inputs(cx);
                     })),
@@ -290,12 +305,12 @@ impl CresoWorkspace {
     ) -> Div {
         self.render_setting_row(
             label,
-            "Optional override for QR codes when exposed via nginx HTTPS or Tailscale (e.g. https://creso.example.com). Leave empty for direct LAN access.",
+            tr!("settings.remote.optional_override_for_qr_codes_when"),
             setting_field_with_button(
                 setting_field(14.0, Input::new(&settings.remote_public_url_input)),
                 Button::new("settings-remote-apply-url")
                     .small()
-                    .label("Apply")
+                    .label(tr!("settings.shared.apply"))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.apply_remote_inputs(cx);
                     })),
@@ -359,7 +374,7 @@ impl CresoWorkspace {
         }
         self.persist_config_async(cx);
         refresh_remote_firewall(self, true, cx);
-        self.set_info("Saved Remote Companion settings.");
+        self.set_info(tr!("settings.remote.saved_remote_companion_settings"));
         cx.notify();
     }
 }
@@ -379,13 +394,16 @@ fn apply_validated_remote_inputs(
 }
 
 fn parse_remote_port(raw: &str) -> Result<u16, String> {
-    let parsed: u16 = raw
-        .trim()
-        .parse()
-        .map_err(|_| format!("Port must be a number between {MIN_REMOTE_PORT} and 65535."))?;
+    let parsed: u16 = raw.trim().parse().map_err(|_| {
+        tr!(
+            "settings.remote.port_must_be_a_number_between",
+            min_remote_port = MIN_REMOTE_PORT
+        )
+    })?;
     if parsed < MIN_REMOTE_PORT {
-        return Err(format!(
-            "Port must be at least {MIN_REMOTE_PORT} (non-privileged)."
+        return Err(tr!(
+            "settings.remote.port_must_be_at_least_non",
+            min_remote_port = MIN_REMOTE_PORT
         ));
     }
     Ok(parsed)
@@ -397,7 +415,7 @@ fn normalize_public_url(raw: &str) -> Result<String, &'static str> {
     if trimmed.is_empty() || trimmed.starts_with("http://") || trimmed.starts_with("https://") {
         Ok(trimmed.to_owned())
     } else {
-        Err("Public URL must start with http:// or https:// (or be empty).")
+        Err(tr!("settings.remote.public_url_must_start_with_http"))
     }
 }
 

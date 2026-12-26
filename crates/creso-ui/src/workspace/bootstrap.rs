@@ -30,7 +30,9 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> (Entity<InputState>, Subscription) {
-        let input = cx.new(|cx| InputState::new(window, cx).placeholder("Filter projects…"));
+        let input = cx.new(|cx| {
+            InputState::new(window, cx).placeholder(tr!("workspace.bootstrap.filter_projects"))
+        });
         let sub = cx.subscribe_in(
             &input,
             window,

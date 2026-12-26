@@ -18,7 +18,7 @@ pub(super) fn render_mac_keyboard_help(
         // A switch that cannot do anything here reads as off, whatever the config says.
         .checked(row.enabled && workspace.config.capture_desktop_shortcuts)
         .disabled(!row.enabled)
-        .accessibility_label(String::from(CAPTURE_TITLE))
+        .accessibility_label(String::from(CAPTURE_TITLE.text()))
         .on_change(cx.listener(|this, enabled, _, cx| {
             this.set_capture_desktop_shortcuts(*enabled, cx);
         }));
@@ -27,7 +27,7 @@ pub(super) fn render_mac_keyboard_help(
             .px_2p5()
             .text_xs()
             .text_color(cx.theme().muted_foreground)
-            .child(SETTINGS_HINT),
-        workspace.render_setting_row(CAPTURE_TITLE, row.description, switch, cx),
+            .child(SETTINGS_HINT.text()),
+        workspace.render_setting_row(CAPTURE_TITLE.text(), row.description, switch, cx),
     ]
 }

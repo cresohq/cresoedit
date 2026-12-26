@@ -8,6 +8,9 @@
     )
 )]
 
+#[macro_use]
+extern crate creso_i18n;
+
 macro_rules! render_span {
     ($name:literal) => {
         creso_ui_shared::render_span!($name);
@@ -49,6 +52,7 @@ mod home_path;
 mod icon_pack_registry;
 mod inline_edit;
 mod install_prompt;
+mod interface_language;
 mod keep_awake;
 mod language_addons;
 mod language_tools;
@@ -140,7 +144,7 @@ pub fn run(config: creso_core::LoadedConfig) -> Result<(), UiError> {
     app.run(move |cx| {
         gpui_kit::init(cx);
         ui_scale::init(cx);
-        gpui_kit::component::set_locale("en");
+        interface_language::activate(&config.config.language);
         let ready = app_state::bootstrap(metadata, config, launch.has_paths(), cx);
         #[cfg(unix)]
         app_state::quit_on_termination_signals(cx);

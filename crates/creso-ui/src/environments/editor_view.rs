@@ -26,17 +26,23 @@ impl Render for EnvironmentEditor {
             .as_deref()
             .and_then(|root| registry::project(cx, root))
         else {
-            return div().text_xs().text_color(muted).child("Loading…");
+            return div()
+                .text_xs()
+                .text_color(muted)
+                .child(tr!("common.loading"));
         };
         match &project.load {
             EnvironmentLoad::Loading => {
-                return div().text_xs().text_color(muted).child("Loading…");
-            }
-            EnvironmentLoad::Failed(err) => {
                 return div()
                     .text_xs()
-                    .text_color(cx.theme().danger)
-                    .child(format!("Environments could not be read: {err}"));
+                    .text_color(muted)
+                    .child(tr!("common.loading"));
+            }
+            EnvironmentLoad::Failed(err) => {
+                return div().text_xs().text_color(cx.theme().danger).child(tr!(
+                    "environments.shared.environments_could_not_be_read",
+                    err
+                ));
             }
             EnvironmentLoad::Loaded => {}
         }
@@ -53,12 +59,9 @@ impl Render for EnvironmentEditor {
         if let Some(form) = &self.form {
             root = root.child(self.render_form(form, &set, cx));
         } else if !set.is_empty() {
-            root = root.child(
-                div()
-                    .text_xs()
-                    .text_color(muted)
-                    .child("Select an environment to edit it."),
-            );
+            root = root.child(div().text_xs().text_color(muted).child(tr!(
+                "environments.editor_view.select_an_environment_to_edit_it"
+            )));
         }
         root
     }
@@ -74,7 +77,9 @@ impl EnvironmentEditor {
                 div()
                     .text_xs()
                     .text_color(theme.muted_foreground)
-                    .child("No environments yet. Create one or import a .env file; the file itself is never changed."),
+                    .child(tr!(
+                        "environments.editor_view.no_environments_yet_create_one_or"
+                    )),
             );
         }
         for (index, env) in set.environments.iter().enumerate() {
@@ -111,10 +116,20 @@ impl EnvironmentEditor {
                             .child(env.name.clone()),
                     )
                     .when(env.is_production(), |row| {
-                        row.child(div().text_xs().text_color(theme.danger).child("Production"))
+                        row.child(
+                            div()
+                                .text_xs()
+                                .text_color(theme.danger)
+                                .child(tr!("environments.editor_view.production")),
+                        )
                     })
                     .when(active, |row| {
-                        row.child(div().text_xs().text_color(theme.primary).child("Active"))
+                        row.child(
+                            div()
+                                .text_xs()
+                                .text_color(theme.primary)
+                                .child(tr!("environments.editor_view.active")),
+                        )
                     }),
             );
         }
@@ -127,10 +142,12 @@ impl EnvironmentEditor {
                 .child(
                     Button::new("env-new")
                         .small()
-                        .label("New Environment")
+                        .label(tr!("environments.shared.new_environment"))
                         .on_click(cx.listener(|editor, _, window, cx| {
                             if editor.save_if_dirty(window, cx) {
-                                editor.change(window, cx, |set| Ok(Some(set.add("Environment"))));
+                                editor.change(window, cx, |set| {
+                                    Ok(Some(set.add(tr!("environments.shared.environment"))))
+                                });
                             }
                         })),
                 )
@@ -138,7 +155,7 @@ impl EnvironmentEditor {
                     Button::new("env-import")
                         .small()
                         .ghost()
-                        .label("Import .env…")
+                        .label(tr!("environments.shared.import_env"))
                         .on_click(cx.listener(|editor, _, window, cx| {
                             editor.import_dotenv(window, cx);
                         })),
@@ -164,11 +181,17 @@ impl EnvironmentEditor {
             .border_1()
             .border_color(theme.border)
             .child(labeled(
-                "Name",
+                tr!("environments.shared.name"),
                 div().w(rems(16.0)).child(Input::new(&form.name).small()),
             ))
-            .child(labeled("Color", Self::render_colors(form, cx)))
-            .child(labeled("Use for", Self::render_targets(form.targets, cx)))
+            .child(labeled(
+                tr!("environments.editor_view.color"),
+                Self::render_colors(form, cx),
+            ))
+            .child(labeled(
+                tr!("environments.editor_view.use_for"),
+                Self::render_targets(form.targets, cx),
+            ))
             .child(Self::render_vars(form, cx))
             .children(
                 form.error
@@ -234,7 +257,7 @@ impl EnvironmentEditor {
             .gap_3()
             .child(toggle(
                 "env-target-terminals",
-                "New terminals",
+                tr!("environments.editor_view.new_terminals"),
                 targets.terminals,
                 |t, on| {
                     t.terminals = on;
@@ -242,13 +265,13 @@ impl EnvironmentEditor {
             ))
             .child(toggle(
                 "env-target-tasks",
-                "Tasks",
+                tr!("environments.editor_view.tasks"),
                 targets.tasks,
                 |t, on| t.tasks = on,
             ))
             .child(toggle(
                 "env-target-agents",
-                "AI agents",
+                tr!("environments.editor_view.ai_agents"),
                 targets.agents,
                 |t, on| {
                     t.agents = on;
@@ -262,7 +285,9 @@ impl EnvironmentEditor {
             div()
                 .text_xs()
                 .text_color(theme.muted_foreground)
-                .child("Variables (values are used as written; nothing is expanded or run)"),
+                .child(tr!(
+                    "environments.editor_view.variables_values_are_used_as_written"
+                )),
         );
         for (index, row) in form.rows.iter().enumerate() {
             let secret = row.secret;
@@ -277,17 +302,26 @@ impl EnvironmentEditor {
                     .flex_row()
                     .items_center()
                     .gap_1()
-                    .child(div().w(rems(11.0)).flex_shrink_0().child(Input::new(&row.key).small()))
+                    .child(
+                        div()
+                            .w(rems(11.0))
+                            .flex_shrink_0()
+                            .child(Input::new(&row.key).small()),
+                    )
                     .child(div().flex_1().min_w_0().child(value))
                     .child(
                         Button::new(("env-var-secret", index))
                             .xsmall()
                             .when(!secret, ButtonVariants::ghost)
-                            .label(if secret { "Secret" } else { "Plain" })
-                            .tooltip(if secret {
-                                "Masked and stored apart from the definitions. Click to make it plain."
+                            .label(if secret {
+                                tr!("environments.editor_view.secret")
                             } else {
-                                "Click to mask the value and store it as a secret."
+                                tr!("environments.editor_view.plain")
+                            })
+                            .tooltip(if secret {
+                                tr!("environments.editor_view.masked_and_stored_apart_from_the")
+                            } else {
+                                tr!("environments.editor_view.click_to_mask_the_value_and")
                             })
                             .on_click(cx.listener(move |editor, _, window, cx| {
                                 editor.toggle_secret(index, window, cx);
@@ -298,7 +332,7 @@ impl EnvironmentEditor {
                             .xsmall()
                             .ghost()
                             .label("×")
-                            .tooltip("Remove variable")
+                            .tooltip(tr!("environments.editor_view.remove_variable"))
                             .on_click(cx.listener(move |editor, _, _, cx| {
                                 editor.remove_row(index, cx);
                             })),
@@ -310,7 +344,7 @@ impl EnvironmentEditor {
                 Button::new("env-var-add")
                     .xsmall()
                     .ghost()
-                    .label("+ Add variable")
+                    .label(tr!("environments.editor_view.add_variable"))
                     .on_click(cx.listener(|editor, _, window, cx| editor.add_row(window, cx))),
             ),
         )
@@ -337,7 +371,11 @@ impl EnvironmentEditor {
                 Button::new("env-save")
                     .small()
                     .primary()
-                    .label(if dirty { "Save" } else { "Saved" })
+                    .label(if dirty {
+                        tr!("common.save")
+                    } else {
+                        tr!("environments.editor_view.saved")
+                    })
                     .on_click(cx.listener(|editor, _, window, cx| editor.save(window, cx))),
             )
             .when(dirty, |row| {
@@ -345,7 +383,7 @@ impl EnvironmentEditor {
                     Button::new("env-revert")
                         .small()
                         .ghost()
-                        .label("Revert")
+                        .label(tr!("environments.editor_view.revert"))
                         .on_click(cx.listener(move |editor, _, window, cx| {
                             let id = editor.form.as_ref().map(|form| form.id.clone());
                             editor.select(id.as_deref(), window, cx);
@@ -356,7 +394,11 @@ impl EnvironmentEditor {
                 Button::new("env-use")
                     .small()
                     .ghost()
-                    .label(if active { "Stop using" } else { "Use" })
+                    .label(if active {
+                        tr!("environments.editor_view.stop_using")
+                    } else {
+                        tr!("environments.editor_view.use")
+                    })
                     .on_click(cx.listener(move |editor, _, window, cx| {
                         let target = (!active).then(|| use_id.clone());
                         editor.request_switch(target, window, cx);
@@ -366,7 +408,7 @@ impl EnvironmentEditor {
                 Button::new("env-duplicate")
                     .small()
                     .ghost()
-                    .label("Duplicate")
+                    .label(tr!("environments.editor_view.duplicate"))
                     .on_click(cx.listener(move |editor, _, window, cx| {
                         if editor.save_if_dirty(window, cx) {
                             let source = duplicate_id.clone();
@@ -379,9 +421,9 @@ impl EnvironmentEditor {
                     .small()
                     .ghost()
                     .label(if confirming {
-                        "Click again to remove"
+                        tr!("environments.editor_view.click_again_to_remove")
                     } else {
-                        "Remove"
+                        tr!("common.remove")
                     })
                     .on_click(cx.listener(move |editor, _, window, cx| {
                         if editor.confirm_remove.as_deref() == Some(id.as_str()) {

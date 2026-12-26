@@ -48,8 +48,13 @@ pub(crate) enum RemoteFirewallState {
 /// Whether the Remote Companion section (and its Linux firewall banner) is visible for `query`.
 pub(crate) fn remote_firewall_section_visible(query: &str) -> bool {
     let query = query.trim().to_lowercase();
-    settings_query_matches(&query, &["Remote", "Remote Companion"])
-        || settings_query_matches(&query, REMOTE_SERVER_KEYWORDS)
+    settings_query_matches(
+        &query,
+        &[
+            tr!("settings.shared.remote"),
+            tr!("settings.shared.remote_companion"),
+        ],
+    ) || settings_query_matches(&query, REMOTE_SERVER_KEYWORDS)
 }
 
 fn settings_firewall_mut(ws: &mut CresoWorkspace) -> Option<&mut RemoteFirewallState> {
@@ -122,17 +127,21 @@ pub(super) fn firewall_banner_copy(hint: &LinuxFirewallHint) -> (String, String)
     let fw = hint.firewall.display_name();
     match hint.status {
         FirewallPortStatus::Blocked => (
-            format!("Linux firewall ({fw}) is blocking port {}", hint.port),
-            format!(
-                "Phones on your Wi-Fi will see a blank page until TCP port {} is allowed:",
-                hint.port
+            tr!(
+                "settings.firewall.linux_firewall_is_blocking_port",
+                fw,
+                port = hint.port
+            ),
+            tr!(
+                "settings.firewall.phones_on_your_wi_fi_will",
+                port = hint.port
             ),
         ),
         FirewallPortStatus::ActiveUnverified => (
-            format!("Linux firewall ({fw}) is active"),
-            format!(
-                "If your phone cannot load the pairing page, allow TCP port {}:",
-                hint.port
+            tr!("settings.firewall.linux_firewall_is_active", fw),
+            tr!(
+                "settings.firewall.if_your_phone_cannot_load_the",
+                port = hint.port
             ),
         ),
     }
@@ -235,17 +244,19 @@ fn render_firewall_command_row(command: String, cx: &Context<'_, CresoWorkspace>
                 .child(
                     Button::new("settings-remote-copy-firewall-cmd")
                         .small()
-                        .label("Copy")
+                        .label(tr!("common.copy"))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             cx.write_to_clipboard(ClipboardItem::new_string(command_copy.clone()));
-                            this.set_info("Copied firewall command to clipboard.");
+                            this.set_info(tr!(
+                                "settings.firewall.copied_firewall_command_to_clipboard"
+                            ));
                             cx.notify();
                         })),
                 )
                 .child(
                     Button::new("settings-remote-recheck-firewall")
                         .small()
-                        .label("Recheck")
+                        .label(tr!("settings.firewall.recheck"))
                         .on_click(cx.listener(|this, _, _, cx| {
                             refresh_remote_firewall(this, true, cx);
                             cx.notify();

@@ -83,6 +83,7 @@ pub(crate) fn update_and_persist_config(origin_window: WindowId, config: AppConf
 /// Applies the app-wide services of `config` (Remote Companion, routines, keeping the
 /// computer awake, the MCP server).
 pub(super) fn apply_app_services(config: &AppConfig, cx: &mut App) {
+    crate::interface_language::apply(&config.language, cx);
     crate::remote_bridge::RemoteService::apply_config(&config.remote, cx);
     crate::remote_bridge::RemoteService::set_planned_messages_enabled(
         config.planned_messages_enabled,

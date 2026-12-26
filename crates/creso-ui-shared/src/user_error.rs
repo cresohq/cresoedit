@@ -20,14 +20,14 @@ pub enum ErrorDomain {
 }
 
 impl ErrorDomain {
-    const fn fallback(self) -> &'static str {
+    fn fallback(self) -> &'static str {
         match self {
-            Self::Git => "Git operation failed.",
-            Self::Agent => "Agent operation failed.",
-            Self::Extension => "Extension operation failed.",
-            Self::Project => "Project operation failed.",
-            Self::Io => "File operation failed.",
-            Self::Terminal => "Terminal operation failed.",
+            Self::Git => tr!("shared.user_error.git_operation_failed"),
+            Self::Agent => tr!("shared.user_error.agent_operation_failed"),
+            Self::Extension => tr!("shared.user_error.extension_operation_failed"),
+            Self::Project => tr!("shared.user_error.project_operation_failed"),
+            Self::Io => tr!("shared.user_error.file_operation_failed"),
+            Self::Terminal => tr!("shared.user_error.terminal_operation_failed"),
         }
     }
 }
@@ -41,12 +41,12 @@ pub fn user_message(domain: ErrorDomain, detail: impl Display) -> String {
         return domain.fallback().to_owned();
     }
     match domain {
-        ErrorDomain::Git => format!("Git: {detail}"),
-        ErrorDomain::Agent => format!("Agent: {detail}"),
-        ErrorDomain::Extension => format!("Extension: {detail}"),
-        ErrorDomain::Project => format!("Project: {detail}"),
-        ErrorDomain::Io => format!("File: {detail}"),
-        ErrorDomain::Terminal => format!("Terminal: {detail}"),
+        ErrorDomain::Git => tr!("shared.user_error.git", detail),
+        ErrorDomain::Agent => tr!("shared.user_error.agent", detail),
+        ErrorDomain::Extension => tr!("shared.user_error.extension", detail),
+        ErrorDomain::Project => tr!("shared.user_error.project", detail),
+        ErrorDomain::Io => tr!("shared.user_error.file", detail),
+        ErrorDomain::Terminal => tr!("shared.user_error.terminal", detail),
     }
 }
 

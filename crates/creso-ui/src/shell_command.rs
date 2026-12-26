@@ -71,23 +71,28 @@ fn run(change: Change, cx: &App) {
 #[cfg(unix)]
 fn message(change: Change, outcome: Result<bool, ShellCommandError>) -> Result<String, String> {
     match (change, outcome) {
-        (Change::Install, Ok(_)) => Ok(format!(
-            "Installed the \"cresoedit\" command in {COMMAND_PATH}. Run \"cresoedit .\" in a \
-             terminal to open its folder."
+        (Change::Install, Ok(_)) => Ok(tr!(
+            "app.shell_command.installed_the_cresoedit_command_in_run",
+            command_path = COMMAND_PATH
         )),
-        (Change::Uninstall, Ok(true)) => Ok(format!("Removed {COMMAND_PATH}.")),
-        (Change::Uninstall, Ok(false)) => {
-            Ok(String::from("The \"cresoedit\" command is not installed."))
-        }
-        (_, Err(ShellCommandError::Cancelled)) => {
-            Ok(String::from("The \"cresoedit\" command was not changed."))
-        }
-        (Change::Install, Err(err)) => Err(format!(
-            "Could not install the \"cresoedit\" command: {err}"
+        (Change::Uninstall, Ok(true)) => Ok(tr!(
+            "app.shell_command.removed",
+            command_path = COMMAND_PATH
         )),
-        (Change::Uninstall, Err(err)) => {
-            Err(format!("Could not remove the \"cresoedit\" command: {err}"))
-        }
+        (Change::Uninstall, Ok(false)) => Ok(String::from(tr!(
+            "app.shell_command.the_cresoedit_command_is_not_installed"
+        ))),
+        (_, Err(ShellCommandError::Cancelled)) => Ok(String::from(tr!(
+            "app.shell_command.the_cresoedit_command_was_not_changed"
+        ))),
+        (Change::Install, Err(err)) => Err(tr!(
+            "app.shell_command.could_not_install_the_cresoedit",
+            err
+        )),
+        (Change::Uninstall, Err(err)) => Err(tr!(
+            "app.shell_command.could_not_remove_the_cresoedit_command",
+            err
+        )),
     }
 }
 
@@ -145,7 +150,7 @@ fn run(_: Change, cx: &App) {
     cx.spawn(async move |cx| {
         cx.update(|cx| {
             report(
-                Err("The macOS shell command installer is unavailable on Windows.".into()),
+                Err(tr!("app.shell_command.the_macos_shell_command_installer_is").into()),
                 cx,
             );
         });

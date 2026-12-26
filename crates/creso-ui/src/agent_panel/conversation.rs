@@ -158,23 +158,29 @@ impl AgentPanelView {
         let base_state_label = usage_limit_label.unwrap_or_else(|| {
             match (session.state.run_state, session.state.elapsed_label()) {
                 (AgentRunState::Idle, _) if let Some(label) = background_label => label,
-                (AgentRunState::Working, Some(elapsed)) => format!("Working · {elapsed}"),
-                (AgentRunState::Connecting, Some(elapsed)) => format!("Connecting · {elapsed}"),
-                (AgentRunState::WaitingForApproval, Some(elapsed)) => {
-                    format!("Approval · {elapsed}")
+                (AgentRunState::Working, Some(elapsed)) => {
+                    tr!("agents.conversation.working_2", elapsed)
                 }
-                (AgentRunState::Idle, Some(elapsed)) => format!("Ready · {elapsed}"),
-                (AgentRunState::Idle, None) => String::from("Ready"),
-                (AgentRunState::Connecting, None) => String::from("Connecting…"),
-                (AgentRunState::Working, None) => String::from("Working…"),
-                (AgentRunState::WaitingForApproval, None) => String::from("Approval Needed"),
-                (AgentRunState::Error, _) => String::from("Error"),
+                (AgentRunState::Connecting, Some(elapsed)) => {
+                    tr!("agents.conversation.connecting_2", elapsed)
+                }
+                (AgentRunState::WaitingForApproval, Some(elapsed)) => {
+                    tr!("agents.conversation.approval", elapsed)
+                }
+                (AgentRunState::Idle, Some(elapsed)) => tr!("agents.conversation.ready_2", elapsed),
+                (AgentRunState::Idle, None) => String::from(tr!("agents.shared.ready")),
+                (AgentRunState::Connecting, None) => String::from(tr!("agents.shared.connecting")),
+                (AgentRunState::Working, None) => String::from(tr!("agents.shared.working")),
+                (AgentRunState::WaitingForApproval, None) => {
+                    String::from(tr!("agents.conversation.approval_needed"))
+                }
+                (AgentRunState::Error, _) => String::from(tr!("agents.shared.error")),
             }
         });
         let state_label = if queued_count == 0 {
             base_state_label
         } else {
-            format!("{base_state_label} · {queued_count} queued")
+            tr!("agents.conversation.queued", base_state_label, queued_count)
         };
 
         div()
@@ -274,22 +280,23 @@ impl AgentPanelView {
                         );
                     }
                     let ws = workspace.clone();
-                    menu.separator()
-                        .item(PopupMenuItem::new("Manage Accounts…").on_click(
+                    menu.separator().item(
+                        PopupMenuItem::new(tr!("agents.conversation.manage_accounts")).on_click(
                             move |_, window, cx| {
                                 let _ = ws.update(cx, |this, cx| {
                                     this.open_provider_settings(window, cx);
                                     this.expand_provider(provider, window, cx);
                                 });
                             },
-                        ))
+                        ),
+                    )
                 })
                 .into_any_element()
         } else if provider.terminal_login_hint().is_some() {
             Button::new(("session-provider-settings", local_id))
                 .xsmall()
                 .ghost()
-                .label("Provider Setup…")
+                .label(tr!("agents.conversation.provider_setup"))
                 .on_click(self.workspace_listener(move |this, _, window, cx| {
                     this.open_provider_settings(window, cx);
                     this.expand_provider(provider, window, cx);
@@ -299,7 +306,7 @@ impl AgentPanelView {
             Button::new(("session-agy-switch-account", local_id))
                 .xsmall()
                 .ghost()
-                .label("Switch Account")
+                .label(tr!("agents.conversation.switch_account"))
                 .on_click(self.workspace_listener(move |this, _, window, cx| {
                     this.trigger_agent_account_login(provider, None, window, cx);
                 }))
@@ -352,7 +359,7 @@ impl AgentPanelView {
                     .child(if trust_needed {
                         Button::new(("session-err-trust-btn", session.state.local_id))
                             .xsmall()
-                            .label("Trust Workspace")
+                            .label(tr!("agents.conversation.trust_workspace"))
                             .on_click(self.workspace_listener(move |this, _, _window, cx| {
                                 this.trust_agent_workspace(local_id, session_cwd.clone(), cx);
                             }))
@@ -360,11 +367,11 @@ impl AgentPanelView {
                         Button::new(("session-err-login-btn", session.state.local_id))
                             .xsmall()
                             .label(if terminal_login {
-                                "Provider Setup…"
+                                tr!("agents.conversation.provider_setup")
                             } else if provider.supports_isolated_profiles() {
-                                "Manage Accounts…"
+                                tr!("agents.conversation.manage_accounts")
                             } else {
-                                "Sign In"
+                                tr!("agents.shared.sign_in")
                             })
                             .on_click(self.workspace_listener(move |this, _, window, cx| {
                                 if terminal_login || provider.supports_isolated_profiles() {

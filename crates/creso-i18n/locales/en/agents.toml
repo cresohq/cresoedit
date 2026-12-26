@@ -1,0 +1,650 @@
+[account_hint]
+sign_in_with_google = "Sign In with Google"
+uses_macos_keychain_sign_in = "Uses macOS Keychain sign-in"
+uses_the_sign_in_saved_by = "Uses the sign-in saved by the CLI"
+
+[account_login]
+authorization_code_or_callback_url = "Authorization code or callback URL"
+
+[account_menu]
+api_key_none_stored = "API key (none stored)"
+
+[account_switch]
+account_does_not_belong_to = "Account “{profile}” does not belong to {provider}."
+account_profile_was_not_found = "Account profile “{profile_id}” was not found."
+failed_to_switch_account = "Failed to switch account: {err}"
+has_no_accounts_to_switch_between = "{provider} has no accounts to switch between."
+no_api_key_is_stored_set = "No API key is stored. Set one in Settings → Providers."
+the_stored_api_key_could_not = "The stored API key could not be read."
+
+[agent_panel]
+ai_workspace = "AI Workspace"
+ask_the_agent_type_for_commands = "Ask the agent… Type / for commands and skills"
+back_to_code_editor = "Back to code editor ({toggle_agent_fullscreen})"
+clis_accounts = "CLIs & Accounts"
+copied_message_to_clipboard = "Copied message to clipboard."
+files = "Files"
+install_cli = "Install {provider} CLI"
+new_account_name_e_g_work = "New {provider} account name (e.g. Work)…"
+opened_plan_preview = "Opened plan preview “{plan}”"
+start_a_new_agent_from_the = "Start a new agent from the bar above."
+start_new_agent = "Start new {provider} agent"
+
+[api_key]
+new_chats_on_this_account_use = "New chats on this account use the API key stored above. A chat can switch in its account menu."
+no_configuration_folder = "no configuration folder"
+remove_key = "Remove key"
+remove_the_api_key = "Remove the API key?"
+run_chats_on_an_anthropic_api = "Run chats on an Anthropic API key instead of a subscription sign-in: turn on “Use API key” for an account below. The key is stored in CresoEdit's private credential folder. The switch sets the default for new chats; each Claude chat can switch in its account menu."
+the_api_key_could_not_be = "The API key could not be saved or read"
+use_api_key = "Use API key"
+
+[api_key_choice]
+account_sign_in = "Account sign-in"
+api_key = " · API key"
+
+[approval_control]
+ask_confirm_every_action = "Ask — confirm every action"
+auto_auto_decide_safe_vs_risky = "Auto — auto-decide safe vs. risky"
+full_auto_approve_everything = "Full Auto — approve everything"
+plan = "Plan ▾"
+plan_claude_plans_before_it_changes = "Plan: Claude plans before it changes files"
+plan_plan_before_changing_files = "Plan — plan before changing files"
+this_chat_was_started_by_creso = "This chat was started by Creso Pilot or a routine and approves every action."
+
+[archive]
+all = "All"
+archived_chat_is_no_longer_available = "Archived chat is no longer available."
+could_not_load_chat_archive = "Could not load chat archive: {error}"
+delete_permanently = "Delete permanently"
+failed_to_load_archived_chat = "Failed to load archived chat: {err}"
+failed_to_resume_archived_chat = "Failed to resume archived chat: {err}"
+loading_chat_archive = "Loading chat archive…"
+msg = "{provider} · {message_count} msg"
+no_archived_chats_in_this_workspace = "No archived chats in this workspace yet."
+restoring_chat = "Restoring chat…"
+stop_restoring = "Stop restoring"
+the_chat_was_closed = "The chat was closed."
+this_chat_is_already_being_restored = "This chat is already being restored."
+
+[archive_clear]
+archived_chats = { one = "{count} archived chat", other = "{count} archived chats" }
+delete_all = "Delete all"
+delete_archived_chats = "Delete archived chats?"
+from = " from {name}"
+permanently_delete_the_archived_chats = "Permanently delete the archived chats listed here"
+this_permanently_deletes_in_this = "This permanently deletes {chats}{scope} in this workspace. This cannot be undone."
+
+[archive_preview]
+archived_read_only = "{provider} · Archived, read-only"
+could_not_open_archived_chat = "Could not open archived chat: {err}"
+restore = "Restore"
+restore_this_chat_and_continue_it = "Restore this chat and continue it"
+restoring = "Restoring…"
+stop = "Stop"
+stop_restoring_the_chat_stays_archived = "Stop restoring; the chat stays archived"
+
+[archive_restore]
+agent_exited_before_restoring_the_chat = "Agent exited before restoring the chat."
+agent_exited_with_code_before = "Agent exited with code {code} before restoring the chat."
+restoring_the_archived_chat_was = "Restoring the archived chat was cancelled."
+
+[background]
+at = "at {t}"
+background = "Background · {tasks} · {wakes}"
+background_2 = "Background · {tasks}"
+cancel_wake_up = "Cancel wake-up"
+open_in_terminal = "Open in terminal"
+running_in_background = "Running in background ({count})"
+stop_background_task = "Stop background task"
+tasks = { one = "{count} task", other = "{count} tasks" }
+waiting = "Waiting · {wakes}"
+waiting_for_wake_up = "Waiting for wake-up"
+wakes = "wakes {time}"
+wakes_soon = "wakes soon"
+wakes_up = "Wakes up {time} · {reason}"
+wakes_up_2 = "Wakes up {time}"
+
+[card]
+binary = "Binary: {bin}"
+
+[changed_files]
+click_to_view_git_diff = "{path} — click to view Git diff"
+files_changed = { one = "{count} file changed", other = "{count} files changed" }
+no_uncommitted_git_diff_click_to = "{path} — no uncommitted Git diff, click to open file"
+open_file_in_editor = "Open file in editor"
+
+[chat_search]
+archived = "Archived"
+messages = { one = "{count} message", other = "{count} messages" }
+no_chats_match = "No chats match."
+search_chats = "Search chats"
+searching_archive = "Searching archive…"
+searching_chats = "Searching chats…"
+
+[chat_tip]
+try = "Try: {prompt}"
+turn_off_tips_in_new_chats = "Turn off tips in new chats"
+
+[chip_preview]
+image = "Image ({mime_type})"
+lines = { one = "{count} line", other = "{count} lines" }
+lines_longer_than_characters_are_cut = "Lines longer than {max_preview_line_chars} characters are cut. Copy copies all of them."
+pasted_text = "Pasted text"
+saved_prompt = "Saved prompt"
+showing_the_first_of_lines_copy = "Showing the first {max_preview_lines} of {total} lines. Copy copies all of them."
+terminal = "Terminal"
+
+[chip_preview_dialog]
+attached_context = "Attached context"
+
+[cli]
+could_not_trust_this_folder = "Could not trust this folder: {err}"
+folder_trusted_send_your_message_again = "Folder trusted. Send your message again."
+install = "Install {product_name}?"
+installing_cli = "Installing {provider} CLI…"
+no_agent_cli_installations_can_be = "No agent CLI installations can be updated from CresoEdit."
+opening_login_flow_in_your_browser = "Opening {provider} login flow in your browser…"
+the_cursor_cli_is_not_installed = "The Cursor CLI is not installed."
+trusting_this_folder_for_the_cursor = "Trusting this folder for the Cursor CLI…"
+updating_cli = "Updating {provider} CLI…"
+
+[cli_cache]
+cli_service_unavailable = "CLI service unavailable."
+installing = "Installing {provider}…"
+signing_into = "Signing into {provider}…"
+updating = "Updating {provider}…"
+
+[cli_toast]
+cli_updates_available = { one = "CLI update available", other = "{count} CLI updates available" }
+has_a_newer_release = "{provider} has a newer release."
+
+[command_menu]
+create_skill = "Create skill…"
+enter_attach_skill = "Enter  Attach skill"
+enter_insert_command = "Enter  Insert command"
+shift_enter_insert_text = "Shift+Enter  Insert text"
+shift_enter_run_command = "Shift+Enter  Run command"
+skill = "Skill"
+
+[composer]
+attaching_image = "Attaching image…"
+cancel_automatic_continue = "Cancel automatic continue"
+choose_dictation_language = "Choose dictation language"
+choose_searchable = "Choose {opt} (searchable)"
+close_schedule_time = "Close schedule time"
+detect_automatically = "Detect automatically"
+english = "English"
+enter_a_valid_time = "Enter a valid time"
+german = "German"
+plan_message_for_later = "Plan message for later"
+queue_prompt_enter = "Queue prompt (Enter)"
+schedule_prompt_enter = "Schedule prompt (Enter)"
+send_at = "Send at"
+send_immediately_instead = "Send immediately instead"
+send_prompt_enter = "Send prompt (Enter)"
+stop_transcribe_and_send = "Stop, transcribe, and send"
+stop_turn = "Stop turn"
+
+[conversation]
+approval = "Approval · {elapsed}"
+approval_needed = "Approval Needed"
+connecting_2 = "Connecting · {elapsed}"
+manage_accounts = "Manage Accounts…"
+provider_setup = "Provider Setup…"
+queued = "{base_state_label} · {queued_count} queued"
+ready_2 = "Ready · {elapsed}"
+switch_account = "Switch Account"
+trust_workspace = "Trust Workspace"
+working_2 = "Working · {elapsed}"
+
+[delegation]
+delegation_no_agents = "Delegation: no agents"
+delegation_off = "Delegation off"
+delegation_on = "Delegation on"
+let_this_chats_agent_hand_subtasks = "Let this chat's agent hand subtasks to the agents allowed in Settings → Delegation (applies from the next message)."
+no_agents_are_set_up_to = "No agents are set up to delegate to. Add one in Settings → AI → Delegation."
+this_chats_agent_may_hand_subtasks = "This chat's agent may hand subtasks to the agents allowed in Settings → Delegation. Click to turn it off."
+
+[dialog]
+adds = "Adds"
+applied_change_s_from_the_agent = "Applied {applied} change(s) from the agent."
+applied_change_s_from_the_agent_2 = "Applied {applied} change(s) from the agent; {failed} failed."
+apply_selected = "Apply selected ({selected})"
+changes_proposed_by_an_agent = "Changes proposed by an agent"
+new = "New"
+now = "Now"
+this_proposal_expired_nothing_was = "This proposal expired. Nothing was applied, and the agent was told."
+wants_to_change_cresoedit_only_the = "{chat} wants to change CresoEdit. Only the checked changes are applied."
+
+[dictation]
+discard_dictation = "Discard dictation"
+download_a_whisper_model_in_settings = "Download a Whisper model in Settings"
+downloading_the_whisper_model = "Downloading the Whisper model…"
+start_dictation = "Start dictation"
+starting_microphone = "Starting microphone…"
+stop_and_transcribe = "Stop and transcribe"
+transcribing = "Transcribing…"
+
+[dock]
+agents = "Agents"
+archive = "Archive"
+archive_2 = "Archive ({archived_count})"
+archive_chat = "Archive chat"
+clis_updates_accounts = "CLIs, Updates & Accounts"
+enable_a_provider_in_settings = "Enable a provider in Settings → Providers to start a chat."
+hide_agent_dock = "Hide Agent Dock ({toggle_agent_dock})"
+install_coding_agents_directly_from = "Install coding agents directly from CresoEdit."
+installed = "Installed"
+new_chat = "New {provider} chat"
+open_creso_pilot = "Open Creso Pilot"
+open_fullscreen_ai_workspace = "Open Fullscreen AI Workspace ({toggle_agent_fullscreen})"
+open_settings_providers = "Open Settings → Providers"
+right_click_to_rename = "{provider} · {title} · {activity} · Right-click to rename"
+set_up_your_ai_clis = "Set up your AI CLIs"
+start = "Start →"
+start_an_agent_in_this_workspace = "Start an agent in this workspace:"
+
+[dormant_options]
+could_not_load_models = "Could not load models: {err}"
+loading_models = "Loading models…"
+loading_options = "Loading options…"
+model = "Model"
+reported_no_models = "{provider} reported no models."
+
+[event_ui]
+agent_returned_an_empty_commit_message = "Agent returned an empty commit message."
+ai_commit_message_ready = "AI commit message ready"
+commit_message_agent_exited_before = "Commit message agent exited before finishing."
+commit_message_agent_failed = "Commit message agent failed: {err}"
+delegation_off_for_this_chat = "Delegation: Off for this chat"
+delegation_on_for_this_chat_applies = "Delegation: On for this chat (applies from the next message)"
+
+[events]
+stopped_by_user = "Stopped by user."
+tasks = "Tasks"
+the_agent_asked_to_use_a = "The agent asked to use a tool without offering a way to decline, so the request was stopped."
+the_agent_cli_exited = "The agent CLI exited."
+
+[file_picker]
+enter_attach_file = "Enter  Attach file"
+enter_attach_folder = "Enter  Attach folder"
+esc_close = "Esc  Close"
+file = "File"
+folder = "Folder"
+
+[formatting]
+active = "{active} active"
+attachment_s = "{attachment_count} attachment(s)"
+command = "Command"
+ctx = "{truncated} (+{attachment_count} ctx)"
+details = "Details"
+failed = "{failed} failed"
+failed_active = "{failed} failed · {active} active"
+file = "File: {f}"
+output = "Output"
+result = "Result"
+step = "Step"
+subagents_running = { one = "Subagent running", other = "{count} subagents running" }
+tool_calls = { one = "{count} tool call", other = "{count} tool calls" }
+
+[fullscreen_rail]
+active = "ACTIVE ({count})"
+archive = "ARCHIVE ({archived_count})"
+collapse_chat_sidebar = "Collapse chat sidebar"
+pin_chat_sidebar_hover_the_left = "Pin chat sidebar (hover the left edge to peek)"
+start_an_agent_above_to_begin = "Start an agent above to begin."
+
+[general]
+failed_to_reconnect_under = "Failed to reconnect under “{profile}”: {err}"
+running_a_tool = "Running a tool…"
+running_in_background = "Running in background"
+thinking = "Thinking…"
+waiting_for_approval = "Waiting for approval"
+waiting_for_usage_limit_reset = "Waiting for usage limit reset"
+writing_reply = "Writing reply…"
+
+[image_paste]
+screenshot = "Screenshot {next}"
+
+[input]
+attached_files_to_agent_prompt = { one = "Attached file to agent prompt.", other = "Attached {count} files to agent prompt." }
+attached_to_a_new_agent_chat = "Attached {label} to a new agent chat."
+attached_to_agent_prompt = "Attached {label} to agent prompt."
+clipboard_images_must_be_12_mib = "Clipboard images must be 12 MiB or smaller."
+enter_a_valid_hour_0_23 = "Enter a valid hour (0–23) and minute (0–59) to schedule."
+install_an_agent_cli_in_settings = "Install an agent CLI in Settings → Providers to ask an agent."
+open_a_file_first_to_attach = "Open a file first to attach context to an agent."
+terminal_selection_lines = { one = "Terminal selection", other = "Terminal selection ({count} lines)" }
+
+[key_state]
+api_key_saved = "API key saved"
+api_key_saved_paste_a_new = "API key saved. Paste a new one to replace it"
+chats_set_to_use_api_key = "Chats set to “Use API key” fall back to the account login. You can paste a key again at any time."
+no_api_key = "No API key"
+paste_an_api_key_sk_ant = "Paste an API key (sk-ant-…)"
+paste_an_api_key_to_replace = "Paste an API key to replace the unreadable one"
+replace = "Replace"
+saved_api_key_cant_be_read = "Saved API key can't be read"
+set = "Set"
+
+[linked_paths]
+could_not_find_linked_path = "Could not find linked path: {path}"
+
+[mcp]
+mcp_tool = "MCP tool"
+
+[messages]
+connecting_to_agent = "Connecting to agent…"
+copy_message = "Copy message"
+edit_and_resend = "Edit and resend"
+remove_unsent_message = "Remove unsent message"
+rewind_and_send = "Rewind and Send"
+rewind_to_before_this_message = "Rewind to before this message"
+show_less = "Show less"
+show_more = "Show more"
+streaming = "Streaming…"
+system = "System"
+thinking = "Thinking"
+undo_changes_is_unavailable_local = "Undo changes is unavailable: Local History is turned off"
+undo_this_messages_file_changes = "Undo this message's file changes"
+you = "You"
+
+[option_picker]
+esc = "Esc"
+no_matching_options = "No matching options."
+search_models = "Search models…"
+select = "Select {picker}"
+
+[permission]
+auto = "Auto"
+auto_decide_allow_safe_workspace = "Auto-decide: allow safe workspace actions, ask for risky ones"
+full_auto = "Full Auto"
+
+[plans]
+accept = "Accept"
+accepted = "Accepted"
+awaiting_approval = "Awaiting approval"
+cancelled = "Cancelled"
+open_preview = "Open Preview"
+rejected = "Rejected"
+steps_open_to_review = "{step_count} steps — open to review"
+
+[profiles]
+active_account_set_to = "Active {provider} account set to “{label}”."
+agent_approval_mode = "Agent approval mode: {mode}"
+codex_network_access_disabled = "Codex network access disabled"
+codex_network_access_enabled = "Codex network access enabled"
+created_profile_click_sign_in_to = "Created {provider} profile “{profile}” — click Sign In to authenticate it."
+new_chats_on_this_account_use = "New chats on this account use its own sign-in again."
+new_chats_on_this_account_use_2 = "New chats on this account use the stored API key."
+removed_account_profile = "Removed account profile."
+switched_this_chat_to_conversation = "Switched this chat to “{label}” — conversation kept; prior context will be sent with your next message."
+this_chat_now_uses_the_accounts = "This chat now uses the account's sign-in, starting with your next message."
+this_chat_now_uses_the_stored = "This chat now uses the stored API key, starting with your next message."
+
+[provider_switch]
+chat_is_no_longer_open = "Chat is no longer open."
+is_unavailable = "{provider} is unavailable."
+
+[providers]
+switch_provider_from = "Switch provider from {current}"
+switch_provider_your_next_message = "Switch provider. Your next message includes recent chat history."
+
+[queue]
+add_a_message_or_keep_a = "Add a message or keep a file attachment before saving."
+add_to_the_running_turn_without = "Add to the running turn without stopping it ({steer_agent_prompt})"
+queued = "Queued ({count})"
+remove_all_queued_messages = "Remove all queued messages"
+remove_queued_message = "Remove queued message"
+send_when_connected = "Send when connected"
+sending_next = "Sending next · {queue_preview}"
+steer = "Steer"
+stop_current_turn_and_send_now = "Stop current turn and send now"
+
+[reconnect]
+does_not_have_the_api_needs = "“{server}” does not have the API {provider} needs (see Settings → Providers)."
+failed_to_reconnect = "Failed to reconnect {provider}: {err}"
+pick_an_account_in_the_account = "{reason} Pick an account in the account menu at the top of the chat to continue; the conversation so far will be sent with your next message."
+the_account_profile_this_chat_used = "The account profile this chat used is gone."
+the_accounts_sign_in = "the account's sign-in"
+the_stored_api_key = "the stored API key"
+this_chat_now_runs_on = "This chat now runs on {mode}."
+
+[remote_ops]
+workspace_not_found = "Workspace not found."
+
+[remote_prompt]
+image = "Image {index}"
+the_agent_is_not_connected_open = "The agent is not connected. Open the chat in CresoEdit and try again."
+
+[reset_credits]
+codex_answered_check_the_accounts = "Codex answered “{outcome}”. Check the account's usage to see whether the limit was reset."
+codex_cli_not_installed = "Codex CLI not installed"
+could_not_redeem_the_reset_check = "Could not redeem the reset: {err}. Check your connection and try again."
+expires = "expires {date}"
+expires_on = "Expires: {date}"
+first_expires = "first expires {date}"
+install_the_codex_cli_to_redeem = "Install the Codex CLI to redeem resets."
+no_limit_to_reset_right_now = "No limit to reset right now. The reset is kept for later."
+redeem_one_usage_limit_reset_for = "Redeem one usage-limit reset for “{account}”? Its Codex usage limit is reset right away. Only this account is affected."
+reset_limit = "Reset limit"
+reset_name = "Reset: {name}"
+reset_usage_limit = "Reset usage limit?"
+resets_available = { one = "{count} reset available", other = "{count} resets available" }
+resetting = "Resetting…"
+sign_in_to_this_account_with = "Sign in to this account with ChatGPT to redeem resets (Sign In Again)."
+this_account_has_no_reset_left = "This account has no reset left."
+this_reset_was_already_redeemed = "This reset was already redeemed."
+usage_limit_reset_chats_waiting_on = "Usage limit reset. Chats waiting on this account continue now."
+
+[rewind]
+a_later_message_is_missing_its = "A later message is missing its Codex checkpoint."
+chat_rewound_restored_file_s_skipped = "Chat rewound. Restored {count} file(s), skipped {skipped}."
+chat_rewound_with_new_file_conflicts = "Chat rewound with new file conflicts. Review the skipped files before sending."
+codex_disconnected_while_rewinding_the = "Codex disconnected while rewinding the chat."
+could_not_rewind_this_chat = "Could not rewind this chat. {err}"
+enter_a_prompt_or_keep_an = "Enter a prompt or keep an attachment before sending."
+files_to_leave_as_they_are = "\n\nFiles to leave as they are:\n"
+restore_files_and_send = "Restore Files and Send"
+restore_other_files = "Restore Other Files"
+restore_other_files_and_send = "Restore Other Files and Send"
+rewind_and_restore_files = "Rewind and Restore Files"
+rewind_chat_and_send = "Rewind Chat and Send"
+rewind_chat_only = "Rewind Chat Only"
+rewind_to_before_this_message = "Rewind to before this message?"
+shell_commands_and_other_tools_may = "\n\nShell commands and other tools may have made unrecorded file changes that will remain on disk."
+some_files_changed_during_rewind = "Some files changed during rewind"
+this_removes_the_selected_prompt_and = "This removes the selected prompt and later messages from this chat. {file_count} file(s) can be restored."
+unrecorded_tool_changes_may_still_be = " Unrecorded tool changes may still be on disk."
+unsent_replacement_prompt = "Unsent replacement prompt"
+wait_for_this_chat_to_be = "Wait for this chat to be ready, then try again."
+
+[schedule]
+scheduled = "Scheduled"
+today = "Today {time}"
+tomorrow = "Tomorrow {time}"
+
+[scheduled]
+remove_all_planned_messages = "Remove all planned messages"
+remove_planned_message = "Remove planned message"
+scheduled = "Scheduled ({count})"
+send_at = "Send at {when} · {preview}"
+send_planned_message_now = "Send planned message now"
+
+[session_switch]
+could_not_continue_the_earlier = "{provider} could not continue the earlier conversation and started a new session. The conversation so far will be sent with your next message."
+switched_from_to = "Switched from {previous_provider} to {provider}."
+
+[sessions]
+archive_chat = "Archive Chat"
+archived_chat = "Archived chat “{title}”."
+archived_chats = "Archived {count} chats."
+chat_name = "Chat name"
+chat_renamed = "Chat renamed."
+deleted_1_archived_chat = "Deleted 1 archived chat."
+deleted_archived_chat = "Deleted archived chat."
+deleted_archived_chats = "Deleted {n} archived chats."
+mark_chat = "Mark Chat"
+remove_mark = "Remove Mark"
+rename_chat = "Rename Chat"
+
+[settings_view]
+accounts = "Accounts"
+active = "● {profile} (Active)"
+add_account = "+ Add Account"
+agent_clis = "Agent CLIs"
+cli_update_s_available_install_update = "{updates_pending} CLI update(s) available. Install, update, and manage accounts."
+codex_network_access = "Codex network access"
+enable_chats = "Enable {provider} chats"
+enabled = "Enabled"
+expand_a_provider_to_manage_accounts = "Expand a provider to manage accounts and view installation details."
+isolated_profile_directory = "Isolated profile directory"
+new_chat = "New Chat"
+open_google_sign_in = "Open Google sign-in"
+providers = "Providers"
+re_check = "Re-check"
+show_this_provider_and_its_chats = "Show this provider and its chats in the agent workspace."
+sign_in_again = "Sign In Again"
+standard_cli_directory = "Standard CLI directory"
+update_all = "Update All ({updates_pending})"
+update_available = "Update available"
+use = "Use"
+
+[shared]
+account = "Account"
+agent_profiles_unavailable = "Agent profiles unavailable."
+agent_registry_unavailable = "Agent registry unavailable."
+api_key = "API key"
+archived_chat_not_found = "Archived chat not found."
+checking = "Checking…"
+clear = "Clear"
+cli_is_not_installed_yet = "{provider} CLI is not installed yet."
+cli_is_not_installed_yet_install = "{provider} CLI is not installed yet — install it in Settings → Providers."
+connecting = "Connecting…"
+copied = "Copied"
+error = "Error"
+failed_to_start = "Failed to start {provider}: {err}"
+finish_the_current_turn_before = "Finish the current turn before switching providers."
+installing = "Installing…"
+is_disabled_enable_it_in_settings = "{provider} is disabled — enable it in Settings → Providers."
+lines = "{name} ({line_count} lines)"
+not_installed = "Not installed"
+plan = "Plan"
+ready = "Ready"
+reject = "Reject"
+send_now = "Send now"
+sign_in = "Sign In"
+this_agent_does_not_accept_image = "This agent does not accept image attachments."
+this_chat_is_no_longer_open = "This chat is no longer open."
+update_all = "Update All"
+wait_until_the_current_turn_finishes = "Wait until the current turn finishes, then switch again."
+working = "Working…"
+
+[skills]
+agent = "Agent"
+could_not_insert = "Could not insert ‘{name}’."
+lines = { one = "{name} ({count} line)", other = "{name} ({count} lines)" }
+skill_was_not_found = "Skill ‘{name}’ was not found."
+
+[speech]
+dictation_added = "Dictation added."
+dictation_discarded = "Dictation discarded."
+dictation_failed = "Dictation failed: {err}"
+download_a_whisper_model_to_dictate = "Download a Whisper model to dictate."
+recording_stop_to_transcribe = "Recording… stop to transcribe."
+the_whisper_model_is_still_downloading = "The Whisper model is still downloading."
+transcribing_then_sending = "Transcribing, then sending…"
+
+[stage]
+actions = "Actions"
+pull_requests = "Pull requests"
+routines = "Routines"
+
+[status_badge]
+install_adapter = "Install Adapter"
+install_cli = "Install CLI"
+install_cmd = "Install cmd: {command}"
+installs_standalone_claude_agent_acp = "Installs standalone claude-agent-acp from GitHub Releases (no npm required)."
+installs_standalone_pi_acp_adapter = "Installs standalone pi-acp adapter from the npm registry (no npm required)."
+managed_by_your_system_package_manager = "Managed by your system package manager — update it outside CresoEdit."
+up_to_date = "{base} · up to date"
+update_available = "{base} · update available"
+update_cmd = "Update cmd: {st}"
+update_this_installation_outside = "Update this installation outside CresoEdit."
+update_to = "{base} · update to {latest}"
+updates_standalone_claude_agent_acp = "Updates standalone claude-agent-acp from GitHub Releases (no npm required)."
+updates_standalone_pi_acp_adapter_from = "Updates standalone pi-acp adapter from the npm registry (no npm required)."
+
+[subagents]
+answer = "Answer"
+delegated = "Delegated"
+prompt = "Prompt"
+skipped = "Skipped"
+stop_this_subagent = "Stop this subagent"
+stopped = "Stopped"
+
+[tab_strip]
+scroll_chats_left = "Scroll chats left"
+scroll_chats_right = "Scroll chats right"
+show_all_chats = "Show all chats"
+show_chats_in_one_row = "Show chats in one row"
+
+[targets]
+applied = "Applied target changes"
+apply_to_working_tree = "Apply to working tree"
+commit_the_project_before_using_a = "Commit the project before using a target."
+create_branch = "Create branch"
+created = "Created {branch}"
+discarded_target_review = "Discarded target review"
+end_target = "End target"
+invalid_target_location = "Invalid target location"
+no_target_changes = "No target changes"
+only_committed_files_transfer_to = "Only committed files transfer to targets. Uncommitted changes stay here."
+reconnect = "Reconnect"
+review_changes = "Review changes"
+run_in = "Run in"
+run_the_chat_in_this_checkout = "Run the chat in this checkout."
+target = "Target {chat}"
+target_disconnected = "Target disconnected"
+target_must_be_separate_from_the = "Target must be separate from the local project."
+target_not_available = "Target not available"
+this_project = "This project"
+
+[timeline]
+ready_drop_files_or_tabs_here = "{provider} ready{model_hint}. Drop files or tabs here, or press {shortcut_text} to attach code."
+
+[tools]
+arguments = "Arguments"
+copied_to_clipboard = "Copied {label} to clipboard."
+copy = "Copy {to_ascii_lowercase}"
+failed = "Failed"
+queued = "Queued"
+running = "Running"
+
+[unattended]
+cli_is_not_installed = "{provider} CLI is not installed."
+is_disabled_in_settings_providers = "{provider} is disabled in Settings → Providers."
+the_automatic_prompt_is_empty = "The automatic prompt is empty."
+the_chat_of_the_earlier_run = "The chat of the earlier run is not active."
+the_earlier_chat_is_busy_with = "The earlier chat is busy with approvals."
+the_earlier_chat_runs = "The earlier chat runs {chat_provider}."
+the_prompt_could_not_be_sent = "The prompt could not be sent."
+
+[usage_limit]
+cancel_automatic_continue_after_reset = "Cancel automatic continue after reset"
+usage_limit_reached = "Usage limit reached"
+waiting_continues = "Waiting · continues {when}"
+will_send_continue_after = "Will send `continue` after {when}."
+
+[usage_menu]
+context = "Context"
+ctx = "{percent}% ctx"
+ctx_2 = "{text} · {percent}% ctx"
+in_out = "{total} ({input_tokens} in, {output_tokens} out)"
+refresh_usage_limits = "Refresh usage & limits"
+resets_in = "{percent}% · resets in {reset}"
+resets_now = "{percent}% · resets now"
+show_usage_limits = "Show usage & limits"
+token_count = "{count} tok"
+tokens = "Tokens"

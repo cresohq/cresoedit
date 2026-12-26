@@ -25,8 +25,10 @@ pub(super) fn subagent_accent(cx: &App) -> Hsla {
 /// an error.
 pub(super) fn subagent_status_style(status: SubagentStatus, cx: &App) -> (&'static str, Hsla) {
     let tool_status = match status {
-        SubagentStatus::Stopped => return ("Stopped", cx.theme().muted_foreground),
-        SubagentStatus::Skipped => return ("Skipped", cx.theme().warning),
+        SubagentStatus::Stopped => {
+            return (tr!("agents.subagents.stopped"), cx.theme().muted_foreground);
+        }
+        SubagentStatus::Skipped => return (tr!("agents.subagents.skipped"), cx.theme().warning),
         SubagentStatus::Pending => ToolCallStatus::Pending,
         SubagentStatus::Running => ToolCallStatus::Running,
         SubagentStatus::Completed => ToolCallStatus::Completed,
@@ -163,8 +165,8 @@ impl AgentPanelView {
             .xsmall()
             .ghost()
             .icon(Icon::new(LucideIcon::Square).xsmall())
-            .tooltip("Stop this subagent")
-            .accessibility_label("Stop this subagent")
+            .tooltip(tr!("agents.subagents.stop_this_subagent"))
+            .accessibility_label(tr!("agents.subagents.stop_this_subagent"))
             .on_click(self.workspace_listener(move |this, _, _, cx| {
                 this.stop_delegated_subagent(local_id, &call_id, cx);
             }))
@@ -195,7 +197,12 @@ impl AgentPanelView {
             .and_then(|info| info.prompt.as_deref())
             .filter(|text| !text.trim().is_empty())
         {
-            details = details.child(self.render_tool_text_panel("Prompt", prompt, px(112.0), cx));
+            details = details.child(self.render_tool_text_panel(
+                tr!("agents.subagents.prompt"),
+                prompt,
+                px(112.0),
+                cx,
+            ));
         }
         if !children.is_empty() {
             let mut rows = div().flex().flex_col().min_w_0().gap_0p5();
@@ -210,7 +217,12 @@ impl AgentPanelView {
             .or(launch.output.as_deref())
             .filter(|text| !text.trim().is_empty());
         if let Some(answer) = answer {
-            details = details.child(self.render_tool_text_panel("Answer", answer, px(180.0), cx));
+            details = details.child(self.render_tool_text_panel(
+                tr!("agents.subagents.answer"),
+                answer,
+                px(180.0),
+                cx,
+            ));
         }
         details
     }
@@ -253,5 +265,5 @@ fn delegated_badge(cx: &App) -> Div {
         .rounded_sm()
         .bg(theme.secondary)
         .text_color(theme.secondary_foreground)
-        .child("Delegated")
+        .child(tr!("agents.subagents.delegated"))
 }

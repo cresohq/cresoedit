@@ -42,7 +42,7 @@ impl PullRequestsView {
         if self.reuse_review_chat(&key, provider, &prompt, window, cx) {
             return;
         }
-        let title = format!("Review PR #{}", pr.number);
+        let title = tr!("git.review.review_pr", number = pr.number);
         let created = self.host.start_chat(
             PullRequestChat {
                 project: &self.project,
@@ -69,13 +69,17 @@ impl PullRequestsView {
         let _ = self.model.set_notice_for(
             &key,
             Ok(if post {
-                format!(
-                    "{} is reviewing #{}. Its findings will be posted to the PR.",
-                    provider.display_name(),
-                    pr.number
+                tr!(
+                    "git.review.is_reviewing_its_findings_will_be",
+                    provider = provider.display_name(),
+                    number = pr.number
                 )
             } else {
-                format!("{} is reviewing #{}.", provider.display_name(), pr.number)
+                tr!(
+                    "git.review.is_reviewing",
+                    provider = provider.display_name(),
+                    number = pr.number
+                )
             }),
         );
         self.host.show_chat(created.local_id, window, cx);
@@ -130,10 +134,10 @@ impl PullRequestsView {
         if busy {
             let _ = self.model.set_notice_for(
                 key,
-                Ok(format!(
-                    "{} is still reviewing #{}.",
-                    provider.display_name(),
-                    key.number
+                Ok(tr!(
+                    "git.review.is_still_reviewing",
+                    provider = provider.display_name(),
+                    number = key.number
                 )),
             );
         } else {
@@ -141,10 +145,10 @@ impl PullRequestsView {
             self.host.send_prompt(&key.project, &chat_id, prompt, cx);
             let _ = self.model.set_notice_for(
                 key,
-                Ok(format!(
-                    "{} is reviewing #{} again in the same chat.",
-                    provider.display_name(),
-                    key.number
+                Ok(tr!(
+                    "git.review.is_reviewing_again_in_the_same",
+                    provider = provider.display_name(),
+                    number = key.number
                 )),
             );
         }
@@ -166,15 +170,15 @@ fn post_review(
     if !end.ok || end.final_text.trim().is_empty() {
         let reason = end.error.unwrap_or_else(|| {
             String::from(if end.cancelled {
-                "the review was stopped"
+                tr!("git.review.the_review_was_stopped")
             } else {
-                "the agent gave no answer"
+                tr!("git.review.the_agent_gave_no_answer")
             })
         });
         let _ = view.update(cx, |view, cx| {
             if view.model.set_notice_for(
                 &target,
-                Err(format!("Review of #{number} not posted: {reason}")),
+                Err(tr!("git.review.review_of_not_posted", number, reason)),
             ) {
                 cx.notify();
             }
@@ -191,8 +195,8 @@ fn post_review(
             if view.model.set_notice_for(
                 &target,
                 result
-                    .map(|()| format!("Posted the agent review to #{number}."))
-                    .map_err(|err| format!("Could not post the agent review: {err}")),
+                    .map(|()| tr!("git.review.posted_the_agent_review_to", number))
+                    .map_err(|err| tr!("git.review.could_not_post_the_agent_review", err)),
             ) {
                 cx.notify();
             }

@@ -18,10 +18,10 @@ impl ServerStatus {
     /// The status line of the server.
     pub(super) fn describe(&self) -> String {
         match self {
-            Self::Checking(_) => String::from("Checking…"),
-            Self::Ready(check) if check.models.is_empty() => String::from(
-                "Connected, but the server offers no models. Load or download one there.",
-            ),
+            Self::Checking(_) => String::from(tr!("settings.shared.checking")),
+            Self::Ready(check) if check.models.is_empty() => {
+                String::from(tr!("settings.status.connected_but_the_server_offers_no"))
+            }
             Self::Ready(check) => {
                 let mut names = check
                     .models
@@ -34,8 +34,7 @@ impl ServerStatus {
                 if count > SHOWN_MODELS {
                     names.push_str(", …");
                 }
-                let noun = if count == 1 { "model" } else { "models" };
-                format!("Connected · {count} {noun}: {names}")
+                tr_n!("settings.status.connected", count, names)
             }
             Self::Failed(message) => message.clone(),
         }
@@ -50,11 +49,15 @@ impl ServerStatus {
 /// Responses API and the Anthropic Messages API.
 pub(super) fn agents_line(responses_api: Option<bool>, messages_api: Option<bool>) -> String {
     let needs = [
-        ("Codex", responses_api, "the Responses API (/v1/responses)"),
+        (
+            "Codex",
+            responses_api,
+            tr!("settings.status.the_responses_api_v1_responses"),
+        ),
         (
             "Claude Code",
             messages_api,
-            "the Anthropic Messages API (/v1/messages)",
+            tr!("settings.status.the_anthropic_messages_api_v1_messages"),
         ),
     ];
     let mut able: Vec<&str> = needs
@@ -63,15 +66,20 @@ pub(super) fn agents_line(responses_api: Option<bool>, messages_api: Option<bool
         .map(|(agent, ..)| *agent)
         .collect();
     able.extend(["OpenCode", "GitHub Copilot"]);
-    let can = format!("{}, and Qwen Code can use this server.", able.join(", "));
+    let can = tr!(
+        "settings.status.and_qwen_code_can_use_this",
+        able = able.join(", ")
+    );
     let others = needs
         .into_iter()
         .filter_map(|(agent, api, name)| match api {
             Some(true) => None,
-            Some(false) => Some(format!(
-                "{agent} cannot: it needs {name}, which this server does not have."
+            Some(false) => Some(tr!(
+                "settings.status.cannot_it_needs_which_this_server",
+                agent,
+                name
             )),
-            None => Some(format!("{agent} can if it has {name}.")),
+            None => Some(tr!("settings.status.can_if_it_has", agent, name)),
         });
     std::iter::once(can)
         .chain(others)

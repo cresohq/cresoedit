@@ -37,7 +37,10 @@ impl CresoWorkspace {
                         spec.name,
                         spec.id,
                         spec.file_types,
-                        manifest.map_or("Syntax highlighting", |manifest| &manifest.description),
+                        manifest.map_or_else(
+                            || tr!("extensions.languages.syntax_highlighting"),
+                            |manifest| &manifest.description,
+                        ),
                     ],
                 )
             })
@@ -58,13 +61,13 @@ impl CresoWorkspace {
                     .text_xs()
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(theme.foreground)
-                    .child("Languages"),
+                    .child(tr!("extensions.languages.languages")),
             )
             .child(
                 Button::new("extensions-install-all-languages")
                     .xsmall()
-                    .label("Install all")
-                    .accessibility_label("Install all languages")
+                    .label(tr!("extensions.languages.install_all"))
+                    .accessibility_label(tr!("extensions.languages.install_all_languages"))
                     .disabled(!cx.global::<LanguageAddons>().can_install_all())
                     .on_click(|_, _, cx| LanguageAddons::install_all(cx)),
             );
@@ -80,6 +83,7 @@ impl CresoWorkspace {
 
     fn render_language_extension(&self, spec: &'static AddonSpec, cx: &Context<'_, Self>) -> Div {
         let status = cx.global::<LanguageAddons>().status(spec.id);
+        let busy = |text| (message(text, cx).into_any_element(), None, None);
         let (action, version, error) = match status {
             AddonState::Installed {
                 version,
@@ -91,19 +95,19 @@ impl CresoWorkspace {
                 operation_error.as_deref(),
             ),
             AddonState::Available => (
-                install_button(spec, "Install").into_any_element(),
+                install_button(spec, tr!("common.install")).into_any_element(),
                 None,
                 None,
             ),
             AddonState::Failed(error) => (
-                install_button(spec, "Retry").into_any_element(),
+                install_button(spec, tr!("common.retry")).into_any_element(),
                 None,
                 Some(error.as_str()),
             ),
-            AddonState::Loading => (message("Checking…", cx).into_any_element(), None, None),
-            AddonState::Installing => (message("Installing…", cx).into_any_element(), None, None),
-            AddonState::Updating(_) => (message("Updating…", cx).into_any_element(), None, None),
-            AddonState::Removing(_) => (message("Removing…", cx).into_any_element(), None, None),
+            AddonState::Loading => busy(tr!("extensions.languages.checking")),
+            AddonState::Installing => busy(tr!("extensions.languages.installing")),
+            AddonState::Updating(_) => busy(tr!("extensions.languages.updating")),
+            AddonState::Removing(_) => busy(tr!("extensions.languages.removing")),
         };
 
         let theme = cx.theme();
@@ -147,7 +151,7 @@ impl CresoWorkspace {
                             .child(spec.file_types),
                     )
                     .children(version.map(|version| {
-                        let tooltip = format!("Installed · {version}");
+                        let tooltip = tr!("extensions.languages.installed", version);
                         div()
                             .id(format!("language-version-{}", spec.id))
                             .flex()
@@ -174,7 +178,7 @@ impl CresoWorkspace {
     }
 
     fn render_installed_language_actions(&self, spec: &'static AddonSpec, version: &str) -> Div {
-        let manage_label = format!("Manage {}", spec.name);
+        let manage_label = tr!("extensions.languages.manage", spec = spec.name);
         div()
             .flex()
             .items_center()
@@ -184,8 +188,11 @@ impl CresoWorkspace {
                     .map(|(catalog, release)| {
                         Button::new(format!("extension-update-language-{}", spec.id))
                             .xsmall()
-                            .label("Update")
-                            .accessibility_label(format!("Update {}", spec.name))
+                            .label(tr!("common.update"))
+                            .accessibility_label(tr!(
+                                "extensions.languages.update",
+                                spec = spec.name
+                            ))
                             .on_click(move |_, _, cx| {
                                 LanguageAddons::update(
                                     spec,
@@ -204,9 +211,11 @@ impl CresoWorkspace {
                     .accessibility_label(manage_label.clone())
                     .tooltip(manage_label)
                     .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
-                        menu.item(PopupMenuItem::new("Remove").on_click(move |_, _, cx| {
-                            LanguageAddons::remove(spec, cx);
-                        }))
+                        menu.item(PopupMenuItem::new(tr!("common.remove")).on_click(
+                            move |_, _, cx| {
+                                LanguageAddons::remove(spec, cx);
+                            },
+                        ))
                     }),
             )
     }

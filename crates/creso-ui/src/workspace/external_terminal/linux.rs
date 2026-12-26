@@ -212,9 +212,9 @@ pub(super) fn spawn_external_terminal(cwd: &Path) -> Result<String, String> {
             Err(err) => warn!(program = %candidate.program, %err, "terminal did not start"),
         }
     }
-    Err(String::from(
-        "No terminal emulator found. Set $TERMINAL to the command of your terminal.",
-    ))
+    Err(String::from(tr!(
+        "workspace.linux.no_terminal_emulator_found_set"
+    )))
 }
 
 /// Whether `child` still runs after [`START_GRACE`], or ended without an error before. A

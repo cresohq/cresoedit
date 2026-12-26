@@ -24,7 +24,10 @@ impl Render for FormatterInstall {
             .border_color(theme.border)
             .text_sm()
             .font_weight(FontWeight::SEMIBOLD)
-            .child(format!("{} is not installed", self.tool));
+            .child(tr!(
+                "app.formatter_install.is_not_installed",
+                tool = self.tool
+            ));
         div()
             .id("formatter-install-card")
             .track_focus(&self.focus_handle)
@@ -50,9 +53,10 @@ impl FormatterInstall {
     fn render_body(&self, cx: &Context<'_, Self>) -> Div {
         let theme = cx.theme();
         let muted = theme.muted_foreground;
-        let intro = format!(
-            "{} files are formatted with {}, but it was not found on this computer.",
-            self.language, self.tool
+        let intro = tr!(
+            "app.formatter_install.files_are_formatted_with_but_it",
+            language = self.language,
+            tool = self.tool
         );
         let mut body = div()
             .flex()
@@ -63,27 +67,34 @@ impl FormatterInstall {
             .text_xs()
             .child(div().child(intro));
         let Some(spec) = self.spec else {
-            return body.child(
-                div()
-                    .text_color(muted)
-                    .child(format!("Install {} and format again.", self.tool)),
-            );
+            return body.child(div().text_color(muted).child(tr!(
+                "app.formatter_install.install_and_format_again",
+                tool = self.tool
+            )));
         };
         let installer = spec.installer.display_name();
         let status = match &self.phase {
-            InstallPhase::Checking => format!("Looking for {installer}…"),
-            InstallPhase::Ready => format!("Install {} with {installer}:", spec.package),
-            InstallPhase::Manual => format!(
-                "{installer} was not found. Install {} with this command, then format again:",
-                spec.package
+            InstallPhase::Checking => tr!("app.formatter_install.looking_for", installer),
+            InstallPhase::Ready => tr!(
+                "app.formatter_install.install_with",
+                package = spec.package,
+                installer
             ),
-            InstallPhase::Installing => format!(
-                "Installing {} with {installer}. This can take a minute…",
-                spec.package
+            InstallPhase::Manual => tr!(
+                "app.formatter_install.was_not_found_install_with_this",
+                installer,
+                package = spec.package
             ),
-            InstallPhase::Cancelling => format!("Stopping {installer}…"),
-            InstallPhase::Failed(_) => "The install failed:".to_owned(),
-            InstallPhase::Installed => format!("Installed {}.", spec.package),
+            InstallPhase::Installing => tr!(
+                "app.formatter_install.installing_with_this_can_take_a",
+                package = spec.package,
+                installer
+            ),
+            InstallPhase::Cancelling => tr!("app.formatter_install.stopping", installer),
+            InstallPhase::Failed(_) => tr!("app.formatter_install.the_install_failed").to_owned(),
+            InstallPhase::Installed => {
+                tr!("app.formatter_install.installed", package = spec.package)
+            }
         };
         body = body
             .child(div().text_color(muted).child(status))
@@ -102,7 +113,10 @@ impl FormatterInstall {
                     Button::new("formatter-install-docs")
                         .small()
                         .link()
-                        .label(format!("How to install {}", spec.package))
+                        .label(tr!(
+                            "app.formatter_install.how_to_install",
+                            package = spec.package
+                        ))
                         .on_click(move |_, _, cx| cx.open_url(url)),
                 ),
             );
@@ -116,7 +130,7 @@ impl FormatterInstall {
         if self.offer_dismiss {
             left = left.child(
                 Checkbox::new("formatter-install-dont-show")
-                    .label("Don't show again")
+                    .label(tr!("app.formatter_install.dont_show_again"))
                     .checked(self.dont_show_again)
                     .on_click(cx.listener(|modal, checked: &bool, _, cx| {
                         modal.dont_show_again = *checked;
@@ -130,9 +144,9 @@ impl FormatterInstall {
                 .small()
                 .ghost()
                 .label(if cancelling {
-                    "Cancelling…"
+                    tr!("app.formatter_install.cancelling")
                 } else {
-                    "Cancel"
+                    tr!("common.cancel")
                 })
                 .disabled(cancelling)
                 .on_click(cx.listener(|modal, _, _, cx| modal.cancel(cx))),
@@ -140,9 +154,11 @@ impl FormatterInstall {
         // The button shows while the installer is looked for and whenever it was found.
         if self.installer.is_some() || self.phase == InstallPhase::Checking {
             let label = match self.phase {
-                InstallPhase::Installing | InstallPhase::Cancelling => "Installing…",
-                InstallPhase::Failed(_) => "Try Again",
-                _ => "Install",
+                InstallPhase::Installing | InstallPhase::Cancelling => {
+                    tr!("app.formatter_install.installing")
+                }
+                InstallPhase::Failed(_) => tr!("common.try_again"),
+                _ => tr!("common.install"),
             };
             buttons = buttons.child(
                 Button::new("formatter-install-run")

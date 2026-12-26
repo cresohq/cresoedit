@@ -53,7 +53,8 @@ pub(super) struct Prepared {
     pub(super) continues: bool,
 }
 
-/// Labels the issue as in progress and creates its worktree (see [`prepare_checkout`]).
+/// Labels the issue as in progress and creates its worktree (see [`prepare_checkout`]). An error is
+/// posted on the issue, so it stays English in every interface language.
 pub(super) fn prepare_issue(input: &Prepare) -> Result<Prepared, String> {
     let number = input.checkout.issue;
     input

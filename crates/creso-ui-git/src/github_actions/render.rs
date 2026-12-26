@@ -22,13 +22,13 @@ impl Render for ActionsView {
         let body: AnyElement = if self.is_remote() {
             hint_row(
                 LucideIcon::Info,
-                "GitHub Actions is not available for SSH projects.",
+                tr!("git.github_actions.github_actions_is_not_available_for"),
                 cx,
             )
             .into_any_element()
         } else {
             match &self.gh {
-                None => muted("Checking the GitHub CLI…", cx).into_any_element(),
+                None => muted(tr!("git.shared.checking_the_github_cli"), cx).into_any_element(),
                 Some(status) if !status.is_ready() => {
                     Self::render_gh_setup(status, cx).into_any_element()
                 }
@@ -81,8 +81,8 @@ impl ActionsView {
                         .xsmall()
                         .ghost()
                         .icon(Icon::new(LucideIcon::ChevronLeft).xsmall())
-                        .label("Back")
-                        .tooltip("Back to all workflow runs")
+                        .label(tr!("common.back"))
+                        .tooltip(tr!("git.github_actions.back_to_all_workflow_runs"))
                         .on_click(cx.listener(|view, _, _, cx| {
                             if view.model.dispatch.is_some() {
                                 view.close_dispatch(cx);
@@ -96,7 +96,7 @@ impl ActionsView {
                 div()
                     .text_base()
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child("Actions"),
+                    .child(tr!("git.github_actions.actions")),
             )
             .children(repo.map(|repo| {
                 div()
@@ -111,8 +111,8 @@ impl ActionsView {
                         .xsmall()
                         .ghost()
                         .icon(Icon::new(LucideIcon::Play).xsmall())
-                        .label("Run workflow…")
-                        .tooltip("Start a workflow that has a workflow_dispatch trigger")
+                        .label(tr!("git.shared.run_workflow"))
+                        .tooltip(tr!("git.github_actions.start_a_workflow_that_has_a"))
                         .disabled(self.model.repo().is_none() || self.model.busy.is_some())
                         .on_click(cx.listener(|view, _, window, cx| {
                             view.open_dispatch(window, cx);
@@ -131,7 +131,7 @@ impl ActionsView {
                         })
                         .xsmall(),
                     )
-                    .label("Refresh")
+                    .label(tr!("common.refresh"))
                     .disabled(loading || self.is_remote())
                     .on_click(cx.listener(|view, _, _, cx| view.refresh(cx))),
             )
@@ -140,21 +140,21 @@ impl ActionsView {
     fn render_gh_setup(status: &GhStatus, cx: &Context<'_, Self>) -> Div {
         let (text, button) = match status {
             GhStatus::Missing => (
-                "The GitHub CLI (gh) is not installed. CresoEdit uses it for GitHub Actions.",
+                tr!("git.github_actions.the_github_cli_gh_is_not"),
                 Button::new("actions-install-gh")
                     .small()
                     .primary()
-                    .label("Install gh…")
+                    .label(tr!("git.shared.install_gh"))
                     .on_click(cx.listener(|view, _, window, cx| {
                         view.host.install_gh(window, cx);
                     })),
             ),
             GhStatus::SignedOut { .. } | GhStatus::Ready { .. } => (
-                "The GitHub CLI is installed but not signed in.",
+                tr!("git.shared.the_github_cli_is_installed_but"),
                 Button::new("actions-gh-login")
                     .small()
                     .primary()
-                    .label("Sign in with gh auth login")
+                    .label(tr!("git.shared.sign_in_with_gh_auth_login"))
                     .on_click(cx.listener(|view, _, window, cx| {
                         view.host.sign_into_gh(window, cx);
                     })),
@@ -169,7 +169,7 @@ impl ActionsView {
                     Button::new("actions-gh-recheck")
                         .small()
                         .ghost()
-                        .label("Check again")
+                        .label(tr!("git.shared.check_again"))
                         .on_click(cx.listener(|view, _, _, cx| view.refresh(cx))),
                 ),
             )
@@ -182,17 +182,20 @@ impl ActionsView {
         }
         let content = match &self.model.runs {
             Loadable::Idle | Loadable::Loading => {
-                muted("Loading workflow runs…", cx).into_any_element()
+                muted(tr!("git.github_actions.loading_workflow_runs"), cx).into_any_element()
             }
             Loadable::Failed(err) => hint_row(
                 LucideIcon::CircleAlert,
-                format!("Could not load workflow runs: {err}"),
+                tr!("git.github_actions.could_not_load_workflow_runs", err),
                 cx,
             )
             .into_any_element(),
             Loadable::Ready(list) if list.runs.is_empty() => hint_row(
                 LucideIcon::Inbox,
-                format!("No workflow runs in {} yet.", list.repo),
+                tr!(
+                    "git.github_actions.no_workflow_runs_in_yet",
+                    repo = list.repo
+                ),
                 cx,
             )
             .into_any_element(),
@@ -236,7 +239,7 @@ impl ActionsView {
                             .child(run.title.clone()),
                     )
                     .child(badge(
-                        run.state_label(),
+                        creso_i18n::library_text(run.state_label()),
                         state_tone(run.status, run.conclusion),
                         cx,
                     )),
@@ -253,7 +256,7 @@ impl ActionsView {
 /// `main @ 0123456 · push · 2026-12-13` (plus the attempt after a rerun).
 pub(super) fn run_meta(run: &WorkflowRun) -> String {
     let attempt = if run.attempt > 1 {
-        format!(" · attempt {}", run.attempt)
+        tr!("git.github_actions.attempt", attempt = run.attempt)
     } else {
         String::new()
     };

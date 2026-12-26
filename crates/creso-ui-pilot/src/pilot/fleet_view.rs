@@ -76,20 +76,20 @@ pub(super) const fn can_stop_run(step: RunStep) -> bool {
 /// The sidebar indicator's text: the issue while one runs, the count while several do.
 pub(super) fn indicator_label(label: &str, runs: usize, first: Option<u64>) -> String {
     match (runs, first) {
-        (0, _) | (1, None) => format!("Creso Pilot · {label}"),
-        (1, Some(issue)) => format!("Creso Pilot · #{issue} · {label}"),
-        (count, _) => format!("Creso Pilot · {count} running · {label}"),
+        (0, _) | (1, None) => tr!("pilot.fleet_view.creso_pilot_2", label),
+        (1, Some(issue)) => tr!("pilot.fleet_view.creso_pilot", issue, label),
+        (count, _) => tr!("pilot.fleet_view.creso_pilot_running", count, label),
     }
 }
 
 /// Text when no issue runs.
-pub(super) const fn idle_text(mode: FleetMode, picking: bool) -> &'static str {
+pub(super) fn idle_text(mode: FleetMode, picking: bool) -> &'static str {
     match mode {
-        FleetMode::Running if picking => "Picking the next issue…",
-        FleetMode::Running => "Waiting for a ready issue…",
-        FleetMode::Paused => "Paused. Press Play to continue with the next issue.",
-        FleetMode::Stopping => "Stopping…",
-        FleetMode::Idle => "Not running. Press Play to work through the queue.",
+        FleetMode::Running if picking => tr!("pilot.fleet_view.picking_the_next_issue"),
+        FleetMode::Running => tr!("pilot.fleet_view.waiting_for_a_ready_issue"),
+        FleetMode::Paused => tr!("pilot.fleet_view.paused_press_play_to_continue_with"),
+        FleetMode::Stopping => tr!("pilot.fleet_view.stopping"),
+        FleetMode::Idle => tr!("pilot.fleet_view.not_running_press_play_to_work"),
     }
 }
 

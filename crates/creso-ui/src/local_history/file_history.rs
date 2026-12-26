@@ -94,7 +94,7 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         if !self.config.local_history.enabled {
-            self.set_info(super::TURNED_OFF_NOTICE);
+            self.set_info(super::TURNED_OFF_NOTICE.text());
             cx.notify();
             return;
         }
@@ -104,7 +104,7 @@ impl CresoWorkspace {
             .as_ref()
             .map(|tree| tree.root_path.clone())
         else {
-            self.set_info("Open a project to use its local history.");
+            self.set_info(tr!("local_history.file_history.open_a_project_to_use_its"));
             cx.notify();
             return;
         };
@@ -283,13 +283,16 @@ impl CresoWorkspace {
             .filter(|encoding| !encoding.is_utf8())
             .map_or_else(
                 || {
-                    format!(
-                        "No local history for {file_name} yet. Versions are recorded from now on whenever the file changes."
+                    tr!(
+                        "local_history.file_history.no_local_history_for_yet_versions",
+                        file_name
                     )
                 },
                 |encoding| {
-                    format!(
-                        "Local history only records UTF-8 text files. {file_name} is {encoding}, so it has no versions."
+                    tr!(
+                        "local_history.file_history.local_history_only_records_utf_8",
+                        file_name,
+                        encoding
                     )
                 },
             )
@@ -309,7 +312,7 @@ impl CresoWorkspace {
         if let Some(path) = path {
             self.show_local_history(path, window, cx);
         } else {
-            self.set_info("Open a saved file to see its local history.");
+            self.set_info(tr!("local_history.file_history.open_a_saved_file_to_see"));
             cx.notify();
         }
     }
@@ -359,9 +362,10 @@ impl CresoWorkspace {
                 .await;
             let _ = this.update(cx, |ws, cx| {
                 let preview = match diff_text {
-                    Ok(text) if text.is_empty() => {
-                        Preview::Note(version_id, String::from("Same as the current file."))
-                    }
+                    Ok(text) if text.is_empty() => Preview::Note(
+                        version_id,
+                        String::from(tr!("local_history.file_history.same_as_the_current_file")),
+                    ),
                     Ok(text) => match DiffFile::parse(&text) {
                         Ok(files) => Preview::Diff(
                             version_id,
@@ -441,15 +445,20 @@ impl CresoWorkspace {
         let path = modal.path.clone();
         let file_name = modal.file_name.clone();
         let when = entry_time(entry.at, SystemTime::now(), &TimeZone::system());
-        let detail = format!(
-            "{file_name} is replaced with the version from {when}. The current content stays in the local history."
+        let detail = tr!(
+            "local_history.file_history.is_replaced_with_the_version_from",
+            file_name,
+            when
         );
         cx.notify();
-        let answer = crate::modals::ConfirmDialog::new("restore-version", "Restore this version?")
-            .detail(detail)
-            .secondary("Cancel")
-            .danger("Restore")
-            .open(window, cx);
+        let answer = crate::modals::ConfirmDialog::new(
+            "restore-version",
+            tr!("local_history.file_history.restore_this_version_2"),
+        )
+        .detail(detail)
+        .secondary(tr!("common.cancel"))
+        .danger(tr!("local_history.file_history.restore"))
+        .open(window, cx);
         cx.spawn_in(window, async move |this, cx| {
             if answer.await != Some(1) {
                 let _ = this.update(cx, |ws, cx| {
@@ -485,7 +494,11 @@ impl CresoWorkspace {
                             }
                             _ => {}
                         }
-                        ws.set_info(format!("Restored {file_name} to the version from {when}."));
+                        ws.set_info(tr!(
+                            "local_history.file_history.restored_to_the_version_from",
+                            file_name,
+                            when
+                        ));
                         ws.refresh_git_async(window, cx);
                     }
                     Err(err) => {
@@ -494,7 +507,11 @@ impl CresoWorkspace {
                         {
                             m.restoring = false;
                         }
-                        ws.set_error(format!("Could not restore {file_name}. {err}"));
+                        ws.set_error(tr!(
+                            "local_history.file_history.could_not_restore",
+                            file_name,
+                            err
+                        ));
                     }
                 }
                 cx.notify();
@@ -543,24 +560,27 @@ impl CresoWorkspace {
                     .header_visible(false)
                     .size_full(),
             ),
-            Preview::Loading(_) => preview_note("Loading…", cx),
+            Preview::Loading(_) => preview_note(tr!("common.loading"), cx),
             Preview::Note(_, note) => preview_note(note, cx),
         };
 
-        let returns_to_undo = modal.has_return_target();
-        let esc_hint = if returns_to_undo {
-            "Esc returns"
+        let esc_hint = if modal.has_return_target() {
+            tr!("local_history.file_history.esc_returns")
         } else {
-            "Esc"
+            tr!("local_history.shared.esc")
         };
-        let subtitle = format!(
-            "{} version(s) · compared with the current file · ↑↓ select · Enter restores · {esc_hint}",
-            modal.len()
+        let subtitle = tr!(
+            "local_history.file_history.version_s_compared_with_the_current",
+            count = modal.len(),
+            esc_hint
         );
         modal_card(
             "local-history-card",
             1100.0,
-            format!("Local History — {}", modal.file_name),
+            tr!(
+                "local_history.file_history.local_history",
+                modal = modal.file_name
+            ),
             Some(subtitle),
             Some(&modal.focus_handle),
             cx,
@@ -573,39 +593,7 @@ impl CresoWorkspace {
                 .child(list)
                 .child(div().flex_1().min_w_0().h_full().child(preview)),
         )
-        .child(
-            div()
-                .flex()
-                .flex_row()
-                .justify_end()
-                .gap_2()
-                .p_2()
-                .border_t_1()
-                .border_color(theme.border)
-                .child(
-                    Button::new("local-history-close")
-                        .small()
-                        .ghost()
-                        .label(if returns_to_undo { "Back" } else { "Close" })
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.close_local_history_modal(false, window, cx);
-                        })),
-                )
-                .child(
-                    Button::new("local-history-restore")
-                        .small()
-                        .primary()
-                        .label(if modal.restoring {
-                            "Restoring…"
-                        } else {
-                            "Restore This Version"
-                        })
-                        .disabled(modal.restoring)
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.restore_selected_local_history(window, cx);
-                        })),
-                ),
-        )
+        .child(render_footer(modal, cx))
     }
 
     fn render_local_history_row(
@@ -682,4 +670,42 @@ impl SelectedSurface for gpui_kit::Stateful<gpui_kit::Div> {
     fn when_selected(self, selected: bool, surface: gpui_kit::Hsla) -> Self {
         if selected { self.bg(surface) } else { self }
     }
+}
+
+fn render_footer(modal: &LocalHistoryModal, cx: &Context<'_, CresoWorkspace>) -> impl IntoElement {
+    div()
+        .flex()
+        .flex_row()
+        .justify_end()
+        .gap_2()
+        .p_2()
+        .border_t_1()
+        .border_color(cx.theme().border)
+        .child(
+            Button::new("local-history-close")
+                .small()
+                .ghost()
+                .label(if modal.has_return_target() {
+                    tr!("common.back")
+                } else {
+                    tr!("common.close")
+                })
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.close_local_history_modal(false, window, cx);
+                })),
+        )
+        .child(
+            Button::new("local-history-restore")
+                .small()
+                .primary()
+                .label(if modal.restoring {
+                    tr!("local_history.file_history.restoring")
+                } else {
+                    tr!("local_history.file_history.restore_this_version")
+                })
+                .disabled(modal.restoring)
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.restore_selected_local_history(window, cx);
+                })),
+        )
 }

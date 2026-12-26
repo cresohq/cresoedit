@@ -24,11 +24,11 @@ pub(super) enum EndsChoice {
 impl EndsChoice {
     pub(super) const ALL: [Self; 3] = [Self::Never, Self::OnDate, Self::AfterRuns];
 
-    pub(super) const fn label(self) -> &'static str {
+    pub(super) fn label(self) -> &'static str {
         match self {
-            Self::Never => "Never",
-            Self::OnDate => "On a date",
-            Self::AfterRuns => "After N runs",
+            Self::Never => tr!("routines.form_fields.never"),
+            Self::OnDate => tr!("routines.form_fields.on_a_date"),
+            Self::AfterRuns => tr!("routines.form_fields.after_n_runs"),
         }
     }
 }
@@ -85,8 +85,8 @@ impl CustomValues {
 pub(super) fn quick_label(choice: QuickRepeat, current: &Schedule, today: CivilDate) -> String {
     let own = current.quick_kind() == choice;
     match choice {
-        QuickRepeat::Daily => String::from("Daily"),
-        QuickRepeat::Weekdays => String::from("Every weekday"),
+        QuickRepeat::Daily => String::from(tr!("routines.form_fields.daily")),
+        QuickRepeat::Weekdays => String::from(tr!("routines.form_fields.every_weekday")),
         QuickRepeat::Weekly => {
             let day = if own {
                 current
@@ -97,13 +97,13 @@ pub(super) fn quick_label(choice: QuickRepeat, current: &Schedule, today: CivilD
             } else {
                 today.weekday()
             };
-            format!("Weekly on {}", day.name())
+            tr!("routines.form_fields.weekly_on", day = day.name())
         }
         QuickRepeat::Monthly => {
             let day = if own { current.month_day() } else { today.day };
-            format!("Monthly on the {}", ordinal(day))
+            tr!("routines.form_fields.monthly_on_the", day = ordinal(day))
         }
-        QuickRepeat::Custom => String::from("Custom…"),
+        QuickRepeat::Custom => String::from(tr!("routines.form_fields.custom")),
     }
 }
 
@@ -117,27 +117,36 @@ pub(super) fn build_schedule(fields: &FormFields<'_>) -> Result<Schedule, String
     }
     let every = parse_number(fields.every)
         .filter(|every| (1..=MAX_EVERY).contains(every))
-        .ok_or_else(|| format!("Repeat every 1 to {MAX_EVERY} {}.", fields.unit.label()))?;
+        .ok_or_else(|| {
+            tr!(
+                "routines.form_fields.repeat_every_1_to",
+                max_every = MAX_EVERY,
+                unit = creso_i18n::library_text(fields.unit.label())
+            )
+        })?;
     let start = CivilDate::parse(fields.start)
-        .ok_or_else(|| String::from("Enter the start date as YYYY-MM-DD."))?;
+        .ok_or_else(|| String::from(tr!("routines.form_fields.enter_the_start_date_as_yyyy")))?;
     let month_day = if fields.unit == RepeatUnit::Months {
         parse_number(fields.month_day)
             .and_then(|day| u8::try_from(day).ok())
             .filter(|day| (1..=31).contains(day))
-            .ok_or_else(|| String::from("Pick a day of the month from 1 to 31."))?
+            .ok_or_else(|| String::from(tr!("routines.form_fields.pick_a_day_of_the_month")))?
     } else {
         0
     };
     let ends = match fields.ends {
         EndsChoice::Never => Ends::Never,
-        EndsChoice::OnDate => Ends::OnDate(
-            CivilDate::parse(fields.end_date)
-                .ok_or_else(|| String::from("Enter the end date as YYYY-MM-DD."))?,
-        ),
+        EndsChoice::OnDate => {
+            Ends::OnDate(CivilDate::parse(fields.end_date).ok_or_else(|| {
+                String::from(tr!("routines.form_fields.enter_the_end_date_as_yyyy"))
+            })?)
+        }
         EndsChoice::AfterRuns => Ends::AfterRuns(
             parse_number(fields.end_runs)
                 .filter(|runs| *runs >= 1)
-                .ok_or_else(|| String::from("End after at least one run."))?,
+                .ok_or_else(|| {
+                    String::from(tr!("routines.form_fields.end_after_at_least_one_run"))
+                })?,
         ),
     };
     let schedule = Schedule {
@@ -172,7 +181,7 @@ fn parse_time(hour: &str, minute: &str) -> Result<TimeOfDay, String> {
     let minute = parse_number(minute).and_then(|m| u8::try_from(m).ok());
     hour.zip(minute)
         .and_then(|(hour, minute)| TimeOfDay::new(hour, minute))
-        .ok_or_else(|| String::from("Enter the time as hour 0–23 and minute 0–59."))
+        .ok_or_else(|| String::from(tr!("routines.form_fields.enter_the_time_as_hour_0")))
 }
 
 /// Trimmed name and prompt, or why the routine cannot be saved.
@@ -180,10 +189,14 @@ pub(super) fn validate_text(name: &str, prompt: &str) -> Result<(String, String)
     let name = name.trim();
     let prompt = prompt.trim();
     if name.is_empty() {
-        return Err(String::from("Give the routine a name."));
+        return Err(String::from(tr!(
+            "routines.form_fields.give_the_routine_a_name"
+        )));
     }
     if prompt.is_empty() {
-        return Err(String::from("Write the prompt the agent runs."));
+        return Err(String::from(tr!(
+            "routines.form_fields.write_the_prompt_the_agent_runs"
+        )));
     }
     Ok((name.to_owned(), prompt.to_owned()))
 }

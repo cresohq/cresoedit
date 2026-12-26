@@ -16,20 +16,22 @@ impl CresoWorkspace {
             .any(|spec| settings_query_matches(query, &[spec.name, spec.id, spec.file_types]));
         let query = if language_matches { "" } else { query };
         let mut section = SettingsSection::new(
-            "Languages",
+            tr!("settings.languages.languages"),
             query,
             &["syntax highlighting", "language add-ons"],
         );
-        section.row("Manage language extensions", &[], |label| {
-            self.render_language_extensions_row(label, cx)
-        });
         section.row(
-            "Suggest missing language packs",
+            tr!("settings.languages.manage_language_extensions"),
+            &[],
+            |label| self.render_language_extensions_row(label, cx),
+        );
+        section.row(
+            tr!("settings.shared.suggest_missing_language_packs"),
             &["install", "prompt", "toast", "don't ask again"],
             |label| {
                 self.render_setting_row(
                     label,
-                    "Offer to install the language pack when you open a file that needs it; turning this on also asks again about languages you dismissed",
+                    tr!("settings.languages.offer_to_install_the_language_pack"),
                     Self::render_switch(
                         "settings-suggest-language-packs",
                         label,
@@ -47,10 +49,10 @@ impl CresoWorkspace {
     fn render_language_extensions_row(&self, label: &'static str, cx: &Context<'_, Self>) -> Div {
         self.render_setting_row(
             label,
-            "Install and update syntax highlighting in Extensions",
+            tr!("settings.languages.install_and_update_syntax_highlighting"),
             Button::new("settings-open-language-extensions")
                 .small()
-                .label("Open Extensions")
+                .label(tr!("settings.languages.open_extensions"))
                 .on_click(cx.listener(|ws, _, window, cx| ws.open_language_extensions(window, cx)))
                 .into_any_element(),
             cx,

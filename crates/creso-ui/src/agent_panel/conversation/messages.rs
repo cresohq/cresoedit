@@ -176,13 +176,13 @@ impl AgentPanelView {
                 div()
                     .text_xs()
                     .text_color(cx.theme().muted_foreground)
-                    .child("Connecting to agent…"),
+                    .child(tr!("agents.messages.connecting_to_agent")),
             )
             .child(
                 Button::new(("edit-connecting-prompt", id))
                     .xsmall()
                     .ghost()
-                    .label("Edit")
+                    .label(tr!("common.edit"))
                     .disabled(session.ui.queue_edit.is_some() || session.state.send_now == Some(id))
                     .on_click(self.workspace_listener(move |this, _, window, cx| {
                         this.edit_queued_prompt(local_id, id, window, cx);
@@ -193,8 +193,8 @@ impl AgentPanelView {
                     .xsmall()
                     .ghost()
                     .icon(Icon::new(LucideIcon::Trash).xsmall())
-                    .tooltip("Remove unsent message")
-                    .accessibility_label("Remove unsent message")
+                    .tooltip(tr!("agents.messages.remove_unsent_message"))
+                    .accessibility_label(tr!("agents.messages.remove_unsent_message"))
                     .on_click(self.workspace_listener(move |this, _, window, cx| {
                         this.remove_queued_prompt(local_id, id, window, cx);
                     })),
@@ -202,7 +202,13 @@ impl AgentPanelView {
         let (header_chips, body_blocks) =
             layout_message_with_inline_attachments(&prompt.text, &prompt.attachments);
         let mut card = Self::user_message_card(cx)
-            .child(Self::message_header("You", None, true, actions, cx))
+            .child(Self::message_header(
+                tr!("agents.messages.you"),
+                None,
+                true,
+                actions,
+                cx,
+            ))
             .children(self.render_message_header_chips(
                 header_chips,
                 &ChipOwner::prompt(local_id, id, &prompt.attachments),
@@ -293,7 +299,11 @@ impl AgentPanelView {
     }
 
     fn render_user_message_expand_toggle(&self, local_id: u64, msg_id: u64, expanded: bool) -> Div {
-        let label = if expanded { "Show less" } else { "Show more" };
+        let label = if expanded {
+            tr!("agents.messages.show_less")
+        } else {
+            tr!("agents.messages.show_more")
+        };
         div().flex().flex_row().justify_end().child(
             Button::new(("toggle-user-msg", (local_id << 20) ^ msg_id))
                 .xsmall()
@@ -349,7 +359,7 @@ impl AgentPanelView {
                         Button::new(("cancel-sent-edit", msg_id))
                             .xsmall()
                             .ghost()
-                            .label("Cancel")
+                            .label(tr!("common.cancel"))
                             .disabled(session.state.rewinding)
                             .on_click(self.workspace_listener(move |this, _, window, cx| {
                                 this.cancel_sent_prompt_edit(local_id, window, cx);
@@ -358,7 +368,7 @@ impl AgentPanelView {
                     .child(
                         Button::new(("submit-sent-edit", msg_id))
                             .xsmall()
-                            .label("Rewind and Send")
+                            .label(tr!("agents.messages.rewind_and_send"))
                             .disabled(
                                 session.state.rewinding
                                     || session.state.run_state.is_busy()
@@ -448,11 +458,11 @@ impl AgentPanelView {
         let copied = session.ui.copied_message_id == Some(msg_id);
 
         let role_label = match msg.role {
-            ChatMessageRole::User => "You",
+            ChatMessageRole::User => tr!("agents.messages.you"),
             ChatMessageRole::Assistant => {
                 msg.author_provider(session.state.provider).display_name()
             }
-            ChatMessageRole::System => "System",
+            ChatMessageRole::System => tr!("agents.messages.system"),
         };
 
         let mut header_right = div().flex().flex_row().items_center().gap_1();
@@ -466,8 +476,8 @@ impl AgentPanelView {
                         .xsmall()
                         .ghost()
                         .icon(Icon::new(LucideIcon::Undo2).xsmall())
-                        .tooltip("Rewind to before this message")
-                        .accessibility_label("Rewind to before this message")
+                        .tooltip(tr!("agents.messages.rewind_to_before_this_message"))
+                        .accessibility_label(tr!("agents.messages.rewind_to_before_this_message"))
                         .disabled(disabled)
                         .on_click(self.workspace_listener(move |this, _, window, cx| {
                             this.rewind_agent_prompt(local_id, msg_id, false, window, cx);
@@ -478,8 +488,8 @@ impl AgentPanelView {
                         .xsmall()
                         .ghost()
                         .icon(Icon::new(LucideIcon::Pencil).xsmall())
-                        .tooltip("Edit and resend")
-                        .accessibility_label("Edit and resend")
+                        .tooltip(tr!("agents.messages.edit_and_resend"))
+                        .accessibility_label(tr!("agents.messages.edit_and_resend"))
                         .disabled(disabled)
                         .on_click(self.workspace_listener(move |this, _, window, cx| {
                             this.edit_sent_prompt(local_id, msg_id, window, cx);
@@ -498,7 +508,7 @@ impl AgentPanelView {
                 div()
                     .text_xs()
                     .text_color(theme.primary)
-                    .child("Streaming…"),
+                    .child(tr!("agents.messages.streaming")),
             );
         }
         header_right = self.append_message_text_actions(header_right, session, msg, copied);
@@ -524,9 +534,9 @@ impl AgentPanelView {
         let history_on =
             self.state.config.undo_changes == crate::agent_panel::config::UndoChanges::Available;
         let label = if history_on {
-            "Undo this message's file changes"
+            tr!("agents.messages.undo_this_messages_file_changes")
         } else {
-            "Undo changes is unavailable: Local History is turned off"
+            tr!("agents.messages.undo_changes_is_unavailable_local")
         };
         Button::new(("undo-turn-files", (local_id << 20) ^ msg_id))
             .xsmall()
@@ -592,7 +602,11 @@ impl AgentPanelView {
                     })
                     .xsmall(),
                 )
-                .tooltip(if copied { "Copied" } else { "Copy message" })
+                .tooltip(if copied {
+                    tr!("agents.shared.copied")
+                } else {
+                    tr!("agents.messages.copy_message")
+                })
                 .on_click(self.workspace_listener(move |this, _, _, cx| {
                     this.copy_agent_message(local_id, msg_id, cx);
                 })),
@@ -640,7 +654,7 @@ impl AgentPanelView {
                     })
                     .xsmall(),
                 )
-                .child("Thinking"),
+                .child(tr!("agents.messages.thinking")),
         );
 
         if expanded {

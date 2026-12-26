@@ -86,13 +86,13 @@ impl AgentPanelView {
             && (session.state.run_state != AgentRunState::Connecting
                 || !session.state.prompt_queue.is_empty());
         let tooltip = if self.speech_ui.status.is_active() {
-            "Stop, transcribe, and send"
+            tr!("agents.composer.stop_transcribe_and_send")
         } else if self.state.schedule_picker.is_some() {
-            "Schedule prompt (Enter)"
+            tr!("agents.composer.schedule_prompt_enter")
         } else if queues_behind_another_prompt {
-            "Queue prompt (Enter)"
+            tr!("agents.composer.queue_prompt_enter")
         } else {
-            "Send prompt (Enter)"
+            tr!("agents.composer.send_prompt_enter")
         };
         Button::new(("agent-send-queue-btn", local_id))
             .xsmall()
@@ -115,9 +115,9 @@ impl AgentPanelView {
                 .xsmall()
                 .icon(Icon::new(LucideIcon::Square).xsmall())
                 .tooltip(if is_busy {
-                    "Stop turn"
+                    tr!("agents.composer.stop_turn")
                 } else {
-                    "Cancel automatic continue"
+                    tr!("agents.composer.cancel_automatic_continue")
                 })
                 .on_click(self.workspace_listener(move |this, _, _, cx| {
                     this.cancel_agent_turn(local_id, cx);
@@ -155,7 +155,7 @@ impl AgentPanelView {
         let picker = self.state.schedule_picker.as_ref()?;
         let theme = cx.theme();
         let preview = self.composer_schedule_send_at(cx).map_or_else(
-            || String::from("Enter a valid time"),
+            || String::from(tr!("agents.composer.enter_a_valid_time")),
             |send_at| {
                 crate::agent_panel::schedule::format_send_at(send_at, &jiff::ZonedDateTime::now())
             },
@@ -186,7 +186,7 @@ impl AgentPanelView {
                             div()
                                 .text_xs()
                                 .text_color(theme.muted_foreground)
-                                .child("Send at"),
+                                .child(tr!("agents.composer.send_at")),
                         )
                         .child(self.render_schedule_time_field(&picker.hour_input, true, cx))
                         .child(
@@ -207,8 +207,8 @@ impl AgentPanelView {
                     Button::new("agent-schedule-clear")
                         .xsmall()
                         .ghost()
-                        .label("Clear")
-                        .tooltip("Send immediately instead")
+                        .label(tr!("agents.shared.clear"))
+                        .tooltip(tr!("agents.composer.send_immediately_instead"))
                         .on_click(self.workspace_listener(|this, _, _, cx| {
                             this.clear_agent_schedule_picker(cx);
                         })),
@@ -253,9 +253,9 @@ impl AgentPanelView {
             .icon(Icon::new(LucideIcon::Clock).xsmall())
             .selected(active)
             .tooltip(if active {
-                "Close schedule time"
+                tr!("agents.composer.close_schedule_time")
             } else {
-                "Plan message for later"
+                tr!("agents.composer.plan_message_for_later")
             })
             .on_click(self.workspace_listener(|this, _, window, cx| {
                 this.toggle_agent_schedule_picker(window, cx);
@@ -366,7 +366,12 @@ impl AgentPanelView {
             );
         }
         if attaching {
-            chips = chips.child(div().text_xs().text_color(muted).child("Attaching image…"));
+            chips = chips.child(
+                div()
+                    .text_xs()
+                    .text_color(muted)
+                    .child(tr!("agents.composer.attaching_image")),
+            );
         }
         Some(
             div()
@@ -449,7 +454,7 @@ impl AgentPanelView {
             }
             return button
                 .label(button_label)
-                .tooltip(format!("Choose {} (searchable)", opt.label))
+                .tooltip(tr!("agents.composer.choose_searchable", opt = opt.label))
                 .on_click(self.workspace_listener(move |this, _, window, cx| {
                     this.open_agent_option_picker(
                         local_id,
@@ -517,24 +522,28 @@ fn dictation_language_menu(
     workspace: WeakEntity<CresoWorkspace>,
     current: Option<&'static str>,
 ) -> impl IntoElement {
-    const LANGUAGES: [(Option<&str>, &str); 3] = [
-        (None, "Detect automatically"),
-        (Some("de-DE"), "German"),
-        (Some("en-US"), "English"),
+    const LANGUAGES: [(Option<&str>, creso_i18n::Key); 3] = [
+        (None, tr_key!("agents.composer.detect_automatically")),
+        (Some("de-DE"), tr_key!("agents.composer.german")),
+        (Some("en-US"), tr_key!("agents.composer.english")),
     ];
     let language = LANGUAGES
         .iter()
         .find(|(locale, _)| *locale == current)
-        .map_or("Detect automatically", |(_, label)| *label);
+        .map_or(
+            tr_key!("agents.composer.detect_automatically"),
+            |(_, label)| *label,
+        )
+        .text();
     Button::new("settings-dictation-language")
         .small()
         .label(language)
-        .tooltip("Choose dictation language")
+        .tooltip(tr!("agents.composer.choose_dictation_language"))
         .dropdown_menu(move |mut menu, _, _| {
             for (locale, label) in LANGUAGES {
                 let workspace = workspace.clone();
                 menu = menu.item(
-                    PopupMenuItem::new(label)
+                    PopupMenuItem::new(label.text())
                         .checked(locale == current)
                         .on_click(move |_, window, cx| {
                             let _ = workspace.update(cx, |this, cx| {

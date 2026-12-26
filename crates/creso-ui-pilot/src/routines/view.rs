@@ -165,9 +165,9 @@ impl RoutinesView {
         let pilot = PilotHub::project(&project, cx);
         if pilot.read(cx).settings.is_none() {
             if let Some(form) = self.form.as_mut() {
-                form.error = Some(String::from(
-                    "The project's settings are still loading. Try again in a moment.",
-                ));
+                form.error = Some(String::from(tr!(
+                    "routines.routines.the_projects_settings_are_still"
+                )));
             }
             self.confirming = false;
             cx.notify();

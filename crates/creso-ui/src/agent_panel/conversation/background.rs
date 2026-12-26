@@ -32,9 +32,9 @@ impl AgentPanelView {
         let accent = background_accent(cx);
         let count = work.tasks().len();
         let header = if count == 0 {
-            String::from("Waiting for wake-up")
+            String::from(tr!("agents.background.waiting_for_wake_up"))
         } else {
-            format!("Running in background ({count})")
+            tr!("agents.background.running_in_background", count)
         };
         let mut strip = div()
             .flex()
@@ -75,8 +75,8 @@ impl AgentPanelView {
                 .xsmall()
                 .ghost()
                 .icon(Icon::new(LucideIcon::Square).xsmall())
-                .tooltip("Cancel wake-up")
-                .accessibility_label("Cancel wake-up")
+                .tooltip(tr!("agents.background.cancel_wake_up"))
+                .accessibility_label(tr!("agents.background.cancel_wake_up"))
                 .on_click(self.workspace_listener(move |this, _, _, cx| {
                     let cwd = this.bound_agent_cwd(cx);
                     AgentRegistry::cancel_wakeup(&cwd, local_id, cx);
@@ -107,8 +107,8 @@ impl AgentPanelView {
                 .xsmall()
                 .ghost()
                 .icon(Icon::new(LucideIcon::Square).xsmall())
-                .tooltip("Stop background task")
-                .accessibility_label("Stop background task")
+                .tooltip(tr!("agents.background.stop_background_task"))
+                .accessibility_label(tr!("agents.background.stop_background_task"))
                 .on_click(self.workspace_listener(move |this, _, _, cx| {
                     let cwd = this.bound_agent_cwd(cx);
                     AgentRegistry::stop_background_task(&cwd, local_id, task_id.clone(), cx);
@@ -119,8 +119,8 @@ impl AgentPanelView {
                 .xsmall()
                 .ghost()
                 .icon(Icon::new(IconName::SquareTerminal).xsmall())
-                .tooltip("Open in terminal")
-                .accessibility_label("Open in terminal")
+                .tooltip(tr!("agents.background.open_in_terminal"))
+                .accessibility_label(tr!("agents.background.open_in_terminal"))
                 .on_click(self.workspace_listener(move |this, _, window, cx| {
                     let ended = AgentRegistry::follow_background_task(
                         followed.key.local_id,
@@ -179,22 +179,18 @@ pub(in crate::agent_panel) fn background_status_label(
 ) -> Option<String> {
     let wakes = work.wakeup(now).map(|wakeup| {
         clock_time(wakeup.at, tz).map_or_else(
-            || String::from("wakes soon"),
-            |time| format!("wakes {time}"),
+            || String::from(tr!("agents.background.wakes_soon")),
+            |time| tr!("agents.background.wakes", time),
         )
     });
     match (work.tasks().len(), wakes) {
         (0, None) => None,
-        (0, Some(wakes)) => Some(format!("Waiting · {wakes}")),
+        (0, Some(wakes)) => Some(tr!("agents.background.waiting", wakes)),
         (count, wakes) => {
-            let tasks = if count == 1 {
-                String::from("1 task")
-            } else {
-                format!("{count} tasks")
-            };
+            let tasks = tr_n!("agents.background.tasks", count);
             Some(wakes.map_or_else(
-                || format!("Background · {tasks}"),
-                |wakes| format!("Background · {tasks} · {wakes}"),
+                || tr!("agents.background.background_2", tasks),
+                |wakes| tr!("agents.background.background", tasks, wakes),
             ))
         }
     }
@@ -211,13 +207,13 @@ fn clock_time(at: SystemTime, tz: &TimeZone) -> Option<String> {
 
 /// `Wakes up at 21:36 · check CI` in the local time zone.
 pub(super) fn wakeup_label(wakeup: &ScheduledWakeup, tz: &TimeZone) -> String {
-    let time =
-        clock_time(wakeup.at, tz).map_or_else(|| String::from("soon"), |t| format!("at {t}"));
+    let time = clock_time(wakeup.at, tz)
+        .map_or_else(|| String::from("soon"), |t| tr!("agents.background.at", t));
     let reason = wakeup.reason.trim();
     if reason.is_empty() {
-        format!("Wakes up {time}")
+        tr!("agents.background.wakes_up_2", time)
     } else {
-        format!("Wakes up {time} · {reason}")
+        tr!("agents.background.wakes_up", time, reason)
     }
 }
 

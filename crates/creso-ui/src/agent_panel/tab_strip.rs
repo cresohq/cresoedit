@@ -296,9 +296,15 @@ impl Render for ChatTabStripView {
 /// Chevron that expands the Compact row or collapses the Expanded strip.
 fn render_layout_toggle(panel: &AgentPanelView, compact: bool) -> impl IntoElement {
     let (icon, tooltip) = if compact {
-        (LucideIcon::ChevronDown, "Show all chats")
+        (
+            LucideIcon::ChevronDown,
+            tr!("agents.tab_strip.show_all_chats"),
+        )
     } else {
-        (LucideIcon::ChevronUp, "Show chats in one row")
+        (
+            LucideIcon::ChevronUp,
+            tr!("agents.tab_strip.show_chats_in_one_row"),
+        )
     };
     div()
         .flex()
@@ -327,12 +333,12 @@ fn render_scroll_button(
         ScrollStep::Back => (
             "dock-session-tabs-back",
             LucideIcon::ChevronLeft,
-            "Scroll chats left",
+            tr!("agents.tab_strip.scroll_chats_left"),
         ),
         ScrollStep::Forward => (
             "dock-session-tabs-forward",
             LucideIcon::ChevronRight,
-            "Scroll chats right",
+            tr!("agents.tab_strip.scroll_chats_right"),
         ),
     };
     let strip = strip.clone();

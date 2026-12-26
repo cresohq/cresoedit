@@ -41,14 +41,18 @@ impl AgentRegistry {
                 RemoteCommand::RestoreArchivedChat {
                     reply: Some(reply), ..
                 } => {
-                    reply.respond(Err(String::from("Workspace not found.")));
+                    reply.respond(Err(String::from(tr!(
+                        "agents.remote_ops.workspace_not_found"
+                    ))));
                 }
                 RemoteCommand::SendPrompt {
                     reply: Some(reply), ..
                 } => reply.respond(Err(SendPromptError::Missing)),
                 RemoteCommand::SwitchChatAccount { reply, .. }
                 | RemoteCommand::SwitchChatProvider { reply, .. } => {
-                    reply.respond(Err(String::from("Workspace not found.")));
+                    reply.respond(Err(String::from(tr!(
+                        "agents.remote_ops.workspace_not_found"
+                    ))));
                 }
                 _ => warn!(workspace_id = %ws_id, "Remote command targeted unknown workspace"),
             }

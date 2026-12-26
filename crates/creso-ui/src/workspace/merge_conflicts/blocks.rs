@@ -244,7 +244,7 @@ impl Blocks {
 }
 
 pub(super) fn stale_note() -> Note {
-    Note::error("The conflict was edited in the meantime, so the agent's result was discarded.")
+    Note::error(tr!("git.blocks.the_conflict_was_edited_in_the"))
 }
 
 #[cfg(test)]

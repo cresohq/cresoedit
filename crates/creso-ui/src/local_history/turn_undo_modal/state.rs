@@ -201,9 +201,9 @@ impl TurnUndoState {
             TurnUndoKind::Preview { restore_paths, .. } => {
                 modal_title_for_preview(restore_paths.len())
             }
-            TurnUndoKind::LateConflicts { .. } => {
-                String::from("Some files changed during the undo")
-            }
+            TurnUndoKind::LateConflicts { .. } => String::from(tr!(
+                "local_history.turn_undo_modal.some_files_changed_during_the_undo"
+            )),
         }
     }
 
@@ -219,9 +219,16 @@ impl TurnUndoState {
 /// Pure title helper for preview modals.
 pub(crate) fn modal_title_for_preview(restore_count: usize) -> String {
     match restore_count {
-        0 => String::from("These changes cannot be undone automatically"),
-        1 => String::from("Undo this message's changes in 1 file?"),
-        n => format!("Undo this message's changes in {n} files?"),
+        0 => String::from(tr!(
+            "local_history.turn_undo_modal.these_changes_cannot_be_undone"
+        )),
+        1 => String::from(tr!(
+            "local_history.turn_undo_modal.undo_this_messages_changes_in_1"
+        )),
+        n => tr!(
+            "local_history.turn_undo_modal.undo_this_messages_changes_in_files",
+            n
+        ),
     }
 }
 
@@ -233,16 +240,23 @@ pub(crate) fn modal_subtitle(
 ) -> String {
     let mut parts: Vec<String> = Vec::new();
     if restore_count > 0 {
-        parts.push(format!("{restore_count} to restore"));
+        parts.push(tr!(
+            "local_history.turn_undo_modal.to_restore",
+            restore_count
+        ));
     }
-    if conflict_count == 1 {
-        parts.push(String::from("1 skipped"));
-    } else if conflict_count > 1 {
-        parts.push(format!("{conflict_count} skipped"));
+    if conflict_count > 0 {
+        parts.push(tr_n!(
+            "local_history.turn_undo_modal.skipped",
+            conflict_count
+        ));
     }
     if handled_count > 0 {
-        parts.push(format!("{handled_count} restored in history"));
+        parts.push(tr!(
+            "local_history.turn_undo_modal.restored_in_history",
+            handled_count
+        ));
     }
-    parts.push(String::from("Esc"));
+    parts.push(String::from(tr!("local_history.shared.esc")));
     parts.join(" · ")
 }

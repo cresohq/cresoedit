@@ -40,17 +40,20 @@ const RECORD_INTERVAL: Duration = Duration::from_millis(300);
 const LIMITS_DELAY: Duration = Duration::from_millis(1500);
 
 /// Context menu entry that opens the Local History dialog, and whether it is disabled.
-pub(crate) const fn menu_entry(enabled: bool) -> (&'static str, bool) {
+pub(crate) fn menu_entry(enabled: bool) -> (&'static str, bool) {
     if enabled {
-        ("Local History…", false)
+        (tr!("local_history.local_history.local_history"), false)
     } else {
-        ("Local History (Turned Off)", true)
+        (
+            tr!("local_history.local_history.local_history_turned_off"),
+            true,
+        )
     }
 }
 
 /// Shown where a Local History action is unavailable because the setting is off.
-pub(crate) const TURNED_OFF_NOTICE: &str =
-    "Local History is turned off. Turn it on in Settings → Files & Folders.";
+pub(crate) const TURNED_OFF_NOTICE: creso_i18n::Key =
+    tr_key!("local_history.local_history.local_history_is_turned_off_turn");
 
 /// Shared history stores keyed by canonical project root.
 #[derive(Default)]

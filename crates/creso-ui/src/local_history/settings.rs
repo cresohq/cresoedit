@@ -13,12 +13,12 @@ use crate::settings_modal::section::settings_query_matches;
 use crate::workspace::CresoWorkspace;
 
 /// Title of the Settings page that holds the section.
-const PAGE_TITLE: &str = "Files & Folders";
+const PAGE_TITLE: creso_i18n::Key = tr_key!("local_history.settings.files_folders");
 /// Tells measurements apart, so an older one never overwrites a newer one (after Clear).
 static NEXT_MEASUREMENT: AtomicU64 = AtomicU64::new(0);
 
 /// Title of the Settings section.
-pub(crate) const SECTION_TITLE: &str = "Local History";
+pub(crate) const SECTION_TITLE: creso_i18n::Key = tr_key!("local_history.settings.local_history");
 /// Search words that show the whole section.
 pub(crate) const SECTION_KEYWORDS: &[&str] = &[
     "history",
@@ -28,11 +28,23 @@ pub(crate) const SECTION_KEYWORDS: &[&str] = &[
     "disk space",
 ];
 /// Row labels with their search words, in display order.
-pub(crate) const ROWS: &[(&str, &[&str])] = &[
-    ("Record Local History", &["record", "on", "off", "enable"]),
-    ("Keep for", &["days", "age", "retention"]),
-    ("Maximum size per project", &["size", "limit", "mb", "gb"]),
-    ("Disk space", &["usage", "clear", "delete"]),
+pub(crate) const ROWS: &[(creso_i18n::Key, &[&str])] = &[
+    (
+        tr_key!("local_history.settings.record_local_history"),
+        &["record", "on", "off", "enable"],
+    ),
+    (
+        tr_key!("local_history.settings.keep_for"),
+        &["days", "age", "retention"],
+    ),
+    (
+        tr_key!("local_history.settings.maximum_size_per_project"),
+        &["size", "limit", "mb", "gb"],
+    ),
+    (
+        tr_key!("local_history.settings.disk_space"),
+        &["usage", "clear", "delete"],
+    ),
 ];
 
 /// Disk space Local History uses, measured on demand.
@@ -53,19 +65,24 @@ impl LocalHistoryUsage {
     /// The text shown in the Disk space row.
     pub(crate) fn summary(self) -> String {
         match self {
-            Self::Unknown | Self::Measuring(_) => String::from("Measuring…"),
+            Self::Unknown | Self::Measuring(_) => {
+                String::from(tr!("local_history.settings.measuring"))
+            }
             Self::Measured {
                 project: Some(project),
                 total,
-            } => format!(
-                "This project: {} · All projects: {}",
-                format_disk_size(project),
-                format_disk_size(total)
+            } => tr!(
+                "local_history.settings.this_project_all_projects",
+                disk_size = format_disk_size(project),
+                disk_size_2 = format_disk_size(total)
             ),
             Self::Measured {
                 project: None,
                 total,
-            } => format!("All projects: {}", format_disk_size(total)),
+            } => tr!(
+                "local_history.settings.all_projects",
+                disk_size = format_disk_size(total)
+            ),
         }
     }
 }
@@ -73,10 +90,11 @@ impl LocalHistoryUsage {
 /// Whether the Local History section is shown for the Settings search `query`.
 pub(crate) fn local_history_section_visible(query: &str) -> bool {
     let query = query.trim().to_lowercase();
-    settings_query_matches(&query, &[PAGE_TITLE, SECTION_TITLE])
+    settings_query_matches(&query, &[PAGE_TITLE.text(), SECTION_TITLE.text()])
         || settings_query_matches(&query, SECTION_KEYWORDS)
         || ROWS.iter().any(|(label, keywords)| {
-            settings_query_matches(&query, &[label]) || settings_query_matches(&query, keywords)
+            settings_query_matches(&query, &[label.text()])
+                || settings_query_matches(&query, keywords)
         })
 }
 
@@ -145,9 +163,9 @@ pub(crate) fn set_enabled(
     ws.persist_config_async(cx);
     ws.sync_local_history_recording(true, cx);
     ws.set_info(if enabled {
-        "Local History: On"
+        tr!("local_history.settings.local_history_on")
     } else {
-        "Local History: Off"
+        tr!("local_history.settings.local_history_off")
     });
     cx.notify();
 }
@@ -181,18 +199,18 @@ pub(crate) fn clear(
     let (title, detail) = match scope {
         ClearScope::Project if root.is_none() => return,
         ClearScope::Project => (
-            "Clear the Local History of this project?",
-            "Every recorded version of its files is deleted. Undo changes on earlier agent messages stops working for this project.",
+            tr!("local_history.settings.clear_the_local_history_of_this"),
+            tr!("local_history.settings.every_recorded_version_of_its_files"),
         ),
         ClearScope::All => (
-            "Clear the Local History of all projects?",
-            "Every recorded version of every project is deleted. Undo changes on earlier agent messages stops working.",
+            tr!("local_history.settings.clear_the_local_history_of_all"),
+            tr!("local_history.settings.every_recorded_version_of_every"),
         ),
     };
     let answer = crate::modals::ConfirmDialog::new("clear-local-history", title)
         .detail(detail)
-        .secondary("Cancel")
-        .danger("Clear")
+        .secondary(tr!("common.cancel"))
+        .danger(tr!("local_history.settings.clear"))
         .open(window, cx);
     cx.spawn(async move |this, cx| {
         if answer.await != Some(1) {
@@ -216,12 +234,19 @@ pub(crate) fn clear(
         let _ = this.update(cx, |ws, cx| {
             match result {
                 Ok(()) => ws.set_info(match scope {
-                    ClearScope::Project => "Cleared the Local History of this project.",
-                    ClearScope::All => "Cleared the Local History of all projects.",
+                    ClearScope::Project => {
+                        tr!("local_history.settings.cleared_the_local_history_of_this")
+                    }
+                    ClearScope::All => {
+                        tr!("local_history.settings.cleared_the_local_history_of_all")
+                    }
                 }),
                 Err(err) => {
                     warn!(?err, "Could not clear the local history");
-                    ws.set_error(format!("Could not clear the Local History. {err}"));
+                    ws.set_error(tr!(
+                        "local_history.settings.could_not_clear_the_local_history",
+                        err
+                    ));
                 }
             }
             if let Some(usage) = settings_usage_mut(ws) {

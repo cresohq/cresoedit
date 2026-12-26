@@ -13,6 +13,7 @@ workspace = true
 profiler = ["gpui-kit/profiler"]
 
 [dependencies]
+creso-i18n.workspace = true
 futures-util.workspace = true
 serde.workspace = true
 serde_json.workspace = true

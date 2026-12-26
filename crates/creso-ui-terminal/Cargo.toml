@@ -16,6 +16,7 @@ test-support = []
 async-channel.workspace = true
 creso-agents.workspace = true
 creso-core.workspace = true
+creso-i18n.workspace = true
 creso-projects.workspace = true
 creso-ssh.workspace = true
 creso-terminal.workspace = true

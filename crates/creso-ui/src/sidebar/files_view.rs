@@ -118,21 +118,21 @@ impl FilesView {
                             .on_click(self.listener(|_, _, window, cx| {
                                 CresoWorkspace::open_folder_dialog(window, cx);
                             }))
-                            .child("Open Folder"),
+                            .child(tr!("explorer.files_view.open_folder")),
                     )
                     .child(
                         button("sidebar-demo-btn")
                             .on_click(self.listener(|ws, _, window, cx| {
                                 ws.open_demo_tabs(window, cx);
                             }))
-                            .child("Demo"),
+                            .child(tr!("explorer.files_view.demo")),
                     ),
             )
             .child(
                 div()
                     .text_xs()
                     .text_color(theme.muted_foreground)
-                    .child("Drag a folder into the window to open it."),
+                    .child(tr!("explorer.files_view.drag_a_folder_into_the_window")),
             )
     }
 
@@ -153,24 +153,30 @@ impl FilesView {
             .flex_shrink_0()
             .gap_0p5()
             .child(
-                tool("explorer-new-file", LucideIcon::FilePlus, "New File").on_click(
-                    self.listener(|ws, _, window, cx| {
-                        ws.begin_explorer_prompt(ExplorerPromptKind::NewFile, window, cx);
-                    }),
-                ),
+                tool(
+                    "explorer-new-file",
+                    LucideIcon::FilePlus,
+                    tr!("explorer.shared.new_file"),
+                )
+                .on_click(self.listener(|ws, _, window, cx| {
+                    ws.begin_explorer_prompt(ExplorerPromptKind::NewFile, window, cx);
+                })),
             )
             .child(
-                tool("explorer-new-dir", LucideIcon::FolderPlus, "New Folder").on_click(
-                    self.listener(|ws, _, window, cx| {
-                        ws.begin_explorer_prompt(ExplorerPromptKind::NewDirectory, window, cx);
-                    }),
-                ),
+                tool(
+                    "explorer-new-dir",
+                    LucideIcon::FolderPlus,
+                    tr!("explorer.shared.new_folder"),
+                )
+                .on_click(self.listener(|ws, _, window, cx| {
+                    ws.begin_explorer_prompt(ExplorerPromptKind::NewDirectory, window, cx);
+                })),
             )
             .child(
                 tool(
                     "explorer-collapse-all",
                     LucideIcon::ListCollapse,
-                    "Collapse All Folders",
+                    tr!("explorer.files_view.collapse_all_folders"),
                 )
                 .on_click(self.listener(|ws, _, window, cx| {
                     ws.collapse_all_explorer_folders(window, cx);
@@ -184,9 +190,9 @@ impl FilesView {
                         LucideIcon::EyeOff
                     }))
                     .tooltip(if showing_ignored {
-                        "Ignored files are visible. Click to hide ignored files."
+                        tr!("explorer.files_view.ignored_files_are_visible_click_to")
                     } else {
-                        "Ignored files are hidden. Click to show ignored files."
+                        tr!("explorer.files_view.ignored_files_are_hidden_click_to")
                     })
                     .ghost()
                     .xsmall()
@@ -232,7 +238,7 @@ impl FilesView {
                                 .on_click(self.listener(|ws, _, window, cx| {
                                     ws.confirm_delete_entries(window, cx);
                                 }))
-                                .child("Delete"),
+                                .child(tr!("common.delete")),
                         )
                         .child(
                             div()
@@ -247,7 +253,7 @@ impl FilesView {
                                     ws.modal.pending_delete.clear();
                                     cx.notify();
                                 }))
-                                .child("Cancel"),
+                                .child(tr!("common.cancel")),
                         ),
                 ),
         )
@@ -320,7 +326,7 @@ impl FilesView {
                 .listing
                 .root_error
                 .clone()
-                .unwrap_or_else(|| "Folder is empty".to_owned());
+                .unwrap_or_else(|| tr!("explorer.files_view.folder_is_empty").to_owned());
             inner = inner.child(
                 div()
                     .px_2()

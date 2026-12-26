@@ -90,9 +90,9 @@ pub fn day_and_time_label(secs: u64, now: &jiff::ZonedDateTime, twelve_hour: boo
     let day = at.date();
     let today = now.date();
     if day == today {
-        format!("Today {time}")
+        tr!("shared.clock_format.today", time)
     } else if today.yesterday().is_ok_and(|yesterday| day == yesterday) {
-        format!("Yesterday {time}")
+        tr!("shared.clock_format.yesterday", time)
     } else if day.year() == today.year() {
         format!("{} {time}", at.strftime("%d %b"))
     } else {

@@ -60,10 +60,10 @@ impl TerminalView {
             clipboard_has_text,
         );
         NativeMenu::new()
-            .menu_with_disabled("Copy", !items.copy, Box::new(TerminalCopy))
-            .menu_with_disabled("Paste", !items.paste, Box::new(TerminalPaste))
+            .menu_with_disabled(tr!("common.copy"), !items.copy, Box::new(TerminalCopy))
+            .menu_with_disabled(tr!("common.paste"), !items.paste, Box::new(TerminalPaste))
             .separator()
-            .menu("Clear", Box::new(TerminalClear))
+            .menu(tr!("terminal.context_menu.clear"), Box::new(TerminalClear))
             .show(position, window, cx);
     }
 

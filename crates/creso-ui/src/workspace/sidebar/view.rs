@@ -202,7 +202,7 @@ impl SidebarView {
                 button(
                     "sidebar-tab-files".into(),
                     file_icon("sidebar/files.svg"),
-                    "Files".into(),
+                    tr!("explorer.sidebar.files").into(),
                     tab == SidebarTab::Files,
                 )
                 .on_click(self.listener(|ws, _, _, cx| {
@@ -214,7 +214,7 @@ impl SidebarView {
                 button(
                     "sidebar-tab-search".into(),
                     file_icon("sidebar/search.svg"),
-                    crate::actions::shortcut_text("Search ({focus_project_search})").into(),
+                    crate::actions::shortcut_text(tr_template!("explorer.sidebar.search")).into(),
                     tab == SidebarTab::Search,
                 )
                 .on_click(self.listener(|ws, _, window, cx| ws.focus_project_search(window, cx))),
@@ -223,7 +223,7 @@ impl SidebarView {
                 button(
                     "sidebar-tab-projects".into(),
                     file_icon("sidebar/folder.svg"),
-                    crate::actions::shortcut_text("Projects ({toggle_project_manager})").into(),
+                    crate::actions::shortcut_text(tr_template!("explorer.sidebar.projects")).into(),
                     tab == SidebarTab::Projects,
                 )
                 .on_click(self.listener(|ws, _, window, cx| ws.open_project_manager(window, cx))),
@@ -242,7 +242,7 @@ impl SidebarView {
                     button(
                         "sidebar-tab-outline".into(),
                         file_icon("sidebar/outline.svg"),
-                        "Outline".into(),
+                        tr!("explorer.sidebar.outline").into(),
                         tab == SidebarTab::Outline,
                     )
                     .on_click(self.listener(|ws, _, window, cx| ws.open_outline_panel(window, cx))),
@@ -252,7 +252,7 @@ impl SidebarView {
                 button(
                     "sidebar-extensions".into(),
                     Icon::new(IconName::Package),
-                    "Extensions".into(),
+                    tr!("explorer.sidebar.extensions").into(),
                     tab == SidebarTab::Extensions,
                 )
                 .min_w(px(30.0))

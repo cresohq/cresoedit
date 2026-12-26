@@ -44,7 +44,9 @@ impl CresoWorkspace {
                             .as_ref()
                             .is_some_and(|diff| DiffVersion::of(diff) == version)
                         {
-                            ws.set_info(String::from("Diff changed. Select the hunk again."));
+                            ws.set_info(String::from(tr!(
+                                "git.diff_view.diff_changed_select_the_hunk_again"
+                            )));
                             cx.notify();
                             return;
                         }

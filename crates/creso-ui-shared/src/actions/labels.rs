@@ -126,7 +126,7 @@ pub(super) fn render_template(
             out.truncate(out.len() - 2);
             rest = rest.get(1..).unwrap_or_default();
         } else {
-            out.push_str("Unbound");
+            out.push_str(tr!("shortcuts.labels.unbound"));
         }
     }
     out.push_str(rest);

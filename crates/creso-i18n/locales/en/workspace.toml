@@ -1,0 +1,324 @@
+[autosave]
+autosave_off = "Autosave: Off"
+autosave_on = "Autosave: On"
+
+[bootstrap]
+filter_projects = "Filter projects…"
+
+[config]
+automatic_agent_cli_updates_off = "Automatic agent CLI updates: Off"
+automatic_agent_cli_updates_on = "Automatic agent CLI updates: On"
+bracket_pair_colors_off = "Bracket pair colors: Off"
+bracket_pair_colors_on = "Bracket pair colors: On"
+editorconfig_off = "EditorConfig: Off"
+editorconfig_on = "EditorConfig: On"
+file_list_labels = "File list labels: {value}"
+keymap_preset = "Keymap preset: {preset}"
+shortcut_style = "Shortcut style: {style}"
+
+[documents]
+could_not_open_file = "Could not open file: {err}"
+drag_a_sidebar_file_or_another = "Drag a sidebar file or another tab to an edge to split the editor"
+new_file = "New file ({language})"
+split_pane_closed = "Split pane closed"
+split_view_opened_drag_files_or = "Split view opened (drag files or tabs to split)"
+
+[editor_commands]
+changed_line_endings_to = "Changed line endings to {label}"
+could_not_reopen_as = "Could not reopen {name} as {encoding}: {err}"
+font_size_px = "Font size: {size} px"
+language = "Language: {next_lang}"
+minimap_off = "Minimap: Off"
+minimap_on = "Minimap: On"
+reopen = "Reopen"
+reopen_with = "Reopen {doc} with {encoding}?"
+reopened_as = "Reopened {name} as {actual}."
+show_whitespace_off = "Show whitespace: Off"
+show_whitespace_on = "Show whitespace: On"
+soft_wrap_off_exceptions_still_wrap = "Soft wrap: Off (exceptions still wrap)"
+soft_wrap_on = "Soft wrap: On"
+sticky_scroll_max_lines = "Sticky scroll max lines: {lines}"
+sticky_scroll_off = "Sticky scroll: Off"
+sticky_scroll_on = "Sticky scroll: On"
+surround_selection_off = "Surround selection: Off"
+surround_selection_on = "Surround selection: On"
+the_unsaved_changes_in_this_tab = "The unsaved changes in this tab are discarded."
+this_tab_cannot_be_saved_in = "This tab cannot be saved in another encoding."
+
+[editor_context_menu]
+copy_path_with_line = "Copy Path with Line"
+copy_relative_path_with_line = "Copy Relative Path with Line"
+
+[encoding_menu]
+reopen_with_encoding = "Reopen with Encoding"
+save_with_encoding = "Save with Encoding"
+
+[external_terminal]
+could_not_open_a_terminal = "Could not open a terminal in {cwd}"
+could_not_open_terminal_app = "Could not open Terminal.app ({status})"
+could_not_open_terminal_app_2 = "Could not open Terminal.app ({err})"
+open_in_external_terminal = "Open in External Terminal"
+open_in_integrated_terminal = "Open in Integrated Terminal"
+opened_external_terminal = "Opened external Terminal"
+opened_integrated_terminal = "Opened integrated terminal"
+
+[ffmpeg_install]
+a_package_manager = "a package manager"
+cancelling = "Cancelling…"
+cresoedit_plays_videos_and_sound_with = "CresoEdit plays videos and sound with ffmpeg and ffprobe, which were not found on this computer."
+download_ffmpeg = "Download FFmpeg"
+ffmpeg_is_installed = "FFmpeg is installed."
+ffmpeg_is_not_installed = "FFmpeg is not installed"
+install_ffmpeg = "Install FFmpeg"
+install_it_with = "Install it with {installer}:"
+install_it_with_this_command_in = "Install it with this command in a terminal, then choose Retry:"
+install_it_with_your_systems_package = "Install it with your system's package manager or from the download page, then choose Retry."
+installing = "Installing…"
+installing_ffmpeg_with_this_can_take = "Installing FFmpeg with {installer}. This can take a few minutes…"
+looking_for_a_way_to_install = "Looking for a way to install it…"
+stopping = "Stopping {installer}…"
+the_install_failed = "The install failed:"
+
+[formatting]
+format_on_save_off = "Format on save: Off"
+format_on_save_on = "Format on save: On"
+the_extension_stopped = "The extension stopped"
+timed_out = "timed out"
+
+[general]
+autosave = "Autosave"
+color_theme = "Color Theme"
+cursor_position = "Cursor Position"
+drag_a_folder_into_the_window = "Drag a folder into the window to open it, or drag a sidebar file to an edge to split the editor"
+encoding = "Encoding"
+environment = "Environment"
+file_labels = "File Labels"
+file_path = "File Path"
+find_file_terminal_sidebar_move_line = "{quick_open} Find File · {toggle_terminal} Terminal · {toggle_sidebar} Sidebar · {move_line_up}/↓ Move Line · {zoom_in}/{zoom_out} Zoom · {open_settings} Settings"
+git_branch = "Git Branch"
+git_profile = "Git Profile"
+language = "Language"
+line_ending = "Line Ending"
+open_project_folder = "Open Project Folder ({open_folder})"
+opened_demo_tabs_rust_typescript_php = "Opened demo tabs (Rust · TypeScript · PHP) — press {quick_open} to find a file"
+project_manager = "Project Manager ({toggle_project_manager})"
+save_changes_to_before_closing = "Save changes to “{doc}” before closing?"
+save_close = "Save & Close"
+settings = "Settings"
+soft_wrap = "Soft Wrap"
+status_messages = "Status Messages"
+zoom_level = "Zoom Level"
+
+[install_modal]
+cancelled_the_install = "Cancelled the {tool} install"
+format_on_save_asks_again_about = "Format on save asks again about missing formatters"
+installed = "Installed {tool}"
+
+[language_prompt]
+dont_ask_again = "Don't ask again"
+gets_its_colors_as_soon_as = "“{file}” gets its colors as soon as it is ready."
+has_no_syntax_highlighting_without_it = "“{file}” has no syntax highlighting without it."
+install_the_language_pack = "Install the {name} language pack?"
+installing_the_language_pack = "Installing the {name} language pack…"
+the_language_pack_is_not_working = "The {name} language pack is not working"
+try_again = "Try again"
+
+[lifecycle]
+answer_the_open_dialog_about_unsaved = "Answer the open dialog about unsaved changes first."
+cresoedit_recovered_from_a_crash = "CresoEdit recovered from a crash."
+log_level_set_to_restart_cresoedit = "Log level set to {level}. Restart CresoEdit to apply."
+project_folder_not_found = "Project folder not found: {missing}"
+saving_took_too_long_nothing_was = "Saving took too long. Nothing was closed."
+
+[linux]
+no_terminal_emulator_found_set = "No terminal emulator found. Set $TERMINAL to the command of your terminal."
+
+[markdown_preview]
+go_to_definition = "Go to Definition"
+open_markdown_preview = "Open Markdown Preview"
+preview = "{source} (Preview)"
+select_all = "Select All"
+show_code_actions = "Show Code Actions"
+
+[modals]
+file_dialog_failed = "File dialog failed: {err}"
+files_line_symbol_project_symbol_todo = "Files, :line, @symbol, #project symbol, !todo, or >command…"
+folder_dialog_failed = "Folder dialog failed: {err}"
+open_files_in_cresoedit = "Open files in CresoEdit"
+open_project_folder_in_cresoedit = "Open project folder in CresoEdit"
+
+[open_paths]
+could_not_open = "Could not open {path}: {err}"
+files_changed_on_disk_use_save = "{tabs} {count} files changed on disk: use Save As to keep your edits."
+n_1_file_changed_on_disk_use = "{tabs} 1 file changed on disk: use Save As to keep your edits."
+restored_1_unsaved_tab = "Restored 1 unsaved tab."
+restored_unsaved_tabs = "Restored {count} unsaved tabs."
+
+[path_clipboard]
+copied_path_with_line = "Copied path with line"
+copied_paths = { one = "Copied path", other = "Copied {count} paths" }
+copied_relative_path_with_line = "Copied relative path with line"
+copied_relative_paths = { one = "Copied relative path", other = "Copied {count} relative paths" }
+copy_path = "Copy Path"
+copy_relative_path = "Copy Relative Path"
+reveal_in_finder = "Reveal in Finder"
+show_in_file_explorer = "Show in File Explorer"
+show_in_file_manager = "Show in File Manager"
+
+[plan]
+and_more = "and {rest} more"
+closing_the_window = "closing the window"
+discard_delete = "Discard & Delete"
+has_changes_that_are_not_saved = "“{name}” has changes that are not saved."
+save_changes_before = "Save changes before {action}?"
+save_delete = "Save & Delete"
+save_writes_them_before_the_delete = "Save writes them before the delete, so Undo brings them back. If you discard them, they are lost."
+switching_projects = "switching projects"
+these_files_have_changes_that_are = "These files have changes that are not saved:"
+they_cannot_be_restored_later_if = "They cannot be restored later: if you discard them, they are lost."
+
+[policy]
+allow_or_deny_this_projects_first = "allow or deny this project's {tool} first"
+could_not_run = "{tool} could not run"
+document_is_already_formatted = "Document is already formatted ({tool})"
+formatted_with = "Formatted with {tool}"
+formatting_skipped_because_the = "Formatting skipped because the document changed."
+install_from_extensions_languages = "install {language} from Extensions → Languages"
+install_from_extensions_languages_to = "Install {language} from Extensions → Languages to format this file"
+no_formatter_for = "no formatter for {language}"
+not_found = "{tool} not found"
+pick_a_formatter_in_settings_editor = "pick a {language} formatter in Settings → Editor → Formatters"
+reported_an_error = "{tool} reported an error"
+saved = "Saved: {display_name}"
+saved_already_formatted = "Saved: {display_name} (already formatted, {tool})"
+saved_formatted_with = "Saved: {display_name} (formatted with {tool})"
+saved_without_formatting = "Saved {display_name} without formatting: {reason}"
+several_extensions_format_pick_one_in = "Several extensions format {language}: pick one in Settings → Editor → Formatters"
+timed_out = "{tool} timed out"
+
+[preferences]
+all_files_e_g_json_css = "All files (e.g. json, css)"
+automatic_update_checks_off = "Automatic update checks: Off"
+automatic_update_checks_on = "Automatic update checks: On"
+confirm_file_deletion_off = "Confirm file deletion: Off"
+confirm_file_deletion_on = "Confirm file deletion: On"
+could_not_load_icon_packs = "Could not load icon packs: {err}"
+indent_guides_off = "Indent guides: Off"
+indent_guides_on = "Indent guides: On"
+interface_zoom = "Interface zoom: {scale}%"
+interface_zoom_reset_to_100 = "Interface zoom reset to 100%"
+opened_config_toml_save_to_apply = "Opened config.toml (save to apply changes)"
+preview_tabs = "Preview Tabs"
+preview_tabs_off = "Preview tabs: Off"
+preview_tabs_on = "Preview tabs: On"
+preview_toolbar = "Preview toolbar: {position}"
+project_symbols_in_completions_need = "Project symbols in completions need Symbol search & Go to Definition"
+project_symbols_in_completions_off = "Project symbols in completions: Off"
+project_symbols_in_completions_on = "Project symbols in completions: On"
+search_settings = "Search settings…"
+show_close_button = "Show Close Button"
+show_tab_icons = "Show Tab Icons"
+snippets_in_completion_off = "Snippets in completion: Off"
+snippets_in_completion_on = "Snippets in completion: On"
+symbol_search_go_to_definition_off = "Symbol search & Go to Definition: Off"
+symbol_search_go_to_definition_on = "Symbol search & Go to Definition: On"
+tab_size = "Tab size: {tab_size}"
+toolbar_bottom = "Toolbar Bottom"
+toolbar_top = "Toolbar Top"
+
+[project]
+could_not_list_project_folder = "Could not list project folder: {err}"
+could_not_open_project = "Could not open project: {err}"
+file_watcher_unavailable = "file watcher unavailable ({err})"
+opened = "Opened “{project_name}”"
+opening = "Opening “{project_name}”…"
+outside_changes_are_not_watched = "Outside changes are not watched: {reason}"
+
+[read_only]
+file_is_read_only_overwrite_anyway = "File is read-only – overwrite anyway?"
+
+[remote_badge]
+remote_project_over_ssh_as_terminals = "Remote project over SSH as {identity}. Terminals, tasks, Git, search, and agents run on this host."
+ssh = "SSH: {identity}"
+ssh_disconnected = "SSH: {host} (disconnected)"
+the_ssh_connection_is_down_click = "The SSH connection is down. Click to reconnect."
+
+[replace_report]
+files_could_not_be_changed = { one = "{count} file could not be changed", other = "{count} files could not be changed" }
+no_replacements_made = "No replacements made"
+replaced_matches_across_files = "Replaced {replacements} matches across {files} files"
+see_project_search = "{done}. {failed} (see Project Search)"
+
+[save]
+not_saved_is_read_only = "Not saved: {name} is read-only."
+overwrite = "Overwrite"
+save_dialog_failed = "Save dialog failed: {err}"
+saved_the_earlier_revision_the_tab = "Saved the earlier revision. The tab still has unsaved changes."
+wait_for_the_current_save_to_2 = "Wait for the current save to finish"
+
+[search]
+exclude_example = "e.g. tests, .snap"
+find_in_project = "Find in Project…"
+include_example = "e.g. ./src, .rs"
+replace_in_project = "Replace in Project…"
+
+[selection_occurrences]
+file_is_too_large_to_select = "File is too large to select all occurrences (over {max_selection_occurrence_bytes} MiB)"
+selected_the_first_occurrences_limit = "Selected the first {max_selection_occurrences} occurrences (limit reached)"
+
+[shared]
+save_failed = "Save failed: {err}"
+saved = "Saved: {name}"
+wait_for_the_current_save_to = "Wait for the current save to finish."
+
+[status_bar]
+ai = "✦ AI"
+ai_2 = "✦ AI ({count})"
+ai_3 = "✦ AI ({count}!)"
+ai_background = "✦ AI ({count} background)"
+audio = "Audio"
+auto_off = "Auto: Off"
+auto_on = "Auto: On"
+environment_for_new_terminals_and = "Environment for new terminals and tasks of this project"
+extension = "Extension"
+image = "Image"
+labels = "Labels: {file_display}"
+ln_col = "Ln {line}, Col {column}"
+no_environment = "No environment"
+open_config_toml = "Open config.toml"
+show_in_extensions = "Show in Extensions"
+video = "Video"
+wrap_auto = "Wrap: Auto"
+wrap_off = "Wrap: Off"
+wrap_on = "Wrap: On"
+
+[support_file]
+could_not_open = "Could not open {name}: {err}"
+
+[trust_modal]
+allow = "Allow"
+allow_it_only_if_you_trust = "Allow it only if you trust this project. {deny} CresoEdit remembers your answer for this project."
+allowed_this_projects_config = "Allowed this project's {tool} config"
+allowed_this_projects_own = "Allowed this project's own {tool}"
+comes_with_its_own_it_is = "“{project}” comes with its own {tool}. It is a program from the project's files and runs with your permissions."
+dont_allow = "Don't Allow"
+dont_allow_formats_with_the_installed = "Don't Allow formats with the {tool} installed on this computer and without project settings that run code."
+dont_allow_formats_without_the = "Don't Allow formats without the project's {tool} settings."
+has_a_config_that_runs_code = "“{project}” has a {tool} config that runs code from the project's files (a script or plugins) with your permissions, also with the {tool} installed on this computer."
+load_this_projects_config = "Load this project's {tool} config?"
+run_this_projects = "Run this project's {tool}?"
+this_project_formats_with_the = "This project formats with the installed {tool}"
+this_project_formats_without_its = "This project formats without its {tool} config"
+
+[video_view]
+ffmpeg_cannot_play_this_file = "FFmpeg cannot play this file: {reason}"
+mute_m = "Mute (M)"
+open_in_system_player = "Open in System Player"
+pause_space = "Pause (Space)"
+play_space = "Play (Space)"
+the_video_has_no_frames = "The video has no frames."
+this_file_cannot_be_played = "This file cannot be played: {reason}."
+unmute_m = "Unmute (M)"
+
+[viewers]
+saved_a_copy = "Saved a copy: {name}"

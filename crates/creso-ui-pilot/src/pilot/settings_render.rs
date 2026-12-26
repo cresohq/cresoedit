@@ -87,7 +87,7 @@ impl Render for PilotSettingsEditor {
             root = root.child(hint_row(LucideIcon::CircleAlert, err.clone(), cx));
         }
         let Some(form) = self.form.as_ref() else {
-            return root.child(muted("Loading Pilot settings…", cx));
+            return root.child(muted(tr!("pilot.pilot.loading_pilot_settings"), cx));
         };
         root.child(self.render_tabs(cx)).child(match self.page {
             PilotSettingsPage::Providers => Self::render_providers(form, cx),
@@ -126,9 +126,9 @@ impl PilotSettingsEditor {
                             .text_xs()
                             .text_color(cx.theme().muted_foreground)
                             .child(if dirty {
-                                "Unsaved changes"
+                                tr!("pilot.pilot.unsaved_changes")
                             } else {
-                                "Applies to this project only"
+                                tr!("pilot.pilot.applies_to_this_project_only")
                             }),
                     ),
             )
@@ -136,7 +136,7 @@ impl PilotSettingsEditor {
                 Button::new("pilot-settings-open-pilot")
                     .xsmall()
                     .ghost()
-                    .label("Open Pilot…")
+                    .label(tr!("pilot.pilot.open_pilot"))
                     .on_click(cx.listener(|editor, _, window, cx| {
                         editor.host.dispatch(WindowAction::OpenPilot, window, cx);
                     })),
@@ -149,7 +149,7 @@ impl PilotSettingsEditor {
                     .debug_selector(|| String::from("pilot-settings-cancel"))
                     .small()
                     .ghost()
-                    .label("Cancel")
+                    .label(tr!("common.cancel"))
                     .disabled(!dirty)
                     .on_click(cx.listener(|editor, _, window, cx| editor.cancel(window, cx))),
             )
@@ -158,7 +158,7 @@ impl PilotSettingsEditor {
                     .debug_selector(|| String::from("pilot-settings-save"))
                     .small()
                     .primary()
-                    .label("Save")
+                    .label(tr!("common.save"))
                     .disabled(!dirty)
                     .on_click(cx.listener(|editor, _, _, cx| editor.save(cx))),
             )
@@ -194,27 +194,27 @@ impl PilotSettingsEditor {
             } else {
                 button.outline()
             })
-            .label(mode.label())
+            .label(creso_i18n::library_text(mode.label()))
             .on_click(cx.listener(move |view, _, _, cx| {
                 view.edit_draft(|form| form.draft.finish = mode, cx);
             }))
         };
-        section("Issue processing", cx)
+        section(tr!("pilot.pilot.issue_processing"), cx)
             .child(row(
-                "Pickup label",
-                "Open issues with this label are worked on.",
+                tr!("pilot.pilot.pickup_label"),
+                tr!("pilot.pilot.open_issues_with_this_label_are"),
                 self.pickup_label_control(form, cx),
                 cx,
             ))
             .child(row(
-                "Base branch",
-                "Worktrees start from it; PRs and merges target it.",
+                tr!("pilot.pilot.base_branch"),
+                tr!("pilot.pilot.worktrees_start_from_it_prs_and"),
                 self.base_branch_menu(form, cx),
                 cx,
             ))
             .child(row(
-                "When an issue is done",
-                "The agent opens a PR, or the Pilot merges once checks pass.",
+                tr!("pilot.pilot.when_an_issue_is_done"),
+                tr!("pilot.pilot.the_agent_opens_a_pr_or"),
                 div()
                     .flex()
                     .flex_row()
@@ -228,8 +228,8 @@ impl PilotSettingsEditor {
                 cx,
             ))
             .child(row(
-                "Delete remote branch after merge",
-                "Removes the issue branch from the remote once it is merged into the base branch.",
+                tr!("pilot.pilot.delete_remote_branch_after_merge"),
+                tr!("pilot.pilot.removes_the_issue_branch_from_the"),
                 Switch::new("pilot-delete-remote-branch")
                     .small()
                     .checked(form.draft.merged_remote_branch == MergedRemoteBranch::Delete)
@@ -245,14 +245,14 @@ impl PilotSettingsEditor {
                 cx,
             ))
             .child(row(
-                "Parallel issues",
-                "Each issue gets its own worktree and slot.",
+                tr!("pilot.pilot.parallel_issues"),
+                tr!("pilot.pilot.each_issue_gets_its_own_worktree"),
                 Self::parallel_stepper(form.draft.max_parallel(), cx),
                 cx,
             ))
             .child(row(
-                "Checks one at a time",
-                "Runs on this computer build and test one after another, so parallel issues do not overload it.",
+                tr!("pilot.pilot.checks_one_at_a_time"),
+                tr!("pilot.pilot.runs_on_this_computer_build_and"),
                 Switch::new("pilot-checks-gate")
                     .small()
                     .checked(form.draft.checks_one_at_a_time)
@@ -263,33 +263,38 @@ impl PilotSettingsEditor {
                 cx,
             ))
             .child(row(
-                "Retry interval",
-                "How often to try again when no provider is available.",
+                tr!("pilot.pilot.retry_interval"),
+                tr!("pilot.pilot.how_often_to_try_again_when"),
                 Self::retry_stepper(form.draft.retry_minutes, cx),
                 cx,
             ))
     }
     fn render_environment(form: &SettingsForm, cx: &Context<'_, Self>) -> Div {
-        section("Run environment",cx).child(row(
-"Template",
-                "Reuse environment variables across projects.",
+        section(tr!("pilot.pilot.run_environment"), cx)
+            .child(row(
+                tr!("pilot.pilot.template"),
+                tr!("pilot.pilot.reuse_environment_variables_across"),
                 Self::render_template_control(form, cx),
                 cx,
             ))
-            .child(div().text_sm().child("Environment variables"))
-.child(div().w_full().child(Textarea::new(&form.env)))
-.child(muted("Enter one KEY=value per line. Use {project} for the project folder and {slot} for the run number (1–4).",cx))
+            .child(
+                div()
+                    .text_sm()
+                    .child(tr!("pilot.pilot.environment_variables")),
+            )
+            .child(div().w_full().child(Textarea::new(&form.env)))
+            .child(muted(tr_template!("pilot.pilot.environment_hint"), cx))
     }
 
     fn render_workflow_settings(pilot: &PilotProject, cx: &Context<'_, Self>) -> Div {
         let custom = pilot.workflow.is_some();
-        section("Workflow prompt", cx)
+        section(tr!("pilot.pilot.workflow_prompt"), cx)
             .child(row(
-                "Prompt",
+                tr!("pilot.pilot.prompt"),
                 if custom {
-                    "Custom: workflow.md in the project's Pilot folder."
+                    tr!("pilot.pilot.custom_workflow_md_in_the_projects")
                 } else {
-                    "Built-in default. Edit it to adapt it to this project."
+                    tr!("pilot.pilot.built_in_default_edit_it_to")
                 },
                 div()
                     .flex()
@@ -301,7 +306,7 @@ impl PilotSettingsEditor {
                             .xsmall()
                             .ghost()
                             .icon(Icon::new(LucideIcon::FileText).xsmall())
-                            .label("Edit in editor")
+                            .label(tr!("pilot.pilot.edit_in_editor"))
                             .on_click(cx.listener(|view, _, window, cx| {
                                 view.edit_workflow(window, cx);
                             })),
@@ -310,16 +315,16 @@ impl PilotSettingsEditor {
                         Button::new("pilot-workflow-reset")
                             .xsmall()
                             .ghost()
-                            .label("Reset to default")
+                            .label(tr!("pilot.pilot.reset_to_default"))
                             .disabled(!custom)
                             .on_click(cx.listener(|view, _, _, cx| view.reset_workflow(cx))),
                     ),
                 cx,
             ))
             .child(muted(
-                format!(
-                    "Changes apply from the next issue. Placeholders: {}",
-                    PLACEHOLDERS.join(" ")
+                tr!(
+                    "pilot.pilot.changes_apply_from_the_next_issue",
+                    placeholders = PLACEHOLDERS.join(" ")
                 ),
                 cx,
             ))
@@ -327,13 +332,13 @@ impl PilotSettingsEditor {
 
     fn render_safety_settings(form: &SettingsForm, cx: &Context<'_, Self>) -> Div {
         let draft = &form.draft;
-        section("Notifications and safety", cx)
+        section(tr!("pilot.pilot.notifications_and_safety"), cx)
             .child(row(
-                "Desktop notifications",
+                tr!("pilot.pilot.desktop_notifications"),
                 if DESKTOP_NOTIFICATIONS {
-                    "When an issue ends, the queue is empty, or no provider is available."
+                    tr!("pilot.pilot.when_an_issue_ends_the_queue")
                 } else {
-                    "Not available on Windows yet."
+                    tr!("pilot.pilot.not_available_on_windows_yet")
                 },
                 Switch::new("pilot-notifications")
                     .small()
@@ -346,16 +351,16 @@ impl PilotSettingsEditor {
                 cx,
             ))
             .child(row(
-                "Full-auto confirmation",
+                tr!("pilot.pilot.full_auto_confirmation"),
                 if draft.full_auto_confirmed {
-                    "Confirmed for this project."
+                    tr!("pilot.pilot.confirmed_for_this_project")
                 } else {
-                    "Asked before the first Play."
+                    tr!("pilot.pilot.asked_before_the_first_play")
                 },
                 Button::new("pilot-revoke")
                     .xsmall()
                     .ghost()
-                    .label("Revoke")
+                    .label(tr!("pilot.pilot.revoke"))
                     .disabled(!draft.full_auto_confirmed)
                     .on_click(cx.listener(|view, _, _, cx| {
                         view.edit_draft(|f| f.draft.full_auto_confirmed = false, cx);
@@ -443,7 +448,7 @@ impl PilotSettingsEditor {
                     .text_center()
                     .whitespace_nowrap()
                     .text_sm()
-                    .child(format!("{retry} min")),
+                    .child(tr!("pilot.pilot.min", retry)),
             )
             .child(
                 Button::new("pilot-retry-more")
@@ -466,7 +471,7 @@ impl PilotSettingsEditor {
         let view = cx.weak_entity();
         let label = current
             .clone()
-            .unwrap_or_else(|| String::from("Repository default branch"));
+            .unwrap_or_else(|| String::from(tr!("pilot.pilot.repository_default_branch")));
         Button::new("pilot-base-branch")
             .xsmall()
             .outline()
@@ -477,9 +482,9 @@ impl PilotSettingsEditor {
                 let choices = std::iter::once(None)
                     .chain(branches.iter().flatten().map(|name| Some(name.clone())));
                 for choice in choices {
-                    let text = choice
-                        .clone()
-                        .unwrap_or_else(|| String::from("Repository default branch"));
+                    let text = choice.clone().unwrap_or_else(|| {
+                        String::from(tr!("pilot.pilot.repository_default_branch"))
+                    });
                     let checked = choice == current;
                     let view = view.clone();
                     menu = menu.item(PopupMenuItem::new(text).checked(checked).on_click(
@@ -492,7 +497,9 @@ impl PilotSettingsEditor {
                     ));
                 }
                 if branches.is_none() {
-                    menu = menu.item(PopupMenuItem::new("Loading branches…").disabled(true));
+                    menu = menu.item(
+                        PopupMenuItem::new(tr!("pilot.pilot.loading_branches")).disabled(true),
+                    );
                 }
                 menu
             })

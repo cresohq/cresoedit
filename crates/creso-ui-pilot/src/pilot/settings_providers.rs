@@ -62,13 +62,13 @@ impl PilotSettingsEditor {
                         .flex_grow(1.)
                         .text_sm()
                         .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                        .child(format!("Providers ({count})")),
+                        .child(tr!("pilot.settings_providers.providers", count)),
                 )
                 .child(Self::add_provider_button(cx)),
         );
         if count == 0 {
             return section.child(muted(
-                "No provider yet. Play stays disabled until you add one.",
+                tr!("pilot.settings_providers.no_provider_yet_play_stays_disabled"),
                 cx,
             ));
         }
@@ -103,7 +103,7 @@ impl PilotSettingsEditor {
                                         div()
                                             .text_xs()
                                             .text_color(theme.muted_foreground)
-                                            .child("Priority"),
+                                            .child(tr!("pilot.settings_providers.priority")),
                                     )
                                     .child(Self::priority_stepper(index, entry.priority, cx)),
                             )
@@ -120,7 +120,7 @@ impl PilotSettingsEditor {
                     ),
             );
         }
-        let help = "Priority 0 runs first. Equal priorities share issues in parallel. Use the arrows to break ties. Higher numbers take over when earlier providers are unavailable or reach their limit. If a run fails, the next provider continues the issue.";
+        let help = tr!("pilot.settings_providers.priority_0_runs_first_equal_priorities");
         section.child(
             div()
                 .text_xs()
@@ -138,7 +138,9 @@ impl PilotSettingsEditor {
                     .xsmall()
                     .ghost()
                     .label("↑")
-                    .tooltip("Try earlier (within the same priority)")
+                    .tooltip(tr!(
+                        "pilot.settings_providers.try_earlier_within_the_same_priority"
+                    ))
                     .disabled(!form.draft.can_move_provider(index, true))
                     .on_click(cx.listener(move |view, _, _, cx| {
                         view.move_provider(index, true, cx);
@@ -149,7 +151,9 @@ impl PilotSettingsEditor {
                     .xsmall()
                     .ghost()
                     .label("↓")
-                    .tooltip("Try later (within the same priority)")
+                    .tooltip(tr!(
+                        "pilot.settings_providers.try_later_within_the_same_priority"
+                    ))
                     .disabled(!form.draft.can_move_provider(index, false))
                     .on_click(cx.listener(move |view, _, _, cx| {
                         view.move_provider(index, false, cx);
@@ -160,7 +164,7 @@ impl PilotSettingsEditor {
                     .xsmall()
                     .ghost()
                     .icon(Icon::new(LucideIcon::Trash).xsmall())
-                    .tooltip("Remove")
+                    .tooltip(tr!("common.remove"))
                     .on_click(cx.listener(move |view, _, _, cx| {
                         view.remove_provider(index, cx);
                     })),
@@ -196,7 +200,7 @@ impl PilotSettingsEditor {
                     .xsmall()
                     .ghost()
                     .label("−")
-                    .tooltip("Higher priority (runs earlier)")
+                    .tooltip(tr!("pilot.settings_providers.higher_priority_runs_earlier"))
                     .disabled(priority == 0)
                     .on_click(step(false)),
             )
@@ -213,7 +217,9 @@ impl PilotSettingsEditor {
                     .xsmall()
                     .ghost()
                     .label("+")
-                    .tooltip("Lower priority (used when the ones above hit a limit)")
+                    .tooltip(tr!(
+                        "pilot.settings_providers.lower_priority_used_when_the_ones"
+                    ))
                     .disabled(priority >= MAX_PRIORITY)
                     .on_click(step(true)),
             )
@@ -226,7 +232,7 @@ impl PilotSettingsEditor {
             .xsmall()
             .outline()
             .icon(Icon::new(LucideIcon::Bot).xsmall())
-            .label("Add provider ▾")
+            .label(tr!("pilot.settings_providers.add_provider"))
             .dropdown_menu(move |mut menu, _, cx| {
                 for provider in ALL_PROVIDERS {
                     let reason = block_reason(provider, cx);
@@ -276,7 +282,7 @@ impl PilotSettingsEditor {
             .as_ref()
             .and_then(|id| profiles.iter().find(|(pid, _)| pid == id))
             .map_or_else(
-                || String::from("Active account"),
+                || String::from(tr!("pilot.settings_providers.active_account")),
                 |(_, label)| label.clone(),
             );
         let view = cx.weak_entity();
@@ -286,9 +292,16 @@ impl PilotSettingsEditor {
             .w_full()
             .min_w(px(0.0))
             .label(format!("{label} ▾"))
-            .tooltip(format!("Account used for this provider's runs: {label}"))
+            .tooltip(tr!(
+                "pilot.settings_providers.account_used_for_this_providers_runs",
+                label
+            ))
             .dropdown_menu(move |mut menu, _, _| {
-                let choices = std::iter::once((None, String::from("Active account"))).chain(
+                let choices = std::iter::once((
+                    None,
+                    String::from(tr!("pilot.settings_providers.active_account")),
+                ))
+                .chain(
                     profiles
                         .iter()
                         .map(|(id, label)| (Some(id.clone()), label.clone())),
@@ -323,7 +336,7 @@ impl PilotSettingsEditor {
         let view = cx.weak_entity();
         let label = current
             .clone()
-            .unwrap_or_else(|| String::from("Default model"));
+            .unwrap_or_else(|| String::from(tr!("pilot.settings_providers.default_model")));
         let fill = Rc::new(
             move |mut menu: PopupMenu, cx: &mut Context<'_, PopupMenu>| {
                 let known = ModelCatalog::menu(provider, cx);
@@ -341,7 +354,10 @@ impl PilotSettingsEditor {
                 let only_default = choices.len() == 1;
                 for choice in choices {
                     let id = choice.as_ref().map(|c| c.id.clone());
-                    let text = choice.map_or_else(|| String::from("Default model"), |c| c.label);
+                    let text = choice.map_or_else(
+                        || String::from(tr!("pilot.settings_providers.default_model")),
+                        |c| c.label,
+                    );
                     let checked = id == current;
                     let view = view.clone();
                     menu = menu.item(PopupMenuItem::new(text).checked(checked).on_click(
@@ -362,11 +378,14 @@ impl PilotSettingsEditor {
                 }
                 if only_default {
                     let note = if known.loading {
-                        String::from("Loading models…")
+                        String::from(tr!("pilot.settings_providers.loading_models"))
                     } else if let Some(err) = known.error {
-                        format!("Could not load models: {err}")
+                        tr!("pilot.settings_providers.could_not_load_models", err)
                     } else {
-                        format!("{} reported no models", provider.display_name())
+                        tr!(
+                            "pilot.settings_providers.reported_no_models",
+                            provider = provider.display_name()
+                        )
                     };
                     menu = menu.item(PopupMenuItem::new(note).disabled(true));
                 }
@@ -378,7 +397,7 @@ impl PilotSettingsEditor {
             .outline()
             .w_full()
             .min_w(px(0.0))
-            .tooltip(format!("Model: {label}"))
+            .tooltip(tr!("pilot.settings_providers.model", label))
             .label(format!("{label} ▾"))
             .dropdown_menu(move |menu, window, cx| {
                 live_catalog_menu(menu, Some(provider), window, cx, &fill)
@@ -397,7 +416,7 @@ impl PilotSettingsEditor {
             Some(entry.provider),
             entry.model.clone(),
             entry.thinking.clone(),
-            "Thinking level for this provider's runs",
+            tr!("pilot.settings_providers.thinking_level_for_this_providers_runs"),
             true,
             Rc::new(move |thinking, cx| {
                 let _ = view.update(cx, |view, cx| {

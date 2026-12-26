@@ -31,7 +31,7 @@ pub(super) fn large_paste_attachment(text: &str) -> Option<ContextAttachment> {
     }
     let name = pasted_text_attachment_name(&normalized);
     Some(ContextAttachment {
-        label: format!("{name} ({line_count} lines)"),
+        label: tr!("agents.shared.lines", name, line_count),
         path: PathBuf::from(format!("clipboard/{name}.txt")),
         line_range: Some((1, line_count)),
         snippet: Some(normalized),

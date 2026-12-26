@@ -51,7 +51,9 @@ pub(crate) struct GitIdentityStepState {
 impl GitIdentityStepState {
     pub(crate) fn new(window: &mut Window, cx: &mut Context<'_, CresoWorkspace>) -> Self {
         let label_input = cx.new(|cx| {
-            InputState::new(window, cx).placeholder("Profile label (e.g. Work, optional)")
+            InputState::new(window, cx).placeholder(tr!(
+                "onboarding.git_identity.profile_label_e_g_work_optional"
+            ))
         });
         let name_input = cx.new(|cx| InputState::new(window, cx).placeholder("user.name"));
         let email_input = cx.new(|cx| InputState::new(window, cx).placeholder("user.email"));
@@ -184,13 +186,15 @@ pub(super) fn render_step(
                         .text_lg()
                         .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                         .text_color(theme.foreground)
-                        .child("Git identity for commits"),
+                        .child(tr!("onboarding.git_identity.git_identity_for_commits")),
                 )
                 .child(
                     div()
                         .text_sm()
                         .text_color(theme.muted_foreground)
-                        .child("Confirm the name and email Git uses for commits, or save a CresoEdit Git profile. You can skip this step anytime."),
+                        .child(tr!(
+                            "onboarding.git_identity.confirm_the_name_and_email_git"
+                        )),
                 ),
         )
         .child(render_detected_card(&status, cx));
@@ -215,7 +219,7 @@ pub(super) fn render_step(
                     .text_xs()
                     .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                     .text_color(theme.foreground)
-                    .child("Create a CresoEdit Git profile"),
+                    .child(tr!("onboarding.git_identity.create_a_cresoedit_git_profile")),
             )
             .child(Input::new(&step_state.label_input))
             .child(Input::new(&step_state.name_input))
@@ -231,7 +235,7 @@ pub(super) fn render_step(
                         Button::new("onboarding-git-save-profile")
                             .small()
                             .primary()
-                            .label("Save profile")
+                            .label(tr!("onboarding.git_identity.save_profile"))
                             .disabled(!can_save_form)
                             .on_click(cx.listener(|this, _, window, cx| {
                                 save_profile_from_form(this, window, cx);
@@ -270,7 +274,7 @@ fn render_detected_card(status: &GitIdentityStatus, cx: &Context<'_, CresoWorksp
             div()
                 .text_xs()
                 .text_color(theme.muted_foreground)
-                .child("Checking Git configuration…"),
+                .child(tr!("onboarding.git_identity.checking_git_configuration")),
         ),
         GitIdentityStatus::SavedProfile {
             identity,
@@ -284,7 +288,7 @@ fn render_detected_card(status: &GitIdentityStatus, cx: &Context<'_, CresoWorksp
                 .bg(theme.secondary)
                 .text_color(theme.success)
                 .flex_shrink_0()
-                .child(format!("Profile: {profile_label}")),
+                .child(tr!("onboarding.git_identity.profile", profile_label)),
         ),
         GitIdentityStatus::DetectedUnsaved(identity) => {
             let detected = identity.clone();
@@ -295,7 +299,7 @@ fn render_detected_card(status: &GitIdentityStatus, cx: &Context<'_, CresoWorksp
                     .child(
                         Button::new("onboarding-git-confirm-detected")
                             .xsmall()
-                            .label("Save as profile")
+                            .label(tr!("onboarding.git_identity.save_as_profile"))
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 save_detected_identity(this, &detected, window, cx);
                             })),
@@ -312,13 +316,17 @@ fn render_detected_card(status: &GitIdentityStatus, cx: &Context<'_, CresoWorksp
                         .text_xs()
                         .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                         .text_color(theme.foreground)
-                        .child("No Git identity configured yet"),
+                        .child(tr!(
+                            "onboarding.git_identity.no_git_identity_configured_yet"
+                        )),
                 )
                 .child(
                     div()
                         .text_xs()
                         .text_color(theme.muted_foreground)
-                        .child("Create a CresoEdit Git profile below or configure Git later."),
+                        .child(tr!(
+                            "onboarding.git_identity.create_a_cresoedit_git_profile_below"
+                        )),
                 ),
         ),
     }
@@ -335,7 +343,7 @@ fn render_identity_summary(identity: &GitIdentity, cx: &Context<'_, CresoWorkspa
             div()
                 .text_xs()
                 .text_color(theme.muted_foreground)
-                .child("Git commit identity"),
+                .child(tr!("onboarding.git_identity.git_commit_identity")),
         )
         .child(
             div()
@@ -392,7 +400,7 @@ fn render_saved_profiles(ws: &CresoWorkspace, cx: &Context<'_, CresoWorkspace>) 
             div()
                 .text_xs()
                 .text_color(theme.muted_foreground)
-                .child("Saved CresoEdit Git profiles"),
+                .child(tr!("onboarding.git_identity.saved_cresoedit_git_profiles")),
         )
         .child(rows)
 }
@@ -430,7 +438,7 @@ fn save_detected_identity(
                 .email_input
                 .update(cx, |input, cx| input.set_value("", window, cx));
         }
-        state.git_identity.feedback = Some(format!("Saved profile “{label}”"));
+        state.git_identity.feedback = Some(tr!("onboarding.git_identity.saved_profile_2", label));
     }
     cx.notify();
 }
@@ -483,7 +491,8 @@ fn save_profile_from_form(
             .git_identity
             .email_input
             .update(cx, |input, cx| input.set_value("", window, cx));
-        state.git_identity.feedback = Some(format!("Saved profile “{resolved_label}”"));
+        state.git_identity.feedback =
+            Some(tr!("onboarding.git_identity.saved_profile", resolved_label));
     }
     cx.notify();
 }

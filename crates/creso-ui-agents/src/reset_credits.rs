@@ -163,7 +163,7 @@ impl ResetCreditStore {
         let Some((binary, profile)) = codex_launch(profile_id, cx) else {
             Self::finish(
                 profile_id,
-                &Err(String::from("Codex CLI not installed")),
+                &Err(String::from(text::CODEX_NOT_INSTALLED.text())),
                 cx,
             );
             return;

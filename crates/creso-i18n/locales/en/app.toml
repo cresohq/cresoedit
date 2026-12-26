@@ -1,0 +1,364 @@
+[app_state]
+open_project_folder_in_new_cresoedit = "Open project folder in new CresoEdit window"
+
+[bug_report]
+add_diagnostics = "Add Diagnostics"
+bug_report = "Bug report"
+copy_report = "Copy Report"
+diagnostics_added = "Diagnostics Added"
+edit_your_report_below_and_review = "Edit your report below and review what you want to share before posting publicly."
+no_diagnostics_found = "No Diagnostics Found"
+open_github_issue = "Open GitHub Issue"
+reading_logs = "Reading Logs…"
+report_a_bug = "Report a Bug"
+report_a_crash = "Report a Crash"
+report_a_crash_2 = "Report a Crash…"
+report_copied_paste_it_into_the = "Report copied. Paste it into the body of your GitHub issue."
+
+[choices]
+none_keep_the_current_setup = "None (keep the current setup)"
+save_or_manage_profiles = "{prefix} Save or Manage Profiles…"
+use = "{prefix} {is_none}Use {none_label}"
+use_2 = "{prefix} {is_active}Use {profile}"
+workspace_profile = "Workspace Profile:"
+
+[color_preview]
+hex = "Hex"
+no_color_extension_follows_this_file = "No color extension follows this file any longer"
+no_color_under_cursor = "No color under cursor"
+the_color_could_not_be_changed = "The color could not be changed because the document was edited"
+the_extension_could_not_format_this = "The extension could not format this color"
+the_extension_stopped = "The extension stopped"
+
+[command_palette]
+agents_open_global_instructions_agents = "Agents: Open Global Instructions (AGENTS.md)"
+creso_pilot_open = "Creso Pilot: Open"
+editor_edit_with_agent = "Editor: Edit with Agent"
+editor_find_references = "Editor: Find References"
+editor_focus_other_split_pane = "Editor: Focus Other Split Pane"
+editor_fold = "Editor: Fold"
+editor_fold_all = "Editor: Fold All"
+editor_rename_symbol = "Editor: Rename Symbol"
+editor_select_all_occurrences = "Editor: Select All Occurrences"
+editor_toggle_autosave = "Editor: Toggle Autosave"
+editor_toggle_minimap = "Editor: Toggle Minimap"
+editor_toggle_show_whitespace = "Editor: Toggle Show Whitespace"
+editor_toggle_split = "Editor: Toggle Split"
+editor_unfold = "Editor: Unfold"
+editor_unfold_all = "Editor: Unfold All"
+files_collapse_all_folders = "Files: Collapse All Folders"
+files_show_explorer = "Files: Show Explorer"
+files_show_local_history = "Files: Show Local History"
+git_accept_both = "Git: Accept Both"
+git_accept_current = "Git: Accept Current"
+git_accept_incoming = "Git: Accept Incoming"
+git_next_conflict = "Git: Next Conflict"
+git_previous_conflict = "Git: Previous Conflict"
+git_resolve_all_conflicts_with_agent = "Git: Resolve All Conflicts with Agent"
+git_resolve_conflict_with_agent = "Git: Resolve Conflict with Agent"
+git_show_sidebar = "Git: Show Sidebar"
+git_switch_branch = "Git: Switch Branch"
+git_toggle_inline_blame = "Git: Toggle Inline Blame"
+help_report_a_bug = "Help: Report a Bug"
+help_run_setup_again = "Help: Run Setup Again"
+navigation_go_back = "Navigation: Go Back"
+navigation_go_forward = "Navigation: Go Forward"
+outline_show_sidebar = "Outline: Show Sidebar"
+problems_show = "Problems: Show"
+projects_open_folder = "Projects: Open Folder"
+projects_show_sidebar = "Projects: Show Sidebar"
+remote_connect_to_ssh_host = "Remote: Connect to SSH Host…"
+remote_disconnect = "Remote: Disconnect"
+remote_install_watch_helper = "Remote: Install Watch Helper"
+remote_reconnect = "Remote: Reconnect"
+routines_open = "Routines: Open"
+search_find_in_file = "Search: Find in File"
+search_find_in_project = "Search: Find in Project"
+settings_open = "Settings: Open"
+shell_command_install_cresoedit = "Shell Command: Install \"cresoedit\" Command"
+shell_command_uninstall_cresoedit = "Shell Command: Uninstall \"cresoedit\" Command"
+skills_open_settings = "Skills: Open Settings"
+snippets_configure_snippets = "Snippets: Configure Snippets"
+tabs_reopen_closed_tab = "Tabs: Reopen Closed Tab"
+tasks_run_task = "Tasks: Run Task"
+terminal_find = "Terminal: Find"
+terminal_toggle = "Terminal: Toggle"
+theme_choose_color = "Theme: Choose Color"
+toggle_extension_editor_text = "Toggle Extension Editor / Text"
+view_switch_sidebar_side = "View: Switch Sidebar Side"
+
+[completion]
+snippet = "Snippet · {summary}"
+
+[configure]
+could_not_open_the_snippet_file = "Could not open the snippet file: {err}"
+
+[desktop_shortcuts]
+capture_desktop_shortcuts = "Capture desktop shortcuts"
+not_available_your_desktop_does_not = "Not available: your desktop does not let apps capture its shortcuts."
+onboarding_hint = "The Super key acts as Cmd. If Cmd acts like Alt on a Mac keyboard, switch the keyboard to its macOS mode or turn on “Swap Alt and Super” in your keyboard settings. Shortcuts your desktop puts on Super win unless you turn on “Capture desktop shortcuts” in Settings → Keyboard Shortcuts."
+settings_hint = "The Super key acts as Cmd. If Cmd acts like Alt on a Mac keyboard, switch the keyboard to its macOS mode or turn on “Swap Alt and Super” in your keyboard settings. Shortcuts your desktop puts on Super win unless “Capture desktop shortcuts” below is on."
+wayland_only_this_x11_session_cannot = "Wayland only: this X11 session cannot pass desktop shortcuts to an app."
+while_cresoedit_is_focused_it_gets = "While CresoEdit is focused, it gets every key combination, including desktop shortcuts such as Super+Tab. Click another window to give them back (GNOME also does so on Super+Esc)."
+
+[editor]
+profile_name = "Profile name"
+
+[editor_urls]
+click = "⌘Click"
+ctrl_click = "Ctrl+Click"
+open = "{shortcut} Open"
+
+[editor_view]
+active = "Active"
+click_again_to_remove = "Click again to remove"
+more = "More ▾"
+no_profile_for_it_keeps_its = "No profile for {scope}: it keeps its current setup."
+no_profiles_yet_arrange_the_panels = "No profiles yet. Arrange the panels, theme, font and shortcuts the way you want them, then save them as a profile."
+profile_of = "Profile of {scope}: {name}"
+reapply = "Reapply"
+remove = "Remove…"
+save_current_setup_as_profile = "Save Current Setup as Profile"
+save_profile = "Save Profile"
+save_the_current_setup_as_a = "Save the current setup as a profile"
+this_project = "this project"
+this_window = "this window"
+update_from_current = "Update from Current"
+use = "Use"
+use_no_profile = "Use No Profile"
+
+[file_find]
+find = "Find"
+replace = "Replace"
+
+[formatter_install]
+cancelling = "Cancelling…"
+dont_show_again = "Don't show again"
+files_are_formatted_with_but_it = "{language} files are formatted with {tool}, but it was not found on this computer."
+how_to_install = "How to install {package}"
+install_and_format_again = "Install {tool} and format again."
+install_with = "Install {package} with {installer}:"
+installed = "Installed {package}."
+installing = "Installing…"
+installing_with_this_can_take_a = "Installing {package} with {installer}. This can take a minute…"
+is_not_installed = "{tool} is not installed"
+looking_for = "Looking for {installer}…"
+stopping = "Stopping {installer}…"
+the_install_failed = "The install failed:"
+was_not_found_install_with_this = "{installer} was not found. Install {package} with this command, then format again:"
+
+[image_preview]
+code = "Code"
+edit_in = "Edit in {choice}"
+image = "Image"
+image_path_unavailable = "Image path unavailable."
+preview = "Preview"
+reset_zoom_to_fit = "Reset zoom to fit"
+
+[inline_edit]
+accept = "Accept ({accept_key})"
+cancel = "Cancel  {escape}"
+close = "Close ({escape})"
+describe_the_change = "Describe the change…"
+describe_the_code_to_write_here = "Describe the code to write here…"
+edit_with_agent_this_file_is = "Edit with Agent: this file is read-only."
+editing_with = "Editing with {agent}…"
+enter_to_send_esc_to_close = "{agent} · Enter to send · Esc to close"
+enter_to_send_esc_to_close_2 = "Enter to send · Esc to close"
+proposes_lines_to_accept_to_reject = "{agent} proposes +{added} −{removed} lines · {accept_key} to accept · {shortcut_text} to reject · Enter to try again"
+reject = "Reject ({escape})"
+stopped = "Stopped."
+the_lines_were_edited_in_the = "The lines were edited in the meantime, so the proposal was discarded."
+
+[menu]
+actual_size_100 = "Actual Size (100%)"
+add_cursor_above = "Add Cursor Above"
+add_cursor_below = "Add Cursor Below"
+attach_selection_to_ai_agent = "Attach Selection to AI Agent"
+check_for_updates = "Check for Updates…"
+close_tab = "Close Tab"
+close_window = "Close Window"
+color_theme = "Color Theme…"
+connect_to_ssh_host = "Connect to SSH Host…"
+duplicate_line_down = "Duplicate Line Down"
+duplicate_line_up = "Duplicate Line Up"
+edit_with_agent = "Edit with Agent…"
+find_file_in_repository = "Find File in Repository…"
+find_in_file = "Find in File…"
+find_in_project = "Find in Project…"
+format_document = "Format Document"
+git_branches = "Git Branches…"
+go_back = "Go Back"
+go_forward = "Go Forward"
+help = "Help"
+install_cresoedit_command = "Install \"cresoedit\" Command…"
+move_line_down = "Move Line Down"
+move_line_up = "Move Line Up"
+new_file = "New File"
+new_window = "New Window"
+open_file = "Open File…"
+open_project_folder = "Open Project Folder…"
+open_project_folder_in_new_window = "Open Project Folder in New Window…"
+project_manager = "Project Manager…"
+quit = "Quit {app_name}"
+reopen_closed_tab = "Reopen Closed Tab"
+report_a_bug = "Report a Bug…"
+run_setup_again = "Run Setup Again"
+save_as = "Save As…"
+select_all = "Select All"
+select_all_occurrences = "Select All Occurrences"
+select_next_occurrence = "Select Next Occurrence"
+services = "Services"
+settings = "Settings…"
+switch_light_dark_theme = "Switch Light/Dark Theme"
+switch_sidebar_side = "Switch Sidebar Side"
+toggle_ai_agent_dock = "Toggle AI Agent Dock"
+toggle_autosave = "Toggle Autosave"
+toggle_full_screen = "Toggle Full Screen"
+toggle_fullscreen_ai_workspace = "Toggle Fullscreen AI Workspace"
+toggle_git_panel = "Toggle Git Panel"
+toggle_line_comment = "Toggle Line Comment"
+toggle_minimap = "Toggle Minimap"
+toggle_outline = "Toggle Outline"
+toggle_show_whitespace = "Toggle Show Whitespace"
+toggle_sidebar = "Toggle Sidebar"
+toggle_soft_wrap = "Toggle Soft Wrap"
+toggle_split_view = "Toggle Split View"
+toggle_terminal = "Toggle Terminal"
+uninstall_cresoedit_command = "Uninstall \"cresoedit\" Command…"
+view = "View"
+window = "Window"
+zoom = "Zoom"
+zoom_in = "Zoom In"
+zoom_out = "Zoom Out"
+
+[pane]
+open_here = "Open here"
+split_above = "Split above"
+split_below = "Split below"
+split_left = "Split left"
+split_right = "Split right"
+
+[pane_body]
+is_already_active_in_another_pane = "“{title}” is already active in another pane."
+
+[plan]
+cannot_open_and_more_they_do = "Cannot open {first} and {count} more: they do not exist or cannot be read"
+cannot_open_it_does_not_exist = "Cannot open {first}: it does not exist or cannot be read"
+
+[preview_toolbar]
+zoom_in = "Zoom in"
+zoom_out = "Zoom out"
+
+[projects_panel]
+always_available_via_remote_companion = "Always available via Remote Companion (click to remove)"
+click_new_window_pin_remove = "{click}Click / ↗ New window · ★ Pin · × Remove"
+keep_available_via_remote_companion = "Keep available via Remote Companion"
+missing = "(Missing) {root_path}"
+no_matching_projects = "No matching projects."
+no_saved_projects_yet_add_a = "No saved projects yet. Add a folder or drag one into the window."
+open_project_folder = "Open Project Folder ({open_folder})"
+projects = "PROJECTS ({toggle_project_manager})"
+
+[quick_open_query]
+go_to_line = "Go to line {clamped_line}"
+line_col_of = "Line {clamped_line}, col {column} of {max_lines}"
+line_of = "Line {clamped_line} of {max_lines}"
+
+[registry]
+workspace_profiles_are_still_loading = "Workspace profiles are still loading."
+
+[request]
+inline_edit = "Inline edit"
+no_agent_available_install_one_in = "No agent available: install one in Settings → Providers, or pick an Inline edit agent in Settings → Agents."
+the_agent_exited_before_finishing = "The agent exited before finishing."
+the_agent_proposed_no_change = "The agent proposed no change."
+the_agent_returned_no_answer = "The agent returned no answer."
+the_selection_is_too_large_for = "The selection is too large for Edit with Agent (64 KB at most)."
+
+[results]
+no_markers_in_this_project = "No {names} markers in this project."
+no_markers_match_this_filter = "No markers match this filter."
+only_the_first_markers_of_the = "Only the first {max_markers} markers of the project are listed."
+or = "{head}, or {last}"
+or_2 = "{first} or {second}"
+searching_the_project_for = "Searching the project for {names}…"
+showing_of_markers_type_to_narrow = "Showing {shown} of {total} markers. Type to narrow the list."
+still_searching = "Still searching…"
+
+[search_panel]
+enter_a_search_term = "Enter a search term"
+files_to_exclude = "Files to exclude"
+files_to_include = "Files to include"
+gitignore_is_off_click_to_hide = ".gitignore is off. Click to hide ignored files."
+gitignore_is_on_click_to_show = ".gitignore is on. Click to show ignored files."
+line = "Line {line_number}"
+matches = { one = "{count} match", other = "{count} matches" }
+matches_limit_reached = "{count}+ matches (limit reached)"
+no_matches = "No matches"
+open_a_project_with_or_drag = "Open a project with {open_folder} or drag in a folder to search its files."
+project_search = "PROJECT SEARCH ({focus_project_search})"
+replace_all_matches_for_this_search = "Replace all matches for this search? ({matches}+ shown across {files}+ files)"
+replace_matches_across_files = "Replace {matches} matches across {files} files?"
+searching = "Searching…"
+searching_matches_so_far = { one = "Searching… ({count} match so far)", other = "Searching… ({count} matches so far)" }
+
+[search_toggle]
+match_case = "Match case"
+match_whole_word = "Match whole word"
+use_regular_expression = "Use regular expression"
+
+[selectable_markdown]
+copied_code_to_clipboard = "Copied code to clipboard."
+
+[settings]
+todo_fixme_hack = "TODO, FIXME, HACK"
+
+[shared]
+file = "File"
+minimize = "Minimize"
+replace_all = "Replace All"
+show_or_hide_replace = "Show or hide Replace"
+workspace_profiles_could_not_be_read = "Workspace profiles could not be read: {err}"
+
+[shell_command]
+could_not_install_the_cresoedit = "Could not install the \"cresoedit\" command: {err}"
+could_not_remove_the_cresoedit_command = "Could not remove the \"cresoedit\" command: {err}"
+installed_the_cresoedit_command_in_run = "Installed the \"cresoedit\" command in {command_path}. Run \"cresoedit .\" in a terminal to open its folder."
+removed = "Removed {command_path}."
+the_cresoedit_command_is_not_installed = "The \"cresoedit\" command is not installed."
+the_cresoedit_command_was_not_changed = "The \"cresoedit\" command was not changed."
+the_macos_shell_command_installer_is = "The macOS shell command installer is unavailable on Windows."
+
+[symbol_navigation]
+definitions_enter_esc = "{count} definitions · ↑↓ Enter · Esc"
+go_to_definition = "Go to Definition — {symbol}"
+more = " (+{len} more)"
+
+[theme]
+extension = "Extension"
+user = "User"
+
+[theme_picker]
+find_a_color_theme = "Find a color theme…"
+no_matching_color_themes = "No matching color themes"
+preview_apply_esc_cancel = "↑ ↓ Preview   ↵ Apply   Esc Cancel"
+
+[todo_explorer]
+no_description = "No description"
+open_a_project_to_find_its = "Open a project to find its markers."
+type_to_search_this_project_for = "Type to search this project for markers."
+
+[window_chrome]
+maximize = "Maximize"
+menu = "Menu"
+restore = "Restore"
+
+[workspace_profiles]
+no_workspace_profile_this_window_keeps = "No workspace profile: this window keeps its current setup."
+removed_profile_windows_that_used_it = "Removed profile “{profile}”. Windows that used it keep their current setup."
+saved_the_current_setup_as_profile = "Saved the current setup as profile “{name}”."
+switched_to_profile_open_tabs = "Switched to profile “{profile}”. Open tabs, terminals and agent chats were kept."
+the_profiles_theme_is_not_installed = "The profile's theme “{theme}” is not installed; the current theme was kept."
+this_profile_no_longer_exists = "This profile no longer exists."
+updated_profile_from_the_current_setup = "Updated profile “{name}” from the current setup."

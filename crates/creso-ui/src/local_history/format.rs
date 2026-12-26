@@ -21,20 +21,28 @@ pub(crate) fn turn_edited_files(messages: &[Arc<ChatMessage>], prompt_id: u64) -
 
 /// Confirmation text for undoing one agent turn.
 pub(crate) fn describe_undo_plan(plan: &RevertPlan) -> String {
-    let mut detail = String::from("Restores these files to how they were before this message:\n");
+    let mut detail = String::from(tr!(
+        "local_history.local_history.restores_these_files_to_how_they"
+    ));
     for path in plan.file_paths() {
         let _ = writeln!(detail, "• {}", path.display());
     }
-    detail.push_str("\nChanges made by other agents or by you afterwards are kept.");
+    detail.push_str(tr!(
+        "local_history.local_history.changes_made_by_other_agents_or"
+    ));
     if plan.shared_changes() > 0 {
-        let _ = write!(
-            detail,
-            "\n\n{} change(s) happened while another agent edited the same file and are kept.",
-            plan.shared_changes()
+        detail.push_str(
+            "
+
+",
         );
+        detail.push_str(&tr!(
+            "local_history.local_history.shared_changes",
+            count = plan.shared_changes()
+        ));
     }
     if !plan.conflicts().is_empty() {
-        detail.push_str("\n\nLeft as they are:\n");
+        detail.push_str(tr!("local_history.local_history.left_as_they_are"));
         detail.push_str(&describe_conflicts(plan.conflicts()));
     }
     detail
@@ -52,17 +60,16 @@ pub(crate) fn describe_conflicts(conflicts: &[RevertConflict]) -> String {
 /// Status line and chat note after undoing a turn.
 pub(crate) fn undo_summary(outcome: &RevertOutcome) -> String {
     let restored = outcome.restored.len();
-    let mut summary = if restored == 1 {
-        String::from("Undid this message's changes in 1 file.")
-    } else {
-        format!("Undid this message's changes in {restored} files.")
-    };
+    let mut summary = tr_n!(
+        "local_history.local_history.undid_this_messages_changes_in_files",
+        restored
+    );
     if !outcome.late_conflicts.is_empty() {
-        let _ = write!(
-            summary,
-            " {} file(s) changed in the meantime and were left as they are.",
-            outcome.late_conflicts.len()
-        );
+        summary.push(' ');
+        summary.push_str(&tr!(
+            "local_history.local_history.late_conflicts",
+            count = outcome.late_conflicts.len()
+        ));
     }
     summary
 }
@@ -71,10 +78,18 @@ pub(crate) fn undo_summary(outcome: &RevertOutcome) -> String {
 pub(crate) fn entry_title(entry: &TimelineEntry) -> String {
     match (&entry.owner_label, entry.source) {
         (Some(label), VersionSource::Disk) => label.clone(),
-        (None, VersionSource::Disk) => String::from("Saved or changed on disk"),
-        (_, VersionSource::Baseline) => String::from("Before the first recorded change"),
-        (_, VersionSource::Revert) => String::from("Agent changes undone"),
-        (_, VersionSource::Restore) => String::from("Earlier version restored"),
+        (None, VersionSource::Disk) => {
+            String::from(tr!("local_history.local_history.saved_or_changed_on_disk"))
+        }
+        (_, VersionSource::Baseline) => String::from(tr!(
+            "local_history.local_history.before_the_first_recorded_change"
+        )),
+        (_, VersionSource::Revert) => {
+            String::from(tr!("local_history.local_history.agent_changes_undone"))
+        }
+        (_, VersionSource::Restore) => {
+            String::from(tr!("local_history.local_history.earlier_version_restored"))
+        }
     }
 }
 

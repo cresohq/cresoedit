@@ -20,20 +20,21 @@ fn style_summary(style: ShortcutStyle) -> String {
     let (keys, note) = match style {
         ShortcutStyle::Linux => (
             KeyStyle::LinuxCtrl,
-            "The terminal copies and pastes with Ctrl+Shift+C / Ctrl+Shift+V.",
+            tr!("onboarding.shortcut_style.the_terminal_copies_and_pastes_with"),
         ),
         ShortcutStyle::Macos => (
             KeyStyle::LinuxSuper,
-            "For Mac keyboards and habits. Your desktop may keep some Super shortcuts for itself.",
+            tr!("onboarding.shortcut_style.for_mac_keyboards_and_habits_your"),
         ),
     };
     let label = |binding| format_binding(binding, keys);
-    format!(
-        "{} saves · {} copies · {} finds a file · {} quits. {note}",
-        label("secondary-s"),
-        label("secondary-c"),
-        label("secondary-t"),
-        label("secondary-q"),
+    tr!(
+        "onboarding.shortcut_style.saves_copies_finds_a_file_quits",
+        label = label("secondary-s"),
+        label_2 = label("secondary-c"),
+        label_3 = label("secondary-t"),
+        label_4 = label("secondary-q"),
+        note
     )
 }
 
@@ -65,11 +66,16 @@ pub(super) fn render_step(current: ShortcutStyle, cx: &Context<'_, CresoWorkspac
                 .text_lg()
                 .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                 .text_color(theme.foreground)
-                .child("Choose your shortcuts"),
+                .child(tr!("onboarding.shortcut_style.choose_your_shortcuts")),
         )
-        .child(div().text_sm().text_color(theme.muted_foreground).child(
-            "↑ ↓ or click to choose · change anytime later in Settings → Keyboard Shortcuts.",
-        ))
+        .child(
+            div()
+                .text_sm()
+                .text_color(theme.muted_foreground)
+                .child(tr!(
+                    "onboarding.shortcut_style.or_click_to_choose_change_anytime"
+                )),
+        )
         .child(list)
         .when(
             mac_keyboard_help_visible(cfg!(target_os = "macos"), current),
@@ -78,7 +84,7 @@ pub(super) fn render_step(current: ShortcutStyle, cx: &Context<'_, CresoWorkspac
                     div()
                         .text_xs()
                         .text_color(theme.muted_foreground)
-                        .child(ONBOARDING_HINT),
+                        .child(ONBOARDING_HINT.text()),
                 )
             },
         )
@@ -133,7 +139,7 @@ fn style_row(
                         .text_sm()
                         .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                         .text_color(theme.foreground)
-                        .child(style.display_name()),
+                        .child(creso_i18n::library_text(style.display_name())),
                 ),
         )
         .child(

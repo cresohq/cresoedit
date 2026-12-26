@@ -65,7 +65,8 @@ impl TerminalView {
             return;
         }
         let find = self.find.take().unwrap_or_else(|| {
-            let query = cx.new(|cx| InputState::new(window, cx).placeholder("Find"));
+            let query =
+                cx.new(|cx| InputState::new(window, cx).placeholder(tr!("terminal.find.find")));
             let subscription = cx.subscribe_in(
                 &query,
                 window,

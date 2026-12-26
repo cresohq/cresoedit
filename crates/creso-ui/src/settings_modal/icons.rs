@@ -7,16 +7,21 @@ use gpui_kit::{Context, Div, ParentElement};
 
 impl CresoWorkspace {
     pub(super) fn render_settings_icons(&self, query: &str, cx: &Context<'_, Self>) -> Option<Div> {
-        let mut section = SettingsSection::new("File & folder icons", query, &["icons"]);
-        section.row("Icon pack", &["file icons"], |label| {
+        let mut section =
+            SettingsSection::new(tr!("settings.icons.file_folder_icons"), query, &["icons"]);
+        section.row(tr!("settings.shared.icon_pack"), &["file icons"], |label| {
             self.render_icon_pack_row(label, cx)
         });
-        section.row("Folder icons", &["semantic", "folder type"], |label| {
-            self.render_folder_icons_row(label, cx)
-        });
-        section.row("Open icon packs folder", &["icon directory"], |label| {
-            Self::directory_button("icon-packs", label, cx)
-        });
+        section.row(
+            tr!("settings.shared.folder_icons"),
+            &["semantic", "folder type"],
+            |label| self.render_folder_icons_row(label, cx),
+        );
+        section.row(
+            tr!("settings.icons.open_icon_packs_folder"),
+            &["icon directory"],
+            |label| Self::directory_button("icon-packs", label, cx),
+        );
         section.finish(cx.theme().muted_foreground)
     }
 
@@ -32,17 +37,26 @@ impl CresoWorkspace {
                 cx.notify();
             },
         );
-        self.render_setting_row(label, "File and folder icons", dropdown, cx)
+        self.render_setting_row(
+            label,
+            tr!("settings.icons.file_and_folder_icons"),
+            dropdown,
+            cx,
+        )
     }
 
     fn render_folder_icons_row(&self, label: &'static str, cx: &Context<'_, Self>) -> Div {
         let mut styles = button_group();
         for (style, id, label) in [
-            (FolderIconStyle::Uniform, "uniform-folders", "Uniform"),
+            (
+                FolderIconStyle::Uniform,
+                "uniform-folders",
+                tr!("settings.icons.uniform"),
+            ),
             (
                 FolderIconStyle::Semantic,
                 "semantic-folders",
-                "By folder type",
+                tr!("settings.icons.by_folder_type"),
             ),
         ] {
             styles = styles.child(Self::render_pill_choice(
@@ -60,7 +74,7 @@ impl CresoWorkspace {
 
         self.render_setting_row(
             label,
-            "Use a single folder icon or match icons by folder name",
+            tr!("settings.icons.use_a_single_folder_icon_or"),
             styles,
             cx,
         )

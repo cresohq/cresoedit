@@ -349,6 +349,9 @@ pub struct AppConfig {
     /// Default tracing verbosity when `CRESO_LOG` / `RUST_LOG` are unset (applied at launch).
     #[serde(default)]
     pub log_level: LogLevel,
+    /// Code of the interface language, such as `en`. The UI falls back to English for a language
+    /// it does not have, and the file keeps the value.
+    pub language: String,
     /// When CresoEdit keeps the computer awake.
     pub keep_awake: crate::keep_awake::KeepAwakeMode,
     /// Optional mobile Remote Companion server settings.
@@ -487,6 +490,7 @@ impl Default for AppConfig {
             inline_edit_model: String::new(),
             prompt_skills: crate::prompt_skills::PromptSkills::default(),
             log_level: LogLevel::default(),
+            language: String::from("en"),
             keep_awake: crate::keep_awake::KeepAwakeMode::default(),
             remote: crate::RemoteAccessConfig::default(),
             onboarding_completed: false,

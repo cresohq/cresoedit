@@ -242,9 +242,9 @@ impl CresoWorkspace {
         self.reschedule_autosaves(window, cx);
         self.persist_config_async(cx);
         self.set_info(if self.config.autosave {
-            "Autosave: On"
+            tr!("workspace.autosave.autosave_on")
         } else {
-            "Autosave: Off"
+            tr!("workspace.autosave.autosave_off")
         });
         cx.notify();
     }

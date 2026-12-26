@@ -33,8 +33,7 @@ fn retry_remains_available_beyond_visible_results() {
 /// Queued issues listed at first and added per "Show more".
 pub(super) const QUEUE_PAGE: usize = 25;
 
-const RETRY_TOOLTIP: &str =
-    "Queue again, first in line: the agent continues its chat, finishes the issue, and reports";
+const RETRY_TOOLTIP: creso_i18n::Key = tr_key!("pilot.view_sections.queue_again_first_in_line_the");
 
 fn provider_label(entry: &PilotProvider) -> String {
     let mut label = entry.provider.display_name().to_owned();
@@ -56,7 +55,7 @@ impl PilotView {
             .flex_row()
             .items_center()
             .gap_2()
-            .child(section_title("QUEUE", cx))
+            .child(section_title(tr!("pilot.view_sections.queue"), cx))
             .child(self.queue_label_chip(pilot, cx))
             .child(div().flex_1())
             .child(
@@ -65,9 +64,9 @@ impl PilotView {
                     .ghost()
                     .icon(Icon::new(LucideIcon::RefreshCw).xsmall())
                     .label(if pilot.queue_loading {
-                        "Loading…"
+                        tr!("common.loading")
                     } else {
-                        "Refresh"
+                        tr!("common.refresh")
                     })
                     .disabled(pilot.queue_loading)
                     .on_click(cx.listener(|view, _, _, cx| {
@@ -81,9 +80,9 @@ impl PilotView {
                 .as_ref()
                 .map_or("agent:ready", |s| s.pickup_label());
             let text = if self.labels.read(cx).is_unknown(label, cx) {
-                format!("No issue has the label {label} yet.")
+                tr!("pilot.view_sections.no_issue_has_the_label_yet", label)
             } else {
-                format!("No open issues labeled {label}.")
+                tr!("pilot.view_sections.no_open_issues_labeled", label)
             };
             return section.child(muted(text, cx));
         }
@@ -101,7 +100,7 @@ impl PilotView {
                     Button::new("pilot-queue-more")
                         .xsmall()
                         .ghost()
-                        .label(format!("Show more ({more})"))
+                        .label(tr!("pilot.view_sections.show_more", more))
                         .on_click(cx.listener(|view, _, _, cx| {
                             view.queue_shown += QUEUE_PAGE;
                             cx.notify();
@@ -145,12 +144,12 @@ impl PilotView {
         }
         let waiting = (!entry.waiting_on.is_empty()).then(|| {
             let deps: Vec<String> = entry.waiting_on.iter().map(|n| format!("#{n}")).collect();
-            format!("waits for {}", deps.join(", "))
+            tr!("pilot.view_sections.waits_for", deps = deps.join(", "))
         });
         row.child(title)
             .children(retry.then(|| badge("retry", Tone::Warning, cx)))
             // Stopped on its own: not picked again until the next Play.
-            .children(held.then(|| badge("stopped · next Play", Tone::Neutral, cx)))
+            .children(held.then(|| badge(tr!("pilot.view_sections.stopped_next_play"), Tone::Neutral, cx)))
             .children(waiting.map(|text| badge(text, Tone::Warning, cx)))
             .children(
                 entry
@@ -171,7 +170,7 @@ impl PilotView {
             first.as_ref().map(|entry| entry.provider),
             first.and_then(|entry| entry.model),
             settings.issue_thinking.get(&number).cloned(),
-            "Thinking level for this issue (wins over the provider's level)",
+            tr!("pilot.view_sections.thinking_level_for_this_issue_wins"),
             false,
             Rc::new(move |thinking, cx| {
                 let _ = pilot.update(cx, |pilot, cx| {
@@ -196,9 +195,10 @@ impl PilotView {
         let override_entry = settings.issue_overrides.get(&number).cloned();
         let options = settings.providers.clone();
         let pilot = self.pilot.downgrade();
-        let label = override_entry
-            .as_ref()
-            .map_or_else(|| String::from("Default order"), provider_label);
+        let label = override_entry.as_ref().map_or_else(
+            || String::from(tr!("pilot.view_sections.default_order")),
+            provider_label,
+        );
         Button::new(("pilot-override", number))
             .xsmall()
             .ghost()
@@ -213,9 +213,10 @@ impl PilotView {
                         (None, None) => true,
                         _ => false,
                     };
-                    let text = choice
-                        .as_ref()
-                        .map_or_else(|| String::from("Default order"), provider_label);
+                    let text = choice.as_ref().map_or_else(
+                        || String::from(tr!("pilot.view_sections.default_order")),
+                        provider_label,
+                    );
                     menu = menu.item(PopupMenuItem::new(text).checked(checked).on_click(
                         move |_, _, cx| {
                             let choice = choice.clone();
@@ -247,7 +248,7 @@ impl PilotView {
             .flex()
             .flex_row()
             .items_center()
-            .child(section_title("RESULTS", cx))
+            .child(section_title(tr!("pilot.view_sections.results"), cx))
             .child(div().flex_1())
             .when(
                 show_retry(&retryable, pilot.results.iter().rev().map(|r| r.issue)),
@@ -257,8 +258,11 @@ impl PilotView {
                             .xsmall()
                             .ghost()
                             .icon(Icon::new(LucideIcon::RefreshCw).xsmall())
-                            .label(format!("Retry failed ({})", retryable.len()))
-                            .tooltip(RETRY_TOOLTIP)
+                            .label(tr!(
+                                "pilot.view_sections.retry_failed",
+                                count = retryable.len()
+                            ))
+                            .tooltip(RETRY_TOOLTIP.text())
                             .on_click(cx.listener(|view, _, _, cx| {
                                 view.pilot
                                     .update(cx, |pilot, cx| pilot.retry_issues(None, cx));
@@ -272,14 +276,14 @@ impl PilotView {
                         .xsmall()
                         .ghost()
                         .icon(Icon::new(LucideIcon::Inbox).xsmall())
-                        .label("Archive all")
-                        .tooltip("Move every result to the archive")
+                        .label(tr!("pilot.shared.archive_all"))
+                        .tooltip(tr!("pilot.view_sections.move_every_result_to_the_archive"))
                         .on_click(cx.listener(|view, _, _, cx| view.archive_all(cx))),
                 )
             });
         let mut section = div().flex().flex_col().gap_1().child(header);
         if pilot.results.is_empty() {
-            return section.child(muted("No issues finished yet.", cx));
+            return section.child(muted(tr!("pilot.view_sections.no_issues_finished_yet"), cx));
         }
         let mut retry_offered = Vec::new();
         for (index, result) in pilot.results.iter().rev().take(RESULTS_SHOWN).enumerate() {
@@ -292,7 +296,11 @@ impl PilotView {
                 .items_center()
                 .gap_2()
                 .text_sm()
-                .child(badge(result.kind.label(), tone, cx))
+                .child(badge(
+                    creso_i18n::library_text(result.kind.label()),
+                    tone,
+                    cx,
+                ))
                 .child(
                     div()
                         .flex_1()
@@ -309,8 +317,8 @@ impl PilotView {
                         .xsmall()
                         .ghost()
                         .icon(Icon::new(LucideIcon::RefreshCw).xsmall())
-                        .label("Retry")
-                        .tooltip(RETRY_TOOLTIP)
+                        .label(tr!("common.retry"))
+                        .tooltip(RETRY_TOOLTIP.text())
                         .on_click(cx.listener(move |view, _, _, cx| {
                             view.pilot
                                 .update(cx, |pilot, cx| pilot.retry_issues(Some(issue), cx));

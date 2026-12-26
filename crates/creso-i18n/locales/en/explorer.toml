@@ -1,0 +1,89 @@
+[batch]
+duplicate_failed = "Duplicate failed: {err}"
+duplicated = { one = "Duplicated {count} item", other = "Duplicated {count} items" }
+duplicated_before_error = { one = "Duplicated {count} item before an error: {err}", other = "Duplicated {count} items before an error: {err}" }
+import_failed = "Import failed: {err}"
+imported = { one = "Imported {count} item", other = "Imported {count} items" }
+imported_before_error = { one = "Imported {count} item before an error: {err}", other = "Imported {count} items before an error: {err}" }
+
+[chrome]
+source_control_changes = { one = "Source Control ({count} change)", other = "Source Control ({count} changes)" }
+
+[clipboard]
+copied_items_right_click_to_paste = { one = "Copied {count} item (right-click to paste or press {paste})", other = "Copied {count} items (right-click to paste or press {paste})" }
+paste_failed = "Paste failed: {err}"
+pasted_items = { one = "Pasted {count} item", other = "Pasted {count} items" }
+pasted_items_before_an_error = "Pasted {count} items before an error: {err}"
+the_clipboard_does_not_contain_files = "The clipboard does not contain files or an image."
+
+[context_menu]
+copy_items = "Copy ({count} items)"
+delete_items = "Delete ({count} items)"
+duplicate = "Duplicate"
+duplicate_items = "Duplicate ({count} items)"
+open_in_external_terminal = "Open in External Terminal"
+open_in_integrated_terminal = "Open in Integrated Terminal"
+
+[crud]
+could_not_open = "Could not open {path}: {err}"
+delete_failed = "Delete failed: {err}"
+e_g_components = "e.g. components"
+e_g_src_handler_rs = "e.g. src/handler.rs"
+error = "Error: {err}"
+file_operation_complete = "File operation complete"
+move_failed = "Move failed: {err}"
+moved_items = { one = "Moved {count} item", other = "Moved {count} items" }
+new_name = "New name"
+
+[delete_guard]
+a_tab_edited_meanwhile_stays_open = "{deleted}. A tab edited meanwhile stays open with its unsaved changes."
+deleted_items = { one = "Item deleted", other = "Deleted {count} items" }
+tabs_edited_meanwhile_stay_open_with = "{deleted}. {kept} tabs edited meanwhile stay open with their unsaved changes."
+
+[explorer_model]
+item = "Item"
+permanently_delete = "Permanently delete “{name}”?"
+permanently_delete_items = "Permanently delete {count} items?"
+
+[files_view]
+collapse_all_folders = "Collapse All Folders"
+demo = "Demo"
+drag_a_folder_into_the_window = "Drag a folder into the window to open it."
+folder_is_empty = "Folder is empty"
+ignored_files_are_hidden_click_to = "Ignored files are hidden. Click to show ignored files."
+ignored_files_are_visible_click_to = "Ignored files are visible. Click to hide ignored files."
+open_folder = "Open Folder"
+
+[outline_view]
+filter_symbols = "Filter symbols"
+no_symbols_in_this_file = "No symbols in this file."
+no_symbols_match_the_filter = "No symbols match the filter."
+open_a_file_to_see_its = "Open a file to see its outline."
+symbol_navigation_is_turned_off_in = "Symbol navigation is turned off in Settings → Editor."
+this_file_is_too_large_for = "This file is too large for the outline."
+
+[shared]
+new_file = "New File"
+new_folder = "New Folder"
+
+[sidebar]
+explorer_gitignore_off_showing_ignored = "Explorer .gitignore: Off (showing ignored files)"
+explorer_gitignore_on = "Explorer .gitignore: On"
+extensions = "Extensions"
+files = "Files"
+outline = "Outline"
+outline_in_sidebar_off = "Outline in sidebar: Off"
+outline_in_sidebar_on = "Outline in sidebar: On"
+projects = "Projects ({toggle_project_manager})"
+removed_project_from_project_manager = "Removed project from Project Manager"
+search = "Search ({focus_project_search})"
+sidebar_position_left = "Sidebar position: Left"
+sidebar_position_right = "Sidebar position: Right"
+
+[undo]
+creation_of_items = { one = "creation", other = "creation of {count} items" }
+deletion_of_items = { one = "deletion", other = "deletion of {count} items" }
+failed = "{is_undo} failed: {error}"
+move_of_items = { one = "move/rename", other = "move of {count} items" }
+redid = "Redid {message}"
+undid = "Undid {message}"

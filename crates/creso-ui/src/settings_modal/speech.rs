@@ -24,7 +24,7 @@ impl CresoWorkspace {
         let initial = self.config.format_speech_vocabulary();
         let input = cx.new(|cx| {
             InputState::new(window, cx)
-                .placeholder("Tauri, Hyprland, Pull Request")
+                .placeholder(tr!("settings.speech.tauri_hyprland_pull_request"))
                 .default_value(initial)
         });
         let subscription = cx.subscribe_in(
@@ -51,9 +51,9 @@ impl CresoWorkspace {
                 Button::new(format!("settings-speech-install-{}", spec.id))
                     .small()
                     .label(if matches!(status, SpeechModelState::Available) {
-                        "Download"
+                        tr!("settings.speech.download")
                     } else {
-                        "Retry"
+                        tr!("common.retry")
                     })
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.download_speech_model(spec, window, cx);
@@ -66,9 +66,9 @@ impl CresoWorkspace {
                 .text_xs()
                 .text_color(cx.theme().muted_foreground)
                 .child(match status {
-                    SpeechModelState::Checking => "Checking…",
-                    SpeechModelState::Installing => "Downloading…",
-                    _ => "Removing…",
+                    SpeechModelState::Checking => tr!("settings.shared.checking"),
+                    SpeechModelState::Installing => tr!("settings.speech.downloading"),
+                    _ => tr!("settings.speech.removing"),
                 })
                 .into_any_element(),
             SpeechModelState::Installed => {
@@ -83,7 +83,11 @@ impl CresoWorkspace {
                     .child(
                         Button::new(format!("settings-speech-use-{}", spec.id))
                             .small()
-                            .label(if is_active { "Active" } else { "Use" })
+                            .label(if is_active {
+                                tr!("settings.speech.active_2")
+                            } else {
+                                tr!("settings.speech.use")
+                            })
                             .disabled(is_active)
                             .on_click(move |_, window, cx| {
                                 let _ = workspace.update(cx, |this, cx| {
@@ -94,7 +98,7 @@ impl CresoWorkspace {
                     .child(
                         Button::new(format!("settings-speech-remove-{}", spec.id))
                             .small()
-                            .label("Remove")
+                            .label(tr!("common.remove"))
                             .on_click(move |_, _, cx| SpeechModels::remove(spec, cx)),
                     )
                     .into_any_element()
@@ -102,7 +106,7 @@ impl CresoWorkspace {
             SpeechModelState::RemovalFailed(_) => {
                 Button::new(format!("settings-speech-retry-remove-{}", spec.id))
                     .small()
-                    .label("Retry")
+                    .label(tr!("common.retry"))
                     .on_click(move |_, _, cx| SpeechModels::remove(spec, cx))
                     .into_any_element()
             }
@@ -116,31 +120,38 @@ impl CresoWorkspace {
         cx: &Context<'_, Self>,
     ) -> Option<Div> {
         let muted = cx.theme().muted_foreground;
-        let mut dictation = SettingsSection::new("Dictation", query, &["microphone", "transcribe"]);
+        let mut dictation = SettingsSection::new(
+            tr!("settings.speech.dictation"),
+            query,
+            &["microphone", "transcribe"],
+        );
         if dictation.query().is_empty() {
-            dictation.child(div().text_xs().text_color(muted).child(
-                "Dictation runs on your computer with a Whisper model. It works offline and transcribes when you stop. Download a model to use it.",
-            ));
+            dictation.child(
+                div()
+                    .text_xs()
+                    .text_color(muted)
+                    .child(tr!("settings.speech.dictation_runs_on_your_computer_with")),
+            );
         }
         dictation.row(
-            "Dictation language",
+            tr!("settings.speech.dictation_language"),
             &["system language", "german", "english", "locale"],
             |label| {
                 self.render_setting_row(
                     label,
-                    "Whisper detects the language of each dictation, or always uses the one you pick",
+                    tr!("settings.speech.whisper_detects_the_language_of_each"),
                     self.render_dictation_language_menu(cx),
                     cx,
                 )
             },
         );
         dictation.row(
-            "Vocabulary",
+            tr!("settings.speech.vocabulary"),
             &["words", "terms", "names", "spelling", "whisper prompt"],
             |label| {
                 self.render_setting_row(
                     label,
-                    "Names and technical terms Whisper should expect (comma-separated)",
+                    tr!("settings.speech.names_and_technical_terms_whisper"),
                     setting_field(14.0, Input::new(&settings.speech_vocabulary_input)),
                     cx,
                 )
@@ -148,7 +159,7 @@ impl CresoWorkspace {
         );
 
         let mut models = SettingsSection::new(
-            "Whisper models",
+            tr!("settings.speech.whisper_models"),
             dictation.query(),
             &["offline models", "local whisper"],
         );
@@ -174,9 +185,12 @@ impl CresoWorkspace {
         let is_active = active_model == spec.id;
         let title = format!("{} · {}", spec.label, spec.size_label());
         let blurb = if is_active && matches!(status, SpeechModelState::Installed) {
-            format!("{} · Active", spec.blurb)
+            tr!(
+                "settings.speech.active",
+                blurb = creso_i18n::library_text(spec.blurb)
+            )
         } else {
-            spec.blurb.to_owned()
+            creso_i18n::library_text(spec.blurb).to_owned()
         };
 
         let action = Self::model_action(spec, &status, is_active, cx);

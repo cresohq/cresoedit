@@ -8,12 +8,12 @@ pub(super) fn offer(current: Option<&AddonManifest>, candidate: &AddonManifest) 
 
 pub(super) fn reason(why: Incompatibility, available: bool) -> String {
     if available && why == Incompatibility::Retired {
-        return "Replaced by a newer version. Install the current version from Extensions.".into();
+        return tr!("extensions.updates.replaced_by_a_newer_version_install").into();
     }
     let next = if available {
-        "Install the current version from Extensions."
+        tr!("extensions.updates.install_the_current_version_from")
     } else {
-        "No compatible version is available yet."
+        tr!("extensions.updates.no_compatible_version_is_available_yet")
     };
     format!("{} {next}", why.message())
 }
@@ -42,11 +42,7 @@ pub(super) fn notice(
     if busy || names.is_empty() || Some(key) == deferred || shown {
         return None;
     }
-    let title = if names.len() == 1 {
-        "1 extension needs an update".to_owned()
-    } else {
-        format!("{} extensions need an update", names.len())
-    };
+    let title = tr_n!("extensions.updates.extensions_need_an_update", names.len());
     Some((title, names.join("\n")))
 }
 

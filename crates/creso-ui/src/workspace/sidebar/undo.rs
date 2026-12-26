@@ -57,9 +57,9 @@ impl CresoWorkspace {
                     ws.refresh_active_project(window, cx);
                     ws.update_window_title(window, cx);
                     ws.set_info(if is_undo {
-                        format!("Undid {}", outcome.message)
+                        tr!("explorer.undo.undid", message = outcome.message)
                     } else {
-                        format!("Redid {}", outcome.message)
+                        tr!("explorer.undo.redid", message = outcome.message)
                     });
                     cx.notify();
                 }
@@ -72,10 +72,14 @@ impl CresoWorkspace {
                             ws.explorer.redo_stack.push(op);
                         }
                     }
-                    ws.set_error(format!(
-                        "{} failed: {}",
-                        if is_undo { "Undo" } else { "Redo" },
-                        failure.error
+                    ws.set_error(tr!(
+                        "explorer.undo.failed",
+                        is_undo = if is_undo {
+                            tr!("common.undo")
+                        } else {
+                            tr!("common.redo")
+                        },
+                        error = failure.error
                     ));
                     cx.notify();
                 }
@@ -118,11 +122,7 @@ fn execute_sidebar_history_op(
                 inverse_pairs.push((new_path, old_path));
             }
             inverse_pairs.reverse();
-            let message = if rebinds.len() == 1 {
-                String::from("move/rename")
-            } else {
-                format!("move of {} items", rebinds.len())
-            };
+            let message = tr_n!("explorer.undo.move_of_items", rebinds.len());
             Ok(SidebarHistoryOutcome {
                 inverse: SidebarUndoOp::Moved(inverse_pairs),
                 rebinds,
@@ -146,11 +146,7 @@ fn execute_sidebar_history_op(
                     return Err(Box::new(SidebarHistoryFailure { error, retry }));
                 }
             };
-            let message = if snapshots.len() == 1 {
-                String::from("creation")
-            } else {
-                format!("creation of {} items", snapshots.len())
-            };
+            let message = tr_n!("explorer.undo.creation_of_items", snapshots.len());
             Ok(SidebarHistoryOutcome {
                 inverse: SidebarUndoOp::Deleted(snapshots),
                 rebinds: Vec::new(),
@@ -164,11 +160,7 @@ fn execute_sidebar_history_op(
                 restore_snapshot(&snap, root)?;
                 restored_paths.push(target);
             }
-            let message = if restored_paths.len() == 1 {
-                String::from("deletion")
-            } else {
-                format!("deletion of {} items", restored_paths.len())
-            };
+            let message = tr_n!("explorer.undo.deletion_of_items", restored_paths.len());
             Ok(SidebarHistoryOutcome {
                 inverse: SidebarUndoOp::Created(restored_paths),
                 rebinds: Vec::new(),

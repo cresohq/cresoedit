@@ -103,16 +103,19 @@ impl DeleteBaseline {
 
 /// Status line after a delete of `count` entries that kept `kept` edited tabs open.
 pub(super) fn deleted_message(count: usize, kept: usize) -> String {
-    let deleted = if count == 1 {
-        String::from("Item deleted")
-    } else {
-        format!("Deleted {count} items")
-    };
+    let deleted = tr_n!("explorer.delete_guard.deleted_items", count);
     match kept {
         0 => deleted,
-        1 => format!("{deleted}. A tab edited meanwhile stays open with its unsaved changes."),
+        1 => tr!(
+            "explorer.delete_guard.a_tab_edited_meanwhile_stays_open",
+            deleted
+        ),
         _ => {
-            format!("{deleted}. {kept} tabs edited meanwhile stay open with their unsaved changes.")
+            tr!(
+                "explorer.delete_guard.tabs_edited_meanwhile_stay_open_with",
+                deleted,
+                kept
+            )
         }
     }
 }

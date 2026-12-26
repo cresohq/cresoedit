@@ -18,10 +18,10 @@ pub(super) fn conflict_text(conflicts: &[KeyConflict]) -> String {
     conflicts
         .iter()
         .map(|conflict| {
-            format!(
-                "{} conflicts with {}",
-                format_shortcut_display(&conflict.key),
-                conflict.with
+            tr!(
+                "settings.keybindings.conflicts_with",
+                shortcut_display = format_shortcut_display(&conflict.key),
+                with = conflict.with
             )
         })
         .collect::<Vec<_>>()
@@ -53,7 +53,7 @@ impl ShortcutRow<'_> {
         ShortcutRow {
             index,
             id: ShortcutId::BuiltIn(spec.id),
-            label: spec.label.into(),
+            label: spec.label.text().into(),
             keys: effective_keys(spec, &ws.config.keybindings),
             is_custom: ws.config.keybindings.contains_key(spec.id),
             recording,
@@ -105,7 +105,12 @@ pub(super) fn render_shortcut_row(
             )
         })
         .when(keys.is_empty() && recording != Some(KeySlot::New), |row| {
-            row.child(div().text_xs().text_color(muted_text).child("Unassigned"))
+            row.child(
+                div()
+                    .text_xs()
+                    .text_color(muted_text)
+                    .child(tr!("settings.keybindings.unassigned")),
+            )
         });
     for (slot, key) in keys.iter().enumerate() {
         let conflicting = conflicts.iter().any(|conflict| conflict.key == *key);
@@ -167,7 +172,7 @@ fn render_key_badge(
     };
     let muted = theme.muted_foreground;
     let label = if is_recording {
-        String::from("Press keys…")
+        String::from(tr!("settings.keybindings.press_keys"))
     } else {
         format_shortcut_display(key)
     };
@@ -257,7 +262,11 @@ fn render_add_key_badge(
                 edit::begin_recording(this, action_id.clone(), KeySlot::New, window, cx);
             }
         }))
-        .child(if is_recording { "Press keys…" } else { "+" })
+        .child(if is_recording {
+            tr!("settings.keybindings.press_keys")
+        } else {
+            "+"
+        })
 }
 
 fn render_shortcut_label(
@@ -276,7 +285,12 @@ fn render_shortcut_label(
         .min_w(px(0.0))
         .child(div().text_xs().text_color(theme.foreground).child(label))
         .when(is_custom, |row| {
-            row.child(div().text_xs().text_color(theme.primary).child("Custom"))
+            row.child(
+                div()
+                    .text_xs()
+                    .text_color(theme.primary)
+                    .child(tr!("settings.keybindings.custom")),
+            )
         })
         .when(!conflicts.is_empty(), |row| {
             row.child(

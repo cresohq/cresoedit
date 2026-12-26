@@ -164,7 +164,7 @@ pub(crate) fn move_task_picker_selection(
 /// Opens the project's tasks file in the editor, creating it (with a short header) first.
 pub(crate) fn open_tasks_file(ws: &mut CresoWorkspace, window: &Window, cx: &mut WorkspaceCx<'_>) {
     let Some(root) = active_project_root(ws) else {
-        ws.set_error("Open a project folder to edit its tasks.");
+        ws.set_error(tr!("tasks.tasks.open_a_project_folder_to_edit"));
         cx.notify();
         return;
     };
@@ -178,9 +178,9 @@ pub(crate) fn open_tasks_file(ws: &mut CresoWorkspace, window: &Window, cx: &mut
                 Ok(path) => {
                     ws.git.clear_active_diff();
                     ws.open_paths_async(vec![path], window, cx);
-                    ws.set_info("Opened tasks file (Run Task reloads it)");
+                    ws.set_info(tr!("tasks.tasks.opened_tasks_file_run_task_reloads"));
                 }
-                Err(err) => ws.set_error(format!("Could not open the tasks file: {err}")),
+                Err(err) => ws.set_error(tr!("tasks.tasks.could_not_open_the_tasks_file", err)),
             }
             cx.notify();
         });
@@ -195,6 +195,6 @@ pub(crate) fn copy_tasks_file_path(ws: &mut CresoWorkspace, cx: &mut WorkspaceCx
     };
     let path = tasks_file_path(&root).display().to_string();
     cx.write_to_clipboard(ClipboardItem::new_string(path));
-    ws.set_info("Copied tasks file path");
+    ws.set_info(tr!("tasks.tasks.copied_tasks_file_path"));
     cx.notify();
 }

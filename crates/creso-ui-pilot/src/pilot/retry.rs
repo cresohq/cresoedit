@@ -42,7 +42,7 @@ impl PilotProject {
     /// Queues the given failed issues again (all retryable ones for `None`).
     pub(crate) fn retry_issues(&mut self, only: Option<u64>, cx: &mut Context<'_, Self>) {
         let Some(gh) = self.gh(cx) else {
-            self.error = Some(String::from("The GitHub CLI (gh) is not ready."));
+            self.error = Some(String::from(tr!("pilot.shared.the_github_cli_gh_is_not")));
             self.changed(cx);
             return;
         };

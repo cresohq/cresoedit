@@ -122,18 +122,27 @@ pub fn render_find_row(row: FindRow, error_color: gpui_kit::Hsla) -> Div {
             button(
                 "find-prev",
                 LucideIcon::ChevronLeft,
-                "Previous match".into(),
+                tr!("shared.file_find.previous_match").into(),
             )
             .disabled(!row.has_matches)
             .on_click(row.on_previous),
         )
         .child(
-            button("find-next", LucideIcon::ChevronRight, "Next match".into())
-                .disabled(!row.has_matches)
-                .on_click(row.on_next),
+            button(
+                "find-next",
+                LucideIcon::ChevronRight,
+                tr!("shared.file_find.next_match").into(),
+            )
+            .disabled(!row.has_matches)
+            .on_click(row.on_next),
         )
         .child(
-            button("find-close", LucideIcon::Close, "Close (Esc)".into()).on_click(row.on_close),
+            button(
+                "find-close",
+                LucideIcon::Close,
+                tr!("shared.file_find.close_esc").into(),
+            )
+            .on_click(row.on_close),
         );
     div().flex().flex_col().gap_0p5().child(controls).children(
         row.error

@@ -311,6 +311,7 @@ Under **Roles**, choose **Add role** to define a name, a one-line description an
 |---|---|---|
 | `auto_check_updates` | `true` | **Check for updates automatically**: hourly while open on macOS, at most once a day on Linux. |
 | `auto_update_agent_clis` | `true` | **Update agent CLIs automatically**: installs new versions of Claude Code, Codex, and the other agent CLIs as soon as the four-hourly check finds them. Off: a toast offers the updates instead. |
+| `language` | `"en"` | **Interface language**: the language of menus, buttons, and messages, such as `"en"`. English is the only one so far, so Settings shows this choice once there is another. An unknown value uses English. |
 | `keep_awake` | `"agents_and_remote"` | **Keep computer awake** (under **Power**): `"off"`, `"agents"` (**While agents or Creso Pilot work**), or `"agents_and_remote"` (**While agents or Creso Pilot work, or Remote Companion is on**). Stops the computer from going to sleep on its own, only on external power. See below. |
 | `log_level` | `"info"` | **Log level**: `"error"`, `"warn"`, `"info"`, `"debug"`, or `"trace"`. Applies at the next start; `CRESO_LOG` or `RUST_LOG` override it. |
 

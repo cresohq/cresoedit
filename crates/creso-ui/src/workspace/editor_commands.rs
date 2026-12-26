@@ -152,7 +152,10 @@ impl CresoWorkspace {
         self.sync_bracket_colors(doc_id, cx);
         // Extension tools match by language too.
         crate::language_tools::path_changed(self, doc_id, cx);
-        self.set_info(format!("Language: {}", next_lang.display_name()));
+        self.set_info(tr!(
+            "workspace.editor_commands.language",
+            next_lang = next_lang.display_name()
+        ));
         cx.notify();
     }
 
@@ -177,7 +180,10 @@ impl CresoWorkspace {
             let label = doc.line_ending().label();
             self.pin_edited_preview(doc_id, cx);
             self.autosave_or_back_up(doc_id, window, cx);
-            self.set_info(format!("Changed line endings to {label}"));
+            self.set_info(tr!(
+                "workspace.editor_commands.changed_line_endings_to",
+                label
+            ));
             self.update_window_title(window, cx);
             cx.notify();
         }
@@ -189,9 +195,9 @@ impl CresoWorkspace {
         self.sync_all_editor_soft_wrap(window, cx);
         self.persist_config_async(cx);
         self.set_info(if wrap {
-            "Soft wrap: On"
+            tr!("workspace.editor_commands.soft_wrap_on")
         } else {
-            "Soft wrap: Off (exceptions still wrap)"
+            tr!("workspace.editor_commands.soft_wrap_off_exceptions_still_wrap")
         });
         cx.notify();
     }
@@ -205,9 +211,9 @@ impl CresoWorkspace {
         self.sync_all_editor_show_whitespace(window, cx);
         self.persist_config_async(cx);
         self.set_info(if self.config.show_whitespace {
-            "Show whitespace: On"
+            tr!("workspace.editor_commands.show_whitespace_on")
         } else {
-            "Show whitespace: Off"
+            tr!("workspace.editor_commands.show_whitespace_off")
         });
         cx.notify();
     }
@@ -218,9 +224,9 @@ impl CresoWorkspace {
         self.sync_all_editor_surround_selection(cx);
         self.persist_config_async(cx);
         self.set_info(if self.config.surround_selection {
-            "Surround selection: On"
+            tr!("workspace.editor_commands.surround_selection_on")
         } else {
-            "Surround selection: Off"
+            tr!("workspace.editor_commands.surround_selection_off")
         });
         cx.notify();
     }
@@ -239,7 +245,10 @@ impl CresoWorkspace {
     pub(crate) fn adjust_font_size(&mut self, delta: f32, cx: &mut Context<'_, Self>) {
         let size = self.config.adjust_font_size(delta);
         self.persist_config_async(cx);
-        self.set_info(format!("Font size: {size:.0} px"));
+        self.set_info(tr!(
+            "workspace.editor_commands.font_size_px",
+            size = format_args!("{size:.0}")
+        ));
         cx.notify();
     }
 
@@ -273,9 +282,9 @@ impl CresoWorkspace {
         self.release_minimaps_when_off(cx);
         self.persist_config_async(cx);
         self.set_info(if self.config.minimap {
-            "Minimap: On"
+            tr!("workspace.editor_commands.minimap_on")
         } else {
-            "Minimap: Off"
+            tr!("workspace.editor_commands.minimap_off")
         });
         cx.notify();
     }
@@ -342,9 +351,9 @@ impl CresoWorkspace {
         self.sync_all_editor_sticky_scroll(cx);
         self.persist_config_async(cx);
         self.set_info(if self.config.sticky_scroll {
-            "Sticky scroll: On"
+            tr!("workspace.editor_commands.sticky_scroll_on")
         } else {
-            "Sticky scroll: Off"
+            tr!("workspace.editor_commands.sticky_scroll_off")
         });
         cx.notify();
     }
@@ -365,7 +374,10 @@ impl CresoWorkspace {
         self.config.sticky_scroll_max_lines = lines;
         self.sync_all_editor_sticky_scroll(cx);
         self.persist_config_async(cx);
-        self.set_info(format!("Sticky scroll max lines: {lines}"));
+        self.set_info(tr!(
+            "workspace.editor_commands.sticky_scroll_max_lines",
+            lines
+        ));
         cx.notify();
     }
 
@@ -393,7 +405,7 @@ impl CresoWorkspace {
     ) {
         let ReopenWithEncoding { doc_id, encoding } = *action;
         if self.saves.running.contains(&doc_id) {
-            self.set_error("Wait for the current save to finish.");
+            self.set_error(tr!("workspace.shared.wait_for_the_current_save_to"));
             cx.notify();
             return;
         }
@@ -405,11 +417,17 @@ impl CresoWorkspace {
             return;
         };
         let answer = doc.is_dirty().then(|| {
-            let title = format!("Reopen {} with {encoding}?", doc.display_name());
+            let title = tr!(
+                "workspace.editor_commands.reopen_with",
+                doc = doc.display_name(),
+                encoding
+            );
             crate::modals::ConfirmDialog::new("reopen-encoding", title)
-                .detail("The unsaved changes in this tab are discarded.")
-                .secondary("Cancel")
-                .danger("Reopen")
+                .detail(tr!(
+                    "workspace.editor_commands.the_unsaved_changes_in_this_tab"
+                ))
+                .secondary(tr!("common.cancel"))
+                .danger(tr!("workspace.editor_commands.reopen"))
                 .open(window, cx)
         });
         cx.spawn_in(window, async move |this, cx| {
@@ -465,9 +483,14 @@ impl CresoWorkspace {
                 }
                 self.note_unsaved_change(doc_id, cx);
                 self.update_window_title(window, cx);
-                self.set_info(format!("Reopened {name} as {actual}."));
+                self.set_info(tr!("workspace.editor_commands.reopened_as", name, actual));
             }
-            Err(err) => self.set_error(format!("Could not reopen {name} as {encoding}: {err}")),
+            Err(err) => self.set_error(tr!(
+                "workspace.editor_commands.could_not_reopen_as",
+                name,
+                encoding,
+                err
+            )),
         }
     }
 
@@ -485,7 +508,7 @@ impl CresoWorkspace {
             && !self.extensions.has_document(doc_id)
             && !self.markdown_previews.contains_key(&doc_id);
         if !plain_text {
-            self.set_error("This tab cannot be saved in another encoding.");
+            self.set_error(tr!("workspace.editor_commands.this_tab_cannot_be_saved_in"));
             cx.notify();
             return;
         }

@@ -120,10 +120,7 @@ impl LanguageAddons {
                             .spawn(async move {
                                 let release =
                                     catalog.language_release(spec.id).ok_or_else(|| {
-                                        format!(
-                                            "{} is unavailable in the extension catalog",
-                                            spec.name
-                                        )
+                                        tr!("extensions.language_addons.is_unavailable_in_the_extension", spec = spec.name)
                                     })?;
                                 let package = download_extension(&catalog, release, spec)?;
                                 activate_package(

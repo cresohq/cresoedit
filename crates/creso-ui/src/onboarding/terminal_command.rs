@@ -18,7 +18,9 @@ pub(super) fn render(install: bool, cx: &Context<'_, CresoWorkspace>) -> Div {
         .border_color(cx.theme().border)
         .child(
             Checkbox::new("onboarding-install-shell-command")
-                .label("Install the \"cresoedit\" Terminal command")
+                .label(tr!(
+                    "onboarding.terminal_command.install_the_cresoedit_terminal_command"
+                ))
                 .checked(install)
                 .on_click(cx.listener(|workspace, checked: &bool, _, cx| {
                     set_install(workspace, *checked);
@@ -29,10 +31,9 @@ pub(super) fn render(install: bool, cx: &Context<'_, CresoWorkspace>) -> Div {
             div()
                 .text_xs()
                 .text_color(cx.theme().muted_foreground)
-                .child(
-                    "Open files and folders with \"cresoedit .\". macOS asks for your password \
-                     when you finish. Change it later in Settings → Application.",
-                ),
+                .child(tr!(
+                    "onboarding.terminal_command.open_files_and_folders_with_cresoedit"
+                )),
         )
 }
 

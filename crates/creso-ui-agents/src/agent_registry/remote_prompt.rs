@@ -97,9 +97,7 @@ impl AgentRegistry {
             .and_then(|rt| rt.session(local_id))
             .and_then(|s| s.last_error.clone())
             .unwrap_or_else(|| {
-                String::from(
-                    "The agent is not connected. Open the chat in CresoEdit and try again.",
-                )
+                String::from(tr!("agents.remote_prompt.the_agent_is_not_connected_open"))
             });
         SendPromptError::Failed(reason)
     }
@@ -111,7 +109,7 @@ fn image_attachments(images: Vec<AttachedImage>) -> Vec<ContextAttachment> {
         .into_iter()
         .enumerate()
         .map(|(index, image)| ContextAttachment {
-            label: format!("Image {}", index + 1),
+            label: tr!("agents.remote_prompt.image", index = index + 1),
             path: PathBuf::new(),
             line_range: None,
             snippet: None,

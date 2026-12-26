@@ -42,7 +42,7 @@ pub(crate) fn default_git_profile_label(identity: &GitIdentity, existing: &[GitP
     } else if !email.is_empty() {
         email
     } else {
-        "Default"
+        tr!("git.git_profiles.default")
     };
     let taken = |candidate: &str| {
         existing
@@ -103,12 +103,12 @@ impl CresoWorkspace {
             .find(|p| p.id == profile_id)
             .cloned()
         else {
-            self.set_error("Git profile not found.");
+            self.set_error(tr!("git.git_profiles.git_profile_not_found"));
             cx.notify();
             return;
         };
         let Some(repo) = self.git.repo.clone() else {
-            self.set_error("No Git repository in this project.");
+            self.set_error(tr!("git.git_profiles.no_git_repository_in_this_project"));
             cx.notify();
             return;
         };
@@ -130,12 +130,12 @@ impl CresoWorkspace {
                 .await;
             let _ = this.update_in(cx, |ws, window, cx| match result {
                 Ok(()) => {
-                    ws.set_info(format!("Git profile “{label}” applied"));
+                    ws.set_info(tr!("git.git_profiles.git_profile_applied", label));
                     ws.refresh_git_async(window, cx);
                     cx.notify();
                 }
                 Err(err) => {
-                    ws.set_error(format!("Failed to apply Git profile: {err}"));
+                    ws.set_error(tr!("git.git_profiles.failed_to_apply_git_profile", err));
                     cx.notify();
                 }
             });
@@ -155,7 +155,7 @@ impl CresoWorkspace {
         let name = name.trim();
         let email = email.trim();
         if name.is_empty() || email.is_empty() {
-            self.set_error("Name and email are required for a Git profile.");
+            self.set_error(tr!("git.git_profiles.name_and_email_are_required_for"));
             cx.notify();
             return;
         }
@@ -177,7 +177,7 @@ impl CresoWorkspace {
         if apply_now {
             self.apply_git_profile(&id, window, cx);
         } else {
-            self.set_info("Git profile saved");
+            self.set_info(tr!("git.git_profiles.git_profile_saved"));
             cx.notify();
         }
     }
@@ -188,7 +188,7 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         let Some(identity) = self.git.identity.clone().filter(GitIdentity::is_complete) else {
-            self.set_error("No active Git identity (user.name and user.email) to save.");
+            self.set_error(tr!("git.git_profiles.no_active_git_identity_user_name"));
             cx.notify();
             return;
         };
@@ -212,7 +212,7 @@ impl CresoWorkspace {
             .git_profile_bindings
             .retain(|_, bound| bound != profile_id);
         self.persist_config_async(cx);
-        self.set_info("Git profile removed");
+        self.set_info(tr!("git.git_profiles.git_profile_removed"));
         cx.notify();
     }
     pub(crate) fn active_git_profile_label(&self) -> String {
@@ -235,10 +235,10 @@ impl CresoWorkspace {
         {
             return profile.label.clone();
         }
-        self.git
-            .identity
-            .as_ref()
-            .map_or_else(|| String::from("Git profile"), GitIdentity::display_label)
+        self.git.identity.as_ref().map_or_else(
+            || String::from(tr!("git.git_profiles.git_profile")),
+            |identity| creso_i18n::library_text(&identity.display_label()).to_owned(),
+        )
     }
     pub(crate) fn open_git_profile_picker(
         &mut self,
@@ -248,7 +248,8 @@ impl CresoWorkspace {
         let (initial_name, initial_email) =
             initial_git_profile_inputs(self.git.identity.as_ref(), &self.config.git_profiles);
         let label = cx.new(|cx| {
-            InputState::new(window, cx).placeholder("Profile label (e.g. Work, optional)")
+            InputState::new(window, cx)
+                .placeholder(tr!("git.git_profiles.profile_label_e_g_work_optional"))
         });
         let name = cx.new(|cx| {
             InputState::new(window, cx)
@@ -276,29 +277,28 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         let Some(repo) = self.git_repo_for_root(&repo_root) else {
-            self.set_error("No Git repository in this project.");
+            self.set_error(tr!("git.git_profiles.no_git_repository_in_this_project"));
             cx.notify();
             return;
         };
         let Some(provider) = self.resolve_commit_message_provider(cx) else {
-            self.set_error(
-                "No agent available for commit messages — install one in Settings → Providers, \
-                 or pick a Commit message agent in Settings → Agents.",
-            );
+            self.set_error(tr!(
+                "git.git_profiles.no_agent_available_for_commit_messages"
+            ));
             cx.notify();
             return;
         };
         if self.git.ai_commit_gen.is_busy() {
-            self.set_info("Commit message generation already running…");
+            self.set_info(tr!("git.git_profiles.commit_message_generation_already"));
             cx.notify();
             return;
         }
 
         self.git.ai_commit_gen = AiCommitGenState::CollectingDiff;
         self.git.ai_commit_gen_repo = Some(repo_root);
-        self.set_info(format!(
-            "Generating commit message with {}…",
-            provider.display_name()
+        self.set_info(tr!(
+            "git.git_profiles.generating_commit_message_with",
+            provider = provider.display_name()
         ));
         cx.notify();
 
@@ -312,7 +312,7 @@ impl CresoWorkspace {
                 Ok(diff) if diff.trim().is_empty() => {
                     ws.git.ai_commit_gen = AiCommitGenState::Idle;
                     ws.git.ai_commit_gen_repo = None;
-                    ws.set_error("No changes to summarize for a commit message.");
+                    ws.set_error(tr!("git.git_profiles.no_changes_to_summarize_for_a"));
                     cx.notify();
                 }
                 Ok(diff) => {
@@ -325,15 +325,15 @@ impl CresoWorkspace {
                     let request = EphemeralRequest {
                         provider,
                         model: None,
-                        title: "Commit message",
+                        title: tr!("git.git_profiles.commit_message"),
                         prompt,
                     };
                     match ws.spawn_ephemeral_agent_session(request, cx) {
                         Ok(local_id) => {
                             ws.git.ai_commit_gen = AiCommitGenState::Running(local_id);
-                            ws.set_info(format!(
-                                "Generating commit message with {}…",
-                                provider.display_name()
+                            ws.set_info(tr!(
+                                "git.git_profiles.generating_commit_message_with",
+                                provider = provider.display_name()
                             ));
                         }
                         Err(err) => {
@@ -347,7 +347,7 @@ impl CresoWorkspace {
                 Err(err) => {
                     ws.git.ai_commit_gen = AiCommitGenState::Idle;
                     ws.git.ai_commit_gen_repo = None;
-                    ws.set_error(format!("Failed to collect diff: {err}"));
+                    ws.set_error(tr!("git.git_profiles.failed_to_collect_diff", err));
                     cx.notify();
                 }
             });

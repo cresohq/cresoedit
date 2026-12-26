@@ -82,9 +82,9 @@ fn pill(
 impl RoutinesView {
     pub(super) fn render_form(&self, form: &RoutineForm, cx: &Context<'_, Self>) -> AnyElement {
         let title = if form.editing.is_some() {
-            "Edit routine"
+            tr!("routines.routines.edit_routine")
         } else {
-            "New routine"
+            tr!("routines.routines.new_routine")
         };
         let mut column = div()
             .flex()
@@ -103,8 +103,8 @@ impl RoutinesView {
                             .xsmall()
                             .ghost()
                             .icon(Icon::new(LucideIcon::ChevronLeft).xsmall())
-                            .label("Back")
-                            .tooltip("Close without saving")
+                            .label(tr!("common.back"))
+                            .tooltip(tr!("routines.routines.close_without_saving"))
                             .on_click(cx.listener(|view, _, _, cx| view.close_form(cx))),
                     )
                     .child(
@@ -116,9 +116,17 @@ impl RoutinesView {
                     ),
             )
             .child(
-                section("Routine", cx)
-                    .child(row("Name", Input::new(&form.name).small(), cx))
-                    .child(row("Prompt", Textarea::new(&form.prompt), cx)),
+                section(tr!("routines.routines.routine"), cx)
+                    .child(row(
+                        tr!("routines.routines.name"),
+                        Input::new(&form.name).small(),
+                        cx,
+                    ))
+                    .child(row(
+                        tr!("routines.routines.prompt"),
+                        Textarea::new(&form.prompt),
+                        cx,
+                    )),
             )
             .child(self.render_schedule(form, cx))
             .child(Self::render_run_settings(form, cx));
@@ -135,14 +143,14 @@ impl RoutinesView {
                     Button::new("routine-form-cancel")
                         .small()
                         .ghost()
-                        .label("Cancel")
+                        .label(tr!("common.cancel"))
                         .on_click(cx.listener(|view, _, _, cx| view.close_form(cx))),
                 )
                 .child(
                     Button::new("routine-form-save")
                         .small()
                         .primary()
-                        .label("Save")
+                        .label(tr!("common.save"))
                         .on_click(cx.listener(|view, _, _, cx| view.save_form(cx))),
                 ),
         );
@@ -185,21 +193,33 @@ impl RoutinesView {
             .child(field(&form.hour, 52.0))
             .child(":")
             .child(field(&form.minute, 52.0))
-            .child(muted("local time", cx));
-        let mut section = section("Schedule", cx)
-            .child(row("Repeat", quick, cx))
-            .child(row("At", time, cx));
+            .child(muted(tr!("routines.routines.local_time"), cx));
+        let mut section = section(tr!("routines.routines.schedule"), cx)
+            .child(row(tr!("routines.routines.repeat"), quick, cx))
+            .child(row(tr!("routines.routines.at"), time, cx));
         if form.quick == QuickRepeat::Custom {
             section = section
-                .child(row("Repeat every", Self::render_every(form, cx), cx))
-                .child(row("Starts", field(&form.start, 120.0), cx))
-                .child(row("Ends", Self::render_ends(form, cx), cx));
+                .child(row(
+                    tr!("routines.routines.repeat_every"),
+                    Self::render_every(form, cx),
+                    cx,
+                ))
+                .child(row(
+                    tr!("routines.routines.starts"),
+                    field(&form.start, 120.0),
+                    cx,
+                ))
+                .child(row(
+                    tr!("routines.routines.ends"),
+                    Self::render_ends(form, cx),
+                    cx,
+                ));
         }
         let preview = match form.collect(cx) {
             Ok(result) => result.schedule.describe(self.twelve_hour),
             Err(err) => err,
         };
-        section.child(row("Runs", muted(preview, cx), cx))
+        section.child(row(tr!("routines.routines.runs_2"), muted(preview, cx), cx))
     }
 
     fn render_every(form: &RoutineForm, cx: &Context<'_, Self>) -> Div {
@@ -213,7 +233,7 @@ impl RoutinesView {
             units = units.child(
                 pill(
                     ("routine-unit", unit as usize),
-                    unit.label(),
+                    creso_i18n::library_text(unit.label()),
                     form.unit == unit,
                 )
                 .on_click(cx.listener(move |view, _, _, cx| view.edit_form(|f| f.unit = unit, cx))),
@@ -227,7 +247,7 @@ impl RoutinesView {
                     days = days.child(
                         pill(
                             ("routine-weekday", usize::from(day.index())),
-                            day.short(),
+                            creso_i18n::library_text(day.short()),
                             form.weekdays.contains(day),
                         )
                         .on_click(cx.listener(move |view, _, _, cx| {
@@ -244,9 +264,12 @@ impl RoutinesView {
                         .flex_row()
                         .items_center()
                         .gap_1()
-                        .child(muted("On day", cx))
+                        .child(muted(tr!("routines.routines.on_day"), cx))
                         .child(field(&form.month_day, 60.0))
-                        .child(muted("(short months: their last day)", cx)),
+                        .child(muted(
+                            tr!("routines.routines.short_months_their_last_day"),
+                            cx,
+                        )),
                 );
             }
             RepeatUnit::Days | RepeatUnit::Years => {}
@@ -269,7 +292,7 @@ impl RoutinesView {
             EndsChoice::AfterRuns => {
                 choices = choices
                     .child(field(&form.end_runs, 60.0))
-                    .child(muted("runs", cx));
+                    .child(muted(tr!("routines.routines.runs"), cx));
             }
         }
         choices
@@ -277,35 +300,39 @@ impl RoutinesView {
 
     fn render_run_settings(form: &RoutineForm, cx: &Context<'_, Self>) -> Div {
         let folder = |id: &'static str, choice: RoutineFolder| {
-            pill(id, choice.label(), form.folder == choice).on_click(
-                cx.listener(move |view, _, _, cx| view.edit_form(|f| f.folder = choice, cx)),
+            pill(
+                id,
+                creso_i18n::library_text(choice.label()),
+                form.folder == choice,
             )
+            .on_click(cx.listener(move |view, _, _, cx| view.edit_form(|f| f.folder = choice, cx)))
         };
         let folder_hint = match form.folder {
-            RoutineFolder::Project => "The agent works in the project folder itself.",
+            RoutineFolder::Project => tr!("routines.routines.the_agent_works_in_the_project"),
             RoutineFolder::Worktree => {
-                "Each run starts a fresh worktree from the latest base branch, like a Pilot \
-                 issue. The previous run's worktree is replaced; its commits stay on its branch."
+                tr!("routines.routines.each_run_starts_a_fresh_worktree")
             }
         };
         let catch_up = Switch::new("routine-catch-up")
             .small()
             .checked(form.catch_up)
-            .accessibility_label(String::from("Catch up a missed run"))
+            .accessibility_label(String::from(tr!("routines.routines.catch_up_a_missed_run")))
             .on_change(cx.listener(|view, checked: &bool, _, cx| {
                 let checked = *checked;
                 view.edit_form(|f| f.catch_up = checked, cx);
             }));
-        section("Each run", cx)
+        section(tr!("routines.routines.each_run"), cx)
             .child(muted(
-                "Each run starts a new chat in full-auto mode. If the provider fails or hits \
-                 its usage limit, Creso Pilot's providers take over; if all are exhausted, the \
-                 run is skipped.",
+                tr!("routines.routines.each_run_starts_a_new_chat"),
                 cx,
             ))
-            .child(row("Agent", Self::render_provider_pickers(form, cx), cx))
             .child(row(
-                "Works in",
+                tr!("routines.routines.agent"),
+                Self::render_provider_pickers(form, cx),
+                cx,
+            ))
+            .child(row(
+                tr!("routines.routines.works_in"),
                 div()
                     .flex()
                     .flex_col()
@@ -322,10 +349,9 @@ impl RoutinesView {
                 cx,
             ))
             .child(row(
-                "Catch up a missed run",
+                tr!("routines.routines.catch_up_a_missed_run"),
                 div().flex().flex_col().gap_1().child(catch_up).child(muted(
-                    "On: when CresoEdit starts after missed times, the routine runs once. \
-                         Off: missed times are skipped.",
+                    tr!("routines.routines.on_when_cresoedit_starts_after_missed"),
                     cx,
                 )),
                 cx,

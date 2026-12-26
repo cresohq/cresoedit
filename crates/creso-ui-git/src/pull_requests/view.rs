@@ -30,12 +30,12 @@ pub(crate) enum PrAction {
 }
 
 impl PrAction {
-    const fn progress(self) -> &'static str {
+    fn progress(self) -> &'static str {
         match self {
-            Self::Comment => "Posting comment…",
-            Self::Approve => "Approving…",
-            Self::RequestChanges => "Requesting changes…",
-            Self::Merge => "Merging…",
+            Self::Comment => tr!("git.pull_requests.posting_comment"),
+            Self::Approve => tr!("git.pull_requests.approving"),
+            Self::RequestChanges => tr!("git.pull_requests.requesting_changes"),
+            Self::Merge => tr!("git.pull_requests.merging"),
         }
     }
 }
@@ -65,7 +65,7 @@ impl PullRequestsView {
         let message = cx.new(|cx| {
             TextareaState::new(window, cx)
                 .auto_grow(2, 8)
-                .placeholder("Comment or review message (Markdown)")
+                .placeholder(tr!("git.pull_requests.comment_or_review_message_markdown"))
         });
         let message_subscription = cx.subscribe(&message, |this, input, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {
@@ -364,7 +364,7 @@ impl PullRequestsView {
             .selected_summary()
             .map_or_else(String::new, |pr| format!("origin/{}", pr.head));
         let project = self.project.clone();
-        let title = format!("PR #{number} · {path}");
+        let title = tr!("git.pull_requests.pr", number, path);
         self.host.open_patch(
             PullRequestPatch {
                 project,
@@ -401,17 +401,17 @@ fn run_gh_action(
     let result = match action {
         PrAction::Comment => gh
             .pr_comment(number, body)
-            .map(|()| format!("Commented on #{number}.")),
+            .map(|()| tr!("git.pull_requests.commented_on", number)),
         PrAction::Approve => gh
             .pr_review(number, ReviewAction::Approve, body)
-            .map(|()| format!("Approved #{number}.")),
+            .map(|()| tr!("git.pull_requests.approved", number)),
         PrAction::RequestChanges => gh
             .pr_review(number, ReviewAction::RequestChanges, body)
-            .map(|()| format!("Requested changes on #{number}.")),
+            .map(|()| tr!("git.pull_requests.requested_changes_on", number)),
         PrAction::Merge => {
             let merged = gh
                 .pr_merge(number, method, delete_branch, pr)
-                .map(|()| format!("Merged #{number}."));
+                .map(|()| tr!("git.pull_requests.merged", number));
             if merged.is_ok()
                 && let Err(err) = store.save_merge_method(method)
             {

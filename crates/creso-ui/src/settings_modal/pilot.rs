@@ -22,10 +22,10 @@ pub(super) fn render_settings_pilot(
     let muted = cx.theme().muted_foreground;
     let mut section = SettingsSection::new("Creso Pilot", query, KEYWORDS);
     if crate::environments::active_root(ws).is_none() {
-        section.row("Pilot settings", KEYWORDS, |label| {
+        section.row(tr!("settings.pilot.pilot_settings"), KEYWORDS, |label| {
             ws.render_setting_row(
                 label,
-                "Open a project folder to set up Creso Pilot for it",
+                tr!("settings.pilot.open_a_project_folder_to_set"),
                 div(),
                 cx,
             )
@@ -45,7 +45,7 @@ pub(super) fn render_settings_pilot(
                         Button::new(("settings-pilot-page", page as usize))
                             .small()
                             .primary()
-                            .label("Open…")
+                            .label(tr!("settings.pilot.open"))
                             .on_click(cx.listener(move |ws, _, window, cx| {
                                 crate::pilot::open_settings(ws, Some(page), window, cx);
                             })),

@@ -24,11 +24,11 @@ impl GitPanelCx<'_> {
             return render_untrusted(body, untrusted, cx);
         }
         body.child(if self.model.has_project {
-            SharedString::from("No Git repository in this project folder.")
+            SharedString::from(tr!("git.empty_state.no_git_repository_in_this_project"))
         } else {
-            creso_ui_shared::actions::shortcut_text(
-                "Open a project with {open_folder} or drag in a folder to use Git.",
-            )
+            creso_ui_shared::actions::shortcut_text(tr_template!(
+                "git.empty_state.open_a_project_with_or_drag"
+            ))
         })
     }
 }
@@ -40,11 +40,9 @@ fn render_untrusted(body: Div, untrusted: &UntrustedRepository, cx: &App) -> Div
         div()
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(theme.foreground)
-            .child("Git does not trust this folder yet"),
+            .child(tr!("git.empty_state.git_does_not_trust_this_folder")),
     )
-    .child(
-        "Another user owns it, or it is on a network share, so Git does not open its repository.",
-    )
+    .child(tr!("git.empty_state.another_user_owns_it_or_it"))
     .child(run_hint(creso_ssh::host_of(&untrusted.path)))
     .child(
         div()
@@ -61,7 +59,7 @@ fn render_untrusted(body: Div, untrusted: &UntrustedRepository, cx: &App) -> Div
             Button::new("git-copy-trust-command")
                 .xsmall()
                 .outline()
-                .label("Copy Command")
+                .label(tr!("git.empty_state.copy_command"))
                 .debug_selector(|| "git-copy-trust-command".into())
                 .on_click(move |_, _, cx| {
                     cx.write_to_clipboard(ClipboardItem::new_string(command.clone()));
@@ -72,8 +70,8 @@ fn render_untrusted(body: Div, untrusted: &UntrustedRepository, cx: &App) -> Div
 
 /// Where to run the command: an SSH project's Git reads the configuration on its host.
 fn run_hint(host: Option<&str>) -> String {
-    let place = host.map_or_else(String::new, |host| format!(" on {host}"));
-    format!("If you trust the folder, run this command in a terminal{place}:")
+    let place = host.map_or_else(String::new, |host| tr!("git.empty_state.on", host));
+    tr!("git.empty_state.if_you_trust_the_folder_run", place)
 }
 
 #[cfg(test)]

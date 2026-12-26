@@ -1,0 +1,87 @@
+[apply]
+changed_on_disk_since_the_preview = "changed on disk since the preview"
+could_not_write = "{changed}; could not write {failed}"
+open_files_are_not_saved = ". Open files are not saved."
+renamed = { one = "Renamed {count} occurrence in {files}", other = "Renamed {count} occurrences in {files}" }
+the_edits_do_not_fit = "the edits do not fit"
+the_file_is_read_only = "the file is read-only"
+
+[find_references]
+find_references = "Find References ({extension}): {error}"
+finding_references = "Finding references ({extension})…"
+no_extension_offers_references_for = "No extension offers references for this file"
+no_references_found = "No references found"
+
+[fixes]
+the_text_is_read_only = "The text is read-only."
+
+[interaction]
+extension_decorations_off = "Extension decorations: Off"
+extension_decorations_on = "Extension decorations: On"
+
+[language_tools]
+extension_language_tools_off = "Extension language tools: Off"
+extension_language_tools_on = "Extension language tools: On"
+
+[navigation]
+find_references = "Find References"
+
+[problems]
+errors = { one = "{count} error", other = "{count} errors" }
+no_problems = "No problems"
+notes = { one = "{count} note", other = "{count} notes" }
+warnings = { one = "{count} warning", other = "{count} warnings" }
+
+[problems_view]
+install_an_extension_with_language = "Install an extension with language tools to see problems here."
+no_problems_in_open_files = "No problems in open files."
+problems = "Problems · {rows}"
+
+[references]
+file_not_found = "File not found"
+file_too_large_for_previews = "File too large for previews"
+not_a_text_file = "Not a text file"
+references = { one = "{count} reference in {files}", other = "{count} references in {files}" }
+
+[references_view]
+byte = "byte {offset}"
+outside_the_project = "outside the project"
+references = "References · {groups}"
+
+[rename]
+enter_a_name_on_one_line = "Enter a name on one line, at most 256 bytes"
+no_extension_offers_rename_for_this = "No extension offers rename for this file"
+nothing_to_rename_here = "Nothing to rename here"
+rename_symbol = "Rename Symbol ({extension}): {error}"
+renaming = "Renaming ({extension})…"
+review_the_rename_and_apply_it = "Review the rename and apply it"
+the_file_changed_while_you_entered = "The file changed while you entered the name. Try again."
+
+[rename_plan]
+invalid_range = "The extension returned edits that do not fit {file}."
+opened_since = "{file} was opened after the preview. Rename again to include it."
+read_only = "{file} is read-only in the editor."
+the_file_cannot_be_read = "the file cannot be read"
+the_file_changed_after_the_extension = "The file changed after the extension computed the rename. Try again."
+the_file_is_not_utf_8 = "the file is not UTF-8 text"
+the_file_is_too_large = "the file is too large"
+unreadable = "Cannot rename in {file}: {why}."
+unsaved = "{file} has unsaved changes the extension cannot see. Save it and try again."
+
+[rename_view]
+apply = "Apply"
+changes = { one = "{count} change", other = "{count} changes" }
+enter_to_preview_esc = "Enter to preview · Esc"
+first_changed_lines_shown = "First {max_preview_lines} changed lines shown"
+new_name = "New name"
+open_files_change_in_the_editor = "Open files change in the editor and are not saved."
+title = "Rename · {changes} changes in {files}"
+
+[shared]
+enter_to_open_esc = "↑↓ · Enter to open · Esc"
+error = "Error"
+files = { one = "{count} file", other = "{count} files" }
+hint = "Hint"
+info = "Info"
+rename_symbol = "Rename Symbol"
+warning = "Warning"

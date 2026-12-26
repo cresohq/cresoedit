@@ -35,12 +35,12 @@ impl ActionsView {
         }
         match &self.model.detail {
             Loadable::Idle | Loadable::Loading => {
-                root = root.child(muted("Loading jobs…", cx));
+                root = root.child(muted(tr!("git.detail.loading_jobs"), cx));
             }
             Loadable::Failed(err) => {
                 root = root.child(hint_row(
                     LucideIcon::CircleAlert,
-                    format!("Could not load the run: {err}"),
+                    tr!("git.detail.could_not_load_the_run", err),
                     cx,
                 ));
             }
@@ -72,7 +72,7 @@ impl ActionsView {
                     .xsmall()
                     .when(danger, ButtonVariants::danger)
                     .when(!danger, Button::outline)
-                    .label(operation.label())
+                    .label(creso_i18n::library_text(operation.label()))
                     .disabled(!self.model.can_request(operation) || self.model.confirm.is_some())
                     .on_click(cx.listener(move |view, _, _, cx| view.request(operation, cx))),
             );
@@ -98,7 +98,7 @@ impl ActionsView {
                             )),
                     )
                     .child(badge(
-                        run.state_label(),
+                        creso_i18n::library_text(run.state_label()),
                         state_tone(run.status, run.conclusion),
                         cx,
                     ))
@@ -108,7 +108,7 @@ impl ActionsView {
                             .ghost()
                             .icon(Icon::new(LucideIcon::ExternalLink).xsmall())
                             .label("GitHub")
-                            .tooltip("Open the run on GitHub")
+                            .tooltip(tr!("git.detail.open_the_run_on_github"))
                             .disabled(url.is_empty())
                             .on_click(move |_, _, cx| cx.open_url(&url)),
                     ),
@@ -142,7 +142,7 @@ impl ActionsView {
                         Button::new("actions-confirm")
                             .small()
                             .primary()
-                            .label("Confirm")
+                            .label(tr!("git.shared.confirm"))
                             .disabled(self.model.busy.is_some())
                             .on_click(cx.listener(|view, _, _, cx| view.confirm(cx))),
                     )
@@ -150,7 +150,7 @@ impl ActionsView {
                         Button::new("actions-confirm-dismiss")
                             .small()
                             .ghost()
-                            .label("Dismiss")
+                            .label(tr!("common.dismiss"))
                             .on_click(cx.listener(|view, _, _, cx| view.cancel_confirm(cx))),
                     ),
             )
@@ -161,9 +161,9 @@ impl ActionsView {
             .flex()
             .flex_col()
             .gap_1p5()
-            .child(section_title("JOBS", cx));
+            .child(section_title(tr!("git.detail.jobs"), cx));
         if detail.jobs.is_empty() {
-            return section.child(muted("This run has no jobs.", cx));
+            return section.child(muted(tr!("git.detail.this_run_has_no_jobs"), cx));
         }
         let open = self.model.log.as_ref().map(|log| log.job_id);
         for (index, job) in detail.jobs.iter().enumerate() {
@@ -202,7 +202,7 @@ impl ActionsView {
                             .child(job.name.clone()),
                     )
                     .child(badge(
-                        job.state_label(),
+                        creso_i18n::library_text(job.state_label()),
                         state_tone(job.status, job.conclusion),
                         cx,
                     )),
@@ -212,21 +212,21 @@ impl ActionsView {
                     div()
                         .text_xs()
                         .text_color(tone_color(Tone::Danger, cx))
-                        .child(format!("Failed step: {}", failed.join(", "))),
+                        .child(tr!("git.detail.failed_step", failed = failed.join(", "))),
                 )
             })
     }
 
     fn render_log(log: &LogPane, cx: &Context<'_, Self>) -> Div {
         let scope = if log.failed_only {
-            "failed steps"
+            tr!("git.detail.failed_steps")
         } else {
-            "whole job"
+            tr!("git.detail.whole_job")
         };
         let toggle = if log.failed_only {
-            "Show whole job"
+            tr!("git.detail.show_whole_job")
         } else {
-            "Show failed steps only"
+            tr!("git.detail.show_failed_steps_only")
         };
         let mut bar = div()
             .flex()
@@ -234,7 +234,7 @@ impl ActionsView {
             .items_center()
             .gap_1p5()
             .child(section_title(
-                format!("LOG · {} · {scope}", log.job_name),
+                tr!("git.detail.log", job_name = log.job_name, scope),
                 cx,
             ))
             .child(div().flex_1())
@@ -253,7 +253,7 @@ impl ActionsView {
                     .xsmall()
                     .ghost()
                     .icon(Icon::new(LucideIcon::Copy).xsmall())
-                    .label("Copy")
+                    .label(tr!("common.copy"))
                     .on_click(move |_, _, cx| {
                         cx.write_to_clipboard(ClipboardItem::new_string(text.to_string()));
                     }),
@@ -264,11 +264,13 @@ impl ActionsView {
                 .xsmall()
                 .ghost()
                 .icon(Icon::new(LucideIcon::X).xsmall())
-                .tooltip("Close the log")
+                .tooltip(tr!("git.detail.close_the_log"))
                 .on_click(cx.listener(|view, _, _, cx| view.close_log(cx))),
         );
         let body: AnyElement = match &log.content {
-            Loadable::Idle | Loadable::Loading => muted("Loading the log…", cx).into_any_element(),
+            Loadable::Idle | Loadable::Loading => {
+                muted(tr!("git.detail.loading_the_log"), cx).into_any_element()
+            }
             Loadable::Failed(err) => {
                 hint_row(LucideIcon::CircleAlert, err.clone(), cx).into_any_element()
             }
@@ -282,7 +284,7 @@ impl ActionsView {
 fn log_text(log: &ShownLog, cx: &App) -> Div {
     let theme = cx.theme();
     if log.lines == 0 {
-        return div().child(muted("This job printed no log output.", cx));
+        return div().child(muted(tr!("git.detail.this_job_printed_no_log_output"), cx));
     }
     div()
         .flex()
@@ -290,9 +292,9 @@ fn log_text(log: &ShownLog, cx: &App) -> Div {
         .gap_1()
         .when(log.truncated, |root| {
             root.child(muted(
-                format!(
-                    "Showing the last {} lines. Open the run on GitHub for the full log.",
-                    log.lines
+                tr!(
+                    "git.detail.showing_the_last_lines_open_the",
+                    lines = log.lines
                 ),
                 cx,
             ))
@@ -332,7 +334,7 @@ pub(super) fn render_notice(notice: &Notice, cx: &App) -> Div {
                 .xsmall()
                 .ghost()
                 .icon(Icon::new(LucideIcon::Copy).xsmall())
-                .label("Copy")
+                .label(tr!("common.copy"))
                 .on_click(move |_, _, cx| {
                     cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
                 }),

@@ -54,13 +54,15 @@ impl OutlineStatus {
     }
 
     /// The message shown instead of the list, if any.
-    pub(crate) const fn empty_message(self, has_symbols: bool) -> Option<&'static str> {
+    pub(crate) fn empty_message(self, has_symbols: bool) -> Option<&'static str> {
         match self {
-            Self::Disabled => Some("Symbol navigation is turned off in Settings → Editor."),
-            Self::NoEditor => Some("Open a file to see its outline."),
-            Self::TooLarge => Some("This file is too large for the outline."),
+            Self::Disabled => Some(tr!(
+                "explorer.outline_view.symbol_navigation_is_turned_off_in"
+            )),
+            Self::NoEditor => Some(tr!("explorer.outline_view.open_a_file_to_see_its")),
+            Self::TooLarge => Some(tr!("explorer.outline_view.this_file_is_too_large_for")),
             Self::Ready if has_symbols => None,
-            Self::Ready => Some("No symbols in this file."),
+            Self::Ready => Some(tr!("explorer.outline_view.no_symbols_in_this_file")),
         }
     }
 }
@@ -193,7 +195,9 @@ impl OutlineView {
         if let Some(input) = &self.filter_input {
             return input.clone();
         }
-        let input = cx.new(|cx| InputState::new(window, cx).placeholder("Filter symbols"));
+        let input = cx.new(|cx| {
+            InputState::new(window, cx).placeholder(tr!("explorer.outline_view.filter_symbols"))
+        });
         self.filter_subscription = Some(cx.subscribe_in(
             &input,
             window,
@@ -335,7 +339,7 @@ impl Render for OutlineView {
         let message = source.status.empty_message(has_symbols).or_else(|| {
             self.rows
                 .is_empty()
-                .then_some("No symbols match the filter.")
+                .then_some(tr!("explorer.outline_view.no_symbols_match_the_filter"))
         });
         if let Some(message) = message {
             return body.child(

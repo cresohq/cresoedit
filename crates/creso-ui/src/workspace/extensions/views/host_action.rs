@@ -53,9 +53,9 @@ pub(super) fn run(
         HostAction::OpenUrl { url } => cx.open_url(url),
         _ => {
             tracing::warn!(extension = %owner.extension, "ignored an unsupported panel action");
-            ws.set_info(format!(
-                "{}: this action needs a newer CresoEdit",
-                owner.extension
+            ws.set_info(tr!(
+                "extensions.host_action.this_action_needs_a_newer_cresoedit",
+                extension = owner.extension
             ));
         }
     }
@@ -84,12 +84,15 @@ pub(in crate::workspace::extensions) fn open_file(
 /// `raw` as a file of the open project. Says in the status bar why it is none.
 fn project_file(ws: &mut CresoWorkspace, extension: &str, raw: &str) -> Option<PathBuf> {
     let Some(root) = ws.explorer.root_path() else {
-        ws.set_error(format!("{extension}: no project is open"));
+        ws.set_error(tr!("extensions.host_action.no_project_is_open", extension));
         return None;
     };
     let path = resolve_in_project(root, raw);
     if path.is_none() {
-        ws.set_error(format!("{extension}: the file is outside the project"));
+        ws.set_error(tr!(
+            "extensions.host_action.the_file_is_outside_the_project",
+            extension
+        ));
     }
     path
 }

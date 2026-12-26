@@ -60,8 +60,8 @@ fn keybindings(ctx: &SetupContext, shortcuts: &[&ShortcutSpec]) -> Value {
             let custom = ctx.config.keybindings.get(spec.id);
             json!({
                 "id": spec.id,
-                "category": spec.category,
-                "label": spec.label,
+                "category": spec.category.english(),
+                "label": spec.label.english(),
                 "default_keys": spec.default_keys,
                 "custom_keys": custom,
             })

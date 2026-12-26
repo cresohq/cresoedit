@@ -138,7 +138,7 @@ impl AgentPanelView {
                             .text_xs()
                             .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                             .text_color(fg)
-                            .child("Agents"),
+                            .child(tr!("agents.dock.agents")),
                     )
                     .child(
                         div()
@@ -168,7 +168,10 @@ impl AgentPanelView {
                     .w(rems(width))
                     .h(rems(height))
                     .child(new_chat_button_content(provider))
-                    .tooltip(format!("New {} chat", provider.display_name()))
+                    .tooltip(tr!(
+                        "agents.dock.new_chat",
+                        provider = provider.display_name()
+                    ))
                     .on_click(self.workspace_listener(move |this, _, window, cx| {
                         this.spawn_agent_session(provider, window, cx);
                     })),
@@ -181,9 +184,9 @@ impl AgentPanelView {
     fn render_dock_header_actions(&self, cx: &Context<'_, Self>) -> Div {
         let archived_count = self.visible_archived_chats(cx).len();
         let archive_tooltip = if archived_count > 0 {
-            format!("Archive ({archived_count})")
+            tr!("agents.dock.archive_2", archived_count)
         } else {
-            String::from("Archive")
+            String::from(tr!("agents.dock.archive"))
         };
 
         div()
@@ -198,7 +201,7 @@ impl AgentPanelView {
                     .xsmall()
                     .ghost()
                     .icon(Icon::new(LucideIcon::Play).xsmall())
-                    .tooltip("Open Creso Pilot")
+                    .tooltip(tr!("agents.dock.open_creso_pilot"))
                     .on_click(self.workspace_listener(|this, _, window, cx| {
                         crate::workspace::pull_requests::open_pilot_view(this, window, cx);
                     })),
@@ -227,9 +230,9 @@ impl AgentPanelView {
                     .xsmall()
                     .ghost()
                     .icon(Icon::new(LucideIcon::Maximize).xsmall())
-                    .tooltip(crate::actions::shortcut_text(
-                        "Open Fullscreen AI Workspace ({toggle_agent_fullscreen})",
-                    ))
+                    .tooltip(crate::actions::shortcut_text(tr_template!(
+                        "agents.dock.open_fullscreen_ai_workspace"
+                    )))
                     .on_click(cx.listener(|_, _, _, cx| {
                         cx.emit(AgentPanelEvent::ToggleFullscreen);
                     })),
@@ -239,7 +242,7 @@ impl AgentPanelView {
                     .xsmall()
                     .ghost()
                     .icon(Icon::new(LucideIcon::Settings2).xsmall())
-                    .tooltip("CLIs, Updates & Accounts")
+                    .tooltip(tr!("agents.dock.clis_updates_accounts"))
                     .on_click(self.workspace_listener(|this, _, window, cx| {
                         this.open_provider_settings(window, cx);
                     })),
@@ -249,9 +252,9 @@ impl AgentPanelView {
                     .xsmall()
                     .ghost()
                     .label("×")
-                    .tooltip(crate::actions::shortcut_text(
-                        "Hide Agent Dock ({toggle_agent_dock})",
-                    ))
+                    .tooltip(crate::actions::shortcut_text(tr_template!(
+                        "agents.dock.hide_agent_dock"
+                    )))
                     .on_click(self.workspace_listener(|this, _, window, cx| {
                         this.toggle_agent_dock(window, cx);
                     })),
@@ -366,7 +369,7 @@ impl AgentPanelView {
                     .ghost()
                     .flex_shrink_0()
                     .icon(Icon::new(LucideIcon::Inbox).xsmall())
-                    .tooltip("Archive chat")
+                    .tooltip(tr!("agents.dock.archive_chat"))
                     .on_click(self.workspace_listener(move |this, _, _, cx| {
                         cx.stop_propagation();
                         this.archive_agent_session_row(local_id, full_width, cx);
@@ -384,7 +387,7 @@ impl AgentPanelView {
             div()
                 .text_xs()
                 .text_color(muted)
-                .child("Start an agent in this workspace:"),
+                .child(tr!("agents.dock.start_an_agent_in_this_workspace")),
         );
 
         for provider in self.state.profiles.enabled_providers() {
@@ -394,12 +397,14 @@ impl AgentPanelView {
             let pending = cli.is_none_or(|cli| cli.is_pending(provider));
             let version_text = status
                 .and_then(|s| s.version.as_deref())
-                .unwrap_or(if installed {
-                    "Installed"
-                } else if pending {
-                    DETECTING_LABEL
-                } else {
-                    "Not installed"
+                .unwrap_or_else(|| {
+                    if installed {
+                        tr!("agents.dock.installed")
+                    } else if pending {
+                        DETECTING_LABEL.text()
+                    } else {
+                        tr!("agents.shared.not_installed")
+                    }
                 });
 
             list = list.child(
@@ -445,7 +450,11 @@ impl AgentPanelView {
                         div()
                             .text_xs()
                             .text_color(theme.primary)
-                            .child(if installed { "Start →" } else { "Install" }),
+                            .child(if installed {
+                                tr!("agents.dock.start")
+                            } else {
+                                tr!("common.install")
+                            }),
                     ),
             );
         }
@@ -464,7 +473,7 @@ impl AgentPanelView {
                 .py_3()
                 .text_xs()
                 .text_color(muted)
-                .child("Enable a provider in Settings → Providers to start a chat.");
+                .child(tr!("agents.dock.enable_a_provider_in_settings"));
         }
 
         let mut card = div()
@@ -486,13 +495,13 @@ impl AgentPanelView {
                             .text_sm()
                             .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                             .text_color(fg)
-                            .child("Set up your AI CLIs"),
+                            .child(tr!("agents.dock.set_up_your_ai_clis")),
                     )
                     .child(
                         div()
                             .text_xs()
                             .text_color(muted)
-                            .child("Install coding agents directly from CresoEdit."),
+                            .child(tr!("agents.dock.install_coding_agents_directly_from")),
                     ),
             );
 
@@ -504,7 +513,7 @@ impl AgentPanelView {
             Button::new("onboard-open-settings-btn")
                 .xsmall()
                 .ghost()
-                .label("Open Settings → Providers")
+                .label(tr!("agents.dock.open_settings_providers"))
                 .on_click(self.workspace_listener(|this, _, window, cx| {
                     this.open_provider_settings(window, cx);
                 })),
@@ -561,7 +570,11 @@ impl AgentPanelView {
                     .child(
                         Button::new(("onboard-install-btn", provider as usize))
                             .xsmall()
-                            .label(if running { "Installing…" } else { "Install" })
+                            .label(if running {
+                                tr!("agents.shared.installing")
+                            } else {
+                                tr!("common.install")
+                            })
                             .on_click(self.workspace_listener(move |this, _, window, cx| {
                                 this.install_agent_cli(provider, window, cx);
                             })),
@@ -636,7 +649,12 @@ fn session_tab_tooltip(
 ) -> String {
     let title = one_line_capped(title, max_title_chars);
     let activity = one_line_capped(activity, max_title_chars);
-    format!("{provider} · {title} · {activity} · Right-click to rename")
+    tr!(
+        "agents.dock.right_click_to_rename",
+        provider,
+        title,
+        activity
+    )
 }
 
 fn one_line_capped(text: &str, max_chars: usize) -> String {

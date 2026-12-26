@@ -49,7 +49,7 @@ impl GitPanelCx<'_> {
                     .py_2()
                     .text_xs()
                     .text_color(muted_color)
-                    .child("Working tree clean"),
+                    .child(tr!("git.changes.working_tree_clean")),
             );
         } else {
             let conflicted: Vec<&StatusEntry> = summary.conflicted.iter().collect();
@@ -60,7 +60,7 @@ impl GitPanelCx<'_> {
             if !conflicted.is_empty() {
                 content = content.child(self.render_change_group(
                     view,
-                    "CONFLICTS",
+                    tr!("git.changes.conflicts"),
                     ChangeBucket::Conflicted,
                     &conflicted,
                     cx,
@@ -69,7 +69,7 @@ impl GitPanelCx<'_> {
             if !staged.is_empty() {
                 content = content.child(self.render_change_group(
                     view,
-                    "STAGED CHANGES",
+                    tr!("git.changes.staged_changes"),
                     ChangeBucket::Staged,
                     &staged,
                     cx,
@@ -78,7 +78,7 @@ impl GitPanelCx<'_> {
             if !unstaged.is_empty() {
                 content = content.child(self.render_change_group(
                     view,
-                    "CHANGES",
+                    tr!("git.changes.changes"),
                     ChangeBucket::Unstaged,
                     &unstaged,
                     cx,
@@ -87,7 +87,7 @@ impl GitPanelCx<'_> {
             if !untracked.is_empty() {
                 content = content.child(self.render_change_group(
                     view,
-                    "UNTRACKED",
+                    tr!("git.changes.untracked"),
                     ChangeBucket::Untracked,
                     &untracked,
                     cx,
@@ -145,7 +145,11 @@ impl GitPanelCx<'_> {
                         cx,
                     );
                 }))
-                .child(format!("{chevron} SUBMODULES ({})", entries.len())),
+                .child(tr!(
+                    "git.changes.submodules",
+                    chevron,
+                    count = entries.len()
+                )),
         );
 
         if collapsed {
@@ -238,7 +242,7 @@ impl GitPanelCx<'_> {
                                 cx,
                             );
                         }))
-                        .child("Open"),
+                        .child(tr!("git.shared.open")),
                 ),
             )
     }

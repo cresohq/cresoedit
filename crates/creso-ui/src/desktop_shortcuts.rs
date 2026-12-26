@@ -7,39 +7,25 @@
 
 use creso_core::{AppConfig, ShortcutStyle};
 
-/// The start of the hint, shared by Settings and the onboarding step.
-macro_rules! mac_keyboard_hint {
-    () => {
-        "The Super key acts as Cmd. If Cmd acts like Alt on a Mac keyboard, switch the keyboard \
-         to its macOS mode or turn on “Swap Alt and Super” in your keyboard settings. Shortcuts \
-         your desktop puts on Super win"
-    };
-}
-
 /// Hint under the Shortcut style row in Settings, above the capture row.
-pub(crate) const SETTINGS_HINT: &str = concat!(
-    mac_keyboard_hint!(),
-    " unless “Capture desktop shortcuts” below is on."
-);
+pub(crate) const SETTINGS_HINT: creso_i18n::Key = tr_key!("app.desktop_shortcuts.settings_hint");
 
 /// Hint in the onboarding shortcut step, which has no capture row.
-pub(crate) const ONBOARDING_HINT: &str = concat!(
-    mac_keyboard_hint!(),
-    " unless you turn on “Capture desktop shortcuts” in Settings → Keyboard Shortcuts."
-);
+pub(crate) const ONBOARDING_HINT: creso_i18n::Key =
+    tr_key!("app.desktop_shortcuts.onboarding_hint");
 
 /// Title of the capture row.
-pub(crate) const CAPTURE_TITLE: &str = "Capture desktop shortcuts";
+pub(crate) const CAPTURE_TITLE: creso_i18n::Key =
+    tr_key!("app.desktop_shortcuts.capture_desktop_shortcuts");
 
-const CAPTURE_DESCRIPTION: &str = "While CresoEdit is focused, it gets every key combination, \
-    including desktop shortcuts such as Super+Tab. Click another window to give them back \
-    (GNOME also does so on Super+Esc).";
+const CAPTURE_DESCRIPTION: creso_i18n::Key =
+    tr_key!("app.desktop_shortcuts.while_cresoedit_is_focused_it_gets");
 
-const UNSUPPORTED_DESCRIPTION: &str =
-    "Not available: your desktop does not let apps capture its shortcuts.";
+const UNSUPPORTED_DESCRIPTION: creso_i18n::Key =
+    tr_key!("app.desktop_shortcuts.not_available_your_desktop_does_not");
 
-const NOT_WAYLAND_DESCRIPTION: &str =
-    "Wayland only: this X11 session cannot pass desktop shortcuts to an app.";
+const NOT_WAYLAND_DESCRIPTION: creso_i18n::Key =
+    tr_key!("app.desktop_shortcuts.wayland_only_this_x11_session_cannot");
 
 /// Whether the display connection can pass the desktop's shortcuts to CresoEdit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -63,18 +49,18 @@ pub(crate) struct CaptureRow {
 }
 
 /// The capture row for `support`: disabled with a short reason when capturing cannot work.
-pub(crate) const fn capture_row(support: CaptureSupport) -> CaptureRow {
+pub(crate) fn capture_row(support: CaptureSupport) -> CaptureRow {
     match support {
         CaptureSupport::Available => CaptureRow {
-            description: CAPTURE_DESCRIPTION,
+            description: CAPTURE_DESCRIPTION.text(),
             enabled: true,
         },
         CaptureSupport::Unsupported => CaptureRow {
-            description: UNSUPPORTED_DESCRIPTION,
+            description: UNSUPPORTED_DESCRIPTION.text(),
             enabled: false,
         },
         CaptureSupport::NotWayland => CaptureRow {
-            description: NOT_WAYLAND_DESCRIPTION,
+            description: NOT_WAYLAND_DESCRIPTION.text(),
             enabled: false,
         },
     }
@@ -160,14 +146,18 @@ mod tests {
 
     #[test]
     fn hints_explain_cmd_swap_and_the_capture_setting() {
-        for hint in [SETTINGS_HINT, ONBOARDING_HINT] {
+        for hint in [SETTINGS_HINT.text(), ONBOARDING_HINT.text()] {
             assert!(hint.starts_with("The Super key acts as Cmd."));
             assert!(hint.contains("macOS mode"));
             assert!(hint.contains("Swap Alt and Super"));
             assert!(hint.contains("Capture desktop shortcuts"));
             assert!(!hint.contains("  "), "{hint}");
         }
-        assert!(SETTINGS_HINT.ends_with("below is on."));
-        assert!(ONBOARDING_HINT.ends_with("Settings → Keyboard Shortcuts."));
+        assert!(SETTINGS_HINT.text().ends_with("below is on."));
+        assert!(
+            ONBOARDING_HINT
+                .text()
+                .ends_with("Settings → Keyboard Shortcuts.")
+        );
     }
 }

@@ -35,12 +35,12 @@ use crate::workspace::CresoWorkspace;
 pub(crate) const ONBOARDING_GITHUB_URL: &str = "https://github.com/cresohq/cresoedit";
 
 /// Line under the welcome title.
-const WELCOME_TAGLINE: &str = if cfg!(target_os = "macos") {
-    "Native Mac editing. Your choice of coding agent."
+const WELCOME_TAGLINE: creso_i18n::Key = if cfg!(target_os = "macos") {
+    tr_key!("onboarding.onboarding.native_mac_editing_your_choice_of")
 } else if cfg!(windows) {
-    "Native Windows editing. Your choice of coding agent."
+    tr_key!("onboarding.onboarding.native_windows_editing_your_choice_of")
 } else {
-    "Native Linux editing. Your choice of coding agent."
+    tr_key!("onboarding.onboarding.native_linux_editing_your_choice_of")
 };
 
 /// Interactive state for the open setup wizard modal.
@@ -454,10 +454,10 @@ impl CresoWorkspace {
             .flex_row()
             .items_center()
             .justify_between()
-            .child(div().text_xs().text_color(muted).child(format!(
-                "Step {} of {}",
-                step.number(),
-                steps::step_count()
+            .child(div().text_xs().text_color(muted).child(tr!(
+                "onboarding.onboarding.step_of",
+                number = step.number(),
+                step_count = steps::step_count()
             )))
             .child(
                 div()
@@ -472,7 +472,7 @@ impl CresoWorkspace {
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.close_onboarding(exit::CloseRequest::Skip, window, cx);
                     }))
-                    .child("Skip"),
+                    .child(tr!("onboarding.onboarding.skip")),
             )
     }
 
@@ -490,14 +490,17 @@ impl CresoWorkspace {
                     .text_2xl()
                     .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                     .text_color(theme.foreground)
-                    .child(format!("Welcome to {}", self.metadata.name())),
+                    .child(tr!(
+                        "onboarding.onboarding.welcome_to",
+                        metadata = self.metadata.name()
+                    )),
             )
             .child(
                 div()
                     .text_sm()
                     .text_color(theme.muted_foreground)
                     .text_center()
-                    .child(WELCOME_TAGLINE),
+                    .child(WELCOME_TAGLINE.text()),
             )
     }
 
@@ -529,15 +532,15 @@ impl CresoWorkspace {
                     .text_lg()
                     .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                     .text_color(theme.foreground)
-                    .child("Pick a color theme"),
+                    .child(tr!("onboarding.onboarding.pick_a_color_theme")),
             )
             .child(
                 div()
                     .text_sm()
                     .text_color(theme.muted_foreground)
-                    .child(shortcut_text(
-                        "↑ ↓ to preview · click to select · change anytime later with {open_theme_picker}.",
-                    )),
+                    .child(shortcut_text(tr_template!(
+                        "onboarding.onboarding.to_preview_click_to_select_change"
+                    ))),
             )
             .child(list)
     }
@@ -595,7 +598,7 @@ impl CresoWorkspace {
                     .px_1()
                     .bg(theme.secondary)
                     .text_color(theme.secondary_foreground)
-                    .child(entry.category.label()),
+                    .child(creso_i18n::library_text(entry.category.label())),
             )
     }
 
@@ -611,9 +614,9 @@ impl CresoWorkspace {
             .and_then(|path| path.file_name().and_then(|name| name.to_str()))
             .or(prefilled_name);
         let button_label = if current_project.is_some() {
-            "Open Another Folder…"
+            tr!("onboarding.onboarding.open_another_folder")
         } else {
-            "Open Project Folder"
+            tr!("onboarding.onboarding.open_project_folder")
         };
 
         div()
@@ -626,11 +629,16 @@ impl CresoWorkspace {
                     .text_lg()
                     .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                     .text_color(theme.foreground)
-                    .child("Open a project"),
+                    .child(tr!("onboarding.onboarding.open_a_project")),
             )
-            .child(div().text_sm().text_color(theme.muted_foreground).child(shortcut_text(
-                "Choose a folder to start editing. You can open another project anytime with {open_folder}.",
-            )))
+            .child(
+                div()
+                    .text_sm()
+                    .text_color(theme.muted_foreground)
+                    .child(shortcut_text(tr_template!(
+                        "onboarding.onboarding.choose_a_folder_to_start_editing"
+                    ))),
+            )
             .children(current_project.map(|name| {
                 div()
                     .px_3()
@@ -641,7 +649,7 @@ impl CresoWorkspace {
                     .bg(theme.secondary.opacity(0.45))
                     .text_xs()
                     .text_color(theme.foreground)
-                    .child(format!("Current project: {name}"))
+                    .child(tr!("onboarding.onboarding.current_project", name))
             }))
             .child(
                 div()

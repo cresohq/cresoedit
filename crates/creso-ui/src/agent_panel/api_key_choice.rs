@@ -10,8 +10,12 @@ use gpui_kit::{App, WeakEntity};
 use crate::workspace::CresoWorkspace;
 
 /// What the chat's account chip shows after the profile name.
-pub(super) const fn chip_mode_suffix(uses_api_key: bool) -> &'static str {
-    if uses_api_key { " · API key" } else { "" }
+pub(super) fn chip_mode_suffix(uses_api_key: bool) -> &'static str {
+    if uses_api_key {
+        tr!("agents.api_key_choice.api_key")
+    } else {
+        ""
+    }
 }
 
 /// Adds "Account sign-in" and "API key" to a chat's account menu.
@@ -24,7 +28,7 @@ pub(super) fn add_menu_items(
 ) -> PopupMenu {
     let model = ApiKeyMenu::new(uses_api_key, StoredApiKeyStatus::get(cx));
     for (label, use_api_key, enabled) in [
-        ("Account sign-in", false, true),
+        (tr!("agents.api_key_choice.account_sign_in"), false, true),
         (model.key_label, true, model.key_enabled),
     ] {
         let ws = workspace.clone();

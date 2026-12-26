@@ -215,9 +215,10 @@ pub(crate) fn on_run_extension_command(
         if CommandPlacement::of(command).is_conditional()
             && !CommandPlacement::of(command).applies(&context_with_selection(ws, cx))
         {
-            ws.set_info(format!(
-                "{}: {} is not available here",
-                addon.manifest.name, command.label
+            ws.set_info(tr!(
+                "extensions.command_menus.is_not_available_here",
+                manifest = addon.manifest.name,
+                command = command.label
             ));
             cx.notify();
             return;

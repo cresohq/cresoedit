@@ -103,13 +103,15 @@ pub(crate) fn modify<R>(
     change: impl FnOnce(&mut WorkspaceProfiles) -> Result<R, ProfileError>,
 ) -> Result<R, String> {
     let Some(current) = registry(cx) else {
-        return Err("Workspace profiles are still loading.".to_owned());
+        return Err(tr!("app.registry.workspace_profiles_are_still_loading").to_owned());
     };
     match &current.load {
         ProfilesLoad::Loaded => {}
-        ProfilesLoad::Loading => return Err("Workspace profiles are still loading.".to_owned()),
+        ProfilesLoad::Loading => {
+            return Err(tr!("app.registry.workspace_profiles_are_still_loading").to_owned());
+        }
         ProfilesLoad::Failed(err) => {
-            return Err(format!("Workspace profiles could not be read: {err}"));
+            return Err(tr!("app.shared.workspace_profiles_could_not_be_read", err));
         }
     }
     let mut next = current.store.clone();

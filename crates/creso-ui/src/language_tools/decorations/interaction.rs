@@ -277,9 +277,9 @@ pub(crate) fn toggle_setting(ws: &mut CresoWorkspace, cx: &mut Context<'_, Creso
     super::super::rebuild(ws, cx);
     ws.persist_config_async(cx);
     ws.set_info(if ws.config.extension_decorations {
-        "Extension decorations: On"
+        tr!("language_tools.interaction.extension_decorations_on")
     } else {
-        "Extension decorations: Off"
+        tr!("language_tools.interaction.extension_decorations_off")
     });
     cx.notify();
 }

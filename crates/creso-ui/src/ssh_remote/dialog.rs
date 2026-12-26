@@ -108,12 +108,12 @@ impl SshConnectDialog {
         let (host, folder) = fields.unwrap_or_default();
         let host_input = cx.new(|cx| {
             InputState::new(window, cx)
-                .placeholder("Host from ~/.ssh/config, or user@host")
+                .placeholder(tr!("remote.dialog.host_from_ssh_config_or_user"))
                 .default_value(host)
         });
         let folder_input = cx.new(|cx| {
             InputState::new(window, cx)
-                .placeholder("Folder on the host (default: home folder)")
+                .placeholder(tr!("remote.dialog.folder_on_the_host_default_home"))
                 .default_value(folder)
         });
         let secret_input = cx.new(|cx| InputState::new(window, cx).masked(true));
@@ -368,8 +368,10 @@ impl SshConnectDialog {
                 }
                 Err(err) => {
                     tracing::warn!(host, %err, "Installing the SSH watch helper failed");
-                    Some(format!(
-                        "Could not install the watch helper on {host}: {err}"
+                    Some(tr!(
+                        "remote.dialog.could_not_install_the_watch_helper",
+                        host,
+                        err
                     ))
                 }
             };
@@ -424,20 +426,17 @@ fn prompt_action(kind: PromptKind, accept: bool, secret: impl FnOnce() -> String
 
 /// The status bar notice after opening a project whose outside changes are not watched.
 fn unwatched_notice(host: &str) -> String {
-    format!(
-        "Files changed outside CresoEdit on {host} are not watched. Refresh the file tree to see \
-         them, or run “Remote: Install Watch Helper” from the command palette."
-    )
+    tr!("remote.dialog.files_changed_outside_cresoedit_on_are", host)
 }
 
 /// The message shown in the form after a failed login.
 pub(super) fn login_error(err: &SshError) -> String {
     match err {
-        SshError::ConnectFailed { detail, .. } => format!("Could not connect: {detail}"),
-        SshError::UnsupportedShell { shell, .. } => format!(
-            "The login shell {shell} is not supported. Use sh, bash, zsh, or fish on the host."
-        ),
-        other => format!("Could not open the folder: {other}"),
+        SshError::ConnectFailed { detail, .. } => tr!("remote.dialog.could_not_connect", detail),
+        SshError::UnsupportedShell { shell, .. } => {
+            tr!("remote.dialog.the_login_shell_is_not_supported", shell)
+        }
+        other => tr!("remote.dialog.could_not_open_the_folder", other),
     }
 }
 

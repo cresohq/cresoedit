@@ -244,7 +244,7 @@ pub(crate) fn render_turn_undo_card(
                 Button::new("turn-undo-cancel")
                     .small()
                     .ghost()
-                    .label("Cancel")
+                    .label(tr!("common.cancel"))
                     .disabled(applying)
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.dismiss_modal(window, cx);
@@ -255,9 +255,9 @@ pub(crate) fn render_turn_undo_card(
                     .small()
                     .primary()
                     .label(if applying {
-                        "Undoing…"
+                        tr!("local_history.turn_undo_modal.undoing")
                     } else {
-                        "Undo Changes"
+                        tr!("local_history.shared.undo_changes")
                     })
                     .disabled(busy)
                     .on_click(cx.listener(|this, _, window, cx| {
@@ -269,7 +269,7 @@ pub(crate) fn render_turn_undo_card(
             Button::new("turn-undo-close")
                 .small()
                 .primary()
-                .label("Close")
+                .label(tr!("common.close"))
                 .on_click(cx.listener(|this, _, window, cx| {
                     this.dismiss_modal(window, cx);
                 })),
@@ -318,13 +318,18 @@ fn render_restore_section(
                     .text_xs()
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(theme.foreground)
-                    .child(format!("Will restore ({})", restore_paths.len())),
+                    .child(tr!(
+                        "local_history.turn_undo_modal.will_restore",
+                        count = restore_paths.len()
+                    )),
             )
             .child(
                 div()
                     .text_xs()
                     .text_color(theme.muted_foreground)
-                    .child("Changes made by other agents or by you afterwards are kept."),
+                    .child(tr!(
+                        "local_history.turn_undo_modal.changes_made_by_other_agents_or"
+                    )),
             ),
     );
 
@@ -353,8 +358,9 @@ fn render_restore_section(
             div()
                 .text_xs()
                 .text_color(theme.muted_foreground)
-                .child(format!(
-                    "{shared_changes} change(s) happened while another agent edited the same file and are kept."
+                .child(tr!(
+                    "local_history.turn_undo_modal.change_s_happened_while_another_agent",
+                    shared_changes
                 )),
         );
     }
@@ -379,13 +385,18 @@ fn render_conflicts_section(
                     .text_xs()
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(theme.foreground)
-                    .child(format!("Left as they are ({})", conflicts.len())),
+                    .child(tr!(
+                        "local_history.turn_undo_modal.left_as_they_are",
+                        count = conflicts.len()
+                    )),
             )
             .child(
                 div()
                     .text_xs()
                     .text_color(theme.muted_foreground)
-                    .child("Open Local History on any file to inspect its versions and restore manually. Closing Local History brings you back here."),
+                    .child(tr!(
+                        "local_history.turn_undo_modal.open_local_history_on_any_file"
+                    )),
             ),
     );
 
@@ -441,14 +452,14 @@ fn render_conflict_row(
                 .bg(theme.secondary)
                 .text_xs()
                 .text_color(theme.primary)
-                .child("Restored"),
+                .child(tr!("local_history.turn_undo_modal.restored")),
         );
     }
 
     let button_label = if is_loading {
-        "Opening…"
+        tr!("local_history.turn_undo_modal.opening")
     } else {
-        "Open Local History"
+        tr!("local_history.turn_undo_modal.open_local_history")
     };
 
     div()

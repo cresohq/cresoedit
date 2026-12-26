@@ -1,0 +1,285 @@
+[agent]
+another_extension_change_is_running = "Another extension change is running. Try again in a moment."
+it_is_not_in_the_extension = "It is not in the extension catalog."
+no_version_of_it_runs_on = "No version of it runs on this CresoEdit."
+the_catalog_is_not_loaded = "The catalog is not loaded."
+
+[batch]
+extension_catalog_is_not_loaded = "Extension catalog is not loaded; install extensions from the Extensions sidebar."
+installed_extensions = { one = "Installed {count} extension.", other = "Installed {count} extensions." }
+installing = "Installing {name}…"
+installing_2 = "Installing {name} ({step}/{total})…"
+some_extensions_failed_to_install_open = "Some extensions failed to install — open Extensions for details."
+
+[binary]
+hex_editor = "hex editor"
+looks_binary_and_cannot_open_as = "“{name}” looks binary and cannot open as text."
+needs_an_extension_that_opens_pdfs = "“{name}” needs an extension that opens PDFs."
+pdf_viewer = "pdf viewer"
+show_hex_editor = "Show Hex Editor"
+show_pdf_viewer = "Show PDF Viewer"
+
+[canvas]
+actual_size = "Actual Size"
+fit_page = "Fit Page"
+fit_width = "Fit Width"
+zoom_in = "Zoom In"
+zoom_out = "Zoom Out"
+
+[capture]
+open_an_editor_to_run_this = "Open an editor to run this add-on command"
+select_less_text_to_run_this = "Select less text to run this add-on command"
+the_document_changed_while_the_add = "The document changed while the add-on was running"
+the_file_is_too_large_for = "The file is too large for this add-on command"
+this_add_on_cannot_edit_the = "This add-on cannot edit the document: it did not receive it"
+this_add_on_does_not_have = "This add-on does not have permission to edit the document"
+
+[command_menus]
+is_not_available_here = "{manifest}: {command} is not available here"
+
+[community]
+community = "Community"
+community_by = "Community · by {author}"
+source = "Source"
+
+[custom_editor]
+could_not_open = "Could not open: {error}"
+could_not_save_the_table_view = "Could not save the table view."
+could_not_update_the_grid_the = "Could not update the grid. The text is still available. {error}"
+edit_as_text = "Edit as Text"
+editor_busy_input_skipped = "Editor busy, input skipped"
+enable_a_compatible_version_of_this = "Enable a compatible version of this extension to continue."
+files_on_ssh_hosts_cannot_open = "Files on SSH hosts cannot open in extension editors yet."
+missing_text_changes = "Missing text changes."
+no_installed_extension_can_save_this = "No installed extension can save this file."
+no_installed_extension_opens_this_file = "No installed extension opens this file."
+no_open_tab_of_this_extension = "No open tab of this extension shows that file"
+opening = "Opening…"
+recovery_was_unavailable_for_this_tab = "Recovery was unavailable for this tab. Unsaved changes cannot be restored."
+restart_editor = "Restart editor"
+restore_confirmed_edits_in_this_tab = "Restore confirmed edits in this tab. The file stays unchanged until you save."
+restore_edits = "Restore edits"
+save_failed = "Save failed: {message}"
+save_or_revert_the_changes_in = "Save or revert the changes in “{name}” before opening it with another editor."
+the_editor_extension_stopped = "The editor extension stopped unexpectedly."
+the_editor_extension_was_stopped = "The editor extension was stopped: {notice}."
+the_editor_is_unavailable_or_busy = "The editor is unavailable or busy"
+the_extension_for_this_tab_was = "The extension for this tab was updated."
+the_extension_for_this_tab_was_2 = "The extension for this tab was turned off or removed."
+the_file_changed_on_disk_since = "The file changed on disk since it was opened. Use Save As to keep both versions."
+the_previous_table_view_could_not = "The previous table view could not be restored."
+the_tab_is_still_loading = "The tab is still loading"
+the_text_is_read_only = "The text is read-only."
+
+[details]
+catalog_version = "{id} · Catalog version {version}"
+details = "Details"
+hide_details = "Hide Details"
+new = "New: {line}"
+reads_and_edits_the_open_document = "Reads and edits the open document when run."
+reads_and_edits_the_selection_when = "Reads and edits the selection when run."
+reads_the_open_document_when_run = "Reads the open document when run."
+reads_the_selection_when_run = "Reads the selection when run."
+what_it_adds = "What it adds"
+what_it_can_do = "What it can do"
+
+[developer]
+has_not_written_anything_or_failed = "{name} has not written anything or failed since CresoEdit started.\nIts stderr lines and its errors, crashes, and timeouts appear here (kept in memory only).\n"
+load_extension_folder_runs_its_dev = "Load extension folder (runs its dev_binary with your user permissions)"
+log = "{name} Log"
+paste_a_github_release_link_or = "Paste a GitHub release link, or the link of a release asset:"
+read_the_manifest_again_and_restart = "Read the manifest again and restart the extension"
+reload = "Reload"
+
+[dialogs]
+wanted_to_show_a_dialog_close = "{name} wanted to show a dialog; close the open one first"
+
+[disclosure]
+new = "• NEW: "
+what_it_adds = "What it adds:\n"
+what_it_can_do = "What it can do:\n"
+
+[extension_dialogs]
+checked = "{count} checked"
+choose_one = "Choose one"
+enter_a_number_from_to = "Enter a number from {min} to {max}"
+enter_a_number_of_at_least = "Enter a number of at least {min}"
+enter_a_number_of_at_most = "Enter a number of at most {max}"
+enter_esc = "↑↓ · Enter · Esc"
+enter_to_submit_esc = "Enter to submit · Esc"
+missing_value = "Missing value"
+more_type_to_narrow_the_list = "{hidden} more – type to narrow the list"
+nothing_matches_the_filter = "Nothing matches the filter."
+submit = "Submit"
+tab_to_check_enter_esc = "↑↓ · Tab to check · Enter · Esc"
+
+[extension_mcp]
+mcp = "MCP: {labels}"
+mcp_servers_changed_new_chats_use = "MCP servers changed, new chats use the new ones"
+mcp_servers_changed_new_chats_use_2 = "{attached} · MCP servers changed, new chats use the new ones"
+
+[extension_panel]
+no_matches = "No matches"
+searching = "Searching…"
+
+[extension_settings]
+a_number = "A number {limits}"
+clear = "Clear"
+default = "Default: {value}"
+enter_a_new_value = "Enter a new value"
+enter_a_number = "Enter a number {limits}"
+enter_a_single_line_of_at = "Enter a single line of at most 8192 bytes"
+from_to = "from {min} to {max}"
+global = "Global: {value}"
+global_2 = "Global ({value})"
+global_not_set = "Global: not set"
+no_enabled_extension_declares_settings = "No enabled extension declares settings or MCP servers."
+not_set = "Not set"
+of_at_least = "of at least {min}"
+of_at_most = "of at most {max}"
+open_a_project_folder_to_override = "Open a project folder to override this setting there."
+overrides_the_global_value_in_the = "Overrides the global value in the open project"
+set = "Set"
+stored = "Stored"
+the_secret_could_not_be_saved = "The secret could not be saved"
+this_project = "This project"
+this_setting_has_no_text_field = "This setting has no text field"
+this_value_is_not_allowed = "This value is not allowed"
+use_a_single_line_of_at = "Use a single line of at most 4096 bytes"
+use_global = "Use global"
+
+[extensions]
+authorization_token = "Authorization token"
+autoplay_videos_off = "Autoplay videos: Off"
+autoplay_videos_on = "Autoplay videos: On"
+available_as_a_standalone_zip = "Available as a standalone ZIP."
+checking_extensions = "Checking extensions…"
+disabled = "Disabled"
+expected_a_save_confirmation = "Expected a save confirmation"
+extensions_changed_please_retry = "Extensions changed. Please retry."
+install_cresoedit_add_on_zip = "Install CresoEdit add-on ZIP"
+install_trusted_executable_zip_runs = "Install trusted executable ZIP (runs with your user permissions)"
+loading_the_online_catalog = "Loading the online catalog…"
+reading_the_extension = "Reading the extension…"
+reinstall_the_extension_to_save_this = "Reinstall the extension to save this document"
+save_failed = "Save failed: {error}"
+saved = "Saved: {name}"
+search_extensions = "Search extensions…"
+the_extension_returned_an_unexpected = "The extension returned an unexpected response"
+this_view_returned_no_panel = "This view returned no panel"
+
+[host_action]
+no_project_is_open = "{extension}: no project is open"
+the_file_is_outside_the_project = "{extension}: the file is outside the project"
+this_action_needs_a_newer_cresoedit = "{extension}: this action needs a newer CresoEdit"
+
+[language_addons]
+is_unavailable_in_the_extension = "{spec} is unavailable in the extension catalog"
+
+[languages]
+checking = "Checking…"
+install_all = "Install all"
+install_all_languages = "Install all languages"
+installed = "Installed · {version}"
+installing = "Installing…"
+languages = "Languages"
+manage = "Manage {spec}"
+removing = "Removing…"
+syntax_highlighting = "Syntax highlighting"
+update = "Update {spec}"
+updating = "Updating…"
+
+[manage]
+check_for_updates = "Check for Updates"
+disable = "Disable"
+enable = "Enable"
+manage_extension = "Manage extension"
+show_log = "Show Log"
+
+[mcp]
+mcp_server = "MCP server: {server}"
+new_agent_chats_get_its_tools = "{description} · New agent chats get its tools; running chats keep theirs until restarted"
+
+[menu]
+could_not_open_as_text = "Could not open as text: {error}"
+open_with = "Open With"
+save_or_revert_the_changes_in = "Save or revert the changes in “{name}” before opening it as text."
+text_editor = "Text Editor"
+
+[panel]
+clear_search = "Clear search"
+connect = "Connect"
+connecting = "Connecting…"
+connection_settings = "Connection settings"
+enter_an_authorization_token = "Enter an authorization token"
+extensions = "Extensions"
+install_from_url = "Install from URL…"
+install_trusted_native_zip = "Install Trusted Native ZIP…"
+install_zip = "Install ZIP…"
+load_extension_folder = "Load Extension Folder…"
+load_more = "Load more"
+native_extension_runs_with_your_user = "Native extension · runs with your user permissions"
+no_items = "No items"
+no_matching_extensions = "No matching extensions."
+no_results = "No results"
+open_extensions_folder = "Open extensions folder"
+refresh_extensions = "Refresh extensions"
+
+[prompt]
+cell_exceeds_1_mib = "Cell exceeds 1 MiB."
+the_cell_changed_reopen_it_before = "The cell changed. Reopen it before editing."
+the_cell_is_still_loading_please = "The cell is still loading. Please try again."
+
+[recovery]
+trust_and_update_these_extensions = "Trust and update these extensions?"
+
+[remove]
+its_settings_and_the_secrets_stored = "Its settings and the secrets stored for it are deleted too."
+remove = "Remove “{name}”?"
+
+[shared]
+another_extension_change_is_running = "Another extension change is running. Try again in a moment"
+development = "Development"
+enter_a_number_2 = "Enter a number"
+installed = "Installed"
+nothing_to_show = "Nothing to show"
+off = "Off"
+on = "On"
+open = "Open"
+update_all = "Update all"
+wait_for_the_current_edit_to = "Wait for the current edit to finish before changing editors."
+
+[text_tabs]
+editing_as_text = "Editing as text"
+show_as = "Show as {choice}"
+
+[tree]
+this_view_returned_no_tree = "This view returned no tree"
+
+[trust]
+checking_for_updates = "Checking for updates…"
+downloading_the_extension = "Downloading the extension…"
+from_a_zip_file_on_this = "From a ZIP file on this computer."
+from_the_cresoedit_extension_catalog = "From the CresoEdit extension catalog."
+from_the_github_releases_of = "From the GitHub releases of {source}."
+install = "Install “{manifest}” {version}?"
+package = "{origin} Package {id}."
+paste_a_github_release_link = "Paste a GitHub release link"
+runs_as_a_program_with_your = "{origin} {manifest} ({id}) runs as a program with your user permissions. Only continue if you trust its author."
+the_extension_is_up_to_date = "The extension is up to date."
+update_to = "Update “{manifest}” to {version}?"
+
+[update_all]
+and = "{rest} and {last}"
+and_more = "{shown} and {named} more"
+extension_updates_available = { one = "{count} extension update available", other = "{count} extension updates available" }
+
+[update_ui]
+show = "Show"
+update_all = "Update all ({count})"
+
+[updates]
+extensions_need_an_update = { one = "{count} extension needs an update", other = "{count} extensions need an update" }
+install_the_current_version_from = "Install the current version from Extensions."
+no_compatible_version_is_available_yet = "No compatible version is available yet."
+replaced_by_a_newer_version_install = "Replaced by a newer version. Install the current version from Extensions."

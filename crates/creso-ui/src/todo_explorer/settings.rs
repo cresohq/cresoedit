@@ -15,7 +15,7 @@ pub(crate) fn markers_input(
     let initial = ws.config.format_todo_markers();
     let input = cx.new(|cx| {
         InputState::new(window, cx)
-            .placeholder("TODO, FIXME, HACK")
+            .placeholder(tr!("app.settings.todo_fixme_hack"))
             .default_value(initial)
     });
     let subscription = cx.subscribe_in(

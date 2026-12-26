@@ -38,6 +38,13 @@ pub(super) fn delete_entries_batch(targets: Vec<PathBuf>, root: &Path) -> Sideba
     outcome
 }
 
+/// What created the entries of a [`SidebarCopyOutcome`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum CopyAction {
+    Duplicate,
+    Import,
+}
+
 /// What a sidebar Duplicate or import did: the entries it created, and the error that stopped it.
 #[derive(Debug, Default)]
 pub(super) struct SidebarCopyOutcome {
@@ -68,15 +75,20 @@ impl SidebarCopyOutcome {
         outcome
     }
 
-    /// Status line for this outcome, using `verb` ("Duplicated", "Imported") for the success and
-    /// partial cases and `action` ("Duplicate", "Import") when nothing was created.
-    pub(super) fn message(&self, verb: &str, action: &str) -> Result<String, String> {
+    /// Status line for this outcome of `action`.
+    pub(super) fn message(&self, action: CopyAction) -> Result<String, String> {
         let count = self.created.len();
-        let items = if count == 1 { "item" } else { "items" };
-        match &self.error {
-            None => Ok(format!("{verb} {count} {items}")),
-            Some(err) if count > 0 => Err(format!("{verb} {count} {items} before an error: {err}")),
-            Some(err) => Err(format!("{action} failed: {err}")),
+        match (&self.error, action) {
+            (None, CopyAction::Duplicate) => Ok(tr_n!("explorer.batch.duplicated", count)),
+            (None, CopyAction::Import) => Ok(tr_n!("explorer.batch.imported", count)),
+            (Some(err), CopyAction::Duplicate) if count > 0 => {
+                Err(tr_n!("explorer.batch.duplicated_before_error", count, err))
+            }
+            (Some(err), CopyAction::Import) if count > 0 => {
+                Err(tr_n!("explorer.batch.imported_before_error", count, err))
+            }
+            (Some(err), CopyAction::Duplicate) => Err(tr!("explorer.batch.duplicate_failed", err)),
+            (Some(err), CopyAction::Import) => Err(tr!("explorer.batch.import_failed", err)),
         }
     }
 }

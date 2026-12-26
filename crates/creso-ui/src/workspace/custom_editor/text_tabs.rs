@@ -152,7 +152,7 @@ pub(super) fn show_grid(
     if let Some(view) = tabs.view(id)
         && view.read(cx).queue.running
     {
-        ws.set_info("Wait for the current edit to finish before changing editors.");
+        ws.set_info(tr!("extensions.shared.wait_for_the_current_edit_to"));
         cx.notify();
         return;
     }
@@ -228,12 +228,16 @@ pub(crate) fn render_bar(
             .border_color(cx.theme().border)
             .text_xs()
             .text_color(cx.theme().muted_foreground)
-            .child(div().flex_1().child("Editing as text"))
+            .child(
+                div()
+                    .flex_1()
+                    .child(tr!("extensions.text_tabs.editing_as_text")),
+            )
             .child(
                 Button::new(("show-extension-editor", id.raw()))
                     .xsmall()
                     .ghost()
-                    .label(format!("Show as {}", choice.title))
+                    .label(tr!("extensions.text_tabs.show_as", choice = choice.title))
                     .on_click(cx.listener(move |ws, _, window, cx| {
                         show_grid(ws, id, choice.clone(), window, cx);
                     })),

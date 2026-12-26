@@ -41,26 +41,39 @@ pub(super) fn trust_prompt(
 ) -> (String, String, &'static str) {
     let (title, button) = match action {
         TrustAction::Install => (
-            format!("Install “{}” {}?", manifest.name, manifest.version),
-            "Install",
+            tr!(
+                "extensions.trust.install",
+                manifest = manifest.name,
+                version = manifest.version
+            ),
+            tr!("common.install"),
         ),
         TrustAction::Update => (
-            format!("Update “{}” to {}?", manifest.name, manifest.version),
-            "Update",
+            tr!(
+                "extensions.trust.update_to",
+                manifest = manifest.name,
+                version = manifest.version
+            ),
+            tr!("common.update"),
         ),
     };
     let origin = match origin {
-        Origin::Zip => "From a ZIP file on this computer.".to_owned(),
-        Origin::Release(source) => format!("From the GitHub releases of {}.", source.label()),
-        Origin::Catalog => "From the CresoEdit extension catalog.".to_owned(),
+        Origin::Zip => tr!("extensions.trust.from_a_zip_file_on_this").to_owned(),
+        Origin::Release(source) => tr!(
+            "extensions.trust.from_the_github_releases_of",
+            source = source.label()
+        ),
+        Origin::Catalog => tr!("extensions.trust.from_the_cresoedit_extension_catalog").to_owned(),
     };
     let summary = if manifest.kind.is_native() {
-        format!(
-            "{origin} {} ({}) runs as a program with your user permissions. Only continue if you trust its author.",
-            manifest.name, manifest.id
+        tr!(
+            "extensions.trust.runs_as_a_program_with_your",
+            origin,
+            manifest = manifest.name,
+            id = manifest.id
         )
     } else {
-        format!("{origin} Package {}.", manifest.id)
+        tr!("extensions.trust.package", origin, id = manifest.id)
     };
     let disclosure = Disclosure::of(manifest, installed).text();
     let detail = if disclosure.is_empty() {
@@ -144,7 +157,8 @@ pub(super) fn prepare_trusted_install(
             match result {
                 Ok(Some(pending)) => ask_trust(ws, pending, action, window, cx),
                 Ok(None) => {
-                    ws.extensions.addons.notice = Some("The extension is up to date.".into());
+                    ws.extensions.addons.notice =
+                        Some(tr!("extensions.trust.the_extension_is_up_to_date").into());
                 }
                 Err(error) => ws.extensions.addons.local_error = Some(error.to_string()),
             }
@@ -185,7 +199,7 @@ fn confirm(
 ) {
     let answer = crate::modals::ConfirmDialog::new("extension-trust", title)
         .detail(detail)
-        .secondary("Cancel")
+        .secondary(tr!("common.cancel"))
         .primary(button)
         .open(window, cx);
     cx.spawn_in(window, async move |this, cx| {
@@ -210,7 +224,8 @@ pub(super) fn install_from_url(
     }
     let url = ws.extensions.addons.url.read(cx).value().trim().to_owned();
     if url.is_empty() {
-        ws.extensions.addons.local_error = Some("Paste a GitHub release link".into());
+        ws.extensions.addons.local_error =
+            Some(tr!("extensions.trust.paste_a_github_release_link").into());
         cx.notify();
         return;
     }
@@ -223,7 +238,7 @@ pub(super) fn install_from_url(
         ws,
         window,
         cx,
-        "Downloading the extension…",
+        tr!("extensions.trust.downloading_the_extension"),
         TrustAction::Install,
         move |store| store.prepare_from_url(&url).map(Some),
     );
@@ -240,7 +255,7 @@ pub(super) fn check_release_update(
         ws,
         window,
         cx,
-        "Checking for updates…",
+        tr!("extensions.trust.checking_for_updates"),
         TrustAction::Update,
         move |store| store.prepare_update(&id),
     );

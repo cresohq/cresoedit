@@ -54,6 +54,14 @@ struct DormantConnectInfo {
     targeted: bool,
 }
 
+pub(super) fn failed_to_start(provider: ProviderId, err: &impl std::fmt::Display) -> String {
+    tr!(
+        "agents.shared.failed_to_start",
+        provider = provider.display_name(),
+        err
+    )
+}
+
 impl AgentRegistry {
     /// Creates a chat in `cwd` with the requested model, effort, title, and optional first prompt.
     ///
@@ -69,20 +77,22 @@ impl AgentRegistry {
         cx: &mut App,
     ) -> Result<CreatedChat, String> {
         if !cx.has_global::<Self>() || !cx.has_global::<SharedAgentProfiles>() {
-            return Err(String::from("Agent registry unavailable."));
+            return Err(String::from(tr!(
+                "agents.shared.agent_registry_unavailable"
+            )));
         }
         SharedCliState::ensure_detected(cx);
         let profiles = cx.global::<SharedAgentProfiles>().config.clone();
         if !profiles.is_provider_enabled(provider) {
-            return Err(format!(
-                "{} is disabled — enable it in Settings → Providers.",
-                provider.display_name()
+            return Err(tr!(
+                "agents.shared.is_disabled_enable_it_in_settings",
+                provider = provider.display_name()
             ));
         }
         let Some(binary) = SharedCliState::resolve_binary(provider, &profiles, cx) else {
-            return Err(format!(
-                "{} CLI is not installed yet — install it in Settings → Providers.",
-                provider.display_name()
+            return Err(tr!(
+                "agents.shared.cli_is_not_installed_yet_install",
+                provider = provider.display_name()
             ));
         };
 
@@ -130,7 +140,7 @@ impl AgentRegistry {
             let local_id = reg
                 .hub
                 .spawn_session(spec)
-                .map_err(|err| format!("Failed to start {}: {err}", provider.display_name()))?;
+                .map_err(|err| failed_to_start(provider, &err))?;
             let runtime = reg.ensure_workspace_mut(&canonical_cwd, false);
             let title = reuse_title.unwrap_or_else(|| runtime.chat_store.next_chat_title());
             let mut state = AgentSessionState::new(
@@ -275,9 +285,9 @@ impl AgentRegistry {
             Self::record_connect_error(
                 &canonical_cwd,
                 local_id,
-                format!(
-                    "{} CLI is not installed yet — install it in Settings → Providers.",
-                    provider.display_name()
+                tr!(
+                    "agents.shared.cli_is_not_installed_yet_install",
+                    provider = provider.display_name()
                 ),
                 cx,
             );
@@ -361,9 +371,9 @@ impl AgentRegistry {
                 return None;
             }
             if s.supports_images == Some(false) && attachments.iter().any(|a| a.image.is_some()) {
-                s.last_error = Some(String::from(
-                    "This agent does not accept image attachments.",
-                ));
+                s.last_error = Some(String::from(tr!(
+                    "agents.shared.this_agent_does_not_accept_image"
+                )));
                 return None;
             }
             // Only the wire prompt includes history. Keep the local message and its chips intact.

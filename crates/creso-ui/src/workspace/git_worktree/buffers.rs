@@ -21,8 +21,8 @@ pub(super) fn protected_buffer(doc: &Document, saving_docs: &HashSet<DocumentId>
 }
 
 /// Shown when a save would overwrite a change another program made to the file.
-pub(crate) const CHANGED_ON_DISK_MESSAGE: &str =
-    "This file changed on disk. Save As to keep your edits in a separate file.";
+pub(crate) const CHANGED_ON_DISK_MESSAGE: creso_i18n::Key =
+    tr_key!("git.buffers.this_file_changed_on_disk_save");
 
 pub(super) fn save_block(
     path: Option<&Path>,
@@ -31,9 +31,9 @@ pub(super) fn save_block(
     stale: bool,
 ) -> Option<&'static str> {
     if active_root.is_some_and(|root| target.starts_with(root)) {
-        Some("Wait for the Git operation to finish before saving.")
+        Some(tr!("git.buffers.wait_for_the_git_operation_to"))
     } else if stale && path == Some(target) {
-        Some(CHANGED_ON_DISK_MESSAGE)
+        Some(CHANGED_ON_DISK_MESSAGE.text())
     } else {
         None
     }

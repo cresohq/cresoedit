@@ -460,7 +460,7 @@ impl PrViewModel {
 pub fn summary_badges(pr: &PullRequestSummary) -> Vec<(&'static str, Tone)> {
     let mut badges = Vec::new();
     if pr.is_draft {
-        badges.push(("Draft", Tone::Neutral));
+        badges.push((tr!("git.pull_requests.draft"), Tone::Neutral));
     }
     let checks = match pr.checks {
         CheckState::None => None,
@@ -469,9 +469,9 @@ pub fn summary_badges(pr: &PullRequestSummary) -> Vec<(&'static str, Tone)> {
         CheckState::Failing => Some(Tone::Danger),
     };
     if let Some(tone) = checks {
-        badges.push((pr.checks.label(), tone));
+        badges.push((creso_i18n::library_text(pr.checks.label()), tone));
     }
-    if let Some(label) = pr.review.label() {
+    if let Some(label) = pr.review.label().map(creso_i18n::library_text) {
         let tone = match pr.review {
             ReviewState::Approved => Tone::Success,
             ReviewState::ChangesRequested => Tone::Danger,

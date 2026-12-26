@@ -17,7 +17,8 @@ use crate::settings_modal::section::settings_query_matches;
 use crate::workspace::CresoWorkspace;
 
 /// Title of the Settings section listing pinned remote projects.
-pub(super) const SECTION_TITLE: &str = "Always-Available Projects";
+pub(super) const SECTION_TITLE: creso_i18n::Key =
+    tr_key!("settings.saved.always_available_projects");
 /// Search keywords of that section.
 pub(super) const SECTION_KEYWORDS: &[&str] = &[
     "remote",
@@ -30,7 +31,7 @@ pub(super) const SECTION_KEYWORDS: &[&str] = &[
     "window",
 ];
 /// Label of the row holding the pinned projects and the "Add Saved Project" menu.
-pub(super) const ROW_LABEL: &str = "Pinned remote projects";
+pub(super) const ROW_LABEL: creso_i18n::Key = tr_key!("settings.saved.pinned_remote_projects");
 /// Search keywords of that row.
 pub(super) const ROW_KEYWORDS: &[&str] =
     &["projects", "background", "headless", "always", "pinned"];
@@ -59,7 +60,7 @@ impl SavedProjectFolders {
 /// Whether the pinned remote projects section is visible for the Settings search `query`.
 pub(crate) fn saved_projects_section_visible(query: &str) -> bool {
     let query = query.trim().to_lowercase();
-    settings_query_matches(&query, &[SECTION_TITLE, ROW_LABEL])
+    settings_query_matches(&query, &[SECTION_TITLE.text(), ROW_LABEL.text()])
         || settings_query_matches(&query, SECTION_KEYWORDS)
 }
 

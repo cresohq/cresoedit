@@ -129,6 +129,7 @@ pub const SECTIONS: &[SettingsSection] = &[
     SettingsSection {
         id: "application",
         keys: &[
+            "language",
             "keep_awake",
             "log_level",
             "shortcut_style",

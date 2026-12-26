@@ -69,18 +69,31 @@ fn usage_summary(usage: &UsageSnapshot) -> Option<(Option<UsageLevel>, String)> 
     if let Some(window) = headline_window(&usage.quota_windows) {
         let mut text = format!("{} {:.0}%", window.short_label(), window.used_percent);
         if let Some(percent) = context.filter(|percent| *percent >= CONTEXT_NOTICE_PERCENT) {
-            text = format!("{text} · {percent:.0}% ctx");
+            text = tr!(
+                "agents.usage_menu.ctx_2",
+                text,
+                percent = format_args!("{percent:.0}")
+            );
         }
         return Some((Some(UsageLevel::of(window.used_percent)), text));
     }
     if let Some(percent) = context {
-        return Some((Some(UsageLevel::of(percent)), format!("{percent:.0}% ctx")));
+        return Some((
+            Some(UsageLevel::of(percent)),
+            tr!(
+                "agents.usage_menu.ctx",
+                percent = format_args!("{percent:.0}")
+            ),
+        ));
     }
     let tokens = usage.total_tokens();
     if tokens > 0 {
         return Some((
             None,
-            format!("{} tok", UsageSnapshot::format_tokens(tokens)),
+            tr!(
+                "agents.usage_menu.token_count",
+                count = UsageSnapshot::format_tokens(tokens)
+            ),
         ));
     }
     usage.plan_label.clone().map(|plan| (None, plan))
@@ -101,8 +114,15 @@ fn usage_rows(usage: &UsageSnapshot, now_epoch_secs: u64) -> Vec<UsageRow> {
         .map(|window| {
             let percent = window.used_percent;
             let value = match window.format_reset_countdown_from(now_epoch_secs) {
-                Some(reset) if reset == "now" => format!("{percent:.0}% · resets now"),
-                Some(reset) => format!("{percent:.0}% · resets in {reset}"),
+                Some(reset) if reset == "now" => tr!(
+                    "agents.usage_menu.resets_now",
+                    percent = format_args!("{percent:.0}")
+                ),
+                Some(reset) => tr!(
+                    "agents.usage_menu.resets_in",
+                    percent = format_args!("{percent:.0}"),
+                    reset
+                ),
                 None => format!("{percent:.0}%"),
             };
             UsageRow {
@@ -114,7 +134,7 @@ fn usage_rows(usage: &UsageSnapshot, now_epoch_secs: u64) -> Vec<UsageRow> {
         .collect();
     if let Some(percent) = usage.context_fill_percent() {
         rows.push(UsageRow {
-            label: String::from("Context"),
+            label: String::from(tr!("agents.usage_menu.context")),
             value: format!("{percent:.0}%"),
             percent: Some(percent),
         });
@@ -125,21 +145,22 @@ fn usage_rows(usage: &UsageSnapshot, now_epoch_secs: u64) -> Vec<UsageRow> {
         let value = if usage.input_tokens == 0 && usage.output_tokens == 0 {
             total
         } else {
-            format!(
-                "{total} ({} in, {} out)",
-                UsageSnapshot::format_tokens(usage.input_tokens),
-                UsageSnapshot::format_tokens(usage.output_tokens)
+            tr!(
+                "agents.usage_menu.in_out",
+                total,
+                input_tokens = UsageSnapshot::format_tokens(usage.input_tokens),
+                output_tokens = UsageSnapshot::format_tokens(usage.output_tokens)
             )
         };
         rows.push(UsageRow {
-            label: String::from("Tokens"),
+            label: String::from(tr!("agents.usage_menu.tokens")),
             value,
             percent: None,
         });
     }
     if let Some(plan) = &usage.plan_label {
         rows.push(UsageRow {
-            label: String::from("Plan"),
+            label: String::from(tr!("agents.shared.plan")),
             value: plan.clone(),
             percent: None,
         });
@@ -172,7 +193,7 @@ impl AgentPanelView {
                         .xsmall()
                         .ghost()
                         .icon(Icon::new(LucideIcon::RefreshCw).xsmall())
-                        .tooltip("Refresh usage & limits")
+                        .tooltip(tr!("agents.usage_menu.refresh_usage_limits"))
                         .on_click(self.workspace_listener(move |_, _, _, cx| {
                             crate::agent_registry::AgentRegistry::refresh_usage(local_id, cx);
                             cx.notify();
@@ -211,7 +232,7 @@ impl AgentPanelView {
             .debug_selector(|| String::from("agent-usage-button"))
             .xsmall()
             .ghost()
-            .tooltip("Show usage & limits")
+            .tooltip(tr!("agents.usage_menu.show_usage_limits"))
             .children(dot)
             .child(div().text_color(theme.muted_foreground).child(text));
         let focus = self.usage_menu_focus.clone();

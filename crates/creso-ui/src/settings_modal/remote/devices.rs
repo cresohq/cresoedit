@@ -26,7 +26,7 @@ pub(super) fn render_remote_devices_card(
             .bg(theme.sidebar)
             .text_xs()
             .text_color(theme.muted_foreground)
-            .child("No devices paired yet.");
+            .child(tr!("settings.devices.no_devices_paired_yet"));
     }
 
     let now_secs = SystemTime::now()
@@ -70,10 +70,10 @@ pub(super) fn render_remote_devices_card(
             row = row.child(
                 Button::new(btn_id)
                     .small()
-                    .label("Revoke")
+                    .label(tr!("settings.devices.revoke"))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         RemoteService::revoke_device(&id_for_btn, cx);
-                        this.set_info("Revoked remote device.");
+                        this.set_info(tr!("settings.devices.revoked_remote_device"));
                         cx.notify();
                     })),
             );
@@ -86,7 +86,9 @@ pub(super) fn render_remote_devices_card(
             div()
                 .text_xs()
                 .text_color(theme.muted_foreground)
-                .child("Revoke devices in the CresoEdit window that serves the Remote Companion."),
+                .child(tr!(
+                    "settings.devices.revoke_devices_in_the_cresoedit_window"
+                )),
         );
     }
     if devices.len() > 1 {
@@ -94,10 +96,10 @@ pub(super) fn render_remote_devices_card(
             div().flex().justify_end().pt_0p5().child(
                 Button::new("settings-remote-revoke-all")
                     .small()
-                    .label("Revoke All Devices")
+                    .label(tr!("settings.devices.revoke_all_devices"))
                     .on_click(cx.listener(|this, _, _, cx| {
                         RemoteService::revoke_all_devices(cx);
-                        this.set_info("Revoked all remote devices.");
+                        this.set_info(tr!("settings.devices.revoked_all_remote_devices"));
                         cx.notify();
                     })),
             ),
@@ -112,7 +114,7 @@ pub(super) fn format_device_activity(
 ) -> String {
     let last_active = format_relative_age(last_seen_secs, now_secs);
     let added = format_relative_age(created_at_secs, now_secs);
-    format!("Last active {last_active} · Added {added}")
+    tr!("settings.devices.last_active_added", last_active, added)
 }
 
 fn format_relative_age(ts_secs: u64, now_secs: u64) -> String {
@@ -121,19 +123,15 @@ fn format_relative_age(ts_secs: u64, now_secs: u64) -> String {
     }
     let delta = now_secs.saturating_sub(ts_secs);
     if delta < 45 {
-        String::from("just now")
+        String::from(tr!("settings.devices.just_now"))
     } else if delta < 3_600 {
         let mins = (delta / 60).max(1);
-        format!("{mins}m ago")
+        tr!("settings.devices.m_ago", mins)
     } else if delta < 86_400 {
         let hours = delta / 3_600;
-        format!("{hours}h ago")
+        tr!("settings.devices.h_ago", hours)
     } else {
         let days = delta / 86_400;
-        if days == 1 {
-            String::from("1 day ago")
-        } else {
-            format!("{days} days ago")
-        }
+        tr_n!("settings.devices.days_ago", days)
     }
 }

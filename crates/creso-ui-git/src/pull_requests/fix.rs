@@ -118,27 +118,28 @@ pub fn prepare_worktree(
 ) -> Result<PathBuf, String> {
     let repo = GitRepo::discover(project).map_err(|err| err.to_string())?;
     repo.fetch_branch(REMOTE, head)
-        .map_err(|err| format!("Could not fetch {head}: {err}"))?;
+        .map_err(|err| tr!("git.fix.could_not_fetch", head, err))?;
     let path = dir.join(format!("pr-{number}"));
     if path.exists() {
         if worktree_is_dirty(&path) {
-            return Err(format!(
-                "Fix worktree for PR #{number} has uncommitted changes; preserving {}",
-                path.display()
+            return Err(tr!(
+                "git.fix.fix_worktree_for_pr_has_uncommitted",
+                number,
+                path = path.display()
             ));
         }
         repo.remove_clean_worktree(&path)
-            .map_err(|err| format!("Could not remove existing worktree: {err}"))?;
+            .map_err(|err| tr!("git.fix.could_not_remove_existing_worktree", err))?;
         if path.exists() {
-            return Err(format!(
-                "Existing fix worktree could not be removed: {}",
-                path.display()
+            return Err(tr!(
+                "git.fix.existing_fix_worktree_could_not_be",
+                path = path.display()
             ));
         }
     }
     fs::create_dir_all(dir).map_err(|err| err.to_string())?;
     repo.add_worktree(&path, &fix_branch(number), &format!("{REMOTE}/{head}"))
-        .map_err(|err| format!("Could not create the worktree: {err}"))?;
+        .map_err(|err| tr!("git.fix.could_not_create_the_worktree", err))?;
     Ok(path)
 }
 
@@ -278,7 +279,7 @@ impl PullRequestsView {
             return;
         };
         let Some(token) = self.model.begin_action(
-            "Preparing a worktree for the agent…",
+            tr!("git.fix.preparing_a_worktree_for_the_agent"),
             ActionKind::FixWorktree,
             None,
         ) else {
@@ -299,7 +300,7 @@ impl PullRequestsView {
         let in_use = self.host.active_worktrees(&project, cx);
         let task = cx.background_executor().spawn(async move {
             if is_in_use(&dir.join(format!("pr-{number}")), &in_use) {
-                return Err(format!("An agent is already working on PR #{number}."));
+                return Err(tr!("git.fix.an_agent_is_already_working_on", number));
             }
             prepare_worktree(&project, &dir, number, &head)
         });
@@ -343,7 +344,7 @@ impl PullRequestsView {
                 worktree: Some(launch.path),
                 provider: launch.provider,
                 prompt: launch.prompt,
-                title: format!("Fix and merge PR #{number}"),
+                title: tr!("git.fix.fix_and_merge_pr", number),
             },
             cx,
         );
@@ -368,9 +369,10 @@ impl PullRequestsView {
         );
         let completion = self.model.finish_action(
             &launch.token,
-            Ok(format!(
-                "{} is fixing and merging #{number}. Follow it in the chat.",
-                launch.provider.display_name()
+            Ok(tr!(
+                "git.fix.is_fixing_and_merging_follow_it",
+                provider = launch.provider.display_name(),
+                number
             )),
         );
         if self.project == target.project {
@@ -418,9 +420,10 @@ fn after_fix_turn(
         let state = task.await;
         let _ = view.update(cx, |view, cx| {
             if state == Some(PullRequestState::Merged)
-                && view
-                    .model
-                    .set_notice_for(&target, Ok(format!("The agent merged #{}.", target.number)))
+                && view.model.set_notice_for(
+                    &target,
+                    Ok(tr!("git.fix.the_agent_merged", number = target.number)),
+                )
             {
                 cx.notify();
             }

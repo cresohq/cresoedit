@@ -35,7 +35,8 @@ const PICKER_WIDTH_PX: f32 = 300.0;
 /// Height at which the label list starts to scroll.
 const LIST_MAX_HEIGHT_PX: f32 = 260.0;
 /// Shown for a chosen label that no issue in the repository has (it is not created on GitHub).
-const UNKNOWN_LABEL_HINT: &str = "No issue in this repository has this label yet.";
+const UNKNOWN_LABEL_HINT: creso_i18n::Key =
+    tr_key!("pilot.label_picker.no_issue_in_this_repository_has");
 
 /// The repository's labels, cached for the view's lifetime.
 #[derive(Debug, Default)]
@@ -96,7 +97,10 @@ impl EventEmitter<LabelPicked> for LabelPicker {}
 
 impl LabelPicker {
     fn new(list: Entity<LabelList>, window: &mut Window, cx: &mut Context<'_, Self>) -> Self {
-        let input = cx.new(|cx| InputState::new(window, cx).placeholder("Filter or type a label…"));
+        let input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder(tr!("pilot.label_picker.filter_or_type_a_label"))
+        });
         let typed = cx.subscribe_in(
             &input,
             window,
@@ -204,10 +208,10 @@ impl Render for LabelPicker {
                 self.row(
                     "pilot-label-free",
                     name.to_owned(),
-                    format!("Use \"{name}\""),
+                    tr!("pilot.label_picker.use", name),
                     list.labels()
                         .is_some()
-                        .then(|| String::from("no issue has it yet")),
+                        .then(|| String::from(tr!("pilot.label_picker.no_issue_has_it_yet"))),
                     cx,
                 ),
             );
@@ -222,12 +226,18 @@ impl Render for LabelPicker {
             ));
         }
         if list.labels().is_none() && list.loading {
-            rows = rows.child(Self::note("Loading labels…", cx));
+            rows = rows.child(Self::note(tr!("pilot.label_picker.loading_labels"), cx));
         } else if list.labels().is_some_and(<[RepoLabel]>::is_empty) {
-            rows = rows.child(Self::note("This repository has no labels yet.", cx));
+            rows = rows.child(Self::note(
+                tr!("pilot.label_picker.this_repository_has_no_labels_yet"),
+                cx,
+            ));
         }
         if let Some(err) = list.error.as_ref() {
-            rows = rows.child(Self::note(format!("Could not load labels: {err}"), cx));
+            rows = rows.child(Self::note(
+                tr!("pilot.label_picker.could_not_load_labels", err),
+                cx,
+            ));
         }
         div()
             .flex()
@@ -357,7 +367,7 @@ impl LabelMenu {
                         .spawn(async move { gh.repo_labels().map_err(|err| err.to_string()) })
                         .await
                 }
-                None => Err(String::from("The GitHub CLI (gh) is not ready.")),
+                None => Err(String::from(tr!("pilot.shared.the_github_cli_gh_is_not"))),
             };
             let _ = list.update(cx, |list, cx| list.finish(result, cx));
         })
@@ -394,7 +404,7 @@ impl PilotSettingsEditor {
             .children(
                 labels
                     .is_unknown(label, cx)
-                    .then(|| muted(UNKNOWN_LABEL_HINT, cx)),
+                    .then(|| muted(UNKNOWN_LABEL_HINT.text(), cx)),
             )
     }
 }
@@ -417,7 +427,7 @@ impl PilotView {
             .xsmall()
             .outline()
             .label(label_with_count(label, count))
-            .tooltip("Pickup label: click to pick another one");
+            .tooltip(tr!("pilot.label_picker.pickup_label_click_to_pick_another"));
         LabelMenu::popover(
             &self.labels,
             "pilot-queue-label",

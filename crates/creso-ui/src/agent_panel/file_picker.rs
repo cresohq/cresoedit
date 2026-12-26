@@ -292,8 +292,8 @@ impl FileMenuView {
         let display = entry.display.trim_end_matches('/');
         let (parent, name) = display.rsplit_once('/').unwrap_or(("", display));
         let (icon, kind) = match entry.kind {
-            MentionKind::File => (LucideIcon::FileText, "File"),
-            MentionKind::Folder => (LucideIcon::Folder, "Folder"),
+            MentionKind::File => (LucideIcon::FileText, tr!("agents.file_picker.file")),
+            MentionKind::Folder => (LucideIcon::Folder, tr!("agents.file_picker.folder")),
         };
         div()
             .id(("agent-file", index))
@@ -348,8 +348,8 @@ impl Render for FileMenuView {
         };
         let theme = cx.theme();
         let shortcut = match matches.get(self.selected).map(|entry| entry.kind) {
-            Some(MentionKind::Folder) => "Enter  Attach folder",
-            _ => "Enter  Attach file",
+            Some(MentionKind::Folder) => tr!("agents.file_picker.enter_attach_folder"),
+            _ => tr!("agents.file_picker.enter_attach_file"),
         };
         let list = div()
             .id("agent-file-picker")
@@ -391,7 +391,7 @@ impl Render for FileMenuView {
                     .border_t_1()
                     .border_color(theme.border)
                     .child(shortcut)
-                    .child("Esc  Close"),
+                    .child(tr!("agents.file_picker.esc_close")),
             )
     }
 }

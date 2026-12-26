@@ -11,18 +11,28 @@ impl CresoWorkspace {
         query: &str,
         cx: &Context<'_, Self>,
     ) -> Option<Div> {
-        let mut section = SettingsSection::new("Sidebar layout", query, &["sidebar", "explorer"]);
-        section.row("Show sidebar", &["visibility"], |label| {
-            self.render_sidebar_visibility_row(label, cx)
-        });
-        section.row("Sidebar position", &["left", "right"], |label| {
-            self.render_sidebar_position_row(label, cx)
-        });
-        section.row("Sidebar width", &["reset width"], |label| {
-            self.render_sidebar_width_row(label, cx)
-        });
+        let mut section = SettingsSection::new(
+            tr!("settings.sidebar.sidebar_layout"),
+            query,
+            &["sidebar", "explorer"],
+        );
         section.row(
-            "Animate file drags",
+            tr!("settings.shared.show_sidebar"),
+            &["visibility"],
+            |label| self.render_sidebar_visibility_row(label, cx),
+        );
+        section.row(
+            tr!("settings.shared.sidebar_position"),
+            &["left", "right"],
+            |label| self.render_sidebar_position_row(label, cx),
+        );
+        section.row(
+            tr!("settings.shared.sidebar_width"),
+            &["reset width"],
+            |label| self.render_sidebar_width_row(label, cx),
+        );
+        section.row(
+            tr!("settings.shared.animate_file_drags"),
             &["drag", "animation", "motion", "files"],
             |label| self.render_animate_file_drags_row(label, cx),
         );
@@ -33,18 +43,18 @@ impl CresoWorkspace {
         let pos = self.config.sidebar_position;
         self.render_setting_row(
             label,
-            "Choose which side of the editor shows the sidebar",
+            tr!("settings.sidebar.choose_which_side_of_the_editor"),
             button_group()
                 .child(Self::render_pill_choice(
                     "settings-sidebar-left",
-                    "Left",
+                    tr!("settings.sidebar.left"),
                     pos == SidebarPosition::Left,
                     cx,
                     |this, _, cx| this.set_sidebar_position(SidebarPosition::Left, cx),
                 ))
                 .child(Self::render_pill_choice(
                     "settings-sidebar-right",
-                    "Right",
+                    tr!("settings.sidebar.right"),
                     pos == SidebarPosition::Right,
                     cx,
                     |this, _, cx| this.set_sidebar_position(SidebarPosition::Right, cx),
@@ -57,7 +67,7 @@ impl CresoWorkspace {
         let animate = self.config.explorer_animate_drags;
         self.render_setting_row(
             label,
-            "Slide dragged Explorer files from their rows into the stack under the cursor",
+            tr!("settings.sidebar.slide_dragged_explorer_files_from"),
             Self::render_switch(
                 "settings-explorer-animate-drags",
                 label,
@@ -77,7 +87,9 @@ impl CresoWorkspace {
         let visible = self.config.sidebar_visible;
         self.render_setting_row(
             label,
-            crate::actions::shortcut_text("Press {toggle_sidebar} to show or hide the sidebar"),
+            crate::actions::shortcut_text(tr_template!(
+                "settings.sidebar.press_to_show_or_hide_the"
+            )),
             Self::render_switch(
                 "settings-sidebar-visible",
                 label,
@@ -94,21 +106,19 @@ impl CresoWorkspace {
         let width = self.config.sidebar_width;
         self.render_setting_row(
             label,
-            "Drag the sidebar edge to resize it",
+            tr!("settings.sidebar.drag_the_sidebar_edge_to_resize"),
             div()
                 .flex()
                 .flex_row()
                 .items_center()
                 .gap_1p5()
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(muted)
-                        .child(format!("{width:.0} px")),
-                )
+                .child(div().text_xs().text_color(muted).child(tr!(
+                    "settings.sidebar.px",
+                    width = format_args!("{width:.0}")
+                )))
                 .child(Self::render_step_button(
                     "settings-sidebar-width-reset",
-                    "Reset",
+                    tr!("common.reset"),
                     cx,
                     |this, _, cx| {
                         this.config.set_sidebar_width(DEFAULT_SIDEBAR_WIDTH);

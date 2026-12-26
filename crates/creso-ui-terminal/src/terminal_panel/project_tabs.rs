@@ -109,7 +109,7 @@ impl TerminalView {
             self.layout.terminal.scrollback,
         ) {
             Ok(session) => {
-                let label = String::from("Terminal");
+                let label = String::from(tr!("terminal.project_tabs.terminal"));
                 Some(self.push_tab(label, session, None, (rows, cols), project))
             }
             Err(err) => {

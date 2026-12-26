@@ -1,0 +1,105 @@
+[agents]
+agent_dock_beside_code = "Agent dock beside code"
+ask_a_chat_to_set_up = "Ask a chat to set up settings, shortcuts, extensions, or routines; nothing changes until you apply it."
+checking = "Checking…"
+choose_your_coding_agents = "Choose your coding agents"
+color_theme_picker = "Color theme picker"
+find_file_quick_open = "Find file / Quick Open"
+fullscreen_ai_workspace = "Fullscreen AI workspace"
+installed_2 = "Installed · {version}"
+installing = "Installing…"
+let_agents_propose_changes_to = "Let agents propose changes to CresoEdit (you confirm each one)"
+let_agents_see_the_editor_and = "Let agents see the editor and other agents (CresoEdit MCP server)"
+log_in_via_settings = "Log in via Settings"
+not_installed = "Not installed"
+open_project_folder = "Open project folder"
+read_only_context_so_parallel_agents = "Read-only context so parallel agents see your open file, diagnostics, and which files other agents are editing — keeping them from getting in each other's way. Agents can also answer questions about how CresoEdit works."
+select_the_agents_you_want_to = "Select the agents you want to use; only these are enabled. You can change this anytime in Settings → Providers, where you also log in. Chat beside code ({toggle_agent_dock}) or fullscreen ({toggle_agent_fullscreen})."
+toggle_sidebar = "Toggle sidebar"
+toggle_terminal = "Toggle terminal"
+useful_shortcuts = "Useful shortcuts"
+
+[dictation]
+dictate_your_prompts = "Dictate your prompts"
+optional_download_a_whisper_model_to = "Optional: download a Whisper model to speak to your agents. It runs offline on your computer. The download goes on while you continue, and you can change it later in Settings → Speech."
+
+[extensions]
+choose_any_official_extensions_to = "Choose any official extensions to install in the background after setup. Nothing is preselected."
+extension_will_download_and_install_in = { one = "{count} extension will download and install in the background when you finish.", other = "{count} extensions will download and install in the background when you finish." }
+install_later_in_extensions = "Install later in Extensions"
+loading_official_extensions_from_the = "Loading official extensions from the signed catalog…"
+no_additional_official_extensions_are = "No additional official extensions are available for this platform right now."
+no_connection_to_the_extension_catalog = "No connection to the extension catalog"
+optional_official_extensions = "Optional official extensions"
+you_appear_to_be_offline_or = "You appear to be offline or the catalog could not be reached. You can install official extensions later in Extensions."
+
+[footer]
+get_started = "Get started"
+skip_for_now = "Skip for now"
+
+[git_identity]
+checking_git_configuration = "Checking Git configuration…"
+confirm_the_name_and_email_git = "Confirm the name and email Git uses for commits, or save a CresoEdit Git profile. You can skip this step anytime."
+create_a_cresoedit_git_profile = "Create a CresoEdit Git profile"
+create_a_cresoedit_git_profile_below = "Create a CresoEdit Git profile below or configure Git later."
+git_commit_identity = "Git commit identity"
+git_identity_for_commits = "Git identity for commits"
+no_git_identity_configured_yet = "No Git identity configured yet"
+profile = "Profile: {profile_label}"
+profile_label_e_g_work_optional = "Profile label (e.g. Work, optional)"
+save_as_profile = "Save as profile"
+save_profile = "Save profile"
+saved_cresoedit_git_profiles = "Saved CresoEdit Git profiles"
+saved_profile = "Saved profile “{resolved_label}”"
+saved_profile_2 = "Saved profile “{label}”"
+
+[good_to_know]
+agent_help_is_on_new_chats = "Agent help is on: new chats can answer questions about CresoEdit"
+ask_an_agent_chat_how_anything = "Ask an agent chat how anything in CresoEdit works, or to set it up for you (settings, shortcuts, extensions, routines). Every change needs your confirmation."
+ask_your_agent = "Ask your agent"
+creso_pilot = "Creso Pilot"
+enable_remote_companion = "Enable Remote Companion…"
+every_file_version_seen_on_disk = "Every file version seen on disk is kept locally so you can restore earlier versions or undo an entire agent turn."
+good_to_know = "Good to know"
+if_cresoedit_helps_your_workflow_a = "If CresoEdit helps your workflow, a star on cresohq/cresoedit means a lot."
+local_history = "Local history"
+local_history_settings = "Local history settings…"
+open_agent_chat = "Open agent chat…"
+open_settings = "Open Settings…"
+pair_your_phone_to_drive_agent = "Pair your phone to drive agent chats and your workspace over LAN or a secure tunnel."
+queue_github_issues_for_autonomous = "Queue GitHub issues for autonomous coding-agent runs with provider fallback and worktrees."
+remote_companion = "Remote Companion"
+settings_detail = "Configure themes, keybindings, Git profiles, agents, extensions, and Remote Companion ({open_settings})."
+star_on_github = "Star on GitHub"
+turn_on_agent_help = "Turn on agent help…"
+what_is_creso_pilot = "What is Creso Pilot?"
+
+[onboarding]
+choose_a_folder_to_start_editing = "Choose a folder to start editing. You can open another project anytime with {open_folder}."
+current_project = "Current project: {name}"
+native_linux_editing_your_choice_of = "Native Linux editing. Your choice of coding agent."
+native_mac_editing_your_choice_of = "Native Mac editing. Your choice of coding agent."
+native_windows_editing_your_choice_of = "Native Windows editing. Your choice of coding agent."
+open_a_project = "Open a project"
+open_another_folder = "Open Another Folder…"
+open_project_folder = "Open Project Folder"
+pick_a_color_theme = "Pick a color theme"
+skip = "Skip"
+step_of = "Step {number} of {step_count}"
+to_preview_click_to_select_change = "↑ ↓ to preview · click to select · change anytime later with {open_theme_picker}."
+welcome_to = "Welcome to {metadata}"
+
+[shared]
+installed = "Installed"
+settings = "Settings"
+
+[shortcut_style]
+choose_your_shortcuts = "Choose your shortcuts"
+for_mac_keyboards_and_habits_your = "For Mac keyboards and habits. Your desktop may keep some Super shortcuts for itself."
+or_click_to_choose_change_anytime = "↑ ↓ or click to choose · change anytime later in Settings → Keyboard Shortcuts."
+saves_copies_finds_a_file_quits = "{label} saves · {label_2} copies · {label_3} finds a file · {label_4} quits. {note}"
+the_terminal_copies_and_pastes_with = "The terminal copies and pastes with Ctrl+Shift+C / Ctrl+Shift+V."
+
+[terminal_command]
+install_the_cresoedit_terminal_command = "Install the \"cresoedit\" Terminal command"
+open_files_and_folders_with_cresoedit = "Open files and folders with \"cresoedit .\". macOS asks for your password when you finish. Change it later in Settings → Application."
