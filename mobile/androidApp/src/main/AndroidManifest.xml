@@ -29,13 +29,18 @@
         android:theme="@style/Theme.Creso"
         tools:targetApi="33">
 
-        <!-- Compose adapts to rotation, folding, and font size by itself. -->
+        <!--
+          Compose adapts to rotation, folding, and font size by itself. "fullUser" turns the screen only
+          when the phone's own auto-rotate setting is on; it fixes no orientation, which is what lint warns about.
+        -->
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|layoutDirection|locale"
             android:exported="true"
             android:launchMode="singleTask"
-            android:windowSoftInputMode="adjustResize">
+            android:screenOrientation="fullUser"
+            android:windowSoftInputMode="adjustResize"
+            tools:ignore="DiscouragedApi">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

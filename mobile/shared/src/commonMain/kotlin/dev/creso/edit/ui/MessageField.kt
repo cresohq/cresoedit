@@ -1,5 +1,6 @@
 package dev.creso.edit.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,9 +10,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -33,6 +37,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
@@ -65,6 +70,7 @@ fun MessageField(session: ComputerSession, chat: OpenChat, head: ChatHead, actio
     val composer = chat.composer
     val canPlan = session.canPlan
     val planTime = session.planTime(composer)
+    var focused by remember { mutableStateOf(false) }
 
     fun send() {
         if (planTime == null) follow.following = true
@@ -80,14 +86,18 @@ fun MessageField(session: ComputerSession, chat: OpenChat, head: ChatHead, actio
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(6.dp)) {
         SendingNote(composer)
         PendingImages(composer)
-        planTime?.let { PlanRow(composer, it) }
+        if (planTime != null) {
+            PlanRow(composer, planTime)
+        } else if (canPlan && (focused || !composer.isEmpty)) {
+            // Above the field and only while writing, so that the field keeps its width.
+            PlanButton(composer)
+        }
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             if (head.supportsImages != false) AttachButton(composer)
-            if (canPlan && planTime == null) PlanButton(composer)
             OutlinedTextField(
                 composer.text,
                 { composer.edit(it, app.times.now()) },
-                Modifier.weight(1f).onPreviewKeyEvent { event ->
+                Modifier.weight(1f).onFocusChanged { focused = it.isFocused }.onPreviewKeyEvent { event ->
                     // Enter on a real keyboard sends; the on-screen one starts a new line.
                     val sends = event.key == Key.Enter && event.type == KeyEventType.KeyDown && !event.isShiftPressed
                     if (sends) send()
@@ -190,7 +200,16 @@ private fun PendingImages(composer: Composer) {
 @Composable
 private fun PlanButton(composer: Composer) {
     var picking by remember { mutableStateOf(false) }
-    IconAction(Icons.Clock, "Plan for later", { picking = true }, Modifier.padding(bottom = 4.dp))
+    AssistChip(
+        onClick = { picking = true },
+        label = { Text("Plan for later") },
+        leadingIcon = { Icon(Icons.Clock, null, Modifier.size(16.dp)) },
+        shape = CircleShape,
+        colors = AssistChipDefaults.assistChipColors(
+            containerColor = Creso.colors.elevated, labelColor = Creso.colors.text, leadingIconContentColor = Creso.colors.text,
+        ),
+        border = BorderStroke(1.dp, Creso.colors.border),
+    )
     if (picking) PlanDialog(LocalApp.current.times.defaultPlanTime(), { picking = false }) { composer.planTime = it }
 }
 
