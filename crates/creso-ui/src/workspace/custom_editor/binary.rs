@@ -28,10 +28,10 @@ impl HintExtension {
     }
 
     /// Search text that finds the extension in the Extensions sidebar.
-    pub(crate) fn filter(self) -> &'static str {
+    pub(crate) const fn filter(self) -> &'static str {
         match self {
-            Self::PdfViewer => tr!("extensions.binary.pdf_viewer"),
-            Self::HexEditor => tr!("extensions.binary.hex_editor"),
+            Self::PdfViewer => "pdf viewer",
+            Self::HexEditor => "hex editor",
         }
     }
 

@@ -13,7 +13,7 @@ use gpui_kit::Context;
 
 use crate::app_state;
 use crate::modals::ActiveModal;
-use crate::settings_modal::section::settings_query_matches;
+use crate::settings_modal::section::{settings_names_match, settings_query_matches};
 use crate::workspace::CresoWorkspace;
 
 /// Title of the Settings section listing pinned remote projects.
@@ -60,7 +60,7 @@ impl SavedProjectFolders {
 /// Whether the pinned remote projects section is visible for the Settings search `query`.
 pub(crate) fn saved_projects_section_visible(query: &str) -> bool {
     let query = query.trim().to_lowercase();
-    settings_query_matches(&query, &[SECTION_TITLE.text(), ROW_LABEL.text()])
+    settings_names_match(&query, &[SECTION_TITLE, ROW_LABEL])
         || settings_query_matches(&query, SECTION_KEYWORDS)
 }
 

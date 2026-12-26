@@ -121,7 +121,7 @@ impl CresoWorkspace {
     ) -> Option<Div> {
         let muted = cx.theme().muted_foreground;
         let mut dictation = SettingsSection::new(
-            tr!("settings.speech.dictation"),
+            tr_key!("settings.speech.dictation"),
             query,
             &["microphone", "transcribe"],
         );
@@ -134,7 +134,7 @@ impl CresoWorkspace {
             );
         }
         dictation.row(
-            tr!("settings.speech.dictation_language"),
+            tr_key!("settings.speech.dictation_language"),
             &["system language", "german", "english", "locale"],
             |label| {
                 self.render_setting_row(
@@ -146,7 +146,7 @@ impl CresoWorkspace {
             },
         );
         dictation.row(
-            tr!("settings.speech.vocabulary"),
+            tr_key!("settings.speech.vocabulary"),
             &["words", "terms", "names", "spelling", "whisper prompt"],
             |label| {
                 self.render_setting_row(
@@ -159,7 +159,7 @@ impl CresoWorkspace {
         );
 
         let mut models = SettingsSection::new(
-            tr!("settings.speech.whisper_models"),
+            tr_key!("settings.speech.whisper_models"),
             dictation.query(),
             &["offline models", "local whisper"],
         );

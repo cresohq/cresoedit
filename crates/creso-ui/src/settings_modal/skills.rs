@@ -9,6 +9,7 @@ use gpui_kit::{
     prelude::FluentBuilder as _, px,
 };
 
+use super::section::settings_names_match;
 use super::{SettingsCategory, SettingsModalState, settings_query_matches};
 use crate::{modals::ActiveModal, workspace::CresoWorkspace};
 
@@ -130,15 +131,8 @@ impl CresoWorkspace {
             .strip_prefix("/skill ")
             .or_else(|| query.strip_prefix('/'))
             .unwrap_or(query);
-        let show_all = settings_query_matches(
-            query,
-            &[
-                tr!("settings.skills.chat_skills"),
-                "/skill",
-                "snippets",
-                "saved prompts",
-            ],
-        );
+        let show_all = settings_names_match(query, &[tr_key!("settings.skills.chat_skills")])
+            || settings_query_matches(query, &["/skill", "snippets", "saved prompts"]);
         let skills: Vec<_> = self
             .config
             .prompt_skills

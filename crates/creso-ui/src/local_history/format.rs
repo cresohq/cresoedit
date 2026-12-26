@@ -118,7 +118,8 @@ pub(crate) fn entry_time(at: SystemTime, now: SystemTime, tz: &TimeZone) -> Stri
     if at.date() == now.date() {
         at.strftime("%H:%M:%S").to_string()
     } else {
-        at.strftime("%a %d %b %H:%M").to_string()
+        let day = creso_ui_shared::dates::weekday_day_month(at.date());
+        format!("{day} {}", at.strftime("%H:%M"))
     }
 }
 

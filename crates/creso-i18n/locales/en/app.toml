@@ -277,6 +277,7 @@ the_agent_returned_no_answer = "The agent returned no answer."
 the_selection_is_too_large_for = "The selection is too large for Edit with Agent (64 KB at most)."
 
 [results]
+marker = "marker"
 no_markers_in_this_project = "No {names} markers in this project."
 no_markers_match_this_filter = "No markers match this filter."
 only_the_first_markers_of_the = "Only the first {max_markers} markers of the project are listed."

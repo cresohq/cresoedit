@@ -356,7 +356,7 @@ pub(crate) fn paint_url_link_cursors(
 ) {
     // An inactive window (the browser came to the front) gets no modifier updates.
     let modifiers = pointer_modifiers(window.modifiers(), window);
-    let secondary_held = if open_link_shortcut_label(cx) == "⌘Click" {
+    let secondary_held = if cx.platform_info().is_mac() {
         modifiers.platform
     } else {
         modifiers.control

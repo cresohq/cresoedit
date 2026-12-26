@@ -20,9 +20,9 @@ impl CresoWorkspace {
         cx: &Context<'_, Self>,
     ) -> Option<Div> {
         let muted = cx.theme().muted_foreground;
-        let mut actions = SettingsSection::new(tr!("settings.files.file_handling"), query, &[]);
+        let mut actions = SettingsSection::new(tr_key!("settings.files.file_handling"), query, &[]);
         actions.row(
-            tr!("settings.shared.autosave"),
+            tr_key!("settings.shared.autosave"),
             &["save", "instant autosave"],
             |label| {
                 let enabled = self.config.autosave;
@@ -43,7 +43,7 @@ impl CresoWorkspace {
             },
         );
         actions.row(
-            tr!("settings.shared.autosave_timing"),
+            tr_key!("settings.shared.autosave_timing"),
             &[
                 "autosave_timing",
                 "delay",
@@ -54,7 +54,7 @@ impl CresoWorkspace {
             |label| self.render_autosave_timing_row(label, cx),
         );
         actions.row(
-            tr!("settings.shared.confirm_file_deletion"),
+            tr_key!("settings.shared.confirm_file_deletion"),
             &["delete", "explorer"],
             |label| {
                 let confirm = self.config.confirm_delete;
@@ -75,9 +75,9 @@ impl CresoWorkspace {
             },
         );
 
-        let mut labels = SettingsSection::new(tr!("settings.files.file_lists"), query, &[]);
+        let mut labels = SettingsSection::new(tr_key!("settings.files.file_lists"), query, &[]);
         labels.row(
-            tr!("settings.shared.file_labels_in_git_and_search"),
+            tr_key!("settings.shared.file_labels_in_git_and_search"),
             &[
                 "file list labels",
                 "relative path",
@@ -91,12 +91,12 @@ impl CresoWorkspace {
         );
 
         let mut todo = SettingsSection::new(
-            tr!("settings.files.todo_explorer"),
+            tr_key!("settings.files.todo_explorer"),
             query,
             &["quick open", "comments"],
         );
         todo.row(
-            tr!("settings.files.markers"),
+            tr_key!("settings.files.markers"),
             &["todo", "fixme", "hack", "marker"],
             |label| {
                 self.render_setting_row(
@@ -185,7 +185,7 @@ impl CresoWorkspace {
     fn render_local_history_section(&self, query: &str, cx: &Context<'_, Self>) -> Option<Div> {
         let muted = cx.theme().muted_foreground;
         let settings = self.config.local_history;
-        let mut section = SettingsSection::new(SECTION_TITLE.text(), query, SECTION_KEYWORDS);
+        let mut section = SettingsSection::new(SECTION_TITLE, query, SECTION_KEYWORDS);
         let (label, keywords) = row(0);
         section.row(label, keywords, |label| {
             self.render_setting_row(

@@ -61,13 +61,14 @@ const LISTED_NAMES: usize = 8;
 
 /// Title and body of the dialog asking whether to save the `names` tabs before `reason`.
 pub(crate) fn save_decision_text(reason: LeaveReason, names: &[String]) -> (String, String) {
-    let action = match reason {
-        LeaveReason::CloseWindow => tr!("workspace.plan.closing_the_window"),
-        LeaveReason::Quit => "quitting",
-        LeaveReason::SwitchProject => tr!("workspace.plan.switching_projects"),
-        LeaveReason::Delete => "deleting",
-    };
-    let title = tr!("workspace.plan.save_changes_before", action);
+    let title = String::from(match reason {
+        LeaveReason::CloseWindow => tr!("workspace.plan.save_changes_before_closing_the_window"),
+        LeaveReason::Quit => tr!("workspace.plan.save_changes_before_quitting"),
+        LeaveReason::SwitchProject => {
+            tr!("workspace.plan.save_changes_before_switching_projects")
+        }
+        LeaveReason::Delete => tr!("workspace.plan.save_changes_before_deleting"),
+    });
     let intro = match names {
         [name] => tr!("workspace.plan.has_changes_that_are_not_saved", name),
         _ => String::from(tr!("workspace.plan.these_files_have_changes_that_are")),

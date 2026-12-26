@@ -13,22 +13,22 @@ pub(super) fn render_settings_terminal(
     cx: &Context<'_, CresoWorkspace>,
 ) -> Option<Div> {
     let mut section = SettingsSection::new(
-        tr!("settings.terminal.integrated_terminal"),
+        tr_key!("settings.terminal.integrated_terminal"),
         query,
         &["pty"],
     );
     section.row(
-        tr!("settings.terminal.shell"),
+        tr_key!("settings.terminal.shell"),
         &["terminal_shell", "bash", "zsh", "fish", "shell path"],
         |label| terminal_shell_row(ws, label, cx),
     );
     section.row(
-        tr!("settings.shared.terminal_font_size"),
+        tr_key!("settings.shared.terminal_font_size"),
         &["terminal.font_size", "text size"],
         |label| terminal_font_row(ws, label, cx),
     );
     section.row(
-        tr!("settings.terminal.scrollback"),
+        tr_key!("settings.terminal.scrollback"),
         &["terminal.scrollback", "history", "lines", "buffer"],
         |label| terminal_scrollback_row(ws, label, cx),
     );

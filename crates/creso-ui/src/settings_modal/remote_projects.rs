@@ -84,8 +84,8 @@ impl CresoWorkspace {
     ) -> Option<Div> {
         let muted = cx.theme().muted_foreground;
         let mut section =
-            SettingsSection::new(saved::SECTION_TITLE.text(), query, saved::SECTION_KEYWORDS);
-        section.row(saved::ROW_LABEL.text(), saved::ROW_KEYWORDS, |_| {
+            SettingsSection::new(saved::SECTION_TITLE, query, saved::SECTION_KEYWORDS);
+        section.row(saved::ROW_LABEL, saved::ROW_KEYWORDS, |_| {
             self.render_remote_pinned_projects_card(cx)
         });
         section.finish(muted)

@@ -20,24 +20,28 @@ pub(super) fn render_settings_tasks(
     let muted = cx.theme().muted_foreground;
     let state = ws.modal.tasks.read(cx);
     let mut file = SettingsSection::new(
-        tr!("settings.tasks.tasks_file"),
+        tr_key!("settings.tasks.tasks_file"),
         query,
         &["tasks", "run task", "commands", "tasks.toml"],
     );
     let Some(root) = ws.explorer.tree.as_ref().map(|tree| tree.root_path.clone()) else {
-        file.row(tr!("settings.tasks.project_tasks"), &["tasks"], |label| {
-            ws.render_setting_row(
-                label,
-                tr!("settings.tasks.open_a_project_folder_to_save"),
-                div(),
-                cx,
-            )
-        });
+        file.row(
+            tr_key!("settings.tasks.project_tasks"),
+            &["tasks"],
+            |label| {
+                ws.render_setting_row(
+                    label,
+                    tr!("settings.tasks.open_a_project_folder_to_save"),
+                    div(),
+                    cx,
+                )
+            },
+        );
         return settings_page([file.finish(muted)]);
     };
     let path = tasks_file_path(&root).display().to_string();
     file.row(
-        tr!("settings.tasks.tasks_file"),
+        tr_key!("settings.tasks.tasks_file"),
         &["open", "copy", "path"],
         |label| {
             ws.render_setting_row(
@@ -68,14 +72,14 @@ pub(super) fn render_settings_tasks(
     );
 
     let mut list = SettingsSection::new(
-        tr!("settings.tasks.project_tasks"),
+        tr_key!("settings.tasks.project_tasks"),
         query,
         &["tasks", "run task"],
     );
     let loaded_here = ws.modal.tasks.read(cx).root() == Some(root.as_path());
     let summary = tasks_summary(state, loaded_here, &run_task_shortcut(ws));
     list.row(
-        tr!("settings.tasks.manage_tasks"),
+        tr_key!("settings.tasks.manage_tasks"),
         &["add", "edit", "rename", "delete"],
         |label| {
             ws.render_setting_row(

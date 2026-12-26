@@ -23,6 +23,7 @@ crates/creso-ui-agents/src/agent_registry/commands.rs	The plan was approved. Con
 crates/creso-ui-agents/src/agent_registry/ephemeral.rs	The subagent's CLI exited.
 crates/creso-ui-agents/src/agent_registry/snapshot.rs	Default
 crates/creso-ui-git/src/github_actions/detail.rs	GitHub
+crates/creso-ui-git/src/github_actions/view.rs	run this workflow
 crates/creso-ui-git/src/pull_requests/detail.rs	GitHub
 crates/creso-ui-git/src/pull_requests/review.rs	/review {prompt}
 crates/creso-ui-pilot/src/pilot/actions.rs	Creso Pilot
@@ -120,6 +121,8 @@ crates/creso-ui/src/updater/linux.rs	pacman -U
 crates/creso-ui/src/updater/linux.rs	sudo {installer} '{path}'
 crates/creso-ui/src/updater/sparkle.rs	CresoEdit
 crates/creso-ui/src/workspace/actions.rs	ProjectRepository.php
+crates/creso-ui/src/workspace/custom_editor/binary.rs	hex editor
+crates/creso-ui/src/workspace/custom_editor/binary.rs	pdf viewer
 crates/creso-ui/src/workspace/extensions/store.rs	https://github.com/owner/repository/releases/tag/v1.0.0
 crates/creso-ui/src/workspace/external_terminal/windows.rs	-NoLogo
 crates/creso-ui/src/workspace/focus_fallback.rs	Sidebar

@@ -12,11 +12,11 @@ impl CresoWorkspace {
         cx: &Context<'_, Self>,
     ) {
         section.row(
-            tr!("settings.shared.editor_font"),
+            tr_key!("settings.shared.editor_font"),
             &["monospace", "typeface", "font family"],
             |label| self.render_font_family_row(label, cx),
         );
-        section.row(tr!("settings.shared.editor_font_size"), &[], |label| {
+        section.row(tr_key!("settings.shared.editor_font_size"), &[], |label| {
             self.render_font_setting_row(label, cx)
         });
     }

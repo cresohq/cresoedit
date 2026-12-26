@@ -30,10 +30,11 @@ pub(super) fn render_settings_environments(
     cx: &Context<'_, CresoWorkspace>,
 ) -> Option<Div> {
     let muted = cx.theme().muted_foreground;
-    let mut section = SettingsSection::new(tr!("settings.shared.environments"), query, KEYWORDS);
+    let mut section =
+        SettingsSection::new(tr_key!("settings.shared.environments"), query, KEYWORDS);
     if crate::environments::active_root(ws).is_none() {
         section.row(
-            tr!("settings.environments.project_environments"),
+            tr_key!("settings.environments.project_environments"),
             KEYWORDS,
             |label| {
                 ws.render_setting_row(
@@ -52,7 +53,7 @@ pub(super) fn render_settings_environments(
             section.child(editor.clone());
         }
         _ => section.row(
-            tr!("settings.environments.manage_environments"),
+            tr_key!("settings.environments.manage_environments"),
             KEYWORDS,
             |label| {
                 ws.render_setting_row(

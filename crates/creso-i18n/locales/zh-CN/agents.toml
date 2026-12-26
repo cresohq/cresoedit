@@ -1,0 +1,654 @@
+[account_hint]
+sign_in_with_google = "使用 Google 登录"
+uses_macos_keychain_sign_in = "使用 macOS 钥匙串中的登录信息"
+uses_the_sign_in_saved_by = "使用 CLI 保存的登录信息"
+
+[account_login]
+authorization_code_or_callback_url = "授权码或回调 URL"
+
+[account_menu]
+api_key_none_stored = "API 密钥（未存储）"
+
+[account_switch]
+account_does_not_belong_to = "账号“{profile}”不属于 {provider}。"
+account_profile_was_not_found = "未找到账号配置“{profile_id}”。"
+failed_to_switch_account = "切换账号失败：{err}"
+has_no_accounts_to_switch_between = "{provider} 没有可切换的账号。"
+no_api_key_is_stored_set = "未存储 API 密钥。可在“设置 → 提供商”中设置。"
+the_stored_api_key_could_not = "无法读取已存储的 API 密钥。"
+
+[agent_panel]
+ai_workspace = "AI 工作区"
+ask_the_agent_type_for_commands = "询问智能体… 输入 / 使用命令和技能"
+back_to_code_editor = "返回代码编辑器（{toggle_agent_fullscreen}）"
+clis_accounts = "CLI 与账号"
+copied_message_to_clipboard = "已将消息复制到剪贴板。"
+files = "文件"
+install_cli = "安装 {provider} CLI"
+new_account_name_e_g_work = "新 {provider} 账号的名称（例如“工作”）…"
+opened_plan_preview = "已打开计划预览“{plan}”"
+start_a_new_agent_from_the = "从上方栏中启动新的智能体。"
+start_new_agent = "启动新的 {provider} 智能体"
+
+[api_key]
+new_chats_on_this_account_use = "此账号的新对话会使用上方存储的 API 密钥。每个对话都可以在其账号菜单中切换。"
+no_configuration_folder = "没有配置文件夹"
+remove_key = "移除密钥"
+remove_the_api_key = "移除 API 密钥？"
+run_chats_on_an_anthropic_api = "使用 Anthropic API 密钥而不是订阅登录来运行对话：为下方的账号开启“使用 API 密钥”。密钥存储在 CresoEdit 的私有凭据文件夹中。该开关决定新对话的默认方式；每个 Claude 对话都可以在其账号菜单中切换。"
+the_api_key_could_not_be = "无法保存或读取 API 密钥"
+use_api_key = "使用 API 密钥"
+
+[api_key_choice]
+account_sign_in = "账号登录"
+api_key = " · API 密钥"
+
+[approval_control]
+ask_confirm_every_action = "询问：每个操作都需确认"
+auto_auto_decide_safe_vs_risky = "自动：自动判断操作是安全还是有风险"
+full_auto_approve_everything = "全自动：批准所有操作"
+plan = "计划 ▾"
+plan_claude_plans_before_it_changes = "计划：Claude 在更改文件前先制定计划"
+plan_plan_before_changing_files = "计划：更改文件前先制定计划"
+this_chat_was_started_by_creso = "此对话由 Creso Pilot 或例行任务启动，会批准所有操作。"
+
+[archive]
+all = "全部"
+archived_chat_is_no_longer_available = "已归档的对话不再可用。"
+could_not_load_chat_archive = "无法加载对话归档：{error}"
+delete_permanently = "永久删除"
+failed_to_load_archived_chat = "加载已归档的对话失败：{err}"
+failed_to_resume_archived_chat = "恢复已归档的对话失败：{err}"
+loading_chat_archive = "正在加载对话归档…"
+msg = "{provider} · {message_count} 条消息"
+no_archived_chats_in_this_workspace = "此工作区中还没有已归档的对话。"
+restoring_chat = "正在恢复对话…"
+stop_restoring = "停止恢复"
+the_chat_was_closed = "对话已关闭。"
+this_chat_is_already_being_restored = "此对话正在恢复中。"
+
+[archive_clear]
+archived_chats = { other = "{count} 个已归档的对话" }
+delete_all = "全部删除"
+delete_archived_chats = "删除已归档的对话？"
+from = "（{name}）"
+permanently_delete_the_archived_chats = "永久删除此处列出的已归档对话"
+this_permanently_deletes_in_this = "这将永久删除此工作区中的 {chats}{scope}。此操作无法撤销。"
+
+[archive_preview]
+archived_read_only = "{provider} · 已归档，只读"
+could_not_open_archived_chat = "无法打开已归档的对话：{err}"
+restore = "恢复"
+restore_this_chat_and_continue_it = "恢复此对话并继续"
+restoring = "正在恢复…"
+stop = "停止"
+stop_restoring_the_chat_stays_archived = "停止恢复；对话仍保持归档"
+
+[archive_restore]
+agent_exited_before_restoring_the_chat = "智能体在恢复对话之前已退出。"
+agent_exited_with_code_before = "智能体在恢复对话之前已退出，退出代码为 {code}。"
+restoring_the_archived_chat_was = "已取消恢复已归档的对话。"
+
+[background]
+at = "{t}"
+background = "后台 · {tasks} · {wakes}"
+background_2 = "后台 · {tasks}"
+cancel_wake_up = "取消唤醒"
+open_in_terminal = "在终端中打开"
+running_in_background = "后台运行中（{count}）"
+soon = "即将"
+stop_background_task = "停止后台任务"
+tasks = { other = "{count} 个任务" }
+waiting = "等待中 · {wakes}"
+waiting_for_wake_up = "等待唤醒"
+wakes = "{time} 唤醒"
+wakes_soon = "即将唤醒"
+wakes_up = "{time} 唤醒 · {reason}"
+wakes_up_2 = "{time} 唤醒"
+
+[card]
+binary = "可执行文件：{bin}"
+
+[changed_files]
+click_to_view_git_diff = "{path} — 单击查看 Git diff"
+files_changed = { other = "已更改 {count} 个文件" }
+no_uncommitted_git_diff_click_to = "{path} — 没有未提交的 Git diff，单击打开文件"
+open_file_in_editor = "在编辑器中打开文件"
+
+[chat_search]
+archived = "已归档"
+messages = { other = "{count} 条消息" }
+no_chats_match = "没有匹配的对话。"
+search_chats = "搜索对话"
+searching_archive = "正在搜索归档…"
+searching_chats = "正在搜索对话…"
+
+[chat_tip]
+try = "试试：{prompt}"
+turn_off_tips_in_new_chats = "关闭新对话中的提示"
+
+[chip_preview]
+image = "图片（{mime_type}）"
+lines = { other = "{count} 行" }
+lines_longer_than_characters_are_cut = "超过 {max_preview_line_chars} 个字符的行会被截断。“复制”会复制完整内容。"
+pasted_text = "粘贴的文本"
+saved_prompt = "已保存的提示词"
+showing_the_first_of_lines_copy = "显示前 {max_preview_lines} 行，共 {total} 行。“复制”会复制全部内容。"
+terminal = "终端"
+
+[chip_preview_dialog]
+attached_context = "附加的上下文"
+
+[cli]
+could_not_trust_this_folder = "无法信任此文件夹：{err}"
+folder_trusted_send_your_message_again = "已信任文件夹。重新发送你的消息。"
+install = "安装 {product_name}？"
+installing_cli = "正在安装 {provider} CLI…"
+no_agent_cli_installations_can_be = "没有可从 CresoEdit 更新的智能体 CLI。"
+opening_login_flow_in_your_browser = "正在浏览器中打开 {provider} 登录流程…"
+the_cursor_cli_is_not_installed = "未安装 Cursor CLI。"
+trusting_this_folder_for_the_cursor = "正在为 Cursor CLI 信任此文件夹…"
+updating_cli = "正在更新 {provider} CLI…"
+
+[cli_cache]
+cli_service_unavailable = "CLI 服务不可用。"
+installing = "正在安装 {provider}…"
+signing_into = "正在登录 {provider}…"
+updating = "正在更新 {provider}…"
+
+[cli_toast]
+cli_updates_available = { other = "{count} 个 CLI 更新可用" }
+has_a_newer_release = "{provider} 有新版本。"
+names = "{names}。"
+
+[command_menu]
+create_skill = "创建技能…"
+enter_attach_skill = "Enter  附加技能"
+enter_insert_command = "Enter  插入命令"
+shift_enter_insert_text = "Shift+Enter  插入文本"
+shift_enter_run_command = "Shift+Enter  运行命令"
+skill = "技能"
+
+[composer]
+attaching_image = "正在附加图片…"
+cancel_automatic_continue = "取消自动继续"
+choose_dictation_language = "选择听写语言"
+choose_searchable = "选择 {opt}（可搜索）"
+close_schedule_time = "关闭计划时间"
+detect_automatically = "自动检测"
+english = "英语"
+enter_a_valid_time = "输入有效的时间"
+german = "德语"
+plan_message_for_later = "计划稍后发送消息"
+queue_prompt_enter = "将消息加入队列（Enter）"
+schedule_prompt_enter = "计划发送消息（Enter）"
+send_at = "发送时间"
+send_immediately_instead = "改为立即发送"
+send_prompt_enter = "发送消息（Enter）"
+stop_transcribe_and_send = "停止、转写并发送"
+stop_turn = "停止本轮"
+
+[conversation]
+approval = "等待批准 · {elapsed}"
+approval_needed = "需要批准"
+connecting_2 = "正在连接 · {elapsed}"
+manage_accounts = "管理账号…"
+provider_setup = "设置提供商…"
+queued = "{base_state_label} · {queued_count} 条已排队"
+ready_2 = "就绪 · {elapsed}"
+switch_account = "切换账号"
+trust_workspace = "信任工作区"
+working_2 = "工作中 · {elapsed}"
+
+[delegation]
+delegation_no_agents = "委派：没有智能体"
+delegation_off = "委派已关闭"
+delegation_on = "委派已开启"
+let_this_chats_agent_hand_subtasks = "允许此对话的智能体将子任务交给“设置 → 委派”中允许的智能体（从下一条消息起生效）。"
+no_agents_are_set_up_to = "未设置可委派的智能体。可在“设置 → AI → 委派”中添加。"
+this_chats_agent_may_hand_subtasks = "此对话的智能体可以将子任务交给“设置 → 委派”中允许的智能体。单击可关闭。"
+
+[dialog]
+adds = "添加"
+applied_change_s_from_the_agent = "已应用智能体的 {applied} 项更改。"
+applied_change_s_from_the_agent_2 = "已应用智能体的 {applied} 项更改；{failed} 项失败。"
+apply_selected = "应用所选（{selected}）"
+changes_proposed_by_an_agent = "智能体建议的更改"
+new = "新值"
+now = "当前"
+this_proposal_expired_nothing_was = "此建议已过期。未应用任何更改，并已告知智能体。"
+wants_to_change_cresoedit_only_the = "{chat} 想要更改 CresoEdit。仅应用已勾选的更改。"
+
+[dictation]
+discard_dictation = "放弃听写"
+download_a_whisper_model_in_settings = "在设置中下载 Whisper 模型"
+downloading_the_whisper_model = "正在下载 Whisper 模型…"
+start_dictation = "开始听写"
+starting_microphone = "正在启动麦克风…"
+stop_and_transcribe = "停止并转写"
+transcribing = "正在转写…"
+
+[dock]
+agents = "智能体"
+archive = "归档"
+archive_2 = "归档（{archived_count}）"
+archive_chat = "归档对话"
+clis_updates_accounts = "CLI、更新与账号"
+enable_a_provider_in_settings = "在“设置 → 提供商”中启用提供商即可开始对话。"
+hide_agent_dock = "隐藏智能体面板（{toggle_agent_dock}）"
+install_coding_agents_directly_from = "直接从 CresoEdit 安装编程智能体。"
+installed = "已安装"
+new_chat = "新建 {provider} 对话"
+open_creso_pilot = "打开 Creso Pilot"
+open_fullscreen_ai_workspace = "打开全屏 AI 工作区（{toggle_agent_fullscreen}）"
+open_settings_providers = "打开“设置 → 提供商”"
+right_click_to_rename = "{provider} · {title} · {activity} · 右键单击可重命名"
+set_up_your_ai_clis = "设置你的 AI CLI"
+start = "开始 →"
+start_an_agent_in_this_workspace = "在此工作区中启动智能体："
+
+[dormant_options]
+could_not_load_models = "无法加载模型：{err}"
+loading_models = "正在加载模型…"
+loading_options = "正在加载选项…"
+model = "模型"
+reported_no_models = "{provider} 未返回任何模型。"
+
+[event_ui]
+agent_returned_an_empty_commit_message = "智能体返回了空的提交信息。"
+ai_commit_message_ready = "AI 提交信息已就绪"
+commit_message_agent_exited_before = "生成提交信息的智能体在完成前已退出。"
+commit_message_agent_failed = "生成提交信息的智能体失败：{err}"
+delegation_off_for_this_chat = "委派：已对此对话关闭"
+delegation_on_for_this_chat_applies = "委派：已对此对话开启（从下一条消息起生效）"
+
+[events]
+stopped_by_user = "已由用户停止。"
+tasks = "任务"
+the_agent_asked_to_use_a = "智能体请求使用工具，但未提供拒绝选项，因此已停止该请求。"
+the_agent_cli_exited = "智能体 CLI 已退出。"
+
+[file_picker]
+enter_attach_file = "Enter  附加文件"
+enter_attach_folder = "Enter  附加文件夹"
+esc_close = "Esc  关闭"
+file = "文件"
+folder = "文件夹"
+
+[formatting]
+active = "{active} 个进行中"
+attachment_s = "{attachment_count} 个附件"
+command = "命令"
+ctx = "{truncated}（+{attachment_count} 个附件）"
+details = "详情"
+failed = "{failed} 个失败"
+failed_active = "{failed} 个失败 · {active} 个进行中"
+file = "文件：{f}"
+output = "输出"
+result = "结果"
+step = "步骤"
+subagents_running = { other = "{count} 个子智能体正在运行" }
+tool_calls = { other = "{count} 次工具调用" }
+
+[fullscreen_rail]
+active = "活动（{count}）"
+archive = "归档（{archived_count}）"
+collapse_chat_sidebar = "折叠对话侧边栏"
+pin_chat_sidebar_hover_the_left = "固定对话侧边栏（悬停在左边缘可临时显示）"
+start_an_agent_above_to_begin = "从上方启动智能体即可开始。"
+
+[general]
+failed_to_reconnect_under = "使用“{profile}”重新连接失败：{err}"
+running_a_tool = "正在运行工具…"
+running_in_background = "正在后台运行"
+thinking = "正在思考…"
+waiting_for_approval = "等待批准"
+waiting_for_usage_limit_reset = "等待用量上限重置"
+writing_reply = "正在撰写回复…"
+
+[image_paste]
+screenshot = "截图 {next}"
+
+[input]
+attached_files_to_agent_prompt = { other = "已将 {count} 个文件附加到智能体提示词。" }
+attached_to_a_new_agent_chat = "已将 {label} 附加到新的智能体对话。"
+attached_to_agent_prompt = "已将 {label} 附加到智能体提示词。"
+clipboard_images_must_be_12_mib = "剪贴板图片不能超过 12 MiB。"
+enter_a_valid_hour_0_23 = "输入有效的小时（0–23）和分钟（0–59）以计划发送。"
+install_an_agent_cli_in_settings = "要询问智能体，需先在“设置 → 提供商”中安装智能体 CLI。"
+open_a_file_first_to_attach = "先打开一个文件，才能将上下文附加给智能体。"
+terminal_selection_lines = { other = "终端选中内容（{count} 行）" }
+
+[key_state]
+api_key_saved = "API 密钥已保存"
+api_key_saved_paste_a_new = "API 密钥已保存。粘贴新密钥可替换"
+chats_set_to_use_api_key = "设为“使用 API 密钥”的对话会改用账号登录。你可以随时重新粘贴密钥。"
+no_api_key = "没有 API 密钥"
+paste_an_api_key_sk_ant = "粘贴 API 密钥（sk-ant-…）"
+paste_an_api_key_to_replace = "粘贴 API 密钥以替换无法读取的密钥"
+replace = "替换"
+saved_api_key_cant_be_read = "无法读取已保存的 API 密钥"
+set = "保存"
+
+[linked_paths]
+could_not_find_linked_path = "找不到链接的路径：{path}"
+
+[mcp]
+mcp_tool = "MCP 工具"
+
+[messages]
+connecting_to_agent = "正在连接智能体…"
+copy_message = "复制消息"
+edit_and_resend = "编辑并重新发送"
+remove_unsent_message = "移除未发送的消息"
+rewind_and_send = "回退并发送"
+rewind_to_before_this_message = "回退到此消息之前"
+show_less = "收起"
+show_more = "展开"
+streaming = "正在输出…"
+system = "系统"
+thinking = "思考"
+undo_changes_is_unavailable_local = "无法撤销更改：本地历史已关闭"
+undo_this_messages_file_changes = "撤销此消息的文件更改"
+you = "你"
+
+[option_picker]
+esc = "Esc"
+no_matching_options = "没有匹配的选项。"
+search_models = "搜索模型…"
+select = "选择 {picker}"
+
+[permission]
+auto = "自动"
+auto_decide_allow_safe_workspace = "自动判断：允许安全的工作区操作，有风险的操作先询问"
+full_auto = "全自动"
+
+[plans]
+accept = "接受"
+accepted = "已接受"
+awaiting_approval = "等待批准"
+cancelled = "已取消"
+open_preview = "打开预览"
+rejected = "已拒绝"
+steps_open_to_review = "{step_count} 个步骤 — 打开以查看"
+
+[profiles]
+active_account_set_to = "已将当前 {provider} 账号设为“{label}”。"
+agent_approval_mode = "智能体批准模式：{mode}"
+codex_network_access_disabled = "已禁用 Codex 网络访问"
+codex_network_access_enabled = "已启用 Codex 网络访问"
+created_profile_click_sign_in_to = "已创建 {provider} 配置“{profile}”，单击“登录”进行身份验证。"
+new_chats_on_this_account_use = "此账号的新对话重新使用账号自身的登录。"
+new_chats_on_this_account_use_2 = "此账号的新对话会使用已存储的 API 密钥。"
+removed_account_profile = "已移除账号配置。"
+switched_this_chat_to_conversation = "已将此对话切换到“{label}”。对话内容已保留；之前的上下文会随下一条消息一起发送。"
+this_chat_now_uses_the_accounts = "从下一条消息起，此对话使用账号登录。"
+this_chat_now_uses_the_stored = "从下一条消息起，此对话使用已存储的 API 密钥。"
+
+[provider_switch]
+chat_is_no_longer_open = "对话已不再打开。"
+is_unavailable = "{provider} 不可用。"
+
+[providers]
+switch_provider_from = "从 {current} 切换提供商"
+switch_provider_your_next_message = "切换提供商。下一条消息会包含最近的对话记录。"
+
+[queue]
+add_a_message_or_keep_a = "保存前需输入消息或保留文件附件。"
+add_to_the_running_turn_without = "添加到正在运行的轮次而不停止它（{steer_agent_prompt}）"
+queued = "已排队（{count}）"
+remove_all_queued_messages = "移除所有已排队的消息"
+remove_queued_message = "移除已排队的消息"
+send_when_connected = "连接后发送"
+sending_next = "接下来发送 · {queue_preview}"
+steer = "引导"
+stop_current_turn_and_send_now = "停止当前轮次并立即发送"
+
+[reconnect]
+does_not_have_the_api_needs = "“{server}”没有 {provider} 所需的 API（参见“设置 → 提供商”）。"
+failed_to_reconnect = "重新连接 {provider} 失败：{err}"
+pick_an_account_in_the_account = "{reason}在对话顶部的账号菜单中选择一个账号即可继续；到目前为止的对话会随下一条消息一起发送。"
+the_account_profile_this_chat_used = "此对话使用的账号配置已不存在。"
+the_accounts_sign_in = "账号登录"
+the_stored_api_key = "已存储的 API 密钥"
+this_chat_now_runs_on = "此对话现在使用{mode}。"
+
+[remote_ops]
+workspace_not_found = "未找到工作区。"
+
+[remote_prompt]
+image = "图片 {index}"
+the_agent_is_not_connected_open = "智能体未连接。在 CresoEdit 中打开此对话，然后重试。"
+
+[reset_credits]
+codex_answered_check_the_accounts = "Codex 返回了“{outcome}”。查看账号的用量，确认上限是否已重置。"
+codex_cli_not_installed = "未安装 Codex CLI"
+could_not_redeem_the_reset_check = "无法使用重置机会：{err}。检查网络连接后重试。"
+expires = "{date} 到期"
+expires_on = "到期时间：{date}"
+first_expires = "最早 {date} 到期"
+install_the_codex_cli_to_redeem = "安装 Codex CLI 后才能使用重置机会。"
+no_limit_to_reset_right_now = "目前没有需要重置的上限。重置机会已保留，可稍后使用。"
+redeem_one_usage_limit_reset_for = "为“{account}”使用一次用量上限重置机会？其 Codex 用量上限会立即重置。仅影响此账号。"
+reset_limit = "重置上限"
+reset_name = "重置：{name}"
+reset_usage_limit = "重置用量上限？"
+resets_available = { other = "{count} 次重置机会可用" }
+resetting = "正在重置…"
+sign_in_to_this_account_with = "使用 ChatGPT 登录此账号后才能使用重置机会（“重新登录”）。"
+this_account_has_no_reset_left = "此账号没有剩余的重置机会。"
+this_reset_was_already_redeemed = "此重置机会已被使用。"
+usage_limit_reset_chats_waiting_on = "用量上限已重置。等待此账号的对话现在会继续。"
+
+[rewind]
+a_later_message_is_missing_its = "之后的某条消息缺少 Codex 检查点。"
+chat_rewound_restored_file_s_skipped = "对话已回退。已恢复 {count} 个文件，跳过 {skipped} 个。"
+chat_rewound_with_new_file_conflicts = "对话已回退，但出现新的文件冲突。发送前先检查跳过的文件。"
+codex_disconnected_while_rewinding_the = "回退对话时 Codex 断开了连接。"
+could_not_rewind_this_chat = "无法回退此对话。{err}"
+enter_a_prompt_or_keep_an = "发送前需输入消息或保留附件。"
+files_to_leave_as_they_are = "\n\n保持原样的文件：\n"
+restore_files_and_send = "恢复文件并发送"
+restore_other_files = "恢复其他文件"
+restore_other_files_and_send = "恢复其他文件并发送"
+rewind_and_restore_files = "回退并恢复文件"
+rewind_chat_and_send = "回退对话并发送"
+rewind_chat_only = "仅回退对话"
+rewind_to_before_this_message = "回退到此消息之前？"
+shell_commands_and_other_tools_may = "\n\nShell 命令和其他工具可能对文件做了未记录的更改，这些更改会保留在磁盘上。"
+some_files_changed_during_rewind = "部分文件在回退期间发生了更改"
+this_removes_the_selected_prompt_and = "这会从此对话中移除所选消息及其后的所有消息。可恢复 {file_count} 个文件。"
+unrecorded_tool_changes_may_still_be = "工具所做的未记录更改可能仍保留在磁盘上。"
+unsent_replacement_prompt = "未发送的替换消息"
+wait_for_this_chat_to_be = "等待此对话就绪，然后重试。"
+
+[schedule]
+scheduled = "已计划"
+today = "今天 {time}"
+tomorrow = "明天 {time}"
+
+[scheduled]
+remove_all_planned_messages = "移除所有已计划的消息"
+remove_planned_message = "移除已计划的消息"
+scheduled = "已计划（{count}）"
+send_at = "{when} 发送 · {preview}"
+send_planned_message_now = "立即发送已计划的消息"
+
+[session_switch]
+could_not_continue_the_earlier = "{provider} 无法继续之前的对话，已启动新会话。到目前为止的对话会随下一条消息一起发送。"
+switched_from_to = "已从 {previous_provider} 切换到 {provider}。"
+
+[sessions]
+archive_chat = "归档对话"
+archived_chat = "已归档对话“{title}”。"
+archived_chats = "已归档 {count} 个对话。"
+chat_name = "对话名称"
+chat_renamed = "对话已重命名。"
+deleted_1_archived_chat = "已删除 1 个已归档的对话。"
+deleted_archived_chat = "已删除归档的对话。"
+deleted_archived_chats = "已删除 {n} 个已归档的对话。"
+mark_chat = "标记对话"
+remove_mark = "取消标记"
+rename_chat = "重命名对话"
+
+[settings_view]
+accounts = "账号"
+active = "● {profile}（使用中）"
+add_account = "+ 添加账号"
+agent_clis = "智能体 CLI"
+cli_update_s_available_install_update = "{updates_pending} 个 CLI 更新可用。安装和更新 CLI，管理账号。"
+codex_network_access = "Codex 网络访问"
+enable_chats = "启用 {provider} 对话"
+enabled = "启用"
+expand_a_provider_to_manage_accounts = "展开提供商可管理账号并查看安装详情。"
+isolated_profile_directory = "独立的配置目录"
+new_chat = "新建对话"
+open_google_sign_in = "打开 Google 登录"
+providers = "提供商"
+re_check = "重新检查"
+show_this_provider_and_its_chats = "在 AI 工作区中显示此提供商及其对话。"
+sign_in_again = "重新登录"
+standard_cli_directory = "标准 CLI 目录"
+update_all = "全部更新（{updates_pending}）"
+update_available = "有可用更新"
+use = "使用"
+
+[shared]
+account = "账号"
+agent_profiles_unavailable = "智能体配置不可用。"
+agent_registry_unavailable = "智能体注册表不可用。"
+api_key = "API 密钥"
+archived_chat_not_found = "未找到已归档的对话。"
+checking = "正在检查…"
+clear = "清除"
+cli_is_not_installed_yet = "尚未安装 {provider} CLI。"
+cli_is_not_installed_yet_install = "尚未安装 {provider} CLI。可在“设置 → 提供商”中安装。"
+connecting = "正在连接…"
+copied = "已复制"
+error = "错误"
+failed_to_start = "启动 {provider} 失败：{err}"
+finish_the_current_turn_before = "当前轮次完成后才能切换提供商。"
+installing = "正在安装…"
+is_disabled_enable_it_in_settings = "{provider} 已禁用。可在“设置 → 提供商”中启用。"
+lines = "{name}（{line_count} 行）"
+not_installed = "未安装"
+plan = "计划"
+ready = "就绪"
+reject = "拒绝"
+send_now = "立即发送"
+sign_in = "登录"
+this_agent_does_not_accept_image = "此智能体不接受图片附件。"
+this_chat_is_no_longer_open = "此对话已不再打开。"
+update_all = "全部更新"
+wait_until_the_current_turn_finishes = "等待当前轮次完成，然后再次切换。"
+working = "工作中…"
+
+[skills]
+agent = "智能体"
+could_not_insert = "无法插入“{name}”。"
+lines = { other = "{name}（{count} 行）" }
+skill_was_not_found = "未找到技能“{name}”。"
+
+[speech]
+dictation_added = "已添加听写内容。"
+dictation_discarded = "已放弃听写内容。"
+dictation_failed = "听写失败：{err}"
+download_a_whisper_model_to_dictate = "下载 Whisper 模型后才能听写。"
+recording_stop_to_transcribe = "正在录音… 停止后开始转写。"
+the_whisper_model_is_still_downloading = "Whisper 模型仍在下载。"
+transcribing_then_sending = "正在转写，随后发送…"
+
+[stage]
+actions = "Actions"
+pull_requests = "拉取请求"
+routines = "例行任务"
+
+[status_badge]
+install_adapter = "安装适配器"
+install_cli = "安装 CLI"
+install_cmd = "安装命令：{command}"
+installed = "已安装"
+installs_standalone_claude_agent_acp = "从 GitHub Releases 安装独立的 claude-agent-acp（无需 npm）。"
+installs_standalone_pi_acp_adapter = "从 npm 注册表安装独立的 pi-acp 适配器（无需 npm）。"
+managed_by_your_system_package_manager = "由系统的包管理器管理，需在 CresoEdit 之外更新。"
+up_to_date = "{base} · 已是最新"
+update_available = "{base} · 有可用更新"
+update_cmd = "更新命令：{st}"
+update_this_installation_outside = "在 CresoEdit 之外更新此安装。"
+update_to = "{base} · 可更新到 {latest}"
+updates_standalone_claude_agent_acp = "从 GitHub Releases 更新独立的 claude-agent-acp（无需 npm）。"
+updates_standalone_pi_acp_adapter_from = "从 npm 注册表更新独立的 pi-acp 适配器（无需 npm）。"
+
+[subagents]
+answer = "回答"
+delegated = "已委派"
+prompt = "提示词"
+skipped = "已跳过"
+stop_this_subagent = "停止此子智能体"
+stopped = "已停止"
+
+[tab_strip]
+scroll_chats_left = "向左滚动对话"
+scroll_chats_right = "向右滚动对话"
+show_all_chats = "显示所有对话"
+show_chats_in_one_row = "在一行中显示对话"
+
+[targets]
+applied = "已应用执行目标的更改"
+apply_to_working_tree = "应用到工作区"
+commit_the_project_before_using_a = "使用执行目标前需先提交项目。"
+create_branch = "创建分支"
+created = "已创建 {branch}"
+discarded_target_review = "已放弃执行目标的更改"
+end_target = "结束执行目标"
+invalid_target_location = "执行目标的位置无效"
+no_target_changes = "执行目标没有更改"
+only_committed_files_transfer_to = "只有已提交的文件会传输到执行目标。未提交的更改保留在此处。"
+reconnect = "重新连接"
+review_changes = "审查更改"
+run_in = "运行位置"
+run_the_chat_in_this_checkout = "在此检出目录中运行对话。"
+target = "执行目标 {chat}"
+target_disconnected = "执行目标已断开连接"
+target_must_be_separate_from_the = "执行目标必须与本地项目分开。"
+target_not_available = "执行目标不可用"
+this_project = "此项目"
+
+[timeline]
+ready_drop_files_or_tabs_here = "{provider}{model_hint} 已就绪。将文件或标签页拖放到此处，或按 {shortcut_text} 附加代码。"
+
+[tools]
+arguments = "参数"
+copied_to_clipboard = "已将{label}复制到剪贴板。"
+copy = "复制{to_ascii_lowercase}"
+failed = "失败"
+queued = "已排队"
+running = "正在运行"
+
+[unattended]
+cli_is_not_installed = "未安装 {provider} CLI。"
+is_disabled_in_settings_providers = "{provider} 已在“设置 → 提供商”中禁用。"
+the_automatic_prompt_is_empty = "自动提示词为空。"
+the_chat_of_the_earlier_run = "先前运行的对话未处于活动状态。"
+the_earlier_chat_is_busy_with = "先前的对话正在等待批准。"
+the_earlier_chat_runs = "先前的对话使用的是 {chat_provider}。"
+the_prompt_could_not_be_sent = "无法发送提示词。"
+
+[usage_limit]
+cancel_automatic_continue_after_reset = "取消重置后自动继续"
+usage_limit_reached = "已达到用量上限"
+waiting_continues = "等待中 · {when} 继续"
+will_send_continue_after = "将在 {when} 之后发送 `continue`。"
+
+[usage_menu]
+context = "上下文"
+ctx = "上下文 {percent}%"
+ctx_2 = "{text} · 上下文 {percent}%"
+in_out = "{total}（输入 {input_tokens}，输出 {output_tokens}）"
+plan = "套餐"
+refresh_usage_limits = "刷新用量与上限"
+resets_in = "{percent}% · {reset} 后重置"
+resets_now = "{percent}% · 即将重置"
+show_usage_limits = "显示用量与上限"
+token_count = "{count} Token"
+tokens = "Token"

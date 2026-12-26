@@ -2,7 +2,9 @@
 
 use creso_agents::{ALL_PROVIDERS, ProviderId};
 
-use crate::settings_modal::section::{SettingsSection, settings_query_matches};
+use crate::settings_modal::section::{
+    SettingsSection, settings_names_match, settings_query_matches,
+};
 
 pub(super) const CODEX_NETWORK_LABEL: creso_i18n::Key =
     tr_key!("agents.settings_view.codex_network_access");
@@ -27,7 +29,7 @@ pub(crate) fn agent_provider_cards_visible(query: &str) -> bool {
         return false;
     }
     let section = SettingsSection::new(
-        tr!("agents.settings_view.providers"),
+        tr_key!("agents.settings_view.providers"),
         &query,
         PROVIDERS_KEYWORDS,
     );
@@ -41,7 +43,7 @@ pub(crate) fn agent_provider_cards_visible(query: &str) -> bool {
 pub(crate) fn claude_settings_visible(query: &str) -> bool {
     let query = query.trim().to_lowercase();
     let section = SettingsSection::new(
-        tr!("agents.settings_view.providers"),
+        tr_key!("agents.settings_view.providers"),
         &query,
         PROVIDERS_KEYWORDS,
     );
@@ -52,7 +54,7 @@ pub(crate) fn claude_settings_visible(query: &str) -> bool {
 pub(crate) fn codex_accounts_visible(query: &str) -> bool {
     let query = query.trim().to_lowercase();
     let section = SettingsSection::new(
-        tr!("agents.settings_view.providers"),
+        tr_key!("agents.settings_view.providers"),
         &query,
         PROVIDERS_KEYWORDS,
     );
@@ -65,7 +67,7 @@ pub(super) fn provider_card_matches(query: &str, provider: ProviderId) -> bool {
         || settings_query_matches(query, ACCOUNT_KEYWORDS)
         || (provider == ProviderId::Claude && settings_query_matches(query, CLAUDE_KEYWORDS))
         || (provider == ProviderId::Codex
-            && (settings_query_matches(query, &[CODEX_NETWORK_LABEL.text()])
+            && (settings_names_match(query, &[CODEX_NETWORK_LABEL])
                 || settings_query_matches(query, CODEX_NETWORK_KEYWORDS)
                 || settings_query_matches(query, CODEX_RESET_KEYWORDS)))
 }

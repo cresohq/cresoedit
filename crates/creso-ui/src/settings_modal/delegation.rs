@@ -40,24 +40,24 @@ pub(super) fn render_page(
 ) -> Option<Div> {
     let muted = cx.theme().muted_foreground;
     let settings = &ws.config.agent_delegation;
-    let mut general = SettingsSection::new(tr!("settings.shared.general"), query, KEYWORDS);
+    let mut general = SettingsSection::new(tr_key!("settings.shared.general"), query, KEYWORDS);
     general.row(
-        tr!("settings.shared.let_chats_delegate_to_other_agents"),
+        tr_key!("settings.shared.let_chats_delegate_to_other_agents"),
         &[],
         |label| render_switch_row(ws, label, cx),
     );
     general.row(
-        tr!("settings.shared.parallel_subagents"),
+        tr_key!("settings.shared.parallel_subagents"),
         &["parallel", "concurrency"],
         |label| render_parallel_row(ws, label, cx),
     );
     general.row(
-        tr!("settings.shared.time_limit"),
+        tr_key!("settings.shared.time_limit"),
         &["timeout", "minutes"],
         |label| render_timeout_row(ws, label, cx),
     );
     general.row(
-        tr!("settings.shared.wake_the_chat_when_a_background"),
+        tr_key!("settings.shared.wake_the_chat_when_a_background"),
         &["notify"],
         |label| {
             let switch = Switch::new("settings-delegation-wake")
@@ -77,7 +77,7 @@ pub(super) fn render_page(
             )
         },
     );
-    let mut agents = SettingsSection::new(tr!("settings.shared.agents"), query, KEYWORDS);
+    let mut agents = SettingsSection::new(tr_key!("settings.shared.agents"), query, KEYWORDS);
     if settings_query_matches(
         agents.query(),
         &[

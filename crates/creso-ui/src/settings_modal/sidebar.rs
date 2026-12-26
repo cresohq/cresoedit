@@ -12,27 +12,27 @@ impl CresoWorkspace {
         cx: &Context<'_, Self>,
     ) -> Option<Div> {
         let mut section = SettingsSection::new(
-            tr!("settings.sidebar.sidebar_layout"),
+            tr_key!("settings.sidebar.sidebar_layout"),
             query,
             &["sidebar", "explorer"],
         );
         section.row(
-            tr!("settings.shared.show_sidebar"),
+            tr_key!("settings.shared.show_sidebar"),
             &["visibility"],
             |label| self.render_sidebar_visibility_row(label, cx),
         );
         section.row(
-            tr!("settings.shared.sidebar_position"),
+            tr_key!("settings.shared.sidebar_position"),
             &["left", "right"],
             |label| self.render_sidebar_position_row(label, cx),
         );
         section.row(
-            tr!("settings.shared.sidebar_width"),
+            tr_key!("settings.shared.sidebar_width"),
             &["reset width"],
             |label| self.render_sidebar_width_row(label, cx),
         );
         section.row(
-            tr!("settings.shared.animate_file_drags"),
+            tr_key!("settings.shared.animate_file_drags"),
             &["drag", "animation", "motion", "files"],
             |label| self.render_animate_file_drags_row(label, cx),
         );

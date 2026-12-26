@@ -139,7 +139,7 @@ impl PilotView {
             return row
                 .text_color(cx.theme().muted_foreground)
                 .child(title)
-                .children(retry.then(|| badge("retry", Tone::Warning, cx)))
+                .children(retry.then(|| badge(tr!("pilot.view_sections.retry"), Tone::Warning, cx)))
                 .child(badge(platform.needs_label(), Tone::Neutral, cx));
         }
         let waiting = (!entry.waiting_on.is_empty()).then(|| {
@@ -147,7 +147,7 @@ impl PilotView {
             tr!("pilot.view_sections.waits_for", deps = deps.join(", "))
         });
         row.child(title)
-            .children(retry.then(|| badge("retry", Tone::Warning, cx)))
+            .children(retry.then(|| badge(tr!("pilot.view_sections.retry"), Tone::Warning, cx)))
             // Stopped on its own: not picked again until the next Play.
             .children(held.then(|| badge(tr!("pilot.view_sections.stopped_next_play"), Tone::Neutral, cx)))
             .children(waiting.map(|text| badge(text, Tone::Warning, cx)))

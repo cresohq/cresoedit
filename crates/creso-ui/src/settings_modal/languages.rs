@@ -16,17 +16,17 @@ impl CresoWorkspace {
             .any(|spec| settings_query_matches(query, &[spec.name, spec.id, spec.file_types]));
         let query = if language_matches { "" } else { query };
         let mut section = SettingsSection::new(
-            tr!("settings.languages.languages"),
+            tr_key!("settings.languages.languages"),
             query,
             &["syntax highlighting", "language add-ons"],
         );
         section.row(
-            tr!("settings.languages.manage_language_extensions"),
+            tr_key!("settings.languages.manage_language_extensions"),
             &[],
             |label| self.render_language_extensions_row(label, cx),
         );
         section.row(
-            tr!("settings.shared.suggest_missing_language_packs"),
+            tr_key!("settings.shared.suggest_missing_language_packs"),
             &["install", "prompt", "toast", "don't ask again"],
             |label| {
                 self.render_setting_row(

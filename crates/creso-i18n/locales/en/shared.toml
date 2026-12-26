@@ -2,6 +2,15 @@
 today = "Today {time}"
 yesterday = "Yesterday {time}"
 
+[dates]
+day_month = "%d %b"
+day_month_year = "%d %b %Y"
+month_day = "%B %-d"
+month_day_year = "%B %-d, %Y"
+short_month_day_year = "%b %-d, %Y"
+weekday_day_month = "{weekday} %d %b"
+weekday_month_day = "{weekday}, %b %-d"
+
 [documentation]
 docs = "Docs"
 how_creso_pilot_and_the_pull = "How Creso Pilot and the pull request view work"

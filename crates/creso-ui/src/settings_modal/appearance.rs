@@ -16,35 +16,35 @@ impl CresoWorkspace {
         query: &str,
         cx: &Context<'_, Self>,
     ) -> Option<Div> {
-        let mut theme = SettingsSection::new(tr!("settings.appearance.theme_zoom"), query, &[]);
+        let mut theme = SettingsSection::new(tr_key!("settings.appearance.theme_zoom"), query, &[]);
         theme.row(
-            tr!("settings.shared.color_scheme"),
+            tr_key!("settings.shared.color_scheme"),
             &["theme", "color theme"],
             |label| self.render_color_scheme_row(label, cx),
         );
         theme.row(
-            tr!("settings.shared.app_icon"),
+            tr_key!("settings.shared.app_icon"),
             &["logo", "dock icon"],
             |label| self.render_app_icon_row(label, settings.show_icon_choices, cx),
         );
         theme.row(
-            tr!("settings.appearance.open_themes_folder"),
+            tr_key!("settings.appearance.open_themes_folder"),
             &["theme directory"],
             |label| Self::directory_button("themes", label, cx),
         );
         theme.row(
-            tr!("settings.shared.interface_zoom"),
+            tr_key!("settings.shared.interface_zoom"),
             &["scale", "ui zoom"],
             |label| self.render_scale_setting_row(label, cx),
         );
 
         let mut status = SettingsSection::new(
-            tr!("settings.appearance.status_bar"),
+            tr_key!("settings.appearance.status_bar"),
             query,
             &["status_bar"],
         );
         status.row(
-            tr!("settings.appearance.visible_items"),
+            tr_key!("settings.appearance.visible_items"),
             &[
                 "git branch",
                 "git profile",

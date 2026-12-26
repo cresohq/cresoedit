@@ -21,17 +21,17 @@ impl CresoWorkspace {
         cx: &Context<'_, Self>,
     ) -> Option<Div> {
         let mut diagnostics = SettingsSection::new(
-            tr!("settings.application.diagnostics"),
+            tr_key!("settings.application.diagnostics"),
             query,
             &["bug", "report", "issue", "feedback", "crash", "logs"],
         );
         diagnostics.row(
-            tr!("settings.application.log_level"),
+            tr_key!("settings.application.log_level"),
             &["logging", "debug", "trace", "verbosity"],
             |label| self.render_log_level_row(label, cx),
         );
         diagnostics.row(
-            tr!("settings.application.report_a_bug_2"),
+            tr_key!("settings.application.report_a_bug_2"),
             &["github", "issue", "feedback", "crash", "help"],
             |label| {
                 self.render_setting_row(
@@ -64,12 +64,12 @@ impl CresoWorkspace {
             return None;
         }
         let mut section = SettingsSection::new(
-            tr!("settings.application.language"),
+            tr_key!("settings.application.language"),
             query,
             &["language", "locale", "translation", "interface"],
         );
         section.row(
-            tr!("settings.shared.interface_language"),
+            tr_key!("settings.shared.interface_language"),
             &["language", "locale", "translation", "english"],
             |label| {
                 let active = Language::active();
@@ -106,7 +106,7 @@ impl CresoWorkspace {
 
     fn render_settings_power_section(&self, query: &str, cx: &Context<'_, Self>) -> Option<Div> {
         let mut section = SettingsSection::new(
-            tr!("settings.application.power"),
+            tr_key!("settings.application.power"),
             query,
             &[
                 "energy",
@@ -118,7 +118,7 @@ impl CresoWorkspace {
             ],
         );
         section.row(
-            tr!("settings.shared.keep_computer_awake"),
+            tr_key!("settings.shared.keep_computer_awake"),
             &["sleep", "idle", "overnight", "lid", "companion", "phone"],
             |label| self.render_keep_awake_row(label, cx),
         );
@@ -174,7 +174,7 @@ impl CresoWorkspace {
             return None;
         }
         let mut section = SettingsSection::new(
-            tr!("settings.application.terminal_command"),
+            tr_key!("settings.application.terminal_command"),
             query,
             &[
                 "cli",
@@ -186,7 +186,7 @@ impl CresoWorkspace {
             ],
         );
         section.row(
-            tr!("settings.application.cresoedit_command"),
+            tr_key!("settings.application.cresoedit_command"),
             &[
                 "install",
                 "uninstall",
@@ -225,7 +225,7 @@ impl CresoWorkspace {
         cx: &Context<'_, Self>,
     ) -> Option<Div> {
         let mut section = SettingsSection::new(
-            tr!("settings.application.config"),
+            tr_key!("settings.application.config"),
             query,
             &[
                 "share",
@@ -238,7 +238,7 @@ impl CresoWorkspace {
             ],
         );
         section.row(
-            tr!("settings.application.copy_settings"),
+            tr_key!("settings.application.copy_settings"),
             &["shareable", "all", "don't share", "paste"],
             |label| {
                 let actions = button_group()

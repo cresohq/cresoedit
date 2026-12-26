@@ -207,8 +207,10 @@ fn clock_time(at: SystemTime, tz: &TimeZone) -> Option<String> {
 
 /// `Wakes up at 21:36 · check CI` in the local time zone.
 pub(super) fn wakeup_label(wakeup: &ScheduledWakeup, tz: &TimeZone) -> String {
-    let time = clock_time(wakeup.at, tz)
-        .map_or_else(|| String::from("soon"), |t| tr!("agents.background.at", t));
+    let time = clock_time(wakeup.at, tz).map_or_else(
+        || String::from(tr!("agents.background.soon")),
+        |t| tr!("agents.background.at", t),
+    );
     let reason = wakeup.reason.trim();
     if reason.is_empty() {
         tr!("agents.background.wakes_up_2", time)

@@ -20,39 +20,37 @@ impl CresoWorkspace {
         cx: &Context<'_, Self>,
     ) -> Option<Div> {
         let mut section =
-            SettingsSection::new(tr!("settings.agents.chat"), query, &["preferences"]);
+            SettingsSection::new(tr_key!("settings.agents.chat"), query, &["preferences"]);
         section.row(
-            tr!("settings.shared.chat_input_font_size"),
+            tr_key!("settings.shared.chat_input_font_size"),
             &["agent input font size", "composer"],
             |label| self.render_agent_input_font_setting_row(label, cx),
         );
         section.row(
-            tr!("settings.shared.chat_tooltip_length"),
+            tr_key!("settings.shared.chat_tooltip_length"),
             &["tooltip", "hover", "title", "characters", "truncate"],
             |label| self.render_agent_tooltip_length_setting_row(label, cx),
         );
         section.row(
-            tr!("settings.shared.chat_tabs"),
+            tr_key!("settings.shared.chat_tabs"),
             &[
                 "tabs", "compact", "expanded", "one row", "scroll", "wrap", "dock",
             ],
             |label| self.render_agent_chat_tabs_setting_row(label, cx),
         );
         section.row(
-            tr!("settings.shared.clock_format"),
+            tr_key!("settings.shared.clock_format"),
             &["time", "12 hour", "24 hour", "am pm", "archive", "date"],
             |label| self.render_clock_format_setting_row(label, cx),
         );
-        section.row(
-            message_times::LABEL.text(),
-            message_times::KEYWORDS,
-            |label| message_times::render_message_times_setting_row(self, label, cx),
-        );
-        section.row(chat_tips::LABEL.text(), chat_tips::KEYWORDS, |label| {
+        section.row(message_times::LABEL, message_times::KEYWORDS, |label| {
+            message_times::render_message_times_setting_row(self, label, cx)
+        });
+        section.row(chat_tips::LABEL, chat_tips::KEYWORDS, |label| {
             chat_tips::render_chat_tips_setting_row(self, label, cx)
         });
         section.row(
-            tr!("settings.shared.file_menu_on"),
+            tr_key!("settings.shared.file_menu_on"),
             &[
                 "mention", "attach", "files", "folders", "at sign", "composer",
             ],
@@ -60,15 +58,18 @@ impl CresoWorkspace {
         );
         let muted = cx.theme().muted_foreground;
         let chat = section.finish(muted);
-        let mut section =
-            SettingsSection::new(tr!("settings.agents.automation"), query, &["preferences"]);
+        let mut section = SettingsSection::new(
+            tr_key!("settings.agents.automation"),
+            query,
+            &["preferences"],
+        );
         section.row(
-            tr!("settings.shared.planned_messages"),
+            tr_key!("settings.shared.planned_messages"),
             &["schedule", "send later", "clock", "planned"],
             |label| self.render_planned_messages_setting_row(label, cx),
         );
         section.row(
-            tr!("settings.shared.continue_after_usage_limit"),
+            tr_key!("settings.shared.continue_after_usage_limit"),
             &[
                 "usage limit",
                 "rate limit",
@@ -80,13 +81,11 @@ impl CresoWorkspace {
             ],
             |label| self.render_continue_after_usage_limit_setting_row(label, cx),
         );
+        section.row(handoff_files::LABEL, handoff_files::KEYWORDS, |label| {
+            handoff_files::render_handoff_files_setting_row(self, label, cx)
+        });
         section.row(
-            handoff_files::LABEL.text(),
-            handoff_files::KEYWORDS,
-            |label| handoff_files::render_handoff_files_setting_row(self, label, cx),
-        );
-        section.row(
-            tr!("settings.shared.routines"),
+            tr_key!("settings.shared.routines"),
             &[
                 "routines",
                 "schedule",
@@ -103,17 +102,17 @@ impl CresoWorkspace {
 
     fn render_model_preferences(&self, query: &str, cx: &Context<'_, Self>) -> Option<Div> {
         let mut section = SettingsSection::new(
-            tr!("settings.agents.models_and_agents"),
+            tr_key!("settings.agents.models_and_agents"),
             query,
             &["preferences"],
         );
         section.row(
-            tr!("settings.agents.commit_message_agent"),
+            tr_key!("settings.agents.commit_message_agent"),
             &["git commit", "generate commit message"],
             |label| self.render_commit_message_agent_setting_row(label, cx),
         );
         section.row(
-            tr!("settings.agents.inline_edit_agent"),
+            tr_key!("settings.agents.inline_edit_agent"),
             &[
                 "edit with agent",
                 "selection",
@@ -124,7 +123,7 @@ impl CresoWorkspace {
             |label| self.render_inline_edit_agent_setting_row(label, cx),
         );
         section.row(
-            tr!("settings.agents.inline_edit_model"),
+            tr_key!("settings.agents.inline_edit_model"),
             &["edit with agent", "selection", "inline", "fast model"],
             |label| self.render_inline_edit_model_setting_row(label, cx),
         );
@@ -508,12 +507,12 @@ impl CresoWorkspace {
 
     pub(crate) fn render_builtin_mcp(&self, query: &str, cx: &Context<'_, Self>) -> Option<Div> {
         let mut section = SettingsSection::new(
-            tr!("settings.agents.built_in_server"),
+            tr_key!("settings.agents.built_in_server"),
             query,
             &["model context protocol"],
         );
         section.row(
-            tr!("settings.agents.let_agents_see_the_editor_and"),
+            tr_key!("settings.agents.let_agents_see_the_editor_and"),
             &["active agents", "editor state", "diagnostics", "parallel"],
             |label| self.render_cresoedit_mcp_server_setting_row(label, cx),
         );
@@ -586,12 +585,12 @@ impl CresoWorkspace {
             &["gh", "github cli", "pull request", "pr", "review"],
         );
         section.row(
-            tr!("settings.agents.github_cli"),
+            tr_key!("settings.agents.github_cli"),
             &["gh", "install", "sign in", "auth login"],
             |label| self.render_gh_cli_row(label, cx),
         );
         section.row(
-            tr!("settings.shared.post_agent_reviews_to_github"),
+            tr_key!("settings.shared.post_agent_reviews_to_github"),
             &["review", "comment", "pull request"],
             |label| {
                 let enabled = self.config.github_post_agent_reviews;

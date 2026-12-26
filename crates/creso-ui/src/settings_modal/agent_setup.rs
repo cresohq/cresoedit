@@ -34,10 +34,13 @@ pub(super) fn render_section(
     query: &str,
     cx: &Context<'_, CresoWorkspace>,
 ) -> Option<Div> {
-    let mut section =
-        SettingsSection::new(tr!("settings.agent_setup.setup_changes"), query, KEYWORDS);
-    section.row(LABEL.text(), &[], |label| render_row(ws, label, cx));
-    section.row(MCP_LABEL.text(), &["mcp server", "server"], |label| {
+    let mut section = SettingsSection::new(
+        tr_key!("settings.agent_setup.setup_changes"),
+        query,
+        KEYWORDS,
+    );
+    section.row(LABEL, &[], |label| render_row(ws, label, cx));
+    section.row(MCP_LABEL, &["mcp server", "server"], |label| {
         render_mcp_row(ws, label, cx)
     });
     section.finish(cx.theme().muted_foreground)

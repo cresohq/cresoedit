@@ -55,7 +55,7 @@ impl CresoWorkspace {
         cx: &Context<'_, Self>,
     ) -> Option<Div> {
         let mut providers = SettingsSection::new(
-            tr!("agents.settings_view.providers"),
+            tr_key!("agents.settings_view.providers"),
             query,
             PROVIDERS_KEYWORDS,
         );

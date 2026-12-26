@@ -15,7 +15,9 @@ use gpui_kit::component::input::InputState;
 use gpui_kit::{AppContext as _, Context, Entity, Window};
 
 use super::host::GitHubHost;
-use super::model::{ActionsModel, Confirm, LIVE_STEP, LiveRefresh, LiveTick, RunList};
+use super::model::{
+    ActionsModel, Confirm, LIVE_STEP, LiveRefresh, LiveTick, RunList, operation_requested,
+};
 use creso_ui_shared::gh_status::SharedGhStatus;
 
 pub struct ActionsView {
@@ -271,14 +273,8 @@ impl ActionsView {
                 let target = run.clone();
                 let task = cx.background_executor().spawn(async move {
                     gh.run_operation(&repo, operation, run.id)
-                        .map(|()| operation.done(&run))
-                        .map_err(|err| {
-                            describe_action_error(
-                                creso_i18n::library_text(operation.verb()),
-                                &repo,
-                                &err,
-                            )
-                        })
+                        .map(|()| operation_requested(operation, run.number))
+                        .map_err(|err| describe_action_error(operation.verb(), &repo, &err))
                 });
                 cx.spawn(async move |this, cx| {
                     let result = task.await;
@@ -312,13 +308,7 @@ impl ActionsView {
                                 git_ref = request.git_ref
                             )
                         })
-                        .map_err(|err| {
-                            describe_action_error(
-                                tr!("git.github_actions.run_this_workflow"),
-                                &repo,
-                                &err,
-                            )
-                        })
+                        .map_err(|err| describe_action_error("run this workflow", &repo, &err))
                 });
                 cx.spawn(async move |this, cx| {
                     let result = task.await;

@@ -1,0 +1,4 @@
+# The language itself. See docs/translating.md and GLOSSARY.md.
+name = "简体中文 (Beta)"
+plural = "other"
+component_locale = "zh-CN"

@@ -17,7 +17,7 @@ pub(super) fn add_rows(
     cx: &Context<'_, CresoWorkspace>,
 ) {
     text.row(
-        tr!("settings.shared.extension_language_tools"),
+        tr_key!("settings.shared.extension_language_tools"),
         &[
             "extension",
             "language",
@@ -49,7 +49,7 @@ pub(super) fn add_rows(
         },
     );
     text.row(
-        tr!("settings.shared.extension_decorations"),
+        tr_key!("settings.shared.extension_decorations"),
         &[
             "extension",
             "decoration",
@@ -92,7 +92,7 @@ pub(super) fn add_formatter_rows(
         return;
     }
     text.row(
-        tr!("settings.language_tools.formatters"),
+        tr_key!("settings.language_tools.formatters"),
         &[
             "formatter",
             "format document",

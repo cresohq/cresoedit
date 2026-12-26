@@ -21,7 +21,7 @@
   · <a href="https://github.com/cresohq/cresoedit/discussions">讨论区</a>
 </p>
 
-> **CresoEdit 的界面和文档目前只有英文。** 想要简体中文界面？请到 [#676](https://github.com/cresohq/cresoedit/issues/676) 点 👍 投票。
+> **4.5.0 之后的版本提供简体中文界面（Beta）。** 在 **Settings → Application → Language** 中选择 **简体中文 (Beta)** 即可切换；文档目前只有英文。发现翻译不准确？欢迎在 [#676](https://github.com/cresohq/cresoedit/issues/676) 留言指正。
 >
 > 本页是[英文 README](README.md) 的精简版。如果内容有出入，以英文版为准。
 

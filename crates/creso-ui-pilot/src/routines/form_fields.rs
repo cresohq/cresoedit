@@ -2,7 +2,9 @@
 //! with, and turning the typed values into a [`Schedule`].
 
 use creso_pilot::routine::calendar::{CivilDate, TimeOfDay, WeekdaySet};
-use creso_pilot::routine::schedule::{Ends, MAX_EVERY, QuickRepeat, RepeatUnit, Schedule, ordinal};
+use creso_pilot::routine::schedule::{Ends, MAX_EVERY, QuickRepeat, RepeatUnit, Schedule};
+
+use super::describe::{monthly_on, weekly_on};
 
 /// The quick choices in picker order.
 pub(super) const QUICK_CHOICES: [QuickRepeat; 5] = [
@@ -97,11 +99,11 @@ pub(super) fn quick_label(choice: QuickRepeat, current: &Schedule, today: CivilD
             } else {
                 today.weekday()
             };
-            tr!("routines.form_fields.weekly_on", day = day.name())
+            weekly_on(day)
         }
         QuickRepeat::Monthly => {
             let day = if own { current.month_day() } else { today.day };
-            tr!("routines.form_fields.monthly_on_the", day = ordinal(day))
+            monthly_on(day)
         }
         QuickRepeat::Custom => String::from(tr!("routines.form_fields.custom")),
     }

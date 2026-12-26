@@ -28,14 +28,14 @@ pub(super) fn render_settings_extensions(
 ) -> Option<Div> {
     let muted = cx.theme().muted_foreground;
     let mut section = SettingsSection::new(
-        tr!("settings.extensions.extension_settings"),
+        tr_key!("settings.extensions.extension_settings"),
         query,
         KEYWORDS,
     );
     match &settings.extensions {
         Some(editor) if section.query().is_empty() => section.child(editor.clone()),
         _ => section.row(
-            tr!("settings.extensions.extension_settings"),
+            tr_key!("settings.extensions.extension_settings"),
             KEYWORDS,
             |label| {
                 ws.render_setting_row(
@@ -48,12 +48,12 @@ pub(super) fn render_settings_extensions(
         ),
     }
     let mut updates = SettingsSection::new(
-        tr!("settings.shared.updates"),
+        tr_key!("settings.shared.updates"),
         query,
         &["extension", "update"],
     );
     updates.row(
-        tr!("settings.shared.check_extensions_for_updates"),
+        tr_key!("settings.shared.check_extensions_for_updates"),
         &["auto check", "automatic updates", "update all", "catalog"],
         |label| {
             ws.render_setting_row(

@@ -6,6 +6,7 @@
 //! setting off there is no hub, no timer, and nothing is read in `render`; with it on and no
 //! routine due, there is still no timer.
 
+mod describe;
 mod form;
 mod form_fields;
 mod form_render;

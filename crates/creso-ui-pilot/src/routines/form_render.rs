@@ -216,7 +216,7 @@ impl RoutinesView {
                 ));
         }
         let preview = match form.collect(cx) {
-            Ok(result) => result.schedule.describe(self.twelve_hour),
+            Ok(result) => super::describe::describe(&result.schedule, self.twelve_hour),
             Err(err) => err,
         };
         section.child(row(tr!("routines.routines.runs_2"), muted(preview, cx), cx))

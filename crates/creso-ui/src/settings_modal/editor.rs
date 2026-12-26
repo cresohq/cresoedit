@@ -1,3 +1,5 @@
+mod minimap;
+
 use super::SettingsModalState;
 use super::controls::{button_group, setting_field};
 use super::section::{SettingsSection, settings_page};
@@ -26,23 +28,23 @@ impl CresoWorkspace {
         cx: &Context<'_, Self>,
     ) -> Option<Div> {
         let muted = cx.theme().muted_foreground;
-        let mut text = SettingsSection::new(tr!("settings.editor.text"), query, &[]);
+        let mut text = SettingsSection::new(tr_key!("settings.editor.text"), query, &[]);
         self.add_font_settings(&mut text, cx);
         self.add_editor_behavior_rows(&mut text, settings, cx);
         self.add_editor_feature_rows(&mut text, settings, cx);
 
         let mut previews = SettingsSection::new(
-            tr!("settings.editor.previews"),
+            tr_key!("settings.editor.previews"),
             query,
             &["image", "svg", "video"],
         );
         previews.row(
-            tr!("settings.shared.preview_toolbar_position"),
+            tr_key!("settings.shared.preview_toolbar_position"),
             &["top", "bottom", "toolbar"],
             |label| self.render_image_toolbar_position_row(label, cx),
         );
         previews.row(
-            tr!("settings.shared.autoplay_videos"),
+            tr_key!("settings.shared.autoplay_videos"),
             &["video", "mp4", "play"],
             |label| {
                 let enabled = self.config.autoplay_videos;
@@ -62,12 +64,12 @@ impl CresoWorkspace {
         );
 
         let mut extensions = SettingsSection::new(
-            tr!("settings.editor.extension_editors"),
+            tr_key!("settings.editor.extension_editors"),
             query,
             &["extensions"],
         );
         extensions.row(
-            tr!("settings.shared.recover_unsaved_edits"),
+            tr_key!("settings.shared.recover_unsaved_edits"),
             &["crash", "recovery", "hex", "tables", "image"],
             |label| {
                 let enabled = self.config.extension_editor_recovery;
@@ -102,7 +104,7 @@ impl CresoWorkspace {
     ) {
         self.add_indentation_rows(text, cx);
         text.row(
-            tr!("settings.shared.editorconfig"),
+            tr_key!("settings.shared.editorconfig"),
             EDITORCONFIG_KEYWORDS,
             |label| {
                 let enabled = self.config.editorconfig;
@@ -121,7 +123,7 @@ impl CresoWorkspace {
             },
         );
         text.row(
-            tr!("settings.shared.soft_wrap"),
+            tr_key!("settings.shared.soft_wrap"),
             &["word wrap", "line wrapping"],
             |label| {
                 let soft_wrap = self.config.soft_wrap;
@@ -142,7 +144,7 @@ impl CresoWorkspace {
         self.add_sticky_scroll_rows(text, cx);
         self.add_editor_marker_rows(text, cx);
         text.row(
-            tr!("settings.shared.format_on_save"),
+            tr_key!("settings.shared.format_on_save"),
             &["formatter", "format document"],
             |label| {
                 let enabled = self.config.format_on_save;
@@ -161,7 +163,7 @@ impl CresoWorkspace {
             },
         );
         text.row(
-            tr!("settings.editor.missing_formatter_prompts"),
+            tr_key!("settings.editor.missing_formatter_prompts"),
             &["formatter", "don't show again", "install", "reset"],
             |label| {
                 let dismissed = &self.config.formatter_prompts_dismissed;
@@ -186,7 +188,7 @@ impl CresoWorkspace {
             },
         );
         text.row(
-            tr!("settings.editor.always_wrap_file_extensions"),
+            tr_key!("settings.editor.always_wrap_file_extensions"),
             &["always wrap extensions", "soft wrap", "md", "txt"],
             |label| {
                 self.render_setting_row(
@@ -202,7 +204,7 @@ impl CresoWorkspace {
     /// Rows for the faint markers drawn over code: whitespace and indent guides.
     fn add_editor_marker_rows(&self, text: &mut SettingsSection<'_>, cx: &Context<'_, Self>) {
         text.row(
-            tr!("settings.shared.show_whitespace"),
+            tr_key!("settings.shared.show_whitespace"),
             &["whitespace", "spaces", "tabs", "invisibles", "trailing"],
             |label| {
                 let show = self.config.show_whitespace;
@@ -221,7 +223,7 @@ impl CresoWorkspace {
             },
         );
         text.row(
-            tr!("settings.shared.indent_guides"),
+            tr_key!("settings.shared.indent_guides"),
             &["indentation", "guides", "vertical lines"],
             |label| {
                 let enabled = self.config.indent_guides;
@@ -243,7 +245,7 @@ impl CresoWorkspace {
 
     fn add_sticky_scroll_rows(&self, text: &mut SettingsSection<'_>, cx: &Context<'_, Self>) {
         text.row(
-            tr!("settings.shared.sticky_scroll"),
+            tr_key!("settings.shared.sticky_scroll"),
             &["sticky", "pinned", "scope", "function", "class", "header"],
             |label| {
                 let enabled = self.config.sticky_scroll;
@@ -262,7 +264,7 @@ impl CresoWorkspace {
             },
         );
         text.row(
-            tr!("settings.shared.sticky_scroll_max_lines"),
+            tr_key!("settings.shared.sticky_scroll_max_lines"),
             &["sticky", "pinned", "scope", "lines"],
             |label| {
                 let lines = self.config.sticky_scroll_max_lines;
@@ -303,7 +305,7 @@ impl CresoWorkspace {
     /// Toggles for bracket pair colors, surrounding the selection, and snippets in completion.
     fn add_code_toggle_rows(&self, text: &mut SettingsSection<'_>, cx: &Context<'_, Self>) {
         text.row(
-            tr!("settings.shared.bracket_pair_colors"),
+            tr_key!("settings.shared.bracket_pair_colors"),
             &[
                 "bracket",
                 "brackets",
@@ -330,7 +332,7 @@ impl CresoWorkspace {
             },
         );
         text.row(
-            tr!("settings.shared.surround_selection_with_quotes_and"),
+            tr_key!("settings.shared.surround_selection_with_quotes_and"),
             &[
                 "surround",
                 "wrap",
@@ -357,7 +359,7 @@ impl CresoWorkspace {
             },
         );
         text.row(
-            tr!("settings.shared.snippets_in_completion"),
+            tr_key!("settings.shared.snippets_in_completion"),
             &[
                 "snippets",
                 "snippet",
@@ -390,7 +392,7 @@ impl CresoWorkspace {
         cx: &Context<'_, Self>,
     ) {
         text.row(
-            tr!("settings.editor.color_picker_file_extensions"),
+            tr_key!("settings.editor.color_picker_file_extensions"),
             &[
                 "color picker",
                 "color",
@@ -410,7 +412,7 @@ impl CresoWorkspace {
             },
         );
         self.add_symbol_rows(text, cx);
-        self.add_minimap_rows(text, cx);
+        minimap::add_minimap_rows(self, text, cx);
         self.add_code_toggle_rows(text, cx);
         super::language_tools::add_rows(self, text, cx);
         super::language_tools::add_formatter_rows(self, text, cx);
@@ -419,7 +421,7 @@ impl CresoWorkspace {
     /// Symbol navigation and the project symbols in the completion menu, which depend on it.
     fn add_symbol_rows(&self, text: &mut SettingsSection<'_>, cx: &Context<'_, Self>) {
         text.row(
-            tr!("settings.shared.symbol_search_go_to_definition"),
+            tr_key!("settings.shared.symbol_search_go_to_definition"),
             &[
                 "symbol",
                 "symbols",
@@ -447,7 +449,7 @@ impl CresoWorkspace {
             },
         );
         text.row(
-            tr!("settings.shared.project_symbols_in_completions"),
+            tr_key!("settings.shared.project_symbols_in_completions"),
             &[
                 "symbol",
                 "symbols",
@@ -480,7 +482,7 @@ impl CresoWorkspace {
             },
         );
         text.row(
-            tr!("settings.shared.outline_in_sidebar"),
+            tr_key!("settings.shared.outline_in_sidebar"),
             &["outline", "sidebar", "symbols", "structure", "tab"],
             |label| {
                 let enabled = self.config.outline_sidebar;
@@ -536,7 +538,7 @@ impl CresoWorkspace {
 
     fn add_indentation_rows(&self, text: &mut SettingsSection<'_>, cx: &Context<'_, Self>) {
         text.row(
-            tr!("settings.shared.indentation"),
+            tr_key!("settings.shared.indentation"),
             &["indent_with_tabs", "tabs", "spaces", "hard tabs"],
             |label| {
                 let choice = |id, title, tabs| {
@@ -567,7 +569,7 @@ impl CresoWorkspace {
             },
         );
         text.row(
-            tr!("settings.shared.tab_size"),
+            tr_key!("settings.shared.tab_size"),
             &["indentation", "spaces", "tab_size"],
             |label| self.render_editor_tab_size_row(label, cx),
         );
@@ -605,9 +607,10 @@ impl CresoWorkspace {
     }
 
     fn render_settings_tab_bar_rows(&self, query: &str, cx: &Context<'_, Self>) -> Option<Div> {
-        let mut section = SettingsSection::new(tr!("settings.editor.tabs"), query, &["tab bar"]);
+        let mut section =
+            SettingsSection::new(tr_key!("settings.editor.tabs"), query, &["tab bar"]);
         section.row(
-            tr!("settings.shared.preview_tabs"),
+            tr_key!("settings.shared.preview_tabs"),
             &["temporary tabs", "reuse tabs"],
             |label| {
                 self.render_setting_row(
@@ -624,22 +627,26 @@ impl CresoWorkspace {
                 )
             },
         );
-        section.row(tr!("settings.shared.tab_icons"), &["file icons"], |label| {
-            self.render_setting_row(
-                label,
-                tr!("settings.editor.show_file_icons_on_open_editor"),
-                Self::render_switch(
-                    "settings-tab-icons",
-                    label,
-                    self.config.show_tab_icons,
-                    cx,
-                    |this, _, cx| this.toggle_tab_icons(cx),
-                ),
-                cx,
-            )
-        });
         section.row(
-            tr!("settings.shared.tab_close_button"),
+            tr_key!("settings.shared.tab_icons"),
+            &["file icons"],
+            |label| {
+                self.render_setting_row(
+                    label,
+                    tr!("settings.editor.show_file_icons_on_open_editor"),
+                    Self::render_switch(
+                        "settings-tab-icons",
+                        label,
+                        self.config.show_tab_icons,
+                        cx,
+                        |this, _, cx| this.toggle_tab_icons(cx),
+                    ),
+                    cx,
+                )
+            },
+        );
+        section.row(
+            tr_key!("settings.shared.tab_close_button"),
             &["close tabs"],
             |label| {
                 self.render_setting_row(
@@ -656,81 +663,24 @@ impl CresoWorkspace {
                 )
             },
         );
-        section.row(tr!("settings.shared.new_tab_button"), &["plus"], |label| {
-            self.render_setting_row(
-                label,
-                tr!("settings.editor.show_button_in_the_editor_tab"),
-                Self::render_switch(
-                    "settings-tab-bar-plus",
-                    label,
-                    self.config.show_tab_bar_new_button,
-                    cx,
-                    |this, _, cx| this.toggle_tab_bar_new_button(cx),
-                ),
-                cx,
-            )
-        });
-        section.finish(cx.theme().muted_foreground)
-    }
-
-    /// Adds the **Minimap** and **Minimap width** rows to the editor settings.
-    fn add_minimap_rows(&self, text: &mut SettingsSection<'_>, cx: &Context<'_, Self>) {
-        text.row(
-            tr!("settings.shared.minimap"),
-            &["overview", "scroll map", "code map"],
+        section.row(
+            tr_key!("settings.shared.new_tab_button"),
+            &["plus"],
             |label| {
-                let enabled = self.config.minimap;
                 self.render_setting_row(
                     label,
-                    tr!("settings.editor.show_a_scaled_down_overview_of"),
-                    Self::render_switch("settings-minimap", label, enabled, cx, |this, _, cx| {
-                        this.toggle_minimap(cx);
-                    }),
+                    tr!("settings.editor.show_button_in_the_editor_tab"),
+                    Self::render_switch(
+                        "settings-tab-bar-plus",
+                        label,
+                        self.config.show_tab_bar_new_button,
+                        cx,
+                        |this, _, cx| this.toggle_tab_bar_new_button(cx),
+                    ),
                     cx,
                 )
             },
         );
-        text.row(
-            tr!("settings.shared.minimap_width"),
-            &["overview", "minimap size"],
-            |label| self.render_minimap_width_row(label, cx),
-        );
-    }
-
-    fn render_minimap_width_row(&self, label: &'static str, cx: &Context<'_, Self>) -> Div {
-        let steps = div()
-            .flex()
-            .items_center()
-            .gap_1()
-            .child(Self::render_step_button(
-                "settings-minimap-width-dec",
-                "−",
-                cx,
-                |this, _, cx| this.step_minimap_width(false, cx),
-            ))
-            .child(
-                div()
-                    .w(rems(3.25))
-                    .flex()
-                    .justify_center()
-                    .text_xs()
-                    .text_color(cx.theme().foreground)
-                    .child(tr!(
-                        "settings.editor.px",
-                        minimap_width = format_args!("{:.0}", self.config.minimap_width)
-                    )),
-            )
-            .child(Self::render_step_button(
-                "settings-minimap-width-inc",
-                "+",
-                cx,
-                |this, _, cx| this.step_minimap_width(true, cx),
-            ));
-        self.render_setting_row(
-            label,
-            tr!("settings.editor.width_of_the_minimap_in_pixels"),
-            steps,
-            cx,
-        )
+        section.finish(cx.theme().muted_foreground)
     }
 }
