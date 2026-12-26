@@ -107,4 +107,12 @@ mod tests {
             "Visit [www.example.com/path](https://www.example.com/path)!"
         );
     }
+
+    #[test]
+    fn keeps_emphasis_markers_outside_the_link() {
+        assert_eq!(
+            linkify_markdown_urls("Open **http://localhost:4797** or *www.example.com*."),
+            "Open **<http://localhost:4797>** or *[www.example.com](https://www.example.com)*."
+        );
+    }
 }

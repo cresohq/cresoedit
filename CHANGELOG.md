@@ -8,6 +8,10 @@ announcement start with these bullets.
 
 ## Unreleased
 
+### Fixes
+
+- **Bold links in chats:** a web address in bold or italics no longer shows stray `**` around it, and clicking it opens the right address. This also applies to links in the editor and the terminal.
+
 ## 4.5.0
 
 ### Highlights
