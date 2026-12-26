@@ -1,0 +1,311 @@
+{
+  "http": [
+    {
+      "body": {
+        "code": "ABCD-EFGH-JKLM",
+        "device_label": "Phone"
+      },
+      "method": "POST",
+      "path": "/api/v1/pair"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/themes"
+    },
+    {
+      "command": "ReadAccountUsage { force: false }",
+      "method": "GET",
+      "path": "/api/v1/usage"
+    },
+    {
+      "command": "ReadAccountUsage { force: true }",
+      "method": "POST",
+      "path": "/api/v1/usage/refresh"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/workspaces/ws-1/chats"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/workspaces/ws-1/git"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/workspaces/ws-1/routines"
+    },
+    {
+      "command": "ListProviderModels { workspace_id: \"ws-1\", provider: Claude }",
+      "method": "GET",
+      "path": "/api/v1/workspaces/ws-1/providers/claude/models"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/workspaces/ws-1/chats/chat-1?live=1"
+    },
+    {
+      "body": {
+        "initial_prompt": "Hello",
+        "model_id": "opus",
+        "profile_id": "work",
+        "provider": "claude",
+        "thinking": {
+          "option": "effort",
+          "value": "high"
+        }
+      },
+      "command": "CreateChat { workspace_id: \"ws-1\", provider: Claude, profile_id: Some(\"work\"), model_id: Some(\"opus\"), initial_prompt: Some(\"Hello\"), thinking: Some(PilotThinking { option: \"effort\", value: \"high\" }) }",
+      "method": "POST",
+      "path": "/api/v1/workspaces/ws-1/chats"
+    },
+    {
+      "body": {
+        "images": [
+          {
+            "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+            "mime_type": "image/png"
+          }
+        ],
+        "prompt": "Hello",
+        "request_id": "send-1"
+      },
+      "command": "SendPrompt { workspace_id: \"ws-1\", chat_id: \"chat-1\", prompt: \"Hello\", images: [] } with 1 image/png",
+      "method": "POST",
+      "path": "/api/v1/workspaces/ws-1/chats/chat-1/prompt"
+    },
+    {
+      "command": "SendQueuedPromptNow { workspace_id: \"ws-1\", chat_id: \"chat-1\", prompt_id: 7, allow_plan_rejection: true }",
+      "method": "POST",
+      "path": "/api/v1/workspaces/ws-1/chats/chat-1/queue/7/send"
+    },
+    {
+      "command": "SteerQueuedPrompt { workspace_id: \"ws-1\", chat_id: \"chat-1\", prompt_id: 7 }",
+      "method": "POST",
+      "path": "/api/v1/workspaces/ws-1/chats/chat-1/queue/7/steer"
+    },
+    {
+      "body": {
+        "original_text": "Then the tests",
+        "text": "Then all tests"
+      },
+      "command": "EditQueuedPrompt { workspace_id: \"ws-1\", chat_id: \"chat-1\", prompt_id: 7, edit: EditQueuedPromptRequest { original_text: \"Then the tests\", text: \"Then all tests\" } }",
+      "method": "PATCH",
+      "path": "/api/v1/workspaces/ws-1/chats/chat-1/queue/7"
+    },
+    {
+      "command": "RemoveQueuedPrompt { workspace_id: \"ws-1\", chat_id: \"chat-1\", prompt_id: 7 }",
+      "method": "DELETE",
+      "path": "/api/v1/workspaces/ws-1/chats/chat-1/queue/7"
+    },
+    {
+      "body": {
+        "send_at_secs": 1800000000,
+        "text": "Later"
+      },
+      "command": "SchedulePrompt { workspace_id: \"ws-1\", chat_id: \"chat-1\", request: SchedulePromptRequest { text: \"Later\", send_at_secs: 1800000000 } }",
+      "method": "POST",
+      "path": "/api/v1/workspaces/ws-1/chats/chat-1/scheduled"
+    },
+    {
+      "command": "SendScheduledPromptNow { workspace_id: \"ws-1\", chat_id: \"chat-1\", prompt_id: 3 }",
+      "method": "POST",
+      "path": "/api/v1/workspaces/ws-1/chats/chat-1/scheduled/3/send"
+    },
+    {
+      "command": "RemoveScheduledPrompt { workspace_id: \"ws-1\", chat_id: \"chat-1\", prompt_id: 3 }",
+      "method": "DELETE",
+      "path": "/api/v1/workspaces/ws-1/chats/chat-1/scheduled/3"
+    },
+    {
+      "command": "CancelTurn { workspace_id: \"ws-1\", chat_id: \"chat-1\" }",
+      "method": "POST",
+      "path": "/api/v1/workspaces/ws-1/chats/chat-1/cancel"
+    },
+    {
+      "body": {
+        "task_id": "task-1"
+      },
+      "command": "StopBackgroundTask { workspace_id: \"ws-1\", chat_id: \"chat-1\", task_id: \"task-1\" }",
+      "method": "POST",
+      "path": "/api/v1/workspaces/ws-1/chats/chat-1/background/stop"
+    },
+    {
+      "command": "CancelWakeup { workspace_id: \"ws-1\", chat_id: \"chat-1\" }",
+      "method": "POST",
+      "path": "/api/v1/workspaces/ws-1/chats/chat-1/wakeup/cancel"
+    },
+    {
+      "command": "CancelUsageLimitContinue { workspace_id: \"ws-1\", chat_id: \"chat-1\" }",
+      "method": "POST",
+      "path": "/api/v1/workspaces/ws-1/chats/chat-1/usage-limit/cancel"
+    },
+    {
+      "body": {
+        "option_id": "allow",
+        "request_id": "perm-1"
+      },
+      "command": "RespondPermission { workspace_id: \"ws-1\", chat_id: \"chat-1\", request_id: \"perm-1\", option_id: \"allow\" }",
+      "method": "POST",
+      "path": "/api/v1/workspaces/ws-1/chats/chat-1/permission"
+    },
+    {
+      "body": {
+        "accepted": true,
+        "request_id": "plan-1"
+      },
+      "command": "RespondPlan { workspace_id: \"ws-1\", chat_id: \"chat-1\", request_id: \"plan-1\", accepted: true, reason: None }",
+      "method": "POST",
+      "path": "/api/v1/workspaces/ws-1/chats/chat-1/plan"
+    },
+    {
+      "body": {
+        "option_id": "effort",
+        "value": "high"
+      },
+      "command": "SetConfigOption { workspace_id: \"ws-1\", chat_id: \"chat-1\", option_id: \"effort\", value: \"high\" }",
+      "method": "POST",
+      "path": "/api/v1/workspaces/ws-1/chats/chat-1/config"
+    },
+    {
+      "body": {
+        "profile_id": "home"
+      },
+      "command": "SwitchChatAccount { workspace_id: \"ws-1\", chat_id: \"chat-1\", switch: Profile(\"home\") }",
+      "method": "POST",
+      "path": "/api/v1/workspaces/ws-1/chats/chat-1/account"
+    },
+    {
+      "body": {
+        "use_api_key": true
+      },
+      "command": "SwitchChatAccount { workspace_id: \"ws-1\", chat_id: \"chat-1\", switch: ApiKey(true) }",
+      "method": "POST",
+      "path": "/api/v1/workspaces/ws-1/chats/chat-1/account"
+    },
+    {
+      "body": {
+        "provider": "codex"
+      },
+      "command": "SwitchChatProvider { workspace_id: \"ws-1\", chat_id: \"chat-1\", provider: Codex }",
+      "method": "POST",
+      "path": "/api/v1/workspaces/ws-1/chats/chat-1/provider"
+    },
+    {
+      "body": {
+        "marked": true
+      },
+      "command": "SetChatMarked { workspace_id: \"ws-1\", chat_id: \"chat-1\", marked: true }",
+      "method": "POST",
+      "path": "/api/v1/workspaces/ws-1/chats/chat-1/mark"
+    },
+    {
+      "command": "ArchiveChat { workspace_id: \"ws-1\", chat_id: \"chat-1\" }",
+      "method": "POST",
+      "path": "/api/v1/workspaces/ws-1/chats/chat-1/archive"
+    },
+    {
+      "command": "RestoreArchivedChat { workspace_id: \"ws-1\", chat_id: \"old-1\" }",
+      "method": "POST",
+      "path": "/api/v1/workspaces/ws-1/chats/old-1/restore"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/logout"
+    }
+  ],
+  "live": [
+    {
+      "command": "Ping",
+      "send": {
+        "type": "ping"
+      }
+    },
+    {
+      "command": "RefreshGit { workspace_id: \"ws-1\" }",
+      "send": {
+        "type": "refresh_git",
+        "workspace_id": "ws-1"
+      }
+    },
+    {
+      "command": "PilotControl { workspace_id: \"ws-1\", action: Play }",
+      "send": {
+        "action": "play",
+        "type": "pilot_control",
+        "workspace_id": "ws-1"
+      }
+    },
+    {
+      "command": "PilotControl { workspace_id: \"ws-1\", action: Pause }",
+      "send": {
+        "action": "pause",
+        "type": "pilot_control",
+        "workspace_id": "ws-1"
+      }
+    },
+    {
+      "command": "PilotControl { workspace_id: \"ws-1\", action: Stop }",
+      "send": {
+        "action": "stop",
+        "type": "pilot_control",
+        "workspace_id": "ws-1"
+      }
+    },
+    {
+      "command": "PilotControl { workspace_id: \"ws-1\", action: Refresh }",
+      "send": {
+        "action": "refresh",
+        "type": "pilot_control",
+        "workspace_id": "ws-1"
+      }
+    },
+    {
+      "command": "PilotControl { workspace_id: \"ws-1\", action: RefreshIfStale }",
+      "send": {
+        "action": "refresh_if_stale",
+        "type": "pilot_control",
+        "workspace_id": "ws-1"
+      }
+    },
+    {
+      "command": "PilotControl { workspace_id: \"ws-1\", action: StopIssue { issue: 42 } }",
+      "send": {
+        "action": {
+          "stop_issue": {
+            "issue": 42
+          }
+        },
+        "type": "pilot_control",
+        "workspace_id": "ws-1"
+      }
+    },
+    {
+      "command": "WatchChat { watch: 1, workspace_id: \"ws-1\", chat_id: \"chat-1\", base: Some(\"live_base\") }",
+      "send": {
+        "base": "live_base",
+        "chat_id": "chat-1",
+        "type": "watch_chat",
+        "watch": 1,
+        "workspace_id": "ws-1"
+      }
+    },
+    {
+      "command": "ConfirmChat { watch: 1, seq: 1 }",
+      "send": {
+        "seq": 1,
+        "type": "confirm_chat",
+        "watch": 1
+      }
+    },
+    {
+      "command": "UnwatchChat",
+      "send": {
+        "type": "unwatch_chat"
+      }
+    }
+  ]
+}

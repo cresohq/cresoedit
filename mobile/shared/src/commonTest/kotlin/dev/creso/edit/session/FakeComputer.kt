@@ -1,0 +1,123 @@
+package dev.creso.edit.session
+
+import dev.creso.edit.api.ApiRequest
+import dev.creso.edit.api.ApiResponse
+import dev.creso.edit.api.LiveConnection
+import dev.creso.edit.api.NoAnswerException
+import dev.creso.edit.api.Transport
+import dev.creso.edit.live.LiveSocket
+import kotlinx.coroutines.channels.Channel
+
+/** One end of a live connection whose other end is the test. */
+internal class FakeConnection : LiveConnection {
+    private val events = Channel<String>(Channel.UNLIMITED)
+    private var code: Int? = null
+    val sent = mutableListOf<String>()
+    var isClosed = false
+        private set
+
+    fun emit(event: String) {
+        events.trySend(event)
+    }
+
+    /** The computer or the network ends the connection. */
+    fun drop(closeCode: Int? = null) {
+        code = closeCode
+        events.close()
+    }
+
+    override suspend fun receive(): String? = events.receiveCatching().getOrNull()
+
+    override suspend fun send(text: String): Boolean {
+        if (isClosed) return false
+        sent.add(text)
+        return true
+    }
+
+    override suspend fun closeCode(): Int? = code
+
+    override fun close() {
+        isClosed = true
+        events.close()
+    }
+}
+
+/** A CresoEdit with one project and one chat, as far as the tests need it. */
+internal class FakeComputer(val name: String) {
+    var reachable = true
+    val tokens = mutableSetOf<String>()
+    var code = "ABCD-EFGH-JKLM"
+    val requests = mutableListOf<ApiRequest>()
+    val connections = mutableListOf<FakeConnection>()
+
+    /** Answers by `METHOD /path`, before the ones below. */
+    val answers = mutableMapOf<String, ApiResponse>()
+
+    /** Requests (`METHOD /path`) that arrive although their answer is lost, that many times. */
+    val lostAnswers = mutableMapOf<String, Int>()
+    var chatText = "Hel"
+    var workspaces = """[{"id":"w1","name":"shop"},{"id":"w2","name":"blog"}]"""
+    private var pairings = 0
+
+    val live: FakeConnection get() = connections.last { !it.isClosed }
+
+    fun emit(event: String) = live.emit(event)
+
+    /** Forgets every device, like **Revoke** in the settings. */
+    fun revokeAll() {
+        tokens.clear()
+        connections.filter { !it.isClosed }.forEach { it.drop(LiveSocket.REVOKED_CLOSE_CODE) }
+    }
+
+    fun requestsTo(path: String) = requests.filter { it.path == path }
+
+    fun transport(token: String?): Transport = object : Transport {
+        override suspend fun request(request: ApiRequest): ApiResponse {
+            if (!reachable) throw NoAnswerException()
+            requests.add(request)
+            val key = "${request.method} ${request.path}"
+            val lost = lostAnswers[key] ?: 0
+            if (lost > 0) {
+                lostAnswers[key] = lost - 1
+                throw NoAnswerException()
+            }
+            answers[key]?.let { return it }
+            if (request.path == "/api/v1/pair") return pair(request)
+            if (token !in tokens) return ApiResponse(401, """{"error":"This device is not paired"}""")
+            if (key == "POST /api/v1/logout") tokens.remove(token)
+            return ApiResponse(200, answer(request.path))
+        }
+
+        override suspend fun openLive(): LiveConnection {
+            if (!reachable || token !in tokens) throw NoAnswerException()
+            val connection = FakeConnection()
+            connections.add(connection)
+            connection.emit("""{"type":"resync","chat_deltas":true,"workspaces":$workspaces}""")
+            return connection
+        }
+    }
+
+    private fun pair(request: ApiRequest): ApiResponse {
+        if ("\"$code\"" !in request.body.toString()) return ApiResponse(400, """{"error":"This code is not valid"}""")
+        pairings += 1
+        val token = "$name-token-$pairings"
+        tokens.add(token)
+        return ApiResponse(200, """{"device_id":"d","device_label":"x","token":"$token"}""")
+    }
+
+    private fun answer(path: String): String = when {
+        path == "/api/v1/me" -> """{"api_version":1,"host_name":"$name","allow_approvals":true}"""
+        path.endsWith("/chats") -> """{"active":[${summary(path.split('/')[4])}],"archived":[],"providers":[]}"""
+        path.endsWith("/git") -> """{"is_repo":true,"branch":"main"}"""
+        path.endsWith("/routines") -> """{"routines":[]}"""
+        path.endsWith("?live=1") -> chat()
+        else -> "{}"
+    }
+
+    fun summary(workspace: String = "w1", chat: String = "c1", more: String = "") =
+        """{"chat_id":"$chat","workspace_id":"$workspace","title":"Chat $chat","message_count":2$more}"""
+
+    fun chat(base: String = "base-1", more: String = "") =
+        """{"live_base":"$base","summary":${summary()},"messages":[{"id":1,"role":"User","text":"hi"},""" +
+            """{"id":2,"role":"Assistant","text":"$chatText"}]$more}"""
+}

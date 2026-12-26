@@ -1,0 +1,759 @@
+{
+  "GET /api/v1/me": {
+    "body": {
+      "account_usage": true,
+      "allow_approvals": true,
+      "api_version": 1,
+      "device_id": "device_id",
+      "device_label": "Test Phone",
+      "host_name": "host_name",
+      "host_theme": {
+        "accent": "#3080F0",
+        "accent_text": "#FFFFFF",
+        "background": "#101112",
+        "border": "#505152",
+        "danger": "#E04040",
+        "dark": true,
+        "id": "dark-one",
+        "name": "dark-one",
+        "ok": "#20C060",
+        "surface": "#202122",
+        "surface_elevated": "#303132",
+        "surface_hover": "#404142",
+        "text": "#F0F1F2",
+        "text_muted": "#A0A1A2",
+        "warn": "#F0A020"
+      },
+      "planned_messages": true
+    },
+    "status": 200
+  },
+  "GET /api/v1/me (revoked)": {
+    "body": {
+      "error": "Authentication required"
+    },
+    "status": 401
+  },
+  "GET /api/v1/themes": {
+    "body": {
+      "themes": [
+        {
+          "accent": "#3080F0",
+          "accent_text": "#FFFFFF",
+          "background": "#101112",
+          "border": "#505152",
+          "danger": "#E04040",
+          "dark": true,
+          "id": "dark-one",
+          "name": "dark-one",
+          "ok": "#20C060",
+          "surface": "#202122",
+          "surface_elevated": "#303132",
+          "surface_hover": "#404142",
+          "text": "#F0F1F2",
+          "text_muted": "#A0A1A2",
+          "warn": "#F0A020"
+        },
+        {
+          "accent": "#3080F0",
+          "accent_text": "#FFFFFF",
+          "background": "#101112",
+          "border": "#505152",
+          "danger": "#E04040",
+          "dark": false,
+          "id": "light-one",
+          "name": "light-one",
+          "ok": "#20C060",
+          "surface": "#202122",
+          "surface_elevated": "#303132",
+          "surface_hover": "#404142",
+          "text": "#F0F1F2",
+          "text_muted": "#A0A1A2",
+          "warn": "#F0A020"
+        }
+      ]
+    },
+    "status": 200
+  },
+  "GET /api/v1/usage": {
+    "body": {
+      "accounts": [
+        {
+          "account_label": "Work",
+          "age_secs": 120,
+          "limits": [
+            {
+              "label": "5h Window",
+              "resets_at": 1800008000,
+              "short_label": "5h",
+              "used_percent": 61.5
+            }
+          ],
+          "plan_label": "Max",
+          "problem": null,
+          "provider": "claude",
+          "provider_label": "Claude Code",
+          "refreshing": true
+        },
+        {
+          "account_label": "Default",
+          "age_secs": null,
+          "limits": [],
+          "plan_label": null,
+          "problem": "not_signed_in",
+          "provider": "codex",
+          "provider_label": "Codex",
+          "refreshing": false
+        }
+      ]
+    },
+    "status": 200
+  },
+  "GET /api/v1/workspaces/ws-1/chats": {
+    "body": {
+      "active": [
+        {
+          "archived": false,
+          "background_task_count": 1,
+          "background_wakeup": {
+            "at_secs": 1800000600,
+            "reason": "check CI"
+          },
+          "chat_id": "chat-1",
+          "has_pending_permission": true,
+          "has_pending_plan": true,
+          "last_error": "Connection lost",
+          "marked": true,
+          "message_count": 2,
+          "profile_label": "Work",
+          "provider": "claude",
+          "provider_label": "Claude Code",
+          "run_state": "waiting_for_approval",
+          "selected_model": "opus",
+          "title": "Coupons",
+          "updated_at_secs": 1800000000,
+          "usage_limit_continue_at_secs": 1800003600,
+          "workspace_id": "ws-1"
+        }
+      ],
+      "archived": [
+        {
+          "archived": true,
+          "chat_id": "old-1",
+          "has_pending_permission": false,
+          "has_pending_plan": false,
+          "last_error": null,
+          "marked": false,
+          "message_count": 1,
+          "profile_label": "Default",
+          "provider": "codex",
+          "provider_label": "Codex",
+          "run_state": "idle",
+          "selected_model": null,
+          "title": "Old chat",
+          "updated_at_secs": 1790000000,
+          "workspace_id": "ws-1"
+        }
+      ],
+      "pilot": {
+        "can_start": false,
+        "current": {
+          "chat_id": "chat-1",
+          "number": 42,
+          "phase": "Agent working",
+          "provider": "Claude Code",
+          "retry_at": 1800000500,
+          "slot": 1,
+          "started_at": 1799990000,
+          "step": "working",
+          "title": "Coupons",
+          "url": "https://example.com/42"
+        },
+        "error": "GitHub did not answer",
+        "finished": 1,
+        "manual_tests": [
+          {
+            "body": "Try it",
+            "heading": "#41 Sorting",
+            "tested": false
+          }
+        ],
+        "queue": [
+          {
+            "needs": "needs macOS",
+            "number": 43,
+            "title": "Mails",
+            "url": "https://example.com/43",
+            "waiting_on": [
+              42
+            ]
+          }
+        ],
+        "queue_loaded_at": 1799999990,
+        "queue_loading": true,
+        "results": [
+          {
+            "detail": "All good",
+            "finished_at": 1799980000,
+            "kind": "merged",
+            "label": "Merged",
+            "number": 41,
+            "provider": "Codex",
+            "title": "Sorting",
+            "url": "https://example.com/41"
+          }
+        ],
+        "retry_at": 1800000500,
+        "runs": [
+          {
+            "chat_id": "chat-1",
+            "number": 42,
+            "phase": "Agent working",
+            "provider": "Claude Code",
+            "retry_at": 1800000500,
+            "slot": 1,
+            "started_at": 1799990000,
+            "step": "working",
+            "title": "Coupons",
+            "url": "https://example.com/42"
+          }
+        ],
+        "start_blocker": "Sign in to GitHub first",
+        "state": "running",
+        "state_label": "Working on 1 issue"
+      },
+      "providers": [
+        {
+          "default_model": "opus",
+          "display_name": "Claude Code",
+          "installed": true,
+          "profiles": [
+            {
+              "id": null,
+              "label": "Default"
+            },
+            {
+              "id": "work",
+              "label": "Work"
+            }
+          ],
+          "provider": "claude"
+        },
+        {
+          "default_model": null,
+          "display_name": "Codex",
+          "installed": false,
+          "profiles": [],
+          "provider": "codex"
+        }
+      ],
+      "workspace": {
+        "active_chat_count": 1,
+        "approval_count": 1,
+        "archived_chat_count": 1,
+        "error_count": 0,
+        "git_branch": "main",
+        "git_dirty_count": 4,
+        "id": "ws-1",
+        "name": "shop",
+        "path": "/home/dev/shop",
+        "pinned": true,
+        "window_open": true,
+        "working_count": 1
+      }
+    },
+    "status": 200
+  },
+  "GET /api/v1/workspaces/ws-1/chats/chat-1?live=1": {
+    "body": {
+      "approval_mode": "ask",
+      "background_tasks": [
+        {
+          "can_stop": true,
+          "description": "npm run dev",
+          "id": "task-1",
+          "kind": "shell",
+          "label": "Shell · npm run dev",
+          "name": "dev server",
+          "state": "running"
+        }
+      ],
+      "can_steer": true,
+      "config_options": [
+        {
+          "category": "thought_level",
+          "choices": [
+            {
+              "label": "High",
+              "value": "high"
+            }
+          ],
+          "current_value": "high",
+          "id": "effort",
+          "label": "Effort"
+        }
+      ],
+      "connecting_prompt_id": 7,
+      "live_base": "live_base",
+      "messages": [
+        {
+          "context_chips": [
+            {
+              "image": {
+                "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+                "mime_type": "image/png"
+              },
+              "label": "Image 1",
+              "line_range": null,
+              "path": "",
+              "snippet": null
+            },
+            {
+              "label": "lib.rs:1-3",
+              "line_range": [
+                1,
+                3
+              ],
+              "path": "src/lib.rs",
+              "snippet": "mod cart;"
+            }
+          ],
+          "created_at_secs": 1799999000,
+          "id": 1,
+          "is_streaming": false,
+          "role": "User",
+          "text": "Plan **coupons**",
+          "thinking": "",
+          "tool_calls": []
+        },
+        {
+          "context_chips": [],
+          "created_at_secs": 1799999100,
+          "id": 2,
+          "is_streaming": true,
+          "plan": {
+            "decision": "accepted",
+            "name": "Coupons",
+            "overview": "One per order",
+            "phases": [
+              {
+                "name": "Later",
+                "todos": [
+                  {
+                    "content": "Mail",
+                    "id": "c",
+                    "status": "pending"
+                  }
+                ]
+              }
+            ],
+            "plan_markdown": "1. Add a type",
+            "request_id": "plan-1",
+            "todos": [
+              {
+                "content": "Type",
+                "id": "a",
+                "status": "completed"
+              },
+              {
+                "content": "Server",
+                "id": "b",
+                "status": "in_progress"
+              }
+            ],
+            "tool_call_id": "t-9"
+          },
+          "provider": "claude",
+          "role": "Assistant",
+          "text": "Here is",
+          "thinking": "One per order.",
+          "tool_calls": [
+            {
+              "call_id": "t-1",
+              "name": "Read",
+              "output": "mod cart;",
+              "status": "Completed",
+              "summary": "src/lib.rs",
+              "touched_files": [
+                "src/lib.rs"
+              ]
+            },
+            {
+              "call_id": "t-2",
+              "name": "Task",
+              "output": null,
+              "status": "Running",
+              "subagent": {
+                "answer": "In src/cart",
+                "label": "Explore",
+                "prompt": "Find it",
+                "state": "Completed",
+                "task": "Find the cart"
+              },
+              "summary": "Explore",
+              "touched_files": []
+            },
+            {
+              "call_id": "t-3",
+              "name": "Grep",
+              "output": null,
+              "parent_call_id": "t-2",
+              "status": "Failed",
+              "summary": "cart",
+              "touched_files": []
+            }
+          ]
+        }
+      ],
+      "models": [
+        {
+          "description": null,
+          "display_name": "Opus",
+          "id": "opus",
+          "is_default": true
+        }
+      ],
+      "offers_steering": true,
+      "pending_permission": {
+        "command": "cargo test",
+        "crosses_sandbox_boundary": false,
+        "detail": "Runs the tests",
+        "file_path": "/home/dev/shop/Cargo.toml",
+        "mcp_server": null,
+        "options": [
+          {
+            "kind": "AllowOnce",
+            "label": "Allow",
+            "option_id": "allow"
+          },
+          {
+            "kind": "AllowAlways",
+            "label": "Always Allow",
+            "option_id": "always"
+          },
+          {
+            "kind": "RejectOnce",
+            "label": "Reject",
+            "option_id": "reject"
+          },
+          {
+            "kind": "RejectAlways",
+            "label": "Never",
+            "option_id": "never"
+          }
+        ],
+        "request_id": "perm-1",
+        "title": "Run a command",
+        "tool_name": "Bash"
+      },
+      "pending_plan": {
+        "decision": "pending",
+        "name": "Coupons",
+        "overview": "One per order",
+        "phases": [
+          {
+            "name": "Later",
+            "todos": [
+              {
+                "content": "Mail",
+                "id": "c",
+                "status": "pending"
+              }
+            ]
+          }
+        ],
+        "plan_markdown": "1. Add a type",
+        "request_id": "plan-1",
+        "todos": [
+          {
+            "content": "Type",
+            "id": "a",
+            "status": "completed"
+          },
+          {
+            "content": "Server",
+            "id": "b",
+            "status": "in_progress"
+          }
+        ],
+        "tool_call_id": "t-9"
+      },
+      "queue_items": [
+        {
+          "attachment_count": 1,
+          "id": 7,
+          "sending": false,
+          "text": "Then the tests"
+        }
+      ],
+      "queued_prompts": [
+        "Then the tests"
+      ],
+      "scheduled_items": [
+        {
+          "attachment_count": 1,
+          "id": 3,
+          "send_at_secs": 1800010000,
+          "text": "Good morning"
+        }
+      ],
+      "summary": {
+        "archived": false,
+        "background_task_count": 1,
+        "background_wakeup": {
+          "at_secs": 1800000600,
+          "reason": "check CI"
+        },
+        "chat_id": "chat-1",
+        "has_pending_permission": true,
+        "has_pending_plan": true,
+        "last_error": "Connection lost",
+        "marked": true,
+        "message_count": 2,
+        "profile_label": "Work",
+        "provider": "claude",
+        "provider_label": "Claude Code",
+        "run_state": "waiting_for_approval",
+        "selected_model": "opus",
+        "title": "Coupons",
+        "updated_at_secs": 1800000000,
+        "usage_limit_continue_at_secs": 1800003600,
+        "workspace_id": "ws-1"
+      },
+      "supports_images": true,
+      "switch": {
+        "accounts": [
+          {
+            "current": true,
+            "id": "work",
+            "label": "Work"
+          }
+        ],
+        "api_key": {
+          "key_available": true,
+          "key_label": "API key",
+          "uses_api_key": false
+        },
+        "can_switch": true,
+        "providers": [
+          {
+            "label": "Codex",
+            "provider": "codex"
+          }
+        ]
+      },
+      "usage": {
+        "cached_input_tokens": 3,
+        "context_used_tokens": null,
+        "context_window_tokens": null,
+        "input_tokens": 1,
+        "output_tokens": 2,
+        "plan_label": "Max",
+        "quota_windows": []
+      },
+      "usage_limits": [
+        {
+          "label": "5h Window",
+          "resets_at": 1800008000,
+          "short_label": "5h",
+          "used_percent": 61.5
+        }
+      ]
+    },
+    "status": 200
+  },
+  "GET /api/v1/workspaces/ws-1/chats/gone?live=1": {
+    "body": {
+      "error": "Chat not found"
+    },
+    "status": 404
+  },
+  "GET /api/v1/workspaces/ws-1/chats/old-1?live=1": {
+    "body": {
+      "can_steer": false,
+      "config_options": [],
+      "messages": [
+        {
+          "context_chips": [
+            {
+              "image": {
+                "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+                "mime_type": "image/png"
+              },
+              "label": "Image 1",
+              "line_range": null,
+              "path": "",
+              "snippet": null
+            },
+            {
+              "label": "lib.rs:1-3",
+              "line_range": [
+                1,
+                3
+              ],
+              "path": "src/lib.rs",
+              "snippet": "mod cart;"
+            }
+          ],
+          "created_at_secs": 1799999000,
+          "id": 1,
+          "is_streaming": false,
+          "role": "User",
+          "text": "Plan **coupons**",
+          "thinking": "",
+          "tool_calls": []
+        }
+      ],
+      "models": [],
+      "offers_steering": false,
+      "pending_permission": null,
+      "pending_plan": null,
+      "queued_prompts": [],
+      "summary": {
+        "archived": true,
+        "chat_id": "old-1",
+        "has_pending_permission": false,
+        "has_pending_plan": false,
+        "last_error": null,
+        "marked": false,
+        "message_count": 1,
+        "profile_label": "Default",
+        "provider": "codex",
+        "provider_label": "Codex",
+        "run_state": "idle",
+        "selected_model": null,
+        "title": "Old chat",
+        "updated_at_secs": 1790000000,
+        "workspace_id": "ws-1"
+      },
+      "usage": {
+        "cached_input_tokens": 0,
+        "context_used_tokens": null,
+        "context_window_tokens": null,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "plan_label": null,
+        "quota_windows": []
+      }
+    },
+    "status": 200
+  },
+  "GET /api/v1/workspaces/ws-1/git": {
+    "body": {
+      "ahead": 2,
+      "behind": 1,
+      "branch": "main",
+      "conflicted": [
+        {
+          "badge": "U",
+          "is_submodule": false,
+          "original_path": null,
+          "path": "Cargo.toml"
+        }
+      ],
+      "detached": false,
+      "in_merge": true,
+      "in_rebase": false,
+      "is_repo": true,
+      "staged": [
+        {
+          "badge": "R",
+          "is_submodule": false,
+          "original_path": "src/old.rs",
+          "path": "src/new.rs"
+        }
+      ],
+      "unstaged": [
+        {
+          "badge": "M",
+          "is_submodule": false,
+          "original_path": null,
+          "path": "src/lib.rs"
+        }
+      ],
+      "untracked": [
+        {
+          "badge": "?",
+          "is_submodule": false,
+          "original_path": null,
+          "path": "notes.md"
+        }
+      ],
+      "upstream": "origin/main"
+    },
+    "status": 200
+  },
+  "GET /api/v1/workspaces/ws-1/providers/claude/models": {
+    "body": {
+      "default_thinking": [
+        {
+          "label": "High",
+          "option": "effort",
+          "value": "high"
+        }
+      ],
+      "error": "The list may be old",
+      "models": [
+        {
+          "id": "opus",
+          "label": "Opus",
+          "thinking": [
+            {
+              "label": "High",
+              "option": "effort",
+              "value": "high"
+            }
+          ]
+        }
+      ],
+      "preferred_model": "opus",
+      "preferred_thinking": {
+        "option": "effort",
+        "value": "high"
+      },
+      "provider": "claude"
+    },
+    "status": 200
+  },
+  "GET /api/v1/workspaces/ws-1/routines": {
+    "body": {
+      "routines": [
+        {
+          "chat_ids": [
+            "old-1"
+          ],
+          "id": "r-1",
+          "last_run": {
+            "chat_id": "old-1",
+            "detail": "Nothing to do",
+            "finished_at": 1799900100,
+            "label": "Done",
+            "provider": "Codex",
+            "result": "done",
+            "scheduled": true,
+            "started_at": 1799900000
+          },
+          "name": "Update dependencies",
+          "next_run_at": 1800100000,
+          "paused": false,
+          "schedule": "Every Monday at 08:00"
+        }
+      ]
+    },
+    "status": 200
+  },
+  "POST /api/v1/pair (right code)": {
+    "body": {
+      "device_id": "device_id",
+      "device_label": "Phone",
+      "token": "token"
+    },
+    "status": 200
+  },
+  "POST /api/v1/pair (wrong code)": {
+    "body": {
+      "error": "Invalid or expired pairing code."
+    },
+    "status": 401
+  }
+}

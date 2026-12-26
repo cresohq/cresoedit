@@ -1,0 +1,221 @@
+package dev.creso.edit.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.LongState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import dev.creso.edit.api.ChatHead
+import dev.creso.edit.api.ChatSummary
+import dev.creso.edit.logic.ChatSwitch
+import dev.creso.edit.logic.Usage
+import dev.creso.edit.logic.UsageLevel
+import dev.creso.edit.logic.chatStatus
+import dev.creso.edit.session.ChatActions
+import dev.creso.edit.session.ComputerSession
+import dev.creso.edit.session.ComputerStatus
+import dev.creso.edit.session.OpenChat
+import kotlinx.coroutines.delay
+
+/** The open chat: messages, what waits for an answer, and the message field. */
+@Composable
+fun ChatScreen(session: ComputerSession, chat: OpenChat, showBack: Boolean) {
+    val app = LocalApp.current
+    val actions = remember(session) { ChatActions(session) }
+    val follow = remember(chat) { FollowState() }
+    val detail = chat.detail
+    val status = app.selected?.let(app::status)
+    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
+        ChatTopBar(session, chat, actions, showBack)
+        if (status != null && status != ComputerStatus.Connected) app.selected?.let { OfflineBanner(app, it, status) }
+        if (detail == null) {
+            ChatLoading(session, chat, Modifier.weight(1f))
+            return@Column
+        }
+        InfoBar(chat, detail.head)
+        HorizontalDivider(color = Creso.colors.border)
+        Box(Modifier.weight(1f)) { Timeline(chat, detail, actions, follow, session.allowsApprovals) }
+        ChatStrips(session, chat, detail.head, actions, follow)
+        if (detail.summary.archived) {
+            FilledAction(
+                if (chat.restoring) "Restoring…" else "Restore Chat to Active",
+                { actions.restore(chat) },
+                Modifier.fillMaxWidth().padding(12.dp), enabled = !chat.restoring,
+            )
+        } else {
+            MessageField(session, chat, detail.head, actions, follow)
+        }
+    }
+}
+
+@Composable
+private fun ChatLoading(session: ComputerSession, chat: OpenChat, modifier: Modifier) {
+    val problem = chat.loadError
+    Column(modifier.fillMaxWidth().padding(24.dp), Arrangement.spacedBy(12.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+        if (problem == null) {
+            CircularProgressIndicator(color = Creso.colors.accent)
+        } else {
+            EmptyState(problem)
+            FilledAction("Try Again", session::retryChat)
+        }
+    }
+}
+
+@Composable
+private fun ChatTopBar(session: ComputerSession, chat: OpenChat, actions: ChatActions, showBack: Boolean) {
+    val navigator = LocalNavigator.current
+    val summary = chat.summary
+    Row(
+        Modifier.fillMaxWidth().padding(start = if (showBack) 4.dp else 16.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (showBack) IconAction(Icons.Back, "Back", session::closeChat)
+        Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+            Text(
+                summary?.title?.ifEmpty { null } ?: "Chat", Modifier.semantics { heading() },
+                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            val sub = listOfNotNull(summary?.providerLabel?.ifEmpty { null }, summary?.selectedModel).joinToString(" · ")
+            if (sub.isNotEmpty()) Muted(sub, maxLines = 1)
+        }
+        if (summary == null || summary.archived) return@Row
+        if (chat.detail != null) IconAction(Icons.Sliders, "Model and options", { navigator.open(Overlay.Options(chat)) })
+        MarkButton(chat, summary, actions)
+        IconAction(Icons.Archive, "Archive chat", { navigator.open(confirmArchive(ARCHIVE_TEXT) { actions.archive(summary) }) })
+    }
+}
+
+private const val ARCHIVE_TEXT =
+    "The conversation moves to the project's archive. You can read or restore it anytime."
+
+@Composable
+private fun MarkButton(chat: OpenChat, summary: ChatSummary, actions: ChatActions) {
+    val marked = summary.marked ?: return
+    IconAction(
+        if (marked) Icons.BookmarkFilled else Icons.Bookmark,
+        if (marked) "Remove mark" else "Mark chat",
+        { actions.setMarked(chat.ref, !marked) },
+        tint = if (marked) Creso.colors.accent else Creso.colors.text,
+    )
+}
+
+/** Status, usage limit, provider, and account; scrolls sideways when the screen is narrow. */
+@Composable
+private fun InfoBar(chat: OpenChat, head: ChatHead) {
+    val navigator = LocalNavigator.current
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 36.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+        Arrangement.spacedBy(8.dp),
+        Alignment.CenterVertically,
+    ) {
+        if (!head.summary.archived) {
+            StatusPill(chatStatus(head.summary, head.needsApproval))
+            UsageLine(head)
+        }
+        val options = ChatSwitch.options(head)
+        if (options == null) {
+            Muted(ChatSwitch.accountLabel(head).takeIf { head.summary.profileLabel.isNotEmpty() }.orEmpty())
+            return@Row
+        }
+        if (options.providers.isNotEmpty()) {
+            MenuChip(head.summary.providerLabel.ifEmpty { "Provider" }, "Switch provider", options.canSwitch) {
+                navigator.open(Overlay.Provider(chat))
+            }
+        }
+        if (ChatSwitch.hasAccountChoice(options)) {
+            MenuChip(ChatSwitch.accountLabel(head), "Switch account", options.canSwitch) {
+                navigator.open(Overlay.Account(chat))
+            }
+        } else if (head.summary.profileLabel.isNotEmpty()) {
+            Muted(ChatSwitch.accountLabel(head))
+        }
+    }
+}
+
+@Composable
+private fun MenuChip(label: String, action: String, enabled: Boolean, onClick: () -> Unit) {
+    val color = if (enabled) Creso.colors.text else Creso.colors.muted
+    Row(
+        Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(10.dp))
+            .clickable(enabled, onClickLabel = action, role = Role.Button, onClick = onClick).padding(horizontal = 6.dp),
+        Arrangement.spacedBy(4.dp),
+        Alignment.CenterVertically,
+    ) {
+        Text(label, color = color, style = MaterialTheme.typography.bodySmall)
+        Icon(Icons.Down, null, Modifier.size(14.dp), Creso.colors.muted)
+    }
+}
+
+/** The usage limit that matters most, with its reset time. */
+@Composable
+private fun UsageLine(head: ChatHead) {
+    if (head.usageLimits.isEmpty()) return
+    val navigator = LocalNavigator.current
+    val now by rememberNow()
+    val limit = Usage.headline(head.usageLimits.map { Usage.current(it, now) }) ?: return
+    Row(
+        Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(10.dp))
+            .clickable(onClickLabel = "Usage limits", role = Role.Button) { navigator.open(Overlay.Usage) }.padding(horizontal = 6.dp),
+        Arrangement.spacedBy(6.dp),
+        Alignment.CenterVertically,
+    ) {
+        Dot(usageColor(Usage.level(limit.usedPercent)), size = 7)
+        Muted("${limit.shortLabel.ifEmpty { limit.label }} ${Usage.percent(limit)}%")
+    }
+}
+
+@Composable
+fun usageColor(level: UsageLevel) = when (level) {
+    UsageLevel.Ok -> Creso.colors.ok
+    UsageLevel.Warn -> Creso.colors.warn
+    UsageLevel.Danger -> Creso.colors.danger
+}
+
+/** The current time in seconds, updated twice a minute while the app is on screen. */
+@Composable
+fun rememberNow(): LongState {
+    val app = LocalApp.current
+    val now = remember { mutableLongStateOf(app.times.nowSecs()) }
+    LaunchedEffect(app, app.isForeground) {
+        while (app.isForeground) {
+            now.longValue = app.times.nowSecs()
+            delay(CLOCK_STEP)
+        }
+    }
+    return now
+}
+
+private const val CLOCK_STEP = 30_000L

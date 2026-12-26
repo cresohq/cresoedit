@@ -1,0 +1,95 @@
+# CresoEdit phone app
+
+Follows and answers agent chats from a phone, paired with one or more computers. It talks to the
+Remote Companion of CresoEdit (`crates/creso-remote`, `/api/v1`) and does what its web app does.
+
+This folder is a Gradle project of its own (Kotlin, Compose Multiplatform). The Cargo workspace and
+`scripts/check.sh` neither need nor build it. The Android app exists; an iOS app does not yet, but the
+shared code already compiles for it ([IOS.md](IOS.md)).
+
+## Layout
+
+| Folder | What is in it |
+|---|---|
+| `shared/src/commonMain` | The app: everything that is not listed below |
+| `… /api` | Requests, answers, and the transport of `/api/v1` |
+| `… /live` | Live events, chat patches (`chat_delta`), reconnecting |
+| `… /logic` | Rules without state: resending, times, Markdown, swipes, usage limits, … |
+| `… /session` | State: computers, open chats, message fields, actions |
+| `… /demo` | The demo computer with sample chats |
+| `… /ui` | Screens and navigation |
+| `… /platform` | The interfaces a system has to implement |
+| `androidApp` | Entry point and the Android implementations of `platform` |
+
+Rules:
+
+- Shared code uses only libraries that support Android **and** iOS, and no Android class.
+- Anything system-specific goes behind an interface in `platform/Platform.kt`.
+- The app has a connection to the selected computer only, and only while it is in the foreground.
+  No service, timer, or polling in the background.
+- Ignore fields and events the app does not know, and hide what an older CresoEdit does not offer.
+- Tokens go into `SecretStore` only: never into settings, logs, or backups.
+
+## Building
+
+Needs JDK 17 or newer (CI uses 21) and the Android SDK, with `ANDROID_HOME` set. Gradle downloads
+missing SDK packages once their licenses are accepted (`sdkmanager --licenses`).
+
+```bash
+./scripts/build-android.sh debug      # target/android/CresoEdit-<version>-android-debug.apk
+adb install -r target/android/CresoEdit-*-android-debug.apk
+```
+
+The debug app has its own ID (`dev.creso.edit.debug`) and installs next to the release app. The
+Android emulator reaches the computer it runs on at `10.0.2.2`, so pair with `10.0.2.2:4789`.
+
+### Release APK
+
+The application ID `dev.creso.edit` and the signing key are final from the first build given to
+anyone: Android only updates an app when both stay the same. A lost key means a new app.
+
+The key never goes into the repository. Create it once, outside of it, and back it up:
+
+```bash
+keytool -genkeypair -keystore ~/keys/cresoedit-android.jks -alias cresoedit \
+  -keyalg RSA -keysize 4096 -validity 10000
+```
+
+```bash
+export CRESO_ANDROID_KEYSTORE=~/keys/cresoedit-android.jks
+export CRESO_ANDROID_KEYSTORE_PASSWORD=… CRESO_ANDROID_KEY_ALIAS=cresoedit CRESO_ANDROID_KEY_PASSWORD=…
+./scripts/build-android.sh release    # target/android/CresoEdit-<version>-android.apk
+```
+
+Raise `versionCode` (by one) and `versionName` in `androidApp/build.gradle.kts` for every build that is
+handed out. The script never uploads anything.
+
+## Tests
+
+```bash
+cd mobile
+./gradlew :shared:testAndroidHostTest :androidApp:lintDebug   # runs on the computer, no emulator
+./gradlew :shared:compileTestKotlinIosArm64                   # also works on Linux
+```
+
+CI (`.github/workflows/mobile.yml`) runs them when this folder or `crates/creso-remote` changed.
+
+### Recorded API answers
+
+`crates/creso-remote/tests/api-fixtures/` is the contract between CresoEdit and the app. The Rust
+tests check that the server still answers, accepts, and sends exactly this; the app's tests
+(`ApiFixtureTest`, `LiveCommandFixtureTest`) check that the app understands it.
+
+- `answers.json`: answers of every endpoint the app reads.
+- `requests.json`: requests the app sends. Written by hand; recording fills in what they do.
+- `live.json`: events of the live connection, including chat patches.
+
+After an intended API change, record again and run the app's tests:
+
+```bash
+CRESO_UPDATE_API_FIXTURES=1 cargo test -p creso-remote api_fixtures
+cd mobile && ./gradlew :shared:testAndroidHostTest
+```
+
+An app that is already installed keeps talking to newer versions of CresoEdit. Add fields, but do
+not rename or remove what the app reads.

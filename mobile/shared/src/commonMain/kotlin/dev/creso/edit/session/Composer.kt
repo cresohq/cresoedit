@@ -1,0 +1,73 @@
+package dev.creso.edit.session
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import dev.creso.edit.logic.AttachedImage
+import dev.creso.edit.logic.ImageLimits
+import dev.creso.edit.logic.SendGuard
+import dev.creso.edit.logic.SentMessage
+import kotlinx.datetime.LocalTime
+import kotlin.time.Instant
+
+/** What was taken out of the message field to be sent. */
+class Outgoing(val text: String, val images: List<AttachedImage>)
+
+/** The message field of one chat. It outlives the chat screen, so drafts and photos stay. */
+class Composer(draft: String = "") {
+    var text by mutableStateOf(draft)
+        private set
+    val images = mutableStateListOf<AttachedImage>()
+
+    /** Time picked under "Plan for later", `null` while messages are sent at once. */
+    var planTime by mutableStateOf<LocalTime?>(null)
+
+    /** Messages on their way that the computer has not confirmed yet. */
+    var unconfirmed by mutableIntStateOf(0)
+
+    /** The last message sent from here, to notice repeats. */
+    var lastSent: SentMessage? = null
+
+    /**
+     * Set when sending emptied the field, until the next input: only then can a whole text that
+     * appears at once be the keyboard writing back what was just sent.
+     */
+    private var clearedBySend = false
+
+    val isEmpty: Boolean get() = text.isBlank() && images.isEmpty()
+
+    /** Takes over what the user typed. */
+    fun edit(typed: String, now: Instant) {
+        text = if (clearedBySend && SendGuard.isRefill(lastSent, typed, now)) "" else typed
+        clearedBySend = false
+    }
+
+    /** Adds pictures, or returns why they cannot be added. */
+    fun attach(incoming: List<AttachedImage>): String? {
+        val problem = ImageLimits.problem(images, incoming)
+        if (problem == null) images.addAll(incoming)
+        return problem
+    }
+
+    fun peek() = Outgoing(text.trim(), images.toList())
+
+    /** Empties the field while its message is on the way. */
+    fun take(): Outgoing {
+        val outgoing = peek()
+        text = ""
+        images.clear()
+        clearedBySend = true
+        return outgoing
+    }
+
+    /** Puts a message back that was not sent, without touching what was typed meanwhile. */
+    fun restore(outgoing: Outgoing) {
+        clearedBySend = false
+        if (text.isEmpty()) text = outgoing.text
+        val restored = ImageLimits.restored(outgoing.images, images)
+        images.clear()
+        images.addAll(restored)
+    }
+}

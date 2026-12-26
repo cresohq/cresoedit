@@ -1,0 +1,224 @@
+package dev.creso.edit.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.dp
+import dev.creso.edit.api.ChatHead
+import dev.creso.edit.logic.ImageLimits
+import dev.creso.edit.platform.PickedImages
+import dev.creso.edit.session.ChatActions
+import dev.creso.edit.session.Composer
+import dev.creso.edit.session.ComputerSession
+import dev.creso.edit.session.OpenChat
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.datetime.LocalTime
+
+/** The message field with photos, "Plan for later", Stop, and Send. */
+@Composable
+fun MessageField(session: ComputerSession, chat: OpenChat, head: ChatHead, actions: ChatActions, follow: FollowState) {
+    val app = LocalApp.current
+    val navigator = LocalNavigator.current
+    val composer = chat.composer
+    val canPlan = session.me?.plannedMessages == true
+
+    fun send() {
+        if (composer.planTime == null) follow.following = true
+        actions.send(chat) { confirmed ->
+            navigator.open(
+                Overlay.Confirm(
+                    "Send again?", "You sent almost the same message to this chat a moment ago.", "Send Again", onConfirm = confirmed,
+                ),
+            )
+        }
+    }
+
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(6.dp)) {
+        SendingNote(composer)
+        PendingImages(composer)
+        if (canPlan) composer.planTime?.let { PlanRow(composer, it) }
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (head.supportsImages != false) AttachButton(composer)
+            if (canPlan && composer.planTime == null) PlanButton(composer)
+            OutlinedTextField(
+                composer.text,
+                { composer.edit(it, app.times.now()) },
+                Modifier.weight(1f).onPreviewKeyEvent { event ->
+                    // Enter on a real keyboard sends; the on-screen one starts a new line.
+                    val sends = event.key == Key.Enter && event.type == KeyEventType.KeyDown && !event.isShiftPressed
+                    if (sends) send()
+                    sends
+                },
+                placeholder = { Text("Message agent…") },
+                maxLines = 6,
+                shape = RoundedCornerShape(16.dp),
+                keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences),
+            )
+            if (head.summary.runState.isBusy || head.summary.usageLimitContinueAtSecs != null) {
+                RoundButton(Icons.Stop, "Stop", Creso.colors.danger) { actions.cancelTurn(chat.ref) }
+            }
+            val planning = composer.planTime != null
+            RoundButton(if (planning) Icons.Clock else Icons.Send, if (planning) "Plan" else "Send", Creso.colors.accent, !composer.isEmpty) { send() }
+        }
+    }
+}
+
+/** Tells that a message is still on its way, but only when the computer takes long to answer. */
+@Composable
+private fun SendingNote(composer: Composer) {
+    val sending = composer.unconfirmed > 0
+    var slow by remember { mutableStateOf(false) }
+    LaunchedEffect(sending) {
+        if (sending) delay(SLOW_SEND_MS)
+        slow = sending
+    }
+    if (slow) {
+        Text(
+            "Sending…", Modifier.padding(start = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            Creso.colors.muted, style = MaterialTheme.typography.bodySmall,
+        )
+    }
+}
+
+private const val SLOW_SEND_MS = 1_000L
+
+@Composable
+private fun RoundButton(
+    icon: ImageVector,
+    label: String,
+    color: Color,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    FilledIconButton(
+        onClick, Modifier.padding(bottom = 4.dp).size(48.dp), enabled,
+        colors = IconButtonDefaults.filledIconButtonColors(color, Creso.colors.on(color), Creso.colors.elevated, Creso.colors.muted),
+    ) { Icon(icon, label, Modifier.size(22.dp)) }
+}
+
+@Composable
+private fun AttachButton(composer: Composer) {
+    val app = LocalApp.current
+    val scope = rememberCoroutineScope()
+    var open by remember { mutableStateOf(false) }
+
+    fun add(source: suspend () -> PickedImages) {
+        open = false
+        scope.launch {
+            val picked = source()
+            val problem = picked.problem ?: composer.attach(picked.images)
+            if (problem != null) app.toasts.error(problem)
+        }
+    }
+
+    Box {
+        IconAction(Icons.Plus, "Add images", { open = true }, Modifier.padding(bottom = 4.dp))
+        DropdownMenu(open, { open = false }, containerColor = Creso.colors.elevated) {
+            DropdownMenuItem(
+                { Text("Photo Library") },
+                { add { app.platform.images.pick(ImageLimits.MAX_IMAGES - composer.images.size) } },
+                leadingIcon = { Icon(Icons.Photo, null) }, enabled = composer.images.size < ImageLimits.MAX_IMAGES,
+            )
+            DropdownMenuItem(
+                { Text("Camera") }, { add(app.platform.images::takePhoto) },
+                leadingIcon = { Icon(Icons.Camera, null) }, enabled = composer.images.size < ImageLimits.MAX_IMAGES,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PendingImages(composer: Composer) {
+    if (composer.images.isEmpty()) return
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        itemsIndexed(composer.images) { index, image ->
+            Box {
+                BytesThumbnail(image.bytes, "Image ${index + 1}", Modifier.size(72.dp))
+                IconAction(Icons.Close, "Remove image ${index + 1}", { composer.images.remove(image) }, Modifier.align(Alignment.TopEnd).size(32.dp))
+            }
+        }
+    }
+}
+
+// Plan for later
+
+@Composable
+private fun PlanButton(composer: Composer) {
+    var picking by remember { mutableStateOf(false) }
+    IconAction(Icons.Clock, "Plan for later", { picking = true }, Modifier.padding(bottom = 4.dp))
+    if (picking) PlanDialog(LocalApp.current.times.defaultPlanTime(), { picking = false }) { composer.planTime = it }
+}
+
+@Composable
+private fun PlanRow(composer: Composer, time: LocalTime) {
+    val times = LocalApp.current.times
+    var picking by remember { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        val at = times.nextOccurrence(time)?.let(times::day).orEmpty()
+        TextButton({ picking = true }) { Text("Send at $at") }
+        TextButton({ composer.planTime = null }) { Text("Send now instead") }
+    }
+    if (picking) PlanDialog(time, { picking = false }) { composer.planTime = it }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PlanDialog(start: LocalTime, onClose: () -> Unit, onPick: (LocalTime) -> Unit) {
+    val state = rememberTimePickerState(start.hour, start.minute, LocalApp.current.platform.uses24HourClock())
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Send the message at") },
+        text = { TimePicker(state) },
+        confirmButton = {
+            TextButton({
+                onPick(LocalTime(state.hour, state.minute))
+                onClose()
+            }) { Text("Set Time") }
+        },
+        dismissButton = { TextButton(onClose) { Text("Cancel") } },
+        containerColor = Creso.colors.surface,
+    )
+}

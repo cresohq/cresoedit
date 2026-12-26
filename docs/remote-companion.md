@@ -2,6 +2,12 @@
 
 Monitor and interact with all active CresoEdit agent chats across every open project window from your phone's browser (or install it as a PWA).
 
+A native app for Android with the same features, for one or more computers, is in [`mobile/`](../mobile/README.md).
+
+| Several computers | Chats | Live chat | Plan approval | Light theme |
+| --- | --- | --- | --- | --- |
+| ![The phone app with the list of paired computers and their status.](media/phone-app-computers.webp) | ![The chat list of the phone app with chats that wait for an approval.](media/phone-app-chats.webp) | ![A chat in the phone app with a code block and a command to approve.](media/phone-app-chat.webp) | ![A plan with its steps and the buttons to approve or reject it.](media/phone-app-plan.webp) | ![The Git tab of the phone app in a light theme.](media/phone-app-light.webp) |
+
 The Remote Companion is **disabled by default** — when off, CresoEdit opens no ports and spawns no background threads.
 
 ## Features

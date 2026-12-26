@@ -1,0 +1,80 @@
+package dev.creso.edit.platform
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import dev.creso.edit.logic.AttachedImage
+
+/**
+ * Everything the shared code needs from the phone. Android implements it in `androidApp`; an iOS
+ * app needs its own implementations of the same interfaces (`mobile/IOS.md`).
+ */
+class Platform(
+    /** Suggested name of this device in the computer's list, for example `Pixel 9`. */
+    val deviceName: String,
+    val settings: KeyValueStore,
+    val secrets: SecretStore,
+    val localNetwork: LocalNetworkAccess,
+    val images: Images,
+    val scanner: QrScanner,
+    val clipboard: Clipboard,
+    /** Whether the phone shows times as `21:36` instead of `9:36 PM`. */
+    val uses24HourClock: () -> Boolean,
+)
+
+/** Settings that are no secret. Nothing in it may end up in a backup. */
+interface KeyValueStore {
+    fun get(key: String): String?
+
+    /** Stores [value], or removes the key for `null`. */
+    fun set(key: String, value: String?)
+}
+
+/** Access tokens, encrypted with a key that never leaves the phone. Called off the main thread. */
+interface SecretStore {
+    /** `null` when there is none, or when it can no longer be decrypted. */
+    fun get(key: String): String?
+
+    /** Stores [value], or removes it for `null`; `false` when it could not be stored. */
+    fun set(key: String, value: String?): Boolean
+}
+
+/** The permission to reach devices in the local network, where the system has one. */
+interface LocalNetworkAccess {
+    val isGranted: Boolean
+
+    /** Asks the user if the system still allows to ask; returns whether it is granted. */
+    suspend fun request(): Boolean
+
+    /** Opens the app's page in the system settings, for when the system no longer asks. */
+    fun openSettings()
+}
+
+interface Clipboard {
+    fun copy(text: String)
+}
+
+/** Photos to attach, already scaled down to what may be sent (`ImageLimits`). */
+interface Images {
+    /** Lets the user pick up to [limit] pictures; empty when nothing was picked. */
+    suspend fun pick(limit: Int): PickedImages
+
+    /** Takes a photo; empty when the user cancelled. */
+    suspend fun takePhoto(): PickedImages
+
+    /** Decodes a picture with at most [maxEdge] pixels on its longer side, or returns `null`. */
+    suspend fun decode(bytes: ByteArray, maxEdge: Int): ImageBitmap?
+}
+
+/** The chosen pictures and, when one could not be used, why. */
+class PickedImages(val images: List<AttachedImage>, val problem: String? = null)
+
+/** Shows the camera and reads QR codes. */
+interface QrScanner {
+    /**
+     * Fills [modifier] with the camera picture and calls [onCode] for every code it reads. Asks
+     * for the camera permission itself and calls [onUnavailable] without it.
+     */
+    @Composable
+    fun View(modifier: Modifier, onCode: (String) -> Unit, onUnavailable: (String) -> Unit)
+}
