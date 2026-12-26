@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -31,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -62,7 +64,8 @@ fun SwipeRow(
     /** `null` when the computer cannot mark chats. */
     markLabel: String?,
     onMark: () -> Unit,
-    content: @Composable () -> Unit,
+    /** Draws the card in the given shape, which is straight where the card touches the button. */
+    content: @Composable (Shape) -> Unit,
 ) {
     val actionWidth = with(LocalDensity.current) { 88.dp.toPx() }
     val flickSpeed = with(LocalDensity.current) { 400.dp.toPx() }
@@ -133,8 +136,18 @@ fun SwipeRow(
                     }
                 },
             ),
-        ) { content() }
+        ) { content(cardShape(reveal)) }
     }
+}
+
+private val ArchiveSideStraight = CardShape.copy(topEnd = CornerSize(0.dp), bottomEnd = CornerSize(0.dp))
+private val MarkSideStraight = CardShape.copy(topStart = CornerSize(0.dp), bottomStart = CornerSize(0.dp))
+
+/** Round corners next to the button would leave gaps between it and the card. */
+private fun cardShape(reveal: Float): Shape = when {
+    reveal > 0f -> ArchiveSideStraight
+    reveal < 0f -> MarkSideStraight
+    else -> CardShape
 }
 
 @Composable

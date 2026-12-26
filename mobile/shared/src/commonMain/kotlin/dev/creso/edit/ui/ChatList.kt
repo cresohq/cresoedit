@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -75,7 +76,7 @@ fun ChatList(session: ComputerSession, chats: List<ChatSummary>?, archived: Bool
                 },
                 markLabel = chat.marked?.let { if (it) "Remove mark" else "Mark" },
                 onMark = { actions.setMarked(ref, chat.marked != true) },
-            ) { ChatCard(chat, selected, archived = false) { session.openChat(ref) } }
+            ) { shape -> ChatCard(chat, selected, archived = false, shape) { session.openChat(ref) } }
         }
     }
 }
@@ -88,7 +89,7 @@ private const val BUSY_ARCHIVE =
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ChatCard(chat: ChatSummary, selected: Boolean, archived: Boolean, onClick: () -> Unit) {
+private fun ChatCard(chat: ChatSummary, selected: Boolean, archived: Boolean, shape: Shape = CardShape, onClick: () -> Unit) {
     val times = LocalApp.current.times
     val border = when {
         selected -> Creso.colors.accent
@@ -96,7 +97,7 @@ private fun ChatCard(chat: ChatSummary, selected: Boolean, archived: Boolean, on
         else -> Creso.colors.border
     }
     Column(
-        Modifier.fillMaxWidth().clip(CardShape).background(Creso.colors.surface).border(1.dp, border, CardShape)
+        Modifier.fillMaxWidth().clip(shape).background(Creso.colors.surface).border(1.dp, border, shape)
             .clickable(onClick = onClick).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
