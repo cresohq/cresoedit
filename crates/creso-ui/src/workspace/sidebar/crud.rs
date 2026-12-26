@@ -485,7 +485,7 @@ impl CresoWorkspace {
         .detach();
     }
 
-    pub(super) fn rebind_renamed_documents(
+    pub(in crate::workspace) fn rebind_renamed_documents(
         &mut self,
         old_path: &Path,
         new_path: &Path,

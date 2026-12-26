@@ -10,6 +10,8 @@
 //! Folders are created readable by the user only. Every write goes through a temporary file
 //! and a rename, so a crash leaves either the previous or the new backup, never half of one.
 
+mod folder_move;
+
 use std::collections::{HashMap, HashSet};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufWriter, ErrorKind, Write};

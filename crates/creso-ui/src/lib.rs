@@ -66,6 +66,7 @@ mod onboarding;
 mod perf_harness;
 mod pilot;
 mod preview_toolbar;
+mod project_rename;
 mod projects_panel;
 mod pull_requests;
 mod quick_open_query;

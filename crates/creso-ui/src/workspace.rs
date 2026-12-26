@@ -35,6 +35,7 @@ mod external_probe;
 mod external_terminal;
 pub(crate) mod focus_fallback;
 pub(crate) mod fold_commands;
+pub(crate) mod folder_move;
 pub(crate) mod formatting;
 mod git_commit_history;
 mod git_diff;

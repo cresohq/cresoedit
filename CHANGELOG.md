@@ -10,6 +10,7 @@ announcement start with these bullets.
 
 ### Features
 
+- **Rename projects:** click the pencil next to a project in the **Projects** sidebar to rename it together with its folder. Open tabs, chats, Local History, Creso Pilot data, and project settings move along.
 - **Simplified Chinese interface (Beta):** choose **简体中文 (Beta)** under **Settings → Application → Language** to see menus, settings, and messages in Chinese. English stays the default. Corrections from native speakers are welcome (#676).
 
 ### Fixes

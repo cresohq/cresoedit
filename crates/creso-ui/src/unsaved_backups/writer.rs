@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::time::SystemTime;
 
-use creso_core::{BufferBackup, MAX_SLOT_AGE, RestoredBuffer, SlotId, UnsavedStore};
+use creso_core::{BufferBackup, FolderMove, MAX_SLOT_AGE, RestoredBuffer, SlotId, UnsavedStore};
 use tracing::warn;
 
 /// Buffers taken over from slots that no open window owns.
@@ -36,6 +36,11 @@ pub(crate) enum Job {
     /// Replies whether `project` has slots that no open window owns, without taking them.
     HasUnowned {
         project: Option<PathBuf>,
+        reply: async_channel::Sender<bool>,
+    },
+    /// A project folder was renamed: its slots name the new path from now on.
+    FollowFolderMove {
+        moved: FolderMove,
         reply: async_channel::Sender<bool>,
     },
     /// Replies once every earlier job is done.
@@ -100,6 +105,9 @@ impl Writer {
             Job::HasUnowned { project, reply } => {
                 let _ = reply.try_send(self.has_unowned(project.as_ref()));
             }
+            Job::FollowFolderMove { moved, reply } => {
+                let _ = reply.try_send(self.follow_folder_move(&moved));
+            }
             Job::Flush(reply) => {
                 let _ = reply.try_send(());
             }
@@ -140,6 +148,24 @@ impl Writer {
                 Err(err) => warn!(?err, "Could not remove an adopted unsaved backup"),
             }
         }
+    }
+
+    fn follow_folder_move(&mut self, moved: &FolderMove) -> bool {
+        let mut complete = true;
+        for (slot, project) in &mut self.slots {
+            if let Err(err) = self.store.follow_folder_move(slot, moved) {
+                warn!(
+                    ?err,
+                    "Could not update an unsaved backup of a renamed project"
+                );
+                complete = false;
+                continue;
+            }
+            if let Some(project) = project {
+                moved.apply(project);
+            }
+        }
+        complete
     }
 
     fn has_unowned(&self, project: Option<&PathBuf>) -> bool {

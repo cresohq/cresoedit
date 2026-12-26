@@ -6,7 +6,7 @@ mod writer;
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
 
-use creso_core::{BufferBackup, SlotId, UnsavedStore};
+use creso_core::{BufferBackup, FolderMove, SlotId, UnsavedStore};
 use gpui_kit::{App, Global};
 use tracing::warn;
 
@@ -82,6 +82,16 @@ impl UnsavedBackups {
     /// Lets other windows adopt `slot` (its window closed or left the project).
     pub(crate) fn release(slot: SlotId, cx: &App) {
         Self::send(Job::Release(slot), cx);
+    }
+
+    /// Keeps the backups of a project whose folder was renamed. Send it before the project
+    /// opens again, which adopts them.
+    ///
+    /// The receiver gets whether every backup follows; it closes when there are no backups.
+    pub(crate) fn follow_folder_move(moved: FolderMove, cx: &App) -> async_channel::Receiver<bool> {
+        let (reply, done) = async_channel::bounded(1);
+        Self::send(Job::FollowFolderMove { moved, reply }, cx);
+        done
     }
 
     /// Releases `slots` later, when the window that adopted them may already be gone.

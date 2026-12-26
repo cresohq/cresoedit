@@ -99,9 +99,26 @@ impl PilotHub {
             .flat_map(|hub| hub.projects.values())
     }
 
+    /// The projects that have a runner.
+    pub(crate) fn loaded_paths(cx: &App) -> impl Iterator<Item = &PathBuf> {
+        cx.try_global::<Self>()
+            .into_iter()
+            .flat_map(|hub| hub.projects.keys())
+    }
+
     /// The project's runner if it exists.
     pub fn get(project: &Path, cx: &App) -> Option<Entity<PilotProject>> {
         cx.try_global::<Self>()?.projects.get(project).cloned()
+    }
+
+    /// Forgets the project's runner, because its folder is about to be renamed. Only after
+    /// [`crate::activity::can_unload`] said so.
+    pub(crate) fn forget(project: &Path, cx: &mut App) {
+        if Self::get(project, cx).is_some() {
+            cx.update_global::<Self, _>(|hub, _| {
+                hub.projects.remove(project);
+            });
+        }
     }
 
     /// Finds which existing runner a window view should follow after switching projects.

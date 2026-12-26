@@ -18,6 +18,8 @@ pub(crate) use bridge::{
 pub(crate) use choices::{EnvironmentChoice, quick_open_entries};
 pub(crate) use editor::EnvironmentEditor;
 pub(crate) use editor_view::env_color;
-pub(crate) use registry::{EnvironmentRegistry, agent_launch_env, launch_env, project};
+pub(crate) use registry::{
+    EnvironmentRegistry, agent_launch_env, can_unload, forget, launch_env, loaded_projects, project,
+};
 #[cfg(test)]
 pub(crate) use {bridge::ChooseEnvironment, registry::modify};

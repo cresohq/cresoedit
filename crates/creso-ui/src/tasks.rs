@@ -55,6 +55,11 @@ impl ProjectTasks {
         self.state.is_editable()
     }
 
+    /// `true` while a tasks file is being read or written.
+    pub(crate) fn is_working(&self) -> bool {
+        self.state.is_working()
+    }
+
     pub(crate) fn save_error(&self) -> Option<&str> {
         self.state.save_error()
     }

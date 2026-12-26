@@ -61,6 +61,8 @@ pub(crate) enum ActiveModal {
         input: Entity<InputState>,
         _subscription: Subscription,
     },
+    /// Rename a saved project and its folder.
+    RenameProject(Box<crate::project_rename::RenameProjectModal>),
     /// Pick or create a Git author profile for the current repository.
     GitProfilePicker {
         label_input: Entity<InputState>,
@@ -190,6 +192,9 @@ impl CresoWorkspace {
             }
             ActiveModal::RenameAgentChat { input, .. } => {
                 Self::render_rename_agent_chat_card(input, cx).into_any_element()
+            }
+            ActiveModal::RenameProject(modal) => {
+                crate::project_rename::render_rename_project_card(modal, cx).into_any_element()
             }
             ActiveModal::GitProfilePicker {
                 label_input,

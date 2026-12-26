@@ -132,6 +132,17 @@ impl WorkspaceAgentRuntime {
             .any(|session| session.background.keeps_alive(now))
     }
 
+    /// True if any session runs in a live target of an extension.
+    #[must_use]
+    pub fn has_live_target(&self) -> bool {
+        self.sessions.iter().any(|session| {
+            session
+                .target
+                .as_ref()
+                .is_some_and(super::targets::Target::is_live)
+        })
+    }
+
     /// True if any session is waiting for a usage-limit reset to auto-continue.
     #[must_use]
     pub fn has_usage_limit_continues(&self) -> bool {
@@ -186,11 +197,7 @@ impl WorkspaceAgentRuntime {
             && self.restoring_chats.is_empty()
             && self.load_state != StoreLoadState::Loading
             && !self.has_active_work()
-            && !self.sessions.iter().any(|s| {
-                s.target
-                    .as_ref()
-                    .is_some_and(super::targets::Target::is_live)
-            })
+            && !self.has_live_target()
             && !self.has_background_work()
             && !self.has_scheduled_prompts()
             && !self.has_usage_limit_continues()

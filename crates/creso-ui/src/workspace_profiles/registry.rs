@@ -136,6 +136,21 @@ pub(crate) fn modify<R>(
     Ok(result)
 }
 
+/// Keeps the profiles of projects in a renamed folder.
+///
+/// # Errors
+///
+/// A message when the profiles could not be read, so nothing changed.
+pub(crate) fn follow_folder_move(
+    moved: &creso_core::FolderMove,
+    cx: &mut App,
+) -> Result<(), String> {
+    modify(cx, |store| {
+        store.follow_folder_move(moved);
+        Ok(())
+    })
+}
+
 /// Sets (or with `None` clears) the profile of a window without a project. Returns whether it
 /// changed.
 pub(crate) fn set_window_choice(window: WindowId, id: Option<&str>, cx: &mut App) -> bool {

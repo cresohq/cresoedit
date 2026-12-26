@@ -533,6 +533,7 @@ is_disabled_enable_it_in_settings = "{provider} is disabled — enable it in Set
 lines = "{name} ({line_count} lines)"
 not_installed = "Not installed"
 plan = "Plan"
+project_folder_is_being_renamed = "The project folder is being renamed. Try again in a moment."
 ready = "Ready"
 reject = "Reject"
 send_now = "Send now"

@@ -24,6 +24,7 @@ pub mod gh_status;
 pub mod icon_pack_registry;
 pub mod input_history;
 pub mod markdown_urls;
+pub mod moving_folder;
 pub mod search_history;
 pub mod selectable_markdown;
 pub mod view_helpers;

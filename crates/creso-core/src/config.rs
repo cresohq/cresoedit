@@ -20,6 +20,7 @@ mod extension_lists;
 mod extension_settings;
 mod extension_status;
 mod file_sync;
+mod folder_move;
 mod keybindings;
 mod persistence;
 mod prompts;

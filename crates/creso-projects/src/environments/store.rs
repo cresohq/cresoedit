@@ -88,9 +88,15 @@ const fn default_true() -> bool {
 }
 
 impl EnvironmentStore {
+    /// Folder with the environments of every project, in the app's data directory.
+    #[must_use]
+    pub fn default_base() -> PathBuf {
+        creso_core::paths::app_data_dir().join(DIR_NAME)
+    }
+
     /// Store for `project` in the app's data directory.
     pub fn for_project(project: &Path) -> Self {
-        Self::in_base(&creso_core::paths::app_data_dir().join(DIR_NAME), project)
+        Self::in_base(&Self::default_base(), project)
     }
 
     /// Store for `project` under `base` (tests).
@@ -116,6 +122,16 @@ impl EnvironmentStore {
         Self {
             dir: base.join(format!("{name}-{hash}")),
         }
+    }
+
+    /// Moves the environments (with their secrets) of a project whose folder was renamed from the store `from`
+    /// to this one. Returns whether there was anything to move. Blocking.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StoreError`] when the folder cannot be moved.
+    pub fn take_over(&self, from: &Self) -> Result<bool, StoreError> {
+        Ok(creso_core::move_stored_data(&from.dir, &self.dir)?)
     }
 
     /// The project's environment folder.

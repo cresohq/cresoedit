@@ -82,6 +82,11 @@ pub(super) struct TasksState {
 }
 
 impl TasksState {
+    /// Projects without running or waiting work have no queue.
+    pub(super) fn is_working(&self) -> bool {
+        !self.queues.is_empty()
+    }
+
     pub(super) fn root(&self) -> Option<&Path> {
         self.root.as_deref()
     }

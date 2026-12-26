@@ -69,6 +69,10 @@ impl CresoWorkspace {
     ) {
         let _ = window;
         let cwd = normalize_workspace_path(&self.active_agent_cwd());
+        // The project opens again once its folder is renamed.
+        if creso_ui_shared::moving_folder::is_moving(&cwd, cx) {
+            return;
+        }
         if self.agent_state(cx).attached_cwd.as_deref() == Some(cwd.as_path()) {
             return;
         }

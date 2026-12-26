@@ -108,6 +108,14 @@ impl LocalHistory {
         )
     }
 
+    /// Forgets the store of a project whose folder is about to be renamed. It may still be
+    /// recording a change: that is over once the returned store has no other owner.
+    pub(crate) fn forget(root: &Path, cx: &mut App) -> Option<Arc<HistoryStore>> {
+        cx.has_global::<Self>()
+            .then(|| cx.global_mut::<Self>().stores.remove(root))
+            .flatten()
+    }
+
     /// Every store created in this session.
     pub(crate) fn open_stores(cx: &App) -> Vec<Arc<HistoryStore>> {
         cx.try_global::<Self>().map_or_else(Vec::new, |registry| {

@@ -6,6 +6,7 @@
 
 mod archive;
 mod edit;
+mod folder_move;
 mod foreign;
 mod migration;
 mod queue;

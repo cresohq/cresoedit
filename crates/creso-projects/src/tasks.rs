@@ -198,6 +198,15 @@ pub fn save_tasks(project_root: &Path, tasks: &[ProjectTask]) -> Result<(), Task
     Ok(())
 }
 
+/// Creates the folder of the tasks file, but not the project's: that one was renamed or deleted
+/// when it is missing.
+fn create_tasks_dir(dir: &Path) -> io::Result<()> {
+    match fs::create_dir(dir) {
+        Err(err) if err.kind() == io::ErrorKind::AlreadyExists => Ok(()),
+        result => result,
+    }
+}
+
 /// Writes `tasks` assuming the caller already holds the per-project I/O lock.
 pub(super) fn write_tasks_unlocked(
     project_root: &Path,
@@ -211,7 +220,7 @@ pub(super) fn write_tasks_unlocked(
         return Ok(());
     }
     if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?;
+        create_tasks_dir(parent)?;
     }
     atomic_write(&path, serialize_tasks(tasks)?.as_bytes())?;
     Ok(())
@@ -236,7 +245,7 @@ pub fn ensure_tasks_file(project_root: &Path) -> Result<PathBuf, TaskError> {
             return Ok(path);
         }
         if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent)?;
+            create_tasks_dir(parent)?;
         }
         match fs::OpenOptions::new()
             .write(true)

@@ -107,6 +107,11 @@ impl RoutineProject {
         .detach();
     }
 
+    /// `true` while a change is not on disk yet.
+    pub(crate) const fn has_unsaved_changes(&self) -> bool {
+        self.save_task.is_some()
+    }
+
     /// Marks a visible change, recomputes when the timer is needed, and re-arms it.
     pub(crate) fn changed(&mut self, cx: &mut Context<'_, Self>) {
         self.revision = self.revision.wrapping_add(1);

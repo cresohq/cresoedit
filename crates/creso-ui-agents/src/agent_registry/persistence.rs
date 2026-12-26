@@ -101,6 +101,18 @@ impl ChatPersistenceTracker {
         }
     }
 
+    /// Resolves once every queued write for `cwd` is on disk, or with why it could not be saved.
+    pub(super) fn settle_task(
+        &self,
+        cwd: PathBuf,
+        cx: &App,
+    ) -> gpui_kit::Task<Result<(), AgentError>> {
+        let slots = Arc::clone(&self.slots);
+        cx.background_executor().spawn(async move {
+            with_workspace_writer(&slots, &cwd, || drain_workspace_saves(&slots, &cwd))
+        })
+    }
+
     /// Loads a workspace after its queued writes have finished, including after a quick reopen.
     pub(super) fn load_task(
         &self,

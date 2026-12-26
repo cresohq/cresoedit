@@ -415,3 +415,32 @@ fn a_slot_whose_only_buffers_have_non_utf8_paths_is_removed() -> TestResult {
     assert_eq!(store.scan(MAX_SLOT_AGE, SystemTime::now())?, Vec::new());
     Ok(())
 }
+
+#[test]
+fn backups_follow_a_renamed_project_folder() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let old = dir.path().join("old");
+    let new = dir.path().join("new");
+    fs::create_dir(&old)?;
+    let file = old.join("main.rs");
+    fs::write(&file, "saved\n")?;
+    let store = store(dir.path());
+    let slot = SlotId::generate();
+    let edited = edited_file(&file, "edited\n")?;
+    let backup = BufferBackup::of(&edited, String::from("b1"), true);
+    store.write_slot(&slot, Some(&old), &[backup])?;
+
+    fs::rename(&old, &new)?;
+    store.follow_folder_move(&slot, &crate::FolderMove::new(&old, &new))?;
+
+    let slots = store.scan(MAX_SLOT_AGE, SystemTime::now())?;
+    assert_eq!(
+        slots.first().and_then(|slot| slot.project.as_deref()),
+        Some(new.as_path())
+    );
+    let buffers = store.read_slot(&slot)?;
+    let buffer = buffers.first().ok_or("no buffer")?;
+    assert_eq!(buffer.path.as_deref(), Some(new.join("main.rs").as_path()));
+    assert_eq!(buffer.text, "edited\n");
+    Ok(())
+}

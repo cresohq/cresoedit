@@ -229,6 +229,15 @@ pub(crate) fn remove_saved_project(root_path: &Path, cx: &mut App) -> bool {
     changed
 }
 
+/// Points the saved projects to their new paths after a project folder was renamed.
+pub(crate) fn follow_folder_move(moved: &creso_core::FolderMove, cx: &mut App) {
+    cx.update_global::<AppState, _>(|state, _| {
+        state.project_store.follow_folder_move(moved);
+        persist_project_store(state);
+    });
+    notify_all_windows_async(cx);
+}
+
 fn notify_all_windows_async(cx: &App) {
     if !cx.has_global::<AppState>() {
         return;

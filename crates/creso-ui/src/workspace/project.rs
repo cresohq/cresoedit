@@ -165,6 +165,12 @@ impl CresoWorkspace {
         window: &Window,
         cx: &mut Context<'_, Self>,
     ) {
+        if creso_ui_shared::moving_folder::is_moving(dir, cx) {
+            self.set_error(tr!("agents.shared.project_folder_is_being_renamed"));
+            self.finish_session_restore(window, cx);
+            cx.notify();
+            return;
+        }
         let Some(restore) =
             super::remote_project::connect_before_open(self, dir, restore, window, cx)
         else {

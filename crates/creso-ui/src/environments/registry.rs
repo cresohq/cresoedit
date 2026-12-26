@@ -65,6 +65,28 @@ pub(crate) fn project<'a>(cx: &'a App, root: &Path) -> Option<&'a ProjectEnviron
     cx.try_global::<EnvironmentRegistry>()?.projects.get(root)
 }
 
+/// Whether the environments of `root` are neither being read nor written.
+pub(crate) fn can_unload(root: &Path, cx: &App) -> bool {
+    project(cx, root)
+        .is_none_or(|project| !project.saving && project.load != EnvironmentLoad::Loading)
+}
+
+/// The projects whose environments were requested.
+pub(crate) fn loaded_projects(cx: &App) -> impl Iterator<Item = &PathBuf> {
+    cx.try_global::<EnvironmentRegistry>()
+        .into_iter()
+        .flat_map(|registry| registry.projects.keys())
+}
+
+/// Forgets the environments of a project whose folder is about to be renamed.
+pub(crate) fn forget(root: &Path, cx: &mut App) {
+    if project(cx, root).is_some() {
+        cx.update_global::<EnvironmentRegistry, _>(|registry, _| {
+            registry.projects.remove(root);
+        });
+    }
+}
+
 /// Starts reading the environments of `root` unless they were read already in this session.
 pub(crate) fn ensure_loaded(root: &Path, cx: &mut App) {
     if project(cx, root).is_some() {

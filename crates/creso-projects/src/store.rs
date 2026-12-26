@@ -16,6 +16,7 @@ use tracing::warn;
 
 use crate::ProjectError;
 
+mod folder_move;
 mod recovery;
 
 /// Default filename used inside the platform application config directory.

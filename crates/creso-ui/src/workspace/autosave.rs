@@ -27,6 +27,8 @@ pub(super) struct SaveState {
     pub(super) running: HashSet<DocumentId>,
     /// Documents edited while their save ran: Instant autosave saves them again afterwards.
     pub(super) resave_needed: HashSet<DocumentId>,
+    /// Documents whose save waits until their project folder is renamed.
+    pub(super) held: HashSet<DocumentId>,
     /// Answers to "overwrite the read-only file?" per document.
     pub(super) read_only: ReadOnlySaves,
 }
@@ -45,6 +47,7 @@ impl SaveState {
         self.cancel_pending(doc_id);
         self.running.remove(&doc_id);
         self.resave_needed.remove(&doc_id);
+        self.held.remove(&doc_id);
         self.read_only.forget(doc_id);
     }
 }

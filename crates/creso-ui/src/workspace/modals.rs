@@ -249,6 +249,7 @@ impl CresoWorkspace {
                 | ActiveModal::ThemePicker { .. }
                 | ActiveModal::CreateBranch(_)
                 | ActiveModal::RenameAgentChat { .. }
+                | ActiveModal::RenameProject(_)
                 | ActiveModal::Settings(_)
                 | ActiveModal::GitDialog(_)
                 | ActiveModal::GitProfilePicker { .. }
@@ -294,26 +295,8 @@ impl CresoWorkspace {
                 scroll.scroll_to_item(*selected_index);
                 cx.notify();
             }
-            Some(
-                ActiveModal::ThemePicker { .. }
-                | ActiveModal::RunTask { .. }
-                | ActiveModal::Problems { .. }
-                | ActiveModal::Navigation(_)
-                | ActiveModal::LocalHistory(_)
-                | ActiveModal::TurnUndo(_)
-                | ActiveModal::CreateBranch(_)
-                | ActiveModal::RenameAgentChat { .. }
-                | ActiveModal::ColorPicker { .. }
-                | ActiveModal::Settings(_)
-                | ActiveModal::GitDialog(_)
-                | ActiveModal::GitProfilePicker { .. }
-                | ActiveModal::FormatterInstall { .. }
-                | ActiveModal::SshConnect { .. }
-                | ActiveModal::ExtensionDialog { .. }
-                | ActiveModal::LocalFormatter(_)
-                | ActiveModal::Onboarding(_),
-            )
-            | None => {}
+            // Every other modal has no list and returned above.
+            _ => {}
         }
     }
 
@@ -336,6 +319,12 @@ impl CresoWorkspace {
         if matches!(
             &self.modal.active,
             Some(ActiveModal::TurnUndo(modal)) if modal.is_applying()
+        ) {
+            return;
+        }
+        if matches!(
+            &self.modal.active,
+            Some(ActiveModal::RenameProject(modal)) if modal.is_running()
         ) {
             return;
         }

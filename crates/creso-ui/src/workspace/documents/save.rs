@@ -233,6 +233,11 @@ impl CresoWorkspace {
             cx.notify();
             return;
         }
+        if creso_ui_shared::moving_folder::is_moving(&target_path, cx) {
+            // Saved to the new path as soon as the tab has it.
+            self.saves.held.insert(doc_id);
+            return;
+        }
         // Save As keeps the line ending: the properties were resolved for the old path.
         let same_path = doc.path() == Some(target_path.as_path());
         let editorconfig = &self.explorer.editorconfig;

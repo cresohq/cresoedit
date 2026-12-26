@@ -19,6 +19,13 @@ impl LastActiveTabs {
         self.0.insert(project.to_path_buf(), tab_id);
     }
 
+    fn follow_folder_move(&mut self, moved: &creso_core::FolderMove) {
+        self.0 = std::mem::take(&mut self.0)
+            .into_iter()
+            .map(|(project, tab)| (moved.rebase(&project).unwrap_or(project), tab))
+            .collect();
+    }
+
     /// The tab to show for `project`, given the ids of its tabs: the one shown last if it is
     /// still open, else the newest (`None` without tabs).
     fn take(&mut self, project: Option<&Path>, open: &[u64]) -> Option<u64> {
@@ -36,6 +43,18 @@ impl TerminalTab {
 }
 
 impl TerminalView {
+    /// Keeps the tabs of a project whose folder was renamed. Their shells keep running.
+    pub fn follow_folder_move(&mut self, moved: &creso_core::FolderMove) {
+        for project in self.tabs.iter_mut().filter_map(|tab| tab.project.as_mut()) {
+            moved.apply(project);
+        }
+        self.last_active.follow_folder_move(moved);
+        // The tabs shown now stay shown, without a switch to another project.
+        if let Some(project) = &mut self.layout.project_root {
+            moved.apply(project);
+        }
+    }
+
     /// Tabs of the active project, in strip order.
     pub(super) fn project_tabs(&self) -> impl Iterator<Item = &TerminalTab> {
         let project = self.layout.project_root.as_deref();

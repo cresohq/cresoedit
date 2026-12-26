@@ -140,11 +140,15 @@ impl CresoWorkspace {
 
     fn render_sidebar_project_actions(
         index: usize,
-        root_path: &Path,
-        pinned: bool,
+        entry: &ProjectEntry,
+        exists: bool,
         remote_pinned: bool,
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
+        let root_path: &Path = &entry.root_path;
+        let pinned = entry.pinned;
+        // Folders on an SSH host are renamed there.
+        let renamable = (exists && !entry.is_remote()).then(|| entry.clone());
         let theme = cx.theme();
         let muted_text = theme.muted_foreground;
         let primary_text = theme.foreground;
@@ -182,6 +186,20 @@ impl CresoWorkspace {
                         this.toggle_remote_pinned_project(&path_remote, cx);
                     })),
             )
+            .when_some(renamable, |row, entry| {
+                row.child(
+                    Button::new(("sidebar-pm-rename", index))
+                        .xsmall()
+                        .ghost()
+                        .icon(Icon::new(LucideIcon::Pencil).xsmall())
+                        .text_color(muted_text)
+                        .tooltip(tr!("app.projects_panel.rename_project_and_folder"))
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            cx.stop_propagation();
+                            crate::project_rename::open_rename_project(this, &entry, window, cx);
+                        })),
+                )
+            })
             .child(
                 div()
                     .id(("sidebar-pm-new-window", index))
@@ -324,8 +342,8 @@ impl CresoWorkspace {
             )
             .child(Self::render_sidebar_project_actions(
                 index,
-                &entry.root_path,
-                entry.pinned,
+                entry,
+                exists,
                 remote_pinned,
                 cx,
             ))

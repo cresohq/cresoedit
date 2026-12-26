@@ -4,6 +4,7 @@
 //! backed up and replaced with defaults (see `storage`). Entries of providers this build does not
 //! know are kept (see `foreign`).
 
+mod folder_move;
 mod foreign;
 mod launch_env;
 mod ollama;

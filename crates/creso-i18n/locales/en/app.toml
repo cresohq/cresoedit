@@ -250,6 +250,18 @@ cannot_open_it_does_not_exist = "Cannot open {first}: it does not exist or canno
 zoom_in = "Zoom in"
 zoom_out = "Zoom out"
 
+[project_rename]
+could_not_rename_the_folder = "Could not rename the folder: {err}"
+could_not_save_the_chats = "Nothing was renamed, because the project's chats could not be saved: {err}"
+folder_already_exists = "{path} already exists. Choose another name."
+name_cannot_be_used = "This name cannot be used for a folder."
+project_is_busy = "The project is busy. Wait until its agents, Creso Pilot, routines, saves, and Git operations are done, or stop them, then try again."
+project_name = "Project name"
+rename_project = "Rename Project"
+renamed_project = "Renamed the project to {name}"
+renamed_with_data_left = "Renamed the project to {name}, but some of its data could not be moved. The log has the details."
+renames_the_folder_on_disk = "Renames the folder {path} on disk, too. Open tabs, chats, history, and settings stay with the project."
+
 [projects_panel]
 always_available_via_remote_companion = "Always available via Remote Companion (click to remove)"
 click_new_window_pin_remove = "{click}Click / ↗ New window · ★ Pin · × Remove"
@@ -259,6 +271,7 @@ no_matching_projects = "No matching projects."
 no_saved_projects_yet_add_a = "No saved projects yet. Add a folder or drag one into the window."
 open_project_folder = "Open Project Folder ({open_folder})"
 projects = "PROJECTS ({toggle_project_manager})"
+rename_project_and_folder = "Rename project and folder"
 
 [quick_open_query]
 go_to_line = "Go to line {clamped_line}"

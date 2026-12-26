@@ -10,7 +10,6 @@ use tracing::info;
 
 use super::AgentRegistry;
 use super::cli_cache::SharedCliState;
-use super::runtime::normalize_workspace_path;
 use crate::agent_panel::AgentSessionState;
 use crate::agent_panel::events::EPHEMERAL_TOOL_REFUSED;
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
@@ -96,7 +95,7 @@ impl AgentRegistry {
             ));
         };
 
-        let canonical_cwd = normalize_workspace_path(cwd);
+        let canonical_cwd = Self::startable_path(cwd, cx)?;
         let profile = profiles.active_profile(provider).cloned();
         let initial_config = oneshot_low_effort_config(std::collections::BTreeMap::new());
         let spec = SessionLaunchSpec {

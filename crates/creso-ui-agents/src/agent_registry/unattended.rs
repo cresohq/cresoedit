@@ -128,7 +128,7 @@ impl AgentRegistry {
         let Some(binary) = SharedCliState::resolve_binary(provider, &profiles, cx) else {
             return Err(CLI_NOT_INSTALLED.format(&[("provider", &provider.display_name())]));
         };
-        let canonical_cwd = normalize_workspace_path(chat.project);
+        let canonical_cwd = Self::startable_path(chat.project, cx)?;
         let profile = chat
             .profile_id
             .and_then(|id| profiles.profile_by_id(id))

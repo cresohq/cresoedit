@@ -250,6 +250,18 @@ cannot_open_it_does_not_exist = "无法打开 {first}：它不存在或无法读
 zoom_in = "放大"
 zoom_out = "缩小"
 
+[project_rename]
+could_not_rename_the_folder = "无法重命名文件夹：{err}"
+could_not_save_the_chats = "未重命名任何内容，因为无法保存该项目的聊天：{err}"
+folder_already_exists = "{path} 已存在。请选择其他名称。"
+name_cannot_be_used = "此名称不能用作文件夹名称。"
+project_is_busy = "项目正忙。请等待其智能体、Creso Pilot、例行任务、保存和 Git 操作完成，或将其停止，然后重试。"
+project_name = "项目名称"
+rename_project = "重命名项目"
+renamed_project = "已将项目重命名为 {name}"
+renamed_with_data_left = "已将项目重命名为 {name}，但部分数据无法移动。详情请查看日志。"
+renames_the_folder_on_disk = "同时重命名磁盘上的文件夹 {path}。打开的标签页、聊天、历史记录和设置会随项目保留。"
+
 [projects_panel]
 always_available_via_remote_companion = "始终可通过 Remote Companion 访问（单击以取消）"
 click_new_window_pin_remove = "{click}单击 / ↗ 新窗口 · ★ 固定 · × 移除"
@@ -259,6 +271,7 @@ no_matching_projects = "没有匹配的项目。"
 no_saved_projects_yet_add_a = "还没有保存的项目。添加文件夹，或将文件夹拖入窗口。"
 open_project_folder = "打开项目文件夹（{open_folder}）"
 projects = "项目（{toggle_project_manager}）"
+rename_project_and_folder = "重命名项目和文件夹"
 
 [quick_open_query]
 go_to_line = "转到第 {clamped_line} 行"

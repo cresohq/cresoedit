@@ -322,6 +322,15 @@ impl PilotProject {
         self.changed(cx);
     }
 
+    /// `true` while a change is not on disk yet.
+    pub(crate) const fn has_unsaved_changes(&self) -> bool {
+        self.loading
+            || self.settings_save.is_some()
+            || self.archive_save.is_some()
+            || self.retries_save.is_some()
+            || self.manual_test_save.is_some()
+    }
+
     /// `true` while the Pilot is stopped and nothing runs.
     pub(crate) fn is_idle(&self) -> bool {
         !self.fleet.is_active()

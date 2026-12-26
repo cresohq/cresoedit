@@ -96,7 +96,7 @@ impl AgentRegistry {
             ));
         };
 
-        let canonical_cwd = normalize_workspace_path(cwd);
+        let canonical_cwd = Self::startable_path(cwd, cx)?;
         let profile = profile_id
             .and_then(|id| profiles.profile_by_id(id))
             .or_else(|| profiles.active_profile(provider))

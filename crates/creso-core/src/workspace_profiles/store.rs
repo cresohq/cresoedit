@@ -184,6 +184,11 @@ impl WorkspaceProfiles {
         }
     }
 
+    /// Keeps the assignments of projects in a renamed folder. Returns whether any changed.
+    pub fn follow_folder_move(&mut self, moved: &crate::FolderMove) -> bool {
+        moved.apply_to_keys(&mut self.assignments)
+    }
+
     /// Loads the profiles from `path`; no file yet means no profiles.
     ///
     /// # Errors

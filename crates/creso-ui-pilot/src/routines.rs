@@ -117,6 +117,18 @@ impl RoutinesHub {
             .cloned()
     }
 
+    /// Forgets the project's runner, because its folder is about to be renamed. Only after
+    /// [`crate::activity::can_unload`] said so.
+    pub(crate) fn forget(project: &Path, cx: &mut App) {
+        if Self::get(project, cx).is_none() {
+            return;
+        }
+        cx.update_global::<Self, _>(|hub, _| {
+            hub.projects.remove(&canonicalize_project_path(project));
+        });
+        Self::reschedule(cx);
+    }
+
     /// All runners (remote sync).
     pub(crate) fn projects(cx: &App) -> impl Iterator<Item = (&PathBuf, &Entity<RoutineProject>)> {
         cx.try_global::<Self>()

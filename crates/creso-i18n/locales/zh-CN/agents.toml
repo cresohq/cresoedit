@@ -533,6 +533,7 @@ is_disabled_enable_it_in_settings = "{provider} 已禁用。可在“设置 → 
 lines = "{name}（{line_count} 行）"
 not_installed = "未安装"
 plan = "计划"
+project_folder_is_being_renamed = "项目文件夹正在重命名，请稍后重试。"
 ready = "就绪"
 reject = "拒绝"
 send_now = "立即发送"

@@ -175,6 +175,18 @@ impl EditorSession {
         self.layout == other.layout && self.focused_pane == other.focused_pane
     }
 
+    /// Rewrites every path for a renamed folder.
+    pub fn follow_folder_move(&mut self, moved: &crate::FolderMove) {
+        for node in &mut self.layout {
+            for path in node.tabs.iter_mut().chain(&mut node.active) {
+                moved.apply(path);
+            }
+        }
+        for view in &mut self.files {
+            moved.apply(&mut view.path);
+        }
+    }
+
     /// Leaves out every tab, active tab, and file position whose path is not valid UTF-8.
     ///
     /// Text formats such as TOML can only store UTF-8 paths; dropping the few that are not keeps
