@@ -553,35 +553,8 @@ function fillDesktopSidebar(sidebar) {
   const selectedWs = state.workspaces.find((w) => w.id === state.selectedWorkspaceId);
 
   const tabBar = el("nav", "desktop-sidebar-tabs");
-  const tabs = [
-    { id: "chats", label: "Chats", count: wsData.active.length },
-    { id: "archive", label: "Archive", count: wsData.archived.length },
-    { id: "git", label: "Git", count: selectedWs?.git_dirty_count || 0 },
-    { id: "pilot", label: "Pilot", count: pilotBadge(state.selectedWorkspaceId) },
-  ];
-  if (state.routinesByWs.has(state.selectedWorkspaceId)) {
-    tabs.push({ id: "routines", label: "Routines", count: 0 });
-  }
-  for (const t of tabs) {
-    const btn = el(
-      "button",
-      `desktop-tab-btn${state.activeTab === t.id ? " active" : ""}`,
-    );
-    btn.append(el("span", "", t.label));
-    if (t.count > 0) {
-      btn.append(el("span", "badge badge-muted", String(t.count)));
-    }
-    btn.addEventListener("click", async () => {
-      state.activeTab = t.id;
-      state.pilotOpenedFor = null;
-      renderHomePreservingScroll();
-      if (state.selectedWorkspaceId) {
-        await loadWorkspaceData(state.selectedWorkspaceId);
-        renderHomePreservingScroll();
-      }
-    });
-    tabBar.append(btn);
-  }
+  tabBar.setAttribute("aria-label", "Primary navigation");
+  tabBar.append(...buildNavButtons(wsData, selectedWs, renderHomePreservingScroll));
   sidebar.append(tabBar);
 
   if (state.selectedWorkspaceId && state.activeTab === "chats") {
@@ -837,6 +810,12 @@ function renderHomeScreen() {
   // App-Style Bottom Navigation Bar
   const bottomNav = el("nav", "bottom-nav");
   bottomNav.setAttribute("aria-label", "Primary navigation");
+  bottomNav.append(...buildNavButtons(wsData, selectedWs, render));
+  appRoot.append(bottomNav);
+}
+
+/** The section buttons of the phone's bottom bar and the desktop sidebar; `redraw` shows the picked section. */
+function buildNavButtons(wsData, selectedWs, redraw) {
   const tabs = [
     { id: "chats", label: "Chats", icon: "chat", count: wsData.active.length },
     { id: "archive", label: "Archive", icon: "archive", count: wsData.archived.length },
@@ -846,11 +825,8 @@ function renderHomeScreen() {
   if (state.routinesByWs.has(state.selectedWorkspaceId)) {
     tabs.push({ id: "routines", label: "Routines", icon: "routines", count: 0 });
   }
-  for (const t of tabs) {
-    const btn = el(
-      "button",
-      `bottom-nav-btn${state.activeTab === t.id ? " active" : ""}`,
-    );
+  return tabs.map((t) => {
+    const btn = el("button", `nav-btn${state.activeTab === t.id ? " active" : ""}`);
     const iconWrap = el("span", "nav-icon-wrap");
     iconWrap.append(svgIcon(t.icon));
     if (t.count > 0) {
@@ -860,15 +836,14 @@ function renderHomeScreen() {
     btn.addEventListener("click", async () => {
       state.activeTab = t.id;
       state.pilotOpenedFor = null;
-      render();
+      redraw();
       if (state.selectedWorkspaceId) {
         await loadWorkspaceData(state.selectedWorkspaceId);
         renderHomePreservingScroll();
       }
     });
-    bottomNav.append(btn);
-  }
-  appRoot.append(bottomNav);
+    return btn;
+  });
 }
 
 function openAppMenuSheet() {

@@ -11,6 +11,7 @@ announcement start with these bullets.
 ### Fixes
 
 - **Bold links in chats:** a web address in bold or italics no longer shows stray `**` around it, and clicking it opens the right address. This also applies to links in the editor and the terminal.
+- **Remote Companion in a wide window:** the counts next to **Chats**, **Archive**, and the other sections no longer overlap their names. The sections now show an icon with the count above the name, as on the phone, and the selected one follows your theme's colors.
 
 ## 4.5.0
 
