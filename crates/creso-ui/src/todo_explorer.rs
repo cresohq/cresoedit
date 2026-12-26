@@ -160,9 +160,9 @@ pub(crate) fn quick_open_hits(ws: &CresoWorkspace, raw: &str) -> Vec<MarkerHit> 
 pub(crate) fn list_note(ws: &CresoWorkspace, raw: &str, shown: usize) -> Option<String> {
     let Some(scan) = active_scan(ws) else {
         let note = if ws.explorer.root_path().is_some() {
-            "Type to search this project for markers."
+            tr!("app.todo_explorer.type_to_search_this_project_for")
         } else {
-            "Open a project to find its markers."
+            tr!("app.todo_explorer.open_a_project_to_find_its")
         };
         return (shown == 0).then(|| String::from(note));
     };

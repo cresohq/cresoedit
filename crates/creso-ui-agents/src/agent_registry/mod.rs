@@ -62,7 +62,7 @@ use persistence::ChatPersistenceTracker;
 pub use runtime::{StatusCounts, StoreLoadState, WorkspaceAgentRuntime, normalize_workspace_path};
 pub use snapshot::{build_workspace_snapshot, hash_workspace_remote_state};
 pub use turn_activity::TurnActivity;
-pub use unattended::{TurnEnd, UnattendedChat};
+pub use unattended::{TurnEnd, UnattendedChat, is_provider_unavailable};
 pub use work::AgentWork;
 
 /// Most queued agent events handled per UI-thread turn before yielding to the event loop, so

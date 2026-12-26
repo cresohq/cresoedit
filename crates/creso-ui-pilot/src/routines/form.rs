@@ -76,7 +76,7 @@ impl RoutineForm {
         let prompt = cx.new(|cx| {
             TextareaState::new(window, cx)
                 .auto_grow(4, 14)
-                .placeholder("What the agent does on every run, e.g. Triage the issues opened since the last run.")
+                .placeholder(tr!("routines.form.what_the_agent_does_on_every"))
         });
         if let Some(routine) = existing {
             let text = routine.prompt.clone();
@@ -86,7 +86,7 @@ impl RoutineForm {
             editing: existing.map(|routine| routine.id.clone()),
             name: input(
                 existing.map_or_else(String::new, |r| r.name.clone()),
-                "Name, e.g. Triage new issues",
+                tr!("routines.form.name_e_g_triage_new_issues"),
                 window,
                 cx,
             ),

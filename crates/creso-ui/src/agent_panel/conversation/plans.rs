@@ -35,12 +35,15 @@ impl AgentPanelView {
             .as_deref()
             .map(str::trim)
             .filter(|name| !name.is_empty())
-            .map_or_else(|| String::from("Plan"), ToOwned::to_owned);
+            .map_or_else(
+                || String::from(tr!("agents.shared.plan")),
+                ToOwned::to_owned,
+            );
         let status_label = match plan.decision {
-            PlanDecision::Pending => "Awaiting approval",
-            PlanDecision::Accepted => "Accepted",
-            PlanDecision::Rejected => "Rejected",
-            PlanDecision::Cancelled => "Cancelled",
+            PlanDecision::Pending => tr!("agents.plans.awaiting_approval"),
+            PlanDecision::Accepted => tr!("agents.plans.accepted"),
+            PlanDecision::Rejected => tr!("agents.plans.rejected"),
+            PlanDecision::Cancelled => tr!("agents.plans.cancelled"),
             PlanDecision::Informational => "",
         };
         let status_color = match plan.decision {
@@ -102,7 +105,7 @@ impl AgentPanelView {
             return card.children(plan.todos.iter().map(|todo| {
                 div().text_xs().text_color(muted).child(format!(
                     "{} · {}",
-                    todo.status.display_name(),
+                    creso_i18n::library_text(todo.status.display_name()),
                     todo.content
                 ))
             }));
@@ -115,7 +118,7 @@ impl AgentPanelView {
                 div()
                     .text_xs()
                     .text_color(muted)
-                    .child(format!("{step_count} steps — open to review")),
+                    .child(tr!("agents.plans.steps_open_to_review", step_count)),
             );
         }
 
@@ -157,7 +160,7 @@ impl AgentPanelView {
                     .on_click(self.workspace_listener(move |this, _, window, cx| {
                         this.open_agent_plan_preview(local_id, &open_id, window, cx);
                     }))
-                    .child("Open Preview"),
+                    .child(tr!("agents.plans.open_preview")),
             );
 
         if interactive {
@@ -175,7 +178,7 @@ impl AgentPanelView {
                         .on_click(self.workspace_listener(move |this, _, _, cx| {
                             this.respond_agent_plan(local_id, true, cx);
                         }))
-                        .child("Accept"),
+                        .child(tr!("agents.plans.accept")),
                 )
                 .child(
                     div()
@@ -190,7 +193,7 @@ impl AgentPanelView {
                         .on_click(self.workspace_listener(move |this, _, _, cx| {
                             this.respond_agent_plan(local_id, false, cx);
                         }))
-                        .child("Reject"),
+                        .child(tr!("agents.shared.reject")),
                 );
         }
 

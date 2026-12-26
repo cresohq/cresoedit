@@ -259,6 +259,7 @@ impl CresoWorkspace {
                 !settings.show_modified && (searching || *category == settings.category)
             })
             .filter_map(|&(category, label, id)| {
+                let label = label.text();
                 let query = if settings_query_matches(&query, &[label]) {
                     ""
                 } else {
@@ -352,7 +353,7 @@ impl CresoWorkspace {
                     .flex_shrink_0()
                     .text_sm()
                     .text_color(body_text)
-                    .child("Settings"),
+                    .child(tr!("settings.settings_modal.settings")),
             )
             .when(!settings.shortcut_lookup.active(), |header| {
                 header.child(
@@ -447,7 +448,7 @@ impl CresoWorkspace {
                     .py_4()
                     .text_xs()
                     .text_color(muted)
-                    .child("No settings match your search."),
+                    .child(tr!("settings.settings_modal.no_settings_match_your_search")),
             );
         }
 
@@ -490,7 +491,7 @@ impl CresoWorkspace {
             .on_click(cx.listener(|this, _, window, cx| {
                 this.open_settings_file_from_modal(window, cx);
             }))
-            .child("Open config.toml in editor");
+            .child(tr!("settings.settings_modal.open_config_toml_in_editor"));
         let done = div()
             .id("settings-done-btn")
             .px_3()
@@ -503,7 +504,7 @@ impl CresoWorkspace {
             .on_click(cx.listener(|this, _, window, cx| {
                 this.dismiss_modal(window, cx);
             }))
-            .child("Done (Esc)");
+            .child(tr!("settings.settings_modal.done_esc"));
         controls::settings_footer_layout(open, done)
             .flex_shrink_0()
             .pt_2()

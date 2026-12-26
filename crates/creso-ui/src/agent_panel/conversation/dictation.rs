@@ -21,9 +21,11 @@ impl AgentPanelView {
             .global::<SpeechModels>()
             .dictation_model(&self.state.config.speech_model);
         let label = match model {
-            DictationModel::Missing => "Download a Whisper model in Settings",
-            DictationModel::Downloading => "Downloading the Whisper model…",
-            DictationModel::Ready(_) | DictationModel::Checking => "Start dictation",
+            DictationModel::Missing => tr!("agents.dictation.download_a_whisper_model_in_settings"),
+            DictationModel::Downloading => tr!("agents.dictation.downloading_the_whisper_model"),
+            DictationModel::Ready(_) | DictationModel::Checking => {
+                tr!("agents.dictation.start_dictation")
+            }
         };
         self.render_dictation_toggle(Icon::new(LucideIcon::Mic), label)
     }
@@ -51,16 +53,19 @@ impl AgentPanelView {
                             .h(px(BAR_HEIGHT)),
                     ),
                 ),
-                "Stop and transcribe",
+                tr!("agents.dictation.stop_and_transcribe"),
             ),
             // Whisper reports `Recording` once the microphone delivers audio.
             SpeechStatus::Connecting | SpeechStatus::Idle => (
-                bar.child(recording_status("Starting microphone…", cx)),
-                "Stop and transcribe",
+                bar.child(recording_status(
+                    tr!("agents.dictation.starting_microphone"),
+                    cx,
+                )),
+                tr!("agents.dictation.stop_and_transcribe"),
             ),
             SpeechStatus::Stopping => (
-                bar.child(recording_status("Transcribing…", cx)),
-                "Transcribing…",
+                bar.child(recording_status(tr!("agents.dictation.transcribing"), cx)),
+                tr!("agents.dictation.transcribing"),
             ),
         };
         bar.child(
@@ -68,8 +73,8 @@ impl AgentPanelView {
                 .xsmall()
                 .ghost()
                 .icon(Icon::new(LucideIcon::X).xsmall())
-                .tooltip("Discard dictation")
-                .accessibility_label("Discard dictation")
+                .tooltip(tr!("agents.dictation.discard_dictation"))
+                .accessibility_label(tr!("agents.dictation.discard_dictation"))
                 .on_click(move |_, _, cx| speech.update(cx, SpeechState::cancel)),
         )
         .child(

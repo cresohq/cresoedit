@@ -300,8 +300,7 @@ pub(crate) fn install_and_relaunch(cx: &mut App) {
                 // Sparkle should have terminated us; if we are still running, surface a hint.
                 set_phase(
                     UpdatePhase::Failed(
-                        "Update installer started. Quit CresoEdit if it does not relaunch."
-                            .to_owned(),
+                        tr!("updater.updater.update_installer_started_quit").to_owned(),
                     ),
                     cx,
                 );
@@ -489,10 +488,7 @@ fn report_setup_outcome(cx: &App) {
         cx.update(|cx| {
             cx.update_global::<UpdateState, _>(|state, _| {
                 state.dismissed = false;
-                state.phase = UpdatePhase::Failed(format!(
-                    "CresoEdit {} was not installed. {}",
-                    outcome.version, outcome.message
-                ));
+                state.phase = UpdatePhase::Failed(tr!("updater.updater.cresoedit_was_not_installed", version = outcome.version, message = outcome.message));
             });
         });
     })

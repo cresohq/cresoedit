@@ -12,11 +12,11 @@ impl CresoWorkspace {
         cx: &Context<'_, Self>,
     ) {
         section.row(
-            "Editor font",
+            tr!("settings.shared.editor_font"),
             &["monospace", "typeface", "font family"],
             |label| self.render_font_family_row(label, cx),
         );
-        section.row("Editor font size", &[], |label| {
+        section.row(tr!("settings.shared.editor_font_size"), &[], |label| {
             self.render_font_setting_row(label, cx)
         });
     }
@@ -43,14 +43,19 @@ impl CresoWorkspace {
             },
         );
 
-        self.render_setting_row(label, "Installed monospace fonts", dropdown, cx)
+        self.render_setting_row(
+            label,
+            tr!("settings.font.installed_monospace_fonts"),
+            dropdown,
+            cx,
+        )
     }
 
     fn render_font_setting_row(&self, label: &'static str, cx: &Context<'_, Self>) -> Div {
         let font_px = self.config.font_size;
         self.render_setting_row(
             label,
-            "Size of the monospace font in the editor",
+            tr!("settings.font.size_of_the_monospace_font_in"),
             div()
                 .flex()
                 .flex_row()
@@ -68,7 +73,10 @@ impl CresoWorkspace {
                         .flex()
                         .justify_center()
                         .text_xs()
-                        .child(format!("{font_px:.0} px")),
+                        .child(tr!(
+                            "settings.font.px",
+                            font_px = format_args!("{font_px:.0}")
+                        )),
                 )
                 .child(Self::render_step_button(
                     "settings-font-inc",

@@ -36,9 +36,9 @@ impl Render for FfmpegInstall {
                     .text_sm()
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(theme.foreground)
-                    .child("FFmpeg is not installed"),
+                    .child(tr!("workspace.ffmpeg_install.ffmpeg_is_not_installed")),
             )
-            .child("CresoEdit plays videos and sound with ffmpeg and ffprobe, which were not found on this computer.")
+            .child(tr!("workspace.ffmpeg_install.cresoedit_plays_videos_and_sound_with"))
             .child(self.status());
         if let InstallPhase::Failed(output) = self.state.phase() {
             card = card.child(output_box("ffmpeg-install-output", output.clone(), cx));
@@ -65,23 +65,34 @@ impl Render for FfmpegInstall {
 impl FfmpegInstall {
     /// What happens now, or what the command below is for.
     fn status(&self) -> String {
-        let installer = self.state.installer_name().unwrap_or("a package manager");
+        let installer = self
+            .state
+            .installer_name()
+            .unwrap_or_else(|| tr!("workspace.ffmpeg_install.a_package_manager"));
         match self.state.phase() {
-            InstallPhase::Checking => String::from("Looking for a way to install it…"),
-            InstallPhase::Ready => format!("Install it with {installer}:"),
-            InstallPhase::Manual if self.state.command_line().is_some() => {
-                String::from("Install it with this command in a terminal, then choose Retry:")
+            InstallPhase::Checking => {
+                String::from(tr!("workspace.ffmpeg_install.looking_for_a_way_to_install"))
             }
-            InstallPhase::Manual => String::from(
-                "Install it with your system's package manager or from the download page, then \
-                 choose Retry.",
-            ),
+            InstallPhase::Ready => tr!("workspace.ffmpeg_install.install_it_with", installer),
+            InstallPhase::Manual if self.state.command_line().is_some() => String::from(tr!(
+                "workspace.ffmpeg_install.install_it_with_this_command_in"
+            )),
+            InstallPhase::Manual => String::from(tr!(
+                "workspace.ffmpeg_install.install_it_with_your_systems_package"
+            )),
             InstallPhase::Installing => {
-                format!("Installing FFmpeg with {installer}. This can take a few minutes…")
+                tr!(
+                    "workspace.ffmpeg_install.installing_ffmpeg_with_this_can_take",
+                    installer
+                )
             }
-            InstallPhase::Cancelling => format!("Stopping {installer}…"),
-            InstallPhase::Failed(_) => String::from("The install failed:"),
-            InstallPhase::Installed => String::from("FFmpeg is installed."),
+            InstallPhase::Cancelling => tr!("workspace.ffmpeg_install.stopping", installer),
+            InstallPhase::Failed(_) => {
+                String::from(tr!("workspace.ffmpeg_install.the_install_failed"))
+            }
+            InstallPhase::Installed => {
+                String::from(tr!("workspace.ffmpeg_install.ffmpeg_is_installed"))
+            }
         }
     }
 
@@ -99,9 +110,9 @@ impl FfmpegInstall {
             InstallPhase::Checking | InstallPhase::Installed => buttons,
             InstallPhase::Ready | InstallPhase::Failed(_) => {
                 let label = if *phase == InstallPhase::Ready {
-                    "Install FFmpeg"
+                    tr!("workspace.ffmpeg_install.install_ffmpeg")
                 } else {
-                    "Try Again"
+                    tr!("common.try_again")
                 };
                 buttons
                     .child(install(label).on_click(cx.listener(|this, _, _, cx| this.install(cx))))
@@ -111,22 +122,26 @@ impl FfmpegInstall {
                     .debug_selector(|| String::from("ffmpeg-install-retry"))
                     .small()
                     .primary()
-                    .label("Retry")
+                    .label(tr!("common.retry"))
                     .on_click(cx.listener(|this, _, _, cx| this.retry(cx))),
             ),
             InstallPhase::Installing | InstallPhase::Cancelling => {
                 let cancelling = *phase == InstallPhase::Cancelling;
                 buttons
-                    .child(install("Installing…").loading(true).disabled(true))
+                    .child(
+                        install(tr!("workspace.ffmpeg_install.installing"))
+                            .loading(true)
+                            .disabled(true),
+                    )
                     .child(
                         Button::new("ffmpeg-install-cancel")
                             .debug_selector(|| String::from("ffmpeg-install-cancel"))
                             .small()
                             .ghost()
                             .label(if cancelling {
-                                "Cancelling…"
+                                tr!("workspace.ffmpeg_install.cancelling")
                             } else {
-                                "Cancel"
+                                tr!("common.cancel")
                             })
                             .disabled(cancelling)
                             .on_click(cx.listener(|this, _, _, cx| this.cancel(cx))),
@@ -139,7 +154,7 @@ impl FfmpegInstall {
                 Button::new("ffmpeg-install-docs")
                     .small()
                     .link()
-                    .label("Download FFmpeg")
+                    .label(tr!("workspace.ffmpeg_install.download_ffmpeg"))
                     .on_click(|_, _, cx| cx.open_url(DOWNLOAD_PAGE)),
             );
         }

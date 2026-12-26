@@ -20,15 +20,36 @@ use crate::workspace::CresoWorkspace;
 
 /// Shortcut rows shown in the compact "Useful shortcuts" block (`keys`, `description`).
 /// The keys are [`shortcut_text`] templates, so they reflect the chosen style and overrides.
-pub(crate) const ONBOARDING_SHORTCUTS: &[(&str, &str)] = &[
-    ("{open_folder}", "Open project folder"),
-    ("{quick_open}", "Find file / Quick Open"),
-    ("{toggle_terminal}", "Toggle terminal"),
-    ("{toggle_sidebar}", "Toggle sidebar"),
-    ("{toggle_agent_dock}", "Agent dock beside code"),
-    ("{toggle_agent_fullscreen}", "Fullscreen AI workspace"),
-    ("{open_theme_picker}", "Color theme picker"),
-    ("{open_settings}", "Settings"),
+pub(crate) const ONBOARDING_SHORTCUTS: &[(&str, creso_i18n::Key)] = &[
+    (
+        "{open_folder}",
+        tr_key!("onboarding.agents.open_project_folder"),
+    ),
+    (
+        "{quick_open}",
+        tr_key!("onboarding.agents.find_file_quick_open"),
+    ),
+    (
+        "{toggle_terminal}",
+        tr_key!("onboarding.agents.toggle_terminal"),
+    ),
+    (
+        "{toggle_sidebar}",
+        tr_key!("onboarding.agents.toggle_sidebar"),
+    ),
+    (
+        "{toggle_agent_dock}",
+        tr_key!("onboarding.agents.agent_dock_beside_code"),
+    ),
+    (
+        "{toggle_agent_fullscreen}",
+        tr_key!("onboarding.agents.fullscreen_ai_workspace"),
+    ),
+    (
+        "{open_theme_picker}",
+        tr_key!("onboarding.agents.color_theme_picker"),
+    ),
+    ("{open_settings}", tr_key!("onboarding.shared.settings")),
 ];
 
 /// Display state of one provider row in the onboarding Agents step.
@@ -72,12 +93,12 @@ pub(crate) fn agent_row_status(
 #[must_use]
 pub(crate) fn agent_status_label(status: &AgentRowStatus) -> String {
     match status {
-        AgentRowStatus::Checking => String::from("Checking…"),
+        AgentRowStatus::Checking => String::from(tr!("onboarding.agents.checking")),
         AgentRowStatus::Installing(label) => label.clone(),
-        AgentRowStatus::Installed(Some(version)) => format!("Installed · {version}"),
-        AgentRowStatus::Installed(None) => String::from("Installed"),
+        AgentRowStatus::Installed(Some(version)) => tr!("onboarding.agents.installed_2", version),
+        AgentRowStatus::Installed(None) => String::from(tr!("onboarding.shared.installed")),
         AgentRowStatus::NotInstalled(Some(detail)) => detail.clone(),
-        AgentRowStatus::NotInstalled(None) => String::from("Not installed"),
+        AgentRowStatus::NotInstalled(None) => String::from(tr!("onboarding.agents.not_installed")),
     }
 }
 
@@ -151,19 +172,23 @@ pub(super) fn render_step(
                         .text_lg()
                         .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                         .text_color(theme.foreground)
-                        .child("Choose your coding agents"),
+                        .child(tr!("onboarding.agents.choose_your_coding_agents")),
                 )
                 .child(
                     div()
                         .text_sm()
                         .text_color(theme.muted_foreground)
-                        .child(shortcut_text(
-                            "Select the agents you want to use; only these are enabled. You can change this anytime in Settings → Providers, where you also log in. Chat beside code ({toggle_agent_dock}) or fullscreen ({toggle_agent_fullscreen}).",
-                        )),
+                        .child(shortcut_text(tr_template!(
+                            "onboarding.agents.select_the_agents_you_want_to"
+                        ))),
                 ),
         )
         .child(list)
-        .child(render_cresoedit_mcp_opt_in(enable_cresoedit_mcp, enable_agent_setup, cx))
+        .child(render_cresoedit_mcp_opt_in(
+            enable_cresoedit_mcp,
+            enable_agent_setup,
+            cx,
+        ))
         .child(render_compact_shortcuts(cx))
 }
 
@@ -187,7 +212,7 @@ fn render_cresoedit_mcp_opt_in(
         .border_color(cx.theme().border)
         .child(
             Checkbox::new("onboarding-cresoedit-mcp-server")
-                .label("Let agents see the editor and other agents (CresoEdit MCP server)")
+                .label(tr!("onboarding.agents.let_agents_see_the_editor_and"))
                 .checked(enabled)
                 .on_click(cx.listener(|workspace, checked: &bool, _, cx| {
                     if let Some(ActiveModal::Onboarding(state)) = &mut workspace.modal.active {
@@ -196,14 +221,12 @@ fn render_cresoedit_mcp_opt_in(
                     cx.notify();
                 })),
         )
-        .child(hint(
-            "Read-only context so parallel agents see your open file, diagnostics, and which \
-             files other agents are editing — keeping them from getting in each other's way. \
-             Agents can also answer questions about how CresoEdit works.",
-        ))
+        .child(hint(tr!(
+            "onboarding.agents.read_only_context_so_parallel_agents"
+        )))
         .child(
             Checkbox::new("onboarding-agent-setup-changes")
-                .label("Let agents propose changes to CresoEdit (you confirm each one)")
+                .label(tr!("onboarding.agents.let_agents_propose_changes_to"))
                 .checked(enabled && agent_setup)
                 .disabled(!enabled)
                 .on_click(cx.listener(|workspace, checked: &bool, _, cx| {
@@ -213,10 +236,7 @@ fn render_cresoedit_mcp_opt_in(
                     cx.notify();
                 })),
         )
-        .child(hint(
-            "Ask a chat to set up settings, shortcuts, extensions, or routines; nothing changes \
-             until you apply it.",
-        ))
+        .child(hint(tr!("onboarding.agents.ask_a_chat_to_set_up")))
 }
 
 fn render_provider_row(
@@ -275,9 +295,9 @@ fn render_provider_row(
                                 Button::new(("onboarding-agent-install", index))
                                     .xsmall()
                                     .label(if installing {
-                                        "Installing…"
+                                        tr!("onboarding.agents.installing")
                                     } else {
-                                        "Install"
+                                        tr!("common.install")
                                     })
                                     .disabled(installing)
                                     .on_click(cx.listener(move |this, _, window, cx| {
@@ -362,7 +382,7 @@ fn render_provider_identity(
                                     .rounded_sm()
                                     .bg(theme.secondary)
                                     .text_color(theme.secondary_foreground)
-                                    .child("Log in via Settings"),
+                                    .child(tr!("onboarding.agents.log_in_via_settings")),
                             )
                         }),
                 )
@@ -402,7 +422,7 @@ fn render_compact_shortcuts(cx: &Context<'_, CresoWorkspace>) -> Div {
     let left = ONBOARDING_SHORTCUTS.get(..mid).unwrap_or_default();
     let right = ONBOARDING_SHORTCUTS.get(mid..).unwrap_or_default();
 
-    let column = |items: &[(&'static str, &'static str)]| {
+    let column = |items: &[(&'static str, creso_i18n::Key)]| {
         let mut col = div().flex_1().min_w(px(0.)).flex().flex_col().gap_1();
         for (keys, label) in items {
             col = col.child(
@@ -424,7 +444,7 @@ fn render_compact_shortcuts(cx: &Context<'_, CresoWorkspace>) -> Div {
                             .text_xs()
                             .text_color(theme.muted_foreground)
                             .truncate()
-                            .child(*label),
+                            .child(label.text()),
                     ),
             );
         }
@@ -443,7 +463,7 @@ fn render_compact_shortcuts(cx: &Context<'_, CresoWorkspace>) -> Div {
                 .text_xs()
                 .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                 .text_color(theme.foreground)
-                .child("Useful shortcuts"),
+                .child(tr!("onboarding.agents.useful_shortcuts")),
         )
         .child(
             div()

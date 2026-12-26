@@ -24,13 +24,13 @@ pub(crate) enum TargetError {
 
 impl TargetError {
     /// The message shown under the fields.
-    pub(crate) const fn message(self) -> &'static str {
+    pub(crate) fn message(self) -> &'static str {
         match self {
-            Self::MissingHost => "Enter a host from your SSH config or user@host.",
+            Self::MissingHost => tr!("remote.target.enter_a_host_from_your_ssh"),
             Self::InvalidHost => {
-                "That host name is not valid: it may not start with “-” or contain spaces or slashes."
+                tr!("remote.target.that_host_name_is_not_valid")
             }
-            Self::InvalidFolder => "The folder may not contain line breaks.",
+            Self::InvalidFolder => tr!("remote.target.the_folder_may_not_contain_line"),
         }
     }
 }

@@ -11,7 +11,7 @@ use gpui_kit::component::native_menu::NativeMenu;
 use gpui_kit::{App, AppContext, ClickEvent, Context, Focusable as _, Pixels, Point, Window};
 
 use crate::actions::{ArchiveAgentChat, RenameAgentChat, ToggleAgentChatMark};
-use crate::agent_registry::archive_restore::RESTORE_CANCELLED;
+use crate::agent_registry::archive_restore::{RESTORE_CANCELLED, is_cli_missing};
 use crate::agent_registry::{AgentRegistry, ChatStart, EphemeralRequest, normalize_workspace_path};
 use crate::git_panel::AiCommitGenState;
 use crate::modals::ActiveModal;
@@ -171,9 +171,9 @@ impl CresoWorkspace {
             return;
         }
         if self.resolve_provider_binary(provider, cx).is_none() {
-            self.set_error(format!(
-                "{} CLI is not installed yet — install it in Settings → Providers.",
-                provider.display_name()
+            self.set_error(tr!(
+                "agents.shared.cli_is_not_installed_yet_install",
+                provider = provider.display_name()
             ));
             self.open_provider_settings(window, cx);
             self.expand_provider(provider, window, cx);
@@ -248,15 +248,25 @@ impl CresoWorkspace {
         else {
             return;
         };
-        let mark_label = if marked { "Remove Mark" } else { "Mark Chat" };
+        let mark_label = if marked {
+            tr!("agents.sessions.remove_mark")
+        } else {
+            tr!("agents.sessions.mark_chat")
+        };
         self.update_agent_state(cx, |agents| agents.context_menu_session = Some(local_id));
         self.select_agent_session(local_id, window, cx);
         self.focus_handle(cx).focus(window, cx);
         NativeMenu::new()
-            .menu("Rename Chat", Box::new(RenameAgentChat))
+            .menu(
+                tr!("agents.sessions.rename_chat"),
+                Box::new(RenameAgentChat),
+            )
             .menu(mark_label, Box::new(ToggleAgentChatMark))
             .separator()
-            .menu("Archive Chat", Box::new(ArchiveAgentChat))
+            .menu(
+                tr!("agents.sessions.archive_chat"),
+                Box::new(ArchiveAgentChat),
+            )
             .show(position, window, cx);
     }
 
@@ -279,7 +289,8 @@ impl CresoWorkspace {
             return;
         };
 
-        let input = cx.new(|cx| InputState::new(window, cx).placeholder("Chat name"));
+        let input =
+            cx.new(|cx| InputState::new(window, cx).placeholder(tr!("agents.sessions.chat_name")));
         input.update(cx, |state, cx| {
             state.set_value(title.as_str(), window, cx);
             let len = state.value().len();
@@ -326,7 +337,7 @@ impl CresoWorkspace {
 
         let cwd = self.bound_agent_cwd(cx);
         if AgentRegistry::rename_chat(&cwd, local_id, &title, cx) {
-            self.set_info("Chat renamed.");
+            self.set_info(tr!("agents.sessions.chat_renamed"));
         }
         self.dismiss_modal(window, cx);
         self.focus_agent_prompt_if_visible(window, cx);
@@ -385,8 +396,8 @@ impl CresoWorkspace {
         let cwd = self.bound_agent_cwd(cx);
         match AgentRegistry::archive_sessions(&cwd, local_ids, cx).as_slice() {
             [] => {}
-            [title] => self.set_info(format!("Archived chat “{title}”.")),
-            titles => self.set_info(format!("Archived {} chats.", titles.len())),
+            [title] => self.set_info(tr!("agents.sessions.archived_chat", title)),
+            titles => self.set_info(tr!("agents.sessions.archived_chats", count = titles.len())),
         }
         let removed: Vec<String> = chats
             .into_iter()
@@ -551,10 +562,10 @@ impl CresoWorkspace {
                 }
                 self.focus_agent_prompt_input(window, cx);
             }
-            Err(err) if err == RESTORE_CANCELLED => {}
+            Err(err) if RESTORE_CANCELLED.matches(&err) => {}
             Err(err) => {
                 self.set_error(err.clone());
-                if err.contains("CLI is not installed") {
+                if is_cli_missing(&err) {
                     self.open_provider_settings(window, cx);
                 }
             }
@@ -566,7 +577,7 @@ impl CresoWorkspace {
     pub(crate) fn delete_archived_chat(&mut self, chat_id: &str, cx: &mut Context<'_, Self>) {
         let cwd = self.bound_agent_cwd(cx);
         if AgentRegistry::delete_archived_chat(&cwd, chat_id, cx) {
-            self.set_info("Deleted archived chat.");
+            self.set_info(tr!("agents.sessions.deleted_archived_chat"));
         }
         cx.notify();
     }
@@ -579,8 +590,8 @@ impl CresoWorkspace {
         let cwd = self.bound_agent_cwd(cx);
         match AgentRegistry::delete_archived_chats(&cwd, chat_ids, cx) {
             0 => {}
-            1 => self.set_info("Deleted 1 archived chat."),
-            n => self.set_info(format!("Deleted {n} archived chats.")),
+            1 => self.set_info(tr!("agents.sessions.deleted_1_archived_chat")),
+            n => self.set_info(tr!("agents.sessions.deleted_archived_chats", n)),
         }
         cx.notify();
     }

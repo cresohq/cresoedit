@@ -53,7 +53,7 @@ fn a_pressed_key_finds_the_action_by_any_of_its_keys() {
             .iter()
             .filter(|spec| {
                 let keys = effective_keys_in(spec, &overrides, style);
-                shortcut_matches(spec, spec.category, &keys, style, &query)
+                shortcut_matches(spec, spec.category.text(), &keys, style, &query)
             })
             .map(|spec| spec.id)
             .collect();

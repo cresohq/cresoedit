@@ -55,7 +55,7 @@ enum PromptAction {
 struct PromptModel {
     title: String,
     detail: String,
-    actions: &'static [(&'static str, PromptAction)],
+    actions: Vec<(&'static str, PromptAction)>,
 }
 
 /// The toast for the pack `name` in `state` while `file` is open. `None` when there is nothing to
@@ -63,24 +63,42 @@ struct PromptModel {
 fn prompt_model(name: &str, file: &str, state: &AddonState) -> Option<PromptModel> {
     match state {
         AddonState::Available => Some(PromptModel {
-            title: format!("Install the {name} language pack?"),
-            detail: format!("“{file}” has no syntax highlighting without it."),
-            actions: &[
-                ("Don't ask again", PromptAction::DontAskAgain),
-                ("Install", PromptAction::Install),
+            title: tr!("workspace.language_prompt.install_the_language_pack", name),
+            detail: tr!(
+                "workspace.language_prompt.has_no_syntax_highlighting_without_it",
+                file
+            ),
+            actions: vec![
+                (
+                    tr!("workspace.language_prompt.dont_ask_again"),
+                    PromptAction::DontAskAgain,
+                ),
+                (tr!("common.install"), PromptAction::Install),
             ],
         }),
         AddonState::Installing => Some(PromptModel {
-            title: format!("Installing the {name} language pack…"),
-            detail: format!("“{file}” gets its colors as soon as it is ready."),
-            actions: &[],
+            title: tr!(
+                "workspace.language_prompt.installing_the_language_pack",
+                name
+            ),
+            detail: tr!("workspace.language_prompt.gets_its_colors_as_soon_as", file),
+            actions: Vec::new(),
         }),
         AddonState::Failed(error) => Some(PromptModel {
-            title: format!("The {name} language pack is not working"),
+            title: tr!(
+                "workspace.language_prompt.the_language_pack_is_not_working",
+                name
+            ),
             detail: error.clone(),
-            actions: &[
-                ("Don't ask again", PromptAction::DontAskAgain),
-                ("Try again", PromptAction::Install),
+            actions: vec![
+                (
+                    tr!("workspace.language_prompt.dont_ask_again"),
+                    PromptAction::DontAskAgain,
+                ),
+                (
+                    tr!("workspace.language_prompt.try_again"),
+                    PromptAction::Install,
+                ),
             ],
         }),
         AddonState::Loading
@@ -192,7 +210,7 @@ mod tests {
             Some(PromptModel {
                 title: "Install the Fish language pack?".into(),
                 detail: "“config.fish” has no syntax highlighting without it.".into(),
-                actions: &[
+                actions: vec![
                     ("Don't ask again", PromptAction::DontAskAgain),
                     ("Install", PromptAction::Install),
                 ],

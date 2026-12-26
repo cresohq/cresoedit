@@ -1,0 +1,40 @@
+[background_follow]
+background_command = "Background command"
+background_task = "Background task {verb}"
+completed = "completed"
+ended = "ended"
+failed = "failed"
+no_output_yet_the_command_is = "No output yet. The command is still running."
+stopped = "stopped"
+
+[context_menu]
+clear = "Clear"
+
+[find]
+find = "Find"
+
+[follow_tabs]
+background_command = "Background command {verb}"
+following_background_command_read_only = "Following background command (read-only)"
+
+[matches]
+no_results = "No results"
+of = "{index} of {count}"
+
+[project_tabs]
+terminal = "Terminal"
+
+[run_state]
+ended_press_enter_to_run_again = "Ended (press Enter to run again)"
+failed_press_enter_to_run_again = "Failed, {describe} (press Enter to run again)"
+finished_press_enter_to_run_again = "Finished (press Enter to run again)"
+running = "Running"
+
+[terminal_panel]
+error = "Error"
+exited_press_enter_to_restart = "Exited (press Enter to restart)"
+run_task = "▶ Run Task"
+stop = "■ Stop"
+
+[workspace_bridge]
+could_not_start = "could not start ({error})"

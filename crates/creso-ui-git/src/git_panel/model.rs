@@ -179,7 +179,7 @@ pub fn root_repo_title(root: &Path) -> String {
     root.file_name()
         .and_then(|name| name.to_str())
         .filter(|name| !name.is_empty())
-        .unwrap_or("Repository")
+        .unwrap_or_else(|| tr!("git.git_panel.repository"))
         .to_owned()
 }
 

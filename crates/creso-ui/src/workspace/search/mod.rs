@@ -77,12 +77,15 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> ProjectSearchInputs {
-        let [query, include, exclude] =
-            ["Find in Project…", "e.g. ./src, .rs", "e.g. tests, .snap"].map(|placeholder| {
-                cx.new(|cx| InputState::new(window, cx).placeholder(placeholder))
-            });
-        let replacement =
-            cx.new(|cx| InputState::new(window, cx).placeholder("Replace in Project…"));
+        let [query, include, exclude] = [
+            tr!("workspace.search.find_in_project"),
+            tr!("workspace.search.include_example"),
+            tr!("workspace.search.exclude_example"),
+        ]
+        .map(|placeholder| cx.new(|cx| InputState::new(window, cx).placeholder(placeholder)));
+        let replacement = cx.new(|cx| {
+            InputState::new(window, cx).placeholder(tr!("workspace.search.replace_in_project"))
+        });
         let subscriptions = [
             (&query, SearchHistoryField::Query),
             (&include, SearchHistoryField::Include),

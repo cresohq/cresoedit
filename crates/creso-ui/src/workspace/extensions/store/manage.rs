@@ -43,7 +43,7 @@ pub(super) fn render_addon_manage_menu(
         .xsmall()
         .ghost()
         .label("···")
-        .tooltip("Manage extension")
+        .tooltip(tr!("extensions.manage.manage_extension"))
         .disabled(busy)
         .dropdown_menu(move |mut menu, _, _| {
             let item = |label: &'static str,
@@ -60,7 +60,11 @@ pub(super) fn render_addon_manage_menu(
                 })
             };
             menu = menu.item(item(
-                if model.enable { "Enable" } else { "Disable" },
+                if model.enable {
+                    tr!("extensions.manage.enable")
+                } else {
+                    tr!("extensions.manage.disable")
+                },
                 |ws, model, window, cx| {
                     let id = model.id.clone();
                     let enable = model.enable;
@@ -68,20 +72,27 @@ pub(super) fn render_addon_manage_menu(
                 },
             ));
             if model.native {
-                menu = menu.item(item("Show Log", |ws, model, window, cx| {
-                    super::developer::show_log(ws, &model.id, &model.name, window, cx);
-                }));
+                menu = menu.item(item(
+                    tr!("extensions.manage.show_log"),
+                    |ws, model, window, cx| {
+                        super::developer::show_log(ws, &model.id, &model.name, window, cx);
+                    },
+                ));
             }
             if model.from_release {
-                menu = menu.item(item("Check for Updates", |ws, model, window, cx| {
-                    super::trust::check_release_update(ws, model.id.clone(), window, cx);
-                }));
+                menu = menu.item(item(
+                    tr!("extensions.manage.check_for_updates"),
+                    |ws, model, window, cx| {
+                        super::trust::check_release_update(ws, model.id.clone(), window, cx);
+                    },
+                ));
             }
-            menu.item(item("Remove", |ws, model, window, cx| {
-                match &model.development {
+            menu.item(item(
+                tr!("common.remove"),
+                |ws, model, window, cx| match &model.development {
                     Some(folder) => super::developer::remove_folder(ws, folder.clone(), window, cx),
                     None => remove::remove(ws, model.id.clone(), window, cx),
-                }
-            }))
+                },
+            ))
         })
 }

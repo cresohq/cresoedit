@@ -16,23 +16,35 @@ impl CresoWorkspace {
         query: &str,
         cx: &Context<'_, Self>,
     ) -> Option<Div> {
-        let mut theme = SettingsSection::new("Theme & zoom", query, &[]);
-        theme.row("Color scheme", &["theme", "color theme"], |label| {
-            self.render_color_scheme_row(label, cx)
-        });
-        theme.row("App icon", &["logo", "dock icon"], |label| {
-            self.render_app_icon_row(label, settings.show_icon_choices, cx)
-        });
-        theme.row("Open themes folder", &["theme directory"], |label| {
-            Self::directory_button("themes", label, cx)
-        });
-        theme.row("Interface zoom", &["scale", "ui zoom"], |label| {
-            self.render_scale_setting_row(label, cx)
-        });
+        let mut theme = SettingsSection::new(tr!("settings.appearance.theme_zoom"), query, &[]);
+        theme.row(
+            tr!("settings.shared.color_scheme"),
+            &["theme", "color theme"],
+            |label| self.render_color_scheme_row(label, cx),
+        );
+        theme.row(
+            tr!("settings.shared.app_icon"),
+            &["logo", "dock icon"],
+            |label| self.render_app_icon_row(label, settings.show_icon_choices, cx),
+        );
+        theme.row(
+            tr!("settings.appearance.open_themes_folder"),
+            &["theme directory"],
+            |label| Self::directory_button("themes", label, cx),
+        );
+        theme.row(
+            tr!("settings.shared.interface_zoom"),
+            &["scale", "ui zoom"],
+            |label| self.render_scale_setting_row(label, cx),
+        );
 
-        let mut status = SettingsSection::new("Status bar", query, &["status_bar"]);
+        let mut status = SettingsSection::new(
+            tr!("settings.appearance.status_bar"),
+            query,
+            &["status_bar"],
+        );
         status.row(
-            "Visible items",
+            tr!("settings.appearance.visible_items"),
             &[
                 "git branch",
                 "git profile",
@@ -44,10 +56,10 @@ impl CresoWorkspace {
             |label| {
                 self.render_setting_row(
                     label,
-                    "Choose what appears in the status bar at the bottom of the window",
+                    tr!("settings.appearance.choose_what_appears_in_the_status"),
                     Button::new("settings-status-items")
                         .small()
-                        .label("Customize…")
+                        .label(tr!("settings.appearance.customize"))
                         .on_click(cx.listener(|ws, event: &gpui_kit::ClickEvent, window, cx| {
                             ws.open_status_bar_context_menu(event.position(), window, cx);
                         })),
@@ -73,7 +85,7 @@ impl CresoWorkspace {
 
         self.render_setting_row(
             label,
-            crate::actions::shortcut_text("Preview and select ({open_theme_picker})"),
+            crate::actions::shortcut_text(tr_template!("settings.appearance.preview_and_select")),
             Button::new("settings-theme-picker")
                 .small()
                 .label(name)
@@ -88,9 +100,9 @@ impl CresoWorkspace {
         let scale_pct = (self.config.ui_scale * 100.0).round();
         self.render_setting_row(
             label,
-            crate::actions::shortcut_text(
-                "Zoom this window only, including the sidebar ({zoom_in} / {zoom_out} / {zoom_reset})",
-            ),
+            crate::actions::shortcut_text(tr_template!(
+                "settings.appearance.zoom_this_window_only_including_the"
+            )),
             div()
                 .flex()
                 .flex_row()
@@ -118,7 +130,7 @@ impl CresoWorkspace {
                 ))
                 .child(Self::render_step_button(
                     "settings-scale-reset",
-                    "Reset",
+                    tr!("common.reset"),
                     cx,
                     Self::reset_ui_scale,
                 )),
@@ -133,15 +145,17 @@ impl CresoWorkspace {
         cx: &Context<'_, Self>,
     ) -> Div {
         let name = match &self.config.app_icon {
-            AppIconChoice::FollowTheme => "Match theme".to_owned(),
-            AppIconChoice::Fixed(id) if id == LEGACY_ICON_ID => "Legacy".to_owned(),
+            AppIconChoice::FollowTheme => tr!("settings.appearance.match_theme").to_owned(),
+            AppIconChoice::Fixed(id) if id == LEGACY_ICON_ID => {
+                tr!("settings.appearance.legacy").to_owned()
+            }
             AppIconChoice::Fixed(id) => crate::app_state::themes(cx)
                 .get(id)
                 .map_or_else(|| id.clone(), |theme| theme.config.name.to_string()),
         };
         let row = self.render_setting_row(
             label,
-            "Use a fixed icon or match the current theme",
+            tr!("settings.appearance.use_a_fixed_icon_or_match"),
             div()
                 .flex()
                 .items_center()
@@ -151,7 +165,11 @@ impl CresoWorkspace {
                 .child(
                     Button::new("settings-change-app-icon")
                         .small()
-                        .label(if expanded { "Hide icons" } else { "Change…" })
+                        .label(if expanded {
+                            tr!("settings.appearance.hide_icons")
+                        } else {
+                            tr!("settings.appearance.change")
+                        })
                         .on_click(cx.listener(|ws, _, _, cx| {
                             if let Some(crate::modals::ActiveModal::Settings(state)) =
                                 &mut ws.modal.active
@@ -180,7 +198,7 @@ impl CresoWorkspace {
         let mut tiles = div().flex().flex_wrap().gap_2();
         tiles = tiles.child(Self::render_app_icon_tile(
             follow,
-            "Match theme".into(),
+            tr!("settings.appearance.match_theme").into(),
             AppIconChoice::FollowTheme,
             *choice == AppIconChoice::FollowTheme,
             cx,
@@ -188,7 +206,7 @@ impl CresoWorkspace {
         let themes = crate::app_state::themes(cx);
         for icon in crate::app_icons::all() {
             let name: SharedString = if icon.id == LEGACY_ICON_ID {
-                "Legacy".into()
+                tr!("settings.appearance.legacy").into()
             } else {
                 themes
                     .get(&icon.id)

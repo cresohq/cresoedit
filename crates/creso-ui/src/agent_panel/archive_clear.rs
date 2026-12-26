@@ -18,8 +18,10 @@ impl AgentPanelView {
             .xsmall()
             .ghost()
             .icon(Icon::new(LucideIcon::Delete).xsmall())
-            .label("Delete all")
-            .tooltip("Permanently delete the archived chats listed here")
+            .label(tr!("agents.archive_clear.delete_all"))
+            .tooltip(tr!(
+                "agents.archive_clear.permanently_delete_the_archived_chats"
+            ))
             .on_click(cx.listener(|this, _, window, cx| {
                 this.confirm_delete_all_archived(window, cx);
             }))
@@ -61,7 +63,7 @@ impl AgentPanelView {
             dialog
                 .centered()
                 .w((window.rem_size() * 26.0).min(window.viewport_size().width * 0.94))
-                .title("Delete archived chats?")
+                .title(tr!("agents.archive_clear.delete_archived_chats"))
                 .child(
                     div()
                         .text_sm()
@@ -73,13 +75,13 @@ impl AgentPanelView {
                         .child(
                             Button::new("archive-delete-all-cancel")
                                 .outline()
-                                .label("Cancel")
+                                .label(tr!("common.cancel"))
                                 .on_click(|_, window, cx| window.close_dialog(cx)),
                         )
                         .child(
                             Button::new("archive-delete-all-confirm")
                                 .danger()
-                                .label("Delete all")
+                                .label(tr!("agents.archive_clear.delete_all"))
                                 .on_click(move |_, window, cx| {
                                     let _ = workspace.update(cx, |workspace, cx| {
                                         workspace.delete_archived_chats(&ids, cx);
@@ -94,13 +96,13 @@ impl AgentPanelView {
 
 /// Dialog text naming how many chats go and, when filtered, which provider they belong to.
 fn delete_all_message(count: usize, provider: Option<&str>) -> String {
-    let chats = if count == 1 {
-        String::from("1 archived chat")
-    } else {
-        format!("{count} archived chats")
-    };
-    let scope = provider.map_or_else(String::new, |name| format!(" from {name}"));
-    format!("This permanently deletes {chats}{scope} in this workspace. This cannot be undone.")
+    let chats = tr_n!("agents.archive_clear.archived_chats", count);
+    let scope = provider.map_or_else(String::new, |name| tr!("agents.archive_clear.from", name));
+    tr!(
+        "agents.archive_clear.this_permanently_deletes_in_this",
+        chats,
+        scope
+    )
 }
 
 #[cfg(test)]

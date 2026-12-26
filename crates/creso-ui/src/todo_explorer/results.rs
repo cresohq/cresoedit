@@ -76,11 +76,11 @@ impl MarkerResults {
     pub(crate) fn empty_note(&self, markers: &MarkerSet) -> String {
         let names = marker_names(markers);
         if !self.finished {
-            format!("Searching the project for {names}…")
+            tr!("app.results.searching_the_project_for", names)
         } else if self.hits.is_empty() {
-            format!("No {names} markers in this project.")
+            tr!("app.results.no_markers_in_this_project", names)
         } else {
-            String::from("No markers match this filter.")
+            String::from(tr!("app.results.no_markers_match_this_filter"))
         }
     }
 
@@ -88,15 +88,18 @@ impl MarkerResults {
     pub(crate) fn footer_note(&self, shown: usize, total: usize) -> Option<String> {
         let mut parts = Vec::new();
         if total > shown {
-            parts.push(format!(
-                "Showing {shown} of {total} markers. Type to narrow the list."
+            parts.push(tr!(
+                "app.results.showing_of_markers_type_to_narrow",
+                shown,
+                total
             ));
         }
         if !self.finished {
-            parts.push(String::from("Still searching…"));
+            parts.push(String::from(tr!("app.results.still_searching")));
         } else if self.truncated {
-            parts.push(format!(
-                "Only the first {MAX_MARKERS} markers of the project are listed."
+            parts.push(tr!(
+                "app.results.only_the_first_markers_of_the",
+                max_markers = MAX_MARKERS
             ));
         }
         (!parts.is_empty()).then(|| parts.join(" "))
@@ -108,10 +111,10 @@ fn marker_names(markers: &MarkerSet) -> String {
     match markers.words() {
         [] => String::from("marker"),
         [one] => one.to_string(),
-        [first, second] => format!("{first} or {second}"),
+        [first, second] => tr!("app.results.or_2", first, second),
         [rest @ .., last] => {
             let head: Vec<&str> = rest.iter().map(AsRef::as_ref).collect();
-            format!("{}, or {last}", head.join(", "))
+            tr!("app.results.or", head = head.join(", "), last)
         }
     }
 }

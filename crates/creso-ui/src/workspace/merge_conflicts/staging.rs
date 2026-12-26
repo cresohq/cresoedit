@@ -61,7 +61,7 @@ pub(crate) fn saved(
             }
             ws.run_git_mutation(
                 file.root,
-                format!("Resolved conflict: {}", file.path),
+                tr!("git.staging.resolved_conflict", path = file.path),
                 GitMutationKind::Index,
                 None,
                 move |repo| repo.stage_resolved(&file.path, &content),

@@ -32,17 +32,13 @@ impl GitPanelCx<'_> {
                     div()
                         .text_xs()
                         .text_color(cx.theme().danger)
-                        .child(if count == 1 {
-                            "1 unresolved file".to_owned()
-                        } else {
-                            format!("{count} unresolved files")
-                        }),
+                        .child(tr_n!("git.prompts.unresolved_files", count)),
                 )
                 .child(
                     Button::new(("git-review-conflict", view.ui_slot))
                         .xsmall()
                         .primary()
-                        .label("Review next conflict")
+                        .label(tr!("git.prompts.review_next_conflict"))
                         .disabled(self.model.worktree_active)
                         .on_click(self.listener(move |this, _, window, cx| {
                             this.dispatch(
@@ -106,7 +102,7 @@ impl GitPanelCx<'_> {
                                         cx,
                                     );
                                 }))
-                                .child("Confirm"),
+                                .child(tr!("git.shared.confirm")),
                         )
                         .child(
                             div()
@@ -124,7 +120,7 @@ impl GitPanelCx<'_> {
                                         cx,
                                     );
                                 }))
-                                .child("Cancel"),
+                                .child(tr!("common.cancel")),
                         ),
                 ),
         )
@@ -134,12 +130,12 @@ impl GitPanelCx<'_> {
 /// Confirmation question for discarding `items` (`(path, is_untracked)` pairs).
 fn discard_prompt(items: &[(String, bool)]) -> String {
     match items {
-        [(path, true)] => format!("Delete untracked file “{path}”?"),
-        [(path, false)] => format!("Discard changes to “{path}”?"),
+        [(path, true)] => tr!("git.prompts.delete_untracked_file", path),
+        [(path, false)] => tr!("git.prompts.discard_changes_to", path),
         items if items.iter().all(|(_, untracked)| *untracked) => {
-            format!("Delete {} untracked files?", items.len())
+            tr!("git.prompts.delete_untracked_files", count = items.len())
         }
-        items => format!("Discard changes in {} files?", items.len()),
+        items => tr!("git.prompts.discard_changes_in_files", count = items.len()),
     }
 }
 

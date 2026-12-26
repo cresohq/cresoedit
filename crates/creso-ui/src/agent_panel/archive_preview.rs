@@ -82,16 +82,10 @@ impl AgentPanelView {
                             .truncate()
                             .child(entry.title.clone()),
                     )
-                    .child(
-                        div()
-                            .flex_shrink_0()
-                            .text_xs()
-                            .text_color(muted)
-                            .child(format!(
-                                "{} · Archived, read-only",
-                                entry.provider.display_name()
-                            )),
-                    ),
+                    .child(div().flex_shrink_0().text_xs().text_color(muted).child(tr!(
+                        "agents.archive_preview.archived_read_only",
+                        provider = entry.provider.display_name()
+                    ))),
             )
             .child(self.render_archive_preview_actions(entry, restoring, cx));
         div()
@@ -134,8 +128,14 @@ impl AgentPanelView {
                 Button::new("archive-preview-restore")
                     .xsmall()
                     .primary()
-                    .label(if restoring { "Restoring…" } else { "Restore" })
-                    .tooltip("Restore this chat and continue it")
+                    .label(if restoring {
+                        tr!("agents.archive_preview.restoring")
+                    } else {
+                        tr!("agents.archive_preview.restore")
+                    })
+                    .tooltip(tr!(
+                        "agents.archive_preview.restore_this_chat_and_continue_it"
+                    ))
                     .disabled(restoring)
                     .on_click(self.workspace_listener(move |ws, _, window, cx| {
                         ws.restore_archived_chat(&chat_id, window, cx);
@@ -147,8 +147,10 @@ impl AgentPanelView {
                     Button::new("archive-preview-stop-restore")
                         .xsmall()
                         .ghost()
-                        .label("Stop")
-                        .tooltip("Stop restoring; the chat stays archived")
+                        .label(tr!("agents.archive_preview.stop"))
+                        .tooltip(tr!(
+                            "agents.archive_preview.stop_restoring_the_chat_stays_archived"
+                        ))
                         .on_click(self.workspace_listener(move |ws, _, _, cx| {
                             ws.cancel_archive_restore(&chat_id, cx);
                         })),
@@ -159,7 +161,7 @@ impl AgentPanelView {
                     .xsmall()
                     .ghost()
                     .icon(Icon::new(LucideIcon::X).xsmall())
-                    .tooltip("Close")
+                    .tooltip(tr!("common.close"))
                     .on_click(cx.listener(|panel, _, _, cx| {
                         panel.close_archive_preview(cx);
                     })),
@@ -184,7 +186,7 @@ pub(crate) fn open_chat_search_hit(
         .and_then(|runtime| runtime.session_by_chat_id(&target.chat_id))
         .map(|session| (session.local_id, session.messages.len()))
     else {
-        ws.set_error("This chat is no longer open.");
+        ws.set_error(tr!("agents.shared.this_chat_is_no_longer_open"));
         cx.notify();
         return;
     };
@@ -213,7 +215,7 @@ fn open_archived_chat_preview(
         .find(|chat| chat.id == chat_id)
         .cloned()
     else {
-        ws.set_error("Archived chat not found.");
+        ws.set_error(tr!("agents.shared.archived_chat_not_found"));
         cx.notify();
         return;
     };
@@ -249,7 +251,10 @@ fn show_archive_preview(
     let stored = match loaded {
         Ok(stored) => stored,
         Err(err) => {
-            ws.set_error(format!("Could not open archived chat: {err}"));
+            ws.set_error(tr!(
+                "agents.archive_preview.could_not_open_archived_chat",
+                err
+            ));
             cx.notify();
             return;
         }

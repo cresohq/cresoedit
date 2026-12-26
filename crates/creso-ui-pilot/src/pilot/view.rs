@@ -132,12 +132,12 @@ impl PilotView {
         let controls = super::fleet_view::header_controls(pilot.fleet.mode(), &steps);
         let blocker = pilot.play_blocker(cx);
         let play_tooltip = if pilot.fleet.max_parallel() > 1 {
-            format!(
-                "Work through the queue, up to {} issues at a time",
-                pilot.fleet.max_parallel()
+            tr!(
+                "pilot.pilot.work_through_the_queue_up_to",
+                max_parallel = pilot.fleet.max_parallel()
             )
         } else {
-            String::from("Work through the queue, one issue at a time")
+            String::from(tr!("pilot.pilot.work_through_the_queue_one_issue"))
         };
         let project_name = pilot
             .project
@@ -155,7 +155,11 @@ impl PilotView {
                     .child("Creso Pilot"),
             )
             .child(muted(project_name, cx))
-            .child(badge(pilot.fleet.label(), controls.tone, cx))
+            .child(badge(
+                creso_i18n::library_text(pilot.fleet.label()),
+                controls.tone,
+                cx,
+            ))
             .child(div().flex_1())
             .child(
                 Button::new("pilot-play")
@@ -164,9 +168,9 @@ impl PilotView {
                     .icon(Icon::new(LucideIcon::Play).xsmall())
                     .label(
                         if controls.play == Some(super::fleet_view::PlayButton::RetryNow) {
-                            "Retry now"
+                            tr!("pilot.pilot.retry_now")
                         } else {
-                            "Play"
+                            tr!("pilot.pilot.play")
                         },
                     )
                     .tooltip(blocker.map_or(play_tooltip, ToOwned::to_owned))
@@ -178,8 +182,8 @@ impl PilotView {
                     .small()
                     .ghost()
                     .icon(Icon::new(LucideIcon::Pause).xsmall())
-                    .label("Pause")
-                    .tooltip("Finish the running issues, then stop picking new ones")
+                    .label(tr!("pilot.pilot.pause"))
+                    .tooltip(tr!("pilot.pilot.finish_the_running_issues_then_stop"))
                     .disabled(!controls.can_pause)
                     .on_click(cx.listener(|view, _, _, cx| {
                         view.pilot
@@ -191,8 +195,8 @@ impl PilotView {
                     .small()
                     .ghost()
                     .icon(Icon::new(LucideIcon::Square).xsmall())
-                    .label("Stop")
-                    .tooltip("Cancel every running issue and give them back to the queue")
+                    .label(tr!("pilot.shared.stop"))
+                    .tooltip(tr!("pilot.pilot.cancel_every_running_issue_and_give"))
                     .disabled(!controls.can_stop)
                     .on_click(cx.listener(|view, _, _, cx| {
                         view.pilot
@@ -208,7 +212,7 @@ impl PilotView {
                     .small()
                     .ghost()
                     .icon(Icon::new(LucideIcon::Settings).xsmall())
-                    .label("Settings")
+                    .label(tr!("pilot.pilot.settings"))
                     .on_click(cx.listener(|view, _, window, cx| {
                         view.host
                             .dispatch(WindowAction::OpenPilotSettings, window, cx);
@@ -224,15 +228,19 @@ impl PilotView {
         let missing = matches!(status, creso_github::GhStatus::Missing);
         Some(
             card(cx)
-                .child(hint_row(LucideIcon::Info, status.describe(), cx))
+                .child(hint_row(
+                    LucideIcon::Info,
+                    creso_i18n::library_text(&status.describe()).to_owned(),
+                    cx,
+                ))
                 .child(
                     Button::new("pilot-gh-fix")
                         .small()
                         .primary()
                         .label(if missing {
-                            "Install gh…"
+                            tr!("pilot.pilot.install_gh")
                         } else {
-                            "Sign in with gh auth login"
+                            tr!("pilot.pilot.sign_in_with_gh_auth_login")
                         })
                         .on_click(cx.listener(move |view, _, window, cx| {
                             let action = if missing {
@@ -265,18 +273,16 @@ impl PilotView {
                     .shadow_lg()
                     .child(hint_row(
                         LucideIcon::TriangleAlert,
-                        "Agents run without asking",
+                        tr!("pilot.pilot.agents_run_without_asking"),
                         cx,
                     ))
-                    .child(div().text_sm().child(
-                        "Creso Pilot runs agents in full-auto mode: they run commands, edit files, \
-                         push branches, and (if you chose \"Merge into the base branch\") merge \
-                         into it without asking you. Work happens in separate worktrees, but \
-                         commands run with your permissions and can be dangerous. Only use it on \
-                         repositories and issues you trust.",
-                    ))
+                    .child(
+                        div()
+                            .text_sm()
+                            .child(tr!("pilot.pilot.creso_pilot_runs_agents_in_full")),
+                    )
                     .child(muted(
-                        "This confirmation is remembered for this project. You can revoke it in Settings → Creso Pilot.",
+                        tr!("pilot.pilot.this_confirmation_is_remembered_for"),
                         cx,
                     ))
                     .child(
@@ -289,7 +295,7 @@ impl PilotView {
                                 Button::new("pilot-confirm-cancel")
                                     .small()
                                     .ghost()
-                                    .label("Cancel")
+                                    .label(tr!("common.cancel"))
                                     .on_click(cx.listener(|view, _, _, cx| {
                                         view.confirming = false;
                                         cx.notify();
@@ -299,7 +305,7 @@ impl PilotView {
                                 Button::new("pilot-confirm-ok")
                                     .small()
                                     .danger()
-                                    .label("I understand, start the Pilot")
+                                    .label(tr!("pilot.pilot.i_understand_start_the_pilot"))
                                     .on_click(
                                         cx.listener(|view, _, _, cx| view.confirm_full_auto(cx)),
                                     ),
@@ -332,7 +338,7 @@ impl Render for PilotView {
                             .xsmall()
                             .ghost()
                             .icon(Icon::new(LucideIcon::Copy).xsmall())
-                            .label("Copy")
+                            .label(tr!("common.copy"))
                             .on_click(move |_, _, cx| {
                                 cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(
                                     copied.clone(),
@@ -342,7 +348,7 @@ impl Render for PilotView {
             );
         }
         if pilot.settings.is_none() {
-            body = body.child(muted("Loading Pilot settings…", cx));
+            body = body.child(muted(tr!("pilot.pilot.loading_pilot_settings"), cx));
         } else {
             body = body
                 .child(Self::render_runs(pilot, cx))

@@ -26,7 +26,7 @@ pub(super) struct PrepareWorktree {
 #[expect(clippy::disallowed_methods, reason = "runs on the background executor")]
 pub(super) fn prepare(input: &PrepareWorktree) -> Result<(), String> {
     let repo = GitRepo::discover(&input.project)
-        .map_err(|err| format!("The project is not a Git repository: {err}"))?;
+        .map_err(|err| tr!("routines.worktree.the_project_is_not_a_git", err))?;
     let base = input
         .base
         .clone()
@@ -39,7 +39,7 @@ pub(super) fn prepare(input: &PrepareWorktree) -> Result<(), String> {
     let start_point = match base {
         Some(base) => {
             repo.fetch_branch(REMOTE, &base)
-                .map_err(|err| format!("Could not fetch {base}: {err}"))?;
+                .map_err(|err| tr!("routines.worktree.could_not_fetch", base, err))?;
             format!("{REMOTE}/{base}")
         }
         None => String::from("HEAD"),
@@ -54,6 +54,6 @@ pub(super) fn prepare(input: &PrepareWorktree) -> Result<(), String> {
         fs::create_dir_all(parent).map_err(|err| err.to_string())?;
     }
     repo.add_worktree(&input.worktree, &input.branch, &start_point)
-        .map_err(|err| format!("Could not create the worktree: {err}"))?;
+        .map_err(|err| tr!("routines.worktree.could_not_create_the_worktree", err))?;
     Ok(())
 }

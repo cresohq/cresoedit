@@ -23,10 +23,10 @@ impl CresoWorkspace {
             || self.render_welcome_screen(cx).into_any_element(),
             |doc_id| {
                 if duplicate {
-                    let title = self
-                        .tabs
-                        .document(doc_id)
-                        .map_or_else(|| String::from("File"), Document::display_name);
+                    let title = self.tabs.document(doc_id).map_or_else(
+                        || String::from(tr!("app.shared.file")),
+                        Document::display_name,
+                    );
                     return div()
                         .flex()
                         .flex_1()
@@ -34,7 +34,10 @@ impl CresoWorkspace {
                         .justify_center()
                         .text_xs()
                         .text_color(cx.theme().muted_foreground)
-                        .child(format!("“{title}” is already active in another pane."))
+                        .child(tr!(
+                            "app.pane_body.is_already_active_in_another_pane",
+                            title
+                        ))
                         .into_any_element();
                 }
 

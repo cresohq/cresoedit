@@ -131,11 +131,7 @@ pub(super) fn announce(key: &str, dismissed: Option<&str>, count: usize) -> bool
 }
 
 pub(super) fn title(count: usize) -> String {
-    if count == 1 {
-        "1 extension update available".to_owned()
-    } else {
-        format!("{count} extension updates available")
-    }
+    tr_n!("extensions.update_all.extension_updates_available", count)
 }
 
 /// Names the updates; more than four end with "and N more".
@@ -146,9 +142,13 @@ pub(super) fn detail(names: &[&str]) -> String {
         [one] => (*one).to_owned(),
         _ if names.len() > NAMED => {
             let shown = names.get(..NAMED - 1).unwrap_or_default().join(", ");
-            format!("{shown} and {} more", names.len() - (NAMED - 1))
+            tr!(
+                "extensions.update_all.and_more",
+                shown,
+                named = names.len() - (NAMED - 1)
+            )
         }
-        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+        [rest @ .., last] => tr!("extensions.update_all.and", rest = rest.join(", "), last),
     }
 }
 

@@ -23,6 +23,7 @@ SDK types are `#[non_exhaustive]`, so the host's matches on them end in `_` arms
 - `creso-pilot`: Creso Pilot logic without UI (queue, provider fallback, state machine, workflow prompt, per-project storage).
 - `creso-terminal`: PTY session and VT100 emulation.
 - `creso-agents`: Agent hub, protocols (ACP/Codex), chat store, profiles, CLI manager.
+- `creso-i18n`: Every interface text by language (`locales/<language>/<area>.toml`, compiled in), used by the UI crates only.
 - `creso-extensions` / `creso-extension-api`: Native extensions, catalog, color API. `creso-extension-api` is the extension SDK: published on crates.io under its own semver version and `MIT OR Apache-2.0` (every other crate stays `publish = false` and GPL); see "Publish the extension SDK" in `docs/releasing.md`.
 - `creso-speech`: Local Whisper models (download/cache) and offline transcription (FFI only here).
 - `creso-remote`: Remote Companion server (versioned `/api/v1` REST + WebSocket API, pairing and auth, embedded mobile PWA).
@@ -38,13 +39,14 @@ SDK types are `#[non_exhaustive]`, so the host's matches on them end in `_` arms
 ## 1. Architecture
 - **100% native Rust + GPUI (`gpui-kit`)** — never introduce browser, WebView, Electron, or JS application logic.
 - **Strict crate boundaries**:
-  - Library crates (`creso-core`, `creso-projects`, `creso-git`, `creso-github`, `creso-history`, `creso-pilot`, `creso-terminal`, `creso-agents`, `creso-extensions`, `creso-extension-api`, `creso-speech`, `creso-remote`, `creso-media`, `creso-ssh`, `creso-setup`, `creso-update`) must **never** depend on `gpui` or `gpui-kit`.
+  - Library crates (`creso-core`, `creso-projects`, `creso-git`, `creso-github`, `creso-history`, `creso-pilot`, `creso-terminal`, `creso-agents`, `creso-extensions`, `creso-extension-api`, `creso-speech`, `creso-remote`, `creso-media`, `creso-ssh`, `creso-setup`, `creso-update`, `creso-i18n`) must **never** depend on `gpui` or `gpui-kit`.
   - UI code lives in `creso-ui` and `creso-ui-*`. Subsystem crates receive workspace services through host interfaces and never depend on `creso-ui`.
   - `creso-app` is a thin binary entrypoint (logging, bootstrap, OS integration).
 - **No blocking work on the UI thread**: file I/O, directory walks, Git calls, Tree-sitter init, and subprocesses always run asynchronously on the background executor.
   - Enforced in `creso-ui` by `crates/creso-ui/clippy.toml` (`disallowed-methods`: `std::fs`, `Path::exists/is_file/is_dir/canonicalize/…`, `thread::sleep`, waiting on subprocesses). Code that really runs off the UI thread opts out as narrowly as possible (on the `async move` block or a background-only helper) with `#[expect(clippy::disallowed_methods, reason = "runs on the background executor")]`.
   - Remaining UI-thread exceptions use `reason = "legacy UI-thread I/O: …"`. Their count is ratcheted in `check.sh` (`legacy_ui_io_limit`): never add one; lower the limit when you remove one.
   - `crates/creso-ui/clippy.toml` replaces the workspace `clippy.toml` for that crate; keep shared settings (e.g. `doc-valid-idents`) identical — `check.sh` verifies it.
+- **Interface texts live in `crates/creso-i18n/locales/en`**, not in code: look them up with `tr!` / `tr_n!` ([docs/translating.md](docs/translating.md)). Prompts and answers for agents, GitHub texts, logs, and identifiers stay English literals. `scripts/check-ui-texts.py` (part of `check.sh`) rejects new literals.
 - **No OS system modals**: confirmations, notices, and choices are themed in-app dialogs (`crate::modals::ConfirmDialog` in `creso-ui`, or `window.open_dialog` for custom content), never `Window::prompt` alert sheets. `gpui::Window::prompt` and `gpui::App::set_prompt_builder` are in `disallowed-methods` of every `crates/creso-ui*/clippy.toml`, and `check.sh` rejects `PromptLevel`, `PromptButton`, and `set_prompt_builder`. Native file and folder pickers (`prompt_for_paths`, `prompt_for_new_path`) stay allowed.
 
 ## 2. Forbidden shortcuts ("no cheating")
@@ -104,7 +106,7 @@ A task is complete only when:
    - `cargo doc --locked --workspace --no-deps --document-private-items` with `RUSTDOCFLAGS="-D warnings"`
    - Render-count check (`./scripts/perf-check.sh`, §3.3)
    - Remote Companion JavaScript tests (`node --test crates/creso-remote/tests/*.test.mjs`; skipped with a warning without `node` locally, required in CI)
-   - Anti-shortcut audit, embedded asset budget guard, and file-size guard passed
+   - Anti-shortcut audit, interface text audit, embedded asset budget guard, and file-size guard passed
    - `cargo deny --locked check` passed
 2. The testing requirements in §4 are met for the changed logic.
 3. **Changelog:** User-visible behavior changes (features, fixes, UX) get a short

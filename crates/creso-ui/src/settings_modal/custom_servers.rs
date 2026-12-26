@@ -26,7 +26,7 @@ use super::section::{SettingsSection, settings_query_matches};
 use crate::modals::ActiveModal;
 use crate::workspace::CresoWorkspace;
 
-const TITLE: &str = "Custom servers";
+const TITLE: creso_i18n::Key = tr_key!("settings.custom_servers.custom_servers");
 /// Search words of the section.
 const KEYWORDS: &[&str] = &[
     "custom",
@@ -48,11 +48,13 @@ const KEYWORDS: &[&str] = &[
     "url",
 ];
 /// Name and address the "Add" buttons fill in.
-const PRESETS: [(&str, &str, &str); 3] = [
-    ("LM Studio", "LM Studio", LM_STUDIO_BASE_URL),
-    ("llama.cpp", "llama.cpp", LLAMA_CPP_BASE_URL),
-    ("Other server", "", ""),
-];
+fn presets() -> [(&'static str, &'static str, &'static str); 3] {
+    [
+        ("LM Studio", "LM Studio", LM_STUDIO_BASE_URL),
+        ("llama.cpp", "llama.cpp", LLAMA_CPP_BASE_URL),
+        (tr!("settings.custom_servers.other_server"), "", ""),
+    ]
+}
 
 /// State of the custom servers section while Settings is open.
 #[derive(Default)]
@@ -81,7 +83,7 @@ struct ServerEditor {
 pub(super) fn section_visible(query: &str) -> bool {
     let query = query.trim().to_lowercase();
     !query.is_empty()
-        && (settings_query_matches(&query, &["Providers", TITLE])
+        && (settings_query_matches(&query, &[tr!("settings.shared.providers"), TITLE.text()])
             || settings_query_matches(&query, KEYWORDS))
 }
 
@@ -155,8 +157,11 @@ fn ask(server: &CustomServer) -> Result<creso_agents::ServerCheck, AgentError> {
 }
 
 fn credentials() -> Result<CredentialStore, AgentError> {
-    CredentialStore::for_user()
-        .ok_or_else(|| AgentError::CustomServer(String::from("There is no configuration folder.")))
+    CredentialStore::for_user().ok_or_else(|| {
+        AgentError::CustomServer(String::from(tr!(
+            "settings.custom_servers.there_is_no_configuration_folder"
+        )))
+    })
 }
 
 fn open_editor(
@@ -185,9 +190,9 @@ fn open_editor(
     let (name_input, name_enter) = input("Workstation", name, false);
     let (address_input, address_enter) = input(LM_STUDIO_BASE_URL, address, false);
     let key_placeholder = if has_key {
-        "Saved. Enter a new key to replace it."
+        tr!("settings.custom_servers.saved_enter_a_new_key_to")
     } else {
-        "Only if the server asks for one"
+        tr!("settings.custom_servers.only_if_the_server_asks_for")
     };
     let (key, key_enter) = input(key_placeholder, "", true);
     name_input.update(cx, |input, cx| input.focus(window, cx));
@@ -294,7 +299,7 @@ fn change_key(
             if let Err(err) = result {
                 tracing::warn!(server = %id, %err, "could not change the API key of a custom server");
                 if let Some(settings) = settings_mut(ws) {
-                    let message = String::from("The API key could not be saved. Edit the server and try again.");
+                    let message = String::from(tr!("settings.custom_servers.the_api_key_could_not_be"));
                     settings.statuses.insert(id, ServerStatus::Failed(message));
                 }
                 cx.notify();
@@ -350,7 +355,7 @@ pub(crate) fn render_section(
     let Some(ActiveModal::Settings(settings)) = ws.modal.active.as_ref() else {
         return None;
     };
-    let mut section = SettingsSection::new(TITLE, query, KEYWORDS);
+    let mut section = SettingsSection::new(TITLE.text(), query, KEYWORDS);
     let servers = &ws.agent_state(cx).profiles.custom_servers;
     let matches = section.query().is_empty()
         || servers
@@ -362,9 +367,10 @@ pub(crate) fn render_section(
     let theme = cx.theme();
     let muted = theme.muted_foreground;
     let mut card = div().flex().flex_col().gap_2().child(
-        div().text_xs().text_color(muted).child(
-            "Run chats on your own OpenAI-compatible server, such as LM Studio, llama.cpp's llama-server, Unsloth, or vLLM. Every server becomes an account of Codex, Claude Code, OpenCode, GitHub Copilot, and Qwen Code. Codex needs a server with the Responses API (/v1/responses), Claude Code one with the Anthropic Messages API (/v1/messages). Cursor, Antigravity, and Grok cannot use one; Pi reads servers from its own models.json.",
-        ),
+        div()
+            .text_xs()
+            .text_color(muted)
+            .child(tr!("settings.custom_servers.run_chats_on_your_own_openai")),
     );
     let state = &settings.custom_servers;
     if let Some(editor) = &state.editor {
@@ -385,7 +391,7 @@ pub(crate) fn render_section(
 
 /// One "Add" button per preset.
 fn render_add_buttons(cx: &Context<'_, CresoWorkspace>) -> Div {
-    let buttons = PRESETS
+    let buttons = presets()
         .into_iter()
         .enumerate()
         .map(|(index, (label, name, address))| {
@@ -412,7 +418,7 @@ fn render_row(
     let checked = server.clone();
     let check_again = Button::new(("settings-server-check", index))
         .small()
-        .label("Check again")
+        .label(tr!("settings.custom_servers.check_again"))
         .on_click(cx.listener(move |ws, _, _, cx| {
             check(ws, checked.clone(), cx);
             cx.notify();
@@ -420,13 +426,16 @@ fn render_row(
     let edited = server.clone();
     let edit = Button::new(("settings-server-edit", index))
         .small()
-        .label("Edit")
+        .label(tr!("common.edit"))
         .on_click(cx.listener(move |ws, _, window, cx| {
             let text = (edited.name.as_str(), edited.base_url.as_str());
             open_editor(ws, Some(edited.clone()), text, window, cx);
         }));
     let address = if server.has_api_key {
-        format!("{} · API key saved", server.base_url)
+        tr!(
+            "settings.custom_servers.api_key_saved",
+            base_url = server.base_url
+        )
     } else {
         server.base_url.clone()
     };
@@ -459,9 +468,9 @@ fn render_editor(editor: &ServerEditor, cx: &Context<'_, CresoWorkspace>) -> Div
     let remove_key = Button::new("settings-server-remove-key")
         .small()
         .label(if editor.remove_key {
-            "Keep key"
+            tr!("settings.custom_servers.keep_key")
         } else {
-            "Remove key"
+            tr!("settings.custom_servers.remove_key")
         })
         .on_click(cx.listener(|ws, _, _, cx| {
             if let Some(editor) = settings_mut(ws).and_then(|settings| settings.editor.as_mut()) {
@@ -473,24 +482,24 @@ fn render_editor(editor: &ServerEditor, cx: &Context<'_, CresoWorkspace>) -> Div
         .small()
         .danger()
         .label(if editor.confirm_delete {
-            "Confirm removal"
+            tr!("settings.shared.confirm_removal")
         } else {
-            "Remove server"
+            tr!("settings.custom_servers.remove_server")
         })
         .on_click(cx.listener(|ws, _, window, cx| delete(ws, window, cx)));
     let cancel = Button::new("settings-server-cancel")
         .small()
-        .label("Cancel")
+        .label(tr!("common.cancel"))
         .on_click(cx.listener(|ws, _, window, cx| close_editor(ws, window, cx)));
     let save = Button::new("settings-server-save")
         .small()
         .primary()
-        .label("Save server")
+        .label(tr!("settings.shared.save_server"))
         .on_click(cx.listener(|ws, _, window, cx| save(ws, window, cx)));
     let key_note = if editor.remove_key {
-        "The saved key is deleted when you save."
+        tr!("settings.custom_servers.the_saved_key_is_deleted_when")
     } else {
-        "Stored in CresoEdit's private credential folder and never shown again."
+        tr!("settings.custom_servers.stored_in_cresoedits_private")
     };
     div()
         .flex()
@@ -506,16 +515,18 @@ fn render_editor(editor: &ServerEditor, cx: &Context<'_, CresoWorkspace>) -> Div
                 .text_sm()
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(if editing {
-                    "Edit custom server"
+                    tr!("settings.custom_servers.edit_custom_server")
                 } else {
-                    "New custom server"
+                    tr!("settings.custom_servers.new_custom_server")
                 }),
         )
-        .child(label("Name (shown in the account menu of a chat)"))
+        .child(label(tr!(
+            "settings.custom_servers.name_shown_in_the_account_menu"
+        )))
         .child(Input::new(&editor.name).small())
-        .child(label("Address"))
+        .child(label(tr!("settings.custom_servers.address")))
         .child(Input::new(&editor.address).small())
-        .child(label("API key (optional)"))
+        .child(label(tr!("settings.custom_servers.api_key_optional")))
         .child(
             div()
                 .flex()
@@ -551,7 +562,7 @@ fn render_editor(editor: &ServerEditor, cx: &Context<'_, CresoWorkspace>) -> Div
 
 #[cfg(test)]
 mod tests {
-    use super::{PRESETS, section_visible};
+    use super::{presets, section_visible};
     use creso_agents::normalize_base_url;
 
     #[test]
@@ -572,7 +583,7 @@ mod tests {
 
     #[test]
     fn presets_fill_in_usable_addresses() {
-        for (label, name, address) in PRESETS {
+        for (label, name, address) in presets() {
             assert_eq!(name.is_empty(), address.is_empty(), "{label}");
             assert!(
                 address.is_empty() || normalize_base_url(address).is_ok(),

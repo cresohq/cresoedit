@@ -40,10 +40,8 @@ impl AgentPanelView {
                 Button::new("chat-delegation-switch")
                     .xsmall()
                     .ghost()
-                    .label("Delegation: no agents")
-                    .tooltip(
-                        "No agents are set up to delegate to. Add one in Settings → AI → Delegation.",
-                    )
+                    .label(tr!("agents.delegation.delegation_no_agents"))
+                    .tooltip(tr!("agents.delegation.no_agents_are_set_up_to"))
                     .on_click(self.workspace_listener(|this, _, window, cx| {
                         this.open_delegation_settings(window, cx);
                     })),
@@ -54,14 +52,14 @@ impl AgentPanelView {
         let button = Button::new("chat-delegation-switch")
             .xsmall()
             .label(if enabled {
-                "Delegation on"
+                tr!("agents.delegation.delegation_on")
             } else {
-                "Delegation off"
+                tr!("agents.delegation.delegation_off")
             })
             .tooltip(if enabled {
-                "This chat's agent may hand subtasks to the agents allowed in Settings → Delegation. Click to turn it off."
+                tr!("agents.delegation.this_chats_agent_may_hand_subtasks")
             } else {
-                "Let this chat's agent hand subtasks to the agents allowed in Settings → Delegation (applies from the next message)."
+                tr!("agents.delegation.let_this_chats_agent_hand_subtasks")
             })
             .on_click(self.workspace_listener(move |this, _, _, cx| {
                 this.set_agent_chat_delegation(local_id, !enabled, cx);

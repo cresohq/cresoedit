@@ -35,10 +35,9 @@ impl AgentSessionState {
         self.needs_history_handoff = true;
         self.push_message(
             ChatMessageRole::System,
-            format!(
-                "{} could not continue the earlier conversation and started a new session. \
-                 The conversation so far will be sent with your next message.",
-                self.provider.display_name()
+            tr!(
+                "agents.session_switch.could_not_continue_the_earlier",
+                provider = self.provider.display_name()
             ),
             Vec::new(),
             false,
@@ -139,10 +138,10 @@ impl AgentSessionState {
         if !self.messages.is_empty() {
             self.push_message(
                 ChatMessageRole::System,
-                format!(
-                    "Switched from {} to {}.",
-                    previous_provider.display_name(),
-                    provider.display_name()
+                tr!(
+                    "agents.session_switch.switched_from_to",
+                    previous_provider = previous_provider.display_name(),
+                    provider = provider.display_name()
                 ),
                 Vec::new(),
                 false,

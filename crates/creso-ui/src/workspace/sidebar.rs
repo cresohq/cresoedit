@@ -58,8 +58,8 @@ impl CresoWorkspace {
         self.config.sidebar_position = position;
         self.persist_config_async(cx);
         self.set_info(match position {
-            SidebarPosition::Right => "Sidebar position: Right",
-            SidebarPosition::Left => "Sidebar position: Left",
+            SidebarPosition::Right => tr!("explorer.sidebar.sidebar_position_right"),
+            SidebarPosition::Left => tr!("explorer.sidebar.sidebar_position_left"),
         });
         cx.notify();
     }
@@ -67,8 +67,8 @@ impl CresoWorkspace {
         let next = self.config.toggle_sidebar_position();
         self.persist_config_async(cx);
         self.set_info(match next {
-            SidebarPosition::Right => "Sidebar position: Right",
-            SidebarPosition::Left => "Sidebar position: Left",
+            SidebarPosition::Right => tr!("explorer.sidebar.sidebar_position_right"),
+            SidebarPosition::Left => tr!("explorer.sidebar.sidebar_position_left"),
         });
         cx.notify();
     }
@@ -100,7 +100,7 @@ impl CresoWorkspace {
 
     pub(crate) fn remove_saved_project(&mut self, root_path: &Path, cx: &mut Context<'_, Self>) {
         if app_state::remove_saved_project(root_path, cx) {
-            self.set_info("Removed project from Project Manager");
+            self.set_info(tr!("explorer.sidebar.removed_project_from_project_manager"));
             cx.notify();
         }
     }
@@ -145,9 +145,9 @@ impl CresoWorkspace {
         self.apply_outline_sidebar_setting();
         self.persist_config_async(cx);
         self.set_info(if enabled {
-            "Outline in sidebar: On"
+            tr!("explorer.sidebar.outline_in_sidebar_on")
         } else {
-            "Outline in sidebar: Off"
+            tr!("explorer.sidebar.outline_in_sidebar_off")
         });
         cx.notify();
     }

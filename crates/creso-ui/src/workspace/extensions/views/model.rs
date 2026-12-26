@@ -87,7 +87,9 @@ pub(crate) fn panel_state(state: &ViewState) -> crate::extension_panel::PanelSta
         ViewState::Ready(ViewModel::Panel(model)) => {
             PanelState::Ready(std::sync::Arc::new((**model).clone()))
         }
-        ViewState::Ready(_) => PanelState::Failed("This view returned no panel".to_owned()),
+        ViewState::Ready(_) => {
+            PanelState::Failed(tr!("extensions.extensions.this_view_returned_no_panel").to_owned())
+        }
     }
 }
 

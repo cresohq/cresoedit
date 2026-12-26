@@ -101,7 +101,7 @@ fn render_diff_overflow_menu(
         .xsmall()
         .secondary()
         .label("…")
-        .tooltip("More actions")
+        .tooltip(tr!("git.diff_view.more_actions"))
         .w(rems(OVERFLOW_BUTTON_REMS))
         .flex_shrink_0()
         .dropdown_menu_with_anchor(Anchor::TopRight, move |mut menu, _, cx| {
@@ -232,11 +232,11 @@ fn render_diff_title(
     drag: Option<AnyElement>,
 ) -> impl IntoElement {
     let title_prefix = if diff.image.is_some() {
-        "Image"
+        tr!("git.diff_view.image")
     } else if diff.commit_rev.is_some() {
-        "Commit"
+        tr!("git.shared.commit")
     } else {
-        "Diff"
+        tr!("git.diff_view.diff")
     };
     let path = SharedString::from(diff.rel_path.clone());
 
@@ -333,7 +333,7 @@ pub fn render_diff_pane(
                 div()
                     .text_sm()
                     .text_color(muted_text)
-                    .child("No diff content"),
+                    .child(tr!("git.diff_view.no_diff_content")),
             ),
     };
 
@@ -359,15 +359,32 @@ fn render_image_diff_body(image: &ActiveImageDiff, cx: &App) -> Div {
             .flex_1()
             .min_h(px(0.0))
             .size_full()
-            .child(render_image_diff_side("Before", old.clone(), border, muted))
+            .child(render_image_diff_side(
+                tr!("git.diff_view.before"),
+                old.clone(),
+                border,
+                muted,
+            ))
             .child(div().w(px(1.0)).h_full().bg(border).flex_shrink_0())
-            .child(render_image_diff_side("After", new.clone(), border, muted)),
-        (None, Some(new)) => div()
-            .flex()
-            .flex_1()
-            .min_h(px(0.0))
-            .size_full()
-            .child(render_image_diff_side("Added", new.clone(), border, muted)),
+            .child(render_image_diff_side(
+                tr!("git.diff_view.after"),
+                new.clone(),
+                border,
+                muted,
+            )),
+        (None, Some(new)) => {
+            div()
+                .flex()
+                .flex_1()
+                .min_h(px(0.0))
+                .size_full()
+                .child(render_image_diff_side(
+                    tr!("git.diff_view.added"),
+                    new.clone(),
+                    border,
+                    muted,
+                ))
+        }
         (Some(old), None) => {
             div()
                 .flex()
@@ -375,7 +392,7 @@ fn render_image_diff_body(image: &ActiveImageDiff, cx: &App) -> Div {
                 .min_h(px(0.0))
                 .size_full()
                 .child(render_image_diff_side(
-                    "Deleted",
+                    tr!("git.diff_view.deleted"),
                     old.clone(),
                     border,
                     muted,
@@ -388,7 +405,12 @@ fn render_image_diff_body(image: &ActiveImageDiff, cx: &App) -> Div {
             .size_full()
             .items_center()
             .justify_center()
-            .child(div().text_sm().text_color(muted).child("No image content")),
+            .child(
+                div()
+                    .text_sm()
+                    .text_color(muted)
+                    .child(tr!("git.diff_view.no_image_content")),
+            ),
     }
 }
 

@@ -7,6 +7,9 @@
     )
 )]
 
+#[macro_use]
+extern crate creso_i18n;
+
 pub mod activity;
 pub mod automation;
 mod host;

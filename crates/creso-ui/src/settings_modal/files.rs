@@ -20,60 +20,64 @@ impl CresoWorkspace {
         cx: &Context<'_, Self>,
     ) -> Option<Div> {
         let muted = cx.theme().muted_foreground;
-        let mut actions = SettingsSection::new("File handling", query, &[]);
-        actions.row("Autosave", &["save", "instant autosave"], |label| {
-            let enabled = self.config.autosave;
-            self.render_setting_row(
-                label,
-                "Save changes to existing files and extension documents automatically",
-                Self::render_switch(
-                    "settings-autosave",
+        let mut actions = SettingsSection::new(tr!("settings.files.file_handling"), query, &[]);
+        actions.row(
+            tr!("settings.shared.autosave"),
+            &["save", "instant autosave"],
+            |label| {
+                let enabled = self.config.autosave;
+                self.render_setting_row(
                     label,
-                    enabled,
+                    tr!("settings.files.save_changes_to_existing_files_and"),
+                    Self::render_switch(
+                        "settings-autosave",
+                        label,
+                        enabled,
+                        cx,
+                        |this, window, cx| {
+                            this.toggle_autosave(window, cx);
+                        },
+                    ),
                     cx,
-                    |this, window, cx| {
-                        this.toggle_autosave(window, cx);
-                    },
-                ),
-                cx,
-            )
-        });
-        actions.row("Autosave timing", &["autosave_timing", "delay", "after 1 s", "focus loss", "immediate"], |label| {
-            let choice = |id, title, mode| Self::render_pill_choice(
-                id, title, self.config.autosave_timing == mode, cx,
-                move |ws, window, cx| ws.set_autosave_timing(mode, window, cx),
-            );
-            self.render_setting_row(
-                label,
-                "When autosave is on, save each edit, wait for a pause, or save when the editor loses focus",
-                button_group()
-                    .child(choice("autosave-immediate", "Immediate", AutosaveTiming::Immediate))
-                    .child(choice("autosave-delay", "After 1 s", AutosaveTiming::AfterDelay))
-                    .child(choice("autosave-focus", "On focus loss", AutosaveTiming::FocusLoss)),
-                cx,
-            )
-        });
-        actions.row("Confirm file deletion", &["delete", "explorer"], |label| {
-            let confirm = self.config.confirm_delete;
-            self.render_setting_row(
-                label,
-                crate::actions::shortcut_text(
-                    "Ask before deleting files in the Explorer ({key:secondary-z} can undo)",
-                ),
-                Self::render_switch(
-                    "settings-confirm-delete",
+                )
+            },
+        );
+        actions.row(
+            tr!("settings.shared.autosave_timing"),
+            &[
+                "autosave_timing",
+                "delay",
+                "after 1 s",
+                "focus loss",
+                "immediate",
+            ],
+            |label| self.render_autosave_timing_row(label, cx),
+        );
+        actions.row(
+            tr!("settings.shared.confirm_file_deletion"),
+            &["delete", "explorer"],
+            |label| {
+                let confirm = self.config.confirm_delete;
+                self.render_setting_row(
                     label,
-                    confirm,
+                    crate::actions::shortcut_text(tr_template!(
+                        "settings.files.ask_before_deleting_files_in_the"
+                    )),
+                    Self::render_switch(
+                        "settings-confirm-delete",
+                        label,
+                        confirm,
+                        cx,
+                        |this, _, cx| this.toggle_confirm_delete(cx),
+                    ),
                     cx,
-                    |this, _, cx| this.toggle_confirm_delete(cx),
-                ),
-                cx,
-            )
-        });
+                )
+            },
+        );
 
-        let mut labels = SettingsSection::new("File lists", query, &[]);
+        let mut labels = SettingsSection::new(tr!("settings.files.file_lists"), query, &[]);
         labels.row(
-            "File labels in Git and Search",
+            tr!("settings.shared.file_labels_in_git_and_search"),
             &[
                 "file list labels",
                 "relative path",
@@ -86,15 +90,23 @@ impl CresoWorkspace {
             |label| self.render_file_display_row(label, cx),
         );
 
-        let mut todo = SettingsSection::new("TODO Explorer", query, &["quick open", "comments"]);
-        todo.row("Markers", &["todo", "fixme", "hack", "marker"], |label| {
-            self.render_setting_row(
-                label,
-                "Words that ! in Quick Open finds in comments, Markdown, and text files (comma-separated, case-sensitive)",
-                setting_field(11.0, Input::new(&settings.todo_markers_input)),
-                cx,
-            )
-        });
+        let mut todo = SettingsSection::new(
+            tr!("settings.files.todo_explorer"),
+            query,
+            &["quick open", "comments"],
+        );
+        todo.row(
+            tr!("settings.files.markers"),
+            &["todo", "fixme", "hack", "marker"],
+            |label| {
+                self.render_setting_row(
+                    label,
+                    tr!("settings.files.words_that_in_quick_open_finds"),
+                    setting_field(11.0, Input::new(&settings.todo_markers_input)),
+                    cx,
+                )
+            },
+        );
 
         let history = self.render_local_history_section(query, cx);
         settings_page([
@@ -105,22 +117,55 @@ impl CresoWorkspace {
         ])
     }
 
+    fn render_autosave_timing_row(&self, label: &'static str, cx: &Context<'_, Self>) -> Div {
+        let choice = |id, title, mode| {
+            Self::render_pill_choice(
+                id,
+                title,
+                self.config.autosave_timing == mode,
+                cx,
+                move |ws, window, cx| ws.set_autosave_timing(mode, window, cx),
+            )
+        };
+        self.render_setting_row(
+            label,
+            tr!("settings.files.when_autosave_is_on_save_each"),
+            button_group()
+                .child(choice(
+                    "autosave-immediate",
+                    tr!("settings.files.immediate"),
+                    AutosaveTiming::Immediate,
+                ))
+                .child(choice(
+                    "autosave-delay",
+                    tr!("settings.files.after_1_s"),
+                    AutosaveTiming::AfterDelay,
+                ))
+                .child(choice(
+                    "autosave-focus",
+                    tr!("settings.files.on_focus_loss"),
+                    AutosaveTiming::FocusLoss,
+                )),
+            cx,
+        )
+    }
+
     fn render_file_display_row(&self, label: &'static str, cx: &Context<'_, Self>) -> Div {
         let mode = self.config.file_display;
         self.render_setting_row(
             label,
-            "Show the full relative path or only the file name in Git and Project Search",
+            tr!("settings.files.show_the_full_relative_path_or"),
             button_group()
                 .child(Self::render_pill_choice(
                     "settings-file-display-path",
-                    "Relative path",
+                    tr!("settings.files.relative_path"),
                     mode == FileDisplay::Path,
                     cx,
                     |this, _, cx| this.set_file_display(FileDisplay::Path, cx),
                 ))
                 .child(Self::render_pill_choice(
                     "settings-file-display-name",
-                    "File name",
+                    tr!("settings.files.file_name"),
                     mode == FileDisplay::Name,
                     cx,
                     |this, _, cx| this.set_file_display(FileDisplay::Name, cx),
@@ -132,19 +177,20 @@ impl CresoWorkspace {
 
 /// Row label and search words at `index` of [`ROWS`].
 fn row(index: usize) -> (&'static str, &'static [&'static str]) {
-    ROWS.get(index).copied().unwrap_or(("", &[]))
+    ROWS.get(index)
+        .map_or(("", &[]), |(label, keywords)| (label.text(), *keywords))
 }
 
 impl CresoWorkspace {
     fn render_local_history_section(&self, query: &str, cx: &Context<'_, Self>) -> Option<Div> {
         let muted = cx.theme().muted_foreground;
         let settings = self.config.local_history;
-        let mut section = SettingsSection::new(SECTION_TITLE, query, SECTION_KEYWORDS);
+        let mut section = SettingsSection::new(SECTION_TITLE.text(), query, SECTION_KEYWORDS);
         let (label, keywords) = row(0);
         section.row(label, keywords, |label| {
             self.render_setting_row(
                 label,
-                "Record every file change so you can restore earlier versions and undo the changes of an agent message",
+                tr!("settings.files.record_every_file_change_so_you"),
                 Self::render_switch(
                     "settings-local-history",
                     label,
@@ -159,13 +205,13 @@ impl CresoWorkspace {
         section.row(label, keywords, |label| {
             self.render_setting_row(
                 label,
-                "Older versions are deleted",
+                tr!("settings.files.older_versions_are_deleted"),
                 Self::render_stepper(
                     (
                         "settings-local-history-keep-dec",
                         "settings-local-history-keep-inc",
                     ),
-                    settings.keep_label(),
+                    tr_n!("settings.files.days", settings.keep_days),
                     cx,
                     local_history::step_keep,
                 ),
@@ -176,7 +222,7 @@ impl CresoWorkspace {
         section.row(label, keywords, |label| {
             self.render_setting_row(
                 label,
-                "Beyond this size the oldest versions of the project are deleted",
+                tr!("settings.files.beyond_this_size_the_oldest_versions"),
                 Self::render_stepper(
                     (
                         "settings-local-history-size-dec",
@@ -217,7 +263,7 @@ impl CresoWorkspace {
             .child(
                 Button::new("settings-local-history-clear-project")
                     .small()
-                    .label("Clear for this project")
+                    .label(tr!("settings.files.clear_for_this_project"))
                     .disabled(!has_project)
                     .on_click(cx.listener(|this, _, window, cx| {
                         local_history::clear(this, ClearScope::Project, window, cx);
@@ -227,7 +273,7 @@ impl CresoWorkspace {
                 Button::new("settings-local-history-clear-all")
                     .small()
                     .danger()
-                    .label("Clear all")
+                    .label(tr!("settings.files.clear_all"))
                     .on_click(cx.listener(|this, _, window, cx| {
                         local_history::clear(this, ClearScope::All, window, cx);
                     })),

@@ -1,0 +1,16 @@
+[package]
+name = "creso-i18n"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[build-dependencies]
+toml.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true

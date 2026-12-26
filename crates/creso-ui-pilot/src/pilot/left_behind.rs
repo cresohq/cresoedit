@@ -168,7 +168,7 @@ impl PilotProject {
             return;
         };
         let Some(gh) = self.gh(cx) else {
-            self.error = Some(String::from("The GitHub CLI (gh) is not ready."));
+            self.error = Some(String::from(tr!("pilot.shared.the_github_cli_gh_is_not")));
             self.changed(cx);
             return;
         };
@@ -204,7 +204,11 @@ impl PilotProject {
         let plan = match outcome {
             Ok(plan) => plan,
             Err(err) => {
-                self.error = Some(format!("Could not put #{issue} back in the queue: {err}"));
+                self.error = Some(tr!(
+                    "pilot.left_behind.could_not_put_back_in_the",
+                    issue,
+                    err
+                ));
                 self.changed(cx);
                 return;
             }
@@ -238,14 +242,21 @@ impl PilotProject {
 fn refusal(plan: ReturnPlan, issue: u64, pickup: &str) -> Option<String> {
     match plan {
         ReturnPlan::Requeue => None,
-        ReturnPlan::Settled => Some(format!(
-            "#{issue} is closed or no longer labeled {WORKING_LABEL}, so its labels were left alone."
+        ReturnPlan::Settled => Some(tr!(
+            "pilot.left_behind.is_closed_or_no_longer_labeled",
+            issue,
+            working_label = WORKING_LABEL
         )),
-        ReturnPlan::TakenOver => Some(format!(
-            "#{issue} was labeled {WORKING_LABEL} again since, so another machine or chat works on it. Its labels were left alone."
+        ReturnPlan::TakenOver => Some(tr!(
+            "pilot.left_behind.was_labeled_again_since_so_another",
+            issue,
+            working_label = WORKING_LABEL
         )),
-        ReturnPlan::Unknown => Some(format!(
-            "CresoEdit cannot tell whether another machine or chat works on #{issue}, so its labels were left alone. If nobody does, replace {WORKING_LABEL} with {pickup} on GitHub and press Refresh."
+        ReturnPlan::Unknown => Some(tr!(
+            "pilot.left_behind.cresoedit_cannot_tell_whether_another",
+            issue,
+            working_label = WORKING_LABEL,
+            pickup
         )),
     }
 }

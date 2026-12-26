@@ -185,9 +185,9 @@ impl AgentPanelView {
                 .xsmall(),
             )
             .tooltip(if collapsed {
-                "Pin chat sidebar (hover the left edge to peek)"
+                tr!("agents.fullscreen_rail.pin_chat_sidebar_hover_the_left")
             } else {
-                "Collapse chat sidebar"
+                tr!("agents.fullscreen_rail.collapse_chat_sidebar")
             })
             .on_click(self.workspace_listener(|this, _, window, cx| {
                 this.toggle_agent_rail_collapsed(window, cx);
@@ -278,7 +278,7 @@ impl AgentPanelView {
                     .py_1()
                     .text_xs()
                     .text_color(muted)
-                    .child("Start an agent above to begin."),
+                    .child(tr!("agents.fullscreen_rail.start_an_agent_above_to_begin")),
             );
         } else {
             let selection = &self.state.rail_selection;
@@ -302,7 +302,7 @@ impl AgentPanelView {
                     .text_xs()
                     .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                     .text_color(muted)
-                    .child(format!("ACTIVE ({})", visible.len())),
+                    .child(tr!("agents.fullscreen_rail.active", count = visible.len())),
             )
             .child(active_rows);
 
@@ -344,7 +344,7 @@ impl AgentPanelView {
                         .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                         .text_color(muted)
                         .child(Icon::new(LucideIcon::Inbox).xsmall())
-                        .child(format!("ARCHIVE ({archived_count})")),
+                        .child(tr!("agents.fullscreen_rail.archive", archived_count)),
                 )
                 .child(self.render_workspace_archive_list("full", cx)),
         )

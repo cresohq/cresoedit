@@ -34,30 +34,31 @@ pub(super) fn render_remote_status_banner(
                 div()
                     .text_xs()
                     .text_color(theme.muted_foreground)
-                    .child("Server stopped — no open ports or background threads."),
+                    .child(tr!("settings.status.server_stopped_no_open_ports_or")),
             ),
-        RemoteServerStatus::Standby => {
-            div()
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap_2()
-                .px_2p5()
-                .py_1p5()
-                .rounded_md()
-                .bg(theme.sidebar)
-                .child(
-                    div()
-                        .w(px(8.0))
-                        .h(px(8.0))
-                        .rounded_full()
-                        .flex_shrink_0()
-                        .bg(rgb(0x0022_c55e)),
-                )
-                .child(div().text_xs().text_color(theme.foreground).child(
-                    "Served by another CresoEdit window — this one takes over when it quits.",
-                ))
-        }
+        RemoteServerStatus::Standby => div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap_2()
+            .px_2p5()
+            .py_1p5()
+            .rounded_md()
+            .bg(theme.sidebar)
+            .child(
+                div()
+                    .w(px(8.0))
+                    .h(px(8.0))
+                    .rounded_full()
+                    .flex_shrink_0()
+                    .bg(rgb(0x0022_c55e)),
+            )
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(theme.foreground)
+                    .child(tr!("settings.status.served_by_another_cresoedit_window")),
+            ),
         RemoteServerStatus::Running {
             bound_addr,
             access_url,
@@ -92,13 +93,13 @@ pub(super) fn render_remote_status_banner(
                         div()
                             .text_xs()
                             .text_color(rgb(0x00ef_4444))
-                            .child(format!("Failed to start: {err}")),
+                            .child(tr!("settings.status.failed_to_start", err)),
                     ),
             )
             .child(
                 Button::new("settings-remote-retry")
                     .small()
-                    .label("Retry")
+                    .label(tr!("common.retry"))
                     .on_click(cx.listener(|_, _, _, cx| {
                         RemoteService::restart(cx);
                     })),
@@ -114,11 +115,7 @@ fn render_running_status_banner(
 ) -> Div {
     let theme = cx.theme();
     let url_copy = access_url.to_owned();
-    let clients_label = if connected_clients == 1 {
-        String::from("1 connected")
-    } else {
-        format!("{connected_clients} connected")
-    };
+    let clients_label = tr_n!("settings.status.connected_2", connected_clients);
     div()
         .flex()
         .flex_row()
@@ -148,12 +145,11 @@ fn render_running_status_banner(
                         .flex()
                         .flex_col()
                         .min_w(px(0.0))
-                        .child(
-                            div()
-                                .text_xs()
-                                .text_color(theme.foreground)
-                                .child(format!("Running on {bound_addr} · {clients_label}")),
-                        )
+                        .child(div().text_xs().text_color(theme.foreground).child(tr!(
+                            "settings.status.running_on",
+                            bound_addr,
+                            clients_label
+                        )))
                         .child(
                             div()
                                 .text_xs()
@@ -165,10 +161,10 @@ fn render_running_status_banner(
         .child(
             Button::new("settings-remote-copy-url")
                 .small()
-                .label("Copy URL")
+                .label(tr!("settings.status.copy_url"))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     cx.write_to_clipboard(ClipboardItem::new_string(url_copy.clone()));
-                    this.set_info("Copied remote URL to clipboard.");
+                    this.set_info(tr!("settings.status.copied_remote_url_to_clipboard"));
                     cx.notify();
                 })),
         )

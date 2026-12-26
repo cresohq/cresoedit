@@ -1,7 +1,5 @@
 //! What Settings → Providers says about reset credits and a redemption: pure functions.
 
-use std::fmt::Write as _;
-
 use creso_agents::{ResetCredit, ResetCredits, ResetOutcome};
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
@@ -42,6 +40,10 @@ pub struct RedeemResult {
     pub keep_attempt: bool,
 }
 
+/// Why a redemption cannot start without the Codex CLI.
+pub(super) const CODEX_NOT_INSTALLED: creso_i18n::Key =
+    tr_key!("agents.reset_credits.codex_cli_not_installed");
+
 /// Maps the result of `account/rateLimitResetCredit/consume` (or why it failed) to plain words.
 #[must_use]
 pub fn redeem_result(result: &Result<ResetOutcome, String>) -> RedeemResult {
@@ -52,24 +54,27 @@ pub fn redeem_result(result: &Result<ResetOutcome, String>) -> RedeemResult {
     };
     match result {
         Ok(ResetOutcome::Reset) => done(
-            ResetNotice::ok("Usage limit reset. Chats waiting on this account continue now."),
+            ResetNotice::ok(tr!(
+                "agents.reset_credits.usage_limit_reset_chats_waiting_on"
+            )),
             true,
         ),
         Ok(ResetOutcome::NothingToReset) => done(
-            ResetNotice::problem("No limit to reset right now. The reset is kept for later."),
+            ResetNotice::problem(tr!("agents.reset_credits.no_limit_to_reset_right_now")),
             false,
         ),
         Ok(ResetOutcome::NoCredit) => done(
-            ResetNotice::problem("This account has no reset left."),
+            ResetNotice::problem(tr!("agents.reset_credits.this_account_has_no_reset_left")),
             false,
         ),
         Ok(ResetOutcome::AlreadyRedeemed) => done(
-            ResetNotice::problem("This reset was already redeemed."),
+            ResetNotice::problem(tr!("agents.reset_credits.this_reset_was_already_redeemed")),
             false,
         ),
         Ok(ResetOutcome::Unknown(outcome)) => done(
-            ResetNotice::problem(format!(
-                "Codex answered “{outcome}”. Check the account's usage to see whether the limit was reset."
+            ResetNotice::problem(tr!(
+                "agents.reset_credits.codex_answered_check_the_accounts",
+                outcome
             )),
             false,
         ),
@@ -88,14 +93,12 @@ fn error_text(err: &str) -> String {
         || lower.contains("not logged in")
         || lower.contains("requires sign-in")
     {
-        return String::from(
-            "Sign in to this account with ChatGPT to redeem resets (Sign In Again).",
-        );
+        return String::from(tr!("agents.reset_credits.sign_in_to_this_account_with"));
     }
-    if lower.contains("not installed") {
-        return String::from("Install the Codex CLI to redeem resets.");
+    if CODEX_NOT_INSTALLED.matches(err) || lower.contains("not installed") {
+        return String::from(tr!("agents.reset_credits.install_the_codex_cli_to_redeem"));
     }
-    format!("Could not redeem the reset: {err}. Check your connection and try again.")
+    tr!("agents.reset_credits.could_not_redeem_the_reset_check", err)
 }
 
 /// "2 resets available · first expires Dec 24", or `None` when the account has none at `now`.
@@ -105,22 +108,18 @@ pub fn credits_summary(credits: &ResetCredits, now: u64, tz: &TimeZone) -> Optio
     if count == 0 {
         return None;
     }
-    let mut text = if count == 1 {
-        String::from("1 reset available")
-    } else {
-        format!("{count} resets available")
-    };
+    let mut text = tr_n!("agents.reset_credits.resets_available", count);
     if let Some(date) = credits
         .next_credit(now)
         .and_then(|credit| credit.expires_at)
         .and_then(|at| format_date(at, tz))
     {
-        let lead = if count == 1 {
-            "expires"
+        text.push_str(" · ");
+        text.push_str(&if count == 1 {
+            tr!("agents.reset_credits.expires", date)
         } else {
-            "first expires"
-        };
-        let _ = write!(text, " · {lead} {date}");
+            tr!("agents.reset_credits.first_expires", date)
+        });
     }
     Some(text)
 }
@@ -128,9 +127,9 @@ pub fn credits_summary(credits: &ResetCredits, now: u64, tz: &TimeZone) -> Optio
 /// Body of the confirmation dialog: the account, the credit, and its expiry.
 #[must_use]
 pub fn confirm_detail(account: &str, credit: Option<&ResetCredit>, tz: &TimeZone) -> String {
-    let mut text = format!(
-        "Redeem one usage-limit reset for “{account}”? Its Codex usage limit is reset right away. \
-         Only this account is affected."
+    let mut text = tr!(
+        "agents.reset_credits.redeem_one_usage_limit_reset_for",
+        account
     );
     let Some(credit) = credit else {
         return text;
@@ -141,10 +140,16 @@ pub fn confirm_detail(account: &str, credit: Option<&ResetCredit>, tz: &TimeZone
         (None, None) => String::new(),
     };
     if !name.is_empty() {
-        let _ = write!(text, "\n\nReset: {name}");
+        text.push_str(
+            "
+
+",
+        );
+        text.push_str(&tr!("agents.reset_credits.reset_name", name));
     }
     if let Some(date) = credit.expires_at.and_then(|at| format_date(at, tz)) {
-        let _ = write!(text, "\nExpires: {date}");
+        text.push('\n');
+        text.push_str(&tr!("agents.reset_credits.expires_on", date));
     }
     text
 }

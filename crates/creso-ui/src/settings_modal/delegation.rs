@@ -40,36 +40,44 @@ pub(super) fn render_page(
 ) -> Option<Div> {
     let muted = cx.theme().muted_foreground;
     let settings = &ws.config.agent_delegation;
-    let mut general = SettingsSection::new("General", query, KEYWORDS);
-    general.row("Let chats delegate to other agents", &[], |label| {
-        render_switch_row(ws, label, cx)
-    });
+    let mut general = SettingsSection::new(tr!("settings.shared.general"), query, KEYWORDS);
     general.row(
-        "Parallel subagents",
+        tr!("settings.shared.let_chats_delegate_to_other_agents"),
+        &[],
+        |label| render_switch_row(ws, label, cx),
+    );
+    general.row(
+        tr!("settings.shared.parallel_subagents"),
         &["parallel", "concurrency"],
         |label| render_parallel_row(ws, label, cx),
     );
-    general.row("Time limit", &["timeout", "minutes"], |label| {
-        render_timeout_row(ws, label, cx)
-    });
-    general.row("Wake the chat when a background subagent finishes", &["notify"], |label| {
-        let switch = Switch::new("settings-delegation-wake")
-            .small()
-            .checked(settings.wake_on_finish)
-            .accessibility_label(String::from(label))
-            .on_change(cx.listener(|this, enabled, _, cx| {
-                this.config.agent_delegation.wake_on_finish = *enabled;
-                this.persist_config_async(cx);
-                cx.notify();
-            }));
-        ws.render_setting_row(
-            label,
-            "Start a new turn when the last background task finishes or one fails, unless the agent is waiting for it",
-            switch,
-            cx,
-        )
-    });
-    let mut agents = SettingsSection::new("Agents", query, KEYWORDS);
+    general.row(
+        tr!("settings.shared.time_limit"),
+        &["timeout", "minutes"],
+        |label| render_timeout_row(ws, label, cx),
+    );
+    general.row(
+        tr!("settings.shared.wake_the_chat_when_a_background"),
+        &["notify"],
+        |label| {
+            let switch = Switch::new("settings-delegation-wake")
+                .small()
+                .checked(settings.wake_on_finish)
+                .accessibility_label(String::from(label))
+                .on_change(cx.listener(|this, enabled, _, cx| {
+                    this.config.agent_delegation.wake_on_finish = *enabled;
+                    this.persist_config_async(cx);
+                    cx.notify();
+                }));
+            ws.render_setting_row(
+                label,
+                tr!("settings.delegation.start_a_new_turn_when_the"),
+                switch,
+                cx,
+            )
+        },
+    );
+    let mut agents = SettingsSection::new(tr!("settings.shared.agents"), query, KEYWORDS);
     if settings_query_matches(
         agents.query(),
         &[
@@ -82,8 +90,8 @@ pub(super) fn render_page(
         ],
     ) {
         agents.child(ws.render_setting_row(
-            "Allowed agents",
-            "A chat picks an enabled agent by name or role. Turning an agent off keeps its settings.",
+            tr!("settings.delegation.allowed_agents"),
+            tr!("settings.delegation.a_chat_picks_an_enabled_agent"),
             add_menu(ws, cx),
             cx,
         ));
@@ -106,20 +114,22 @@ fn render_switch_row(
     let switch = Switch::new("settings-delegation-enabled")
         .small()
         .checked(ws.config.agent_delegation.enabled)
-        .accessibility_label(String::from("Let chats delegate to other agents"))
+        .accessibility_label(String::from(tr!(
+            "settings.shared.let_chats_delegate_to_other_agents"
+        )))
         .on_change(cx.listener(|this, enabled, _, cx| {
             this.config.agent_delegation.enabled = *enabled;
             this.persist_config_async(cx);
             this.set_info(if *enabled {
-                "Delegation: On (turn it on per chat in the chat header)"
+                tr!("settings.delegation.delegation_on_turn_it_on_per")
             } else {
-                "Delegation: Off"
+                tr!("settings.delegation.delegation_off")
             });
             cx.notify();
         }));
     ws.render_setting_row(
         label,
-        "A chat with delegation turned on can hand focused subtasks to the agents below; they show as subagents in the chat (off by default)",
+        tr!("settings.delegation.a_chat_with_delegation_turned_on"),
         switch,
         cx,
     )
@@ -145,7 +155,7 @@ fn add_menu(ws: &CresoWorkspace, cx: &Context<'_, CresoWorkspace>) -> AnyElement
     let button = Button::new("settings-delegation-add")
         .xsmall()
         .outline()
-        .label("Add agent ▾");
+        .label(tr!("settings.delegation.add_agent"));
     if choices.is_empty() || full {
         return button.disabled(true).into_any_element();
     }
@@ -192,19 +202,19 @@ fn render_target(
         (None, _) => target.provider.clone(),
     };
     let problem = match provider {
-        None => Some("Unknown agent"),
-        Some(provider) if !profiles.is_provider_enabled(provider) => {
-            Some("Agent turned off in Settings → Providers")
-        }
+        None => Some(tr!("settings.delegation.unknown_agent")),
+        Some(provider) if !profiles.is_provider_enabled(provider) => Some(tr!(
+            "settings.delegation.agent_turned_off_in_settings_providers"
+        )),
         Some(_) if target.profile.is_some() && profile.is_none() => {
-            Some("Profile removed; this agent is not used")
+            Some(tr!("settings.delegation.profile_removed_this_agent_is_not"))
         }
         Some(_) => None,
     };
     let switch = Switch::new(("settings-delegation-agent", index))
         .small()
         .checked(target.enabled)
-        .accessibility_label(format!("Allow delegation to {name}"))
+        .accessibility_label(tr!("settings.delegation.allow_delegation_to", name))
         .on_change(cx.listener(move |this, enabled, _, cx| {
             if let Some(target) = this.config.agent_delegation.targets.get_mut(index) {
                 target.enabled = *enabled;
@@ -222,7 +232,7 @@ fn render_target(
     let remove = Button::new(("settings-delegation-remove", index))
         .xsmall()
         .ghost()
-        .label("Remove")
+        .label(tr!("common.remove"))
         .on_click(cx.listener(move |this, _, _, cx| {
             if index < this.config.agent_delegation.targets.len() {
                 this.config.agent_delegation.targets.remove(index);
@@ -243,7 +253,7 @@ fn render_target(
             div()
                 .text_xs()
                 .text_color(muted)
-                .child("No role assigned. Pick by name or use as the first available agent.")
+                .child(tr!("settings.delegation.no_role_assigned_pick_by_name"))
         }));
     div()
         .flex()
@@ -282,7 +292,7 @@ fn model_menu(
 ) -> AnyElement {
     let current = target.model.clone().unwrap_or_default();
     let label = if current.is_empty() {
-        String::from("Default model")
+        String::from(tr!("settings.delegation.default_model"))
     } else {
         current.clone()
     };
@@ -290,14 +300,17 @@ fn model_menu(
     let fill = Rc::new(
         move |mut menu: PopupMenu, cx: &mut Context<'_, PopupMenu>| {
             let known = ModelCatalog::menu(provider, cx);
-            let mut choices: Vec<(String, String)> =
-                vec![(String::new(), String::from("Default model"))];
+            let mut choices: Vec<(String, String)> = vec![(
+                String::new(),
+                String::from(tr!("settings.delegation.default_model")),
+            )];
             choices.extend(known.choices.into_iter().map(|c| (c.id, c.label)));
             if !current.is_empty() && !choices.iter().any(|(id, _)| *id == current) {
                 choices.push((current.clone(), current.clone()));
             }
             if known.loading {
-                menu = menu.item(PopupMenuItem::new("Loading models…").disabled(true));
+                menu = menu
+                    .item(PopupMenuItem::new(tr!("settings.shared.loading_models")).disabled(true));
             }
             for (id, text) in choices {
                 let checked = id == current;
@@ -343,7 +356,7 @@ fn set_target_model(
         .enumerate()
         .any(|(other, known)| other != index && known.same_agent(&changed))
     {
-        ws.set_error("This agent with this model is already allowed.");
+        ws.set_error(tr!("settings.delegation.this_agent_with_this_model_is"));
         cx.notify();
         return;
     }
@@ -381,7 +394,7 @@ fn render_parallel_row(
     );
     ws.render_setting_row(
         label,
-        "Delegated subagents that may run at the same time across all chats",
+        tr!("settings.delegation.delegated_subagents_that_may_run_at"),
         steps,
         cx,
     )
@@ -398,7 +411,7 @@ fn render_timeout_row(
             "settings-delegation-timeout-dec",
             "settings-delegation-timeout-inc",
         ),
-        format!("{value} min"),
+        tr!("settings.delegation.min", value),
         cx,
         |ws, up| {
             let settings = &mut ws.config.agent_delegation;
@@ -407,7 +420,7 @@ fn render_timeout_row(
     );
     ws.render_setting_row(
         label,
-        "Stop a subagent if its task takes longer than this",
+        tr!("settings.delegation.stop_a_subagent_if_its_task"),
         steps,
         cx,
     )

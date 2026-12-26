@@ -84,9 +84,9 @@ impl CresoWorkspace {
         if entries.is_empty() {
             list = list.child(div().px_1().py_2().text_xs().text_color(muted_color).child(
                 if query.trim().is_empty() {
-                    "No saved projects yet. Add a folder or drag one into the window."
+                    tr!("app.projects_panel.no_saved_projects_yet_add_a")
                 } else {
-                    "No matching projects."
+                    tr!("app.projects_panel.no_matching_projects")
                 },
             ));
         } else {
@@ -111,14 +111,14 @@ impl CresoWorkspace {
                     .items_center()
                     .justify_between()
                     .child(div().text_xs().text_color(muted_color).child(
-                        crate::actions::shortcut_text("PROJECTS ({toggle_project_manager})"),
+                        crate::actions::shortcut_text(tr_template!("app.projects_panel.projects")),
                     ))
                     .child(
                         Button::new("sidebar-pm-add-folder")
                             .icon(Icon::new(LucideIcon::FolderPlus))
-                            .tooltip(crate::actions::shortcut_text(
-                                "Open Project Folder ({open_folder})",
-                            ))
+                            .tooltip(crate::actions::shortcut_text(tr_template!(
+                                "app.projects_panel.open_project_folder"
+                            )))
                             .ghost()
                             .xsmall()
                             .on_click(cx.listener(|_this, _, window, cx| {
@@ -132,9 +132,9 @@ impl CresoWorkspace {
                 div()
                     .text_xs()
                     .text_color(muted_color)
-                    .child(crate::actions::shortcut_text(
-                        "{click}Click / ↗ New window · ★ Pin · × Remove",
-                    )),
+                    .child(crate::actions::shortcut_text(tr_template!(
+                        "app.projects_panel.click_new_window_pin_remove"
+                    ))),
             )
     }
 
@@ -173,9 +173,9 @@ impl CresoWorkspace {
                         muted_text
                     })
                     .tooltip(if remote_pinned {
-                        "Always available via Remote Companion (click to remove)"
+                        tr!("app.projects_panel.always_available_via_remote_companion")
                     } else {
-                        "Keep available via Remote Companion"
+                        tr!("app.projects_panel.keep_available_via_remote_companion")
                     })
                     .on_click(cx.listener(move |this, _, _, cx| {
                         cx.stop_propagation();
@@ -255,7 +255,10 @@ impl CresoWorkspace {
         let subtitle = if exists {
             compact_home_path(&entry.root_path)
         } else {
-            format!("(Missing) {}", compact_home_path(&entry.root_path))
+            tr!(
+                "app.projects_panel.missing",
+                root_path = compact_home_path(&entry.root_path)
+            )
         };
 
         div()

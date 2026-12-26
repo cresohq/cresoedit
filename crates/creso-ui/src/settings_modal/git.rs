@@ -8,20 +8,20 @@ pub(super) fn render_settings_git(
     query: &str,
     cx: &Context<'_, CresoWorkspace>,
 ) -> Option<Div> {
-    let mut git = SettingsSection::new("Git", query, &[]);
+    let mut git = SettingsSection::new(tr!("settings.git.git"), query, &[]);
     git.row(
-        "Git profiles",
+        tr!("settings.git.git_profiles"),
         &["git identity", "user.name", "user.email", "commit author"],
         |label| {
             ws.render_setting_row(
                 label,
-                format!(
-                    "Choose the commit identity for this repository. Current selection · {}",
-                    ws.active_git_profile_label()
+                tr!(
+                    "settings.git.choose_the_commit_identity_for_this",
+                    active_git_profile_label = ws.active_git_profile_label()
                 ),
                 Button::new("settings-git-profiles")
                     .small()
-                    .label("Manage…")
+                    .label(tr!("settings.shared.manage"))
                     .on_click(
                         cx.listener(|ws, _, window, cx| ws.open_git_profile_picker(window, cx)),
                     ),
@@ -30,13 +30,13 @@ pub(super) fn render_settings_git(
         },
     );
     git.row(
-        "Git inline blame",
+        tr!("settings.shared.git_inline_blame"),
         &["git", "blame", "author", "history", "commit"],
         |label| {
             let inline_blame = ws.config.git.inline_blame;
             ws.render_setting_row(
                 label,
-                "Show author, relative date, and commit summary at the end of the active line",
+                tr!("settings.git.show_author_relative_date_and_commit"),
                 CresoWorkspace::render_switch(
                     "settings-git-inline-blame",
                     label,

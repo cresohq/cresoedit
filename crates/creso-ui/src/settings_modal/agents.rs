@@ -19,37 +19,40 @@ impl CresoWorkspace {
         query: &str,
         cx: &Context<'_, Self>,
     ) -> Option<Div> {
-        let mut section = SettingsSection::new("Chat", query, &["preferences"]);
+        let mut section =
+            SettingsSection::new(tr!("settings.agents.chat"), query, &["preferences"]);
         section.row(
-            "Chat input font size",
+            tr!("settings.shared.chat_input_font_size"),
             &["agent input font size", "composer"],
             |label| self.render_agent_input_font_setting_row(label, cx),
         );
         section.row(
-            "Chat tooltip length",
+            tr!("settings.shared.chat_tooltip_length"),
             &["tooltip", "hover", "title", "characters", "truncate"],
             |label| self.render_agent_tooltip_length_setting_row(label, cx),
         );
         section.row(
-            "Chat tabs",
+            tr!("settings.shared.chat_tabs"),
             &[
                 "tabs", "compact", "expanded", "one row", "scroll", "wrap", "dock",
             ],
             |label| self.render_agent_chat_tabs_setting_row(label, cx),
         );
         section.row(
-            "Clock format",
+            tr!("settings.shared.clock_format"),
             &["time", "12 hour", "24 hour", "am pm", "archive", "date"],
             |label| self.render_clock_format_setting_row(label, cx),
         );
-        section.row(message_times::LABEL, message_times::KEYWORDS, |label| {
-            message_times::render_message_times_setting_row(self, label, cx)
-        });
-        section.row(chat_tips::LABEL, chat_tips::KEYWORDS, |label| {
+        section.row(
+            message_times::LABEL.text(),
+            message_times::KEYWORDS,
+            |label| message_times::render_message_times_setting_row(self, label, cx),
+        );
+        section.row(chat_tips::LABEL.text(), chat_tips::KEYWORDS, |label| {
             chat_tips::render_chat_tips_setting_row(self, label, cx)
         });
         section.row(
-            "File menu on @",
+            tr!("settings.shared.file_menu_on"),
             &[
                 "mention", "attach", "files", "folders", "at sign", "composer",
             ],
@@ -57,14 +60,15 @@ impl CresoWorkspace {
         );
         let muted = cx.theme().muted_foreground;
         let chat = section.finish(muted);
-        let mut section = SettingsSection::new("Automation", query, &["preferences"]);
+        let mut section =
+            SettingsSection::new(tr!("settings.agents.automation"), query, &["preferences"]);
         section.row(
-            "Planned messages",
+            tr!("settings.shared.planned_messages"),
             &["schedule", "send later", "clock", "planned"],
             |label| self.render_planned_messages_setting_row(label, cx),
         );
         section.row(
-            "Continue after usage limit",
+            tr!("settings.shared.continue_after_usage_limit"),
             &[
                 "usage limit",
                 "rate limit",
@@ -76,11 +80,13 @@ impl CresoWorkspace {
             ],
             |label| self.render_continue_after_usage_limit_setting_row(label, cx),
         );
-        section.row(handoff_files::LABEL, handoff_files::KEYWORDS, |label| {
-            handoff_files::render_handoff_files_setting_row(self, label, cx)
-        });
         section.row(
-            "Routines",
+            handoff_files::LABEL.text(),
+            handoff_files::KEYWORDS,
+            |label| handoff_files::render_handoff_files_setting_row(self, label, cx),
+        );
+        section.row(
+            tr!("settings.shared.routines"),
             &[
                 "routines",
                 "schedule",
@@ -92,14 +98,22 @@ impl CresoWorkspace {
             |label| routines::render_routines_setting_row(self, label, cx),
         );
         let automation = section.finish(muted);
-        let mut section = SettingsSection::new("Models and agents", query, &["preferences"]);
+        super::section::settings_page([chat, automation, self.render_model_preferences(query, cx)])
+    }
+
+    fn render_model_preferences(&self, query: &str, cx: &Context<'_, Self>) -> Option<Div> {
+        let mut section = SettingsSection::new(
+            tr!("settings.agents.models_and_agents"),
+            query,
+            &["preferences"],
+        );
         section.row(
-            "Commit message agent",
+            tr!("settings.agents.commit_message_agent"),
             &["git commit", "generate commit message"],
             |label| self.render_commit_message_agent_setting_row(label, cx),
         );
         section.row(
-            "Inline edit agent",
+            tr!("settings.agents.inline_edit_agent"),
             &[
                 "edit with agent",
                 "selection",
@@ -110,11 +124,11 @@ impl CresoWorkspace {
             |label| self.render_inline_edit_agent_setting_row(label, cx),
         );
         section.row(
-            "Inline edit model",
+            tr!("settings.agents.inline_edit_model"),
             &["edit with agent", "selection", "inline", "fast model"],
             |label| self.render_inline_edit_model_setting_row(label, cx),
         );
-        super::section::settings_page([chat, automation, section.finish(muted)])
+        section.finish(cx.theme().muted_foreground)
     }
 
     fn render_planned_messages_setting_row(
@@ -126,16 +140,14 @@ impl CresoWorkspace {
         let switch = Switch::new("settings-planned-messages")
             .small()
             .checked(enabled)
-            .accessibility_label(String::from("Planned messages"))
-            .tooltip(
-                "Show a clock in the agent composer to schedule prompts for later while CresoEdit is open.",
-            )
+            .accessibility_label(String::from(tr!("settings.shared.planned_messages")))
+            .tooltip(tr!("settings.agents.show_a_clock_in_the_agent"))
             .on_change(cx.listener(|this, enabled, _, cx| {
                 this.set_planned_messages_enabled(*enabled, cx);
             }));
         self.render_setting_row(
             label,
-            "Schedule agent prompts for a later time (on by default)",
+            tr!("settings.agents.schedule_agent_prompts_for_a_later"),
             switch,
             cx,
         )
@@ -150,14 +162,16 @@ impl CresoWorkspace {
         let switch = Switch::new("settings-continue-after-usage-limit")
             .small()
             .checked(enabled)
-            .accessibility_label(String::from("Continue after usage limit"))
-            .tooltip("Wait until a known quota reset time and send `continue` in the same chat.")
+            .accessibility_label(String::from(tr!(
+                "settings.shared.continue_after_usage_limit"
+            )))
+            .tooltip(tr!("settings.agents.wait_until_a_known_quota_reset"))
             .on_change(cx.listener(|this, enabled, _, cx| {
                 this.set_continue_after_usage_limit(*enabled, cx);
             }));
         self.render_setting_row(
             label,
-            "Wait for a known quota reset and send continue in the same chat (on by default)",
+            tr!("settings.agents.wait_for_a_known_quota_reset"),
             switch,
             cx,
         )
@@ -171,21 +185,21 @@ impl CresoWorkspace {
         let switch = Switch::new("settings-agent-file-mentions")
             .small()
             .checked(self.config.agent_file_mentions)
-            .accessibility_label(String::from("File menu on @"))
-            .tooltip("Typing @ in the agent composer lists project files and folders to attach.")
+            .accessibility_label(String::from(tr!("settings.shared.file_menu_on")))
+            .tooltip(tr!("settings.agents.typing_in_the_agent_composer_lists"))
             .on_change(cx.listener(|this, enabled, _, cx| {
                 this.config.agent_file_mentions = *enabled;
                 this.persist_config_async(cx);
                 this.set_info(if *enabled {
-                    "File menu on @: On"
+                    tr!("settings.agents.file_menu_on_on")
                 } else {
-                    "File menu on @: Off"
+                    tr!("settings.agents.file_menu_on_off")
                 });
                 cx.notify();
             }));
         self.render_setting_row(
             label,
-            "Attach project files and folders by typing @ (on by default)",
+            tr!("settings.agents.attach_project_files_and_folders_by"),
             switch,
             cx,
         )
@@ -213,7 +227,10 @@ impl CresoWorkspace {
                     .flex()
                     .justify_center()
                     .text_xs()
-                    .child(format!("{font_size:.0} px")),
+                    .child(tr!(
+                        "settings.agents.px",
+                        font_size = format_args!("{font_size:.0}")
+                    )),
             )
             .child(Self::render_step_button(
                 "settings-agent-input-font-inc",
@@ -221,7 +238,12 @@ impl CresoWorkspace {
                 cx,
                 |this, _, cx| this.adjust_agent_input_font_size(1.0, cx),
             ));
-        self.render_setting_row(label, "Text in the chat composer", steps, cx)
+        self.render_setting_row(
+            label,
+            tr!("settings.agents.text_in_the_chat_composer"),
+            steps,
+            cx,
+        )
     }
 
     pub(crate) fn render_codex_network_setting_row(
@@ -233,16 +255,16 @@ impl CresoWorkspace {
         let switch = Switch::new("settings-codex-network")
             .small()
             .checked(enabled)
-            .accessibility_label(String::from("Allow Codex network access"))
-            .tooltip(
-                "Lets Codex resolve hosts and push/pull over the network inside its workspace sandbox.",
-            )
+            .accessibility_label(String::from(tr!(
+                "settings.agents.allow_codex_network_access"
+            )))
+            .tooltip(tr!("settings.agents.lets_codex_resolve_hosts_and_push"))
             .on_change(cx.listener(|this, enabled, _, cx| {
                 this.set_codex_network_access(*enabled, cx);
             }));
         self.render_setting_row(
             label,
-            "Allow git push, crates.io, and other network tools in the Codex sandbox (on by default)",
+            tr!("settings.agents.allow_git_push_crates_io_and"),
             switch,
             cx,
         )
@@ -267,9 +289,12 @@ impl CresoWorkspace {
             cx,
         );
         let hint = match (current.is_empty(), self.resolve_commit_message_provider(cx)) {
-            (true, Some(provider)) => format!("Uses {} automatically", provider.display_name()),
-            (true, None) => String::from("Install an agent CLI to enable AI commit messages"),
-            (false, _) => String::from("Runs in the background — no chat tab opened"),
+            (true, Some(provider)) => tr!(
+                "settings.agents.uses_automatically",
+                provider = provider.display_name()
+            ),
+            (true, None) => String::from(tr!("settings.agents.install_an_agent_cli_to_enable")),
+            (false, _) => String::from(tr!("settings.agents.runs_in_the_background_no_chat")),
         };
         self.render_setting_row(label, &hint, pills, cx)
     }
@@ -301,13 +326,13 @@ impl CresoWorkspace {
         );
         let resolved = self.resolve_oneshot_provider(current, cx);
         let hint = match (current.is_empty(), resolved) {
-            (true, Some(provider)) => format!(
-                "Edit with Agent ({}) and Resolve with Agent use {} automatically",
-                shortcut_text("{edit_with_agent}"),
-                provider.display_name()
+            (true, Some(provider)) => tr!(
+                "settings.agents.edit_with_agent_and_resolve_with",
+                shortcut_text = shortcut_text("{edit_with_agent}"),
+                provider = provider.display_name()
             ),
-            (true, None) => String::from("Install an agent CLI to use Edit with Agent"),
-            (false, _) => String::from("Runs in the background — no chat tab opened"),
+            (true, None) => String::from(tr!("settings.agents.install_an_agent_cli_to_use")),
+            (false, _) => String::from(tr!("settings.agents.runs_in_the_background_no_chat")),
         };
         self.render_setting_row(label, &hint, pills, cx)
     }
@@ -318,9 +343,9 @@ impl CresoWorkspace {
         cx: &Context<'_, Self>,
     ) -> Div {
         let hint = if self.config.inline_edit_agent.is_empty() {
-            "The agent's small fast model. Pick an Inline edit agent to choose another model"
+            tr!("settings.agents.the_agents_small_fast_model_pick")
         } else {
-            "Small fast model by default; a larger model gives better edits but takes longer"
+            tr!("settings.agents.small_fast_model_by_default_a")
         };
         let menu = agent_picker::inline_edit_model_menu(self, cx);
         self.render_setting_row(label, hint, menu, cx)
@@ -358,7 +383,7 @@ impl CresoWorkspace {
             ));
         self.render_setting_row(
             label,
-            "Characters of a chat title shown when hovering a chat tab",
+            tr!("settings.agents.characters_of_a_chat_title_shown"),
             steps,
             cx,
         )
@@ -371,8 +396,16 @@ impl CresoWorkspace {
     ) -> Div {
         let compact = self.config.agent_chat_tabs_compact;
         let choices = [
-            (true, "settings-chat-tabs-compact", "Compact"),
-            (false, "settings-chat-tabs-expanded", "Expanded"),
+            (
+                true,
+                "settings-chat-tabs-compact",
+                tr!("settings.agents.compact"),
+            ),
+            (
+                false,
+                "settings-chat-tabs-expanded",
+                tr!("settings.agents.expanded"),
+            ),
         ]
         .into_iter()
         .fold(button_group(), |row, (choice, id, label)| {
@@ -391,7 +424,7 @@ impl CresoWorkspace {
         });
         self.render_setting_row(
             label,
-            "Compact keeps the Agent Dock's chat tabs on one row that scrolls sideways",
+            tr!("settings.agents.compact_keeps_the_agent_docks_chat"),
             choices,
             cx,
         )
@@ -400,9 +433,21 @@ impl CresoWorkspace {
     fn render_clock_format_setting_row(&self, label: &'static str, cx: &Context<'_, Self>) -> Div {
         let current = self.config.clock_format;
         let choices = [
-            (ClockFormat::System, "settings-clock-system", "System"),
-            (ClockFormat::TwelveHour, "settings-clock-12h", "12-hour"),
-            (ClockFormat::TwentyFourHour, "settings-clock-24h", "24-hour"),
+            (
+                ClockFormat::System,
+                "settings-clock-system",
+                tr!("settings.shared.system"),
+            ),
+            (
+                ClockFormat::TwelveHour,
+                "settings-clock-12h",
+                tr!("settings.agents.12_hour"),
+            ),
+            (
+                ClockFormat::TwentyFourHour,
+                "settings-clock-24h",
+                tr!("settings.agents.24_hour"),
+            ),
         ]
         .into_iter()
         .fold(button_group(), |row, (format, id, label)| {
@@ -416,7 +461,7 @@ impl CresoWorkspace {
         });
         self.render_setting_row(
             label,
-            "Times of archived agent chats; System follows your OS time format",
+            tr!("settings.agents.times_of_archived_agent_chats_system"),
             choices,
             cx,
         )
@@ -454,18 +499,21 @@ impl CresoWorkspace {
         }
         self.persist_config_async(cx);
         self.set_info(if enabled {
-            "Planned messages: On"
+            tr!("settings.agents.planned_messages_on")
         } else {
-            "Planned messages: Off"
+            tr!("settings.agents.planned_messages_off")
         });
         cx.notify();
     }
 
     pub(crate) fn render_builtin_mcp(&self, query: &str, cx: &Context<'_, Self>) -> Option<Div> {
-        let mut section =
-            SettingsSection::new("Built-in server", query, &["model context protocol"]);
+        let mut section = SettingsSection::new(
+            tr!("settings.agents.built_in_server"),
+            query,
+            &["model context protocol"],
+        );
         section.row(
-            "Let agents see the editor and other agents (CresoEdit MCP server)",
+            tr!("settings.agents.let_agents_see_the_editor_and"),
             &["active agents", "editor state", "diagnostics", "parallel"],
             |label| self.render_cresoedit_mcp_server_setting_row(label, cx),
         );
@@ -481,18 +529,16 @@ impl CresoWorkspace {
         let switch = Switch::new("settings-cresoedit-mcp-server")
             .small()
             .checked(enabled)
-            .accessibility_label(String::from(
-                "Let agents see the editor and other agents (CresoEdit MCP server)",
-            ))
-            .tooltip(
-                "Expose a read-only local MCP server so agent chats can inspect the active file, diagnostics, and other active agents in the same repository, and look up CresoEdit's documentation.",
-            )
+            .accessibility_label(String::from(tr!(
+                "settings.agents.let_agents_see_the_editor_and"
+            )))
+            .tooltip(tr!("settings.agents.expose_a_read_only_local_mcp"))
             .on_change(cx.listener(|this, enabled, _, cx| {
                 this.set_cresoedit_mcp_server(*enabled, cx);
             }));
         self.render_setting_row(
             label,
-            "Read-only local MCP server showing active agents, editor state, diagnostics, and CresoEdit's documentation to new chats (on by default)",
+            tr!("settings.agents.read_only_local_mcp_server_showing"),
             switch,
             cx,
         )
@@ -505,9 +551,9 @@ impl CresoWorkspace {
         self.config.cresoedit_mcp_server = enabled;
         self.persist_config_async(cx);
         self.set_info(if enabled {
-            "CresoEdit MCP server: On (new chats will attach to it)"
+            tr!("settings.agents.cresoedit_mcp_server_on_new_chats")
         } else {
-            "CresoEdit MCP server: Off"
+            tr!("settings.agents.cresoedit_mcp_server_off")
         });
         cx.notify();
     }
@@ -522,9 +568,9 @@ impl CresoWorkspace {
         }
         self.persist_config_async(cx);
         self.set_info(if enabled {
-            "Continue after usage limit: On"
+            tr!("settings.agents.continue_after_usage_limit_on")
         } else {
-            "Continue after usage limit: Off"
+            tr!("settings.agents.continue_after_usage_limit_off")
         });
         cx.notify();
     }
@@ -540,12 +586,12 @@ impl CresoWorkspace {
             &["gh", "github cli", "pull request", "pr", "review"],
         );
         section.row(
-            "GitHub CLI",
+            tr!("settings.agents.github_cli"),
             &["gh", "install", "sign in", "auth login"],
             |label| self.render_gh_cli_row(label, cx),
         );
         section.row(
-            "Post agent reviews to GitHub",
+            tr!("settings.shared.post_agent_reviews_to_github"),
             &["review", "comment", "pull request"],
             |label| {
                 let enabled = self.config.github_post_agent_reviews;
@@ -558,7 +604,7 @@ impl CresoWorkspace {
                     }));
                 self.render_setting_row(
                     label,
-                    "A PR review by an agent posts its findings to the pull request (on by default). Off keeps them in the chat.",
+                    tr!("settings.agents.a_pr_review_by_an_agent"),
                     switch,
                     cx,
                 )
@@ -570,7 +616,7 @@ impl CresoWorkspace {
     fn render_gh_cli_row(&self, label: &'static str, cx: &Context<'_, Self>) -> Div {
         let status = SharedGhStatus::cached(cx);
         let description = status.map_or_else(
-            || String::from("Used for pull requests and Creso Pilot. Not checked yet."),
+            || String::from(tr!("settings.agents.used_for_pull_requests_and_creso")),
             GhStatus::describe,
         );
         let mut controls = button_group();
@@ -580,7 +626,7 @@ impl CresoWorkspace {
                     Button::new("settings-gh-install")
                         .xsmall()
                         .primary()
-                        .label("Install…")
+                        .label(tr!("settings.shared.install"))
                         .on_click(cx.listener(|_, _, window, cx| {
                             crate::workspace::pull_requests::install_gh_cli(window, cx);
                         })),
@@ -591,7 +637,7 @@ impl CresoWorkspace {
                     Button::new("settings-gh-login")
                         .xsmall()
                         .primary()
-                        .label("Sign in…")
+                        .label(tr!("settings.agents.sign_in"))
                         .on_click(cx.listener(|this, _, window, cx| {
                             crate::workspace::pull_requests::run_gh_auth_login(this, window, cx);
                         })),
@@ -603,7 +649,7 @@ impl CresoWorkspace {
             Button::new("settings-gh-check")
                 .xsmall()
                 .ghost()
-                .label("Check")
+                .label(tr!("settings.agents.check"))
                 .on_click(cx.listener(|_, _, _, cx| {
                     SharedGhStatus::refresh(cx).detach();
                 })),

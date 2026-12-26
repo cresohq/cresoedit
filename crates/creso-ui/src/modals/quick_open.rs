@@ -172,7 +172,7 @@ impl CresoWorkspace {
 
         let build_tab_item = |doc: &Document, line: Option<usize>, column: Option<usize>| {
             let parent_dir = doc.path().map_or_else(
-                || String::from("Untitled"),
+                || String::from(tr!("dialogs.quick_open.untitled")),
                 |path| {
                     let display = project_root
                         .and_then(|root| path.strip_prefix(root).ok())
@@ -278,13 +278,15 @@ impl CresoWorkspace {
             let empty_msg = marker_note.map_or_else(
                 || {
                     if command_mode {
-                        SharedString::from("No matching commands.")
+                        SharedString::from(tr!("dialogs.quick_open.no_matching_commands"))
                     } else if self.explorer.tree.is_none() {
-                        crate::actions::shortcut_text(
-                            "Drag a folder into the window or press {open_folder} to open a project.",
-                        )
+                        crate::actions::shortcut_text(tr_template!(
+                            "dialogs.quick_open.drag_a_folder_into_the_window"
+                        ))
                     } else {
-                        SharedString::from("No matching files in the repository.")
+                        SharedString::from(tr!(
+                            "dialogs.quick_open.no_matching_files_in_the_repository"
+                        ))
                     }
                 },
                 SharedString::from,
@@ -405,7 +407,7 @@ impl CresoWorkspace {
                 let command = *command;
                 Self::render_quick_open_command_row(
                     index,
-                    command.label,
+                    command.label.text(),
                     is_selected,
                     cx,
                     move |ws, window, cx| {
@@ -581,7 +583,12 @@ impl CresoWorkspace {
                     .gap_2()
                     .flex_shrink_0()
                     .when(tab.is_active, |row| {
-                        row.child(div().text_xs().text_color(active_badge).child("Active"))
+                        row.child(
+                            div()
+                                .text_xs()
+                                .text_color(active_badge)
+                                .child(tr!("dialogs.quick_open.active")),
+                        )
                     })
                     .child(div().text_xs().text_color(muted_text).child(lang_name)),
             )

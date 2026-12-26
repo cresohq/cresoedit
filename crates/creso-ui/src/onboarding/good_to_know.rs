@@ -31,9 +31,9 @@ pub(crate) enum GoodToKnowAction {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct GoodToKnowItem {
     pub(crate) id: &'static str,
-    pub(crate) title: &'static str,
-    pub(crate) detail: &'static str,
-    pub(crate) action_label: &'static str,
+    pub(crate) title: creso_i18n::Key,
+    pub(crate) detail: creso_i18n::Key,
+    pub(crate) action_label: creso_i18n::Key,
     pub(crate) action: GoodToKnowAction,
 }
 
@@ -42,46 +42,46 @@ pub(crate) struct GoodToKnowItem {
 pub(crate) const GOOD_TO_KNOW_ITEMS: &[GoodToKnowItem] = &[
     GoodToKnowItem {
         id: "onboarding-gtk-remote",
-        title: "Remote Companion",
-        detail: "Pair your phone to drive agent chats and your workspace over LAN or a secure tunnel.",
-        action_label: "Enable Remote Companion…",
+        title: tr_key!("onboarding.good_to_know.remote_companion"),
+        detail: tr_key!("onboarding.good_to_know.pair_your_phone_to_drive_agent"),
+        action_label: tr_key!("onboarding.good_to_know.enable_remote_companion"),
         action: GoodToKnowAction::EnableRemoteCompanion,
     },
     GoodToKnowItem {
         id: "onboarding-gtk-pilot",
-        title: "Creso Pilot",
-        detail: "Queue GitHub issues for autonomous coding-agent runs with provider fallback and worktrees.",
-        action_label: "What is Creso Pilot?",
+        title: tr_key!("onboarding.good_to_know.creso_pilot"),
+        detail: tr_key!("onboarding.good_to_know.queue_github_issues_for_autonomous"),
+        action_label: tr_key!("onboarding.good_to_know.what_is_creso_pilot"),
         action: GoodToKnowAction::OpenCresoPilot,
     },
     GoodToKnowItem {
         id: "onboarding-gtk-local-history",
-        title: "Local history",
-        detail: "Every file version seen on disk is kept locally so you can restore earlier versions or undo an entire agent turn.",
-        action_label: "Local history settings…",
+        title: tr_key!("onboarding.good_to_know.local_history"),
+        detail: tr_key!("onboarding.good_to_know.every_file_version_seen_on_disk"),
+        action_label: tr_key!("onboarding.good_to_know.local_history_settings"),
         action: GoodToKnowAction::OpenLocalHistorySettings,
     },
     GoodToKnowItem {
         id: "onboarding-gtk-ask-agent",
-        title: "Ask your agent",
-        detail: "Ask an agent chat how anything in CresoEdit works, or to set it up for you (settings, shortcuts, extensions, routines). Every change needs your confirmation.",
-        action_label: "Open agent chat…",
+        title: tr_key!("onboarding.good_to_know.ask_your_agent"),
+        detail: tr_key!("onboarding.good_to_know.ask_an_agent_chat_how_anything"),
+        action_label: tr_key!("onboarding.good_to_know.open_agent_chat"),
         action: GoodToKnowAction::AskAgent,
     },
     GoodToKnowItem {
         id: "onboarding-gtk-settings",
-        title: "Settings",
-        detail: "Configure themes, keybindings, Git profiles, agents, extensions, and Remote Companion ({open_settings}).",
-        action_label: "Open Settings…",
+        title: tr_key!("onboarding.shared.settings"),
+        detail: creso_i18n::Key::template("onboarding.good_to_know.settings_detail"),
+        action_label: tr_key!("onboarding.good_to_know.open_settings"),
         action: GoodToKnowAction::OpenSettings,
     },
 ];
 
 /// The button label of `item`: "Ask your agent" turns agent help on while the MCP server is off.
-pub(crate) const fn action_label(item: &GoodToKnowItem, mcp_on: bool) -> &'static str {
+pub(crate) fn action_label(item: &GoodToKnowItem, mcp_on: bool) -> &'static str {
     match item.action {
-        GoodToKnowAction::AskAgent if !mcp_on => "Turn on agent help…",
-        _ => item.action_label,
+        GoodToKnowAction::AskAgent if !mcp_on => tr!("onboarding.good_to_know.turn_on_agent_help"),
+        _ => item.action_label.text(),
     }
 }
 
@@ -122,13 +122,13 @@ pub(super) fn render_step(
                                 .text_sm()
                                 .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                                 .text_color(theme.foreground)
-                                .child(item.title),
+                                .child(item.title.text()),
                         )
                         .child(
                             div()
                                 .text_xs()
                                 .text_color(theme.muted_foreground)
-                                .child(shortcut_text(item.detail)),
+                                .child(shortcut_text(item.detail.text())),
                         ),
                 )
                 .child(
@@ -148,34 +148,38 @@ pub(super) fn render_step(
         );
     }
 
-    let star_row =
-        div()
-            .flex()
-            .flex_row()
-            .items_center()
-            .justify_between()
-            .gap_3()
-            .pt_1()
-            .child(div().text_xs().text_color(theme.muted_foreground).child(
-                "If CresoEdit helps your workflow, a star on cresohq/cresoedit means a lot.",
-            ))
-            .child(
-                div()
-                    .id("onboarding-github-star")
-                    .flex_shrink_0()
-                    .px_2p5()
-                    .py_1()
-                    .rounded_md()
-                    .cursor_pointer()
-                    .bg(theme.secondary)
-                    .text_xs()
-                    .text_color(theme.secondary_foreground)
-                    .hover(|s| s.bg(cx.theme().secondary_hover))
-                    .on_click(|_, _, cx| {
-                        cx.open_url(ONBOARDING_GITHUB_URL);
-                    })
-                    .child("Star on GitHub"),
-            );
+    let star_row = div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .justify_between()
+        .gap_3()
+        .pt_1()
+        .child(
+            div()
+                .text_xs()
+                .text_color(theme.muted_foreground)
+                .child(tr!(
+                    "onboarding.good_to_know.if_cresoedit_helps_your_workflow_a"
+                )),
+        )
+        .child(
+            div()
+                .id("onboarding-github-star")
+                .flex_shrink_0()
+                .px_2p5()
+                .py_1()
+                .rounded_md()
+                .cursor_pointer()
+                .bg(theme.secondary)
+                .text_xs()
+                .text_color(theme.secondary_foreground)
+                .hover(|s| s.bg(cx.theme().secondary_hover))
+                .on_click(|_, _, cx| {
+                    cx.open_url(ONBOARDING_GITHUB_URL);
+                })
+                .child(tr!("onboarding.good_to_know.star_on_github")),
+        );
 
     div()
         .flex()
@@ -186,7 +190,7 @@ pub(super) fn render_step(
                 .text_lg()
                 .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                 .text_color(theme.foreground)
-                .child("Good to know"),
+                .child(tr!("onboarding.good_to_know.good_to_know")),
         )
         .child(list)
         .child(star_row)
@@ -212,7 +216,7 @@ fn run_action(
     ws.close_onboarding(CloseRequest::Finish, window, cx);
     match action {
         GoodToKnowAction::AskAgent if turn_on_help => {
-            ws.set_info("Agent help is on: new chats can answer questions about CresoEdit");
+            ws.set_info(tr!("onboarding.good_to_know.agent_help_is_on_new_chats"));
         }
         GoodToKnowAction::AskAgent => {
             if !ws.config.agent_dock_visible {
@@ -266,7 +270,9 @@ mod tests {
         );
         let blob: String = GOOD_TO_KNOW_ITEMS
             .iter()
-            .flat_map(|item| [item.title, item.detail, item.action_label])
+            .flat_map(|item| {
+                [item.title, item.detail, item.action_label].map(creso_i18n::Key::text)
+            })
             .collect::<Vec<_>>()
             .join(" ");
         assert!(blob.contains("Remote Companion"));

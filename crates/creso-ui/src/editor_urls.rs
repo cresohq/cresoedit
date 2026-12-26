@@ -25,9 +25,9 @@ use tracing::debug;
 #[must_use]
 pub(crate) fn open_link_shortcut_label(cx: &App) -> &'static str {
     if cx.platform_info().is_mac() {
-        "⌘Click"
+        tr!("app.editor_urls.click")
     } else {
-        "Ctrl+Click"
+        tr!("app.editor_urls.ctrl_click")
     }
 }
 
@@ -83,7 +83,7 @@ fn url_hover(range: LspRange, shortcut: &str) -> Hover {
     Hover {
         contents: HoverContents::Markup(MarkupContent {
             kind: MarkupKind::PlainText,
-            value: format!("{shortcut} Open"),
+            value: tr!("app.editor_urls.open", shortcut),
         }),
         range: Some(range),
     }

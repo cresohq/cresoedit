@@ -96,7 +96,12 @@ impl CresoWorkspace {
     ) -> impl IntoElement {
         let toolbar_at_bottom = self.config.image_toolbar_position == ImageToolbarPosition::Bottom;
         let (name, size_label) = self.tabs.document(doc_id).map_or_else(
-            || (String::from("Image"), String::from("—")),
+            || {
+                (
+                    String::from(tr!("app.image_preview.image")),
+                    String::from("—"),
+                )
+            },
             |doc| {
                 (
                     doc.display_name(),
@@ -109,7 +114,7 @@ impl CresoWorkspace {
                 Button::new(("img-mode-preview", doc_id.raw()))
                     .xsmall()
                     .ghost()
-                    .label("Preview")
+                    .label(tr!("app.image_preview.preview"))
                     .selected(!show_code)
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.set_image_view_mode(doc_id, ImageViewMode::Preview, window, cx);
@@ -118,7 +123,7 @@ impl CresoWorkspace {
                 Button::new(("img-mode-code", doc_id.raw()))
                     .xsmall()
                     .ghost()
-                    .label("Code")
+                    .label(tr!("app.image_preview.code"))
                     .selected(show_code)
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.set_image_view_mode(doc_id, ImageViewMode::Code, window, cx);
@@ -131,7 +136,7 @@ impl CresoWorkspace {
             ZoomControls::new(
                 doc_id.raw(),
                 zoom,
-                "Reset zoom to fit",
+                tr!("app.image_preview.reset_zoom_to_fit"),
                 cx.listener(move |this, _, _, cx| this.zoom_image_out(doc_id, cx)),
                 cx.listener(move |this, _, _, cx| this.reset_image_zoom(doc_id, cx)),
                 cx.listener(move |this, _, _, cx| this.zoom_image_in(doc_id, cx)),
@@ -173,7 +178,7 @@ impl CresoWorkspace {
                 Button::new(("image-open-editor", index))
                     .xsmall()
                     .ghost()
-                    .label(format!("Edit in {}", choice.title))
+                    .label(tr!("app.image_preview.edit_in", choice = choice.title))
                     .on_click(cx.listener(move |ws, _, window, cx| {
                         crate::workspace::custom_editor::workspace::open_with(
                             ws,
@@ -202,7 +207,7 @@ impl CresoWorkspace {
                 .justify_center()
                 .text_xs()
                 .text_color(theme.muted_foreground)
-                .child("Image path unavailable.")
+                .child(tr!("app.image_preview.image_path_unavailable"))
                 .into_any_element();
         };
 

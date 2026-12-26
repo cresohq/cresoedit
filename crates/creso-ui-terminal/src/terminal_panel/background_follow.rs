@@ -56,7 +56,7 @@ fn tab_name(task: &BackgroundTask) -> String {
     let name = [task.name.trim(), task.description.trim()]
         .into_iter()
         .find(|text| !text.is_empty())
-        .unwrap_or("Background command");
+        .unwrap_or_else(|| tr!("terminal.background_follow.background_command"));
     let first_line = name.lines().next().unwrap_or(name);
     if first_line.chars().count() <= MAX_TAB_NAME_CHARS {
         return first_line.to_owned();
@@ -89,12 +89,12 @@ impl From<BackgroundTaskState> for FollowEnding {
 
 impl FollowEnding {
     /// Word for the closing line and the panel hint.
-    pub(super) const fn verb(self) -> &'static str {
+    pub(super) fn verb(self) -> &'static str {
         match self {
-            Self::Completed => "completed",
-            Self::Failed => "failed",
-            Self::Stopped => "stopped",
-            Self::Unknown => "ended",
+            Self::Completed => tr!("terminal.background_follow.completed"),
+            Self::Failed => tr!("terminal.background_follow.failed"),
+            Self::Stopped => tr!("terminal.background_follow.stopped"),
+            Self::Unknown => tr!("terminal.background_follow.ended"),
         }
     }
 }
@@ -111,17 +111,24 @@ pub(super) fn follow_tab_label(name: &str, ended: Option<FollowEnding>) -> Strin
 
 /// Dimmed line appended below the output once the task ended.
 pub(super) fn ended_notice(ending: FollowEnding) -> String {
-    format!("\r\n\x1b[2m[Background task {}]\x1b[0m\r\n", ending.verb())
+    format!(
+        "\r\n\x1b[2m[{}]\x1b[0m\r\n",
+        tr!(
+            "terminal.background_follow.background_task",
+            verb = ending.verb()
+        )
+    )
 }
 
 /// Shown in the middle of a follow tab while its command has not written anything yet.
-pub(super) const NO_OUTPUT_HINT: &str = "No output yet. The command is still running.";
+pub(super) const NO_OUTPUT_HINT: creso_i18n::Key =
+    tr_key!("terminal.background_follow.no_output_yet_the_command_is");
 
 /// The hint over an empty follow tab: only while the task runs and nothing is on screen or in
 /// scrollback. Once it ended, the closing line says so instead.
-pub(super) const fn no_output_hint(task_running: bool, has_output: bool) -> Option<&'static str> {
+pub(super) fn no_output_hint(task_running: bool, has_output: bool) -> Option<&'static str> {
     if task_running && !has_output {
-        Some(NO_OUTPUT_HINT)
+        Some(NO_OUTPUT_HINT.text())
     } else {
         None
     }

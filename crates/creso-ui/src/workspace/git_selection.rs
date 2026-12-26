@@ -274,9 +274,9 @@ impl CresoWorkspace {
 
         if buckets.len() == 1 && buckets.contains(&ChangeBucket::Staged) {
             let label = if count > 1 {
-                format!("Unstage ({count})")
+                tr!("git.git_selection.unstage_2", count)
             } else {
-                String::from("Unstage")
+                String::from(tr!("git.shared.unstage"))
             };
             menu = menu.menu(label, Box::new(GitUnstageSelected));
         } else if buckets
@@ -284,14 +284,14 @@ impl CresoWorkspace {
             .all(|b| matches!(b, ChangeBucket::Unstaged | ChangeBucket::Untracked))
         {
             let stage_label = if count > 1 {
-                format!("Stage ({count})")
+                tr!("git.git_selection.stage_2", count)
             } else {
-                String::from("Stage")
+                String::from(tr!("git.shared.stage"))
             };
             let discard_label = if count > 1 {
-                format!("Discard… ({count})")
+                tr!("git.git_selection.discard_2", count)
             } else {
-                String::from("Discard…")
+                String::from(tr!("git.git_selection.discard"))
             };
             menu = menu
                 .menu(stage_label, Box::new(GitStageSelected))
@@ -299,12 +299,12 @@ impl CresoWorkspace {
                 .menu(discard_label, Box::new(GitDiscardSelected));
         } else if buckets.len() == 1 && buckets.contains(&ChangeBucket::Conflicted) {
             menu = menu
-                .menu("Ours", Box::new(GitOursSelected))
-                .menu("Theirs", Box::new(GitTheirsSelected))
+                .menu(tr!("git.shared.ours"), Box::new(GitOursSelected))
+                .menu(tr!("git.shared.theirs"), Box::new(GitTheirsSelected))
                 .separator()
-                .menu("Open", Box::new(GitOpenSelected));
+                .menu(tr!("git.shared.open"), Box::new(GitOpenSelected));
         } else {
-            menu = menu.menu("Open", Box::new(GitOpenSelected));
+            menu = menu.menu(tr!("git.shared.open"), Box::new(GitOpenSelected));
         }
 
         super::path_clipboard::add_path_items(menu.separator()).show(position, window, cx);
@@ -394,9 +394,9 @@ impl CresoWorkspace {
             return;
         }
         let msg = if let [single] = paths.as_slice() {
-            format!("Staged: {single}")
+            tr!("git.git_selection.staged", single)
         } else {
-            format!("Staged {} files", paths.len())
+            tr!("git.git_selection.staged_files", count = paths.len())
         };
         if let Some(selected) = self.git_selected_mut_for_root(&repo_root) {
             selected.clear();
@@ -439,9 +439,12 @@ impl CresoWorkspace {
             return;
         }
         let msg = if let [single] = display_paths {
-            format!("Unstaged: {single}")
+            tr!("git.git_selection.unstaged", single)
         } else {
-            format!("Unstaged {} files", display_paths.len())
+            tr!(
+                "git.git_selection.unstaged_files",
+                count = display_paths.len()
+            )
         };
         if let Some(selected) = self.git_selected_mut_for_root(&repo_root) {
             selected.clear();
@@ -591,7 +594,7 @@ impl CresoWorkspace {
         }
         self.run_git_file_operation(
             repo_root,
-            format!("Took ours for {count} file(s)"),
+            tr!("git.git_selection.took_ours_for_file_s", count),
             move |repo| {
                 for path in &paths {
                     repo.checkout_ours(path)?;
@@ -626,7 +629,7 @@ impl CresoWorkspace {
         }
         self.run_git_file_operation(
             repo_root,
-            format!("Took theirs for {count} file(s)"),
+            tr!("git.git_selection.took_theirs_for_file_s", count),
             move |repo| {
                 for path in &paths {
                     repo.checkout_theirs(path)?;

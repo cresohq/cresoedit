@@ -59,9 +59,12 @@ fn is_packaged_build() -> bool {
 fn open_release_notes(window: &mut Window, cx: &mut App) {
     let notes = SharedString::from(links::link_github_refs(
         release_notes(CHANGELOG, APP_VERSION)
-            .unwrap_or("Read the release notes using the GitHub button below."),
+            .unwrap_or_else(|| tr!("updater.release_notes.read_the_release_notes_using_the")),
     ));
-    let version = SharedString::from(format!("CresoEdit {APP_VERSION}"));
+    let version = SharedString::from(tr!(
+        "updater.release_notes.cresoedit",
+        app_version = APP_VERSION
+    ));
     let release_url = SharedString::from(format!(
         "https://github.com/cresohq/cresoedit/releases/tag/v{APP_VERSION}"
     ));
@@ -82,7 +85,7 @@ fn open_release_notes(window: &mut Window, cx: &mut App) {
                     .flex()
                     .flex_col()
                     .gap_1()
-                    .child("What's Changed")
+                    .child(tr!("updater.release_notes.whats_changed"))
                     .child(
                         div()
                             .text_sm()
@@ -97,13 +100,13 @@ fn open_release_notes(window: &mut Window, cx: &mut App) {
                     .child(
                         Button::new("release-notes-github")
                             .outline()
-                            .label("View on GitHub")
+                            .label(tr!("updater.release_notes.view_on_github"))
                             .on_click(move |_, _, cx| cx.open_url(&release_url)),
                     )
                     .child(
                         Button::new("release-notes-done")
                             .primary()
-                            .label("Done")
+                            .label(tr!("common.done"))
                             .on_click(|_, window, cx| window.close_dialog(cx)),
                     ),
             )

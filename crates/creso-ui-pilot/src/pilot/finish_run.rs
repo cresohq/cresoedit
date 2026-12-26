@@ -138,7 +138,7 @@ impl PilotProject {
                     "#{} {} — {}",
                     result.issue,
                     result.title,
-                    result.kind.label()
+                    creso_i18n::library_text(result.kind.label())
                 ),
                 cx,
             );

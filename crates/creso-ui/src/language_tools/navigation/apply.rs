@@ -84,8 +84,9 @@ pub(crate) struct DiskWrite {
 pub(crate) fn rewrite(write: &DiskWrite) -> Result<(), String> {
     let remote = creso_ssh::is_remote(&write.path);
     if !remote {
-        creso_core::ensure_unchanged_on_disk(&write.path, write.stamp)
-            .map_err(|_| "changed on disk since the preview".to_owned())?;
+        creso_core::ensure_unchanged_on_disk(&write.path, write.stamp).map_err(|_| {
+            tr!("language_tools.apply.changed_on_disk_since_the_preview").to_owned()
+        })?;
     }
     let current = text::read_file(&write.path, MAX_REWRITE_BYTES);
     let Some(content) = current.text() else {
@@ -96,7 +97,9 @@ pub(crate) fn rewrite(write: &DiskWrite) -> Result<(), String> {
         creso_ssh::ops::write(&write.path, updated.as_bytes()).map_err(|error| error.to_string())
     } else {
         creso_core::atomic_write(&write.path, updated.as_bytes()).map_err(|error| match error {
-            CoreError::ReadOnly { .. } => "the file is read-only".to_owned(),
+            CoreError::ReadOnly { .. } => {
+                tr!("language_tools.apply.the_file_is_read_only").to_owned()
+            }
             other => other.to_string(),
         })
     }
@@ -112,9 +115,10 @@ pub(crate) fn rewritten(
     edits: &[(Range<usize>, String)],
 ) -> Result<String, String> {
     if content_hash([content]) != hash {
-        return Err("changed on disk since the preview".to_owned());
+        return Err(tr!("language_tools.apply.changed_on_disk_since_the_preview").to_owned());
     }
-    rename_plan::apply_to(content, edits).ok_or_else(|| "the edits do not fit".to_owned())
+    rename_plan::apply_to(content, edits)
+        .ok_or_else(|| tr!("language_tools.apply.the_edits_do_not_fit").to_owned())
 }
 
 /// The status message after a rename: what changed, and the files that could not be written.
@@ -123,20 +127,15 @@ pub(crate) fn report(plan: &RenamePlan, failures: &[(String, String)]) -> (Strin
     let written: Vec<&PlannedFile> = plan.files.iter().filter(|file| !failed(file)).collect();
     let files = written.len();
     let edits: usize = written.iter().map(|file| file.edits.len()).sum();
-    let noun = if files == 1 { "file" } else { "files" };
-    let occurrences = if edits == 1 {
-        "occurrence"
-    } else {
-        "occurrences"
-    };
-    let changed = format!("Renamed {edits} {occurrences} in {files} {noun}");
+    let files = tr_n!("language_tools.shared.files", files);
+    let changed = tr_n!("language_tools.apply.renamed", edits, files);
     if failures.is_empty() {
         let open = plan
             .files
             .iter()
             .any(|file| matches!(file.target, Target::Editor { .. }));
         let note = if open {
-            ". Open files are not saved."
+            tr!("language_tools.apply.open_files_are_not_saved")
         } else {
             "."
         };
@@ -147,7 +146,11 @@ pub(crate) fn report(plan: &RenamePlan, failures: &[(String, String)]) -> (Strin
         .map(|(file, why)| format!("{file} ({why})"))
         .collect();
     (
-        format!("{changed}; could not write {}", failed.join(", ")),
+        tr!(
+            "language_tools.apply.could_not_write",
+            changed,
+            failed = failed.join(", ")
+        ),
         true,
     )
 }

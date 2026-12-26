@@ -134,7 +134,7 @@ fn copy_button(code: String, copied: impl Fn(&mut App) + 'static) -> Button {
         .xsmall()
         .ghost()
         .icon(Icon::new(LucideIcon::Copy).xsmall())
-        .tooltip("Copy code")
+        .tooltip(tr!("shared.selectable_markdown.copy_code"))
         .on_click(move |_, _, cx| {
             cx.write_to_clipboard(ClipboardItem::new_string(code.clone()));
             copied(cx);

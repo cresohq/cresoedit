@@ -235,7 +235,7 @@ fn menu_button(cx: &App) -> gpui_kit::Stateful<Div> {
     div()
         .id("app-menu-button")
         .role(Role::Button)
-        .aria_label("Menu")
+        .aria_label(tr!("app.window_chrome.menu"))
         .debug_selector(|| "app-menu-button".into())
         .flex()
         .items_center()
@@ -245,7 +245,7 @@ fn menu_button(cx: &App) -> gpui_kit::Stateful<Div> {
         .cursor_pointer()
         .text_color(theme.muted_foreground)
         .hover(move |style| style.bg(hover_surface).text_color(hover_text))
-        .tooltip(|window, cx| Tooltip::new("Menu").build(window, cx))
+        .tooltip(|window, cx| Tooltip::new(tr!("app.window_chrome.menu")).build(window, cx))
         .on_mouse_down(MouseButton::Left, take_press)
         .on_click(|event, window, cx| {
             // At the pointer, or under the button when the keyboard opened them.
@@ -280,25 +280,25 @@ fn window_button(
     let (id, label, icon, area) = match button {
         WindowButton::Minimize => (
             "window-minimize",
-            "Minimize",
+            tr!("app.shared.minimize"),
             IconName::WindowMinimize,
             WindowControlArea::Min,
         ),
         WindowButton::Maximize if maximized => (
             "window-restore",
-            "Restore",
+            tr!("app.window_chrome.restore"),
             IconName::WindowRestore,
             WindowControlArea::Max,
         ),
         WindowButton::Maximize => (
             "window-maximize",
-            "Maximize",
+            tr!("app.window_chrome.maximize"),
             IconName::WindowMaximize,
             WindowControlArea::Max,
         ),
         WindowButton::Close => (
             "window-close",
-            "Close",
+            tr!("common.close"),
             IconName::WindowClose,
             WindowControlArea::Close,
         ),

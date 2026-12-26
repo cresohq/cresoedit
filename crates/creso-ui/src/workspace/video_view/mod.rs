@@ -346,10 +346,18 @@ impl VideoView {
     /// The decoder ran out: the end of the file, or a file it could not decode.
     fn finish(&mut self, failure: Option<String>, cx: &mut Context<'_, Self>) {
         if let Some(reason) = failure.as_deref().filter(|_| self.sound_only()) {
-            self.phase = Phase::Failed(format!("This file cannot be played: {reason}."));
+            self.phase = Phase::Failed(tr!(
+                "workspace.video_view.this_file_cannot_be_played",
+                reason
+            ));
         } else if self.image.is_none() && !self.sound_only() {
-            let reason = failure.unwrap_or_else(|| String::from("The video has no frames."));
-            self.phase = Phase::Failed(format!("FFmpeg cannot play this file: {reason}"));
+            let reason = failure.unwrap_or_else(|| {
+                String::from(tr!("workspace.video_view.the_video_has_no_frames"))
+            });
+            self.phase = Phase::Failed(tr!(
+                "workspace.video_view.ffmpeg_cannot_play_this_file",
+                reason
+            ));
         } else {
             self.transport = Transport::Ended;
             if let Some(duration) = self.duration() {

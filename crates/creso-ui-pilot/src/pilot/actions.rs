@@ -37,11 +37,11 @@ impl PilotProject {
             FleetAction::ScheduleRefill => self.schedule_refill(cx),
             FleetAction::CancelRefill => self.cancel_refill(cx),
             FleetAction::NotifyQueueEmpty => {
-                let reason = self
-                    .stop_notice
-                    .as_ref()
-                    .map_or_else(|| String::from("The queue is empty."), ToString::to_string);
-                self.notify(format!("{reason} Creso Pilot stopped."), cx);
+                let reason = self.stop_notice.as_ref().map_or_else(
+                    || String::from(tr!("pilot.pilot.the_queue_is_empty")),
+                    ToString::to_string,
+                );
+                self.notify(tr!("pilot.pilot.creso_pilot_stopped", reason), cx);
             }
             FleetAction::NotifyNoProvider(issue) => {
                 let reason = self
@@ -69,7 +69,7 @@ impl PilotProject {
                 self.stop_notice = Some(StopReason::Failed(QueueLoadFailure::GhNotReady));
                 Self::defer_event(FleetEvent::QueueFailed, cx);
             } else {
-                self.error = Some(String::from("The GitHub CLI (gh) is not ready."));
+                self.error = Some(String::from(tr!("pilot.shared.the_github_cli_gh_is_not")));
             }
             return;
         };

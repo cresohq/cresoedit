@@ -54,7 +54,10 @@ impl CresoWorkspace {
                     }
                     Some(LinkedPath::FileManager(path)) => cx.reveal_path(&path),
                     None => {
-                        ws.set_error(format!("Could not find linked path: {}", path.display()));
+                        ws.set_error(tr!(
+                            "agents.linked_paths.could_not_find_linked_path",
+                            path = path.display()
+                        ));
                         cx.notify();
                     }
                 }

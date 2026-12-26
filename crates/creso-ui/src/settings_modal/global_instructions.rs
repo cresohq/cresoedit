@@ -13,9 +13,13 @@ pub(super) fn render_section(
     query: &str,
     cx: &Context<'_, CresoWorkspace>,
 ) -> Option<Div> {
-    let mut section = SettingsSection::new("Instructions", query, &["preferences"]);
+    let mut section = SettingsSection::new(
+        tr!("settings.global_instructions.instructions"),
+        query,
+        &["preferences"],
+    );
     section.row(
-        "Global instructions",
+        tr!("settings.global_instructions.global_instructions"),
         &[
             "agents.md",
             "claude.md",
@@ -26,10 +30,10 @@ pub(super) fn render_section(
         |label| {
             workspace.render_setting_row(
                 label,
-                "An AGENTS.md that every new agent chat gets, in all projects. Leave it empty to turn it off.",
+                tr!("settings.global_instructions.an_agents_md_that_every_new"),
                 Button::new("settings-global-instructions")
                     .small()
-                    .label("Open AGENTS.md")
+                    .label(tr!("settings.global_instructions.open_agents_md"))
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.dismiss_modal(window, cx);
                         open(this, window, cx);
@@ -52,6 +56,12 @@ pub(crate) fn open(
         let path = global_instructions_path();
         create_file_if_missing(&path).map(|()| path)
     };
-    let opened = "Opened the global AGENTS.md (applies to new agent chats)";
-    support_file::open("the global AGENTS.md", opened, prepare, window, cx);
+    let opened = tr!("settings.global_instructions.opened_the_global_agents_md_applies");
+    support_file::open(
+        tr!("settings.global_instructions.the_global_agents_md"),
+        opened,
+        prepare,
+        window,
+        cx,
+    );
 }

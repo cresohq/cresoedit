@@ -73,12 +73,12 @@ pub(super) fn copy_viewer_file(
             match result {
                 Ok(FileCopy::Copied) => {
                     info!(path = %target.display(), "Saved a copy of a viewer file");
-                    ws.set_format_info(format!("Saved a copy: {name}"));
+                    ws.set_format_info(tr!("workspace.viewers.saved_a_copy", name));
                 }
-                Ok(FileCopy::SameFile) => ws.set_format_info(format!("Saved: {name}")),
+                Ok(FileCopy::SameFile) => ws.set_format_info(tr!("workspace.shared.saved", name)),
                 Err(err) => {
                     error!(path = %target.display(), ?err, "Copying a viewer file failed");
-                    ws.set_error(format!("Save failed: {err}"));
+                    ws.set_error(tr!("workspace.shared.save_failed", err));
                 }
             }
             cx.notify();

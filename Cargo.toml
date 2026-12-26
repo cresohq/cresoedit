@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "crates/creso-core",
+    "crates/creso-i18n",
     "crates/creso-projects",
     "crates/creso-git",
     "crates/creso-github",
@@ -53,6 +54,7 @@ rust-version = "1.100.1"
 
 [workspace.dependencies]
 creso-core = { path = "crates/creso-core" }
+creso-i18n = { path = "crates/creso-i18n" }
 creso-projects = { path = "crates/creso-projects" }
 creso-git = { path = "crates/creso-git" }
 creso-github = { path = "crates/creso-github" }

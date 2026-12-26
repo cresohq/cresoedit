@@ -143,18 +143,20 @@ impl InlineEditView {
                 .into_any_element();
         }
         let text: SharedString = match &self.model.phase {
-            ViewPhase::Working => format!("Editing with {agent}…").into(),
-            ViewPhase::Proposal { added, removed } => format!(
-                "{agent} proposes +{added} −{removed} lines · {} to accept · {} to reject · Enter \
-                 to try again",
-                accept_key(),
-                shortcut_text("{key:escape}")
+            ViewPhase::Working => tr!("app.inline_edit.editing_with", agent).into(),
+            ViewPhase::Proposal { added, removed } => tr!(
+                "app.inline_edit.proposes_lines_to_accept_to_reject",
+                agent,
+                added,
+                removed,
+                accept_key = accept_key(),
+                shortcut_text = shortcut_text("{key:escape}")
             )
             .into(),
             ViewPhase::Prompt if agent.is_empty() => {
-                SharedString::from("Enter to send · Esc to close")
+                SharedString::from(tr!("app.inline_edit.enter_to_send_esc_to_close_2"))
             }
-            ViewPhase::Prompt => format!("{agent} · Enter to send · Esc to close").into(),
+            ViewPhase::Prompt => tr!("app.inline_edit.enter_to_send_esc_to_close", agent).into(),
         };
         let line = if self.model.phase == ViewPhase::Working {
             line.child(Spinner::new().xsmall().color(theme.muted_foreground))
@@ -173,14 +175,14 @@ impl InlineEditView {
                     .ghost()
                     .xsmall()
                     .icon(IconName::Close)
-                    .tooltip(format!("Close ({escape})"))
+                    .tooltip(tr!("app.inline_edit.close", escape))
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(InlineEditEvent::Close))),
             ),
             ViewPhase::Working => row.child(
                 Button::new("inline-edit-cancel")
                     .outline()
                     .xsmall()
-                    .label(format!("Cancel  {escape}"))
+                    .label(tr!("app.inline_edit.cancel", escape))
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(InlineEditEvent::Cancel))),
             ),
             // Icons only, like Close above: the row shares a narrow editor with the instruction,
@@ -191,7 +193,7 @@ impl InlineEditView {
                         .primary()
                         .xsmall()
                         .icon(IconName::Check)
-                        .tooltip(format!("Accept ({})", accept_key()))
+                        .tooltip(tr!("app.inline_edit.accept", accept_key = accept_key()))
                         .on_click(cx.listener(|_, _, _, cx| cx.emit(InlineEditEvent::Accept))),
                 )
                 .child(
@@ -199,7 +201,7 @@ impl InlineEditView {
                         .outline()
                         .xsmall()
                         .icon(IconName::Close)
-                        .tooltip(format!("Reject ({escape})"))
+                        .tooltip(tr!("app.inline_edit.reject", escape))
                         .on_click(cx.listener(|_, _, _, cx| cx.emit(InlineEditEvent::Reject))),
                 ),
         }

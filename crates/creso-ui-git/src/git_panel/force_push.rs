@@ -21,18 +21,18 @@ pub struct ForcePushItem {
 /// `git.use_force_push_with_lease` the item runs `--force-with-lease --force-if-includes`,
 /// otherwise a plain `--force`.
 #[must_use]
-pub const fn force_push_item(settings: &GitSettings, has_upstream: bool) -> Option<ForcePushItem> {
+pub fn force_push_item(settings: &GitSettings, has_upstream: bool) -> Option<ForcePushItem> {
     if !has_upstream || !settings.allow_force_push {
         return None;
     }
     Some(if settings.use_force_push_with_lease {
         ForcePushItem {
-            label: "Push (Force with Lease)",
+            label: tr!("git.force_push.push_force_with_lease"),
             mode: ForcePushMode::ForceWithLeaseIfIncludes,
         }
     } else {
         ForcePushItem {
-            label: "Push (Force)",
+            label: tr!("git.force_push.push_force"),
             mode: ForcePushMode::Force,
         }
     })

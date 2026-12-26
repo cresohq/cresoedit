@@ -25,7 +25,7 @@ pub(crate) fn configure_snippets(
         let _ = this.update_in(cx, |ws, window, cx| {
             match result {
                 Ok(path) => ws.open_paths_async(vec![path], window, cx),
-                Err(err) => ws.set_error(format!("Could not open the snippet file: {err}")),
+                Err(err) => ws.set_error(tr!("app.configure.could_not_open_the_snippet_file", err)),
             }
             cx.notify();
         });

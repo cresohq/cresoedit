@@ -139,7 +139,7 @@ impl CresoWorkspace {
                         if !super::custom_editor::binary::open_binary_file(
                             ws, &path, &err, load, window, cx,
                         ) {
-                            ws.set_error(format!("Could not open file: {err}"));
+                            ws.set_error(tr!("workspace.documents.could_not_open_file", err));
                         }
                     }
                 }
@@ -253,7 +253,7 @@ impl CresoWorkspace {
         if self.layout.pane_count() > 1 {
             let focused = self.layout.focused_pane();
             self.close_pane(focused, window, cx);
-            self.set_info("Split pane closed");
+            self.set_info(tr!("workspace.documents.split_pane_closed"));
             return;
         }
 
@@ -271,9 +271,9 @@ impl CresoWorkspace {
                 .drop_document(focused, doc_id, DropZone::Right, Some(focused));
             self.git.clear_active_diff();
             self.focus_active_editor(window, cx);
-            self.set_info("Split view opened (drag files or tabs to split)");
+            self.set_info(tr!("workspace.documents.split_view_opened_drag_files_or"));
         } else {
-            self.set_info("Drag a sidebar file or another tab to an edge to split the editor");
+            self.set_info(tr!("workspace.documents.drag_a_sidebar_file_or_another"));
         }
         cx.notify();
     }
@@ -503,7 +503,10 @@ impl CresoWorkspace {
         self.layout.open_in_focused(doc_id);
         self.tabs.select_by_id(doc_id);
         self.set_single_tab_selection(self.layout.focused_pane(), doc_id);
-        self.set_info(format!("New file ({})", language.display_name()));
+        self.set_info(tr!(
+            "workspace.documents.new_file",
+            language = language.display_name()
+        ));
         self.update_window_title(window, cx);
         cx.notify();
     }

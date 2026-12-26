@@ -406,9 +406,9 @@ pub(crate) fn prompt_open_folder_in_new_window(cx: &App) {
         files: false,
         directories: true,
         multiple: false,
-        prompt: Some(SharedString::from(
-            "Open project folder in new CresoEdit window",
-        )),
+        prompt: Some(SharedString::from(tr!(
+            "app.app_state.open_project_folder_in_new_cresoedit"
+        ))),
     });
 
     cx.spawn(async move |cx| {

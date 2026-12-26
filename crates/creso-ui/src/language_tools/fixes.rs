@@ -143,7 +143,7 @@ fn apply_fix(
             .diagnostics
             .fix_edits(fix.serial, fix.diagnostic, fix.fix, editor.text())
     } else {
-        Err("The text is read-only.")
+        Err(tr!("language_tools.fixes.the_text_is_read_only"))
     };
     match result {
         Ok(edits) => {

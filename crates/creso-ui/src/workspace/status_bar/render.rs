@@ -47,9 +47,9 @@ impl StatusBarView {
                         this.toggle_autosave(window, cx);
                     }))
                     .child(if model.autosave {
-                        "Auto: On"
+                        tr!("workspace.status_bar.auto_on")
                     } else {
-                        "Auto: Off"
+                        tr!("workspace.status_bar.auto_off")
                     }),
             );
         }
@@ -71,7 +71,10 @@ impl StatusBarView {
         }
 
         if items.file_display {
-            let labels = format!("Labels: {}", model.file_display.display_name());
+            let labels = tr!(
+                "workspace.status_bar.labels",
+                file_display = creso_i18n::library_text(model.file_display.display_name())
+            );
             row = row.child(
                 div()
                     .id("status-file-display-toggle")
@@ -132,7 +135,11 @@ impl StatusBarView {
 
         if items.cursor_position {
             let (line, column) = self.cursor.position.unwrap_or_default();
-            let cursor_label = format!("Ln {}, Col {}", line + 1, column + 1);
+            let cursor_label = tr!(
+                "workspace.status_bar.ln_col",
+                line = line + 1,
+                column = column + 1
+            );
             row = row.child(div().child(cursor_label));
         }
         row = row.children(self.render_status_color_chip(cx));
@@ -193,12 +200,12 @@ impl StatusBarView {
         }
 
         let ai_status_label = match model.agent_badge {
-            AgentStatusBadge::Approval(count) => format!("✦ AI ({count}!)"),
-            AgentStatusBadge::Background(count) => format!("✦ AI ({count} background)"),
+            AgentStatusBadge::Approval(count) => tr!("workspace.status_bar.ai_3", count),
+            AgentStatusBadge::Background(count) => tr!("workspace.status_bar.ai_background", count),
             AgentStatusBadge::Working(count) | AgentStatusBadge::Idle(count) if count > 0 => {
-                format!("✦ AI ({count})")
+                tr!("workspace.status_bar.ai_2", count)
             }
-            _ => String::from("✦ AI"),
+            _ => String::from(tr!("workspace.status_bar.ai")),
         };
         let ai_color = match model.agent_badge {
             AgentStatusBadge::Approval(_) => theme.warning,
@@ -430,7 +437,7 @@ impl StatusBarView {
                         .ghost()
                         .compact()
                         .label("✕")
-                        .tooltip("Cancel")
+                        .tooltip(tr!("common.cancel"))
                         .on_click(self.listener(move |this, _, _, cx| {
                             this.cancel_git_remote_operation(&cancel_root, cx);
                         })),
@@ -481,8 +488,10 @@ impl StatusBarView {
             .cursor_pointer()
             .whitespace_nowrap()
             .tooltip(|window, cx| {
-                Tooltip::new("Environment for new terminals and tasks of this project")
-                    .build(window, cx)
+                Tooltip::new(tr!(
+                    "workspace.status_bar.environment_for_new_terminals_and"
+                ))
+                .build(window, cx)
             })
             .on_mouse_down(
                 MouseButton::Left,
@@ -508,7 +517,7 @@ impl StatusBarView {
                 .child(name.clone()),
             None => badge
                 .hover(move |s| s.bg(hover_surface))
-                .child("No environment"),
+                .child(tr!("workspace.status_bar.no_environment")),
         }
     }
 
@@ -604,7 +613,7 @@ impl StatusBarView {
                         .on_click(self.listener(|this, _, window, cx| {
                             this.open_settings_file(window, cx);
                         }))
-                        .child("Open config.toml"),
+                        .child(tr!("workspace.status_bar.open_config_toml")),
                 )
             }
             StatusLevel::BinaryHint(extension) => row
@@ -618,20 +627,21 @@ impl StatusBarView {
                     ),
                 )
                 .child(
-                    Self::notice_link("dismiss-binary-hint", "Dismiss", cx).on_click(
+                    Self::notice_link("dismiss-binary-hint", tr!("common.dismiss"), cx).on_click(
                         self.listener(|ws, _, _, cx| {
                             crate::workspace::custom_editor::binary::dismiss_notice(ws, cx);
                         }),
                     ),
                 ),
             StatusLevel::LanguageHint(language) => row.child(
-                Self::notice_link("show-language-extension", "Show in Extensions", cx).on_click(
-                    self.listener(move |ws, _, window, cx| {
-                        crate::workspace::formatting::show_language_extension(
-                            ws, language, window, cx,
-                        );
-                    }),
-                ),
+                Self::notice_link(
+                    "show-language-extension",
+                    tr!("workspace.status_bar.show_in_extensions"),
+                    cx,
+                )
+                .on_click(self.listener(move |ws, _, window, cx| {
+                    crate::workspace::formatting::show_language_extension(ws, language, window, cx);
+                })),
             ),
             StatusLevel::Info | StatusLevel::Error => row,
         }

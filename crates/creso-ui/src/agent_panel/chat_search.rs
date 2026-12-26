@@ -11,7 +11,6 @@ mod hits;
 mod perf_support;
 mod readiness;
 
-use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -132,7 +131,7 @@ impl ChatSearchView {
     ) -> Self {
         let input = cx.new(|cx| {
             InputState::new(window, cx)
-                .placeholder("Search chats")
+                .placeholder(tr!("agents.chat_search.search_chats"))
                 .clean_on_escape()
         });
         let input_events = cx.subscribe(&input, |this, input, event: &InputEvent, cx| {
@@ -363,7 +362,7 @@ impl ChatSearchView {
                     .bg(theme.secondary)
                     .text_xs()
                     .text_color(theme.muted_foreground)
-                    .child("Archived"),
+                    .child(tr!("agents.chat_search.archived")),
             );
         }
         div()
@@ -411,7 +410,8 @@ fn meta_label(provider: ProviderId, date: &str, matching_messages: usize) -> Str
         label.push_str(date);
     }
     if matching_messages > 1 {
-        let _ = write!(label, " · {matching_messages} messages");
+        label.push_str(" · ");
+        label.push_str(&tr_n!("agents.chat_search.messages", matching_messages));
     }
     label
 }
@@ -441,8 +441,8 @@ impl Render for ChatSearchView {
             .overflow_y_scroll()
             .gap_1();
         let status = match (self.status, self.hits.is_empty()) {
-            (SearchStatus::Running, true) => Some("Searching chats…"),
-            (SearchStatus::Done, true) => Some("No chats match."),
+            (SearchStatus::Running, true) => Some(tr!("agents.chat_search.searching_chats")),
+            (SearchStatus::Done, true) => Some(tr!("agents.chat_search.no_chats_match")),
             _ => None,
         };
         if let Some(status) = status {
@@ -458,7 +458,7 @@ impl Render for ChatSearchView {
                     .py_1()
                     .text_xs()
                     .text_color(muted)
-                    .child("Searching archive…"),
+                    .child(tr!("agents.chat_search.searching_archive")),
             );
         }
         list

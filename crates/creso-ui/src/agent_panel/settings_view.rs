@@ -54,7 +54,11 @@ impl CresoWorkspace {
         query: &str,
         cx: &Context<'_, Self>,
     ) -> Option<Div> {
-        let mut providers = SettingsSection::new("Providers", query, PROVIDERS_KEYWORDS);
+        let mut providers = SettingsSection::new(
+            tr!("agents.settings_view.providers"),
+            query,
+            PROVIDERS_KEYWORDS,
+        );
         let provider_query = providers.query();
         if provider_query.is_empty() {
             providers.child(self.render_agent_cli_management(cx));
@@ -88,16 +92,19 @@ impl CresoWorkspace {
             .try_global::<SharedCliState>()
             .is_some_and(SharedCliState::detecting);
         let update_all_label = if updates_pending > 0 {
-            format!("Update All ({updates_pending})")
+            tr!("agents.settings_view.update_all", updates_pending)
         } else {
-            String::from("Update All")
+            String::from(tr!("agents.shared.update_all"))
         };
         let subtitle = if updates_pending > 0 {
-            format!(
-                "{updates_pending} CLI update(s) available. Install, update, and manage accounts."
+            tr!(
+                "agents.settings_view.cli_update_s_available_install_update",
+                updates_pending
             )
         } else {
-            String::from("Expand a provider to manage accounts and view installation details.")
+            String::from(tr!(
+                "agents.settings_view.expand_a_provider_to_manage_accounts"
+            ))
         };
 
         setting_row_layout(
@@ -109,7 +116,7 @@ impl CresoWorkspace {
                         .text_xs()
                         .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                         .text_color(fg)
-                        .child("Agent CLIs"),
+                        .child(tr!("agents.settings_view.agent_clis")),
                 )
                 .child(div().text_xs().text_color(muted).child(subtitle)),
             div()
@@ -133,7 +140,11 @@ impl CresoWorkspace {
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.refresh_cli_statuses_async(cx);
                         }))
-                        .child(if detecting { "Checking…" } else { "Re-check" }),
+                        .child(if detecting {
+                            tr!("agents.shared.checking")
+                        } else {
+                            tr!("agents.settings_view.re_check")
+                        }),
                 )
                 .child(
                     div()
@@ -162,22 +173,24 @@ impl CresoWorkspace {
         cx: &Context<'_, Self>,
     ) -> Div {
         let theme = cx.theme();
-        let fg = theme.foreground;
         let hover_bg = theme.secondary_hover;
         let needs_update = status.is_some_and(CliStatus::needs_update);
         let update_label = if needs_update {
-            "Update available"
+            tr!("agents.settings_view.update_available")
         } else {
-            "Update"
+            tr!("common.update")
         };
 
         let enabled = self.agent_state(cx).profiles.is_provider_enabled(provider);
         let visibility_switch = Switch::new(("settings-cli-enabled", provider as usize))
             .small()
             .checked(enabled)
-            .label("Enabled")
-            .accessibility_label(format!("Enable {} chats", provider.display_name()))
-            .tooltip("Show this provider and its chats in the agent workspace.")
+            .label(tr!("agents.settings_view.enabled"))
+            .accessibility_label(tr!(
+                "agents.settings_view.enable_chats",
+                provider = provider.display_name()
+            ))
+            .tooltip(tr!("agents.settings_view.show_this_provider_and_its_chats"))
             .on_change(cx.listener(move |this, enabled, _, cx| {
                 this.set_agent_provider_enabled(provider, *enabled, cx);
             }));
@@ -216,7 +229,7 @@ impl CresoWorkspace {
                     .border_1()
                     .border_color(theme.border)
                     .text_xs()
-                    .text_color(fg)
+                    .text_color(theme.foreground)
                     .cursor_pointer()
                     .hover(move |s| s.bg(hover_bg))
                     .on_click(cx.listener(move |this, _, _, cx| {
@@ -240,7 +253,7 @@ impl CresoWorkspace {
                             this.modal.active = None;
                             this.spawn_agent_session(provider, window, cx);
                         }))
-                        .child("New Chat")
+                        .child(tr!("agents.settings_view.new_chat"))
                 }))
         } else {
             let install_label = install_button_label(provider, status, running);
@@ -277,7 +290,10 @@ impl CresoWorkspace {
                 if provider == ProviderId::Antigravity
                     && line.starts_with("https://accounts.google.com/")
                 {
-                    format!("[Open Google sign-in]({line})")
+                    format!(
+                        "[{}]({line})",
+                        tr!("agents.settings_view.open_google_sign_in")
+                    )
                 } else {
                     line.clone()
                 }
@@ -368,7 +384,7 @@ impl CresoWorkspace {
                     .text_xs()
                     .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                     .text_color(fg)
-                    .child("Accounts"),
+                    .child(tr!("agents.settings_view.accounts")),
             )
             .children(terminal_hint.map(|hint| {
                 div()
@@ -400,7 +416,7 @@ impl CresoWorkspace {
                         .on_click(cx.listener(move |this, _, window, cx| {
                             this.add_agent_profile(provider, window, cx);
                         }))
-                        .child("+ Add Account"),
+                        .child(tr!("agents.settings_view.add_account")),
                 )
                 .gap_x_1p5(),
             );
@@ -423,10 +439,12 @@ impl CresoWorkspace {
         let hint = profile
             .server_url()
             .or(profile.account_hint.as_deref())
-            .unwrap_or(if profile.is_default {
-                "Standard CLI directory"
-            } else {
-                "Isolated profile directory"
+            .unwrap_or_else(|| {
+                if profile.is_default {
+                    tr!("agents.settings_view.standard_cli_directory")
+                } else {
+                    tr!("agents.settings_view.isolated_profile_directory")
+                }
             })
             .to_owned();
 
@@ -440,7 +458,7 @@ impl CresoWorkspace {
                         .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                         .text_color(fg)
                         .child(if is_active {
-                            format!("● {} (Active)", profile.label)
+                            tr!("agents.settings_view.active", profile = profile.label)
                         } else {
                             profile.label.clone()
                         }),
@@ -506,7 +524,7 @@ impl CresoWorkspace {
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.select_agent_profile(provider, &prof_id_select, cx);
                     }))
-                    .child("Use"),
+                    .child(tr!("agents.settings_view.use")),
             );
         }
         // The account of a model server has no sign-in and goes away with its server.
@@ -535,9 +553,9 @@ impl CresoWorkspace {
                     );
                 }))
                 .child(if profile.account_hint.is_some() {
-                    "Sign In Again"
+                    tr!("agents.settings_view.sign_in_again")
                 } else {
-                    "Sign In"
+                    tr!("agents.shared.sign_in")
                 }),
         );
         if !profile.is_default {

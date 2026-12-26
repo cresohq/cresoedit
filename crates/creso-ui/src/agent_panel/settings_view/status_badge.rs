@@ -8,7 +8,7 @@ use creso_agents::{
 use crate::agent_panel::CliTaskProgress;
 
 /// Status shown for a provider CLI whose first detection has not reported yet.
-pub(crate) const DETECTING_LABEL: &str = "Checking…";
+pub(crate) const DETECTING_LABEL: creso_i18n::Key = tr_key!("agents.shared.checking");
 
 /// Formats version, install method, and update state of a provider CLI.
 pub(super) fn format_cli_status_badge(
@@ -17,7 +17,10 @@ pub(super) fn format_cli_status_badge(
     running: bool,
 ) -> String {
     if running {
-        return task.map_or_else(|| String::from("Working…"), |t| t.action_label.clone());
+        return task.map_or_else(
+            || String::from(tr!("agents.shared.working")),
+            |t| t.action_label.clone(),
+        );
     }
     if let Some(st) = status
         && st.is_installed()
@@ -31,11 +34,11 @@ pub(super) fn format_cli_status_badge(
         };
         return if st.needs_update() {
             st.latest_version.as_deref().map_or_else(
-                || format!("{base} · update available"),
-                |latest| format!("{base} · update to {latest}"),
+                || tr!("agents.status_badge.update_available", base),
+                |latest| tr!("agents.status_badge.update_to", base, latest),
             )
         } else if st.update_available == Some(false) {
-            format!("{base} · up to date")
+            tr!("agents.status_badge.up_to_date", base)
         } else {
             base
         };
@@ -47,7 +50,7 @@ pub(super) fn format_cli_status_badge(
     {
         return detail.to_owned();
     }
-    String::from("Not installed")
+    String::from(tr!("agents.shared.not_installed"))
 }
 
 /// Formats the install or update description shown under a provider's status header.
@@ -55,37 +58,42 @@ pub(super) fn cli_command_preview(provider: ProviderId, status: Option<&CliStatu
     if let Some(st) = status.filter(|s| s.is_installed()) {
         if st.can_update_in_app() {
             if provider == ProviderId::Claude && st.install_method != Some(InstallMethod::Npm) {
-                return String::from(
-                    "Updates standalone claude-agent-acp from GitHub Releases (no npm required).",
-                );
+                return String::from(tr!(
+                    "agents.status_badge.updates_standalone_claude_agent_acp"
+                ));
             }
             if provider == ProviderId::Pi && st.install_method != Some(InstallMethod::Npm) {
-                return String::from(
-                    "Updates standalone pi-acp adapter from the npm registry (no npm required).",
-                );
+                return String::from(tr!(
+                    "agents.status_badge.updates_standalone_pi_acp_adapter_from"
+                ));
             }
-            return format!("Update cmd: {}", update_shell_command(provider, Some(st)));
+            return tr!(
+                "agents.status_badge.update_cmd",
+                st = update_shell_command(provider, Some(st))
+            );
         }
         return if st.install_method == Some(InstallMethod::SystemPackage) {
-            String::from("Managed by your system package manager — update it outside CresoEdit.")
+            String::from(tr!(
+                "agents.status_badge.managed_by_your_system_package_manager"
+            ))
         } else {
-            String::from("Update this installation outside CresoEdit.")
+            String::from(tr!("agents.status_badge.update_this_installation_outside"))
         };
     }
     let Some(command) = provider.install_command() else {
         return install_unavailable(provider);
     };
     if provider == ProviderId::Claude {
-        return String::from(
-            "Installs standalone claude-agent-acp from GitHub Releases (no npm required).",
-        );
+        return String::from(tr!(
+            "agents.status_badge.installs_standalone_claude_agent_acp"
+        ));
     }
     if provider == ProviderId::Pi {
-        return String::from(
-            "Installs standalone pi-acp adapter from the npm registry (no npm required).",
-        );
+        return String::from(tr!(
+            "agents.status_badge.installs_standalone_pi_acp_adapter"
+        ));
     }
-    format!("Install cmd: {command}")
+    tr!("agents.status_badge.install_cmd", command)
 }
 
 /// Label of a provider card's install button.
@@ -95,15 +103,15 @@ pub(super) fn install_button_label(
     running: bool,
 ) -> &'static str {
     if running {
-        "Installing…"
+        tr!("agents.shared.installing")
     } else if (provider == ProviderId::Claude
         && status.and_then(|s| s.detail.as_deref()) == Some(CLAUDE_CLI_DETECTED_DETAIL))
         || (provider == ProviderId::Pi
             && status.and_then(|s| s.detail.as_deref()) == Some(PI_CLI_DETECTED_DETAIL))
     {
-        "Install Adapter"
+        tr!("agents.status_badge.install_adapter")
     } else {
-        "Install CLI"
+        tr!("agents.status_badge.install_cli")
     }
 }
 

@@ -19,11 +19,16 @@ pub(super) fn render_step(selected: &str, cx: &Context<'_, CresoWorkspace>) -> D
                 .text_lg()
                 .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                 .text_color(theme.foreground)
-                .child("Dictate your prompts"),
+                .child(tr!("onboarding.dictation.dictate_your_prompts")),
         )
-        .child(div().text_sm().text_color(theme.muted_foreground).child(
-            "Optional: download a Whisper model to speak to your agents. It runs offline on your computer. The download goes on while you continue, and you can change it later in Settings → Speech.",
-        ))
+        .child(
+            div()
+                .text_sm()
+                .text_color(theme.muted_foreground)
+                .child(tr!(
+                    "onboarding.dictation.optional_download_a_whisper_model_to"
+                )),
+        )
         .children(
             SPEECH_MODELS
                 .iter()

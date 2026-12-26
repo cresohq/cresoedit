@@ -366,30 +366,34 @@ impl CustomEditorView {
                 .gap_1()
                 .child(
                     button("canvas-zoom-out", "−".into(), false)
-                        .tooltip("Zoom Out")
+                        .tooltip(tr!("extensions.canvas.zoom_out"))
                         .on_click(cx.listener(|this, _, _, cx| this.canvas_zoom_step(false, cx))),
                 )
                 .child(
                     button("canvas-zoom-actual", format!("{percent}%"), false)
-                        .tooltip("Actual Size")
+                        .tooltip(tr!("extensions.canvas.actual_size"))
                         .on_click(cx.listener(|this, _, _, cx| this.canvas_actual_size(cx))),
                 )
                 .child(
                     button("canvas-zoom-in", "+".into(), false)
-                        .tooltip("Zoom In")
+                        .tooltip(tr!("extensions.canvas.zoom_in"))
                         .on_click(cx.listener(|this, _, _, cx| this.canvas_zoom_step(true, cx))),
                 )
                 .child(
                     button(
                         "canvas-fit-width",
-                        "Fit Width".into(),
+                        tr!("extensions.canvas.fit_width").into(),
                         fit == Some(Fit::Width),
                     )
                     .on_click(cx.listener(|this, _, _, cx| this.canvas_fit(Fit::Width, cx))),
                 )
                 .child(
-                    button("canvas-fit-page", "Fit Page".into(), fit == Some(Fit::Page))
-                        .on_click(cx.listener(|this, _, _, cx| this.canvas_fit(Fit::Page, cx))),
+                    button(
+                        "canvas-fit-page",
+                        tr!("extensions.canvas.fit_page").into(),
+                        fit == Some(Fit::Page),
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| this.canvas_fit(Fit::Page, cx))),
                 ),
         )
     }

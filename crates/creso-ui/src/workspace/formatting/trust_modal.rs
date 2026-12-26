@@ -43,30 +43,28 @@ fn prompt_text(request: &LocalToolRequest) -> PromptText {
     let project = project_name(&request.scope);
     let (title, intro, deny) = match request.kind {
         ProjectCode::Binary => (
-            format!("Run this project's {tool}?"),
-            format!(
-                "“{project}” comes with its own {tool}. It is a program from the project's files \
-                 and runs with your permissions."
+            tr!("workspace.trust_modal.run_this_projects", tool),
+            tr!(
+                "workspace.trust_modal.comes_with_its_own_it_is",
+                project,
+                tool
             ),
-            format!(
-                "Don't Allow formats with the {tool} installed on this computer and without \
-                 project settings that run code."
+            tr!(
+                "workspace.trust_modal.dont_allow_formats_with_the_installed",
+                tool
             ),
         ),
         ProjectCode::Config => (
-            format!("Load this project's {tool} config?"),
-            format!(
-                "“{project}” has a {tool} config that runs code from the project's files (a \
-                 script or plugins) with your permissions, also with the {tool} installed on \
-                 this computer."
+            tr!("workspace.trust_modal.load_this_projects_config", tool),
+            tr!(
+                "workspace.trust_modal.has_a_config_that_runs_code",
+                project,
+                tool
             ),
-            format!("Don't Allow formats without the project's {tool} settings."),
+            tr!("workspace.trust_modal.dont_allow_formats_without_the", tool),
         ),
     };
-    let advice = format!(
-        "Allow it only if you trust this project. {deny} CresoEdit remembers your answer for \
-         this project."
-    );
+    let advice = tr!("workspace.trust_modal.allow_it_only_if_you_trust", deny);
     PromptText {
         title,
         intro,
@@ -78,16 +76,19 @@ fn prompt_text(request: &LocalToolRequest) -> PromptText {
 fn answer_message(tool: &str, kind: ProjectCode, choice: LocalFormatterChoice) -> String {
     match (kind, choice) {
         (ProjectCode::Binary, LocalFormatterChoice::Allow) => {
-            format!("Allowed this project's own {tool}")
+            tr!("workspace.trust_modal.allowed_this_projects_own", tool)
         }
         (ProjectCode::Binary, LocalFormatterChoice::Deny) => {
-            format!("This project formats with the installed {tool}")
+            tr!("workspace.trust_modal.this_project_formats_with_the", tool)
         }
         (ProjectCode::Config, LocalFormatterChoice::Allow) => {
-            format!("Allowed this project's {tool} config")
+            tr!("workspace.trust_modal.allowed_this_projects_config", tool)
         }
         (ProjectCode::Config, LocalFormatterChoice::Deny) => {
-            format!("This project formats without its {tool} config")
+            tr!(
+                "workspace.trust_modal.this_project_formats_without_its",
+                tool
+            )
         }
     }
 }
@@ -209,13 +210,13 @@ pub(crate) fn render_local_formatter_card(
             Button::new("local-formatter-cancel")
                 .small()
                 .ghost()
-                .label("Cancel")
+                .label(tr!("common.cancel"))
                 .on_click(cx.listener(|ws, _, window, cx| ws.dismiss_modal(window, cx))),
         )
         .child(
             Button::new("local-formatter-deny")
                 .small()
-                .label("Don't Allow")
+                .label(tr!("workspace.trust_modal.dont_allow"))
                 .on_click(cx.listener(|ws, _, window, cx| {
                     answer(ws, LocalFormatterChoice::Deny, window, cx);
                 })),
@@ -224,7 +225,7 @@ pub(crate) fn render_local_formatter_card(
             Button::new("local-formatter-allow")
                 .small()
                 .primary()
-                .label("Allow")
+                .label(tr!("workspace.trust_modal.allow"))
                 .on_click(cx.listener(|ws, _, window, cx| {
                     answer(ws, LocalFormatterChoice::Allow, window, cx);
                 })),

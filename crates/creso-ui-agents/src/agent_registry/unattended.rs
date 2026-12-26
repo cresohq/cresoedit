@@ -90,6 +90,22 @@ impl std::fmt::Debug for UnattendedChat<'_> {
     }
 }
 
+const PROVIDER_DISABLED: creso_i18n::Key = creso_i18n::Key::with_values(
+    "agents.unattended.is_disabled_in_settings_providers",
+    &["provider"],
+);
+const CLI_NOT_INSTALLED: creso_i18n::Key =
+    creso_i18n::Key::with_values("agents.unattended.cli_is_not_installed", &["provider"]);
+
+/// Whether [`AgentRegistry::create_unattended_chat`] failed with `err` because `provider` is
+/// disabled or its CLI is missing.
+#[must_use]
+pub fn is_provider_unavailable(provider: ProviderId, err: &str) -> bool {
+    [PROVIDER_DISABLED, CLI_NOT_INSTALLED]
+        .iter()
+        .any(|key| key.matches_with(err, &[("provider", &provider.display_name())]))
+}
+
 impl AgentRegistry {
     /// Starts an unattended chat and queues its first prompt.
     ///
@@ -100,18 +116,17 @@ impl AgentRegistry {
         cx: &mut App,
     ) -> Result<CreatedChat, String> {
         if !cx.has_global::<Self>() || !cx.has_global::<SharedAgentProfiles>() {
-            return Err(String::from("Agent registry unavailable."));
+            return Err(String::from(tr!(
+                "agents.shared.agent_registry_unavailable"
+            )));
         }
         let provider = chat.provider;
         let profiles = cx.global::<SharedAgentProfiles>().config.clone();
         if !profiles.is_provider_enabled(provider) {
-            return Err(format!(
-                "{} is disabled in Settings → Providers.",
-                provider.display_name()
-            ));
+            return Err(PROVIDER_DISABLED.format(&[("provider", &provider.display_name())]));
         }
         let Some(binary) = SharedCliState::resolve_binary(provider, &profiles, cx) else {
-            return Err(format!("{} CLI is not installed.", provider.display_name()));
+            return Err(CLI_NOT_INSTALLED.format(&[("provider", &provider.display_name())]));
         };
         let canonical_cwd = normalize_workspace_path(chat.project);
         let profile = chat
@@ -157,7 +172,7 @@ impl AgentRegistry {
             let local_id = reg
                 .hub
                 .spawn_session(spec)
-                .map_err(|err| format!("Failed to start {}: {err}", provider.display_name()))?;
+                .map_err(|err| super::commands::failed_to_start(provider, &err))?;
             let runtime = reg.ensure_workspace_mut(&canonical_cwd, false);
             let mut state = AgentSessionState::new(
                 local_id,
@@ -227,7 +242,9 @@ impl AgentRegistry {
     ) -> Result<(), String> {
         let canonical_cwd = normalize_workspace_path(project);
         if prompt.trim().is_empty() {
-            return Err(String::from("The automatic prompt is empty."));
+            return Err(String::from(tr!(
+                "agents.unattended.the_automatic_prompt_is_empty"
+            )));
         }
         let session_of = |cx: &App| {
             cx.try_global::<Self>()
@@ -248,25 +265,24 @@ impl AgentRegistry {
                 })
         };
         let (chat_provider, _, needs_restart, in_turn, _) = session_of(cx)
-            .ok_or_else(|| String::from("The chat of the earlier run is not active."))?;
+            .ok_or_else(|| String::from(tr!("agents.unattended.the_chat_of_the_earlier_run")))?;
         if chat_provider != provider {
-            return Err(format!(
-                "The earlier chat runs {}.",
-                chat_provider.display_name()
+            return Err(tr!(
+                "agents.unattended.the_earlier_chat_runs",
+                chat_provider = chat_provider.display_name()
             ));
         }
         let enabled = cx
             .try_global::<SharedAgentProfiles>()
             .is_some_and(|p| p.config.is_provider_enabled(provider));
         if !enabled {
-            return Err(format!(
-                "{} is disabled in Settings → Providers.",
-                provider.display_name()
-            ));
+            return Err(PROVIDER_DISABLED.format(&[("provider", &provider.display_name())]));
         }
         // Restarting is fine while it only connects; a running turn would be lost.
         if in_turn {
-            return Err(String::from("The earlier chat is busy with approvals."));
+            return Err(String::from(tr!(
+                "agents.unattended.the_earlier_chat_is_busy_with"
+            )));
         }
         cx.update_global::<Self, _>(|reg, _| {
             let Some(s) = reg.workspaces.get_mut(&canonical_cwd).and_then(|rt| {
@@ -293,9 +309,13 @@ impl AgentRegistry {
             }
             Some((.., error)) => {
                 Self::end_automation(&canonical_cwd, chat_id, cx);
-                Err(error.unwrap_or_else(|| String::from("The prompt could not be sent.")))
+                Err(error.unwrap_or_else(|| {
+                    String::from(tr!("agents.unattended.the_prompt_could_not_be_sent"))
+                }))
             }
-            None => Err(String::from("The chat of the earlier run is not active.")),
+            None => Err(String::from(tr!(
+                "agents.unattended.the_chat_of_the_earlier_run"
+            ))),
         }
     }
 

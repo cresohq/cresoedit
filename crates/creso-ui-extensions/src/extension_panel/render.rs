@@ -94,7 +94,7 @@ impl Render for ExtensionPanel {
         match state {
             PanelState::Loading => root
                 .child(self.render_header(&[], cx))
-                .child(note("Loading…", cx)),
+                .child(note(tr!("common.loading"), cx)),
             PanelState::Failed(error) => root
                 .child(self.render_header(&[], cx))
                 .child(note(&error, cx)),
@@ -151,11 +151,11 @@ impl ExtensionPanel {
         if total == 0 {
             let text =
                 if self.cache.loading() || (!self.query.is_empty() && self.cache.revision() == 0) {
-                    "Searching…"
+                    tr!("extensions.extension_panel.searching")
                 } else if self.query.is_empty() {
-                    empty.unwrap_or("Nothing to show")
+                    empty.unwrap_or_else(|| tr!("extensions.shared.nothing_to_show"))
                 } else {
-                    "No matches"
+                    tr!("extensions.extension_panel.no_matches")
                 };
             // A search with no answer yet asks for the first page.
             if !self.query.is_empty() && !self.cache.loading() && self.cache.row(0).is_none() {

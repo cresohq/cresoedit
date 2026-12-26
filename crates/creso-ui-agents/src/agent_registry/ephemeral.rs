@@ -12,6 +12,7 @@ use super::AgentRegistry;
 use super::cli_cache::SharedCliState;
 use super::runtime::normalize_workspace_path;
 use crate::agent_panel::AgentSessionState;
+use crate::agent_panel::events::EPHEMERAL_TOOL_REFUSED;
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 
 /// What one hidden oneshot session asks for.
@@ -43,6 +44,19 @@ pub enum EphemeralFailure {
     Exited,
 }
 
+impl EphemeralFailure {
+    /// The reason for a delegating agent: in English, whatever the interface language.
+    pub(super) fn agent_text(&self) -> &str {
+        match self {
+            Self::Error(message) if EPHEMERAL_TOOL_REFUSED.matches(message) => {
+                EPHEMERAL_TOOL_REFUSED.english()
+            }
+            Self::Error(message) => message,
+            Self::Exited => "The subagent's CLI exited.",
+        }
+    }
+}
+
 /// The result of a hidden oneshot session: the agent's last reply (raw), or why it failed.
 pub type EphemeralResult = Result<Option<String>, EphemeralFailure>;
 
@@ -64,19 +78,21 @@ impl AgentRegistry {
             prompt,
         } = request;
         if !cx.has_global::<Self>() || !cx.has_global::<SharedAgentProfiles>() {
-            return Err(String::from("Agent registry unavailable."));
+            return Err(String::from(tr!(
+                "agents.shared.agent_registry_unavailable"
+            )));
         }
         let profiles = cx.global::<SharedAgentProfiles>().config.clone();
         if !profiles.is_provider_enabled(provider) {
-            return Err(format!(
-                "{} is disabled — enable it in Settings → Providers.",
-                provider.display_name()
+            return Err(tr!(
+                "agents.shared.is_disabled_enable_it_in_settings",
+                provider = provider.display_name()
             ));
         }
         let Some(binary) = SharedCliState::resolve_binary(provider, &profiles, cx) else {
-            return Err(format!(
-                "{} CLI is not installed yet — install it in Settings → Providers.",
-                provider.display_name()
+            return Err(tr!(
+                "agents.shared.cli_is_not_installed_yet_install",
+                provider = provider.display_name()
             ));
         };
 
@@ -102,10 +118,13 @@ impl AgentRegistry {
         };
 
         let local_id = cx.update_global::<Self, Result<LocalSessionId, String>>(|reg, _| {
-            let local_id = reg
-                .hub
-                .spawn_session(spec)
-                .map_err(|err| format!("Failed to start {}: {err}", provider.display_name()))?;
+            let local_id = reg.hub.spawn_session(spec).map_err(|err| {
+                tr!(
+                    "agents.shared.failed_to_start",
+                    provider = provider.display_name(),
+                    err
+                )
+            })?;
             let runtime = reg.ensure_workspace_mut(&canonical_cwd, false);
             let chat_id = runtime.alloc_chat_id(provider);
             let mut state = AgentSessionState::new(

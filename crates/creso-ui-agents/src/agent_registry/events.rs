@@ -246,7 +246,7 @@ impl AgentRegistry {
                 Self::fire_turn_watcher(
                     canonical_cwd,
                     local_id,
-                    Some(String::from("The agent CLI exited.")),
+                    Some(String::from(tr!("agents.events.the_agent_cli_exited"))),
                     false,
                     cx,
                 );
@@ -439,11 +439,7 @@ impl AgentRegistry {
         failure: EphemeralFailure,
         cx: &mut App,
     ) {
-        let error = match &failure {
-            EphemeralFailure::Error(message) => message.clone(),
-            EphemeralFailure::Exited => String::from("The subagent's CLI exited."),
-        };
-        if Self::fail_delegated_session(canonical_cwd, local_id, &error, cx) {
+        if Self::fail_delegated_session(canonical_cwd, local_id, failure.agent_text(), cx) {
             return;
         }
         let owner_window_id = cx

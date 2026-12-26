@@ -33,13 +33,16 @@ pub(crate) fn add_open_with(ws: &CresoWorkspace, path: &Path, menu: NativeMenu) 
         return menu;
     }
     let submenu = choices.into_iter().fold(
-        NativeMenu::new().menu("Text Editor", Box::new(OpenWithTextEditor)),
+        NativeMenu::new().menu(
+            tr!("extensions.menu.text_editor"),
+            Box::new(OpenWithTextEditor),
+        ),
         |submenu, choice| {
             let title = choice.title.clone();
             submenu.menu(title, Box::new(OpenWithEditor { choice }))
         },
     );
-    menu.submenu("Open With", submenu)
+    menu.submenu(tr!("extensions.menu.open_with"), submenu)
 }
 
 pub(crate) fn on_open_with_editor(
@@ -76,9 +79,7 @@ pub(crate) fn on_open_with_text_editor(
         }
         if doc.is_dirty() {
             let name = doc.display_name();
-            ws.set_error(format!(
-                "Save or revert the changes in “{name}” before opening it as text."
-            ));
+            ws.set_error(tr!("extensions.menu.save_or_revert_the_changes_in", name));
             cx.notify();
             return;
         }
@@ -101,7 +102,7 @@ fn load_text_tab(path: PathBuf, window: &Window, cx: &Context<'_, CresoWorkspace
                     super::text_tabs::request_text(ws, id, window, cx);
                     ws.update_window_title(window, cx);
                 }
-                Err(error) => ws.set_error(format!("Could not open as text: {error}")),
+                Err(error) => ws.set_error(tr!("extensions.menu.could_not_open_as_text", error)),
             }
             cx.notify();
         });

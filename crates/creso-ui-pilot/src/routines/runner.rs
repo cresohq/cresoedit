@@ -113,7 +113,7 @@ impl RoutineProject {
         let today =
             creso_pilot::routine::next_run::local_date(now_secs(), &jiff::tz::TimeZone::system());
         let title = today.map_or_else(
-            || format!("Routine: {}", routine.name),
+            || tr!("routines.runner.routine", routine = routine.name),
             |date| chat_title(&routine.name, date),
         );
         let run = ActiveRun {
@@ -171,7 +171,8 @@ impl RoutineProject {
                 Err(err) => {
                     tracing::warn!(%err, provider = %entry.provider, "Routine provider could not start");
                     if let Some(run) = self.runs.get_mut(id) {
-                        run.failures.push((entry.provider, classify_failure(&err)));
+                        let kind = automation::start_failure(entry.provider, &err);
+                        run.failures.push((entry.provider, kind));
                         run.index += 1;
                     }
                 }
@@ -219,7 +220,12 @@ impl RoutineProject {
             return;
         }
         if end.cancelled {
-            self.finish_run(id, RunResult::Stopped, String::from("Stopped by you"), cx);
+            self.finish_run(
+                id,
+                RunResult::Stopped,
+                String::from(tr!("routines.runner.stopped_by_you")),
+                cx,
+            );
             return;
         }
         if end.ok {
@@ -266,7 +272,12 @@ impl RoutineProject {
         {
             host.stop_chat(&self.project, chat_id, cx);
         }
-        self.finish_run(id, RunResult::Stopped, String::from("Stopped by you"), cx);
+        self.finish_run(
+            id,
+            RunResult::Stopped,
+            String::from(tr!("routines.runner.stopped_by_you")),
+            cx,
+        );
     }
 
     /// Cancels the agent's turn in the chat of every run in progress (Routines turned off).

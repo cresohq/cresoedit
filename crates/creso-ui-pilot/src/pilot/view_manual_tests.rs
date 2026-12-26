@@ -54,7 +54,10 @@ impl PilotView {
             .flex_row()
             .items_center()
             .child(section_title(
-                format!("MANUAL TESTS ({} open)", list.open_count()),
+                tr!(
+                    "pilot.manual_tests.manual_tests_open",
+                    count = list.open_count()
+                ),
                 cx,
             ))
             .child(div().flex_1())
@@ -63,14 +66,14 @@ impl PilotView {
                     .xsmall()
                     .ghost()
                     .icon(Icon::new(LucideIcon::FileText).xsmall())
-                    .label("Open file")
+                    .label(tr!("pilot.manual_tests.open_file"))
                     .on_click(
                         cx.listener(|view, _, window, cx| view.open_manual_tests(window, cx)),
                     ),
             );
         let section = div().flex().flex_col().gap_1().child(header);
         if list.entries.is_empty() {
-            return section.child(muted("Nothing to test yet.", cx));
+            return section.child(muted(tr!("pilot.manual_tests.nothing_to_test_yet"), cx));
         }
         section.children(
             list.entries
@@ -107,9 +110,9 @@ impl PilotView {
                 .xsmall(),
             )
             .tooltip(if tested {
-                "Mark as not tested"
+                tr!("pilot.manual_tests.mark_as_not_tested")
             } else {
-                "Mark as tested"
+                tr!("pilot.manual_tests.mark_as_tested")
             })
             .on_click(cx.listener(move |view, _, _, cx| {
                 let op = ManualTestOp::SetTested {
@@ -124,7 +127,7 @@ impl PilotView {
             .xsmall()
             .ghost()
             .icon(Icon::new(LucideIcon::Trash).xsmall())
-            .tooltip("Remove")
+            .tooltip(tr!("common.remove"))
             .on_click(cx.listener(move |view, _, _, cx| {
                 let op = ManualTestOp::Remove {
                     index,

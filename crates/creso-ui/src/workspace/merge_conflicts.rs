@@ -495,7 +495,7 @@ fn require_editable(ws: &mut CresoWorkspace, doc_id: DocumentId, cx: &mut Worksp
         .get(&doc_id)
         .is_some_and(|slot| slot.state.read(cx).is_editable());
     if !editable {
-        ws.set_error("This file is read-only.");
+        ws.set_error(tr!("git.merge_conflicts.this_file_is_read_only"));
         cx.notify();
     }
     editable

@@ -86,7 +86,11 @@ impl RoutineProject {
                         // Stays unloaded, so no save can overwrite the file.
                         tracing::warn!(%err, "Could not read routines");
                         let path = project.store.routines_path();
-                        project.error = Some(format!("Could not read {}: {err}", path.display()));
+                        project.error = Some(tr!(
+                            "routines.project.could_not_read",
+                            path = path.display(),
+                            err
+                        ));
                         project.changed(cx);
                         return;
                     }
@@ -279,13 +283,7 @@ impl RoutineProject {
             DuePlan::Wait(_) => {}
             DuePlan::SkipMissed { due, missed } => {
                 routine.done_until = due;
-                let detail = if missed == 1 {
-                    String::from("Missed while CresoEdit was closed or the computer slept")
-                } else {
-                    format!(
-                        "Missed {missed} times while CresoEdit was closed or the computer slept"
-                    )
-                };
+                let detail = tr_n!("routines.project.missed_times_while_cresoedit_was", missed);
                 routine.push_run(RunRecord::skipped(now, true, detail));
             }
             DuePlan::Run { due, missed } => {
@@ -318,7 +316,7 @@ impl RoutineProject {
         let mut changed = false;
         for run in routines.iter_mut().filter_map(Routine::running_mut) {
             run.result = RunResult::Stopped;
-            run.detail = String::from("Routines were turned off");
+            run.detail = String::from(tr!("routines.project.routines_were_turned_off"));
             run.finished_at = Some(now);
             changed = true;
         }

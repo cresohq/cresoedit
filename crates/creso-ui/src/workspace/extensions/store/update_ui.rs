@@ -64,9 +64,9 @@ pub(in crate::workspace) fn render_toast(
         },
     ));
     let actions = [
-        ("Later", ToastAction::Later),
-        ("Show", ToastAction::Show),
-        ("Update all", ToastAction::UpdateAll),
+        (tr!("common.later"), ToastAction::Later),
+        (tr!("extensions.update_ui.show"), ToastAction::Show),
+        (tr!("extensions.shared.update_all"), ToastAction::UpdateAll),
     ]
     .into_iter()
     .enumerate()
@@ -104,7 +104,7 @@ pub(in crate::workspace::extensions) fn render_update_all_button(
     Some(
         Button::new("extensions-update-all")
             .small()
-            .label(format!("Update all ({count})"))
+            .label(tr!("extensions.update_ui.update_all", count))
             .disabled(busy)
             .on_click(cx.listener(|ws, _, window, cx| {
                 let releases = ws

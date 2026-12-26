@@ -40,11 +40,10 @@ impl RoutinesView {
         match project.routines.as_deref() {
             // Could not be read: the error above says why, and nothing is saved over the file.
             None if project.error.is_some() => {}
-            None => body = body.child(muted("Loading routines…", cx)),
+            None => body = body.child(muted(tr!("routines.routines.loading_routines"), cx)),
             Some([]) => {
                 body = body.child(muted(
-                    "No routines yet. A routine runs a prompt again and again at set times, \
-                     for example \"triage new issues\" every morning. Each run starts a new chat.",
+                    tr!("routines.routines.no_routines_yet_a_routine_runs"),
                     cx,
                 ));
             }
@@ -91,14 +90,14 @@ impl RoutinesView {
                     .flex_1()
                     .text_base()
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child("Routines"),
+                    .child(tr!("routines.routines.routines")),
             )
             .child(
                 Button::new("routines-new")
                     .small()
                     .primary()
                     .icon(Icon::new(LucideIcon::Plus).xsmall())
-                    .label("New routine")
+                    .label(tr!("routines.routines.new_routine"))
                     .disabled(!loaded)
                     .on_click(cx.listener(|view, _, window, cx| view.open_form(None, window, cx))),
             )
@@ -120,10 +119,14 @@ impl RoutinesView {
                 .child(routine.name.clone()),
         );
         if routine.paused {
-            title = title.child(badge("Paused", Tone::Warning, cx));
+            title = title.child(badge(tr!("routines.routines.paused"), Tone::Warning, cx));
         }
         if let Some(run) = routine.last_run() {
-            title = title.child(badge(run.result.label(), result_tone(run.result), cx));
+            title = title.child(badge(
+                creso_i18n::library_text(run.result.label()),
+                result_tone(run.result),
+                cx,
+            ));
         }
         let mut row = card(cx)
             .gap_1()
@@ -145,9 +148,9 @@ impl RoutinesView {
                 div()
                     .text_xs()
                     .text_color(theme.muted_foreground)
-                    .child(format!(
-                        "Last run: {}",
-                        run_line(run, now, tz, self.twelve_hour)
+                    .child(tr!(
+                        "routines.routines.last_run",
+                        twelve_hour = run_line(run, now, tz, self.twelve_hour)
                     )),
             );
         }
@@ -172,7 +175,7 @@ impl RoutinesView {
             actions.child(
                 button("routine-stop")
                     .icon(Icon::new(LucideIcon::Square).xsmall())
-                    .label("Stop")
+                    .label(tr!("routines.routines.stop"))
                     .on_click(Self::with_id(&id, cx, |view, id, _, cx| {
                         view.project.update(cx, |p, cx| p.stop_run(id, cx));
                     })),
@@ -181,7 +184,7 @@ impl RoutinesView {
             actions.child(
                 button("routine-run")
                     .icon(Icon::new(LucideIcon::Play).xsmall())
-                    .label("Run now")
+                    .label(tr!("routines.routines.run_now"))
                     .on_click(Self::with_id(&id, cx, |view, id, _, cx| {
                         view.project.update(cx, |p, cx| p.start_run(id, false, cx));
                     })),
@@ -198,7 +201,11 @@ impl RoutinesView {
                         })
                         .xsmall(),
                     )
-                    .label(if paused { "Resume" } else { "Pause" })
+                    .label(if paused {
+                        tr!("routines.routines.resume")
+                    } else {
+                        tr!("routines.routines.pause")
+                    })
                     .on_click(Self::with_id(&id, cx, move |view, id, _, cx| {
                         view.project
                             .update(cx, |p, cx| p.set_paused(id, !paused, cx));
@@ -207,7 +214,7 @@ impl RoutinesView {
             .child(
                 button("routine-edit")
                     .icon(Icon::new(LucideIcon::Pencil).xsmall())
-                    .label("Edit")
+                    .label(tr!("common.edit"))
                     .on_click(Self::with_id(&id, cx, |view, id, window, cx| {
                         view.open_form(Some(id), window, cx);
                     })),
@@ -215,7 +222,7 @@ impl RoutinesView {
             .child(
                 button("routine-chat")
                     .icon(Icon::new(LucideIcon::MessageSquare).xsmall())
-                    .label("Open last chat")
+                    .label(tr!("routines.routines.open_last_chat"))
                     .disabled(last_chat.is_none())
                     .on_click(cx.listener(move |view, _, window, cx| {
                         if let Some(chat) = &last_chat {
@@ -226,7 +233,11 @@ impl RoutinesView {
             .child(
                 button("routine-history")
                     .icon(Icon::new(LucideIcon::ListClock).xsmall())
-                    .label(if history_open { "Hide runs" } else { "Runs" })
+                    .label(if history_open {
+                        tr!("routines.routines.hide_runs")
+                    } else {
+                        tr!("routines.routines.runs_2")
+                    })
                     .disabled(routine.history.is_empty())
                     .on_click(Self::with_id(&id, cx, |view, id, _, cx| {
                         if !view.expanded.remove(id) {
@@ -238,7 +249,7 @@ impl RoutinesView {
             .child(
                 button("routine-delete")
                     .icon(Icon::new(LucideIcon::Trash).xsmall())
-                    .label("Delete")
+                    .label(tr!("common.delete"))
                     .disabled(running)
                     .on_click(Self::with_id(&id, cx, |view, id, _, cx| {
                         view.confirm_delete = Some(id.to_owned());
@@ -265,12 +276,15 @@ impl RoutinesView {
             .items_center()
             .gap_2()
             .pt_1()
-            .child(muted("Delete this routine? Its chats stay.", cx))
+            .child(muted(
+                tr!("routines.routines.delete_this_routine_its_chats_stay"),
+                cx,
+            ))
             .child(
                 Button::new(element_id("routine-delete-cancel", &id))
                     .xsmall()
                     .ghost()
-                    .label("Cancel")
+                    .label(tr!("common.cancel"))
                     .on_click(cx.listener(|view, _, _, cx| {
                         view.confirm_delete = None;
                         cx.notify();
@@ -280,7 +294,7 @@ impl RoutinesView {
                 Button::new(element_id("routine-delete-ok", &id))
                     .xsmall()
                     .danger()
-                    .label("Delete")
+                    .label(tr!("common.delete"))
                     .on_click(Self::with_id(&id, cx, |view, id, _, cx| {
                         view.confirm_delete = None;
                         view.expanded.remove(id);
@@ -315,7 +329,11 @@ impl RoutinesView {
                     .flex_row()
                     .items_center()
                     .gap_2()
-                    .child(badge(run.result.label(), result_tone(run.result), cx))
+                    .child(badge(
+                        creso_i18n::library_text(run.result.label()),
+                        result_tone(run.result),
+                        cx,
+                    ))
                     .child(
                         div()
                             .flex_1()
@@ -330,9 +348,9 @@ impl RoutinesView {
                                 .xsmall()
                                 .ghost()
                                 .label(if run.result == RunResult::Running {
-                                    "Follow"
+                                    tr!("routines.routines.follow")
                                 } else {
-                                    "Open chat"
+                                    tr!("routines.routines.open_chat")
                                 })
                                 .on_click(cx.listener(move |view, _, window, cx| {
                                     view.open_chat(&chat, window, cx);
@@ -370,17 +388,16 @@ impl RoutinesView {
                     .shadow_lg()
                     .child(hint_row(
                         LucideIcon::TriangleAlert,
-                        "Agents run without asking",
+                        tr!("routines.routines.agents_run_without_asking"),
                         cx,
                     ))
-                    .child(div().text_sm().child(
-                        "Routines run agents in full-auto mode: at the set times they run \
-                         commands, edit files, and push branches without asking you. Commands \
-                         run with your permissions and can be dangerous. Only use routines on \
-                         repositories and prompts you trust.",
-                    ))
+                    .child(
+                        div()
+                            .text_sm()
+                            .child(tr!("routines.routines.routines_run_agents_in_full_auto")),
+                    )
                     .child(muted(
-                        "This confirmation is remembered for this project (shared with Creso Pilot). You can revoke it in Settings → Creso Pilot.",
+                        tr!("routines.routines.this_confirmation_is_remembered_for"),
                         cx,
                     ))
                     .child(
@@ -393,7 +410,7 @@ impl RoutinesView {
                                 Button::new("routines-confirm-cancel")
                                     .small()
                                     .ghost()
-                                    .label("Cancel")
+                                    .label(tr!("common.cancel"))
                                     .on_click(cx.listener(|view, _, _, cx| {
                                         view.confirming = false;
                                         cx.notify();
@@ -403,7 +420,7 @@ impl RoutinesView {
                                 Button::new("routines-confirm-ok")
                                     .small()
                                     .danger()
-                                    .label("I understand, save the routine")
+                                    .label(tr!("routines.routines.i_understand_save_the_routine"))
                                     .on_click(
                                         cx.listener(|view, _, _, cx| view.confirm_full_auto(cx)),
                                     ),

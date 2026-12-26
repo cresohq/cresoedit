@@ -19,10 +19,8 @@ const KEYWORDS: &[&str] = &[
 ];
 
 /// How the active environment combines with other variables (shown on the page).
-const PRECEDENCE: &str = "Inherited variables < active environment < a task's own [task.env]. \
-Only new terminals, tasks and opted-in AI agents of this project use it; running processes keep \
-their variables. Git and formatters never use it. Definitions are stored on this computer, not in the \
-project; secret values are kept in an owner-only file.";
+const PRECEDENCE: creso_i18n::Key =
+    tr_key!("settings.environments.inherited_variables_active_environment");
 
 /// Settings → Environments page (a free function so `CresoWorkspace` gains no `impl` file).
 pub(super) fn render_settings_environments(
@@ -32,42 +30,50 @@ pub(super) fn render_settings_environments(
     cx: &Context<'_, CresoWorkspace>,
 ) -> Option<Div> {
     let muted = cx.theme().muted_foreground;
-    let mut section = SettingsSection::new("Environments", query, KEYWORDS);
+    let mut section = SettingsSection::new(tr!("settings.shared.environments"), query, KEYWORDS);
     if crate::environments::active_root(ws).is_none() {
-        section.row("Project environments", KEYWORDS, |label| {
-            ws.render_setting_row(
-                label,
-                "Open a project folder to define environments for it",
-                div(),
-                cx,
-            )
-        });
+        section.row(
+            tr!("settings.environments.project_environments"),
+            KEYWORDS,
+            |label| {
+                ws.render_setting_row(
+                    label,
+                    tr!("settings.environments.open_a_project_folder_to_define"),
+                    div(),
+                    cx,
+                )
+            },
+        );
         return settings_page([section.finish(muted)]);
     }
     match &settings.environments {
         Some(editor) if section.query().is_empty() && query.is_empty() => {
-            section.child(div().text_xs().text_color(muted).child(PRECEDENCE));
+            section.child(div().text_xs().text_color(muted).child(PRECEDENCE.text()));
             section.child(editor.clone());
         }
-        _ => section.row("Manage environments", KEYWORDS, |label| {
-            ws.render_setting_row(
-                label,
-                PRECEDENCE,
-                Button::new("settings-environments-manage")
-                    .small()
-                    .primary()
-                    .label("Manage…")
-                    .on_click(cx.listener(|ws, _, window, cx| {
-                        crate::environments::choose(
-                            ws,
-                            crate::environments::EnvironmentChoice::Manage,
-                            window,
-                            cx,
-                        );
-                    })),
-                cx,
-            )
-        }),
+        _ => section.row(
+            tr!("settings.environments.manage_environments"),
+            KEYWORDS,
+            |label| {
+                ws.render_setting_row(
+                    label,
+                    PRECEDENCE.text(),
+                    Button::new("settings-environments-manage")
+                        .small()
+                        .primary()
+                        .label(tr!("settings.shared.manage"))
+                        .on_click(cx.listener(|ws, _, window, cx| {
+                            crate::environments::choose(
+                                ws,
+                                crate::environments::EnvironmentChoice::Manage,
+                                window,
+                                cx,
+                            );
+                        })),
+                    cx,
+                )
+            },
+        ),
     }
     settings_page([section.finish(muted)])
 }

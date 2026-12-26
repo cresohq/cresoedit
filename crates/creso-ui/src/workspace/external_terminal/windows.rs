@@ -63,7 +63,10 @@ pub(super) fn spawn_external_terminal(cwd: &Path) -> Result<String, String> {
             Err(err) => warn!(program, %err, "terminal did not start"),
         }
     }
-    Err(format!("Could not open a terminal in {cwd}"))
+    Err(tr!(
+        "workspace.external_terminal.could_not_open_a_terminal",
+        cwd
+    ))
 }
 
 #[cfg(test)]

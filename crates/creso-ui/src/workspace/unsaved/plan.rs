@@ -44,11 +44,14 @@ pub(crate) enum LeaveReason {
 }
 
 /// Labels of the Save and Discard buttons of the dialog asking before `reason`.
-pub(crate) const fn save_decision_buttons(reason: LeaveReason) -> (&'static str, &'static str) {
+pub(crate) fn save_decision_buttons(reason: LeaveReason) -> (&'static str, &'static str) {
     match reason {
-        LeaveReason::Delete => ("Save & Delete", "Discard & Delete"),
+        LeaveReason::Delete => (
+            tr!("workspace.plan.save_delete"),
+            tr!("workspace.plan.discard_delete"),
+        ),
         LeaveReason::CloseWindow | LeaveReason::Quit | LeaveReason::SwitchProject => {
-            ("Save", "Discard")
+            (tr!("common.save"), tr!("common.discard"))
         }
     }
 }
@@ -59,15 +62,15 @@ const LISTED_NAMES: usize = 8;
 /// Title and body of the dialog asking whether to save the `names` tabs before `reason`.
 pub(crate) fn save_decision_text(reason: LeaveReason, names: &[String]) -> (String, String) {
     let action = match reason {
-        LeaveReason::CloseWindow => "closing the window",
+        LeaveReason::CloseWindow => tr!("workspace.plan.closing_the_window"),
         LeaveReason::Quit => "quitting",
-        LeaveReason::SwitchProject => "switching projects",
+        LeaveReason::SwitchProject => tr!("workspace.plan.switching_projects"),
         LeaveReason::Delete => "deleting",
     };
-    let title = format!("Save changes before {action}?");
+    let title = tr!("workspace.plan.save_changes_before", action);
     let intro = match names {
-        [name] => format!("“{name}” has changes that are not saved."),
-        _ => String::from("These files have changes that are not saved:"),
+        [name] => tr!("workspace.plan.has_changes_that_are_not_saved", name),
+        _ => String::from(tr!("workspace.plan.these_files_have_changes_that_are")),
     };
     let mut lines = vec![intro];
     if names.len() > 1 {
@@ -79,16 +82,15 @@ pub(crate) fn save_decision_text(reason: LeaveReason, names: &[String]) -> (Stri
         );
         let rest = names.len().saturating_sub(LISTED_NAMES);
         if rest > 0 {
-            lines.push(format!("and {rest} more"));
+            lines.push(tr!("workspace.plan.and_more", rest));
         }
     }
     let outro = match reason {
         LeaveReason::Delete => {
-            "Save writes them before the delete, so Undo brings them back. \
-             If you discard them, they are lost."
+            tr!("workspace.plan.save_writes_them_before_the_delete")
         }
         LeaveReason::CloseWindow | LeaveReason::Quit | LeaveReason::SwitchProject => {
-            "They cannot be restored later: if you discard them, they are lost."
+            tr!("workspace.plan.they_cannot_be_restored_later_if")
         }
     };
     let detail = format!("{}\n\n{outro}", lines.join("\n"));

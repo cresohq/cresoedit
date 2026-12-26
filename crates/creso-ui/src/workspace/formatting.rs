@@ -120,9 +120,9 @@ impl CresoWorkspace {
         self.config.format_on_save = !self.config.format_on_save;
         self.persist_config_async(cx);
         self.set_info(if self.config.format_on_save {
-            "Format on save: On"
+            tr!("workspace.formatting.format_on_save_on")
         } else {
-            "Format on save: Off"
+            tr!("workspace.formatting.format_on_save_off")
         });
         cx.notify();
     }
@@ -288,14 +288,14 @@ impl CresoWorkspace {
         let timeout = run.requested.timeout();
         let reply = language_tools::formatting::send(self, run.doc_id, formatter, input, cx);
         cx.spawn_in(window, async move |this, cx| {
-            let stopped = || Err("The extension stopped".to_owned());
+            let stopped = || Err(tr!("workspace.formatting.the_extension_stopped").to_owned());
             // The extension's queue may still be busy with an earlier request: never wait
             // longer than an external formatter would. Dropping the reply skips the request.
             let timer = cx.background_executor().timer(timeout);
             let answer = match reply {
                 Some(reply) => match select(pin!(reply.recv()), timer).await {
                     Either::Left((answer, _)) => answer.unwrap_or_else(|_| stopped()),
-                    Either::Right(_) => Err("timed out".to_owned()),
+                    Either::Right(_) => Err(tr!("workspace.formatting.timed_out").to_owned()),
                 },
                 None => stopped(),
             };

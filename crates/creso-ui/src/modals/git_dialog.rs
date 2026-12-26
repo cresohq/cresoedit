@@ -135,7 +135,7 @@ impl GitDialogState {
             .map(str::trim_end)
             .filter(|output| !output.trim().is_empty())
         {
-            text.push_str("\n\nCommand output:\n");
+            text.push_str(tr!("dialogs.git_dialog.command_output"));
             text.push_str(output);
         }
         text
@@ -148,11 +148,14 @@ impl GitDialogState {
 pub(crate) fn dialog_for_git_message(message: String) -> GitDialogState {
     GitDialogState {
         kind: GitDialogKind::Error,
-        title: "Git Error".to_owned(),
+        title: tr!("dialogs.shared.git_error").to_owned(),
         message,
         command_output: None,
         show_output: false,
-        buttons: vec![GitDialogButton::primary("Close", GitDialogAction::Dismiss)],
+        buttons: vec![GitDialogButton::primary(
+            tr!("common.close"),
+            GitDialogAction::Dismiss,
+        )],
         repo_root: None,
     }
 }
@@ -178,15 +181,13 @@ pub(crate) fn dialog_for_git_error(err: &GitError) -> GitDialogState {
 pub(crate) fn smart_commit_dialog(message: String, post: PostCommitCommand) -> GitDialogState {
     GitDialogState {
         kind: GitDialogKind::Warning,
-        title: String::from("No Staged Changes"),
-        message: String::from(
-            "There are no staged changes to commit.\n\nWould you like to stage all your changes and commit them directly?",
-        ),
+        title: String::from(tr!("dialogs.git_dialog.no_staged_changes")),
+        message: String::from(tr!("dialogs.git_dialog.there_are_no_staged_changes_to")),
         command_output: None,
         show_output: false,
         buttons: vec![
             GitDialogButton::primary(
-                "Yes",
+                tr!("dialogs.git_dialog.yes"),
                 GitDialogAction::RunSmartCommit {
                     message: message.clone(),
                     post,
@@ -194,15 +195,18 @@ pub(crate) fn smart_commit_dialog(message: String, post: PostCommitCommand) -> G
                 },
             ),
             GitDialogButton::secondary(
-                "Always",
+                tr!("dialogs.git_dialog.always"),
                 GitDialogAction::RunSmartCommit {
                     message,
                     post,
                     save_always: true,
                 },
             ),
-            GitDialogButton::secondary("Never", GitDialogAction::DeclineSmartCommitNever),
-            GitDialogButton::secondary("Cancel", GitDialogAction::Dismiss),
+            GitDialogButton::secondary(
+                tr!("dialogs.git_dialog.never"),
+                GitDialogAction::DeclineSmartCommitNever,
+            ),
+            GitDialogButton::secondary(tr!("common.cancel"), GitDialogAction::Dismiss),
         ],
         repo_root: None,
     }
@@ -212,32 +216,36 @@ pub(crate) fn smart_commit_dialog(message: String, post: PostCommitCommand) -> G
 #[must_use]
 pub(crate) fn confirm_sync_dialog(upstream: &str, rebase: bool) -> GitDialogState {
     let verb = if rebase {
-        "pull (rebase) and push"
+        tr!("dialogs.git_dialog.pull_rebase_and_push")
     } else {
-        "pull and push"
+        tr!("dialogs.git_dialog.pull_and_push")
     };
     GitDialogState {
         kind: GitDialogKind::Warning,
-        title: String::from("Synchronize Changes"),
-        message: format!("This action will {verb} commits from and to \"{upstream}\"."),
+        title: String::from(tr!("dialogs.git_dialog.synchronize_changes")),
+        message: tr!(
+            "dialogs.git_dialog.this_action_will_commits_from_and",
+            verb,
+            upstream
+        ),
         command_output: None,
         show_output: false,
         buttons: vec![
             GitDialogButton::primary(
-                "OK",
+                tr!("common.ok"),
                 GitDialogAction::ConfirmSync {
                     rebase,
                     dont_show_again: false,
                 },
             ),
             GitDialogButton::secondary(
-                "OK, Don't Show Again",
+                tr!("dialogs.git_dialog.ok_dont_show_again"),
                 GitDialogAction::ConfirmSync {
                     rebase,
                     dont_show_again: true,
                 },
             ),
-            GitDialogButton::secondary("Cancel", GitDialogAction::Dismiss),
+            GitDialogButton::secondary(tr!("common.cancel"), GitDialogAction::Dismiss),
         ],
         repo_root: None,
     }
@@ -252,15 +260,16 @@ pub(crate) fn rebased_branch_dialog(
 ) -> GitDialogState {
     GitDialogState {
         kind: GitDialogKind::Warning,
-        title: String::from("Branch May Have Been Rebased"),
-        message: format!(
-            "It looks like the current branch \"{branch}\" might have been rebased. Are you sure you still want to pull into it?"
+        title: String::from(tr!("dialogs.git_dialog.branch_may_have_been_rebased")),
+        message: tr!(
+            "dialogs.git_dialog.it_looks_like_the_current_branch",
+            branch
         ),
         command_output: None,
         show_output: false,
         buttons: vec![
             GitDialogButton::primary(
-                "Pull",
+                tr!("dialogs.git_dialog.pull"),
                 GitDialogAction::ProceedRebasedPull {
                     is_sync,
                     rebase,
@@ -268,14 +277,17 @@ pub(crate) fn rebased_branch_dialog(
                 },
             ),
             GitDialogButton::secondary(
-                "Always Pull",
+                tr!("dialogs.git_dialog.always_pull"),
                 GitDialogAction::ProceedRebasedPull {
                     is_sync,
                     rebase,
                     ignore_always: true,
                 },
             ),
-            GitDialogButton::secondary("Don't Pull", GitDialogAction::Dismiss),
+            GitDialogButton::secondary(
+                tr!("dialogs.git_dialog.dont_pull"),
+                GitDialogAction::Dismiss,
+            ),
         ],
         repo_root: None,
     }
@@ -286,18 +298,16 @@ pub(crate) fn rebased_branch_dialog(
 pub(crate) fn empty_commit_dialog(message: String, post: PostCommitCommand) -> GitDialogState {
     GitDialogState {
         kind: GitDialogKind::Info,
-        title: String::from("No Changes to Commit"),
-        message: String::from(
-            "There are no changes to commit. Would you like to create an empty commit?",
-        ),
+        title: String::from(tr!("dialogs.git_dialog.no_changes_to_commit")),
+        message: String::from(tr!("dialogs.git_dialog.there_are_no_changes_to_commit")),
         command_output: None,
         show_output: false,
         buttons: vec![
             GitDialogButton::primary(
-                "Create Empty Commit",
+                tr!("dialogs.git_dialog.create_empty_commit"),
                 GitDialogAction::CreateEmptyCommit { message, post },
             ),
-            GitDialogButton::secondary("Cancel", GitDialogAction::Dismiss),
+            GitDialogButton::secondary(tr!("common.cancel"), GitDialogAction::Dismiss),
         ],
         repo_root: None,
     }
@@ -367,8 +377,10 @@ impl CresoWorkspace {
                     Button::new("git-dialog-copy")
                         .small()
                         .ghost()
-                        .label("Copy")
-                        .tooltip("Copy the full error, including command output")
+                        .label(tr!("common.copy"))
+                        .tooltip(tr!(
+                            "dialogs.git_dialog.copy_the_full_error_including_command"
+                        ))
                         .on_click(cx.listener(|this, _, _, cx| this.copy_git_dialog_error(cx))),
                 )
             })
@@ -378,9 +390,9 @@ impl CresoWorkspace {
                         .small()
                         .ghost()
                         .label(if show_output {
-                            "Hide Command Output"
+                            tr!("dialogs.git_dialog.hide_command_output")
                         } else {
-                            "Show Command Output"
+                            tr!("dialogs.git_dialog.show_command_output")
                         })
                         .on_click(cx.listener(|this, _, _, cx| {
                             if let Some(ActiveModal::GitDialog(state)) = &mut this.modal.active {
@@ -397,8 +409,8 @@ impl CresoWorkspace {
                 Button::new("git-dialog-ask-agent")
                     .small()
                     .secondary()
-                    .label("Ask Agent")
-                    .tooltip("Start a new agent chat with this error attached")
+                    .label(tr!("dialogs.git_dialog.ask_agent"))
+                    .tooltip(tr!("dialogs.git_dialog.start_a_new_agent_chat_with"))
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.ask_agent_about_git_dialog(window, cx);
                     })),
@@ -490,7 +502,7 @@ impl CresoWorkspace {
             return;
         };
         cx.write_to_clipboard(ClipboardItem::new_string(dialog.error_details_text()));
-        self.set_info("Copied Git error to clipboard.");
+        self.set_info(tr!("dialogs.git_dialog.copied_git_error_to_clipboard"));
         cx.notify();
     }
 

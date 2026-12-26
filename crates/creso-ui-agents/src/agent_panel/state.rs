@@ -356,9 +356,10 @@ impl AgentSessionState {
         self.forget_remote_session();
         self.hub_connected = false;
         self.needs_history_handoff = self.has_handoff_history();
-        self.last_error = Some(format!(
-            "Failed to reconnect under “{}”: {err}",
-            profile.label
+        self.last_error = Some(tr!(
+            "agents.general.failed_to_reconnect_under",
+            profile = profile.label,
+            err
         ));
         self.usage_limit_continue = None;
         self.run_state = AgentRunState::Error;
@@ -620,14 +621,16 @@ impl AgentSessionState {
 
     pub fn activity_label(&self) -> &str {
         if self.usage_limit_continue.is_some() {
-            return "Waiting for usage limit reset";
+            return tr!("agents.general.waiting_for_usage_limit_reset");
         }
         match self.run_state {
-            AgentRunState::Idle if self.has_background_work() => "Running in background",
-            AgentRunState::Idle => "Ready",
-            AgentRunState::Connecting => "Connecting…",
-            AgentRunState::WaitingForApproval => "Waiting for approval",
-            AgentRunState::Error => "Error",
+            AgentRunState::Idle if self.has_background_work() => {
+                tr!("agents.general.running_in_background")
+            }
+            AgentRunState::Idle => tr!("agents.shared.ready"),
+            AgentRunState::Connecting => tr!("agents.shared.connecting"),
+            AgentRunState::WaitingForApproval => tr!("agents.general.waiting_for_approval"),
+            AgentRunState::Error => tr!("agents.shared.error"),
             AgentRunState::Working => {
                 if let Some(message) = self.messages.last().filter(|m| m.is_streaming) {
                     if let Some(tool) = message.tool_calls.iter().rev().find(|tool| {
@@ -639,16 +642,16 @@ impl AgentSessionState {
                         return [&tool.summary, &tool.name]
                             .into_iter()
                             .find(|label| !label.trim().is_empty())
-                            .map_or("Running a tool…", String::as_str);
+                            .map_or_else(|| tr!("agents.general.running_a_tool"), String::as_str);
                     }
                     if !message.text.is_empty() && !self.text_needs_break {
-                        return "Writing reply…";
+                        return tr!("agents.general.writing_reply");
                     }
                     if !message.thinking.is_empty() {
-                        return "Thinking…";
+                        return tr!("agents.general.thinking");
                     }
                 }
-                "Working…"
+                tr!("agents.shared.working")
             }
         }
     }

@@ -39,12 +39,15 @@ impl AgentPanelView {
             .xsmall()
             .ghost()
             .label(format!("{} ▾", current.display_name()))
-            .accessibility_label(format!("Switch provider from {}", current.display_name()))
+            .accessibility_label(tr!(
+                "agents.providers.switch_provider_from",
+                current = current.display_name()
+            ))
             .disabled(!can_switch)
             .tooltip(if can_switch {
-                "Switch provider. Your next message includes recent chat history."
+                tr!("agents.providers.switch_provider_your_next_message")
             } else {
-                "Finish the current turn before switching providers."
+                tr!("agents.shared.finish_the_current_turn_before")
             })
             .dropdown_menu(move |mut menu, _, _| {
                 for &provider in &targets {

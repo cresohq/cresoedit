@@ -205,7 +205,12 @@ impl AgentPanelView {
         if let Some(arguments) = arguments {
             // Formatted only while the call is expanded.
             let text = mcp_arguments_display(arguments);
-            details = details.child(self.render_tool_text_panel("Arguments", &text, px(112.0), cx));
+            details = details.child(self.render_tool_text_panel(
+                tr!("agents.tools.arguments"),
+                &text,
+                px(112.0),
+                cx,
+            ));
         }
         if let Some(output) = output {
             let label = tool_call_output_label(call);
@@ -244,7 +249,10 @@ impl AgentPanelView {
     ) -> Stateful<Div> {
         let theme = cx.theme();
         let copy = text.to_owned();
-        let copy_label = format!("Copy {}", label.to_ascii_lowercase());
+        let copy_label = tr!(
+            "agents.tools.copy",
+            to_ascii_lowercase = label.to_ascii_lowercase()
+        );
         div()
             .id(label)
             .flex()
@@ -273,7 +281,7 @@ impl AgentPanelView {
                             .accessibility_label(copy_label)
                             .on_click(self.workspace_listener(move |this, _, _, cx| {
                                 cx.write_to_clipboard(ClipboardItem::new_string(copy.clone()));
-                                this.set_info(format!("Copied {label} to clipboard."));
+                                this.set_info(tr!("agents.tools.copied_to_clipboard", label));
                                 cx.notify();
                             })),
                     ),
@@ -316,9 +324,17 @@ pub(super) fn tool_status_style(
 ) -> (LucideIcon, &'static str, Hsla) {
     let theme = cx.theme();
     match status {
-        ToolCallStatus::Pending => (LucideIcon::Clock, "Queued", theme.muted_foreground),
-        ToolCallStatus::Running => (LucideIcon::LoaderCircle, "Running", theme.primary),
-        ToolCallStatus::Completed => (LucideIcon::Check, "Done", theme.success),
-        ToolCallStatus::Failed => (LucideIcon::X, "Failed", theme.danger),
+        ToolCallStatus::Pending => (
+            LucideIcon::Clock,
+            tr!("agents.tools.queued"),
+            theme.muted_foreground,
+        ),
+        ToolCallStatus::Running => (
+            LucideIcon::LoaderCircle,
+            tr!("agents.tools.running"),
+            theme.primary,
+        ),
+        ToolCallStatus::Completed => (LucideIcon::Check, tr!("common.done"), theme.success),
+        ToolCallStatus::Failed => (LucideIcon::X, tr!("agents.tools.failed"), theme.danger),
     }
 }

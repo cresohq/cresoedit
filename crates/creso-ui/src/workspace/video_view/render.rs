@@ -31,7 +31,7 @@ impl Render for VideoView {
             Phase::MissingFfmpeg(install) => install.clone().into_any_element(),
             Phase::Ready(_) if self.image.is_some() => self.render_picture(cx),
             Phase::Ready(info) if info.video.is_none() => self.render_sound(cx),
-            _ => message("Loading…", cx),
+            _ => message(tr!("common.loading"), cx),
         };
         let controls = matches!(self.phase, Phase::Ready(_)).then(|| self.render_controls(cx));
         let focus = self.focus.clone();
@@ -76,7 +76,7 @@ fn message(text: &'static str, cx: &Context<'_, VideoView>) -> AnyElement {
 pub(super) fn system_player_button(path: PathBuf) -> Button {
     Button::new("video-open-system")
         .small()
-        .label("Open in System Player")
+        .label(tr!("workspace.video_view.open_in_system_player"))
         .on_click(move |_, _, cx| cx.open_with_system(&path))
 }
 
@@ -202,9 +202,9 @@ impl VideoView {
                     .ghost()
                     .icon(Icon::new(play_icon).xsmall())
                     .tooltip(if self.playing() {
-                        "Pause (Space)"
+                        tr!("workspace.video_view.pause_space")
                     } else {
-                        "Play (Space)"
+                        tr!("workspace.video_view.play_space")
                     })
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_play(cx))),
             )
@@ -222,7 +222,11 @@ impl VideoView {
                     .ghost()
                     .icon(Icon::new(mute_icon).xsmall())
                     .disabled(!has_audio)
-                    .tooltip(if self.muted { "Unmute (M)" } else { "Mute (M)" })
+                    .tooltip(if self.muted {
+                        tr!("workspace.video_view.unmute_m")
+                    } else {
+                        tr!("workspace.video_view.mute_m")
+                    })
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_mute(cx))),
             )
             .into_any_element()

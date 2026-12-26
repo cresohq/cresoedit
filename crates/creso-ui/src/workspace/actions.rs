@@ -263,9 +263,9 @@ impl CresoWorkspace {
         self.modal.pending_close = None;
         self.git.clear_active_diff();
         self.focus_active_editor(window, cx);
-        self.set_info(shortcut_text(
-            "Opened demo tabs (Rust · TypeScript · PHP) — press {quick_open} to find a file",
-        ));
+        self.set_info(shortcut_text(tr_template!(
+            "workspace.general.opened_demo_tabs_rust_typescript_php"
+        )));
         self.update_window_title(window, cx);
         cx.notify();
     }

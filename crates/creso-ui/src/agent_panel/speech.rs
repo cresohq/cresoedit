@@ -163,12 +163,12 @@ impl CresoWorkspace {
                 .detach();
             }
             DictationModel::Downloading => {
-                self.set_info("The Whisper model is still downloading.");
+                self.set_info(tr!("agents.speech.the_whisper_model_is_still_downloading"));
                 cx.notify();
             }
             DictationModel::Missing => {
                 self.open_speech_settings(window, cx);
-                self.set_info("Download a Whisper model to dictate.");
+                self.set_info(tr!("agents.speech.download_a_whisper_model_to_dictate"));
             }
         }
     }
@@ -187,7 +187,7 @@ impl CresoWorkspace {
     ) {
         match event {
             SpeechEvent::Started => {
-                self.set_info("Recording… stop to transcribe.");
+                self.set_info(tr!("agents.speech.recording_stop_to_transcribe"));
             }
             // Whisper only commits on stop; keep the prompt stable while recording.
             SpeechEvent::Partial(_) => return,
@@ -205,12 +205,12 @@ impl CresoWorkspace {
                     std::mem::take(&mut agents.speech_cancel_mode)
                 });
                 if mode == SpeechCancelMode::Discard {
-                    self.set_info("Dictation discarded.");
+                    self.set_info(tr!("agents.speech.dictation_discarded"));
                 }
             }
             SpeechEvent::Error(err) => {
                 self.update_agent_state(cx, |agents| agents.speech_send_after_final = None);
-                self.set_error(format!("Dictation failed: {err}"));
+                self.set_error(tr!("agents.speech.dictation_failed", err));
             }
         }
         cx.notify();
@@ -226,7 +226,7 @@ impl CresoWorkspace {
             .prompt_input
             .clone()
             .update(cx, |input, cx| insert_transcript(input, text, window, cx));
-        self.set_info("Dictation added.");
+        self.set_info(tr!("agents.speech.dictation_added"));
     }
 
     /// Ends an in-progress dictation without its transcript.
@@ -269,7 +269,7 @@ impl CresoWorkspace {
                 .clone()
                 .update(cx, SpeechState::stop);
         }
-        self.set_info("Transcribing, then sending…");
+        self.set_info(tr!("agents.speech.transcribing_then_sending"));
         cx.notify();
         true
     }

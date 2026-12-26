@@ -255,9 +255,14 @@ impl CresoWorkspace {
         let selected_surface = theme.sidebar_accent;
         let clamped_line = line.clamp(1, max_lines.max(1));
         let subtitle = if column > 1 {
-            format!("Line {clamped_line}, col {column} of {max_lines}")
+            tr!(
+                "app.quick_open_query.line_col_of",
+                clamped_line,
+                column,
+                max_lines
+            )
         } else {
-            format!("Line {clamped_line} of {max_lines}")
+            tr!("app.quick_open_query.line_of", clamped_line, max_lines)
         };
 
         div()
@@ -285,7 +290,11 @@ impl CresoWorkspace {
                 this.dismiss_modal(window, cx);
                 this.jump_to_line_in_active_editor(clamped_line, column, window, cx);
             }))
-            .child(div().text_sm().child(format!("Go to line {clamped_line}")))
+            .child(
+                div()
+                    .text_sm()
+                    .child(tr!("app.quick_open_query.go_to_line", clamped_line)),
+            )
             .child(
                 div()
                     .text_xs()

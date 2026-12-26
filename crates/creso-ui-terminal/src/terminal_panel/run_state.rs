@@ -84,12 +84,15 @@ impl<'a> TaskTabState<'a> {
     /// Header status text for the active task tab.
     pub(crate) fn status_hint(&self) -> String {
         match self {
-            Self::Running => "Running".to_owned(),
+            Self::Running => tr!("terminal.run_state.running").to_owned(),
             Self::Exited(exit) if exit.success() => {
-                "Finished (press Enter to run again)".to_owned()
+                tr!("terminal.run_state.finished_press_enter_to_run_again").to_owned()
             }
-            Self::Exited(exit) => format!("Failed, {} (press Enter to run again)", exit.describe()),
-            Self::Ended => "Ended (press Enter to run again)".to_owned(),
+            Self::Exited(exit) => tr!(
+                "terminal.run_state.failed_press_enter_to_run_again",
+                describe = exit.describe()
+            ),
+            Self::Ended => tr!("terminal.run_state.ended_press_enter_to_run_again").to_owned(),
         }
     }
 }

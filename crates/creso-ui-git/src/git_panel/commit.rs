@@ -82,8 +82,8 @@ pub(super) fn primary_action_model(
 
     if summary.in_rebase {
         return PrimaryGitActionModel {
-            label: String::from("Continue Rebase"),
-            tooltip: String::from("Continue in-progress rebase"),
+            label: String::from(tr!("git.commit.continue_rebase")),
+            tooltip: String::from(tr!("git.commit.continue_in_progress_rebase")),
             action: PrimaryGitAction::ContinueRebase,
             disabled: busy || has_conflicts,
         };
@@ -91,8 +91,8 @@ pub(super) fn primary_action_model(
 
     if summary.in_merge {
         return PrimaryGitActionModel {
-            label: String::from("Continue Merge"),
-            tooltip: String::from("Commit resolved merge"),
+            label: String::from(tr!("git.commit.continue_merge")),
+            tooltip: String::from(tr!("git.commit.commit_resolved_merge")),
             action: PrimaryGitAction::ContinueMerge,
             disabled: busy || has_conflicts,
         };
@@ -100,8 +100,8 @@ pub(super) fn primary_action_model(
 
     if has_committable_changes(summary, git_cfg) {
         return PrimaryGitActionModel {
-            label: post_commit.label().to_owned(),
-            tooltip: String::from("Commit changes (stages all via Smart Commit if nothing staged)"),
+            label: creso_i18n::library_text(post_commit.label()).to_owned(),
+            tooltip: String::from(tr!("git.commit.commit_changes_stages_all_via_smart")),
             action: PrimaryGitAction::Commit(post_commit),
             disabled: busy,
         };
@@ -109,8 +109,11 @@ pub(super) fn primary_action_model(
 
     if !summary.detached && summary.upstream.is_none() {
         return PrimaryGitActionModel {
-            label: String::from("Publish Branch"),
-            tooltip: format!("Publish Branch “{}” to remote", summary.branch),
+            label: String::from(tr!("git.shared.publish_branch")),
+            tooltip: tr!(
+                "git.commit.publish_branch_to_remote",
+                branch = summary.branch
+            ),
             action: PrimaryGitAction::PublishBranch,
             disabled: busy,
         };
@@ -120,7 +123,7 @@ pub(super) fn primary_action_model(
         && let Some(upstream) = summary.upstream.as_deref()
         && (summary.ahead > 0 || summary.behind > 0)
     {
-        let mut label = String::from("Sync Changes");
+        let mut label = String::from(tr!("git.commit.sync_changes"));
         if summary.behind > 0 {
             let _ = write!(label, " {}↓", summary.behind);
         }
@@ -136,8 +139,8 @@ pub(super) fn primary_action_model(
     }
 
     PrimaryGitActionModel {
-        label: post_commit.label().to_owned(),
-        tooltip: String::from("Commit changes"),
+        label: creso_i18n::library_text(post_commit.label()).to_owned(),
+        tooltip: String::from(tr!("git.commit.commit_changes")),
         action: PrimaryGitAction::Commit(post_commit),
         disabled: busy,
     }
@@ -184,19 +187,27 @@ impl GitPanelCx<'_> {
                             .flex_1()
                             .min_w(px(0.0))
                             .capture_action(self.listener(move |this, _: &MoveUp, window, cx| {
-                                if this.try_dispatch(GitPanelAction::NavigateGitCommitHistory(&older_root, true), window, cx) {
+                                if this.try_dispatch(
+                                    GitPanelAction::NavigateGitCommitHistory(&older_root, true),
+                                    window,
+                                    cx,
+                                ) {
                                     cx.stop_propagation();
                                 }
                             }))
                             .capture_action(self.listener(move |this, _: &MoveDown, window, cx| {
-                                if this.try_dispatch(GitPanelAction::NavigateGitCommitHistory(&newer_root, false), window, cx) {
+                                if this.try_dispatch(
+                                    GitPanelAction::NavigateGitCommitHistory(&newer_root, false),
+                                    window,
+                                    cx,
+                                ) {
                                     cx.stop_propagation();
                                 }
                             }))
                             .child(
                                 Textarea::new(&view.commit_input)
                                     .small()
-                                    .aria_label("Commit message. Use Up and Down at the text boundaries to browse history."),
+                                    .aria_label(tr!("git.commit.commit_message_use_up_and_down")),
                             ),
                     )
                     .child({
@@ -208,11 +219,15 @@ impl GitPanelCx<'_> {
                             .w(px(COMMIT_SIDE_BUTTON_WIDTH))
                             .flex_shrink_0()
                             .secondary()
-                            .tooltip("Generate commit message with the configured agent")
+                            .tooltip(tr!("git.commit.generate_commit_message_with_the"))
                             .loading(ai_loading_here)
                             .disabled(ai_busy)
                             .on_click(move |_, window, cx| {
-                                workspace.dispatch(GitPanelAction::GenerateCommitMessage(ai_root.clone()), window, cx);
+                                workspace.dispatch(
+                                    GitPanelAction::GenerateCommitMessage(ai_root.clone()),
+                                    window,
+                                    cx,
+                                );
                             });
                         if ai_loading_here {
                             ai_button
@@ -311,8 +326,8 @@ impl GitPanelCx<'_> {
             .w(px(COMMIT_SIDE_BUTTON_WIDTH))
             .flex_shrink_0()
             .secondary()
-            .accessibility_label("Commit Actions")
-            .tooltip("Commit Actions")
+            .accessibility_label(tr!("git.commit.commit_actions"))
+            .tooltip(tr!("git.commit.commit_actions"))
             .disabled(flags.remote_running)
             .child(commit_menu_caret())
             .dropdown_menu(move |menu, _, _| {
@@ -320,9 +335,8 @@ impl GitPanelCx<'_> {
                 if flags.can_publish {
                     let ws = workspace.clone();
                     let root = repo_root.clone();
-                    menu = menu
-                        .separator()
-                        .item(PopupMenuItem::new("Publish Branch").on_click(
+                    menu = menu.separator().item(
+                        PopupMenuItem::new(tr!("git.shared.publish_branch")).on_click(
                             move |_, window, cx| {
                                 ws.dispatch(
                                     GitPanelAction::RunGitRemote(
@@ -333,7 +347,8 @@ impl GitPanelCx<'_> {
                                     cx,
                                 );
                             },
-                        ));
+                        ),
+                    );
                 }
                 append_commit_amend_undo_items(menu, &workspace, &repo_root, flags)
             })
@@ -356,9 +371,9 @@ fn append_commit_post_items(
             );
         })
     };
-    menu.item(item("Commit", PostCommitCommand::None))
-        .item(item("Commit & Push", PostCommitCommand::Push))
-        .item(item("Commit & Sync", PostCommitCommand::Sync))
+    menu.item(item(tr!("git.shared.commit"), PostCommitCommand::None))
+        .item(item(tr!("git.commit.commit_push"), PostCommitCommand::Push))
+        .item(item(tr!("git.commit.commit_sync"), PostCommitCommand::Sync))
 }
 
 fn append_commit_amend_undo_items(
@@ -373,14 +388,14 @@ fn append_commit_amend_undo_items(
     let root_undo = repo_root.to_path_buf();
     menu.separator()
         .item(
-            PopupMenuItem::new("Commit (Amend)")
+            PopupMenuItem::new(tr!("git.shared.commit_amend"))
                 .disabled(!flags.can_amend)
                 .on_click(move |_, window, cx| {
                     ws_amend.dispatch(GitPanelAction::Amend(root_amend.clone()), window, cx);
                 }),
         )
         .item(
-            PopupMenuItem::new("Undo Last Commit")
+            PopupMenuItem::new(tr!("git.shared.undo_last_commit"))
                 .disabled(!flags.can_undo)
                 .on_click(move |_, window, cx| {
                     ws_undo.dispatch(

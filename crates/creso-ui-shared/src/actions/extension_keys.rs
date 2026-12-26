@@ -203,7 +203,7 @@ fn taken_keys(
     preset: KeymapPreset,
     cx: &App,
 ) -> Vec<TakenKey> {
-    const BUILT_IN: &str = "a built-in shortcut";
+    let built_in = tr!("shortcuts.extension_keys.a_built_in_shortcut");
     let mut taken: Vec<TakenKey> = SHORTCUT_SPECS
         .iter()
         .flat_map(|spec| {
@@ -212,7 +212,7 @@ fn taken_keys(
                 .filter_map(move |key| {
                     Some(TakenKey {
                         keys: keystrokes(&resolve_binding(&key, style))?,
-                        by: spec.label.to_owned(),
+                        by: spec.label.text().to_owned(),
                     })
                 })
         })
@@ -224,7 +224,7 @@ fn taken_keys(
         if let Some(keys) = keystrokes(&resolve_binding(binding.key, style)) {
             taken.push(TakenKey {
                 keys,
-                by: BUILT_IN.to_owned(),
+                by: built_in.to_owned(),
             });
         }
     }
@@ -244,7 +244,7 @@ fn taken_keys(
         if !keys.is_empty() && !binding.action().as_any().is::<NoAction>() {
             taken.push(TakenKey {
                 keys,
-                by: BUILT_IN.to_owned(),
+                by: built_in.to_owned(),
             });
         }
     }

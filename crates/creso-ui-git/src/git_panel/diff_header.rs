@@ -46,30 +46,32 @@ pub enum DiffHeaderAction {
 
 impl DiffHeaderAction {
     /// Every label an action can show, for measuring.
-    pub const ALL_LABELS: [&'static str; 10] = [
-        "View: Split",
-        "View: Unified",
-        "Stage Hunk",
-        "Unstage Hunk",
-        "Discard Hunk",
-        "Stage",
-        "Unstage",
-        "Branch from…",
-        "Open in Editor",
-        CLOSE_LABEL,
-    ];
+    pub fn all_labels() -> [&'static str; 10] {
+        [
+            tr!("git.diff_header.view_split"),
+            tr!("git.diff_header.view_unified"),
+            tr!("git.diff_header.stage_hunk"),
+            tr!("git.diff_header.unstage_hunk"),
+            tr!("git.diff_header.discard_hunk"),
+            tr!("git.shared.stage"),
+            tr!("git.shared.unstage"),
+            tr!("git.diff_header.branch_from"),
+            tr!("git.diff_header.open_in_editor"),
+            CLOSE_LABEL,
+        ]
+    }
 
-    pub const fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
-            Self::ToggleMode { split: true } => "View: Split",
-            Self::ToggleMode { split: false } => "View: Unified",
-            Self::ApplyHunk { staged: true } => "Unstage Hunk",
-            Self::ApplyHunk { staged: false } => "Stage Hunk",
-            Self::DiscardHunk => "Discard Hunk",
-            Self::StageFile { staged: true } => "Unstage",
-            Self::StageFile { staged: false } => "Stage",
-            Self::BranchFrom => "Branch from…",
-            Self::OpenInEditor => "Open in Editor",
+            Self::ToggleMode { split: true } => tr!("git.diff_header.view_split"),
+            Self::ToggleMode { split: false } => tr!("git.diff_header.view_unified"),
+            Self::ApplyHunk { staged: true } => tr!("git.diff_header.unstage_hunk"),
+            Self::ApplyHunk { staged: false } => tr!("git.diff_header.stage_hunk"),
+            Self::DiscardHunk => tr!("git.diff_header.discard_hunk"),
+            Self::StageFile { staged: true } => tr!("git.shared.unstage"),
+            Self::StageFile { staged: false } => tr!("git.shared.stage"),
+            Self::BranchFrom => tr!("git.diff_header.branch_from"),
+            Self::OpenInEditor => tr!("git.diff_header.open_in_editor"),
         }
     }
 
@@ -110,12 +112,12 @@ impl DiffScope {
     }
 
     /// Label shown next to the title.
-    pub const fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
-            Self::Unstaged => "Unstaged",
-            Self::Staged => "Staged",
-            Self::Untracked => "Untracked",
-            Self::Commit => "Commit",
+            Self::Unstaged => tr!("git.diff_header.unstaged"),
+            Self::Staged => tr!("git.diff_header.staged"),
+            Self::Untracked => tr!("git.diff_header.untracked"),
+            Self::Commit => tr!("git.shared.commit"),
         }
     }
 }
@@ -203,11 +205,13 @@ impl DiffHeaderMeasure {
         rem: f32,
         mut label_width: impl FnMut(&'static str) -> f32,
     ) -> bool {
-        let remeasure = (self.rem - rem).abs() > f32::EPSILON || self.button_widths.is_empty();
+        let remeasure = (self.rem - rem).abs() > f32::EPSILON
+            // Also when the labels changed with the language.
+            || !self.button_widths.contains_key(DiffHeaderAction::DiscardHunk.label());
         if remeasure {
             self.rem = rem;
             let padding = 2.0 * BUTTON_PADDING_X_REMS * rem;
-            self.button_widths = DiffHeaderAction::ALL_LABELS
+            self.button_widths = DiffHeaderAction::all_labels()
                 .iter()
                 .map(|&label| (label, (label_width(label) + padding).ceil()))
                 .collect();

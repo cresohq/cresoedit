@@ -56,8 +56,8 @@ impl AgentPanelView {
                     Button::new(("perm-enable-smart-auto-btn", local_id))
                         .xsmall()
                         .ghost()
-                        .label("Auto")
-                        .tooltip("Auto-decide: allow safe workspace actions, ask for risky ones")
+                        .label(tr!("agents.permission.auto"))
+                        .tooltip(tr!("agents.permission.auto_decide_allow_safe_workspace"))
                         .on_click(self.workspace_listener(|this, _, _, cx| {
                             this.set_agent_approval_mode(ApprovalMode::Auto, cx);
                         })),
@@ -66,8 +66,10 @@ impl AgentPanelView {
                     Button::new(("perm-enable-auto-btn", local_id))
                         .xsmall()
                         .ghost()
-                        .label("Full Auto")
-                        .tooltip(ApprovalMode::AutoApprove.description())
+                        .label(tr!("agents.permission.full_auto"))
+                        .tooltip(creso_i18n::library_text(
+                            ApprovalMode::AutoApprove.description(),
+                        ))
                         .on_click(self.workspace_listener(|this, _, _, cx| {
                             this.set_agent_approval_mode(ApprovalMode::AutoApprove, cx);
                         })),

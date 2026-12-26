@@ -181,6 +181,10 @@ lint_sources() {
     echo "==> Running anti-shortcut source audit"
     audit_sources
 
+    echo "==> Checking that interface texts are in the language files"
+    python3 -I scripts/test-check-ui-texts.py
+    python3 -I scripts/check-ui-texts.py
+
     echo "==> Testing the Python lookup"
     python3 -I scripts/test-modern-python.py
 

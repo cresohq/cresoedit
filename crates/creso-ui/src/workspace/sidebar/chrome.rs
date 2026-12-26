@@ -96,11 +96,7 @@ impl SidebarChrome {
 
     /// The tooltip of the Source Control tab.
     pub(super) fn git_tab_label(&self) -> String {
-        if self.git_changes == 1 {
-            String::from("Source Control (1 change)")
-        } else {
-            format!("Source Control ({} changes)", self.git_changes)
-        }
+        tr_n!("explorer.chrome.source_control_changes", self.git_changes)
     }
 }
 

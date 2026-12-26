@@ -87,8 +87,8 @@ impl FindMatches {
             return String::new();
         }
         match (self.current, self.matches.len()) {
-            (_, 0) => "No results".to_owned(),
-            (Some(index), count) => format!("{} of {count}", index + 1),
+            (_, 0) => tr!("terminal.matches.no_results").to_owned(),
+            (Some(index), count) => tr!("terminal.matches.of", index = index + 1, count),
             (None, count) => count.to_string(),
         }
     }

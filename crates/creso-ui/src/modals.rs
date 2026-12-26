@@ -286,13 +286,13 @@ impl CresoWorkspace {
                 div()
                     .text_sm()
                     .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                    .child("Rename Chat"),
+                    .child(tr!("dialogs.modals.rename_chat")),
             )
             .child(
                 div()
                     .text_xs()
                     .text_color(theme.muted_foreground)
-                    .child("Choose a name that stays even if the agent suggests another title."),
+                    .child(tr!("dialogs.modals.choose_a_name_that_stays_even")),
             )
             .child(Input::new(input))
             .child(
@@ -304,7 +304,7 @@ impl CresoWorkspace {
                         Button::new("cancel-rename-agent-chat")
                             .small()
                             .ghost()
-                            .label("Cancel")
+                            .label(tr!("common.cancel"))
                             .on_click(
                                 cx.listener(|this, _, window, cx| this.dismiss_modal(window, cx)),
                             ),
@@ -313,7 +313,7 @@ impl CresoWorkspace {
                         Button::new("submit-rename-agent-chat")
                             .small()
                             .primary()
-                            .label("Rename")
+                            .label(tr!("common.rename"))
                             .disabled(!can_submit)
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.submit_rename_agent_chat(window, cx);
@@ -328,7 +328,7 @@ impl CresoWorkspace {
         let cta_surface = theme.primary;
         let cta_text = theme.primary_foreground;
         let current_identity = self.git.identity.as_ref().map_or_else(
-            || String::from("No identity"),
+            || String::from(tr!("dialogs.modals.no_identity")),
             creso_git::GitIdentity::display_label,
         );
         let can_save_current = self.git.identity.as_ref().is_some_and(|identity| {
@@ -355,7 +355,7 @@ impl CresoWorkspace {
                     .truncate()
                     .text_xs()
                     .text_color(body_text)
-                    .child(format!("Current: {current_identity}")),
+                    .child(tr!("dialogs.modals.current", current_identity)),
             );
         if can_save_current {
             row = row.child(
@@ -382,7 +382,7 @@ impl CresoWorkspace {
                         this.dismiss_modal(window, cx);
                         this.save_current_git_identity(Some(&label), window, cx);
                     }))
-                    .child("Save Current"),
+                    .child(tr!("dialogs.modals.save_current")),
             );
         }
         row
@@ -420,11 +420,16 @@ impl CresoWorkspace {
                 div()
                     .text_xs()
                     .text_color(muted_text)
-                    .child("GIT PROFILE (per repository)"),
+                    .child(tr!("dialogs.modals.git_profile_per_repository")),
             )
             .child(self.render_git_profile_current_row(cx))
             .child(self.render_git_profile_list(cx))
-            .child(div().text_xs().text_color(muted_text).child("Add profile"))
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(muted_text)
+                    .child(tr!("dialogs.modals.add_profile")),
+            )
             .child(Input::new(label_input))
             .child(Input::new(name_input))
             .child(Input::new(email_input))
@@ -456,7 +461,7 @@ impl CresoWorkspace {
                         this.dismiss_modal(window, cx);
                         this.add_git_profile(&label, &name, &email, true, window, cx);
                     }))
-                    .child("Save & Apply"),
+                    .child(tr!("dialogs.modals.save_apply")),
             )
     }
 
@@ -504,7 +509,7 @@ impl CresoWorkspace {
                     .py_2()
                     .text_xs()
                     .text_color(muted_text)
-                    .child("No saved profiles yet. Add one below."),
+                    .child(tr!("dialogs.modals.no_saved_profiles_yet_add_one")),
             );
         } else {
             for (idx, profile) in self.config.git_profiles.iter().enumerate() {

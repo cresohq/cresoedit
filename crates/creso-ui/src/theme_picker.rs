@@ -15,7 +15,9 @@ impl CresoWorkspace {
             self.dismiss_modal(window, cx);
             return;
         }
-        let input = cx.new(|cx| InputState::new(window, cx).placeholder("Find a color theme…"));
+        let input = cx.new(|cx| {
+            InputState::new(window, cx).placeholder(tr!("app.theme_picker.find_a_color_theme"))
+        });
         let subscription = cx.subscribe_in(
             &input,
             window,
@@ -119,7 +121,12 @@ impl CresoWorkspace {
             .flex()
             .flex_col();
         if choices.is_empty() {
-            list = list.child(div().p_2().text_sm().child("No matching color themes"));
+            list = list.child(
+                div()
+                    .p_2()
+                    .text_sm()
+                    .child(tr!("app.theme_picker.no_matching_color_themes")),
+            );
         }
         for (i, (id, entry)) in choices.into_iter().enumerate() {
             list = list.child(Self::theme_picker_row(
@@ -152,7 +159,7 @@ impl CresoWorkspace {
                 div()
                     .text_xs()
                     .text_color(theme.muted_foreground)
-                    .child("↑ ↓ Preview   ↵ Apply   Esc Cancel"),
+                    .child(tr!("app.theme_picker.preview_apply_esc_cancel")),
             )
     }
 
@@ -184,7 +191,7 @@ impl CresoWorkspace {
                 .px_1()
                 .bg(theme.secondary)
                 .text_color(theme.secondary_foreground)
-                .child(entry.category.label()),
+                .child(creso_i18n::library_text(entry.category.label())),
         );
         if let Some(origin) = origin {
             badges = badges.child(

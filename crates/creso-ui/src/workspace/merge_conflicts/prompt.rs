@@ -34,12 +34,12 @@ pub(super) enum ReplyError {
 }
 
 impl ReplyError {
-    pub(super) const fn message(self) -> &'static str {
+    pub(super) fn message(self) -> &'static str {
         match self {
-            Self::Empty => "The agent returned an empty answer, so nothing was changed.",
-            Self::NoResolution => "The agent's answer contains no complete resolution. Try again.",
+            Self::Empty => tr!("git.prompt.the_agent_returned_an_empty_answer"),
+            Self::NoResolution => tr!("git.prompt.the_agents_answer_contains_no_complete"),
             Self::Markers => {
-                "The agent's answer still contains conflict markers, so it was not used."
+                tr!("git.prompt.the_agents_answer_still_contains")
             }
         }
     }

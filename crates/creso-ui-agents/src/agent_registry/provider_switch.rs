@@ -18,7 +18,9 @@ impl AgentRegistry {
         cx: &mut App,
     ) -> Result<(), String> {
         if !cx.has_global::<Self>() || !cx.has_global::<SharedAgentProfiles>() {
-            return Err(String::from("Agent registry unavailable."));
+            return Err(String::from(tr!(
+                "agents.shared.agent_registry_unavailable"
+            )));
         }
         let profiles = &cx.global::<SharedAgentProfiles>().config;
         if !profiles.is_provider_enabled(provider)
@@ -26,7 +28,10 @@ impl AgentRegistry {
                 .try_global::<SharedCliState>()
                 .is_some_and(|cli| cli.is_installed(provider))
         {
-            return Err(format!("{} is unavailable.", provider.display_name()));
+            return Err(tr!(
+                "agents.provider_switch.is_unavailable",
+                provider = provider.display_name()
+            ));
         }
 
         cx.update_global::<Self, Result<_, String>>(|registry, cx| {
@@ -34,14 +39,16 @@ impl AgentRegistry {
                 .workspaces
                 .get_mut(canonical_cwd)
                 .and_then(|runtime| runtime.session_mut(local_id))
-                .ok_or_else(|| String::from("Chat is no longer open."))?;
+                .ok_or_else(|| {
+                    String::from(tr!("agents.provider_switch.chat_is_no_longer_open"))
+                })?;
             if provider == session.provider {
                 return Ok(());
             }
             if !session.can_switch_provider() {
-                return Err(String::from(
-                    "Finish the current turn before switching providers.",
-                ));
+                return Err(String::from(tr!(
+                    "agents.shared.finish_the_current_turn_before"
+                )));
             }
 
             let profiles = &cx.global::<SharedAgentProfiles>().config;

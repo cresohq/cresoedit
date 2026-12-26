@@ -60,7 +60,7 @@ impl CresoWorkspace {
                     }
                     match image_result {
                         Ok(bytes) if bytes.is_empty() || bytes.sides_equal() => {
-                            ws.set_info(format!("No differences for {rel_path}"));
+                            ws.set_info(tr!("git.git_diff.no_differences_for", rel_path));
                         }
                         Ok(bytes) => {
                             if let Some(image) = images_from_diff_bytes(&rel_path, bytes.clone()) {
@@ -77,11 +77,14 @@ impl CresoWorkspace {
                                     image: Some(image),
                                 });
                             } else {
-                                ws.set_error(format!("Could not decode image diff for {rel_path}"));
+                                ws.set_error(tr!(
+                                    "git.git_diff.could_not_decode_image_diff_for",
+                                    rel_path
+                                ));
                             }
                         }
                         Err(err) => {
-                            ws.set_error(format!("Git image diff failed: {err}"));
+                            ws.set_error(tr!("git.git_diff.git_image_diff_failed", err));
                         }
                     }
                     cx.notify();
@@ -100,7 +103,7 @@ impl CresoWorkspace {
                 }
                 match patch_result {
                     Ok((patch, _)) if patch.trim().is_empty() => {
-                        ws.set_info(format!("No differences for {rel_path}"));
+                        ws.set_info(tr!("git.git_diff.no_differences_for", rel_path));
                     }
                     Ok((patch, encoding)) => match DiffFile::parse(&patch) {
                         Ok(files) => {
@@ -120,9 +123,9 @@ impl CresoWorkspace {
                                 image: None,
                             });
                         }
-                        Err(err) => ws.set_error(format!("Could not parse diff: {err}")),
+                        Err(err) => ws.set_error(tr!("git.git_diff.could_not_parse_diff", err)),
                     },
-                    Err(err) => ws.set_error(format!("Git diff failed: {err}")),
+                    Err(err) => ws.set_error(tr!("git.git_diff.git_diff_failed", err)),
                 }
                 cx.notify();
             });
@@ -214,7 +217,10 @@ impl CresoWorkspace {
             LiveDiffApply::Keep => {}
             LiveDiffApply::Close => {
                 self.git.clear_active_diff();
-                self.set_info(format!("No differences for {}", target.rel_path));
+                self.set_info(tr!(
+                    "git.git_diff.no_differences_for",
+                    rel_path = target.rel_path
+                ));
                 cx.notify();
             }
             LiveDiffApply::Replace => match recomputed {
@@ -250,7 +256,7 @@ impl CresoWorkspace {
                 cx.notify();
             }
             Err(err) => {
-                self.set_error(format!("Could not parse diff: {err}"));
+                self.set_error(tr!("git.git_diff.could_not_parse_diff", err));
                 cx.notify();
             }
         }
@@ -271,7 +277,10 @@ impl CresoWorkspace {
                 diff.image = Some(image);
             }
         } else {
-            self.set_error(format!("Could not decode image diff for {rel_path}"));
+            self.set_error(tr!(
+                "git.git_diff.could_not_decode_image_diff_for",
+                rel_path
+            ));
         }
         cx.notify();
     }
@@ -282,7 +291,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let msg = format!("Took ours: {rel_path}");
+        let msg = tr!("git.git_diff.took_ours", rel_path);
         self.run_git_file_operation(
             repo_root,
             msg,
@@ -298,7 +307,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let msg = format!("Took theirs: {rel_path}");
+        let msg = tr!("git.git_diff.took_theirs", rel_path);
         self.run_git_file_operation(
             repo_root,
             msg,
@@ -321,7 +330,9 @@ impl CresoWorkspace {
             return;
         };
         if diff.untracked || diff.hunks.is_empty() || diff.image.is_some() || diff.state.is_none() {
-            self.set_error(String::from("No hunk available for this view"));
+            self.set_error(String::from(tr!(
+                "git.git_diff.no_hunk_available_for_this_view"
+            )));
             cx.notify();
             return;
         }
@@ -338,7 +349,9 @@ impl CresoWorkspace {
         );
 
         let Some(hunk) = hunk else {
-            self.set_error(String::from("No hunk found for selection"));
+            self.set_error(String::from(tr!(
+                "git.git_diff.no_hunk_found_for_selection"
+            )));
             cx.notify();
             return;
         };
@@ -354,11 +367,11 @@ impl CresoWorkspace {
             HunkApplyMode::Stage
         };
         let verb = match mode {
-            HunkApplyMode::Stage => "Staged hunk",
-            HunkApplyMode::Unstage => "Unstaged hunk",
-            HunkApplyMode::Discard => "Discarded hunk",
+            HunkApplyMode::Stage => tr!("git.git_diff.staged_hunk"),
+            HunkApplyMode::Unstage => tr!("git.git_diff.unstaged_hunk"),
+            HunkApplyMode::Discard => tr!("git.git_diff.discarded_hunk"),
         };
-        let msg = format!("{verb} in {rel_path}");
+        let msg = tr!("git.git_diff.in", verb, rel_path);
         if discard {
             let paths = [rel_path.clone()];
             self.run_git_discard_operation(
@@ -451,7 +464,7 @@ impl CresoWorkspace {
                 }
                 match patch_result {
                     Ok(patch) if patch.trim().is_empty() => {
-                        ws.set_info(format!("Commit {rev} has no file diff"));
+                        ws.set_info(tr!("git.git_diff.commit_has_no_file_diff", rev));
                     }
                     Ok(patch) => match DiffFile::parse(&patch) {
                         Ok(files) => {
@@ -469,9 +482,11 @@ impl CresoWorkspace {
                                 image: None,
                             });
                         }
-                        Err(err) => ws.set_error(format!("Could not parse commit diff: {err}")),
+                        Err(err) => {
+                            ws.set_error(tr!("git.git_diff.could_not_parse_commit_diff", err));
+                        }
                     },
-                    Err(err) => ws.set_error(format!("git show failed: {err}")),
+                    Err(err) => ws.set_error(tr!("git.git_diff.git_show_failed", err)),
                 }
                 cx.notify();
             });

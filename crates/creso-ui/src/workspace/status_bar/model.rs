@@ -148,13 +148,13 @@ impl StatusBarModel {
                 if doc.is_svg() {
                     "SVG"
                 } else if doc.is_video() {
-                    "Video"
+                    tr!("workspace.status_bar.video")
                 } else if doc.is_media() {
-                    "Audio"
+                    tr!("workspace.status_bar.audio")
                 } else if doc.is_custom() {
-                    "Extension"
+                    tr!("workspace.status_bar.extension")
                 } else if doc.is_image() {
-                    "Image"
+                    tr!("workspace.status_bar.image")
                 } else {
                     doc.language().display_name()
                 }
@@ -167,11 +167,11 @@ impl StatusBarModel {
     }
 }
 
-const fn wrap_label(configured: bool, effective: bool) -> &'static str {
+fn wrap_label(configured: bool, effective: bool) -> &'static str {
     match (configured, effective) {
-        (true, _) => "Wrap: On",
-        (false, true) => "Wrap: Auto",
-        (false, false) => "Wrap: Off",
+        (true, _) => tr!("workspace.status_bar.wrap_on"),
+        (false, true) => tr!("workspace.status_bar.wrap_auto"),
+        (false, false) => tr!("workspace.status_bar.wrap_off"),
     }
 }
 

@@ -146,13 +146,18 @@ pub(crate) fn modify<R>(
     change: impl FnOnce(&mut EnvironmentSet) -> Result<R, EnvironmentError>,
 ) -> Result<R, String> {
     let Some(current) = project(cx, root) else {
-        return Err("Open a project folder to use environments.".to_owned());
+        return Err(tr!("environments.shared.open_a_project_folder_to_use").to_owned());
     };
     match &current.load {
         EnvironmentLoad::Loaded => {}
-        EnvironmentLoad::Loading => return Err("Environments are still loading.".to_owned()),
+        EnvironmentLoad::Loading => {
+            return Err(tr!("environments.registry.environments_are_still_loading").to_owned());
+        }
         EnvironmentLoad::Failed(err) => {
-            return Err(format!("Environments could not be read: {err}"));
+            return Err(tr!(
+                "environments.shared.environments_could_not_be_read",
+                err
+            ));
         }
     }
     let mut next = current.set.clone();
@@ -192,7 +197,7 @@ fn save_in_background(root: PathBuf, snapshot: EnvironmentSet, cx: &App) {
                     let entry = registry.projects.get_mut(&root)?;
                     entry.save_error = result.as_ref().err().map(|err| {
                         tracing::warn!(%err, "could not save project environments");
-                        format!("Could not save environments: {err}")
+                        tr!("environments.registry.could_not_save_environments", err)
                     });
                     if entry.save_again {
                         entry.save_again = false;

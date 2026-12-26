@@ -31,13 +31,13 @@ use recording::{KeySlot, RecordOutcome, RecordingIntercept, ShortcutId, intercep
 use search_capture::{is_text_field_command, shortcut_matches};
 use style_row::{StyleSection, style_section};
 
-const SHORTCUT_CATEGORIES: &[&str] = &[
-    "Navigation",
-    "Files & Tabs",
-    "Editor",
+const SHORTCUT_CATEGORIES: &[creso_i18n::Key] = &[
+    tr_key!("shortcuts.category.navigation"),
+    tr_key!("shortcuts.category.files_tabs"),
+    tr_key!("shortcuts.category.editor"),
     crate::actions::CURSOR_MOVEMENT,
-    "View & Panels",
-    "Sidebar Explorer",
+    tr_key!("shortcuts.category.view_panels"),
+    tr_key!("shortcuts.category.sidebar_explorer"),
 ];
 
 /// Whether a built-in shortcut or an extension command has `binding` among its keys.
@@ -188,7 +188,7 @@ impl CresoWorkspace {
                 div()
                     .text_sm()
                     .text_color(muted)
-                    .child("Press a key combination to find its actions. Esc cancels the search."),
+                    .child(tr!("settings.keybindings.press_a_key_combination_to_find")),
             );
         }
         let (list, any_match) = self.shortcut_list(settings, query, cx);
@@ -204,16 +204,16 @@ impl CresoWorkspace {
         }
 
         let hint = if settings.recording_shortcut.is_some() {
-            "Recording: press keys · Backspace or Delete removes a clicked key · Esc to cancel"
+            tr!("settings.keybindings.recording_press_keys_backspace_or")
         } else {
-            "Click a key to record it again, × to remove it, or + to add another key."
+            tr!("settings.keybindings.click_a_key_to_record_it")
         };
 
         let mut root = setting_rows(style_row, preset_row);
         if !self.config.keybindings.is_empty() {
             root = root.child(div().flex().child(Self::render_step_button(
                 "settings-shortcuts-reset-all",
-                "Reset all",
+                tr!("settings.keybindings.reset_all"),
                 cx,
                 |this, _, cx| edit::reset_all(this, cx),
             )));
@@ -237,10 +237,10 @@ impl CresoWorkspace {
         let mut list = div().flex().flex_col().gap_3();
         let mut any_match = false;
         for &category in SHORTCUT_CATEGORIES {
-            let label = if category == "Sidebar Explorer" {
-                "Explorer"
+            let label = if category == tr_key!("shortcuts.category.sidebar_explorer") {
+                tr!("settings.keybindings.explorer")
             } else {
-                category
+                category.text()
             };
             let matching: Vec<(usize, &ShortcutSpec)> = SHORTCUT_SPECS
                 .iter()
@@ -308,15 +308,15 @@ impl CresoWorkspace {
         let pill = |id, style: ShortcutStyle| {
             Self::render_pill_choice(
                 id,
-                style.display_name(),
+                creso_i18n::library_text(style.display_name()),
                 current == style,
                 cx,
                 move |this, _, cx| this.set_shortcut_style(style, cx),
             )
         };
         let style_row = self.render_setting_row(
-            "Shortcut style",
-            "Use the usual Linux shortcuts on Ctrl, or the macOS layout with the Super key in place of Cmd",
+            tr!("settings.keybindings.shortcut_style"),
+            tr!("settings.keybindings.use_the_usual_linux_shortcuts_on"),
             button_group()
                 .child(pill("settings-shortcut-style-linux", ShortcutStyle::Linux))
                 .child(pill("settings-shortcut-style-macos", ShortcutStyle::Macos)),
@@ -344,20 +344,24 @@ impl CresoWorkspace {
         let pill = |id, preset: KeymapPreset| {
             Self::render_pill_choice(
                 id,
-                preset.display_name(),
+                creso_i18n::library_text(preset.display_name()),
                 current == preset,
                 cx,
                 move |this, _, cx| this.set_keymap_preset(preset, cx),
             )
         };
-        Some(self.render_setting_row(
-            "Keymap preset",
-            "Emacs adds C-f, C-b, C-n, C-p, M-f, M-b, C-a, C-e, C-v, M-v, M-<, M->, C-k, C-x C-s, \
-             C-x o, and M-x. Your own key changes stay when you switch.",
-            button_group()
-                .child(pill("settings-keymap-preset-default", KeymapPreset::Default))
-                .child(pill("settings-keymap-preset-emacs", KeymapPreset::Emacs)),
-            cx,
-        ))
+        Some(
+            self.render_setting_row(
+                tr!("settings.keybindings.keymap_preset"),
+                tr!("settings.keybindings.emacs_adds_c_f_c_b"),
+                button_group()
+                    .child(pill(
+                        "settings-keymap-preset-default",
+                        KeymapPreset::Default,
+                    ))
+                    .child(pill("settings-keymap-preset-emacs", KeymapPreset::Emacs)),
+                cx,
+            ),
+        )
     }
 }

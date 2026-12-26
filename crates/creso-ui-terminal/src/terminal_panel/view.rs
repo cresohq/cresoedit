@@ -112,11 +112,11 @@ impl TerminalView {
         let task_running = task_state.as_ref().is_some_and(TaskTabState::is_running);
         let follow_hint = self.active_tab().and_then(super::TerminalTab::follow_hint);
         let status_hint = match (snapshot, &self.error, &task_state, follow_hint) {
-            (_, Some(_), _, _) => "Error".to_owned(),
+            (_, Some(_), _, _) => tr!("terminal.terminal_panel.error").to_owned(),
             (_, None, Some(state), _) => state.status_hint(),
             (_, None, None, Some(hint)) => hint,
             (Some(snap), None, None, None) if !snap.is_alive => {
-                "Exited (press Enter to restart)".to_owned()
+                tr!("terminal.terminal_panel.exited_press_enter_to_restart").to_owned()
             }
             _ => String::new(),
         };
@@ -217,16 +217,23 @@ impl TerminalView {
         }
         if task_running {
             row = row.child(
-                Self::header_button("terminal-stop-task-btn", "■ Stop", cx)
-                    .on_click(cx.listener(|this, _, _window, _cx| this.stop_active_task())),
+                Self::header_button(
+                    "terminal-stop-task-btn",
+                    tr!("terminal.terminal_panel.stop"),
+                    cx,
+                )
+                .on_click(cx.listener(|this, _, _window, _cx| this.stop_active_task())),
             );
         }
         row = row.child(
-            Self::header_button("terminal-run-task-btn", "▶ Run Task", cx).on_click(cx.listener(
-                |_, _, _window, cx| {
-                    cx.emit(super::TerminalViewEvent::RunTaskRequested);
-                },
-            )),
+            Self::header_button(
+                "terminal-run-task-btn",
+                tr!("terminal.terminal_panel.run_task"),
+                cx,
+            )
+            .on_click(cx.listener(|_, _, _window, cx| {
+                cx.emit(super::TerminalViewEvent::RunTaskRequested);
+            })),
         );
 
         row.child(

@@ -122,10 +122,10 @@ impl AgentPanelView {
                     .xsmall()
                     .ghost()
                     .icon(Icon::new(LucideIcon::ChevronLeft).xsmall())
-                    .label("Files")
-                    .tooltip(crate::actions::shortcut_text(
-                        "Back to code editor ({toggle_agent_fullscreen})",
-                    ))
+                    .label(tr!("agents.agent_panel.files"))
+                    .tooltip(crate::actions::shortcut_text(tr_template!(
+                        "agents.agent_panel.back_to_code_editor"
+                    )))
                     .on_click(cx.listener(|_, _, _, cx| {
                         cx.emit(AgentPanelEvent::ToggleFullscreen);
                     })),
@@ -135,7 +135,7 @@ impl AgentPanelView {
                     .text_xs()
                     .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                     .text_color(fg)
-                    .child("AI Workspace"),
+                    .child(tr!("agents.agent_panel.ai_workspace")),
             );
 
         for provider in self.state.profiles.enabled_providers() {
@@ -155,9 +155,15 @@ impl AgentPanelView {
                             .child(provider.display_name()),
                     )
                     .tooltip(if installed {
-                        format!("Start new {} agent", provider.display_name())
+                        tr!(
+                            "agents.agent_panel.start_new_agent",
+                            provider = provider.display_name()
+                        )
                     } else {
-                        format!("Install {} CLI", provider.display_name())
+                        tr!(
+                            "agents.agent_panel.install_cli",
+                            provider = provider.display_name()
+                        )
                     })
                     .on_click(self.workspace_listener(move |this, _, window, cx| {
                         this.spawn_agent_session(provider, window, cx);
@@ -169,7 +175,7 @@ impl AgentPanelView {
             .xsmall()
             .ghost()
             .icon(Icon::new(LucideIcon::Settings2).xsmall())
-            .label("CLIs & Accounts")
+            .label(tr!("agents.agent_panel.clis_accounts"))
             .on_click(self.workspace_listener(|this, _, window, cx| {
                 this.open_provider_settings(window, cx);
             }));
@@ -244,7 +250,7 @@ impl AgentPanelView {
                 .justify_center()
                 .text_sm()
                 .text_color(muted)
-                .child("Start a new agent from the bar above.");
+                .child(tr!("agents.agent_panel.start_a_new_agent_from_the"));
         };
 
         div()
@@ -294,7 +300,7 @@ impl CresoWorkspace {
         self.update_agent_state(cx, |agents| {
             agents.ui_for_chat_mut(&chat_id).copied_message_id = Some(msg_id);
         });
-        self.set_info("Copied message to clipboard.");
+        self.set_info(tr!("agents.agent_panel.copied_message_to_clipboard"));
         cx.spawn(async move |weak, cx| {
             cx.background_executor()
                 .timer(Duration::from_millis(1400))
@@ -469,9 +475,9 @@ impl CresoWorkspace {
                 .opened_plan_docs
                 .insert(plan.request_id.clone(), doc_id)
         });
-        self.set_info(format!(
-            "Opened plan preview “{}”",
-            plan_display_title(&plan)
+        self.set_info(tr!(
+            "agents.agent_panel.opened_plan_preview",
+            plan = plan_display_title(&plan)
         ));
         cx.notify();
     }
@@ -486,7 +492,10 @@ fn plan_display_title(plan: &AgentPlan) -> String {
         .as_deref()
         .map(str::trim)
         .filter(|name| !name.is_empty())
-        .map_or_else(|| String::from("Plan"), ToOwned::to_owned)
+        .map_or_else(
+            || String::from(tr!("agents.shared.plan")),
+            ToOwned::to_owned,
+        )
 }
 
 fn agent_plan_tab_name(plan: &AgentPlan) -> String {

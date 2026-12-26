@@ -61,7 +61,7 @@ pub(crate) fn resolve_send_at(now: &ZonedDateTime, hour: u8, minute: u8) -> Opti
 #[must_use]
 pub(crate) fn format_send_at(send_at: SystemTime, now: &ZonedDateTime) -> String {
     zoned_from_system_time(send_at).map_or_else(
-        || String::from("Scheduled"),
+        || String::from(tr!("agents.schedule.scheduled")),
         |when| format_schedule_label_relative(&when, now),
     )
 }
@@ -96,9 +96,9 @@ fn format_schedule_label_relative(when: &ZonedDateTime, now: &ZonedDateTime) -> 
         .as_ref()
         .and_then(|day| day.checked_add(1.days()).ok());
     if when_day.as_ref() == today.as_ref() {
-        format!("Today {time}")
+        tr!("agents.schedule.today", time)
     } else if when_day.as_ref() == tomorrow.as_ref() {
-        format!("Tomorrow {time}")
+        tr!("agents.schedule.tomorrow", time)
     } else {
         format!("{} {time}", when.strftime("%a %d %b"))
     }

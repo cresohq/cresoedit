@@ -1,5 +1,6 @@
 use super::controls::button_group;
 use super::section::SettingsSection;
+use crate::updater::UpdatePhase;
 use crate::workspace::CresoWorkspace;
 use creso_core::APP_VERSION;
 use gpui_kit::component::ActiveTheme;
@@ -11,30 +12,38 @@ impl CresoWorkspace {
         query: &str,
         cx: &Context<'_, Self>,
     ) -> Option<Div> {
-        let mut section = SettingsSection::new("Updates", query, &["update", "sparkle"]);
-        section.row("Current version", &["release", "cresoedit"], |label| {
-            self.render_setting_row(
-                label,
-                "Installed CresoEdit build",
-                div()
-                    .text_xs()
-                    .text_color(cx.theme().foreground)
-                    .child(APP_VERSION),
-                cx,
-            )
-        });
+        let mut section = SettingsSection::new(
+            tr!("settings.shared.updates"),
+            query,
+            &["update", "sparkle"],
+        );
+        section.row(
+            tr!("settings.updates.current_version"),
+            &["release", "cresoedit"],
+            |label| {
+                self.render_setting_row(
+                    label,
+                    tr!("settings.updates.installed_cresoedit_build"),
+                    div()
+                        .text_xs()
+                        .text_color(cx.theme().foreground)
+                        .child(APP_VERSION),
+                    cx,
+                )
+            },
+        );
 
         section.row(
-            "Check for updates automatically",
+            tr!("settings.shared.check_for_updates_automatically"),
             &["auto check", "automatic updates"],
             |label| {
                 let auto = self.config.auto_check_updates;
                 self.render_setting_row(
                     label,
                     if cfg!(target_os = "macos") {
-                        "Probe shortly after launch, then every hour while open"
+                        tr!("settings.updates.probe_shortly_after_launch_then_every")
                     } else {
-                        "Look for a new release once a day, in the background"
+                        tr!("settings.updates.look_for_a_new_release_once")
                     },
                     Self::render_switch(
                         "settings-auto-check-updates",
@@ -49,7 +58,7 @@ impl CresoWorkspace {
         );
 
         section.row(
-            "Update agent CLIs automatically",
+            tr!("settings.shared.update_agent_clis_automatically"),
             &[
                 "agent",
                 "provider",
@@ -63,7 +72,7 @@ impl CresoWorkspace {
         );
 
         section.row(
-            "Update status",
+            tr!("settings.updates.update_status"),
             &[
                 "check now",
                 "check for updates",
@@ -74,30 +83,15 @@ impl CresoWorkspace {
             ],
             |label| {
                 let phase = cx.global::<crate::updater::UpdateState>().phase.clone();
-                let status = match &phase {
-                    crate::updater::UpdatePhase::Idle => "Ready to check",
-                    crate::updater::UpdatePhase::Checking => "Checking…",
-                    crate::updater::UpdatePhase::Available => "Update available",
-                    crate::updater::UpdatePhase::Installing => "Installing…",
-                    crate::updater::UpdatePhase::UpToDate => "You are up to date",
-                    crate::updater::UpdatePhase::Unavailable => {
-                        "Not available for Windows yet: new versions are on the release page"
-                    }
-                    crate::updater::UpdatePhase::Failed(message) => message.as_str(),
-                    crate::updater::UpdatePhase::RestartRequired => "Restart to finish the update",
-                    crate::updater::UpdatePhase::InstallerReady => "Update downloaded",
-                };
-                let busy = matches!(
-                    phase,
-                    crate::updater::UpdatePhase::Checking | crate::updater::UpdatePhase::Installing
-                );
+                let status = phase_text(&phase);
+                let busy = matches!(phase, UpdatePhase::Checking | UpdatePhase::Installing);
                 let pending = crate::updater::pending_action(cx);
 
                 let mut actions = button_group().items_center();
                 if !busy {
                     actions = actions.child(Self::render_step_button(
                         "settings-check-updates",
-                        "Check Now",
+                        tr!("settings.updates.check_now"),
                         cx,
                         |_, _, cx| crate::updater::check_now(cx),
                     ));
@@ -125,8 +119,7 @@ impl CresoWorkspace {
     ) -> Div {
         self.render_setting_row(
             label,
-            "Install new versions of Claude Code, Codex, and the other agent CLIs as soon as \
-             they come out (checked every four hours)",
+            tr!("settings.updates.install_new_versions_of_claude_code"),
             Self::render_switch(
                 "settings-auto-update-agent-clis",
                 label,
@@ -136,5 +129,29 @@ impl CresoWorkspace {
             ),
             cx,
         )
+    }
+}
+
+fn phase_text(phase: &UpdatePhase) -> &str {
+    match phase {
+        UpdatePhase::Idle => tr!("settings.updates.ready_to_check"),
+        UpdatePhase::Checking => tr!("settings.shared.checking"),
+        UpdatePhase::Available => {
+            tr!("settings.updates.update_available")
+        }
+        UpdatePhase::Installing => tr!("settings.updates.installing"),
+        UpdatePhase::UpToDate => {
+            tr!("settings.updates.you_are_up_to_date")
+        }
+        UpdatePhase::Unavailable => {
+            tr!("settings.updates.not_available_for_windows_yet_new")
+        }
+        UpdatePhase::Failed(message) => message.as_str(),
+        UpdatePhase::RestartRequired => {
+            tr!("settings.updates.restart_to_finish_the_update")
+        }
+        UpdatePhase::InstallerReady => {
+            tr!("settings.updates.update_downloaded")
+        }
     }
 }

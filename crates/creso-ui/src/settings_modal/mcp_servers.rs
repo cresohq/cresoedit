@@ -157,7 +157,10 @@ fn save_mcp_server(
     }
     close_editor(ws, window, cx);
     ws.persist_config_async(cx);
-    ws.set_info(format!("Saved MCP server “{key}”. New chats get it."));
+    ws.set_info(tr!(
+        "settings.mcp_servers.saved_mcp_server_new_chats_get",
+        key
+    ));
     store_secrets(parsed.secrets, cx);
 }
 
@@ -182,7 +185,7 @@ fn delete_mcp_server(
         .retain(|server| server.key != key);
     close_editor(ws, window, cx);
     ws.persist_config_async(cx);
-    ws.set_info(format!("Removed MCP server “{key}”."));
+    ws.set_info(tr!("settings.mcp_servers.removed_mcp_server", key));
     let task = cx.background_executor().spawn(async move {
         if let Some(store) = UserMcpSecrets::for_user()
             && let Err(error) = store.remove_server(&key)
@@ -241,7 +244,10 @@ fn store_secrets(plan: SecretPlan, cx: &Context<'_, CresoWorkspace>) {
         let _ = weak.update(cx, |ws, cx| {
             if let Err(error) = result {
                 tracing::warn!(%error, "could not store the secrets of an MCP server");
-                ws.set_error(format!("Could not store the MCP server's secrets: {error}"));
+                ws.set_error(tr!(
+                    "settings.mcp_servers.could_not_store_the_mcp_servers",
+                    error
+                ));
             }
             crate::extension_mcp::user::publish(ws, true, cx);
             cx.notify();
@@ -280,7 +286,11 @@ pub(super) fn render_section(
     query: &str,
     cx: &Context<'_, CresoWorkspace>,
 ) -> Option<Div> {
-    let mut section = SettingsSection::new("MCP servers", query, SECTION_KEYWORDS);
+    let mut section = SettingsSection::new(
+        tr!("settings.mcp_servers.mcp_servers"),
+        query,
+        SECTION_KEYWORDS,
+    );
     let servers = &ws.config.user_mcp_servers;
     let matches = section.query().is_empty()
         || servers
@@ -295,7 +305,7 @@ pub(super) fn render_section(
     let add = Button::new("settings-mcp-add")
         .small()
         .primary()
-        .label("Add server")
+        .label(tr!("settings.mcp_servers.add_server"))
         .on_click(cx.listener(|this, _, window, cx| {
             open_mcp_server_editor(this, None, window, cx);
         }));
@@ -305,11 +315,18 @@ pub(super) fn render_section(
         .justify_between()
         .gap_3()
         .child(
-            div().flex_1().min_w(px(0.0)).text_xs().text_color(muted).child(
-                "Stdio MCP servers new agent chats get, like `npx @modelcontextprotocol/server-postgres`. A server with the name of an extension's server replaces it.",
-            ),
+            div()
+                .flex_1()
+                .min_w(px(0.0))
+                .text_xs()
+                .text_color(muted)
+                .child(tr!(
+                    "settings.mcp_servers.stdio_mcp_servers_new_agent_chats"
+                )),
         )
-        .when(editor.is_none(), |row| row.child(div().flex_shrink_0().child(add)));
+        .when(editor.is_none(), |row| {
+            row.child(div().flex_shrink_0().child(add))
+        });
     let mut card = div().flex().flex_col().gap_2().child(header);
     if let Some(editor) = editor {
         card = card.child(render_editor(ws, editor, cx));
@@ -322,7 +339,7 @@ pub(super) fn render_section(
                 .bg(theme.sidebar)
                 .text_xs()
                 .text_color(muted)
-                .child("No MCP servers yet."),
+                .child(tr!("settings.mcp_servers.no_mcp_servers_yet")),
         );
     } else {
         card = card.children(
@@ -348,14 +365,17 @@ fn render_row(index: usize, server: &UserMcpServer, cx: &Context<'_, CresoWorksp
     let switch = Switch::new(("settings-mcp-enabled", index))
         .small()
         .checked(server.enabled)
-        .accessibility_label(format!("Give new chats the MCP server {}", server.key))
+        .accessibility_label(tr!(
+            "settings.mcp_servers.give_new_chats_the_mcp_server",
+            key = server.key
+        ))
         .on_change(cx.listener(move |this, enabled, _, cx| {
             set_mcp_server_enabled(this, &key, *enabled, cx);
         }));
     let editing = server.clone();
     let edit = Button::new(("settings-mcp-edit", index))
         .small()
-        .label("Edit")
+        .label(tr!("common.edit"))
         .on_click(cx.listener(move |this, _, window, cx| {
             open_mcp_server_editor(this, Some(editing.clone()), window, cx);
         }));
@@ -412,6 +432,18 @@ fn render_row(index: usize, server: &UserMcpServer, cx: &Context<'_, CresoWorksp
         )
 }
 
+fn delete_button(editor: &McpServerEditor, cx: &Context<'_, CresoWorkspace>) -> Button {
+    Button::new("settings-mcp-delete")
+        .small()
+        .danger()
+        .label(if editor.confirm_delete {
+            tr!("settings.shared.confirm_removal")
+        } else {
+            tr!("common.remove")
+        })
+        .on_click(cx.listener(|this, _, window, cx| delete_mcp_server(this, window, cx)))
+}
+
 fn render_editor(
     ws: &CresoWorkspace,
     editor: &McpServerEditor,
@@ -445,23 +477,14 @@ fn render_editor(
             }));
         if selected { button.primary() } else { button }
     });
-    let delete = Button::new("settings-mcp-delete")
-        .small()
-        .danger()
-        .label(if editor.confirm_delete {
-            "Confirm removal"
-        } else {
-            "Remove"
-        })
-        .on_click(cx.listener(|this, _, window, cx| delete_mcp_server(this, window, cx)));
     let cancel = Button::new("settings-mcp-cancel")
         .small()
-        .label("Cancel")
+        .label(tr!("common.cancel"))
         .on_click(cx.listener(|this, _, window, cx| close_editor(this, window, cx)));
     let save = Button::new("settings-mcp-save")
         .small()
         .primary()
-        .label("Save server")
+        .label(tr!("settings.shared.save_server"))
         .on_click(cx.listener(|this, _, window, cx| save_mcp_server(this, window, cx)));
     div()
         .flex()
@@ -476,21 +499,31 @@ fn render_editor(
             div()
                 .text_sm()
                 .font_weight(FontWeight::SEMIBOLD)
-                .child(if editing { "Edit MCP server" } else { "New MCP server" }),
+                .child(if editing {
+                    tr!("settings.mcp_servers.edit_mcp_server")
+                } else {
+                    tr!("settings.mcp_servers.new_mcp_server")
+                }),
         )
-        .child(label("Name (lowercase letters, digits, underscores)"))
+        .child(label(tr!(
+            "settings.mcp_servers.name_lowercase_letters_digits"
+        )))
         .child(Input::new(&editor.key))
-        .child(label("Command (absolute path or a name from PATH)"))
+        .child(label(tr!(
+            "settings.mcp_servers.command_absolute_path_or_a_name"
+        )))
         .child(Input::new(&editor.command))
-        .child(label("Arguments, one per line"))
+        .child(label(tr!("settings.mcp_servers.arguments_one_per_line")))
         .child(Textarea::new(&editor.args))
-        .child(label("Environment variables, one NAME=value per line"))
+        .child(label(tr!(
+            "settings.mcp_servers.environment_variables_one_name_value"
+        )))
         .child(Textarea::new(&editor.env))
-        .child(label(
-            "Secret variables, one NAME=value per line. Stored outside config.toml and never shown again; a NAME alone keeps its stored value.",
-        ))
+        .child(label(tr!(
+            "settings.mcp_servers.secret_variables_one_name_value_per"
+        )))
         .child(Textarea::new(&editor.secrets))
-        .child(label("Use in"))
+        .child(label(tr!("settings.mcp_servers.use_in")))
         .child(div().flex().flex_wrap().gap_2().children(scope_buttons))
         .children(
             editor
@@ -504,7 +537,7 @@ fn render_editor(
                 .flex_wrap()
                 .gap_2()
                 .items_center()
-                .when(editing, |row| row.child(delete))
+                .when(editing, |row| row.child(delete_button(editor, cx)))
                 .child(div().flex_1())
                 .child(cancel)
                 .child(save),

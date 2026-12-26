@@ -110,11 +110,15 @@ pub(crate) fn dispatch_question(
             .iter()
             .map(|(name, value)| format!("{name}={value}"))
             .collect();
-        format!(" with {}", pairs.join(", "))
+        tr!("git.github_actions.with", pairs = pairs.join(", "))
     };
-    format!(
-        "Run workflow {} ({}) on {} in {repo}{inputs}?",
-        workflow.name, workflow.path, request.git_ref
+    tr!(
+        "git.github_actions.run_workflow_on_in",
+        workflow = workflow.name,
+        path = workflow.path,
+        git_ref = request.git_ref,
+        repo,
+        inputs
     )
 }
 
@@ -430,16 +434,14 @@ impl ActionsModel {
             if !still_valid || self.submitted.contains(&(run.id, run.attempt, *operation)) {
                 self.notice = Some(Notice {
                     ok: false,
-                    text: String::from(
-                        "The run changed since you were asked. Check its state and try again.",
-                    ),
+                    text: String::from(tr!("git.github_actions.the_run_changed_since_you_were")),
                 });
                 return None;
             }
         }
         self.busy = Some(match &confirm {
-            Confirm::Operation { operation, .. } => operation.progress(),
-            Confirm::Dispatch { .. } => "Starting the workflow…",
+            Confirm::Operation { operation, .. } => creso_i18n::library_text(operation.progress()),
+            Confirm::Dispatch { .. } => tr!("git.github_actions.starting_the_workflow"),
         });
         self.tokens.operation = self.tokens.issue();
         Some((confirm, self.tokens.operation))

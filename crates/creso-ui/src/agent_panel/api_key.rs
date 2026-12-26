@@ -103,11 +103,14 @@ fn remove_api_key(
     if !form_mut(ws).is_some_and(|form| !form.busy && form.state.can_remove()) {
         return;
     }
-    let answer = crate::modals::ConfirmDialog::new("remove-claude-api-key", "Remove the API key?")
-        .detail(REMOVE_DETAIL)
-        .secondary("Cancel")
-        .danger("Remove key")
-        .open(window, cx);
+    let answer = crate::modals::ConfirmDialog::new(
+        "remove-claude-api-key",
+        tr!("agents.api_key.remove_the_api_key"),
+    )
+    .detail(REMOVE_DETAIL.text())
+    .secondary(tr!("common.cancel"))
+    .danger(tr!("agents.api_key.remove_key"))
+    .open(window, cx);
     cx.spawn_in(window, async move |this, cx| {
         if answer.await != Some(1) {
             return;
@@ -137,7 +140,9 @@ fn run_in_background(
             .background_executor()
             .spawn(async move {
                 let store = CredentialStore::for_user().ok_or_else(|| {
-                    AgentError::Unsupported(String::from("no configuration folder"))
+                    AgentError::Unsupported(String::from(tr!(
+                        "agents.api_key.no_configuration_folder"
+                    )))
                 })?;
                 job(&store)
             })
@@ -153,7 +158,7 @@ fn run_in_background(
                 Ok(false) => KeyState::Missing,
                 Err(err) => {
                     tracing::warn!(%err, "could not change the Claude Code API key");
-                    form.error = Some(String::from("The API key could not be saved or read"));
+                    form.error = Some(String::from(tr!("agents.api_key.the_api_key_could_not_be")));
                     KeyState::Unknown
                 }
             };
@@ -196,15 +201,15 @@ pub(super) fn render_api_key_block(
                     .text_xs()
                     .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                     .text_color(theme.foreground)
-                    .child("API key"),
+                    .child(tr!("agents.shared.api_key")),
             )
             .child(render_status(state, busy, cx))
-            .child(div().text_xs().text_color(muted).child(
-                "Run chats on an Anthropic API key instead of a subscription sign-in: turn on \
-                 “Use API key” for an account below. The key is stored in CresoEdit's private \
-                 credential folder. The switch sets the default for new chats; each Claude chat \
-                 can switch in its account menu.",
-            ))
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(muted)
+                    .child(tr!("agents.api_key.run_chats_on_an_anthropic_api")),
+            )
             .child(
                 setting_row_layout(
                     div().child(Input::new(&form.input).small()),
@@ -227,7 +232,7 @@ pub(super) fn render_api_key_block(
                                 .small()
                                 .danger()
                                 .outline()
-                                .label("Remove key")
+                                .label(tr!("agents.api_key.remove_key"))
                                 .disabled(busy)
                                 .on_click(
                                     cx.listener(|ws, _, window, cx| remove_api_key(ws, window, cx)),
@@ -292,10 +297,9 @@ pub(super) fn use_api_key_switch(
             .text_ellipsis()
             .checked(profile.use_api_key)
             .unchecked_color(track)
-            .label("Use API key")
+            .label(tr!("agents.api_key.use_api_key"))
             .tooltip(
-                "New chats on this account use the API key stored above. A chat can switch in \
-                 its account menu.",
+                tr!("agents.api_key.new_chats_on_this_account_use"),
             )
             .on_change(cx.listener(move |ws, enabled, _, cx| {
                 ws.set_profile_uses_api_key(&profile_id, *enabled, cx);

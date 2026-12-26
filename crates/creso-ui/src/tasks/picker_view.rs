@@ -22,9 +22,18 @@ impl Render for TaskPicker {
         render_span!("TaskPicker");
         let theme = cx.theme();
         let (title, hint) = match &self.form {
-            Some(form) if form.editing.is_some() => ("Edit Task", "Enter to save · Esc to go back"),
-            Some(_) => ("Add Task", "Enter to save · Esc to go back"),
-            None => ("Run Task", "↑↓ · Enter to run · Esc"),
+            Some(form) if form.editing.is_some() => (
+                tr!("tasks.picker_view.edit_task"),
+                tr!("tasks.picker_view.enter_to_save_esc_to_go"),
+            ),
+            Some(_) => (
+                tr!("tasks.picker_view.add_task"),
+                tr!("tasks.picker_view.enter_to_save_esc_to_go"),
+            ),
+            None => (
+                tr!("tasks.picker_view.run_task"),
+                tr!("tasks.picker_view.enter_to_run_esc"),
+            ),
         };
         let header = div()
             .flex()
@@ -77,14 +86,18 @@ pub(super) fn picker_list_message(
     visible_count: usize,
 ) -> Option<String> {
     match (root, load) {
-        (None, _) => Some("Open a project folder to save and run tasks.".to_owned()),
-        (_, TasksLoad::Failed(err)) => Some(format!("Could not read the tasks file: {err}")),
-        (_, TasksLoad::Loading | TasksLoad::Idle) => Some("Loading tasks…".to_owned()),
+        (None, _) => Some(tr!("tasks.picker_view.open_a_project_folder_to_save").to_owned()),
+        (_, TasksLoad::Failed(err)) => {
+            Some(tr!("tasks.picker_view.could_not_read_the_tasks_file", err))
+        }
+        (_, TasksLoad::Loading | TasksLoad::Idle) => {
+            Some(tr!("tasks.picker_view.loading_tasks").to_owned())
+        }
         (Some(_), TasksLoad::Loaded) if task_count == 0 => {
-            Some("No tasks yet. Add one to run commands like cargo test or npm run dev.".to_owned())
+            Some(tr!("tasks.picker_view.no_tasks_yet_add_one_to").to_owned())
         }
         (Some(_), TasksLoad::Loaded) if visible_count == 0 => {
-            Some("No task matches the filter.".to_owned())
+            Some(tr!("tasks.picker_view.no_task_matches_the_filter").to_owned())
         }
         (Some(_), TasksLoad::Loaded) => None,
     }
@@ -155,7 +168,7 @@ impl TaskPicker {
                     Button::new("task-picker-add")
                         .small()
                         .primary()
-                        .label("Add Task")
+                        .label(tr!("tasks.picker_view.add_task"))
                         .disabled(!state.is_editable())
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.open_form(None, window, cx);
@@ -165,7 +178,7 @@ impl TaskPicker {
                     Button::new("task-picker-open-file")
                         .small()
                         .ghost()
-                        .label("Open tasks file")
+                        .label(tr!("tasks.picker_view.open_tasks_file"))
                         .on_click(cx.listener(|_, _, _, cx| {
                             cx.emit(TaskPickerEvent::OpenTasksFile);
                         })),
@@ -240,7 +253,7 @@ impl TaskPicker {
                         Button::new(("task-picker-edit", index))
                             .xsmall()
                             .ghost()
-                            .label("Edit")
+                            .label(tr!("common.edit"))
                             .disabled(!editable)
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 cx.stop_propagation();
@@ -251,7 +264,11 @@ impl TaskPicker {
                         Button::new(("task-picker-delete", index))
                             .xsmall()
                             .ghost()
-                            .label(if arming { "Confirm delete" } else { "Delete" })
+                            .label(if arming {
+                                tr!("tasks.picker_view.confirm_delete")
+                            } else {
+                                tr!("common.delete")
+                            })
                             .disabled(!editable)
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 cx.stop_propagation();
@@ -299,7 +316,7 @@ impl TaskPicker {
                     Button::new("task-form-cancel")
                         .small()
                         .ghost()
-                        .label("Cancel")
+                        .label(tr!("common.cancel"))
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.close_form(window, cx);
                         })),
@@ -308,7 +325,7 @@ impl TaskPicker {
                     Button::new("task-form-save")
                         .small()
                         .primary()
-                        .label("Save")
+                        .label(tr!("common.save"))
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.save_form(window, cx);
                         })),

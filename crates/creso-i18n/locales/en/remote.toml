@@ -1,0 +1,46 @@
+[dialog]
+could_not_connect = "Could not connect: {detail}"
+could_not_install_the_watch_helper = "Could not install the watch helper on {host}: {err}"
+could_not_open_the_folder = "Could not open the folder: {other}"
+files_changed_outside_cresoedit_on_are = "Files changed outside CresoEdit on {host} are not watched. Refresh the file tree to see them, or run “Remote: Install Watch Helper” from the command palette."
+folder_on_the_host_default_home = "Folder on the host (default: home folder)"
+host_from_ssh_config_or_user = "Host from ~/.ssh/config, or user@host"
+the_login_shell_is_not_supported = "The login shell {shell} is not supported. Use sh, bash, zsh, or fish on the host."
+
+[remote_bridge]
+enable_remote_companion_before_pairing = "Enable Remote Companion before pairing"
+remote_service_unavailable = "Remote service unavailable"
+
+[remote_project]
+connect_the_projects_ssh_host_first = "Connect the project's SSH host first"
+disconnected_from_open_tabs_keep_their = "Disconnected from {host}. Open tabs keep their changes; click {host} in the status bar to reconnect."
+lost_the_ssh_connection_to_open = "Lost the SSH connection to {host}. Open tabs keep their changes; click {host} in the status bar to reconnect."
+no_ssh_host_is_connected_for = "No SSH host is connected for the open project"
+reconnected_to = "Reconnected to {host}"
+the_open_project_is_not_on = "The open project is not on an SSH host"
+the_watch_helper_is_already_installed = "The watch helper is already installed on {host}"
+
+[ssh_remote]
+answer_yes_only_if_the_fingerprint = "Answer Yes only if the fingerprint matches the host you expect."
+asks = "{host} asks:"
+connect = "Connect"
+connect_to_ssh_host = "Connect to SSH Host"
+connecting = "Connecting…"
+connecting_to = "Connecting to {host}…"
+folder = "Folder"
+host = "Host"
+host_keys_are_checked_against_your = "Host keys are checked against your known_hosts file."
+install_helper = "Install Helper"
+install_the_watch_helper = "Install the watch helper?"
+installing = "Installing…"
+installing_on = "Installing on {host}…"
+no = "No"
+not_now = "Not Now"
+opens_a_folder_on_the_host = "Opens a folder on the host over SSH. Uses your SSH config, keys, and ssh-agent; passwords are asked here and never saved."
+sent_to_ssh_only_cresoedit_does = "Sent to ssh only. CresoEdit does not save or log it."
+yes = "Yes"
+
+[target]
+enter_a_host_from_your_ssh = "Enter a host from your SSH config or user@host."
+that_host_name_is_not_valid = "That host name is not valid: it may not start with “-” or contain spaces or slashes."
+the_folder_may_not_contain_line = "The folder may not contain line breaks."

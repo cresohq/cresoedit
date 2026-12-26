@@ -47,11 +47,11 @@ pub(crate) enum PinnedProjectStatus {
 
 impl PinnedProjectStatus {
     #[must_use]
-    pub(crate) const fn label(self) -> &'static str {
+    pub(crate) fn label(self) -> &'static str {
         match self {
-            Self::WindowOpen => "Window open",
-            Self::Background => "Background",
-            Self::Missing => "Folder missing",
+            Self::WindowOpen => tr!("settings.remote_projects.window_open"),
+            Self::Background => tr!("settings.remote_projects.background"),
+            Self::Missing => tr!("settings.remote_projects.folder_missing"),
         }
     }
 }
@@ -84,8 +84,8 @@ impl CresoWorkspace {
     ) -> Option<Div> {
         let muted = cx.theme().muted_foreground;
         let mut section =
-            SettingsSection::new(saved::SECTION_TITLE, query, saved::SECTION_KEYWORDS);
-        section.row(saved::ROW_LABEL, saved::ROW_KEYWORDS, |_| {
+            SettingsSection::new(saved::SECTION_TITLE.text(), query, saved::SECTION_KEYWORDS);
+        section.row(saved::ROW_LABEL.text(), saved::ROW_KEYWORDS, |_| {
             self.render_remote_pinned_projects_card(cx)
         });
         section.finish(muted)
@@ -107,12 +107,9 @@ impl CresoWorkspace {
             .flex()
             .flex_col()
             .gap_1p5()
-            .child(
-                div()
-                    .text_xs()
-                    .text_color(muted)
-                    .child("Reach these projects from paired devices even without an open window."),
-            )
+            .child(div().text_xs().text_color(muted).child(tr!(
+                "settings.remote_projects.reach_these_projects_from_paired"
+            )))
             .child(self.render_remote_pinned_projects_actions(cx));
 
         if self.config.remote.pinned_projects.is_empty() {
@@ -124,9 +121,9 @@ impl CresoWorkspace {
                     .bg(theme.sidebar)
                     .text_xs()
                     .text_color(muted)
-                    .child(
-                        "No pinned remote projects yet. Open windows are always reachable automatically.",
-                    ),
+                    .child(tr!(
+                        "settings.remote_projects.no_pinned_remote_projects_yet_open"
+                    )),
             );
         }
 
@@ -166,7 +163,7 @@ impl CresoWorkspace {
             actions = actions.child(
                 Button::new("settings-remote-add-saved-project")
                     .small()
-                    .label("Add Saved Project ▾")
+                    .label(tr!("settings.remote_projects.add_saved_project"))
                     .dropdown_menu(move |mut menu, _, _| {
                         for (name, path) in &unpinned_saved {
                             let ws = workspace.clone();
@@ -187,7 +184,7 @@ impl CresoWorkspace {
         actions.child(
             Button::new("settings-remote-add-folder")
                 .small()
-                .label("Add Folder…")
+                .label(tr!("settings.remote_projects.add_folder"))
                 .on_click(cx.listener(|_, _, _, cx| {
                     Self::prompt_add_remote_pinned_project(cx);
                 })),
@@ -263,7 +260,7 @@ impl CresoWorkspace {
             .child(
                 Button::new(("settings-remote-remove-project", idx))
                     .small()
-                    .label("Remove")
+                    .label(tr!("common.remove"))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.remove_remote_pinned_project(&remove_path, cx);
                     })),
@@ -284,8 +281,9 @@ impl CresoWorkspace {
         let name = workspace_display_name(path);
         if self.config.remote.add_pinned_project(path) {
             self.persist_config_async(cx);
-            self.set_info(format!(
-                "Pinned “{name}” for always-available Remote Companion access."
+            self.set_info(tr!(
+                "settings.remote_projects.pinned_for_always_available_remote",
+                name
             ));
             cx.notify();
         }
@@ -296,7 +294,10 @@ impl CresoWorkspace {
         let name = workspace_display_name(path);
         if self.config.remote.remove_pinned_project(path) {
             self.persist_config_async(cx);
-            self.set_info(format!("Removed “{name}” from pinned Remote projects."));
+            self.set_info(tr!(
+                "settings.remote_projects.removed_from_pinned_remote_projects",
+                name
+            ));
             cx.notify();
         }
     }
@@ -307,9 +308,9 @@ impl CresoWorkspace {
             files: false,
             directories: true,
             multiple: false,
-            prompt: Some(SharedString::from(
-                "Select project folder for always-available Remote access",
-            )),
+            prompt: Some(SharedString::from(tr!(
+                "settings.remote_projects.select_project_folder_for_always"
+            ))),
         });
 
         cx.spawn(async move |weak, cx| {

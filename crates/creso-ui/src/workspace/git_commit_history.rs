@@ -54,7 +54,7 @@ impl CresoWorkspace {
     ) -> Entity<TextareaState> {
         cx.new(|cx| {
             TextareaState::new(window, cx)
-                .placeholder("Commit message…")
+                .placeholder(tr!("git.git_commit_history.commit_message"))
                 .auto_grow(1, 6)
         })
     }

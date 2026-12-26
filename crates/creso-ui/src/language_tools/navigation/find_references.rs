@@ -25,12 +25,17 @@ pub(crate) fn on_find_references(
     let sent = focused_cursor(ws, cx)
         .and_then(|(doc_id, offset)| send_locate(ws, doc_id, Navigation::References, offset, cx));
     let Some(sent) = sent else {
-        ws.set_info("No extension offers references for this file");
+        ws.set_info(tr!(
+            "language_tools.find_references.no_extension_offers_references_for"
+        ));
         cx.notify();
         return;
     };
     let extension = sent.extension;
-    ws.set_info(format!("Finding references ({extension})…"));
+    ws.set_info(tr!(
+        "language_tools.find_references.finding_references",
+        extension
+    ));
     cx.notify();
     let reply = sent.reply;
     let task = cx.spawn_in(window, async move |this, cx| {
@@ -41,14 +46,18 @@ pub(crate) fn on_find_references(
             Ok(Some(locations)) if !locations.items.is_empty() => locations,
             Ok(_) => {
                 let _ = this.update(cx, |ws, cx| {
-                    ws.set_info("No references found");
+                    ws.set_info(tr!("language_tools.find_references.no_references_found"));
                     cx.notify();
                 });
                 return;
             }
             Err(error) => {
                 let _ = this.update(cx, |ws, cx| {
-                    ws.set_error(format!("Find References ({extension}): {error}"));
+                    ws.set_error(tr!(
+                        "language_tools.find_references.find_references",
+                        extension,
+                        error
+                    ));
                     cx.notify();
                 });
                 return;

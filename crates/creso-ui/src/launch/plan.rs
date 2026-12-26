@@ -20,11 +20,12 @@ pub(super) fn unreadable_notice(paths: &[PathBuf]) -> Option<String> {
     let (first, rest) = paths.split_first()?;
     let first = first.display();
     Some(if rest.is_empty() {
-        format!("Cannot open {first}: it does not exist or cannot be read")
+        tr!("app.plan.cannot_open_it_does_not_exist", first)
     } else {
-        format!(
-            "Cannot open {first} and {} more: they do not exist or cannot be read",
-            rest.len()
+        tr!(
+            "app.plan.cannot_open_and_more_they_do",
+            first,
+            count = rest.len()
         )
     })
 }

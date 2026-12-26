@@ -118,10 +118,8 @@ fn start(
     key: BlockKey,
     cx: &mut WorkspaceCx<'_>,
 ) -> Result<(LocalSessionId, Rc<str>), SharedString> {
-    let (provider, model) = provider_and_model(ws, cx).ok_or(
-        "No agent available: install one in Settings → Providers, or pick an Inline edit agent \
-         in Settings → Agents.",
-    )?;
+    let (provider, model) = provider_and_model(ws, cx)
+        .ok_or_else(|| tr!("git.agent.no_agent_available_install_one_in"))?;
     let text = ws
         .editors
         .get(&doc_id)
@@ -129,9 +127,9 @@ fn start(
             let block = slot.conflicts.as_ref()?.blocks.get(key)?;
             read_block(slot.state.read(cx).text(), &block.conflict)
         })
-        .ok_or("The conflict could not be read.")?;
+        .ok_or_else(|| tr!("git.agent.the_conflict_could_not_be_read"))?;
     if text.selection.len() > MAX_SELECTION_BYTES {
-        return Err("This conflict is too large for an agent (64 KB at most).".into());
+        return Err(tr!("git.agent.this_conflict_is_too_large_for").into());
     }
     let doc = ws.tabs.document(doc_id);
     let file_name = doc.map(Document::display_name);
@@ -142,12 +140,12 @@ fn start(
         after: &text.after,
         conflict: &text.selection,
     })
-    .ok_or("The markers of this conflict are not complete.")?;
+    .ok_or_else(|| tr!("git.agent.the_markers_of_this_conflict_are"))?;
     let session = ws.spawn_ephemeral_agent_session(
         EphemeralRequest {
             provider,
             model,
-            title: "Merge conflict",
+            title: tr!("git.agent.merge_conflict"),
             prompt,
         },
         cx,
@@ -205,7 +203,9 @@ fn proposal_from(
     let reply = match result {
         Ok(reply) => reply.unwrap_or_default(),
         Err(EphemeralFailure::Error(error)) => return Err(error.into()),
-        Err(EphemeralFailure::Exited) => return Err("The agent exited before finishing.".into()),
+        Err(EphemeralFailure::Exited) => {
+            return Err(tr!("git.agent.the_agent_exited_before_finishing").into());
+        }
     };
     let replacement = parse_reply(&reply, &snapshot).map_err(ReplyError::message)?;
     let added = replacement

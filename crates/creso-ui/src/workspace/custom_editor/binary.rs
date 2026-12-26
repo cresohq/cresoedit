@@ -28,18 +28,18 @@ impl HintExtension {
     }
 
     /// Search text that finds the extension in the Extensions sidebar.
-    pub(crate) const fn filter(self) -> &'static str {
+    pub(crate) fn filter(self) -> &'static str {
         match self {
-            Self::PdfViewer => "pdf viewer",
-            Self::HexEditor => "hex editor",
+            Self::PdfViewer => tr!("extensions.binary.pdf_viewer"),
+            Self::HexEditor => tr!("extensions.binary.hex_editor"),
         }
     }
 
     /// Label of the hint's link.
-    pub(crate) const fn link_label(self) -> &'static str {
+    pub(crate) fn link_label(self) -> &'static str {
         match self {
-            Self::PdfViewer => "Show PDF Viewer",
-            Self::HexEditor => "Show Hex Editor",
+            Self::PdfViewer => tr!("extensions.binary.show_pdf_viewer"),
+            Self::HexEditor => tr!("extensions.binary.show_hex_editor"),
         }
     }
 }
@@ -165,8 +165,10 @@ fn show_binary_hint(ws: &mut CresoWorkspace, path: &Path) {
     );
     let extension = HintExtension::for_path(path);
     let message = match extension {
-        HintExtension::PdfViewer => format!("“{name}” needs an extension that opens PDFs."),
-        HintExtension::HexEditor => format!("“{name}” looks binary and cannot open as text."),
+        HintExtension::PdfViewer => {
+            tr!("extensions.binary.needs_an_extension_that_opens_pdfs", name)
+        }
+        HintExtension::HexEditor => tr!("extensions.binary.looks_binary_and_cannot_open_as", name),
     };
     ws.status.notice_held_until = None;
     ws.status.notice = Some(StatusNotice {

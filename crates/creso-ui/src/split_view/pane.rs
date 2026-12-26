@@ -647,11 +647,11 @@ impl CresoWorkspace {
         let accent = theme.primary;
         let fill = accent.opacity(0.18);
         let label = match zone {
-            DropZone::Center => "Open here",
-            DropZone::Left => "Split left",
-            DropZone::Right => "Split right",
-            DropZone::Top => "Split above",
-            DropZone::Bottom => "Split below",
+            DropZone::Center => tr!("app.pane.open_here"),
+            DropZone::Left => tr!("app.pane.split_left"),
+            DropZone::Right => tr!("app.pane.split_right"),
+            DropZone::Top => tr!("app.pane.split_above"),
+            DropZone::Bottom => tr!("app.pane.split_below"),
         };
 
         let mut overlay = div()

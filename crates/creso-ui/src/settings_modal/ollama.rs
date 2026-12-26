@@ -51,10 +51,10 @@ impl ModelsStatus {
     fn describe(&self) -> String {
         match self {
             Self::Idle => String::new(),
-            Self::Checking(_) => String::from("Checking installed models…"),
-            Self::Ready(models) if models.is_empty() => String::from(
-                "Connected, but no models are installed. Pull one, for example with `ollama pull qwen3`.",
-            ),
+            Self::Checking(_) => String::from(tr!("settings.ollama.checking_installed_models")),
+            Self::Ready(models) if models.is_empty() => {
+                String::from(tr!("settings.ollama.connected_but_no_models_are_installed"))
+            }
             Self::Ready(models) => {
                 const SHOWN: usize = 4;
                 let mut names = models
@@ -67,8 +67,7 @@ impl ModelsStatus {
                     names.push_str(", …");
                 }
                 let count = models.len();
-                let noun = if count == 1 { "model" } else { "models" };
-                format!("{count} {noun} installed: {names}")
+                tr_n!("settings.ollama.installed", count, names)
             }
             Self::Failed(message) => message.clone(),
         }
@@ -79,8 +78,14 @@ impl ModelsStatus {
 pub(super) fn section_visible(query: &str) -> bool {
     let query = query.trim().to_lowercase();
     !query.is_empty()
-        && (settings_query_matches(&query, &["Providers", "Local models", "Ollama host"])
-            || settings_query_matches(&query, KEYWORDS))
+        && (settings_query_matches(
+            &query,
+            &[
+                tr!("settings.shared.providers"),
+                tr!("settings.ollama.local_models"),
+                tr!("settings.ollama.ollama_host"),
+            ],
+        ) || settings_query_matches(&query, KEYWORDS))
 }
 
 /// Creates the form when Settings → Providers opens, and lists the models when the setting is on.
@@ -119,25 +124,29 @@ pub(crate) fn render_section(
     query: &str,
     cx: &Context<'_, CresoWorkspace>,
 ) -> Option<Div> {
-    let mut section = SettingsSection::new("Local models", query, KEYWORDS);
+    let mut section = SettingsSection::new(tr!("settings.ollama.local_models"), query, KEYWORDS);
     let settings = &ws.agent_state(cx).profiles.ollama;
     let enabled = settings.enabled;
-    section.row("Ollama", &["ollama", "local models"], |label| {
-        let switch = Switch::new("settings-ollama-enabled")
-            .small()
-            .checked(enabled)
-            .accessibility_label(String::from("Use local Ollama models"))
-            .on_change(cx.listener(|ws, enabled, _, cx| set_enabled(ws, *enabled, cx)));
-        ws.render_setting_row(
-            label,
-            "Adds an “Ollama” account to Codex, OpenCode, and Claude Code chats that runs on the models installed in Ollama. (Pi uses Ollama after `ollama launch pi`.)",
-            switch,
-            cx,
-        )
-    });
+    section.row(
+        tr!("settings.ollama.ollama"),
+        &["ollama", "local models"],
+        |label| {
+            let switch = Switch::new("settings-ollama-enabled")
+                .small()
+                .checked(enabled)
+                .accessibility_label(String::from(tr!("settings.ollama.use_local_ollama_models")))
+                .on_change(cx.listener(|ws, enabled, _, cx| set_enabled(ws, *enabled, cx)));
+            ws.render_setting_row(
+                label,
+                tr!("settings.ollama.adds_an_ollama_account_to_codex"),
+                switch,
+                cx,
+            )
+        },
+    );
     if enabled && let Some(form) = ollama_form(ws) {
         section.row(
-            "Ollama host",
+            tr!("settings.ollama.ollama_host"),
             &["ollama", "host", "url", "server"],
             |label| {
                 let theme = cx.theme();
@@ -167,7 +176,7 @@ pub(crate) fn render_section(
                             .child(
                                 Button::new("settings-ollama-apply-host")
                                     .small()
-                                    .label("Apply")
+                                    .label(tr!("settings.shared.apply"))
                                     .on_click(cx.listener(|ws, _, _, cx| apply_host(ws, cx))),
                             ),
                     )
@@ -180,7 +189,7 @@ pub(crate) fn render_section(
                     );
                 ws.render_setting_row(
                     label,
-                    "Server the Ollama accounts connect to (default http://127.0.0.1:11434).",
+                    tr!("settings.ollama.server_the_ollama_accounts_connect_to"),
                     control,
                     cx,
                 )

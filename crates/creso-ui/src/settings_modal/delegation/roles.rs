@@ -51,7 +51,7 @@ pub(super) fn toggles(
                 }
             }));
         let button = if read_only {
-            button.tooltip(format!("{description} (read-only)"))
+            button.tooltip(tr!("settings.roles.read_only_2", description))
         } else if description.is_empty() {
             button
         } else {
@@ -68,7 +68,10 @@ pub(super) fn toggles(
             div()
                 .text_xs()
                 .text_color(cx.theme().muted_foreground)
-                .child(format!("Up to {MAX_ROLES} roles per agent")),
+                .child(tr!(
+                    "settings.roles.up_to_roles_per_agent",
+                    max_roles = MAX_ROLES
+                )),
         )
     })
 }
@@ -79,7 +82,7 @@ pub(super) fn render_section(
     query: &str,
     cx: &Context<'_, CresoWorkspace>,
 ) -> Option<Div> {
-    let mut section = SettingsSection::new("Roles", query, super::KEYWORDS);
+    let mut section = SettingsSection::new(tr!("settings.roles.roles"), query, super::KEYWORDS);
     let roles = &ws.config.agent_delegation.roles;
     if !settings_query_matches(
         section.query(),
@@ -109,7 +112,7 @@ pub(super) fn render_section(
         let edit = Button::new(format!("delegation-role-edit-{}", role.name))
             .xsmall()
             .outline()
-            .label("Edit")
+            .label(tr!("common.edit"))
             .disabled(modal.role_editor.is_some())
             .on_click(cx.listener(move |ws, _, window, cx| open(ws, Some(&editing), window, cx)));
         let actions = div()
@@ -127,7 +130,7 @@ pub(super) fn render_section(
             Button::new("delegation-role-add")
                 .small()
                 .outline()
-                .label("Add role")
+                .label(tr!("settings.roles.add_role"))
                 .on_click(cx.listener(|ws, _, window, cx| open(ws, None, window, cx))),
         );
     }
@@ -138,7 +141,9 @@ fn access_label(read_only: bool, cx: &Context<'_, CresoWorkspace>) -> Div {
     div()
         .text_xs()
         .text_color(cx.theme().muted_foreground)
-        .when(read_only, |label| label.child("Read-only"))
+        .when(read_only, |label| {
+            label.child(tr!("settings.roles.read_only"))
+        })
 }
 
 fn open(
@@ -158,7 +163,7 @@ fn open(
     });
     let description = cx.new(|cx| {
         InputState::new(window, cx)
-            .placeholder("Check changes against the project guidelines")
+            .placeholder(tr!("settings.roles.check_changes_against_the_project"))
             .default_value(role.map_or_default(|role| role.description.clone()))
     });
     name.update(cx, |input, cx| input.focus(window, cx));
@@ -231,7 +236,7 @@ fn render_editor(editor: &RoleEditor, cx: &Context<'_, CresoWorkspace>) -> Div {
     let access = Switch::new("delegation-role-read-only")
         .small()
         .checked(editor.read_only)
-        .accessibility_label(String::from("Read-only role"))
+        .accessibility_label(String::from(tr!("settings.roles.read_only_role")))
         .on_change(cx.listener(|ws, checked, _, cx| {
             if let Some(ActiveModal::Settings(settings)) = &mut ws.modal.active
                 && let Some(editor) = &mut settings.role_editor
@@ -251,9 +256,9 @@ fn render_editor(editor: &RoleEditor, cx: &Context<'_, CresoWorkspace>) -> Div {
                     .small()
                     .danger()
                     .label(if editor.confirm_delete {
-                        "Remove from all agents"
+                        tr!("settings.roles.remove_from_all_agents")
                     } else {
-                        "Remove"
+                        tr!("common.remove")
                     })
                     .on_click(cx.listener(|ws, _, window, cx| remove(ws, window, cx))),
             )
@@ -262,14 +267,14 @@ fn render_editor(editor: &RoleEditor, cx: &Context<'_, CresoWorkspace>) -> Div {
         .child(
             Button::new("delegation-role-cancel")
                 .small()
-                .label("Cancel")
+                .label(tr!("common.cancel"))
                 .on_click(cx.listener(|ws, _, window, cx| close(ws, window, cx))),
         )
         .child(
             Button::new("delegation-role-save")
                 .small()
                 .primary()
-                .label("Save role")
+                .label(tr!("settings.roles.save_role"))
                 .on_click(cx.listener(|ws, _, window, cx| save(ws, window, cx))),
         );
     div()
@@ -280,9 +285,9 @@ fn render_editor(editor: &RoleEditor, cx: &Context<'_, CresoWorkspace>) -> Div {
         .rounded_md()
         .bg(theme.sidebar)
         .text_xs()
-        .child("Role name")
+        .child(tr!("settings.roles.role_name"))
         .child(Input::new(&editor.name))
-        .child("One-line description shown to agents")
+        .child(tr!("settings.roles.one_line_description_shown_to_agents"))
         .child(Input::new(&editor.description))
         .child(
             div()
@@ -290,7 +295,7 @@ fn render_editor(editor: &RoleEditor, cx: &Context<'_, CresoWorkspace>) -> Div {
                 .items_center()
                 .gap_2()
                 .child(access)
-                .child("Read-only"),
+                .child(tr!("settings.roles.read_only")),
         )
         .children(
             editor

@@ -168,7 +168,7 @@ impl CresoWorkspace {
                 Ok(Err(err)) => {
                     warn!(?err, "Native save dialog returned an error");
                     let _ = this.update(cx, |ws, cx| {
-                        ws.set_error(format!("Save dialog failed: {err}"));
+                        ws.set_error(tr!("workspace.save.save_dialog_failed", err));
                         cx.notify();
                     });
                     return;
@@ -183,7 +183,7 @@ impl CresoWorkspace {
                     return;
                 }
                 if ws.extensions.has_document(doc_id) && ws.saves.running.contains(&doc_id) {
-                    ws.set_error("Wait for the current save to finish");
+                    ws.set_error(tr!("workspace.save.wait_for_the_current_save_to_2"));
                     cx.notify();
                     return;
                 }
@@ -224,7 +224,7 @@ impl CresoWorkspace {
             return;
         };
         if self.saves.running.contains(&doc_id) {
-            self.set_error("Wait for the current save to finish.");
+            self.set_error(tr!("workspace.shared.wait_for_the_current_save_to"));
             cx.notify();
             return;
         }
@@ -337,10 +337,10 @@ impl CresoWorkspace {
         self.take_save_format_note(doc_id);
         if matches!(err, CoreError::ChangedOnDisk { .. }) {
             self.git.worktree.stale_docs.mark(doc_id);
-            self.set_error(CHANGED_ON_DISK_MESSAGE);
+            self.set_error(CHANGED_ON_DISK_MESSAGE.text());
         } else {
             error!(path = %target_path.display(), ?err, "Atomic save failed");
-            self.set_error(format!("Save failed: {err}"));
+            self.set_error(tr!("workspace.shared.save_failed", err));
         }
         self.note_unsaved_change(doc_id, cx);
         cx.notify();
@@ -445,7 +445,7 @@ impl CresoWorkspace {
             self.force_close_tab(doc_id, window, cx);
         } else {
             if close_after {
-                self.set_info("Saved the earlier revision. The tab still has unsaved changes.");
+                self.set_info(tr!("workspace.save.saved_the_earlier_revision_the_tab"));
             }
             // Notify only for what the workspace or its synced views (status bar, sidebar) show.
             // Instant autosave saves after every keystroke; such a save leaves the unsaved dot
@@ -485,12 +485,14 @@ impl CresoWorkspace {
             return;
         }
         let detail = creso_ssh::path::plain(&path);
-        let answer =
-            crate::modals::ConfirmDialog::new("overwrite-read-only", super::read_only::QUESTION)
-                .detail(detail)
-                .secondary("Cancel")
-                .danger("Overwrite")
-                .open(window, cx);
+        let answer = crate::modals::ConfirmDialog::new(
+            "overwrite-read-only",
+            super::read_only::QUESTION.text(),
+        )
+        .detail(detail)
+        .secondary(tr!("common.cancel"))
+        .danger(tr!("workspace.save.overwrite"))
+        .open(window, cx);
         cx.spawn_in(window, async move |this, cx| {
             let overwrite = answer.await == Some(1);
             let _ = this.update_in(cx, |ws, window, cx| {
@@ -507,7 +509,7 @@ impl CresoWorkspace {
                     || path.display().to_string(),
                     |name| name.to_string_lossy().into_owned(),
                 );
-                ws.set_error(format!("Not saved: {name} is read-only."));
+                ws.set_error(tr!("workspace.save.not_saved_is_read_only", name));
                 // Autosave no longer covers the tab, so its unsaved dot shows.
                 cx.notify();
             });
@@ -556,7 +558,7 @@ impl CresoWorkspace {
             || path.display().to_string(),
             |name| name.to_string_lossy().into_owned(),
         );
-        self.set_info(format!("Saved: {name}"));
+        self.set_info(tr!("workspace.shared.saved", name));
         if path_changed {
             self.save_active_project_session(cx);
         }

@@ -36,7 +36,9 @@ impl EventEmitter<RenameInputEvent> for RenameInput {}
 
 impl RenameInput {
     pub(super) fn new(name: &str, window: &mut Window, cx: &mut Context<'_, Self>) -> Self {
-        let input = cx.new(|cx| InputState::new(window, cx).placeholder("New name"));
+        let input = cx.new(|cx| {
+            InputState::new(window, cx).placeholder(tr!("language_tools.rename_view.new_name"))
+        });
         input.update(cx, |state, cx| {
             state.set_value(name, window, cx);
             let len = state.value().len();
@@ -80,7 +82,11 @@ impl Render for RenameInput {
             .shadow_xl()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(|_, _, cx| cx.stop_propagation())
-            .child(div().text_sm().child("Rename Symbol"))
+            .child(
+                div()
+                    .text_sm()
+                    .child(tr!("language_tools.shared.rename_symbol")),
+            )
             .child(Input::new(&self.input))
             .child(
                 div()
@@ -92,13 +98,13 @@ impl Render for RenameInput {
                         div()
                             .text_xs()
                             .text_color(theme.muted_foreground)
-                            .child("Enter to preview · Esc"),
+                            .child(tr!("language_tools.rename_view.enter_to_preview_esc")),
                     )
                     .child(
                         Button::new("rename-symbol-cancel")
                             .small()
                             .ghost()
-                            .label("Cancel")
+                            .label(tr!("common.cancel"))
                             .on_click(cx.listener(|_, _, _, cx| {
                                 cx.emit(RenameInputEvent::Cancel);
                             })),
@@ -187,11 +193,7 @@ impl RenamePreview {
         let theme = cx.theme();
         let expanded = self.expanded.contains(&index);
         let count = file.edits.len();
-        let changes = if count == 1 {
-            "1 change".to_owned()
-        } else {
-            format!("{count} changes")
-        };
+        let changes = tr_n!("language_tools.rename_view.changes", count);
         let header = div()
             .id(("rename-file", index))
             .flex()
@@ -259,7 +261,10 @@ impl RenamePreview {
                         .pl_8()
                         .text_xs()
                         .text_color(theme.muted_foreground)
-                        .child(format!("First {MAX_PREVIEW_LINES} changed lines shown")),
+                        .child(tr!(
+                            "language_tools.rename_view.first_changed_lines_shown",
+                            max_preview_lines = MAX_PREVIEW_LINES
+                        )),
                 );
             }
         }
@@ -272,10 +277,10 @@ impl Render for RenamePreview {
         render_span!("RenamePreview");
         let theme = cx.theme();
         let files = self.plan.files.len();
-        let title = format!(
-            "Rename · {} changes in {files} {}",
-            self.plan.edit_count(),
-            if files == 1 { "file" } else { "files" }
+        let title = tr!(
+            "language_tools.rename_view.title",
+            changes = self.plan.edit_count(),
+            files = tr_n!("language_tools.shared.files", files)
         );
         let mut list = div()
             .id("rename-preview-list")
@@ -302,7 +307,9 @@ impl Render for RenamePreview {
                 div()
                     .text_xs()
                     .text_color(theme.muted_foreground)
-                    .child("Open files change in the editor and are not saved."),
+                    .child(tr!(
+                        "language_tools.rename_view.open_files_change_in_the_editor"
+                    )),
             )
             .child(
                 div()
@@ -313,7 +320,7 @@ impl Render for RenamePreview {
                         Button::new("rename-preview-cancel")
                             .small()
                             .ghost()
-                            .label("Cancel")
+                            .label(tr!("common.cancel"))
                             .on_click(cx.listener(|_, _, _, cx| {
                                 cx.emit(RenamePreviewEvent::Cancel);
                             })),
@@ -322,7 +329,7 @@ impl Render for RenamePreview {
                         Button::new("rename-preview-apply")
                             .small()
                             .primary()
-                            .label("Apply")
+                            .label(tr!("language_tools.rename_view.apply"))
                             .on_click(cx.listener(|_, _, _, cx| {
                                 cx.emit(RenamePreviewEvent::Apply);
                             })),

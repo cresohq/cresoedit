@@ -105,7 +105,7 @@ pub(crate) fn switch(
                 .and_then(|r| r.store.get(id))
                 .cloned();
             let Some(profile) = found else {
-                ws.set_error("This profile no longer exists.");
+                ws.set_error(tr!("app.workspace_profiles.this_profile_no_longer_exists"));
                 cx.notify();
                 return;
             };
@@ -121,13 +121,15 @@ pub(crate) fn switch(
     match profile {
         Some(profile) => {
             let report = apply_settings(ws, &profile.settings, window, cx);
-            ws.set_info(format!(
-                "Switched to profile “{}”. Open tabs, terminals and agent chats were kept.",
-                profile.name
+            ws.set_info(tr!(
+                "app.workspace_profiles.switched_to_profile_open_tabs",
+                profile = profile.name
             ));
             report_missing(ws, &report);
         }
-        None => ws.set_info("No workspace profile: this window keeps its current setup."),
+        None => ws.set_info(tr!(
+            "app.workspace_profiles.no_workspace_profile_this_window_keeps"
+        )),
     }
     cx.notify();
 }
@@ -145,9 +147,9 @@ pub(crate) fn create_from_current(
     let settings = capture(ws);
     let id = registry::modify(cx, |store| store.create(name, settings))?;
     remember_choice(ws, Some(&id), cx)?;
-    ws.set_info(format!(
-        "Saved the current setup as profile “{}”.",
-        name.trim()
+    ws.set_info(tr!(
+        "app.workspace_profiles.saved_the_current_setup_as_profile",
+        name = name.trim()
     ));
     cx.notify();
     Ok(())
@@ -161,9 +163,9 @@ pub(crate) fn update_from_current(ws: &mut CresoWorkspace, id: &str, cx: &mut Wo
         Ok(store.get(id).map(|profile| profile.name.clone()))
     });
     match result {
-        Ok(name) => ws.set_info(format!(
-            "Updated profile “{}” from the current setup.",
-            name.unwrap_or_default()
+        Ok(name) => ws.set_info(tr!(
+            "app.workspace_profiles.updated_profile_from_the_current_setup",
+            name = name.unwrap_or_default()
         )),
         Err(err) => ws.set_error(err),
     }
@@ -182,9 +184,9 @@ pub(crate) fn rename(id: &str, name: &str, cx: &mut App) -> Result<(), String> {
 /// Removes profile `id`. Windows and projects that used it keep their current setup.
 pub(crate) fn remove(ws: &mut CresoWorkspace, id: &str, cx: &mut WorkspaceCx<'_>) {
     match registry::modify(cx, |store| store.remove(id)) {
-        Ok(profile) => ws.set_info(format!(
-            "Removed profile “{}”. Windows that used it keep their current setup.",
-            profile.name
+        Ok(profile) => ws.set_info(tr!(
+            "app.workspace_profiles.removed_profile_windows_that_used_it",
+            profile = profile.name
         )),
         Err(err) => ws.set_error(err),
     }
@@ -251,8 +253,9 @@ fn apply_settings(
 
 fn report_missing(ws: &mut CresoWorkspace, report: &ApplyReport) {
     if let Some(theme) = &report.missing_theme {
-        ws.set_error(format!(
-            "The profile's theme “{theme}” is not installed; the current theme was kept."
+        ws.set_error(tr!(
+            "app.workspace_profiles.the_profiles_theme_is_not_installed",
+            theme
         ));
     }
 }

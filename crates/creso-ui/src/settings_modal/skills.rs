@@ -65,7 +65,7 @@ impl CresoWorkspace {
         let text_input = cx.new(|cx| {
             TextareaState::new(window, cx)
                 .auto_grow(3, 7)
-                .placeholder("Enter the text to insert into the chat…")
+                .placeholder(tr!("settings.skills.enter_the_text_to_insert_into"))
                 .default_value(text.to_owned())
         });
         if name.is_empty() {
@@ -132,7 +132,12 @@ impl CresoWorkspace {
             .unwrap_or(query);
         let show_all = settings_query_matches(
             query,
-            &["Chat skills", "/skill", "snippets", "saved prompts"],
+            &[
+                tr!("settings.skills.chat_skills"),
+                "/skill",
+                "snippets",
+                "saved prompts",
+            ],
         );
         let skills: Vec<_> = self
             .config
@@ -148,7 +153,7 @@ impl CresoWorkspace {
         let button = Button::new("settings-new-skill")
             .small()
             .primary()
-            .label("New skill")
+            .label(tr!("settings.skills.new_skill"))
             .on_click(cx.listener(|this, _, window, cx| {
                 this.open_skill_editor("", None, window, cx);
             }));
@@ -171,28 +176,44 @@ impl CresoWorkspace {
                                 .flex()
                                 .flex_col()
                                 .gap_1()
-                                .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).child("Chat skills"))
+                                .child(
+                                    div()
+                                        .text_sm()
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .child(tr!("settings.skills.chat_skills")),
+                                )
                                 .child(
                                     div()
                                         .text_xs()
                                         .text_color(theme.muted_foreground)
-                                        .child("Type / in chat to see saved skills. Press Enter to attach a skill or Shift+Enter to insert its text."),
+                                        .child(tr!("settings.skills.type_in_chat_to_see_saved")),
                                 ),
                         )
-                        .when(settings.skills.editor.is_none(), |row| row.child(div().flex_shrink_0().child(button))),
+                        .when(settings.skills.editor.is_none(), |row| {
+                            row.child(div().flex_shrink_0().child(button))
+                        }),
                 )
-                .children(settings.skills.editor.as_ref().map(|editor| Self::render_skill_editor(editor, cx)))
-                .when(skills.is_empty() && settings.skills.editor.is_none(), |page| {
-                    page.child(
-                        div()
-                            .p_3()
-                            .rounded_md()
-                            .bg(theme.sidebar)
-                            .text_xs()
-                            .text_color(theme.muted_foreground)
-                            .child("No skills yet. You can also start one in chat with /create."),
-                    )
-                })
+                .children(
+                    settings
+                        .skills
+                        .editor
+                        .as_ref()
+                        .map(|editor| Self::render_skill_editor(editor, cx)),
+                )
+                .when(
+                    skills.is_empty() && settings.skills.editor.is_none(),
+                    |page| {
+                        page.child(
+                            div()
+                                .p_3()
+                                .rounded_md()
+                                .bg(theme.sidebar)
+                                .text_xs()
+                                .text_color(theme.muted_foreground)
+                                .child(tr!("settings.skills.no_skills_yet_you_can_also")),
+                        )
+                    },
+                )
                 .when(settings.skills.editor.is_none(), |page| {
                     page.child(div().flex().flex_col().gap_2().children(rows))
                 }),
@@ -244,7 +265,7 @@ impl CresoWorkspace {
                 div().flex_shrink_0().child(
                     Button::new(format!("settings-edit-skill-{name}"))
                         .small()
-                        .label("Edit")
+                        .label(tr!("common.edit"))
                         .on_click(cx.listener(move |this, _, window, cx| {
                             let Some((_, text)) = this
                                 .config
@@ -267,7 +288,7 @@ impl CresoWorkspace {
         let editing = editor.original.is_some();
         let cancel = Button::new("settings-skill-cancel")
             .small()
-            .label("Cancel")
+            .label(tr!("common.cancel"))
             .on_click(cx.listener(|this, _, window, cx| {
                 if let Some(ActiveModal::Settings(settings)) = &mut this.modal.active {
                     settings.skills.editor = None;
@@ -278,18 +299,22 @@ impl CresoWorkspace {
         let save = Button::new("settings-skill-save")
             .small()
             .primary()
-            .label("Save skill")
+            .label(tr!("settings.skills.save_skill"))
             .on_click(cx.listener(|this, _, window, cx| this.finish_skill_edit(false, window, cx)));
         let delete = Button::new("settings-skill-delete")
             .small()
             .danger()
             .label(if editor.confirm_delete {
-                "Confirm deletion"
+                tr!("settings.skills.confirm_deletion")
             } else {
-                "Delete"
+                tr!("common.delete")
             })
             .on_click(cx.listener(|this, _, window, cx| this.finish_skill_edit(true, window, cx)));
-        let title = if editing { "Edit skill" } else { "New skill" };
+        let title = if editing {
+            tr!("settings.skills.edit_skill")
+        } else {
+            tr!("settings.skills.new_skill")
+        };
 
         div()
             .flex()
@@ -306,9 +331,19 @@ impl CresoWorkspace {
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(title),
             )
-            .child(div().text_xs().text_color(muted).child("Command name"))
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(muted)
+                    .child(tr!("settings.skills.command_name")),
+            )
             .child(Input::new(&editor.name))
-            .child(div().text_xs().text_color(muted).child("Text to insert"))
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(muted)
+                    .child(tr!("settings.skills.text_to_insert")),
+            )
             .child(Textarea::new(&editor.text))
             .children(editor.error.map(|err| {
                 div()

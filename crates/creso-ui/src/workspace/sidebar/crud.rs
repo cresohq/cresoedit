@@ -110,7 +110,11 @@ impl CresoWorkspace {
                             ) => {}
                         Err(err) => {
                             error!(?path, ?err, "Failed to open dropped sidebar file");
-                            ws.set_error(format!("Could not open {}: {err}", path.display()));
+                            ws.set_error(tr!(
+                                "explorer.crud.could_not_open",
+                                path = path.display(),
+                                err
+                            ));
                         }
                     }
                 }
@@ -153,7 +157,7 @@ impl CresoWorkspace {
                 if outcome.created.is_empty() && outcome.error.is_none() {
                     return;
                 }
-                let message = outcome.message("Imported", "Import");
+                let message = outcome.message(super::batch::CopyAction::Import);
                 if !outcome.created.is_empty() {
                     ws.push_sidebar_undo(SidebarUndoOp::Created(outcome.created));
                     ws.explorer.expanded_dirs.insert(target_for_ui);
@@ -260,15 +264,11 @@ impl CresoWorkspace {
                     ws.explorer.expanded_dirs.insert(target_for_ui);
                     ws.refresh_active_project(window, cx);
                     ws.update_window_title(window, cx);
-                    ws.set_info(if count == 1 {
-                        String::from("Moved 1 item")
-                    } else {
-                        format!("Moved {count} items")
-                    });
+                    ws.set_info(tr_n!("explorer.crud.moved_items", count));
                     cx.notify();
                 }
                 if let Some(err) = error {
-                    ws.set_error(format!("Move failed: {err}"));
+                    ws.set_error(tr!("explorer.crud.move_failed", err));
                     cx.notify();
                 }
             });
@@ -360,9 +360,9 @@ impl CresoWorkspace {
         let stem_len =
             rename_stem_byte_len(&initial_value, self.explorer_path_is_dir(&target_path));
         let placeholder = match kind {
-            ExplorerPromptKind::NewFile => "e.g. src/handler.rs",
-            ExplorerPromptKind::NewDirectory => "e.g. components",
-            ExplorerPromptKind::Rename => "New name",
+            ExplorerPromptKind::NewFile => tr!("explorer.crud.e_g_src_handler_rs"),
+            ExplorerPromptKind::NewDirectory => tr!("explorer.crud.e_g_components"),
+            ExplorerPromptKind::Rename => tr!("explorer.crud.new_name"),
         };
 
         // Prefer `set_value` over `default_value` so the name is visible immediately and stem
@@ -473,11 +473,11 @@ impl CresoWorkspace {
                         ws.reveal_path_in_sidebar(&new_path, cx);
                     }
                     ws.update_window_title(window, cx);
-                    ws.set_info("File operation complete");
+                    ws.set_info(tr!("explorer.crud.file_operation_complete"));
                     cx.notify();
                 }
                 Err(err) => {
-                    ws.set_error(format!("Error: {err}"));
+                    ws.set_error(tr!("explorer.crud.error", err));
                     cx.notify();
                 }
             });
@@ -614,7 +614,7 @@ impl CresoWorkspace {
                     ws.refresh_active_project(window, cx);
                 }
                 if let Some(err) = outcome.error {
-                    ws.set_error(format!("Delete failed: {err}"));
+                    ws.set_error(tr!("explorer.crud.delete_failed", err));
                 } else {
                     ws.set_info(deleted_message(count, kept));
                 }
@@ -645,7 +645,7 @@ impl CresoWorkspace {
                 .await;
 
             let _ = this.update_in(cx, |ws, window, cx| {
-                let message = outcome.message("Duplicated", "Duplicate");
+                let message = outcome.message(super::batch::CopyAction::Duplicate);
                 let created_any = !outcome.created.is_empty();
                 if created_any {
                     ws.push_sidebar_undo(SidebarUndoOp::Created(outcome.created));

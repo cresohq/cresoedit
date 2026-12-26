@@ -2113,6 +2113,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "creso-i18n"
+version = "4.5.0"
+dependencies = [
+ "proptest",
+ "toml 0.8.23",
+]
+
+[[package]]
 name = "creso-image-editor"
 version = "2.0.2"
 dependencies = [
@@ -2329,6 +2337,7 @@ dependencies = [
  "creso-git",
  "creso-github",
  "creso-history",
+ "creso-i18n",
  "creso-media",
  "creso-pilot",
  "creso-projects",
@@ -2378,6 +2387,7 @@ dependencies = [
  "creso-extensions",
  "creso-git",
  "creso-history",
+ "creso-i18n",
  "creso-pilot",
  "creso-remote",
  "creso-ssh",
@@ -2396,6 +2406,7 @@ dependencies = [
  "async-channel",
  "creso-extension-api",
  "creso-extensions",
+ "creso-i18n",
  "creso-ui-shared",
  "gpui-kit",
  "serde_json",
@@ -2410,6 +2421,7 @@ dependencies = [
  "creso-core",
  "creso-git",
  "creso-github",
+ "creso-i18n",
  "creso-pilot",
  "creso-ssh",
  "creso-ui-shared",
@@ -2427,6 +2439,7 @@ dependencies = [
  "creso-core",
  "creso-git",
  "creso-github",
+ "creso-i18n",
  "creso-pilot",
  "creso-remote",
  "creso-ui-agents",
@@ -2447,6 +2460,7 @@ dependencies = [
  "creso-core",
  "creso-extensions",
  "creso-github",
+ "creso-i18n",
  "creso-projects",
  "gpui-kit",
  "jiff 1.0.3",
@@ -2463,6 +2477,7 @@ dependencies = [
  "async-channel",
  "creso-agents",
  "creso-core",
+ "creso-i18n",
  "creso-projects",
  "creso-ssh",
  "creso-terminal",

@@ -1,0 +1,29 @@
+[clock_format]
+today = "Today {time}"
+yesterday = "Yesterday {time}"
+
+[documentation]
+docs = "Docs"
+how_creso_pilot_and_the_pull = "How Creso Pilot and the pull request view work"
+
+[file_find]
+close_esc = "Close (Esc)"
+next_match = "Next match"
+previous_match = "Previous match"
+
+[selectable_markdown]
+copy_code = "Copy code"
+
+[user_error]
+agent = "Agent: {detail}"
+agent_operation_failed = "Agent operation failed."
+extension = "Extension: {detail}"
+extension_operation_failed = "Extension operation failed."
+file = "File: {detail}"
+file_operation_failed = "File operation failed."
+git = "Git: {detail}"
+git_operation_failed = "Git operation failed."
+project = "Project: {detail}"
+project_operation_failed = "Project operation failed."
+terminal = "Terminal: {detail}"
+terminal_operation_failed = "Terminal operation failed."

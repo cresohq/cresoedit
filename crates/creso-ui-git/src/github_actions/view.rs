@@ -272,7 +272,13 @@ impl ActionsView {
                 let task = cx.background_executor().spawn(async move {
                     gh.run_operation(&repo, operation, run.id)
                         .map(|()| operation.done(&run))
-                        .map_err(|err| describe_action_error(operation.verb(), &repo, &err))
+                        .map_err(|err| {
+                            describe_action_error(
+                                creso_i18n::library_text(operation.verb()),
+                                &repo,
+                                &err,
+                            )
+                        })
                 });
                 cx.spawn(async move |this, cx| {
                     let result = task.await;
@@ -300,12 +306,19 @@ impl ActionsView {
                 let task = cx.background_executor().spawn(async move {
                     gh.dispatch_workflow(&repo, &request)
                         .map(|()| {
-                            format!(
-                                "Started {} on {}. The run shows up in the list shortly.",
-                                workflow.name, request.git_ref
+                            tr!(
+                                "git.github_actions.started_on_the_run_shows_up",
+                                workflow = workflow.name,
+                                git_ref = request.git_ref
                             )
                         })
-                        .map_err(|err| describe_action_error("run this workflow", &repo, &err))
+                        .map_err(|err| {
+                            describe_action_error(
+                                tr!("git.github_actions.run_this_workflow"),
+                                &repo,
+                                &err,
+                            )
+                        })
                 });
                 cx.spawn(async move |this, cx| {
                     let result = task.await;
@@ -340,7 +353,7 @@ impl ActionsView {
             .map_or_else(String::new, |run| run.branch.clone());
         self.ref_field = Some(cx.new(|cx| {
             InputState::new(window, cx)
-                .placeholder("Branch or tag, e.g. main")
+                .placeholder(tr!("git.github_actions.branch_or_tag_e_g_main"))
                 .default_value(default_ref)
         }));
         self.input_fields.clear();
@@ -457,8 +470,9 @@ impl ActionsView {
         if git_ref != dispatch.inputs_ref {
             self.select_workflow(workflow.id, window, cx);
             if let Some(dispatch) = &mut self.model.dispatch {
-                dispatch.error = Some(format!(
-                    "The inputs were read again for `{git_ref}`. Check them, then click Run workflow again."
+                dispatch.error = Some(tr!(
+                    "git.github_actions.the_inputs_were_read_again_for",
+                    git_ref
                 ));
             }
             return;

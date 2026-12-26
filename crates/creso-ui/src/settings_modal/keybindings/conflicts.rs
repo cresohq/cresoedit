@@ -97,7 +97,7 @@ pub(super) fn effective_shortcut_conflicts(
                         .ok()?;
                     Some(ShortcutAssignment {
                         id: spec.id,
-                        label: spec.label,
+                        label: spec.label.text(),
                         contexts: spec.contexts,
                         written,
                         keys,

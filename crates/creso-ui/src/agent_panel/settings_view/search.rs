@@ -4,7 +4,8 @@ use creso_agents::{ALL_PROVIDERS, ProviderId};
 
 use crate::settings_modal::section::{SettingsSection, settings_query_matches};
 
-pub(super) const CODEX_NETWORK_LABEL: &str = "Codex network access";
+pub(super) const CODEX_NETWORK_LABEL: creso_i18n::Key =
+    tr_key!("agents.settings_view.codex_network_access");
 const CODEX_NETWORK_KEYWORDS: &[&str] = &["network", "sandbox", "github", "git push", "crates.io"];
 pub(super) const PROVIDERS_KEYWORDS: &[&str] =
     &["agent CLI", "install CLI", "update CLI", "AI CLI"];
@@ -25,7 +26,11 @@ pub(crate) fn agent_provider_cards_visible(query: &str) -> bool {
     if query.is_empty() {
         return false;
     }
-    let section = SettingsSection::new("Providers", &query, PROVIDERS_KEYWORDS);
+    let section = SettingsSection::new(
+        tr!("agents.settings_view.providers"),
+        &query,
+        PROVIDERS_KEYWORDS,
+    );
     let provider_query = section.query();
     ALL_PROVIDERS
         .into_iter()
@@ -35,14 +40,22 @@ pub(crate) fn agent_provider_cards_visible(query: &str) -> bool {
 /// Only read the credential store for searches that reveal the Claude Code details.
 pub(crate) fn claude_settings_visible(query: &str) -> bool {
     let query = query.trim().to_lowercase();
-    let section = SettingsSection::new("Providers", &query, PROVIDERS_KEYWORDS);
+    let section = SettingsSection::new(
+        tr!("agents.settings_view.providers"),
+        &query,
+        PROVIDERS_KEYWORDS,
+    );
     !section.query().is_empty() && provider_card_matches(section.query(), ProviderId::Claude)
 }
 
 /// Only read the Codex accounts' reset credits for searches that open the Codex card.
 pub(crate) fn codex_accounts_visible(query: &str) -> bool {
     let query = query.trim().to_lowercase();
-    let section = SettingsSection::new("Providers", &query, PROVIDERS_KEYWORDS);
+    let section = SettingsSection::new(
+        tr!("agents.settings_view.providers"),
+        &query,
+        PROVIDERS_KEYWORDS,
+    );
     !section.query().is_empty() && provider_card_matches(section.query(), ProviderId::Codex)
 }
 
@@ -52,7 +65,7 @@ pub(super) fn provider_card_matches(query: &str, provider: ProviderId) -> bool {
         || settings_query_matches(query, ACCOUNT_KEYWORDS)
         || (provider == ProviderId::Claude && settings_query_matches(query, CLAUDE_KEYWORDS))
         || (provider == ProviderId::Codex
-            && (settings_query_matches(query, &[CODEX_NETWORK_LABEL])
+            && (settings_query_matches(query, &[CODEX_NETWORK_LABEL.text()])
                 || settings_query_matches(query, CODEX_NETWORK_KEYWORDS)
                 || settings_query_matches(query, CODEX_RESET_KEYWORDS)))
 }

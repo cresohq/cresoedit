@@ -12,12 +12,12 @@ use super::{OnboardingState, OnboardingStep};
 use crate::workspace::CresoWorkspace;
 
 /// Label of the primary footer button on `step`.
-const fn primary_label(step: OnboardingStep, is_rerun: bool, has_project: bool) -> &'static str {
+fn primary_label(step: OnboardingStep, is_rerun: bool, has_project: bool) -> &'static str {
     match step {
-        OnboardingStep::GoodToKnow if is_rerun => "Done",
-        OnboardingStep::GoodToKnow => "Get started",
-        OnboardingStep::Project if !has_project => "Skip for now",
-        _ => "Continue",
+        OnboardingStep::GoodToKnow if is_rerun => tr!("common.done"),
+        OnboardingStep::GoodToKnow => tr!("onboarding.footer.get_started"),
+        OnboardingStep::Project if !has_project => tr!("onboarding.footer.skip_for_now"),
+        _ => tr!("common.continue"),
     }
 }
 
@@ -47,7 +47,7 @@ pub(super) fn render(
                 Button::new("onboarding-back")
                     .small()
                     .ghost()
-                    .label("Back")
+                    .label(tr!("common.back"))
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.retreat_onboarding(window, cx);
                     })),

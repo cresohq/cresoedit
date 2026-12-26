@@ -6,8 +6,24 @@ use creso_agents::{
     ProviderId, ResetTimeSource, ScheduledWakeup, WAKEUP_GRACE, WakeupChange,
 };
 
-use super::{restore_manual_session, turn_end_of, wakeup_only_deadline};
+use super::{
+    CLI_NOT_INSTALLED, PROVIDER_DISABLED, is_provider_unavailable, restore_manual_session,
+    turn_end_of, wakeup_only_deadline,
+};
 use crate::agent_panel::AgentSessionState;
+
+#[test]
+fn a_disabled_provider_and_a_missing_cli_are_unavailable() {
+    let provider = ProviderId::Codex;
+    for key in [PROVIDER_DISABLED, CLI_NOT_INSTALLED] {
+        let err = key.format(&[("provider", &provider.display_name())]);
+        assert!(is_provider_unavailable(provider, &err), "{err}");
+    }
+    assert!(!is_provider_unavailable(
+        provider,
+        "Failed to start Codex: broken pipe"
+    ));
+}
 
 fn idle_session() -> AgentSessionState {
     let mut session = AgentSessionState::new(

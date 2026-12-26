@@ -92,7 +92,9 @@ impl Addons {
     }
 
     pub(super) fn new(window: &mut Window, cx: &mut Context<'_, CresoWorkspace>) -> Self {
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search extensions…"));
+        let search = cx.new(|cx| {
+            InputState::new(window, cx).placeholder(tr!("extensions.extensions.search_extensions"))
+        });
         let search_sub = cx.subscribe(&search, |_, _, event, cx| {
             if matches!(event, InputEvent::Change) {
                 cx.notify();
@@ -220,7 +222,7 @@ impl CresoWorkspace {
             if announce {
                 // A change is never dropped silently: the user tries again.
                 state.local_error =
-                    Some("Another extension change is running. Try again in a moment".into());
+                    Some(tr!("extensions.shared.another_extension_change_is_running").into());
                 cx.notify();
             }
             return;
@@ -334,9 +336,9 @@ impl CresoWorkspace {
             directories: false,
             multiple: false,
             prompt: Some(if trusted_native {
-                "Install trusted executable ZIP (runs with your user permissions)".into()
+                tr!("extensions.extensions.install_trusted_executable_zip_runs").into()
             } else {
-                "Install CresoEdit add-on ZIP".into()
+                tr!("extensions.extensions.install_cresoedit_add_on_zip").into()
             }),
         });
         cx.spawn_in(window, async move |this, cx| match receiver.await {
@@ -348,7 +350,7 @@ impl CresoWorkspace {
                                 ws,
                                 window,
                                 cx,
-                                "Reading the extension…",
+                                tr!("extensions.extensions.reading_the_extension"),
                                 trust::TrustAction::Install,
                                 move |store| store.prepare_local(&path).map(Some),
                             );
@@ -558,13 +560,13 @@ impl CresoWorkspace {
             .map(String::as_str)
             .collect();
         if state.change != Change::Idle {
-            messages.push("Checking extensions…");
+            messages.push(tr!("extensions.extensions.checking_extensions"));
         }
         if let Some(status) = state.preparing.as_deref() {
             messages.push(status);
         }
         if state.checking_catalog {
-            messages.push("Loading the online catalog…");
+            messages.push(tr!("extensions.extensions.loading_the_online_catalog"));
         }
         messages
     }
@@ -632,7 +634,11 @@ impl CresoWorkspace {
             actions = actions.child(
                 Button::new(format!("addon-install-{id}"))
                     .small()
-                    .label(if is_installed { "Update" } else { "Install" })
+                    .label(if is_installed {
+                        tr!("common.update")
+                    } else {
+                        tr!("common.install")
+                    })
                     .disabled(busy)
                     .on_click(cx.listener(move |ws, _, window, cx| {
                         trust::install_from_catalog(ws, release.clone(), window, cx);
@@ -650,7 +656,7 @@ impl CresoWorkspace {
             actions = actions.child(
                 Button::new("addon-restore-color-picker")
                     .small()
-                    .label("Install")
+                    .label(tr!("common.install"))
                     .disabled(busy)
                     .on_click(cx.listener(|ws, _, window, cx| {
                         ws.change_addons(window, cx, AddonStore::restore_color_picker);
@@ -660,7 +666,7 @@ impl CresoWorkspace {
             let status = release
                 .and_then(|release| release.manifest.incompatibility())
                 .map_or_else(
-                    || "Available as a standalone ZIP.".to_owned(),
+                    || tr!("extensions.extensions.available_as_a_standalone_zip").to_owned(),
                     |why| updates::reason(why, false),
                 );
             details = details.child(message(&status, cx));
@@ -677,18 +683,18 @@ impl CresoWorkspace {
             actions = actions.child(
                 Button::new(format!("extension-open-{}", manifest.id))
                     .small()
-                    .label("Open")
+                    .label(tr!("extensions.shared.open"))
                     .on_click(cx.listener(move |ws, _, window, cx| {
                         ws.select_extension(&extension, window, cx);
                     })),
             );
         }
         let status = if installed.is_some_and(|addon| !addon.enabled) {
-            Some("Disabled")
+            Some(tr!("extensions.extensions.disabled"))
         } else if installed.is_some_and(|addon| addon.development.is_some()) {
-            Some("Development")
+            Some(tr!("extensions.shared.development"))
         } else {
-            is_installed.then_some("Installed")
+            is_installed.then_some(tr!("extensions.shared.installed"))
         };
         extension_row(manifest.name.clone(), status, details, actions, cx)
     }

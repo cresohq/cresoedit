@@ -7,6 +7,9 @@
     )
 )]
 
+#[macro_use]
+extern crate creso_i18n;
+
 pub mod actions;
 pub mod agent_profiles;
 pub mod background_task;

@@ -115,7 +115,7 @@ impl ExtensionSidebar {
         });
         let secret = cx.new(|cx| {
             InputState::new(window, cx)
-                .placeholder("Authorization token")
+                .placeholder(tr!("extensions.extensions.authorization_token"))
                 .masked(true)
         });
         let sessions = Arc::new(creso_extensions::session::SessionRegistry::default());
@@ -413,7 +413,8 @@ impl CresoWorkspace {
                 }
                 ws.extensions.busy = false;
                 if ws.addon_generation() != generation {
-                    ws.extensions.error = Some("Extensions changed. Please retry.".into());
+                    ws.extensions.error =
+                        Some(tr!("extensions.extensions.extensions_changed_please_retry").into());
                     cx.notify();
                     return;
                 }
@@ -469,8 +470,9 @@ impl CresoWorkspace {
                         ws.extensions.error = Some(error.to_string());
                     }
                     _ => {
-                        ws.extensions.error =
-                            Some("The extension returned an unexpected response".into());
+                        let error =
+                            tr!("extensions.extensions.the_extension_returned_an_unexpected");
+                        ws.extensions.error = Some(error.into());
                     }
                 }
                 cx.notify();
@@ -511,7 +513,9 @@ impl CresoWorkspace {
             .find_extension(&source.extension_id)
             .cloned()
         else {
-            self.set_error("Reinstall the extension to save this document");
+            self.set_error(tr!(
+                "extensions.extensions.reinstall_the_extension_to_save_this"
+            ));
             cx.notify();
             return;
         };
@@ -542,7 +546,7 @@ impl CresoWorkspace {
                     match ExtensionStore::for_user()?.call(&extension, action)? {
                         Response::Saved { revision } => Ok(revision),
                         _ => Err(ExtensionError::Provider(
-                            "Expected a save confirmation".into(),
+                            tr!("extensions.extensions.expected_a_save_confirmation").into(),
                         )),
                     }
                 })
@@ -576,7 +580,7 @@ impl CresoWorkspace {
         match result {
             Ok(revision) => source.revision = revision,
             Err(error) => {
-                self.set_error(format!("Save failed: {error}"));
+                self.set_error(tr!("extensions.extensions.save_failed", error));
                 cx.notify();
                 return;
             }
@@ -594,7 +598,7 @@ impl CresoWorkspace {
         } else if resave && dirty && (close_after || !self.saves.is_pending(doc_id)) {
             self.save_extension_document(doc_id, close_after, window, cx);
         } else {
-            self.set_info(format!("Saved: {name}"));
+            self.set_info(tr!("extensions.extensions.saved", name));
             self.update_window_title(window, cx);
             cx.notify();
         }
@@ -690,9 +694,9 @@ impl CresoWorkspace {
             .set_autoplay(self.config.autoplay_videos, cx);
         self.persist_config_async(cx);
         self.set_info(if self.config.autoplay_videos {
-            "Autoplay videos: On"
+            tr!("extensions.extensions.autoplay_videos_on")
         } else {
-            "Autoplay videos: Off"
+            tr!("extensions.extensions.autoplay_videos_off")
         });
         cx.notify();
     }

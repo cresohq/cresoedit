@@ -242,7 +242,7 @@ impl TasksState {
         match result {
             Ok(()) => (self.save_error.take().is_some(), next),
             Err(err) => {
-                self.save_error = Some(format!("Could not save tasks: {err}"));
+                self.save_error = Some(tr!("tasks.tasks.could_not_save_tasks", err));
                 (true, next)
             }
         }

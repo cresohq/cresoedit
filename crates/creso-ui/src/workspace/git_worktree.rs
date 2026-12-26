@@ -147,7 +147,7 @@ impl CresoWorkspace {
             self.enqueue_git_user_job(window, cx, move |ws, window, cx| {
                 ws.run_worktree_action_queued(
                     &repo_root,
-                    "Switching branches…",
+                    tr!("git.git_worktree.switching_branches"),
                     false,
                     WorktreeReport::Branch(id, success),
                     None,
@@ -171,7 +171,7 @@ impl CresoWorkspace {
         self.enqueue_git_user_job(window, cx, move |ws, window, cx| {
             ws.run_worktree_action_queued(
                 &repo_root,
-                "Updating working tree…",
+                tr!("git.git_worktree.updating_working_tree"),
                 false,
                 WorktreeReport::Panel(success),
                 None,
@@ -196,7 +196,7 @@ impl CresoWorkspace {
         self.enqueue_git_user_job(window, cx, move |ws, window, cx| {
             ws.run_worktree_action_queued(
                 &repo_root,
-                "Discarding changes…",
+                tr!("git.git_worktree.discarding_changes"),
                 false,
                 WorktreeReport::Panel(success),
                 Some(&paths),
@@ -237,7 +237,7 @@ impl CresoWorkspace {
             self.report_worktree_error(
                 repo_root,
                 &report,
-                "Wait for the current Git operation to finish.".to_owned(),
+                tr!("git.git_worktree.wait_for_the_current_git_operation").to_owned(),
                 cx,
             );
             self.finish_git_queue_step(queue_gen, window, cx);
@@ -321,7 +321,7 @@ impl CresoWorkspace {
                 Err(error)
                     if error.is_cancelled() && matches!(report, WorktreeReport::Panel(_)) =>
                 {
-                    self.set_info("Cancelled");
+                    self.set_info(tr!("git.shared.cancelled"));
                     self.set_git_operation_status_for_root(
                         root,
                         Some(GitOperationStatus::Cancelled),
@@ -414,10 +414,10 @@ impl CresoWorkspace {
             .git_operation_status_for_root(root)
             .is_some_and(GitOperationStatus::is_running)
         {
-            return Err("Wait for the current Git operation to finish.".to_owned());
+            return Err(tr!("git.git_worktree.wait_for_the_current_git_operation").to_owned());
         }
         if !self.saves.running.is_empty() {
-            return Err("Wait for pending saves to finish, then try again.".to_owned());
+            return Err(tr!("git.git_worktree.wait_for_pending_saves_to_finish").to_owned());
         }
         let candidates: Vec<_> = self
             .tabs
@@ -438,9 +438,9 @@ impl CresoWorkspace {
             {
                 match dirty_policy {
                     DirtyBufferPolicy::BlockDirty => {
-                        return Err(format!(
-                            "Save your changes to “{}” before continuing.",
-                            doc.display_name()
+                        return Err(tr!(
+                            "git.git_worktree.save_your_changes_to_before_continuing",
+                            doc = doc.display_name()
                         ));
                     }
                     DirtyBufferPolicy::SkipDirtyReload => {
@@ -513,7 +513,7 @@ impl CresoWorkspace {
         if self.git.worktree.stale_docs.is_empty() {
             self.set_info(success);
         } else {
-            self.set_error("Git updated the working tree. Use Save As to keep edits in tabs that could not be reloaded.");
+            self.set_error(tr!("git.git_worktree.git_updated_the_working_tree_use"));
         }
     }
 
@@ -596,7 +596,7 @@ impl CresoWorkspace {
                 if self.git.worktree.stale_docs.changed_back(id) {
                     self.status
                         .notice
-                        .take_if(|notice| notice.message == CHANGED_ON_DISK_MESSAGE);
+                        .take_if(|notice| CHANGED_ON_DISK_MESSAGE.matches(&notice.message));
                     self.autosave_or_back_up(id, window, cx);
                     cx.notify();
                 }
@@ -626,7 +626,7 @@ impl CresoWorkspace {
                 }
                 // Autosave leaves the tab alone from now on, so say why.
                 if self.git.worktree.stale_docs.mark(id) && self.config.autosave {
-                    self.set_error(CHANGED_ON_DISK_MESSAGE);
+                    self.set_error(CHANGED_ON_DISK_MESSAGE.text());
                 }
                 self.note_unsaved_change(id, cx);
             }

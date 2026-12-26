@@ -114,22 +114,27 @@ impl FormatProblem {
     /// Short reason appended to the save status.
     pub(crate) fn save_note(self) -> String {
         match self {
-            Self::Unsupported(language) => format!("no formatter for {language}"),
+            Self::Unsupported(language) => tr!("workspace.policy.no_formatter_for", language),
             Self::AddonMissing(language) => {
-                format!(
-                    "install {} from Extensions → Languages",
-                    language.display_name()
+                tr!(
+                    "workspace.policy.install_from_extensions_languages",
+                    language = language.display_name()
                 )
             }
             Self::Choose(language) => {
-                format!("pick a {language} formatter in Settings → Editor → Formatters")
+                tr!(
+                    "workspace.policy.pick_a_formatter_in_settings_editor",
+                    language
+                )
             }
             Self::Tool { tool, kind } => match kind {
-                ToolProblem::Missing => format!("{tool} not found"),
-                ToolProblem::NotAllowed => format!("allow or deny this project's {tool} first"),
-                ToolProblem::Timeout => format!("{tool} timed out"),
-                ToolProblem::Failed => format!("{tool} reported an error"),
-                ToolProblem::Io => format!("{tool} could not run"),
+                ToolProblem::Missing => tr!("workspace.policy.not_found", tool),
+                ToolProblem::NotAllowed => {
+                    tr!("workspace.policy.allow_or_deny_this_projects_first", tool)
+                }
+                ToolProblem::Timeout => tr!("workspace.policy.timed_out", tool),
+                ToolProblem::Failed => tr!("workspace.policy.reported_an_error", tool),
+                ToolProblem::Io => tr!("workspace.policy.could_not_run", tool),
             },
         }
     }
@@ -199,18 +204,21 @@ pub(crate) fn plan_outcome(
     }
     let message = if active {
         match result {
-            FormatResult::Edit(tool) => FormatMessage::Info(format!("Formatted with {tool}")),
+            FormatResult::Edit(tool) => {
+                FormatMessage::Info(tr!("workspace.policy.formatted_with", tool))
+            }
             FormatResult::AlreadyFormatted(tool) => {
-                FormatMessage::Info(format!("Document is already formatted ({tool})"))
+                FormatMessage::Info(tr!("workspace.policy.document_is_already_formatted", tool))
             }
-            FormatResult::BufferChanged => {
-                FormatMessage::Info("Formatting skipped because the document changed.".to_owned())
-            }
+            FormatResult::BufferChanged => FormatMessage::Info(
+                tr!("workspace.policy.formatting_skipped_because_the").to_owned(),
+            ),
             FormatResult::Failed(FormatProblem::AddonMissing(language)) => {
                 FormatMessage::LanguageMissing(language)
             }
-            FormatResult::Failed(FormatProblem::Choose(language)) => FormatMessage::Info(format!(
-                "Several extensions format {language}: pick one in Settings → Editor → Formatters"
+            FormatResult::Failed(FormatProblem::Choose(language)) => FormatMessage::Info(tr!(
+                "workspace.policy.several_extensions_format_pick_one_in",
+                language
             )),
             FormatResult::Failed(_) => FormatMessage::Error,
         }
@@ -226,9 +234,9 @@ pub(crate) fn plan_outcome(
 
 /// Format Document's hint when `language` has no extension installed.
 pub(crate) fn language_missing_message(language: LanguageId) -> String {
-    format!(
-        "Install {} from Extensions → Languages to format this file",
-        language.display_name()
+    tr!(
+        "workspace.policy.install_from_extensions_languages_to",
+        language = language.display_name()
     )
 }
 
@@ -363,13 +371,23 @@ impl SaveFormatNotes {
 /// Status text once a document was written.
 pub(crate) fn saved_message(display_name: &str, note: Option<&SaveNote>) -> String {
     match note {
-        None => format!("Saved: {display_name}"),
-        Some(SaveNote::Formatted(tool)) => format!("Saved: {display_name} (formatted with {tool})"),
+        None => tr!("workspace.policy.saved", display_name),
+        Some(SaveNote::Formatted(tool)) => {
+            tr!("workspace.policy.saved_formatted_with", display_name, tool)
+        }
         Some(SaveNote::AlreadyFormatted(tool)) => {
-            format!("Saved: {display_name} (already formatted, {tool})")
+            tr!(
+                "workspace.policy.saved_already_formatted",
+                display_name,
+                tool
+            )
         }
         Some(SaveNote::Skipped(reason)) => {
-            format!("Saved {display_name} without formatting: {reason}")
+            tr!(
+                "workspace.policy.saved_without_formatting",
+                display_name,
+                reason
+            )
         }
     }
 }

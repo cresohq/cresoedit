@@ -51,7 +51,10 @@ impl CresoWorkspace {
                 (Some(current), Some(latest)) => {
                     format!("{} {current} → {latest}", provider.display_name())
                 }
-                _ => format!("{} has a newer release.", provider.display_name()),
+                _ => tr!(
+                    "agents.cli_toast.has_a_newer_release",
+                    provider = provider.display_name()
+                ),
             }
         } else {
             let names: Vec<&str> = outdated
@@ -86,11 +89,7 @@ impl CresoWorkspace {
         let fg = theme.popover_foreground;
         let muted = theme.muted_foreground;
         let hover = theme.secondary_hover;
-        let title = if outdated.len() == 1 {
-            String::from("CLI update available")
-        } else {
-            format!("{} CLI updates available", outdated.len())
-        };
+        let title = tr_n!("agents.cli_toast.cli_updates_available", outdated.len());
         let detail = Self::cli_update_toast_detail(&outdated, cx);
 
         Some(
@@ -180,7 +179,7 @@ impl CresoWorkspace {
                         cx.stop_propagation();
                         this.postpone_cli_updates(cx);
                     }))
-                    .child("Later"),
+                    .child(tr!("common.later")),
             )
             .child(
                 div()
@@ -197,9 +196,9 @@ impl CresoWorkspace {
                         this.update_outdated_clis_from_toast(cx);
                     }))
                     .child(if single_update {
-                        "Update"
+                        tr!("common.update")
                     } else {
-                        "Update All"
+                        tr!("agents.shared.update_all")
                     }),
             )
     }
