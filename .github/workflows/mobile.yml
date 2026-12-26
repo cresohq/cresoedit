@@ -1,0 +1,63 @@
+name: Phone app
+
+# Runs only when the app or the API it talks to changed. Nothing here signs or publishes a build.
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - 'mobile/**'
+      - 'crates/creso-remote/**'
+      - 'scripts/build-android.sh'
+      - '.github/workflows/mobile.yml'
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phone-app-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Run the tests and lint
+        run: ./mobile/gradlew --project-dir mobile :shared:testAndroidHostTest :androidApp:lintDebug
+      - name: Build the debug APK
+        run: ./scripts/build-android.sh debug
+      # Catches what only the optimizer breaks. Without a key the APK stays unsigned.
+      - name: Build the release variant
+        run: ./mobile/gradlew --project-dir mobile :androidApp:assembleRelease
+
+  # There is no iOS app yet; this keeps the shared code ready for one (mobile/IOS.md).
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Build the shared code for iOS
+        run: >-
+          ./mobile/gradlew --project-dir mobile
+          :shared:compileKotlinIosArm64
+          :shared:linkDebugFrameworkIosSimulatorArm64
+          :shared:compileTestKotlinIosSimulatorArm64

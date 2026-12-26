@@ -1,0 +1,108 @@
+package dev.creso.edit.api
+
+import io.ktor.client.HttpClient
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.timeout
+import io.ktor.client.plugins.websocket.ClientWebSocketSession
+import io.ktor.client.plugins.websocket.WebSockets
+import io.ktor.client.plugins.websocket.webSocketSession
+import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.request
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
+import io.ktor.http.contentType
+import io.ktor.websocket.Frame
+import io.ktor.websocket.readText
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** The HTTP client shared by all computers. The engine comes with the platform. */
+fun createHttpClient(): HttpClient = HttpClient {
+    expectSuccess = false
+    // The token must never follow a redirect to another address.
+    followRedirects = false
+    install(HttpTimeout) {
+        connectTimeoutMillis = CONNECT_TIMEOUT_MS
+        socketTimeoutMillis = ANSWER_TIMEOUT_MS
+    }
+    install(WebSockets)
+}
+
+private const val CONNECT_TIMEOUT_MS = 8_000L
+private const val ANSWER_TIMEOUT_MS = 30_000L
+
+/** Restoring a long chat may take the computer this long. */
+private const val SLOW_ANSWER_TIMEOUT_MS = 100_000L
+
+/** Talks to the CresoEdit at [address] (`http://host:port`, without a path). */
+class KtorTransport(
+    private val client: HttpClient,
+    private val address: String,
+    private val token: String?,
+) : Transport {
+    override suspend fun request(request: ApiRequest): ApiResponse = answered {
+        val response = client.request(address + request.path) {
+            method = HttpMethod.parse(request.method)
+            token?.let { bearerAuth(it) }
+            if (request.path.endsWith("/restore")) {
+                timeout { socketTimeoutMillis = SLOW_ANSWER_TIMEOUT_MS }
+            }
+            request.body?.let {
+                contentType(ContentType.Application.Json)
+                setBody(it.toString())
+            }
+        }
+        ApiResponse(response.status.value, response.bodyAsText(), response.headers[HttpHeaders.Location])
+    }
+
+    override suspend fun openLive(): LiveConnection = answered {
+        val session = client.webSocketSession(
+            address.replaceFirst("http", "ws") + "/api/v1/ws?chat_deltas=1",
+        ) {
+            token?.let { bearerAuth(it) }
+        }
+        KtorLiveConnection(session)
+    }
+
+    /** Turns every connection problem into [NoAnswerException], but keeps cancellation. */
+    private suspend fun <T> answered(block: suspend () -> T): T = try {
+        block()
+    } catch (error: Exception) {
+        currentCoroutineContext().ensureActive()
+        throw NoAnswerException(error)
+    }
+}
+
+private class KtorLiveConnection(private val session: ClientWebSocketSession) : LiveConnection {
+    override suspend fun receive(): String? {
+        while (true) {
+            val frame = session.incoming.receiveCatching().getOrNull() ?: return null
+            if (frame is Frame.Text) return frame.readText()
+        }
+    }
+
+    override suspend fun send(text: String): Boolean = try {
+        session.send(Frame.Text(text))
+        true
+    } catch (error: Exception) {
+        currentCoroutineContext().ensureActive()
+        false
+    }
+
+    override suspend fun closeCode(): Int? = try {
+        withTimeoutOrNull(1_000) {
+            (session as? io.ktor.websocket.DefaultWebSocketSession)?.closeReason?.await()?.code?.toInt()
+        }
+    } catch (_: CancellationException) {
+        currentCoroutineContext().ensureActive()
+        null
+    }
+
+    override fun close() = session.cancel()
+}

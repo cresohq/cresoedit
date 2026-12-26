@@ -1,0 +1,175 @@
+package dev.creso.edit.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import dev.creso.edit.api.ChatMessage
+import dev.creso.edit.api.ContextChip
+import dev.creso.edit.api.MessageRole
+import dev.creso.edit.api.QueuedPrompt
+import dev.creso.edit.logic.GroupedCalls
+import dev.creso.edit.logic.isLongMessage
+import dev.creso.edit.logic.isShowable
+import dev.creso.edit.logic.messageAuthor
+import dev.creso.edit.session.ChatActions
+import dev.creso.edit.session.OpenChat
+import androidx.compose.runtime.remember
+
+private val BubbleShape = RoundedCornerShape(14.dp)
+
+/** Unfolds and folds parts of a message. Unfolding stops following, so the tapped part stays. */
+class Unfolding(private val chat: OpenChat, private val follow: FollowState) {
+    fun isOpen(key: String): Boolean = chat.expanded[key] == true
+
+    fun toggle(key: String) {
+        if (!isOpen(key)) follow.following = false
+        chat.toggle(key)
+    }
+}
+
+/** One message with its thinking, tool calls, subagents, plan, and text. */
+@Composable
+fun MessageRow(
+    chat: OpenChat,
+    message: ChatMessage,
+    chatProvider: String,
+    showTime: Boolean,
+    canAnswerPlan: Boolean,
+    follow: FollowState,
+) {
+    val fromUser = message.role == MessageRole.User
+    val unfolding = remember(chat, follow) { Unfolding(chat, follow) }
+    Column(
+        Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalAlignment = if (fromUser) Alignment.End else Alignment.Start,
+    ) {
+        if (message.role != MessageRole.System) Author(message, chatProvider, showTime)
+        ContextChips(message.contextChips)
+        if (message.thinking.isNotBlank()) {
+            Foldable("${message.id}:thinking", unfolding, { Text("💭 Thinking", color = Creso.colors.muted) }) {
+                Text(message.thinking, color = Creso.colors.muted, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        if (message.toolCalls.isNotEmpty()) {
+            val grouped = remember(message.toolCalls) { GroupedCalls.of(message.toolCalls) }
+            ToolCalls(message.id, grouped, unfolding)
+        }
+        message.plan?.let { PlanCard(it, chat.takeIf { canAnswerPlan }) }
+        if (message.text.isNotBlank()) {
+            when (message.role) {
+                MessageRole.User -> UserText(message, unfolding)
+                MessageRole.Assistant -> SelectionContainer { MarkdownView(message.text, Modifier.fillMaxWidth()) }
+                MessageRole.System -> SelectionContainer { Muted(message.text) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Author(message: ChatMessage, chatProvider: String, showTime: Boolean) {
+    val times = LocalApp.current.times
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            messageAuthor(message.role == MessageRole.User, message.provider, chatProvider),
+            color = Creso.colors.muted, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelMedium,
+        )
+        val time = if (showTime) times.message(message.createdAtSecs) else ""
+        if (time.isNotEmpty()) Text(time, color = Creso.colors.muted, style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+@Composable
+private fun UserText(message: ChatMessage, unfolding: Unfolding) {
+    val key = "${message.id}:user"
+    val long = remember(message.text) { isLongMessage(message.text) }
+    val open = !long || unfolding.isOpen(key)
+    UserBubble(message.text, if (open) Int.MAX_VALUE else COLLAPSED_LINES)
+    if (long) TextButton({ unfolding.toggle(key) }) { Text(if (open) "Show less" else "Show more") }
+}
+
+private const val COLLAPSED_LINES = 5
+
+@Composable
+private fun UserBubble(text: String, maxLines: Int) {
+    SelectionContainer {
+        Text(
+            text,
+            Modifier.widthIn(max = 560.dp).clip(BubbleShape).background(Creso.colors.userBubble).padding(horizontal = 14.dp, vertical = 10.dp),
+            color = Creso.colors.onUserBubble,
+            maxLines = maxLines,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ContextChips(chips: List<ContextChip>) {
+    if (chips.isEmpty()) return
+    val images = remember(chips) { chips.mapNotNull { chip -> chip.image?.takeIf { it.isShowable() } } }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (chip in chips) if (!chip.image.isShowable()) Chip(chip.label.ifEmpty { chip.path })
+        images.forEachIndexed { index, image -> Thumbnail(image, images, index) }
+    }
+}
+
+/** The message that starts the agent. It can still be changed or taken back. */
+@Composable
+fun ConnectingMessage(chat: OpenChat, item: QueuedPrompt, actions: ChatActions) {
+    val navigator = LocalNavigator.current
+    val busy = item.sending || item.id in chat.queueActions
+    Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Alignment.End) {
+        Text("You · Connecting to agent…", color = Creso.colors.muted, style = MaterialTheme.typography.labelMedium)
+        if (item.attachmentCount > 0) Chip(attachmentsLabel(item.attachmentCount))
+        if (item.text.isNotEmpty()) UserBubble(item.text, COLLAPSED_LINES)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            QuietAction("Edit", { navigator.open(Overlay.EditQueued(chat, item)) }, enabled = !busy)
+            QuietAction(if (item.id in chat.queueActions) "Removing…" else "Remove", { actions.removeQueued(chat, item.id) }, enabled = !busy)
+        }
+    }
+}
+
+fun attachmentsLabel(count: Int): String = if (count == 1) "1 attachment" else "$count attachments"
+
+/** A box whose content shows after a tap on its first line. */
+@Composable
+fun Foldable(key: String, unfolding: Unfolding, summary: @Composable () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    val open = unfolding.isOpen(key)
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Creso.colors.surface)) {
+        Box(
+            Modifier.fillMaxWidth().clickable(onClickLabel = if (open) "Collapse" else "Expand") { unfolding.toggle(key) }
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+        ) { summary() }
+        if (open) {
+            SelectionContainer {
+                Column(
+                    Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                    Arrangement.spacedBy(8.dp),
+                    content = content,
+                )
+            }
+        }
+    }
+}

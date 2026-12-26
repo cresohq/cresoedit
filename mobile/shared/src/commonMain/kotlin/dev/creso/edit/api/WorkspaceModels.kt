@@ -1,0 +1,234 @@
+package dev.creso.edit.api
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class Workspace(
+    val id: String,
+    val name: String = "",
+    val path: String = "",
+    val workingCount: Int = 0,
+    val approvalCount: Int = 0,
+    val gitDirtyCount: Int = 0,
+    val windowOpen: Boolean = false,
+)
+
+@Serializable
+data class WorkspacesResponse(val workspaces: List<Workspace> = emptyList())
+
+@Serializable
+data class ProfileOption(val id: String? = null, val label: String = "")
+
+@Serializable
+data class ProviderOption(
+    val provider: String,
+    val displayName: String = "",
+    val installed: Boolean = false,
+    val profiles: List<ProfileOption> = emptyList(),
+    val defaultModel: String? = null,
+)
+
+@Serializable
+data class WorkspaceChats(
+    val active: List<ChatSummary> = emptyList(),
+    val archived: List<ChatSummary> = emptyList(),
+    val providers: List<ProviderOption> = emptyList(),
+    val pilot: PilotStatus? = null,
+)
+
+@Serializable
+data class GitFile(
+    val path: String = "",
+    val originalPath: String? = null,
+    val badge: String = "",
+)
+
+@Serializable
+data class GitOverview(
+    val isRepo: Boolean = false,
+    val branch: String = "",
+    val detached: Boolean = false,
+    val upstream: String? = null,
+    val ahead: Int = 0,
+    val behind: Int = 0,
+    val inMerge: Boolean = false,
+    val inRebase: Boolean = false,
+    val staged: List<GitFile> = emptyList(),
+    val unstaged: List<GitFile> = emptyList(),
+    val untracked: List<GitFile> = emptyList(),
+    val conflicted: List<GitFile> = emptyList(),
+)
+
+@Serializable
+enum class PilotState {
+    @SerialName("idle") Idle,
+    @SerialName("running") Running,
+    @SerialName("paused") Paused,
+    @SerialName("waiting") Waiting,
+}
+
+@Serializable
+data class PilotRun(
+    val number: Long = 0,
+    val title: String = "",
+    val url: String = "",
+    val phase: String = "",
+    val step: String = "",
+    val slot: Int = 0,
+    val retryAt: Long? = null,
+    val provider: String? = null,
+    val startedAt: Long = 0,
+    val chatId: String? = null,
+)
+
+@Serializable
+data class PilotQueueItem(
+    val number: Long = 0,
+    val title: String = "",
+    val waitingOn: List<Long> = emptyList(),
+    val needs: String? = null,
+)
+
+@Serializable
+data class PilotResult(
+    val number: Long = 0,
+    val title: String = "",
+    /** `merged`, `pr_open`, `blocked`, or `failed`. */
+    val kind: String = "",
+    val label: String = "",
+    val url: String? = null,
+    val detail: String = "",
+    val provider: String? = null,
+)
+
+@Serializable
+data class ManualTest(val heading: String = "", val tested: Boolean = false, val body: String = "")
+
+@Serializable
+data class PilotStatus(
+    val state: PilotState = PilotState.Idle,
+    val stateLabel: String = "",
+    val current: PilotRun? = null,
+    val runs: List<PilotRun> = emptyList(),
+    val retryAt: Long? = null,
+    val queue: List<PilotQueueItem> = emptyList(),
+    val results: List<PilotResult> = emptyList(),
+    val manualTests: List<ManualTest> = emptyList(),
+    val canStart: Boolean = false,
+    val startBlocker: String? = null,
+    val queueLoading: Boolean = false,
+    val queueLoadedAt: Long? = null,
+    val error: String? = null,
+) {
+    /** Every running issue; computers from before parallel runs only send `current`. */
+    val allRuns: List<PilotRun> get() = runs.ifEmpty { listOfNotNull(current) }
+
+    /** Untested manual tests, shown as the badge of the Pilot tab. */
+    val openTests: Int get() = manualTests.count { !it.tested }
+}
+
+@Serializable
+data class RoutineRun(
+    /** `running`, `done`, `failed`, `skipped`, or `stopped`. */
+    val result: String = "",
+    val label: String = "",
+    val startedAt: Long = 0,
+    val detail: String = "",
+    val chatId: String? = null,
+    val provider: String? = null,
+    val scheduled: Boolean = true,
+)
+
+@Serializable
+data class Routine(
+    val id: String,
+    val name: String = "",
+    val schedule: String = "",
+    val nextRunAt: Long? = null,
+    val paused: Boolean = false,
+    val lastRun: RoutineRun? = null,
+    val chatIds: List<String> = emptyList(),
+)
+
+@Serializable
+data class RoutinesResponse(val routines: List<Routine> = emptyList())
+
+@Serializable
+data class AccountUsage(
+    val provider: String = "",
+    val providerLabel: String = "",
+    val accountLabel: String = "",
+    val planLabel: String? = null,
+    val limits: List<UsageLimit> = emptyList(),
+    val ageSecs: Long? = null,
+    val refreshing: Boolean = false,
+    val problem: String? = null,
+)
+
+@Serializable
+data class AccountUsageResponse(val accounts: List<AccountUsage> = emptyList())
+
+@Serializable
+data class ThinkingLevel(val option: String, val value: String, val label: String = "")
+
+@Serializable
+data class CatalogModel(
+    val id: String,
+    val label: String = "",
+    val thinking: List<ThinkingLevel> = emptyList(),
+)
+
+/** Models and thinking levels a provider offers. */
+@Serializable
+data class ProviderModels(
+    val models: List<CatalogModel> = emptyList(),
+    val defaultThinking: List<ThinkingLevel> = emptyList(),
+    val preferredModel: String? = null,
+    val preferredThinking: Thinking? = null,
+    val error: String? = null,
+)
+
+/** A thinking level by its option and value. */
+@Serializable
+data class Thinking(val option: String, val value: String)
+
+/** Colors of a desktop theme as `#RRGGBB` or `#RRGGBBAA`. */
+@Serializable
+data class HostTheme(
+    val id: String = "",
+    val name: String = "",
+    val dark: Boolean = true,
+    val background: String = "",
+    val surface: String = "",
+    val surfaceElevated: String = "",
+    val surfaceHover: String = "",
+    val border: String = "",
+    val text: String = "",
+    val textMuted: String = "",
+    val accent: String = "",
+    val accentText: String = "",
+    val ok: String = "",
+    val warn: String = "",
+    val danger: String = "",
+)
+
+@Serializable
+data class ThemeList(val themes: List<HostTheme> = emptyList())
+
+@Serializable
+data class Me(
+    val apiVersion: Int = 1,
+    val deviceId: String = "",
+    val deviceLabel: String = "",
+    val allowApprovals: Boolean = true,
+    val plannedMessages: Boolean = false,
+    val hostName: String = "",
+    val hostTheme: HostTheme? = null,
+    val accountUsage: Boolean = false,
+)
+
+@Serializable
+data class PairResponse(val deviceId: String = "", val deviceLabel: String = "", val token: String) {
+    override fun toString(): String = "PairResponse(deviceId=$deviceId, token=hidden)"
+}
