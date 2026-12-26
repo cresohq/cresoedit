@@ -63,7 +63,14 @@ fun CresoApp(app: AppController) {
                     Screens(app, navigator)
                     Overlays()
                     navigator.gallery?.let { GalleryView(it) { navigator.gallery = null } }
-                    ToastList(app.toasts, Modifier.align(Alignment.TopCenter))
+                    if (navigator.sheets == 0) {
+                        // Below the bar with the title and the buttons, which stay readable and tappable.
+                        ToastList(
+                            app.toasts,
+                            Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing)
+                                .padding(start = 12.dp, top = 60.dp, end = 12.dp, bottom = 12.dp),
+                        )
+                    }
                 }
             }
         }
@@ -112,11 +119,9 @@ fun BackHandler(enabled: Boolean = true, onBack: () -> Unit) {
 }
 
 @Composable
-private fun ToastList(toasts: Toasts, modifier: Modifier) {
+fun ToastList(toasts: Toasts, modifier: Modifier) {
     Column(
-        // Below the bar with the title and the buttons, which stay readable and tappable.
-        modifier.windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(start = 12.dp, top = 60.dp, end = 12.dp, bottom = 12.dp).widthIn(max = 480.dp),
+        modifier.widthIn(max = 480.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

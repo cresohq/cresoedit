@@ -26,6 +26,7 @@ import com.google.zxing.NotFoundException
 import com.google.zxing.PlanarYUVLuminanceSource
 import com.google.zxing.common.HybridBinarizer
 import dev.creso.edit.platform.QrScanner
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
@@ -49,19 +50,24 @@ class CameraQrScanner(private val requests: ActivityRequests) : QrScanner {
                 currentOnUnavailable("Allow the camera for CresoEdit in the system settings, or type the code instead.")
                 return@LaunchedEffect
             }
-            val cameras = ProcessCameraProvider.awaitInstance(context)
             val reading = Executors.newSingleThreadExecutor()
             val analysis = ImageAnalysis.Builder().setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
             analysis.setAnalyzer(reading, QrReader(this) { currentOnCode(it) })
             val picture = Preview.Builder().build().apply { surfaceProvider = preview.surfaceProvider }
-            val camera = CameraSelector.DEFAULT_BACK_CAMERA.takeIf(cameras::hasCamera) ?: CameraSelector.DEFAULT_FRONT_CAMERA
+            var cameras: ProcessCameraProvider? = null
             try {
+                cameras = ProcessCameraProvider.awaitInstance(context)
+                val camera = CameraSelector.DEFAULT_BACK_CAMERA.takeIf(cameras::hasCamera) ?: CameraSelector.DEFAULT_FRONT_CAMERA
                 cameras.bindToLifecycle(owner, camera, picture, analysis)
                 awaitCancellation()
-            } catch (_: IllegalArgumentException) {
-                currentOnUnavailable("This device has no camera. Type the code instead.")
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                // No camera, one that a policy turned off, or a camera service that fails: CameraX has
+                // an exception of its own for each of them.
+                currentOnUnavailable("The camera cannot be used. Type the code instead.")
             } finally {
-                cameras.unbind(picture, analysis)
+                cameras?.unbind(picture, analysis)
                 reading.shutdown()
             }
         }

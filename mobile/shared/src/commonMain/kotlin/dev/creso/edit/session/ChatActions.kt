@@ -35,7 +35,7 @@ class ChatActions(private val session: ComputerSession) {
     fun send(chat: OpenChat, confirmRepeat: (send: () -> Unit) -> Unit) {
         val composer = chat.composer
         if (composer.isEmpty) return
-        val plan = composer.planTime
+        val plan = session.planTime(composer)
         val planAt = plan?.let(env.times::nextOccurrence)
         val supported = chat.detail?.head?.supportsImages != false
         sendBlockedReason(plan != null, planAt != null, composer.images.size, supported)?.let {
@@ -76,8 +76,13 @@ class ChatActions(private val session: ComputerSession) {
 
     private fun plan(ref: ChatRef, composer: Composer, at: Long) {
         val outgoing = composer.take()
+        composer.unconfirmed += 1
         session.request(fallback = { composer.restore(outgoing) }) {
-            api.schedule(ref.workspaceId, ref.chatId, SchedulePromptRequest(outgoing.text, at))
+            try {
+                api.schedule(ref.workspaceId, ref.chatId, SchedulePromptRequest(outgoing.text, at))
+            } finally {
+                composer.unconfirmed -= 1
+            }
             composer.planTime = null
             toasts.show("Planned for ${env.times.day(at)}", ToastKind.Success)
         }

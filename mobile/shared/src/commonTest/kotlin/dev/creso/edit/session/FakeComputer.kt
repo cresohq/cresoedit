@@ -106,7 +106,7 @@ internal class FakeComputer(val name: String) {
     }
 
     private fun answer(path: String): String = when {
-        path == "/api/v1/me" -> """{"api_version":1,"host_name":"$name","allow_approvals":true}"""
+        path == "/api/v1/me" -> """{"api_version":1,"host_name":"$name","allow_approvals":true,"planned_messages":true}"""
         path.endsWith("/chats") -> """{"active":[${summary(path.split('/')[4])}],"archived":[],"providers":[]}"""
         path.endsWith("/git") -> """{"is_repo":true,"branch":"main"}"""
         path.endsWith("/routines") -> """{"routines":[]}"""

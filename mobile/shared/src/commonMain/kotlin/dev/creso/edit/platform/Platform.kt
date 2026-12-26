@@ -32,11 +32,23 @@ interface KeyValueStore {
 
 /** Access tokens, encrypted with a key that never leaves the phone. Called off the main thread. */
 interface SecretStore {
-    /** `null` when there is none, or when it can no longer be decrypted. */
-    fun get(key: String): String?
+    fun get(key: String): Secret
 
     /** Stores [value], or removes it for `null`; `false` when it could not be stored. */
     fun set(key: String, value: String?): Boolean
+}
+
+/** What a [SecretStore] knows about a secret. */
+sealed interface Secret {
+    data class Known(val value: String) : Secret {
+        override fun toString(): String = "Known(hidden)"
+    }
+
+    /** There is none, or it can never be decrypted again. */
+    data object Gone : Secret
+
+    /** The system could not decrypt it now; it may work later. */
+    data object Unreadable : Secret
 }
 
 /** The permission to reach devices in the local network, where the system has one. */

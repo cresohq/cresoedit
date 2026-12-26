@@ -48,6 +48,8 @@ Besides the web app there is a native app for Android 8 and newer, with the same
 
 The app is connected only while it is on the screen, and only to the computer you are looking at. It uses no battery or data in the background, and therefore shows no notifications while it is closed. Access tokens are encrypted on the phone and are not part of backups.
 
+Behind an HTTPS reverse proxy, the app accepts the certificates the phone's browser accepts, including those of your own certificate authority when you installed it on the phone.
+
 ## Network options
 
 | Setting | Key | Default | Meaning |

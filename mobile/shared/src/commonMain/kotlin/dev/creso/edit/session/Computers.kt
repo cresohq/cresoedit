@@ -3,6 +3,7 @@ package dev.creso.edit.session
 import dev.creso.edit.api.CresoJson
 import dev.creso.edit.api.HostTheme
 import dev.creso.edit.platform.KeyValueStore
+import dev.creso.edit.platform.Secret
 import dev.creso.edit.platform.SecretStore
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
@@ -43,7 +44,7 @@ class ComputerStore(private val settings: KeyValueStore, private val secrets: Se
         settings.set(COMPUTERS, CresoJson.encodeToString(LIST, computers))
     }
 
-    fun token(id: String): String? = secrets.get(tokenKey(id))
+    fun token(id: String): Secret = secrets.get(tokenKey(id))
 
     fun saveToken(id: String, token: String?): Boolean = secrets.set(tokenKey(id), token)
 

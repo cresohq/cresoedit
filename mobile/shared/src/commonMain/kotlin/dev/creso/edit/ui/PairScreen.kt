@@ -60,7 +60,7 @@ fun PairScreen(address: String, onLeave: () -> Unit, canLeave: Boolean) {
     val app = LocalApp.current
     val scope = rememberCoroutineScope()
     var scanning by rememberSaveable { mutableStateOf(false) }
-    var typedAddress by rememberSaveable { mutableStateOf(address.substringAfter("://")) }
+    var typedAddress by rememberSaveable { mutableStateOf(Address.typed(address)) }
     var code by remember { mutableStateOf(TextFieldValue()) }
     var deviceName by rememberSaveable { mutableStateOf(app.platform.deviceName) }
     var problem by remember { mutableStateOf<PairingProblem?>(null) }
@@ -84,7 +84,7 @@ fun PairScreen(address: String, onLeave: () -> Unit, canLeave: Boolean) {
     if (scanning) {
         ScanScreen(onClose = { scanning = false }) { link ->
             scanning = false
-            typedAddress = link.address.substringAfter("://")
+            typedAddress = Address.typed(link.address)
             pair(link.address, link.code)
         }
         return

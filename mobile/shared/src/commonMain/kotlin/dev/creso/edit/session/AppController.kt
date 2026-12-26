@@ -12,9 +12,11 @@ import dev.creso.edit.live.LinkStatus
 import dev.creso.edit.logic.Address
 import dev.creso.edit.logic.Times
 import dev.creso.edit.platform.Platform
+import dev.creso.edit.platform.Secret
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -61,12 +63,16 @@ class AppController(
     private var opening: Job? = null
     private var askedForLocalNetwork = false
 
+    /** The phone could not decrypt the token of the selected computer; trying again may help. */
+    private var tokenUnreadable by mutableStateOf(false)
+
     init {
         showSelected()
     }
 
     fun status(computer: Computer): ComputerStatus = when {
         computer.revoked -> ComputerStatus.Revoked
+        computer.id == selectedId && tokenUnreadable -> ComputerStatus.NotReachable
         computer.id != selectedId -> otherStatuses[computer.id] ?: ComputerStatus.Unknown
         else -> when (session?.link) {
             LinkStatus.Connected -> ComputerStatus.Connected
@@ -79,7 +85,7 @@ class AppController(
     fun visibilityChanged(visible: Boolean) {
         isForeground = visible
         if (visible) {
-            connect()
+            if (session == null && opening?.isActive != true) showSelected() else connect()
         } else {
             session?.disconnect()
             savePlace()
@@ -115,7 +121,7 @@ class AppController(
         }
         scope.launch {
             val token = withContext(work) { store.token(id).also { store.saveToken(id, null) } }
-            if (token != null && !computer.revoked) logout(computer.address, token)
+            if (token is Secret.Known && !computer.revoked) logout(computer.address, token.value)
         }
     }
 
@@ -137,9 +143,13 @@ class AppController(
 
     private suspend fun check(computer: Computer) {
         otherStatuses[computer.id] = ComputerStatus.Connecting
-        val token = withContext(work) { store.token(computer.id) }
+        val token = if (computer.isDemo) null else withContext(work) { store.token(computer.id) }
+        if (token is Secret.Unreadable) {
+            otherStatuses[computer.id] = ComputerStatus.NotReachable
+            return
+        }
         otherStatuses[computer.id] = try {
-            val me = api(computer.address, token).me()
+            val me = api(computer.address, (token as? Secret.Known)?.value).me()
             showMe(computer.id, me)
             ComputerStatus.Connected
         } catch (error: ApiException) {
@@ -150,6 +160,10 @@ class AppController(
 
     fun retry() {
         askedForLocalNetwork = false
+        if (session == null) {
+            showSelected()
+            return
+        }
         connect()
         session?.retry()
     }
@@ -162,10 +176,23 @@ class AppController(
         if (Address.isLocalAddress(target) && !allowLocalNetwork()) {
             return PairingProblem(LOCAL_NETWORK_NEEDED, needsLocalNetwork = true)
         }
+        // The code works once: leaving the screen must not end this halfway.
+        return scope.async { pairWith(target, code.trim(), deviceName.trim().ifEmpty { platform.deviceName }) }.await()
+    }
+
+    private suspend fun pairWith(target: String, code: String, deviceName: String): PairingProblem? {
         try {
-            val paired = api(target, null).pair(code.trim(), deviceName.trim().ifEmpty { platform.deviceName })
-            val me = api(target, paired.token).me()
-            return if (add(target, paired.token, me)) null else PairingProblem("This phone could not store the access token.")
+            val token = api(target, null).pair(code, deviceName).token
+            // Without an answer to this, the name and the theme follow with the connection.
+            val me = try {
+                api(target, token).me()
+            } catch (error: ApiException) {
+                if (error.status == 401) throw error
+                null
+            }
+            if (add(target, token, me)) return null
+            logout(target, token)
+            return PairingProblem("This phone could not store the access token.")
         } catch (error: ApiException) {
             if (error.status != null) return PairingProblem(error.message.orEmpty())
             // Some addresses lead into the local network without looking like it.
@@ -188,15 +215,18 @@ class AppController(
     }
 
     /** Stores a paired computer and shows it; a known address gets the new token. */
-    private suspend fun add(address: String, token: String, me: Me): Boolean {
+    private suspend fun add(address: String, token: String, me: Me?): Boolean {
         val known = computers.find { it.address == address }
         val computer = (known ?: Computer(newId(), address))
-            .copy(hostName = me.hostName, revoked = false, theme = me.hostTheme ?: known?.theme)
+            .copy(revoked = false).with(me)
         val old = withContext(work) { store.token(computer.id) }
         if (!withContext(work) { store.saveToken(computer.id, token) }) return false
         if (known != null) {
-            if (!known.revoked && old != null) scope.launch { logout(address, old) }
-            sessions.remove(known.id)?.disconnect()
+            if (!known.revoked && old is Secret.Known) scope.launch { logout(address, old.value) }
+            sessions.remove(known.id)?.let {
+                it.disconnect()
+                savePlace(known.id, it)
+            }
         }
         store(computer)
         if (selectedId == computer.id) showSelected() else select(computer.id)
@@ -218,8 +248,10 @@ class AppController(
         if (next != computer) store(next)
     }
 
-    private fun showMe(id: String, me: Me) =
-        change(id) { it.copy(hostName = me.hostName.ifEmpty { it.hostName }, theme = me.hostTheme ?: it.theme) }
+    private fun Computer.with(me: Me?): Computer =
+        copy(hostName = me?.hostName.orEmpty().ifEmpty { hostName }, theme = me?.hostTheme ?: theme)
+
+    private fun showMe(id: String, me: Me) = change(id) { it.with(me) }
 
     private fun markRevoked(id: String) {
         change(id) { it.copy(revoked = true) }
@@ -230,6 +262,7 @@ class AppController(
 
     private fun showSelected() {
         opening?.cancel()
+        tokenUnreadable = false
         val computer = selected
         session = computer?.let { sessions[it.id] }
         if (computer == null || computer.revoked) return
@@ -239,12 +272,19 @@ class AppController(
         }
         opening = scope.launch {
             val token = if (computer.isDemo) null else withContext(work) { store.token(computer.id) }
-            if (token == null && !computer.isDemo) {
-                // The phone was reset or the key is gone: only pairing again helps.
-                markRevoked(computer.id)
-                return@launch
+            when (token) {
+                is Secret.Gone -> {
+                    // The phone was reset or the key is gone: only pairing again helps.
+                    markRevoked(computer.id)
+                    return@launch
+                }
+                is Secret.Unreadable -> {
+                    tokenUnreadable = true
+                    toasts.error("The phone could not decrypt the access to ${computer.name}. Try again.")
+                    return@launch
+                }
+                is Secret.Known, null -> session = newSession(computer, token?.value)
             }
-            session = newSession(computer, token)
             connect()
         }
     }
@@ -258,7 +298,8 @@ class AppController(
             toasts = toasts,
             onMe = { showMe(computer.id, it) },
             onRevoked = {
-                sessions.remove(computer.id)
+                // Drafts are still there after pairing again.
+                sessions.remove(computer.id)?.let { savePlace(computer.id, it) }
                 markRevoked(computer.id)
             },
         )
@@ -290,9 +331,11 @@ class AppController(
 
     private fun savePlace() {
         val id = selectedId ?: return
-        val current = session?.takeIf { !it.revoked } ?: return
-        Place.save(platform.settings, id, Place.of(current, times.nowSecs()))
+        session?.takeIf { !it.revoked }?.let { savePlace(id, it) }
     }
+
+    private fun savePlace(id: String, session: ComputerSession) =
+        Place.save(platform.settings, id, Place.of(session, times.nowSecs()))
 
     private fun api(address: String, token: String?) = CompanionApi(transport(address, token), work)
 

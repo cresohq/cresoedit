@@ -39,6 +39,10 @@ object Address {
         return if (port.isEmpty()) "http://$host:$DEFAULT_PORT" else "http://$authority"
     }
 
+    /** [address] as a person would type it: without its scheme, unless that would lead elsewhere. */
+    fun typed(address: String): String =
+        address.substringAfter("://").takeIf { normalize(it) == address } ?: address
+
     /** Whether [address] leads to a device in the local network, as far as its name tells. */
     fun isLocalAddress(address: String): Boolean =
         address.startsWith("http") && isLocal(hostOf(address.substringAfter("://").substringBefore('/')))

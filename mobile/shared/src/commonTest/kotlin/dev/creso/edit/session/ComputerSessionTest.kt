@@ -70,6 +70,18 @@ class ComputerSessionTest {
     }
 
     @Test
+    fun aChatThatCannotBeReloadedIsStillFollowed() = test { desk ->
+        open(desk)
+        desk.computer.answers["GET $chatPath?live=1"] = ApiResponse(503, """{"error":"busy"}""")
+        desk.computer.live.drop()
+        advanceTimeBy(5_000)
+        val watch = json(desk.computer.live.sent.last()).jsonObject
+        assertEquals("\"watch_chat\"", watch["type"].toString())
+        assertFalse("base" in watch, "the computer sends the whole chat")
+        assertEquals(listOf("hi", "Hel"), desk.texts)
+    }
+
+    @Test
     fun aMissedUpdateLoadsTheWholeChatAgain() = test { desk ->
         open(desk)
         desk.computer.emit("""{"type":"chat_delta","watch":1,"seq":1,"patch":{"o":{"messages":{"n":9,"l":[]}}}}""")
@@ -193,6 +205,44 @@ class ComputerSessionTest {
         assertEquals("Hello out there", desk.chat.composer.text)
         assertEquals(listOf(photo), desk.chat.composer.images.toList())
         assertContains(desk.phone.toasts().single(), "Check the chat before you send it again")
+    }
+
+    @Test
+    fun aMessageThatWasNotSentComesBackBeforeTheNextOne() = test { desk ->
+        open(desk)
+        desk.computer.reachable = false
+        desk.type("The first message")
+        desk.actions.send(desk.chat) { error("no question") }
+        desk.type("The second one")
+        advanceTimeBy(5_000)
+        assertEquals("The first message\n\nThe second one", desk.chat.composer.text)
+    }
+
+    @Test
+    fun aMessageThatCouldNotBePlannedWaitsInItsChat() = test { desk ->
+        open(desk)
+        desk.computer.answers["POST $chatPath/scheduled"] = ApiResponse(500, """{"error":"Not now"}""")
+        desk.type("Do this tonight")
+        desk.chat.composer.planTime = LocalTime(20, 0)
+        desk.actions.send(desk.chat) { error("no question") }
+        desk.session.closeChat()
+        runCurrent()
+        open(desk)
+        assertEquals("Do this tonight", desk.chat.composer.text)
+    }
+
+    @Test
+    fun withoutPlannedMessagesAPickedTimeDoesNotCount() = test { desk ->
+        open(desk)
+        desk.chat.composer.planTime = LocalTime(20, 0)
+        assertEquals(LocalTime(20, 0), desk.session.planTime(desk.chat.composer))
+        desk.computer.emit("""{"type":"host_settings_updated","allow_approvals":true,"planned_messages":false}""")
+        runCurrent()
+        assertNull(desk.session.planTime(desk.chat.composer))
+        desk.type("Hello")
+        desk.actions.send(desk.chat) { error("no question") }
+        runCurrent()
+        assertEquals(1, desk.computer.requestsTo("$chatPath/prompt").size)
     }
 
     @Test

@@ -1,6 +1,7 @@
 package dev.creso.edit.ui
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -44,6 +45,9 @@ class Navigator {
     var overlay by mutableStateOf<Overlay?>(null)
         private set
     var gallery by mutableStateOf<ImageGallery?>(null)
+
+    /** Open sheets. They cover the screen, so they show the toasts themselves. */
+    var sheets by mutableIntStateOf(0)
 
     /** Address to pair again, or empty for a new computer; `null` while not pairing. */
     var pairing by mutableStateOf<String?>(null)

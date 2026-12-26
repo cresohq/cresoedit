@@ -30,6 +30,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.datetime.LocalTime
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -279,6 +280,12 @@ class ComputerSession(
 
     // The open chat
 
+    /** Whether messages can be planned for later; the desktop has a setting for it. */
+    val canPlan: Boolean get() = me?.plannedMessages == true
+
+    /** The time picked in [composer], unless planning was turned off since. */
+    fun planTime(composer: Composer): LocalTime? = composer.planTime.takeIf { canPlan }
+
     fun composer(ref: ChatRef): Composer = composers.getOrPut(ref) { Composer() }
 
     /** Drafts of all chats that have one. */
@@ -342,7 +349,9 @@ class ComputerSession(
         val chat = openChat ?: return
         openChat = null
         loadingChat?.cancel()
-        if (chat.composer.isEmpty && chat.composer.lastSent == null) composers.remove(chat.ref)
+        // A message on its way may come back into its field.
+        val used = !chat.composer.isEmpty || chat.composer.lastSent != null || chat.composer.unconfirmed > 0
+        if (!used) composers.remove(chat.ref)
         env.scope.launch { live.stop() }
         reload(chat.ref.workspaceId)
     }
@@ -437,6 +446,8 @@ class ComputerSession(
                     env.toasts.show("This chat is no longer on the computer.")
                 }
                 chat.detail == null -> chat.loadError = error.message
+                // The connection works: over it, the computer sends the whole chat.
+                else -> live.follow(chat.ref)
             }
         }
     }

@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Color
 import android.graphics.ImageDecoder
 import android.graphics.Matrix
 import android.net.Uri
@@ -12,6 +13,8 @@ import androidx.annotation.RequiresApi
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.FileProvider
+import androidx.core.graphics.applyCanvas
+import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
 import androidx.exifinterface.media.ExifInterface
 import dev.creso.edit.logic.AttachedImage
@@ -61,13 +64,21 @@ class AndroidImages(private val context: Context, private val requests: Activity
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, size)
         val mimeType = size.outMimeType ?: return null
         if (!ImageLimits.needsReencode(mimeType, bytes.size, size.outWidth, size.outHeight)) return AttachedImage(mimeType, bytes)
-        val bitmap = decodeBitmap(bytes, ImageLimits.MAX_EDGE) ?: return null
+        val decoded = decodeBitmap(bytes, ImageLimits.MAX_EDGE) ?: return null
         val out = ByteArrayOutputStream()
         // PNG keeps the transparency of screenshots and drawings.
-        val png = mimeType == "image/png" && bitmap.hasAlpha()
+        val png = mimeType == "image/png" && decoded.hasAlpha()
+        val bitmap = if (png || !decoded.hasAlpha()) decoded else onWhite(decoded)
         bitmap.compress(if (png) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, ImageLimits.JPEG_QUALITY, out)
         return AttachedImage(if (png) "image/png" else "image/jpeg", out.toByteArray())
     }
+
+    /** JPEG has no transparency and would show it black. */
+    private fun onWhite(picture: Bitmap): Bitmap =
+        createBitmap(picture.width, picture.height).applyCanvas {
+            drawColor(Color.WHITE)
+            drawBitmap(picture, 0f, 0f, null)
+        }
 
     override suspend fun decode(bytes: ByteArray, maxEdge: Int): ImageBitmap? =
         withContext(Dispatchers.Default) { decodeBitmap(bytes, maxEdge)?.asImageBitmap() }

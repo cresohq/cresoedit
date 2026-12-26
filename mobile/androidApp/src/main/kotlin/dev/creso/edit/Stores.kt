@@ -3,14 +3,17 @@ package dev.creso.edit
 import android.content.Context
 import android.content.SharedPreferences
 import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import androidx.core.content.edit
 import dev.creso.edit.platform.KeyValueStore
+import dev.creso.edit.platform.Secret
 import dev.creso.edit.platform.SecretStore
 import java.security.GeneralSecurityException
 import java.security.KeyStore
 import java.security.ProviderException
+import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -28,20 +31,26 @@ class PreferencesStore(context: Context) : KeyValueStore {
 class KeystoreSecretStore(context: Context) : SecretStore {
     private val preferences: SharedPreferences = context.getSharedPreferences("secrets", Context.MODE_PRIVATE)
 
-    override fun get(key: String): String? {
-        val stored = preferences.getString(key, null) ?: return null
+    override fun get(key: String): Secret {
+        val stored = preferences.getString(key, null) ?: return Secret.Gone
         return try {
             val bytes = Base64.decode(stored, Base64.NO_WRAP)
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(TAG_BITS, bytes, 0, IV_BYTES))
             cipher.updateAAD(key.encodeToByteArray())
-            cipher.doFinal(bytes, IV_BYTES, bytes.size - IV_BYTES).decodeToString()
-        } catch (_: GeneralSecurityException) {
-            null
-        } catch (_: ProviderException) {
-            null
+            Secret.Known(cipher.doFinal(bytes, IV_BYTES, bytes.size - IV_BYTES).decodeToString())
+        } catch (_: KeyPermanentlyInvalidatedException) {
+            Secret.Gone
+        } catch (_: AEADBadTagException) {
+            // Encrypted with a key that no longer exists.
+            Secret.Gone
         } catch (_: IllegalArgumentException) {
-            null
+            Secret.Gone
+        } catch (_: GeneralSecurityException) {
+            Secret.Unreadable
+        } catch (_: ProviderException) {
+            // The Keystore service did not answer.
+            Secret.Unreadable
         }
     }
 

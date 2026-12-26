@@ -191,6 +191,54 @@ class AppControllerTest {
     }
 
     @Test
+    fun aKeyThatCannotBeReadNowKeepsTheComputer() = test { phone ->
+        phone.paired("desk")
+        phone.secrets.readable = false
+        phone.restart()
+        assertEquals(ComputerStatus.NotReachable, phone.app.status(assertNotNull(phone.app.selected)))
+        assertContains(phone.toasts().single(), "could not decrypt")
+        assertEquals(1, phone.secrets.values.size)
+        phone.secrets.readable = true
+        phone.app.retry()
+        runCurrent()
+        assertEquals(ComputerStatus.Connected, phone.app.status(assertNotNull(phone.app.selected)))
+    }
+
+    @Test
+    fun aUsedCodeIsNotLostWhenTheConnectionDropsRightAfter() = test { phone ->
+        val desk = phone.computer("desk", "Desk")
+        desk.lostAnswers["GET /api/v1/me"] = 1
+        assertNull(phone.app.pair("desk", desk.code, ""))
+        runCurrent()
+        assertEquals(desk.tokens.toList(), phone.secrets.values.values.toList())
+        val computer = assertNotNull(phone.app.selected)
+        assertEquals("Desk", computer.name, "the name follows with the connection")
+        assertEquals(ComputerStatus.Connected, phone.app.status(computer))
+    }
+
+    @Test
+    fun aTokenThatCannotBeStoredIsLoggedOut() = test { phone ->
+        val desk = phone.computer("desk")
+        phone.secrets.works = false
+        assertContains(phone.app.pair("desk", desk.code, "")?.text.orEmpty(), "could not store")
+        assertEquals(emptySet(), desk.tokens)
+    }
+
+    @Test
+    fun draftsOutliveBeingPairedAgain() = test { phone ->
+        val desk = phone.paired("desk")
+        val draft = { phone.session.composer(ChatRef("w1", "c1")) }
+        draft().edit("half a thought", phone.clock.now())
+        desk.revokeAll()
+        runCurrent()
+        phone.paired("desk")
+        assertEquals("half a thought", draft().text)
+        draft().edit("a whole thought", phone.clock.now())
+        phone.paired("desk")
+        assertEquals("a whole thought", draft().text)
+    }
+
+    @Test
     fun nothingRunsWhileTheAppIsAway() = test { phone ->
         val desk = phone.paired("desk")
         phone.app.visibilityChanged(false)

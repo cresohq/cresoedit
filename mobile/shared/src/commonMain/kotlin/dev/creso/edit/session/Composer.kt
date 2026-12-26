@@ -62,10 +62,10 @@ class Composer(draft: String = "") {
         return outgoing
     }
 
-    /** Puts a message back that was not sent, without touching what was typed meanwhile. */
+    /** Puts a message back that was not sent, in front of what was typed meanwhile. */
     fun restore(outgoing: Outgoing) {
         clearedBySend = false
-        if (text.isEmpty()) text = outgoing.text
+        text = listOf(outgoing.text, text).filter { it.isNotBlank() }.joinToString("\n\n")
         val restored = ImageLimits.restored(outgoing.images, images)
         images.clear()
         images.addAll(restored)

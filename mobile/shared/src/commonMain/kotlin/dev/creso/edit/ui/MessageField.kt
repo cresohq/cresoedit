@@ -63,10 +63,11 @@ fun MessageField(session: ComputerSession, chat: OpenChat, head: ChatHead, actio
     val app = LocalApp.current
     val navigator = LocalNavigator.current
     val composer = chat.composer
-    val canPlan = session.me?.plannedMessages == true
+    val canPlan = session.canPlan
+    val planTime = session.planTime(composer)
 
     fun send() {
-        if (composer.planTime == null) follow.following = true
+        if (planTime == null) follow.following = true
         actions.send(chat) { confirmed ->
             navigator.open(
                 Overlay.Confirm(
@@ -79,10 +80,10 @@ fun MessageField(session: ComputerSession, chat: OpenChat, head: ChatHead, actio
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(6.dp)) {
         SendingNote(composer)
         PendingImages(composer)
-        if (canPlan) composer.planTime?.let { PlanRow(composer, it) }
+        planTime?.let { PlanRow(composer, it) }
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             if (head.supportsImages != false) AttachButton(composer)
-            if (canPlan && composer.planTime == null) PlanButton(composer)
+            if (canPlan && planTime == null) PlanButton(composer)
             OutlinedTextField(
                 composer.text,
                 { composer.edit(it, app.times.now()) },
@@ -100,7 +101,7 @@ fun MessageField(session: ComputerSession, chat: OpenChat, head: ChatHead, actio
             if (head.summary.runState.isBusy || head.summary.usageLimitContinueAtSecs != null) {
                 RoundButton(Icons.Stop, "Stop", Creso.colors.danger) { actions.cancelTurn(chat.ref) }
             }
-            val planning = composer.planTime != null
+            val planning = planTime != null
             RoundButton(if (planning) Icons.Clock else Icons.Send, if (planning) "Plan" else "Send", Creso.colors.accent, !composer.isEmpty) { send() }
         }
     }
@@ -149,7 +150,8 @@ private fun AttachButton(composer: Composer) {
         open = false
         scope.launch {
             val picked = source()
-            val problem = picked.problem ?: composer.attach(picked.images)
+            val refused = composer.attach(picked.images)
+            val problem = picked.problem ?: refused
             if (problem != null) app.toasts.error(problem)
         }
     }

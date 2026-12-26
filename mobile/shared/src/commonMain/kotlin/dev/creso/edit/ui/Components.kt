@@ -35,6 +35,7 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -217,6 +218,11 @@ fun Sheet(
         contentColor = Creso.colors.text,
         dragHandle = null,
     ) {
+        val navigator = LocalNavigator.current
+        DisposableEffect(Unit) {
+            navigator.sheets += 1
+            onDispose { navigator.sheets -= 1 }
+        }
         Column(Modifier.padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -226,6 +232,7 @@ fun Sheet(
                 actions()
                 IconAction(Icons.Close, "Close", onClose)
             }
+            ToastList(LocalApp.current.toasts, Modifier.align(Alignment.CenterHorizontally))
             Column(
                 Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),

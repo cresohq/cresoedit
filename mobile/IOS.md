@@ -15,7 +15,7 @@ screen; the shared code already closes the connection then and catches up on ret
 
 | Interface | On iOS |
 |---|---|
-| `SecretStore` | Keychain, `kSecAttrAccessibleWhenUnlockedThisDeviceOnly` so tokens stay out of backups. The Keychain survives deleting the app: remove old entries on the first start. |
+| `SecretStore` | Keychain, `kSecAttrAccessibleWhenUnlockedThisDeviceOnly` so tokens stay out of backups. The Keychain survives deleting the app: remove old entries on the first start. Answer `Secret.Unreadable` while the phone is locked, not `Secret.Gone`, or the computer counts as removed. |
 | `KeyValueStore` | A file in *Application Support* that is excluded from backups; `UserDefaults` is part of them. |
 | `LocalNetworkAccess` | iOS has no way to ask for the state. Return `isGranted = true`, let the first request bring up the system question, and open the app's settings page in `openSettings`. |
 | `Images` | `PHPickerViewController` (needs no permission) and `UIImagePickerController` for the camera; scale down to `ImageLimits` and convert HEIC to JPEG. |

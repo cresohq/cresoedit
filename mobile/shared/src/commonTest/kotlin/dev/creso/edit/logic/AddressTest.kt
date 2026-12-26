@@ -61,4 +61,13 @@ class AddressTest {
         assertEquals("ABCD-EF", Address.formatCode("abcd ef"))
         assertEquals("ABCD-EFGH-JKLM", Address.formatCode("abcd-efgh-jklm-too-long"))
     }
+
+    @Test
+    fun anAddressToTypeAgainLeadsToTheSamePlace() {
+        assertEquals("192.168.1.20:4789", Address.typed("http://192.168.1.20:4789"))
+        assertEquals("creso.example.com", Address.typed("https://creso.example.com"))
+        for (address in listOf("https://creso.home.arpa", "http://pc.example.com:4789")) {
+            assertEquals(address, Address.typed(address), "without its scheme it would lead elsewhere")
+        }
+    }
 }
