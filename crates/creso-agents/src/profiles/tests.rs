@@ -640,3 +640,31 @@ fn chat_profile_resolution_reports_missing_profiles() {
         ChatProfile::Use(config.active_profile(ProviderId::OpenCode))
     );
 }
+
+#[test]
+fn load_read_only_never_writes_backup_files() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("agents.json");
+    fs::write(&path, "{ invalid json")?;
+
+    let loaded = AgentProfilesConfig::load_read_only_from(&path);
+    assert_eq!(loaded, AgentProfilesConfig::default());
+
+    let entries: Vec<_> = fs::read_dir(dir.path())?
+        .collect::<Result<Vec<_>, _>>()?
+        .into_iter()
+        .map(|entry| entry.file_name())
+        .collect();
+    assert_eq!(entries, vec![std::ffi::OsString::from("agents.json")]);
+
+    fs::write(&path, [0xff, 0xfe])?;
+    let loaded_invalid_utf8 = AgentProfilesConfig::load_read_only_from(&path);
+    assert_eq!(loaded_invalid_utf8, AgentProfilesConfig::default());
+    let entries: Vec<_> = fs::read_dir(dir.path())?
+        .collect::<Result<Vec<_>, _>>()?
+        .into_iter()
+        .map(|entry| entry.file_name())
+        .collect();
+    assert_eq!(entries, vec![std::ffi::OsString::from("agents.json")]);
+    Ok(())
+}

@@ -101,37 +101,23 @@ impl AgentRegistry {
             .and_then(|id| profiles.profile_by_id(id))
             .or_else(|| profiles.active_profile(provider))
             .cloned();
-        let initial_model = start.model.filter(|m| !m.trim().is_empty()).or_else(|| {
-            profiles
-                .preferred_model_for_workspace(&canonical_cwd, provider)
-                .map(ToOwned::to_owned)
-        });
-        let mut initial_config = profiles.preferred_config_for_workspace(&canonical_cwd, provider);
-        if let Some(thinking) = &start.thinking {
-            let known = ModelCatalog::thought_options(provider, initial_model.as_deref(), cx);
-            initial_config = start_config(initial_config, Some(thinking), &known);
-        }
-        let approval_mode = profiles.approval_mode_for_workspace(&canonical_cwd);
-        let mut spec = SessionLaunchSpec {
+        let mut spec = SessionLaunchSpec::interactive(
             provider,
             binary,
-            profile: profile.clone(),
-            cwd: match &start.target {
-                Some((_, t)) => t.location()?.to_path_buf(),
-                None => canonical_cwd.clone(),
-            },
-            resume_remote_id: None,
-            initial_model: initial_model.clone(),
-            initial_config,
-            approval_mode,
-            codex_network_access: profiles.codex_network_access,
-            oneshot_text: false,
-            access: creso_agents::SessionAccess::Interactive,
-            extra_env: agent_launch_env(cx, &canonical_cwd, &[]),
-            restore_cwd: None,
-            mcp_servers: Vec::new(),
-            system_instructions: None,
-        };
+            profile.clone(),
+            canonical_cwd.clone(),
+            start.model,
+            &profiles,
+        );
+        let initial_model = spec.initial_model.clone();
+        if let Some(thinking) = &start.thinking {
+            let known = ModelCatalog::thought_options(provider, initial_model.as_deref(), cx);
+            spec.initial_config = start_config(spec.initial_config, Some(thinking), &known);
+        }
+        if let Some((_, t)) = &start.target {
+            spec.cwd = t.location()?.to_path_buf();
+        }
+        spec.extra_env = agent_launch_env(cx, &canonical_cwd, &[]);
         let (chat_id, target) = Self::resolve_chat_id(&canonical_cwd, provider, start.target, cx);
         let mcp =
             Self::attach_session_mcp(&mut spec, &canonical_cwd, &chat_id, target.is_some(), cx);

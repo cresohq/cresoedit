@@ -1958,6 +1958,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "creso-cli"
+version = "4.0.0"
+dependencies = [
+ "async-signal",
+ "creso-agents",
+ "creso-core",
+ "futures-util",
+ "tempfile",
+]
+
+[[package]]
 name = "creso-color-picker"
 version = "2.0.2"
 dependencies = [

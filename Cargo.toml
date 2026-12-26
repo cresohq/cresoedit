@@ -9,6 +9,7 @@ members = [
     "crates/creso-history",
     "crates/creso-terminal",
     "crates/creso-agents",
+    "crates/creso-cli",
     "crates/creso-pilot",
     "crates/creso-extensions",
     "crates/creso-extension-api",
