@@ -17,14 +17,15 @@ fn whisper(script: &str, limit: Duration) -> io::Result<Option<GpuWhisper>> {
 
 #[test]
 fn requests_and_answers_belong_together() -> Result<(), Box<dyn std::error::Error>> {
-    // Two samples are four bytes.
+    // Two samples are four bytes. `head -c` would read ahead on macOS and swallow what follows.
     let script = r"
+        bytes() { dd bs=1 count=$1 2>/dev/null; }
         echo 'ready A card'
-        read -r request; head -c 4 >/dev/null
+        read -r request; bytes 4 >/dev/null
         [ $request = 'detect de 2' ] || exit 1
         echo 'language en 0.5 0.25'
         read -r request; [ $request = 'write de 5 2' ] || exit 1
-        [ $(head -c 5) = Rust, ] || exit 1; head -c 4 >/dev/null
+        [ $(bytes 5) = Rust, ] || exit 1; bytes 4 >/dev/null
         printf 'segments 2\n0.1 7\n Größ0.9 0\n'
         cat >/dev/null
     "
