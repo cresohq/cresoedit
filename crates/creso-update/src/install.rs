@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 use semver::Version;
 
 /// File next to the binary that names the package it came from. Written by
-/// `scripts/package-linux.sh` (and `system` by distribution packages such as the AUR's
-/// `cresoedit-bin`); a build without it (`cargo build`) is not checked for updates automatically.
+/// `scripts/package-linux.sh` (and `system` by packages in a distribution's repository); a build
+/// without it (`cargo build`) is not checked for updates automatically.
 pub(crate) const MARKER_FILE: &str = "package-kind";
 
 /// The install record `cresoedit-setup.exe` writes into the install folder. A Windows build with
@@ -24,7 +24,7 @@ pub enum PackageKind {
     Deb,
     /// The pacman package of the releases (`.pkg.tar.zst`), installed with `pacman -U`.
     Pacman,
-    /// A distribution package (for example the AUR's `cresoedit-bin`). Its package manager
+    /// A package from a distribution's own repository. Its package manager
     /// updates it; CresoEdit only tells about new releases.
     System,
     /// Windows: installed by the signed per-user setup program, which also installs updates.

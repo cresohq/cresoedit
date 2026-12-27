@@ -3,6 +3,23 @@
 Maintainer notes for local app bundles, signed releases, Sparkle updates, the Linux packages, the `creso` packages, and the phone app.
 End users only need the [install steps in the README](../README.md#install).
 
+## Release checklist
+
+Agents do every step themselves (AGENTS.md §6.3).
+
+A stable app release follows this order:
+1. [Extension list empty](#publish-extensions-before-each-app-release): `python3 -I scripts/extensions-to-release.py` lists nothing (the release script and workflows refuse otherwise).
+2. [Branch cleanup](#clean-up-merged-branches): `python3 -I scripts/prune-merged-branches.py`, then `--delete`.
+3. [User docs](#check-the-user-documentation): every **Unreleased** changelog entry is reflected in `docs/user/`.
+4. [Signing rehearsal](#rehearse-the-signed-creso-build): run **CLI Packages** with `macos=signed` on `main` and wait until it is green, before anything is tagged.
+5. [Changelog](#release): move **Unreleased** under the new version and open it with `### Highlights` (3–5 bullets, plus a closing bullet thanking every `@login` credited in the release's entries).
+6. [Phone app](#phone-app-releases): when `python3 -I scripts/mobile-release.py state` says that it changed, release it under its own version before publishing the desktop draft. Its GitHub release stays a draft while the Android app is only for testers on Google Play. Sending the Android app to Google (uploading or submitting anything in the Play Console) and the iPhone app to Apple (`scripts/ios-release.sh upload`, reviews) is not part of a release: the user allows each separately.
+7. Tag and push the release commit.
+8. The tag push starts the **App Release** workflow: it creates the draft and attaches the attested Linux, Windows, and `creso` packages and the signed macOS ZIP (built on `creso-mac`, which also signs the Windows setup program). Wait until it is green.
+9. Check that the draft has every file, then publish it.
+10. [After publishing](#after-publishing): the **Published Release** workflow publishes the Sparkle feed, rebuilds the website, updates the README download links, the Homebrew cask, and the `creso` formula, and posts the announcement. Check that it is green; do failed steps by hand.
+11. [Website](#update-the-website): end the report with the blog post and copy recommendation.
+
 ## Local app bundle
 
 Install Python 3 and `cargo-about`, then build the bundle:
@@ -394,18 +411,6 @@ python3 -I scripts/release-followups.py formula X.Y.Z target/creso-sums <tap>/Fo
 ```
 
 Then commit and push in the tap. To check the result, run `brew update`, `brew audit --strict --formula cresohq/tap/creso`, `brew install cresohq/tap/creso`, and `brew test cresohq/tap/creso`.
-
-## Update the AUR package
-
-> The AUR package `cresoedit-bin` is not published yet: as of December 11, 2026, its first submission is on hold because the AUR has paused new account registrations. Check the [AUR registration page](https://aur.archlinux.org/register) before resuming it. Until then, skip this step.
-
-The template is [`packaging/aur/PKGBUILD`](../packaging/aur/PKGBUILD). It holds placeholders (`@VERSION@`, `@SHA256_X86_64@`, `@SHA256_AARCH64@`) instead of the values of a release, so `makepkg` fails on it as it is (the download URL does not exist). Once the stable release is public and its Linux packages are uploaded, fill it for that release in a clone of `ssh://aur@aur.archlinux.org/cresoedit-bin.git` (for the first submission, a new empty folder):
-
-```bash
-python3 -I scripts/aur-pkgbuild.py X.Y.Z dist/linux-release --out <aur-clone>/PKGBUILD
-```
-
-The script takes the checksums from the release's `cresoedit-X.Y.Z-linux-<arch>.tar.gz.sha256` files below the given folder (download them with `gh release download vX.Y.Z --pattern 'cresoedit-*-linux-*.tar.gz.sha256' --dir dist/linux-release`) and fails if one is missing. `pkgrel` stays `1`; raise it by hand for a packaging-only fix of the same version. In the clone, build and install it once with `makepkg -si`, then run `makepkg --printsrcinfo > .SRCINFO`, commit `PKGBUILD` and `.SRCINFO`, and push. Change the packaging itself in the template, never only in the clone. The package writes `system` into the `package-kind` marker, so CresoEdit announces updates there but leaves installing them to pacman.
 
 ## Announce the release
 
