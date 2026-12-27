@@ -180,7 +180,7 @@ gh workflow run windows-packages.yml --ref main
 
 After building, it runs `scripts/check-windows-setup.sh`: a real install, upgrade, and uninstall for the runner's user, with the Explorer and `PATH` entries. That script refuses to run outside GitHub Actions.
 
-The packages come from `scripts/package-windows.sh`, which also builds them locally in Git Bash on Windows with the MSVC toolchain. It needs `cargo-about` (see above). It signs the setup program for in-app updates only when asked to (see [Signed Windows updates](#signed-windows-updates)). It writes these files to `target/windows-packages/` (`--out <dir>` for another folder; never `dist/`, see AGENTS.md §6.1):
+The packages come from `scripts/package-windows.sh`, which also builds them locally in Git Bash on Windows with the MSVC toolchain. It needs `cargo-about` (see above), and for the voice of Live calls CMake and LLVM (the installer from llvm.org, or `winget install LLVM.LLVM`) next to the C++ build tools of Visual Studio with their CMake component; `scripts/build-voice.sh` downloads the pinned Vulkan SDK (about 280 MB) into a temporary folder and installs nothing. It signs the setup program for in-app updates only when asked to (see [Signed Windows updates](#signed-windows-updates)). It writes these files to `target/windows-packages/` (`--out <dir>` for another folder; never `dist/`, see AGENTS.md §6.1):
 
 - `cresoedit-X.Y.Z-windows-x86_64.zip`, the portable package, and its `.sha256` file.
 - `cresoedit-X.Y.Z-windows-x86_64-setup.exe` and its `.sha256` file: the per-user setup program from `crates/creso-setup`, with the unchanged ZIP appended.
@@ -192,10 +192,11 @@ The ZIP holds one `CresoEdit/` folder:
 | --- | --- |
 | `cresoedit.exe` | The app for the Windows subsystem, so the Explorer and the Start menu open no console window. It is the console program with only the subsystem field of its header changed (like `editbin /SUBSYSTEM:WINDOWS`), so both are built once. |
 | `bin/cresoedit.exe` | The same program as a console program, for terminals (`--help`, `--version`) and the Creso Pilot checks gate, which uses it when it is there. |
+| `cresoedit-voice.exe`, `ggml*.dll` | The voice of Live calls (see [Remote Companion](remote-companion.md)) with its graphics part and the code for different processors, about 57 MB (18 MB in the ZIP). |
 | `addons/creso.color-picker.zip` | The bundled Color Picker, found next to `cresoedit.exe`. |
 | `LICENSE.txt`, `Third-Party-Notices/` | The GPL text, the `cargo about` notices for `x86_64-pc-windows-msvc`, and the notices in `licenses/`, Codicons, and VS Code Icons. |
 
-Both programs carry the icon (`packaging/windows/cresoedit.ico`, made from the branding PNG with `scripts/make-windows-icon.ps1`) and version information from `crates/creso-app/build.rs`; GPUI adds the application manifest. Everything is built with the static C runtime (`+crt-static`), so a clean Windows needs no Visual C++ Redistributable. Before packing, the script checks the Whisper CPU flags (as on Linux), the version Windows shows for both programs, their subsystems, and with `scripts/check-windows-binary.py` that the programs load only DLLs that ship with Windows. Delete `target/windows-packaging/` and `target/windows-packages/` when you are done with a test build.
+Both programs carry the icon (`packaging/windows/cresoedit.ico`, made from the branding PNG with `scripts/make-windows-icon.ps1`) and version information from `crates/creso-app/build.rs`; GPUI adds the application manifest. Everything is built with the static C runtime (`+crt-static`), so a clean Windows needs no Visual C++ Redistributable. Before packing, the script checks the Whisper CPU flags (as on Linux), the version Windows shows for both programs, their subsystems, and with `scripts/check-windows-binary.py` that the programs load only DLLs that ship with Windows. `ggml-vulkan.dll` also needs the `vulkan-1.dll` that graphics drivers install, and is left out without it. `scripts/check-windows-voice.sh` starts the voice from the finished folder. Delete `target/windows-packaging/` and `target/windows-packages/` when you are done with a test build.
 
 ### Setup program
 

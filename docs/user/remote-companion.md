@@ -71,7 +71,7 @@ Behind an HTTPS reverse proxy, the app accepts the certificates the phone's brow
 
 In the phone app you can call your computer and talk to it, for example on a walk: ask what your agents are doing, give them work, and answer their questions. One of your own agents holds the conversation, so any provider works, with your existing account. It costs what a chat with that agent costs.
 
-The computer has to be a **Mac** or run **Linux**. On Windows, **Settings → Speech** shows **Not available** for now. A Mac with Apple silicon or a graphics card with Vulkan answers at once. Without a graphics card, the processor speaks; that takes a fast desktop processor with many cores and about 3.5 GB of memory during the call. When the computer cannot speak without gaps, the call ends and says so. That can also happen while it is busy with something else, such as a large build.
+It works on macOS, Linux, and Windows. A Mac with Apple silicon or a graphics card with Vulkan answers at once. Without a graphics card, the processor speaks; that takes a fast desktop processor with many cores and about 3.5 GB of memory during the call, so many computers without one are too slow. When the computer cannot speak without gaps, the call ends and says so. That can also happen while it is busy with something else, such as a large build.
 
 **Set it up once on the computer:** open **Settings → Speech → Live voice** and download the voice (about 1.3 GB). It speaks German and English and runs on your computer.
 

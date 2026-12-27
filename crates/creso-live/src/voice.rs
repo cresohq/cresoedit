@@ -68,9 +68,23 @@ pub enum VoiceError {
 /// The voice program that belongs to this installation, if it has one.
 #[must_use]
 pub fn voice_program() -> Option<PathBuf> {
-    let named = std::env::var_os(PROGRAM_ENV).map(PathBuf::from);
-    let next_to_app = || Some(std::env::current_exe().ok()?.with_file_name(PROGRAM_NAME));
-    named.or_else(next_to_app).filter(|path| path.is_file())
+    if let Some(named) = std::env::var_os(PROGRAM_ENV) {
+        return Some(PathBuf::from(named)).filter(|path| path.is_file());
+    }
+    programs_of(&std::env::current_exe().ok()?).find(|path| path.is_file())
+}
+
+/// Where the voice of the app at `executable` can be: next to it, and for the console copy
+/// `bin\cresoedit.exe` of the Windows package in the folder above.
+fn programs_of(executable: &Path) -> impl Iterator<Item = PathBuf> {
+    let folders = executable.ancestors().skip(1);
+    let in_bin = executable
+        .parent()
+        .and_then(Path::file_name)
+        .is_some_and(|name| name.eq_ignore_ascii_case("bin"));
+    folders
+        .take(if cfg!(windows) && in_bin { 2 } else { 1 })
+        .map(|folder| folder.join(PROGRAM_NAME))
 }
 
 /// Starts the voice when it is needed and keeps it for a while after a call.
@@ -262,18 +276,20 @@ fn free_port() -> io::Result<u16> {
         .port())
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use std::io;
+    use std::path::Path;
     use std::process::{Command, Stdio};
     use std::sync::{Arc, PoisonError};
 
-    use super::{RunningVoice, VoiceClient, VoiceEngine};
+    use super::{RunningVoice, VoiceClient, VoiceEngine, programs_of};
 
     /// A voice that ends when its input closes.
     fn voice() -> io::Result<Arc<RunningVoice>> {
+        let program = if cfg!(windows) { "sort" } else { "cat" };
         Ok(Arc::new(RunningVoice {
-            child: Command::new("cat").stdin(Stdio::piped()).spawn()?,
+            child: Command::new(program).stdin(Stdio::piped()).spawn()?,
             client: VoiceClient::new(1, String::new()),
         }))
     }
@@ -295,5 +311,30 @@ mod tests {
         engine.give_up(&Arc::downgrade(&new));
         assert!(!running());
         Ok(())
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn both_programs_of_the_windows_package_find_the_voice() {
+        let package = Path::new(r"C:\Apps\CresoEdit\cresoedit-voice.exe");
+        let found: Vec<_> = programs_of(&package.with_file_name("cresoedit.exe")).collect();
+        assert_eq!(found, [package]);
+        // Its own folder first: somebody may have unpacked the ZIP into a folder of that name.
+        for bin in ["bin", "BIN"] {
+            let folder = Path::new(r"C:\Apps\CresoEdit").join(bin);
+            let program = folder.join("cresoedit.exe");
+            let found: Vec<_> = programs_of(&program).collect();
+            assert_eq!(found, [folder.join("cresoedit-voice.exe"), package.into()]);
+        }
+    }
+
+    #[test]
+    #[cfg(not(windows))]
+    fn the_voice_is_next_to_the_program() {
+        for folder in ["/usr/lib/cresoedit", "/opt/bin"] {
+            let folder = Path::new(folder);
+            let found: Vec<_> = programs_of(&folder.join("cresoedit")).collect();
+            assert_eq!(found, [folder.join("cresoedit-voice")]);
+        }
     }
 }

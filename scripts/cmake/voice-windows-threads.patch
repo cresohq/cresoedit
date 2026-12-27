@@ -1,0 +1,38 @@
+diff --git a/src/ggml-cpu/ggml-cpu.c b/src/ggml-cpu/ggml-cpu.c
+index ab91264..5aa054d 100644
+--- a/src/ggml-cpu/ggml-cpu.c
++++ b/src/ggml-cpu/ggml-cpu.c
+@@ -164,13 +164,22 @@ static void atomic_thread_fence(memory_order mo) {
+ typedef HANDLE pthread_t;
+ 
+ typedef DWORD thread_ret_t;
++// Number of the worker that is created next, from 1.
++static _Thread_local int next_worker;
++
+ static int pthread_create(pthread_t * out, void * unused, thread_ret_t(*func)(void *), void * arg) {
+     (void) unused;
+-    HANDLE handle = CreateThread(NULL, 0, (LPTHREAD_START_ROUTINE) func, arg, 0, NULL);
++    HANDLE handle = CreateThread(NULL, 0, (LPTHREAD_START_ROUTINE) func, arg, CREATE_SUSPENDED, NULL);
+     if (handle == NULL)
+     {
+         return EAGAIN;
+     }
++    // CresoEdit: every worker prefers a processor of its own. Otherwise, when other programs keep
++    // all of them busy, Windows lets a new worker wait behind one that already waits for it.
++    SYSTEM_INFO system;
++    GetSystemInfo(&system);
++    SetThreadIdealProcessor(handle, (GetCurrentProcessorNumber() + 2 * next_worker) % system.dwNumberOfProcessors);
++    ResumeThread(handle);
+ 
+     *out = handle;
+     return 0;
+@@ -3570,6 +3579,9 @@ static struct ggml_threadpool * ggml_threadpool_new_impl(
+     for (int j = 1; j < tpp->n_threads; j++) {
+         ggml_thread_cpumask_next(tpp->cpumask, workers[j].cpumask, tpp->strict_cpu, &cpumask_iter);
+ 
++#if defined(_WIN32)
++        next_worker = j;
++#endif
+         int32_t rc = ggml_thread_create(&workers[j].thrd, NULL, ggml_graph_compute_secondary_thread, &workers[j]);
+         GGML_ASSERT(rc == 0);
+     }

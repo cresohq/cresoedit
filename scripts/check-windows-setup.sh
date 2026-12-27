@@ -14,6 +14,7 @@ if [ "${GITHUB_ACTIONS:-}" != true ]; then
     echo "This installs CresoEdit for the current user. Run it on a throwaway runner only." >&2
     exit 1
 fi
+check_voice="$(cd "$(dirname "$0")" && pwd)/check-windows-voice.sh"
 cd "$1"
 sha256sum --check ./*.sha256
 
@@ -38,11 +39,12 @@ user_path() { powershell.exe -NoProfile -Command '[Environment]::GetEnvironmentV
 
 echo "==> Installing"
 "$setup" install --quiet --explorer --path
-for file in cresoedit.exe bin/cresoedit.exe uninstall.exe install.json addons/creso.color-picker.zip; do
+for file in cresoedit.exe bin/cresoedit.exe uninstall.exe install.json addons/creso.color-picker.zip cresoedit-voice.exe; do
     [ -f "$install_dir/$file" ] || fail "missing $file after the install"
 done
 shown="$("$install_dir/bin/cresoedit.exe" --version | tr -d '\r')"
 [[ "$shown" == *"$version"* ]] || fail "the installed program reports '$shown' instead of $version"
+"$check_voice" "$install_dir"
 has_key "$uninstall_key" || fail "no entry under Installed apps"
 has_key "$menu_key" || fail "no Explorer menu entry"
 [[ "$(user_path)" == *'Programs\CresoEdit\bin'* ]] || fail "the bin folder is not in PATH"
@@ -55,6 +57,7 @@ echo keep >"$install_dir/my notes.txt"
 [ -f "$install_dir/my notes.txt" ] || fail "the upgrade lost a file the user added"
 has_key "$menu_key" || fail "the upgrade dropped the Explorer menu choice"
 "$install_dir/bin/cresoedit.exe" --version >/dev/null || fail "the upgraded program does not start"
+"$check_voice" "$install_dir"
 
 echo "==> Uninstalling"
 "$install_dir/uninstall.exe" uninstall --quiet
@@ -65,6 +68,8 @@ for _ in $(seq 1 60); do
 done
 [ ! -e "$install_dir/uninstall.exe" ] || fail "the uninstaller did not remove itself"
 [ ! -e "$install_dir/cresoedit.exe" ] || fail "the program is still installed"
+! compgen -G "$install_dir/*.dll" >/dev/null && [ ! -e "$install_dir/cresoedit-voice.exe" ] ||
+    fail "the voice of Live calls is still installed"
 [ -f "$install_dir/my notes.txt" ] || fail "uninstalling deleted a file the user added"
 [ -f "$data_dir/check-windows-setup.txt" ] || fail "uninstalling touched the user data"
 ! has_key "$uninstall_key" || fail "the entry under Installed apps is still there"

@@ -2,7 +2,10 @@
 //!
 //! The voice program knows nothing about CresoEdit and would keep its memory after a crash of the
 //! editor. This small process in between notices that its input closed, whatever the reason, and
-//! ends the voice. On Linux the voice also ends when this process itself is killed.
+//! ends the voice. On Linux and Windows the voice also ends when this process itself is killed.
+
+#[cfg(windows)]
+mod job;
 
 use std::ffi::OsString;
 use std::io::{self, Read};
@@ -95,6 +98,10 @@ fn guard(mut command: Command, mut input: impl Read + Send + 'static) -> io::Res
     command.stdin(Stdio::null());
     creso_core::child_env::hide_console(&mut command);
     let mut child = command.spawn()?;
+    // Without it, the voice still ends with the editor, just not when this process is killed.
+    #[cfg(windows)]
+    let _job = job::end_with_this_process(&child)
+        .inspect_err(|err| tracing::warn!(%err, "Could not tie the voice to its guard"));
     let closed = Arc::new(AtomicBool::new(false));
     let seen = Arc::clone(&closed);
     let watcher = thread::Builder::new().spawn(move || {
