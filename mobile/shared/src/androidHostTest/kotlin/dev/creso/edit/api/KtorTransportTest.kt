@@ -26,6 +26,8 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.security.MessageDigest
 import java.util.Base64
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -56,8 +58,9 @@ class KtorTransportTest {
     private val client = createHttpClient()
     private val transport = KtorTransport(client, "http://127.0.0.1:$port", "secret")
 
-    /** A computer that accepts a WebSocket and is gone right after, without a goodbye. */
-    private suspend fun <T> withVanishingComputer(use: suspend (KtorTransport) -> T): T = ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { socket ->
+    /** A computer that accepts a WebSocket and, once [open] has it, is gone without a goodbye. */
+    private suspend fun <T> openToVanishingComputer(open: suspend (KtorTransport) -> T): T = ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { socket ->
+        val isOpen = CountDownLatch(1)
         thread {
             socket.accept().use { phone ->
                 val headers = phone.getInputStream().bufferedReader().lineSequence().takeWhile { it.isNotEmpty() }.toList()
@@ -66,19 +69,22 @@ class KtorTransportTest {
                 val answer = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
                     "Sec-WebSocket-Accept: ${Base64.getEncoder().encodeToString(accept)}\r\n\r\n"
                 phone.getOutputStream().write(answer.encodeToByteArray())
+                isOpen.await(10, TimeUnit.SECONDS)
             }
         }
-        use(KtorTransport(client, "http://127.0.0.1:${socket.localPort}", "secret"))
+        try {
+            open(KtorTransport(client, "http://127.0.0.1:${socket.localPort}", "secret"))
+        } finally {
+            isOpen.countDown()
+        }
     }
 
     @Test
     fun aComputerThatVanishesOnlyEndsTheConnections() = runBlocking {
-        withVanishingComputer {
-            val live = it.openLive()
-            assertNull(live.receive())
-            assertNull(live.closeCode())
-        }
-        withVanishingComputer { assertNull(it.openCall().receive()) }
+        val live = openToVanishingComputer { it.openLive() }
+        assertNull(live.receive())
+        assertNull(live.closeCode())
+        assertNull(openToVanishingComputer { it.openCall() }.receive())
     }
 
     @AfterTest
