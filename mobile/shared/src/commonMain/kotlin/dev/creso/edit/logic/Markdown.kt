@@ -17,7 +17,8 @@ data class MarkdownItem(
     /** State of a task (`- [x]`), `null` for other items. */
     val checked: Boolean?,
     val content: List<Inline>,
-    val nested: List<MarkdownBlock.Items>,
+    /** What follows below the first text: lists, code, and further paragraphs. */
+    val nested: List<MarkdownBlock>,
 )
 
 sealed interface MarkdownBlock {
@@ -52,7 +53,8 @@ object Markdown {
 
     fun parse(text: String): List<MarkdownBlock> = Reader(text.replace("\r\n", "\n").split("\n")).blocks()
 
-    private class Marker(val indent: Int, val number: Int?, val text: String)
+    /** The start of a list item, with the columns where its marker and its text begin. */
+    private class Marker(val indent: Int, val textIndent: Int, val number: Int?, val text: String)
 
     private class Reader(private val lines: List<String>) {
         private var at = 0
@@ -63,7 +65,7 @@ object Markdown {
 
         private fun next(): MarkdownBlock? {
             val line = lines[at]
-            FENCE_START.find(line)?.let { return code(it.groupValues[1], it.groupValues[2]) }
+            FENCE_START.find(line)?.let { return code(it, indentation(line)) }
             if (line.isBlank()) {
                 at += 1
                 return null
@@ -82,12 +84,17 @@ object Markdown {
             return paragraph()
         }
 
-        private fun code(fence: String, info: String): MarkdownBlock {
+        /** Reads code up to its closing fence, without the [indent] of its opening one. */
+        private fun code(start: MatchResult, indent: Int): MarkdownBlock {
+            val (fence, info) = start.destructured
             val end = Regex("^ {0,3}${Regex.escape(fence.take(1))}{${fence.length},}[ \\t]*$")
             at += 1
             val code = mutableListOf<String>()
-            while (at < lines.size && !end.matches(lines[at])) code += lines[at++]
-            at += 1
+            while (at < lines.size) {
+                val line = withoutIndent(lines[at++], indent)
+                if (end.matches(line)) break
+                code += line
+            }
             val language = info.trim().split(' ', '\t').first().ifEmpty { "code" }
             return MarkdownBlock.Code(language, code.joinToString("\n"))
         }
@@ -134,11 +141,20 @@ object Markdown {
             val match = line?.let(LIST_ITEM::find) ?: return null
             if (THEMATIC_BREAK.matches(line)) return null
             val (space, number, text) = match.destructured
-            return Marker(indentation(space), number.toIntOrNull(), text)
+            val indent = indentation(space)
+            return Marker(indent, indent + line.length - space.length - text.length, number.toIntOrNull(), text)
         }
 
         private fun indentation(line: String): Int =
             line.takeWhile { it == ' ' || it == '\t' }.fold(0) { width, char -> width + if (char == '\t') 4 else 1 }
+
+        /** Drops the blank start of [line], but at most [columns] of it. */
+        private fun withoutIndent(line: String, columns: Int): String {
+            var width = 0
+            return line.dropWhile { char ->
+                (width < columns && (char == ' ' || char == '\t')).also { width += if (char == '\t') 4 else 1 }
+            }
+        }
 
         private fun list(first: Marker): MarkdownBlock.Items {
             val ordered = first.number != null
@@ -153,32 +169,50 @@ object Markdown {
 
         private fun item(marker: Marker): MarkdownItem {
             val task = TASK.find(marker.text)
-            val content = inline(if (task == null) marker.text else task.groupValues[2]).toMutableList()
-            val nested = mutableListOf<MarkdownBlock.Items>()
-            at += 1
+            val content = mutableListOf<Inline>()
+            val nested = mutableListOf<MarkdownBlock>()
+            val fence = FENCE_START.find(marker.text)
+            if (fence != null) {
+                nested += code(fence, marker.textIndent)
+            } else {
+                content += inline(if (task == null) marker.text else task.groupValues[2])
+                at += 1
+            }
             while (at < lines.size) {
-                skipGap(marker.indent)
+                val afterGap = skipGap(marker.indent)
                 val line = lines[at]
+                if (line.isBlank() || indentation(line) <= marker.indent || THEMATIC_BREAK.matches(line)) break
                 val inner = marker(line)
-                if (inner != null) {
-                    if (inner.indent <= marker.indent) break
-                    nested += list(inner)
-                } else {
-                    val belongs = line.isNotBlank() && indentation(line) > marker.indent && !THEMATIC_BREAK.matches(line)
-                    if (!belongs) break
-                    content += Inline.Break
-                    content += inline(line.trim())
-                    at += 1
+                val innerFence = FENCE_START.find(line.trimStart())
+                when {
+                    inner != null -> nested += list(inner)
+                    innerFence != null -> nested += code(innerFence, indentation(line))
+                    else -> {
+                        val text = inline(line.trim())
+                        val last = nested.lastOrNull()
+                        if (!afterGap && last == null) {
+                            content += Inline.Break
+                            content += text
+                        } else if (!afterGap && last is MarkdownBlock.Paragraph) {
+                            nested[nested.lastIndex] = MarkdownBlock.Paragraph(last.content + Inline.Break + text)
+                        } else {
+                            nested += MarkdownBlock.Paragraph(text)
+                        }
+                        at += 1
+                    }
                 }
             }
             return MarkdownItem(task?.let { it.groupValues[1] != " " }, content, nested)
         }
 
-        /** Skips blank lines when the list goes on behind them. */
-        private fun skipGap(minIndent: Int) {
+        /** Skips blank lines when the item or its list goes on behind them; says whether it did. */
+        private fun skipGap(indent: Int): Boolean {
             var next = at
             while (lines.getOrNull(next)?.isBlank() == true) next += 1
-            if ((marker(lines.getOrNull(next))?.indent ?: -1) >= minIndent) at = next
+            val line = lines.getOrNull(next) ?: return false
+            if (next == at || (indentation(line) <= indent && marker(line)?.indent != indent)) return false
+            at = next
+            return true
         }
     }
 

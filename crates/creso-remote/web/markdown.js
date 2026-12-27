@@ -26,17 +26,7 @@ export function renderMarkdown(markdownText) {
 
     const fenceMatch = line.match(FENCE_START);
     if (fenceMatch) {
-      const [, marker, info] = fenceMatch;
-      const lang = info.trim().split(/\s+/, 1)[0] || "code";
-      const fenceEnd = new RegExp(`^ {0,3}${marker[0]}{${marker.length},}[ \\t]*$`);
-      const codeLines = [];
-      i += 1;
-      while (i < lines.length && !fenceEnd.test(lines[i])) {
-        codeLines.push(lines[i]);
-        i += 1;
-      }
-      if (i < lines.length) i += 1;
-      root.appendChild(buildCodeBlock(lang, codeLines.join("\n")));
+      i = appendCode(root, lines, i, fenceMatch, indentation(line));
       continue;
     }
 
@@ -132,11 +122,40 @@ function indentation(line) {
   return line.match(/^[ \t]*/)[0].replaceAll("\t", "    ").length;
 }
 
+/** Drops the blank start of a line, but at most `columns` of it. */
+function withoutIndent(line, columns) {
+  let width = 0;
+  let end = 0;
+  while (width < columns && (line[end] === " " || line[end] === "\t")) {
+    width += line[end] === "\t" ? 4 : 1;
+    end += 1;
+  }
+  return line.slice(end);
+}
+
+/** Appends the code up to its closing fence, without the indent of its opening one. */
+function appendCode(parent, lines, index, [, marker, info], indent) {
+  const lang = info.trim().split(/\s+/, 1)[0] || "code";
+  const fenceEnd = new RegExp(`^ {0,3}${marker[0]}{${marker.length},}[ \\t]*$`);
+  const codeLines = [];
+  index += 1;
+  while (index < lines.length) {
+    const line = withoutIndent(lines[index], indent);
+    index += 1;
+    if (fenceEnd.test(line)) break;
+    codeLines.push(line);
+  }
+  parent.appendChild(buildCodeBlock(lang, codeLines.join("\n")));
+  return index;
+}
+
 function readListItem(line = "") {
   const match = line.match(LIST_ITEM);
   if (!match || THEMATIC_BREAK.test(line)) return null;
   const [, leadingSpace, number, text] = match;
-  return { indent: indentation(leadingSpace), number, text };
+  const indent = indentation(leadingSpace);
+  const textIndent = indent + line.length - leadingSpace.length - text.length;
+  return { indent, textIndent, number, text };
 }
 
 function appendList(parent, lines, index, firstItem) {
@@ -149,20 +168,38 @@ function appendList(parent, lines, index, firstItem) {
   let marker = firstItem;
   while (marker?.indent === indent && (marker.number !== undefined) === ordered) {
     const item = document.createElement("li");
-    const content = appendListItemContent(item, marker.text);
     list.appendChild(item);
-    index += 1;
+    // Where the next line of text goes; `null` after a block, which ends the text before it.
+    let content = null;
+    const fence = marker.text.match(FENCE_START);
+    if (fence) {
+      index = appendCode(item, lines, index, fence, marker.textIndent);
+    } else {
+      content = appendListItemContent(item, marker.text);
+      index += 1;
+    }
 
     while (index < lines.length) {
-      index = skipListGap(lines, index, indent);
+      const next = skipListGap(lines, index, indent);
+      if (next !== index) content = null;
+      index = next;
       const line = lines[index];
+      if (!line.trim() || indentation(line) <= indent || THEMATIC_BREAK.test(line)) break;
       const nested = readListItem(line);
+      const nestedFence = line.trimStart().match(FENCE_START);
       if (nested) {
-        if (nested.indent <= indent) break;
         index = appendList(item, lines, index, nested);
+        content = null;
+      } else if (nestedFence) {
+        index = appendCode(item, lines, index, nestedFence, indentation(line));
+        content = null;
       } else {
-        if (!line.trim() || indentation(line) <= indent || THEMATIC_BREAK.test(line)) break;
-        content.appendChild(document.createElement("br"));
+        if (content) {
+          content.appendChild(document.createElement("br"));
+        } else {
+          content = document.createElement("p");
+          item.appendChild(content);
+        }
         appendInline(content, line.trim());
         index += 1;
       }
@@ -173,10 +210,12 @@ function appendList(parent, lines, index, firstItem) {
   return index;
 }
 
-function skipListGap(lines, index, minIndent) {
+/** Skips blank lines when the item or its list goes on behind them. */
+function skipListGap(lines, index, indent) {
   let next = index;
   while (lines[next]?.trim() === "") next += 1;
-  return readListItem(lines[next])?.indent >= minIndent ? next : index;
+  if (next === lines.length) return index;
+  return indentation(lines[next]) > indent || readListItem(lines[next])?.indent === indent ? next : index;
 }
 
 function appendListItemContent(item, text) {

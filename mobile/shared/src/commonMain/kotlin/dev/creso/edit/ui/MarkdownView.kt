@@ -93,8 +93,8 @@ private fun Items(list: MarkdownBlock.Items) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ItemMark(item, list.start?.plus(index))
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(styled(item.content))
-                    for (nested in item.nested) Items(nested)
+                    if (item.content.isNotEmpty() || item.nested.isEmpty()) Text(styled(item.content))
+                    for (nested in item.nested) Block(nested)
                 }
             }
         }

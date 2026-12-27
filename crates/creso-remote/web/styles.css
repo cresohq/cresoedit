@@ -1038,6 +1038,7 @@ button {
 .md-body > :first-child { margin-top: 0; }
 .md-body > :last-child { margin-bottom: 0; }
 .md-body p { margin: 0 0 8px; }
+.md-body li > p { margin-top: 8px; }
 .md-body h1 { margin: 14px 0 8px; font-size: 18px; }
 .md-body h2 { margin: 14px 0 6px; font-size: 16px; }
 .md-body h3 { margin: 12px 0 6px; font-size: 15px; }

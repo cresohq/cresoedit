@@ -22,6 +22,7 @@ announcement start with these bullets.
 
 - **Bold links in chats:** a web address in bold or italics no longer shows stray `**` around it, and clicking it opens the right address. This also applies to links in the editor and the terminal.
 - **Remote Companion in a wide window:** the counts next to **Chats**, **Archive**, and the other sections no longer overlap their names. The sections now show an icon with the count above the name, as on the phone, and the selected one follows your theme's colors.
+- **Code in lists in the Remote Companion:** a code block below a list item now shows as a code block instead of as plain text with ```` ```bash ```` in front.
 
 ## 4.5.0
 

@@ -122,3 +122,31 @@ test("incomplete Markdown and fenced code with an info string keep rendering", (
   assert.equal(block.children[1].children[0].textContent, "```\n- [x] Literal");
   assert.equal(list.children[0].children[0].checked, false);
 });
+
+test("fenced code inside list items is a code block without the item's indent", () => {
+  const [list, ...rest] = renderMarkdown(
+    "1. Run:\n   ```sh\n   if a\n     b\n\n   ```\n   Then wait\n   a bit.\n\n2. Next:\n\n    ~~~\n    c\n    ~~~\n\n   Done",
+  ).children;
+  assert.deepEqual(rest, []);
+  const [first, second] = list.children;
+  const [text, block, after] = first.children;
+  assert.equal(text, "Run:");
+  assert.equal(block.className, "md-code-block");
+  assert.equal(block.children[0].children[0].textContent, "sh");
+  assert.equal(block.children[1].children[0].textContent, "if a\n  b\n");
+  assert.equal(after.tag, "p");
+  assert.deepEqual([after.children[0], after.children[1].tag, after.children[2]], ["Then wait", "br", "a bit."]);
+  assert.equal(second.children[1].children[1].children[0].textContent, "c");
+  assert.deepEqual(second.children[2].children, ["Done"]);
+});
+
+test("code can start on the marker line, in a nested item, and while it streams in", () => {
+  const [list] = renderMarkdown(
+    "- ```sh\n  a\n  ```\n- [ ] Task\n  - Child\n    ```\n    - b\n    ```\n- Last\n  ```sh\n  streamed",
+  ).children;
+  const [code, task, last] = list.children;
+  assert.equal(code.children[0].children[1].children[0].textContent, "a");
+  const child = task.children[2].children[0];
+  assert.equal(child.children[1].children[1].children[0].textContent, "- b");
+  assert.equal(last.children[1].children[1].children[0].textContent, "streamed");
+});

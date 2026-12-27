@@ -74,7 +74,7 @@ class MarkdownTest {
         val list = assertIs<MarkdownBlock.Items>(blocks[0])
         val (parent, sibling) = list.items
         assertEquals(text("Parent"), parent.content)
-        val child = parent.nested.single().items.single()
+        val child = assertIs<MarkdownBlock.Items>(parent.nested.single()).items.single()
         assertEquals(false, child.checked)
         assertEquals(listOf(Inline.Text("Child"), Inline.Break, Inline.Text("More detail")), child.content)
         assertEquals(text("Next sibling"), sibling.content)
@@ -92,6 +92,38 @@ class MarkdownTest {
         assertEquals(MarkdownBlock.Code("md", "```\n- [x] Literal"), code)
         assertEquals(false, assertIs<MarkdownBlock.Items>(list).items.single().checked)
         assertEquals(emptyList(), Markdown.parse(""))
+    }
+
+    @Test
+    fun codeInsideListItemsIsACodeBlock() {
+        val list = assertIs<MarkdownBlock.Items>(
+            Markdown.parse("1. Run:\n   ```sh\n   if a\n     b\n\n   ```\n   Then wait\n   a bit.\n\n2. Next:\n\n    ~~~\n    c\n    ~~~\n\n   Done").single(),
+        )
+        val (first, second) = list.items
+        assertEquals(text("Run:"), first.content)
+        assertEquals(
+            listOf(
+                MarkdownBlock.Code("sh", "if a\n  b\n"),
+                MarkdownBlock.Paragraph(listOf(Inline.Text("Then wait"), Inline.Break, Inline.Text("a bit."))),
+            ),
+            first.nested,
+        )
+        assertEquals(text("Next:"), second.content)
+        assertEquals(listOf(MarkdownBlock.Code("code", "c"), MarkdownBlock.Paragraph(text("Done"))), second.nested)
+    }
+
+    @Test
+    fun codeCanStartOnTheMarkerLineOrInANestedItem() {
+        val list = assertIs<MarkdownBlock.Items>(
+            Markdown.parse("- ```sh\n  a\n  ```\n- [ ] Task\n  - Child\n    ```\n    - b\n    ```\n- Last\n  ```sh\n  streamed").single(),
+        )
+        val (code, task, last) = list.items
+        assertEquals(emptyList(), code.content)
+        assertEquals(listOf<MarkdownBlock>(MarkdownBlock.Code("sh", "a")), code.nested)
+        assertEquals(false, task.checked)
+        val child = assertIs<MarkdownBlock.Items>(task.nested.single()).items.single()
+        assertEquals(listOf<MarkdownBlock>(MarkdownBlock.Code("code", "- b")), child.nested)
+        assertEquals(listOf<MarkdownBlock>(MarkdownBlock.Code("sh", "streamed")), last.nested)
     }
 
     @Test
@@ -115,7 +147,7 @@ class MarkdownTest {
 
     @Test
     fun everyPrefixOfAStreamedMessageCanBeRead() {
-        val message = "# T\n\n- [ ] a\n  1. **b** `c`\n\n| x | y |\n|--|--|\n| 1 | 2 |\n\n> q\n\n```kt\nval a\n```\n[l](http://a.b)"
+        val message = "# T\n\n- [ ] a\n  1. **b** `c`\n     ```sh\n     d\n     ```\n\n| x | y |\n|--|--|\n| 1 | 2 |\n\n> q\n\n```kt\nval a\n```\n[l](http://a.b)"
         for (end in 0..message.length) Markdown.parse(message.take(end))
     }
 }
