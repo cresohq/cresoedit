@@ -6,6 +6,15 @@ releases" in [docs/releasing.md](https://github.com/cresohq/cresoedit/blob/main/
 
 ## Unreleased
 
+## 1.0.0
+
+### Highlights
+
+- **Your agents, in your pocket:** follow and answer the chats of CresoEdit on your computer, and approve what an agent wants to do.
+- **Several computers in one app:** pair as many as you like and switch between them.
+- **Git, Creso Pilot, and routines** are on the phone, too.
+- **Try the Demo** shows the app without a computer.
+
 ### Features
 
 - **Your agent chats on your phone:** follow and answer the chats of CresoEdit on your computer, start new ones, approve permissions and plans, attach photos, and look at Git, Creso Pilot, and your routines.
