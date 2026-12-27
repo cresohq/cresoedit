@@ -192,8 +192,19 @@ pub fn fetch_latest_release() -> Result<Release, UpdateError> {
     let url = crate::rehearsal::current()
         .feed
         .unwrap_or_else(|| format!("https://api.github.com/repos/{RELEASES_REPO}/releases/latest"));
-    let json = download::fetch_text(&download::agent(), &url, MAX_RELEASE_BYTES)?;
+    let json = download::fetch_text(&download::agent(), &url, MAX_RELEASE_BYTES)
+        .map_err(name_rate_limit)?;
     Release::parse(&json)
+}
+
+/// GitHub refuses requests over its hourly limit with 403 or 429.
+fn name_rate_limit(err: UpdateError) -> UpdateError {
+    match err {
+        UpdateError::Http(http) if matches!(*http, ureq::Error::StatusCode(403 | 429)) => {
+            UpdateError::RateLimited
+        }
+        other => other,
+    }
 }
 
 #[cfg(test)]

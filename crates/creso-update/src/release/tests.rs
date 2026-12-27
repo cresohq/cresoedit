@@ -296,3 +296,11 @@ fn the_packages_of_the_creso_command_are_no_app_update() -> TestResult {
     }
     Ok(())
 }
+
+#[test]
+fn a_used_up_request_limit_is_named() {
+    let named = |status| name_rate_limit(Box::new(ureq::Error::StatusCode(status)).into());
+    assert!(matches!(named(403), UpdateError::RateLimited));
+    assert!(matches!(named(429), UpdateError::RateLimited));
+    assert!(matches!(named(500), UpdateError::Http(_)));
+}

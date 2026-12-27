@@ -44,6 +44,11 @@ pub enum UpdateError {
     /// The request failed or the server answered with an error.
     #[error("Could not reach the update server: {0}")]
     Http(#[from] Box<ureq::Error>),
+    /// GitHub answers no more requests from this network for now.
+    #[error(
+        "GitHub allows only a limited number of requests per hour from one network, and that limit is used up. Try again in an hour."
+    )]
+    RateLimited,
     /// Reading or writing a file failed.
     #[error("{0}")]
     Io(#[from] std::io::Error),
