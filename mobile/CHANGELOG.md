@@ -10,6 +10,10 @@ releases" in [docs/releasing.md](https://github.com/cresohq/cresoedit/blob/main/
 
 - **Live:** tap **Live** at the top and talk to your agents, in German or English. Ask what they are doing, start chats, send them messages, and hear the results. The call goes on while the phone is locked or shows another app. It needs CresoEdit on a Mac, with the voice downloaded under **Settings → Speech**.
 
+### Fixes
+
+- **Chats:** **Show more** and **Show less** sit closer under long messages.
+
 ## 1.0.1
 
 ### Highlights

@@ -16,11 +16,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -106,7 +106,19 @@ private fun UserText(message: ChatMessage, unfolding: Unfolding) {
     val long = remember(message.text) { isLongMessage(message.text) }
     val open = !long || unfolding.isOpen(key)
     UserBubble(message.text, if (open) Int.MAX_VALUE else COLLAPSED_LINES)
-    if (long) TextButton({ unfolding.toggle(key) }) { Text(if (open) "Show less" else "Show more") }
+    if (long) ShowMore(open) { unfolding.toggle(key) }
+}
+
+/** Sits close under the bubble. A `TextButton` would add the empty space of its 48 dp minimum height. */
+@Composable
+private fun ShowMore(open: Boolean, onToggle: () -> Unit) {
+    Text(
+        if (open) "Show less" else "Show more",
+        Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onToggle)
+            .padding(horizontal = 14.dp, vertical = 2.dp),
+        color = MaterialTheme.colorScheme.primary,
+        style = MaterialTheme.typography.labelLarge,
+    )
 }
 
 private const val COLLAPSED_LINES = 5
