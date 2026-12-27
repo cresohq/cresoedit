@@ -251,6 +251,6 @@ fn restrict_to_user(path: &Path, mode: u32) -> io::Result<()> {
 /// On Windows the folder has the permissions of the user's profile.
 #[cfg(not(unix))]
 #[expect(clippy::unnecessary_wraps, reason = "can fail on Unix")]
-fn restrict_to_user(_: &Path, _: u32) -> io::Result<()> {
+const fn restrict_to_user(_: &Path, _: u32) -> io::Result<()> {
     Ok(())
 }

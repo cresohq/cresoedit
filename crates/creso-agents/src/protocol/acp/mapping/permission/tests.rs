@@ -82,8 +82,9 @@ fn antigravity_calls_of_builtin_tools_are_recognized() {
         "call_mcp_tool",
         input("cresoedit", "propose_changes")
     ));
-    let mut with_command = input("cresoedit", "live_list_projects");
-    with_command["CommandLine"] = json!("ls");
+    let with_command = json!({
+        "Arguments": {}, "ServerName": "cresoedit", "ToolName": "live_list_projects", "CommandLine": "ls",
+    });
     assert!(!call("call_mcp_tool", with_command));
 }
 

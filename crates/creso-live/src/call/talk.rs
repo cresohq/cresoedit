@@ -42,6 +42,16 @@ const ANNOUNCING: &[&str] = &[
 /// Bytes of one second of sound: 24 kHz, 16 bit, mono.
 const BYTES_PER_SEC: u64 = 48_000;
 
+/// What the tools of a turn mean for its answer.
+#[derive(Debug, Default)]
+struct Tools {
+    were_used: bool,
+    /// Where the text after the last one starts.
+    text_after: usize,
+    /// One of them makes `CresoEdit` say what the user wants to hear.
+    answer_instead: bool,
+}
+
 /// What was said in the current turn.
 #[derive(Debug)]
 pub(super) struct Talk {
@@ -49,14 +59,9 @@ pub(super) struct Talk {
     /// The transcript line of the reply, once it has text.
     line: Option<u32>,
     text: String,
-    /// Where the text after the last tool starts.
-    after_tool: usize,
-    used_tool: bool,
-    /// The agent was told to end its turn without an answer.
-    needs_no_answer: bool,
-    /// The agent did something since the last look at the clock.
-    sign: bool,
-    last_sign: Instant,
+    tools: Tools,
+    /// When the agent did something last; `None` when that was after the last look at the clock.
+    last_sign: Option<Instant>,
     told_code: bool,
     told_table: bool,
     fillers: u8,
@@ -76,11 +81,8 @@ impl Talk {
             splitter: Speakable::default(),
             line: None,
             text: String::new(),
-            after_tool: 0,
-            used_tool: false,
-            needs_no_answer: false,
-            sign: false,
-            last_sign: now,
+            tools: Tools::default(),
+            last_sign: Some(now),
             told_code: false,
             told_table: false,
             fillers: 0,
@@ -96,10 +98,8 @@ impl Talk {
         self.splitter = Speakable::default();
         self.line = None;
         self.text.clear();
-        self.after_tool = 0;
-        self.used_tool = false;
-        self.needs_no_answer = false;
-        self.last_sign = now;
+        self.tools = Tools::default();
+        self.last_sign = Some(now);
         self.told_code = false;
         self.told_table = false;
         self.fillers = 0;
@@ -113,13 +113,18 @@ impl Talk {
     /// Whether the agent told the user something since its last tool, and not only that it is
     /// going to look.
     pub(super) fn has_answer(&self) -> bool {
-        let said = self.text.get(self.after_tool..).unwrap_or_default().trim();
-        self.needs_no_answer || (!said.is_empty() && (self.used_tool || !is_announcement(said)))
+        let said = self
+            .text
+            .get(self.tools.text_after..)
+            .unwrap_or_default()
+            .trim();
+        self.tools.answer_instead
+            || (!said.is_empty() && (self.tools.were_used || !is_announcement(said)))
     }
 
     /// `CresoEdit` itself says what the user wants to hear right after this turn.
     pub(super) const fn expect_no_answer(&mut self) {
-        self.needs_no_answer = true;
+        self.tools.answer_instead = true;
     }
 
     pub(super) const fn has_text(&self) -> bool {
@@ -128,10 +133,7 @@ impl Talk {
 
     /// Whether the agent did nothing for `limit`.
     pub(super) fn has_no_sign_for(&mut self, limit: Duration, now: Instant) -> bool {
-        if std::mem::take(&mut self.sign) {
-            self.last_sign = now;
-        }
-        now.duration_since(self.last_sign) >= limit
+        now.duration_since(*self.last_sign.get_or_insert(now)) >= limit
     }
 
     pub(super) fn is_silent_for(&self, pause: Duration, now: Instant) -> bool {
@@ -170,17 +172,19 @@ impl Call {
         if self.agent != super::AgentState::Working {
             return;
         }
-        self.talk.sign = true;
+        self.talk.last_sign = None;
         let delta = if self.talk.text.is_empty() || self.talk.text.ends_with("\n\n") {
             delta.trim_start_matches('\n')
         } else {
             delta
         };
-        let mut pieces = Vec::new();
-        if self.talk.splitter.is_in_text() && starts_new_message(&self.talk.text, delta) {
+        let is_new = self.talk.splitter.is_in_text() && starts_new_message(&self.talk.text, delta);
+        let mut pieces = if is_new {
             self.talk.text.push_str("\n\n");
-            pieces = self.talk.splitter.finish();
-        }
+            self.talk.splitter.finish()
+        } else {
+            Vec::new()
+        };
         self.talk.text.push_str(delta);
         pieces.extend(self.talk.splitter.push(delta));
         self.say_pieces(pieces);
@@ -193,15 +197,15 @@ impl Call {
             if !self.talk.text.is_empty() && !self.talk.text.ends_with("\n\n") {
                 self.talk.text.push_str("\n\n");
             }
-            self.talk.sign = true;
-            self.talk.used_tool = true;
-            self.talk.after_tool = self.talk.text.len();
+            self.talk.last_sign = None;
+            self.talk.tools.were_used = true;
+            self.talk.tools.text_after = self.talk.text.len();
         }
     }
 
     /// The agent works, but there is nothing to say about it.
     pub(crate) const fn agent_is_alive(&mut self) {
-        self.talk.sign = true;
+        self.talk.last_sign = None;
     }
 
     /// Says and shows what is left of the reply so far.
@@ -243,11 +247,16 @@ impl Call {
             self.talk.line = Some(self.add_line(LiveSpeaker::Agent, text));
             return;
         };
-        let shown = self.transcript.iter_mut().rev().find(|line| line.id == id);
+        let shown = self
+            .transcript
+            .lines
+            .iter_mut()
+            .rev()
+            .find(|line| line.id == id);
         if let Some(line) = shown.filter(|line| line.text != text) {
             line.text = text;
             let line = line.clone();
-            self.is_unsaved = true;
+            self.transcript.is_unsaved = true;
             self.send_line(&line);
         }
     }

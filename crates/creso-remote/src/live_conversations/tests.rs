@@ -42,7 +42,7 @@ fn other_users_cannot_read_them() -> Result<(), Box<dyn std::error::Error>> {
 fn conversations_are_saved_listed_and_deleted() -> Result<(), Box<dyn std::error::Error>> {
     let dir = tempfile::tempdir()?;
     let store = LiveConversations::next_to(&dir.path().join("devices.json"));
-    assert!(store.list().conversations.is_empty());
+    assert_eq!(store.list().conversations, []);
     let mut saved = conversation("a1", &"x".repeat(90));
     store.save(&mut saved)?;
     assert_eq!(store.load("a1"), Some(saved));

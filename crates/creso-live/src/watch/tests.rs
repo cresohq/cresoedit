@@ -160,7 +160,7 @@ fn a_later_call_hears_what_ended_meanwhile() -> Result<(), Failure> {
     assert!(
         matches!(later.poll(&desk.bridge).as_slice(), [Notice::Ended { last, .. }] if last == "Fixed")
     );
-    assert!(later.followed().is_empty());
+    assert_eq!(later.followed(), []);
     Ok(())
 }
 
