@@ -6,6 +6,14 @@ releases" in [docs/releasing.md](https://github.com/cresohq/cresoedit/blob/main/
 
 ## Unreleased
 
+## 1.1.0
+
+### Highlights
+
+- **Talk to your agents:** tap **Live** and speak with your computer, in German or English. Ask what your agents are doing, give them work, and hear the results.
+- **Read replies aloud:** tap the speaker next to a reply to hear it.
+- Both need CresoEdit 4.6.0 or newer on your computer, with the voice downloaded under **Settings → Speech**.
+
 ### Features
 
 - **Live:** tap **Live** at the top and talk to your agents, in German or English. Ask what they are doing, start chats with the agent and model you name, send them messages, and hear the results. The screen stays on while you are in a call, and the call goes on while the phone is locked or shows another app. Your conversations are saved, so you can have several and go on with each of them later. It needs CresoEdit on your computer, with the voice downloaded under **Settings → Speech**. With a Whisper model there as well, the computer writes down what you say, which is more accurate than most phones when you mix German and English.
