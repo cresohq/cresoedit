@@ -36,15 +36,16 @@ fi
 work="$(mktemp -d)"
 trap 'rm -rf -- "$work"' EXIT
 mkdir "$work/package" "$work/home"
-tar -xzf "$folder/$name" -C "$work/package"
 
 expected="creso/LICENSE.txt creso/Third-Party-Notices/Cargo.txt"
 if [[ "$platform" == linux-* ]]; then
     expected="$expected creso/Third-Party-Notices/musl.txt"
 fi
 expected="$expected creso/creso"
-files="$(cd "$work/package" && find . ! -type d | sed 's|^\./||' | LC_ALL=C sort | tr '\n' ' ')"
+# From the list in the package: when macOS unpacks it, a stray `._` file turns into attributes or an error.
+files="$(tar -tzf "$folder/$name" | sed -e '/\/$/d' -e 's|^\./||' | LC_ALL=C sort | tr '\n' ' ')"
 [[ "$files" == "$expected " ]] || fail "$name holds '$files' instead of '$expected'."
+tar -xzf "$folder/$name" -C "$work/package"
 for file in $expected; do
     [[ -s "$work/package/$file" ]] || fail "$file in $name is empty."
 done
