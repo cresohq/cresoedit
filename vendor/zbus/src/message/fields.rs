@@ -152,6 +152,12 @@ impl<'de> Visitor<'de> for FieldsVisitor {
                 FieldCode::UnixFDs => {
                     fields.unix_fds = Some(u32::try_from(value).map_err(V::Error::custom)?)
                 }
+                // CresoEdit patch: the D-Bus specification requires unknown fields to be ignored
+                // (RUSTSEC-2026-0724), but 0 is not a valid code.
+                FieldCode::Invalid => {
+                    return Err(V::Error::custom("0 is not the code of a header field"));
+                }
+                FieldCode::Unknown => (),
             }
         }
 

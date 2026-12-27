@@ -106,6 +106,14 @@ pub enum Flags {
     AllowInteractiveAuth = 0x4,
 }
 
+/// CresoEdit patch: reads the flags and drops the ones that zbus doesn't know.
+fn known_flags<'de, D>(deserializer: D) -> Result<BitFlags<Flags>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    u8::deserialize(deserializer).map(BitFlags::from_bits_truncate)
+}
+
 /// The primary message header, which is present in all D-Bus messages.
 ///
 /// This header contains all the essential information about a message, regardless of its type.
@@ -113,6 +121,8 @@ pub enum Flags {
 pub struct PrimaryHeader {
     endian_sig: EndianSig,
     msg_type: Type,
+    // CresoEdit patch: ignore unknown flags, as the D-Bus specification requires.
+    #[serde(deserialize_with = "known_flags")]
     flags: BitFlags<Flags>,
     protocol_version: u8,
     body_len: u32,

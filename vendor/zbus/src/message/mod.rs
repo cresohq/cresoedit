@@ -341,6 +341,36 @@ mod tests {
     use super::Message;
     use crate::Error;
 
+    /// CresoEdit patch: a signal with one more header field, of type `y`, and the given flags.
+    fn received(code: u8, flags: u8) -> crate::Result<Message> {
+        let mut bytes = vec![b'l', 4, flags, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0];
+        for (field, kind, value) in [(1, b'o', "/a"), (2, b's', "a.b"), (3, b's', "Test")] {
+            bytes.resize(bytes.len().next_multiple_of(8), 0);
+            bytes.extend([field, 1, kind, 0, value.len() as u8, 0, 0, 0]);
+            bytes.extend(value.as_bytes());
+            bytes.push(0);
+        }
+        bytes.resize(bytes.len().next_multiple_of(8), 0);
+        bytes.extend([code, 1, b'y', 0, 7]);
+        let fields_len = (bytes.len() - 16) as u32;
+        bytes[12..16].copy_from_slice(&fields_len.to_le_bytes());
+        bytes.resize(bytes.len().next_multiple_of(8), 0);
+        let ctx = zvariant::serialized::Context::new_dbus(zvariant::Endian::Little, 0);
+        Message::from_raw_parts(zvariant::serialized::Data::new(bytes, ctx), 0)
+    }
+
+    /// CresoEdit patch: RUSTSEC-2026-0724.
+    #[test]
+    fn unknown_header_fields_and_flags_are_ignored() {
+        for (code, flags) in [(10, 0), (255, 0), (10, 0x81)] {
+            let msg = received(code, flags).unwrap();
+            assert_eq!(msg.header().member().unwrap().as_str(), "Test");
+            assert_eq!(msg.header().path().unwrap().as_str(), "/a");
+            assert_eq!(msg.primary_header().flags().bits(), flags & 0x7);
+        }
+        assert!(received(0, 0).is_err());
+    }
+
     #[test]
     fn test() {
         #[cfg(unix)]

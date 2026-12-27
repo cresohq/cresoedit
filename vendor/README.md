@@ -275,3 +275,16 @@ requirement to the new exact version again. Delete the crate once upstream has b
 | `src/fast/native_tests.rs` | Use the pinned GPUI re-export of `serde_json` for the upstream test log. Cargo cannot run tests of an excluded package with dev-dependencies from the workspace. |
 | `src/window.rs`, `src/fast/minimize_restore.rs` | Re-arm the frame request after the initial show and after restoring a minimized window. The worker can consume the wake while the HWND is hidden, leaving a pending request that coalesces all future input. |
 | `src/fast/frame_schedule.rs` | Regression test for re-arming an unconsumed request. |
+
+## `zbus` 5.19.0 (`z-galaxy/zbus`, MIT)
+
+Only for AccessKit on Linux and `creso-core`; `ashpd`, `oo7`, and `notify-rust` use zbus 6 from
+crates.io.
+
+| File | Change |
+|---|---|
+| `src/message/field_code.rs`, `src/message/fields.rs`, `src/message/mod.rs` | Backport of the fix for [RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724) ([#2251](https://github.com/z-galaxy/zbus/pull/2251), in 6.9.0; there is no fixed 5.x release): ignore header fields with unknown codes instead of closing the connection. Test: `unknown_header_fields_and_flags_are_ignored`. |
+| `src/message/header.rs` | Ignore unknown header flags too, as zbus 6 does. |
+
+Delete the crate once `accesskit_unix` and `atspi` use a fixed zbus, and move `creso-core` to that
+version in the same change.
