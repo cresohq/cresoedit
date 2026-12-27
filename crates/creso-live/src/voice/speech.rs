@@ -55,8 +55,10 @@ impl<'a> Speech<'a> {
         mut play: impl FnMut(Vec<u8>) -> bool,
     ) -> Result<(), VoiceError> {
         let mut is_wanted = true;
-        let mut sentence = self.pace.sentence(self.speed);
-        let made = self.client.speak(text, self.voice, language, |pcm| {
+        // Asked for every sentence, so a change is heard soon.
+        let tempo = self.client.tempo.get();
+        let mut sentence = self.pace.sentence(self.speed, tempo);
+        let made = self.client.speak(text, self.voice, language, tempo, |pcm| {
             is_wanted = play(sentence.push(pcm, Instant::now()));
             is_wanted
         });

@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 
 use super::VoiceError;
 use super::pauses::{Next, Pauses};
+use super::tempo::{SharedTempo, Stretch, Tempo};
 use crate::phrases::Language;
 
 const READY_TIMEOUT: Duration = Duration::from_secs(2);
@@ -36,6 +37,8 @@ pub(crate) struct VoiceClient {
     agent: ureq::Agent,
     /// Measured before the first call, see [`Generated::speed`]. `None` when nobody measured it.
     pub(super) speed: Option<f64>,
+    /// How fast the user wants it to talk.
+    pub(super) tempo: SharedTempo,
 }
 
 /// How long a sentence is and how long the model needed for it.
@@ -87,6 +90,7 @@ impl VoiceClient {
             name,
             agent: agent(READ_TIMEOUT),
             speed: None,
+            tempo: SharedTempo::default(),
         }
     }
 
@@ -106,30 +110,31 @@ impl VoiceClient {
         })
     }
 
-    /// Speaks `text`, which is in `language` if that is known, and hands out the sound as it is
-    /// made, until `play` returns `false`.
-    pub(crate) fn speak(
+    /// Speaks `text`, which is in `language` if that is known, at `tempo` and hands out the sound
+    /// as it is made, until `play` returns `false`.
+    pub(super) fn speak(
         &self,
         text: &str,
         voice: &str,
         language: Option<Language>,
+        tempo: Tempo,
         play: impl FnMut(Vec<u8>) -> bool,
     ) -> Result<Generated, VoiceError> {
-        self.generate(text, (voice, language), None, play)
+        self.generate(text, (voice, language), tempo, None, play)
     }
 
     /// Speaks for nobody, for `limit` at most, to find out how fast the voice is.
     pub(super) fn measure(&self, text: &str, limit: Duration) -> Result<Generated, VoiceError> {
         let voice = VOICES.first().unwrap_or(&"");
-        self.generate(text, (voice, Some(Language::English)), Some(limit), |_| {
-            true
-        })
+        let voice = (*voice, Some(Language::English));
+        self.generate(text, voice, Tempo::NORMAL, Some(limit), |_| true)
     }
 
     fn generate(
         &self,
         text: &str,
         (voice, language): (&str, Option<Language>),
+        tempo: Tempo,
         limit: Option<Duration>,
         mut play: impl FnMut(Vec<u8>) -> bool,
     ) -> Result<Generated, VoiceError> {
@@ -154,7 +159,8 @@ impl VoiceClient {
             .send_json(request)
             .map_err(slow_or_broken)?;
         let mut reader = answer.body_mut().as_reader();
-        let mut pauses = Pauses::default();
+        let mut pauses = Pauses::new(tempo);
+        let mut stretch = Stretch::new(tempo);
         let mut chunk = vec![0_u8; CHUNK].into_boxed_slice();
         let mut bytes = 0_usize;
         let mut took = Duration::ZERO;
@@ -164,6 +170,11 @@ impl VoiceClient {
                 .map_err(|err| slow_or_broken(err.into()))?;
             let Some(sound) = chunk.get(..read).filter(|sound| !sound.is_empty()) else {
                 took = started.elapsed();
+                if let Next::Play(sound) = pauses.push(&stretch.finish())
+                    && !sound.is_empty()
+                {
+                    play(sound);
+                }
                 break;
             };
             // The sound comes in pieces of several reads. One that arrives after the limit does
@@ -174,7 +185,7 @@ impl VoiceClient {
             bytes += read;
             took = started.elapsed();
             // Leaving the loop closes the connection, which stops the model.
-            let Next::Play(sound) = pauses.push(sound) else {
+            let Next::Play(sound) = pauses.push(&stretch.push(sound)) else {
                 break;
             };
             if !sound.is_empty() && !play(sound) {
@@ -198,88 +209,4 @@ fn slow_or_broken(err: ureq::Error) -> VoiceError {
 }
 
 #[cfg(test)]
-mod tests {
-    use std::time::Duration;
-
-    use serde_json::{Value, json};
-
-    use super::{Generated, VoiceClient};
-    use crate::phrases::Language;
-    use crate::voice::VoiceError;
-    use crate::voice::test_server::VoiceServer;
-
-    type Failure = Box<dyn std::error::Error>;
-
-    #[test]
-    fn only_the_program_that_was_started_counts_as_ready() -> std::io::Result<()> {
-        let server = VoiceServer::start("me", 1000)?;
-        assert!(VoiceClient::new(server.port, String::from("me")).is_ready());
-        assert!(!VoiceClient::new(server.port, String::from("other")).is_ready());
-        Ok(())
-    }
-
-    #[test]
-    fn sound_arrives_and_can_be_stopped() -> Result<(), Box<dyn std::error::Error>> {
-        let server = VoiceServer::start("me", 48_000)?;
-        let client = VoiceClient::new(server.port, String::from("me"));
-        let mut played = 0;
-        let made = client.speak("Hallo", "serena", Some(Language::German), |sound| {
-            played += sound.len();
-            true
-        })?;
-        assert_eq!(played, 48_000);
-        assert_eq!(made.sound, Duration::from_secs(1));
-        let mut calls = 0;
-        client.speak("Hallo", "serena", None, |_| {
-            calls += 1;
-            false
-        })?;
-        assert_eq!(calls, 1);
-        let requests = server.requests();
-        let request: Value = serde_json::from_str(requests.first().ok_or("no request")?)?;
-        assert_eq!(request.get("voice"), Some(&json!("serena")));
-        assert_eq!(request.get("language"), Some(&json!("German")));
-        assert_eq!(request.get("max_new_tokens"), Some(&json!(36)));
-        assert_eq!(request.get("seed"), Some(&json!(7)));
-        assert_eq!(request.get("temperature"), Some(&json!(0.5)));
-        assert_eq!(request.get("subtalker_temperature"), Some(&json!(0.5)));
-        let request: Value = serde_json::from_str(requests.get(1).ok_or("no request")?)?;
-        assert_eq!(request.get("language"), None);
-        Ok(())
-    }
-
-    #[test]
-    fn a_limited_measurement_counts_whole_pieces_only() -> Result<(), Failure> {
-        // Pieces of 100 ms every 80 ms or a little later.
-        let server = VoiceServer::start_slow("me", 48_000, Duration::from_millis(80))?;
-        let client = VoiceClient::new(server.port, String::from("me"));
-        let made = client.measure("Hallo", Duration::from_millis(300))?;
-        assert!(made.took <= Duration::from_millis(300), "{made:?}");
-        assert!(made.sound >= Duration::from_millis(100), "{made:?}");
-        assert!(made.sound <= Duration::from_millis(300), "{made:?}");
-        Ok(())
-    }
-
-    #[test]
-    fn a_voice_that_does_not_get_ready_with_a_sentence_is_too_slow() -> Result<(), Failure> {
-        let server = VoiceServer::start_slow("me", 9600, Duration::from_millis(900))?;
-        let mut client = VoiceClient::new(server.port, String::from("me"));
-        client.agent = super::agent(Duration::from_millis(200));
-        let made = client.speak("Hallo", "serena", Some(Language::German), |_| true);
-        assert!(matches!(made, Err(VoiceError::TooSlow)), "{made:?}");
-        drop(server);
-        client.base = String::from("http://127.0.0.1:1");
-        let made = client.speak("Hallo", "serena", Some(Language::German), |_| true);
-        assert!(matches!(made, Err(VoiceError::Request(_))), "{made:?}");
-        Ok(())
-    }
-
-    #[test]
-    fn speed_compares_sound_with_work() {
-        let made = Generated {
-            sound: Duration::from_secs(3),
-            took: Duration::from_secs(2),
-        };
-        assert!((made.speed() - 1.5).abs() < 0.001);
-    }
-}
+mod tests;

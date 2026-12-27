@@ -69,12 +69,13 @@ pub use config::{
     AppConfig, AutosaveTiming, ClockFormat, ConfigChange, ConfigFileSync, ConfigNotice,
     DEFAULT_AGENT_DOCK_WIDTH, DEFAULT_AGENT_TOOLTIP_TITLE_CHARS, DEFAULT_FONT_SIZE,
     DEFAULT_MINIMAP_WIDTH, DEFAULT_SIDEBAR_WIDTH, DEFAULT_TERMINAL_HEIGHT, DEFAULT_UI_SCALE,
-    DiskCheck, FileDisplay, FindMode, GitProfile, ImageToolbarPosition, KeyOverrides, KeymapPreset,
-    LoadedConfig, LogLevel, MAX_AGENT_DOCK_WIDTH, MAX_AGENT_TOOLTIP_TITLE_CHARS, MAX_FONT_SIZE,
-    MAX_MINIMAP_WIDTH, MAX_SIDEBAR_WIDTH, MAX_TERMINAL_HEIGHT, MAX_UI_SCALE, MIN_AGENT_DOCK_WIDTH,
+    DEFAULT_VOICE_SPEED, DiskCheck, FileDisplay, FindMode, GitProfile, ImageToolbarPosition,
+    KeyOverrides, KeymapPreset, LoadedConfig, LogLevel, MAX_AGENT_DOCK_WIDTH,
+    MAX_AGENT_TOOLTIP_TITLE_CHARS, MAX_FONT_SIZE, MAX_MINIMAP_WIDTH, MAX_SIDEBAR_WIDTH,
+    MAX_TERMINAL_HEIGHT, MAX_UI_SCALE, MAX_VOICE_SPEED, MIN_AGENT_DOCK_WIDTH,
     MIN_AGENT_TOOLTIP_TITLE_CHARS, MIN_FONT_SIZE, MIN_MINIMAP_WIDTH, MIN_SIDEBAR_WIDTH,
-    MIN_TERMINAL_HEIGHT, MIN_UI_SCALE, SCHEMA_VERSION, ShortcutStyle, SidebarPosition,
-    StatusBarItems, UI_SCALE_STEP, WriteOutcome, merge_three_way,
+    MIN_TERMINAL_HEIGHT, MIN_UI_SCALE, MIN_VOICE_SPEED, SCHEMA_VERSION, ShortcutStyle,
+    SidebarPosition, StatusBarItems, UI_SCALE_STEP, WriteOutcome, merge_three_way,
 };
 pub use document::{
     ATOMIC_SAVE_TEMP_MARKER, DiskStamp, Document, DocumentId, DocumentTextSnapshot, FileCopy,

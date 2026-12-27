@@ -12,6 +12,7 @@ mod pace;
 mod pauses;
 mod speaker;
 mod speech;
+mod tempo;
 #[cfg(test)]
 pub(crate) mod test_server;
 
@@ -33,6 +34,7 @@ use device::{DEVICES, Remembered};
 pub use guard::{VOICE_CLI_ARG, run_voice_guard_if_requested};
 pub(crate) use speaker::{Speaker, VoiceEvent};
 pub(crate) use speech::Speech;
+use tempo::SharedTempo;
 
 /// How long the model stays in memory after its last use, like Whisper after dictation.
 const KEEP_LOADED: Duration = Duration::from_mins(5);
@@ -103,6 +105,7 @@ pub struct VoiceEngine {
     running: Mutex<Option<Arc<RunningVoice>>>,
     uses: Mutex<Uses>,
     device: Mutex<Remembered>,
+    pub(crate) tempo: SharedTempo,
 }
 
 impl VoiceEngine {
@@ -223,7 +226,9 @@ impl VoiceUse {
     ) -> Result<VoiceClient, VoiceError> {
         let voice = self.engine.start(program, files)?;
         let _ = self.voice.set(Arc::downgrade(&voice));
-        Ok(voice.client.clone())
+        let mut client = voice.client.clone();
+        client.tempo = self.engine.tempo.clone();
+        Ok(client)
     }
 
     /// The voice got too slow: the next use starts another one.

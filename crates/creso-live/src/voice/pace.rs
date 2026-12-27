@@ -10,8 +10,9 @@
 use std::time::{Duration, Instant};
 
 use super::client::{sound_bytes, sound_length};
-use super::device::GOOD_SPEED;
+use super::device::{GOOD_SPEED, SLOWEST_SPEED};
 use super::pauses::leading_silence;
+use super::tempo::Tempo;
 
 /// The longest piece of sound the voice program makes at once is 0.64 seconds; this has some room.
 const PIECE: Duration = Duration::from_millis(800);
@@ -27,12 +28,15 @@ pub(super) struct Pace {
 }
 
 impl Pace {
-    /// Begins a sentence on a voice that lately had this `speed`.
-    pub(super) fn sentence(&mut self, speed: Option<f64>) -> SentencePace<'_> {
+    /// Begins a sentence at `tempo` on a voice that lately had this `speed`. Faster speech plays
+    /// sooner to its end, so the voice has to be faster, too.
+    pub(super) fn sentence(&mut self, speed: Option<f64>, tempo: Tempo) -> SentencePace<'_> {
         SentencePace {
             pace: self,
-            waits_for_end: speed.is_some_and(|speed| speed < GOOD_SPEED),
-            lead: speed.map_or(Duration::ZERO, |speed| PIECE.div_f64(speed.max(GOOD_SPEED))),
+            waits_for_end: speed.is_some_and(|speed| speed / tempo.factor() < GOOD_SPEED),
+            lead: speed.map_or(Duration::ZERO, |speed| {
+                PIECE.div_f64(speed.max(SLOWEST_SPEED))
+            }),
             has_started: false,
             is_resuming: false,
             held: Vec::new(),

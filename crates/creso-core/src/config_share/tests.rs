@@ -435,6 +435,24 @@ fn handoff_changed_files_defaults_on_and_round_trips_off() -> Result<(), Box<dyn
 }
 
 #[test]
+fn voice_speed_round_trips_and_is_clamped() -> Result<(), Box<dyn Error>> {
+    let missing: AppConfig = toml::from_str("")?;
+    assert_eq!(missing.voice_speed, 100);
+    let cfg = AppConfig {
+        voice_speed: 125,
+        ..AppConfig::default()
+    };
+    let mut loaded: AppConfig = toml::from_str(&cfg.render_toml()?)?;
+    assert_eq!(loaded.voice_speed, 125);
+    for (written, used) in [(0, 50), (900, 200)] {
+        loaded.voice_speed = written;
+        loaded.clamp_values();
+        assert_eq!(loaded.voice_speed, used);
+    }
+    Ok(())
+}
+
+#[test]
 fn read_aloud_defaults_off_and_round_trips_on() -> Result<(), Box<dyn Error>> {
     let missing: AppConfig = toml::from_str("")?;
     assert!(!missing.read_aloud);

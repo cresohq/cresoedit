@@ -3,6 +3,8 @@
 //! The model often starts with up to a second of silence, which would eat the whole gain of
 //! streaming, and sometimes does not stop after a short sentence.
 
+use super::tempo::Tempo;
+
 /// Bytes of 10 ms at 24 kHz, 16 bit, mono.
 const FRAME: usize = 480;
 /// Loudest sample of a frame that still counts as silence.
@@ -23,8 +25,11 @@ pub(super) enum Next {
 }
 
 /// Works on 16-bit little-endian mono PCM in chunks of any size.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(super) struct Pauses {
+    /// [`LONGEST_PAUSE`] and [`END_FRAMES`] at the tempo of the speech.
+    longest_pause: usize,
+    end_frames: usize,
     /// Bytes of an incomplete frame.
     rest: Vec<u8>,
     /// Silent frames not handed out yet.
@@ -34,6 +39,18 @@ pub(super) struct Pauses {
 }
 
 impl Pauses {
+    /// For speech that already has this `tempo`.
+    pub(super) fn new(tempo: Tempo) -> Self {
+        Self {
+            longest_pause: tempo.length(LONGEST_PAUSE),
+            end_frames: tempo.length(END_FRAMES),
+            rest: Vec::new(),
+            held: Vec::new(),
+            started: false,
+            quiet_frames: 0,
+        }
+    }
+
     pub(super) fn push(&mut self, bytes: &[u8]) -> Next {
         self.rest.extend_from_slice(bytes);
         let whole = self.rest.len() - self.rest.len() % FRAME;
@@ -43,12 +60,12 @@ impl Pauses {
         for frame in frames.as_chunks::<FRAME>().0 {
             if is_quiet(frame) {
                 self.quiet_frames += 1;
-                if self.started && self.quiet_frames >= END_FRAMES {
+                if self.started && self.quiet_frames >= self.end_frames {
                     return Next::Stop;
                 }
                 self.held.extend_from_slice(frame);
                 let keep = if self.started {
-                    LONGEST_PAUSE
+                    self.longest_pause
                 } else {
                     LEAD_FRAMES
                 } * FRAME;
@@ -82,6 +99,7 @@ fn is_quiet(frame: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{END_FRAMES, FRAME, LEAD_FRAMES, LONGEST_PAUSE, Next, Pauses};
+    use crate::voice::tempo::Tempo;
 
     fn frames(count: usize, sample: i16) -> Vec<u8> {
         sample.to_le_bytes().repeat(FRAME / 2 * count)
@@ -96,14 +114,14 @@ mod tests {
 
     #[test]
     fn silence_before_the_first_word_is_cut() {
-        let mut pauses = Pauses::default();
+        let mut pauses = Pauses::new(Tempo::NORMAL);
         assert_eq!(played(&mut pauses, &frames(90, 10)), Some(0));
         assert_eq!(played(&mut pauses, &frames(5, 4000)), Some(LEAD_FRAMES + 5));
     }
 
     #[test]
     fn long_pauses_are_shortened_and_short_ones_kept() {
-        let mut pauses = Pauses::default();
+        let mut pauses = Pauses::new(Tempo::NORMAL);
         assert_eq!(played(&mut pauses, &frames(1, 4000)), Some(1));
         assert_eq!(played(&mut pauses, &frames(20, 0)), Some(0));
         assert_eq!(played(&mut pauses, &frames(1, -4000)), Some(21));
@@ -116,7 +134,7 @@ mod tests {
 
     #[test]
     fn a_model_that_went_quiet_is_stopped() {
-        let mut pauses = Pauses::default();
+        let mut pauses = Pauses::new(Tempo::NORMAL);
         assert_eq!(
             played(&mut pauses, &frames(END_FRAMES * 2, 0)),
             Some(0),
@@ -127,13 +145,25 @@ mod tests {
     }
 
     #[test]
+    fn fast_speech_has_short_pauses() {
+        let mut pauses = Pauses::new(Tempo::new(200));
+        assert_eq!(played(&mut pauses, &frames(1, 4000)), Some(1));
+        assert_eq!(played(&mut pauses, &frames(END_FRAMES / 2 - 1, 0)), Some(0));
+        assert_eq!(
+            played(&mut pauses, &frames(1, 4000)),
+            Some(LONGEST_PAUSE / 2 + 1)
+        );
+        assert_eq!(played(&mut pauses, &frames(END_FRAMES / 2, 0)), None);
+    }
+
+    #[test]
     fn chunks_of_any_size_give_the_same_sound() {
         let mut speech = frames(30, 0);
         speech.extend(frames(3, 5000));
         speech.extend(frames(10, 100));
         speech.extend(frames(2, 5000));
-        let whole = Pauses::default().push(&speech);
-        let mut pauses = Pauses::default();
+        let whole = Pauses::new(Tempo::NORMAL).push(&speech);
+        let mut pauses = Pauses::new(Tempo::NORMAL);
         let mut joined = Vec::new();
         for chunk in speech.chunks(333) {
             if let Next::Play(bytes) = pauses.push(chunk) {

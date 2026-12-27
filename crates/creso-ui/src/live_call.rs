@@ -28,9 +28,18 @@ impl Global for LiveCallService {}
 /// The calls and the voice, made when somebody needs them first.
 pub(crate) fn calls(cx: &mut App) -> Arc<LiveCalls> {
     if !cx.has_global::<LiveCallService>() {
-        cx.set_global(LiveCallService(Arc::default()));
+        let calls = LiveCalls::default();
+        calls.set_voice_speed(app_state::config(cx).voice_speed);
+        cx.set_global(LiveCallService(Arc::new(calls)));
     }
     Arc::clone(&cx.global::<LiveCallService>().0)
+}
+
+/// Applies the speaking speed to a voice that is in use. A later one starts with it.
+pub(crate) fn set_voice_speed(percent: u16, cx: &App) {
+    if let Some(service) = cx.try_global::<LiveCallService>() {
+        service.0.set_voice_speed(percent);
+    }
 }
 
 /// Ends the running call. A reply that is read aloud here goes on.

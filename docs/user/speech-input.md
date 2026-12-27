@@ -37,6 +37,8 @@ Whisper writes a whole dictation in one language. When a short take mixes langua
 
 **Settings → Speech → Voice** downloads the voice that speaks in [Live](remote-companion.md#talk-to-your-agents-live), the spoken conversation with your agents in the phone app, and that reads replies aloud. It has nothing to do with dictation: it only speaks. The voice needs about 1.3 GB, is checked against a built-in checksum, and runs on your computer.
 
+**Speaking speed** (`voice_speed`, 100 % by default) in the same place makes the voice talk faster or slower, in Live and when it reads replies aloud, on the computer and on the phone. The pitch stays the same. A change also applies to a call or reply that is running, after the sentences that are already prepared. On a computer that makes speech only a little faster than it plays, a high speed can cause short waits between sentences.
+
 ## Read replies aloud
 
 Turn on **Settings → Speech → Voice → Read replies aloud** (`read_aloud`, off by default). Every finished agent reply then has a speaker button next to **Copy**, also in archived chats. Click it to hear the reply; click it again to stop. Nothing is ever read on its own.

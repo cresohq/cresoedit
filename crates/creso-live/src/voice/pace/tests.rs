@@ -4,6 +4,7 @@ use proptest::prelude::*;
 
 use super::Pace;
 use crate::voice::pauses::{Next, Pauses, leading_silence};
+use crate::voice::tempo::Tempo;
 
 /// 100 ms of speech.
 fn sound() -> Vec<u8> {
@@ -15,7 +16,7 @@ fn sound() -> Vec<u8> {
 fn arrivals(speed: Option<f64>, work: impl Fn(u64) -> u64) -> Vec<(u64, usize)> {
     let start = Instant::now();
     let mut pace = Pace::default();
-    let mut sentence = pace.sentence(speed);
+    let mut sentence = pace.sentence(speed, Tempo::NORMAL);
     let mut at = 0;
     let mut played = Vec::new();
     for piece in 0..20 {
@@ -57,17 +58,17 @@ fn a_fast_voice_is_heard_at_once() {
 fn a_sentence_starts_with_enough_until_the_next_piece() {
     let start = Instant::now();
     let mut pace = Pace::default();
-    let mut sentence = pace.sentence(Some(2.7));
+    let mut sentence = pace.sentence(Some(2.7), Tempo::NORMAL);
     assert_eq!(sentence.push(sound(), start).len(), 0);
     assert_eq!(sentence.push(sound(), start).len(), 0);
     assert_eq!(sentence.push(sound(), start).len(), 4800 * 3);
     assert_eq!(sentence.push(sound(), start).len(), 4800);
     // What the phone still plays counts, so the next sentence follows at once.
-    let mut next = pace.sentence(Some(2.7));
+    let mut next = pace.sentence(Some(2.7), Tempo::NORMAL);
     assert_eq!(next.push(sound(), start).len(), 4800);
     // The end of a short one is never lost.
     pace.silence();
-    let mut short = pace.sentence(Some(2.7));
+    let mut short = pace.sentence(Some(2.7), Tempo::NORMAL);
     assert_eq!(short.push(sound(), start).len(), 0);
     assert_eq!(short.finish(start).len(), 4800);
 }
@@ -88,7 +89,7 @@ fn a_voice_that_gets_slow_pauses_once() {
 fn a_pause_of_the_speaker_is_not_a_gap() {
     let start = Instant::now();
     let mut pace = Pace::default();
-    let mut sentence = pace.sentence(None);
+    let mut sentence = pace.sentence(None, Tempo::NORMAL);
     assert_eq!(sentence.push(sound(), start).len(), 4800);
     let mut after_pause = vec![0; 4800 * 4];
     after_pause.extend(sound());
@@ -104,9 +105,9 @@ fn a_pause_of_the_speaker_is_not_a_gap() {
 fn a_dropped_sentence_does_not_count_for_the_next() {
     let start = Instant::now();
     let mut pace = Pace::default();
-    let _ = pace.sentence(None).push(sound(), start);
+    let _ = pace.sentence(None, Tempo::NORMAL).push(sound(), start);
     pace.silence();
-    let mut next = pace.sentence(None);
+    let mut next = pace.sentence(None, Tempo::NORMAL);
     let later = start + Duration::from_secs(9);
     assert_eq!(next.push(sound(), later).len(), 4800);
 }
@@ -136,8 +137,8 @@ fn speech(parts: &[(bool, usize)]) -> Vec<bool> {
 fn longest_silence(speech: &[bool], speed: f64) -> u128 {
     let start = Instant::now();
     let mut pace = Pace::default();
-    let mut sentence = pace.sentence(Some(speed));
-    let mut pauses = Pauses::default();
+    let mut sentence = pace.sentence(Some(speed), Tempo::NORMAL);
+    let mut pauses = Pauses::new(Tempo::NORMAL);
     let mut now = start;
     let mut played = Vec::new();
     for piece in speech.chunks(64) {
@@ -187,4 +188,16 @@ fn a_pause_of_the_speaker_does_not_grow_on_a_slower_voice() {
         let silence = longest_silence(&short, speed);
         assert!((190..=210).contains(&silence), "{silence} ms at {speed}");
     }
+}
+
+#[test]
+fn a_fast_tempo_needs_a_faster_voice() {
+    let mut pace = Pace::default();
+    let mut waits = |percent| {
+        let sentence = pace.sentence(Some(2.0), Tempo::new(percent));
+        sentence.waits_for_end
+    };
+    assert!(!waits(100));
+    assert!(!waits(125));
+    assert!(waits(150));
 }

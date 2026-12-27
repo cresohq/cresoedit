@@ -127,6 +127,7 @@ preferences! {
     agent_file_mentions => tr_key!("settings.shared.file_menu_on"),
     agent_message_times => tr_key!("settings.shared.message_times"),
     read_aloud => tr_key!("settings.shared.read_replies_aloud"),
+    voice_speed => tr_key!("settings.shared.speaking_speed"),
     agent_chat_tips => tr_key!("settings.shared.tips_in_new_chats"),
     agent_delegation.enabled => tr_key!("settings.shared.let_chats_delegate_to_other_agents"),
     agent_delegation.max_parallel => tr_key!("settings.shared.parallel_subagents"),

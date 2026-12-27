@@ -88,7 +88,7 @@ It works on macOS, Linux, and Windows. A Mac with Apple silicon or a graphics ca
 
 **Permissions:** when a chat needs one, Live reads the question out and shows it. A clear spoken "yes" or "no" is enough for harmless requests, such as reading files, editing a file of the project, or running tests. Plans can be accepted that way too, once Live has read out what the plan is about. Everything else needs a tap: deleting or moving files, pushing, publishing, commands that are long or name a folder or a web address, and whatever CresoEdit cannot judge. An answer only counts after you heard the whole question; if you interrupt it, Live asks again later. Commands that are too long to be shown on the phone are answered on the computer. With **Allow remote approvals** off, Live only reports that a chat waits.
 
-**Options** (the button at the top right of the call and of the list) apply from the next call on: the agent, its account and model, the language, and the voice. Without a choice you talk to Claude Code, Cursor, or Codex, whichever is installed first in this order, or else to another installed agent.
+**Options** (the button at the top right of the call and of the list) apply from the next call on: the agent, its account and model, the language, and the voice. How fast the voice talks is set on the computer with [**Speaking speed**](speech-input.md#voice). Without a choice you talk to Claude Code, Cursor, or Codex, whichever is installed first in this order, or else to another installed agent.
 
 **Projects by voice** are off by default. Turn on **Let paired devices add projects** in **Settings → Remote → Live** to say "Open my notes project" for a project you have saved, or "Create a new project called …". New ones are created in the **Folder for new projects** you choose there, never elsewhere. Live does this only when you ask for it, and the computer does not ask again.
 
@@ -98,7 +98,7 @@ When no call has been made for a few minutes, the voice is removed from memory. 
 
 ## Read replies aloud on the phone
 
-The phone app can read a single reply to you, with the same voice as Live. On the computer, download the voice and turn on **Read replies aloud** under **Settings → Speech → Voice**. Every finished agent reply in the app then has a speaker button next to its name, also in archived chats. Tap it to listen, tap it again to stop.
+The phone app can read a single reply to you, with the same voice as Live. On the computer, download the voice and turn on **Read replies aloud** under **Settings → Speech → Voice**. Every finished agent reply in the app then has a speaker button next to its name, also in archived chats. Tap it to listen, tap it again to stop. [**Speaking speed**](speech-input.md#voice) on the computer also applies here.
 
 The voice is made on your computer and sent to the phone over the connection the app already uses. Reading stops when you leave the chat or the app, lock the phone, unplug your headphones, or start a Live call. The web app in the browser does not have the button.
 

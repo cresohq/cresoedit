@@ -104,6 +104,12 @@ pub const DEFAULT_AGENT_TOOLTIP_TITLE_CHARS: usize = 64;
 pub const MIN_UI_SCALE: f32 = 0.7;
 /// Maximum allowed per-window UI zoom scale factor.
 pub const MAX_UI_SCALE: f32 = 2.0;
+/// Slowest [`AppConfig::voice_speed`], in percent.
+pub const MIN_VOICE_SPEED: u16 = 50;
+/// Fastest [`AppConfig::voice_speed`], in percent.
+pub const MAX_VOICE_SPEED: u16 = 200;
+/// The voice's own tempo.
+pub const DEFAULT_VOICE_SPEED: u16 = 100;
 /// Default per-window UI zoom scale factor.
 pub const DEFAULT_UI_SCALE: f32 = 1.0;
 /// Increment/decrement step for per-window UI zoom adjustments.
@@ -310,6 +316,8 @@ pub struct AppConfig {
     pub speech_vocabulary: Vec<String>,
     /// Whether agent replies have a button that reads them aloud, here and in the phone app.
     pub read_aloud: bool,
+    /// How fast the voice talks in Live and when reading aloud, in percent of its own tempo.
+    pub voice_speed: u16,
     /// Saved Git author profiles (name + email) selectable per repository.
     pub git_profiles: Vec<GitProfile>,
     /// Maps canonical repository roots to a [`GitProfile::id`].
@@ -480,6 +488,7 @@ impl Default for AppConfig {
             speech_locale: None,
             speech_vocabulary: Vec::new(),
             read_aloud: false,
+            voice_speed: DEFAULT_VOICE_SPEED,
             git_profiles: Vec::new(),
             git_profile_bindings: BTreeMap::new(),
             git_panel_workspaces: BTreeMap::new(),
@@ -542,6 +551,7 @@ impl AppConfig {
         self.color_picker_extensions = normalize_extension_list(&self.color_picker_extensions);
         self.todo_markers = todo_markers::normalize(&self.todo_markers);
         self.speech_vocabulary = speech_vocabulary::normalize(&self.speech_vocabulary);
+        self.voice_speed = self.voice_speed.clamp(MIN_VOICE_SPEED, MAX_VOICE_SPEED);
         self.remote.sanitize();
         self.local_history.clamp_values();
         self.agent_delegation.sanitize();

@@ -285,6 +285,7 @@ Under **Roles**, choose **Add role** to define a name, a one-line description an
 | `speech_locale` | none | **Dictation language**, for example `"en-US"` or `"de-DE"`. Not set: Whisper detects the language. |
 | `speech_vocabulary` | `[]` | **Vocabulary**: names and technical terms Whisper should expect, for example `["Tauri", "Hyprland"]`. |
 | `read_aloud` | `false` | **Read replies aloud**: adds a button to agent replies, on the desktop and in the phone app, that [reads them aloud](speech-input.md#read-replies-aloud). Needs the voice. |
+| `voice_speed` | `100` | **Speaking speed**: how fast the [voice](speech-input.md#voice) talks in Live and when it reads replies aloud, on the desktop and in the phone app, in percent (`50` to `200`). |
 
 ## Extensions
 

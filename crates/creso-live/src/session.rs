@@ -283,6 +283,12 @@ impl LiveCalls {
         }
     }
 
+    /// How fast the voice talks in calls and when it reads aloud, in percent of its own tempo.
+    /// Sentences it has not begun yet follow a change.
+    pub fn set_voice_speed(&self, percent: u16) {
+        self.engine.tempo.set(percent);
+    }
+
     /// Ends the running call because the companion stops, and frees the voice unless it reads.
     pub fn end_call(&self) {
         let call = self.lock().take();

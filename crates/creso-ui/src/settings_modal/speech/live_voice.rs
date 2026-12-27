@@ -58,7 +58,44 @@ pub(super) fn render_section(
         &["speaker", "listen", "button", "chat", "message"],
         |label| read_aloud_row(ws, label, cx),
     );
+    section.row(
+        tr_key!("settings.shared.speaking_speed"),
+        &["faster", "slower", "rate", "tempo", "live", "read aloud"],
+        |label| {
+            let speed = ws.config.voice_speed;
+            let selected = speed.to_string();
+            let menu = CresoWorkspace::choice_menu(
+                "settings-speech-voice-speed",
+                speed_choices(speed),
+                &selected,
+                cx,
+                |this, chosen, _, cx| {
+                    if let Ok(speed) = chosen.parse()
+                        && this.config.voice_speed != speed
+                    {
+                        this.config.voice_speed = speed;
+                        this.persist_config_async(cx);
+                        cx.notify();
+                    }
+                },
+            );
+            let about = tr!("settings.speech.how_fast_the_voice_talks");
+            ws.render_setting_row(label, about, menu, cx)
+        },
+    );
     section.finish(cx.theme().muted_foreground)
+}
+
+/// The speeds to choose from as value and label, with `current` when the config has another one.
+fn speed_choices(current: u16) -> Vec<(String, String)> {
+    let mut speeds = vec![75, 90, 100, 110, 125, 150, 175, 200];
+    if let Err(place) = speeds.binary_search(&current) {
+        speeds.insert(place, current);
+    }
+    speeds
+        .into_iter()
+        .map(|speed| (speed.to_string(), format!("{speed} %")))
+        .collect()
 }
 
 fn read_aloud_row(
@@ -128,4 +165,17 @@ fn live_voice_action(
         .text_color(cx.theme().muted_foreground)
         .child(note)
         .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::speed_choices;
+
+    #[test]
+    fn a_speed_from_the_config_is_among_the_choices() {
+        assert_eq!(speed_choices(100).len(), 8);
+        let choices = speed_choices(130);
+        assert_eq!(choices.len(), 9);
+        assert_eq!(choices.get(5), Some(&("130".into(), "130 %".into())));
+    }
 }
