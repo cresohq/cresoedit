@@ -47,6 +47,15 @@ object Address {
     fun isLocalAddress(address: String): Boolean =
         address.startsWith("http") && isLocal(hostOf(address.substringAfter("://").substringBefore('/')))
 
+    /**
+     * Whether iOS lets the app connect to [address]: HTTPS always, plain HTTP in the local network
+     * only. That does not include the shared range `100.64.0.0/10`, which Tailscale uses.
+     */
+    fun isAllowedOnIos(address: String): Boolean {
+        if (!address.startsWith("http://")) return true
+        return isLocalAddress(address) && !isShared(ipv4(hostOf(address.substringAfter("://").substringBefore('/'))))
+    }
+
     /** Formats a typed one-time code as `XXXX-XXXX-XXXX`. */
     fun formatCode(typed: String): String =
         typed.uppercase().filter { it in 'A'..'Z' || it in '0'..'9' }.take(CODE_LENGTH).chunked(4).joinToString("-")
@@ -64,14 +73,22 @@ object Address {
         if (host.startsWith("[")) {
             return listOf("[fe8", "[fe9", "[fea", "[feb", "[fc", "[fd").any { host.startsWith(it) } || host == "[::1]"
         }
-        val parts = host.split('.').map { it.toIntOrNull() }
-        if (parts.size == 4 && parts.all { it != null && it in 0..255 }) {
-            val (a, b) = parts.map { it ?: 0 }
+        val ip = ipv4(host)
+        if (ip != null) {
+            val (a, b) = ip
             return a == 10 || a == 127 || (a == 172 && b in 16..31) || (a == 192 && b == 168) ||
-                (a == 169 && b == 254) || (a == 100 && b in 64..127)
+                (a == 169 && b == 254) || isShared(ip)
         }
         return '.' !in host || LOCAL_SUFFIXES.any { host.endsWith(it) }
     }
 
+    private fun ipv4(host: String): List<Int>? =
+        host.split('.').mapNotNull { part -> part.toIntOrNull()?.takeIf { it in 0..255 } }
+            .takeIf { it.size == 4 && host.count { char -> char == '.' } == 3 }
+
+    /** `100.64.0.0/10`, for networks of providers and VPNs. */
+    private fun isShared(ip: List<Int>?): Boolean = ip != null && ip[0] == 100 && ip[1] in 64..127
+
+    /** `NSExceptionDomains` in `iosApp/Info.plist` lists the same names, except for `.local`. */
     private val LOCAL_SUFFIXES = listOf(".local", ".lan", ".home", ".internal", ".home.arpa", ".fritz.box")
 }

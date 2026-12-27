@@ -50,10 +50,22 @@ class AddressTest {
     fun localAddressesAreKnown() {
         val local = listOf("10.0.0.1", "172.16.0.1", "192.168.0.1", "169.254.1.1", "100.64.0.1", "desk.fritz.box", "desk")
         for (host in local) assertTrue(Address.isLocalAddress("http://$host:4789"), host)
-        for (host in listOf("8.8.8.8", "172.32.0.1", "100.128.0.1", "example.com")) {
+        for (host in listOf("8.8.8.8", "172.32.0.1", "100.128.0.1", "example.com", "1.10.0.0.1", "10.0.0.1.example.com")) {
             assertFalse(Address.isLocalAddress("https://$host"), host)
         }
         assertFalse(Address.isLocalAddress("demo://creso"))
+    }
+
+    @Test
+    fun theIPhoneConnectsWithoutEncryptionInTheLocalNetworkOnly() {
+        val allowed = listOf(
+            "http://192.168.1.20:4789", "http://10.0.0.1", "http://desk:4789", "http://desk.local:4789",
+            "http://desk.fritz.box:4789", "http://[fd00::1]:4789", "https://creso.example.com", "https://100.101.102.103",
+        )
+        for (address in allowed) assertTrue(Address.isAllowedOnIos(address), address)
+        for (address in listOf("http://100.101.102.103:4789", "http://8.8.8.8", "http://pc.example.com:4789")) {
+            assertFalse(Address.isAllowedOnIos(address), address)
+        }
     }
 
     @Test

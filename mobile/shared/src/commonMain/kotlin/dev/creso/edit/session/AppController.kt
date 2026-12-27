@@ -173,6 +173,7 @@ class AppController(
         val target = Address.normalize(address)
             ?: return PairingProblem("Enter the address from Settings → Remote, for example 192.168.1.20.")
         if (code.isBlank()) return PairingProblem("Enter the one-time code from Settings → Remote.")
+        if (!platform.allowsHttpEverywhere && !Address.isAllowedOnIos(target)) return PairingProblem(HTTPS_NEEDED)
         if (Address.isLocalAddress(target) && !allowLocalNetwork()) {
             return PairingProblem(LOCAL_NETWORK_NEEDED, needsLocalNetwork = true)
         }
@@ -200,10 +201,11 @@ class AppController(
                 platform.localNetwork.request()
                 return PairingProblem(LOCAL_NETWORK_NEEDED, needsLocalNetwork = true)
             }
-            return PairingProblem(
-                "No answer from $target. The phone and the computer must be in the same network, " +
-                    "and Remote Companion must be turned on.",
-            )
+            val noAnswer = "No answer from $target. The phone and the computer must be in the same network, " +
+                "and Remote Companion must be turned on."
+            // The question of the system may even have interrupted this first attempt.
+            val mayBeBlocked = !platform.localNetwork.isCertain
+            return PairingProblem(if (mayBeBlocked) "$noAnswer $MAY_BE_BLOCKED" else noAnswer, needsLocalNetwork = mayBeBlocked)
         }
     }
 
@@ -342,6 +344,12 @@ class AppController(
     companion object {
         const val LOCAL_NETWORK_NEEDED =
             "The system blocks access to your local network. Allow it for CresoEdit to reach your computer."
+
+        const val MAY_BE_BLOCKED =
+            "If the phone asked about your local network, allow it and connect again, or allow it in its settings."
+
+        const val HTTPS_NEEDED =
+            "The iPhone only allows http:// in your local network. For a VPN or the internet, use an https:// address."
 
         @OptIn(ExperimentalUuidApi::class)
         private fun newId(): String = Uuid.random().toString()

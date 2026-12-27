@@ -120,13 +120,18 @@ fun statusColor(status: ComputerStatus): Color = when (status) {
 private fun ConnectingState(app: AppController, computer: Computer, status: ComputerStatus, modifier: Modifier) {
     if (status == ComputerStatus.NotReachable) {
         val blocked = isBlocked(app, computer)
+        val mayBeBlocked = !app.platform.localNetwork.isCertain
         Message(
             "${computer.name} is not reachable",
-            if (blocked) AppController.LOCAL_NETWORK_NEEDED else UNREACHABLE,
+            when {
+                blocked -> AppController.LOCAL_NETWORK_NEEDED
+                mayBeBlocked -> "$UNREACHABLE Also check that the system settings allow CresoEdit to use your local network."
+                else -> UNREACHABLE
+            },
             modifier,
         ) {
             FilledAction("Try Again", app::retry)
-            if (blocked) QuietAction("Open System Settings", app.platform.localNetwork::openSettings)
+            if (blocked || mayBeBlocked) QuietAction("Open System Settings", app.platform.localNetwork::openSettings)
             SwitchComputer(app)
         }
         return

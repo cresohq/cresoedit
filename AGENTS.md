@@ -34,7 +34,7 @@ SDK types are `#[non_exhaustive]`, so the host's matches on them end in `_` arms
 - `creso-ui`: Native GPU UI on `gpui-kit` (GPUI), including window and workspace integration.
 - `creso-ui-*`: Shared UI actions and helpers, extension views, terminal, Git and GitHub views, Pilot and routines, and agent session integration.
 - `creso-app`: Thin binary entrypoint (`cresoedit`).
-- `mobile/`: Phone app for the Remote Companion (Kotlin, Compose Multiplatform; Android now, shared code ready for iOS). Its own Gradle project outside the Cargo workspace, so `check.sh` never builds it; CI does when it or `creso-remote` changes. Read `mobile/README.md` before touching it. API changes in `creso-remote` re-record `crates/creso-remote/tests/api-fixtures/`, which the app's tests read.
+- `mobile/`: Phone app for the Remote Companion (Kotlin, Compose Multiplatform; Android and iPhone). Its own Gradle project outside the Cargo workspace, so `check.sh` never builds it; CI does when it or `creso-remote` changes. Read `mobile/README.md` before touching it. API changes in `creso-remote` re-record `crates/creso-remote/tests/api-fixtures/`, which the app's tests read.
 - `vendor/`: Patched upstream crates (currently `gpui-base`, `gpui-component`, `gpui-fast`, `gpui-fast-linux`, and `gpui-fast-wgpu`, via `[patch.crates-io]`). Read `vendor/README.md` before touching them or upgrading `gpui-kit`/`ropey`; keep changes minimal and listed there.
 
 ## 1. Architecture

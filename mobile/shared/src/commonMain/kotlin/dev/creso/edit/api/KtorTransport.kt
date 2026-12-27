@@ -1,6 +1,8 @@
 package dev.creso.edit.api
 
 import io.ktor.client.HttpClient
+import io.ktor.client.HttpClientConfig
+import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.timeout
 import io.ktor.client.plugins.websocket.ClientWebSocketSession
@@ -22,8 +24,11 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** The HTTP client shared by all computers. The engine comes with the platform. */
-fun createHttpClient(): HttpClient = HttpClient {
+/** The HTTP client shared by all computers, with the usual engine of the platform or with [engine]. */
+fun createHttpClient(engine: HttpClientEngine? = null): HttpClient =
+    if (engine == null) HttpClient { configure() } else HttpClient(engine) { configure() }
+
+private fun HttpClientConfig<*>.configure() {
     expectSuccess = false
     // The token must never follow a redirect to another address.
     followRedirects = false
@@ -36,6 +41,9 @@ fun createHttpClient(): HttpClient = HttpClient {
 
 private const val CONNECT_TIMEOUT_MS = 8_000L
 private const val ANSWER_TIMEOUT_MS = 30_000L
+
+/** Every computer answers these at once. iOS has no timeout for connecting, so this one also covers it. */
+private const val QUICK_ANSWER_TIMEOUT_MS = 10_000L
 
 /** Restoring a long chat may take the computer this long. */
 private const val SLOW_ANSWER_TIMEOUT_MS = 100_000L
@@ -50,8 +58,9 @@ class KtorTransport(
         val response = client.request(address + request.path) {
             method = HttpMethod.parse(request.method)
             token?.let { bearerAuth(it) }
-            if (request.path.endsWith("/restore")) {
-                timeout { socketTimeoutMillis = SLOW_ANSWER_TIMEOUT_MS }
+            when (request.path.substringAfterLast('/')) {
+                "restore" -> timeout { socketTimeoutMillis = SLOW_ANSWER_TIMEOUT_MS }
+                "pair", "me" -> timeout { socketTimeoutMillis = QUICK_ANSWER_TIMEOUT_MS }
             }
             request.body?.let {
                 contentType(ContentType.Application.Json)

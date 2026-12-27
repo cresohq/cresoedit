@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -57,28 +58,37 @@ fun ChatScreen(session: ComputerSession, chat: OpenChat, showBack: Boolean) {
     val follow = remember(chat) { FollowState() }
     val detail = chat.detail
     val status = app.selected?.let(app::status)
-    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
-        ChatTopBar(session, chat, actions, showBack)
-        if (status != null && status != ComputerStatus.Connected) app.selected?.let { OfflineBanner(app, it, status) }
-        if (detail == null) {
-            ChatLoading(session, chat, Modifier.weight(1f))
-            return@Column
-        }
-        InfoBar(chat, detail.head)
-        HorizontalDivider(color = Creso.colors.border)
-        Box(Modifier.weight(1f)) { Timeline(chat, detail, actions, follow, session.allowsApprovals) }
-        ChatStrips(session, chat, detail.head, actions, follow)
-        if (detail.summary.archived) {
-            FilledAction(
-                if (chat.restoring) "Restoring…" else "Restore Chat to Active",
-                { actions.restore(chat) },
-                Modifier.fillMaxWidth().padding(12.dp), enabled = !chat.restoring,
-            )
-        } else {
-            MessageField(session, chat, detail.head, actions, follow)
+    BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
+        // A phone held sideways, with its keyboard open.
+        val tight = maxHeight < TIGHT_HEIGHT
+        Column(Modifier.fillMaxSize()) {
+            ChatTopBar(session, chat, actions, showBack)
+            if (status != null && status != ComputerStatus.Connected) app.selected?.let { OfflineBanner(app, it, status) }
+            if (detail == null) {
+                ChatLoading(session, chat, Modifier.weight(1f))
+                return@Column
+            }
+            if (!tight) InfoBar(chat, detail.head)
+            HorizontalDivider(color = Creso.colors.border)
+            // The message field below gets its height first, so that the strips never push it off the screen.
+            Column(Modifier.weight(1f)) {
+                Box(Modifier.weight(1f).closesKeyboard(onDrag = true)) { Timeline(chat, detail, actions, follow, session.allowsApprovals) }
+                ChatStrips(session, chat, detail.head, actions, follow)
+            }
+            if (detail.summary.archived) {
+                FilledAction(
+                    if (chat.restoring) "Restoring…" else "Restore Chat to Active",
+                    { actions.restore(chat) },
+                    Modifier.fillMaxWidth().padding(12.dp), enabled = !chat.restoring,
+                )
+            } else {
+                MessageField(session, chat, detail.head, actions, follow, tight)
+            }
         }
     }
 }
+
+private val TIGHT_HEIGHT = 240.dp
 
 @Composable
 private fun ChatLoading(session: ComputerSession, chat: OpenChat, modifier: Modifier) {

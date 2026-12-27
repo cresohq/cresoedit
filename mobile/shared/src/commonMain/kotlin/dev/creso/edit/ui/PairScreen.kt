@@ -85,12 +85,14 @@ fun PairScreen(address: String, onLeave: () -> Unit, canLeave: Boolean) {
         ScanScreen(onClose = { scanning = false }) { link ->
             scanning = false
             typedAddress = Address.typed(link.address)
+            // Stays there to try again when the computer did not answer.
+            code = TextFieldValue(Address.formatCode(link.code))
             pair(link.address, link.code)
         }
         return
     }
     Column(
-        Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState()).padding(16.dp),
+        Modifier.fillMaxSize().closesKeyboard().windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState()).padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (canLeave) IconAction(Icons.Back, "Back", onLeave, Modifier.align(Alignment.Start))

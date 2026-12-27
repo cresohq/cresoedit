@@ -77,6 +77,27 @@ class AppControllerTest {
     }
 
     @Test
+    fun aSystemThatDoesNotTellGetsAHintInstead() = test { phone ->
+        phone.network.isCertain = false
+        // A domain can lead to a computer at home as well.
+        for (address in listOf("192.168.1.99", "creso.example.com")) {
+            val problem = assertNotNull(phone.app.pair(address, "CODE", ""))
+            assertTrue(problem.needsLocalNetwork)
+            assertContains(problem.text, AppController.MAY_BE_BLOCKED)
+        }
+        phone.network.isCertain = true
+        assertFalse(assertNotNull(phone.app.pair("192.168.1.99", "CODE", "")).needsLocalNetwork)
+    }
+
+    @Test
+    fun theIPhoneIsToldWhenItNeedsHttps() = runTest {
+        val phone = TestApp(this, allowsHttpEverywhere = false)
+        phone.computer("100.101.102.103")
+        assertEquals(AppController.HTTPS_NEEDED, phone.app.pair("100.101.102.103", "CODE", "")?.text)
+        phone.paired("192.168.1.20")
+    }
+
+    @Test
     fun theDemoNeedsNoPermission() = test { phone ->
         phone.network.isGranted = false
         phone.app.openDemo()

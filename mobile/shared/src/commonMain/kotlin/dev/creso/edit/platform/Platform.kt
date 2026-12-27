@@ -6,8 +6,8 @@ import androidx.compose.ui.graphics.ImageBitmap
 import dev.creso.edit.logic.AttachedImage
 
 /**
- * Everything the shared code needs from the phone. Android implements it in `androidApp`; an iOS
- * app needs its own implementations of the same interfaces (`mobile/IOS.md`).
+ * Everything the shared code needs from the phone. Android implements it in `androidApp`, iOS
+ * in `iosMain` of this module.
  */
 class Platform(
     /** Suggested name of this device in the computer's list, for example `Pixel 9`. */
@@ -20,6 +20,10 @@ class Platform(
     val clipboard: Clipboard,
     /** Whether the phone shows times as `21:36` instead of `9:36 PM`. */
     val uses24HourClock: () -> Boolean,
+    /** Whether the system also allows plain HTTP outside of the local network. iOS does not. */
+    val allowsHttpEverywhere: Boolean = true,
+    /** Whether the system has a button or gesture that closes the on-screen keyboard. */
+    val canCloseKeyboard: Boolean = true,
 )
 
 /** Settings that are no secret. Nothing in it may end up in a backup. */
@@ -54,6 +58,9 @@ sealed interface Secret {
 /** The permission to reach devices in the local network, where the system has one. */
 interface LocalNetworkAccess {
     val isGranted: Boolean
+
+    /** Whether [isGranted] is what the system says. iOS never tells; a failed connection is the only sign. */
+    val isCertain: Boolean get() = true
 
     /** Asks the user if the system still allows to ask; returns whether it is granted. */
     suspend fun request(): Boolean

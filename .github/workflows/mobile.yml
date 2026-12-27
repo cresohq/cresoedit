@@ -41,7 +41,7 @@ jobs:
       - name: Build the release variant
         run: ./mobile/gradlew --project-dir mobile :androidApp:assembleRelease
 
-  # There is no iOS app yet; this keeps the shared code ready for one (mobile/IOS.md).
+  # Builds and tests for the simulator, which needs no signing.
   ios:
     runs-on: macos-15
     timeout-minutes: 60
@@ -55,9 +55,16 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: gradle
-      - name: Build the shared code for iOS
+      - name: Run the tests and compile for the iPhone
         run: >-
           ./mobile/gradlew --project-dir mobile
+          :shared:iosSimulatorArm64Test
           :shared:compileKotlinIosArm64
-          :shared:linkDebugFrameworkIosSimulatorArm64
-          :shared:compileTestKotlinIosSimulatorArm64
+      - name: Build the app for the simulator
+        run: >-
+          xcodebuild build -quiet
+          -project mobile/iosApp/CresoEdit.xcodeproj
+          -scheme CresoEdit
+          -configuration Debug
+          -destination 'generic/platform=iOS Simulator'
+          -derivedDataPath target/ios
